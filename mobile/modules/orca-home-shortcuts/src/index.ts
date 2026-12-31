@@ -1,5 +1,5 @@
 import { requireOptionalNativeModule } from 'expo-modules-core'
-import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 /** Placed in fractions of the visible icon, which `left: 0, top: 0, width: 1, height: 1` fills. */
 export type HomeShortcutLayer = {

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { parseExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { useNativeVerbs } from '../../mobile-web-shell/bridge/native-capabilities/use-native-verbs'
 import { executionHostOfBotsKey } from '../core/host-bots-read'
 import type { AddBotToHomeScreen } from './add-bot-to-home-screen-contract'

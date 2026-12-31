@@ -7,18 +7,18 @@ import {
   type OrcaHomeShortcutsModule,
   type PinnedHomeShortcut
 } from '../../../modules/orca-home-shortcuts/src/index'
-import { isUploadAvatar, parseBotAvatar } from '../../../../src/shared/bot-avatar'
-import { formatBotDeepLink } from '../../../../src/shared/bot-deep-link'
+import { isUploadAvatar, parseBotAvatar } from '#shared/bot-avatar'
+import { formatBotDeepLink } from '#shared/bot-deep-link'
 import {
   DEFAULT_BOT_AVATAR_COLOR,
   isDarkBotAvatarColor
-} from '../../../../src/shared/bots/avatars/bot-avatar-color'
-import { botFallback } from '../../../../src/shared/bots/avatars/bot-avatar-fallback'
-import { wornBotOutfit } from '../../../../src/shared/bots/avatars/bot-avatar-outfit'
+} from '#shared/bots/avatars/bot-avatar-color'
+import { botFallback } from '#shared/bots/avatars/bot-avatar-fallback'
+import { wornBotOutfit } from '#shared/bots/avatars/bot-avatar-outfit'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { loadHostCatalog } from '../../host-catalog/host-store'
 import { readHostMethodReply } from '../../host-screen/sidebar-feed/host-sidebar-feed-operations'
 import { decodeHostStatusReply, readHostStatusReply } from '../../query/host-status-query'

@@ -1,9 +1,9 @@
 import { useCallback, useSyncExternalStore } from 'react'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   composeWorktreeHostIdentity,
   type HostScopedWorktreeKey
-} from '../../../../../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export type WorktreeAgentExpansionState = {

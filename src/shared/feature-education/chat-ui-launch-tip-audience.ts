@@ -1,10 +1,10 @@
 import { isPlainRecord } from '../validation/plain-record'
 
-export const CHAT_UI_LAUNCH_TIP_MEMBERSHIPS = ['eligible', 'excluded'] as const
-export type ChatUiLaunchTipMembership = (typeof CHAT_UI_LAUNCH_TIP_MEMBERSHIPS)[number]
+const CHAT_UI_LAUNCH_TIP_MEMBERSHIPS = ['eligible', 'excluded'] as const
+type ChatUiLaunchTipMembership = (typeof CHAT_UI_LAUNCH_TIP_MEMBERSHIPS)[number]
 
 /** Why a profile landed in or out of the audience for the tip announcing Chat UI to everyone. */
-export const CHAT_UI_LAUNCH_TIP_AUDIENCE_BASES = [
+const CHAT_UI_LAUNCH_TIP_AUDIENCE_BASES = [
   /** An existing profile whose new agent launches opened in the terminal. */
   'chat-ui-off',
   /** An existing profile that had already opted into Chat UI. */
@@ -12,7 +12,7 @@ export const CHAT_UI_LAUNCH_TIP_AUDIENCE_BASES = [
   'new-profile',
   'unreadable-record'
 ] as const
-export type ChatUiLaunchTipAudienceBasis = (typeof CHAT_UI_LAUNCH_TIP_AUDIENCE_BASES)[number]
+type ChatUiLaunchTipAudienceBasis = (typeof CHAT_UI_LAUNCH_TIP_AUDIENCE_BASES)[number]
 
 /** Fixed from the saved profile on the first load after Chat UI left Experimental, never recomputed from live settings. */
 export type ChatUiLaunchTipAudience = {

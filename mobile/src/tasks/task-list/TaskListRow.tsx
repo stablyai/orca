@@ -2,6 +2,7 @@ import { memo } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { LIST_LEADING_SLOT } from '../../components/list/ListRow'
+import { usePressReadAhead } from '../../hooks/use-press-read-ahead'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -24,6 +25,8 @@ export const TaskListRow = memo(function TaskListRow(props: {
   item: TaskItem
   section?: TaskSection
   workspace: TaskWorkspace | null
+  /** The finger has stayed on the row, a moment before its tap ends. */
+  readAhead: (item: TaskItem) => void
   onPress: (item: TaskItem) => void
 }) {
   const { item, workspace } = props
@@ -33,6 +36,7 @@ export const TaskListRow = memo(function TaskListRow(props: {
   const glyph = taskItemStateGlyph(item, colors)
   const line = taskRowLine(item, { workspace, section: props.section }, t, colors)
   const priority = taskPriority(item)
+  const pressReadAhead = usePressReadAhead(() => props.readAhead(item))
   const age = useTaskAge(new Date(taskOpenedAt(item)).toISOString())
   return (
     <Pressable
@@ -49,6 +53,7 @@ export const TaskListRow = memo(function TaskListRow(props: {
       ]
         .filter(Boolean)
         .join(', ')}
+      {...pressReadAhead}
       onPress={() => props.onPress(item)}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >

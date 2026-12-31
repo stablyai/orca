@@ -2,12 +2,12 @@ import {
   isCaseInsensitiveRuntimeRoot,
   isWindowsAbsolutePathLike,
   relativePathInsideRoot
-} from '../../../../../../shared/file-access/cross-platform-path'
+} from '#shared/file-access/cross-platform-path'
 import {
   fileUriToFilesystemPath,
   filesystemPathToFileUri,
   resolveHrefFromFilesystemPath
-} from '../../../../../../shared/file-links/file-uri-path'
+} from '#shared/file-links/file-uri-path'
 import { projectMarkdownHrefForClipboard } from '@/lib/editor/markdown/markdown-internal-links'
 
 export function isRelativeClipboardLink(href: string): boolean {

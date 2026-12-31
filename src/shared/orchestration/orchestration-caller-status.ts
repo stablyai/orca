@@ -1,12 +1,12 @@
 /** Host-resolved Orca session identity comes from the injected environment, never flags. Terminal agents lack it;
  * orca status --json publishes it as caller. */
-export type OrchestrationCallerSession = {
+type OrchestrationCallerSession = {
   orcaSessionId: string
   live: boolean
 }
 
 /** The host refused the session this process names, so it cannot act as it right now. */
-export type OrchestrationCallerRefusal = {
+type OrchestrationCallerRefusal = {
   live: false
   refusal: { code: string; message: string }
 }

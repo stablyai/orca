@@ -2,7 +2,7 @@
 
 import { afterEach, expect, it, vi } from 'vitest'
 import { ORCA_WORKTREE_FILE_CHANGE_EVENT } from '@/runtime/files/watching/worktree-file-change-event'
-import type { FsChangeEvent } from '../../../../../shared/file-watch/filesystem-change-event'
+import type { FsChangeEvent } from '#shared/file-watch/filesystem-change-event'
 import {
   blobUrlCache,
   cacheLocalImageBlob,

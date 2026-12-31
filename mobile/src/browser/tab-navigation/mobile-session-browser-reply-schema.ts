@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { salvagedOptional, salvagingArray } from '../../../../src/shared/validation/zod-salvage'
+import { salvagedOptional, salvagingArray } from '#shared/validation/zod-salvage'
 
 // Require the reply object; browserPageId is only a guarded optional focus hint.
 export const browserTabCreatedSchema = z.looseObject({

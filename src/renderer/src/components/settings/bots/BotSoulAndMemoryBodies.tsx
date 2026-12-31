@@ -4,10 +4,12 @@ import type { BotRef } from '@/lib/bot-hosts'
 import { Button } from '@/components/ui/button'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useBotHostLabel } from '../../bots/hosts/use-bot-host-label'
 import { BotMemoryPanel } from './BotMemoryPanel'
 import { BotSoulEditor } from './BotSoulEditor'
 import type { BotHome } from './bot-home-files'
+import { soulEditKey } from './soul-edits'
 import { type BotHomeFile, useBotHomeFile } from './use-bot-home-file'
 
 function BotHomeFileBody({
@@ -68,12 +70,16 @@ export function BotSoulBody({
 }): React.ReactNode {
   const t = useTranslate()
   const soul = useBotHomeFile(home, 'SOUL.md')
+  const account = useAppStoreKey('orcaProfileAuthStatus', (status) => status?.cloud?.userId ?? null)
+  const editKey = soulEditKey(home, account)
   return (
     <BotHomeFileBody home={home} file={soul} name="SOUL.md">
       {(file) => (
         <>
           <BotSoulEditor
             file={file}
+            key={editKey}
+            editKey={editKey}
             label={t('settings.bots.soul', 'Soul')}
             onOpenAsFile={onOpenAsFile}
           />

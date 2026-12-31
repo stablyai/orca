@@ -1,16 +1,13 @@
 // Look around in the Automations section: looking spins, a failed or usage-limit-stopped look shows as
 // trouble, Look now on hover or focus, and its settings in the ⋯ menu.
-import { botCodedText } from '../../../../../shared/bots/core/bot-failure-copy'
+import { botCodedText } from '#shared/bots/core/bot-failure-copy'
 import { useMemo } from 'react'
 import { LoaderCircle, RefreshCw, Settings, Eye } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
-import type { Bot } from '../../../../../shared/bot-types'
-import {
-  botLookAround,
-  type UpNextState
-} from '../../../../../shared/bots/look-around/bot-look-around'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import type { Bot } from '#shared/bot-types'
+import { botLookAround, type UpNextState } from '#shared/bots/look-around/bot-look-around'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { BotAutomationCardRow } from '../automations/bot-automation-card'
 import { botMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import { openBotSettings } from '@/lib/bots/settings/bot-settings-open'
