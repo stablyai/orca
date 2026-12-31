@@ -261,6 +261,7 @@ export type RuntimePtyTitleTrackerEntry = {
 }
 
 export type RuntimeHeadlessTerminal = {
+  attachedConnection?: number
   emulator: HeadlessEmulator
   placeholderImages: KittyPlaceholderImages
   outputSequence: number

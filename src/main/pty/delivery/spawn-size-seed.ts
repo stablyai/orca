@@ -1,5 +1,5 @@
-import { shouldSeedPreAttachPtySize } from '../delivery/attached-pty-size'
-import { ptySizes } from '../../../pty/delivery/visibility-state'
+import { shouldSeedPreAttachPtySize } from './attached-pty-size'
+import { ptySizes } from './visibility-state'
 
 export type PtySpawnSizeSeed = {
   cachedBeforeAttach: { cols: number; rows: number } | undefined

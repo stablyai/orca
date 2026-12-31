@@ -17,6 +17,9 @@ import {
   toComposedSearchQuery
 } from '#shared/quick-open/quick-open-path-search'
 import { foldSearchText } from '#shared/locale-lowercase-index'
+import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
+import { formatAutomationRunLabel } from './automation-run-identity-label'
 
 export type AutomationRunsDashboardRun = AutomationRunWorkspaceRecord &
   Pick<
@@ -130,14 +133,23 @@ export function getAutomationRunsScope(row: AutomationListRow): AutomationRunsSc
 
 export function buildAutomationRunsDashboardEntries(
   rows: readonly AutomationListRow[],
-  runsByRowKey: ReadonlyMap<string, readonly AutomationRunsDashboardRun[]>
+  runsByRowKey: ReadonlyMap<string, readonly AutomationRunsDashboardRun[]>,
+  t: Translate = translate
 ): AutomationRunsDashboardEntry[] {
   return rows
     .flatMap((row) =>
       (runsByRowKey.get(row.key) ?? []).map((run) => ({
         key: `${row.key}:${run.id}`,
         hostKey: getAutomationRunsHostKey(row),
-        searchText: foldSearchText([row.automation.name, run.title, row.hostLabel].join('\n')),
+        // Stored titles say "run N"; the row shows the localized "Run #N" identity.
+        searchText: foldSearchText(
+          [
+            row.automation.name,
+            run.title,
+            row.hostLabel,
+            typeof run.runNumber === 'number' ? formatAutomationRunLabel(run, t) : ''
+          ].join('\n')
+        ),
         row,
         run,
         scope: getAutomationRunsScope(row)
