@@ -27,63 +27,6 @@ const RECONCILIATION_PULL_ARG_PATTERN =
 // Why: --no-rebase (historical merge default) predates the 2.25 baseline, so this fallback is safe on every supported Git.
 export const MERGE_RECONCILIATION_PULL_ARGS = ['--no-rebase']
 
-function originalIndexAfterRemovals(
-  redactedIndex: number,
-  removed: readonly { start: number; end: number }[]
-): number {
-  let original = redactedIndex
-  for (const span of removed) {
-    if (span.start > original) {
-      break
-    }
-    original += span.end - span.start
-  }
-  return original
-}
-
-export function findUrlCredentialSpans(message: string): { start: number; end: number }[] {
-  const passwordSpans: { start: number; end: number }[] = []
-  // Search fixed delimiters first so long scheme-like words cannot cause quadratic retries.
-  for (
-    let separator = message.indexOf('://');
-    separator !== -1;
-    separator = message.indexOf('://', separator + 3)
-  ) {
-    if (!hasUrlSchemeBefore(message, separator)) {
-      continue
-    }
-    const authorityStart = separator + 3
-    URL_USERPASS_PATTERN.lastIndex = authorityStart
-    const credentials = URL_USERPASS_PATTERN.exec(message)
-    if (credentials) {
-      passwordSpans.push({ start: authorityStart, end: authorityStart + credentials[0].length })
-    }
-  }
-  const withoutPasswords = stripSpans(message, passwordSpans)
-  const tokenSpans: { start: number; end: number }[] = []
-  for (const match of withoutPasswords.matchAll(HTTPS_TOKEN_URL_PATTERN)) {
-    const scheme = match[1] ?? ''
-    // Why: token matches are on the password-stripped string; later tokens must not treat earlier tokens as removed.
-    const start = originalIndexAfterRemovals(match.index + scheme.length, passwordSpans)
-    const end = originalIndexAfterRemovals(match.index + match[0].length, passwordSpans)
-    tokenSpans.push({ start, end })
-  }
-  return [...passwordSpans, ...tokenSpans]
-}
-
-function stripSpans(message: string, spans: readonly { start: number; end: number }[]): string {
-  if (spans.length === 0) {
-    return message
-  }
-  let retainedStart = 0
-  let stripped = ''
-  for (const span of spans) {
-    stripped += message.slice(retainedStart, span.start)
-    retainedStart = span.end
-  }
-  return stripped + message.slice(retainedStart)
-}
-
 export function stripCredentialsFromMessage(message: string): string {
   const spans: string[] = []
   let retainedStart = 0
