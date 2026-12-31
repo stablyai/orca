@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type {
   AgentJournalItemBody,
   AgentJournalMessageItem,
@@ -6,10 +6,32 @@ import type {
   AgentJournalSubmission,
   AgentJournalTurnItem
 } from '#shared/agent-session/journal/agent-session-journal-types'
+import Database from '../../sqlite/sync-database'
+import { JournalSqlScope } from '../../native-chat/agent-session-journal/chat-reads/journal-sql-scope'
+import { runJournalTransaction } from '../../native-chat/agent-session-journal/database/journal-database'
+import { migrateJournalDomainSchema } from '../../native-chat/agent-session-journal/database/journal-domain-migrations'
+import { writeJournalDomainCurrentItem } from '../../native-chat/agent-session-journal/items/journal-domain-current-item'
+import {
+  readJournalDomainOperationWindow,
+  type JournalOperationWindowAnchors
+} from '../../native-chat/agent-session-journal/operation-window/journal-domain-operation-window'
+import { botChatReads } from '../chats/bot-chat-reads'
 import { ownerChatLines, tidyUpPrompt } from './bot-memory-tidy-up'
 import { prepareTidyUpFormat } from './bot-memory-tidy-up-format'
 import { tidyUpOpsPrompt } from './bot-memory-tidy-up-ops-prompt'
 import { ownSkillsText } from './bot-memory-tidy-up-skills'
+
+const chatRows = vi.hoisted(() => ({
+  read: (_anchors: JournalOperationWindowAnchors): unknown => null
+}))
+vi.mock('../hosts/bot-structured-host', async (load) => ({
+  ...(await load<Record<string, unknown>>()),
+  requireStructuredHost: async () => ({
+    journalReads: async () => ({
+      operationWindow: async (anchors: JournalOperationWindowAnchors) => chatRows.read(anchors)
+    })
+  })
+}))
 
 const message = (
   itemId: string,
@@ -225,4 +247,48 @@ describe("Tidy-up's own skills", () => {
     expect(crowd).toContain('| Skill s99: About 99\n| Rule 99. xxx')
     expect(crowd).toMatch(/\n\| \(400 more skills are not shown\.\)$/)
   })
+})
+
+// One chat past the 64 MiB read limit failed every tidy-up, and its start never moved on (#70980).
+it('reads the newest turns of a chat too large for one read, instead of failing', async () => {
+  const db = new Database(':memory:')
+  try {
+    migrateJournalDomainSchema(db)
+    db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
+      VALUES('chat','workspace','epoch',100,1)`).run()
+    const giant = 'x'.repeat(24 * 2 ** 20)
+    const texts = [giant, giant, giant, ...Array.from({ length: 8 }, (_, n) => `Rule ${n}`)]
+    const rows = texts.flatMap((text, n) => [
+      message(`ask-${n}`, 'user', text, { kind: 'thread' }),
+      turnRecord(`turn-${n}`, { turnId: `t${n}`, state: 'completed', userItemId: `ask-${n}` })
+    ])
+    runJournalTransaction(db, () => {
+      for (const [index, row] of rows.entries()) {
+        writeJournalDomainCurrentItem(
+          db,
+          { sessionId: 'chat', epoch: 'epoch' },
+          { item: { ...row, sequence: index + 1 }, hidden: false, ownerFence: 1 }
+        )
+      }
+    })
+    chatRows.read = (anchors) =>
+      readJournalDomainOperationWindow(new JournalSqlScope(db, 'chat', 'epoch'), anchors)
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the stubbed host lookup takes the runtime.
+    const read = await botChatReads({} as never).messagesSince('chat', 5)
+
+    expect(ownerChatLines(read, 5).map(({ text }) => text.slice(0, 6))).toEqual([
+      'xxxxxx',
+      'Rule 0',
+      'Rule 1',
+      'Rule 2',
+      'Rule 3',
+      'Rule 4',
+      'Rule 5',
+      'Rule 6',
+      'Rule 7'
+    ])
+  } finally {
+    db.close()
+  }
 })

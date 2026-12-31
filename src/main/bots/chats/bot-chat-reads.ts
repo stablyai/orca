@@ -16,13 +16,15 @@ import { requireStructuredHost } from './bot-chat-session'
 import type { JournalOperationWindowAnchors } from '../../native-chat/agent-session-journal/operation-window/journal-domain-operation-window'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { type BotChatJournal, NO_BOT_MEMORY_SOURCES } from '../turns/bot-turn-rows'
+import { isJournalReaderReplyLimitFailure } from '../../native-chat/agent-session-journal/sql-reader/journal-sql-reader-reply-limit'
 import type { JournalSqlReads } from '../../native-chat/agent-session-journal/journal-sql-reads'
 import type { JournalSqlReaderPool } from '../../native-chat/agent-session-journal/journal-sql-reader-pool'
 import { gatherBotMemorySources } from '#shared/bots/turns/bot-memory-source'
 
 type BotChatReads = {
   /** At least every user and assistant message observed at or after `since`, with the rows and
-   *  submissions that say who opened each turn and which sends it took; callers still filter by time. */
+   *  submissions that say who opened each turn and which sends it took; callers still filter by time.
+   *  Of a chat with more than one read may return, its newest turns. */
   messagesSince: (
     sessionId: string,
     since: number
@@ -184,8 +186,29 @@ export function botChatReads(runtime: ChatHostRuntime): BotChatReads {
   }
   return {
     // Tool calls and reasoning are nearly all of a long chat, and can pass the reader's reply limit.
-    messagesSince: (sessionId, since) =>
-      window(sessionId, { observedSince: since, turnShape: true, withoutReasoning: true }),
+    messagesSince: async (sessionId, since) => {
+      const read = (from: Pick<JournalOperationWindowAnchors, 'observedSince' | 'latestTurns'>) =>
+        window(sessionId, { ...from, turnShape: true, withoutReasoning: true })
+      const unlessTooLarge = (error: unknown) => {
+        if (!isJournalReaderReplyLimitFailure(error)) {
+          throw error
+        }
+        return null
+      }
+      const all = await read({ observedSince: since }).catch(unlessTooLarge)
+      if (all) {
+        return all
+      }
+      // Too much for one read: its newest turns, twice as many while they fit.
+      let newest = await read({ latestTurns: 1 })
+      for (let turns = 2; ; turns *= 2) {
+        const more = await read({ latestTurns: turns }).catch(unlessTooLarge)
+        if (!more || more.items.length === newest.items.length) {
+          return newest
+        }
+        newest = more
+      }
+    },
     turnItems: async (sessionId, turns, signal, takesOver, neverReached) => {
       if (turns.length === 0) {
         return new Map()

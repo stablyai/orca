@@ -122,6 +122,9 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
     newChats: async (bot, since) => {
       const reads = botChatReads(runtime)
       const chats: TidyUpChat[] = []
+      const unread: string[] = []
+      let anyRead = false
+      let failure: unknown
       // Newest first, and no more than the prompt reads.
       for (const record of chatsSpokenInSince(botSessions(bot), since)) {
         if (chats.length === TIDY_UP_CHATS.max) {
@@ -131,12 +134,25 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
         if (isBotBackgroundRun(store, record)) {
           continue
         }
-        const lines = ownerChatLines(await reads.messagesSince(sessionId, since), since)
+        const journal = await reads.messagesSince(sessionId, since).catch((error: unknown) => {
+          console.warn('[bots] tidy-up left out a chat it could not read', sessionId, error)
+          failure = error
+          unread.push(record.conversationName ?? sessionId)
+          return null
+        })
+        if (!journal) {
+          continue
+        }
+        anyRead = true
+        const lines = ownerChatLines(journal, since)
         if (lines.some(({ by }) => by === 'owner')) {
           chats.push({ title: record.conversationName ?? null, lines })
         }
       }
-      return chats
+      if (unread.length > 0 && !anyRead) {
+        throw failure
+      }
+      return { chats, unread }
     },
     stripExpiredAttachments: async (text) => {
       const host = await requireStructuredHost(runtime)
