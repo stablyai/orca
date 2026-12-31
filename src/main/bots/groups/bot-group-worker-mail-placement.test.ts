@@ -90,7 +90,7 @@ function releaseRoom({ threadId, elsewhere }: { threadId?: string; elsewhere?: s
       type
     })
   /** Scout's running turn asks Writer, as `orca orchestration send --to bot:Writer` does. */
-  const askWriter = (operationId: string) => {
+  const askWriter = (operationId: string, mail: { subject?: string; body?: string } = {}) => {
     const request = {
       fromBotId: 'scout',
       toBotId: 'writer',
@@ -112,7 +112,8 @@ function releaseRoom({ threadId, elsewhere }: { threadId?: string; elsewhere?: s
         runId: run.id,
         from: `orca_session_id:${SCOUT}`,
         to: `orca_session_id:${WRITER}`,
-        subject: 'Notes ready?',
+        subject: mail.subject ?? 'Notes ready?',
+        ...(mail.body === undefined ? {} : { body: mail.body }),
         type: 'question'
       }
     })
@@ -120,6 +121,39 @@ function releaseRoom({ threadId, elsewhere }: { threadId?: string; elsewhere?: s
       throw new Error('Question not admitted')
     }
     groups.noteMailed({ operationId }, 'writer', admitted.message.id)
+    return admitted.message
+  }
+  /** Another member's mail in the same request root, addressed to Writer. */
+  const otherMemberMail = (subject: string, body: string) => {
+    const request = {
+      fromBotId: 'other',
+      toBotId: 'writer',
+      purpose: 'question',
+      depth: 1
+    } as const
+    const group = {
+      id: root.groupId,
+      rootRequestId: root.id,
+      rootSequence: root.sequence,
+      sourceSessionId: SCOUT,
+      targetSessionId: WRITER
+    }
+    const admitted = db.botRequests.admitBotRequest({
+      ...request,
+      rootKey: root.id,
+      record: JSON.stringify({ ...request, group }),
+      message: {
+        runId: run.id,
+        from: `orca_session_id:${SCOUT}-other`,
+        to: `orca_session_id:${WRITER}`,
+        subject,
+        body,
+        type: 'question'
+      }
+    })
+    if (admitted.kind !== 'sent') {
+      throw new Error('Other member mail not admitted')
+    }
     return admitted.message
   }
   const answer = (question: MessageRow) =>
@@ -186,7 +220,19 @@ function releaseRoom({ threadId, elsewhere }: { threadId?: string; elsewhere?: s
     )
     return botGroupRoomTimeline(page.messages, page.replies).map((row) => row.id)
   }
-  return { groups, store, post, workerMail, askWriter, answer, wake, withdraw, finish, shown }
+  return {
+    groups,
+    store,
+    post,
+    workerMail,
+    askWriter,
+    otherMemberMail,
+    answer,
+    wake,
+    withdraw,
+    finish,
+    shown
+  }
 }
 
 it.each([
@@ -213,12 +259,17 @@ it.each([
 )
 
 it("posts the reply to another member's answer where it ends, below the reply that asked", async () => {
-  const { post, workerMail, askWriter, answer, wake, finish, shown } = releaseRoom({
+  const { store, post, workerMail, askWriter, answer, wake, finish, shown } = releaseRoom({
     elsewhere: 'thread-notes'
   })
   const report = wake(SCOUT, 'report', workerMail('question'))
   const question = askWriter('report')
   const asked = wake(WRITER, 'writer-turn', question)
+  expect(store.message(asked)?.requester).toEqual({
+    id: 'scout',
+    name: 'Scout',
+    question: 'Notes ready?'
+  })
   await finish(SCOUT, 'report', 'Asking Writer for the notes')
   await finish(WRITER, 'writer-turn', 'Ready')
   const read = wake(SCOUT, 'read', answer(question), workerMail('status'))
@@ -226,6 +277,34 @@ it("posts the reply to another member's answer where it ends, below the reply th
   await finish(SCOUT, 'read', 'The notes are ready')
 
   expect(await shown()).toEqual(['post', 'later-post', report, asked, 'newest-post', read])
+})
+
+it('quotes the ask once when the mail body starts with its subject', async () => {
+  const { store, workerMail, askWriter, wake } = releaseRoom({})
+  wake(SCOUT, 'report', workerMail('question'))
+  const question = askWriter('report', {
+    subject: 'Notes ready?',
+    body: 'Notes ready?\nWhich notes are done?'
+  })
+  const asked = wake(WRITER, 'writer-turn', question)
+  expect(store.message(asked)?.requester).toEqual({
+    id: 'scout',
+    name: 'Scout',
+    question: 'Notes ready? Which notes are done?'
+  })
+})
+
+it("quotes only the requester's own mail when another member writes in the same request", async () => {
+  const { store, workerMail, askWriter, otherMemberMail, wake } = releaseRoom({})
+  wake(SCOUT, 'report', workerMail('question'))
+  const question = askWriter('report', { subject: 'Notes ready?', body: 'Are the notes ready?' })
+  const other = otherMemberMail('Unrelated update', 'I am still working')
+  const asked = wake(WRITER, 'writer-turn', question, other)
+  expect(store.message(asked)?.requester).toEqual({
+    id: 'scout',
+    name: 'Scout',
+    question: 'Notes ready? Are the notes ready?'
+  })
 })
 
 it.each([

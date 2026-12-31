@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { BotGroupMessage } from '../../../../../shared/bots/groups/bot-group'
@@ -15,7 +16,7 @@ export function BotGroupPeerRequestLine({
   if (!line) {
     return null
   }
-  return (
+  const peer = (
     <p data-group-peer-request className="text-center text-xs text-chat-foreground-faint">
       {line.kind === 'asked'
         ? t('bots.groups.peerAsked', '{{from}} asked {{to}}', line)
@@ -31,5 +32,40 @@ export function BotGroupPeerRequestLine({
                   line
                 )}
     </p>
+  )
+  if (line.kind !== 'asked' || !line.question) {
+    return peer
+  }
+  return (
+    <div className="flex flex-col items-center gap-1">
+      {peer}
+      <PeerQuestion question={line.question} />
+    </div>
+  )
+}
+
+/** The asker's words, cut to two lines until clicked open. */
+function PeerQuestion({ question }: { question: string }): React.JSX.Element {
+  const [expanded, setExpanded] = useState(false)
+  const className =
+    'block max-w-xl whitespace-pre-wrap text-center text-xs text-chat-foreground-faint [overflow-wrap:anywhere]'
+  if (question.length <= 160 && !question.includes('\n')) {
+    return (
+      <p data-group-peer-question className={className}>
+        {question}
+      </p>
+    )
+  }
+  return (
+    <button
+      type="button"
+      data-group-peer-question
+      aria-expanded={expanded}
+      title={expanded ? undefined : question}
+      onClick={() => setExpanded((open) => !open)}
+      className={`${className} cursor-pointer hover:text-chat-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none`}
+    >
+      <span className={expanded ? 'block' : 'line-clamp-2'}>{question}</span>
+    </button>
   )
 }
