@@ -25,6 +25,11 @@ ${close}`
     ])
   })
 
+  it('keeps bare carriage returns as line breaks in the displayed question and answer', () => {
+    const text = String.raw`${open}[{"question":"First\rSecond","answer":"a\rb\rc"}]${close}`
+    expect(replies(text)).toEqual([{ question: 'First\nSecond', answer: 'a\nb\nc' }])
+  })
+
   it('never drops surrounding text or a malformed sibling by showing a partial reply', () => {
     const item = '{"question":"Branch?","answer":"stable"}'
     for (const text of [

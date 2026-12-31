@@ -43,6 +43,11 @@ export function NativeChatUserMessageBody({
   onRefolded?: () => void
 }): React.JSX.Element {
   const content = drawnMarkdown ?? markdown
+  // The stored JSON escapes line breaks and includes IDs that the bubble never draws.
+  const foldText = useMemo(
+    () => replies?.map(({ question, answer }) => `${question}\n${answer}`).join('\n\n') ?? markdown,
+    [markdown, replies]
+  )
   // A launch prompt is text only, so its images arrive as `@` paths.
   const drawsImages = !replies && structuredAttachments && runtimeContext !== undefined
   const imagePaths = useMemo(
@@ -104,7 +109,7 @@ export function NativeChatUserMessageBody({
       {replyQuote}
       <NativeChatUserMessageFold
         messageId={messageId}
-        markdown={markdown}
+        markdown={foldText}
         onRefolded={onRefolded}
         // List numbers hang into the bubble's padding; clipping at the text edge cut them off.
         className="-mx-3.5 px-3.5"

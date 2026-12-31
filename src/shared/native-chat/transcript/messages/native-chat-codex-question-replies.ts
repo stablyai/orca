@@ -57,7 +57,11 @@ function parseCodexQuestionReplies(text: string): CodexQuestionReply[] | null {
     ) {
       return null
     }
-    replies.push({ question, answer })
+    // A bare CR disappears in rendered code. Preserve the line break for display and Find.
+    replies.push({
+      question: question.replaceAll(/\r(?!\n)/g, '\n'),
+      answer: answer.replaceAll(/\r(?!\n)/g, '\n')
+    })
   }
   return replies
 }
