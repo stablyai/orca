@@ -16,15 +16,19 @@ type Sight = {
   onScreen: boolean
   since: number | null
   place: DOMRect | null
+  /** Under way to another place, after it could be read: its wait starts as it comes to rest. */
+  sliding: boolean
   /** How long it takes to read. */
   readonly ms: number
   /** In a box that moves with the keyboard and what is typed, so nothing else comes to lie where it was. */
   readonly inBox: boolean
 }
 
-/** Since when each has lain in sight at one place; null while it can't be read, such as under a sheet. */
+/** Since when each has lain in sight at one place: Infinity until a frame draws it there, null while something
+ *  such as a sheet covers it. */
 const sights = new Map<Element, Sight>()
 let timer: ReturnType<typeof setTimeout> | undefined
+let frame = 0
 let edges: IntersectionObserver | undefined
 /** When the page last changed: rows can slide for a moment after it. */
 let changedAt = -Infinity
@@ -46,24 +50,44 @@ function isInSight(element: Element, box: DOMRect): boolean {
 }
 
 /** Neither edge stayed near where it was: a row that closed up, not a bar that takes one button more. */
-const slid = (from: number, to: number, end: number, endNow: number): boolean =>
-  Math.min(Math.abs(to - from), Math.abs(endNow - end)) > Math.min((endNow - to) / 2, MOVED_PX)
+const slid = (from: number, to: number, end: number, endNow: number, by: number): boolean =>
+  Math.min(Math.abs(to - from), Math.abs(endNow - end)) > Math.min((endNow - to) / 2, by)
 
-const hasLeft = (from: DOMRect | null, box: DOMRect): boolean =>
+const hasLeft = (from: DOMRect | null, box: DOMRect, by: number): boolean =>
   from === null ||
-  slid(from.left, box.left, from.right, box.right) ||
-  slid(from.top, box.top, from.bottom, box.bottom)
+  slid(from.left, box.left, from.right, box.right, by) ||
+  slid(from.top, box.top, from.bottom, box.bottom, by)
 
-/** Looks what can be read now, and for a while again, until all that is on the screen has been for a moment. */
-export const lookAround = (): void => look(LOOK_AGAIN_MS, true)
-
-/** `anew` asks again what covers those already read; else only whether they moved. */
-function look(wait: number, anew = false): void {
+/** Drops what can't be read any more. What came counts from the frame that draws it, which on a slow phone is late. */
+export function lookAround(): void {
+  look(false)
   clearTimeout(timer)
-  timer = undefined
+  cancelAnimationFrame(frame)
+  frame = requestAnimationFrame(() => lookOn(LOOK_AGAIN_MS))
+}
+
+function lookIn(ms: number, next: number): void {
+  clearTimeout(timer)
+  cancelAnimationFrame(frame)
+  timer = setTimeout(() => {
+    frame = requestAnimationFrame(() => lookOn(next))
+  }, ms)
+}
+
+/** Looks again until all that is on the screen has been for a moment. */
+function lookOn(wait: number): void {
+  const { watching, settled } = look(true)
+  if (watching && performance.now() - changedAt < SECOND_TAP_MS) {
+    lookIn(LOOK_AGAIN_MS, LOOK_AGAIN_MS)
+  } else if (!settled && wait < LAST_LOOK_MS) {
+    lookIn(wait, wait * 1.2)
+  }
+}
+
+function look(inFrame: boolean): { watching: boolean; settled: boolean } {
   if (document.visibilityState !== 'visible') {
     sights.forEach((sight) => (sight.since = null))
-    return
+    return { watching: false, settled: true }
   }
   const now = performance.now()
   let settled = true
@@ -77,33 +101,34 @@ function look(wait: number, anew = false): void {
     const box = element.getBoundingClientRect()
     const byHand = [...scrolled].some((list) => list instanceof Node && list.contains(element))
     const isRead = sight.since !== null && now - sight.since >= sight.ms
-    if ((anew || !isRead) && !isInSight(element, box)) {
+    const moved =
+      !byHand && !(isRead && sight.inBox) && hasLeft(sight.place, box, sight.sliding ? 1 : MOVED_PX)
+    // Once read, what covers it is asked at a touch, or as a sheet comes or goes.
+    if (!(inFrame && isRead) && !isInSight(element, box)) {
       sight.since = null
-    } else if (
-      sight.since === null ||
-      (!byHand && !(isRead && sight.inBox) && hasLeft(sight.place, box))
-    ) {
-      sight.since = now
-      sight.place = box
-    } else if (byHand) {
-      sight.place = box
+    } else if (moved || sight.since === null || sight.since === Infinity) {
+      sight.sliding ||= isRead
+      sight.since = inFrame ? now : Infinity
+      if (inFrame) {
+        sight.place = box
+      }
+    } else {
+      sight.sliding = false
+      if (byHand) {
+        sight.place = box
+      }
     }
     settled &&= sight.since !== null && now - sight.since >= sight.ms
   }
   scrolled.clear()
-  if (watching && now - changedAt < SECOND_TAP_MS) {
-    timer = setTimeout(look, LOOK_AGAIN_MS, LOOK_AGAIN_MS)
-  } else if (!settled && wait < LAST_LOOK_MS) {
-    timer = setTimeout(look, wait, wait * 1.2)
-  }
+  return { watching, settled }
 }
 
 function noteChange(): void {
   const now = performance.now()
   // While it keeps changing the next look is already due.
   if (now - changedAt >= SECOND_TAP_MS) {
-    clearTimeout(timer)
-    timer = setTimeout(look, LOOK_AGAIN_MS, LOOK_AGAIN_MS)
+    lookIn(LOOK_AGAIN_MS, LOOK_AGAIN_MS)
   }
   changedAt = now
 }
@@ -148,7 +173,7 @@ export function watchSight(
   { ms = SECOND_TAP_MS, inBox = false } = {}
 ): () => void {
   edges ??= startWatching()
-  sights.set(element, { onScreen: false, since: null, place: null, ms, inBox })
+  sights.set(element, { onScreen: false, since: null, place: null, sliding: false, ms, inBox })
   edges.observe(element)
   return () => {
     sights.delete(element)
