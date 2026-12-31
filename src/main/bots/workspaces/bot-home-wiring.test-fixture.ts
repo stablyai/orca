@@ -1,8 +1,8 @@
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { Bot } from '../../../shared/bot-types'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import type { Bot } from '#shared/bot-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { HOST_TEST_LOCATION } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { BotController } from '../core/bot-controller'
 import { localBotHomeFilesystem, writeBotHome } from './bot-home'
@@ -21,6 +21,7 @@ export async function createBotHarness(
   await writeBotHome(localBotHomeFilesystem, join(botsRoot, savedBot.id), savedBot)
   const agentChangedCalls: Bot[] = []
   let flushCount = 0
+  let flushed = Promise.resolve()
   const rootCalls: string[] = []
   const store = {
     getBots: () => [savedBot],
@@ -36,6 +37,7 @@ export async function createBotHarness(
     getSettings: () => ({}),
     flushPendingOrThrowAsync: async () => {
       flushCount += 1
+      await flushed
     }
   }
   const bots = new BotController({
@@ -50,6 +52,7 @@ export async function createBotHarness(
     botAgentChanged: (next) => agentChangedCalls.push(next),
     botsRoot: () => botsRoot,
     slackIconsRoot: () => join(botsRoot, 'icons'),
+    shareRolesFile: () => join(botsRoot, 'bot-share-roles.json'),
     filesystem: localBotHomeFilesystem
   })
   const rootBySession = new Map<string, string>()
@@ -81,6 +84,9 @@ export async function createBotHarness(
     rootBySession,
     rootCalls,
     flushes: () => flushCount,
+    holdFlushes: (until: Promise<void>) => {
+      flushed = until
+    },
     agentChangedCalls,
     bot: () => savedBot
   }

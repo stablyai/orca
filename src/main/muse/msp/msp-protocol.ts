@@ -2,6 +2,7 @@
 
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { isMspRecord } from './msp-protocol-errors'
 
 export {
   MSP_ERROR_CODES,
@@ -88,10 +89,23 @@ export const mspInitializeResultSchema = lazyZodSchema(() =>
 export type MspInitializeResult = z.infer<typeof mspInitializeResultSchema>
 
 export const mspModelEffortVariantSchema = lazyZodSchema(() =>
-  z.looseObject({
-    effort: z.string(),
-    description: z.string().nullish()
-  })
+  z
+    .looseObject({
+      effort: z.string().optional(),
+      tier: z.string().optional(),
+      description: z.string().nullish()
+    })
+    .refine((variant) => typeof variant.effort === 'string' || typeof variant.tier === 'string', {
+      message: 'Expected effort or tier'
+    })
+    .transform((variant) => {
+      const { tier, effort, ...rest } = variant
+      return {
+        ...rest,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: refine() above guarantees tier is a string whenever effort is absent.
+        effort: effort ?? (tier as string)
+      }
+    })
 )
 
 export const mspModelCatalogEntrySchema = lazyZodSchema(() =>
@@ -107,7 +121,8 @@ export const mspModelCatalogEntrySchema = lazyZodSchema(() =>
     isDefault: z.boolean().optional(),
     defaultReasoningEffort: z.string().nullish(),
     variants: z.array(z.string()).nullish(),
-    reasoningEffortVariants: z.array(mspModelEffortVariantSchema).nullish()
+    // Falls back to `variants`, so one odd entry does not hide every model.
+    reasoningEffortVariants: z.array(mspModelEffortVariantSchema).nullish().catch(undefined)
   })
 )
 export type MspModelCatalogEntry = z.infer<typeof mspModelCatalogEntrySchema>
@@ -134,15 +149,7 @@ export const mspSessionSchema = lazyZodSchema(() =>
       .nullish(),
     modelId: z.string().nullish(),
     reasoningEffort: z.string().nullish(),
-    approvalMode: z
-      .union([
-        z.string(),
-        z.looseObject({
-          mode: z.string().optional(),
-          effectiveMode: z.string().optional()
-        })
-      ])
-      .nullish(),
+    approvalMode: z.unknown().nullish(),
     goal: z.unknown().nullish(),
     contextUsage: z.unknown().nullish()
   })
@@ -173,7 +180,8 @@ export const mspSessionResumeResultSchema = lazyZodSchema(() =>
     history: z
       .looseObject({
         mode: z.string().optional(),
-        items: z.array(z.unknown()).optional(),
+        // Muse sends null here whenever it leaves the items out, as `excludeItems` asks.
+        items: z.array(z.unknown()).nullish(),
         events: z.array(z.unknown()).optional()
       })
       .optional()
@@ -464,20 +472,44 @@ export function mspSessionEffectiveModelId(session: MspSessionSnapshot): string 
   return session.model?.modelId ?? session.modelId ?? undefined
 }
 
+function extractMspApprovalModeRaw(raw: unknown): string | undefined {
+  if (typeof raw === 'string') {
+    return raw
+  }
+  if (!isMspRecord(raw)) {
+    return undefined
+  }
+  if (raw.effectiveMode !== undefined && raw.effectiveMode !== null) {
+    if (typeof raw.effectiveMode === 'string') {
+      return raw.effectiveMode
+    }
+    if (isMspRecord(raw.effectiveMode)) {
+      const inner =
+        raw.effectiveMode.effectiveMode !== undefined && raw.effectiveMode.effectiveMode !== null
+          ? raw.effectiveMode.effectiveMode
+          : raw.effectiveMode.mode
+      return typeof inner === 'string' ? inner : undefined
+    }
+    return undefined
+  }
+  return typeof raw.mode === 'string' ? raw.mode : undefined
+}
+
+export function parseMspApprovalMode(raw: unknown): MspApprovalMode | undefined {
+  const mode = extractMspApprovalModeRaw(raw)
+  if (
+    mode === 'allowAll' ||
+    mode === 'promptUnmatched' ||
+    mode === 'onRequest' ||
+    mode === 'denyUnmatched'
+  ) {
+    return mode
+  }
+  return undefined
+}
+
 export function mspSessionEffectiveApprovalMode(
   session: MspSessionSnapshot
 ): MspApprovalMode | undefined {
-  const raw =
-    typeof session.approvalMode === 'string'
-      ? session.approvalMode
-      : (session.approvalMode?.effectiveMode ?? session.approvalMode?.mode)
-  if (
-    raw === 'allowAll' ||
-    raw === 'promptUnmatched' ||
-    raw === 'onRequest' ||
-    raw === 'denyUnmatched'
-  ) {
-    return raw
-  }
-  return undefined
+  return parseMspApprovalMode(session.approvalMode)
 }

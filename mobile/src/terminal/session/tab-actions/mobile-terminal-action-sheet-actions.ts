@@ -28,21 +28,25 @@ export function getMobileTerminalActionSheetActions<
     return []
   }
   const phoneMode = args.isPhoneMode(target.handle)
+  const chatToggle = getMobileNativeChatToggleActions({
+    terminalHandle: target.handle,
+    tabs: args.tabs,
+    isTabChatView: args.isTabChatView,
+    nativeChatTranscriptIsLocalReadable: args.nativeChatTranscriptIsLocalReadable,
+    onToggle: args.onToggleChat,
+    t
+  })
+  const readsChat =
+    chatToggle.length > 0 &&
+    args.tabs.some((tab) => tab.terminal === target.handle && args.isTabChatView(tab.id))
   return [
-    ...getMobileNativeChatToggleActions({
-      terminalHandle: target.handle,
-      tabs: args.tabs,
-      isTabChatView: args.isTabChatView,
-      nativeChatTranscriptIsLocalReadable: args.nativeChatTranscriptIsLocalReadable,
-      onToggle: args.onToggleChat,
-      t
-    }),
+    ...chatToggle,
     ...args.chatContinuationActions,
     {
       id: 'toggleDisplayMode',
       label: phoneMode
-        ? t('session.terminalActionSheetActions.switchToDesktop', 'Switch to desktop')
-        : t('session.terminalActionSheetActions.switchToPhone', 'Switch to phone'),
+        ? t('session.terminalActionSheetActions.useDesktopWidth', 'Use desktop width')
+        : t('session.terminalActionSheetActions.fitToPhone', 'Fit to phone'),
       icon: phoneMode ? Monitor : Smartphone,
       onPress: () => {
         args.onToggleDisplayMode(target.handle)
@@ -57,13 +61,18 @@ export function getMobileTerminalActionSheetActions<
         args.onRename(target)
       }
     },
-    {
-      id: 'clearTerminal',
-      label: t('session.terminalActionSheetActions.clearTerminal', 'Clear terminal'),
-      icon: Eraser,
-      onPress: () => {
-        args.onClear(target)
-      }
-    }
+    // The chat covers the terminal, so clearing it there would act on something unseen.
+    ...(readsChat
+      ? []
+      : [
+          {
+            id: 'clearTerminal',
+            label: t('session.terminalActionSheetActions.clearTerminal', 'Clear terminal'),
+            icon: Eraser,
+            onPress: () => {
+              args.onClear(target)
+            }
+          }
+        ])
   ]
 }

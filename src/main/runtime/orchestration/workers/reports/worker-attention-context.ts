@@ -42,8 +42,10 @@ export function projectWorkerAttentionContext(args: {
       dispatchStatus: args.facts.dispatchStatus
     }),
     pendingInput: args.facts.pendingInput,
+    pendingInputSequence: args.facts.pendingInputSequence,
     pendingGuidance: args.facts.pendingGuidance,
     pendingApproval: args.facts.pendingApproval,
+    pendingApprovalSequence: args.facts.pendingApprovalSequence,
     interrupted:
       args.facts.terminationReason === 'operator_close' ||
       args.facts.terminationReason === 'signaled',

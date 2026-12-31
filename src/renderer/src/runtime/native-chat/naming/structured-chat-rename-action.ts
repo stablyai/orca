@@ -1,6 +1,6 @@
 import type { AppState } from '@/store/types'
-import { canonicalExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { canonicalExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import {
   executionHostIdForStructuredTarget,
   legacyStructuredChatRenameOwner,

@@ -1,14 +1,11 @@
-import type {
-  NativeChatBlock,
-  NativeChatMessage
-} from '../../../shared/native-chat/native-chat-types'
+import type { NativeChatBlock, NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
-import { extractString } from '../../../shared/text/trimmed-string'
+import { extractString } from '#shared/text/trimmed-string'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { timestampMs } from '../../ai-vault/parsing/session-record-time'
 import { stripGrokUserQueryEnvelope } from '../../ai-vault/scanners/grok/session-scanner-grok-user-text'
 import { blockText, claudeContentBlocks, toolResultOutput } from './transcript-record-blocks'
-import { AGENT_SESSION_PASTED_IMAGE_SUFFIX_SOURCE } from '../../../shared/agent-session/agent-session-attachments'
+import { AGENT_SESSION_PASTED_IMAGE_SUFFIX_SOURCE } from '#shared/agent-session/agent-session-attachments'
 
 export function decodeGrokTranscriptLine(
   line: string,

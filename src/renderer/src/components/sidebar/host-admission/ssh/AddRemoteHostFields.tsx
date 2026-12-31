@@ -11,11 +11,13 @@ import {
   translateHostAccessLinkError,
   translateRemotePairingEndpointKind
 } from '@/lib/remote-pairing/remote-pairing-copy'
-import type { ParseHostAccessLinkResult } from '../../../../../../shared/remote-runtime/pairing/remote-pairing-address'
+import { cleanPastedPairingCode } from '#shared/remote-runtime/pairing/pasted-pairing-code'
+import type { ParseHostAccessLinkResult } from '#shared/remote-runtime/pairing/remote-pairing-address'
 import {
-  applyParsedSshHostInput,
-  type EditingTarget
-} from '../../../ssh-host-form/ssh-target-draft'
+  applySshHostInput,
+  shouldRevealPastedJumpHost
+} from '../../../ssh-host-form/pasted-ssh-command'
+import type { EditingTarget } from '../../../ssh-host-form/ssh-target-draft'
 import { SshHostAdvancedFields } from '../../../ssh-host-form/SshHostAdvancedFields'
 
 export function SshHostFields({
@@ -87,7 +89,12 @@ export function SshHostFields({
           value={form.host}
           disabled={disabled}
           autoFocus
-          onBlur={() => onFormChange(applyParsedSshHostInput)}
+          onBlur={(event) => {
+            onFormChange(applySshHostInput)
+            if (shouldRevealPastedJumpHost(form, event.relatedTarget)) {
+              setAdvancedOpen(true)
+            }
+          }}
           onChange={(event) => onFormChange((draft) => ({ ...draft, host: event.target.value }))}
           placeholder={t(
             'auto.components.sidebar.AddRemoteHostDialog.sshHostPlaceholder',
@@ -253,7 +260,7 @@ export function RemoteServerFields({
           aria-describedby={pairingCodeDescriptionId}
           value={pairingCode}
           disabled={disabled}
-          onChange={(event) => onPairingCodeChange(event.target.value)}
+          onChange={(event) => onPairingCodeChange(cleanPastedPairingCode(event.target.value))}
           placeholder={t(
             'auto.components.sidebar.AddRemoteHostDialog.pairingCodePlaceholder',
             'orca://pair?code=...'

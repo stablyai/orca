@@ -1,4 +1,8 @@
 // End-to-end bot turn context persistence across idle eviction, compaction, Orca restart, and firstRun.
+import {
+  BOT_WORK_CHOICE_DEFAULTS,
+  type BotWorkChoices
+} from '#shared/bots/settings/bot-work-choices'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -9,6 +13,7 @@ import {
 } from '#shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionMessagePayload } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { claudeToolBody } from '../../claude/structured/journal/claude-structured-item-translation'
 import { claudeCompactionRow } from '../../claude/structured/journal/claude-journal-compactions'
 import {
   HOST_TEST_LOCATION,
@@ -55,6 +60,7 @@ const sentText = (message: AgentJournalMessageItem): string =>
 /** Wire real botSessionInstructions + createBotTurnContext + StructuredAgentSessionHost together. */
 async function setupWiredBotChat(options?: {
   soul?: string
+  retainedPrompt?: boolean
   firstRun?: boolean
   legacyNoKeys?: boolean
   onStoppedRequest?: () => void
@@ -70,7 +76,9 @@ async function setupWiredBotChat(options?: {
     folderWorkspaceId: string
     chatSessionId: string
     firstRun?: true
+    choices: BotWorkChoices
   } = {
+    choices: BOT_WORK_CHOICE_DEFAULTS,
     id: BOT_ID,
     name: 'Pip',
     agent: 'claude',
@@ -143,7 +151,10 @@ async function setupWiredBotChat(options?: {
       return turnContext.launchUpdate?.(...args) ?? Promise.resolve(null)
     },
     launchedInstructions: (id: string) => turnContext.launchedInstructions?.(id) ?? null,
-    compacted: (id: string) => turnContext.compacted?.(id),
+    openedInstructions: (...args: Parameters<NonNullable<typeof turnContext.openedInstructions>>) =>
+      turnContext.openedInstructions?.(...args),
+    compacted: (...args: Parameters<NonNullable<typeof turnContext.compacted>>) =>
+      turnContext.compacted?.(...args),
     providerDisconnected: (id: string) => turnContext.providerDisconnected?.(id),
     unrun: (id: string, messageId: string) => turnContext.unrun?.(id, messageId),
     compactionGeneration: (id: string) => turnContext.compactionGeneration?.(id) ?? 0,
@@ -193,6 +204,10 @@ async function setupWiredBotChat(options?: {
     },
     wrapAdapter: (scripted) => ({
       ...scripted,
+      open: async (input) => ({
+        ...(await scripted.open(input)),
+        ...(options?.retainedPrompt && { promptAfterCompaction: 'opening-or-launch' as const })
+      }),
       awaitStoppedRequestEnd: async () => options?.onStoppedRequest?.(),
       acquire: async (input) => {
         await launchedOnAcquire()
@@ -320,6 +335,7 @@ async function setupWiredBotChat(options?: {
       )
       rig!.providerEvents().publish()
       await rig!.host.flushStreamedEvents(SESSION)
+      await eventually(() => expect(rig!.store.getRecord(SESSION)?.botContextKeys).toBeUndefined())
     }
   }
 }
@@ -370,11 +386,10 @@ it('keeps the digest across idle eviction, refreshes just the digest on restart 
 
   // Compaction through the real event sink clears memory + persisted keys -> next turn re-sends.
   await chat.emitCompaction()
-  await eventually(() => expect(rig!.store.getRecord(SESSION)?.botContextKeys).toBeUndefined())
   const afterCompact = await chat.sendAndComplete(textMsg('Post-compaction check'))
   expect(afterCompact).toContain('Your SOUL.md was updated')
   expect(afterCompact).toContain(SOUL_V2.trim())
-  expect(afterCompact).toContain('Your MEMORY.md changed')
+  expect(afterCompact).toContain(MEMORY_V1.trim())
   expect(afterCompact).toContain(RECENT_DIGEST.text)
   expect(await chat.sendAndComplete(textMsg('Steady state'))).toBe('Steady state')
 
@@ -382,8 +397,39 @@ it('keeps the digest across idle eviction, refreshes just the digest on restart 
   const resumed = await chat.sendAndComplete(textMsg('After restart'))
   expect(resumed).toContain(RECENT_DIGEST.text)
   expect(resumed).not.toContain('Your SOUL.md was updated')
-  expect(resumed).not.toContain('Your MEMORY.md changed')
+  expect(resumed).not.toContain(MEMORY_V1.trim())
   expect(await chat.sendAndComplete(textMsg('Again'))).toBe('Again')
+})
+
+it('restores only the retained prompt file a failed command changed and reverted', async () => {
+  const chat = await setupWiredBotChat({ retainedPrompt: true })
+  await chat.sendAndComplete(textMsg('Start'))
+  await waitForContextReceipt()
+  await chat.emitCompaction()
+  const unchanged = await chat.sendAndComplete(textMsg('Preview a different soul'), {
+    duringTurn: async (id) => {
+      await chat.writeSoul(SOUL_V2)
+      const path = `../${HOME_ID}/SOUL.md`
+      const command = `cp draft ${path}; cat ${path}; cp original ${path}; exit 1`
+      rig!.providerEvents().appendItem(
+        { provider: 'claude', sessionId: THREAD, uuid: id },
+        claudeToolBody({
+          tool: { id, name: 'Bash', input: { command } },
+          result: { toolUseId: id, output: SOUL_V2, failed: true }
+        }),
+        { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
+      await chat.writeSoul(SOUL_V1)
+    }
+  })
+  expect(unchanged).not.toContain(SOUL_V1.trim())
+  expect(unchanged).not.toContain(MEMORY_V1.trim())
+  await chat.settleTurnEnd(2)
+  await waitForContextReceipt()
+  await chat.emitCompaction()
+  const restored = await chat.sendAndComplete(textMsg('Continue'))
+  expect(restored).toContain(SOUL_V1.trim())
+  expect(restored).not.toContain(MEMORY_V1.trim())
 })
 
 it('does not let an in-flight turn taken receipt overwrite a compaction clear', async () => {
@@ -403,7 +449,6 @@ it('does not let an in-flight turn taken receipt overwrite a compaction clear', 
   const inFlight = chat.sendAndComplete(textMsg('Turn racing compaction'))
   await dispatchEntered.promise
   await chat.emitCompaction()
-  await eventually(() => expect(rig!.store.getRecord(SESSION)?.botContextKeys).toBeUndefined())
   releaseDispatch.resolve()
   await inFlight
 
@@ -412,7 +457,7 @@ it('does not let an in-flight turn taken receipt overwrite a compaction clear', 
   const next = await chat.sendAndComplete(textMsg('After racing compaction'))
   expect(next).toContain('Your name is Juno.')
   expect(next).toContain(SOUL_V2.trim())
-  expect(next).toContain('Your MEMORY.md changed')
+  expect(next).toContain(MEMORY_V1.trim())
 })
 
 it('does not let a delayed turn end overwrite a newer SOUL.md key after compaction', async () => {
@@ -452,7 +497,6 @@ it('does not let a delayed turn end overwrite a newer SOUL.md key after compacti
 
   // Compaction clears keys; external edit writes SOUL_V3; Turn 3 delivers SOUL_V3 and persists its key.
   await chat.emitCompaction()
-  await eventually(() => expect(rig!.store.getRecord(SESSION)?.botContextKeys).toBeUndefined())
   await chat.writeSoul(SOUL_V3)
   const turn3 = await chat.sendAndComplete(textMsg('Post-compaction turn'))
   expect(turn3).toContain(SOUL_V3.trim())

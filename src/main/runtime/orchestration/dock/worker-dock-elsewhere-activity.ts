@@ -1,6 +1,6 @@
 // Other chats' candidate workers' activity, refreshed by the chats whose Other chats rows count them
 // and kept apart from those chats' own activity, so their own islands and versions are untouched.
-import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { RuntimeHostPart } from '../../construction/runtime-host-part'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import {
   activityStore,
@@ -99,7 +99,9 @@ export type WorkerDockElsewhereActivitySource = {
 export function workerDockElsewhereActivitySource(
   db: OrchestrationDb,
   reader: string,
-  runtime: ActivityRuntime & Pick<OrcaRuntimeService, 'subscribeAgentStatusRowChanges'>
+  runtime: ActivityRuntime & {
+    parts: { host: Pick<RuntimeHostPart, 'subscribeAgentStatusRowChanges'> }
+  }
 ): WorkerDockElsewhereActivitySource {
   const panes = new Set<string>()
   const seen = new Map<string, string>()
@@ -124,7 +126,7 @@ export function workerDockElsewhereActivitySource(
         watchers.set(db, byReader)
       }
       byReader.set(reader, (byReader.get(reader) ?? 0) + 1)
-      const unsubscribe = runtime.subscribeAgentStatusRowChanges((pane) => {
+      const unsubscribe = runtime.parts.host.subscribeAgentStatusRowChanges((pane) => {
         if (!panes.has(pane)) {
           return
         }

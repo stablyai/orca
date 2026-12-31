@@ -2,12 +2,19 @@
 // minute) on the computer that holds the sign-ins, checks only accounts an enabled rule listens on, and
 // hands each match to the same event path the cloud's Slack, GitHub and Linear deliveries take, which
 // drops repeats.
-import type { AutomationRunEvent } from '../../shared/automation-event-triggers'
+import type { AutomationRunEvent } from '#shared/automation-event-triggers'
+import { automationRunFailure } from '#shared/automations/history/automation-run-failure-copy'
+import type { EventSkip } from '../automations/automation-trigger-runs'
 import { GoogleToolError, type GoogleApi } from './google-api-client'
-import type { UpcomingEvent } from './google-calendar-changes'
-import { GoogleCalendarSchedules } from './google-calendar-schedules'
-import { runCurrentCalendarTimer, timerTarget } from './google-calendar-timers'
-import { gmailChangesSince, gmailHistoryNow, gmailLabelIds } from './google-gmail-changes'
+import type { UpcomingEvent } from './calendar/google-calendar-changes'
+import { GoogleCalendarSchedules } from './calendar/google-calendar-schedules'
+import { runCurrentCalendarTimer, timerTarget } from './calendar/google-calendar-timers'
+import {
+  gmailChangesSince,
+  gmailHistoryNow,
+  gmailLabelIds,
+  type NewMail
+} from './google-gmail-changes'
 import {
   accountlessRulesPausedBy,
   calendarDueAt,
@@ -33,7 +40,7 @@ type Timer = ReturnType<typeof setTimeout>
 
 export type GoogleTriggerCheckerDeps = GoogleRuleSources & {
   api(account: string): GoogleApi | Promise<GoogleApi>
-  runForEvent(automationId: string, event: AutomationRunEvent): Promise<unknown>
+  runForEvent(automationId: string, event: AutomationRunEvent, skip?: EventSkip): Promise<unknown>
   readState(): GoogleTriggerState
   writeState(state: GoogleTriggerState): void
   now(): number
@@ -50,6 +57,7 @@ export class GoogleTriggerChecker {
   /** Each pending Calendar timer, with the rule and account it was set for. */
   private readonly timers = new Map<string, { timer: Timer; target: string }>()
   private readonly fired = new Set<string>()
+  private readonly calendarEventsSeenBeforeStart = new Map<string, string>()
   private warnedUnreadableDefault = false
 
   constructor(private readonly deps: GoogleTriggerCheckerDeps) {}
@@ -85,6 +93,7 @@ export class GoogleTriggerChecker {
     this.backoff.clear()
     this.schedules.clear()
     this.fired.clear()
+    this.calendarEventsSeenBeforeStart.clear()
   }
 
   private async check(): Promise<void> {
@@ -128,13 +137,19 @@ export class GoogleTriggerChecker {
     }
   }
 
-  // A rule that moved to another account (its own, or the default changed) stops its old timers.
+  // A rule that moved to another account (its own, or the default changed) or stopped listening
+  // drops its old timers and forgets the meetings it saw.
   private dropStaleTimers(targets: GoogleRuleTarget[]): void {
     const current = new Set(targets.filter(isCalendarTarget).map(timerTarget))
     for (const [id, entry] of this.timers) {
       if (!current.has(entry.target)) {
         ;(this.deps.clearTimer ?? clearTimeout)(entry.timer)
         this.timers.delete(id)
+      }
+    }
+    for (const [id, seenFor] of this.calendarEventsSeenBeforeStart) {
+      if (!current.has(seenFor)) {
+        this.calendarEventsSeenBeforeStart.delete(id)
       }
     }
   }
@@ -205,10 +220,19 @@ export class GoogleTriggerChecker {
     const labels = targets.some((target) => target.rule.label) ? await gmailLabelIds(api) : null
     let started = true
     for (const mail of changes.mail) {
-      for (const target of targets) {
-        const since = state.listeners[listenerKey(target.botId, account)] ?? now
-        if (mail.at >= since && gmailRuleMatches(target.rule, mail, labels)) {
-          started = (await this.fire(target, gmailRunEvent(target, mail))) && started
+      const listening = targets.filter(
+        (target) => mail.at >= (state.listeners[listenerKey(target.botId, account)] ?? now)
+      )
+      const matching = listening.filter((target) => gmailRuleMatches(target.rule, mail, labels))
+      for (const target of matching) {
+        started = (await this.fire(target, gmailRunEvent(target, mail))) && started
+      }
+      for (const target of listening) {
+        if (
+          !matching.some(({ automationId }) => automationId === target.automationId) &&
+          gmailRuleMatches(target.rule, { ...mail, senderVerified: true }, labels)
+        ) {
+          started = (await this.noteUnconfirmedSender(target, mail)) && started
         }
       }
     }
@@ -216,6 +240,16 @@ export class GoogleTriggerChecker {
     if (started) {
       saved.historyId = changes.historyId
     }
+  }
+
+  /** Only the missing sender check kept the mail out: its automation shows that and no more of it. */
+  private noteUnconfirmedSender(
+    target: Parameters<typeof gmailRunEvent>[0],
+    mail: NewMail
+  ): Promise<boolean> {
+    const { triggerId, source, event, key, occurredAt, place } = gmailRunEvent(target, mail)
+    const row = { triggerId, source, event, key, occurredAt, place }
+    return this.fire(target, row, { skip: automationRunFailure('mailSenderNotConfirmed') })
   }
 
   private async checkCalendar(
@@ -260,11 +294,22 @@ export class GoogleTriggerChecker {
     event: UpcomingEvent,
     now: number
   ): Promise<void> {
+    const runEvent = calendarRunEvent(target, event)
+    // Per rule, so moving one rule never cancels a sibling's timer for the same meeting.
+    const id = `${target.automationId} ${target.rule.id} ${runEvent.key}`
     if (now >= event.startMs) {
-      return
+      if (!this.calendarEventsSeenBeforeStart.has(id)) {
+        return
+      }
+    } else if (target.rule.minutesBefore === 0) {
+      this.calendarEventsSeenBeforeStart.set(id, timerTarget(target))
+      if (this.calendarEventsSeenBeforeStart.size > MAX_REMEMBERED_FIRES) {
+        this.calendarEventsSeenBeforeStart.delete(
+          this.calendarEventsSeenBeforeStart.keys().next().value ?? ''
+        )
+      }
     }
     const dueAt = calendarDueAt(target.rule, event)
-    const runEvent = calendarRunEvent(target, event)
     // Measured after the reads, so their time comes off the wait instead of making the run late.
     const wait = dueAt - this.deps.now()
     // Sleep or a slow read can outlast the lead time; only an at-start reminder may run after the start.
@@ -276,8 +321,6 @@ export class GoogleTriggerChecker {
       await fireUnlessStarted()
       return
     }
-    // Per rule, so moving one rule never cancels a sibling's timer for the same meeting.
-    const id = `${target.automationId} ${target.rule.id} ${runEvent.key}`
     if (this.stopped || dueAt - now > this.deps.tickMs || this.timers.has(id)) {
       return
     }
@@ -293,7 +336,11 @@ export class GoogleTriggerChecker {
   }
 
   /** False when the run path failed, so the caller keeps its cursor and the next check retries. */
-  private async fire(target: GoogleRuleTarget, event: AutomationRunEvent): Promise<boolean> {
+  private async fire(
+    target: GoogleRuleTarget,
+    event: AutomationRunEvent,
+    skip?: EventSkip
+  ): Promise<boolean> {
     const id = `${target.automationId} ${event.key}`
     if (this.fired.has(id) || !googleTargetStillAllowed(this.deps.bots(), target)) {
       return true
@@ -303,7 +350,10 @@ export class GoogleTriggerChecker {
       this.fired.delete(this.fired.values().next().value ?? '')
     }
     try {
-      await this.deps.runForEvent(target.automationId, event)
+      if (skip) {
+        console.warn(`[google] automation ${target.automationId}: ${skip.skip.error}`)
+      }
+      await this.deps.runForEvent(target.automationId, event, skip)
       return true
     } catch (error) {
       // The run path drops repeats by key, so the next check can safely try again.

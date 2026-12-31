@@ -1,4 +1,4 @@
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { useState } from 'react'
 import { useShallow, shallow } from '@/store/shallow'
 import { useAppStoreFields } from '@/store/use-app-store-keys'

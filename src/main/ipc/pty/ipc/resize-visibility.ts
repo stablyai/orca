@@ -1,6 +1,6 @@
-import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
+import type { PtyCellSize } from '#shared/terminal/pty/pty-cell-size'
 import { getPtyIpc } from '../../../runtime/terminal/pty/pty-host-bindings'
-import { redactPtyIdForDiagnostics } from '../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
+import { redactPtyIdForDiagnostics } from '#shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
 import { installTerminalViewAttributesIpc } from './terminal-view-attributes-ipc'
 import { installPtyDeliveryAckIpc } from './delivery-ack-ipc'
 import {
@@ -23,6 +23,7 @@ import {
   visibleRendererPtys,
   visibleRendererPtySince
 } from '../delivery/visibility-state'
+import { prioritizeRestore } from '../../../providers/pty/restore-priority'
 import { mainDeliveryBreadcrumbs } from '../delivery/debug'
 import {
   invalidateHiddenRendererPtyTail,
@@ -31,7 +32,7 @@ import {
   type HiddenRendererPtyClaim
 } from '../delivery/hidden-transition'
 import { acknowledgePaintedColdRestore } from './painted-cold-restore-ack'
-import type { PaintedRestoreAck } from '../../../../shared/terminal/replay/painted-restore-ack'
+import type { PaintedRestoreAck } from '#shared/terminal/replay/painted-restore-ack'
 import type { PtyIpcSession } from '../session'
 
 type PtyResizeArgs = { id: string; cols: number; rows: number; cell?: PtyCellSize }
@@ -186,6 +187,13 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
       visibleRendererPtySince.delete(args.id)
     }
     session.syncPtyBackgroundedDelivery(args.id, 'visibility-report')
+  })
+
+  ipcMain.removeAllListeners('pty:prioritizeRestore')
+  ipcMain.on('pty:prioritizeRestore', (event, id: unknown) => {
+    if (typeof id === 'string' && ptyWindowHolders.isHoldingWindowEvent(event, id)) {
+      prioritizeRestore(id)
+    }
   })
 
   ipcMain.removeAllListeners('pty:setHiddenRendererPty')

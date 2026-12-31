@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { Repo } from '../../../shared/repository/repo-types'
-import { NESTED_WORKTREE_REMOVAL_PREFIX } from '../../../shared/worktree/removal/nested-removal'
-import { CheckoutIdentityRefusal } from '../../../shared/worktree/removal/removal'
+import type { Repo } from '#shared/repository/repo-types'
+import { NESTED_WORKTREE_REMOVAL_PREFIX } from '#shared/worktree/removal/nested-removal'
+import { CheckoutIdentityRefusal } from '#shared/worktree/removal/removal'
 import { removeUnregisteredHostCheckout } from '../../filesystem/host-tree-removal'
 import { listWorktreesStrict } from '../../git/worktrees/catalog/worktree-listing'
 import { prepareRegisteredLocalWorktreeRemoval } from './registered-local-worktree-preflight'
@@ -185,6 +185,8 @@ describe.skipIf(process.platform === 'win32')('checkout marker identity', () => 
     await git(['add', 'work.txt'], worktreePath)
     await git(['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'work'], worktreePath)
 
+    await expect(prepared.verifyBeforeDelete()).rejects.toThrow(CheckoutIdentityRefusal)
+    await unlink(join(worktreePath, '.git'))
     await expect(prepared.verifyBeforeDelete()).rejects.toThrow(CheckoutIdentityRefusal)
   })
 

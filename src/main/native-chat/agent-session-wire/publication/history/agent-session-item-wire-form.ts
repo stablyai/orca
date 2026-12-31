@@ -1,3 +1,7 @@
+import {
+  dshTodoInput,
+  isDshTaskItem
+} from '#shared/agent-session/journal/agent-session-journal-task-list'
 // Send bounded tool/diff heads with shortened markers; agentSession.item retrieves full stored content.
 // Shorten other oversized content visibly while retaining row identity and full-content access.
 
@@ -8,8 +12,9 @@ import type {
   AgentJournalItemBody,
   AgentJournalRenderItem,
   AgentJournalToolCallItem
-} from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import {
+  boundPayload,
   boundToolInput,
   JOURNAL_RUNNING_PREVIEW_LIMITS,
   utf8Head
@@ -85,10 +90,44 @@ export function shortenedAgentJournalItem(
       : null
   }
   const budget = maxBytes - (jsonBytes({ ...item, body: null, shortened: true }) - jsonBytes(null))
-  let body = shortenJsonStringsToFit(item.body, budget)
-  if (body === null && item.body.kind === 'tool-call') {
+  let source = item.body
+  let invalidTask = false
+  // The first wire limit precedes the smaller phone limit.
+  if (
+    source.kind === 'tool-call' &&
+    !source.taskInputShortened &&
+    isDshTaskItem(item.itemId, source.name)
+  ) {
+    const input = dshTodoInput(source.input)
+    if (input) {
+      source = { ...source, input, taskInputShortened: true }
+    } else {
+      invalidTask = true
+    }
+  }
+  let body = shortenJsonStringsToFit(source, budget)
+  if (
+    invalidTask &&
+    source.kind === 'tool-call' &&
+    body?.kind === 'tool-call' &&
+    dshTodoInput(body.input)
+  ) {
+    const input = boundPayload(JSON.stringify(source.input), JOURNAL_RUNNING_PREVIEW_LIMITS)
+    body = shortenJsonStringsToFit({ ...source, input }, budget)
+  }
+  // Fitting can shorten only the output, keeping every task label intact.
+  if (
+    source !== item.body &&
+    source.kind === 'tool-call' &&
+    body?.kind === 'tool-call' &&
+    body.input === source.input
+  ) {
+    const { taskInputShortened: _marker, ...whole } = body
+    body = whole
+  }
+  if (body === null && source.kind === 'tool-call') {
     body = shortenJsonStringsToFit(
-      { ...item.body, input: boundToolInput(item.body.input, JOURNAL_RUNNING_PREVIEW_LIMITS) },
+      { ...source, input: boundToolInput(source.input, JOURNAL_RUNNING_PREVIEW_LIMITS) },
       budget
     )
   }

@@ -22,11 +22,13 @@ beforeEach(() => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the tunnel method reads only these members.
   hostRuntime = {
     parts: {
+      events: { subscriptions: { register: () => {} } },
+      host: {
+        getRuntimeId: () => 'runtime-a',
+        getStartedAt: () => 1
+      },
       browser: { hostLeases: new BrowserHostLeaseRegistry({ authorityRuntimeId: 'runtime-a' }) }
-    },
-    getRuntimeId: () => 'runtime-a',
-    getStartedAt: () => 1,
-    registerSubscriptionCleanup: () => {}
+    }
   } as unknown as OrcaRuntimeService
   // Past admission and the lease check, the route lookup is where a tunnel starts.
   resolveExecutionRoute = vi.fn<BrowserNetworkExecutionRouteResolver>(async () => {

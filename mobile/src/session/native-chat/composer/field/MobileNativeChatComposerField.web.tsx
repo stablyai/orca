@@ -4,6 +4,7 @@ import type { EditorView } from '@tiptap/pm/view'
 import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { TextInput, useWindowDimensions, type TextInputInstance } from 'react-native'
+import { groupMentionSeparators } from '../../../../../../src/shared/native-chat/input/composer/dom/group-mention-separators'
 import { nativeChatPromptPillKey } from '../../../../../../src/shared/native-chat/input/composer/dom/prompt-pill-keys'
 import {
   MESSAGE_MAX_HEIGHT,
@@ -65,6 +66,8 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
   const draftScope = useRef(draftScopeKey)
   const initial = useRef({ value, imageCount })
   const reported = useRef(false)
+  const groupRoom = !!props.roomMentions
+  const members = useEffectEvent(() => props.roomMentions)
 
   const reportSelection = useEffectEvent((view: EditorView) => {
     reported.current = true
@@ -105,6 +108,10 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     if (action === 'submit') {
       flushSync(() => flushDomObserver(view))
       submit()
+    } else if (action === 'newline') {
+      flushDomObserver(view)
+      const newline = promptDoc.promptSlice(view.state.schema, '\n')
+      view.dispatch(view.state.tr.replaceSelection(newline).scrollIntoView())
     } else if (action === 'accept-suggestion') {
       props.onAcceptSuggestion?.()
     }
@@ -187,7 +194,10 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     }
     const instance = new Editor({
       element,
-      extensions: promptDoc.mobileBotPromptExtensions(pills.nodeView, pills.flush),
+      extensions: [
+        ...promptDoc.mobileBotPromptExtensions(pills.nodeView, pills.flush),
+        ...(groupRoom ? [groupMentionSeparators(promptDoc, promptDoc.DRAFT_SYNC, members)] : [])
+      ],
       content: promptDoc.mobilePromptDocument(initial.current.value, initial.current.imageCount),
       editorProps: {
         attributes: {
@@ -213,6 +223,15 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
       }
     })
     const { dom } = instance.view
+    // Android WebView puts the caret of a bare focus() at the start; ProseMirror's focus restores its own.
+    const focus = dom.focus.bind(dom)
+    dom.focus = (options) => {
+      const wasFocused = document.activeElement === dom
+      focus(options)
+      if (!wasFocused && document.activeElement === dom && !composition.resetting) {
+        instance.view.focus()
+      }
+    }
     // Capture-phase keydown runs ahead of ProseMirror, which skips Android Chrome Enter and composing keys.
     const onKeyDown = (event: KeyboardEvent) =>
       void (!event.defaultPrevented && keyDown(instance.view, event))
@@ -251,7 +270,7 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
       instance.destroy()
       pills.flush()
     }
-  }, [pills])
+  }, [pills, groupRoom])
 
   // Read off the ref, not state, so parents' mount effects already find the field.
   useLayoutEffect(() => {
@@ -380,7 +399,7 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
             pointerEvents: 'none',
             maxHeight: resolvedMaxHeight,
             overflow: 'hidden',
-            visibility: value === '' ? 'visible' : 'hidden'
+            visibility: value === '' ? 'inherit' : 'hidden'
           }}
         >
           {placeholder}

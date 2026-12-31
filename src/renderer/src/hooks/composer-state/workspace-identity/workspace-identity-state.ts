@@ -1,23 +1,21 @@
 import type { ComposerGroups } from '../composer-groups'
-import { resolveComposerAgentRows } from '../card-projection/composer-agent-rows-target'
 
-import { useState, useMemo, useCallback, type SetStateAction } from 'react'
-import type { CreateWorktreeArgs } from '../../../../../shared/worktree/create-types'
+import { useState, useCallback } from 'react'
+import type { CreateWorktreeArgs } from '#shared/worktree/create-types'
 import {
   getWorkspaceSourceProvider,
   isGitLabIssueUrl
-} from '../../../../../shared/new-workspace/workspace-source'
+} from '#shared/new-workspace/workspace-source'
 import {
   type SmartNameMode,
   isBlockingJiraUrlIntent
-} from '../../../../../shared/new-workspace/smart-workspace-source-results'
-import type { GitPushTarget } from '../../../../../shared/worktree/types'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import { useAppStoreFields } from '@/store/use-app-store-keys'
-import { useAgentMenuLaunchFacts } from '@/lib/agent-session/launch/routing/agent-menu-launch-facts'
-import { useHostAgentMenuSettings } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
-import { appStoreActions } from '@/store/actions'
+} from '#shared/new-workspace/smart-workspace-source-results'
+import type { GitPushTarget } from '#shared/worktree/types'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { useComposerBaseBranch } from '../workspace-start-point/parent-branch-start-point'
+import { isListedParentWorkspace } from '../composer-choices'
+import { useRestoredState } from '../workspace-target/use-is-restored-target'
 
 export function useWorkspaceIdentityState(
   groups: Pick<
@@ -25,12 +23,15 @@ export function useWorkspaceIdentityState(
     'composerTargetStore' | 'initialTargetState' | 'runtimeTargetSelection' | 'sourceContextState'
   >
 ) {
-  const { initialBaseBranchStartPoint, initialParentWorktreeId, initialLinkedWorkItem, settings } =
-    groups.composerTargetStore
-  const { selectedRepoConnectionId, selectedRepoRuntimeEnvironmentId } =
-    groups.runtimeTargetSelection
+  const {
+    initialBaseBranchStartPoint,
+    initialChoices,
+    initialParentWorktreeId,
+    initialLinkedWorkItem
+  } = groups.composerTargetStore
   const { initialLinearBranchName, linkedWorkItem, linkedWorkItemSeedIdentity, name } =
     groups.sourceContextState
+  const { isRestoredStartPoint } = groups.runtimeTargetSelection
 
   const [linkedIssue, setLinkedIssue] = useState<string>(() => {
     if (linkedWorkItemSeedIdentity?.type === 'issue') {
@@ -67,92 +68,103 @@ export function useWorkspaceIdentityState(
 
   const { baseBranch, setBaseBranch, parentBranchPrefill } = useComposerBaseBranch(groups)
   // Branch-as-name selections get source pills; checkout-base picks must not hide the typed name.
-  const [baseBranchNamesWorkspace, setBaseBranchNamesWorkspace] = useState(
+  const [baseBranchNamesWorkspace, updateBaseBranchNamesWorkspace] = useState(
     !initialBaseBranchStartPoint
   )
 
-  const [compareBaseRef, setCompareBaseRef] = useState<string | undefined>()
-
-  const [branchNameOverride, updateBranchNameOverride] = useState<string | undefined>(
-    initialLinearBranchName
+  const [compareBaseRef, setCompareBaseRef] = useRestoredState<string | undefined>(
+    initialChoices?.compareBaseRef,
+    undefined,
+    isRestoredStartPoint
   )
-  const [branchIntent, setBranchIntent] = useState<CreateWorktreeArgs['branchIntent']>()
-  const setBranchNameOverride = useCallback((value: SetStateAction<string | undefined>) => {
-    setBranchIntent(undefined)
-    updateBranchNameOverride(value)
-  }, [])
 
-  const [parentWorktreeId, setParentWorktreeId] = useState<string | null>(
+  const [branchNameOverride, updateBranchNameOverride] = useRestoredState<string | undefined>(
+    initialChoices?.branchNameOverride,
+    initialChoices ? undefined : initialLinearBranchName,
+    isRestoredStartPoint
+  )
+  const [branchIntent, setBranchIntent] = useRestoredState<CreateWorktreeArgs['branchIntent']>(
+    initialChoices?.branchIntent,
+    undefined,
+    isRestoredStartPoint
+  )
+  const setBranchNameOverride = useCallback(
+    (value: string | undefined) => {
+      setBranchIntent(undefined)
+      updateBranchNameOverride(value)
+    },
+    [setBranchIntent, updateBranchNameOverride]
+  )
+
+  const [chosenParentWorktreeId, setParentWorktreeId] = useState<string | null>(
     initialParentWorktreeId ?? null
   )
-
-  const [branchNameOverridePreservesNameEdits, setBranchNameOverridePreservesNameEdits] = useState(
-    Boolean(initialLinearBranchName)
+  const isParentListed = useAppStoreFieldsWhen(
+    initialChoices !== undefined &&
+      chosenParentWorktreeId !== null &&
+      chosenParentWorktreeId === initialParentWorktreeId,
+    ['worktreesByRepo'],
+    (state) =>
+      chosenParentWorktreeId !== null &&
+      isListedParentWorkspace(selectWorktreesByRepo(state), chosenParentWorktreeId),
+    true
   )
+  const parentWorktreeId = isParentListed ? chosenParentWorktreeId : null
+
+  const [branchNameOverridePreservesNameEdits, setBranchNameOverridePreservesNameEdits] =
+    useRestoredState<boolean>(
+      initialChoices?.branchNameOverridePreservesNameEdits,
+      !initialChoices && Boolean(initialLinearBranchName),
+      isRestoredStartPoint
+    )
 
   const [smartNameMode, setSmartNameMode] = useState<SmartNameMode>('smart')
+  // The name field starts over in its own mode, so a restored branch says it was picked from that list.
+  const [restoredBranchName, setRestoredBranchName] = useRestoredState<boolean>(
+    initialChoices?.namesBranch,
+    false,
+    isRestoredStartPoint
+  )
+  const setBaseBranchNamesWorkspace = useCallback(
+    (value: boolean) => {
+      setRestoredBranchName(false)
+      updateBaseBranchNamesWorkspace(value)
+    },
+    [setRestoredBranchName]
+  )
+  const [initialBaseBranch] = useState(baseBranch)
+  const branchListNamesBranch =
+    smartNameMode === 'branches' || (restoredBranchName && baseBranch === initialBaseBranch)
 
   // Why: a pasted Jira URL is not a workspace name yet — block create until it resolves to an issue.
   const sourceIntentBlocksCreate = !linkedWorkItem && isBlockingJiraUrlIntent(smartNameMode, name)
 
-  const [reuseEligibleBranch, setReuseEligibleBranch] = useState<string | null>(null)
+  const [reuseEligibleBranch, setReuseEligibleBranch] = useRestoredState<string | null>(
+    initialChoices?.reuseEligibleBranch,
+    null,
+    isRestoredStartPoint
+  )
 
-  const [reuseSelectedBranch, setReuseSelectedBranch] = useState(false)
+  const [reuseSelectedBranch, setReuseSelectedBranch] = useRestoredState<boolean>(
+    initialChoices?.reuseSelectedBranch,
+    false,
+    isRestoredStartPoint
+  )
 
-  const [pushTarget, setPushTarget] = useState<GitPushTarget | undefined>(undefined)
+  const [pushTarget, setPushTarget] = useRestoredState<GitPushTarget | undefined>(
+    initialChoices?.pushTarget,
+    undefined,
+    isRestoredStartPoint
+  )
 
   // Show invalidated checkout-source labels inline so repo-switch resets remain visible.
   const [startFromResetHint, setStartFromResetHint] = useState<string | null>(null)
 
   // Warn when fork PRs disable maintainer edits, before a rejected push surprises the user.
-  const [forkPushWarning, setForkPushWarning] = useState<string | null>(null)
-
-  // The agent runs on the picker rows' host, so submit accepts exactly what those rows offer.
-  const hostFacts = useAgentMenuLaunchFacts(
-    resolveComposerAgentRows(groups)?.target.workspace ?? { kind: 'floating' }
-  )
-  const launchSettings = useHostAgentMenuSettings(hostFacts, settings, true, false).settings
-
-  const disabledTuiAgentKey = (launchSettings?.disabledTuiAgents ?? []).join('\u0000')
-
-  const disabledTuiAgents = useMemo<TuiAgent[]>(
-    () => launchSettings?.disabledTuiAgents ?? [],
-    // Why: settings IPC clones arrays, so key on the disabled-agent content, not the array ref.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [disabledTuiAgentKey]
-  )
-
-  // Host-owned repos must show their host’s installed agents rather than the client’s inventory.
-  const runtimeEnvironmentId = selectedRepoRuntimeEnvironmentId?.trim() || null
-
-  // Kept as-is: uploads fence on the worktree's real host, which for a server repo is its target.
-  const connectionId = selectedRepoConnectionId
-
-  // Server-owned connection IDs name the server’s SSH target; ask that server to probe agents.
-  const isRemote = typeof connectionId === 'string' && !runtimeEnvironmentId
-
-  const detectedAgentList = useAppStoreFields(
-    ['remoteDetectedAgentIds', 'runtimeDetectedAgentIds', 'detectedAgentIds'],
-    (s) => {
-      if (isRemote) {
-        return s.remoteDetectedAgentIds[connectionId] ?? null
-      }
-      if (runtimeEnvironmentId) {
-        return s.runtimeDetectedAgentIds[runtimeEnvironmentId] ?? null
-      }
-      return s.detectedAgentIds
-    }
-  )
-
-  const ensureDetectedAgents = appStoreActions.ensureDetectedAgents
-
-  const ensureRemoteDetectedAgents = appStoreActions.ensureRemoteDetectedAgents
-
-  const ensureRuntimeDetectedAgents = appStoreActions.ensureRuntimeDetectedAgents
-
-  const detectedAgentIds = useMemo<Set<TuiAgent> | null>(
-    () => (detectedAgentList ? new Set(detectedAgentList) : null),
-    [detectedAgentList]
+  const [forkPushWarning, setForkPushWarning] = useRestoredState<string | null>(
+    initialChoices?.forkPushWarning,
+    null,
+    isRestoredStartPoint
   )
 
   return {
@@ -176,11 +188,13 @@ export function useWorkspaceIdentityState(
     setBranchIntent,
     setBranchNameOverride,
     parentWorktreeId,
+    chosenParentWorktreeId,
     setParentWorktreeId,
     branchNameOverridePreservesNameEdits,
     setBranchNameOverridePreservesNameEdits,
     smartNameMode,
     setSmartNameMode,
+    branchListNamesBranch,
     sourceIntentBlocksCreate,
     reuseEligibleBranch,
     setReuseEligibleBranch,
@@ -191,14 +205,6 @@ export function useWorkspaceIdentityState(
     startFromResetHint,
     setStartFromResetHint,
     forkPushWarning,
-    setForkPushWarning,
-    disabledTuiAgents,
-    connectionId,
-    isRemote,
-    runtimeEnvironmentId,
-    ensureDetectedAgents,
-    ensureRemoteDetectedAgents,
-    ensureRuntimeDetectedAgents,
-    detectedAgentIds
+    setForkPushWarning
   }
 }

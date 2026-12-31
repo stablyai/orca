@@ -3,7 +3,7 @@ import { View } from 'react-native'
 import type { AccountsSnapshot } from './accounts-snapshot'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
-import { getProviderDisplayName } from '../../../src/shared/agent-usage/display/usage-provider-windows'
+import { getProviderDisplayName } from '#shared/agent-usage/display/usage-provider-windows'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { hostRpcErrorText } from '../transport/rpc/rpc-refusal-message'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -84,7 +84,7 @@ export function ProviderAccountSections({
       lastMissingReloadId.current = null
       return
     }
-    if (lastMissingReloadId.current !== missingActiveAccountId) {
+    if (reloadAntigravity && lastMissingReloadId.current !== missingActiveAccountId) {
       lastMissingReloadId.current = missingActiveAccountId
       reloadAntigravity()
     }

@@ -13,6 +13,7 @@ import {
   isMspRecord,
   mspItemSchema,
   mspTurnCompletedSchema,
+  parseMspApprovalMode,
   type MspItem,
   type MspTurnCompleted
 } from './msp-protocol'
@@ -22,32 +23,22 @@ import {
   extractFirstDiffPath,
   translateMspGoalChanged,
   translateMspRootItem,
-  translateMspTodoList
+  MspTodoLists,
+  type MspViewPage,
+  type MuseMspTimelineCallbacks
 } from './msp-timeline-items'
 
 const DIFF_READ_MAX_BYTES = 256 * 1024
 
-export type MuseMspTimelineCallbacks = {
-  onTurnStarted?: (turnId: string, at: number) => void
-  onTurnEnded?: (turnId: string, terminal: string, at: number) => void
-  onCommandAccepted?: (commandId: string, turnId: string | undefined, at: number) => void
-  onModelChanged?: (modelId: string) => void
-  onEffortChanged?: (effort: string) => void
-  onApprovalModeChanged?: (mode: string) => void
-  onNameChanged?: (name: string) => void
-  onSkillsChanged?: () => void
-  onViewCursor?: (cursor: string) => void
-  onViewGap?: (after: string | undefined, next: string | undefined) => void
-  onAsyncEvents: (events: ProviderTimelineEvent[]) => void
-}
-
 export class MuseMspTimeline {
   private openTurnId: string | null = null
+  private readonly endedTurnIds = new Set<string>()
   private lastModelId: string | undefined
   private readonly contextLimits = new Map<string, number>()
   private readonly toolOutputBuffers = new Map<string, string>()
   private readonly fetchedPatches = new Set<string>()
   private readonly commandToClientId = new Map<string, string>()
+  readonly todos = new MspTodoLists()
 
   constructor(
     private readonly connection: MspConnection,
@@ -59,6 +50,19 @@ export class MuseMspTimeline {
 
   get activeTurnId(): string | null {
     return this.openTurnId
+  }
+
+  noteTurnStarted(turnId: string): void {
+    if (this.openTurnId === null && !this.endedTurnIds.has(turnId)) {
+      this.openTurnId = turnId
+    }
+  }
+
+  private recordEndedTurn(turnId: string): void {
+    if (this.openTurnId === turnId) {
+      this.openTurnId = null
+    }
+    addBounded(this.endedTurnIds, turnId, 128)
   }
 
   setContextLimits(limits: ReadonlyMap<string, number>): void {
@@ -78,9 +82,7 @@ export class MuseMspTimeline {
 
   consumeClientMessageId(commandId: string): string | undefined {
     const id = this.commandToClientId.get(commandId)
-    if (id !== undefined) {
-      this.commandToClientId.delete(commandId)
-    }
+    this.commandToClientId.delete(commandId)
     return id
   }
 
@@ -92,7 +94,12 @@ export class MuseMspTimeline {
     }
   }
 
-  handleNotification(method: string, params: unknown, at = Date.now()): ProviderTimelineEvent[] {
+  handleNotification(
+    method: string,
+    params: unknown,
+    at = Date.now(),
+    page?: MspViewPage
+  ): ProviderTimelineEvent[] {
     const record = isMspRecord(params) ? params : null
     const sessionId = typeof record?.sessionId === 'string' ? record.sessionId : undefined
 
@@ -103,24 +110,32 @@ export class MuseMspTimeline {
         : []
     }
 
-    if (typeof record?.viewCursor === 'string') {
+    if (!page && typeof record?.viewCursor === 'string') {
       this.callbacks.onViewCursor?.(record.viewCursor)
     }
     if (method === 'view/gap') {
       this.callbacks.onViewGap?.(
         typeof record?.after === 'string' ? record.after : undefined,
-        typeof record?.next === 'string' ? record.next : undefined
+        typeof record?.next === 'string' ? record.next : undefined,
+        this.todos.replay(
+          this.join(),
+          (name, data, gap) => this.handleNotification(name, data, Date.now(), gap),
+          this.callbacks.onAsyncEvents
+        )
       )
       return []
     }
     if (method.startsWith('turn/')) {
-      return this.handleTurnNotification(method, params, record, at)
+      return this.todos.afterTurn(this.handleTurnNotification(method, params, record, at))
     }
     if (method.startsWith('item/')) {
-      return this.handleItemNotification(method, record, at)
+      return this.handleItemNotification(method, record, at, page)
     }
     if (method.startsWith('approval/') || method.startsWith('userInput/')) {
       return this.handlePromptNotification(method, params, record)
+    }
+    if (method === 'session/todoListChanged') {
+      return this.todos.translate(record, page?.join ?? this.join(), at, page)
     }
     return this.handleSessionNotification(method, record, at)
   }
@@ -137,7 +152,9 @@ export class MuseMspTimeline {
         if (!turnId) {
           return []
         }
-        this.openTurnId = turnId
+        if (!this.endedTurnIds.has(turnId)) {
+          this.openTurnId = turnId
+        }
         this.callbacks.onTurnStarted?.(turnId, at)
         const events: ProviderTimelineEvent[] = [{ type: 'turn.open', turn: turnId, at }]
         const commandId = typeof record?.commandId === 'string' ? record.commandId : turnId
@@ -175,9 +192,7 @@ export class MuseMspTimeline {
         if (!turnId || (method === 'turn/retracted' && record?.outcome === 'declined')) {
           return []
         }
-        if (this.openTurnId === turnId) {
-          this.openTurnId = null
-        }
+        this.recordEndedTurn(turnId)
         this.callbacks.onTurnEnded?.(turnId, 'cancelled', at)
         return [
           { type: 'turn.end', turn: turnId, at, state: 'interrupted', outcome: 'cancellation' }
@@ -191,7 +206,8 @@ export class MuseMspTimeline {
   private handleItemNotification(
     method: string,
     record: Record<string, unknown> | null,
-    at: number
+    at: number,
+    page?: MspViewPage
   ): ProviderTimelineEvent[] {
     if (method === 'item/delta') {
       return this.handleItemDelta(record)
@@ -203,7 +219,7 @@ export class MuseMspTimeline {
     if (!parsed.success) {
       return []
     }
-    return translateMspRootItem({
+    const events = translateMspRootItem({
       method,
       item: parsed.data,
       at,
@@ -222,6 +238,8 @@ export class MuseMspTimeline {
         return clientMessageId
       }
     })
+    this.todos.noteItem(events, page)
+    return events
   }
 
   private handlePromptNotification(
@@ -257,9 +275,6 @@ export class MuseMspTimeline {
   ): ProviderTimelineEvent[] {
     if (method === 'session/contextUsage') {
       return this.handleContextUsage(record, at)
-    }
-    if (method === 'session/todoListChanged') {
-      return translateMspTodoList(record, this.openTurnId, this.join())
     }
     if (method === 'session/goalChanged') {
       return translateMspGoalChanged(record, at, this.join())
@@ -374,16 +389,14 @@ export class MuseMspTimeline {
       return
     }
     if (method === 'session/approvalModeChanged') {
-      const approvalObj = isMspRecord(record?.approvalMode) ? record.approvalMode : null
-      const mode =
-        typeof record?.mode === 'string'
-          ? record.mode
-          : typeof approvalObj?.effectiveMode === 'string'
-            ? approvalObj.effectiveMode
-            : undefined
-      if (mode) {
-        this.callbacks.onApprovalModeChanged?.(mode)
-      }
+      const raw =
+        record?.effectiveMode !== undefined && record?.effectiveMode !== null
+          ? record.effectiveMode
+          : record?.approvalMode !== undefined && record?.approvalMode !== null
+            ? record.approvalMode
+            : record?.mode
+      const mode = parseMspApprovalMode(raw)
+      this.callbacks.onApprovalModeChanged?.(mode)
       return
     }
     if (method === 'session/nameChanged') {
@@ -405,9 +418,7 @@ export class MuseMspTimeline {
 
   private handleTurnCompleted(data: MspTurnCompleted, at: number): ProviderTimelineEvent[] {
     const events: ProviderTimelineEvent[] = [{ type: 'activity', text: null, turn: data.turnId }]
-    if (this.openTurnId === data.turnId) {
-      this.openTurnId = null
-    }
+    this.recordEndedTurn(data.turnId)
     if (data.terminal === 'failed') {
       events.push(buildMspTurnFailureStatusEvent(data, this.join(data.turnId)))
     }
@@ -473,13 +484,7 @@ export class MuseMspTimeline {
     if (this.fetchedPatches.has(key) || this.connection.closed) {
       return
     }
-    if (this.fetchedPatches.size >= 500) {
-      const oldest = this.fetchedPatches.values().next().value
-      if (oldest !== undefined) {
-        this.fetchedPatches.delete(oldest)
-      }
-    }
-    this.fetchedPatches.add(key)
+    addBounded(this.fetchedPatches, key, 500)
     void this.connection
       .request<{ content?: string }>('item/readOutput', {
         sessionId: this.rootSessionId,
@@ -513,4 +518,11 @@ export class MuseMspTimeline {
       })
       .catch(() => undefined)
   }
+}
+
+function addBounded(set: Set<string>, value: string, max: number): void {
+  if (set.size >= max) {
+    set.delete(set.values().next().value!)
+  }
+  set.add(value)
 }

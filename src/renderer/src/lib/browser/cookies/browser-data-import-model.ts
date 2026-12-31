@@ -1,8 +1,11 @@
+import { isFirefoxCustomProfileId } from '#shared/browser/import/firefox-profile-labels'
 import type {
-  BrowserDataImportCategoryResults,
+  BrowserImportFile,
+  BrowserImportFileKind,
   BrowserDataImportSelection,
-  BrowserImportCategory
-} from '../../../../../shared/browser/import/browser-data-import-types'
+  BrowserImportCategory,
+  BrowserImportProfile
+} from '#shared/browser/import/browser-data-import-types'
 
 export type BrowserImportDestinationRoute =
   | { kind: 'local' }
@@ -12,7 +15,7 @@ export type BrowserImportDestinationRoute =
 export type DetectedImportBrowser = {
   family: string
   label: string
-  profiles: { name: string; directory: string; account?: string }[]
+  profiles: BrowserImportProfile[]
   selectedProfile: string
 }
 
@@ -21,23 +24,35 @@ export type BrowserImportSourceOption = {
   browserFamily: string
   browserLabel: string
   profileDirectory: string
+  directoryLabel?: string
   profileName: string
-  account?: string
+  available: BrowserDataImportSelection
+  duplicateName?: boolean
+  /** The computer it was listed on, for a paired server's import from Settings. */
+  machine?: 'client' | 'remote'
 }
 
 /** A started import: the source and sites a Retry repeats. */
-export type BrowserImportRun = { source: BrowserImportSourceOption; sites: string[] | undefined }
+export type BrowserImportRun = {
+  categories: BrowserDataImportSelection
+  source: BrowserImportSourceOption
+  sites: string[] | undefined
+  extensionIds: string[]
+  files: Partial<Record<BrowserImportFileKind, BrowserImportFile>>
+}
 
-const CHROMIUM_DATA_IMPORT_FAMILIES = new Set([
-  'chrome',
-  'chromium',
-  'brave',
-  'arc',
-  'edge',
-  'comet',
-  'helium',
-  'vivaldi'
-])
+export type BrowserImportGroup = {
+  family: string
+  label: string
+  profiles: BrowserImportSourceOption[]
+}
+
+export const NO_CATEGORIES: BrowserDataImportSelection = {
+  passwords: false,
+  cookies: false,
+  history: false,
+  extensions: false
+}
 
 export const BROWSER_IMPORT_CATEGORY_ORDER: readonly BrowserImportCategory[] = [
   'passwords',
@@ -53,119 +68,69 @@ export const DEFAULT_BROWSER_IMPORT_SELECTION: BrowserDataImportSelection = {
   extensions: false
 }
 
-export function supportsChromiumOnlyCategories(browserFamily: string): boolean {
-  return CHROMIUM_DATA_IMPORT_FAMILIES.has(browserFamily)
-}
+const COOKIES_ONLY = { cookies: true, passwords: false, history: false, extensions: false }
 
-export function buildBrowserImportSourceOptions(
-  browsers: readonly DetectedImportBrowser[]
-): BrowserImportSourceOption[] {
-  const options: BrowserImportSourceOption[] = []
+export function buildBrowserImportGroups(
+  browsers: readonly DetectedImportBrowser[],
+  machine?: BrowserImportSourceOption['machine'],
+  cookiesOnly = false
+): BrowserImportGroup[] {
+  const groups: BrowserImportGroup[] = []
   for (const browser of browsers) {
     const profiles =
       browser.profiles.length > 0
         ? browser.profiles
         : [{ name: browser.selectedProfile, directory: browser.selectedProfile }]
+    const options: BrowserImportSourceOption[] = []
+    const seen = new Map<string, BrowserImportSourceOption>()
     for (const profile of profiles) {
-      options.push({
-        key: `${browser.family}\0${profile.directory}`,
+      if (cookiesOnly && profile.available?.cookies === false) {
+        continue
+      }
+      // Firefox's picker labels already include the folder. Here it has its own column.
+      const suffix = ` · ${profile.directory}`
+      const label =
+        browser.family === 'firefox' && profiles.length > 1 && profile.name.endsWith(suffix)
+          ? profile.name.slice(0, -suffix.length)
+          : profile.name || profile.directory
+      const opaque = browser.family === 'firefox' && isFirefoxCustomProfileId(profile.directory)
+      const directoryLabel = opaque ? profile.directoryLabel : profile.directory
+      const name =
+        directoryLabel || profiles.length === 1 ? label : `${options.length + 1}. ${label}`
+      const duplicate = seen.get(name)
+      if (duplicate) {
+        duplicate.duplicateName = true
+      }
+      const option: BrowserImportSourceOption = {
+        available: cookiesOnly ? COOKIES_ONLY : (profile.available ?? COOKIES_ONLY),
+        key: `${machine ?? ''}\0${browser.family}\0${profile.directory}`,
         browserFamily: browser.family,
         browserLabel: browser.label,
         profileDirectory: profile.directory,
-        profileName: profile.name,
-        ...(profile.account ? { account: profile.account } : {})
-      })
-    }
-  }
-  return options
-}
-
-export function resolveActiveOrcaProfileAccountEmail(state: {
-  orcaProfileAuthStatus: { cloud?: { email?: string | null } } | null
-  activeOrcaProfileId: string | null
-  orcaProfiles: readonly { id: string; cloud?: { email?: string | null } }[]
-}): string | null {
-  if (state.orcaProfileAuthStatus) {
-    return state.orcaProfileAuthStatus.cloud?.email ?? null
-  }
-  return state.orcaProfiles.find((p) => p.id === state.activeOrcaProfileId)?.cloud?.email ?? null
-}
-
-function normalizeAccountEmail(value: string | null | undefined): string | null {
-  const trimmed = value?.trim().toLowerCase()
-  return trimmed ? trimmed : null
-}
-
-export function defaultBrowserImportSourceOption(
-  browsers: readonly DetectedImportBrowser[],
-  options: readonly BrowserImportSourceOption[],
-  activeAccountEmail?: string | null
-): BrowserImportSourceOption | null {
-  const targetAccount = normalizeAccountEmail(activeAccountEmail)
-  if (targetAccount) {
-    for (const browser of browsers) {
-      let firstMatch: BrowserImportSourceOption | null = null
-      for (const opt of options) {
-        if (
-          opt.browserFamily !== browser.family ||
-          normalizeAccountEmail(opt.account) !== targetAccount
-        ) {
-          continue
-        }
-        if (opt.profileDirectory === browser.selectedProfile) {
-          return opt
-        }
-        if (!firstMatch) {
-          firstMatch = opt
-        }
+        directoryLabel,
+        profileName: name,
+        duplicateName: Boolean(duplicate),
+        ...(machine ? { machine } : {})
       }
-      if (firstMatch) {
-        return firstMatch
-      }
+      seen.set(name, option)
+      options.push(option)
+    }
+    if (options.length) {
+      groups.push({ family: browser.family, label: browser.label, profiles: options })
     }
   }
-  const first = browsers[0]
-  if (first?.selectedProfile) {
-    const preferred = options.find(
-      (opt) => opt.browserFamily === first.family && opt.profileDirectory === first.selectedProfile
-    )
-    if (preferred) {
-      return preferred
-    }
-  }
-  return options[0] ?? null
+  return groups
 }
 
 export function effectiveImportCategories(
   selection: BrowserDataImportSelection,
-  browserFamily: string | null,
-  cookiesOnlyRemote = false
-): BrowserDataImportSelection {
-  if (cookiesOnlyRemote) {
-    return {
-      passwords: false,
-      cookies: selection.cookies,
-      history: false,
-      extensions: false
-    }
-  }
-  const supportsChromium = browserFamily ? supportsChromiumOnlyCategories(browserFamily) : false
-  return {
-    passwords: supportsChromium && selection.passwords,
-    cookies: selection.cookies,
-    history: selection.history,
-    extensions: supportsChromium && selection.extensions
-  }
-}
-
-export function failedCategoriesFromResults(
-  results: BrowserDataImportCategoryResults | null
+  available: BrowserDataImportSelection | undefined
 ): BrowserDataImportSelection {
   return {
-    passwords: results?.passwords?.status === 'error',
-    cookies: results?.cookies?.status === 'error',
-    history: results?.history?.status === 'error',
-    extensions: results?.extensions?.status === 'error'
+    passwords: Boolean(available?.passwords && selection.passwords),
+    cookies: Boolean(available?.cookies && selection.cookies),
+    history: Boolean(available?.history && selection.history),
+    extensions: Boolean(available?.extensions && selection.extensions)
   }
 }
 

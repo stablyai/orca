@@ -1,5 +1,5 @@
 import { runCodexConfigSyncWslPass } from './codex-config-sync-wsl-pass'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 // Runs inside a WSL distro on Orca's pinned Node; prints one JSON line last.
 try {

@@ -1,5 +1,5 @@
-import type { LinearIssue } from '../../../../../shared/linear/issue-types'
-import type { LinearWorkspace } from '../../../../../shared/linear/workspace-types'
+import type { LinearIssue } from '#shared/linear/issue-types'
+import type { LinearWorkspace } from '#shared/linear/workspace-types'
 import type { LinearReadScope } from './linear-slice-scope'
 import type { LinearIssueData } from './linear-issue-read'
 import {
@@ -12,7 +12,8 @@ import {
 export function rows(data: LinearIssueData): LinearIssue[] {
   return data === null ? [] : Array.isArray(data) ? data : 'items' in data ? data.items : [data]
 }
-export function replaceRows<T extends LinearIssueData>(data: T, items: LinearIssue[]): T {
+export function replaceRows<T extends LinearIssueData>(input: T, items: LinearIssue[]): T {
+  const data: LinearIssueData = input
   // SAFETY: the adapter preserves the exact input container shape.
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the adapter preserves the input container family; generic T cannot be narrowed by its runtime array/items/null discriminant.
   return (

@@ -1,6 +1,6 @@
 import type { WorktreeCreationRequest } from './pending-worktree-creation'
 
-export type ProvisionedRootCreateOptions = {
+type ProvisionedRootCreateOptions = {
   runtimeId: string
   executionHostId: NonNullable<WorktreeCreationRequest['workspaceRunContext']>['hostId']
   expectedPath: string

@@ -14,7 +14,7 @@ import { runEnclosingWorktreeRemoval } from '../workspaces/selection/active-work
 import { createLazyActionGroup } from '../slices/worktrees/lazy-core-slice-actions'
 import { createRepoOrderingActions } from './repo-ordering'
 import { folderWorkspaceOwnerTarget } from '../folder-workspaces/folder-workspace-routing'
-import { fetchWslMovedProjects } from './wsl-moved-projects'
+import { fetchWslMovedProjects } from './wsl-moved-projects-fetch'
 import { seedReposFromHostCatalogSnapshots } from './host-repo-catalog-seed'
 
 export const createRepoSlice: StateCreator<AppState, [], [], RepoSlice> = (set, get) => {
@@ -45,7 +45,7 @@ export const createRepoSlice: StateCreator<AppState, [], [], RepoSlice> = (set, 
     repoCatalogByHost: {},
     folderWorkspaceCatalogByHost: {},
     wslMovedProjects: [],
-    fetchWslMovedProjects: () => fetchWslMovedProjects(set, get),
+    fetchWslMovedProjects: (options) => fetchWslMovedProjects(set, get, options),
     seedReposFromHostCatalogSnapshots: () => seedReposFromHostCatalogSnapshots(set, get),
     folderWorkspacePathStatuses: {},
     floatingWorkspacePath: null,

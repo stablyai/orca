@@ -17,6 +17,7 @@ import type { AntigravityTranscriptOrigin } from './pane-provider-session'
 import { normalizeAntigravityEvent } from './providers/antigravity/antigravity-events'
 import { normalizeAmpEvent } from './providers/amp/amp-events'
 import { normalizeClaudeEvent } from './providers/claude/claude-events'
+import { answerCodexAsyncQuestions } from './providers/codex/codex-async-questions'
 import { normalizeCodexEvent } from './providers/codex/codex-events'
 import { codexHookEventForEndedTurn } from './providers/codex/codex-ended-turn-event'
 import { codexHookEventForEphemeralThread } from './providers/codex/codex-ephemeral-threads'
@@ -41,6 +42,7 @@ import { normalizeKiroEvent } from './providers/kiro/kiro-events'
 export type ProviderDispatchResult = {
   payload: ParsedAgentStatusPayload | null
   resolvedPromptText: string
+  answeredQuestion: boolean
   promptInteractionKey?: string
   hasTranscriptPromptEvidence: boolean
   /** The event the payload was normalized as, which a provider may restate (Codex ended turns, Pi subagent starts). */
@@ -83,6 +85,7 @@ export function normalizeProviderEvent(input: {
         ? undefined
         : codexHookEventForEndedTurn(state, paneKey, codexEventName, hookPayload)
   let resolvedPromptText = promptText
+  let answeredQuestion = false
   let promptInteractionKey: string | undefined
   let hasTranscriptPromptEvidence = false
   let payload: ParsedAgentStatusPayload | null
@@ -106,10 +109,17 @@ export function normalizeProviderEvent(input: {
       })
       break
     case 'codex':
+      if (
+        eventName === 'UserPromptSubmit' &&
+        answerCodexAsyncQuestions(state, paneKey, hookPayload)
+      ) {
+        answeredQuestion = true
+        resolvedPromptText = state.lastPromptByPaneKey.get(paneKey) ?? ''
+      }
       payload = normalizeCodexEvent(
         state,
         eventName,
-        promptText,
+        resolvedPromptText,
         paneKey,
         hookPayload,
         input.eventName
@@ -268,6 +278,7 @@ export function normalizeProviderEvent(input: {
   return {
     payload,
     resolvedPromptText,
+    answeredQuestion,
     promptInteractionKey,
     hasTranscriptPromptEvidence,
     eventName,

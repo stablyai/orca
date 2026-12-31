@@ -99,9 +99,6 @@ export const mobileTasksComposerActionStylesSheet = themedStyleSheet((colors) =>
     paddingVertical: spacing.lg,
     alignItems: 'center'
   },
-  stackedInput: {
-    marginTop: spacing.sm
-  },
   inlineSaveButton: {
     alignSelf: 'flex-start',
     marginTop: spacing.sm,
@@ -164,11 +161,6 @@ export const mobileTasksComposerActionStylesSheet = themedStyleSheet((colors) =>
     color: colors.bgBase,
     fontSize: typography.bodySize,
     fontWeight: '700'
-  },
-  inlineDeleteText: {
-    color: colors.statusRed,
-    fontSize: 12,
-    fontWeight: '600'
   },
   createButton: {
     marginTop: spacing.sm,

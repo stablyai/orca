@@ -5,15 +5,15 @@ import {
 } from '@/components/terminal-pane/parking/output-watchers/terminal-parked-watcher-registry'
 import { readLiveRuntimePaneTitles } from '@/store/keyed-subscriptions/live-tab-title-store'
 import type { AppState } from '@/store/types'
-import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
-import { isTerminalLeafId } from '../../../../shared/workspace-layout/stable-pane-id'
+import { isPersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
+import { isTerminalLeafId } from '#shared/workspace-layout/stable-pane-id'
 import { resolveTerminalLayoutRoot } from '../hosted-terminals/actions/remote-terminal-layout-resolution'
 import { findRegisteredTerminalTab } from '../hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
 import { addParkedPanes, mainListsWorkspaceTerminals } from './main-owned-terminal-list'
 import { isWebOnlyMirroredTerminalTab } from './mobile-session-surfaces'
 import { collectLiveUnmountedTerminalTabs } from './parked-terminal-tab-candidates'
 import { resolveRuntimeTerminalTitle } from './sync-projections'
-import type { RuntimeRendererSyncWindowGraph } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeRendererSyncWindowGraph } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 
 // Unmounted parked tabs publish saved leaves only with live watcher proof.
 export function appendParkedTerminalTabsToGraph(
