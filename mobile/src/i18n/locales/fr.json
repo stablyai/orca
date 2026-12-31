@@ -9724,7 +9724,7 @@
       },
       "composioLine": {
         "outlook": "E-mails, calendrier et contacts",
-        "microsoft_teams": "Lit et écrit dans Teams en votre nom",
+        "microsoft_teams": "Utilise le compte Teams connecté",
         "notion": "Pages, bases de données et commentaires",
         "jira": "Tickets, projets et sprints",
         "hubspot": "Contacts, entreprises, transactions et tickets",

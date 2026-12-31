@@ -229,7 +229,7 @@
         "hubspot": "Contacts, companies, deals and tickets",
         "intercom": "Conversations, contacts and articles",
         "jira": "Issues, projects and sprints",
-        "microsoft_teams": "Reads and writes in Teams as you",
+        "microsoft_teams": "Uses a connected Teams account",
         "miro": "Boards, sticky notes and frames",
         "monday": "Boards, items and updates",
         "notion": "Pages, databases and comments",
@@ -1142,6 +1142,10 @@
     "filterPickers": {
       "teams_one": "{{count}} team",
       "teams_other": "{{count}} teams"
+    },
+    "filterSheet": {
+      "done": "Done",
+      "title": "Filter & display"
     },
     "pickerProjection": {
       "repos_one": "{{count}} repo",

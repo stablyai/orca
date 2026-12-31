@@ -9510,7 +9510,7 @@
       },
       "composioLine": {
         "outlook": "メール、カレンダー、連絡先",
-        "microsoft_teams": "あなたとして Teams で読み書きします",
+        "microsoft_teams": "接続した Teams アカウントを使用",
         "notion": "ページ、データベース、コメント",
         "jira": "課題、プロジェクト、スプリント",
         "hubspot": "連絡先、会社、取引、チケット",

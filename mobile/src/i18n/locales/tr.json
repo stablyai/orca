@@ -9800,7 +9800,7 @@
       },
       "composioLine": {
         "outlook": "Posta, takvim ve kişiler",
-        "microsoft_teams": "Teams’te sizin adınıza okur ve yazar",
+        "microsoft_teams": "Bağlı Teams hesabını kullanır",
         "notion": "Sayfalar, veritabanları ve yorumlar",
         "jira": "Sorunlar, projeler ve sprint’ler",
         "hubspot": "Kişiler, şirketler, anlaşmalar ve destek talepleri",

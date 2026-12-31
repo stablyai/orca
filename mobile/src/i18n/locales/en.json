@@ -8896,7 +8896,7 @@
       "addByUrl": "Add by URL",
       "composioLine": {
         "outlook": "Mail, calendar and contacts",
-        "microsoft_teams": "Reads and writes in Teams as you",
+        "microsoft_teams": "Uses a connected Teams account",
         "notion": "Pages, databases and comments",
         "jira": "Issues, projects and sprints",
         "hubspot": "Contacts, companies, deals and tickets",
