@@ -34,8 +34,8 @@ export async function sendTelegramChoices(
     const labels = choices.map(redactPostText)
     const { externalId } = reply.key
     await stateStore.saveReplyChoices(target.telegramBotId, token, { externalId, labels })
-    await stateStore.flush()
   }
+  await stateStore.flush()
   await queueLocalReply(localReplyJournal(), reply)
   const refusal = localPostRefusal(deliveryId)
   wakeReplyDrainers(runtime)

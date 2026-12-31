@@ -157,8 +157,10 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
           }
         }
       )
-      expect(routed.kind).toBe('callback')
-      await bridge.handleCallback(routed as Extract<typeof routed, { kind: 'callback' }>)
+      if (routed.kind !== 'callback') {
+        throw new Error(`Not a press: ${routed.kind}`)
+      }
+      await bridge.handleCallback(routed)
     }
     await press(700, yes!)
     await Promise.all([press(600, compact!), press(500, yes!)])
