@@ -94,8 +94,8 @@ const LIGHTWEIGHT_WORKER_CLOSURE_BUDGETS: Readonly<
 const WATCHDOG_WORKER_CLOSURE_BUDGETS: Readonly<
   Record<(typeof WATCHDOG_WORKER_ENTRY_NAMES)[number], number>
 > = {
-  // Carries the shared redactor; known-secret-value redaction adds ~4.3 KB to main's ~91.5 KB.
-  'main-thread-hang-watchdog-entry': 100 * 1024
+  // Carries the shared redactor; known-secret-value redaction adds ~4.7 KB to main's ~95 KB.
+  'main-thread-hang-watchdog-entry': 104 * 1024
 }
 
 const SESSION_SCANNER_CLOSURE_BUDGETS: Readonly<
