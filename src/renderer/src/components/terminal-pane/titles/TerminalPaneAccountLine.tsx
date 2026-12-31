@@ -46,7 +46,7 @@ function dropCutWords(line: HTMLElement | null): (() => void) | undefined {
   }
   const measure = (): void => {
     line.removeAttribute('data-icon-only')
-    const end = line.lastElementChild?.getBoundingClientRect().right ?? 0
+    const end = (line.querySelector(':scope > button') ?? words).getBoundingClientRect().right
     const cut = end > line.getBoundingClientRect().right + 0.05
     line.toggleAttribute('data-icon-only', cut)
     icon.title = cut ? (words.textContent ?? '') : ''
