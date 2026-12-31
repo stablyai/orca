@@ -113,6 +113,16 @@ export function installBackendPluginHost(
         }
         return true
       }
+      if (action.kind !== 'prepare' && action.kind !== 'clear') {
+        const approval = state.approval(action.pluginKey)
+        const { runPluginWindowAction } = await import('./backend-plugin-window-actions')
+        return runPluginWindowAction(
+          action,
+          signal,
+          () => approval !== undefined && state.approval(action.pluginKey) === approval,
+          state.findApprovedPlugin(action.pluginKey)?.manifest.name
+        )
+      }
       const { sessions, theme } = await load()
       if (signal?.aborted) {
         return null
