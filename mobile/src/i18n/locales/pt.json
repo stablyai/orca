@@ -7301,7 +7301,8 @@
       "scheduledElsewhere": "Ela está armazenada aqui, mas está agendada para execução em um ambiente de execução remoto.",
       "targetMissing": "Seu host SSH não está mais registrado.",
       "targetReplaced": "Seu host SSH foi removido e adicionado novamente, por isso é necessário adotar a automação novamente.",
-      "workspaceHostAmbiguous": "Seu espaço de trabalho abrange mais de um host, portanto não tem um único proprietário."
+      "workspaceHostAmbiguous": "Seu espaço de trabalho abrange mais de um host, portanto não tem um único proprietário.",
+      "workspaceOnPairedServer": "Seu espaço de trabalho pertence a um servidor pareado, portanto ela não pode ser executada aqui."
     },
     "runFailures": {
       "noDispatchHost": "Nenhuma janela do Orca estava disponível para iniciar a automação.",
@@ -7732,7 +7733,6 @@
       "unread": "Não lido",
       "hideWorkers": "Ocultar {{workers}}",
       "showWorkers": "Mostrar {{workers}}",
-      "noComputerTitle": "Nenhum computador conectado",
       "showMore": "Mostrar mais {{shown}}",
       "remaining": "{{left}} restantes",
       "showMoreWorkspaces_one": "Mostrar mais {{count}} espaço de trabalho",
@@ -10992,7 +10992,6 @@
       "caughtUp": "Você está em dia",
       "pairComputer": "Emparelhe um computador para ver a atividade dele aqui.",
       "loading": "Carregando atividade…",
-      "noComputerBody": "A atividade aparecerá aqui assim que um computador se conectar.",
       "noUnread": "Nenhuma atividade não lida",
       "body": "Aqui aparecem os agentes que precisam da sua atenção, os turnos concluídos e os pedidos dos bots."
     },
@@ -11039,7 +11038,6 @@
     "emptyTitle": "Ainda não há threads",
     "pairComputer": "Emparelhe um computador para ver as threads dele aqui.",
     "loading": "Carregando threads…",
-    "noComputerBody": "As threads aparecem aqui quando um computador se conecta.",
     "emptyBody": "Inicie um agente e a thread dele aparecerá aqui.",
     "segments": {
       "workspaces": "Espaços de trabalho"
@@ -11052,7 +11050,6 @@
     "emptyTitle": "Nenhum espaço de trabalho",
     "pairComputer": "Emparelhe um computador para ver os espaços de trabalho dele aqui.",
     "loading": "Carregando espaços de trabalho…",
-    "noComputerBody": "Os espaços de trabalho aparecem aqui quando um computador se conecta.",
     "filteredTitle": "Nenhum espaço de trabalho corresponde a estes filtros",
     "clearFilters": "Limpar filtros",
     "emptyBody": "Crie um espaço de trabalho e ele aparecerá aqui.",
