@@ -351,7 +351,7 @@ export const READ_ONLY_SHARED_CHECKS = checkTable('providerAccountOrder>op=>sa')
 /** Main-owned protected keys ignored on desktop settings:set, validated on load. */
 export const PROT_CHECKS = {
   ...checkTable(
-    'floatingWorkspaceInSettings floatingTerminalDefaultedForAllUsers worktreeCardStyleInSettings workspaceBoardAvailable skillsPageAvailable orcaChatHistoryNoticeEligible agentCliAutoUpdatePromptSeen>b;disabledPlugins floatingTerminalTrustedCwds allowedUncHosts>sa;pluginConsents>sm;pluginExternalHostGrants>*=>sa;telemetry>so;activeRuntimeEnvironmentId>ns;settingsFileState>governed:sa pending:*=>so paused:t1?;accountCooldowns accountFallbackCooldowns>p=>*=>n;automaticAccountSwitchHandledCuts>p=>sa;automaticAccountSwitchFloors>p=>n;automaticAccountSwitchHistory>p=>so'
+    'floatingWorkspaceInSettings floatingTerminalDefaultedForAllUsers worktreeCardStyleInSettings workspaceBoardAvailable skillsPageAvailable orcaChatHistoryNoticeEligible agentCliAutoUpdatePromptSeen>b;disabledPlugins floatingTerminalTrustedCwds allowedUncHosts>sa;pluginConsents>sm;pluginExternalHostGrants>*=>sa;telemetry>so;activeRuntimeEnvironmentId>ns;settingsFileState>governed:sa pending:*=>so paused:t1?;accountCooldowns accountFallbackCooldowns>p=>*=>n;automaticAccountSwitchHandledCuts>p=>sa;automaticAccountSwitchFloors>p=>n;automaticAccountSwitchHistory>p=>so;activeEndpointProfileIds>t=>s'
   ),
   antigravityChatAuth: (v) =>
     ATOMS.so(v, false) && AntigravityChatAuthConfigSchema.safeParse(v).success,
