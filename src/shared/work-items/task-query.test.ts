@@ -56,9 +56,9 @@ it('routes linked:pr to issues from the pull requests tab', () => {
   )
 })
 
-it('routes an issue closure reason to issues from the pull requests tab', () => {
-  // Why: reason:completed and reason:"not planned" only match closed issues; scoped to PRs they found nothing.
-  expect(scopeGitHubTaskSearch('reason:completed', 'prs')).toBe('is:issue reason:completed')
+it('routes issue-only closure reasons to issues from the pull requests tab', () => {
+  // Why: no pull request matches these reasons, so scoping them to pull requests found nothing.
+  expect(scopeGitHubTaskSearch('reason:duplicate', 'prs')).toBe('is:issue reason:duplicate')
   expect(scopeGitHubTaskSearch('reason:"not planned"', 'prs')).toBe('is:issue reason:"not planned"')
 })
 
