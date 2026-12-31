@@ -19,7 +19,7 @@ export type PtyBindingFastLaneMiss =
   | 'not_durable'
   | 'startup_cwd'
 
-export type PtyBindingFastLaneRequest = {
+type PtyBindingFastLaneRequest = {
   tabId: string
   leafId: string
   ptyId: string

@@ -1,5 +1,6 @@
 import { buildTerminalHttpLogicalLines, hasHardWrappedRows } from './terminal-http-logical-lines'
 import { extractTerminalHttpLinks } from './terminal-http-url-extraction'
+import { NAMED_RELATIVE_FOLDER_PATTERN } from './terminal-file-link-detection-ranges'
 import { dedupeLogicalLines } from './terminal-link-logical-line-deduplication'
 import { rangeForParsedLinkOnRow } from './terminal-link-row-range'
 import {
@@ -12,14 +13,22 @@ import {
   buildHardWrappedPathLogicalLineCandidates,
   buildWrappedLogicalLine,
   rangeForParsedFileLink,
+  toWrappedLogicalLine,
   type WrappedLogicalLine
 } from './wrapped-terminal-link-ranges'
 import type { TerminalLinkBuffer, TerminalLinkBufferRange } from './terminal-link-buffer'
 
+// Claude Code splits a command's output lines this many columns before the right edge.
+const HARD_WRAP_RIGHT_MARGIN = 5
+// A table count (`2  src/a.ts`) or a code frame's line number (`6|`) starts a row of its own.
+const NUMBERED_ROW_PATTERN = /^\s*\d+(?:\s{2,}\S|\s*[|│])/
+// The digits of a timestamp in a file name (`2026-12-28T10:30:45.json`) are no line number.
+const LINE_NUMBER_AT_END_PATTERN = /(?<!\d{4}-\d\d-\d\d[Tt_]\d\d(?::\d\d)?):\d+$/
+
 /** 1-based buffer cell, matching xterm link ranges. */
 export type TerminalLinkBufferPosition = { x: number; y: number }
 
-export type TerminalFileLinkAtBufferPosition = ParsedTerminalFileLink & {
+type TerminalFileLinkAtBufferPosition = ParsedTerminalFileLink & {
   logicalLine: WrappedLogicalLine
 }
 
@@ -78,11 +87,33 @@ function findHttpLinkInLogicalLines(
   return null
 }
 
+// Why: a wrongly joined path is dropped as missing, but nothing checks a joined line number.
+function withoutNextRowNumber(candidate: WrappedLogicalLine): WrappedLogicalLine {
+  const { text, rows } = candidate
+  const cut = rows.findIndex((row, index) => {
+    if (index === 0 || row.isWrapped || !/^\d/.test(row.text)) {
+      return false
+    }
+    const previous = rows[index - 1]
+    const freeColumns = previous.lineLength - previous.columns[previous.text.length]
+    return (
+      (freeColumns > HARD_WRAP_RIGHT_MARGIN || NUMBERED_ROW_PATTERN.test(row.sourceText)) &&
+      LINE_NUMBER_AT_END_PATTERN.test(text.slice(0, row.startIndex))
+    )
+  })
+  return cut === -1
+    ? candidate
+    : toWrappedLogicalLine(rows.slice(0, cut), text.slice(0, rows[cut].startIndex))
+}
+
 export function buildCandidateLogicalLinesForBufferPosition(
   buffer: TerminalLinkBuffer,
   bufferLineNumber: number
 ): WrappedLogicalLine[] {
-  const hardWrappedCandidates = buildHardWrappedPathLogicalLineCandidates(buffer, bufferLineNumber)
+  const hardWrappedCandidates = buildHardWrappedPathLogicalLineCandidates(
+    buffer,
+    bufferLineNumber
+  ).map(withoutNextRowNumber)
   const softWrappedLogicalLine = buildWrappedLogicalLine(buffer, bufferLineNumber)
   const candidates = softWrappedLogicalLine
     ? [...hardWrappedCandidates, softWrappedLogicalLine]
@@ -94,10 +125,25 @@ export function extractLogicalLineFileLinkReadings(
   logicalLine: WrappedLogicalLine,
   windowsHost = false
 ): TerminalFileLinkReadings {
-  return extractTerminalFileLinkReadings(logicalLine.text, windowsHost, {
+  const readings = extractTerminalFileLinkReadings(logicalLine.text, windowsHost, {
     trimmedLineStart: (logicalLine.rows[0]?.columns[0] ?? 0) > 0,
     numstatEnd: logicalLine.numstatEnd
   })
+  const { joinedPathEnd = Infinity } = logicalLine
+  const isInJoinedPath = ({ startIndex }: ParsedTerminalFileLink): boolean =>
+    startIndex < joinedPathEnd
+  // Why: every join of a folder listing's rows reads as one more folder, so host checks would grow with rows squared.
+  const hardWrapped = hasHardWrappedRows(logicalLine)
+  const isOffered = (link: ParsedTerminalFileLink): boolean =>
+    isInJoinedPath(link) && !(hardWrapped && NAMED_RELATIVE_FOLDER_PATTERN.test(link.pathText))
+  return {
+    links: readings.links.filter(isOffered),
+    // Why: each spaced-path guess into the text after the joined path would cost a host file check.
+    guesses: readings.guesses.filter(
+      (guess) => isOffered(guess) && guess.endIndex <= joinedPathEnd
+    ),
+    repoRootGuesses: readings.repoRootGuesses.filter(isInJoinedPath)
+  }
 }
 
 /** The readings covering the cell; a guess needs the host to find its file before anyone acts on it. */

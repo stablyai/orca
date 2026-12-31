@@ -35,7 +35,7 @@ export function pluginPanelDrawStatus(tabKey: string): PluginPanelDrawStatus | n
 export const subscribePluginPanelDraw = listeners.subscribe
 
 /** The `rev` query value main stamps on every guest URL. */
-export function pluginGuestUrlRevision(url: string | null): string | null {
+function pluginGuestUrlRevision(url: string | null): string | null {
   const match = url ? /[?&]rev=([^&#]*)/.exec(url) : null
   if (!match) {
     return null

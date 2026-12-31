@@ -1,7 +1,7 @@
 // Incremental cache of worktrees holding serve/SSH-owned PTYs in a WorkspaceSessionState.
 
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { patchDeltaWorktreeKeysBetween } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-patch-lineage'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { patchDeltaWorktreeKeysBetween } from '#shared/workspace-layout/persistence/workspace-layout-session-patch-lineage'
 
 type CandidateCacheSlot = {
   session: WorkspaceSessionState

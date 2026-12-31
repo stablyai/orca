@@ -437,7 +437,7 @@ export async function attachNativeChatLocalAttachmentPaths(args: LocalIntake): P
               insertReferences,
               staged: Boolean(stagingScope)
             }
-            const uploads = new Map<string, string[]>()
+            const stagedPaths = new Map<string, string[]>()
             for (const { path, chipId, hostPath } of readable) {
               const scope =
                 !hostPath && stagingScope
@@ -449,17 +449,17 @@ export async function attachNativeChatLocalAttachmentPaths(args: LocalIntake): P
                   : chips.attachReferences([{ id: chipId, path: hostPath ?? path }], completion)
               if (retained && scope) {
                 retainedPaths.add(path)
-                stageNativeChatDraftFile(scope, path)
-                if (owner.kind === 'runtime-session') {
-                  const batch = uploads.get(scope) ?? []
-                  batch.push(path)
-                  uploads.set(scope, batch)
-                }
+                stagedPaths.set(scope, [...(stagedPaths.get(scope) ?? []), path])
               }
               attached = retained || attached
             }
-            if (owner.kind === 'runtime-session') {
-              uploads.forEach((paths, s) => void startNativeChatStagedUploads(s, owner, paths))
+            // Stage last: attaching a picture saves the draft before earlier files are in its text,
+            // which would release them as removed.
+            for (const [scope, paths] of stagedPaths) {
+              paths.forEach((path) => stageNativeChatDraftFile(scope, path))
+              if (owner.kind === 'runtime-session') {
+                void startNativeChatStagedUploads(scope, owner, paths)
+              }
             }
             // Another drop can clear a sibling failure while the WSL read is pending.
             if (attached && insertReferences && uploadNotice) {

@@ -12,7 +12,7 @@ import type {
 } from '../endpoints/legacy-relay-endpoints'
 import type { LegacyRelayPaneOwners } from './legacy-relay-pane-owners'
 
-export type LegacyRelayReportPhase = EventProps<'ssh_host_server_legacy_relay_bridge'>['phase']
+type LegacyRelayReportPhase = EventProps<'ssh_host_server_legacy_relay_bridge'>['phase']
 
 export type LegacyRelayBridgeHost = {
   leases: (targetId: string) => SshRemotePtyLease[]

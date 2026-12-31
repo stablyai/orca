@@ -1,7 +1,7 @@
 import {
   tokenizeSearchQueryWithRaw,
   tokenizeTaskSearchQuery
-} from '../../../../src/shared/work-items/search-query-tokens'
+} from '#shared/work-items/search-query-tokens'
 
 // Only `key:value` is a qualifier: `TypeError: x` and quoted phrases are plain words.
 const QUALIFIER = /^-?[a-z][a-z-]*:./i

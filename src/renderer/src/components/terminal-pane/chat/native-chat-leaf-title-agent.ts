@@ -2,12 +2,12 @@ import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 
-export type NativeChatLeafTitlePane = {
+type NativeChatLeafTitlePane = {
   id: number
   leafId: string
 }
 
-export type NativeChatLeafTitleAgentInput = {
+type NativeChatLeafTitleAgentInput = {
   leafId: string | null
   panes: readonly NativeChatLeafTitlePane[]
   paneAgents: Readonly<Record<number, TerminalAgent | null>>

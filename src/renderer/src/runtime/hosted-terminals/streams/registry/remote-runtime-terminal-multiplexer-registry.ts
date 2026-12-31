@@ -65,7 +65,7 @@ export function getRemoteRuntimeTerminalMultiplexer(
   environmentId: string
 ): RemoteRuntimeTerminalMultiplexer {
   exposeE2eRemoteTerminalMultiplexAckGate(multiplexers)
-  if (hostsCuttingSharedStreams.has(environmentId)) {
+  if (window.api.runtimeEnvironments.previewOnly || hostsCuttingSharedStreams.has(environmentId)) {
     const sole = new RemoteRuntimeTerminalMultiplexer(
       environmentId,
       releaseRemoteRuntimeTerminalMultiplexer,

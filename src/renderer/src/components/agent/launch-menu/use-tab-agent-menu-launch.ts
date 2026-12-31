@@ -13,6 +13,7 @@ import { createNonSecureContextUuid } from '../../../../../shared/identifiers/no
 import { rememberChosenModel } from '@/lib/agent-session/options/native-chat-session-option-settings-write'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
+import { withShownTerminalEffort } from '@/components/agent/agent-picker-shown-effort'
 import { captureNativeChatComposerFocusIntent } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import {
   agentLaunchPromptOwnership,
@@ -118,7 +119,7 @@ export function useTabAgentMenuLaunch({
       const chosen =
         draft &&
         agentPickerFreshLaunchInputs(
-          draft,
+          pickerEntry ? withShownTerminalEffort(pickerEntry, draft) : draft,
           {
             surface: row.kind === 'chat' ? 'chat' : 'terminal',
             executionHostId: row.executionHostId

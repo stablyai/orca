@@ -141,14 +141,14 @@ function serverSavedTerminalKeys(
   )
 }
 
-export function listKnownRuntimeHostIds(
+function listKnownRuntimeHostIds(
   repos: readonly Pick<Repo, 'connectionId' | 'executionHostId'>[]
 ): ExecutionHostId[] {
   return listKnownPartitionHostIds(repos, 'runtime')
 }
 
 /** Read SSH partitions separately: local plus ssh:<target> often represents one workspace split by older builds, not rival claimants (#12723). */
-export function listKnownSshHostIds(
+function listKnownSshHostIds(
   repos: readonly Pick<Repo, 'connectionId' | 'executionHostId'>[]
 ): ExecutionHostId[] {
   return listKnownPartitionHostIds(repos, 'ssh')

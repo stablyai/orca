@@ -21,7 +21,7 @@ export type BrowserRoutePartitionStorageDependencies = {
   releaseRetiredPartitions?(partitions: readonly string[]): void
 }
 
-export type BrowserRoutePartitionStorageRelease = {
+type BrowserRoutePartitionStorageRelease = {
   clearedPartitions: string[]
   /** Skipped live partitions can be retried after teardown. */
   livePartitions: string[]
