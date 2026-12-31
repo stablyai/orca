@@ -1,6 +1,11 @@
 // Observe Antigravity's local Swarm metadata and subagent transcripts and emit child-session
 // updates into Orca's shared ACP child-session pipeline.
 
+import {
+  createTranscriptNativeWatcher,
+  type TranscriptNativeWatcher
+} from '#shared/agent-hook-listener/transcripts/transcript-native-watcher'
+import { isUncBrowsePath } from '#shared/file-access/host-browse-paths'
 import type {
   AcpChildSessionObserver,
   AcpChildSessionObserverFactory
@@ -29,6 +34,7 @@ export { isSafeAntigravityConversationId }
 
 const ACTIVE_POLL_MS = 1_000
 const IDLE_SWARM_POLL_MS = 1_000
+const COMMAND_WATCH_RETRY_MS = 3_000
 const PENDING_SPAWN_WINDOW_MS = 20_000
 
 export type AntigravityChildObserverOptions = {
@@ -36,6 +42,72 @@ export type AntigravityChildObserverOptions = {
   activePollMs?: number
   idleSwarmPollMs?: number
   maxTrackedChildren?: number
+}
+
+function createPollTimer(onPoll: () => void) {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let dueAt = 0
+  function clear(): void {
+    if (timer !== undefined) {
+      clearTimeout(timer)
+      timer = undefined
+    }
+  }
+
+  return {
+    clear,
+    armed: () => timer !== undefined,
+    arm(now: number, delay: number) {
+      // Activity may shorten an idle poll but cannot postpone it.
+      if (timer !== undefined && dueAt <= now + delay) {
+        return
+      }
+      clear()
+      dueAt = now + delay
+      timer = setTimeout(() => {
+        timer = undefined
+        onPoll()
+      }, delay)
+      timer.unref?.()
+    }
+  }
+}
+
+function createCommandWatch(path: string, onDirty: () => void) {
+  let watcher: TranscriptNativeWatcher | undefined
+  let dirty = false
+
+  const changed = (): void => {
+    if (watcher && !dirty) {
+      dirty = true
+      onDirty()
+    }
+  }
+
+  return {
+    live: () => Boolean(watcher),
+    dirty: () => dirty,
+    needsRetry: (queue: ParentDirectiveQueue) =>
+      watcher && (watcher.needsRebind() || queue.unavailable),
+    invalidate: () => watcher?.invalidate(),
+    setLive(live: boolean) {
+      if (live === Boolean(watcher)) {
+        return false
+      }
+      watcher?.dispose()
+      watcher = live
+        ? createTranscriptNativeWatcher(path, changed, changed, { watchParent: false })
+        : undefined
+      dirty = live
+      return true
+    },
+    beforeRead() {
+      dirty = false
+      if (watcher && !isUncBrowsePath(path)) {
+        watcher.bind()
+      }
+    }
+  }
 }
 
 export function createAntigravityChildSessionObserver(
@@ -71,16 +143,11 @@ export function createAntigravityChildSessionObserver(
   let active = false
   let pendingUntil = 0
   let activePoll: Promise<void> | null = null
-  let timer: ReturnType<typeof setTimeout> | null = null
-  let timerDueAt = 0
-
-  const clearTimer = (): void => {
-    if (timer !== null) {
-      clearTimeout(timer)
-      timer = null
-      timerDueAt = 0
-    }
-  }
+  const timer = createPollTimer(() => void runPoll())
+  const commands = createCommandWatch(parentTranscriptPath, () => {
+    active = true
+    schedule()
+  })
 
   const childEmitter = createAntigravityChildTranscriptEmitter({
     brainDir,
@@ -102,6 +169,8 @@ export function createAntigravityChildSessionObserver(
     isDisposed: () => disposed,
     isPaused: () => paused,
     emitStatus: childEmitter.emitStatus,
+    now,
+    onBackgroundCommandsStopped: input.onBackgroundCommandsStopped,
     pollChildTranscript: childEmitter.pollChildTranscript
   }
 
@@ -109,11 +178,12 @@ export function createAntigravityChildSessionObserver(
 
   const schedule = (): void => {
     if (disposed || !active || !started || paused) {
-      clearTimer()
+      timer.clear()
       return
     }
     const currentNow = now()
     const hasPendingReads =
+      commands.dirty() ||
       roster.hasActiveWork() ||
       (swarmState.hasBlockedMembers && roster.hasAdmissionCapacity()) ||
       parentTail.offset < parentTail.size ||
@@ -123,26 +193,16 @@ export function createAntigravityChildSessionObserver(
         ? (options.activePollMs ?? ACTIVE_POLL_MS)
         : roster.hasChildInState('swarm', 'idle')
           ? (options.idleSwarmPollMs ?? IDLE_SWARM_POLL_MS)
-          : null
+          : commands.needsRetry(parentDirectiveQueue)
+            ? (options.idleSwarmPollMs ?? COMMAND_WATCH_RETRY_MS)
+            : null
     if (delay === null) {
       inbox.close()
-      clearTimer()
+      timer.clear()
       active = false
       return
     }
-    const nextDueAt = currentNow + delay
-    // Never push an already-armed timer further out; only shorten a slower idle poll timer.
-    if (timer !== null && timerDueAt <= nextDueAt) {
-      return
-    }
-    clearTimer()
-    timerDueAt = nextDueAt
-    timer = setTimeout(() => {
-      timer = null
-      timerDueAt = 0
-      void runPoll()
-    }, delay)
-    timer.unref?.()
+    timer.arm(currentNow, delay)
   }
 
   const runPoll = async (): Promise<void> => {
@@ -160,6 +220,7 @@ export function createAntigravityChildSessionObserver(
         if (disposed || paused) {
           return
         }
+        commands.beforeRead()
         await runAntigravityChildPollTick(
           directiveCtx,
           membersPath,
@@ -172,6 +233,7 @@ export function createAntigravityChildSessionObserver(
         )
       } catch {
         // A file can vanish or refuse a read between stat and open; the next tick retries.
+        commands.invalidate()
       } finally {
         activePoll = null
         if (!disposed && !paused && started && resumeRequested && active) {
@@ -185,7 +247,7 @@ export function createAntigravityChildSessionObserver(
     await activePoll
   }
 
-  const activate = (): void => {
+  const activate = (expectSpawn = true): void => {
     if (disposed) {
       return
     }
@@ -193,13 +255,13 @@ export function createAntigravityChildSessionObserver(
       pendingActivate = true
       return
     }
-    pendingUntil = Math.max(pendingUntil, now() + PENDING_SPAWN_WINDOW_MS)
+    if (expectSpawn) {
+      pendingUntil = Math.max(pendingUntil, now() + PENDING_SPAWN_WINDOW_MS)
+    }
     if (!active) {
       active = true
-      if (!paused) {
-        void runPoll()
-      }
-    } else if (!paused && timer !== null) {
+      void runPoll()
+    } else if (!paused && timer.armed()) {
       schedule()
     }
   }
@@ -209,8 +271,9 @@ export function createAntigravityChildSessionObserver(
       return
     }
     paused = true
+    commands.invalidate()
     resumeRequested = false
-    clearTimer()
+    timer.clear()
     inbox.close()
   }
 
@@ -227,13 +290,10 @@ export function createAntigravityChildSessionObserver(
       activate()
       return
     }
-    if (active) {
-      if (activePoll) {
-        resumeRequested = true
-      } else {
-        clearTimer()
-        void runPoll()
-      }
+    if (active || commands.live()) {
+      active = true
+      timer.clear()
+      void runPoll()
     }
   }
 
@@ -247,6 +307,15 @@ export function createAntigravityChildSessionObserver(
   )
 
   return {
+    observeBackgroundCommands: (live) => {
+      if (!disposed && commands.setLive(live)) {
+        if (live && started) {
+          activate(false)
+        } else if (!activePoll) {
+          schedule()
+        }
+      }
+    },
     observeUpdate: (update) => {
       if (isChildTriggerUpdate(update)) {
         activate()
@@ -257,9 +326,9 @@ export function createAntigravityChildSessionObserver(
         return
       }
       started = true
-      if (pendingActivate) {
+      if (pendingActivate || commands.live()) {
+        activate(pendingActivate)
         pendingActivate = false
-        activate()
       }
     },
     pause,
@@ -267,8 +336,9 @@ export function createAntigravityChildSessionObserver(
     dispose: () => {
       disposed = true
       paused = active = resumeRequested = false
-      clearTimer()
+      timer.clear()
       inbox.close()
+      commands.setLive(false)
       roster.clear()
       directiveCtx.pendingInvokeLabels.length = 0
       parentDirectiveQueue.items = []
@@ -282,7 +352,7 @@ export function createAntigravityChildSessionObserver(
         await activePoll
       }
       await runPoll()
-      clearTimer()
+      timer.clear()
     }
   }
 }

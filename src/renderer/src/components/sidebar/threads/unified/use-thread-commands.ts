@@ -1,8 +1,8 @@
-import { useLayoutEffect, useMemo } from 'react'
+import { useEffect, useLayoutEffect, useMemo } from 'react'
 import { toast } from 'sonner'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { terminalTreeHasLeaf } from '#shared/workspace-layout/terminal-surfaces/terminal-tab-close'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { translate } from '@/i18n/i18n'
 import {
   observeActiveChatOpen,
   watchChatOpenIntent
@@ -11,15 +11,30 @@ import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import type { AppState } from '@/store/types'
+import { snoozeBaseline } from '../snooze/thread-snooze'
+import { createNotificationWakes } from '../snooze/notification-wakes'
+import { hasNewMessage, type SnoozeFields } from '../snooze/snooze-history'
 import type { SavedThread, SidebarThread } from '../thread-record'
 import type { useThreadsEngine } from '../use-threads-engine'
 import { prepareArchiveClose } from './close-archived-pane'
+import { readTerminalBell } from './read-terminal-bell'
+import { placeholderTabId } from './thread-archive-rule'
 import { shownThreadTitle } from './thread-list-title'
-import { useUnifiedThreads, type UnifiedThreadActions } from './unified-threads-store'
+import {
+  openThreadIndex,
+  useUnifiedThreads,
+  type UnifiedThreadActions
+} from './unified-threads-store'
+import type { workerAttention } from './worker-attention'
 
-type Owner = Pick<ReturnType<typeof useThreadsEngine>, 'history' | 'open' | 'deleteThread'> & {
+type Owner = Pick<
+  ReturnType<typeof useThreadsEngine>,
+  'history' | 'open' | 'deleteThread' | 'present'
+> & {
   profile: AppState['activeOrcaProfileId']
   isRunning: (paneKey: string) => boolean
+  waiting: ReturnType<typeof workerAttention>['waiting'] | undefined
+  workerParent: NonNullable<UnifiedThreadActions['workerParent']>
 }
 
 type PendingArchive = {
@@ -79,14 +94,36 @@ function watchReopen(closing?: SavedThread) {
 }
 
 export function useThreadCommands(owner: Owner) {
-  const t = useTranslate()
   const { profile } = owner
-  const commands = useMemo(() => threadCommands(profile, t), [profile, t])
+  const commands = useMemo(() => threadCommands(profile), [profile])
   useLayoutEffect(() => commands.attach(owner), [commands, owner])
+  // Apply notifications after history writes from the same render, including provider-key changes.
+  useEffect(() => commands.flush(), [commands, owner])
   return commands.actions
 }
 
-function threadCommands(profile: Owner['profile'], t: Translate) {
+/** A snoozed row shows no unread, so its workspace and the Dock must not either. */
+function readSnoozed({ paneKey, unread, worktree, tab }: SidebarThread) {
+  const { terminalLayoutsByTabId, unreadTerminalTabs } = useAppStore.getState()
+  // The tab's bell in a split may be another pane's.
+  const rang =
+    !!unreadTerminalTabs[tab.id] && terminalLayoutsByTabId[tab.id]?.root?.type !== 'split'
+  if (unread) {
+    appStoreActions.acknowledgeAgents([paneKey], undefined, 'explicit')
+  }
+  if (unread || rang) {
+    appStoreActions.readOnScreenAttention(
+      {
+        workspaceIds: [worktree.id],
+        targets: rang ? [{ worktreeId: worktree.id, tabId: tab.id }] : []
+      },
+      { screenArrived: false, markersRead: true }
+    )
+  }
+}
+
+function threadCommands(profile: Owner['profile']) {
+  const t = translate
   let latest: Owner | null = null
   function attach(owner: Owner) {
     latest = owner
@@ -96,6 +133,7 @@ function threadCommands(profile: Owner['profile'], t: Translate) {
   }
   const current = () =>
     latest?.history.ready && useAppStore.getState().activeOrcaProfileId === profile ? latest : null
+  const notifications = createNotificationWakes(() => current()?.history)
   const pending = new Map<string, PendingArchive>()
   const failed = () => {
     toast.error(t('threads.doneError', 'Could not save the thread status.'))
@@ -108,6 +146,18 @@ function threadCommands(profile: Owner['profile'], t: Translate) {
       return failed()
     }
   }
+  async function changeSnooze(paneKey: string, fields: SnoozeFields): Promise<boolean> {
+    const saved = await current()
+      ?.history.setSnooze(paneKey, fields)
+      .catch(() => undefined)
+    if (!saved) {
+      failed()
+      return false
+    }
+    const history = current()?.history
+    const live = history?.records.get(paneKey) ?? history?.savedRecord(saved.key)
+    return !notifications.waking(paneKey, saved) && (!live || !hasNewMessage(live, saved))
+  }
   async function undo(choice: SavedThread, before: SavedThread, reopen?: SidebarThread) {
     const owner = current()
     if (!owner?.history.currentChoice(choice, before)) {
@@ -115,7 +165,7 @@ function threadCommands(profile: Owner['profile'], t: Translate) {
     }
     const intent = reopen && watchReopen()
     try {
-      const restored = await owner.history.undoDone(choice, before)
+      const restored = await owner.history.undoDone(choice, before, Date.now())
       const live = current()
       if (
         restored &&
@@ -172,7 +222,14 @@ function threadCommands(profile: Owner['profile'], t: Translate) {
     }
     const matches = (row: SidebarThread) => row.paneKey === paneKey
     const thread = threads.find(matches) ?? terminals.find(matches) ?? doneThreads.find(matches)
-    const close = thread && !record.tabOnly ? prepareArchiveClose(thread, record) : undefined
+    const close =
+      thread && !record.tabOnly && !placeholderTabId(record.pane)
+        ? prepareArchiveClose(thread, record)
+        : undefined
+    // A done row shows no unread. Read now, not after the save, which could clear a later bell.
+    if (thread?.plainTerminal && thread.unread) {
+      readTerminalBell(thread)
+    }
     const request: PendingArchive = { restore: false }
     pending.set(record.key, request)
     try {
@@ -245,8 +302,27 @@ function threadCommands(profile: Owner['profile'], t: Translate) {
     },
     remove: (thread) => void current()?.deleteThread(thread),
     restore: (paneKey) => void restore(paneKey),
+    async snooze(thread, until) {
+      const owner = current()
+      if (!owner) {
+        return false
+      }
+      const { paneKey } = thread
+      const live = owner.present(openThreadIndex(owner.history.threads).get(paneKey) ?? thread)
+      const asleep = await changeSnooze(paneKey, {
+        snoozedUntil: until,
+        ...snoozeBaseline({ ...live, waitingWorkerRequests: owner.waiting?.get(paneKey)?.requests })
+      })
+      if (asleep) {
+        readSnoozed(live)
+      }
+      return asleep
+    },
+    wake: (paneKey) => void changeSnooze(paneKey, {}),
+    workerParent: (pane, dispatch, workspace) => current()?.workerParent(pane, dispatch, workspace),
+    suppressNotification: notifications.suppress,
     archive: (paneKey, options) => void archive(paneKey, options),
     undo: (choice, before, reopen) => void undo(choice, before, reopen)
   }
-  return { actions, attach }
+  return { actions, attach, flush: notifications.flush }
 }

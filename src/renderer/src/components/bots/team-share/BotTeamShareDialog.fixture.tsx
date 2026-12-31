@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { mascotAvatar } from '../../../../../shared/bot-avatar'
-import type { Bot } from '../../../../../shared/bot-types'
+import { mascotAvatar } from '#shared/bot-avatar'
+import type { Bot } from '#shared/bot-types'
 import {
   teamShareSuggestions,
   type TeamShareOwner,
@@ -46,6 +46,14 @@ const PEOPLE = {
     name: 'Bo Park',
     email: 'bo@stably.ai',
     answer: 'pending'
+  },
+  boUnmailed: {
+    kind: 'account',
+    key: 'bo',
+    name: 'Bo Park',
+    email: 'bo@example.com',
+    answer: 'pending',
+    emailed: false
   },
   eli: {
     kind: 'account',
@@ -227,6 +235,16 @@ export const declinedMenu = scene(['alice', 'boWaiting', 'dana', 'eli'], {
   interact: () => {
     const trigger = document.querySelector<HTMLButtonElement>(
       'button[aria-label="Actions for Eli Ross"]'
+    )
+    trigger?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+  }
+})
+
+/** Their account came before the invite email went out: Resend invite and Remove. */
+export const unmailedMenu = scene(['alice', 'boUnmailed'], {
+  interact: () => {
+    const trigger = document.querySelector<HTMLButtonElement>(
+      'button[aria-label="Actions for Bo Park"]'
     )
     trigger?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
   }

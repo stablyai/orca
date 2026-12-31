@@ -3,8 +3,8 @@ import { botShareScopedView } from '../../../../../bots/team-share/bot-share-sco
 // owner's key on the bot's host; the key itself is set only from a person's Orca (the owner's or a
 // teammate's on a shared bot), never by a bot.
 import { randomUUID } from 'node:crypto'
-import { composioSetupCardBody } from '../../../../../../shared/composio/composio-setup-card'
-import { composioAppName } from '../../../../../../shared/composio/composio-curated-apps'
+import { composioSetupCardBody } from '#shared/composio/composio-setup-card'
+import { composioAppName } from '#shared/composio/composio-curated-apps'
 import {
   ComposioApp,
   ComposioApps,
@@ -16,7 +16,7 @@ import {
   ComposioSetKey,
   ComposioSetupCard,
   ComposioStartSetup
-} from '../../../../../../shared/rpc-contract/bots-composio-params'
+} from '#shared/rpc-contract/bots-composio-params'
 import { botOfCaller } from '../../../../../bots/access/bot-of-caller'
 import { noteInChat, writeInChat } from '../../../../../bots/chats/bot-chat-status-line'
 import { LOOK_AROUND_REFUSAL } from '../../../../../bots/bot-look-around-policy'
@@ -36,7 +36,6 @@ import {
   startComposioSetupHome
 } from '../chats/setup-home'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
-import type { RuntimeBotsPart } from '../../../../agent-session/runtime-bots-part'
 import {
   InvalidArgumentError,
   notShared,
@@ -44,6 +43,7 @@ import {
   sharedByBot,
   type RpcContext
 } from '../../../core'
+import { botById } from '../access/caller-bot'
 import { ownerOnly } from '../access/caller-gates'
 import { botToolsHome } from '../tools/bots-tools'
 import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
@@ -60,7 +60,7 @@ export function instanceOf(runtime: OrcaRuntimeService) {
   if (!instance) {
     const bots: ComposioBots = new ComposioBots({
       keys: { read: readComposioKey, save: saveComposioKey, clear: clearComposioKey },
-      cliOf: async (botId) => botToolsHome(runtime, botOf(runtime, botId)),
+      cliOf: async (botId) => botToolsHome(runtime, botById({ runtime }, botId)),
       botIds: () => runtime.parts.bots.records.list().map((bot) => bot.id),
       botExists: (botId) => runtime.parts.bots.records.list().some((bot) => bot.id === botId),
       nameOf: (botId) =>
@@ -77,7 +77,7 @@ export function instanceOf(runtime: OrcaRuntimeService) {
       }
     })
     const setup = new ComposioSetup(bots, {
-      botName: (botId) => botOf(runtime, botId).name,
+      botName: (botId) => botById({ runtime }, botId).name,
       ...composioSetupChatDeps(runtime),
       write: (sessionId, item) =>
         typeof item === 'string'
@@ -97,7 +97,7 @@ export function instanceOf(runtime: OrcaRuntimeService) {
           secret
         })
       },
-      createIngress: (botId) => createComposioIngress(runtime, botOf(runtime, botId)),
+      createIngress: (botId) => createComposioIngress(runtime, botById({ runtime }, botId)),
       automations: () => webhooksOf(runtime).automations(),
       deleteAutomation: async (id) => {
         await runtime.parts.commands.automations.delete(id)
@@ -116,18 +116,10 @@ export function composioBotsOf(runtime: OrcaRuntimeService): ComposioBots {
   return instanceOf(runtime).bots
 }
 
-function botOf(runtime: { parts: { bots: Pick<RuntimeBotsPart, 'records'> } }, botId: string) {
-  const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
-  if (!bot) {
-    throw new InvalidArgumentError('bot_not_found')
-  }
-  return bot
-}
-
 export function composio(context: RpcContext, botId?: string): ComposioBots {
   context.runtime.parts.bots.records.assertEnabled()
   if (botId) {
-    botOf(context.runtime, botId)
+    botById(context, botId)
   }
   return composioBotsOf(context.runtime)
 }
@@ -149,7 +141,7 @@ export function setupBot(
   if (!params.botId) {
     throw new InvalidArgumentError("Run this from a bot's chat, or name the bot.")
   }
-  return botOf(runtime, params.botId)
+  return botById({ runtime }, params.botId)
 }
 
 export const BOT_COMPOSIO_METHODS = [
@@ -258,7 +250,10 @@ export const BOT_COMPOSIO_METHODS = [
         instanceOf(context.runtime).setup.in(by).forgetCard(botId, app)
       }
       const connect = await bots.connect(botId, app, by, card)
-      endSignInWithAccess(context, () => bots.cancelConnect(botId, app, by))
+      endSignInWithAccess(context, {
+        isOpen: () => bots.isConnecting(botId, app, connect.url),
+        end: () => bots.cancelConnect(botId, app, by)
+      })
       return connect
     }
   }),

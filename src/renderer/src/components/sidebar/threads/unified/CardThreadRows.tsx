@@ -1,4 +1,4 @@
-import { useState, type ReactNode, type SyntheticEvent } from 'react'
+import { useState, type SyntheticEvent } from 'react'
 import { Terminal } from 'lucide-react'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { useTranslate } from '@/i18n/use-translate'
@@ -11,6 +11,8 @@ import type { SidebarThread } from '../thread-record'
 import { useStartPageFocused } from '../../use-start-page-focused'
 import { useFrontThreadKey } from '../use-front-thread-key'
 import { plainTerminalKey } from './plain-terminal-threads'
+import { CardRowFrame, type CardRowLayout } from './CardRowFrame'
+import { CardTabRows } from './CardTabRows'
 import { RowDoneButton } from './RowDoneButton'
 import { ThreadHoverCard } from './ThreadHoverCard'
 import { useThreadRowFacts } from './thread-row-facts'
@@ -25,8 +27,6 @@ import {
 const MAX_EARLIER = 10
 // Survives the virtualizer's remounts; a reload folds them again.
 const expandedWorkspaces = new Set<string>()
-
-type Layout = 'compact' | 'full'
 
 const stop = (event: SyntheticEvent) => event.stopPropagation()
 const guard = {
@@ -44,7 +44,7 @@ const guard = {
 /** A card's plain terminals and closed threads, on the same columns as its agent rows. */
 export function CardThreadRows({
   card,
-  rows: { terminals, earlier, agents },
+  rows: { terminals, tabs, earlier, agents },
   tight
 }: {
   card: WorktreeCardController
@@ -61,16 +61,27 @@ export function CardThreadRows({
     terminals.length > 0 && !startPageFocused,
     plainTerminalKey
   )
+  const layout: CardRowLayout =
+    card.agentActivityDisplayMode === 'compact' || card.compactCards ? 'compact' : 'full'
+  const tabRows = tabs.length ? (
+    <div className={cn('flex flex-col', layout === 'compact' && 'ms-2')}>
+      <CardTabRows card={card} tabs={tabs} />
+    </div>
+  ) : null
   if (!actions) {
-    return null
+    return (
+      tabRows && (
+        <div data-compact-agent-list={layout === 'compact' || undefined} {...guard}>
+          {tabRows}
+        </div>
+      )
+    )
   }
   // This view has no Done list, so only the toast's Undo brings a thread back.
   const rowActions: UnifiedThreadActions = {
     ...actions,
     archive: (paneKey) => actions.archive(paneKey, { undoToast: true })
   }
-  const layout: Layout =
-    card.agentActivityDisplayMode === 'compact' || card.compactCards ? 'compact' : 'full'
   const toggle = (): void => {
     if (expanded) {
       expandedWorkspaces.delete(identity)
@@ -92,6 +103,7 @@ export function CardThreadRows({
       data-compact-agent-list={layout === 'compact' || undefined}
       {...guard}
     >
+      {tabRows}
       {terminals.map((thread) => (
         <CardThreadRow
           key={thread.paneKey}
@@ -102,7 +114,7 @@ export function CardThreadRows({
         />
       ))}
       {earlier.length ? (
-        <RowFrame
+        <CardRowFrame
           layout={layout}
           title={t('threads.earlier', '{{count}} earlier', { count: earlier.length })}
           expanded={expanded}
@@ -122,7 +134,7 @@ export function CardThreadRows({
             ))
         : null}
       {expanded && earlier.length > MAX_EARLIER ? (
-        <RowFrame
+        <CardRowFrame
           layout={layout}
           title={t('threads.moreInHistory', '{{count}} more in Session History', {
             count: earlier.length - MAX_EARLIER
@@ -140,7 +152,7 @@ function CardThreadRow({
   actions,
   selected
 }: {
-  layout: Layout
+  layout: CardRowLayout
   thread: SidebarThread
   actions: UnifiedThreadActions
   selected?: boolean
@@ -152,7 +164,7 @@ function CardThreadRow({
   const closing = !!thread.saved?.pendingClose
   const time = <ThreadRowTime at={thread.latestTimestamp} layout={layout} highlighted={selected} />
   const row = (
-    <RowFrame
+    <CardRowFrame
       layout={layout}
       icon={
         thread.plainTerminal ? (
@@ -163,6 +175,7 @@ function CardThreadRow({
       }
       title={title}
       selected={selected}
+      unread={thread.unread}
       onOpen={() => actions.open(thread)}
       end={
         closing ? (
@@ -188,70 +201,5 @@ function CardThreadRow({
         </UnifiedThreadMenu>
       </div>
     </ThreadHoverCard>
-  )
-}
-
-/** The agent row's own box: state column (empty here), icon, title, time. Without an icon it is a quiet line there. */
-function RowFrame({
-  layout,
-  icon,
-  title,
-  selected,
-  expanded,
-  onOpen,
-  end
-}: {
-  layout: Layout
-  icon?: ReactNode
-  title: string
-  selected?: boolean
-  expanded?: boolean
-  onOpen: () => void
-  end?: ReactNode
-}): React.JSX.Element {
-  const compact = layout === 'compact'
-  return (
-    <div className={compact ? 'ms-2 min-w-0' : undefined}>
-      <div
-        data-focused-agent-pane={selected ? 'true' : undefined}
-        className={cn(
-          'group/compact-agent-row worktree-agent-row-hover relative flex min-w-0 cursor-pointer items-center rounded-sm text-[11px]',
-          compact ? 'h-6 gap-1 px-1 leading-none' : '-ml-2 gap-1.5 px-2 py-1 leading-snug'
-        )}
-      >
-        <button
-          type="button"
-          draggable={false}
-          aria-label={title}
-          aria-expanded={expanded}
-          data-earlier-threads-toggle={expanded === undefined ? undefined : ''}
-          onClick={onOpen}
-          className="absolute inset-0 cursor-pointer rounded-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring"
-        />
-        <span aria-hidden className="size-2.5 shrink-0" />
-        {icon ? (
-          <span
-            aria-hidden
-            className={cn(
-              'pointer-events-none inline-flex shrink-0 items-center justify-center text-muted-foreground',
-              compact ? 'w-[13px]' : 'w-3.5'
-            )}
-          >
-            {icon}
-          </span>
-        ) : null}
-        <span
-          aria-hidden
-          className={cn(
-            'pointer-events-none min-w-0 flex-1 truncate',
-            selected ? 'text-foreground' : 'text-muted-foreground',
-            !icon && 'tabular-nums group-hover/compact-agent-row:text-worktree-sidebar-foreground'
-          )}
-        >
-          {title}
-        </span>
-        {compact ? end : <span className="flex h-5 shrink-0 items-center justify-end">{end}</span>}
-      </div>
-    </div>
   )
 }

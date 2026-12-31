@@ -3,11 +3,11 @@ import type { OrcadHostTransport } from '../../managed-server/install/orcad-host
 import {
   openOrcadStdioBridgeChannel,
   resolveOrcadStdioBridge
-} from '../../managed-server/lifecycle/orcad-stdio-bridge'
+} from '../../managed-server/lifecycle/stdio-bridge/orcad-stdio-bridge'
 import {
   OrcadStdioBridgeDecoder,
   type OrcadStdioBridgeSignal
-} from '../../managed-server/lifecycle/orcad-stdio-bridge-stream'
+} from '../../managed-server/lifecycle/stdio-bridge/orcad-stdio-bridge-stream'
 import type { RemoteCommandChannel } from '../../managed-server/install/remote-install-transport'
 
 export type WslOrcadWatch = {

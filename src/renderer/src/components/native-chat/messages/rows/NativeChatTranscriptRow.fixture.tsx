@@ -1,8 +1,8 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { NativeChatMessageList } from '../../NativeChatMessageList'
 import type { NativeChatLiveSession } from '../../session/terminal/read/native-chat-live-session-contract'
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import { orchestrationMailFixture } from '../../../../../../shared/agent-session/orchestration-mail.test-fixture'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { orchestrationMailFixture } from '#shared/agent-session/orchestration-mail.test-fixture'
 
 const STARTED_AT = 1_800_000_000_000
 let sent = 0

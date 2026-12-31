@@ -5,7 +5,7 @@ export type CommitDisabledReason =
   | 'Stage at least one file to commit'
   | typeof COMMIT_MESSAGE_REQUIRED_REASON
 
-export type CommitEligibilityInputs = {
+type CommitEligibilityInputs = {
   stagedCount: number
   hasPartiallyStagedChanges: boolean
   hasMessage: boolean

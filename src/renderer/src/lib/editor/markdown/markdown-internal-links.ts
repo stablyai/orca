@@ -2,18 +2,19 @@ import {
   escapeLiteralPercent,
   filesystemPathHrefToFileUri,
   filesystemPathToFileUri,
-  fileUriToFilesystemPath
-} from '../../../../../shared/file-links/file-uri-path'
+  fileUriToFilesystemPath,
+  resolveHrefFromFilesystemPath
+} from '#shared/file-links/file-uri-path'
 import {
   encodeLocalPathHashes,
   parseFileLinkLocation,
   parseLineHashFragment,
   toSameFolderFileLinkHref
-} from '../../../../../shared/file-links/file-link-location'
+} from '#shared/file-links/file-link-location'
 import {
   isWindowsAbsolutePathLike,
   relativePathInsideRoot
-} from '../../../../../shared/file-access/cross-platform-path'
+} from '#shared/file-access/cross-platform-path'
 
 // Share classification across preview, rich-editor and link-bubble activation.
 
@@ -78,9 +79,9 @@ function resolveRelativeToSource(rawHref: string, sourceFilePath: string): URL |
       // Convert Windows drive paths to file URLs before URL mistakes the drive letter for a scheme.
       return new URL(filesystemPathHrefToFileUri(rawHref))
     }
-    return new URL(
+    return resolveHrefFromFilesystemPath(
       encodeLocalPathHashes(toSameFolderFileLinkHref(rawHref)),
-      toFileUrl(sourceFilePath)
+      sourceFilePath
     )
   } catch {
     return null
@@ -134,7 +135,7 @@ export function resolveMarkdownLinkTarget(
     return null
   }
 
-  if (resolved.protocol === 'http:' || resolved.protocol === 'https:') {
+  if (['http:', 'https:', 'mailto:'].includes(resolved.protocol)) {
     return { kind: 'external', url: resolved.toString() }
   }
 

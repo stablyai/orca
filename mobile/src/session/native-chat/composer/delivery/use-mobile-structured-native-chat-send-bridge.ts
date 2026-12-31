@@ -18,10 +18,11 @@ import {
 } from '../drafts/mobile-native-chat-draft-store'
 import {
   beginMobileNativeChatInFlightSend,
+  readMobileNativeChatInFlightSend,
   settleMobileNativeChatInFlightSend
 } from './mobile-native-chat-in-flight-sends'
 import type { MobileStructuredSends } from './use-mobile-structured-sends'
-import { structuredSessionOperationId } from '../../agent-session/structured-session-operation-id'
+import { standingQueuedSendId } from './mobile-native-chat-queued-send-id'
 import { isSlashCommandDraft } from '../../../../../../src/shared/native-chat/input/commands/native-chat-slash-commands'
 import { unconfirmedSendRestoredMessage } from './use-mobile-native-chat-unconfirmed-sends'
 
@@ -95,7 +96,7 @@ export function useMobileStructuredNativeChatSendBridge(args: {
               clearDraftForSend(origin, text)
             }
             // Saved, journal id included, in the same write as the clear, so a kill mid-send can be checked against the journal.
-            const clientMessageId = structuredSessionOperationId()
+            const clientMessageId = standingQueuedSendId(queued?.clientMessageId)
             const inFlightId = beginMobileNativeChatInFlightSend(origin, 'structured', text, {
               clientMessageId,
               command: intent?.goal === true || isSlashCommandDraft(text),
@@ -125,8 +126,11 @@ export function useMobileStructuredNativeChatSendBridge(args: {
               restoreMobileNativeChatPickedSkills(origin.draftDestination, skills)
             }
             if (outcome === 'unknown' && created.clientMessageId) {
-              // Uncertain input stays an ordinary bubble until the journal records its id, else it returns to the composer.
+              // A journal echo can settle the send while the confirmation read is out.
               holdUnconfirmed(created.clientMessageId, () => {
+                if (queued && !readMobileNativeChatInFlightSend(queued.id)) {
+                  return
+                }
                 handBack()
                 intent?.onHandBack?.()
                 onSendError(unconfirmedSendRestoredMessage())
@@ -147,7 +151,7 @@ export function useMobileStructuredNativeChatSendBridge(args: {
             if (outcome === 'rejected') {
               handBack()
             }
-            settleMobileNativeChatInFlightSend(inFlightId, outcome === 'rejected' ? 'kept' : 'sent')
+            settleMobileNativeChatInFlightSend(inFlightId)
             return outcome
           }
       ),

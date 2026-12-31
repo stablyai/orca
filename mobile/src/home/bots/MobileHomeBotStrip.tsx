@@ -9,7 +9,9 @@ import { mobileBotAvatarSource, type MobileBotAvatarSource } from '../../bots/ho
 import type { PhoneBot } from '../../bots/core/host-bots-operations'
 import { MobileBotAvatar } from '../../bots/avatars/MobileBotAvatar'
 import { MobileBotFaceStack } from '../../bots/avatars/MobileBotFaceStack'
+import { RowBoundary } from '../../components/feedback/RowBoundary'
 import { MiddleEllipsisText } from '../../components/text/MiddleEllipsisText'
+import { LAUNCH_TARGET_PREFIX } from '../tabs/home-skeleton-test-id'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -253,7 +255,9 @@ export const MobileHomeBotStrip = memo(function MobileHomeBotStrip(props: {
       item.kind === 'placeholder' ? (
         <PlaceholderTile hidden={item.hidden} />
       ) : (
-        <BotTile item={item} onOpenKey={openByKey} />
+        <RowBoundary of={[item]} fallback={<PlaceholderTile hidden />}>
+          <BotTile item={item} onOpenKey={openByKey} />
+        </RowBoundary>
       ),
     [openByKey]
   )
@@ -339,6 +343,7 @@ const BotTile = memo(function BotTile(props: {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={[item.title, item.hostLabel, stateWord].filter(Boolean).join(', ')}
+      testID={`${LAUNCH_TARGET_PREFIX}${item.key}`}
       onPress={handlePress}
       style={({ pressed }) => [styles.tile, pressed && styles.pressed]}
     >

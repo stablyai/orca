@@ -1,4 +1,4 @@
-import type { ItemReviewersModel } from '../item-detail/use-mobile-tasks-item-reviewers'
+import type { ProjectProjectionModel } from '../project-board/use-mobile-tasks-project-projection'
 import {
   approvedCreateSetup,
   persistSetupHookTrustApproval,
@@ -12,7 +12,7 @@ import { taskSettingsWrite, taskUiStateWrite } from './mobile-task-runtime-opera
 import { patchTaskHydration, type TaskHydration } from './task-queries'
 import { replaceEqualDeep, useQueryClient } from '@tanstack/react-query'
 
-export function useMobileTasksClientSettingsActions(model: ItemReviewersModel) {
+export function useMobileTasksClientSettingsActions(model: ProjectProjectionModel) {
   const {
     client,
     clientRef,
@@ -47,7 +47,11 @@ export function useMobileTasksClientSettingsActions(model: ItemReviewersModel) {
   )
   const keepLinearWorkspace = useCallback(
     (linearWorkspaceId: string | null) =>
-      patchTaskHydration(queryClient, hostId, (kept) => ({ ...kept, linearWorkspaceId })),
+      patchTaskHydration(queryClient, hostId, (kept) => ({
+        ...kept,
+        linearWorkspaceId,
+        linearTeamIds: kept.linearWorkspaceId === linearWorkspaceId ? kept.linearTeamIds : undefined
+      })),
     [hostId, queryClient]
   )
   // Commit stale-client guards before task-loading passive effects run.

@@ -119,7 +119,7 @@ export function buildHttpLinkActions(
   open: (destination: HttpLinkDestination | undefined) => void | Promise<void>,
   source?: {
     worktreeId: string
-    url?: string
+    url: string
     sourceOwner?: HttpLinkSourceOwner
     sourceTabId?: string | null
     openInSourceGroup: () => void | Promise<void>
@@ -153,19 +153,20 @@ export function buildHttpLinkActions(
           }
         ]
       : undefined
-  const alternateDestination = destinations?.alternate
-  if (!alternateDestination) {
+  if (!destinations?.alternate) {
     return { primary, ...(secondaryActions ? { secondaryActions } : {}) }
   }
-  return {
-    primary,
-    ...(secondaryActions ? { secondaryActions } : {}),
-    alternate: {
-      external: alternateDestination === 'system',
-      label: httpLinkDestinationLabel(alternateDestination, t),
-      run: () => open(alternateDestination)
-    }
+  const alternateDestination = destinations.alternate
+  const alternate = {
+    external: alternateDestination === 'system',
+    label: httpLinkDestinationLabel(alternateDestination, t),
+    run: () => open(alternateDestination)
   }
+  // Local HTML files have no source URL here and always use Shift for the other browser.
+  if (source && httpLinkDirectClickDestination(destinations, true) !== alternateDestination) {
+    return { primary, secondaryActions: [alternate, ...(secondaryActions ?? [])] }
+  }
+  return { primary, alternate, ...(secondaryActions ? { secondaryActions } : {}) }
 }
 
 export type HttpLinkRoutingPreferenceRequester = (

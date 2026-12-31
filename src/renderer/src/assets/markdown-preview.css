@@ -542,11 +542,11 @@
   font-family: var(--markdown-code-font-family, var(--font-mono, monospace));
 }
 
-.markdown-dark .markdown-body code {
+.markdown-dark .markdown-body code:not(pre code) {
   background: rgba(255, 255, 255, 0.1);
 }
 
-.markdown-light .markdown-body code {
+.markdown-light .markdown-body code:not(pre code) {
   background: rgba(0, 0, 0, 0.07);
 }
 
@@ -600,7 +600,8 @@
   top: 0;
   right: 28px;
 }
-.code-block-wrapper:hover .code-block-copy-btn {
+.code-block-wrapper:hover .code-block-copy-btn,
+.code-block-copy-btn:focus-visible {
   opacity: 1;
 }
 .code-block-copy-btn:hover {
@@ -643,7 +644,6 @@
 }
 
 /* GFM supplies checkbox inputs; suppress duplicate browser markers. */
-.markdown-body ul.contains-task-list,
 .markdown-body li.task-list-item {
   list-style: none;
 }

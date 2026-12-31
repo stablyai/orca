@@ -1,5 +1,5 @@
 import { View } from 'react-native'
-import type { AgentSessionMcpServer } from '../../../../../src/shared/agent-session/options/protocol/agent-session-mcp'
+import type { AgentSessionMcpServer } from '#shared/agent-session/options/protocol/agent-session-mcp'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { mcpPanelStylesSheet as stylesSheet } from './mobile-native-chat-mcp-panel-styles'
 

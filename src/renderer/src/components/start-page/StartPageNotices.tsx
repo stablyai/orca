@@ -13,6 +13,7 @@ import type { StartPageComposerProps } from '@/lib/workspace/creation/start-page
 export function StartPageNotices({
   host,
   projectErrorId,
+  onAddProject,
   disabledReason,
   disabledReasonId,
   startsThread,
@@ -40,6 +41,7 @@ export function StartPageNotices({
   Pick<StartPageComposerProps, 'startsThread' | 'noProject' | 'contact'> & {
     host: ComposerPageSections['host']
     projectErrorId: string
+    onAddProject: () => void
     disabledReason: string | undefined
     disabledReasonId: string
   }): React.JSX.Element {
@@ -60,7 +62,11 @@ export function StartPageNotices({
           {props.projectError}
         </Hint>
       ) : !projectless && props.projectOptions?.length === 0 ? (
-        <Hint id={projectErrorId}>
+        <Hint
+          id={projectErrorId}
+          action={t('auto.components.new.workspace.ProjectCombobox.addProject', 'Add project')}
+          onAction={onAddProject}
+        >
           {props.emptyProjectMessage ??
             t(
               'auto.components.NewWorkspaceComposerCard.addProjectBeforeWorkspace',

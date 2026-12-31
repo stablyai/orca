@@ -7,20 +7,20 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   getDefaultPersistedState,
   getDefaultWorkspaceSession
-} from '../../../shared/orca-profiles/constants'
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/workspace/identity/floating-workspace-id'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/orca-profiles/constants'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   composeWorktreeHostIdentity,
   hostWorktreeTarget
-} from '../../../shared/worktree/host-qualified-identity'
-import type { DetectedWorktree, DetectedWorktreeListResult } from '../../../shared/worktree/types'
-import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
+} from '#shared/worktree/host-qualified-identity'
+import type { DetectedWorktree, DetectedWorktreeListResult } from '#shared/worktree/types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import { onOwnershipItemGone } from '../window-ownership-item-gone'
 import type { ProfileStateAuthority } from '../loading-store/profile-writing/profile-state-authority'
 import { Store } from '../loading-store/store'
@@ -34,7 +34,7 @@ import {
   WINDOW_OWNERSHIP_PAYLOAD_VERSION,
   projectIdentityOf,
   type WindowClaim
-} from '../../../shared/window-ownership/window-claims'
+} from '#shared/window-ownership/window-claims'
 import type { IpcHandleRegistrar } from '../../ipc/lazy-ipc-handle-group'
 import { dropWorkspacesTheListingInvalidates } from './invalid-workspace-layout-purge'
 

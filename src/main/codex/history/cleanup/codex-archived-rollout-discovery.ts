@@ -16,13 +16,13 @@ import {
 } from './codex-rollout-protected-roots'
 
 /** Strict per-sweep cap on archived rollout file inspections so huge archives stay bounded. */
-export const MAX_ARCHIVED_CODEX_ROLLOUT_INSPECTIONS = 250
+const MAX_ARCHIVED_CODEX_ROLLOUT_INSPECTIONS = 250
 const YIELD_BATCH = 32
 const MAX_CWD_CACHE = 2048
 const MAX_CURSOR_CACHE = 128
 
 type CachedHeaderCwd = { mtimeMs: number; size: number; cwd: string | null }
-export type ArchivedCodexSweepCandidate = {
+type ArchivedCodexSweepCandidate = {
   agent: 'codex'
   filePath: string
   cwd: string

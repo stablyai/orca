@@ -35,7 +35,7 @@ export function wslBridgeOfflineTitle(
 
 /**
  * The offline project's menu around `children` as its trigger: the one step that brings it back
- * (see `WslBridgeOfflineNextStep`), and always Remove. Every step but Restart also names the way
+ * (see `WslBridgeOfflineNextStep`), and always Remove. Every step but Restart and a gone distro also names the way
  * back to Windows: WSL hosts off, then restart. It reads the WSL registry (never wsl.exe), so it
  * never starts the distro.
  */
@@ -52,6 +52,7 @@ export function WslBridgeOfflineMenu({
   const { step, why, moveStatus } = useWslBridgeOfflineStep(project)
   const actions = useWslBridgeOfflineActions(step, project)
   const wayBack = useWslBridgeWayBack()
+  const hasWayBack = step !== 'restart' && step !== 'notInstalled'
   useWslBridgeDistroRegistryWatch()
   return (
     <DropdownMenu onOpenChange={(open) => open && void refreshWslBridgeDistroRegistry()}>
@@ -74,7 +75,7 @@ export function WslBridgeOfflineMenu({
                 {moveStatus}
               </div>
             ) : null}
-            {step !== 'restart' ? (
+            {hasWayBack ? (
               <div className="text-xs font-normal text-muted-foreground">{wayBack}</div>
             ) : null}
           </div>
@@ -89,7 +90,7 @@ export function WslBridgeOfflineMenu({
             {action.label}
           </DropdownMenuItem>
         ))}
-        {step !== 'restart' ? (
+        {hasWayBack ? (
           <DropdownMenuItem onSelect={openWslHostsSetting}>
             {t('wslMove.offline.openSettings', 'Open WSL hosts settings')}
           </DropdownMenuItem>

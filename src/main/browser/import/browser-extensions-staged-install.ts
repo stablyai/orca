@@ -1,4 +1,4 @@
-import { forEachWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { translateMain as t } from '../../i18n/main-i18n'
 import { readBrowserExtensionIconDataUrl } from '../extensions/installation/browser-extension-manifest'
@@ -14,6 +14,8 @@ import {
 } from '../extensions/permissions/browser-extension-install-prompt'
 import { downloadWebStoreCrx } from '../extensions/web-store/browser-extension-webstore-download'
 import { notifyChromeWebStoreInstalled } from '../extensions/web-store/browser-extension-webstore-events'
+import { isTeamBrowserExtensionsBlocked } from '../browser-team-policy'
+import { isBrowserExtensionSupportEnabled } from '../extensions/browser-extension-support'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
 
 const EXTENSION_DOWNLOAD_CONCURRENCY = 3
@@ -28,6 +30,8 @@ export type ExtensionsImportOptions = {
   renderer: Electron.WebContents
   signal?: AbortSignal
   waitBeforePrompt?: Promise<void>
+  extensionIds?: string[]
+  runId?: string
 }
 
 export type DownloadItem = { id: string; name: string }
@@ -59,6 +63,7 @@ async function promptForStagedExtensions(
   renderer: Electron.WebContents,
   profileId: string,
   stagedItems: readonly StagedImportItem[],
+  runId?: string,
   signal?: AbortSignal
 ): Promise<BrowserExtensionInstallPromptOutcome> {
   const profileLabel = browserSessionRegistry.getProfile(profileId)?.label ?? null
@@ -69,7 +74,9 @@ async function promptForStagedExtensions(
   const extensions = await Promise.all(
     stagedItems.map(async ({ staged }) => ({
       name: staged.summary.name,
-      iconDataUrl: await readBrowserExtensionIconDataUrl(staged.directory, staged.summary.iconPath)
+      iconDataUrl: runId
+        ? null
+        : await readBrowserExtensionIconDataUrl(staged.directory, staged.summary.iconPath)
     }))
   )
   const isSingle = extensions.length === 1
@@ -82,6 +89,19 @@ async function promptForStagedExtensions(
       permissions,
       hostPermissions,
       profileLabel,
+      ...(runId
+        ? {
+            importReview: {
+              runId,
+              items: stagedItems.map(({ id, staged }) => ({
+                id,
+                name: staged.summary.name,
+                permissions: staged.access.permissions,
+                hostPermissions: staged.access.hostPermissions
+              }))
+            }
+          }
+        : {}),
       ...(isSingle ? {} : { extensions })
     },
     undefined,
@@ -96,38 +116,42 @@ export async function downloadAndStage(
   progress: ImportProgress,
   uncommitted: Set<StagedWebStoreExtension>
 ): Promise<StagedImportItem[]> {
-  const stagedItems: StagedImportItem[] = []
   let stageTail: Promise<unknown> = Promise.resolve()
-  await forEachWithConcurrency(toDownload, EXTENSION_DOWNLOAD_CONCURRENCY, async ({ id, name }) => {
-    if (signal?.aborted) {
-      progress.skippedItems.push({ id, name, reason: extensionImportCanceledReason() })
-      return
+  const stagedItems = await mapWithConcurrency(
+    toDownload,
+    EXTENSION_DOWNLOAD_CONCURRENCY,
+    async ({ id, name }) => {
+      if (signal?.aborted) {
+        progress.skippedItems.push({ id, name, reason: extensionImportCanceledReason() })
+        return null
+      }
+      try {
+        // Serialize disk unpacking while overlapping network downloads, dropping CRX buffers right after staging.
+        const crx = await downloadWebStoreCrx(id, { signal })
+        const task = stageTail.then(() => stageWebStoreExtension(crx))
+        stageTail = task.catch(() => undefined)
+        const staged = await task
+        uncommitted.add(staged)
+        return { id, name, staged }
+      } catch (error) {
+        progress.anyItemFailed = true
+        progress.skippedItems.push({ id, name, reason: summarizeInstallError(error) })
+        return null
+      }
     }
-    try {
-      // Serialize disk unpacking while overlapping network downloads, dropping CRX buffers right after staging.
-      const crx = await downloadWebStoreCrx(id, { signal })
-      const task = stageTail.then(() => stageWebStoreExtension(crx))
-      stageTail = task.catch(() => undefined)
-      const staged = await task
-      uncommitted.add(staged)
-      stagedItems.push({ id, name, staged })
-    } catch (error) {
-      progress.anyItemFailed = true
-      progress.skippedItems.push({ id, name, reason: summarizeInstallError(error) })
-    }
-  })
-  return stagedItems
+  )
+  return stagedItems.filter((item) => item !== null)
 }
 
 /** Asks once for every staged extension, then installs them one by one. */
 export async function installWithApproval(
   stagedItems: readonly StagedImportItem[],
   profileId: string,
-  { renderer, signal }: ExtensionsImportOptions,
+  { renderer, signal, runId }: ExtensionsImportOptions,
   progress: ImportProgress,
   uncommitted: Set<StagedWebStoreExtension>
 ): Promise<void> {
-  const outcome = await promptForStagedExtensions(renderer, profileId, stagedItems, signal)
+  const outcome = await promptForStagedExtensions(renderer, profileId, stagedItems, runId, signal)
   progress.promptDeclined = outcome === 'declined'
   for (const { id, name, staged } of stagedItems) {
     if (outcome !== 'accepted' || signal?.aborted) {
@@ -143,6 +167,17 @@ export async function installWithApproval(
     }
     try {
       const installed = await withBrowserExtensionLock(id, () => {
+        if (signal?.aborted) {
+          throw new Error(extensionImportCanceledReason())
+        }
+        if (!isBrowserExtensionSupportEnabled() || isTeamBrowserExtensionsBlocked()) {
+          throw new Error(
+            t(
+              'browser.import.extensions.turnedOff',
+              'Browser extensions are turned off in Settings.'
+            )
+          )
+        }
         // commitStagedWebStoreExtension owns discarding staged on failure once entered under the lock.
         uncommitted.delete(staged)
         return commitStagedWebStoreExtension(staged, profileId, { notifyListChanged: false })

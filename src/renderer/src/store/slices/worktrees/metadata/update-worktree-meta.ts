@@ -6,11 +6,11 @@ import {
 import {
   getWorkspaceAttachments,
   normalizeWorkspaceAttachmentUpdate
-} from '../../../../../../shared/workspace-attachments/workspace-attachments'
+} from '#shared/workspace-attachments/workspace-attachments'
 import { translate } from '@/i18n/i18n'
-import { isPositiveHostedReviewNumber } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
+import { isPositiveHostedReviewNumber } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import {
   findKnownWorktreeById,
   getFolderWorkspaceMetaUpdates
@@ -20,6 +20,7 @@ import {
   hasHostedReviewLinkUpdates
 } from './hosted-review-link-mutation'
 import { resolveGitHubReviewPushTarget } from './hosted-review-push-target'
+import { beginRowWrite, endRowWrite, failRowWrite } from './unsaved-row-writes'
 import { persistWorktreeMeta } from './worktree-meta-persist'
 import { buildWorktreeMetaStateUpdate } from './worktree-meta-state-update'
 import {
@@ -35,13 +36,10 @@ import {
   type WorkspaceOwnerRef
 } from '@/lib/workspace/ownership/resolve-owner'
 import { hasUniqueIndexedRepositoryHost } from '@/lib/workspace/ownership/repository-owner-index'
-import {
-  getRepoExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { errorMessage } from '#shared/errors/error-message'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { Worktree } from '#shared/worktree/types'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 
@@ -100,6 +98,7 @@ export function createUpdateWorktreeMeta(
       didApply = true
       return buildWorktreeMetaStateUpdate(s, { worktreeId, executionHostId, ...plan })
     }
+    const before = get()
     if (!showOnlyOnceSaved) {
       set(applyPlan)
       if (shouldApply && !didApply) {
@@ -109,6 +108,9 @@ export function createUpdateWorktreeMeta(
     if (hasHostedReviewLinkUpdates(plan.updates)) {
       bumpHostedReviewLinkMutationGeneration(worktreeId, worktree)
     }
+    const rowWrite = shouldApply
+      ? null
+      : beginRowWrite(before, { worktreeId, updates: plan.updates, executionHostId })
 
     try {
       await persistWorktreeMeta(
@@ -118,6 +120,7 @@ export function createUpdateWorktreeMeta(
         executionHostId ?? existingWorktree?.hostId,
         worktree?.identity?.key
       )
+      endRowWrite(rowWrite, true)
       if (showOnlyOnceSaved) {
         set(applyPlan)
       }
@@ -126,6 +129,7 @@ export function createUpdateWorktreeMeta(
       }
     } catch (err) {
       if (isRuntimeSelectorNotFoundError(err)) {
+        endRowWrite(rowWrite, false)
         void get().fetchWorktrees(getRepoIdFromWorktreeId(worktreeId))
         return {
           ok: false,
@@ -136,8 +140,13 @@ export function createUpdateWorktreeMeta(
         }
       }
       console.error('Failed to update worktree meta:', err)
+      // The refetch can fail too; it runs after the undo to show a write that landed despite an error.
+      const undo = failRowWrite(get(), rowWrite)
+      if (undo) {
+        set((s) => buildWorktreeMetaStateUpdate(s, undo))
+      }
       void get().fetchWorktrees(getRepoIdFromWorktreeId(worktreeId))
-      // Refetch reverted the optimistic write; report failure so callers do not close on an undone save.
+      // Report failure so callers do not close on an undone save.
       return { ok: false, error: errorMessage(err) }
     }
     return { ok: true }

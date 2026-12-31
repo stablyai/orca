@@ -10,8 +10,9 @@ import { RichMarkdownLink } from '../links/rich-markdown-link-mark'
 import { Code } from '@tiptap/extension-code'
 import { RichMarkdownImage } from '../links/rich-markdown-linked-image'
 import { RichMarkdownPlaceholder } from './rich-markdown-placeholder'
-import { RichMarkdownTaskItem } from '../lists/rich-markdown-task-item'
+import { createRichMarkdownTaskItem } from '../lists/rich-markdown-task-item'
 import { createRichMarkdownTable, richMarkdownTableCells } from '../tables/rich-markdown-table'
+import { RichMarkdownCellCheckbox } from '../tables/rich-markdown-cell-checkbox'
 import { TableRow } from '@tiptap/extension-table'
 import { BlockMath } from '@tiptap/extension-mathematics'
 import { MARKDOWN_MATH_KATEX_SETTINGS } from '../../../../../../shared/markdown/markdown-math-rules'
@@ -61,8 +62,9 @@ import {
 } from '../images/rich-markdown-image-context'
 
 const RichMarkdownCode = Code.extend({
-  // Permit linked code labels while keeping emphasis marks excluded.
-  excludes: 'code bold italic strike underline',
+  // Markdown can link and emphasize code, but `++` around it is not read back as underline.
+  // A mark excluded here is lost as soon as its paragraph is typed in.
+  excludes: 'code underline',
   // prepareMarkdownCodeSpans adds the rest of the fence, and Tiptap's own fence would double it.
   renderMarkdown: (node, helpers) => `\`${helpers.renderChildren(node.content ?? [])}\``
 })
@@ -284,11 +286,12 @@ export function createRichMarkdownExtensions({
     }),
     RichMarkdownOrderedList,
     RichMarkdownTaskList,
-    RichMarkdownTaskItem.configure({ nested: true }),
+    createRichMarkdownTaskItem(codec.transport.key).configure({ nested: true }),
     ...createOrcaDetailsExtensions(),
     createRichMarkdownTable(htmlSuperscriptLinks),
     TableRow,
     ...richMarkdownTableCells,
+    RichMarkdownCellCheckbox,
     RichMarkdownInlineMath,
     BlockMath.extend({
       ...typesetMathOnceMounted,
@@ -311,7 +314,8 @@ export function createRichMarkdownExtensions({
     createRawMarkdownHtmlBlock(codec.transport),
     createMarkdownDocLink(codec.transport),
     DragSelectionGuard,
-    createRichMarkdownExtension(codec, htmlSuperscriptLinks).configure({
+    // Only notes: elsewhere an escape may keep `$a^*$ or $b^*$` from turning italic.
+    createRichMarkdownExtension(codec, htmlSuperscriptLinks, hidesIndentation).configure({
       marked: codec.marked,
       markedOptions: {
         gfm: true

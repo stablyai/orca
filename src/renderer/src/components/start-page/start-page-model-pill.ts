@@ -8,6 +8,7 @@ import type { AgentSessionOptionCatalog } from '#shared/agent-session/options/ca
 import { unpickedFastModeIsOff } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import type { SessionOptionDescriptor } from '#shared/native-chat/input/native-chat-session-options'
 import {
+  NATIVE_CHAT_SESSION_OPTION_COPY,
   nativeChatModelPillLabel,
   nativeChatOptionValuesLabel,
   type NativeChatSessionOptionSay
@@ -18,7 +19,7 @@ type Options = Readonly<Record<string, string>>
 
 /** Without a listed model a chat draws no controls, yet it starts with the level and Fast chosen for it. */
 function chosenWithoutControls(
-  { effort, fastMode }: Options,
+  { effort, fastMode, ultracode }: Options,
   catalog: AgentSessionOptionCatalog | null | undefined,
   say: NativeChatSessionOptionSay
 ): SessionOptionDescriptor[] {
@@ -39,6 +40,15 @@ function chosenWithoutControls(
         currentValue: effort,
         choices: [listed ?? { value: effort, label: effort }]
       }
+    })
+  }
+  if (ultracode === 'true') {
+    drawn.push({
+      ...base,
+      id: 'ultracode',
+      label: NATIVE_CHAT_SESSION_OPTION_COPY.ultracode,
+      category: 'mode',
+      kind: { type: 'boolean', currentValue: true }
     })
   }
   if (fastMode === 'true') {

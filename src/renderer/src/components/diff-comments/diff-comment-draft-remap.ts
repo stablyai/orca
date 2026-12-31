@@ -6,6 +6,29 @@ export function remapDiffCommentDraft(
   oldLines: readonly string[],
   newLines: readonly string[]
 ): DraftZoneEntry['draft'] {
+  const firstLine = draft.startLine ?? draft.lineNumber
+  const delta = newLines.length - oldLines.length
+  const isUnmoved = oldLines.slice(0, draft.lineNumber).every((line, i) => line === newLines[i])
+  // A new neighbor can share the opening line, so an intact selection moves as one with the lines below it.
+  if (
+    !isUnmoved &&
+    oldLines.slice(firstLine - 1).every((line, i) => line === newLines[firstLine - 1 + delta + i])
+  ) {
+    const lineNumber = draft.lineNumber + delta
+    return draft.startLine === undefined
+      ? { lineNumber }
+      : { startLine: draft.startLine + delta, lineNumber }
+  }
+  if (!isUnmoved && firstLine < draft.lineNumber) {
+    const text = oldLines.slice(firstLine - 1, draft.lineNumber)
+    const found = findOnlyOccurrence(newLines, text, 0, newLines.length)
+    if (
+      found !== null &&
+      findOnlyOccurrence(oldLines, text, 0, oldLines.length) === firstLine - 1
+    ) {
+      return { startLine: found + 1, lineNumber: found + text.length }
+    }
+  }
   return (
     mapDiffCommentDraftThroughEdit(draft, oldLines, newLines) ??
     clampDiffCommentDraft(draft, newLines.length)
@@ -65,19 +88,33 @@ export function mapDiffCommentDraftThroughEdit(
     : { startLine: found + 1, lineNumber: found + text.length }
 }
 
+// Knuth-Morris-Pratt, so a long run of identical lines stays linear.
 function findOnlyOccurrence(
   lines: readonly string[],
   text: readonly string[],
   start: number,
   end: number
 ): number | null {
+  const fallback = [0]
+  const extendMatch = (length: number, line: string): number => {
+    let matched = length
+    while (matched > 0 && text[matched] !== line) {
+      matched = fallback[matched - 1]
+    }
+    return text[matched] === line ? matched + 1 : 0
+  }
+  for (let index = 1; index < text.length; index++) {
+    fallback.push(extendMatch(fallback[index - 1], text[index]))
+  }
   let found: number | null = null
-  for (let index = start; index + text.length <= end; index++) {
-    if (text.every((line, offset) => lines[index + offset] === line)) {
+  let matched = 0
+  for (let index = start; index < end; index++) {
+    matched = extendMatch(matched, lines[index])
+    if (matched === text.length) {
       if (found !== null) {
         return null
       }
-      found = index
+      found = index + 1 - matched
     }
   }
   return found

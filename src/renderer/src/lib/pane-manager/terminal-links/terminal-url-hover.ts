@@ -1,5 +1,5 @@
 import type { ILink, Terminal } from '@xterm/xterm'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 /** A touched link: enough to load its card before the card opens. */
 export type TerminalUrlTarget = {

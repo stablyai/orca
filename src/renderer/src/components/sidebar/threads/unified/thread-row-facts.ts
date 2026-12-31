@@ -10,14 +10,27 @@ import { threadMarkWords } from './thread-mark-words'
 import { useChatHitUsageLimit } from './use-chat-usage-limit'
 import { useThreadHostName } from './use-thread-host-name'
 
+type ThreadSnoozeState = 'snoozed' | 'woke' | undefined
+
+/** Being back from a snooze is news, but whatever asks for the user or still runs says more. */
+const yieldsToWoke = (mark: ThreadMark | undefined): boolean =>
+  !mark || mark === 'unread' || mark === 'done'
+
 function threadStatus(
   thread: SidebarThread,
   archived: boolean,
+  snooze: ThreadSnoozeState,
   mark: ThreadMark | undefined,
   t: Translate
 ): string {
   if (archived) {
     return t('threads.done', 'Done')
+  }
+  if (snooze === 'snoozed') {
+    return t('threads.snooze.section', 'Snoozed')
+  }
+  if (mark === 'woke') {
+    return t('threads.snooze.wokeFrom', 'Woke from snooze')
   }
   if (thread.saved) {
     return t('threads.closed', 'Closed')
@@ -33,7 +46,8 @@ function threadStatus(
 export function useThreadRowFacts(
   thread: SidebarThread,
   archived: boolean,
-  namesHomeHosts: boolean
+  namesHomeHosts: boolean,
+  snooze?: ThreadSnoozeState
 ) {
   const t = useTranslate()
   const { worktree, repo } = thread
@@ -41,16 +55,20 @@ export function useThreadRowFacts(
     ? t('startPage.noProject', 'No project')
     : sidebarWorkspaceName(worktree, t).trim() || worktree.branch?.trim()
   const host = useThreadHostName(worktree, repo, namesHomeHosts)
-  const ownMark = archived ? undefined : threadMark(thread)
+  const ownMark = archived || snooze === 'snoozed' ? undefined : threadMark(thread)
   const chatHitLimit = useChatHitUsageLimit(thread, ownMark === 'failed')
-  const mark: ThreadMark | undefined = chatHitLimit ? 'limited' : ownMark
+  const mark: ThreadMark | undefined = chatHitLimit
+    ? 'limited'
+    : snooze === 'woke' && yieldsToWoke(ownMark)
+      ? 'woke'
+      : ownMark
   const title = threadRowTitle(thread, workspace, t)
   const agent = thread.plainTerminal
     ? t('threads.terminal', 'Terminal')
     : formatAgentTypeLabel(thread.agentType)
-  const status = threadStatus(thread, archived, mark, t)
+  const status = threadStatus(thread, archived, snooze, mark, t)
   const statusLabel =
-    !archived && thread.unread
+    !archived && snooze !== 'snoozed' && thread.unread
       ? t('workspace.activity.unreadLabel', '{{status}} · Unread', { status })
       : status
   // A folder's own workspace goes by the project's name.
