@@ -85,7 +85,10 @@ function stagedScriptLine(shellName: string | null, quotedPath: string): string 
  *  By itself the shell remembers only the name of the script, which is deleted by then. */
 function rememberCommandLine(shellName: string | null, command: string): string {
   const add = shellName === 'zsh' ? 'print -rs' : shellName === 'bash' ? 'history -s' : null
-  return add && encoder.encode(command).byteLength <= HISTORY_COMMAND_MAX_BYTES
+  // A leading space keeps a typed line out of the history where the shell is set up for it.
+  return add &&
+    !command.startsWith(' ') &&
+    encoder.encode(command).byteLength <= HISTORY_COMMAND_MAX_BYTES
     ? `${add} -- ${quoteStartupArg(command, 'posix')}\n`
     : ''
 }
