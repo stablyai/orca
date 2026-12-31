@@ -10,6 +10,7 @@ import {
   type MobileAgentLaunchAvailability
 } from '../../../session/agent-launch/mobile-agent-launch-availability'
 import { offlineRefusal, useRefusalExpiry } from '../../../query/offline-refusal'
+import { useLastShownData } from '../../../query/use-last-shown-data'
 
 export type PrAiTriageKey = 'fix-checks' | 'resolve-conflicts' | 'resolve-comments'
 
@@ -77,8 +78,15 @@ export function useMobilePrAiTriage(input: Input) {
     prResource
   } = input
   // A launch made before the PR loads belongs to the branch, so it still counts once the PR is known.
-  const branchScope = `${worktreeId}\0${branch ?? ''}\0`
-  const prScope = `${branchScope}${prResource ?? ''}`
+  // A failed status read or a rebase names no branch; the launch still belongs to the last one.
+  const branchScope =
+    useLastShownData(branch ? `${worktreeId}\0${branch}\0` : undefined, worktreeId) ??
+    `${worktreeId}\0\0`
+  const prScope =
+    useLastShownData(
+      branch ? `${worktreeId}\0${branch}\0${prResource ?? ''}` : undefined,
+      worktreeId
+    ) ?? branchScope
   // Scope feedback by PR and button so launches cannot display another PR's or action's prompt-copy state.
   const [notices, setNotices] = useState<Readonly<Record<string, StoredLaunchNotice>>>({})
   useRefusalExpiry(Object.values(notices).some(isWaitingNotice), connState === 'connected', () =>
