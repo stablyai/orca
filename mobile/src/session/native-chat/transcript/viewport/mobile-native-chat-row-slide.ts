@@ -1,4 +1,4 @@
-import { Component, useEffect, useState, type RefObject } from 'react'
+import { Component, useCallback, useEffect, useState, type RefObject } from 'react'
 import type { ScrollViewInstance } from 'react-native'
 import { MOTION_ROLES } from '../../../../components/motion/motion-roles'
 import {
@@ -8,7 +8,13 @@ import {
   REDUCED_MOTION_FADE_MS,
   SHEET_CURVE
 } from '../../../../components/motion/sheet-motion-values'
+import { createMobileNativeChatLineGlide } from './mobile-native-chat-line-glide'
 import { readReduceMotion } from '../../../../platform/accessibility/use-reduced-motion.web'
+import {
+  createMobileNativeChatFollowGlide,
+  markMobileNativeChatRows
+} from './mobile-native-chat-follow-glide'
+import { connectMobileNativeChatScrollContact } from './mobile-native-chat-scroll-gesture'
 
 type Timing = { duration: number; easing: string }
 const SLIDE = { duration: CONTENT_RESIZE_MS, easing: cubicBezierCss(SHEET_CURVE) }
@@ -33,10 +39,12 @@ type Slide = { part: HTMLElement; from: number; to: number; enters: boolean }
 export type MobileNativeChatRowSlide = {
   /** Before rows open, fold or leave: notes where each one is drawn now. */
   mark: () => void
-  /** Each layout before paint: settles the list, then rows noted by `mark` slide to their places. */
+  /** Each layout before paint: settles the list, then rows noted by `mark` slide to their places, or rise over a reply the reader follows. */
   layout: (settle: () => void) => void
   /** Runs `read` on the list as laid out, without the offsets of rows still sliding. */
   still: <T>(read: () => T) => T
+  /** A finger is down, and off again. */
+  touch: (down: boolean) => void
   stop: () => void
 }
 
@@ -161,12 +169,15 @@ function fadeOut(
 function createMobileNativeChatRowSlide(deps: {
   rowBox: () => HTMLElement | null
   scroller: () => HTMLElement | null
-  /** Another motion owns the scroll. */
-  busy: () => boolean
+  /** A sent message's own motion: `easing` while it owns the scroll, `placing` while it reads the rows. */
+  sendPin: { easing: () => boolean; placing: () => boolean }
+  isFollowing: () => boolean
 }): MobileNativeChatRowSlide {
+  const glide = createMobileNativeChatFollowGlide()
   let marked: { box: HTMLElement; parts: ReadonlyMap<HTMLElement, Drawn> } | null = null
   let motions: Animation[] = []
   const layers = new Set<HTMLElement>()
+  const lineGlide = createMobileNativeChatLineGlide(() => layout(() => {}))
   let slidBox: HTMLElement | null = null
 
   const stop = (): void => {
@@ -176,11 +187,14 @@ function createMobileNativeChatRowSlide(deps: {
     layers.clear()
   }
 
-  const still = <T>(read: () => T): T => {
+  const still = <T>(read: () => T, glides = glide.running()): T => {
     motions = motions.filter((motion) => motion.playState === 'running')
-    const running = motions.map((motion) => ({ motion, at: motion.currentTime }))
+    const running = [...motions, ...lineGlide.running(), ...glides].map((motion) => ({
+      motion,
+      at: motion.currentTime
+    }))
     running.forEach(({ motion }) => {
-      motion.currentTime = SLIDE.duration
+      motion.currentTime = motion.effect?.getComputedTiming().endTime ?? null
     })
     try {
       return read()
@@ -191,22 +205,29 @@ function createMobileNativeChatRowSlide(deps: {
     }
   }
 
-  const play = (scroller: HTMLElement, box: HTMLElement): void => {
+  /** True if the rows had been marked and moved. */
+  const play = (scroller: HTMLElement, box: HTMLElement): boolean => {
     if (marked?.box !== box) {
-      return
+      return false
     }
     stop()
-    const { left, slides, moves } = planOf(marked.parts, box, scroller.getBoundingClientRect())
+    // The line slides on from where it was drawn, so its place is read without its own glide.
+    lineGlide.stop()
+    const { parts } = marked
+    const plan = still(() => planOf(parts, box, scroller.getBoundingClientRect()))
+    const { left, slides, moves } = plan
     if (!moves && left.length === 0) {
-      return
+      return false
     }
+    // The marks were read as drawn, so each row's own slide takes the glide over.
+    glide.stop()
     slidBox = box
     const canvas = getComputedStyle(scroller).backgroundColor
     if (readReduceMotion()) {
       // The old screen dissolves over the new one, already in place.
-      const old = [...marked.parts.values()]
+      const old = [...parts.values()]
       fadeOut(scroller, old, { over: true, timing: REDUCED_FADE, backgroundColor: canvas }, layers)
-      return
+      return true
     }
     for (const over of [false, true]) {
       const gone = left.filter(({ below }) => below === over)
@@ -223,12 +244,41 @@ function createMobileNativeChatRowSlide(deps: {
       // Its own animation, so the transform stays on the compositor.
       motions.push(part.animate([{ backgroundColor: canvas }, { backgroundColor: canvas }], SLIDE))
     }
+    return true
+  }
+
+  const layout = (settle: () => void): void => {
+    const [box, scroller] = [deps.rowBox(), deps.scroller()]
+    glide.enter(box)
+    // At the end nothing is placed by the rows, and WebKit starts a glide anew each time it is sought.
+    const glides = deps.isFollowing() && !deps.sendPin.placing() ? [] : glide.running()
+    const marks = still(() => {
+      settle()
+      const lowered = box ? new DOMMatrixReadOnly(getComputedStyle(box).transform).m42 : 0
+      lineGlide.read(box, lowered)
+      return box && scroller && markMobileNativeChatRows(scroller, box, lowered)
+    }, glides)
+    const busy = deps.sendPin.easing()
+    if (busy || box !== slidBox) {
+      stop()
+    }
+    const slid = box !== null && scroller !== null && !busy && play(scroller, box)
+    const following = deps.isFollowing()
+    if (busy && !following) {
+      // A sent message took over.
+      glide.stop()
+    }
+    const slides = motions.some(({ playState }) => playState === 'running')
+    // Both glides colour the line, so one waits for the other and gives way before it.
+    const eases = !slides && !busy && !following && glide.running().length === 0
+    lineGlide.play(eases, () => (scroller ? getComputedStyle(scroller).backgroundColor : ''))
+    glide.layout(scroller, marks, !slid && following)
   }
 
   return {
     mark: () => {
       const [box, scroller] = [deps.rowBox(), deps.scroller()]
-      if (!box || !scroller || deps.busy()) {
+      if (!box || !scroller || deps.sendPin.easing()) {
         return
       }
       const mark = { box, parts: readParts(box, scroller.getBoundingClientRect()) }
@@ -242,37 +292,45 @@ function createMobileNativeChatRowSlide(deps: {
         })
       )
     },
-    layout: (settle) => {
-      still(settle)
-      const [box, scroller] = [deps.rowBox(), deps.scroller()]
-      if (deps.busy() || box !== slidBox) {
-        stop()
-      }
-      if (box && scroller && !deps.busy()) {
-        play(scroller, box)
-      }
-    },
+    layout,
     still,
-    stop
+    touch: (down) => (down ? glide.hold() : glide.release()),
+    stop: () => {
+      stop()
+      glide.stop()
+      lineGlide.dispose()
+    }
   }
 }
 
 export function useMobileNativeChatRowSlide(
   scroll: RefObject<ScrollViewInstance | null>,
   rowsBox: RefObject<HTMLElement | null>,
-  busy: () => boolean
+  sendPin: { easing: () => boolean; placing: () => boolean },
+  isFollowing: () => boolean
 ): MobileNativeChatRowSlide {
+  const scroller = useCallback((): HTMLElement | null => {
+    const node: unknown = scroll.current?.getScrollableNode()
+    return node instanceof HTMLElement ? node : null
+  }, [scroll])
   const [slide] = useState(() =>
     createMobileNativeChatRowSlide({
       rowBox: () => rowsBox.current,
-      scroller: () => {
-        const node: unknown = scroll.current?.getScrollableNode()
-        return node instanceof HTMLElement ? node : null
-      },
-      busy
+      scroller,
+      sendPin,
+      isFollowing
     })
   )
-  useEffect(() => slide.stop, [slide])
+  useEffect(() => {
+    const node = scroller()
+    const [down, up] = [() => slide.touch(true), () => slide.touch(false)]
+    const contact = node && connectMobileNativeChatScrollContact(node, down, up, { capture: true })
+    return () => {
+      contact?.dispose()
+      up()
+      slide.stop()
+    }
+  }, [scroller, slide])
   return slide
 }
 

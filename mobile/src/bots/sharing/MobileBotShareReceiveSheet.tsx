@@ -10,11 +10,10 @@ import {
   type ReactNode
 } from 'react'
 import { Text, View } from 'react-native'
-import type { BotAgent } from '../../../../src/shared/bot-types'
-import { reviewFlagSpots } from '../../../../src/shared/bots/sharing/bot-share-review-files'
+import type { BotAgent } from '#shared/bot-types'
+import { reviewFlagSpots } from '#shared/bots/sharing/bot-share-review-files'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { useBottomDrawerModalHostBackClaim } from '../../components/bottom-drawer/bottom-drawer-modal-host-scope'
-import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
@@ -44,6 +43,7 @@ import {
 } from './MobileBotShareReview'
 import { MobileBotShareReviewPage } from './MobileBotShareReviewPages'
 import { keptToolTicks } from './bot-share-tool-ticks'
+import { WaitSpinner } from '../../components/feedback/WaitSpinner'
 
 type Step =
   | { kind: 'paste' }
@@ -202,9 +202,7 @@ export function MobileBotShareReceiveSheet(props: {
               disabled: props.creating
             }}
           />
-          <View style={styles.loading}>
-            <LoadingSpinner size={20} color={colors.textMuted} />
-          </View>
+          <WaitSpinner color={colors.textMuted} style={styles.loading} />
         </>
       )
       break

@@ -70,7 +70,7 @@ export function listOrcadMigrationReceivedBlobNames(
   return readDirectory(join(receivedBlobsDirectory(root, manifest), blobKind))
 }
 
-export type OrcadMigrationBlobChunkStaging = {
+type OrcadMigrationBlobChunkStaging = {
   stagedManifest: OrcadMigrationManifest | null
   root: string
   request: OrcadMigrationBlobChunkRequest

@@ -14,27 +14,44 @@ import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion
 import { layout, pressedStyle, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { GLASS_ON } from '../glass/glass-surface'
 import { useWorkingSweep } from '../motion/use-working-motion'
 import { MiddleCutFileName } from '../text/MiddleCutFileName'
-import { NAV_BAR_BUTTON_SIZE, NAV_BAR_ICON_SIZE, NavBarButtonOnSheetContext } from './NavBarButton'
+import type { ScrollableList } from '../list/list-place'
+import { NavBarButtonGroup, NAV_BAR_BUTTON_SIZE, NavBarButtonOnSheetContext } from './NavBarButton'
+import { ScrollEdge } from './ScrollEdge'
 
-export const NAV_BAR_HEIGHT = 52
+export const NAV_BAR_HEIGHT = 54
+/** With a title and a subtitle, which outgrow NAV_BAR_HEIGHT at larger text sizes. */
+export const navBarHeightAt = (textScale: number) =>
+  Math.max(
+    NAV_BAR_HEIGHT,
+    (type.navTitle.lineHeight + type.navSubtitle.lineHeight) * textScale + 2 * spacing.xs
+  )
 const HAIRLINE_FADE_PX = 12
-/** Puts a trailing icon's edge, not its button's, on the page margin. */
-const BAR_INSET = layout.screenInset - (NAV_BAR_BUTTON_SIZE - NAV_BAR_ICON_SIZE) / 2
+// Names the bar for a chat, which runs its transcript up under it.
+const NAV_BAR = { dataSet: { navBar: '' } }
+/** The glass buttons' own edge sits on the page margin. */
+const BAR_INSET = layout.screenInset
 
 export type NavBarScrollProps = {
-  ref: (node: unknown) => void
+  ref: (node: ScrollableList | null) => void
   onScroll: ReturnType<typeof Animated.event>
   scrollEventThrottle: number
+}
+
+/** The bar's hairline shows once something has scrolled under it. */
+export function navBarDividerOpacity(scrollY: Animated.Value) {
+  return scrollY.interpolate({
+    inputRange: [0, HAIRLINE_FADE_PX],
+    outputRange: [0, 1],
+    extrapolate: 'clamp'
+  })
 }
 
 /** Scroll-only bottom hairline state shared by a sticky header and its scrollable list. */
 export function useNavBarScrollDivider() {
   const scrollY = useRef(new Animated.Value(0)).current
-  const reset = useCallback(() => {
-    scrollY.setValue(0)
-  }, [scrollY])
   const onScroll = useMemo(
     () =>
       Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
@@ -42,17 +59,11 @@ export function useNavBarScrollDivider() {
       }),
     [scrollY]
   )
-  const dividerOpacity = useMemo(
-    () =>
-      scrollY.interpolate({
-        inputRange: [0, HAIRLINE_FADE_PX],
-        outputRange: [0, 1],
-        extrapolate: 'clamp'
-      }),
-    [scrollY]
-  )
+  const dividerOpacity = useMemo(() => navBarDividerOpacity(scrollY), [scrollY])
+  const list = useRef<ScrollableList>(null)
   const ref = useCallback(
-    (node: unknown) => {
+    (node: ScrollableList | null) => {
+      list.current = node
       if (!node) {
         scrollY.setValue(0)
       }
@@ -62,14 +73,14 @@ export function useNavBarScrollDivider() {
   return useMemo(
     () => ({
       dividerOpacity,
-      reset,
+      list,
       scrollProps: {
         ref,
         onScroll,
         scrollEventThrottle: 16
       } satisfies NavBarScrollProps
     }),
-    [dividerOpacity, onScroll, ref, reset]
+    [dividerOpacity, onScroll, ref]
   )
 }
 
@@ -118,15 +129,18 @@ export function NavBar({
   return (
     <NavBarButtonOnSheetContext value={grouped || onSheet}>
       <View
+        {...NAV_BAR}
         style={[
           styles.chrome,
           grouped && styles.chromeGrouped,
-          dividerOpacity && styles.chromeWithoutDivider,
+          (dividerOpacity || GLASS_ON) && styles.chromeWithoutDivider,
           style
         ]}
       >
         <View style={styles.bar}>
-          <View style={[styles.side, styles.leading]}>{leading}</View>
+          <View style={styles.side}>
+            <NavBarButtonGroup>{leading}</NavBarButtonGroup>
+          </View>
           <View style={styles.center}>
             {center ?? (
               <>
@@ -160,12 +174,15 @@ export function NavBar({
               </>
             )}
           </View>
-          <View style={[styles.side, styles.trailing]}>{trailing}</View>
+          <View style={[styles.side, styles.trailing]}>
+            <NavBarButtonGroup>{trailing}</NavBarButtonGroup>
+          </View>
         </View>
         {accessory !== undefined && accessory !== null ? (
           <View style={styles.accessory}>{accessory}</View>
         ) : null}
-        {dividerOpacity ? (
+        <ScrollEdge />
+        {dividerOpacity && !GLASS_ON ? (
           <Animated.View
             pointerEvents="none"
             style={[styles.divider, { opacity: dividerOpacity }]}
@@ -277,12 +294,15 @@ export function NavBarSubtitleText({ children }: { children: ReactNode }) {
 
 const stylesSheet = themedStyleSheet((colors) => ({
   chrome: {
+    // Over the list beside it, for the scroll edge that hangs below.
+    zIndex: 1,
     backgroundColor: colors.bgBase,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.borderSubtle
   },
   bar: {
-    height: NAV_BAR_HEIGHT,
+    minHeight: NAV_BAR_HEIGHT,
+    paddingVertical: spacing.xs,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
@@ -328,14 +348,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
   side: {
     flex: 1,
     flexBasis: 0,
-    minWidth: NAV_BAR_BUTTON_SIZE * 2 + spacing.sm,
+    minWidth: NAV_BAR_BUTTON_SIZE * 2 + spacing.md,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm
-  },
-  // The chevron is narrower than its box, so it moves out as far as its 44 pt target allows; `left` keeps the title centred.
-  leading: {
-    left: spacing.xs - BAR_INSET
   },
   trailing: {
     justifyContent: 'flex-end'

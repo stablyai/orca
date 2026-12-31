@@ -116,7 +116,7 @@ async function sharedServerCwd(
 }
 
 /** Builds the shared server's launch spec and pool key, stripping all per-chat identity env. */
-export async function acpSharedServerSpec(input: {
+async function acpSharedServerSpec(input: {
   launch: ProviderProcessLaunch
   prefixArgs?: readonly string[]
   stripArgs?: readonly string[]

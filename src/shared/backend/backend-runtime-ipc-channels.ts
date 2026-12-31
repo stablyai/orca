@@ -8,6 +8,7 @@ import {
   BACKEND_LIMITS_HOST_SEND_CHANNELS,
   BACKEND_LIMITS_IPC_INVOKE_CHANNELS
 } from './backend-limits-ipc-channels'
+import { BACKEND_MOBILE_IPC_INVOKE_CHANNELS } from './backend-mobile-ipc-channels'
 import {
   BACKEND_SSH_IPC_INVOKE_CHANNELS,
   BACKEND_SSH_HOST_SEND_CHANNELS
@@ -91,6 +92,16 @@ export const BACKEND_CORE_IPC_INVOKE_CHANNELS = [
   ...BACKEND_LIMITS_IPC_INVOKE_CHANNELS,
   ...BACKEND_INTEGRATION_IPC_INVOKE_CHANNELS,
   ...BACKEND_LOCAL_TOOLS_IPC_INVOKE_CHANNELS,
+  'memory:getSnapshot',
+  'memory:readPerfNoticeSignals',
+  'app:getFloatingTerminalCwd',
+  'app:getFloatingMarkdownDirectory',
+  'slackHandOff:redeem',
+  'app:bunAotRuntime:getStatus',
+  'app:bunAotRuntime:install',
+  'app:bunAotRuntime:cancel',
+  'app:bunAotRuntime:remove',
+  'localhostWorktreeLabels:register',
   ...BACKEND_DESKTOP_STATE_IPC_INVOKE_CHANNELS,
   ...BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS,
   ...NOTEBOOK_IPC_CHANNELS,
@@ -99,6 +110,7 @@ export const BACKEND_CORE_IPC_INVOKE_CHANNELS = [
   ...BACKEND_NATIVE_CHAT_IPC_INVOKE_CHANNELS,
   ...BACKEND_ORCA_PROFILES_IPC_INVOKE_CHANNELS,
   ...BACKEND_SSH_IPC_INVOKE_CHANNELS,
+  ...BACKEND_MOBILE_IPC_INVOKE_CHANNELS,
   ...BACKEND_SKILLS_IPC_INVOKE_CHANNELS,
   ...BACKEND_TELEMETRY_IPC_INVOKE_CHANNELS,
   ...BACKEND_TERMINAL_SERVICE_IPC_INVOKE_CHANNELS,
@@ -109,6 +121,7 @@ export type BackendCoreIpcInvokeChannel = (typeof BACKEND_CORE_IPC_INVOKE_CHANNE
 
 /** Allow-listed renderer push channels the backend may ask main to deliver via `runtime-ipc.host`. */
 export const BACKEND_CORE_IPC_HOST_SEND_CHANNELS = [
+  'bun-aot-runtime:progress',
   ...BACKEND_EMULATOR_PUSHES,
   'orcaUninstall:progress',
   ...CATALOG_BROADCASTS,
@@ -139,6 +152,7 @@ export const BACKEND_CORE_IPC_HOST_SEND_CHANNELS = [
   ...BACKEND_SSH_HOST_SEND_CHANNELS,
   ...BACKEND_NOTEBOOK_HOST_SEND_CHANNELS,
   'app:structuredAgentSessionsHeldChanged',
+  'app:agentSessionUploadRemoved',
   ...BACKEND_NATIVE_CHAT_HOST_SEND_CHANNELS,
   ...BACKEND_TERMINAL_SERVICE_HOST_SEND_CHANNELS,
   ...BACKEND_WINDOW_RELAY_HOST_SEND_CHANNELS

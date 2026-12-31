@@ -23,6 +23,7 @@ class OrcaMobileWebShellPackage : Package {
           // Android 13 can hand the app a null splash surface during a custom exit animation.
           activity.splashScreen.clearOnExitAnimationListener()
         }
+        activity.window?.let(MobileWebShellKeyboardMotion::observe)
         val intent = activity.intent
         val fromIcon = intent?.action == Intent.ACTION_MAIN && intent.data == null && intent.extras == null
         val coldStart = firstActivity
