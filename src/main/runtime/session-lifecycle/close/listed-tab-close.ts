@@ -21,7 +21,7 @@ import {
   type TerminalAsk
 } from './tab-close-refusals'
 import type { TerminalPaneClose } from './terminal-pane-close'
-import { answersTabCloses, type WindowTabClose } from './window-tab-close'
+import type { WindowTabClose } from './window-tab-close'
 
 /** Closes a tab of the list a selector names, through whichever of main, a window or neither holds it. */
 export class ListedTabClose {
@@ -68,6 +68,12 @@ export class ListedTabClose {
     }
     const ask = refusals.read(worktreeId, tabId, options, observedPtyIds)
     if (!isListed(ask)) {
+      const reader = options.clientNavigationId
+      if (tabs.readRuns.close(reader, tabId)) {
+        tabs.clientSessionTabSelections.forgetTabs(worktreeId, [tabId], 'host', reader)
+        tabs.republishMobileSessionTabsSnapshot(worktreeId)
+        return delegatedMobileSessionTabClose()
+      }
       return this.mayBeSavedPage(ask) &&
         (await browser.savedBrowserTabClose.close(worktreeId, tabId, options.force))
         ? this.committed(worktreeId, [tabId])
@@ -88,11 +94,21 @@ export class ListedTabClose {
     if (echoRefusal) {
       return echoRefusal
     }
+    const stillCurrent = closesTab
+      ? undefined
+      : panes.capturePane(worktreeId, { tabId: tab.parentTabId, leafId: tab.leafId })
     if (await mainRows.close(worktreeId, tabId, tab, options)) {
       return this.committed(worktreeId, closedIds)
     }
     if (!closesTab) {
-      await panes.closeListed(worktreeId, tab)
+      try {
+        await panes.closeListed(worktreeId, tab, stillCurrent)
+      } catch (error) {
+        if (error instanceof Error && error.message === 'terminal_pane_owner_changed') {
+          return refusals.refuseStaleTerminal(worktreeId)
+        }
+        throw error
+      }
       return this.committed(worktreeId, closedIds)
     }
     const headlessClose = this.headlessCloseOptions(ask)
@@ -102,7 +118,7 @@ export class ListedTabClose {
       return this.committed(worktreeId, closedIds)
     }
     const { notifier } = window
-    if (!windowOwns(worktreeId) || !answersTabCloses(notifier)) {
+    if (!windowOwns(worktreeId) || !notifier) {
       return this.leaveToWindow(ask)
     }
     const windowClose = this.closes.windowTabs.begin(notifier, ask)
@@ -142,7 +158,7 @@ export class ListedTabClose {
     return (
       options.expectedTerminalHandle === undefined &&
       options.expectedPtyCloseAuthority === undefined &&
-      (!windowOwns(worktreeId) || !this.deps.window.notifier?.closeSessionTab) &&
+      (!windowOwns(worktreeId) || !this.deps.window.notifier) &&
       isUserClose(options.reason)
     )
   }
@@ -181,11 +197,11 @@ export class ListedTabClose {
         ...authorizedPtyOf(authorized)
       }
     }
-    if (windowOwns(worktreeId) && answersTabCloses(window.notifier)) {
+    if (windowOwns(worktreeId) && window.notifier) {
       return null
     }
-    // Notifiers without acknowledged relay may offer raw close only; runtime parents still need kill and de-persist.
-    return !window.notifier?.closeTerminal ||
+    // A tab no window closes for us: runtime parents still need kill and de-persist.
+    return !window.notifier ||
       sessions.sessionPtyOwnership.isRuntimeOwnedHeadlessTab(worktreeId, tab)
       ? { force, ...authorizedPtyOf(authorized) }
       : null

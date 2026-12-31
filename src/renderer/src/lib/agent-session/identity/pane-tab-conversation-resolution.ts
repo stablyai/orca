@@ -1,15 +1,12 @@
-import type { AgentProviderSessionMetadata } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type {
-  AgentStatusEntry,
-  AgentType
-} from '../../../../../shared/agent-status/contracts/agent-status-types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import type { AgentProviderSessionMetadata } from '#shared/agent-session/lifecycle/agent-session-resume'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type {
   TerminalPaneLayoutNode,
   TerminalTab
-} from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { collectLayoutLeafIdsInOrder } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+} from '#shared/workspace-layout/terminal-tab-types'
+import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import type { AgentPaneConversationIdentity } from '@/store/slices/agent-status/conversation/agent-pane-conversation'
@@ -32,16 +29,19 @@ export type TabConversationRecordSources = {
   conversationKeysForTab: (tabId: string) => Iterable<string>
 }
 
-export type ResolveTabConversationOptions = {
+type ResolveTabConversationOptions = {
   runningAgentsOnly?: boolean
   includeLastReported?: boolean
   skipHostNamedTabs?: boolean
   paneKey?: string
 }
 
-type RequestCandidate<Agent extends AgentType> = AgentPaneConversation<Agent> & {
-  priority: number
-}
+type ConversationCandidate<Agent extends AgentType> = Pick<
+  AgentPaneConversation<Agent>,
+  'agent' | 'paneKey' | 'providerSession' | 'refresh'
+> & { tabId?: string; worktreeId?: string; reportedBy?: AgentPaneConversationIdentity }
+
+type IsAgent<Agent extends AgentType> = (agent: AgentType | null | undefined) => agent is Agent
 
 const layoutLeafIdsCache = new WeakMap<TerminalPaneLayoutNode, ReadonlySet<string>>()
 
@@ -144,22 +144,62 @@ export function sameConversationIdentityFact(
   )
 }
 
-function liveCandidateFields(entry: AgentStatusEntry) {
-  return {
-    paneKey: entry.paneKey,
-    priority: 30,
-    refresh: true,
-    tabId: entry.tabId,
-    worktreeId: entry.worktreeId
+function liveCandidate<Agent extends AgentType>(
+  state: AppState,
+  key: string,
+  isAgent: IsAgent<Agent>
+): ConversationCandidate<Agent> | null {
+  const entry = state.agentStatusByPaneKey.get(key)
+  if (!entry || !isAgent(entry.agentType) || !entry.providerSession?.id) {
+    return null
   }
+  const { agentType: agent, paneKey, providerSession, tabId, worktreeId } = entry
+  return { agent, paneKey, providerSession, refresh: true, tabId, worktreeId }
 }
 
-/** Resolves one tab's winning conversation from only that tab's live, sleeping, and last-reported panes. */
+function sleepingCandidate<Agent extends AgentType>(
+  state: AppState,
+  key: string,
+  isAgent: IsAgent<Agent>
+): ConversationCandidate<Agent> | null {
+  const record = state.sleepingAgentSessionsByPaneKey[key]
+  if (!record || !isAgent(record.agent) || !record.providerSession?.id) {
+    return null
+  }
+  const { agent, paneKey, providerSession, tabId, worktreeId } = record
+  return { agent, paneKey, providerSession, refresh: false, tabId, worktreeId }
+}
+
+function lastReportedCandidate<Agent extends AgentType>(
+  state: AppState,
+  key: string,
+  isAgent: IsAgent<Agent>,
+  worktreeId: string
+): ConversationCandidate<Agent> | null {
+  const identity = state.agentConversationsByPaneKey?.[key]
+  if (
+    !identity ||
+    !isAgent(identity.agent) ||
+    !identity.providerSession?.id ||
+    identity.worktreeId !== worktreeId
+  ) {
+    return null
+  }
+  const { agent, paneKey, providerSession } = identity
+  return { agent, paneKey, providerSession, refresh: false, worktreeId, reportedBy: identity }
+}
+
+function once<T>(read: () => T): () => T {
+  let result: { value: T } | undefined
+  return () => (result ??= { value: read() }).value
+}
+
+/** Resolves one tab's conversation: the active pane first, then live, sleeping and last-reported panes. */
 export function resolveTabAgentPaneConversation<Agent extends AgentType>(
   state: AppState,
   tab: TerminalTab,
   worktreeId: string,
-  isAgent: (agent: AgentType | null | undefined) => agent is Agent,
+  isAgent: IsAgent<Agent>,
   options: ResolveTabConversationOptions = {},
   sources: TabConversationRecordSources
 ): AgentPaneConversation<Agent> | null {
@@ -168,145 +208,79 @@ export function resolveTabAgentPaneConversation<Agent extends AgentType>(
   }
   const leafIds = getLayoutLeafIds(state.terminalLayoutsByTabId[tab.id]?.root)
   const activeKey = activePaneKey(state, tab.id)
-  let resolvedHostId: ExecutionHostId | undefined
-  const hostId = (): ExecutionHostId =>
-    (resolvedHostId ??= getExecutionHostIdForWorktree(state, worktreeId))
+  const onlyPane = options.paneKey ? [options.paneKey] : null
 
-  let winner: RequestCandidate<Agent> | null = null
+  const hostId = once(() => getExecutionHostIdForWorktree(state, worktreeId))
+  const repo = once(() => {
+    const worktree = getIndexedWorktreeMap(selectWorktreesByRepo(state)).get(worktreeId)
+    return worktree && getIndexedRepoMap(state.repos).get(worktree.repoId)
+  })
+  // Without a repo, as in a folder workspace, any connection counts.
+  const isOnReportedHost = (identity: AgentPaneConversationIdentity): boolean =>
+    identity.executionHostId === hostId() &&
+    (!repo() || (repo()?.connectionId ?? null) === identity.connectionId)
 
-  const consider = (
-    current: RequestCandidate<Agent> | null,
-    args: {
-      agent: Agent
-      paneKey: string
-      priority: number
-      providerSession: AgentProviderSessionMetadata
-      refresh: boolean
-      tabId?: string
-      worktreeId?: string
-    }
-  ): RequestCandidate<Agent> | null => {
-    const tabId = tabIdFromPaneKey(args.paneKey, args.tabId)
-    const pane = parsePaneKey(args.paneKey)
-    if (
-      tabId !== tab.id ||
-      (pane && (pane.tabId !== tabId || (leafIds && !leafIds.has(pane.leafId)))) ||
-      (args.worktreeId !== undefined && args.worktreeId !== worktreeId)
-    ) {
-      return current
-    }
-    const priority = args.priority + (activeKey === args.paneKey ? 100 : 0)
-    if ((current?.priority ?? -1) >= priority) {
-      return current
-    }
-    return {
-      agent: args.agent,
-      executionHostId: hostId(),
-      providerSession: args.providerSession,
-      refresh: args.refresh,
-      tabId,
-      paneKey: args.paneKey,
-      worktreeId,
-      priority
-    }
+  const fitsTabAndWorkspace = (candidate: ConversationCandidate<Agent>): boolean => {
+    const pane = parsePaneKey(candidate.paneKey)
+    return (
+      (candidate.tabId?.trim() || pane?.tabId) === tab.id &&
+      (!pane || (pane.tabId === tab.id && (!leafIds || leafIds.has(pane.leafId)))) &&
+      (candidate.worktreeId === undefined || candidate.worktreeId === worktreeId) &&
+      (!candidate.reportedBy || isOnReportedHost(candidate.reportedBy))
+    )
   }
 
-  const singlePaneKey = options.paneKey
-  const liveKeys = singlePaneKey
-    ? [singlePaneKey]
-    : state.agentStatusByPaneKey.sessionKeysForTab(tab.id)
-  for (const paneKey of liveKeys) {
-    const entry = state.agentStatusByPaneKey.get(paneKey)
-    if (!entry || !isAgent(entry.agentType) || !entry.providerSession?.id) {
-      continue
-    }
-    winner = consider(winner, {
-      ...liveCandidateFields(entry),
-      agent: entry.agentType,
-      providerSession: entry.providerSession
-    })
-    if (winner && winner.priority >= 130) {
-      break
-    }
-  }
-
-  if (!options.runningAgentsOnly && (!winner || winner.priority < 120)) {
-    const sleepingKeys = singlePaneKey ? [singlePaneKey] : sources.sleepingKeysForTab(tab.id)
-    for (const paneKey of sleepingKeys) {
-      const record = state.sleepingAgentSessionsByPaneKey[paneKey]
-      if (!record || !isAgent(record.agent) || !record.providerSession?.id) {
-        continue
-      }
-      winner = consider(winner, {
-        agent: record.agent,
-        paneKey: record.paneKey,
-        priority: 20,
-        providerSession: record.providerSession,
-        refresh: false,
-        tabId: record.tabId,
-        worktreeId: record.worktreeId
-      })
-      if (winner && winner.priority >= 120) {
+  const isActive = (candidate: ConversationCandidate<Agent> | null): boolean =>
+    candidate !== null && candidate.paneKey === activeKey
+  // With no active pane to wait for, the first candidate stays.
+  const isFinal = (candidate: ConversationCandidate<Agent> | null): boolean =>
+    candidate !== null && (activeKey === null || isActive(candidate))
+  const choose = (
+    current: ConversationCandidate<Agent> | null,
+    paneKeys: Iterable<string>,
+    candidateFor: (
+      key: string,
+      chosen: ConversationCandidate<Agent> | null
+    ) => ConversationCandidate<Agent> | null
+  ): ConversationCandidate<Agent> | null => {
+    let chosen = current
+    for (const key of paneKeys) {
+      if (isFinal(chosen)) {
         break
       }
-    }
-  }
-
-  const canLastReportedWin =
-    (!options.runningAgentsOnly || options.includeLastReported) &&
-    (!winner || (winner.priority < 100 && activeKey !== null))
-  if (canLastReportedWin) {
-    const conversations = state.agentConversationsByPaneKey
-    if (conversations) {
-      const conversationKeys = singlePaneKey
-        ? [singlePaneKey]
-        : sources.conversationKeysForTab(tab.id)
-      let repoConnectionLoaded = false
-      let repoConnectionId: string | null | undefined
-      for (const paneKey of conversationKeys) {
-        if (winner && activeKey !== paneKey) {
-          continue
-        }
-        const identity = conversations[paneKey]
-        if (!identity || !isAgent(identity.agent) || !identity.providerSession?.id) {
-          continue
-        }
-        const pane = parsePaneKey(identity.paneKey)
-        if (
-          !pane ||
-          pane.tabId !== tab.id ||
-          identity.worktreeId !== worktreeId ||
-          (leafIds && !leafIds.has(pane.leafId)) ||
-          identity.executionHostId !== hostId()
-        ) {
-          continue
-        }
-        if (!repoConnectionLoaded) {
-          repoConnectionLoaded = true
-          const worktree = getIndexedWorktreeMap(selectWorktreesByRepo(state)).get(worktreeId)
-          const repo = worktree ? getIndexedRepoMap(state.repos).get(worktree.repoId) : undefined
-          repoConnectionId = repo === undefined ? undefined : (repo.connectionId ?? null)
-        }
-        if (repoConnectionId !== undefined && identity.connectionId !== repoConnectionId) {
-          continue
-        }
-        winner = consider(winner, {
-          ...identity,
-          agent: identity.agent,
-          providerSession: identity.providerSession,
-          priority: 0,
-          refresh: false
-        })
-        if (winner && winner.priority >= 100) {
-          break
-        }
+      const candidate = candidateFor(key, chosen)
+      if (candidate && (!chosen || isActive(candidate)) && fitsTabAndWorkspace(candidate)) {
+        chosen = candidate
       }
     }
+    return chosen
   }
 
-  if (!winner || (singlePaneKey && winner.paneKey !== singlePaneKey)) {
+  const liveKeys = onlyPane ?? state.agentStatusByPaneKey.sessionKeysForTab(tab.id)
+  let winner = choose(null, liveKeys, (key) => liveCandidate(state, key, isAgent))
+  // Not isFinal: reading these keys also syncs a shared index, whose order callers can see.
+  if (!options.runningAgentsOnly && !isActive(winner)) {
+    const sleepingKeys = onlyPane ?? sources.sleepingKeysForTab(tab.id)
+    winner = choose(winner, sleepingKeys, (key) => sleepingCandidate(state, key, isAgent))
+  }
+  if ((!options.runningAgentsOnly || options.includeLastReported) && !isFinal(winner)) {
+    const reportedKeys = onlyPane ?? sources.conversationKeysForTab(tab.id)
+    winner = choose(winner, reportedKeys, (key, chosen) =>
+      chosen && key !== activeKey ? null : lastReportedCandidate(state, key, isAgent, worktreeId)
+    )
+  }
+
+  if (!winner || (options.paneKey && winner.paneKey !== options.paneKey)) {
     return null
   }
-  const { priority: _priority, ...request } = winner
-  return request
+  const { agent, paneKey, providerSession, refresh } = winner
+  return {
+    agent,
+    executionHostId: hostId(),
+    providerSession,
+    refresh,
+    tabId: tab.id,
+    paneKey,
+    worktreeId
+  }
 }

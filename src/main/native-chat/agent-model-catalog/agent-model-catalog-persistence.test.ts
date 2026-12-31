@@ -175,6 +175,32 @@ describe('agent model catalog off-main persistence', () => {
     return { persistence, store, check }
   }
 
+  it.each(['chat', 'probe'])('retires a saved %s default on edit', async (source) => {
+    const dir = tempDir()
+    const { store, persistence } = await start(dir)
+    try {
+      const probe = { ...listing(['blue']), configured: { model: 'blue' } }
+      store.recordSuccess('list', 'muse', { models: probe.models, origin: 'live-session' }, 'live')
+      store.recordConfiguredDefault('list', { modelId: 'blue', effort: 'high' })
+      if (source === 'probe') {
+        store.recordSuccess('list', 'muse', probe, 'discovery')
+      }
+      expect(store.get('list')?.configured?.effort).toBe('high')
+    } finally {
+      await persistence.close()
+    }
+
+    const restored = new AgentModelCatalogStore()
+    restored.observeInputs('list', 'changed')
+    const second = createAgentModelCatalogFilePersistence(dir)
+    await restored.attachPersistence(second).finally(() => second.close())
+    expect(restored.get('list')?.configured).toBeNull()
+    const reopened = createAgentModelCatalogFilePersistence(dir)
+    const [saved] = await reopened.load().finally(() => reopened.close())
+    expect(saved?.configured).toBeNull()
+    expect(saved?.models.map((row) => [row.id, row.isDefault])).toEqual([['blue', false]])
+  })
+
   it.each([
     ['nothing else changed', undefined, ['opus', 'gateway']],
     ['the account settings changed', 'expireScopes', ['opus']],
@@ -230,6 +256,53 @@ describe('agent model catalog off-main persistence', () => {
       ])
     } finally {
       await signedIn.persistence.close()
+    }
+  })
+
+  it('keeps live Hermes models through short listings across a restart without accumulating temporary IDs', async () => {
+    const dir = tempDir()
+    let now = 1_000
+    const open = async () => {
+      const persistence = createAgentModelCatalogFilePersistence(dir)
+      const store = new AgentModelCatalogStore({ now: () => now })
+      await store.attachPersistence(persistence)
+      store.observeInputs('picker', 'setup')
+      return { store, persistence }
+    }
+    const first = await open()
+    try {
+      first.store.recordSuccess('picker', 'hermes', listing(['one', 'two']), 'discovery')
+      now += 1_000
+      first.store.recordSuccess(
+        'picker',
+        'hermes',
+        { ...listing(['one', 'two', 'three']), origin: 'live-session' },
+        'live'
+      )
+      now += 51 * 60_000
+      expect(first.store.probeDue('picker')).toBe(true)
+      await first.store.refresh('picker', 'hermes', async () => listing(['two', 'temporary']))
+      await first.persistence.flush()
+    } finally {
+      await first.persistence.close()
+    }
+
+    const { store, persistence } = await open()
+    try {
+      await store.refresh('picker', 'hermes', async () => listing(['two', 'new']))
+      expect(store.get('picker')?.models.map(({ id }) => id)).toEqual([
+        'two',
+        'new',
+        'one',
+        'three'
+      ])
+      expect(store.get('picker')?.verifiedAt).toBeUndefined()
+
+      store.observeInputs('picker', 'changed')
+      await store.refresh('picker', 'hermes', async () => listing(['two']))
+      expect(store.get('picker')?.models.map(({ id }) => id)).toEqual(['two'])
+    } finally {
+      await persistence.close()
     }
   })
 })

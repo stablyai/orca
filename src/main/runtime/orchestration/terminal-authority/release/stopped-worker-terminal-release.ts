@@ -1,4 +1,4 @@
-import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeOrchestrationPart } from '../../runtime-orchestration-part'
 import {
   isMintedPtyIncarnation,
   type WorkerTerminalHostInventory
@@ -6,6 +6,7 @@ import {
 import type { WorkerTerminalResourceRow } from './worker-terminal-ownership'
 import type { AgentWorkersPart } from '../../workers/agent-workers-part'
 import type { PtyHostPart } from '../../../terminal/lifecycle/pty-host-part'
+import { archiveFinishedCodexWorker } from '../../../rpc/methods/orchestration/worker/codex-worker-thread'
 import { archiveWorkerOutputBeforeStop } from '../../../rpc/methods/orchestration/worker/stop/worker-stop-archive'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { readWorkerTerminalReleaseAttempt } from '../../db/worker-terminal/worker-terminal-release-attempt'
@@ -15,8 +16,9 @@ import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 // Rows handled between yields, so a long backlog never holds main for long.
 const ROWS_PER_SLICE = 500
 
-type StoppedWorkerSweepRuntime = Pick<OrcaRuntimeService, 'getExistingOrchestrationDb'> & {
+type StoppedWorkerSweepRuntime = {
   parts: {
+    orchestration: Pick<RuntimeOrchestrationPart, 'getExistingOrchestrationDb'>
     ptyHost: Pick<PtyHostPart, 'inspectTerminalProcessIncarnationLiveness'>
     workers: Pick<AgentWorkersPart, 'getExactWorkerProviderSession'>
   }
@@ -59,7 +61,7 @@ async function releaseExitedWorkerTerminals(
   runtime: StoppedWorkerSweepRuntime,
   stopped: () => boolean
 ): Promise<number> {
-  const db = runtime.getExistingOrchestrationDb()
+  const db = runtime.parts.orchestration.getExistingOrchestrationDb()
   if (!db) {
     return 0
   }
@@ -178,7 +180,11 @@ async function releaseExitedSlice(
     })
   }
   // One write per slice, so Crew readers wake once per slice; it re-checks owner, incarnation and archive.
-  return db.terminalReleases.settleDeadWorkerTerminalReleases(exited)
+  const settled = db.terminalReleases.settleDeadWorkerTerminalReleases(exited)
+  for (const { resource } of candidates) {
+    archiveFinishedCodexWorker(db, resource)
+  }
+  return settled
 }
 
 function readSqliteNow(db: OrchestrationDb): string {

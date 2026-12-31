@@ -1,7 +1,7 @@
 export type CommentCodeContextLineUpdate = number | ((current: number) => number)
-export type CommentCodeContextCommentId = string | number
+type CommentCodeContextCommentId = string | number
 
-export type CommentCodeContextExpansionState = {
+type CommentCodeContextExpansionState = {
   commentId: CommentCodeContextCommentId
   contextBefore: number
   contextAfter: number

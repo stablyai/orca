@@ -18,12 +18,12 @@ import {
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   applyAgentPaneActivityFlags,
   createAgentPaneActivityFlags,
   rankWorktreeStatus
-} from '../../../../../../shared/worktree/row-display/worktree-status-rollup'
+} from '#shared/worktree/row-display/worktree-status-rollup'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { worktreeCopyOwnerKey } from '@/store/slices/worktrees/metadata/worktree-copy-review-clear'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'

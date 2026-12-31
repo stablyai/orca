@@ -1,12 +1,18 @@
-import { Pressable, Text, View } from 'react-native'
-import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
-import { folderIdOfSelector } from '../../../../src/shared/workspace/identity/workspace-scope'
+import { Text } from 'react-native'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { ConfirmContent } from '../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
-import { hostScreenStylesSheet } from '../host-screen-styles'
-import { useWorkspaceDeleteLoss, type WorkspaceDeleteLoss } from './workspace-delete-loss'
-import { useThemedStyles } from '../../theme/themed-styles'
+import {
+  deleteLossAllowsForce,
+  isFolderWorkspaceRemoval,
+  useWorkspaceDeleteLoss,
+  type WorkspaceDeleteLoss
+} from './workspace-delete-loss'
+import { spacing, type, typography } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { shortBranchName } from '../../worktree/row-presentation/worktree-display-name'
 
 type Translate = ReturnType<typeof useMobileTranslation>
 
@@ -73,95 +79,90 @@ export function WorkspaceDeleteConfirmSheet(props: {
   routeHost: ExecutionHostId | undefined
   computer?: string
   onCancel: () => void
-  onDelete: () => void
+  onDelete: (force: boolean) => void
 }) {
-  const styles = useThemedStyles(hostScreenStylesSheet)
+  const styles = useThemedStyles(stylesSheet)
   const { row, onCancel, onDelete } = props
   const t = useMobileTranslation()
   const loss = useWorkspaceDeleteLoss(props)
   const name = row.displayName || row.repo
-  const isFolder = folderIdOfSelector(row.worktreeId) !== undefined
+  const isFolder = isFolderWorkspaceRemoval(row)
   const line = lossLine(loss, t)
   const detail = lossDetail(loss, t)
   return (
-    <View>
-      <View style={styles.confirmContent}>
-        <Text style={styles.confirmTitle}>
-          {isFolder
-            ? t('hostScreen.deleteConfirm.removeTitle', 'Remove workspace')
-            : t('common.delete', 'Delete')}
-        </Text>
-        <Text style={styles.confirmMessage}>
-          {isFolder
+    <ConfirmContent
+      title={
+        isFolder
+          ? t('hostScreen.deleteConfirm.removeTitle', 'Remove workspace')
+          : t('common.delete', 'Delete')
+      }
+      message={[
+        isFolder
+          ? t(
+              'hostScreen.deleteConfirm.removeFolderMessage',
+              'Remove "{{name}}" from Orca? The folder on disk is kept.',
+              { name }
+            )
+          : t(
+              'hostScreen.hostScreenOverlays.deleteConfirmMessage',
+              'Delete "{{name}}" ({{branch}})?',
+              { name, branch: shortBranchName(row.branch) }
+            ),
+        props.computer ?? '',
+        row.recipeEnvironment
+          ? row.recipeEnvironment.destroys === false
             ? t(
-                'hostScreen.deleteConfirm.removeFolderMessage',
-                'Remove "{{name}}" from Orca? The folder on disk is kept.',
-                { name }
+                'hostScreen.hostScreenOverlays.deleteKeepsEnvironment',
+                'The environment "{{environment}}" that Orca created for it keeps running: its recipe has no destroy step.',
+                { environment: row.recipeEnvironment.name }
               )
             : t(
-                'hostScreen.hostScreenOverlays.deleteConfirmMessage',
-                'Delete "{{name}}" ({{branch}})?',
-                {
-                  name,
-                  branch: row.branch
-                }
+                'hostScreen.hostScreenOverlays.deleteDestroysEnvironment',
+                'This also destroys the environment "{{environment}}" that Orca created for it, with any uncommitted work and running terminals on it.',
+                { environment: row.recipeEnvironment.name }
+              )
+          : ''
+      ]}
+      details={
+        <>
+          {line ? <Text style={styles.loss}>{line}</Text> : null}
+          {detail ? (
+            <Text style={styles.detail} numberOfLines={2}>
+              {detail}
+            </Text>
+          ) : null}
+          {loss.kind === 'known' && loss.ignoredFiles?.archiveHookOnlyInCheckout ? (
+            <Text style={styles.detail}>
+              {t(
+                'hostScreen.deleteConfirm.archiveHookOnlyInCheckout',
+                "The archive script won't run: it's in the checkout's orca.yaml, but the project root has no orca.yaml."
               )}
-        </Text>
-        {props.computer ? <Text style={styles.confirmMessage}>{props.computer}</Text> : null}
-        {row.recipeEnvironment ? (
-          <Text style={styles.confirmMessage}>
-            {row.recipeEnvironment.destroys === false
-              ? t(
-                  'hostScreen.hostScreenOverlays.deleteKeepsEnvironment',
-                  'The environment "{{environment}}" that Orca created for it keeps running: its recipe has no destroy step.',
-                  { environment: row.recipeEnvironment.name }
-                )
-              : t(
-                  'hostScreen.hostScreenOverlays.deleteDestroysEnvironment',
-                  'This also destroys the environment "{{environment}}" that Orca created for it, with any uncommitted work and running terminals on it.',
-                  { environment: row.recipeEnvironment.name }
-                )}
-          </Text>
-        ) : null}
-        {line ? <Text style={[styles.confirmMessage, styles.confirmLoss]}>{line}</Text> : null}
-        {detail ? (
-          <Text style={styles.confirmDetail} numberOfLines={2}>
-            {detail}
-          </Text>
-        ) : null}
-        {loss.kind === 'known' && loss.ignoredFiles?.archiveHookOnlyInCheckout ? (
-          <Text style={styles.confirmDetail}>
-            {t(
-              'hostScreen.deleteConfirm.archiveHookOnlyInCheckout',
-              "The archive script won't run: it's in the checkout's orca.yaml, but the project root has no orca.yaml."
-            )}
-          </Text>
-        ) : null}
-      </View>
-      <View style={styles.confirmButtons}>
-        <Pressable
-          style={({ pressed }) => [
-            styles.confirmBtn,
-            styles.confirmBtnCancel,
-            pressed && styles.confirmBtnPressed
-          ]}
-          onPress={onCancel}
-        >
-          <Text style={styles.confirmBtnCancelText}>{t('common.cancel', 'Cancel')}</Text>
-        </Pressable>
-        <Pressable
-          style={({ pressed }) => [
-            styles.confirmBtn,
-            styles.confirmBtnDestructive,
-            pressed && styles.confirmBtnPressed
-          ]}
-          onPress={onDelete}
-        >
-          <Text style={styles.confirmBtnDestructiveText}>
-            {isFolder ? t('common.remove', 'Remove') : t('common.delete', 'Delete')}
-          </Text>
-        </Pressable>
-      </View>
-    </View>
+            </Text>
+          ) : null}
+        </>
+      }
+      confirmLabel={isFolder ? t('common.remove', 'Remove') : t('common.delete', 'Delete')}
+      confirmInSheet={{ ready: loss.kind !== 'checking', busy: false }}
+      destructive
+      onConfirm={() => onDelete(deleteLossAllowsForce(loss, row))}
+      onCancel={onCancel}
+    />
   )
 }
+
+const stylesSheet = themedStyleSheet((colors) => ({
+  // Desktop's amber loss line, as plain text: what deleting throws away.
+  loss: {
+    ...type.footnote,
+    color: colors.statusAmberText,
+    marginTop: spacing.xs,
+    paddingHorizontal: spacing.lg
+  },
+  detail: {
+    fontSize: typography.metaSize,
+    lineHeight: 16,
+    color: colors.textMuted,
+    marginTop: spacing.xs,
+    paddingHorizontal: spacing.lg
+  }
+}))

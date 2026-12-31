@@ -8,7 +8,7 @@ import type {
  *  provider reported an error, which the Stop decides only within its window. */
 export type ClaudeStopCheck = { turnId: string; endedAt: number; failure?: true }
 
-export type ClaudeStopReadings = {
+type ClaudeStopReadings = {
   ran: JournalTimelineItemResolution | null
   stopped: JournalTimelineItemResolution | null
   reservedBytes: number

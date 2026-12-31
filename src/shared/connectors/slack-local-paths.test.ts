@@ -77,6 +77,13 @@ describe('redactLocalPaths', () => {
     expect(redactLocalPaths(text)).toBe(text)
   })
 
+  it('keeps a web page at /home, but no folder in /home', () => {
+    const text = "`/home`, /home/, /home?tab=2. router.push('/home') 首页是 /home。 Open “/home”."
+    expect(redactLocalPaths(text)).toBe(text)
+    const folders = '/home/ada, /home/#ada, /home?next=/home/ada/x, file:///home'
+    expect(redactLocalPaths(folders)).toBe('~, ~, x, home')
+  })
+
   it('is stable when applied again', () => {
     const once = redactLocalPaths(
       '![a](/Users/ada/a.png) [b](~/b.md) <file:///tmp/c.txt> /home/ada/d.log `C:\\Users\\ada\\e.csv`'

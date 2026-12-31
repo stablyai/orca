@@ -180,6 +180,8 @@ const transforms = {
         ? [{ find: /^zod$/, replacement: process.env.ORCA_UNIT_ZOD_BUNDLE }]
         : []),
       ...createWorkspaceSourceResolver().aliases,
+      // For tests that load mobile code: mobile's own package.json hides the root `#shared/*`.
+      { find: '#shared', replacement: resolve('src/shared') },
       { find: '@renderer', replacement: resolve('src/renderer/src') },
       { find: '@', replacement: resolve('src/renderer/src') },
       { find: 'fs/promises', replacement: 'node:fs/promises' },
@@ -213,7 +215,6 @@ const testOptions = {
   hookTimeout: 60_000,
   testTimeout: 30_000,
   // Each worker holds a large module graph; uncapped local runs exhausted laptop memory.
-  // Projects (`extends: false`) size their shared pool from their own maxWorkers, so the cap lives here.
   ...(process.env.CI
     ? {}
     : {
@@ -223,11 +224,16 @@ const testOptions = {
             : Math.max(1, Math.min(6, Math.floor(availableParallelism() / 2)))
       })
 }
+// Linux unit shards and their cache warmer need the same transform graph.
+const shareViteServer =
+  !process.env.CI || (process.platform === 'linux' && Boolean(moduleCachePath))
+const projectDefaults = shareViteServer
+  ? { test: { exclude: testOptions.exclude, setupFiles: [] } }
+  : { extends: false, ...transforms, test: testOptions }
 const nodeProject = {
-  extends: false,
-  ...transforms,
+  ...projectDefaults,
   test: {
-    ...testOptions,
+    ...projectDefaults.test,
     name: process.versions.bun ? 'node-runtime' : 'node',
     env: { ...testEnv, ORCA_VITEST_RUNTIME: process.versions.bun ? 'node-runtime' : 'node' },
     include: !process.versions.bun
@@ -242,10 +248,9 @@ const nodeProject = {
   }
 }
 const bunProject = {
-  extends: false,
-  ...transforms,
+  ...projectDefaults,
   test: {
-    ...testOptions,
+    ...projectDefaults.test,
     name: 'bun',
     env: { ...testEnv, ORCA_VITEST_RUNTIME: 'bun' },
     pool: 'forks',
@@ -345,6 +350,8 @@ export default defineConfig(() => {
     ...vitestBaseConfig,
     test: {
       ...vitestBaseConfig.test,
+      // Vitest concatenates arrays when a project inherits its parent.
+      ...(shareViteServer ? { include: [], exclude: [] } : {}),
       forceRerunTriggers: [
         ...configDefaults.forceRerunTriggers,
         '**/pnpm-lock.yaml',

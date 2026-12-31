@@ -1,6 +1,6 @@
 // Echo the exact cleanup token or watchers leak across view/session switches; older subscriptions use agent:sessionId.
 
-export type NativeChatUnsubscribeRpc = {
+type NativeChatUnsubscribeRpc = {
   method: 'nativeChat.unsubscribe'
   params: { subscriptionId: string }
 }

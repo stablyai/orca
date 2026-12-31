@@ -55,12 +55,12 @@ const setSchema = lazyZodSchema(() =>
 )
 
 /** A URL that a cookie is sent to, for host-permission checks. */
-export function cookieUrl(cookie: Pick<Electron.Cookie, 'domain' | 'path' | 'secure'>): string {
+function cookieUrl(cookie: Pick<Electron.Cookie, 'domain' | 'path' | 'secure'>): string {
   const host = (cookie.domain ?? '').replace(/^\./, '')
   return `${cookie.secure ? 'https' : 'http'}://${host}${cookie.path ?? '/'}`
 }
 
-export function toChromeCookie(cookie: Electron.Cookie): chrome.cookies.Cookie {
+function toChromeCookie(cookie: Electron.Cookie): chrome.cookies.Cookie {
   return {
     name: cookie.name,
     value: cookie.value,

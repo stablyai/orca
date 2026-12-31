@@ -13,7 +13,7 @@ import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import { parse } from 'yaml'
 import {
-  listChangedFiles,
+  listTrackedChanges,
   readBaseSources,
   resolveComparisonBase,
   runGit
@@ -165,7 +165,7 @@ export async function main(
   requestedBase = process.argv.slice(2).find((argument) => argument !== '--')
 ) {
   const comparisonBase = resolveComparisonBase(root, requestedBase)
-  const renames = listChangedFiles(root, comparisonBase).filter(
+  const renames = listTrackedChanges(root, comparisonBase).filter(
     ({ file, basePath }) => file && basePath && file !== basePath
   )
   if (renames.length === 0) {

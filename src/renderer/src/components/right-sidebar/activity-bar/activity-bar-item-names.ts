@@ -1,4 +1,4 @@
-import type { CheckStatus as CoarseCheckStatus } from '../../../../../shared/github/pull-requests/pull-request-types'
+import type { CheckStatus as CoarseCheckStatus } from '#shared/github/pull-requests/pull-request-types'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { ActivityBarItem } from './activity-bar-buttons'
@@ -25,7 +25,7 @@ export function activityItemStatus(
 }
 
 /** The status word announced after the name; empty when the status needs no word. */
-export function activityItemStatusSuffix(
+function activityItemStatusSuffix(
   status: ActivityItemStatus | null | undefined,
   t: Translate = translate
 ): string {

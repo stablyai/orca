@@ -4,7 +4,7 @@ import {
 } from '../drag/root-project-header-drop'
 import { estimateRenderRowSize } from './virtual-rows'
 import type { RenderRow } from '../listing/render-row'
-import { getHeaderDragRepo } from '../../../../../../shared/sidebar-list/row-types'
+import { getHeaderDragRepo } from '#shared/sidebar-list/row-types'
 
 function getEstimatedRenderRowStarts(
   rows: readonly RenderRow[],

@@ -7,7 +7,7 @@ import type {
 /** A launch refused, before any spawn, because its project's runtime needs repair. */
 export const PROJECT_RUNTIME_REPAIR_REQUIRED_CODE = 'project_runtime_repair_required'
 
-export type RepairTranslate = (key: string, fallback: string, values: { value0: string }) => string
+type RepairTranslate = (key: string, fallback: string, values: { value0: string }) => string
 
 const REPAIR_WORDS: Record<ProjectExecutionRuntimeRepairReason, [key: string, english: string]> = {
   'wsl-unavailable': [

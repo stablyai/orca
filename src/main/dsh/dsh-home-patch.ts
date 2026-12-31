@@ -11,6 +11,8 @@ const MANAGED_ROW_ID = 'orca-agent-hooks'
 export const DSH_HOOK_MARKERS = [START_MARKER, END_MARKER, MANAGED_ROW_ID] as const
 
 const EMPTY_FLOW_SEQUENCE = '[]'
+const STANDALONE_DOCUMENT_START = /^---(?:[ \t]+(?:#.*)?)?\r?$/
+const INLINE_FLOW_DOCUMENT_START = /^---[ \t]+\[/
 
 export type ManagedDshPatchRegion = { startLine: number; endLine: number }
 
@@ -86,7 +88,8 @@ function isComment(line: string): boolean {
 }
 
 function documentBody(lines: readonly string[]): readonly string[] {
-  return lines.filter((line) => !isBlank(line) && !isComment(line))
+  const body = lines.filter((line) => !isBlank(line) && !isComment(line))
+  return body.length > 0 && STANDALONE_DOCUMENT_START.test(body[0]) ? body.slice(1) : body
 }
 
 function withoutTrailingComment(line: string): string {
@@ -103,7 +106,11 @@ function isEmptyFlowDocument(lines: readonly string[]): boolean {
 export function isDshPatchFileUnappendable(text: string): boolean {
   const lines = splitLines(text)
   const body = documentBody(lines)
-  return body.length > 0 && body[0].trimStart().startsWith('[') && !isEmptyFlowDocument(lines)
+  return (
+    body.length > 0 &&
+    (INLINE_FLOW_DOCUMENT_START.test(body[0]) ||
+      (body[0].trimStart().startsWith('[') && !isEmptyFlowDocument(lines)))
+  )
 }
 
 function withoutTrailingBlanks(lines: readonly string[]): readonly string[] {
@@ -149,8 +156,6 @@ export function removeManagedDshPatch(text: string): { text: string; changed: bo
   }
   const kept = withoutTrailingBlanks(stripRegion(splitLines(text), region))
   // Restore an empty sequence because a comments-only document is not a patch-entry list.
-  const body = kept.every((line) => isBlank(line) || isComment(line))
-    ? [...kept, EMPTY_FLOW_SEQUENCE]
-    : kept
+  const body = documentBody(kept).length === 0 ? [...kept, EMPTY_FLOW_SEQUENCE] : kept
   return { text: joinPreservingTrailingNewline(body), changed: true }
 }

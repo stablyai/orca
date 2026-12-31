@@ -1,8 +1,8 @@
 // An agent's automation's When: the desktop's cadence menu as rows, with "Only on events" and
 // "When something happens…", which drafts the change in the agent's chat.
 import { useState } from 'react'
-import { describeAutomationSchedule } from '../../../src/shared/automations/scheduling/automation-schedules'
-import { buildAutomationCronSchedule } from '../../../src/shared/automations/scheduling/automation-schedule-occurrences'
+import { describeAutomationSchedule } from '#shared/automations/scheduling/automation-schedules'
+import { buildAutomationCronSchedule } from '#shared/automations/scheduling/automation-schedule-occurrences'
 import { ListGroup } from '../components/list/ListGroup'
 import type { PickerOption } from '../components/sheets/PickerModal'
 import { DrillRow } from '../host-screen/workspace-options/workspace-option-rows'
@@ -75,13 +75,19 @@ export function BotAutomationWhenRows(props: {
     descriptor.kind === 'weekly'
       ? descriptor.kind
       : null
-  // An hourly rule holds no hour, and only a weekly one a day, so switching back needs the last ones.
-  const [last, setLast] = useState({ hour: 9, day: 1 })
+  // An hourly rule holds no hour, only a weekly one a day, and no preset a custom rule, so switching
+  // back needs the last ones.
+  const [last, setLast] = useState<{ hour: number; day: number; custom: string | null }>({
+    hour: 9,
+    day: 1,
+    custom: null
+  })
   const hour = 'hour' in descriptor ? descriptor.hour : last.hour
   const minute = 'minute' in descriptor ? descriptor.minute : 0
   const day = 'dayOfWeek' in descriptor ? descriptor.dayOfWeek : last.day
-  if (hour !== last.hour || day !== last.day) {
-    setLast({ hour, day })
+  const custom = preset === null ? draft.rrule : last.custom
+  if (hour !== last.hour || day !== last.day || custom !== last.custom) {
+    setLast({ hour, day, custom })
   }
   const build = (next: Preset, at: { hour?: number; minute?: number; day?: number }) =>
     props.change({
@@ -105,12 +111,12 @@ export function BotAutomationWhenRows(props: {
   const cadences: PickerOption<Cadence>[] = [
     ...presets,
     // A saved rule the presets can't draw is kept as it is; the phone has no rule editor.
-    ...(preset === null
+    ...(custom !== null
       ? [
           {
             value: 'custom' as const,
             label: t('automations.mobile.customCronOrRRULE', 'Custom cron or RRULE'),
-            subtitle: draft.rrule
+            subtitle: custom
           }
         ]
       : []),
@@ -158,7 +164,7 @@ export function BotAutomationWhenRows(props: {
           } else if (next === 'none') {
             props.change({ eventsOnly: true })
           } else if (next === 'custom') {
-            props.change({ eventsOnly: false })
+            props.change({ eventsOnly: false, ...(custom !== null ? { rrule: custom } : {}) })
           } else {
             build(next, {})
           }

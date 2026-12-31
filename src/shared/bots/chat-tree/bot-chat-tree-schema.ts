@@ -42,6 +42,7 @@ const ORIGINS = hostUnionArms<BotChatOrigin>({
   telegram: true,
   lark: true,
   imessage: true,
+  plugin: true,
   automation: true,
   side: true
 })
@@ -86,6 +87,7 @@ const chatSchema = lazyZodSchema(() =>
     origin: openEnum(ORIGINS, 'side'),
     originLabel: salvagedOptional('originLabel', z.string()),
     live: openEnum(LIVE, 'idle'),
+    waitsOnBackground: salvagedOptional('waitsOnBackground', z.literal(true)),
     lastActiveAt: z.number(),
     unread: z.boolean(),
     turnDone: salvagedOptional('turnDone', z.looseObject({ paneKey: z.string(), at: z.number() })),
@@ -127,7 +129,8 @@ export const BotChatTreeReadSchema: z.ZodType<BotChatTreeRead, unknown> = z.loos
       z.string(),
       z.looseObject({ title: z.string(), latest: salvagedOptional('latest', z.string()) })
     )
-  )
+  ),
+  chatsUnread: salvagedOptional('chatsUnread', z.boolean())
 })
 
 /** `bots.chats.search`'s answer; a newer host's chat shape drops a row, not the answer. */

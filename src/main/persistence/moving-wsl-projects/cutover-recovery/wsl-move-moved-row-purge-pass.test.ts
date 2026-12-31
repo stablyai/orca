@@ -43,7 +43,9 @@ vi.mock('../../../wsl/discovery/wsl-distro-registry-id', () => ({
   readWslDistroRegistrations: async () =>
     registeredGuid === null ? null : [{ id: registeredGuid, distro: 'Ubuntu', version: 2 }]
 }))
-vi.mock('../../../ipc/repos/repos-changed-notification', () => ({ notifyReposChanged: vi.fn() }))
+vi.mock('../../../runtime/events/repos-changed-notification', () => ({
+  notifyReposChanged: vi.fn()
+}))
 
 const platform = process.platform
 const cleanups: (() => void)[] = []

@@ -1,4 +1,4 @@
-import type { TerminalSideEffectBatch } from '../../../../../../shared/terminal/output/terminal-side-effect-facts'
+import type { TerminalSideEffectBatch } from '#shared/terminal/output/terminal-side-effect-facts'
 
 // Coalesce title-only IPC bursts across PTYs into one store write per window while keeping leading edges and non-title facts immediate.
 const TITLE_FACT_BURST_WINDOW_MS = 33

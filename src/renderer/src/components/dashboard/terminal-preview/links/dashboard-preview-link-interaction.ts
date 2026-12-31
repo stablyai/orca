@@ -12,10 +12,10 @@ import {
 } from '@/components/terminal-pane/links/gestures/terminal-link-activation'
 import { getTerminalBufferPositionForMouseEvent } from '@/components/terminal-pane/input/pointer/terminal-mouse-buffer-position'
 import { findHttpLinkAtTerminalMouseEvent } from '@/components/terminal-pane/links/http/terminal-url-link-hit-testing'
-import { findTerminalHttpLinkAtBufferPosition } from '../../../../../../shared/terminal/links/terminal-link-buffer-hit-testing'
+import { findTerminalHttpLinkAtBufferPosition } from '#shared/terminal/links/terminal-link-buffer-hit-testing'
 import { httpLinkDirectClickDestination } from '@/lib/browser/navigation/http-link-destinations'
 import { isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   dashboardPreviewHttpActions,
   type DashboardPreviewLinkSource

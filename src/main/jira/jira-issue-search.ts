@@ -1,20 +1,20 @@
-import { sortByUpdatedAtDescending } from '../../shared/collections/updated-at-order'
+import { sortByUpdatedAtDescending } from '#shared/collections/updated-at-order'
 import type {
   JiraIssue,
   JiraIssueFilter,
   JiraIssueListFilters,
   JiraProject,
   JiraSiteSelection
-} from '../../shared/jira/jira-types'
-import { buildJiraPresetJql, searchJiraPreset } from '../../shared/jira/jira-preset-jql'
-import { restrictJiraQueryToProjectIds } from '../../shared/jira/jira-project-reference'
+} from '#shared/jira/jira-types'
+import { buildJiraPresetJql, searchJiraPreset } from '#shared/jira/jira-preset-jql'
+import { restrictJiraQueryToProjectIds } from '#shared/jira/jira-project-reference'
 import { acquire, release } from './request-queue'
 import { apiBasePath, jiraRequest, type JiraClientForSite } from './authenticated-request'
 import { clearToken, getClients, isAuthError } from './client'
 import { JiraApiError } from './jira-api-error'
 import { ISSUE_LIST_FIELDS, mapJiraIssue, type JiraAgileFieldIds } from './jira-issue-mapping'
 import { agileFieldIdList, getAgileFieldIds } from './jira-agile-fields'
-import type { JiraSearchResponse } from './jira-record-pages'
+import { asIdentifier, shouldFetchNextPage, type JiraSearchResponse } from './jira-record-pages'
 import { readFirstCloudProjectPage, readProjectsForClient } from './jira-project-queries'
 import {
   requireStrictJiraSite,
@@ -47,7 +47,7 @@ async function readIssuesForClient(
   limit: number,
   agileFields: JiraAgileFieldIds,
   signal: AbortSignal,
-  laterPagesSignal: AbortSignal
+  laterPagesSignal: AbortSignal | undefined
 ): Promise<JiraIssue[]> {
   if ('jql' in query) {
     try {
@@ -162,33 +162,53 @@ async function searchIssuesForClient(
   const searchPath = isServer ? `${apiBasePath(entry.site)}/search` : '/rest/api/3/search/jql'
   const issues: JiraIssue[] = []
   const seenTokens = new Set<string>()
+  const seenServerPageStarts = new Set<string>()
   let nextPageToken: string | undefined
   let hasFirstPage = false
   try {
     for (let page = 0; page < 100; page += 1) {
       const pageSignal = hasFirstPage && laterPagesSignal ? laterPagesSignal : signal
       pageSignal.throwIfAborted()
+      const startAt = issues.length
+      const maxResults = limit - startAt
       const result = await jiraRequest<JiraSearchResponse>(entry, searchPath, {
         method: 'POST',
         body: JSON.stringify({
           jql,
-          maxResults: limit - issues.length,
+          maxResults,
           fields: [...ISSUE_LIST_FIELDS, ...agileFieldIdList(agileFields)],
-          ...(nextPageToken ? { nextPageToken } : {})
+          ...(isServer ? { startAt } : { nextPageToken })
         }),
         signal: pageSignal
       })
       if (!laterPagesSignal && !Array.isArray(result.issues)) {
         throw new Error('Jira returned an invalid issue page.')
       }
-      issues.push(
-        ...(result.issues ?? []).map((issue) =>
-          mapJiraIssue(entry.site, issue, undefined, agileFields)
-        )
-      )
+      const items = result.issues ?? []
+      const isOtherServerPage =
+        isServer && result.startAt !== undefined && result.startAt !== startAt
+      if (isServer) {
+        if (isOtherServerPage && hasFirstPage) {
+          return issues
+        }
+        const first = asIdentifier(items[0]?.key) || asIdentifier(items[0]?.id)
+        if (first && result.startAt === undefined && seenServerPageStarts.has(first)) {
+          return issues
+        }
+        if (first) {
+          seenServerPageStarts.add(first)
+        }
+      }
+      issues.push(...items.map((issue) => mapJiraIssue(entry.site, issue, undefined, agileFields)))
       hasFirstPage = true
-      if (isServer || issues.length >= limit || result.isLast === true) {
+      if (issues.length >= limit || result.isLast === true) {
         return issues.slice(0, limit)
+      }
+      if (isServer) {
+        if (isOtherServerPage || !shouldFetchNextPage(result, startAt, items, maxResults)) {
+          return issues
+        }
+        continue
       }
       if (!result.nextPageToken) {
         if (result.isLast === false) {
@@ -262,7 +282,8 @@ async function runIssueSearch(
               safeLimit,
               agileFields,
               requestSignal,
-              laterPagesSignal
+              // A strict caller takes what it gets for the whole answer, so no page may be left out.
+              strict ? undefined : laterPagesSignal
             )
           } catch (error) {
             if (requestSignal.aborted) {

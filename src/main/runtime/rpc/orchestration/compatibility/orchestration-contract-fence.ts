@@ -3,8 +3,8 @@ import {
   isRetiredOrchestrationMethod,
   orchestrationMigrationData,
   type OrchestrationMigrationReason
-} from '../../../../../shared/orchestration/orchestration-rpc-contract'
-import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
+} from '#shared/orchestration/orchestration-rpc-contract'
+import { ORCHESTRATION_CONTRACT_VERSION } from '#shared/orchestration/orchestration-runtime-capabilities'
 import { isReplayOnlyRequest } from '../../../orchestration/db/mutation-receipts/replay-only-request'
 import type { RpcEnvelopeMeta, RpcRequest, RpcResponse } from '../../core'
 import { errorResponse } from '../../responses/rpc-response'

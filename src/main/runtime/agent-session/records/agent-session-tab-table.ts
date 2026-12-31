@@ -1,7 +1,7 @@
-import { isAgentSessionSurfaceTabId } from '../../../../shared/agent-session/view/agent-session-surface-tab-id'
+import { isAgentSessionSurfaceTabId } from '#shared/agent-session/view/agent-session-surface-tab-id'
 import type { AgentSessionReserveRequest } from '../ownership/agent-session-reservation-admission'
-import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import { structuredAgentSessionTabId } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import { agentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import { structuredAgentSessionTabId } from '#shared/agent-session/view/structured-agent-session-projection'
 import {
   hasAgentSessionConversation,
   type AgentSessionStoreState
@@ -14,7 +14,7 @@ export class AgentSessionTabTable {
   /** Live chats with no tab (started in the background, or kept running past their tab's close);
    *  unlike a chat whose tab a person closed, they are still open. */
   private readonly background = new Set<string>()
-  /** TEMPORARY, with `backfillBackgroundSessions`: set once chats from before the list are added. */
+  /** COMPAT(background-chat-backfill): set once chats from before the list are added. */
   backgroundBackfilled = false
 
   constructor(

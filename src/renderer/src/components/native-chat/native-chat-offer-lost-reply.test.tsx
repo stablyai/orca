@@ -6,8 +6,8 @@ import {
   withBotOfferAnswer,
   type BotOfferAnswer,
   type BotOfferAnswerUpdate
-} from '../../../../shared/bots/requests/bot-offer-answers'
-import { runtimeHostStatusFailure } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
+} from '#shared/bots/requests/bot-offer-answers'
+import { runtimeHostStatusFailure } from '#shared/remote-runtime/host-status/runtime-host-status'
 import {
   RuntimeConnectionChangedBeforeSendError,
   RuntimeRpcCallError

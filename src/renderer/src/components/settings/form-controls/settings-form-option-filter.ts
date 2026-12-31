@@ -1,11 +1,11 @@
 import { LOWERCASE_DOTTED_I } from '#shared/palette-match/normalized-text'
-import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
 import {
   composeQuickOpenText,
   toComposedSearchQuery
-} from '../../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 
-export const SETTINGS_FORM_OPTION_QUERY_MAX_BYTES = 2 * 1024
+const SETTINGS_FORM_OPTION_QUERY_MAX_BYTES = 2 * 1024
 
 export function isSettingsFormOptionQueryTooLarge(
   query: string,
