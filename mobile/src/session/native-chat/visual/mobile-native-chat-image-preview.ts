@@ -61,11 +61,14 @@ async function withImageReadSlot<T>(signal: AbortSignal, read: () => Promise<T>)
   }
 }
 
+export const CHAT_IMAGE_TOO_LARGE = Symbol('too large for one reply')
+type ChatImageRead = string | null | typeof CHAT_IMAGE_TOO_LARGE
+
 const MAX_CACHED_CHAT_IMAGES = 40
 const MAX_CACHED_CHAT_IMAGE_CHARS = 24 * 1024 * 1024
 
 type InFlightImageRead = {
-  promise: Promise<string | null>
+  promise: Promise<ChatImageRead>
   controller: AbortController
   waiters: number
 }
@@ -124,12 +127,23 @@ function writeCachedChatImage(cache: ClientImageCache, key: string, uri: string)
 }
 
 // Null on any failure, including older hosts that refuse these methods to phones: the row keeps its placeholder.
+export function readHostChatImage(
+  source: MobileNativeChatImageSource,
+  path: string,
+  signal: AbortSignal
+): Promise<string | null>
+export function readHostChatImage(
+  source: MobileNativeChatImageSource,
+  path: string,
+  signal: AbortSignal,
+  options: { pageOversized: boolean }
+): Promise<ChatImageRead>
 export async function readHostChatImage(
   source: MobileNativeChatImageSource,
   path: string,
   signal: AbortSignal,
-  { pageOversized = true }: { pageOversized?: boolean } = {}
-): Promise<string | null> {
+  { pageOversized }: { pageOversized: boolean } = { pageOversized: true }
+): Promise<ChatImageRead> {
   if (signal.aborted) {
     return null
   }
@@ -149,7 +163,7 @@ export async function readHostChatImage(
   if (!entry || entry.controller.signal.aborted) {
     const controller = new AbortController()
     const sharedSignal = controller.signal
-    const promise = (async (): Promise<string | null> => {
+    const promise = (async (): Promise<ChatImageRead> => {
       const { client, worktreeId } = source
       try {
         const options = { timeoutMs: 15_000, budgetSpansConnect: true }
@@ -161,7 +175,7 @@ export async function readHostChatImage(
         let uri: string | null
         if (!reply.ok && reply.error.message === 'file_too_large') {
           if (refuseOversized) {
-            return null
+            return CHAT_IMAGE_TOO_LARGE
           }
           uri = immutable
             ? await readStoredImageInRanges(client, path, sharedSignal)

@@ -10,6 +10,7 @@ import {
   type MobileNativeChatViewedImage
 } from '../message-actions/mobile-native-chat-row-overlays'
 import {
+  CHAT_IMAGE_TOO_LARGE,
   isRenderableImageUri,
   readHostChatImage,
   type MobileNativeChatImageSource
@@ -104,13 +105,14 @@ function ImageAttachmentContent({
     const connectedAt = imageSource.client.getLastConnectedAt()
     const readHost = async (): Promise<void> => {
       // Only the saved copy is cached, so page a large original only when no copy can be shown.
-      let uri = await readHostChatImage(imageSource, hostPath, unmounted.signal, {
+      const file = await readHostChatImage(imageSource, hostPath, unmounted.signal, {
         pageOversized: !fallbackPath
       })
+      let uri = file === CHAT_IMAGE_TOO_LARGE ? null : file
       let fileFailed = uri === null
       if (uri === null && fallbackPath) {
         uri = await readHostChatImage(imageSource, fallbackPath, unmounted.signal)
-        if (uri === null) {
+        if (uri === null && file === CHAT_IMAGE_TOO_LARGE) {
           uri = await readHostChatImage(imageSource, hostPath, unmounted.signal)
           fileFailed = uri === null
         }
