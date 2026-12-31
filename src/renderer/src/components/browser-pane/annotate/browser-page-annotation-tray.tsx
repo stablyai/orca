@@ -31,6 +31,7 @@ import { browserAnnotationMatchesPageUrl } from './viewport/browser-annotation-p
 import { useBrowserAnnotationImages } from './delivery/use-browser-annotation-images'
 import { BrowserAnnotationImageStrip } from './delivery/browser-annotation-image-strip'
 import type { BrowserPageAnnotationTrayProps } from '../describe-page/browser-page-types'
+import { isNoteInFlight } from '@/store/slices/diff-comments/notes-send-in-flight'
 import { useAnnotationTrayReveal } from './use-annotation-tray-reveal'
 
 export function BrowserPageAnnotationTray({
@@ -58,7 +59,8 @@ export function BrowserPageAnnotationTray({
 }: BrowserPageAnnotationTrayProps): React.JSX.Element {
   const t = useTranslate()
   const listId = useId()
-  const [editingAnnotationId, setEditingAnnotationId] = useState<string | null>(null)
+  /** The note as it was when its edit began; Cancel goes back to it. */
+  const [editedFrom, setEditedFrom] = useState<BrowserPageAnnotation | null>(null)
   const [editComment, setEditComment] = useState('')
   const editCommentRef = useRef<HTMLTextAreaElement>(null)
   const [editIntent, setEditIntent] = useState<BrowserAnnotationIntent>('change')
@@ -67,36 +69,51 @@ export function BrowserPageAnnotationTray({
   const clearConfirm = useClearNotesConfirm()
   const ToggleChevron = expanded ? ChevronDown : ChevronRight
 
+  const editedAnnotation = browserAnnotations.find(({ id }) => id === editedFrom?.id)
+
   // Why: a delete or clear while a row is mid-edit must not leave edit state pointing at nothing.
-  if (
-    editingAnnotationId &&
-    !browserAnnotations.some((annotation) => annotation.id === editingAnnotationId)
-  ) {
-    setEditingAnnotationId(null)
+  if (editedFrom && !editedAnnotation) {
+    setEditedFrom(null)
     editImages.resetImages()
   }
 
   const handleStartEdit = (annotation: BrowserPageAnnotation): void => {
-    setEditingAnnotationId(annotation.id)
+    setEditedFrom(annotation)
     setEditComment(annotation.comment)
     setEditIntent(annotation.intent)
     editImages.resetImages(annotation.imagePaths)
   }
 
-  const handleCancelEdit = (): void => {
-    setEditingAnnotationId(null)
+  const closeEdit = (): void => {
+    setEditedFrom(null)
     editImages.resetImages()
   }
 
-  const editedAnnotation = browserAnnotations.find(({ id }) => id === editingAnnotationId)
+  const handleCancelEdit = (): void => {
+    // Words already on their way to an agent cannot be taken back.
+    if (
+      editedFrom &&
+      editedAnnotation &&
+      editedAnnotation.payload !== editedFrom.payload &&
+      !isNoteInFlight(editedAnnotation.payload)
+    ) {
+      handleUpdateBrowserAnnotation(
+        editedFrom.id,
+        editedFrom.comment,
+        editedFrom.intent,
+        editedFrom.imagePaths ?? []
+      )
+    }
+    closeEdit()
+  }
+
   const hasUnsavedEdit =
     editedAnnotation !== undefined &&
     Boolean(editComment.trim()) &&
     (editComment.trim() !== editedAnnotation.comment ||
       editIntent !== editedAnnotation.intent ||
       editImages.imagePaths.join('\n') !== (editedAnnotation.imagePaths ?? []).join('\n'))
-  const canSaveEdit = Boolean(editComment.trim()) && !editImages.saving
-  const handleSaveEdit = (): void => {
+  const storeEdit = (): void => {
     if (editedAnnotation && hasUnsavedEdit) {
       handleUpdateBrowserAnnotation(
         editedAnnotation.id,
@@ -105,34 +122,38 @@ export function BrowserPageAnnotationTray({
         editImages.imagePaths
       )
     }
-    // A picture that is still being saved arrives in the open edit.
-    if (canSaveEdit) {
-      handleCancelEdit()
+  }
+  const canSaveEdit = Boolean(editComment.trim()) && !editImages.saving
+  const handleSaveEdit = (): void => {
+    if (!canSaveEdit) {
+      return
     }
+    storeEdit()
+    closeEdit()
   }
 
   const editFormRef = useRef<HTMLDivElement>(null)
-  const saveWhenMovingOn = useEffectEvent((focused: EventTarget | null) => {
-    if (
-      focused instanceof Element &&
-      !editFormRef.current?.contains(focused) &&
-      // The user can look at the page while writing; a picture's preview returns to the edit.
-      !focused.closest('webview, [role="dialog"]')
-    ) {
-      handleSaveEdit()
+  // The form stays open: closing it would move the pressed control away before the mouse is released.
+  const storeWhenMovingOn = useEffectEvent((event: Event) => {
+    if (event.target instanceof Node && !editFormRef.current?.contains(event.target)) {
+      storeEdit()
     }
   })
   useEffect(() => {
     if (!hasUnsavedEdit) {
       return
     }
-    // Send, Copy and the pencil of another note must see the typed text, also after a click on the page.
-    const onFocusIn = (event: FocusEvent): void => saveWhenMovingOn(event.target)
-    document.addEventListener('focusin', onFocusIn)
-    return () => document.removeEventListener('focusin', onFocusIn)
+    // Send takes its prompt on pointerdown, before focus moves; focusin covers the keyboard.
+    const onMovingOn = (event: Event): void => storeWhenMovingOn(event)
+    document.addEventListener('pointerdown', onMovingOn, true)
+    document.addEventListener('focusin', onMovingOn)
+    return () => {
+      document.removeEventListener('pointerdown', onMovingOn, true)
+      document.removeEventListener('focusin', onMovingOn)
+    }
   }, [hasUnsavedEdit])
   // Another tool, tab or workspace takes the list away.
-  useSaveOnClose(hasUnsavedEdit ? handleSaveEdit : null)
+  useSaveOnClose(hasUnsavedEdit ? storeEdit : null)
 
   return (
     <div
@@ -242,7 +263,7 @@ export function BrowserPageAnnotationTray({
       <Collapse id={listId} open={expanded} keepMounted flexColumn className="min-h-0 flex-1">
         <div className="scrollbar-sleek min-h-0 flex-1 overflow-auto border-t border-border p-1.5">
           {browserAnnotations.map((annotation, index) => {
-            const isEditing = annotation.id === editingAnnotationId
+            const isEditing = annotation.id === editedFrom?.id
             return (
               <div
                 key={annotation.id}
@@ -285,9 +306,7 @@ export function BrowserPageAnnotationTray({
                         if (isScreenSubmitShortcut(event)) {
                           event.preventDefault()
                           event.stopPropagation()
-                          if (canSaveEdit) {
-                            handleSaveEdit()
-                          }
+                          handleSaveEdit()
                         }
                       }}
                     />
