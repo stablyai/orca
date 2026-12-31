@@ -6,6 +6,7 @@ import { runHistoryCatchUp } from '../../native-chat/agent-session-wire/acquisit
 import { readClaudeHistoryView, type ClaudeHistoryView } from './claude-transcript-catch-up-view'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { resolveSessionFilePath } from '../../native-chat/session-file-resolver'
+import { createClaudeReusedMessageIdObserver } from './claude-reused-message-ids'
 import { createClaudeTranscriptImportPlan } from './claude-transcript-import-plan'
 import { readClaudeTranscriptTail, type ClaudeTranscriptTail } from './claude-transcript-tail'
 import { isClaudeTranscriptRootPrompt } from './claude-transcript-root-prompt'
@@ -214,9 +215,15 @@ export async function catchUpClaudeTranscript(input: {
     if (tail && input.validateTail && !input.validateTail(tail)) {
       return null
     }
+    // Read before a window drops rows that show an id twice.
+    const reusedIds = createClaudeReusedMessageIdObserver()
+    for (const row of tail?.rows ?? []) {
+      reusedIds.observe(row)
+    }
     const rowKeys = await readClaudeTranscriptRowKeys(
       tail?.rows ?? [],
       input.providerSessionId,
+      reusedIds,
       async () => {
         await yieldTurn()
         check()
@@ -246,6 +253,7 @@ export async function catchUpClaudeTranscript(input: {
         providerSessionId: input.providerSessionId,
         epoch: history.cursor().epoch,
         items,
+        ...(isWindow ? { reusedIds } : {}),
         rewound: planned.hasRows ? (tail?.rewound ?? !afterFirstPrompt) : null,
         check,
         ...(input.externalAuth ? { externalAuth: input.externalAuth } : {}),

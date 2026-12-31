@@ -17,7 +17,10 @@ import {
   readClaudeMessageEnvelope
 } from '../structured/journal/claude-structured-item-translation'
 import { claudeTranscriptPrompt } from './claude-transcript-prompt'
-import { claudeTranscriptAssistantIdentities } from './claude-reused-message-ids'
+import {
+  claudeTranscriptAssistantIdentities,
+  type ClaudeReusedMessageIds
+} from './claude-reused-message-ids'
 import { claudeTranscriptRowFrame } from './claude-local-command-reply'
 import { claudeCompactionIdentity } from '../structured/journal/claude-journal-compactions'
 import { isAgentSessionCompactionRow } from '#shared/agent-session/conversation-context/agent-session-compaction'
@@ -175,6 +178,7 @@ export type ClaudeTranscriptRowKeys = ReadonlyMap<Record<string, unknown>, reado
 export async function readClaudeTranscriptRowKeys(
   rows: readonly Record<string, unknown>[],
   providerSessionId: string,
+  reusedIds: ClaudeReusedMessageIds,
   yieldTurn: () => Promise<void>
 ): Promise<ClaudeTranscriptRowKeys> {
   const keys = new Map<Record<string, unknown>, readonly string[]>()
@@ -184,7 +188,7 @@ export async function readClaudeTranscriptRowKeys(
       await yieldTurn()
       sliceStartedAt = performance.now()
     }
-    keys.set(row, claudeTranscriptItemKeys(row, providerSessionId))
+    keys.set(row, claudeTranscriptItemKeys(row, providerSessionId, reusedIds))
   }
   return keys
 }
@@ -192,7 +196,8 @@ export async function readClaudeTranscriptRowKeys(
 /** Source matches must be read before the synchronous transcript translator chooses its scope. */
 export function claudeTranscriptItemKeys(
   row: Record<string, unknown>,
-  providerSessionId: string
+  providerSessionId: string,
+  reusedIds?: ClaudeReusedMessageIds
 ): string[] {
   const frame = claudeTranscriptRowFrame(row)
   if (!frame) {
@@ -205,7 +210,7 @@ export function claudeTranscriptItemKeys(
   }
   const envelope = readClaudeMessageEnvelope(frame)
   if (envelope?.role === 'assistant') {
-    const { source, frame: own } = claudeTranscriptAssistantIdentities(envelope, row)
+    const { source, frame: own } = claudeTranscriptAssistantIdentities(envelope, row, reusedIds)
     if (source) {
       keys.push(agentJournalItemKey(source))
     }

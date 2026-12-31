@@ -26,7 +26,7 @@ afterAll(async () => {
 const line = (row: Record<string, unknown>) => `${JSON.stringify(row)}\n`
 
 /** A completed turn of about `bytes`; its last row is the leaf a chat saves at the turn's end. */
-function turn(index: number, parentUuid: string, bytes = 0) {
+function turn(index: number, parentUuid: string, bytes = 0, gatewayId?: string) {
   const base = { sessionId: PROVIDER, isSidechain: false, timestamp: '2026-11-09T01:00:00.000Z' }
   const rows = [
     {
@@ -41,8 +41,9 @@ function turn(index: number, parentUuid: string, bytes = 0) {
       type: 'assistant',
       uuid: `a-${index}`,
       parentUuid: `u-${index}`,
+      ...(gatewayId ? { apiBlockIndex: 0 } : {}),
       message: {
-        id: `msg_${index}`,
+        id: gatewayId ?? `msg_${index}`,
         role: 'assistant',
         stop_reason: 'end_turn',
         content: [{ type: 'text', text: `answer ${index}` }]
@@ -251,4 +252,24 @@ it('keeps the newest turns when thousands of progress rows sit between and after
     'user:ask 3',
     'assistant:answer 3'
   ])
+})
+
+it('keeps a saved reply when a gateway answers every message with the same id', async () => {
+  const session = await chat()
+  const first = turn(0, 'root', 0, 'msg_gw')
+  await session.append(first.lines)
+  await session.reopen('root')
+  let parent = first.leaf
+  for (let index = 1; index <= 20; index += 1) {
+    const outside = turn(index, parent, MiB, 'msg_gw')
+    await session.append(outside.lines)
+    parent = outside.leaf
+  }
+
+  expect(await session.reopen(first.leaf)).toEqual({ covered: true, leaf: parent })
+  const texts = await session.texts()
+  expect(texts.slice(0, 2)).toEqual(['user:ask 0', 'assistant:answer 0'])
+  expect(texts.at(-1)).toBe('assistant:answer 20')
+  const shown = texts.filter((text) => text.startsWith('assistant:'))
+  expect(new Set(shown).size).toBe(shown.length)
 })
