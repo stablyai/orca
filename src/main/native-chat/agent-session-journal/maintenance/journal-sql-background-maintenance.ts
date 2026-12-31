@@ -279,6 +279,9 @@ export class JournalSqlBackgroundMaintenance {
       }
       onPage?.(result)
       await this.rest(started)
+      if (!result.more && 'deferred' in result && result.deferred) {
+        return true
+      }
       if (!result.more || ('oversizedRowId' in result && result.oversizedRowId !== undefined)) {
         return Boolean(result.more)
       }

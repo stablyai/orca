@@ -237,7 +237,14 @@ function readHistory(
     return reset('cursor_ahead')
   }
   // An older page may already contain the suffix now folded into the preceding item.
-  if (cursor) {
+  if (
+    cursor &&
+    db
+      .prepare(
+        "SELECT 1 FROM pragma_table_info('journal_items') WHERE name='kimi_compacted_through'"
+      )
+      .get()
+  ) {
     const previous =
       db.prepare(`SELECT kimi_compacted_through FROM journal_items INDEXED BY journal_items_visible_position
       WHERE session_id=? AND epoch=? AND hidden=0 AND sequence<?

@@ -19,6 +19,7 @@ import { journalSqlFailure, restoreJournalSqlFailure } from '../journal-sql-fail
 import type { JournalHistoryItem } from './journal-history-items'
 import { readJournalDomainHistoryPage } from './journal-domain-history-page'
 import { compactKimiReasoningPage } from '../maintenance/journal-kimi-reasoning-compaction'
+import { JournalForkStages } from '../forks/journal-fork-stages'
 import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 
 const target = { sessionId: 'chat', epoch: 'epoch' }
@@ -279,31 +280,30 @@ function openSequencedDb(rows: readonly SequencedRow[]): Database.Database {
 }
 
 describe('history window crossing sequence groups', () => {
+  const key = (recordId: string) =>
+    agentJournalItemKey({ provider: 'legacy', agent: 'kimi', sessionId: 'chat', recordId })
+  const kimiTurn: Row = {
+    itemId: key('turn-lifecycle:p:k:prompt'),
+    turnScope: THREAD,
+    body: {
+      kind: 'turn',
+      turnId: 'p:k:prompt',
+      state: 'completed',
+      userItemId: 'u',
+      completedAt: 150
+    }
+  }
+  const thought = (id: string, text: string): Row => ({
+    itemId: key(`item:p:k:k/${encodeURIComponent(`message:${JSON.stringify([id, 'reasoning'])}`)}`),
+    turnScope: inTurn(kimiTurn.itemId),
+    body: { kind: 'message', role: 'reasoning', blocks: [{ type: 'text', text }] }
+  })
+
   it('resumes a paged Kimi step after reopening without losing text or merging retries', () => {
-    const key = (recordId: string) =>
-      agentJournalItemKey({ provider: 'legacy', agent: 'kimi', sessionId: 'chat', recordId })
-    const turnItemId = key('turn-lifecycle:p:k:prompt')
-    const thought = (id: string, text: string): Row => ({
-      itemId: key(
-        `item:p:k:k/${encodeURIComponent(`message:${JSON.stringify([id, 'reasoning'])}`)}`
-      ),
-      turnScope: inTurn(turnItemId),
-      body: { kind: 'message', role: 'reasoning', blocks: [{ type: 'text', text }] }
-    })
     const text = '0123456789abcdefghijklmnopqrstuvwxyz思考'
     const rows: Row[] = [
       user('u'),
-      {
-        itemId: turnItemId,
-        turnScope: THREAD,
-        body: {
-          kind: 'turn',
-          turnId: 'p:k:prompt',
-          state: 'completed',
-          userItemId: 'u',
-          completedAt: 50
-        }
-      },
+      kimiTurn,
       ...Array.from(text, (char, i) => thought(`relay:r-1:${i + 1}:thought_1_2_${i}`, char)),
       thought('relay:r-1:39:thought_1_2_1_0', 'retry'),
       thought('relay:r-1:40:thought_1_2_1_1', ' again'),
@@ -353,6 +353,77 @@ describe('history window crossing sequence groups', () => {
           cursor: partial.liveCursor
         })
       ).toMatchObject({ ok: false, reset: 'cursor_compacted' })
+    } finally {
+      db.close()
+    }
+  })
+
+  it('retries a completed Kimi step held by a fork after the scan finishes and the journal reopens', () => {
+    using dir = mkdtempDisposableSync(join(tmpdir(), 'orca-kimi-fork-'))
+    const filename = join(dir.path, 'journal.db')
+    const pieces = Array.from({ length: 100 }, (_, i) => `${i} `)
+    const rows = [
+      user('u'),
+      kimiTurn,
+      ...pieces.map((part, i) => thought(`thought_1_2_${i}`, part))
+    ]
+    let db = openDb(rows, [], filename)
+    try {
+      const forks = new JournalForkStages(db, dir.path)
+      const hold = forks.apply({ kind: 'fork-source-hold', sessionId: 'chat' }, 1)
+      if (!hold || !('token' in hold)) {
+        throw new Error('missing fork hold')
+      }
+      const drain = () => {
+        for (let i = 0; i < pieces.length; i++) {
+          const page = runJournalTransaction(db, compactKimiReasoningPage)
+          if (!page.more) {
+            return
+          }
+        }
+        throw new Error('Kimi compaction did not yield')
+      }
+      const items = () =>
+        readJournalDomainHistoryPage(db, { sessionId: 'chat', direction: 'hydrate' }).page.items
+      const before = items()
+      drain()
+      expect(items()).toEqual(before)
+      forks.apply({ kind: 'fork-source-release', token: hold.token }, 2)
+      db.close()
+      db = new Database(filename)
+      drain()
+      expect(
+        items()
+          .slice(2)
+          .map((item) => item.body)
+      ).toEqual([
+        { kind: 'message', role: 'reasoning', blocks: [{ type: 'text', text: pieces.join('') }] }
+      ])
+    } finally {
+      db.close()
+    }
+  })
+
+  it('pages back through a read-only journal predating Kimi compaction', () => {
+    using dir = mkdtempDisposableSync(join(tmpdir(), 'orca-old-history-'))
+    const filename = join(dir.path, 'journal.db')
+    const writer = openDb([user('first'), user('second'), user('third')], [], filename)
+    writer.exec('ALTER TABLE journal_items DROP COLUMN kimi_compacted_through')
+    writer.close()
+    const db = new Database(filename, { readonly: true })
+    try {
+      const tail = readJournalDomainHistoryPage(db, {
+        sessionId: 'chat',
+        direction: 'tail',
+        limit: 1
+      })
+      const earlier = readJournalDomainHistoryPage(db, {
+        sessionId: 'chat',
+        direction: 'before',
+        cursor: tail.page.window.nextCursor
+      })
+      expect(earlier.ok).toBe(true)
+      expect(earlier.page.items.map((item) => item.itemId)).toEqual(['first', 'second'])
     } finally {
       db.close()
     }

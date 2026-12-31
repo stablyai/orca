@@ -14,6 +14,8 @@ import {
 } from '../items/journal-item-record-bytes'
 
 const CURSOR = 'journal.kimi-reasoning-compaction.cursor'
+const RETRY = 'journal.kimi-reasoning-compaction.retry:'
+const RETRY_END = `${RETRY.slice(0, -1)};`
 const SCAN = 512
 const PAGE = 32
 // After #80748 a normalized retry ID is indistinguishable from an older block ID.
@@ -38,12 +40,7 @@ function readFragment(db: Database.Database, row: SqliteRow) {
   const sessionId = String(row.session_id)
   const epoch = String(row.epoch)
   const key = parseAgentJournalItemKey(String(row.item_id))
-  if (
-    key?.provider !== 'legacy' ||
-    key.agent !== 'kimi' ||
-    key.sessionId !== sessionId ||
-    journalForkAttachmentHeld(db, sessionId)
-  ) {
+  if (key?.provider !== 'legacy' || key.agent !== 'kimi' || key.sessionId !== sessionId) {
     return null
   }
   // A relay tags each block with its own sequence within the same relay.
@@ -165,33 +162,68 @@ function fold(db: Database.Database, group: Fragment[]): void {
 export function compactKimiReasoningPage(db: Database.Database) {
   const saved = db.prepare('SELECT value FROM agent_session_store_meta WHERE key=?').get(CURSOR)
   const kind = 'kimi-reasoning-compaction' as const
-  if (saved?.value === 'done') {
-    return { kind, more: false }
+  let retry: { key: string; sessionId: string; epoch: string } | undefined
+  const progress = String(saved?.value ?? '0')
+  let cursor = Number(progress)
+  if (progress === 'done' || progress.startsWith(RETRY)) {
+    // Skip held chats in bounded windows, yielding until the next idle tick after a full pass.
+    const pending = db
+      .prepare(`SELECT key,value FROM agent_session_store_meta
+      WHERE key>? AND key<? ORDER BY key LIMIT ?`)
+      .all(progress === 'done' ? RETRY : progress, RETRY_END, PAGE)
+    for (const row of pending) {
+      const key = String(row.key)
+      const [sessionId, epoch]: [string, string] = JSON.parse(key.slice(RETRY.length))
+      if (journalForkAttachmentHeld(db, sessionId)) {
+        continue
+      }
+      retry = { key, sessionId, epoch }
+      cursor = Number(row.value)
+      break
+    }
+    if (!retry) {
+      const next = pending.length === PAGE ? String(pending.at(-1)!.key) : 'done'
+      if (next !== progress) {
+        db.prepare('UPDATE agent_session_store_meta SET value=? WHERE key=?').run(next, CURSOR)
+      }
+      return { kind, more: next !== 'done', deferred: pending.length > 0 || progress !== 'done' }
+    }
   }
-  let cursor = Number(saved?.value ?? 0)
+  const position = retry ? 'ordinal' : 'rowid'
+  const scope = retry
+    ? 'INDEXED BY journal_items_ordinal WHERE session_id=? AND epoch=? AND'
+    : 'WHERE'
   const headers = db
-    .prepare(`SELECT rowid, CASE WHEN hidden=0 AND root=1 AND kind='message'
+    .prepare(`SELECT rowid, ${position} AS position, CASE WHEN hidden=0 AND root=1 AND kind='message'
     AND message_role='reasoning' AND item_id GLOB 'legacy:kimi:*' AND sequence_index=0
     AND lifecycle_state IS NULL AND live_work=0 AND execution_owner IS NULL AND item_owner_json IS NULL
     AND output_blob IS NULL AND detail_json IS NULL AND original_stop_note_json IS NULL
     AND wire_json IS NULL AND wire_blob IS NULL AND wire_bytes IS NULL
     THEN (${journalItemRecordBytesExpr(db)}) END AS bytes
-    FROM journal_items WHERE rowid>? ORDER BY rowid LIMIT ?`)
-    .iterate(cursor, SCAN)
+    FROM journal_items ${scope} ${position}>? ORDER BY ${position} LIMIT ?`)
+    .iterate(...(retry ? [retry.sessionId, retry.epoch] : []), cursor, SCAN)
   const read = db.prepare(`SELECT rowid, session_id, epoch, item_id, ordinal, owner_fence, revision,
     sequence, turn_item_id, kimi_compacted_through, payload_json FROM journal_items
     WHERE rowid=? AND json_valid(payload_json)`)
   const parts: (Fragment | null)[] = []
   let count = 0
   for (const header of headers) {
-    cursor = Number(header.rowid)
+    cursor = Number(header.position)
     let next: Fragment | null = null
     if (
       header.bytes !== null &&
       Number(header.bytes) <= JOURNAL_MAINTENANCE_MAX_RECORD_BYTES / PAGE
     ) {
-      const row = read.get(cursor)
+      const row = read.get(header.rowid)
       next = row ? readFragment(db, row) : null
+      if (next && journalForkAttachmentHeld(db, next.sessionId)) {
+        const key = RETRY + JSON.stringify([next.sessionId, next.epoch])
+        db.prepare('INSERT OR IGNORE INTO agent_session_store_meta(key,value) VALUES(?,?)').run(
+          key,
+          String(next.ordinal - 1)
+        )
+        next = null
+      }
       count++
     }
     parts.push(next)
@@ -223,10 +255,21 @@ export function compactKimiReasoningPage(db: Database.Database) {
   fold(db, group)
   const more = count === PAGE || parts.length === SCAN
   // Revisit the last survivor so a step may continue across page and process boundaries.
-  const after = group.length ? group[0]!.rowid - 1 : cursor
-  db.prepare('INSERT OR REPLACE INTO agent_session_store_meta(key,value) VALUES(?,?)').run(
-    CURSOR,
-    more ? String(after) : 'done'
-  )
-  return { kind, more }
+  const after = group.length ? group[0]![position] - 1 : cursor
+  if (retry && !more) {
+    db.prepare('DELETE FROM agent_session_store_meta WHERE key=?').run(retry.key)
+  } else {
+    db.prepare('INSERT OR REPLACE INTO agent_session_store_meta(key,value) VALUES(?,?)').run(
+      retry?.key ?? CURSOR,
+      more ? String(after) : 'done'
+    )
+  }
+  return {
+    kind,
+    more:
+      more ||
+      !!db
+        .prepare('SELECT 1 FROM agent_session_store_meta WHERE key>? AND key<? LIMIT 1')
+        .get(RETRY, RETRY_END)
+  }
 }
