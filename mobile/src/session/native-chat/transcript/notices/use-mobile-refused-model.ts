@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   agentSessionRefusedModelHiddenRows,
-  agentSessionRefusedModels
+  createAgentSessionRefusedModelsReader,
+  type agentSessionRefusedModels
 } from '#shared/agent-session/failures/agent-session-refused-models'
 import {
   modelCliUpdateState,
@@ -77,18 +78,23 @@ export function useMobileRefusedModel({
   const hostGoesOn = useOptionalRouteCapability(AGENT_CLI_UPDATE_CHAT_RUNTIME_CAPABILITY)
   const rows = journal ? rowsBesideStreamedText(journal.items) : null
   const submissions = journal?.submissions
-  const models = useMemo(
-    () => agentSessionRefusedModels(rows ?? [], submissions ?? []),
-    [rows, submissions]
+  const [readRefused] = useState(createAgentSessionRefusedModelsReader)
+  const { waiting, passed } = useMemo(
+    () => readRefused(rows ?? [], submissions ?? []),
+    [readRefused, rows, submissions]
   )
-  const hiddenRows = useMemo(() => {
-    const ids = agentSessionRefusedModelHiddenRows(models)
-    return ids.length > 0 ? new Set(ids) : NO_IDS
-  }, [models])
-  const { waiting, passed } = models
-  const rowId = waiting?.rowId ?? null
   const agent = waiting?.tooOld.agent ?? null
-  const chatId = hostGoesOn && agent === 'claude' ? sessionId : null
+  const goesOn = hostGoesOn && agent === 'claude'
+  const hiddenRows = useMemo(() => {
+    const ids = agentSessionRefusedModelHiddenRows({
+      waiting: goesOn ? waiting : null,
+      passed: hostGoesOn ? passed.filter(({ tooOld }) => tooOld.agent === 'claude') : NO_REFUSALS
+    })
+    return ids.length > 0 ? new Set(ids) : NO_IDS
+  }, [goesOn, hostGoesOn, waiting, passed])
+  // A reason row left in place keeps the update button; its message says only that it wasn't sent.
+  const rowId = (goesOn ? null : waiting?.reasonRowId) ?? waiting?.rowId ?? null
+  const chatId = goesOn ? sessionId : null
 
   const own = useOwnModelCli(agent, true, modelCli)
   const { cli, client, runKey } = own
@@ -164,7 +170,7 @@ export function useMobileRefusedModel({
   const view = useMemo(
     (): MobileRefusedModel | null =>
       waiting && {
-        rowId: waiting.rowId,
+        rowId: rowId ?? waiting.rowId,
         tooOld: waiting.tooOld,
         ...(chatId ? { goesOn: messageId ? ('unsent' as const) : ('turn' as const) } : {}),
         updated,
