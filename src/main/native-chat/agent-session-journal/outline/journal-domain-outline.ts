@@ -6,7 +6,10 @@ import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent
 import type Database from '../../../sqlite/sync-database'
 import { boundJournalConversationOutline } from './journal-outline-budget'
 import type { JournalOutlineSource } from './journal-domain-outline-source'
-import { OUTLINE_SOURCE_ROW_SQL } from '../database/journal-submission-window-indexes'
+import {
+  OUTLINE_SOURCE_ROW_SQL,
+  SEND_PLACE_ROW_SQL
+} from '../database/journal-submission-window-indexes'
 import { hasJournalLookupIndex } from '../database/journal-sql-index-presence'
 import { journalDomainContextHead } from '../continuation/journal-sql-continuation-context'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
@@ -21,6 +24,21 @@ export type JournalOutlineCache = {
   revision: number
   budgetBytes: number
   json: string
+}
+
+// The send index skips tools and diffs but sorts ties. Keep the ordered scan for dense outlines.
+function outlineSourceIndex({ db, prefix }: JournalSqlScope): string | null {
+  if (hasJournalLookupIndex(db, 'journal_items_outline_source')) {
+    return 'journal_items_outline_source'
+  }
+  if (!hasJournalLookupIndex(db, 'journal_items_send_place')) {
+    return null
+  }
+  const dense = db
+    .prepare(`SELECT 1 FROM journal_items INDEXED BY journal_items_send_place
+      WHERE session_id=? AND epoch=? AND ${SEND_PLACE_ROW_SQL} LIMIT 1 OFFSET 64`)
+    .get(...prefix)
+  return dense ? null : 'journal_items_send_place'
 }
 
 /** Cold reads reconstruct compact facts; ordinary writes never regroup the chat. */
@@ -49,9 +67,10 @@ export function readJournalDomainOutline(scope: JournalSqlScope, budgetBytes: nu
       // A damaged cache can be reconstructed from the current compact source.
     }
   }
-  const sourcesSql = hasJournalLookupIndex(db, 'journal_items_outline_source')
+  const sourceIndex = outlineSourceIndex(scope)
+  const sourcesSql = sourceIndex
     ? `SELECT outline_source_json FROM journal_items
-    INDEXED BY journal_items_outline_source WHERE session_id=? AND epoch=? AND ${OUTLINE_SOURCE_ROW_SQL}
+    INDEXED BY ${sourceIndex} WHERE session_id=? AND epoch=? AND ${OUTLINE_SOURCE_ROW_SQL}
     ORDER BY sequence,sequence_index,ordinal`
     : `SELECT outline_source_json FROM journal_items
     INDEXED BY journal_items_visible_position WHERE session_id=? AND epoch=? AND hidden=0
