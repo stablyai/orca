@@ -116,7 +116,7 @@ export class HistoryManager {
       if (writer?.keptOutput && this.recoveryFreezes.get(sessionId) === activeFreeze) {
         await this.mutations.track(sessionId, writer.appendKept())
       }
-      activeFreeze.fingerprint = fingerprintTerminalHistorySession(this.basePath, sessionId)
+      this.lookAtFolder(activeFreeze)
       return handle
     } catch (err) {
       if (this.recoveryFreezes.get(sessionId) === activeFreeze) {
@@ -134,15 +134,16 @@ export class HistoryManager {
     }
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
-        activeFreeze.fingerprint = fingerprintTerminalHistorySession(
-          this.basePath,
-          freeze.sessionId
-        )
+        this.lookAtFolder(activeFreeze)
         return
       } catch {
         // Another writer renamed a file between the listing and the look at it.
       }
     }
+  }
+
+  private lookAtFolder(freeze: ActiveHistoryRecoveryFreeze): void {
+    freeze.fingerprint = fingerprintTerminalHistorySession(this.basePath, freeze.handle.sessionId)
   }
 
   abandonRecoveryFreeze(freeze?: HistoryRecoveryFreeze): void {
