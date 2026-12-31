@@ -112,6 +112,10 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/window/clipboard/clipboard-remote-file-copy.ts',
   '/src/main/window/clipboard/clipboard-ipc-handlers.ts',
   '/src/main/computer/macos-permissions/macos-permission-status-leftover-reap.ts',
+  // Permission status is read at startup; in the browser chunk it pulls in agents and integrations.
+  '/src/main/computer/macos-permissions/macos-computer-use-permission-status.ts',
+  '/src/main/computer/macos-permissions/macos-computer-use-permission-status-gate.ts',
+  '/src/main/ipc/computer-use-permissions.ts',
   '/src/main/cli/appimage/appimage-copy-pre-extraction.ts',
   '/src/main/runtime/push/desktop-push-service.ts',
   '/src/main/runtime/mobile-cloud-relay/desktop-relay-service.ts',
