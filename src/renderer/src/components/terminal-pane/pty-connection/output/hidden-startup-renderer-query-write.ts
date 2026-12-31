@@ -20,6 +20,8 @@ import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { HiddenRestoreProgress, PaneSessionBase } from '../pane-session-field-groups'
 
 const MAX_DISCARDED_BACKLOG_QUERY_CHARS = 4096
+// Queries saved from discarded output may meet a string xterm still has open: ESC would complete it, a cut-off clipboard copy included.
+const CANCEL_OPEN_ESCAPE = '\x18'
 
 export function collectDiscardedBacklogQueries(
   chunks: readonly { data: string }[],
@@ -217,7 +219,9 @@ export function bindHiddenStartupRendererQueryWrite(
     }
     if (unansweredQueryData) {
       // Best-effort for rarer queries (DECRQM, DA2, XTVERSION): replay into xterm so its handlers answer when no replay is active.
-      session.writePtyOutputToXterm(unansweredQueryData, true, { hiddenStartupRendererQuery: true })
+      session.writePtyOutputToXterm(CANCEL_OPEN_ESCAPE + unansweredQueryData, true, {
+        hiddenStartupRendererQuery: true
+      })
     }
     return extracted.pending
   }
@@ -282,7 +286,7 @@ export function bindHiddenRendererQueryAdmission(
       )
     }
     if (extracted.statelessQueryData) {
-      session.writePtyOutputToXterm(extracted.statelessQueryData, false, {
+      session.writePtyOutputToXterm(CANCEL_OPEN_ESCAPE + extracted.statelessQueryData, false, {
         hiddenStartupRendererQuery: true
       })
     }

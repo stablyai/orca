@@ -6,6 +6,7 @@ import {
 } from '../../emulation/terminal-capability-replies'
 import { PANE_TERMINAL_WINDOW_OPTIONS } from '@/lib/pane-manager/pane-terminal-options'
 import { bindHiddenOutputRestoreChunk } from './hidden-output-restore-chunk'
+import { bindHiddenStartupRendererQueryWrite } from '../output/hidden-startup-renderer-query-write'
 import { bindHiddenOutputRestoreDrain } from './hidden-output-restore-drain'
 import { bindAbandonHiddenOutputRestore } from './hidden-output-restore-abandon'
 import { initializeHiddenOutputRestoreState } from './hidden-output-restore-state'
@@ -162,5 +163,18 @@ describe('snapshot-covered terminal queries', () => {
 
     expect(replies).toEqual(['\x1b[?1;2c', '\x1b[4;384;640t', '\x1b[6;16;8t'])
     expect(writes).toEqual([])
+  })
+
+  it('does not put half a copy on the clipboard when it answers a query from dropped output', async () => {
+    const { session, terminal, replies, write, settle } = createRestoreSession()
+    bindHiddenStartupRendererQueryWrite(session)
+    const copies: string[] = []
+    terminal.parser.registerOscHandler(52, (data) => copies.push(data) > 0)
+    write('\x1b]52;c;aGFsZiBv')
+    session.salvageRendererQueriesFromDiscardedRestoreData('ZiBpdA==\x07\x1b[?1$p')
+    await settle()
+
+    expect(copies).toEqual([])
+    expect(replies).toEqual(['\x1b[?1;2$y'])
   })
 })
