@@ -54,6 +54,21 @@ const lastReadings = new BoundedMap<string, BotRequestCardReading>({
   sizeOf: (reading) => (reading.answer?.length ?? 0) * 2
 })
 
+/** Well past the lines a cut answer shows, and cheap to parse as each card mounts. */
+const ANSWER_PREVIEW_MAX_CHARS = 1_500
+
+function answerPreview(answer: string): string | null {
+  if (answer.length <= ANSWER_PREVIEW_MAX_CHARS) {
+    return null
+  }
+  const lineBreak = answer.lastIndexOf('\n', ANSWER_PREVIEW_MAX_CHARS)
+  // An early break before one long paragraph would leave the cut box nearly empty.
+  return answer.slice(
+    0,
+    lineBreak > ANSWER_PREVIEW_MAX_CHARS / 2 ? lineBreak : ANSWER_PREVIEW_MAX_CHARS
+  )
+}
+
 /** Nothing to read for a request Orca refused to send. */
 function useOutcome(
   bot: Bot,
@@ -152,6 +167,16 @@ function KnownBotRequestCard({
   const subject = view.sent ? card.subject : ''
   // Bot chats fold reply mail into this card; project chats already show the reply separately.
   const showAnswer = view.answer !== null && (reading.mailIds?.length ?? 0) > 0
+  const preview = view.sent && view.answer ? answerPreview(view.answer) : null
+  const answerMarkdown = (content: string) => (
+    <NativeChatMarkdown
+      rowKey={cardId}
+      content={content}
+      variant="document"
+      className="text-sm"
+      renderCodeBlock={NativeChatCodeBlock}
+    />
+  )
   return (
     <NativeChatEventRow
       icon={REQUEST_ICON}
@@ -160,16 +185,11 @@ function KnownBotRequestCard({
       timestamp={timestamp}
       disclosureKey={cardId ? `bot-request:${cardId}` : undefined}
       defaultOpen={showAnswer}
+      detailsPreview={preview === null ? undefined : answerMarkdown(preview)}
       details={
         view.sent ? (
           view.answer ? (
-            <NativeChatMarkdown
-              rowKey={cardId}
-              content={view.answer}
-              variant="document"
-              className="text-sm"
-              renderCodeBlock={NativeChatCodeBlock}
-            />
+            answerMarkdown(view.answer)
           ) : null
         ) : (
           <>
