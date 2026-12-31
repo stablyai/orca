@@ -26892,7 +26892,8 @@
       },
       "repositoryHooks": {
         "availableEnvVars": "Available environment variables",
-        "saveFailed": "The hook settings for {{name}} may not have been saved. Check them and try again."
+        "saveFailed": "The hook settings for {{name}} may not have been saved. Check them and try again.",
+        "savedLater": "A later save in {{name}} worked. The text that failed before can still be copied."
       },
       "RepositoryHooksSection": {
         "folderRunPolicyDescription": "Default behavior when a new workspace is created.",
