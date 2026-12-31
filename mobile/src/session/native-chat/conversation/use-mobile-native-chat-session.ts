@@ -7,18 +7,18 @@ import {
   useState,
   useSyncExternalStore
 } from 'react'
-import { subscribeToNothing } from '../../../../../src/shared/collections/subscribe-to-nothing'
-import { EMPTY_NATIVE_CHAT_TRANSCRIPT } from '../../../../../src/shared/native-chat/transcript/messages/native-chat-transcript-retention'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
+import { EMPTY_NATIVE_CHAT_TRANSCRIPT } from '#shared/native-chat/transcript/messages/native-chat-transcript-retention'
 import {
   boundNativeChatWindow,
   createNativeChatMerger,
   replaceList
-} from '../../../../../src/shared/native-chat/transcript/streaming/native-chat-merge'
+} from '#shared/native-chat/transcript/streaming/native-chat-merge'
 import type {
   NativeChatMessage,
   NativeChatTurnLifecycle
-} from '../../../../../src/shared/native-chat/native-chat-types'
-import type { NativeChatTranscriptPage } from '../../../../../src/shared/native-chat/transcript/streaming/native-chat-transcript-frames'
+} from '#shared/native-chat/native-chat-types'
+import type { NativeChatTranscriptPage } from '#shared/native-chat/transcript/streaming/native-chat-transcript-frames'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { nativeChatSessionPageRead } from '../agent-session/mobile-native-chat-page-read-operations'
 import {

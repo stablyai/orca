@@ -5,7 +5,7 @@ import { registerAcpRelayAgent } from '../process/acp-relay-work-markers'
 import type { AcpLaunchSpec } from './acp-launch-contract'
 import { buildCustomAcpLaunchSpec } from './custom-acp-launch-spec'
 
-export type CustomAcpRegistryEntry = {
+type CustomAcpRegistryEntry = {
   config: CustomAcpAgentConfig
   spec: AcpLaunchSpec
   signature: string
