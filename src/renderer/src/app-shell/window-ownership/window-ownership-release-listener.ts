@@ -110,7 +110,8 @@ function collectPtyWorkspaceMap(
 function flushDraftsAndSessionForWorkspaces(
   workspaceKeys: ReadonlySet<string>,
   handOverDiffTexts: () => Promise<boolean>[],
-  flushPendingSessionWrite: () => Promise<void>
+  flushPendingSessionWrite: () => Promise<void>,
+  flushSessionWriteOrThrow: () => Promise<void>
 ): {
   readonly promise: Promise<void>
   readonly pendingLabels: () => string[]
@@ -174,7 +175,8 @@ function flushDraftsAndSessionForWorkspaces(
   const diffTexts = handOverDiffTexts()
   if (diffTexts.length > 0) {
     const handedOver = Promise.all(diffTexts).then(async (results) => {
-      await flushPendingSessionWrite()
+      // The diff no longer holds its text, so an unsaved session would lose it in the move.
+      await flushSessionWriteOrThrow()
       return results.every(Boolean)
     })
     lanes.push(track('diff-texts', handedOver))
@@ -221,6 +223,8 @@ function waitWithBudget(
  */
 export function installWindowOwnershipReleaseListener(deps: {
   readonly flushPendingSessionWrite: () => Promise<void>
+  /** Rejects when the session was not saved. */
+  readonly flushSessionWriteOrThrow?: () => Promise<void>
   readonly flushBudgetMs?: number
 }): () => void {
   const ownership = window.api.ownership
@@ -266,7 +270,8 @@ export function installWindowOwnershipReleaseListener(deps: {
       () => {
         void flushPureClientDesktopOverlays()
         return deps.flushPendingSessionWrite()
-      }
+      },
+      () => (deps.flushSessionWriteOrThrow ?? deps.flushPendingSessionWrite)()
     )
 
     let flushIncomplete = false
