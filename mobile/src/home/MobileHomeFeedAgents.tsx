@@ -174,7 +174,14 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(live: {
         dimmed={silent}
         agent={botChat}
         handlers={props.handlers}
-        onPress={() => (line.first.kind === 'item' ? openAsk(line.first) : openBotLine(line))}
+        onPress={() => {
+          if (line.first.kind === 'item') {
+            openAsk(line.first)
+          } else {
+            setOpenedAsk(line.more > 0 ? null : line.first.key)
+            openBotLine(line)
+          }
+        }}
       />
     )
   }

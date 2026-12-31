@@ -71,8 +71,10 @@ export function FeedAskSteps({
   const first = asks.find(canOpen)
   // Once each time the phone is opened, and only for what waits then: nothing opens by itself later, or after Back.
   const settled = useRef(false)
-  const open = useEffectEvent((ask: FeedAsk) => {
-    if (opensBeside && active && focused && shownBeside() === null) {
+  const open = useEffectEvent((key: string) => {
+    // It may have been answered or have run out meanwhile.
+    const ask = asks.find((one) => one.key === key && canOpen(one))
+    if (ask && opensBeside && active && focused && shownBeside() === null) {
       openUnasked(() => onOpen(ask))
     }
   })
@@ -84,7 +86,7 @@ export function FeedAskSteps({
     } else if (active && focused && !settled.current) {
       settled.current = first !== undefined || ready
       if (first) {
-        void isHomeInView('feed').then((inView) => inView && open(first))
+        void isHomeInView('feed').then((inView) => inView && open(first.key))
       }
     }
   }, [active, first, focused, hasBeside, opensBeside, ready])
@@ -99,7 +101,10 @@ export function FeedAskSteps({
     return null
   }
   const shown = asks.filter((ask) => isAskBeside(ask, beside))
-  const current = shown.find((ask) => ask.key === opened) ?? shown[0]
+  // A bot stands beside Feed for all its asks, so once the opened one is answered none of the others is the one in view.
+  const current =
+    shown.find((ask) => ask.key === opened) ??
+    shown.find((ask) => ask.kind === 'agent' || opened === null)
   const at = current ? asks.indexOf(current) : -1
   const before = asks.slice(0, Math.max(at, 0)).findLast(canOpen)
   const after = asks.slice(at + 1).find(canOpen)
