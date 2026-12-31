@@ -17,7 +17,7 @@ import { restoreManagedHostPortForwards } from '../../ssh/port-forwarding/ssh-ma
 import { requestCredential } from './ssh-passphrase'
 import { broadcastSshState } from '../../ssh/application/ssh-renderer-broadcast'
 
-export function handleSshConnectionStateChange(targetId: string, state: SshConnectionState): void {
+function handleSshConnectionStateChange(targetId: string, state: SshConnectionState): void {
   if (state.status === 'connected') {
     clearSshCredentialDeclined(targetId)
     recordSshSignInRequirement(targetId, getSshTargetRegistryStore(), connectionManager)

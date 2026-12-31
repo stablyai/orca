@@ -201,7 +201,7 @@ export async function acpListedSessionFolder(
   return null
 }
 
-export function acpSessionNotRestoredItem(lostKey: string): string {
+function acpSessionNotRestoredItem(lostKey: string): string {
   return `session-not-restored:${lostKey}`
 }
 
@@ -269,7 +269,7 @@ export async function resolveAcpLaunchResume(input: {
   }
 }
 
-export function acpIsRestoreFailedReason(reason: string | undefined): boolean {
+function acpIsRestoreFailedReason(reason: string | undefined): boolean {
   return (
     reason === 'restore-failed' ||
     reason === 'restore-failed-catch-up' ||
@@ -277,7 +277,7 @@ export function acpIsRestoreFailedReason(reason: string | undefined): boolean {
   )
 }
 
-export function acpIsBackendReplacementReason(reason: string | undefined): boolean {
+function acpIsBackendReplacementReason(reason: string | undefined): boolean {
   return reason === 'backend-changed' || reason === 'poisoned'
 }
 

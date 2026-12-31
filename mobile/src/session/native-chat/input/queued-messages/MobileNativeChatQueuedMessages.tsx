@@ -19,13 +19,13 @@ import {
   useMobileQueuedCardActions,
   type MobileQueuedCardActions
 } from './mobile-queued-card-actions'
-import { headSendableQueuedMessageCard } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
-import { queuedMessageCardSendNowAction } from '../../../../../../src/shared/agent-session/view/queued-message-send-now-action'
+import { headSendableQueuedMessageCard } from '#shared/agent-session/view/structured-agent-session-queued-cards'
+import { queuedMessageCardSendNowAction } from '#shared/agent-session/view/queued-message-send-now-action'
 import {
   queueBatchBlockText,
   type AgentSessionQueuePause
-} from '../../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
-import type { QueueBatchControl } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queue-batch'
+} from '#shared/agent-session/requests/agent-session-queued-message-wire'
+import type { QueueBatchControl } from '#shared/agent-session/view/structured-agent-session-queue-batch'
 import type { MobileQueuedMessageEdit } from './use-mobile-structured-queued-message-controls'
 import type { MobileQueuedMessageInlineEditor } from './mobile-queued-message-edit-draft'
 import { MobileQueuedMessageCardRow, useQueuedCommandStopSheet } from './MobileQueuedMessageCardRow'
@@ -37,7 +37,7 @@ import { queuedMessageStylesSheet } from './mobile-native-chat-queued-message-st
 import {
   agentMessagePrimarySender,
   agentMessageSenderCanOpen
-} from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
+} from '#shared/agent-session/view/messages/agent-message-presentation'
 import {
   MobileAgentMessageOpenContext,
   useMobileAgentMessageName

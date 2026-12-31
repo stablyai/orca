@@ -2,6 +2,10 @@ import {
   BACKEND_MAIN_WINDOW_LOADED,
   BACKEND_PROFILE_OWNER
 } from '#shared/backend/backend-service-constants'
+import {
+  setInstalledBunAotRuntimePath,
+  setBunAotHelpersHeld
+} from '#shared/runtime/desktop-bun-aot-runtime'
 import { registerBackendNotifications } from '../ipc/notifications/backend-notification-bridge'
 import { app, powerMonitor, session, type BrowserWindow } from 'electron'
 import { AGENT_STATUS_BACKEND_READY } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
@@ -36,10 +40,12 @@ import { registerSettingsGetSyncHandler } from '../ipc/settings/settings-get-syn
 import { scheduleWindowsToastActivatorRegistration } from '../ipc/notifications/windows-toast-activator-registration'
 import {
   relaunchBackendProfile,
-  forwardSystemPowerSignalsToBackend,
-  forwardWslSignalsToBackend,
   setDesktopSettingsSnapshotHandler
 } from '../ipc/runtime-client/backend-desktop-host-actions'
+import {
+  forwardFocusAndWslSignalsToBackend,
+  forwardSystemPowerSignalsToBackend
+} from '../ipc/runtime-client/backend-host-signals'
 import { createBackendNativeUiWrites } from '../ipc/runtime-client/backend-native-ui-writes'
 import { createBackendShutdownCheckpointService } from '../ipc/runtime-client/backend-shutdown-checkpoint'
 import { installBackendWindowGraphLifecycle } from '../ipc/runtime-client/backend-window-graph-lifecycle'
@@ -337,6 +343,10 @@ export async function initializeBackendOwnedMainProcessReady(
   )
   const visibility = installBackendWorktreeVisibility(backend, windowGraphLifecycle.isLoading)
   const publishConnection = (connected: boolean, incarnation?: string | null) => {
+    if (!connected) {
+      setInstalledBunAotRuntimePath(null)
+      setBunAotHelpersHeld(false)
+    }
     nativeUiWrites.onConnectionChanged(connected)
     notifications.connectionChanged(connected)
     backendBrowser.onBackendConnectionChanged(connected)
@@ -384,11 +394,15 @@ export async function initializeBackendOwnedMainProcessReady(
       }
     } else if (next.incarnation) {
       clearClosedMainEffectDelegateState()
+      coreIpcForwarder.refreshBunRuntimeStatus(next.incarnation)
       sendToAllFullWindows(PR_REFRESH_BACKEND_READY, next.incarnation)
       sendToAllFullWindows(AGENT_STATUS_BACKEND_READY, next.incarnation)
     }
   })
-  const disposeWslSignals = forwardWslSignalsToBackend(backend, () => state.isQuitting)
+  const disposeFocusAndWslSignals = forwardFocusAndWslSignalsToBackend(
+    backend,
+    () => state.isQuitting
+  )
   const disposePowerSignals = forwardSystemPowerSignalsToBackend(backend, () => state.isQuitting)
   state.unsubscribeSystemResumeBroadcast = registerSystemResumeBroadcast()
   warmDesktopIdleMonitor(powerMonitor)
@@ -408,7 +422,7 @@ export async function initializeBackendOwnedMainProcessReady(
     backendBrowser.dispose()
     backendTrayAndQuit.dispose()
     disposePowerSignals()
-    disposeWslSignals()
+    disposeFocusAndWslSignals()
     disposeUiChromeBridge()
     disposeNativeSettingsEffects()
     disposeBackendNativeIpc()

@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useState } from 'react'
-import { errorMessage } from '../../../src/shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { translate } from '../i18n/mobile-i18n'
 
 const REFUSAL_MS = 4_000
