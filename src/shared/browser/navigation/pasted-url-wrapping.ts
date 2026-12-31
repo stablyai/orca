@@ -14,7 +14,7 @@ const URL_WRAPPING_CLOSERS: Readonly<Record<string, string>> = {
 const EXPLICIT_HTTP_URL = /^https?:\/\/[^\s"<>`]+$/i
 // Why: 'https://a.com','https://b.com' is two addresses; unwrapped, the first would open with the
 // second in its path.
-const SECOND_WRAPPED_URL = /['([“‘]https?:/i
+const SECOND_WRAPPED_URL = /['([“‘]https?:\/\//i
 
 /** Drops the quotes or brackets a URL was copied with. Only an explicit http(s) URL is unwrapped,
  *  so a quoted phrase stays an exact-phrase search. */

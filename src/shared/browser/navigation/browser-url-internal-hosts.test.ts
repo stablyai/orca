@@ -145,6 +145,7 @@ describe('a URL pasted with the quotes or brackets around it', () => {
     ["'http://localhost:3000'", 'http://localhost:3000/'],
     ['<https://example.com/a?b=1>', 'https://example.com/a?b=1'],
     ['(https://example.com/wiki/Orca_(film))', 'https://example.com/wiki/Orca_(film)'],
+    ['"https://example.com/?q=(https:)"', 'https://example.com/?q=(https:)'],
     ['\u201chttps://example.com\u201d', 'https://example.com/']
   ])('opens typed %s as %s', (typed, expected) => {
     expect(normalizeBrowserNavigationUrl(typed, 'google')).toBe(expected)
