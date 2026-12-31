@@ -178,7 +178,7 @@ export async function openBotChatTab(
     }
     return activateAiVaultStructuredSession(
       { structuredSession: { sessionId, workspaceId: folderWorkspaceKey(bot.folderWorkspaceId) } },
-      { retry, deps: sessionOpenDeps(signal) },
+      { retry, deps: sessionOpenDeps(signal, undefined, requireChat) },
       botTarget(bot)
     )
   }
@@ -212,7 +212,7 @@ export async function openBotChatTab(
     : undefined
   return activateAiVaultStructuredSession(
     { structuredSession: { sessionId, workspaceId } },
-    { retry, deps: sessionOpenDeps(signal, placement) },
+    { retry, deps: sessionOpenDeps(signal, placement, requireChat) },
     target
   )
 }
@@ -220,9 +220,10 @@ export async function openBotChatTab(
 export async function openReviewedBotChat(
   bot: Bot,
   sessionId: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  requireChat = false
 ): Promise<boolean> {
-  const opened = await openBotChatTab(bot, sessionId, undefined, signal)
+  const opened = await openBotChatTab(bot, sessionId, undefined, signal, requireChat)
   if (opened && !signal?.aborted) {
     void markSeen(bot, [sessionId])
   }
@@ -472,7 +473,7 @@ async function openAgentTarget(
     ) {
       return details()
     }
-    return outcome === 'applied'
+    return outcome === 'applied' && !intent.moved()
   } finally {
     intent.stop()
   }
