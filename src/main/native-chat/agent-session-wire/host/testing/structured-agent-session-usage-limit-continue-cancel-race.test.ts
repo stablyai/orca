@@ -34,6 +34,12 @@ const RESET = NOW + 60_000
 let rig: QueuedMessageTestRig | undefined
 afterEach(async () => rig?.dispose())
 
+/** An automatic Continue is saved within its sweep, before any agent start a test would have to wait for. */
+const savedContinues = async ({ host }: QueuedMessageTestRig) =>
+  (await (await host.conversation(SESSION)).journal.reads.pendingSubmissions()).filter(
+    ({ origin }) => origin === 'host'
+  )
+
 /** A visible chat stopped by a usage limit whose reset has passed, with auto-continue on. The card
  *  then offers Continue and "Don't auto-continue" together while the sweep is due too. */
 async function dueChat(resetsAt: number | null = RESET) {
@@ -523,6 +529,7 @@ it('does not auto-continue a limit without a reset time after more than 24 hours
       rig.proveOpen()
     }
   }
+  expect(await savedContinues(rig)).toEqual([])
   expect(rig.dispatch).not.toHaveBeenCalled()
 })
 
@@ -778,6 +785,7 @@ it.each([
     }
     expect(switchCalls).toBe(0)
     expect(selected).toBe('acct-b')
+    expect(await savedContinues(rig)).toEqual([])
     expect(rig.dispatch).not.toHaveBeenCalled()
     return
   }
