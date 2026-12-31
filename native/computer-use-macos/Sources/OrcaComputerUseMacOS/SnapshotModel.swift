@@ -65,14 +65,21 @@ final class ElementRecord {
     let index: Int
     let element: AXUIElement
     let localFrame: CGRect?
+    let role: String
+    let inWebArea: Bool
     let actions: [String]
     let signature: String
     let disabled: Bool
 
-    init(index: Int, element: AXUIElement, localFrame: CGRect?, actions: [String], signature: String, disabled: Bool) {
+    init(
+        index: Int, element: AXUIElement, localFrame: CGRect?, role: String, inWebArea: Bool,
+        actions: [String], signature: String, disabled: Bool
+    ) {
         self.index = index
         self.element = element
         self.localFrame = localFrame
+        self.role = role
+        self.inWebArea = inWebArea
         self.actions = actions
         self.signature = signature
         self.disabled = disabled
