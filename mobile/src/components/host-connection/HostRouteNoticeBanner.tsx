@@ -40,7 +40,7 @@ export function HostRouteNoticeBanner({
   const nameEnd = nameAt + (cutName?.length ?? 0)
   // One line drops a plain space it starts with.
   const afterName = message.slice(nameEnd).replace(/^ /, '\u00A0')
-  const parts = [message.slice(0, nameAt), cutName, afterName]
+  const beforeName = message.slice(0, nameAt)
   return (
     <View
       style={[styles.banner, floats && styles.floating]}
@@ -54,17 +54,19 @@ export function HostRouteNoticeBanner({
             <Text style={[styles.text, tone === 'failure' && styles.failure]}>{message}</Text>
           ) : (
             <View style={styles.sentence} accessible accessibilityLabel={message}>
-              {parts.map((part, index) =>
-                part ? (
-                  <Text
-                    key={index}
-                    numberOfLines={1}
-                    style={[styles.text, index === 2 && styles.afterName]}
-                  >
-                    {part}
-                  </Text>
-                ) : null
-              )}
+              {beforeName ? (
+                <Text numberOfLines={1} style={styles.text}>
+                  {beforeName}
+                </Text>
+              ) : null}
+              <Text numberOfLines={1} style={styles.text}>
+                {cutName}
+              </Text>
+              {afterName ? (
+                <Text numberOfLines={1} style={[styles.text, styles.afterName]}>
+                  {afterName}
+                </Text>
+              ) : null}
             </View>
           )}
         </View>
