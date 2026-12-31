@@ -155,6 +155,14 @@ const hostSwitch = (fallback: boolean): HostSetting<z.ZodBoolean> =>
 const strictAgents = <T>(fn: (v: unknown, keep?: boolean) => T[]) =>
   hostSetting(() => z.array(z.unknown()).transform((v) => fn(v, false)), [])
 
+import { declaredFor } from './declared-settings'
+
+const HOST_SWITCHES = declaredFor('change-on-host')
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the same keys, each as a switch with its default.
+const DECLARED = Object.fromEntries(
+  Object.entries(HOST_SWITCHES).map(([key, byDefault]) => [key, hostSwitch(byDefault)])
+) as Record<keyof typeof HOST_SWITCHES, HostSetting<z.ZodBoolean>>
+
 /** Settings a host reads for its own work, so Settings edits them on the host its picker names.
  *  Hosts report them in this order. */
 const HOST_OWNED_SETTINGS = {
@@ -165,7 +173,7 @@ const HOST_OWNED_SETTINGS = {
   refreshLocalBaseRefOnWorktreeCreate: hostSwitch(false),
   localBaseRefSuggestionDismissed: hostSwitch(false),
   codexShareHistoryAcrossAccounts: hostSwitch(true),
-  codexTerminalServerIsolation: hostSwitch(true),
+  ...DECLARED,
   providerAccountOrder: hostSetting(() => ProviderAccountOrderSchema, {}),
   automaticAccountSwitching: hostSwitch(false),
   automaticAccountSwitchingByProvider: hostSetting(() => {

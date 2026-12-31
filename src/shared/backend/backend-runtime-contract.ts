@@ -275,6 +275,10 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
     }),
     savedBrowserTabsSchema,
     z.object({ op: z.literal('appMetrics') }),
+    z.object({
+      op: z.literal('restartToFinishMove'),
+      reason: z.enum(['wsl-drive-conversion', 'distro-worktree-move'])
+    }),
     z.object({ op: z.literal('desktopAway') }),
     z.object({
       op: z.literal('uninstall'),
