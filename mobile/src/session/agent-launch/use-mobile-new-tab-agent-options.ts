@@ -14,11 +14,16 @@ import {
 } from './mobile-agent-launch-queries'
 import { useMobileNewTabChatAvailability } from './mobile-workspace-chat-availability-query'
 import { newTabAgentOptionsFrom } from './mobile-new-tab-agent-loader'
-import type { MobileNewTabAgentOption } from './mobile-new-tab-agent-options'
+import {
+  buildMobileCustomChatAgentOptions,
+  type MobileNewTabAgentOption
+} from './mobile-new-tab-agent-options'
 import type { MobileNewTabAgentLoadState } from './mobile-agent-load-state'
+import type { AgentSessionRegisteredAgent } from '#shared/agent-session/agent-discovery/agent-session-registered-agents'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { AgentLaunchSurface } from '#shared/agent-launch/contracts/agent-launch-surface'
 import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
-import { useMobileRegisteredAgents } from '../native-chat/agent-session/use-mobile-registered-agent'
+import { useMobileRegisteredAgentsState } from '../native-chat/agent-session/use-mobile-registered-agent'
 import { useSerializedStoredState } from '../../storage/use-serialized-stored-state'
 import { loadNewAgentSurface, saveNewAgentSurface } from '../../storage/session-view-preferences'
 import { resolveNewTabAgentSurfaces } from './new-tab-agent-surface'
@@ -38,6 +43,45 @@ function refreshedThisConnection(client: RpcClient): Set<string> {
 
 const NO_OPTIONS: MobileNewTabAgentOption[] = []
 
+function buildListedMobileNewTabAgents(args: {
+  settings: unknown
+  detectedAgents: unknown[]
+  availableChatAgents: readonly string[] | undefined
+  registered: readonly AgentSessionRegisteredAgent[] | undefined
+  includeCustomChat: boolean
+}): MobileNewTabAgentOption[] {
+  // Host availability also includes chat programs without a terminal launcher, such as dsh alone.
+  const cli = new Set(args.detectedAgents)
+  const ids = args.availableChatAgents
+    ? [...args.detectedAgents, ...args.availableChatAgents]
+    : args.detectedAgents
+  const builtIn = newTabAgentOptionsFrom(args.settings, ids).map((option) =>
+    cli.has(option.agent) ? option : { ...option, chatOnly: true, nativeChatDefault: true }
+  )
+  const custom = args.includeCustomChat
+    ? buildMobileCustomChatAgentOptions(args.availableChatAgents, args.registered)
+    : []
+  return custom.length > 0 ? [...builtIn, ...custom] : builtIn
+}
+
+function isWaitingForCustomAgentRegistry(args: {
+  includeCustomChat: boolean
+  structuredHost: boolean
+  open: boolean
+  registered: readonly AgentSessionRegisteredAgent[] | undefined
+  registeredFailed: boolean
+  availableChatAgents: readonly string[] | undefined
+}): boolean {
+  return (
+    args.includeCustomChat &&
+    args.structuredHost &&
+    args.open &&
+    args.registered === undefined &&
+    !args.registeredFailed &&
+    args.availableChatAgents?.some((id) => !isTuiAgent(id)) === true
+  )
+}
+
 /** The New Tab sheet's Chat or CLI switch; null where the host can't take a pick. */
 export type NewTabAgentSurfaceChoice = {
   selected: AgentLaunchSurface | undefined
@@ -52,6 +96,8 @@ export function useMobileNewTabAgentOptions(args: {
   hostCapabilities: readonly string[] | null | undefined
   worktreeId: string
   allowChatOnly?: boolean
+  /** Include host-registered custom ACP chat agents (started via agentSession.create). */
+  allowCustomChatAgents?: boolean
   open: boolean
   prefetch: boolean
 }): {
@@ -187,20 +233,25 @@ export function useMobileNewTabAgentOptions(args: {
       hasSettings: Boolean(settings.data),
       onWakeRelayedHost: wakeRelayedHost
     })
-  const listed = useMemo(() => {
-    if (loadState !== 'loaded' || detected?.kind !== 'detected') {
-      return NO_OPTIONS
-    }
-    // Host availability also includes chat programs without a terminal launcher, such as dsh alone.
-    const cli = new Set(detected.detectedAgents)
-    const ids = availableChatAgents
-      ? [...detected.detectedAgents, ...availableChatAgents]
-      : detected.detectedAgents
-    return newTabAgentOptionsFrom(settings.data?.settings, ids).map((option) =>
-      cli.has(option.agent) ? option : { ...option, chatOnly: true, nativeChatDefault: true }
-    )
-  }, [availableChatAgents, detected, loadState, settings.data])
-  const registered = useMobileRegisteredAgents(client, connected && structuredHost && open)
+  const registeredState = useMobileRegisteredAgentsState(
+    client,
+    connected && structuredHost && open
+  )
+  const registered = registeredState.rows
+  const includeCustomChat = Boolean(args.allowCustomChatAgents && args.allowChatOnly !== false)
+  const listed = useMemo(
+    () =>
+      loadState === 'loaded' && detected?.kind === 'detected'
+        ? buildListedMobileNewTabAgents({
+            settings: settings.data?.settings,
+            detectedAgents: detected.detectedAgents,
+            availableChatAgents,
+            registered,
+            includeCustomChat
+          })
+        : NO_OPTIONS,
+    [availableChatAgents, detected, includeCustomChat, loadState, registered, settings.data]
+  )
   const picked = useSerializedStoredState<AgentLaunchSurface | null>(
     null,
     loadNewAgentSurface,
@@ -223,7 +274,10 @@ export function useMobileNewTabAgentOptions(args: {
     () =>
       structuredHost
         ? resolveNewTabAgentSurfaces({
-            agents: listed.filter((option) => !option.chatOnly).map((option) => option.agent),
+            agents: listed
+              .filter((option) => !option.chatOnly)
+              .map((option) => option.agent)
+              .filter(isTuiAgent),
             chatAgents: registered && new Set(registered.map((row) => row.agent)),
             picked: picked.value,
             hostDefaults
@@ -235,7 +289,7 @@ export function useMobileNewTabAgentOptions(args: {
     () =>
       surfaces
         ? listed.map((option) =>
-            option.chatOnly
+            option.chatOnly || !isTuiAgent(option.agent)
               ? option
               : {
                   ...option,
@@ -259,6 +313,16 @@ export function useMobileNewTabAgentOptions(args: {
     [onSelect, surfaces]
   )
   const waitingForAvailability =
-    loadState === 'loaded' && options.length === 0 && waitingForChatAvailability
+    loadState === 'loaded' &&
+    options.length === 0 &&
+    (waitingForChatAvailability ||
+      isWaitingForCustomAgentRegistry({
+        includeCustomChat,
+        structuredHost,
+        open,
+        registered,
+        registeredFailed: registeredState.failed,
+        availableChatAgents
+      }))
   return { loadState: waitingForAvailability ? 'loading' : loadState, options, surfaceChoice }
 }

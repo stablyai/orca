@@ -45,7 +45,13 @@ export function MobileAgentTileGrid({
               {({ pressed }) => (
                 <>
                   {pressed ? <View style={styles.tilePressed} /> : null}
-                  <MobileAgentIcon agentId={option.agent} size={22} />
+                  <MobileAgentIcon
+                    agentId={option.agent}
+                    size={22}
+                    iconUrl={option.iconUrl}
+                    iconMonochrome={option.iconMonochrome}
+                    label={option.label}
+                  />
                   <Text style={styles.tileLabel} numberOfLines={1}>
                     {option.label}
                   </Text>

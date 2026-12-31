@@ -24,8 +24,13 @@ import {
   requestMobileSessionTerminalCreate,
   type MobileSessionTerminalCreateOptions
 } from './mobile-session-terminal-create-request'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { AGENT_SESSION_CREATE_TAB_PLACEMENT_RUNTIME_CAPABILITY } from '#shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import { isAgentSessionHandleProvider } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { createMobileStructuredAgentSession } from '../../../session/native-chat/agent-session/mobile-structured-agent-session-launch'
+import {
+  createMobileCustomStructuredAgentSession,
+  createMobileStructuredAgentSession
+} from '../../../session/native-chat/agent-session/mobile-structured-agent-session-launch'
 import {
   launchesThroughHost,
   launchNewTabAgentThroughHost
@@ -44,6 +49,61 @@ import { placeCreatedSessionTab } from '#shared/workspace-layout/tab-groups/sess
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { resolveHostAgentStartupShell } from '#shared/shell/launch/windows-terminal-shell'
 import { SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
+
+type CreateOutcome = 'created' | 'accepted' | 'busy' | 'unavailable' | 'reported-failure'
+
+async function launchCustomChatInWorkspace(
+  scope: MobileSessionTerminalCreateScope,
+  args: {
+    client: NonNullable<MobileSessionTerminalCreateScope['connection']['client']>
+    agent: string
+    agentLabel?: string
+    clientMutationId: string
+    reportCreateFailure: (reason: string) => void
+  }
+): Promise<CreateOutcome> {
+  const { activeSessionTabId, sessionTabsRef } = scope.tabState
+  const { pendingSelectionRef } = scope.selection
+  const activeTab = activeSessionTabId
+    ? sessionTabsRef.current.find((tab) => tab.id === activeSessionTabId)
+    : undefined
+  const placementAfterTabId = activeTab?.type === 'terminal' ? activeTab.parentTabId : activeTab?.id
+  const tabPlacement =
+    placementAfterTabId &&
+    scope.connection.hostCapabilities?.includes(
+      AGENT_SESSION_CREATE_TAB_PLACEMENT_RUNTIME_CAPABILITY
+    )
+      ? { afterTabId: placementAfterTabId }
+      : undefined
+  pendingSelectionRef.current = launchedSelection(args.clientMutationId, {}, null)
+  const structured = await createMobileCustomStructuredAgentSession(
+    args.client,
+    scope.route.worktreeId,
+    args.agent,
+    { agentLabel: args.agentLabel, tabPlacement }
+  )
+  if (structured.kind === 'created') {
+    pendingSelectionRef.current = withLaunchReply(
+      pendingSelectionRef.current,
+      args.clientMutationId,
+      { sessionId: structured.sessionId }
+    )
+    void scope.tabReconciliation.fetchSessionTabs()
+    return 'accepted'
+  }
+  pendingSelectionRef.current = withoutUnansweredLaunch(
+    pendingSelectionRef.current,
+    args.clientMutationId
+  )
+  if (structured.kind === 'failed') {
+    args.reportCreateFailure(structured.message)
+    return 'reported-failure'
+  }
+  scope.creation.setCreateError(structured.message)
+  triggerError()
+  scope.feedback.showToast(structured.message, 1800)
+  return 'reported-failure'
+}
 
 export function useMobileSessionTerminalCreateActions(scope: MobileSessionTerminalCreateScope) {
   const { worktreeId } = scope.route
@@ -73,7 +133,6 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
         })
       : undefined
 
-  type CreateOutcome = 'created' | 'accepted' | 'busy' | 'unavailable' | 'reported-failure'
   async function handleCreateTerminal(
     agent?: MobileNewTabAgentOption['agent'],
     options?: MobileSessionTerminalCreateOptions,
@@ -116,14 +175,25 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
     triggerSelection()
 
     try {
+      if (agent && !isTuiAgent(agent)) {
+        const outcome = await launchCustomChatInWorkspace(scope, {
+          client,
+          agent,
+          agentLabel: options?.agentLabel,
+          clientMutationId,
+          reportCreateFailure
+        })
+        return sourceOutcome(outcome)
+      }
+      const builtInAgent = agent && isTuiAgent(agent) ? agent : undefined
       if (
-        agent &&
+        builtInAgent &&
         launchesThroughHost(options) &&
         (await launchNewTabAgentThroughHost({
           client,
           hostCapabilities,
           worktreeId,
-          agent,
+          agent: builtInAgent,
           options,
           nativeChatDefault,
           lock: clientMutationId,
@@ -140,10 +210,14 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
       }
       // COMPAT(agent.launch.v2): older hosts keep the paths below; remove once hosts before v1.4.206 are refused.
       // Bare structured-provider launches follow host createSupport; prompted launches keep their startup semantics.
-      if (isAgentSessionHandleProvider(agent) && options === undefined) {
+      if (isAgentSessionHandleProvider(builtInAgent) && options === undefined) {
         // Arm before requesting so later user tab picks supersede the launch.
         pendingSelectionRef.current = launchedSelection(clientMutationId, {}, null)
-        const structured = await createMobileStructuredAgentSession(client, worktreeId, agent)
+        const structured = await createMobileStructuredAgentSession(
+          client,
+          worktreeId,
+          builtInAgent
+        )
         if (structured.kind === 'created') {
           const reply = { sessionId: structured.sessionId }
           pendingSelectionRef.current = withLaunchReply(
@@ -169,12 +243,14 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
         worktreeId,
         afterTabId,
         clientMutationId,
-        agent,
+        agent: builtInAgent,
         options,
         shell: options?.shell,
         ...(sourceFork ? { sourceChatFork: { sessionId: sourceFork.sessionId } } : {}),
         viewMode:
-          sourceFork || options?.terminalView ? undefined : await hostViewModeForNewAgentTab(agent)
+          sourceFork || options?.terminalView
+            ? undefined
+            : await hostViewModeForNewAgentTab(builtInAgent)
       })
       if (!isCurrent()) {
         return sourceOutcome('accepted')

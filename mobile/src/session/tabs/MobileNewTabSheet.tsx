@@ -180,7 +180,15 @@ export function MobileNewTabSheet({
               <ListRow
                 key={option.agent}
                 title={option.label}
-                leading={<MobileAgentIcon agentId={option.agent} size={AGENT_MARK_SIZE} />}
+                leading={
+                  <MobileAgentIcon
+                    agentId={option.agent}
+                    size={AGENT_MARK_SIZE}
+                    iconUrl={option.iconUrl}
+                    iconMonochrome={option.iconMonochrome}
+                    label={option.label}
+                  />
+                }
                 value={
                   surfaceChoice?.selected !== 'chat' && option.chatOnly
                     ? t('session.sheets.chatOnly', 'Chat only')
