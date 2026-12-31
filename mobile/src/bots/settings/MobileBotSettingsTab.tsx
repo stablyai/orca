@@ -1,21 +1,17 @@
-import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useContext, useState, type ReactNode } from 'react'
 import { useHostUpdateToast } from '../../host-update-notice/HostUpdateNotice'
 import {
   BOTS_AVATAR_COLOR_RUNTIME_CAPABILITY,
   BOTS_AVATAR_OUTFIT_RUNTIME_CAPABILITY
 } from '../../../../src/shared/bot-runtime-capabilities'
-import { UNSAVED_DRAFTS_REMOVAL_REFUSAL } from '../../../../src/shared/worktree/removal/removal'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
-import { ConfirmContent } from '../../components/sheets/ConfirmModal'
 import { RouteOfflineBanner } from '../../components/host-connection/RouteOfflineBanner'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { triggerError } from '../../platform/haptics/haptics'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { BotDeletePlan } from '#shared/bots/deletion/bot-delete-plan'
-import { botDeleteText } from '#shared/bots/deletion/bot-delete-copy'
-import { botAvatarUpload, botDelete, readBotDeletePlan } from '../core/bot-sheet-operations'
+import { botAvatarUpload } from '../core/bot-sheet-operations'
 import { useBotSettingSaves } from './use-bot-setting-saves'
+import { useMobileBotDelete } from './use-mobile-bot-delete'
 import { phoneAccessHost } from '../access/bot-access-request-copy'
 import type { BotAccessRequests } from '../access/use-bot-access-requests'
 import type { RouteBot } from '../panel/use-route-bot'
@@ -23,7 +19,6 @@ import { BotHostConnectedContext } from '../panel/bot-host-connected'
 import { readConnectionStatusProbe } from '../../transport/connection/runtime-status-probe'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { useBackClaim } from '../../navigation/use-back-claim'
-import { isHostNotConnectedError } from '../../query/host-query-errors'
 import {
   MobileBotSettingsRoot,
   MobileBotStalePage,
@@ -41,7 +36,7 @@ import { useMobileBotConnectorSettings } from '../connectors/MobileBotConnectors
 import { useBotSoulMemorySkills } from '../soul-memory/use-bot-soul-memory-skills'
 import { useMobileBotSharingSettings } from '../sharing/MobileBotSharing'
 import { useBotSharedFromSettings } from '../sharing/MobileBotSharedFrom'
-import { botAgentLabel, botSaveErrorMessage } from '../core/mobile-bot-sheet-copy'
+import { botSaveErrorMessage } from '../core/mobile-bot-sheet-copy'
 import { botFailureMessage } from '../core/bot-failure-message'
 import { useBotScheduleSettings } from './MobileBotScheduleSettings'
 import { whoCanAskLine } from './bot-settings-lines'
@@ -95,25 +90,14 @@ export function MobileBotSettingsTab(props: {
   const offlineBanner = (
     <RouteOfflineBanner host={{ name: props.hostName, client: props.client, online: connected }} />
   )
-  const [deleting, setDeleting] = useState<{
-    plan: BotDeletePlan | null
-    again?: boolean
-  } | null>(null)
   const [page, setPage] = useState(typeof props.initialPage === 'string' ? props.initialPage : null)
   const target = typeof props.initialPage === 'object' ? props.initialPage : undefined
   const pageOnly = props.pageOnly && target?.kind !== 'work-choice'
   const closePage = () => (pageOnly && props.onBack ? props.onBack.onPress() : setPage(null))
   // Every page's own Back closes it, so none can miss the way back to the chat.
   const showPage = (next: SettingsRootPage | null) => (next ? setPage(next) : closePage())
-  const shownPage = useRef(page)
-  useEffect(() => {
-    shownPage.current = page
-  }, [page])
-  const goBack = deleting
-    ? () => setDeleting(null)
-    : page && !OWN_BACK.includes(page)
-      ? closePage
-      : null
+  const deletion = useMobileBotDelete({ ...props, bot, setSaving, page })
+  const goBack = deletion.cancel ?? (page && !OWN_BACK.includes(page) ? closePage : null)
   useBackClaim(
     goBack &&
       (() => {
@@ -206,87 +190,14 @@ export function MobileBotSettingsTab(props: {
     }
   }
 
-  const deleteErrorMessage = (error: unknown) =>
-    isHostNotConnectedError(error)
-      ? errorMessage(error)
-      : error instanceof Error && error.message === UNSAVED_DRAFTS_REMOVAL_REFUSAL
-        ? t(
-            'bots.settings.deleteUnsavedDrafts',
-            'Its folder has unsaved editor changes. Save or close them on {{host}}, then delete again.',
-            { host: props.hostName }
-          )
-        : (botFailureMessage(error) ??
-          t('bots.settings.deleteFailed', 'Something went wrong. Try again.'))
-
-  const askToDelete = async (client: RpcClient) => {
-    setSaving(true)
-    try {
-      const plan = await readBotDeletePlan(client, bot.id)
-      // Another page opened meanwhile keeps the screen.
-      if (shownPage.current === null) {
-        setDeleting({ plan })
-      }
-    } catch (error) {
-      failToast(props.showToast, deleteErrorMessage(error), 1800)
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  const deleteBot = async (client: RpcClient, plan: BotDeletePlan | null) => {
-    setSaving(true)
-    try {
-      const { changed } = botDelete.interpret(
-        await botDelete.request(
-          client,
-          { botId: bot.id, ...(plan ? { confirmed: plan } : {}) },
-          { failWhenDisconnected: true }
-        )
-      )
-      if (changed) {
-        setDeleting({ plan: changed, again: true })
-        return
-      }
-      props.home.onDeleted()
-    } catch (error) {
-      triggerError()
-      props.showToast(deleteErrorMessage(error), 1800)
-    } finally {
-      setSaving(false)
-    }
-  }
-
   const featurePage = features.find((feature) => feature.page)?.page
   const levelNode = (): ReactNode => {
     if (featurePage) {
       return featurePage
     }
 
-    if (deleting) {
-      return (
-        <ConfirmContent
-          title={t('bots.settings.deleteTitle', 'Delete {{name}}?', { name: bot.name })}
-          message={
-            deleting.plan
-              ? botDeleteText(t, deleting.plan, botAgentLabel, deleting.again)
-              : props.home.folderPath
-                ? t(
-                    'bots.settings.deleteDetail',
-                    'Its folder stays at {{path}}, with its soul and memory.',
-                    { path: props.home.folderPath }
-                  )
-                : t(
-                    'bots.settings.deleteDetailNoPath',
-                    'Its folder stays on {{host}}, with its soul and memory.',
-                    { host: props.hostName }
-                  )
-          }
-          confirmLabel={t('bots.settings.deleteConfirm', 'Delete bot')}
-          destructive
-          onCancel={() => setDeleting(null)}
-          onConfirm={() => props.client && void deleteBot(props.client, deleting.plan)}
-        />
-      )
+    if (deletion.question) {
+      return deletion.question
     }
 
     if (page === 'identity') {
@@ -381,7 +292,7 @@ export function MobileBotSettingsTab(props: {
           void draw((saved) => ({ notifications: { ...saved.notifications, [key]: on } }))
         }
         setWorkChoice={(updates) => void save(updates)}
-        onDelete={() => props.client && void askToDelete(props.client)}
+        onDelete={deletion.ask}
         rows={features.flatMap((feature) => feature.rows)}
         header={
           <>
