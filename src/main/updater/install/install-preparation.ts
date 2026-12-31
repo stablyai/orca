@@ -91,10 +91,9 @@ export class InstallPreparation {
     handoff.reset()
     status.notifyWindow('updater:quitAndInstallAborted')
     if (!wslHold) {
-      // Live sessions deliberately hold the restart; a later check retries only if automatic installs are on.
-      const retriesLater = !afterDownload || settings.isAutomaticDownloadAndInstallEnabled()
+      // Live sessions deliberately hold the restart; a clicked update then waits for Restart to Update.
       status.send(
-        { state: 'downloaded', version, ...(retriesLater ? { automaticInstallHeld: true } : {}) },
+        { state: 'downloaded', version, ...(afterDownload ? {} : { automaticInstallHeld: true }) },
         { force: true }
       )
       return false
