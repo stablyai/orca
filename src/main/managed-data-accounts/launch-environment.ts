@@ -12,25 +12,10 @@ import {
   SYSTEM_DATA_ACCOUNT_RESUME_ID
 } from '../../shared/agent-launch/environment/managed-data-account-resume'
 import { applyOpenCodeAccountFolders } from '../opencode/accounts/opencode-account-folders-config'
-import { readSessionShellStartupEnvVar } from '../pty/shell-startup/shell-startup-env'
-
-/** A launcher-started Orca doesn't inherit folders set only in the user's shell startup file. */
-function addShellStartupOpenCodeFolders(environment: Record<string, string>, shell?: string): void {
-  for (const key of ['XDG_DATA_HOME', 'XDG_STATE_HOME', 'OPENCODE_DB']) {
-    if (environment[key] !== undefined) {
-      continue
-    }
-    const value = readSessionShellStartupEnvVar(key, environment, shell)
-    // The reader leaves what it can't expand as `$NAME` or a backtick command.
-    if (value && !/[$`]/.test(value)) {
-      environment[key] = value
-    }
-  }
-}
 
 export function applyManagedDataAccountEnvironment(
   environment: Record<string, string>,
-  options: { launchAgent?: TuiAgent; launchCommand?: string; isWsl?: boolean; shellPath?: string }
+  options: { launchAgent?: TuiAgent; launchCommand?: string; isWsl?: boolean }
 ): { museConfigHome?: string } {
   const requestedAccountId = environment[MANAGED_DATA_ACCOUNT_RESUME_ENV]
   delete environment[MANAGED_DATA_ACCOUNT_RESUME_ENV]
@@ -62,9 +47,6 @@ export function applyManagedDataAccountEnvironment(
       environment.ORCA_DATA_ACCOUNT_PROVIDER = provider
     }
     return {}
-  }
-  if (provider === 'opencode') {
-    addShellStartupOpenCodeFolders(environment, options.shellPath)
   }
   const userEnvironment = { ...inherited, ...environment }
   service.captureOriginalEnvironment(environment, selected)

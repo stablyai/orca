@@ -428,26 +428,6 @@ describe('local plugin selection', () => {
     }
   )
 
-  it('finds user folders exported only by the shell startup file', () => {
-    addOpenCodeAccount()
-    vi.stubEnv('XDG_DATA_HOME', undefined)
-    writeFixture(
-      join(tempHome, '.bash_profile'),
-      'export XDG_DATA_HOME=/big/share\nexport XDG_STATE_HOME="$(pick)/state"\nexport OPENCODE_DB=/big/mine.db\n'
-    )
-    const env = launchOpenCode({ SHELL: '/bin/bash' })
-    expect(JSON.parse(env.ORCA_OPENCODE_ACCOUNT_FOLDERS!)).toMatchObject({
-      userDataHome: '/big/share',
-      userStateHome: null,
-      userDatabase: '/big/mine.db'
-    })
-    // The status plugin restores from this one, and either plugin may run first.
-    expect(JSON.parse(env.ORCA_DATA_ACCOUNT_ORIGINAL_ENV!)).toMatchObject({
-      XDG_DATA_HOME: '/big/share',
-      OPENCODE_DB: '/big/mine.db'
-    })
-  })
-
   it('starts the account without the folders config when it cannot be written', () => {
     const account = addOpenCodeAccount()
     writeFixture(dirname(openCodeConfig()), 'a file where the folder goes')
