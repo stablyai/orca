@@ -1,7 +1,7 @@
 import type { MobileSessionGroups } from './mobile-session-groups'
 import { memo } from 'react'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { getRepoIdFromWorktreeId } from '../../../src/shared/worktree/id'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { useClipboardWriter } from '../platform/clipboard/clipboard'
 import { Copy } from 'lucide-react-native'
 import {

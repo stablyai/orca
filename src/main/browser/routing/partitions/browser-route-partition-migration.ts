@@ -4,13 +4,13 @@ import {
   type DerivedBrowserRoutePartition
 } from './browser-route-identity'
 
-export type BrowserRoutePartitionMigrationStore = {
+type BrowserRoutePartitionMigrationStore = {
   get(partition: string): string | null
   findPartitionByFingerprint(fingerprint: string): string | null
   rebind(partition: string, fingerprint: string, storageScope: string, alias?: string): void
 }
 
-export type BrowserRoutePartitionMigration = {
+type BrowserRoutePartitionMigration = {
   bindings: BrowserRoutePartitionMigrationStore
   identity: BrowserRoutePartitionIdentity
   /** Keep the older build's fingerprint so downgrades reopen the same storage. */

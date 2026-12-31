@@ -1,9 +1,10 @@
-import { createBackendBunRuntime } from './backend-desktop-groups-ipc-registration'
+import * as desktopPairing from './backend-desktop-pairing'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { BACKEND_EMULATOR_INVOKES } from '#shared/backend/backend-emulator-ipc-channels'
 import { installCookieLimitReader } from '../rate-limits/cookie-limit-reader'
 import type { ElectronRequestFactory } from '../host/electron-client-request-fetch'
 import { installBackendHttpClient } from './backend-desktop-sync'
+import { createBackendBunRuntime } from './backend-desktop-groups-ipc-registration'
 import { dispatchDesktopRuntime } from './backend-desktop-runtime-dispatch'
 import { publishBackendSshHolds, restoreBackendSshHolds } from './backend-ssh-holds'
 import { createBackendNoticeSurface } from './backend-notifications'
@@ -219,6 +220,7 @@ export async function startDesktopBackendRuntimeHost(args: {
       userDataPath: config.paths.userData,
       supervised: true,
       desktopProfile: true,
+      desktopPairing,
       windowRestoresTerminals: config.windowRestoresTerminals,
       onRuntimeRpcStartFailure(failure) {
         void notifyHost({ op: 'runtimeRpcStartFailure', ...failure })
