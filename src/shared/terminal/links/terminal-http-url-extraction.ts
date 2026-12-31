@@ -10,7 +10,9 @@ import {
 
 const IPV6_HTTP_AUTHORITY = new RegExp(String.raw`^https?:\/\/${IPV6_HTTP_HOST_SOURCE}`, 'iu')
 const UNDERSCORE_EMPHASIS_OPENER = /(?:^|[^\p{L}\p{N}_])(_{1,3})$/u
-const QUOTE_OR_ANGLE_OPENER = /^["'`<]$/
+const QUOTE_OR_ANGLE_OPENER = /^["'`<>]$/
+/** The opener and the character after the url; a quoted url can also end at an escape (`\"`, `\n`). */
+const URL_DELIMITER_PAIR = /^(?:<>|><|(["'`])(?:\1|\\))$/
 /** The `)` of a markdown link target, or the title before it. */
 const MARKDOWN_TARGET_END = /^(?:\)|\s+["'(])/
 const HTTP_SCHEME = /https?:\/\//iy
@@ -98,15 +100,13 @@ function* iterateTerminalHttpUrlCandidates(lineText: string): Generator<ParsedTe
   }
 }
 
-/** Whether a markdown link, `<url>`, quotes or backticks mark where the url ends, so CJK in it is never glued prose. */
+/** Whether a markdown link, `<url>`, element text (`>url<`), quotes or backticks mark where the url ends, so CJK in it is never glued prose. */
 function isDelimitedHttpUrl(lineText: string, startIndex: number, endIndex: number): boolean {
   const opener = readHttpUrlOpener(lineText, startIndex)
   if (opener === '](') {
     return MARKDOWN_TARGET_END.test(lineText.slice(endIndex, endIndex + 8))
   }
-  return (
-    QUOTE_OR_ANGLE_OPENER.test(opener) && lineText[endIndex] === (opener === '<' ? '>' : opener)
-  )
+  return URL_DELIMITER_PAIR.test(opener + lineText.charAt(endIndex))
 }
 
 function findNextHttpSchemeIndex(lineText: string, searchStart: number): number {
@@ -137,7 +137,7 @@ export function readUnderscoreEmphasisOpener(lineText: string, startIndex: numbe
   return UNDERSCORE_EMPHASIS_OPENER.exec(before)?.[1] ?? ''
 }
 
-/** The `](`, `<`, quote, backtick or underscore emphasis right before a url, which helps decide where the url ends. */
+/** The `](`, `<`, `>`, quote, backtick or underscore emphasis right before a url, which helps decide where the url ends. */
 export function readHttpUrlOpener(lineText: string, startIndex: number): string {
   const before = lineText.charAt(startIndex - 1)
   if (QUOTE_OR_ANGLE_OPENER.test(before)) {

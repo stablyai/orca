@@ -189,7 +189,7 @@ export function buildEdgeWrappedHttpLogicalLineCandidates(
     const listValueColumn = LIST_VALUE_URL_ROW_PATTERN.test(start.text)
       ? start.columns[schemeIndex]
       : undefined
-    // Keep any leading `_`, `](`, `<`, quote or backtick so the URL scanner can match it with the closer on the last row.
+    // Keep any leading `_`, `](`, `<`, `>`, quote or backtick so the URL scanner can match it with the closer on the last row.
     const openerLength = readHttpUrlOpener(start.text, schemeIndex).length
     let text = ''
     let exceedsLengthLimit = false
