@@ -6,7 +6,8 @@ type MonarchRule = Monaco.languages.IMonarchLanguageRule
 // Monaco colors only a heredoc's opener, so an apostrophe in its body opens a string that runs on past the end.
 // After an opener that may be a bit shift or quoted text, Monaco's own rules apply until its delimiter.
 function withShellHeredocs(language: MonarchLanguage): MonarchLanguage {
-  const { root, heredoc, parameterBodyParen } = language.tokenizer
+  const { root, heredoc, parameterBodyParen, parameterBodyQuote, parameterBodyDoubleQuote } =
+    language.tokenizer
   const text = 'string.heredoc'
   const delimiter = 'string.heredoc.delimiter'
   const uncertainOpener = /(?=<<-?\s*["'\\]?([\w-]+))/
@@ -25,6 +26,8 @@ function withShellHeredocs(language: MonarchLanguage): MonarchLanguage {
         [/\((?=\()/, '@brackets', '@arithmeticGroup'],
         [/\$(?=\[)/, 'delimiter', '@arithmeticStart'],
         [/\$\((?=\()/, 'variable', '@arithmeticExpansion'],
+        // An escaped quote doesn't open a string.
+        [/\\[\\'"]/, ''],
         ...root
       ],
       arithmetic: [
@@ -51,10 +54,25 @@ function withShellHeredocs(language: MonarchLanguage): MonarchLanguage {
         [/\)(?!\))/, { token: 'variable', switchTo: '@arithmetic' }],
         ...parameterBodyParen
       ],
+      // Monaco ends `$(` at the first `)`, even one in quotes or in a nested `(`.
       parameterBodyParen: [
-        [/[^#:%*@\-!_)<]+/, 'variable'],
+        [/^#.*/, 'variable'],
+        [/\s+(?:#.*)?/, 'variable'],
+        [/\\./, 'variable'],
+        [/'/, 'variable', '@parenQuote'],
+        [/"/, 'variable', '@parenDoubleQuote'],
+        [/\(/, 'variable', '@parameterBodyParen'],
         [uncertainOpener, { token: '', switchTo: '@parenHeredoc.$1' }],
+        [/[^#:%*@\-!_()<'"\\\s]+|<+/, 'variable'],
         ...parameterBodyParen
+      ],
+      parenQuote: [
+        [/[^']+/, 'variable'],
+        [/'/, 'variable', '@pop']
+      ],
+      parenDoubleQuote: [
+        [/[^"\\]+|\\.?/, 'variable'],
+        [/"/, 'variable', '@pop']
       ],
       // Monaco ends `$(` at the first `)`, which may be in the heredoc's body.
       parenHeredoc: [
@@ -69,8 +87,10 @@ function withShellHeredocs(language: MonarchLanguage): MonarchLanguage {
       ],
       dblStringBody: [
         [/"/, 'string', '@pop'],
-        [/[^"]+/, 'string']
+        [/[^"\\]+|\\.?/, 'string']
       ],
+      parameterBodyQuote: [[/[^#:%*@\-!_'\\]*\\./, 'variable'], ...parameterBodyQuote],
+      parameterBodyDoubleQuote: [[/[^#:%*@\-!_"\\]*\\./, 'variable'], ...parameterBodyDoubleQuote],
       stockHeredoc: heredoc,
       // In another language's Justfile recipe, `<<` is a shift or an append. An unindented line ends the recipe.
       otherLanguageRecipe: [[/^(?=\S)/, { token: '', next: '@pop' }], ...stockRoot],
