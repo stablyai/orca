@@ -2392,6 +2392,21 @@ def is_literal_text_character(char):
     return ord(char) >= 32 and ord(char) != 127
 
 
+def has_supplementary_character(text):
+    if type(text) is not str:
+        return any(ord(char) > 0xFFFF for char in text)
+    if text.isascii():
+        return False
+    length = len(text)
+    if length < 256 or length > 1_048_576:
+        return any(ord(char) > 0xFFFF for char in text)
+    if any(ord(char) > 0xFFFF for char in text[:128]):
+        return True
+    # The prefix avoids encoding early matches; this bound caps the copy at 2 MiB.
+    # Supplementary scalars add a UTF-16 unit; surrogatepass keeps lone surrogates at one.
+    return len(text.encode("utf-16-le", "surrogatepass")) > length * 2
+
+
 def synthetic_text_receipt(window, value):
     if not all(is_literal_text_character(char) for char in value):
         return None
@@ -2431,7 +2446,7 @@ def synthetic_text_receipt(window, value):
             start, end = sorted((selected.start_offset, selected.end_offset))
             if not 0 <= start < end <= count:
                 return None
-        elif any(ord(char) > 0xFFFF for char in original):
+        elif has_supplementary_character(original):
             # Legacy ATK selection offsets can convert supplementary characters twice.
             return None
     return node, text, original[:start] + value + original[end:], start + len(value)

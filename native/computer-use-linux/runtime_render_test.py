@@ -30,6 +30,32 @@ def load_runtime():
 runtime = load_runtime()
 
 
+class SupplementaryTextCheckTest(unittest.TestCase):
+    def assert_matches_legacy(self, text):
+        expected = any(ord(char) > 0xFFFF for char in text)
+        self.assertEqual(runtime.has_supplementary_character(text), expected)
+
+    def test_matches_legacy_across_size_and_unicode_boundaries(self):
+        texts = [
+            "",
+            "ascii" * 20_000,
+            "Ω" * 255,
+            "Ω" * 256,
+            "😀" + "a" * 255,
+            "a" * 127 + "😀" + "a" * 128,
+            "a" * 128 + "😀" + "a" * 127,
+            "a" * 65_535 + "😀",
+            "Ω" * 1_048_576,
+            "a" * 1_048_576 + "😀",
+            "a" * 1_048_576 + "Ω",
+            "\ud800",
+            "\udfff",
+            "\ud800\udfff",
+        ]
+        for text in texts:
+            with self.subTest(length=len(text), last=repr(text[-1:])):
+                self.assert_matches_legacy(text)
+
 @unittest.skipIf(sys.platform == "win32", "the Linux bridge reads portal files with POSIX flags")
 class PortalFileTest(unittest.TestCase):
     def setUp(self):
