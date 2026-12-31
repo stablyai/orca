@@ -158,6 +158,12 @@ export async function activateBackendRuntime(
     createOrcadProfileStateStartup(runtimeUserDataPath, host)
   )
   profileShutdown.store = profileStore
+  const updateWslHookSettings =
+    host.desktopProfile && process.platform === 'win32'
+      ? await (
+          await import('./core-desktop-wsl-hook-settings')
+        ).prepareDesktopWslHookSettings(profileStore, agentHookServer)
+      : undefined
   setGiteaApiBaseUrlResolver(() => profileStore.getSettings().giteaApiBaseUrl)
   await host.prepareFirstRunEducation?.(profileStore, profileStateAuthority)
   await host.helperRuntime?.prepare(profileStore)
@@ -199,7 +205,9 @@ export async function activateBackendRuntime(
   const managedAgentHooks = startOrcadManagedAgentHooks(
     profileStore,
     isDesktop
-      ? (updates, settings) => syncHookServerSettingsOnChange(agentHookServer, updates, settings)
+      ? (updateWslHookSettings ??
+          ((updates, settings) =>
+            syncHookServerSettingsOnChange(agentHookServer, updates, settings)))
       : (updates, settings) => {
           if ('agentStatusHooksEnabled' in updates) {
             agentHookServer.setStatusHooksEnabled(isAgentStatusHooksEnabled(settings))
@@ -239,14 +247,26 @@ export async function activateBackendRuntime(
   const featureReadiness = installOrcadFeatureReadiness()
   const { createOrcadAccountServices } =
     await import('../orcad/account-launch/orcad-account-services')
-  const accountLaunch = createOrcadAccountServices({
-    store: profileStore,
-    setClaudeStatusLineListener: (listener) =>
-      agentHookServer.setClaudeStatusLineListener(listener),
-    registerCleanup,
-    clientCodexHomes: codexAccountHomes,
-    statusBarVisibility: host.statusBarVisibility
-  })
+  const createAccounts = (
+    desktopOptions?: Parameters<typeof createOrcadAccountServices>[0]['desktopOptions']
+  ) =>
+    createOrcadAccountServices({
+      desktopOptions,
+      store: profileStore,
+      setClaudeStatusLineListener: (listener) =>
+        agentHookServer.setClaudeStatusLineListener(listener),
+      registerCleanup,
+      clientCodexHomes: codexAccountHomes,
+      statusBarVisibility: host.statusBarVisibility
+    })
+  const { accountLaunch, desktopTerminal } = host.desktopProfile
+    ? await (
+        await import('./desktop-account-startup')
+      ).startDesktopAccounts(profileStore, registerCleanup, createAccounts, host.desktopTerminal)
+    : {
+        accountLaunch: createAccounts(),
+        desktopTerminal: host.desktopTerminal
+      }
   const { loadAgentSessionClaimSigner } =
     await import('../runtime/agent-session/ownership/agent-session-claim-identity')
   const { createOrcadPairedEnvironmentOptions } =
@@ -335,11 +355,11 @@ export async function activateBackendRuntime(
     accountLaunch?.prepareClaudeAuth,
     profileStore,
     accountLaunch?.prepareCodexSessionResume,
-    host.desktopTerminal
+    desktopTerminal
   )
 
   // Recover browser/orchestration authority before clients attach to the runtime graph.
-  attachSharedRuntimeHostPorts(runtime, {})
+  attachSharedRuntimeHostPorts(runtime, { desktopHost: host.desktopTerminal })
 
   await restoreOrcadTerminalAuthority(
     runtime,
