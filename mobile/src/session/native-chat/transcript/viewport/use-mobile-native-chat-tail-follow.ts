@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Platform, type LayoutChangeEvent } from 'react-native'
+import type { NativeChatTurnJournal } from '#shared/native-chat/transcript/turns/native-chat-turn-membership'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { MobileNativeChatRowToggle } from './mobile-native-chat-leave-tail-context'
 import { forgetMobileNativeChatPlace } from './use-mobile-native-chat-place-keeper'
@@ -111,8 +112,9 @@ export function useMobileNativeChatTailFollow(args: {
   scopeKey: string
   /** The agent's turn runs; a pinned send holds the view until it settles. */
   turnLive?: boolean
+  turnJournal?: NativeChatTurnJournal | null
 }): MobileNativeChatTailFollow {
-  const { hasItems, scopeKey, turnLive = false } = args
+  const { hasItems, scopeKey, turnLive = false, turnJournal } = args
   const listRef = useRef<MobileNativeChatListHandle | null>(null)
   const [showJumpToTail, setShowJumpToTail] = useState(false)
   const [readerAway, setReaderAway] = useState(false)
@@ -146,8 +148,10 @@ export function useMobileNativeChatTailFollow(args: {
     },
     [syncJumpToTail]
   )
+  const newestTurn = turnJournal?.latestTurn
   const pinned = useMobileNativeChatPinnedTurn(
     turnLive,
+    newestTurn && newestTurn.turn.state !== 'running' ? newestTurn.itemId : null,
     useCallback(() => setFollowing(true), [setFollowing])
   )
 
@@ -239,7 +243,7 @@ export function useMobileNativeChatTailFollow(args: {
   // Detach even on one-point reader moves; programmatic corrections must not alter intent.
   const onEndDistance = useCallback(
     (fromEnd: number, byReader: boolean) => {
-      pinned.sawEnd(fromEnd)
+      pinned.sawEnd(fromEnd, byReader)
       setAtTail(fromEnd <= AT_TAIL_SLOP)
       if (byReader) {
         setFollowing(fromEnd <= 1 && !pinned.active())
