@@ -1,4 +1,7 @@
-import { sendTerminalQuickCommandToPane } from '../quick-commands/terminal-quick-command-dispatch'
+import {
+  quickCommandPty,
+  sendTerminalQuickCommandToPane
+} from '../quick-commands/terminal-quick-command-dispatch'
 import type { LocalScrollbackSnapshots } from '@/runtime/hosted-terminals/hydration/host-terminal-scrollback-hydration'
 import type { HttpLinkActionDestinations as TerminalHttpLinkActionDestinations } from '@/lib/browser/navigation/http-link-destinations'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
@@ -212,6 +215,7 @@ export function prepareTerminalPaneMount(
     getManager: () => deps.managerRef.current,
     getContainer: () => deps.containerRef.current,
     getPtyIdForPane: (paneId) => paneTransports.get(paneId)?.getPtyId() ?? null,
+    getQuickCommandPty: (paneId) => quickCommandPty(paneTransports.get(paneId)),
     sendQuickCommand: (command) => {
       const pane = deps.managerRef.current?.getActivePane()
       return (

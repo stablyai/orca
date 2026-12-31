@@ -11,6 +11,7 @@ export type QuickCommandTerminal = {
   tabId: string
   leafId: string
   ptyId: string
+  incarnationId: string | null
   hostId: ExecutionHostId
 }
 
@@ -35,8 +36,8 @@ export function captureQuickCommandTerminal(
   ) {
     return null
   }
-  const ptyId = mounted.getPtyIdForPane(pane.id)
-  if (!ptyId) {
+  const pty = mounted.getQuickCommandPty?.(pane.id)
+  if (!pty) {
     return null
   }
   return {
@@ -44,7 +45,7 @@ export function captureQuickCommandTerminal(
     groupId,
     tabId: tab.entityId,
     leafId: pane.leafId,
-    ptyId,
+    ...pty,
     hostId: getExecutionHostIdForWorktree(state, worktreeId)
   }
 }
@@ -64,7 +65,8 @@ export function sendToQuickCommandTerminal(
     current.hostId !== target.hostId ||
     current.tabId !== target.tabId ||
     current.leafId !== target.leafId ||
-    current.ptyId !== target.ptyId
+    current.ptyId !== target.ptyId ||
+    current.incarnationId !== target.incarnationId
   ) {
     return false
   }

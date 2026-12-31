@@ -14,6 +14,7 @@ export type RegisteredTerminalTab = {
   getManager: () => PaneManager | null
   getContainer: () => HTMLDivElement | null
   getPtyIdForPane: (paneId: number) => string | null
+  getQuickCommandPty?: (paneId: number) => { ptyId: string; incarnationId: string | null } | null
   sendQuickCommand?: (command: TerminalCommandQuickCommand) => boolean
   getTabWideAgentHintLeafId: () => string | null
 }

@@ -18,6 +18,21 @@ type QuickCommandPane = {
 
 type QuickCommandTransport = Pick<PtyTransport, 'sendInput' | 'getLocalSessionMetadata'>
 
+/** A sleeping pane may still have a PTY id. Do not queue a menu command for its successor. */
+export function quickCommandPty(
+  transport: PtyTransport | undefined
+): { ptyId: string; incarnationId: string | null } | null {
+  if (
+    !transport ||
+    transport.isHoldingInput?.() ||
+    (!transport.isConnected() && !transport.takesInput?.())
+  ) {
+    return null
+  }
+  const ptyId = transport.getPtyId()
+  return ptyId ? { ptyId, incarnationId: transport.getPtyIncarnationId?.() ?? null } : null
+}
+
 export function sendTerminalQuickCommandToPane({
   command,
   worktreeId,
