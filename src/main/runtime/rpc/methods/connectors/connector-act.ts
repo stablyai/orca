@@ -26,6 +26,7 @@ import {
   slackActionArgs
 } from '../../../../connector-cloud/connector-slack-text'
 import { chatPaneKey } from '../../../../external-conversations/external-conversation-chat'
+import { botReplyRefusal } from '../../../../external-conversations/external-conversation-bots'
 import type { ReplyTarget } from '../../../../external-conversations/external-conversation-types'
 import { defineMethod, type RpcContext } from '../../core'
 import type { z } from 'zod'
@@ -140,6 +141,31 @@ async function noteReplyFiles({ sessionId, args, localPath }: ActRequest, queued
   }
 }
 
+/** `orca bot reply --choice` in the Telegram chat the bot answers; null for any other reply there. */
+async function offerTelegramChoices(
+  { sessionId, args }: ActRequest,
+  runtime: RpcContext['runtime']
+): Promise<{ ok: true; result: { place?: string } } | null> {
+  const { text, choices, postId } = args
+  const paneKey = chatPaneKey(sessionId)
+  const target = runtime.parts.bots.getExternalConversationSeam()?.replyTarget(paneKey)
+  if (target?.key.source !== 'telegram' || !text || !choices || !postId) {
+    return null
+  }
+  const refusal = botReplyRefusal(target, runtime.parts.bots.records.list())
+  if (refusal || target.turnId === null) {
+    throw new Error(refusal ?? 'no_current_turn')
+  }
+  const { sendTelegramChoices } = await import('../../../../telegram/telegram-reply-choices')
+  const { key, turnId, place } = target
+  const reply = { paneKey, replyId: postId, key, text, turnId }
+  const refused = await sendTelegramChoices(runtime, reply, choices)
+  if (refused) {
+    throw new ConnectorActError('connector_refused', refused)
+  }
+  return { ok: true, result: { place } }
+}
+
 /** `turn`: the chat's running turn when the caller already read it, so it is not read again. */
 export async function actAsBot(request: ActRequest, context: RpcContext, turn?: BotActingTurn) {
   const { sessionId, source, verb, ref, args } = request
@@ -153,14 +179,18 @@ export async function actAsBot(request: ActRequest, context: RpcContext, turn?: 
       "This isn't a bot's chat. Connector actions act as a bot: run them from a bot's chat or one of its automation runs."
     )
   }
-  const textOnly = verb === 'reply' && localConnectorTextOnly(runtime, chatPaneKey(sessionId))
-  if (textOnly) {
-    throw textOnly
-  }
   const verifiedSessionId = sessionCallerOf(context.orchestrationCaller)?.sessionId
   // The verified caller too: a look-around run may name another chat's session.
   const callerSessions = [sessionId, verifiedSessionId].filter((id) => id !== undefined)
   refuseLookAroundRun(runtime.parts.bots, callerSessions, request)
+  const textOnly = verb === 'reply' && localConnectorTextOnly(runtime, chatPaneKey(sessionId))
+  if (textOnly) {
+    const offered = await offerTelegramChoices(request, runtime)
+    if (offered) {
+      return offered
+    }
+    throw textOnly
+  }
   const proactiveCard = verb === 'post' && args.card !== undefined
   if (proactiveCard && args.postAt !== undefined) {
     throw new ConnectorActError('connector_invalid_request', 'Cards cannot be scheduled with --at.')

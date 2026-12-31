@@ -52,6 +52,8 @@ export type TelegramRoutedMessage = {
   context: ConnectorContextItem[]
   /** The name its private topic gets from this, its first message. */
   topicName?: string
+  /** Set for a button's label: which reply of the bot it answers. */
+  choiceNote?: string
 }
 
 export type TelegramRoutedCallback = {

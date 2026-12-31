@@ -123,11 +123,12 @@ export class TelegramBridge {
       cards: this.prompts
     })
 
-  async dispatchInbound(routed: TelegramRoutedMessage, signal?: AbortSignal): Promise<void> {
+  /** Whether the chat has the message, now or from an earlier try. */
+  async dispatchInbound(routed: TelegramRoutedMessage, signal?: AbortSignal): Promise<boolean> {
     const seam = this.deps.seam()
     const client = this.deps.getClient(routed.botRef.telegramBotId)
     if (!seam || !client) {
-      return
+      return false
     }
     const { telegramBotId } = routed.target
     // Saving the bot again replaces its client, not its installation: the message still counts.
@@ -146,7 +147,7 @@ export class TelegramBridge {
       { agent: routed.bot.agent, ensureChat: () => this.deps.host().chat?.ensure(), signal }
     )
     if (!text || isStale()) {
-      return
+      return false
     }
     this.startWatching()
     const { target, externalId, message } = routed
@@ -155,7 +156,7 @@ export class TelegramBridge {
     const deliveryId = telegramDeliveryId(target.telegramBotId, target.chatId, msgId)
     // A repeat of a delivery the seam already took starts no turn, so it gets no status.
     if (seam.receipts.known(key, deliveryId)) {
-      return
+      return true
     }
     const sentBefore = this.deps.stateStore.postsBefore(telegramBotId, target.chatId, msgId)
     const ack = client
@@ -196,7 +197,9 @@ export class TelegramBridge {
         // Said to a person who asked it; an answer to another bot could start a loop.
         const asked =
           !message.from?.is_bot &&
-          (routed.isDm || isBotAddressed(message, telegramBotId, routed.botRef.botUsername))
+          (routed.isDm ||
+            routed.choiceNote ||
+            isBotAddressed(message, telegramBotId, routed.botRef.botUsername))
         const sentence =
           asked && res.outcome === 'refused' && connectorRefusalSentence(res, process.platform)
         if (sentence && !isStale()) {
@@ -210,13 +213,14 @@ export class TelegramBridge {
             })
             .catch((error: unknown) => console.warn('[telegram] refusal notice failed', error))
         }
-        return
+        return res.outcome === 'accepted'
       }
       this.ackReactions.setConversation(telegramBotId, deliveryId, externalId)
       if (!existing || !(await this.turnUi.joinSlot(existing, deliveryId))) {
         slot ??= await openSlot()
         slot.meta.admitted = true
       }
+      return true
     } catch (err) {
       if (slot) {
         await this.turnUi.finishSlot(externalId, slot)
@@ -237,7 +241,8 @@ export class TelegramBridge {
           resolveStop: (token) => this.turnUi.resolveStopByToken(token),
           prompts: this.prompts,
           answering: this.answering,
-          stateStore: this.deps.stateStore
+          stateStore: this.deps.stateStore,
+          dispatch: (message) => this.dispatchInbound(message)
         })
       : Promise.resolve()
   }

@@ -16,9 +16,14 @@ import {
   telegramConversationExternalId,
   telegramReplyAccount,
   type TelegramConversationTarget,
-  type TelegramRoutedCallback
+  type TelegramRoutedCallback,
+  type TelegramRoutedMessage
 } from './telegram-addressing'
-import { TelegramApiError, type TelegramMessage } from './telegram-api-types'
+import {
+  TelegramApiError,
+  type TelegramInlineKeyboardMarkup,
+  type TelegramMessage
+} from './telegram-api-types'
 import {
   cutTelegramPrompt,
   promptWithStatus,
@@ -36,6 +41,7 @@ import {
   TELEGRAM_MAX_MESSAGE_CHARS
 } from './telegram-format'
 import { sendReplyDocument } from './telegram-media'
+import { pressTelegramChoice } from './telegram-reply-choices'
 import type { TelegramStateStore } from './telegram-state-store'
 
 export { telegramReplyAccount } from './telegram-addressing'
@@ -96,7 +102,8 @@ export async function resolveTelegramCallback(params: {
   resolveStop: (token: string) => StopTarget | undefined
   prompts: ConnectorPromptCards<PendingTelegramPrompt>
   answering: Set<string>
-  stateStore?: TelegramStateStore
+  stateStore: TelegramStateStore
+  dispatch: (message: TelegramRoutedMessage) => Promise<boolean>
 }): Promise<void> {
   const { cb, client, seam, host, resolveStop, prompts, answering, stateStore } = params
   const answer = (text?: string, showAlert?: boolean) =>
@@ -135,6 +142,11 @@ export async function resolveTelegramCallback(params: {
   }
   if (parseBotItemCardKey(cb.token)) {
     await answer((await answerItemCard(cb)) ? undefined : 'This prompt is no longer pending.')
+    return
+  }
+  const saved = stateStore.replyChoices(cb.botRef.telegramBotId, cb.token)
+  if (saved) {
+    await pressTelegramChoice({ ...params, saved, answer })
     return
   }
   const pending = prompts.find(cb.token)
@@ -245,6 +257,8 @@ export async function deliverTelegramAnswer(p: {
   botName: string
   replyToMessageId?: number
   durationSec?: number
+  /** Goes under the last chunk. */
+  replyMarkup?: TelegramInlineKeyboardMarkup
   /** Chunks a failed earlier try already posted; they are not sent again. */
   fromChunk?: number
   onChunkSent?: () => void | Promise<void>
@@ -284,7 +298,7 @@ export async function deliverTelegramAnswer(p: {
       await p.stateStore.addMessageToThread(p.target.telegramBotId, p.externalId, id)
     }
   }
-  if ((p.fromChunk ?? 0) === 0 && shouldAttachReplyDocument(p.markdown, chunks)) {
+  if (!p.replyMarkup && (p.fromChunk ?? 0) === 0 && shouldAttachReplyDocument(p.markdown, chunks)) {
     let docMsg: TelegramMessage | null = null
     try {
       docMsg = await send((id, reply) =>
@@ -311,7 +325,8 @@ export async function deliverTelegramAnswer(p: {
         plainFallback: stripTelegramHtml(html),
         disableWebPagePreview: true,
         messageThreadId,
-        replyToMessageId: i === 0 ? reply : undefined
+        replyToMessageId: i === 0 ? reply : undefined,
+        replyMarkup: i === chunks.length - 1 ? p.replyMarkup : undefined
       })
     )
     await p.onChunkSent?.()

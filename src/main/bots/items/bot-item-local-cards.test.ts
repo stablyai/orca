@@ -628,6 +628,8 @@ describe('item question cards in a Feishu / Lark or Telegram chat', () => {
           throw new Error('not used')
         },
         resolveStop: () => undefined,
+        stateStore: {} as never,
+        dispatch: async () => false,
         prompts: {} as never,
         answering: new Set()
       })
