@@ -9988,9 +9988,6 @@
           },
           "62ab430f94": "Pega el encabezado Cookie completo desde DevTools de tu navegador → Red → cualquier solicitud de opencode.ai, incluido __Host-console_session (p. ej.",
           "0335bd31d5": "Pega el encabezado Cookie completo de opencode.ai, incluido __Host-console_session, para obtener el límite de velocidad.",
-          "codexLoginLinkPending": "Abre este enlace en el navegador o perfil que quieras usar para iniciar sesión en Codex.",
-          "codexLoginLinkCopy": "Copiar enlace",
-          "codexLoginLinkOpen": "Abrir",
           "7c5d8a4e1b": "La clave de API de MiniMax no se guardó.",
           "4d2c7b9e83": "Clave de API de MiniMax guardada.",
           "f8a4b9d210": "Endpoint de MiniMax",
@@ -25972,7 +25969,7 @@
           "gitUnknown": "No se pudo leer el estado de Git",
           "wslStopped": "La distribución de WSL no está en ejecución",
           "archiveUnavailable": "Archivado no disponible",
-          "archiveScript": "Tiene un script de archivado",
+          "archiveScript": "Puede tener un script de archivado",
           "removing": "Ya se está eliminando",
           "folderWorkspaceSibling": "Otro repositorio de este espacio de trabajo sigue en uso",
           "waiting": "En espera",
@@ -29879,6 +29876,12 @@
     "antigravityChatToCli": "Chat → CLI",
     "errors": {
       "runtimeHostsUnavailable": "Los hosts de ejecución no están disponibles."
+    },
+    "oldFolder": {
+      "title": "¿Reanudar en la carpeta original?",
+      "description": "Este chat se ejecutó en {{folder}}. Es posible que su espacio de trabajo se haya movido desde entonces a una unidad de Windows. En ese caso, un agente iniciado ahí cambiará archivos que no ves en tu espacio de trabajo.",
+      "handOff": "Para continuar en tu espacio de trabajo, usa «{{action}}».",
+      "confirm": "Reanudar en la carpeta original"
     }
   },
   "fileSearch": {

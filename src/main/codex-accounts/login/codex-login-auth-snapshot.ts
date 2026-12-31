@@ -26,6 +26,21 @@ export function loginAuthChanged(
   return initial !== undefined && current !== undefined && current !== null && current !== initial
 }
 
+// The browser may close after credentials are saved but before Codex finishes its callback.
+export function watchWindowsLoginAuth(authenticated: () => boolean, finish: () => void) {
+  let grace: ReturnType<typeof setTimeout> | undefined
+  const poll = setInterval(() => {
+    if (authenticated()) {
+      clearInterval(poll)
+      grace = setTimeout(finish, 5_000)
+    }
+  }, 500)
+  return () => {
+    clearInterval(poll)
+    clearTimeout(grace)
+  }
+}
+
 type CodexLoginCredentialCheck =
   | { kind: 'valid' }
   | { kind: 'absent'; error: unknown }

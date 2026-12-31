@@ -1,9 +1,10 @@
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getTerminalQuickCommandHostPromptMaxLength } from '@/lib/terminal/quick-commands/terminal-quick-command-host-prompt-limit'
-import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { TerminalQuickCommand } from '#shared/terminal/quick-commands/terminal-quick-command-types'
 import { TerminalQuickCommandDialog } from '@/components/terminal-quick-commands/TerminalQuickCommandDialog'
+import { getQuickCommandScopeRepos } from '@/lib/terminal/quick-commands/quick-command-scope-repos'
 
 export function TerminalQuickCommandEditorDialog({
   command,
@@ -22,9 +23,7 @@ export function TerminalQuickCommandEditorDialog({
   const agentPromptMaxLength = useAppStoreWithHostStatuses((_state, statuses) =>
     getTerminalQuickCommandHostPromptMaxLength(statuses, hostId)
   )
-  const hostRepos = hostId.startsWith('runtime:')
-    ? repos.filter((repo) => getRepoExecutionHostId(repo) === hostId)
-    : repos
+  const hostRepos = getQuickCommandScopeRepos(repos, hostId)
 
   return (
     <TerminalQuickCommandDialog
