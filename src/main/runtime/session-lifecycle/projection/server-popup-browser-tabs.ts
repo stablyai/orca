@@ -8,7 +8,7 @@ import {
 
 type RuntimeMobileSessionSnapshotTab = RuntimeMobileSessionTabsSnapshot['tabs'][number]
 
-export type ServerPopupBridgeLike = {
+type ServerPopupBridgeLike = {
   tabList?: (worktreeId?: string) => { tabs: BrowserTabInfo[] }
   isListedServerPopupPage?: (browserPageId: string) => boolean
   hasListedServerPopupPages?: (worktreeId?: string) => boolean
@@ -22,7 +22,7 @@ export function isServerPopupSessionTab(tab: RuntimeMobileSessionSnapshotTab): b
   )
 }
 
-export function hasServerPopupSessionTabs(
+function hasServerPopupSessionTabs(
   snapshot: RuntimeMobileSessionTabsSnapshot | undefined,
   worktreeId: string,
   bridge: ServerPopupBridgeLike | null | undefined

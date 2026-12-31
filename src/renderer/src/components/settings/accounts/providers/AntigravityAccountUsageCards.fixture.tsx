@@ -1,9 +1,9 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import type { AntigravityAccountState } from '../../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
+import type { AntigravityAccountState } from '#shared/agent-accounts/antigravity/antigravity-account-types'
 import type {
   AntigravityAccountUsage,
   ProviderRateLimits
-} from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { agyAccountView } from './antigravity-account-view'
 import { AntigravityAgyAccountRows } from './AntigravityAgyAccountRows'
@@ -123,7 +123,7 @@ export const savedAccountsWithUsage = defineFixture({
             editingId: null,
             pendingIds: new Set(),
             start: () => {},
-            save: () => {},
+            save: async () => {},
             cancel: () => {}
           }}
         />

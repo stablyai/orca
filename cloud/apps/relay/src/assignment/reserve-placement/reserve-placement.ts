@@ -7,13 +7,13 @@ import {
 
 // Directors estimate/pick from their own maps; cells decide bookings. Simulation drives this same pure logic.
 
-export const RESERVE_MAX_TRIES = 3
+const RESERVE_MAX_TRIES = 3
 // A cell not polled this recently is not a candidate (unverifiable, never gone).
-export const RESERVE_CELL_FRESH_MS = 3_000
+const RESERVE_CELL_FRESH_MS = 3_000
 // Each director estimates 1/5 of intake; fewer under-use budget, more only cause refusals.
-export const RESERVE_DIRECTOR_SHARE = 5
-export const RESERVE_PACE_MIN_SECONDS = 1
-export const RESERVE_PACE_MAX_SECONDS = 10
+const RESERVE_DIRECTOR_SHARE = 5
+const RESERVE_PACE_MIN_SECONDS = 1
+const RESERVE_PACE_MAX_SECONDS = 10
 
 export type PlacementCell = {
   cellId: string
@@ -34,7 +34,7 @@ export type PlacementCell = {
 
 export type ReserveAttempt = ReserveOutcome | { outcome: 'unreachable' } | { outcome: string }
 
-export type PlacementResult =
+type PlacementResult =
   | { kind: 'placed'; cellId: string; epoch: number; calls: number }
   // No reserve cell said yes: the caller runs today's database path.
   | { kind: 'database'; calls: number }

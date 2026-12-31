@@ -1,5 +1,5 @@
 import { AUTOMATION_RUN_FAILURE_COPY } from '../../automations/history/automation-run-failure-copy'
-import { wslSetVersion2Command } from '../../remote-runtime/wsl-hosts/wsl-host-failure-copy'
+import { wslSetVersion2Command } from '../../remote-runtime/wsl-hosts/wsl-set-version-command'
 
 /** A chat whose folder is in a local WSL project while the bridge is offline. */
 export type AgentSessionWslOffline = {

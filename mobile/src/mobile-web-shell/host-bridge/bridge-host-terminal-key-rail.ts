@@ -9,7 +9,7 @@ import type { BridgeHostMessage } from '../bridge/protocol/bridge-envelope'
 import { BRIDGE_PROTOCOL_VERSION } from '../bridge/protocol/bridge-frame-fields'
 import type { BridgeSessionBack } from './bridge-host-back'
 
-export type BridgeHostTerminalKeyRail = {
+type BridgeHostTerminalKeyRail = {
   readonly readClaim: (
     claimed: boolean,
     inputOwner?: string,

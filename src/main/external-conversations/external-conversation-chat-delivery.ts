@@ -2,19 +2,19 @@
 import type {
   ConnectorAsker,
   ConnectorTurnOrigin
-} from '../../shared/connectors/connector-cloud-contract'
-import type { NativeChatAgent } from '../../shared/agent-launch/permissions/agent-chat-permission-support'
-import type { StructuredAgentSessionTargetSelection } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
+} from '#shared/connectors/connector-cloud-contract'
+import type { BotAgent } from '#shared/bot-types'
+import type { StructuredAgentSessionTargetSelection } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import type {
   ExternalConversationBot,
   ExternalConversationLink,
   SlackPlace
-} from '../../shared/connectors/external-conversation-link'
+} from '#shared/connectors/external-conversation-link'
 import {
   isValidSlackPlace,
   opaqueSlackPlaceFromRef,
   parseSlackPlace
-} from '../../shared/connectors/slack-mirror-state'
+} from '#shared/connectors/slack-mirror-state'
 import {
   chatPaneKey,
   watchChatNews,
@@ -34,7 +34,7 @@ export type BotThreadSwitch = {
 export type LinkableChat = {
   worktreeId: string
   sessionId: string
-  agent: NativeChatAgent
+  agent: BotAgent
   bot?: ExternalConversationBot
   botSwitch?: BotThreadSwitch
   slackPlace?: SlackPlace

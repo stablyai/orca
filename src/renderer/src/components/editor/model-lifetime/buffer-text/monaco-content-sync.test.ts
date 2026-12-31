@@ -61,6 +61,68 @@ it('keeps typed text on its line when lines are added to the file above and belo
   expect(model.getValue()).toBe('new\none\ntwo\nthree is mine\nend')
 })
 
+it.each([
+  { typed: 'let n=1', formatted: 'let n = 1;', at: [1, 8, 1, 8], result: 'let n = 1X;\nend' },
+  { typed: 'let n =1 ', formatted: 'let n = 1;', at: [1, 10, 1, 10], result: 'let n = 1X;\nend' },
+  { typed: 'foo( a,b )', formatted: 'foo(a, b);', at: [1, 1, 1, 9], result: 'X);\nend' },
+  {
+    typed: 'add(first, second)',
+    formatted: 'add(\n  first,\n  second,\n)',
+    at: [1, 19, 1, 19],
+    result: 'add(\n  first,\n  second,\n)X\nend'
+  },
+  {
+    typed: 'add(first, second)',
+    formatted: 'add(\n  first,\n  second,\n)',
+    at: [1, 19, 2, 1],
+    result: 'add(\n  first,\n  second,\n)Xend'
+  },
+  {
+    typed: 'add(first, second)',
+    formatted: 'add(\n  first,\n  second,\n)',
+    at: [2, 1, 1, 19],
+    result: 'add(\n  first,\n  second,\n)Xend'
+  },
+  { typed: "s='hi'", formatted: 's = "hi";', at: [1, 7, 1, 7], result: 's = "hi"X;\nend' },
+  { typed: "s='hi'", formatted: 's = "hi";', at: [1, 3, 1, 7], result: 's = X;\nend' },
+  { typed: "s='hi'", formatted: 's = "hi";', at: [1, 7, 1, 3], result: 's = X;\nend' },
+  {
+    typed: 'a || b && c',
+    formatted: 'a || (b && c)',
+    at: [1, 1, 1, 6],
+    result: 'X(b && c)\nend'
+  },
+  {
+    typed: 'a || b && c',
+    formatted: 'a || (b && c)',
+    at: [1, 6, 1, 1],
+    result: 'X(b && c)\nend'
+  },
+  {
+    typed: 'const n = 1',
+    formatted: 'const n = 1;',
+    at: [1, 8, 1, 12],
+    result: 'const nX;\nend'
+  },
+  { typed: '  if(a) {', formatted: '  if (a) {', at: [1, 1, 2, 4], result: 'X' },
+  { typed: ' foo', formatted: '    foo', at: [1, 2, 1, 2], result: '    Xfoo\nend' },
+  { typed: 'x = 1', formatted: 'x = 2\ny = 5', at: [1, 1, 1, 6], result: 'X\ny = 5\nend' },
+  { typed: 'x = 1', formatted: 'x = 2\ny = 5', at: [1, 1, 2, 1], result: 'Xy = 5\nend' },
+  { typed: 'a += 1', formatted: 'a += 2\nb += 1', at: [1, 1, 2, 1], result: 'Xb += 1\nend' },
+  { typed: '# Title ', formatted: '# Title\n', at: [1, 9, 1, 9], result: '# TitleX\n\nend' }
+])(
+  'types at the same word when a save formats $typed with selection $at',
+  ({ typed, formatted, at: [startLine, startColumn, line, column], result }) => {
+    const { model, editorInstance } = createEditor(`${typed}\nend`)
+    editorInstance.setSelection(new monaco.Selection(startLine, startColumn, line, column))
+
+    syncContentUpdate(editorInstance, `${formatted}\nend`)
+    editorInstance.trigger('keyboard', 'type', { text: 'X' })
+
+    expect(model.getValue()).toBe(result)
+  }
+)
+
 it('does not type over a line added right below a selected line', () => {
   const { model, editorInstance } = createEditor('a\nb\nSEL\nd')
   editorInstance.setSelection(new monaco.Range(3, 1, 4, 1))

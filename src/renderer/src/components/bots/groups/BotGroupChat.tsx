@@ -40,7 +40,7 @@ import {
 import { useNativeChatSurface } from '../../native-chat/use-native-chat-surface'
 import { useBotGroupMembers } from './use-bot-group-members'
 import { BotGroupChatHeader } from './BotGroupChatHeader'
-import { botGroupMemberBots } from '#shared/bots/groups/bot-group-roster'
+import { botGroupMemberBots, withCurrentBotGroupLooks } from '#shared/bots/groups/bot-group-roster'
 import { NativeChatSurface, NativeChatSurfaceFindBar } from '../../native-chat/NativeChatSurface'
 import { useBotGroupLinkContextFor, type BotGroupRoomLinks } from './use-bot-group-room-links'
 import { MessageRow } from '../../native-chat/messages/rows/NativeChatMessageRow'
@@ -108,14 +108,18 @@ export function BotGroupChat({
   const roomContext = (group && fileContexts.get(group.id)) ?? null
   useBotGroupRoomRead(group?.folderWorkspaceId, isVisible)
   const loaded = data?.messages ?? EMPTY_MESSAGES
-  const messages = useMemo(
+  const timeline = useMemo(
     () => botGroupRoomTimeline(loaded, data?.replies, data?.hasEarlier),
     [loaded, data?.replies, data?.hasEarlier]
+  )
+  const messages = useMemo(
+    () => withCurrentBotGroupLooks(timeline, group?.hostId, bots),
+    [timeline, group?.hostId, bots]
   )
   const unaskedOwnerIds = useMemo(() => unaskedOwnerPostIds(loaded), [loaded])
   const readers = useBotGroupReaders(group, bots, messages)
   const roomScope = `${BOT_GROUP_DRAFT_SCOPE_PREFIX}${roomId}`
-  const { room, mentionNames, recipientId, localBots } = useBotGroupComposerRoom(
+  const { room, composerGroup, mentionNames, recipientId, localBots } = useBotGroupComposerRoom(
     roomScope,
     group,
     bots,
@@ -277,7 +281,7 @@ export function BotGroupChat({
     useBotGroupComposerTransport({
       roomId,
       threadId,
-      group,
+      group: composerGroup,
       bots: localBots,
       chosen,
       onSent,

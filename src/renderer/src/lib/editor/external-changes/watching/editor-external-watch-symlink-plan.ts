@@ -1,8 +1,8 @@
-import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { coveringAncestors } from './editor-external-watch-symlink-coverage'
 import { bumpCounted, type Counted } from './editor-external-watch-counted-routes'
 import type { EditorExternalWatchTarget } from './editor-external-watch-targets'
-import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
+import type { FsChangedPayload } from '#shared/file-watch/filesystem-change-event'
 import {
   acquireWatchRoot,
   localWatchRoot,

@@ -234,7 +234,11 @@ async function createRig() {
                   .map((link) => ({ kind: link.kind, ref: link.ref, pr: null }))
               }))
           },
-          records: { list: () => [bot, otherBot], workChoices: () => BOT_WORK_CHOICE_DEFAULTS }
+          records: {
+            list: () => [bot, otherBot],
+            workChoices: () => BOT_WORK_CHOICE_DEFAULTS,
+            shareRoles: { accessOf: () => 'member' }
+          }
         },
         orchestration: { getOrchestrationDb: () => mail },
         chatHost: { ensureStructuredAgentSessionHost: async () => {} },

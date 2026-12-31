@@ -1,10 +1,10 @@
 import { useId, useState } from 'react'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   DEFAULT_FORMATTER_INCLUDE,
   editorFormatterSchema
-} from '../../../../../shared/editor/formatting/editor-formatter'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+} from '#shared/editor/formatting/editor-formatter'
+import { errorMessage } from '#shared/errors/error-message'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { searchKeywords } from '../search/settings-search-keywords'

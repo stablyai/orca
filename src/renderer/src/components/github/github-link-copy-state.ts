@@ -1,4 +1,4 @@
-export type GitHubLinkCopyState = {
+type GitHubLinkCopyState = {
   workItemId: string | undefined
   copied: boolean
 }
