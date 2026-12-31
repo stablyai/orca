@@ -234,7 +234,7 @@ export async function serveSelectedOrcadRuntime(options: {
         options.args.recipeJson !== true && getMacAppBundlePath(options.executable) !== null
     }))
   if (selection.kind === 'orcad') {
-    // Exit 3 waits for the profile owner; orcad’s exit 78 would count against the crash brake.
+    // Refuse before spawning; orcad’s own exit 3 has no --json envelope.
     const refusal = await refuseIfProfileServed(options.args, options.userDataPath)
     if (refusal !== null) {
       return refusal
