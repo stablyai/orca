@@ -3,7 +3,7 @@
 import type {
   JournalConnectorReplyFill,
   JournalConnectorReplyRow
-} from '../../shared/agent-session/journal/journal-connector-reply'
+} from '#shared/agent-session/journal/journal-connector-reply'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import { isLocalDirectDeliveryId } from '../external-conversations/local-connector-replies'
 import type { LarkRestClient } from './lark-rest-client'
@@ -15,8 +15,9 @@ const WAIT_MS = 1_500
 
 type AnswerFill = Pick<JournalConnectorReplyFill, 'answerDeliveryId' | 'turnStartedAt'>
 type OwnAnswer = { appId: string; botName: string; requests: readonly string[] }
+type TurnRequests = { requests: readonly string[]; report?: true }
 const answers = new Map<string, OwnAnswer>()
-const turns = new Map<string, readonly string[]>()
+const turns = new Map<string, TurnRequests>()
 const paged = new Map<string, true>()
 const sending = new Set<Promise<unknown>>()
 
@@ -32,8 +33,11 @@ export function noteLarkTurn(externalId: string, at: number, requests: readonly 
   // None for a turn that no message opened, such as one typed in Orca.
   if (requests.length > 0) {
     // Told again under another date, it still has those that joined it.
-    const known = turnsOf(externalId).findLast(([, ids]) => ids[0] === requests[0])?.[1] ?? []
-    keep(turns, `${externalId}\0${at}`, [...new Set([...requests, ...known])])
+    const known =
+      turnsOf(externalId).findLast(
+        ([, turn]) => !turn.report && turn.requests[0] === requests[0]
+      )?.[1].requests ?? []
+    keep(turns, `${externalId}\0${at}`, { requests: [...new Set([...requests, ...known])] })
   }
 }
 
@@ -47,13 +51,16 @@ export function noteLarkReport({
   'conversation' | 'turnId' | 'answerDeliveryId'
 >): void {
   if (conversation.source === 'lark' && turnId !== null && answerDeliveryId) {
-    noteLarkTurn(conversation.externalId, turnId, [answerDeliveryId])
+    keep(turns, `${conversation.externalId}\0${turnId}`, {
+      requests: [answerDeliveryId],
+      report: true
+    })
   }
 }
 
 /** The request the newest turn began with, which a file it sends is for. */
 export const larkTurnRequest = (externalId: string): readonly string[] =>
-  turnsOf(externalId).at(-1)?.[1].slice(0, 1) ?? []
+  turnsOf(externalId).at(-1)?.[1].requests.slice(0, 1) ?? []
 
 const turnsOf = (externalId: string) =>
   [...turns].filter(([key]) => key.startsWith(`${externalId}\0`))
@@ -61,9 +68,11 @@ const turnsOf = (externalId: string) =>
 /** A message the chat took may join the running turn, whose words are then no one person's alone. */
 export function noteLarkRequest(externalId: string, id: string): void {
   // Past the limit nobody is credited, so a longer list is left as it is.
-  turnsOf(externalId)
-    .filter(([, ids]) => ids.length <= MAX_REQUESTS)
-    .forEach(([key, ids]) => turns.set(key, [...new Set([...ids, id])]))
+  for (const [key, { requests, report }] of turnsOf(externalId)) {
+    if (!report && requests.length <= MAX_REQUESTS) {
+      turns.set(key, { requests: [...new Set([...requests, id])] })
+    }
+  }
 }
 
 // Two apps in one group hear the same message under one id.
@@ -84,7 +93,7 @@ export function larkRequests(
 ): readonly string[] {
   // An interim reply's id is Orca's own, so its requests are those of its turn.
   if (ids.some(isLocalDirectDeliveryId)) {
-    const noted = turns.get(`${conversation.externalId}\0${fill.turnStartedAt}`) ?? []
+    const noted = turns.get(`${conversation.externalId}\0${fill.turnStartedAt}`)?.requests ?? []
     return noted.length > MAX_REQUESTS ? [] : noted
   }
   return paged.has(answerKey(conversation, fill)) ? [] : ids
