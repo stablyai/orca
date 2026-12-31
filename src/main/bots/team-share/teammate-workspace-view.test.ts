@@ -18,6 +18,7 @@ import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc
 import { botShareCallerScopeOf } from '../../runtime/rpc/server/pairing/device-principal'
 import type { BotShareDevice } from '../../runtime/rpc/server/pairing/bot-share-device-store'
 import { makeTestBot } from '../core/bot.test-fixture'
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '#shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import { remoteRuntimeClientCapabilities } from '#shared/remote-runtime/remote-runtime-client-capabilities'
 import { withInMemorySessions } from '../../runtime/construction/test-context/in-memory-session-store-fixture'
@@ -45,6 +46,7 @@ const OWNERS_OTHER_CHAT = chat(4)
 
 const device = fake<BotShareDevice>({ botId: SHARED.id, accountId: 'acct-alice', name: 'Alice' })
 const TEAMMATE = botShareCallerScopeOf(device, [BOTS_SHARE_WORKSPACES_CAPABILITY], 'full')
+const MEMBER = botShareCallerScopeOf(device, [BOTS_SHARE_WORKSPACES_CAPABILITY], 'member')
 const CHATS_ONLY = botShareCallerScopeOf(device, [], 'full')
 const OWNER: RpcCallerScope = { kind: 'owner' }
 
@@ -274,6 +276,102 @@ describe('a workspace teammate on a shared agent', () => {
       OWNERS
     ])
   })
+
+  it('nests only the agent’s workers; the owner’s other tasks, titles and parents never reach a teammate or a Member', async () => {
+    const paneOf = (tabId: string) => `${tabId}:${chat(9)}`
+    const home = chatPaneKey(OWNERS_WORKSPACE_CHAT)
+    const elsewhere = chatPaneKey(OWNERS_OTHER_CHAT)
+    const [worker, placed, owners] = ['worker-tab', 'placed-tab', 'owner-tab'].map(paneOf)
+    const terminals = new Map([
+      [worker, WORKER],
+      [placed, WORKER],
+      [owners, OWNERS]
+    ])
+    const ids = { taskId: 't', dispatchId: 'd', dispatchStatus: 'completed' }
+    const work = {
+      ...ids,
+      taskTitle: 'private title',
+      displayName: 'private name',
+      parentTerminalHandle: 'private parent',
+      coordinatorHandle: 'private coordinator',
+      orchestrationRunId: 'private run'
+    }
+    const contexts = {
+      [worker]: { ...work, parentPaneKey: home },
+      [placed]: { ...work, parentPaneKey: elsewhere },
+      [owners]: { ...work, parentPaneKey: home },
+      [home]: work
+    }
+    const restoredContexts = {
+      [worker]: { ...work, restoredParentPaneKey: home },
+      [placed]: { ...work, restoredParentPaneKey: elsewhere }
+    }
+    vi.spyOn(runtime.parts.records, 'getTerminalWorktreeIdForPaneKey').mockImplementation(
+      (paneKey) => terminals.get(paneKey) ?? null
+    )
+    vi.spyOn(runtime.parts.crew, 'readAgentOrchestrationSince').mockReturnValue(
+      fake({ contexts, restoredContexts, revision: 7 })
+    )
+    for (const scope of [TEAMMATE, MEMBER]) {
+      expect(await call(scope, 'agentActivity.orchestration', {})).toEqual({
+        result: {
+          contexts: { [worker]: { ...ids, parentPaneKey: home } },
+          restoredContexts: { [worker]: { ...ids, restoredParentPaneKey: home } }
+        }
+      })
+    }
+    expect(await call(CHATS_ONLY, 'agentActivity.orchestration', {})).toMatchObject({
+      code: 'forbidden'
+    })
+    expect(await call(OWNER, 'agentActivity.orchestration', {})).toEqual({
+      result: { contexts, restoredContexts, revision: 7 }
+    })
+  })
+
+  it.each([
+    ['full access', TEAMMATE],
+    ['a Member', MEMBER]
+  ])(
+    'never nests a workspace taken off the agent while its repos are still scanned, for %s',
+    async (_, scope) => {
+      const paneOf = (tabId: string) => `${tabId}:${chat(9)}`
+      const [parent, child] = ['parent-tab', 'child-tab'].map(paneOf)
+      vi.spyOn(runtime.parts.records, 'getTerminalWorktreeIdForPaneKey').mockReturnValue(WORKER)
+      const work = { taskId: 't', dispatchId: 'd', parentPaneKey: parent }
+      vi.spyOn(runtime.parts.crew, 'readAgentOrchestrationSince').mockReturnValue(
+        fake({ contexts: { [child]: work }, revision: 7 })
+      )
+      const { catalog } = runtime.parts
+      const row = worktree(WORKER, 'repo-agent')
+      const owned = { ...row, botOwner: { installationId: '', botId: SHARED.id, how: 'created' } }
+      const scanOf = (rows: unknown[]) =>
+        fake<never>({ worktrees: rows, platformByRepoId: new Map() })
+      const read = () => call(scope, 'agentActivity.orchestration', {})
+      vi.mocked(catalog.worktreeCatalog.snapshot).mockRestore()
+      lineage = {}
+
+      const compute = vi.spyOn(catalog.worktreeCatalog, 'compute')
+      compute.mockResolvedValueOnce(scanOf([owned]))
+      expect(await read()).toEqual({ result: { contexts: { [child]: work } } })
+
+      catalog.invalidateResolvedWorktreeCache()
+      const slow = Promise.withResolvers<never>()
+      compute.mockReturnValueOnce(slow.promise).mockResolvedValue(scanOf([row]))
+      const answer = read()
+      await vi.waitFor(() => expect(compute).toHaveBeenCalledTimes(2))
+      catalog.invalidateResolvedWorktreeCache()
+      slow.resolve(scanOf([owned]))
+      expect(await answer).toEqual({ result: { contexts: {} } })
+
+      // An empty success would clear the reader's nesting with nothing asking again.
+      catalog.invalidateResolvedWorktreeCache()
+      compute.mockImplementation(async () => {
+        catalog.invalidateResolvedWorktreeCache()
+        return scanOf([owned])
+      })
+      expect(await read()).toMatchObject({ code: 'runtime_error', message: 'workspaces_changed' })
+    }
+  )
 
   it('streams only the agent’s workspaces’ events and none of the host’s own', async () => {
     const summarize = (event: z.infer<typeof StreamedEvent>) =>
