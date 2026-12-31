@@ -107,6 +107,16 @@ describe('terminal path helpers', () => {
     })
   })
 
+  it('offers a grep context line of a file in the current directory next to the whole word', () => {
+    expect(readingsAt('app.ts-1-const port = 3000', 0)).toEqual([
+      { pathText: 'app.ts-1-const', line: null, column: null },
+      { pathText: 'app.ts', line: 1, column: null }
+    ])
+    expect(extractTerminalFileLinks('app.ts-1-const port = 3000')).toMatchObject([
+      { pathText: 'app.ts-1-const' }
+    ])
+  })
+
   it('fills a missing column only in Simplified Chinese PowerShell diagnostics', () => {
     const pathText = 'D:\\demo\\check.ps1'
     const links = (text: string) => extractTerminalFileLinks(text, true)
