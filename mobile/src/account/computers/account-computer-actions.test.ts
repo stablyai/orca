@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { HostProfile } from '../../host-catalog/host-profile'
 import { getHostListActionSheetActions } from '../../host-list-action-sheet-actions'
 import { translate } from '../../i18n/mobile-i18n'
+import { forgetLastPush } from '../../navigation/repeated-push'
 import type { HomeComputer } from './account-computers'
 import type { PhoneComputersState } from './phone-computers'
 
@@ -279,6 +280,8 @@ it('pairs anew on Reconnect only a computer from the sign-in that refuses the ph
   ])
   // Removed on the computer, a phone away from it hears only the relay's refusal.
   Object.assign(app.now, { rejected: false, refusedByRelay: true })
+  // A later tap, not the second half of a double tap.
+  forgetLastPush()
   await tap({ ...scanned, openedBy: 'me' })
   expect(app.now.redialed).toHaveLength(2)
   expect(app.now.pushed).toHaveLength(2)
