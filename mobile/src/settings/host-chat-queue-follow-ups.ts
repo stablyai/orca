@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { HOST_NOTIFICATION_SETTINGS_RUNTIME_CAPABILITY } from '../../../src/shared/remote-runtime/protocol/host-runtime-capabilities'
+import { HOST_NOTIFICATION_SETTINGS_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/host-runtime-capabilities'
 import {
   mobileNativeChatHostPreference,
   QUEUE_FOLLOW_UPS_PREFERENCE

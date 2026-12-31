@@ -13,7 +13,7 @@ import { useHostStatusGates } from '../transport/connection/host-status-gates'
 import {
   NATIVE_CHAT_IDLE_STOP_MINUTE_CHOICES,
   NATIVE_CHAT_IDLE_STOP_NEVER
-} from '../../../src/shared/native-chat/settings/native-chat-idle-stop'
+} from '#shared/native-chat/settings/native-chat-idle-stop'
 import { useFocusedSettingsHostClients } from './settings-host-client-connections'
 import {
   SettingsEmptyRow,

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { isNativeChatShellEnvironmentName } from '../../../src/shared/native-chat/settings/native-chat-shell-environment'
+import { isNativeChatShellEnvironmentName } from '#shared/native-chat/settings/native-chat-shell-environment'
 import { MobileSwitch } from '../components/controls/MobileSwitch'
 import { ListRow } from '../components/list/ListGroup'
 import { PickerModal } from '../components/sheets/PickerModal'

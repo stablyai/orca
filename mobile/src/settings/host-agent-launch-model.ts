@@ -1,6 +1,6 @@
 import * as z from 'zod'
-import type { TuiAgent } from '../../../src/shared/agent-launch/catalog/tui-agent'
-import { isTuiAgent } from '../../../src/shared/agent-launch/catalog/tui-agent-config'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { settingsField } from './mobile-settings-projection'
 
 export type HostDefaultAgent = TuiAgent | 'blank' | null
