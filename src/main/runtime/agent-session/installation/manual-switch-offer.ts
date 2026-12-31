@@ -31,6 +31,7 @@ type Receipt = {
   queue: accounts.HostAccountMutationQueue
   pick: Pick
   sessions: typeof discoverChats
+  pressed?: string
   owner?: string
   listing?: Promise<Answer>
   offer?: Offer
@@ -75,17 +76,38 @@ export function watchSelectionReceipts(
       const receipt: Receipt = { queue, pick, sessions, slots, timer, expires, remove }
       active.set(provider, receipt)
       pick.signal.onabort = remove
-      accounts.selectionReceipts.set(result, (owner, id) => {
+      accounts.selectionReceipts.set(result, (owner, id, limitedChat) => {
         if (id !== accountId || receipt.owner || !pick.current()) {
           return
         }
         receipt.owner = owner
+        if (limitedChat && provider === 'claude') {
+          receipt.pressed = limitedChat.sessionId
+          void movePressedChat(receipt, limitedChat).catch(() => listFailed(receipt))
+        }
         return pick.manualSwitchId
       })
     } catch (error) {
       console.warn('[accounts] Cannot offer an account move', error)
     }
   })
+}
+
+async function movePressedChat(receipt: Receipt, { sessionId, turnItemId }: accounts.LimitedChat) {
+  const { pick, queue } = receipt
+  if (!(await queue.waitForIdle(Date.now() + 30_000)) || !pick.current()) {
+    return
+  }
+  const batch: Batch = { rows: new Map(), pressed: sessionId }
+  try {
+    await receipt.sessions(pick, batch)
+    const row = await batch.rows.get(sessionId)?.(true)
+    if (row?.limitTurn === turnItemId && pick.current()) {
+      await row.run?.()
+    }
+  } finally {
+    batch.release?.()
+  }
 }
 
 type Tracking = ReturnType<typeof beginProgress>
@@ -177,6 +199,9 @@ async function inspect(receipt: Receipt, previous?: Offer, admitted?: Tracking) 
       return none
     }
     await sessions(pick, batch, previous?.keys)
+    if (receipt.pressed) {
+      batch.rows.delete(receipt.pressed)
+    }
     if (admitted && previous) {
       await queue.runMoves(() => execute(receipt, batch, previous.keys, admitted), pick.running)
       return none

@@ -110,6 +110,7 @@ export function capturePick(runtime: Runtime, provider: Provider, accountId: str
 type Row = {
   key: string
   live: boolean
+  limitTurn?: string
   /** The turn this move would interrupt. */
   turn?: string
   run?: () => Promise<Reason | undefined>
@@ -117,6 +118,7 @@ type Row = {
 }
 type Inspect = (starting?: boolean) => Promise<Row | undefined>
 export type Batch = {
+  pressed?: string
   rows: Map<string, Inspect>
   /** The turns the question said it would interrupt, by session. */
   asked?: ReadonlyMap<string, string>

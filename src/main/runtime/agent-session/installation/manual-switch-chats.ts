@@ -32,7 +32,7 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
   const { store } = host.deps
   const canonical = createChatOrcaSessionIdResolver()
   const ids =
-    counted?.keys() ??
+    (batch.pressed ? [batch.pressed] : counted?.keys()) ??
     new Map(tabs.openUsageLimitChats(store).map((id) => [canonical(id), id])).values()
   const owner = (id: string) => chatMoveAssignment(runtime.parts.orchestration.openedDb, id)
   const keyFor = (id: string) => {
@@ -121,6 +121,7 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
         return {
           key,
           live: false,
+          limitTurn: cut.turnItemId,
           run: async () => {
             const selection = { provider, switchedAt, current, assignment, usable, cutIds }
             const accepted = selected.continueOne(id, selection)

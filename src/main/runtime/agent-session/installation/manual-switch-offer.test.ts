@@ -336,3 +336,59 @@ it('turns an automatic pick into a hand pick once, without undoing Move all', ()
     expect(set(moved, 'b', undefined, 'person').hostPick).toEqual(moved.hostPick)
   }
 })
+
+it.each(['desktop', 'paired:web', 'mobile'])(
+  'moves only the named limited turn before asking about other sessions for %s',
+  async (owner) => {
+    const { home, runtime, store } = await fixture()
+    try {
+      const service = claudeService(store, home)
+      const adapter = runtime.parts.usageLimits.getAutomaticSwitchRuntime().adapters.get('claude')!
+      adapter.idle = service.accountMutationIdle
+      adapter.terminal!.hostAccount = () => 'a'
+      const moved: string[] = []
+      watchSelectionReceipts(runtime, store, async (_pick, batch) => {
+        for (const key of ['pressed', 'other']) {
+          batch.rows.set(key, async () => ({
+            key,
+            live: false,
+            limitTurn: 'limit',
+            run: async () => {
+              moved.push(key)
+              return undefined
+            }
+          }))
+        }
+      })
+      store.updateSettings({
+        activeClaudeManagedAccountId: 'a',
+        activeClaudeManagedAccountIdsByRuntime: {
+          host: 'a',
+          wsl: {},
+          hostPick: { id: 'a', by: 'automatic' }
+        }
+      })
+      const select = (turnItemId: string) =>
+        desktopSelection(service.selectAccount('a'), 'a', owner, {
+          sessionId: 'pressed',
+          turnItemId
+        })
+      await select('old')
+      const result = await select('limit')
+      await vi.waitFor(() => expect(moved).toEqual(['pressed']))
+      expect(store.getSettings().activeClaudeManagedAccountIdsByRuntime?.hostPick?.keep).toBe(true)
+      if (owner !== 'mobile') {
+        expect(
+          await manualSwitch(runtime, owner, {
+            provider: 'claude',
+            version: 1,
+            accountId: 'a',
+            manualSwitchId: result.manualSwitchId!
+          })
+        ).toMatchObject({ action: 'offer', count: 1 })
+      }
+    } finally {
+      rmSync(home, { recursive: true, force: true })
+    }
+  }
+)
