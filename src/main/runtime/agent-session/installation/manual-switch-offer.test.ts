@@ -1,3 +1,4 @@
+import { matchTerminalPaneAccount } from '../../terminal/identity/terminal-pane-account-match'
 import * as paths from '../../../codex/configuration/homes/codex-home-paths'
 import { makeRow } from '../../terminal/recovery/terminal-usage-limit.test-fixture'
 import {
@@ -110,7 +111,24 @@ it('returns the desktop receipt before the Claude selection queue settles', asyn
     expect(marker()).toEqual({ id: 'a', by: 'person' })
     await pick()
     expect(marker()).toEqual({ id: 'a', by: 'person' })
-    expect(peekTerminalPaneAccount('slept')).toMatchObject({
+    store.updateSettings({
+      activeClaudeManagedAccountId: null,
+      activeClaudeManagedAccountIdsByRuntime: {
+        host: null,
+        wsl: {},
+        hostPick: { id: null, by: 'person', keep: true }
+      }
+    })
+    const saved = peekTerminalPaneAccount('slept')
+    expect(
+      matchTerminalPaneAccount(saved, {
+        provider: 'claude',
+        paneKey: sleeping.paneKey,
+        incarnationId: 'original',
+        sessionId: 'sleeping-session'
+      })
+    ).toEqual({ matched: true, accountId: 'a' })
+    expect(saved).toMatchObject({
       accountId: 'a',
       sessionId: 'sleeping-session',
       incarnationId: 'original'
