@@ -45,7 +45,7 @@ import {
 } from '../native-chat/composer/drafts/mobile-native-chat-draft-tab-ownership'
 import { useMobileSessionSenderSync } from './use-mobile-session-sender-sync'
 import { useAuthoritativeBrowserSnapshot } from './authoritative-browser-snapshot-store'
-import { hostSnapshotAffirmsWorktreeContents } from '../../../../src/shared/remote-runtime/session-graph/host-session-snapshot-authority'
+import { hostSnapshotAffirmsWorktreeContents } from '#shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import {
   applyActiveTabTerminalSelection,
   clearPendingTerminalSelection,

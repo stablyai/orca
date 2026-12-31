@@ -1,7 +1,4 @@
-import type {
-  GitHubPRMergeMethod,
-  PRState
-} from '../../../../../../src/shared/github/pull-requests/pull-request-types'
+import type { GitHubPRMergeMethod, PRState } from '#shared/github/pull-requests/pull-request-types'
 import { classifyPrSidebarFailure } from '../mobile-pr-sidebar-state'
 import { createOptimisticField, type OptimisticField } from './optimistic-write-sequence'
 import type { GitHubPrMutationOutcome } from '../../github-operations/github-pr-mutation-outcome'

@@ -1,4 +1,4 @@
-import { HTML_BLOCK_TAG } from '../../../../../src/shared/markdown/markdown-code-span-scanner'
+import { HTML_BLOCK_TAG } from '#shared/markdown/markdown-code-span-scanner'
 import { closesFence, openingFence } from './markdown-code-fence'
 import { isTableSeparator } from './markdown-table-rows'
 

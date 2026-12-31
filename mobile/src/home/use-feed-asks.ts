@@ -1,10 +1,6 @@
 import { useMemo } from 'react'
-import type { ConnectorAccessRequest } from '../../../src/shared/connector-bot-access-contract'
-import {
-  botItemActivityAt,
-  isBotItemSnoozed,
-  type BotItem
-} from '../../../src/shared/bots/items/bot-items'
+import type { ConnectorAccessRequest } from '#shared/connector-bot-access-contract'
+import { botItemActivityAt, isBotItemSnoozed, type BotItem } from '#shared/bots/items/bot-items'
 import type { ActivityBotRow } from '../activity/activity-entries'
 import {
   botsWithClears,
