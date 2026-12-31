@@ -48,9 +48,10 @@ export function tryHandleEditorCopyPathShortcut(args: {
   const { event, platform, keybindings, activeWorktreeId, selectedPaths } = args
   if (
     !activeWorktreeId ||
-    // A bare custom key must still type.
     !(event.altKey || event.ctrlKey || event.metaKey) ||
     isImeOwnedKeyboardEvent(event) ||
+    // Only the default chord: a custom one can be a key the editor needs, like Ctrl+C.
+    !keybindingMatchesAction('fileExplorer.copyPath', event, platform) ||
     !keybindingMatchesAction('fileExplorer.copyPath', event, platform, keybindings) ||
     keybindingMatchesAction('editor.copyContext', event, platform, keybindings)
   ) {
