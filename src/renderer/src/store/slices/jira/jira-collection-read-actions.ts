@@ -21,7 +21,10 @@ import {
   type JiraReadScope
 } from './jira-read-coordination'
 import type { AppStoreGet, AppStoreSet } from '../../types'
-import { evictStaleEntries } from '@/store/slices/cache-entry-eviction'
+import {
+  evictStaleEntries,
+  MAX_COLLECTION_CACHE_ENTRIES
+} from '@/store/slices/cache-entry-eviction'
 
 type JiraCollectionReadActions = Pick<JiraSlice, 'searchJiraIssues' | 'listJiraIssues'>
 
@@ -99,10 +102,13 @@ export function createJiraCollectionReadActions(
             canWriteCollectionResult(scope, requestMutationGeneration, get)
           ) {
             set((state) => ({
-              jiraSearchCache: evictStaleEntries({
-                ...state.jiraSearchCache,
-                [cacheKey]: { data: issues, fetchedAt: Date.now() }
-              })
+              jiraSearchCache: evictStaleEntries(
+                {
+                  ...state.jiraSearchCache,
+                  [cacheKey]: { data: issues, fetchedAt: Date.now() }
+                },
+                MAX_COLLECTION_CACHE_ENTRIES
+              )
             }))
           }
           return issues
@@ -199,10 +205,13 @@ export function createJiraCollectionReadActions(
             canWriteCollectionResult(scope, requestMutationGeneration, get)
           ) {
             set((state) => ({
-              jiraSearchCache: evictStaleEntries({
-                ...state.jiraSearchCache,
-                [cacheKey]: { data: issues, fetchedAt: Date.now() }
-              })
+              jiraSearchCache: evictStaleEntries(
+                {
+                  ...state.jiraSearchCache,
+                  [cacheKey]: { data: issues, fetchedAt: Date.now() }
+                },
+                MAX_COLLECTION_CACHE_ENTRIES
+              )
             }))
           }
           return issues

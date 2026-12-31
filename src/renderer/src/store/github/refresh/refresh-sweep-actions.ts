@@ -4,7 +4,12 @@ import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { getWorktreeGitHubIssueRepository } from '#shared/worktree/github-issue-repository'
 import { buildPRRefreshCandidate, findWorktreeReviewOwner } from './worktree-refresh'
 import { issueCacheKey } from '../cache/cache-identity'
-import { evictStaleEntries } from '../cache/cache-policy'
+import {
+  CHECKS_MAX_CACHE_ENTRIES,
+  evictStaleEntries,
+  PROJECT_VIEW_MAX_CACHE_ENTRIES,
+  WORK_ITEMS_MAX_CACHE_ENTRIES
+} from '../cache/cache-policy'
 import { pruneExpiredPRRefreshStates } from './pr-refresh-state'
 import { pruneExpiredPRRefreshStartedEntries } from '../pull-requests/pr-result-cache'
 import { settingsForGitHubRepoOwner } from '../work-items/work-item-routing'
@@ -21,9 +26,9 @@ export const createRefreshSweepActions = (
         commentsCache: Object.keys(s.commentsCache).length === 0 ? s.commentsCache : {},
         prCache: evictStaleEntries(s.prCache),
         issueCache: evictStaleEntries(s.issueCache),
-        checksCache: evictStaleEntries(s.checksCache),
-        workItemsCache: evictStaleEntries(s.workItemsCache),
-        projectViewCache: evictStaleEntries(s.projectViewCache),
+        checksCache: evictStaleEntries(s.checksCache, CHECKS_MAX_CACHE_ENTRIES),
+        workItemsCache: evictStaleEntries(s.workItemsCache, WORK_ITEMS_MAX_CACHE_ENTRIES),
+        projectViewCache: evictStaleEntries(s.projectViewCache, PROJECT_VIEW_MAX_CACHE_ENTRIES),
         prRefreshStates: pruneExpiredPRRefreshStates(s.prRefreshStates)
       }
       // Unchanged eviction returns input maps; return s too so window-resume sweeps do not wake every subscriber.

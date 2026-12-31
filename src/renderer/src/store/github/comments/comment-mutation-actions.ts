@@ -9,7 +9,7 @@ import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
 import { callRememberedRuntimeWrite } from '../../../runtime/rpc/calls/remembered-runtime-write'
 import { setReactionOnSubject } from '@/lib/source-control/review/comments/pr-comment-reactions'
 import { prCommentsCacheSuffix, sourceScopedRepoCacheKey } from '../cache/cache-identity'
-import { withBoundedCacheEntry } from '../cache/cache-policy'
+import { COMMENTS_MAX_CACHE_ENTRIES, withBoundedCacheEntry } from '../cache/cache-policy'
 import { hasUsableCommentPayload, mergePRCommentIntoList } from './pr-comment-cache'
 import {
   inflightCommentsRequests,
@@ -102,10 +102,15 @@ export const createCommentMutationActions = (
       set((s) => {
         const entry = s.commentsCache[cacheKey]
         return {
-          commentsCache: withBoundedCacheEntry(s.commentsCache, cacheKey, {
-            data: mergePRCommentIntoList(entry?.data, comment),
-            fetchedAt: Date.now()
-          })
+          commentsCache: withBoundedCacheEntry(
+            s.commentsCache,
+            cacheKey,
+            {
+              data: mergePRCommentIntoList(entry?.data, comment),
+              fetchedAt: Date.now()
+            },
+            COMMENTS_MAX_CACHE_ENTRIES
+          )
         }
       })
       inflightCommentsRequests.get(cacheKey)?.postedComments.push(comment)

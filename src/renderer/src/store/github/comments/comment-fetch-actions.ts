@@ -3,7 +3,7 @@ import type { GitHubSlice } from '../github-slice-contract'
 import type { PRComment } from '#shared/github/comments/comment-types'
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
 import { prCommentsCacheSuffix, sourceScopedRepoCacheKey } from '../cache/cache-identity'
-import { isFresh, withBoundedCacheEntry } from '../cache/cache-policy'
+import { COMMENTS_MAX_CACHE_ENTRIES, isFresh, withBoundedCacheEntry } from '../cache/cache-policy'
 import {
   inflightCommentsRequests,
   nextProviderRequestId,
@@ -131,10 +131,15 @@ export const createCommentFetchActions = (
           comments = setReactionOnSubject(comments, reactionSubjectId, content, reacted)
         }
         set((s) => ({
-          commentsCache: withBoundedCacheEntry(s.commentsCache, cacheKey, {
-            data: comments,
-            fetchedAt: Date.now()
-          })
+          commentsCache: withBoundedCacheEntry(
+            s.commentsCache,
+            cacheKey,
+            {
+              data: comments,
+              fetchedAt: Date.now()
+            },
+            COMMENTS_MAX_CACHE_ENTRIES
+          )
         }))
         return comments
       } catch (err) {

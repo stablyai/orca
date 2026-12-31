@@ -12,7 +12,12 @@ import { reconcileCatalogRows } from '#shared/collections/catalog-row-reconcile'
 import { structuralValuesEqual } from '#shared/collections/structural-value-equality'
 import { workItemsCacheKey } from '../cache/cache-identity'
 import { sharedPromiseSettlementWaiters } from '#shared/concurrency/promise-settlement-waiters'
-import { isFresh, withBoundedCacheEntry, WORK_ITEMS_CACHE_TTL } from '../cache/cache-policy'
+import {
+  isFresh,
+  withBoundedCacheEntry,
+  WORK_ITEMS_CACHE_TTL,
+  WORK_ITEMS_MAX_CACHE_ENTRIES
+} from '../cache/cache-policy'
 import {
   acquireProviderRequestSlot as acquireWorkItemSlot,
   inflightWorkItemsRequests,
@@ -239,25 +244,32 @@ export const createWorkItemFetchActions = (
           const previousSources = previousEntry?.sources
           const previousError = previousEntry?.error
           return {
-            workItemsCache: withBoundedCacheEntry(s.workItemsCache, key, {
-              // reconcileCatalogRows returns previous array on structural match.
-              data: reconciled,
-              sourceBinding: repo && githubTaskBinding(repo),
-              collection: { owner: attempt.owner?.id ?? 0, limit, query, cacheScope },
-              fetchedAt: Date.now(),
-              sources:
-                sourcesUnchanged && previousSources !== undefined
-                  ? previousSources
-                  : envelope.sources,
-              ...(errorForCache
-                ? {
-                    error:
-                      errorUnchanged && previousError !== undefined ? previousError : errorForCache
-                  }
-                : {}),
-              ...(nextFellBack ? { issueSourceFellBack: true } : {}),
-              ...(partialWorkItems ? { partialWorkItems: true } : {})
-            })
+            workItemsCache: withBoundedCacheEntry(
+              s.workItemsCache,
+              key,
+              {
+                // reconcileCatalogRows returns previous array on structural match.
+                data: reconciled,
+                sourceBinding: repo && githubTaskBinding(repo),
+                collection: { owner: attempt.owner?.id ?? 0, limit, query, cacheScope },
+                fetchedAt: Date.now(),
+                sources:
+                  sourcesUnchanged && previousSources !== undefined
+                    ? previousSources
+                    : envelope.sources,
+                ...(errorForCache
+                  ? {
+                      error:
+                        errorUnchanged && previousError !== undefined
+                          ? previousError
+                          : errorForCache
+                    }
+                  : {}),
+                ...(nextFellBack ? { issueSourceFellBack: true } : {}),
+                ...(partialWorkItems ? { partialWorkItems: true } : {})
+              },
+              WORK_ITEMS_MAX_CACHE_ENTRIES
+            )
           }
         })
         return items

@@ -1,6 +1,8 @@
 import type { CacheEntry } from '@/store/github/cache/cache-model'
 
 export const MAX_CACHE_ENTRIES = 150
+// Heavy multi-issue search/list caches hold full issue arrays per query key; bound tighter than single-issue caches.
+export const MAX_COLLECTION_CACHE_ENTRIES = 24
 
 export function evictStaleEntries<T>(
   cache: Record<string, CacheEntry<T>>,

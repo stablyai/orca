@@ -7,7 +7,11 @@ import { structuralValuesEqual } from '#shared/collections/structural-value-equa
 import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
 import { bindingKey } from '../task-records/task-record-model'
 import { nextProviderRequestId } from '../requests/request-coordination'
-import { withBoundedCacheEntry, evictStaleEntries } from '../cache/cache-policy'
+import {
+  withBoundedCacheEntry,
+  evictStaleEntries,
+  WORK_ITEMS_MAX_CACHE_ENTRIES
+} from '../cache/cache-policy'
 import { foldReportedCandidates } from './source-candidate-evidence'
 import { workItemsCacheKey } from '../cache/cache-identity'
 import { taskPageGitHubResumeCache } from '@/store/github/sources/task-page-github-resume-cache'
@@ -95,7 +99,12 @@ export class GitHubSourceCollections extends GitHubSourceOwnership {
         additions[key] = { ...entry, sourceBinding: nextBinding }
       }
       return Object.keys(additions).length
-        ? { workItemsCache: evictStaleEntries({ ...state.workItemsCache, ...additions }) }
+        ? {
+            workItemsCache: evictStaleEntries(
+              { ...state.workItemsCache, ...additions },
+              WORK_ITEMS_MAX_CACHE_ENTRIES
+            )
+          }
         : state
     })
     const scopes = new Map<string, string>()

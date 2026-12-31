@@ -18,7 +18,10 @@ import { openStoreLinearIssueRead } from './linear-issue-read-actions'
 import { hostListsLinearIssuesByTeam } from './linear-team-choice'
 import { runtimeHostStatusEntry } from '../runtime-status/views/runtime-host-status-entry'
 import type { AppStoreGet, AppStoreSet } from '../../types'
-import { evictStaleEntries } from '@/store/slices/cache-entry-eviction'
+import {
+  evictStaleEntries,
+  MAX_COLLECTION_CACHE_ENTRIES
+} from '@/store/slices/cache-entry-eviction'
 
 function throwReadError(error: unknown): never {
   console.warn('[linear] issue read failed:', error)
@@ -79,10 +82,13 @@ export function createLinearIssueListActions(
           ),
         publish: (data) =>
           set((state) => ({
-            linearSearchCache: evictStaleEntries({
-              ...state.linearSearchCache,
-              [key]: { data, fetchedAt: Date.now() }
-            })
+            linearSearchCache: evictStaleEntries(
+              {
+                ...state.linearSearchCache,
+                [key]: { data, fetchedAt: Date.now() }
+              },
+              MAX_COLLECTION_CACHE_ENTRIES
+            )
           }))
       })
     },
@@ -123,10 +129,13 @@ export function createLinearIssueListActions(
             .catch(throwReadError),
         publish: (data) =>
           set((state) => ({
-            linearListCache: evictStaleEntries({
-              ...state.linearListCache,
-              [key]: { data, fetchedAt: data.errors?.length ? 0 : Date.now() }
-            })
+            linearListCache: evictStaleEntries(
+              {
+                ...state.linearListCache,
+                [key]: { data, fetchedAt: data.errors?.length ? 0 : Date.now() }
+              },
+              MAX_COLLECTION_CACHE_ENTRIES
+            )
           }))
       })
     }

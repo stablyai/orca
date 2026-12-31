@@ -11,7 +11,10 @@ import { inflightCustomViewIssueRequests } from './linear-slice-request-state'
 import { getLinearReadScope, scopedLinearCacheKey } from './linear-slice-scope'
 import { openStoreLinearIssueRead } from './linear-issue-read-actions'
 import type { AppStoreGet, AppStoreSet } from '../../types'
-import { evictStaleEntries } from '@/store/slices/cache-entry-eviction'
+import {
+  evictStaleEntries,
+  MAX_COLLECTION_CACHE_ENTRIES
+} from '@/store/slices/cache-entry-eviction'
 
 export function createLinearCustomViewIssueActions(
   set: AppStoreSet,
@@ -54,10 +57,13 @@ export function createLinearCustomViewIssueActions(
           }),
         publish: (data) =>
           set((state) => ({
-            linearCustomViewIssueCache: evictStaleEntries({
-              ...state.linearCustomViewIssueCache,
-              [key]: { data, fetchedAt: data.errors?.length ? 0 : Date.now() }
-            })
+            linearCustomViewIssueCache: evictStaleEntries(
+              {
+                ...state.linearCustomViewIssueCache,
+                [key]: { data, fetchedAt: data.errors?.length ? 0 : Date.now() }
+              },
+              MAX_COLLECTION_CACHE_ENTRIES
+            )
           }))
       })
     }

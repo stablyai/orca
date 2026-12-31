@@ -16,7 +16,7 @@ import {
   prChecksCacheSuffix,
   sourceScopedRepoCacheKey
 } from '../cache/cache-identity'
-import { isFresh, withBoundedCacheEntry } from '../cache/cache-policy'
+import { CHECKS_MAX_CACHE_ENTRIES, isFresh, withBoundedCacheEntry } from '../cache/cache-policy'
 import {
   inflightChecksRequests,
   nextProviderRequestId,
@@ -205,11 +205,16 @@ export const createCheckActions = (
       }
       set((s) => {
         const nextState: Partial<AppState> = {
-          checksCache: withBoundedCacheEntry(s.checksCache, cacheKey, {
-            data: checks,
-            fetchedAt: Date.now(),
-            headSha
-          })
+          checksCache: withBoundedCacheEntry(
+            s.checksCache,
+            cacheKey,
+            {
+              data: checks,
+              fetchedAt: Date.now(),
+              headSha
+            },
+            CHECKS_MAX_CACHE_ENTRIES
+          )
         }
 
         const prStatusUpdate = syncLegacyChecks(checks, headSha)

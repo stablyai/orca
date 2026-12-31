@@ -16,7 +16,8 @@ export function evictStaleEntries<T extends { fetchedAt: number }>(
 export function withBoundedCacheEntry<T extends { fetchedAt: number }>(
   cache: Record<string, T>,
   key: string,
-  entry: T
+  entry: T,
+  maxEntries = MAX_CACHE_ENTRIES
 ): Record<string, T> {
-  return evictStaleEntries({ ...cache, [key]: entry })
+  return evictStaleEntries({ ...cache, [key]: entry }, maxEntries)
 }
