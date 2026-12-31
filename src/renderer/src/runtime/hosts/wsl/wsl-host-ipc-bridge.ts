@@ -1,12 +1,10 @@
 import { selectWslHostsConnect } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
-import type {
-  WslHostCapability,
-  WslHostStatus
-} from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { WslHostCapability } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { isWslHostRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { workspaceOwnerHostId } from '../../../lib/workspace/ownership/workspace-row-owner-host'
 import type { AppState } from '../../../store/types'
+import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '../../../store/index'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { isAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
@@ -56,44 +54,75 @@ export function registerWslHostIpcBridge(unsubs: (() => void)[]): void {
   if (typeof api?.onStatusChanged !== 'function') {
     return
   }
-  const apply = (status: WslHostStatus): void => useAppStore.getState().applyWslHostStatus(status)
+  let capabilityRevision = 0
+  let pendingStatuses: Set<string> | undefined
   const applyCapability = ({
     serverFiles,
     acceptsNewWork,
     autoMovesBridgeProjects,
     bridgeOffline
   }: WslHostCapability): void => {
-    const state = useAppStore.getState()
-    state.setWslHostServerFiles(serverFiles)
-    state.setWslHostsAcceptNewWork(acceptsNewWork !== false)
-    state.setWslMoveAutoMovesBridgeProjects(autoMovesBridgeProjects === true)
-    state.setWslBridgeOffline(bridgeOffline === true)
+    appStoreActions.setWslHostServerFiles(serverFiles)
+    appStoreActions.setWslHostsAcceptNewWork(acceptsNewWork !== false)
+    appStoreActions.setWslMoveAutoMovesBridgeProjects(autoMovesBridgeProjects === true)
+    appStoreActions.setWslBridgeOffline(bridgeOffline === true)
   }
-  // A preload from before the capability call leaves it unknown, which the UI treats as present.
-  if (typeof api.getCapability === 'function') {
+  const readCapability = (): void => {
+    if (typeof api.getCapability !== 'function') {
+      return
+    }
+    const revision = ++capabilityRevision
     void api
       .getCapability()
-      .then(applyCapability)
-      .catch((error) => console.error('Failed to read WSL host capability:', error))
-  }
-  // A block learned mid-run hides the offer and the add/move entry points without a relaunch.
-  if (typeof api.onCapabilityChanged === 'function') {
-    unsubs.push(api.onCapabilityChanged(applyCapability))
-  }
-  let stopped = false
-  unsubs.push(api.onStatusChanged(apply), () => {
-    stopped = true
-  })
-  const readStatuses = (): void =>
-    void api
-      .getStatuses()
-      .then((statuses) => {
-        if (!stopped) {
-          statuses.forEach(apply)
+      .then((capability) => {
+        if (revision === capabilityRevision) {
+          applyCapability(capability)
         }
       })
-      .catch((error) => console.error('Failed to read WSL host statuses:', error))
-  readStatuses()
+      .catch((error) => console.error('Failed to read WSL host capability:', error))
+  }
+  if (typeof api.onCapabilityChanged === 'function') {
+    unsubs.push(
+      api.onCapabilityChanged((capability) => {
+        capabilityRevision++
+        applyCapability(capability)
+      })
+    )
+  }
+  unsubs.push(
+    api.onStatusChanged((status) => {
+      pendingStatuses?.add(status.environmentId)
+      appStoreActions.applyWslHostStatus(status)
+    }),
+    () => {
+      capabilityRevision++
+      pendingStatuses = undefined
+    }
+  )
+  const readStatuses = async (): Promise<void> => {
+    // A push supersedes only its own host. A new read supersedes the entire previous read.
+    const pushed = new Set<string>()
+    pendingStatuses = pushed
+    try {
+      const statuses = await api.getStatuses()
+      if (pendingStatuses !== pushed) {
+        return
+      }
+      for (const status of statuses) {
+        if (!pushed.has(status.environmentId)) {
+          appStoreActions.applyWslHostStatus(status)
+        }
+      }
+    } catch (error) {
+      console.error('Failed to read WSL host statuses:', error)
+    } finally {
+      if (pendingStatuses === pushed) {
+        pendingStatuses = undefined
+      }
+    }
+  }
+  readCapability()
+  void readStatuses()
   let listed = useAppStore.getState().runtimeEnvironments
   unsubs.push(
     subscribeAppStoreKeys(['runtimeEnvironments'], () => {
@@ -108,7 +137,7 @@ export function registerWslHostIpcBridge(unsubs: (() => void)[]): void {
           !before.some(({ id }) => id === host.id)
       )
       if (returned) {
-        readStatuses()
+        void readStatuses()
       }
     })
   )
@@ -173,6 +202,19 @@ export function registerWslHostIpcBridge(unsubs: (() => void)[]): void {
     void api.setVisibleWork({ environmentIds }).catch((error) => {
       console.error('Failed to report open WSL host work:', error)
     })
+  }
+  const onReady = window.api.agentStatus?.onBackendReady
+  if (onReady) {
+    unsubs.push(
+      onReady(() => {
+        appStoreActions.forgetWslHostStatuses(Object.keys(useAppStore.getState().wslHostStatuses))
+        readCapability()
+        inputs = []
+        reported = ''
+        report(useAppStore.getState())
+        void readStatuses()
+      })
+    )
   }
   report(useAppStore.getState())
   unsubs.push(

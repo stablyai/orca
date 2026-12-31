@@ -1,4 +1,5 @@
 import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { useAppStore } from '@/store/index'
 import { workspaceHasSleepingAgentSessions } from '@/lib/workspace/activation/worktree-agent-activation-gate'
 import { resumeSleepingAgentSessionsForWorktree } from '@/lib/agent-session/resume/resume-sleeping-agent-session'
@@ -184,7 +185,7 @@ function activateAndRevealFolderWorkspaceInternal(
     ensureWebRuntimeWorktreeTerminalAfterWake(workspaceKey, {
       runtimeEnvironmentId,
       startup: opts?.startup,
-      agent: opts?.agent
+      agent: isTuiAgent(opts?.agent) ? opts?.agent : null
     })
   }
   recordShownTabFocus(useAppStore.getState(), workspaceKey, isPlainAlreadyActiveFolder)
