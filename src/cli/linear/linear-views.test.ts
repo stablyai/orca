@@ -31,6 +31,13 @@ describe('parseLinearCustomViewInput', () => {
     })
   })
 
+  it('keeps the next spreadsheet cell out of a Linear view ID', () => {
+    expect(parseLinearCustomViewInput(`https://linear.app/acme/view/${VIEW_UUID}\t7`)).toEqual({
+      viewIdOrSlug: VIEW_UUID,
+      organizationUrlKey: 'acme'
+    })
+  })
+
   it('accepts the www.linear.app host', () => {
     expect(parseLinearCustomViewInput(`https://www.linear.app/stably/view/${VIEW_UUID}`)).toEqual({
       viewIdOrSlug: VIEW_UUID,

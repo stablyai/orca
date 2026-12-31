@@ -47,9 +47,9 @@ export function assertFolderWorkspaceStartup(
   }
 }
 
-export const FolderWorkspaceLinkedTask = lazyZodSchema(() => WorkspaceLinkedItemSchema.nullable())
+const FolderWorkspaceLinkedTask = lazyZodSchema(() => WorkspaceLinkedItemSchema.nullable())
 
-export function assertLinkedTaskSourceContextMatch(
+function assertLinkedTaskSourceContextMatch(
   value: {
     linkedTask?: z.infer<typeof FolderWorkspaceLinkedTask>
     linkedTaskSourceContext?: z.infer<typeof TaskSourceContextSchema> | null

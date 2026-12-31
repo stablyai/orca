@@ -1,6 +1,7 @@
 import { AGENT_HOOK_NOTICE_CHANNEL } from '../agent-hook-listener/configuration/agent-hook-notice'
 
 export const BACKEND_WINDOW_RELAY_BROADCAST_CHANNELS = [
+  'star-nag:hide',
   'automations:changed',
   'bots:changed',
   'browser:session:profilesChanged',
@@ -16,6 +17,8 @@ export const BACKEND_WINDOW_RELAY_BROADCAST_CHANNELS = [
 ] as const
 
 export const BACKEND_WINDOW_RELAY_WINDOW_SEND_CHANNELS = [
+  'star-nag:show',
+  'star-nag:recorderChanged',
   'worktree:baseStatus',
   'worktree:remoteBranchConflict',
   'ui:activateWorktree',

@@ -40,6 +40,8 @@ export type CodexOpenedThread = {
   /** Present, including null, only when this app-server reports the effective tier. */
   serviceTier?: string | null
   sandbox?: CodexSandboxPolicy
+  /** Absent when an older app-server resumes the thread. */
+  collaborationMode?: unknown
   ephemeral?: true
 }
 
@@ -287,9 +289,9 @@ export async function openCodexThread(
   const serviceTierKnown = Object.hasOwn(result, 'serviceTier')
   const serviceTier = nonEmptyString(result.serviceTier)
   const sandbox = readCodexSandboxPolicy(result.sandbox)
-  const ephemeral =
-    thread.ephemeral === true ||
-    (launch.ephemeral === true && (!resumeThreadId || supersededThreadId !== undefined))
+  const started = !resumeThreadId || supersededThreadId !== undefined
+  const ephemeral = thread.ephemeral === true || (launch.ephemeral === true && started)
+  const collaborationMode = started ? { mode: 'default' } : result.collaborationMode
   return {
     threadId,
     reportedPermissionMode: reportedCodexPermissionMode(result),
@@ -302,6 +304,7 @@ export async function openCodexThread(
     ...(model ? { model } : {}),
     ...(effort || result.reasoningEffort === null ? { effort } : {}),
     ...(sandbox ? { sandbox } : {}),
+    ...(collaborationMode ? { collaborationMode } : {}),
     ...(serviceTierKnown ? { serviceTier } : {})
   }
 }

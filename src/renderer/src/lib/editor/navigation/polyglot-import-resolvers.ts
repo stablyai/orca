@@ -2,7 +2,7 @@ import { normalizePosixUnderRoot } from './import-candidate-paths'
 import { normalizePythonImportText } from './import-path-resolver'
 import { extractJavaPackageName } from './package-sibling-resolver'
 
-export type PolyglotImportMatch = {
+type PolyglotImportMatch = {
   candidates: string[]
   importedName: string
   isModuleTarget?: boolean

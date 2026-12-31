@@ -239,7 +239,10 @@ function LanguagePreset({
         ))}
         <Menu.DropdownMenuSeparator />
         <Menu.DropdownMenuItem onSelect={openVoiceSettings}>
-          {t('speechModelUpdate.pill.advanced', 'Settings → Voice · Cloud and advanced')}
+          {t(
+            'speechModelUpdate.pill.advanced',
+            'Settings → Chat & voice → Voice · Cloud and advanced'
+          )}
         </Menu.DropdownMenuItem>
       </Menu.DropdownMenuContent>
     </Menu.DropdownMenu>

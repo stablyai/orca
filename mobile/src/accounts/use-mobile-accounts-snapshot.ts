@@ -1,10 +1,11 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { hashKey, useQuery, useQueryClient } from '@tanstack/react-query'
-import { normalizeProviderAccountOrder } from '../../../src/shared/agent-accounts/provider-account-order'
-import { errorMessage } from '../../../src/shared/errors/error-message'
+import { normalizeProviderAccountOrder } from '#shared/agent-accounts/provider-account-order'
+import { errorMessage } from '#shared/errors/error-message'
 import { AccountsSnapshotError, decodeAccountsSnapshot } from './accounts-snapshot'
 import type { AccountsSnapshot } from './accounts-snapshot'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { askableRead } from '../query/askable-reads'
 import { holdsRestoredHostQueryData } from '../query/host-query-persistence'
 import { useHostQuery } from '../query/host-query'
 import { useHostEventStreamReady } from '../query/host-event-router'
@@ -25,7 +26,8 @@ import {
 
 /**
  * One host's accounts: the last stored snapshot at once, then the desktop's stream, or `accounts.list` when the
- * stream fails. Usage shows only from a read on the current connection; anything older shows accounts alone.
+ * stream fails. Usage shows only from a read this visit made, and stays while the connection is out; anything older
+ * shows accounts alone.
  */
 export function useMobileAccountsSnapshot({
   hostId,
@@ -63,8 +65,8 @@ export function useMobileAccountsSnapshot({
       : undefined
   // Dated by when its read was sent, so a failure from an earlier connection doesn't outlive it.
   const [failure, setFailure] = useState<{ message: string; at: number } | null>(null)
-  const [refreshing, setRefreshing] = useState(false)
   const latestRefresh = useRef(0)
+  const reading = useRef(false)
   // Data this screen didn't read itself, such as a previous visit's in the same document, can't vouch for usage.
   const [mountedAt] = useState(Date.now)
 
@@ -92,7 +94,7 @@ export function useMobileAccountsSnapshot({
       return
     }
     const refreshId = ++latestRefresh.current
-    setRefreshing(true)
+    reading.current = true
     const sentAt = Date.now()
     const snapshotKey = accountsSnapshotKey(hostId)
     const updatesAtSend = queryClient.getQueryState(snapshotKey)?.dataUpdateCount
@@ -103,7 +105,7 @@ export function useMobileAccountsSnapshot({
       queryClient.getQueryState(snapshotKey)?.dataUpdateCount !== updatesAtSend &&
       !holdsRestoredHostQueryData(queryClient, hashKey(snapshotKey))
     try {
-      const res = await client.sendRequest('accounts.list')
+      const res = await askableRead(() => client.sendRequest('accounts.list'))
       if (superseded()) {
         return
       }
@@ -130,7 +132,7 @@ export function useMobileAccountsSnapshot({
       }
     } finally {
       if (refreshId === latestRefresh.current) {
-        setRefreshing(false)
+        reading.current = false
       }
     }
   }, [acceptSnapshot, client, hostId, queryClient, rejectInvalidSnapshot])
@@ -151,17 +153,20 @@ export function useMobileAccountsSnapshot({
     })
   }, [acceptSnapshot, client, connState, refresh, rejectInvalidSnapshot])
 
-  // Only this screen's own read on the current connection shows usage. A stored snapshot never does, whatever its
-  // date: native Home writes it from its own stream, possibly after this connect or on a clock since set back.
-  const live =
+  // Only this visit's own read shows usage. A stored snapshot never does, whatever its date: native Home writes it
+  // from its own stream, possibly after this connect or on a clock since set back.
+  const readHere =
     data != null &&
     !holdsRestoredHostQueryData(queryClient, hashKey(accountsSnapshotKey(hostId))) &&
+    dataUpdatedAt >= mountedAt
+  const live =
+    readHere &&
     connState === 'connected' &&
     lastConnectedAt !== null &&
-    dataUpdatedAt >= Math.max(lastConnectedAt, mountedAt)
+    dataUpdatedAt >= lastConnectedAt
   const snapshot = useMemo(
-    () => (live ? (data ?? null) : withoutAccountUsage(data ?? null)),
-    [live, data]
+    () => (readHere ? (data ?? null) : withoutAccountUsage(data ?? null)),
+    [readHere, data]
   )
   const claude = snapshot?.claude.accounts
   const codex = snapshot?.codex.accounts
@@ -182,8 +187,9 @@ export function useMobileAccountsSnapshot({
     live,
     readAt: data != null ? dataUpdatedAt : null,
     error,
-    refreshing,
     refresh: refreshAll,
+    /** A one-shot read is out. */
+    isReading: useCallback(() => reading.current, []),
     acceptSnapshot
   }
 }

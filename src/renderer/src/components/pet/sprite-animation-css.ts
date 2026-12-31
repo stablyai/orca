@@ -1,12 +1,12 @@
 // Mirror the importer’s frame-duration cap to prevent corrupted holds from freezing playback.
 const MAX_FRAME_DURATION_MS = 60_000
 
-export type SpriteAnimationCss = {
+type SpriteAnimationCss = {
   keyframesCss: string
   animationCss: string
 }
 
-export type SpriteAnimationCssInput = {
+type SpriteAnimationCssInput = {
   // Sanitized `@keyframes` identifier; folded with the restart key by the caller.
   keyframesId: string
   frames: number

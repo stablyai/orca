@@ -5,7 +5,7 @@ import { isFileMissing } from '#shared/errors/errno-code'
 import {
   renameFileWithWindowsRetryAsync,
   retryWindowsFileOperationAsync
-} from '../../../../shared/file-write/windows-retry-file-operations'
+} from '#shared/file-write/windows-retry-file-operations'
 import {
   decodeLogHeader,
   encodeLogBatch,

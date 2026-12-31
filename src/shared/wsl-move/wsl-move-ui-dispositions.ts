@@ -89,7 +89,7 @@ export const UI_STATE_DISPOSITIONS = {
   )
 } as const satisfies Partial<Record<keyof PersistedUIState, WslMoveFieldDisposition>>
 
-export const UI_STATE_GLOBAL_FIELDS = [
+const UI_STATE_GLOBAL_FIELDS = [
   'activeView',
   'sidebarWidth',
   'sidebarOpen',

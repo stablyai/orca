@@ -16,7 +16,7 @@ const CHECK_SEVERITY_RANK = new Map<string, number>([
 // Why: an unrecognized conclusion sinks to the bottom instead of masquerading as `neutral`.
 const UNKNOWN_CHECK_RANK = 6
 
-export function getCheckSeverityRank(conclusion: string | null | undefined): number {
+function getCheckSeverityRank(conclusion: string | null | undefined): number {
   return CHECK_SEVERITY_RANK.get(conclusion ?? 'pending') ?? UNKNOWN_CHECK_RANK
 }
 
