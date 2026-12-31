@@ -61,13 +61,14 @@ export function agentBrowserWaitArguments(options: AgentBrowserWaitOptions): {
       )
     }
   }
-  const { selector, text, url, load, fn, state } = options
+  const { selector, text, url, fn, state } = options
+  const load = options.load?.toLowerCase()
   assertAgentBrowserOperands('Wait conditions', [selector, text, url, load, fn, state])
-  // agent-browser reports a load state that it does not know as reached.
+  // agent-browser waits for `load` when it does not know the state.
   if (load && !LOAD_STATES.includes(load)) {
     throw new BrowserError(
       'invalid_argument',
-      `Unknown load state "${load}". Use ${LOAD_STATES.join(', ')}.`
+      `Unknown load state "${options.load}". Use ${LOAD_STATES.join(', ')}.`
     )
   }
   const args = ['wait']
@@ -77,7 +78,7 @@ export function agentBrowserWaitArguments(options: AgentBrowserWaitOptions): {
   for (const [value, flag] of [
     [options.text, '--text'],
     [options.url, '--url'],
-    [options.load, '--load'],
+    [load, '--load'],
     [options.fn && waitCondition(options.fn), '--fn'],
     [options.state === 'visible' ? undefined : options.state, '--state']
   ] as const) {
