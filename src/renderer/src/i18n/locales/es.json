@@ -2442,6 +2442,8 @@
         "valuePlaceholder": "Valor",
         "emptyPlain": "Vacío",
         "editValue": "Editar valor",
+        "windowsPathIgnored": "Linux y macOS ignoran esta ruta de Windows.",
+        "ownFolderInstead": "Allí, los agentes usan normalmente la carpeta propia de ese equipo o la cuenta elegida en Orca.",
         "remove": "Quitar variable de entorno",
         "removeShort": "Quitar variable",
         "importEmpty": "No se encontraron pares KEY=VALUE válidos en el texto .env.",
@@ -8693,7 +8695,7 @@
           "29c56f30ee": "Buscar actualizaciones",
           "eb9884e55b": "Discord",
           "5687ab246a": "GitHub",
-          "5f83d86d92": "Changelog",
+          "5f83d86d92": "Registro de cambios",
           "cdc87f897e": "Documentación",
           "e565171a7c": "Atajos de teclado",
           "4cf5b868d7": "Enviar comentarios",
@@ -8702,7 +8704,7 @@
           "4e8f5710d3": "No se pudo reiniciar Orca.",
           "5161eef55d": "Reiniciando Orca...",
           "f8a2c91d4e": "Hitos",
-          "b7e4d2a19c": "Onboarding",
+          "b7e4d2a19c": "Configuración inicial",
           "c4f8e1b72a": "X"
         },
         "SidebarToolbar": {
