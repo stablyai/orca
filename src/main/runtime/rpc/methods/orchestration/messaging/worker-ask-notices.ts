@@ -20,14 +20,14 @@ import { ORCHESTRATION_FEDERATION_CONTROL_MAIL_PROTOCOL_VERSION } from '#shared/
 
 const COORDINATOR_ADDRESSES = currentRunCoordinatorAddressesSql('r')
 
-// A child's question taken by its parent worker and then handed back to the Run when that parent
-// settled: an earlier hold from the Run's coordinator before hand-back must not match it.
-const HANDED_BACK_CHILD_QUESTION = `asked.to_handle = 'run:' || q.run_id
+// A child's question its parent worker took goes to the Run when that parent ends, which first revokes
+// its capability: mail from before then holds nothing. Whole seconds, since created_at has no more.
+const SENT_BEFORE_HAND_BACK = `asked.to_handle = 'run:' || q.run_id
   AND EXISTS (SELECT 1 FROM dispatch_contexts asker
     JOIN dispatch_contexts parent ON parent.id = asker.creator_dispatch_id
     JOIN runs r ON r.id = q.run_id
     WHERE asker.id = q.dispatch_id
-      AND parent.status NOT IN ('pending', 'dispatched')
+      AND julianday(sent.created_at) <= julianday(datetime(parent.capability_revoked_at))
       AND q.taken_by IN ('terminal:' || parent.assignee_handle,
         'session:' || parent.assignee_orca_session_id, 'shell')
       AND q.taken_by IS NOT ('terminal:' || r.coordinator_handle)
@@ -49,9 +49,7 @@ const QUESTION_HOLDS = `SELECT 1 FROM question_threads q
     EXISTS (SELECT 1 FROM messages sent
       WHERE sent.thread_id = q.message_id AND sent.to_handle = 'dispatch:' || q.dispatch_id
         AND sent.type <> 'question'
-        AND (NOT (${HANDED_BACK_CHILD_QUESTION})
-          OR ((asked.read = 1 OR asked.delivered_at IS NOT NULL)
-            AND (asked.delivered_at IS NULL OR sent.created_at >= asked.delivered_at)))
+        AND NOT (${SENT_BEFORE_HAND_BACK})
         AND ${fromQuestionHolderSql('sent.from_handle')})
     -- Relayed asks from a paired worker always target run:<id>, so only its Run's coordinator holds them.
     OR EXISTS (SELECT 1 FROM runs r
