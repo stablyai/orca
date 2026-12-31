@@ -160,7 +160,7 @@ export class BrowserHostCommandLedger {
       : undefined
   }
 
-  undeliveredCloses(): BrowserClientHostCommandEvent[] {
+  unansweredAwayCloses(): BrowserClientHostCommandEvent[] {
     return [...this.pages.values()].flatMap((page) => {
       const last = page.records.get(page.nextIssueSequence - 1)
       return last?.detached && !last.settled ? [last.event] : []

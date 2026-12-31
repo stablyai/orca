@@ -43,6 +43,7 @@ export type BrowserHostCommandResultChunkParams = Omit<
 export type BrowserHostCommandRecord = {
   event: BrowserClientHostCommandEvent
   resultAdmission: BrowserHostCommandResultAdmission
+  /** Queued while the host was away: nobody waits for its answer, even after a replay. */
   detached?: boolean
   result: Promise<BrowserClientHostCommandResult>
   resolve: (result: BrowserClientHostCommandResult) => void

@@ -139,8 +139,8 @@ export function attachBrowserHostLease(
   const restored = existing ? context.reconnects.restore(existing, input, pageInventory) : undefined
   if (restored && existing) {
     const byPage = new Map(pageInventory?.map((page) => [page.browserPageId, page]))
-    // A fresh desktop never had the page, so replaying its close would be a sequence gap.
-    for (const close of existing.commandLedger?.undeliveredCloses() ?? []) {
+    // Its page is gone, so the close is done; a fresh desktop would refuse the replay and end its lease.
+    for (const close of existing.commandLedger?.unansweredAwayCloses() ?? []) {
       if (!sameInitializationTarget(close, byPage.get(close.browserPageId))) {
         context.retirePage(close.browserPageId)
       }
