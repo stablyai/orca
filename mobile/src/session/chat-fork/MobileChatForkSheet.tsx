@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Text, View } from 'react-native'
-import { TUI_AGENT_DISPLAY_NAMES } from '../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
+import { TUI_AGENT_DISPLAY_NAMES } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { BottomDrawerModalHost } from '../../components/bottom-drawer/bottom-drawer-modal-host'
 import {

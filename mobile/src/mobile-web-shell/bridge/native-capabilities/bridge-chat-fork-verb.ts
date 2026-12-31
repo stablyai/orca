@@ -1,6 +1,6 @@
 import * as z from 'zod'
-import type { TuiAgent } from '../../../../../src/shared/agent-launch/catalog/tui-agent'
-import { isTuiAgent } from '../../../../../src/shared/agent-launch/catalog/tui-agent-config'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 
 // The page reaches only its own desktop; the shell holds every paired host, so it shows the Fork sheet.
 export const BRIDGE_CHAT_FORK_VERB = 'native.chat.fork'

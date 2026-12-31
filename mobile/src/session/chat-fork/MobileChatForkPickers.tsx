@@ -1,10 +1,10 @@
-import { TUI_AGENT_DISPLAY_NAMES } from '../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
+import { TUI_AGENT_DISPLAY_NAMES } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { PickerModal, type PickerOption } from '../../components/sheets/PickerModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { ChatForkPicks, ChatForkSelection, ChatForkWorkspace } from './chat-fork-selection'
-import type { ChatForkSurface } from '../../../../src/shared/native-chat/chat-fork-path'
-import type { ChatForkRecapScope } from '../../../../src/shared/agent-session/conversation-context/chat-fork-recap'
+import type { ChatForkSurface } from '#shared/native-chat/chat-fork-path'
+import type { ChatForkRecapScope } from '#shared/agent-session/conversation-context/chat-fork-recap'
 import type { ChatForkHostRow } from './use-chat-fork-hosts'
 import type { ChatForkWorkspaceRow } from './use-chat-fork-target'
 

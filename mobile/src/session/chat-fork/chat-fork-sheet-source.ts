@@ -1,11 +1,11 @@
-import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
-import { isTuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent-config'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   buildChatForkRecap,
   type ChatForkRecapScope
-} from '../../../../src/shared/agent-session/conversation-context/chat-fork-recap'
-import { AI_VAULT_CHAT_FORK_EXPORT_CAPABILITY } from '../../../../src/shared/ai-vault/resume/ai-vault-resume-preparation'
-import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+} from '#shared/agent-session/conversation-context/chat-fork-recap'
+import { AI_VAULT_CHAT_FORK_EXPORT_CAPABILITY } from '#shared/ai-vault/resume/ai-vault-resume-preparation'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { mobileSubagentForkAvailable } from '../mobile-structured-chat-worktree-fork'
 import type { MobileNativeChatFork } from '../native-chat/history/mobile-native-chat-fork-contract'
 import type { MobileSessionGroups } from '../mobile-session-groups'

@@ -1,13 +1,13 @@
-import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
-import type { StructuredAgentSessionForkSource } from '../../../../src/shared/agent-session/lifecycle/operations/structured-agent-session-create'
-import { relayChatForkTranscript } from '../../../../src/shared/native-chat/fork-transfer/chat-fork-transcript-relay'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { StructuredAgentSessionForkSource } from '#shared/agent-session/lifecycle/operations/structured-agent-session-create'
+import { relayChatForkTranscript } from '#shared/native-chat/fork-transfer/chat-fork-transcript-relay'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { randomV4Uuid } from '../../platform/random-v4-uuid'
 import { RpcIncompatibleReplyError } from '../../transport/rpc/rpc-incompatible-reply-error'
 import { createMobileStructuredAgentSession } from '../native-chat/agent-session/mobile-structured-agent-session-launch'
 import { sessionTabCreateTerminal } from '../tabs/mobile-session-tab-write-operations'
 import { chatForkRelayCallFor } from './chat-fork-transfer-operations'
-import type { ChatForkSurface } from '../../../../src/shared/native-chat/chat-fork-path'
+import type { ChatForkSurface } from '#shared/native-chat/chat-fork-path'
 import { launchAgentInExistingWorkspace } from '../agent-launch/mobile-existing-agent-launch'
 
 /** What opens in an existing workspace: a copy cut on this host, a copy placed by a relay, or a recap

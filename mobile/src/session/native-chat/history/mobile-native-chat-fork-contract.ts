@@ -1,14 +1,14 @@
 import { createContext } from 'react'
-import type { TuiAgent } from '../../../../../src/shared/agent-launch/catalog/tui-agent'
-import type { StructuredAgentSessionForkSource } from '../../../../../src/shared/agent-session/lifecycle/operations/structured-agent-session-create'
-import type { NativeChatMessage } from '../../../../../src/shared/native-chat/native-chat-types'
-import { isRootAgentJournalItem } from '../../../../../src/shared/agent-session/journal/agent-session-journal-producer'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { StructuredAgentSessionForkSource } from '#shared/agent-session/lifecycle/operations/structured-agent-session-create'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
 import type { ChatForkPreset } from '../../chat-fork/chat-fork-selection'
 import {
   AGENT_SESSION_CREATE_FORK_ORIGINAL_RUNTIME_CAPABILITY,
   AGENT_SESSION_CREATE_FORK_RUNTIME_CAPABILITY
-} from '../../../../../src/shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
-import type { StructuredAgentSessionHostCapabilityState } from '../../../../../src/shared/agent-session/capabilities/structured-agent-session-host-capability'
+} from '#shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
+import type { StructuredAgentSessionHostCapabilityState } from '#shared/agent-session/capabilities/structured-agent-session-host-capability'
 
 /** The fork a response offers: none, an empty held slot, drawn disabled, or pressable. */
 export type MobileNativeChatForkOffer = 'hidden' | 'reserved' | 'disabled' | 'available'

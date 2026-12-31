@@ -1,11 +1,11 @@
-import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
-import type { ChatForkRecapScope } from '../../../../src/shared/agent-session/conversation-context/chat-fork-recap'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { ChatForkRecapScope } from '#shared/agent-session/conversation-context/chat-fork-recap'
 import {
   chatForkPath,
   chatForkSurfaceChoice,
   type ChatForkPath,
   type ChatForkSurface
-} from '../../../../src/shared/native-chat/chat-fork-path'
+} from '#shared/native-chat/chat-fork-path'
 
 /** Where the fork opens: beside this chat, a new sibling worktree, or a workspace already there. */
 export type ChatForkWorkspace =
