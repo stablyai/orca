@@ -111,7 +111,8 @@ export async function resolveDirectImportDefinitions(
     if (
       family === 'python' &&
       !params.passive &&
-      resolvedImport?.relativePath.endsWith('/__init__.pyi')
+      resolvedImport &&
+      /(?:^|\/)__init__\.pyi$/.test(resolvedImport.relativePath)
     ) {
       const { importedName } = localImport
       const pythonSubmoduleCandidates = buildRelativeImportCandidates(
@@ -163,11 +164,10 @@ export async function resolveDirectImportDefinitions(
               return renamed
             }
           }
-          const sites = await params.findDefs(
-            targetGrammar.id,
-            fileData.content,
-            localImport.importedName
-          )
+          const sites =
+            family === 'python' && PYTHON_PACKAGE_INIT_PATH.test(resolvedImport.relativePath)
+              ? await pythonModuleSites(targetContent, localImport.importedName)
+              : await params.findDefs(targetGrammar.id, targetContent, localImport.importedName)
           if (signal?.aborted) {
             return []
           }
@@ -387,18 +387,14 @@ async function resolvePythonPackageAlias(
   if (!data || data.isBinary || data.content.length > MAX_PARSE_BYTES || signal?.aborted) {
     return []
   }
-  // A class method with the original name cannot be imported from the module.
-  const { sites } = await scanSameFileDefinitions(
-    'python',
-    data.content,
-    alias.importedName,
-    1,
-    1,
-    {
-      moduleScopeOnly: true
-    }
-  )
-  return signal?.aborted
-    ? []
-    : withLineContent(sites, data.content).map((site) => ({ ...target, ...site }))
+  const sites = await pythonModuleSites(data.content, alias.importedName)
+  return signal?.aborted ? [] : sites.map((site) => ({ ...target, ...site }))
+}
+
+// A nested function or class method does not bind a name on the module.
+async function pythonModuleSites(content: string, name: string) {
+  const { sites } = await scanSameFileDefinitions('python', content, name, 1, 1, {
+    moduleScopeOnly: true
+  })
+  return withLineContent(sites, content)
 }
