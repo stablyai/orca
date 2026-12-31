@@ -70,7 +70,7 @@ const SEARCH_BAR_TABS: ReadonlySet<HomeTabId> = new Set(['feed', 'agents', 'work
 export function MobileHomeScreen() {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const { tab, visitedTabs, selectTab: switchTab } = useHomeTabs()
+  const { tab, visitedTabs, selectTab: switchTab, secondTaps } = useHomeTabs()
   const data = useMobileHomeData({ readAllBotAsks: tab === 'bots' })
   const signInFirst = startsWithSignIn(usePhoneAccountState())
   // A list that could not be read is empty too, but not proof that nothing is paired.
@@ -238,7 +238,12 @@ export function MobileHomeScreen() {
         <AboveTabBar height={tabBarHeight} focused={focused}>
           {HOME_TABS.map((id) =>
             visitedTabs.has(id) ? (
-              <HomeTabPane key={id} visible={id === tab} spinnerActive={focused && id === tab}>
+              <HomeTabPane
+                key={id}
+                visible={id === tab}
+                spinnerActive={focused && id === tab}
+                secondTaps={secondTaps.get(id) ?? null}
+              >
                 {id === 'feed' ? (
                   <MobileHomeFeedTab
                     data={data}

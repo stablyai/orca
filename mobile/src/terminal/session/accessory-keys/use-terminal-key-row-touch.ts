@@ -5,10 +5,7 @@ import type {
   NativeSyntheticEvent,
   ScrollViewInstance
 } from 'react-native'
-import {
-  sameSmartKeySet,
-  type AgentSmartKeySet
-} from '../../../../../src/shared/terminal/input/agent-smart-keys'
+import { sameSmartKeySet, type AgentSmartKeySet } from '#shared/terminal/input/agent-smart-keys'
 
 // The same movement the Duo rail allows before a touch stops counting as a press.
 const PRESS_MOVE_SLOP = 8

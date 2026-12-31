@@ -17,7 +17,7 @@ import type { RuntimeMessageWaiter } from '../runtime-message-waiters'
 import type { OrchestrationStructuredMailboxPointerDelivery } from '../structured-pointer/structured-mailbox-pointer-delivery'
 import { structuredSessionIdleEdgeMailboxes } from './structured-session-mail-target'
 
-export type StructuredSessionMailHost = {
+type StructuredSessionMailHost = {
   getPointerDelivery(): Pick<
     OrchestrationStructuredMailboxPointerDelivery<RuntimeMessageWaiter>,
     | 'onJournalActivity'

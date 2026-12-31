@@ -1,4 +1,4 @@
-import type { HostedReviewMergeTone } from '../../../../src/shared/github/pull-requests/merge/pull-request-merge-state'
+import type { HostedReviewMergeTone } from '#shared/github/pull-requests/merge/pull-request-merge-state'
 import type { Translate } from '../../i18n/mobile-i18n'
 import type { MobilePalette } from '../../theme/mobile-theme'
 import {

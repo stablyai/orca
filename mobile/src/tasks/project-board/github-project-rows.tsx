@@ -12,6 +12,7 @@ import { dragDismissesKeyboard } from '../../platform/keyboard/drag-dismisses-ke
 import { spacing } from '../../theme/mobile-theme'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { projectRowStatusLabel } from '../item-detail/mobile-tasks-item-mapping'
+import { readTaskDetailAhead } from '../item-detail/task-detail-read-ahead'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import type { GitHubProjectRow } from '../mobile-tasks-view-state-types'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
@@ -45,6 +46,7 @@ export function GitHubProjectRows({
   const reduced = useReduceMotion()
   const {
     activeGitHubProjectHost,
+    client,
     findProjectRowRepo,
     githubProjectGroupField: groupField,
     githubProjectSections,
@@ -84,6 +86,10 @@ export function GitHubProjectRows({
     },
     [setActionItem, taskUiReady]
   )
+  const readTaskAhead = useCallback(
+    (task: TaskItem) => client && readTaskDetailAhead(client, task),
+    [client]
+  )
   const renderRow = useCallback(
     ({
       item: row,
@@ -101,6 +107,7 @@ export function GitHubProjectRows({
               item={task}
               workspace={workspaceFor(task)}
               details={details}
+              readAhead={readTaskAhead}
               onPress={openTask}
             />
           ) : (
@@ -117,7 +124,7 @@ export function GitHubProjectRows({
         </FoldRow>
       )
     },
-    [colors, fields, openCard, openTask, phaseOf, reduced, t, tasks, workspaceFor]
+    [colors, fields, openCard, openTask, readTaskAhead, phaseOf, reduced, t, tasks, workspaceFor]
   )
   const toggle = (key: string) => {
     begin(key)

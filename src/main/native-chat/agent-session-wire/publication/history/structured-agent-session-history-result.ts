@@ -28,7 +28,7 @@ export function structuredAgentSessionProviderSessionMetadata(
 }
 
 /** Rows, the work overlaid on them and the queue, from one held command-lane position. */
-export type StructuredAgentSessionHistoryFrameCapture = <T>(
+type StructuredAgentSessionHistoryFrameCapture = <T>(
   rows: (work: JournalDomainHistoryWork | undefined) => Promise<AgentSessionHistoryFrame<T>>
 ) => Promise<
   | {

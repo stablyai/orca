@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { browserSessionProfileLabel } from '../../../../src/shared/browser/profiles/browser-session-profile-label'
+import { browserSessionProfileLabel } from '#shared/browser/profiles/browser-session-profile-label'
 import { PickerModal } from '../../components/sheets/PickerModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
