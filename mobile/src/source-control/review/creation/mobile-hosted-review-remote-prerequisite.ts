@@ -1,5 +1,6 @@
 import { translate } from '../../../i18n/mobile-i18n'
 import { resolveCreatePrIntentRemoteStep } from '#shared/source-control/decisions/source-control-create-review-intent'
+import type { GitPushLease } from '#shared/worktree/types'
 import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../../git/git-status-reply-schema'
 import type { MobileHostedReviewCreateIntentProgress } from './mobile-hosted-review-create-intent'
 import type { MobileHostedReviewPrefill as MobilePrPrefill } from './mobile-hosted-review-service'
@@ -12,6 +13,8 @@ import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidat
 
 type RemotePrerequisiteInput = {
   status: MobileGitStatusResult | null
+  /** The remote commit on screen when Create PR was tapped, before any commit here. */
+  pushLease?: GitPushLease
   onProgress?: (progress: MobileHostedReviewCreateIntentProgress) => void
 }
 
@@ -70,7 +73,7 @@ export async function applyMobileHostedReviewRemotePrerequisite(
       input.onProgress?.('force_pushing')
       result = await pushMobileHostedReviewBranch(
         client,
-        { worktree, forceWithLease: true },
+        { worktree, forceWithLease: true, pushLease: input.pushLease },
         translate(
           'sourceControl.hostedReviewRemotePrerequisite.forcePushFailed',
           'Failed to force push with lease'
