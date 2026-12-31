@@ -26858,7 +26858,8 @@
       },
       "repositoryHooks": {
         "availableEnvVars": "Verfügbare Umgebungsvariablen",
-        "saveFailed": "Die Hook-Einstellungen für {{name}} wurden möglicherweise nicht gespeichert. Prüfe sie und versuche es erneut."
+        "saveFailed": "Die Hook-Einstellungen für {{name}} wurden möglicherweise nicht gespeichert. Prüfe sie und versuche es erneut.",
+        "savedLater": "Ein späteres Speichern in {{name}} hat geklappt. Der Text, der vorher nicht gespeichert werden konnte, lässt sich weiterhin kopieren."
       },
       "RepositoryHooksSection": {
         "approveOrcaYaml": "Genehmigen",
