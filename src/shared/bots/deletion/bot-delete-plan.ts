@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 /** What deleting a bot does on its computer: read before the person is asked, and sent back as confirmed. */
 export const BotDeletePlanSchema = lazyZodSchema(() =>
