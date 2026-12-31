@@ -1,6 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { ClassifiedError } from '#shared/errors/classified-error'
+import { isGitHubBackedRepo } from '#shared/project/host-setup/project-host-setup-projection'
 import type { Repo } from '#shared/repository/repo-types'
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import type { GitLabWorkItem } from '#shared/gitlab/gitlab-types'
@@ -65,7 +66,10 @@ export function mergeGitLabTaskRows(
       continue
     }
     if (r.status !== 'fulfilled') {
-      failed.add(key)
+      // Why: an unreachable host refuses the read before it can say the repo has no GitLab project.
+      if (!isGitHubBackedRepo(repo)) {
+        failed.add(key)
+      }
       errors.set(
         key,
         readIpcErrorDetail(r.reason) ??
