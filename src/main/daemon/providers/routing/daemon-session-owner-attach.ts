@@ -6,7 +6,7 @@ import {
 } from '../../protocol/daemon-errors'
 import type { DaemonSessionOwnerResolver } from './daemon-session-owner-resolution'
 
-function assertClientConnected(signal: PtySpawnOptions['signal']): void {
+export function assertClientConnected(signal: PtySpawnOptions['signal']): void {
   if (signal?.aborted) {
     throw new Error('client_disconnected')
   }
@@ -17,7 +17,7 @@ export async function spawnDaemonAttachOnly<T extends IPtyProvider>(
   providers: readonly T[],
   routes: ReadonlyMap<string, IPtyProvider>,
   routeIncarnations: ReadonlyMap<string, string | undefined>,
-  resolver: Pick<DaemonSessionOwnerResolver<T>, 'resolve' | 'recordRoute' | 'forgetRoute'>
+  resolver: Pick<DaemonSessionOwnerResolver<T>, 'resolveForAttach' | 'recordRoute' | 'forgetRoute'>
 ): Promise<PtySpawnResult> {
   assertClientConnected(opts.signal)
   const routed = providers.find((provider) => provider === routes.get(opts.sessionId))
@@ -50,11 +50,7 @@ export async function spawnDaemonAttachOnly<T extends IPtyProvider>(
   }
 
   assertClientConnected(opts.signal)
-  const resolution = await resolver.resolve(
-    opts.sessionId,
-    opts.expectedIncarnationId,
-    opts.expectedIncarnationIsAuthoritative
-  )
+  const resolution = await resolver.resolveForAttach(opts)
   assertClientConnected(opts.signal)
   if (resolution.kind === 'unknown') {
     throw new TerminalSessionOwnerUnverifiedError(opts.sessionId)

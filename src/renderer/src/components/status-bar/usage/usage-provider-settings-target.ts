@@ -9,6 +9,8 @@ export function getUsageProviderAccountsSectionId(
       return 'accounts-claude'
     case 'codex':
       return 'accounts-codex'
+    case 'gemini':
+      return 'accounts-gemini'
     case 'opencode-go':
       return 'accounts-opencode-go'
     case 'minimax':
@@ -22,13 +24,16 @@ export function getUsageProviderAccountsSectionId(
     case 'copilot':
       return 'accounts-copilot'
     case 'kimi':
-    case 'muse':
-      // These CLIs keep their own credentials; Orca has no account settings for them.
+      // Kimi keeps its own credentials; Orca has no account settings for it.
       return null
+    case 'muse':
+      return 'accounts-muse'
     case 'zcode':
       return 'accounts-zcode'
     case 'deepseek':
       return 'accounts-deepseek'
+    case 'mistral-vibe':
+      return 'accounts-mistral-vibe'
   }
 }
 

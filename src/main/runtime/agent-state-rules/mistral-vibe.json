@@ -5,8 +5,19 @@
   "anchors": [],
   "rules": [
     {
+      "id": "compaction_in_progress",
+      "why": "Vibe renders a square pulse on the live /compact row. Compaction can discard prompts queued before it finishes, so an empty composer must wait for the pulse to settle.",
+      "priority": 510,
+      "when": {
+        "region": "screen",
+        "rows": [{ "regex": "^[■□] +Compacting conversation history\\.\\.\\.$" }],
+        "endsWithinBottom": 12
+      },
+      "answer": { "state": "hold" }
+    },
+    {
       "id": "composer_ready",
-      "why": "Vibe 3.x on Windows sends no OSC 7501 (mistralai/mistral-vibe#1677) and Orca does not classify its `>> Vibe` working title. Its empty composer (lone `>` between rules, over the `ctx` gauge footer) stays painted mid-turn, so the six rows above it decide: a turn paints its snake spinner, a `◷ Waiting…` line, an elapsed `(12s` and `Esc/Ctrl+C to interrupt` (or the narrator's `to stop`) there, and a failed start or crashed app server leaves its error there. The banner cat's braille rows never read as a spinner. The painted caret blinks, so quiet is not required.",
+      "why": "Vibe 3.x on Windows sends no OSC 7501 (mistralai/mistral-vibe#1677) and Orca does not classify its `>> Vibe` working title. Its empty composer (lone `>` between rules, over the `ctx` gauge footer) stays painted mid-turn, so the six rows above it decide: a turn paints its snake spinner, a `◷ Waiting…` line, an elapsed `(12s` and `Esc/Ctrl+C to interrupt` (or the narrator row's `summarizing`/`speaking … to stop`) there, and a failed start or crashed app server leaves its error there. The banner cat's braille rows never read as a spinner. The painted caret blinks, so quiet is not required.",
       "priority": 500,
       "when": {
         "region": "screen",
@@ -16,7 +27,8 @@
               { "regex": "^[⠀-⣿]{1,2}\\s+[^\\s⠀-⣿]" },
               { "regex": "^◷ \\S[^…]*…" },
               { "regex": "(?:^|…\\s*)\\(\\d+[hms]" },
-              { "regex": "(?:esc|ctrl\\+c) to (?:interrupt|stop)\\b", "ignoreCase": true },
+              { "regex": "(?:esc|ctrl\\+c) to interrupt\\b", "ignoreCase": true },
+              { "regex": "^[▁-█]{1,3} (?:summarizing|speaking) Esc/Ctrl\\+C to stop\\b" },
               { "regex": "^failed to initialize:", "ignoreCase": true },
               { "regex": "app server closed unexpectedly", "ignoreCase": true }
             ]
@@ -26,7 +38,8 @@
               { "regex": "^[⠀-⣿]{1,2}\\s+[^\\s⠀-⣿]" },
               { "regex": "^◷ \\S[^…]*…" },
               { "regex": "(?:^|…\\s*)\\(\\d+[hms]" },
-              { "regex": "(?:esc|ctrl\\+c) to (?:interrupt|stop)\\b", "ignoreCase": true },
+              { "regex": "(?:esc|ctrl\\+c) to interrupt\\b", "ignoreCase": true },
+              { "regex": "^[▁-█]{1,3} (?:summarizing|speaking) Esc/Ctrl\\+C to stop\\b" },
               { "regex": "^failed to initialize:", "ignoreCase": true },
               { "regex": "app server closed unexpectedly", "ignoreCase": true }
             ]
@@ -36,7 +49,8 @@
               { "regex": "^[⠀-⣿]{1,2}\\s+[^\\s⠀-⣿]" },
               { "regex": "^◷ \\S[^…]*…" },
               { "regex": "(?:^|…\\s*)\\(\\d+[hms]" },
-              { "regex": "(?:esc|ctrl\\+c) to (?:interrupt|stop)\\b", "ignoreCase": true },
+              { "regex": "(?:esc|ctrl\\+c) to interrupt\\b", "ignoreCase": true },
+              { "regex": "^[▁-█]{1,3} (?:summarizing|speaking) Esc/Ctrl\\+C to stop\\b" },
               { "regex": "^failed to initialize:", "ignoreCase": true },
               { "regex": "app server closed unexpectedly", "ignoreCase": true }
             ]
@@ -46,7 +60,8 @@
               { "regex": "^[⠀-⣿]{1,2}\\s+[^\\s⠀-⣿]" },
               { "regex": "^◷ \\S[^…]*…" },
               { "regex": "(?:^|…\\s*)\\(\\d+[hms]" },
-              { "regex": "(?:esc|ctrl\\+c) to (?:interrupt|stop)\\b", "ignoreCase": true },
+              { "regex": "(?:esc|ctrl\\+c) to interrupt\\b", "ignoreCase": true },
+              { "regex": "^[▁-█]{1,3} (?:summarizing|speaking) Esc/Ctrl\\+C to stop\\b" },
               { "regex": "^failed to initialize:", "ignoreCase": true },
               { "regex": "app server closed unexpectedly", "ignoreCase": true }
             ]
@@ -56,7 +71,8 @@
               { "regex": "^[⠀-⣿]{1,2}\\s+[^\\s⠀-⣿]" },
               { "regex": "^◷ \\S[^…]*…" },
               { "regex": "(?:^|…\\s*)\\(\\d+[hms]" },
-              { "regex": "(?:esc|ctrl\\+c) to (?:interrupt|stop)\\b", "ignoreCase": true },
+              { "regex": "(?:esc|ctrl\\+c) to interrupt\\b", "ignoreCase": true },
+              { "regex": "^[▁-█]{1,3} (?:summarizing|speaking) Esc/Ctrl\\+C to stop\\b" },
               { "regex": "^failed to initialize:", "ignoreCase": true },
               { "regex": "app server closed unexpectedly", "ignoreCase": true }
             ]
@@ -66,7 +82,8 @@
               { "regex": "^[⠀-⣿]{1,2}\\s+[^\\s⠀-⣿]" },
               { "regex": "^◷ \\S[^…]*…" },
               { "regex": "(?:^|…\\s*)\\(\\d+[hms]" },
-              { "regex": "(?:esc|ctrl\\+c) to (?:interrupt|stop)\\b", "ignoreCase": true },
+              { "regex": "(?:esc|ctrl\\+c) to interrupt\\b", "ignoreCase": true },
+              { "regex": "^[▁-█]{1,3} (?:summarizing|speaking) Esc/Ctrl\\+C to stop\\b" },
               { "regex": "^failed to initialize:", "ignoreCase": true },
               { "regex": "app server closed unexpectedly", "ignoreCase": true }
             ]

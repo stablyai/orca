@@ -2,7 +2,7 @@
 // allowlist, then read by every review page, the safety check, the archive and the recipient's writer.
 // Nothing reads the raw files again.
 import { parseDocument, stringify } from 'yaml'
-import { isBotAvatarImage } from '../../../shared/bot-avatar'
+import { isBotAvatarImage } from '#shared/bot-avatar'
 import {
   BOT_PACKAGE_AVATAR_PATH,
   BOT_PACKAGE_SOUL_PATH,
@@ -10,9 +10,9 @@ import {
   botPackagePartOf,
   type BotPackageV1,
   type BotShareFlag
-} from '../../../shared/bots/bot-package'
-import { scanBotText, withoutUnsafeText } from '../../../shared/bots/bot-text-scan'
-import { compareCodeUnits } from './bot-package-transport'
+} from '#shared/bots/sharing/bot-package'
+import { scanBotText, withoutUnsafeText } from '#shared/bots/sharing/bot-text-scan'
+import { compareCodeUnits } from '#shared/text/compare-code-units'
 import { stripPngMetadata } from './png-metadata-strip'
 
 /** A file as written, by its package path; documents only, so always text. */
@@ -121,7 +121,10 @@ export function skillMdFor(text: string, name: string): { text: string; dropped:
 
 /** A tool address that carries a credential (`?token=`, `?key=`…) is never kept. */
 function toolUrlCarriesSecret(url: string): boolean {
-  return scanBotText(url).some((flag) => flag.kind === 'secret')
+  const { pathname, search } = new URL(url)
+  return [url, `https://tool${pathname}${search}`].some((address) =>
+    scanBotText(address).some((flag) => flag.kind === 'secret')
+  )
 }
 
 /** bot.json's strings, each with its dotted path. */

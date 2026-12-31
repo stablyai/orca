@@ -1,3 +1,4 @@
+import type { HostSettingsReply } from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
 import { useEffect, useOptimistic, useTransition } from 'react'
 import { toast } from 'sonner'
 import { onProviderAccountOrderChanged } from '@/lib/provider-account-order-window-event'
@@ -7,13 +8,13 @@ import {
   normalizeProviderAccountOrder,
   type OrderedAccountProvider,
   type ProviderAccountOrder
-} from '../../../../../shared/agent-accounts/provider-account-order'
-import { getManagedAccountPrimaryLabel } from '../../../../../shared/agent-accounts/managed-account-display-names'
-import { errorMessage } from '../../../../../shared/errors/error-message'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { readHostOwnedSetting } from '../../../../../shared/settings/host-owned-settings'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { useServerSettingValue, type HostSettingsReply } from '../host-scope/use-host-setting'
+} from '#shared/agent-accounts/provider-account-order'
+import { getManagedAccountPrimaryLabel } from '#shared/agent-accounts/managed-account-display-names'
+import { errorMessage } from '#shared/errors/error-message'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { readHostOwnedSetting } from '#shared/settings/host-owned-settings'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { useServerSettingValue } from '../host-scope/use-host-setting'
 import type { SavedAccountReorder } from './sortable-account-rows'
 
 export type AccountsPaneOrder = {
@@ -23,10 +24,13 @@ export type AccountsPaneOrder = {
 }
 
 const EMPTY_ORDER: ProviderAccountOrder = {}
-const readAccountOrder = (settings: HostSettingsReply) => ({
-  enabled: readHostOwnedSetting(settings, 'experimentalAccountSwitching') === true,
-  order: readHostOwnedSetting(settings, 'providerAccountOrder')
-})
+// COMPAT: older hosts omit boolean automaticAccountSwitching and reject order/auto-switch when experiment is false.
+const readAccountOrder = (settings: HostSettingsReply) =>
+  typeof settings.automaticAccountSwitching !== 'boolean' &&
+  'experimentalAccountSwitching' in settings &&
+  settings.experimentalAccountSwitching === false
+    ? undefined
+    : readHostOwnedSetting(settings, 'providerAccountOrder')
 
 export function useAccountsPaneOrder(
   environmentId: string | null,
@@ -50,13 +54,9 @@ export function useAccountsPaneOrder(
   )
   const saved = environmentId
     ? setting.state === 'ready'
-      ? setting.value.enabled
-        ? setting.value.order
-        : undefined
+      ? setting.value
       : undefined
-    : settings.experimentalAccountSwitching === true
-      ? (settings.providerAccountOrder ?? EMPTY_ORDER)
-      : undefined
+    : (settings.providerAccountOrder ?? EMPTY_ORDER)
   const [saving, startTransition] = useTransition()
   const [value, showOrder] = useOptimistic(
     saved ?? EMPTY_ORDER,
@@ -94,7 +94,8 @@ export function orderedAccountList<
   provider: OrderedAccountProvider,
   roster: readonly T[],
   visible: readonly T[],
-  disabled: boolean
+  disabled: boolean,
+  paused?: (account: T) => boolean
 ): { accounts: readonly T[]; reorder?: SavedAccountReorder<T> } {
   if (!ordering) {
     return { accounts: visible }
@@ -110,6 +111,7 @@ export function orderedAccountList<
     reorder: {
       label: getManagedAccountPrimaryLabel,
       saving: disabled || ordering.saving,
+      paused,
       move: (next) => save(provider, applyProviderAccountViewOrder(roster, ids, next))
     }
   }

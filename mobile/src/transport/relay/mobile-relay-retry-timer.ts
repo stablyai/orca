@@ -1,6 +1,6 @@
 import type { ScheduleTimer } from '../../platform/timer-scheduler'
 
-type RetryTimerDependencies = {
+export type RetryTimerDependencies = {
   now: () => number
   setTimer: ScheduleTimer
   clearTimer: typeof clearTimeout
@@ -48,11 +48,25 @@ export class RelayRetryTimer {
     }
   }
 
-  scheduleRetry(delay: number, fire: () => void): void {
-    if (this.timer) {
-      return
+  // A cooldown may finish before a new network's direct head start expires.
+  whenHeld(fire: () => void): void {
+    if (this.held) {
+      fire()
+    } else {
+      this.scheduleRetry(0, fire)
     }
-    this.retry = { dueAt: this.dependencies.now() + delay, fire }
+  }
+
+  scheduleRetry(delay: number, fire: () => void): void {
+    const dueAt = this.dependencies.now() + delay
+    if (this.timer) {
+      // A handoff dial's failure can book a shorter cooldown than the old network's pending timer.
+      if (this.tickArmed || !this.retry || dueAt >= this.retry.dueAt) {
+        return
+      }
+      this.clear()
+    }
+    this.retry = { dueAt, fire }
     if (!this.held) {
       this.pause()
       return

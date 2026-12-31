@@ -48,7 +48,7 @@ import {
 } from './agent-title-name-anchoring'
 
 /** Collect before ranking: anchored identity names outrank vendor glyphs, which outrank free-text mentions. Free text alone never identifies a pane; prefer no icon to a wrong one. Activity parsing handles generic busy signals separately. */
-export type AgentTitleEvidenceReason =
+type AgentTitleEvidenceReason =
   | 'anchored'
   | 'vendor-marker'
   | 'conflicting-anchored-names'
@@ -99,15 +99,14 @@ function agentForSyntheticTitle(text: string): TerminalAgent | null {
   for (const agent of SYNTHETIC_AGENT_TITLE_AGENTS) {
     const profile = SYNTHETIC_AGENT_TITLE_PROFILES[agent]
     const emittedLabels = [profile.permissionLabel, profile.idleLabel]
-    if (profile.synthesizeWorkingTitle !== false) {
-      // Working labels are emitted only as spinner frames; a bare name is free text.
-      if (
-        profile.synthesizeTerminalTitle !== false &&
-        containsAgentSpinnerGlyph(trimmed) &&
-        normalized === profile.workingLabel.toLowerCase()
-      ) {
-        return agent
-      }
+    // Working labels are emitted only as spinner frames; a bare name is free text.
+    if (
+      profile.synthesizeWorkingTitle !== false &&
+      profile.synthesizeTerminalTitle !== false &&
+      containsAgentSpinnerGlyph(trimmed) &&
+      normalized === profile.workingLabel.toLowerCase()
+    ) {
+      return agent
     }
     if (
       profile.synthesizeTerminalTitle !== false &&
@@ -123,6 +122,11 @@ function collectVendorMarkers(segments: readonly string[]): TerminalAgent[] {
   const markers = new Set<TerminalAgent>()
   for (const segment of segments) {
     // Only a leading identity-position sigil counts; the same glyph inside task text is decoration.
+    const geminiSigil = GEMINI_GLYPHS.some((glyph) => segment.startsWith(glyph))
+    // Qoder and DSH titles share the glyphs.
+    if (geminiSigil && !isQoderTerminalTitle(segment) && !isDshTerminalTitle(segment)) {
+      markers.add('gemini')
+    }
     if (
       segment.startsWith(`${CLAUDE_IDLE} `) ||
       segment === CLAUDE_IDLE ||
@@ -201,10 +205,11 @@ function collectAnchoredNames(
 }
 
 /** Only neutral headers advance; payload pipes never become candidates. */
-function observerFrameStart(title: string): number {
+export function observerFrameStart(title: string): number {
   let start = 0
+  // MCode's leading part is its status label, not a wrapper; its app-name suffix owns the whole frame.
   let boundary = title.indexOf(WRAPPER_SEPARATOR)
-  while (boundary >= 0) {
+  while (boundary >= 0 && agentForWholeTitle(title) !== 'minimax-code') {
     // Retain the separator's first space for whitespace-delimited native brands.
     const header = title.slice(start, boundary + 1)
     const undecorated = stripLeadingAgentTitleDecorationOrEmpty(header).trim()
@@ -255,8 +260,7 @@ function collectObserverAnchors(title: string): TerminalAgent[] {
   } else if (piBrand || isLegacyPiCompatibleTitle(segment)) {
     agent = piBrand === 'OMP' ? 'omp' : 'pi'
   } else if (GEMINI_GLYPHS.some((glyph) => segment.startsWith(glyph))) {
-    // Qoder and DSH were matched above; a bare Gemini-family glyph names no supported agent.
-    agent = null
+    agent = 'gemini'
   } else if (genericClaude) {
     agent = agentForNativeFrame(segment) === 'claude' ? 'claude' : null
   } else {

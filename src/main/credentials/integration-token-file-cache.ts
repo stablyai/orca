@@ -1,6 +1,6 @@
 import { inCredentialFileOrder } from './credential-file-io'
 import { readFile } from 'node:fs/promises'
-import type { IntegrationCredentialService } from '../../shared/secure-storage/integration-credential-errors'
+import type { IntegrationCredentialService } from '#shared/secure-storage/integration-credential-errors'
 import {
   CredentialDecryptionError,
   credentialFileHasContent,
@@ -50,7 +50,7 @@ export function createIntegrationTokenFileCache(args: {
       return null
     }
     try {
-      const token = readStoredCredentialToken(args.service, await readFile(args.filePath(id)))
+      const token = await readStoredCredentialToken(args.service, await readFile(args.filePath(id)))
       if ((await stateFor(id)) !== state) {
         return await readToken(id, force)
       }

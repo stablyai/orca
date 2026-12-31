@@ -1,25 +1,30 @@
 import type * as pty from 'node-pty'
-import { PhysicalExitTracker } from '../../../shared/process-observation/physical-exit-tracker'
+import { PhysicalExitTracker } from '#shared/process-observation/physical-exit-tracker'
 import { killWithDescendantSweep } from '../../pty/process-retirement/pty-descendant-termination'
+import { excludeCodexManagedDaemons } from '../../pty/process-retirement/pty-shell-job-preservation'
 import { terminateShutdownDescendants } from '../../daemon/sessions/terminal-descendant-shutdown'
+import { forceKillPosixPtyProcessGroupsSync } from '../../pty/process-retirement/posix-pty-process-groups'
+import { shouldHangUpPosixPtyRoot } from '../../pty/process-retirement/posix-pty-root-hangup'
 import {
-  forceKillPosixPtyProcessGroups,
-  forceKillPosixPtyProcessGroupsSync
-} from '../../pty/process-retirement/posix-pty-process-groups'
-import { PendingPtyGroupSweep } from '../../pty/process-retirement/pending-pty-group-sweep'
+  forceKillPosixGroup,
+  groupSweepFor,
+  hangUpThenForceKillPosixGroup
+} from './local-pty-posix-group-kill'
 import { terminatePtyJob } from '../../windows/windows-pty-job'
 import {
   clearLocalPtyForceKillTimer,
   clearPtyState,
   disposePtyExitListener,
   disposePtyListeners,
+  ensurePtyEnding,
   ptyAgentSessionIds,
-  ptyForceKillTimers,
+  ptyEndings,
+  ptyLastRecognizedForeground,
   ptyPhysicalExits,
   ptyProcesses,
   ptyReportsChildExitStatus,
   ptyShutdownOperations,
-  ptyTerminationMode,
+  restoreTerminationMode,
   ptyLoadGeneration,
   runPtyCleanup,
   type PtyShutdownOperation
@@ -47,27 +52,32 @@ function waitForPtyPhysicalExit(id: string, physicalExit?: PhysicalExitTracker):
   )
 }
 
-const groupSweeps = new WeakMap<pty.IPty, PendingPtyGroupSweep>()
+const isRustPtyHost = (proc: pty.IPty): boolean =>
+  'isRustPtyHost' in proc && proc.isRustPtyHost === true
 
-function groupSweepFor(proc: pty.IPty): PendingPtyGroupSweep {
-  let sweep = groupSweeps.get(proc)
-  if (!sweep) {
-    sweep = new PendingPtyGroupSweep()
-    groupSweeps.set(proc, sweep)
-  }
-  return sweep
-}
-
-function killLocalPtyProcess(proc: pty.IPty, immediate: boolean): void {
+function killLocalPtyProcess(
+  id: string,
+  proc: pty.IPty,
+  immediate: boolean,
+  hangUpRoot = false
+): Promise<void> | void {
   if (process.platform === 'win32') {
     proc.kill()
-    return
-  }
-  if (!immediate) {
+  } else if (!immediate) {
     proc.kill('SIGTERM')
-    return
+  } else if (hangUpRoot) {
+    return hangUpThenForceKillPosixGroup(id, proc)
+  } else {
+    return forceKillPosixGroup(id, proc)
   }
-  forceKillPosixPtyProcessGroupsSync(proc.pid, () => proc.kill('SIGKILL'))
+}
+
+function releasePtyHandleAfterKill(proc: pty.IPty): void {
+  // Shutdown/orphan cleanup can overlap; retain onExit and tracking until physical exit.
+  // RustPtyHandle.destroy() clears exit listeners immediately, so wait for physical onExit instead.
+  if (!isRustPtyHost(proc)) {
+    destroyPtyProcess(proc, { alreadyKilled: true })
+  }
 }
 
 function armLocalPtyForceKill(
@@ -75,46 +85,38 @@ function armLocalPtyForceKill(
   proc: pty.IPty,
   options: { delayMs?: number; attemptsRemaining?: number } = {}
 ): void {
-  if (ptyProcesses.get(id) !== proc || ptyTerminationMode.get(id) !== 'graceful') {
+  // Held by reference: a sweep that fails after the exit must not mark the id's next PTY.
+  const ending = ptyEndings.get(id)
+  if (ptyProcesses.get(id) !== proc || ending?.terminationMode !== 'graceful') {
     return
   }
   const attemptsRemaining = options.attemptsRemaining ?? 2
   const timer = setTimeout(() => {
-    ptyForceKillTimers.delete(id)
-    if (ptyProcesses.get(id) !== proc || ptyTerminationMode.get(id) !== 'graceful') {
+    ending.forceKillTimer = undefined
+    if (ptyProcesses.get(id) !== proc || ending.terminationMode !== 'graceful') {
       return
     }
-    ptyTerminationMode.set(id, 'force')
+    ending.terminationMode = 'force'
     // Graceful mode is POSIX-only, so this deadline never reaches the ConPTY kill path.
-    groupSweepFor(proc)
-      .track(
-        forceKillPosixPtyProcessGroups(proc.pid, () => proc.kill('SIGKILL'), {
-          ownsRoot: () => ptyProcesses.get(id) === proc
+    forceKillPosixGroup(id, proc).catch((error: unknown) => {
+      ending.terminationMode = 'graceful'
+      console.error('[pty] failed to force-kill PTY after graceful deadline', { id, error })
+      // Why: a transient native rejection must not consume the only SIGKILL owner while shutdown still awaits physical exit.
+      if (attemptsRemaining > 1) {
+        armLocalPtyForceKill(id, proc, {
+          delayMs: LOCAL_PTY_FORCE_KILL_RETRY_MS,
+          attemptsRemaining: attemptsRemaining - 1
         })
-      )
-      .catch((error: unknown) => {
-        ptyTerminationMode.set(id, 'graceful')
-        console.error('[pty] failed to force-kill PTY after graceful deadline', { id, error })
-        // Why: a transient native rejection must not consume the only SIGKILL owner while shutdown still awaits physical exit.
-        if (attemptsRemaining > 1) {
-          armLocalPtyForceKill(id, proc, {
-            delayMs: LOCAL_PTY_FORCE_KILL_RETRY_MS,
-            attemptsRemaining: attemptsRemaining - 1
-          })
-        }
-      })
+      }
+    })
   }, options.delayMs ?? LOCAL_PTY_GRACEFUL_FORCE_TIMEOUT_MS)
   timer.unref?.()
-  ptyForceKillTimers.set(id, timer)
+  ending.forceKillTimer = timer
 }
 
 export function destroyPtyProcess(proc: pty.IPty, options: { alreadyKilled?: boolean } = {}): void {
-  // Why: neutralize proc.kill before destroy(), whose close-listener SIGHUPs a possibly-recycled POSIX pid; destroy() frees the ptmx fd (docs/fix-pty-fd-leak.md); on Windows destroy() is itself kill().
-  if (
-    process.platform === 'win32' &&
-    options.alreadyKilled &&
-    !('isRustPtyHost' in proc && proc.isRustPtyHost === true)
-  ) {
+  // Why: neutralize proc.kill before destroy(), whose close-listener SIGHUPs a possibly-recycled POSIX pid; destroy() frees the ptmx fd; on Windows destroy() is itself kill().
+  if (process.platform === 'win32' && options.alreadyKilled && !isRustPtyHost(proc)) {
     return
   }
   if (process.platform !== 'win32') {
@@ -140,55 +142,70 @@ function finishPtyTermination(id: string, proc: pty.IPty): void {
     destroyPtyProcess(proc, { alreadyKilled: true })
     return
   }
-  const previousMode = ptyTerminationMode.get(id)
+  const ending = ensurePtyEnding(id)
+  const previousMode = ending.terminationMode
+  const revertOnError = (): void => {
+    if (restoreTerminationMode(id, proc, 'force', previousMode) && previousMode === 'graceful') {
+      armLocalPtyForceKill(id, proc, {
+        delayMs: LOCAL_PTY_FORCE_KILL_RETRY_MS,
+        attemptsRemaining: 1
+      })
+    }
+  }
   // Escalate outstanding graceful shutdown before cleanup neutralizes kill and disables its deadline.
   if (previousMode !== 'force') {
     clearLocalPtyForceKillTimer(id)
-    ptyTerminationMode.set(id, 'force')
+    ending.terminationMode = 'force'
     try {
-      killLocalPtyProcess(proc, true)
-    } catch {
-      if (previousMode === 'graceful') {
-        ptyTerminationMode.set(id, previousMode)
-        armLocalPtyForceKill(id, proc, {
-          delayMs: LOCAL_PTY_FORCE_KILL_RETRY_MS,
-          attemptsRemaining: 1
-        })
-      } else {
-        ptyTerminationMode.delete(id)
+      const pendingKill = killLocalPtyProcess(id, proc, true)
+      if (pendingKill) {
+        void pendingKill.then(() => releasePtyHandleAfterKill(proc), revertOnError)
+        return
       }
-      /* Process may already be dead. */
+    } catch {
+      revertOnError()
       return
     }
   }
-  // Shutdown/orphan cleanup can overlap; retain onExit and tracking until physical exit.
-  // RustPtyHandle.destroy() clears exit listeners immediately, so wait for physical onExit instead.
-  if (!('isRustPtyHost' in proc && proc.isRustPtyHost === true)) {
-    destroyPtyProcess(proc, { alreadyKilled: true })
-  }
+  releasePtyHandleAfterKill(proc)
 }
 
-function requestTrackedPtyShutdown(id: string, proc: pty.IPty, immediate: boolean): void {
-  const previousMode = ptyTerminationMode.get(id)
+function requestTrackedPtyShutdown(
+  id: string,
+  proc: pty.IPty,
+  immediate: boolean,
+  hangUpRoot = false
+): Promise<void> | void {
+  const ending = ensurePtyEnding(id)
+  const previousMode = ending.terminationMode
   // Bare ConPTY kill closes the pseudoconsole; Windows has no graceful-signal phase.
   const requestedMode = immediate || process.platform === 'win32' ? 'force' : 'graceful'
-  if (!previousMode || (requestedMode === 'force' && previousMode !== 'force')) {
-    ptyTerminationMode.set(id, requestedMode)
-    try {
-      killLocalPtyProcess(proc, immediate)
-      if (requestedMode === 'graceful') {
-        armLocalPtyForceKill(id, proc)
-      } else {
-        clearLocalPtyForceKillTimer(id)
-      }
-    } catch (error) {
-      if (previousMode) {
-        ptyTerminationMode.set(id, previousMode)
-      } else {
-        ptyTerminationMode.delete(id)
-      }
-      throw error
+  if (previousMode && (requestedMode !== 'force' || previousMode === 'force')) {
+    return
+  }
+  // Asked for now, whatever an earlier sweep that failed to land wanted.
+  ending.isOrphanSweep = false
+  ending.terminationMode = requestedMode
+  const revert = (error: unknown): never => {
+    if (
+      restoreTerminationMode(id, proc, requestedMode, previousMode) &&
+      previousMode === 'graceful' &&
+      !ending.forceKillTimer
+    ) {
+      armLocalPtyForceKill(id, proc)
     }
+    throw error
+  }
+  try {
+    const pendingKill = killLocalPtyProcess(id, proc, immediate, hangUpRoot)
+    if (requestedMode === 'graceful') {
+      armLocalPtyForceKill(id, proc)
+    } else {
+      clearLocalPtyForceKillTimer(id)
+    }
+    return pendingKill?.catch(revert)
+  } catch (error) {
+    revert(error)
   }
 }
 
@@ -198,6 +215,10 @@ async function shutdownTrackedPty(
   operation: PtyShutdownOperation
 ): Promise<void> {
   const physicalExit = ptyPhysicalExits.get(id)
+  const isAgent = ptyAgentSessionIds.has(id)
+  const shellIsRootChild = ptyReportsChildExitStatus.get(id) === false
+  let hangUpRoot = false
+  let rootKill: Promise<void> | undefined
   const signalRoot = (): void => {
     // Natural exit can race descendant capture; never signal after losing this PTY handle.
     if (ptyProcesses.get(id) !== proc) {
@@ -206,21 +227,27 @@ async function shutdownTrackedPty(
     // Cancel startup delivery now, but keep the exit listener and ownership maps until node-pty reports physical exit.
     runPtyCleanup(id)
     operation.rootSignalled = true
-    requestTrackedPtyShutdown(id, proc, operation.immediate)
+    rootKill = requestTrackedPtyShutdown(id, proc, operation.immediate, hangUpRoot) ?? undefined
   }
-  if (ptyAgentSessionIds.has(id) || operation.immediate) {
+  if (isAgent || operation.immediate) {
     // Typed agents also detach tool process groups; immediate close must snapshot before root exit.
     await killWithDescendantSweep(proc.pid, signalRoot, {
       ownsRoot: () => ptyProcesses.get(id) === proc,
-      terminateOwnedTree: () => terminatePtyJob(proc),
+      terminateOwnedTree: () =>
+        terminatePtyJob(proc, isAgent || ptyLastRecognizedForeground.get(id)?.pid != null),
       terminateDescendants: (snapshot) =>
-        terminateShutdownDescendants(snapshot, ptyReportsChildExitStatus.get(id) === false),
+        excludeCodexManagedDaemons(snapshot)
+          .then((owned) => terminateShutdownDescendants(owned, shellIsRootChild))
+          .then((verdict) => {
+            hangUpRoot = !isAgent && shouldHangUpPosixPtyRoot(verdict, shellIsRootChild)
+          }),
       // Group SIGKILL must wait out the SIGTERM grace so agents can run exit hooks (Claude SessionEnd).
       awaitEscalation: () => operation.immediate
     })
   } else {
     signalRoot()
   }
+  await rootKill
   await waitForPtyPhysicalExit(id, physicalExit)
 }
 
@@ -234,7 +261,7 @@ export async function shutdownLocalPty(
     if (opts.immediate === true) {
       pending.immediate = true
       if (pending.rootSignalled && ptyProcesses.get(id) === pending.proc) {
-        requestTrackedPtyShutdown(id, pending.proc, true)
+        await requestTrackedPtyShutdown(id, pending.proc, true)
       }
     }
     await pending.promise
@@ -261,10 +288,16 @@ export async function shutdownLocalPty(
   }
 }
 
-export function killOrphanedLocalPtys(currentGeneration: number): { id: string }[] {
+export function killOrphanedLocalPtys(
+  currentGeneration: number,
+  canSweep: (id: string) => boolean
+): { id: string }[] {
   const killed: { id: string }[] = []
   for (const [id, proc] of ptyProcesses) {
-    if ((ptyLoadGeneration.get(id) ?? -1) < currentGeneration) {
+    if ((ptyLoadGeneration.get(id) ?? -1) < currentGeneration && canSweep(id)) {
+      if (!ptyEndings.get(id)?.terminationMode && !ptyShutdownOperations.has(id)) {
+        ensurePtyEnding(id).isOrphanSweep = true
+      }
       requestPtyTermination(id, proc)
       killed.push({ id })
     }
@@ -278,7 +311,7 @@ export function killAllLocalPtys(): void {
     runPtyCleanup(id)
     disposePtyListeners(id)
     disposePtyExitListener(id)
-    if (!(process.platform === 'win32' && ptyTerminationMode.has(id))) {
+    if (!(process.platform === 'win32' && ptyEndings.get(id)?.terminationMode)) {
       try {
         if (ptyAgentSessionIds.has(id) && process.platform !== 'win32') {
           // Synchronous quit must sweep agent groups before releasing node-pty or OMP workers can survive.

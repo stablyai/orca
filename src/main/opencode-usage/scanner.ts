@@ -1,5 +1,5 @@
 import { dirname } from 'node:path'
-import { yieldToEventLoop } from '../../shared/concurrency/event-loop-yield'
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 import Database from '../sqlite/sync-database'
 import { createUsageEventAggregation } from '../usage/rollups/usage-event-aggregation'
 import {
@@ -75,7 +75,7 @@ export async function parseOpenCodeUsageDatabase(
   const db = new Database(dbPath, { readonly: true, fileMustExist: true })
   try {
     db.pragma('query_only = ON')
-    const events: OpenCodeUsageAttributedEvent[] = []
+    const usage = openCodeUsageAggregation.createAccumulator()
     const claimedBySessionId = new Map<string, boolean>()
     let hasDeferredClaims = false
     for (const row of selectUsageRows(db)) {
@@ -95,12 +95,12 @@ export async function parseOpenCodeUsageDatabase(
       }
       const attributed = await attributeOpenCodeUsageEvent(parsed, resolveWorktree)
       if (attributed) {
-        events.push(attributed)
+        usage.add(attributed)
       }
     }
     return {
       ...processedDatabase,
-      ...openCodeUsageAggregation.aggregate(events),
+      ...usage.finalize(),
       ownedSessionIds: [...claimedBySessionId.entries()]
         .filter(([, owned]) => owned)
         .map(([sessionId]) => sessionId),
@@ -153,6 +153,8 @@ export async function scanOpenCodeUsageDatabases(
       previous &&
       previous.mtimeMs === databaseInfo.mtimeMs &&
       previous.size === databaseInfo.size &&
+      previous.walMtimeMs === databaseInfo.walMtimeMs &&
+      previous.walSize === databaseInfo.walSize &&
       Array.isArray(previous.ownedSessionIds) &&
       typeof previous.hasDeferredClaims === 'boolean'
     if (canReuse) {

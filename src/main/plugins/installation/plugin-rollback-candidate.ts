@@ -1,9 +1,9 @@
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { parseHostPluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
+import { parseHostPluginManifest } from '#shared/plugins/manifest/plugin-manifest'
 import { readPluginCurrentPointer, readPluginRolledBackFrom } from './plugin-current-pointer'
 import { readPluginManifestText } from '../artifacts/plugin-manifest-file'
-import { PLUGIN_CONTENT_HASH_PATTERN } from '../../../shared/plugins/installation/plugin-install-lockfile'
+import { PLUGIN_CONTENT_HASH_PATTERN } from '#shared/plugins/installation/plugin-install-lockfile'
 
 export type PluginRollbackCandidate =
   | { ok: true; currentContentHash: string; contentHash: string }

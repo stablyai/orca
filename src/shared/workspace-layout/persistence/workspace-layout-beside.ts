@@ -42,9 +42,9 @@ export const SESSION_FIELD_OWNERS = {
   activeGroupIdByWorktree: 'view',
   activeConnectionIdsAtShutdown: 'carried',
   remoteSessionIdsByTabId: 'carried',
-  desktopRelayOwnerByTabId: 'carried',
-  desktopRelayAdoptionVersion: 'carried',
   lastVisitedAtByWorktreeId: 'view',
+  // Stamped by the host on its teammates' partition; no window writes it.
+  tabListChangedAtByWorktree: 'carried',
   defaultTerminalTabsAppliedByWorktreeId: 'layout',
   sleepingAgentSessionsByPaneKey: 'layout',
   terminalPtyIncarnationsByPaneKey: 'layout',
@@ -61,9 +61,9 @@ type FieldsOwnedBy<Owner extends SessionFieldOwner> = {
     : never
 }[keyof typeof SESSION_FIELD_OWNERS]
 
-export type ViewSessionField = FieldsOwnedBy<'view'>
+type ViewSessionField = FieldsOwnedBy<'view'>
 export type FactSessionField = FieldsOwnedBy<'fact'>
-export type CarriedSessionField = FieldsOwnedBy<'carried'>
+type CarriedSessionField = FieldsOwnedBy<'carried'>
 
 export const VIEW_SESSION_FIELDS = /* @__PURE__ */ sessionFieldsOwnedBy('view')
 export const FACT_SESSION_FIELDS = /* @__PURE__ */ sessionFieldsOwnedBy('fact')
@@ -88,9 +88,15 @@ export type DesktopLayoutView = Pick<WorkspaceSessionState, ViewSessionField> & 
   editorDrafts: Record<string, Record<string, EditorDraft>>
 }
 
-export type EditorDraft = Pick<PersistedOpenFile, 'dirtyDraftContent' | 'lastKnownDiskSignature'>
+export const EDITOR_DRAFT_FIELDS = [
+  'dirtyDraftContent',
+  'lastKnownDiskSignature',
+  'strandedDrafts',
+  'fromProjectMove',
+  'workspaceMissing'
+] as const
 
-export const EDITOR_DRAFT_FIELDS = ['dirtyDraftContent', 'lastKnownDiskSignature'] as const
+export type EditorDraft = Pick<PersistedOpenFile, (typeof EDITOR_DRAFT_FIELDS)[number]>
 
 export const BROWSER_TAB_LAYOUT_FIELDS = [
   'id',

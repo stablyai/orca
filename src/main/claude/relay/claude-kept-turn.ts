@@ -1,19 +1,19 @@
-import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { isRootAgentJournalItem } from '../../../shared/agent-session/journal/agent-session-journal-producer'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
 import {
   agentJournalItemKey,
   parseAgentJournalItemKey
-} from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import type { ClaudeToolUse } from '../structured/journal/claude-structured-item-translation'
-import type { NativeChatBackgroundTaskBlock } from '../../../shared/native-chat/native-chat-types'
+import type { NativeChatBackgroundTaskBlock } from '#shared/native-chat/native-chat-types'
 import type { ClaudeBackgroundTaskRow } from '../background-tasks/claude-background-task-row-lifecycle'
-import { isSettledBackgroundTaskState } from '../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
+import { isSettledBackgroundTaskState } from '#shared/native-chat/input/task-lists/native-chat-background-task-row'
 import type { ClaudeOpenTurn } from '../structured/turns/claude-open-turn'
-import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import {
   claudeTurnLifecycleIdentity,
   type ClaudeCurrentTurn
@@ -54,7 +54,9 @@ export function keptClaudeTurn(
       turnId: turn.turnId,
       startedAt: turn.startedAt,
       ...(turn.requestedAt !== undefined ? { requestedAt: turn.requestedAt } : {}),
-      userItemId: turn.userItemId ?? running.itemId
+      userItemId: turn.userItemId ?? running.itemId,
+      ...(turn.originTurnItemId ? { originTurnItemId: turn.originTurnItemId } : {}),
+      ...(turn.originCallIds ? { originCallIds: turn.originCallIds } : {})
     }
   }
 }
@@ -130,7 +132,8 @@ export function adoptKeptClaudeWork(
     subagentLaunches: ReadonlyMap<string, string>
   },
   backgroundTasks: { rows: Map<string, ClaudeBackgroundTaskRow> },
-  subagents: { adoptKept: (taskId: string, toolUseId: string) => void }
+  subagents: { adoptKept: (taskId: string, toolUseId: string) => void },
+  toolOrigins?: { rememberTurn: (opened?: ClaudeCurrentTurn | null) => void }
 ): void {
   // Before any replayed or live frame of theirs, so each lands under its own subagent.
   for (const [taskId, toolUseId] of kept.subagentLaunches) {
@@ -143,6 +146,7 @@ export function adoptKeptClaudeWork(
   }
   if (kept.turn) {
     open.adoptKept(kept.turn)
+    toolOrigins?.rememberTurn(kept.turn)
   }
   for (const tool of kept.tools) {
     if (!tools.has(tool.id)) {

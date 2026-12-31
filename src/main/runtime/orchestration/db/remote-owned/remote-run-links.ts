@@ -7,8 +7,10 @@ import {
   transitionLifecycleWithDb
 } from '../lifecycle-transition'
 import type { OrchestrationDb } from '../orchestration-db'
+import { REMOTE_RUN_LINK_COLUMNS } from '../remote-row-column-lists'
 import { writtenRow } from './written-row'
 import { escalateWorkerFailure } from '../../workers/reports/worker-failure-escalation'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type RemoteRunLinkRow = {
   conversation_id: string
@@ -29,7 +31,7 @@ export type RemoteRunLinkRow = {
   created_at: string
 }
 
-/** The pairing a link was made under: the server's host key, this Orca's credential there, and the re-pair generation. */
+/** The pairing a link was made under: the server's host key, this Orca's credential there, and the revision at the time the link was opened, stored but not compared. */
 export type RemoteServerPin = Pick<
   RemoteRunLinkRow,
   'environment_id' | 'peer_fingerprint' | 'home_fingerprint' | 'pairing_revision'
@@ -44,13 +46,12 @@ export function remoteServerPin(server: OrchestrationWorkerServer): RemoteServer
   }
 }
 
-/** A re-made pairing reaches a different identity on the server, which owns none of this link's work. */
+/** A pairing re-made with another credential or host key reaches a different identity on the server, which owns none of this link's work. The revision also rises when only the route or local port changes, so it is not compared. */
 export function remoteRunLinkPinMatches(link: RemoteServerPin, server: RemoteServerPin): boolean {
   return (
     link.environment_id === server.environment_id &&
     link.peer_fingerprint === server.peer_fingerprint &&
-    link.home_fingerprint === server.home_fingerprint &&
-    link.pairing_revision === server.pairing_revision
+    link.home_fingerprint === server.home_fingerprint
   )
 }
 
@@ -58,9 +59,9 @@ export function getRemoteRunLink(
   db: OrchestrationDb,
   conversationId: string
 ): RemoteRunLinkRow | undefined {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table returns exactly its row shape.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: explicit column projection matches RemoteRunLinkRow.
   return db.db
-    .prepare('SELECT * FROM remote_run_links WHERE conversation_id = ?')
+    .prepare(`SELECT ${REMOTE_RUN_LINK_COLUMNS} FROM remote_run_links WHERE conversation_id = ?`)
     .get(conversationId) as RemoteRunLinkRow | undefined
 }
 
@@ -83,10 +84,10 @@ export function openRemoteRunLink(
   const pin = remoteServerPin(server)
   const transaction = beginLifecycleWriteTransaction(db.db, 'open_remote_run_link')
   try {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table returns exactly its row shape.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: explicit column projection matches RemoteRunLinkRow.
     const open = db.db
       .prepare(
-        `SELECT * FROM remote_run_links WHERE run_id = ? AND environment_id = ? AND state = 'open'`
+        `SELECT ${REMOTE_RUN_LINK_COLUMNS} FROM remote_run_links WHERE run_id = ? AND environment_id = ? AND state = 'open'`
       )
       .get(runId, pin.environment_id) as RemoteRunLinkRow | undefined
     let link = open
@@ -143,10 +144,10 @@ export function listOwedRemoteRunCancels(
   db: OrchestrationDb,
   environmentId: string
 ): RemoteRunLinkRow[] {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table returns exactly its row shape.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: explicit column projection matches RemoteRunLinkRow.
   return db.db
     .prepare(
-      `SELECT * FROM remote_run_links WHERE environment_id = ? AND state = 'cancel_owed' ORDER BY rowid`
+      `SELECT ${REMOTE_RUN_LINK_COLUMNS} FROM remote_run_links WHERE environment_id = ? AND state = 'cancel_owed' ORDER BY rowid`
     )
     .all(environmentId) as RemoteRunLinkRow[]
 }
@@ -219,7 +220,7 @@ export function closeRemoteRunLink(
         notify
       )
     }
-    db.db
+    const updated = db.db
       .prepare(
         `UPDATE remote_run_links SET state = 'closed', last_error = ?
          WHERE conversation_id = ? AND state <> 'closed'`
@@ -232,6 +233,9 @@ export function closeRemoteRunLink(
       )
       .run(conversationId)
     commitLifecycleWriteTransaction(db.db, transaction)
+    if (updated.changes > 0) {
+      db.crewChanges.notify()
+    }
   } catch (error) {
     rollbackLifecycleWriteTransaction(db.db, transaction)
     throw error
@@ -245,9 +249,11 @@ export function closeRemoteRunLinksOfChangedPairing(
   serverName: string,
   notify: (handle: string, messageType: string) => void
 ): void {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table returns exactly its row shape.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: explicit column projection matches RemoteRunLinkRow.
   const links = db.db
-    .prepare(`SELECT * FROM remote_run_links WHERE environment_id = ? AND state = 'open'`)
+    .prepare(
+      `SELECT ${REMOTE_RUN_LINK_COLUMNS} FROM remote_run_links WHERE environment_id = ? AND state = 'open'`
+    )
     .all(server.environment_id) as RemoteRunLinkRow[]
   for (const link of links) {
     if (!remoteRunLinkPinMatches(link, server)) {
@@ -290,7 +296,7 @@ export function noteRemoteRunLinkError(
     .prepare(
       `UPDATE remote_run_links SET last_error = ? WHERE conversation_id = ? AND state <> 'closed'`
     )
-    .run(error instanceof Error ? error.message : String(error), conversationId)
+    .run(errorMessage(error), conversationId)
 }
 
 /** The server answers again: every stop and cancel owed to it is due now instead of after its backoff. */

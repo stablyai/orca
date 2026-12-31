@@ -4,7 +4,7 @@ import { canonicalAgentSessionDigest } from '../../agent-session/lifecycle/opera
 import { parseAgentSessionOperationTimestamp } from '../../agent-session/lifecycle/operations/agent-session-host-authority'
 
 /** Digest launch behavior, excluding its operation ID and mutable host settings; changed defaults must not conflict with an honest retry. */
-export type AgentLaunchFingerprintInput = {
+type AgentLaunchFingerprintInput = {
   agent: string
   target:
     | { kind: 'existing'; worktree: string }
@@ -31,7 +31,12 @@ export type AgentLaunchFingerprintInput = {
 export function computeAgentLaunchFingerprint(input: AgentLaunchFingerprintInput): string {
   let target = input.target
   if (target.kind === 'create-worktree') {
-    const { cwdParentAmbiguous: _observation, ...create } = target.create
+    const {
+      cwdParentAmbiguous: _observation,
+      approvedSetupHash: _h,
+      approvedSetupHashes: _hs,
+      ...create
+    } = target.create
     target = { ...target, create }
   }
   return canonicalAgentSessionDigest({

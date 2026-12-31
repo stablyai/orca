@@ -1,8 +1,7 @@
 import {
   CheckoutIdentityRefusal,
   differentCheckoutAtPathError
-} from '../../../shared/worktree/removal/removal'
-import { removeHostTree } from '../../filesystem/host-tree-removal'
+} from '#shared/worktree/removal/removal'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import type { LocalWorktreeFilesystemOptions } from './local-worktree-filesystem'
 import {
@@ -21,13 +20,15 @@ import {
   ORPHANED_WORKTREE_DIRECTORY_MESSAGE
 } from './worktree-removal-safety'
 import { CLIENT_REMOVAL_HOME } from './worktree-removal-home-guard'
-import { renameDirectoryToWorktreeTrash } from './worktree-trash'
-import { throwIfSignalAborted } from '../../../shared/concurrency/abort-signal-reason'
+import { removeWorktreeTrashPath, renameDirectoryToWorktreeTrash } from './worktree-trash-rename'
+import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
 
 export async function cleanupLocalOrphanedWorktreeDirectory(
   repoPath: string,
   path: string,
   options: LocalWorktreeFilesystemOptions,
+  /** Thrown instead of deleting an existing folder; null when the deletion is forced. */
+  leftoverRefusal: Error | null,
   closeWatchers: (path: string) => Promise<void>,
   signal?: AbortSignal,
   markerOptions: { expectedMarker?: string; forbidAnyMarker?: boolean } = {},
@@ -51,6 +52,10 @@ export async function cleanupLocalOrphanedWorktreeDirectory(
     markerOptions
   )
   throwIfSignalAborted(signal)
+  // Git can't read an orphan's changes, so only a forced deletion may lose them.
+  if (guard && leftoverRefusal && !guard.alreadyAbsent) {
+    throw leftoverRefusal
+  }
   if (guard) {
     await closeWatchers(path)
     throwIfSignalAborted(signal)
@@ -86,7 +91,7 @@ export async function cleanupLocalOrphanedWorktreeDirectory(
         })
         if (trashPath) {
           await onTrashed?.(trashPath)
-          await removeHostTree(trashPath, { signal })
+          await removeWorktreeTrashPath(trashPath, signal)
           return
         }
       }

@@ -5,7 +5,12 @@ import { readHelloTriggers } from './trigger-messages.js'
 import { WebhookHookIdSchema } from './webhook-messages.js'
 import { webhookRuleId } from './webhook-names.js'
 import { CONNECTOR_PLACE_SOURCES, ConnectorHostDescription } from './connector-wire-scalars.js'
-import { AgentCardSchema, BotPurposeSchema, ConnectorBotShareSchema, SharePublicKeySchema } from './share-messages.js'
+import {
+  AgentCardSchema,
+  BotPurposeSchema,
+  ConnectorBotShareSchema,
+  SharePublicKeySchema
+} from './share-messages.js'
 import { ConnectorHelloWakeOfferSchema } from './wake-messages.js'
 
 export const CONNECTOR_PROMPT_KINDS = ['approval', 'question'] as const
@@ -38,6 +43,13 @@ const CapabilityList = z.array(z.string().min(1))
 // Display strings are capped so a hello's size is predictable; the machine shortens longer ones.
 const DisplayText = z.string().min(1).max(CONNECTOR_LIMITS.maxDisplayTextLength)
 
+// Sources where each bot has an app of its own, and the most rows each takes: one per workspace the
+// app is in, counted apart from the shared-app rows and together holding at most maxBotMembers people.
+const OWN_APP_ROWS = {
+  slack: CONNECTOR_LIMITS.maxBotSlackWorkspaces,
+  teams: CONNECTOR_LIMITS.maxBotTeamsCompanies
+}
+
 // A workspace of a source with one shared app for every bot (Linear, GitHub) where the owner turned
 // the bot on, and the people there (that source's user ids) the owner lets ask it.
 export const ConnectorBotWorkspaceSchema = z
@@ -48,14 +60,12 @@ export const ConnectorBotWorkspaceSchema = z
       .array(z.string().min(1).max(CONNECTOR_LIMITS.maxBotWorkspaceMemberIdLength))
       .max(CONNECTOR_LIMITS.maxBotMembers)
   })
-  // A Slack row splits the bot's Slack list by workspace, so it takes as many as that list.
+  // An own-app row holds part of the bot's one list for that source, so it takes as many as the list.
   .refine(
     (workspace) =>
-      workspace.source === 'slack' ||
+      workspace.source in OWN_APP_ROWS ||
       workspace.members.length <= CONNECTOR_LIMITS.maxBotWorkspaceMembers
   )
-
-const isSlackRow = (workspace: { source: string }) => workspace.source === 'slack'
 
 // A string source with no workspaces this cloud knows (a newer machine's, or a hook or Orca).
 const isNotPlaceSource = (entry: unknown) =>
@@ -72,16 +82,19 @@ const BotWorkspacesSchema = z.preprocess(
     Array.isArray(entries) ? entries.filter((entry: unknown) => !isNotPlaceSource(entry)) : entries,
   z
     .array(ConnectorBotWorkspaceSchema)
-    .max(CONNECTOR_LIMITS.maxBotWorkspaces + CONNECTOR_LIMITS.maxBotSlackWorkspaces)
-    .refine((workspaces) => {
-      const slack = workspaces.filter(isSlackRow)
-      return (
-        slack.length <= CONNECTOR_LIMITS.maxBotSlackWorkspaces &&
-        workspaces.length - slack.length <= CONNECTOR_LIMITS.maxBotWorkspaces &&
-        slack.reduce((count, workspace) => count + workspace.members.length, 0) <=
-          CONNECTOR_LIMITS.maxBotMembers
-      )
-    })
+    .refine(
+      (workspaces) =>
+        workspaces.filter((workspace) => !(workspace.source in OWN_APP_ROWS)).length <=
+          CONNECTOR_LIMITS.maxBotWorkspaces &&
+        Object.entries(OWN_APP_ROWS).every(([source, maxRows]) => {
+          const rows = workspaces.filter((workspace) => workspace.source === source)
+          return (
+            rows.length <= maxRows &&
+            rows.reduce((count, row) => count + row.members.length, 0) <=
+              CONNECTOR_LIMITS.maxBotMembers
+          )
+        })
+    )
     .optional()
 )
 
@@ -212,16 +225,29 @@ export const CONNECTOR_CLOUD_SLACK_TOOLS_FEATURE = 'slack.tools'
 // The cloud takes a reply's `choices` and routes a press of one as its presser's message. Kept out
 // of CONNECTOR_CLOUD_FEATURES, as post.schedule is.
 export const CONNECTOR_CLOUD_REPLY_CHOICES_FEATURE = 'reply.choices'
+// The cloud attaches `choice: { postId, index }` on routed choice-button presses and honours
+// `clearChoices: true` on `edit` to drop kept buttons. Kept out of CONNECTOR_CLOUD_FEATURES,
+// as reply.choices is.
+export const CONNECTOR_CLOUD_REPLY_CHOICES_REF_FEATURE = 'reply.choices.ref'
 // The cloud takes a reply's `card` and posts it to Slack. Kept out of CONNECTOR_CLOUD_FEATURES,
 // as reply.choices is.
 export const CONNECTOR_CLOUD_REPLY_CARD_FEATURE = 'reply.card'
 // The cloud takes the `activity` event and shows it on a working thread. Kept out of
 // CONNECTOR_CLOUD_FEATURES, as prompts.audience is: only the code that reads the event lists it.
 export const CONNECTOR_CLOUD_TURN_ACTIVITY_FEATURE = 'turn.activity'
+// The cloud renders a quiet Slack worker status line from `{ open, active }` counts. Kept out of
+// CONNECTOR_CLOUD_FEATURES: only code that renders the worker status line lists it.
+export const CONNECTOR_CLOUD_WORKERS_STATUS_FEATURE = 'workers.status'
 // The cloud keeps a bot's sharedWith and hostKey, answers the shares routes and sends share_resolved,
 // share_accept, share_send and share_declined (share-messages.ts); a machine lists it too once it takes them. Kept
 // out of CONNECTOR_CLOUD_FEATURES, as prompts.audience is: only the code that serves shares lists it.
 export const CONNECTOR_CLOUD_BOT_SHARES_FEATURE = 'bots.shares'
+// Listed by a machine that names an existing teammate share from a repeat share_resolved's `name`;
+// the cloud backfills names only to a machine that lists it.
+export const CONNECTOR_SHARE_NAMES_FEATURE = 'shareNames'
+// Listed by a machine that keeps a share_accept marked `phone` to chat, whatever the device claims; the
+// cloud takes a phone account's accept only for a machine that lists it.
+export const CONNECTOR_SHARE_PHONES_FEATURE = 'shares.phones'
 // Listed by a machine that keeps a reply outbox, and by a cloud that takes its `reply` events (kept
 // out of CONNECTOR_CLOUD_FEATURES: the cloud lists it only while its switch is on). Under a hello
 // whose answer doesn't list it, the machine posts the same outcomes through replies instead.
@@ -231,10 +257,17 @@ export const CONNECTOR_REPLIES_OUTBOX_FEATURE = 'replies.outbox'
 export const CONNECTOR_REPLIES_PAUSED_FEATURE = 'replies.paused'
 // The cloud takes a reply's stop_covered outcome: told by its stopped turn's own notice.
 export const CONNECTOR_REPLIES_STOP_COVERED_FEATURE = 'replies.stopCovered'
+// This cloud reads an answered prompt's `closed`; a machine sends it only to one that lists this.
+export const CONNECTOR_CLOUD_PROMPTS_CLOSED_FEATURE = 'prompts.closed'
 // A machine feature: it answers a byReply prompt from an answer delivery's text.
 export const CONNECTOR_ANSWER_TEXT_FEATURE = 'answer.text'
 // A machine feature: it takes a send's `resume`, which continues a chat whose newest turn failed.
 export const CONNECTOR_RESUME_FEATURE = 'resume'
+// Re-exported from item-ask-messages.ts; kept out of CONNECTOR_FEATURES and CONNECTOR_CLOUD_FEATURES.
+export {
+  CONNECTOR_ITEM_ASK_CARD_FEATURE,
+  CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE
+} from './item-ask-messages.js'
 export const ConnectorHelloResponseSchema = z.object({
   helloRev: SequenceSchema,
   features: z.array(z.string()).optional(),

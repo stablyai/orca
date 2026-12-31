@@ -9,30 +9,15 @@ import type {
 import type { HostedReviewDecision } from '../source-control/hosted-review/hosted-review-contracts'
 
 // Why: flat owner/repo is inadequate — projects nest (`group/subgroup/project`) and self-hosted hosts must travel with the path for URL/glab targeting.
-export type GitLabProjectRef = { host: string; path: string }
+// `subfolder` is the instance's relative URL root: API paths omit it, web URLs need it.
+export type GitLabProjectRef = { host: string; path: string; subfolder?: string }
 
 // Retain GitLab-native opened state rather than ambiguously mapping to GitHub open.
 
 export type MRState = 'opened' | 'closed' | 'merged' | 'locked' | 'draft'
-export type GitLabIssueState = 'opened' | 'closed'
+type GitLabIssueState = 'opened' | 'closed'
 // Why: glab has no structured `mergeable`; we project `detailed_merge_status`/`has_conflicts` onto GitHub's three-value shape.
-export type MRMergeableState = 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN'
-
-// Why: field names mirror PRCheckDetail so the rendering layer can share a row component.
-export type MRCheckDetail = {
-  name: string
-  status: 'queued' | 'in_progress' | 'completed'
-  conclusion:
-    | 'success'
-    | 'failure'
-    | 'cancelled'
-    | 'timed_out'
-    | 'neutral'
-    | 'skipped'
-    | 'pending'
-    | null
-  url: string | null
-}
+type MRMergeableState = 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN'
 
 export type MRInfo = {
   number: number
@@ -59,7 +44,7 @@ export type MRInfo = {
 }
 
 // Why: GitLab emoji awards are open-ended, so we carry the raw award name and let the renderer decide.
-export type GitLabReaction = {
+type GitLabReaction = {
   name: string
   count: number
 }
@@ -78,6 +63,10 @@ export type MRComment = {
   threadId?: string
   /** Whether the discussion has been resolved. Only meaningful when threadId is set. */
   isResolved?: boolean
+  /** True when the note was placed on an older MR head, so `line` may not match the current code. */
+  isOutdated?: boolean
+  /** LEFT notes sit on removed lines, so `line` counts old-file lines. Absent for every other note. */
+  side?: 'LEFT' | 'RIGHT'
   line?: number
   startLine?: number
   /** True when GitLab marks the author as a bot. Mirrors GitHub PRComment.isBot. */
@@ -89,7 +78,12 @@ export type MRComment = {
 export type GitLabCommentResult = { ok: true; comment: MRComment } | { ok: false; error: string }
 export type GitLabDiscussionResolveResult = { ok: true } | { ok: false; error: string }
 
-export type GitLabJobTraceResult = { ok: true; trace: string } | { ok: false; error: string }
+/** `autoMerge`: GitLab will merge once the pipeline passes; the merge request is still open. */
+export type GitLabMergeMRResult = { ok: true; autoMerge?: true } | { ok: false; error: string }
+
+export type GitLabJobTraceResult =
+  | { ok: true; trace: string; traceHeadCode?: string }
+  | { ok: false; error: string }
 
 export type GitLabRetryJobResult =
   | { ok: true; job?: GitLabPipelineJob }
@@ -124,7 +118,7 @@ export type GitLabAuthDiagnostic = {
   error: string | null
 }
 
-export type GitLabRateLimitBucket = {
+type GitLabRateLimitBucket = {
   limit: number
   remaining: number
   resetAt: number | null
@@ -148,7 +142,7 @@ export type GitLabAssignableUser = {
   state?: string | null
 }
 
-export type GitLabMRApprovalRule = {
+type GitLabMRApprovalRule = {
   id: number
   name: string
   approvalsRequired: number
@@ -174,6 +168,7 @@ export type GitLabWorkItem = {
   state: 'opened' | 'closed' | 'merged' | 'locked' | 'draft'
   url: string
   labels: string[]
+  createdAt?: string
   updatedAt: string
   author: string | null
   branchName?: string
@@ -222,7 +217,7 @@ export type GitLabProjectSettings = {
 }
 
 // Why: only the four Todo target types Orca renders meaningfully; others (e.g. DesignManagement::Design) fall back to a generic "open URL".
-export type GitLabTodoTargetType = 'MergeRequest' | 'Issue' | 'Commit' | 'Note'
+type GitLabTodoTargetType = 'MergeRequest' | 'Issue' | 'Commit' | 'Note'
 
 export type GitLabTodo = {
   id: number
@@ -314,10 +309,20 @@ export type GitLabIssueUpdate = {
 export type GitLabMRUpdate = {
   title?: string
   body?: string
+  /** The text the body edit started from, so what others wrote since is kept; older hosts drop it. */
+  baseBody?: string
+  /** Earlier saves of this edit that failed, though GitLab may hold one of them. */
+  unconfirmedBodies?: string[]
   addLabels?: string[]
   removeLabels?: string[]
   readyForReview?: true
+  draft?: true
 }
+
+export type GitLabMRUpdateResult =
+  | { ok: true }
+  /** `bodyNotSent`: GitLab cannot hold this body, so a retry need not allow for it; older hosts omit it. */
+  | { ok: false; error: string; bodyNotSent?: true }
 
 // Why: GitLab-native MR list filter replacing GitHub's search-DSL; 'all' maps to no state filter.
 export type MRListState = 'opened' | 'merged' | 'closed' | 'all'

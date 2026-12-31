@@ -1,4 +1,4 @@
-import { delayUnlessAborted } from '../../shared/concurrency/abort-aware-delay'
+import { delayUnlessAborted } from '#shared/concurrency/abort-aware-delay'
 import type { z } from 'zod'
 import {
   CONNECTOR_PATHS,
@@ -7,13 +7,10 @@ import {
   type ConnectorBotPostAnswer,
   type ConnectorConversation,
   type ConnectorTurnFor
-} from '../../shared/connectors/connector-cloud-contract'
-import {
-  CONNECTOR_ACTIONS_PATH,
-  ConnectorActionResponse
-} from '../../shared/connector-action-contract'
-import type { ConnectorReview } from '../../shared/connector-review-contract'
-import { connectorReviewText } from '../../shared/connector-review-text'
+} from '#shared/connectors/connector-cloud-contract'
+import { CONNECTOR_ACTIONS_PATH, ConnectorActionResponse } from '#shared/connector-action-contract'
+import type { ConnectorReview } from '#shared/connector-review-contract'
+import { connectorReviewText } from '#shared/connector-review-text'
 import type { ConnectorResult } from './connector-cloud-request'
 import type { ConnectorTransport } from './connector-machine'
 import { connectorRetryDelayMs } from './connector-outbox'
@@ -56,6 +53,9 @@ export async function postWithRetries<TSchema extends z.ZodType>(
     const retryable =
       !sent.ok && (sent.status === null || sent.status === 429 || sent.status >= 500)
     if (!retryable || failures + 1 >= REPLY_ATTEMPTS) {
+      return sent
+    }
+    if (proceed && !proceed()) {
       return sent
     }
     const waitMs = connectorRetryDelayMs(failures, sent, random)

@@ -1,8 +1,11 @@
 // Background writers retry naturally; quietly defer moving/moved local rows using host and path evidence.
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
+import type { Automation } from '#shared/automations/automation-definition'
+import { getAutomationRunRepoId } from '#shared/automations/history/automation-run-identity'
 import {
   isLocalWslMoveRow,
+  isWslMoveFenceReadable,
   isWslMoveProjectBlocked,
   isWslMoveProjectFenced,
   isWslMoveSourceHost,
@@ -31,6 +34,20 @@ export function wslMoveRepoBackoff(repo: WslMoveRepoRow): 'moving' | 'owned' | n
     return null
   }
   return isWslMoveProjectFenced(repoStore(repo), { repoId: repo.id }) ? 'moving' : 'owned'
+}
+
+/**
+ * Whether a move is carrying this automation now. Its schedule and runs are part of what the move
+ * compares, so writing either stops the move. With an unreadable journal no move can go on.
+ */
+export function isAutomationMovingToWsl(
+  automation: Pick<Automation, 'projectId' | 'runContext'>
+): boolean {
+  return (
+    isWslMoveFenceReadable() &&
+    isWslMoveSourceHost(automation.runContext?.hostId) &&
+    isWslMoveProjectFenced(undefined, { repoId: getAutomationRunRepoId(automation) })
+  )
 }
 
 export function isWslMoveFolderWorkspaceBlocked(folder: WslMoveFolderWorkspaceRow): boolean {

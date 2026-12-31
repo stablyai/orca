@@ -8,7 +8,7 @@ import type { ResolvedSourceControlAiGenerationParams } from '../../../../../sha
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
-export type SourceControlGenerationPlanResult =
+type SourceControlGenerationPlanResult =
   | { ok: true; commandLabel: string; delivery: string; caveat: string }
   | { ok: false; error: string }
 
@@ -87,10 +87,4 @@ export function planSourceControlTextGeneration(
     caveat:
       'This checks Orca’s planner only. It does not invoke the CLI, prove PATH or binary availability, or reproduce main-process Windows .cmd resolution.'
   }
-}
-
-export function planSourceControlCommitMessageGeneration(
-  params: ResolvedSourceControlAiGenerationParams
-): SourceControlGenerationPlanResult {
-  return planSourceControlTextGeneration('commitMessage', params)
 }

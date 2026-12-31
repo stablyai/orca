@@ -1,5 +1,6 @@
 import { Loader2, Plus } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import { cleanPastedPairingCode } from '#shared/remote-runtime/pairing/pasted-pairing-code'
 import { parseHostAccessLink } from '../../../../shared/remote-runtime/pairing/remote-pairing-address'
 import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
@@ -53,7 +54,8 @@ export function RuntimeHostAccessForm({
     allowLoopback && parsed.ok && parsed.value.endpointKind === 'loopback'
   const loopbackBlocked =
     parsed.ok && parsed.value.endpointKind === 'loopback' && !tunnelOverrideEnabled
-  const inputError = accessLink.trim() !== '' && !parsed.ok
+  const [attempted, setAttempted] = useState(false)
+  const inputError = (attempted || accessLink.trim() !== '') && !parsed.ok
   const describedBy = failure
     ? 'runtime-server-verification-error'
     : inputError
@@ -69,6 +71,7 @@ export function RuntimeHostAccessForm({
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault()
+        setAttempted(true)
         if (canSubmit) {
           onSubmit(tunnelOverrideEnabled)
         }
@@ -86,7 +89,7 @@ export function RuntimeHostAccessForm({
           disabled={busy}
           onChange={(event) => {
             setAllowLoopback(false)
-            onAccessLinkChange(event.target.value)
+            onAccessLinkChange(cleanPastedPairingCode(event.target.value))
           }}
           placeholder={t(
             'auto.components.settings.RuntimeHostAccessForm.accessLinkPlaceholder',
@@ -118,7 +121,7 @@ export function RuntimeHostAccessForm({
               {translateRemotePairingEndpointKind(parsed.value.endpointKind, t)}
             </Badge>
           </div>
-          <div className="font-mono text-sm" aria-live="polite">
+          <div className="font-mono text-sm wrap-anywhere" aria-live="polite">
             {parsed.value.displayEndpoint}
           </div>
         </div>
@@ -128,7 +131,7 @@ export function RuntimeHostAccessForm({
         <div
           id="runtime-server-loopback-error"
           role="alert"
-          className="space-y-1 rounded-md border border-destructive/50 bg-destructive/5 p-3 text-sm"
+          className="space-y-1 rounded-md border border-destructive/50 bg-destructive/5 p-3 text-sm wrap-anywhere"
         >
           <div className="font-medium text-destructive">
             {t(
@@ -218,7 +221,7 @@ export function RuntimeHostAccessForm({
         <Button type="button" variant="ghost" size="sm" onClick={onCancel} disabled={busy}>
           {t('auto.components.settings.RuntimeHostAccessForm.cancel', 'Cancel')}
         </Button>
-        <Button type="submit" size="sm" disabled={!canSubmit}>
+        <Button type="submit" size="sm" disabled={busy || loopbackBlocked}>
           {busy ? <Loader2 className="animate-spin" /> : <Plus />}
           {tunnelOverrideEnabled
             ? t(

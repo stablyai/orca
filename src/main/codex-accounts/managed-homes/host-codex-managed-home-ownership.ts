@@ -204,9 +204,9 @@ export function resolveHostCodexManagedHomeVerdict(
   return step.value
 }
 
-export async function readOwnedHostCodexManagedHome(
+export async function readHostCodexManagedHomeVerdict(
   options: HostCodexManagedHomeOwnershipOptions
-): Promise<string | null> {
+): Promise<HostCodexManagedHomeVerdict> {
   const probe = evaluate(options)
   let step = probe.next()
   while (!step.done) {
@@ -222,7 +222,14 @@ export async function readOwnedHostCodexManagedHome(
       step = probe.throw(error)
     }
   }
-  return step.value.kind === 'owned' ? step.value.homePath : null
+  return step.value
+}
+
+export async function readOwnedHostCodexManagedHome(
+  options: HostCodexManagedHomeOwnershipOptions
+): Promise<string | null> {
+  const verdict = await readHostCodexManagedHomeVerdict(options)
+  return verdict.kind === 'owned' ? verdict.homePath : null
 }
 
 /** Distinct errors prevent transient read failures from triggering home recreation during reauth. */

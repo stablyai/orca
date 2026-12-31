@@ -1,4 +1,5 @@
 // COMPAT(wsl-bridge): removed when WSL runs as an orcad host.
+import { useState } from 'react'
 import { Copy } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -20,16 +21,17 @@ export function OrchestrationSkillPromptDialog(props: {
   const t = useTranslate()
   const { command, open, onOpenChange } = props
 
+  const [copied, setCopied] = useState(false)
+  if (!open && copied) {
+    setCopied(false)
+  }
+
   const copyCommand = async (): Promise<void> => {
     try {
       await window.api.ui.writeClipboardText(command)
-      toast.success(
-        t(
-          'auto.components.settings.OrchestrationSkillPromptDialog.239bf9132b',
-          'Copied install command.'
-        )
-      )
+      setCopied(true)
     } catch (error) {
+      setCopied(false)
       toast.error(
         error instanceof Error
           ? error.message
@@ -80,6 +82,14 @@ export function OrchestrationSkillPromptDialog(props: {
               <Copy className="size-3.5" />
             </Button>
           </div>
+          {copied && (
+            <p role="status" className="mt-2 text-xs text-muted-foreground">
+              {t(
+                'auto.components.settings.OrchestrationSkillPromptDialog.239bf9132b',
+                'Copied install command.'
+              )}
+            </p>
+          )}
         </div>
 
         <DialogFooter className="gap-2 border-t border-border/60 bg-muted/10 px-6 py-4">

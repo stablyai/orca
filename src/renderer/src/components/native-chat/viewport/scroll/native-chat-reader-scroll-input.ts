@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useMemo } from 'react'
 import {
+  isModifiedScrollKey,
   readerGestureDirection,
   readerGestureLeavesEnd,
   type ReaderGesture
@@ -69,8 +70,68 @@ function gestureLeavesEnd(gesture: ReaderGesture, transcript: HTMLElement): bool
   })
 }
 
+/** The tallest a section can open with its summary still in view at the end of the transcript. */
+function disclosureRoomAtEnd(details: HTMLElement, transcript: HTMLElement): number {
+  // scrollHeight would count the blank space under a transcript shorter than its viewport.
+  const content = transcript.lastElementChild ?? details
+  const below = content.getBoundingClientRect().bottom - details.getBoundingClientRect().bottom
+  const { paddingBottom, scrollPaddingTop } = getComputedStyle(transcript)
+  const insets =
+    (Number.parseFloat(paddingBottom) || 0) + (Number.parseFloat(scrollPaddingTop) || 0)
+  return transcript.clientHeight - insets - below
+}
+
+function openedHeight(details: HTMLElement): number {
+  const { top, height } = details.getBoundingClientRect()
+  const text = details.ownerDocument.createRange()
+  // The opening transition still clips the box, so measure to the last child that draws something.
+  for (let child = details.lastChild; child; child = child.previousSibling) {
+    text.selectNodeContents(child)
+    const box = (child instanceof Element ? child : text).getBoundingClientRect()
+    if (box.height > 0) {
+      return box.bottom - top
+    }
+  }
+  return height
+}
+
+/** How far a height-limited box around the section, such as a folded message, can still grow. */
+function enclosingGrowthLimit(details: HTMLElement, transcript: HTMLElement): number {
+  let limit = Number.POSITIVE_INFINITY
+  for (let box = details.parentElement; box && box !== transcript; box = box.parentElement) {
+    const { maxHeight } = getComputedStyle(box)
+    if (maxHeight.endsWith('px')) {
+      limit = Math.min(limit, Number.parseFloat(maxHeight) - box.getBoundingClientRect().height)
+    }
+  }
+  return limit
+}
+
+function leaveEndForMessage(
+  button: Element,
+  transcript: HTMLElement,
+  onLeaveEnd: () => void
+): void {
+  // Stop any in-flight follow before its next animation frame.
+  if (transcript.scrollHeight > transcript.clientHeight) {
+    onLeaveEnd()
+    return
+  }
+  // A short transcript may still fit after opening. Keep following in that case.
+  requestAnimationFrame(() => {
+    if (
+      transcript.contains(button) &&
+      button.getAttribute('aria-expanded') === 'true' &&
+      transcript.scrollHeight > transcript.clientHeight
+    ) {
+      onLeaveEnd()
+    }
+  })
+}
+
 type ReaderScrollCallbacks = {
-  onReaderScroll: () => void
+  /** No gesture when a find step scrolls for the reader. */
+  onReaderScroll: (gesture?: ReaderGesture) => void
   /** The same gesture, for whatever was still moving the transcript to yield to it. */
   onTakeScroll?: () => void
   onLeaveEnd: () => void
@@ -79,13 +140,13 @@ type ReaderScrollCallbacks = {
   onReaderAct?: () => void
 }
 
-export type NativeChatReaderScrollInputHandlers = Pick<
+type NativeChatReaderScrollInputHandlers = Pick<
   React.HTMLAttributes<HTMLDivElement>,
-  'onWheel' | 'onTouchMove' | 'onKeyDown' | 'onPointerDown' | 'tabIndex' | 'role'
+  'onWheel' | 'onTouchMove' | 'onKeyDown' | 'onPointerDown' | 'onClick' | 'tabIndex' | 'role'
 >
 
 /** Invalidate pending navigation on input, and detach only when the transcript can move away. */
-export function nativeChatReaderScrollInputHandlers({
+function nativeChatReaderScrollInputHandlers({
   onReaderAct,
   onReaderScroll,
   onLeaveEnd,
@@ -95,7 +156,7 @@ export function nativeChatReaderScrollInputHandlers({
     const transcript = event.currentTarget
     if (gestureReachesTranscript(event.target, transcript, readerGestureDirection(gesture))) {
       if (gesture.kind !== 'content-press' && gesture.kind !== 'touch-drag') {
-        onReaderScroll()
+        onReaderScroll(gesture)
       }
       if (gestureLeavesEnd(gesture, transcript)) {
         onLeaveEnd()
@@ -107,6 +168,37 @@ export function nativeChatReaderScrollInputHandlers({
   return {
     tabIndex: 0,
     role: 'region',
+    onClick: (event) => {
+      const { target, currentTarget } = event
+      if (event.defaultPrevented || !(target instanceof Element)) {
+        return
+      }
+      const control = target.closest('a, button, input, select, textarea')
+      if (control) {
+        if (control.matches('[data-native-chat-message-fold][aria-expanded="false"]')) {
+          leaveEndForMessage(control, currentTarget, onLeaveEnd)
+        }
+        return
+      }
+      const details = target.closest(
+        '.native-chat-markdown details:not([open]) > summary'
+      )?.parentElement
+      if (details instanceof HTMLDetailsElement) {
+        // Read before opening: with reduced motion the boxes have already grown by the next frame.
+        const closedHeight = details.getBoundingClientRect().height
+        const roomToGrow = Math.max(0, disclosureRoomAtEnd(details, currentTarget) - closedHeight)
+        const growthLimit = enclosingGrowthLimit(details, currentTarget)
+        requestAnimationFrame(() => {
+          if (!details.open || !currentTarget.contains(details)) {
+            return
+          }
+          // Under a pixel is rounding: at a scaled zoom a full box can measure short of its max-height.
+          if (Math.min(openedHeight(details) - closedHeight, growthLimit) > roomToGrow + 1) {
+            onLeaveEnd()
+          }
+        })
+      }
+    },
     onWheel: (event) => {
       if (event.ctrlKey || event.deltaY === 0) {
         return
@@ -115,7 +207,7 @@ export function nativeChatReaderScrollInputHandlers({
     },
     // A drag has no direction to check against nested scrollers, so it always ends pending navigation.
     onTouchMove: (event) => {
-      onReaderScroll()
+      onReaderScroll({ kind: 'touch-drag' })
       report({ kind: 'touch-drag' }, event)
     },
     onKeyDown: (event) => {
@@ -123,13 +215,15 @@ export function nativeChatReaderScrollInputHandlers({
       if (!READER_SCROLL_KEYS.has(event.key) || isEditableTarget(event.target)) {
         return
       }
-      const modified =
-        event.altKey || event.ctrlKey || event.metaKey || (event.shiftKey && event.key !== ' ')
-      if (!modified && !event.defaultPrevented && !event.nativeEvent.isComposing) {
+      if (
+        !isModifiedScrollKey(event) &&
+        !event.defaultPrevented &&
+        !event.nativeEvent.isComposing
+      ) {
         report({ kind: 'key', key: event.key, shift: event.shiftKey }, event)
       }
     },
-    // The scrollbar belongs to the scroller itself; a press on its content does not scroll.
+    // The scrollbar and gutters belong to the scroller itself; a press alone moves nothing.
     onPointerDown: (event) => {
       if (event.target === event.currentTarget) {
         report({ kind: 'scrollbar-press' }, event)
@@ -157,16 +251,18 @@ export function useNativeChatReaderScrollInput(
   }: ReaderScrollCallbacks
 ): {
   scrollerProps: NativeChatReaderScrollInputHandlers
-  railWheel: (deltaY: number) => void
   /** A gesture from a surface the transcript's own handlers never hear: reported where the view is now. */
   forwardedGesture: (gesture: ReaderGesture) => void
   /** A find step moves the transcript for the reader, so it ends following like a gesture. */
   revealFindMatch: (match: Range, bar: DOMRectReadOnly | null) => void
 } {
-  const onReaderScroll = useCallback(() => {
-    onScrollInput()
-    onTakeScroll?.()
-  }, [onScrollInput, onTakeScroll])
+  const onReaderScroll = useCallback(
+    (gesture?: ReaderGesture) => {
+      onScrollInput(gesture)
+      onTakeScroll?.()
+    },
+    [onScrollInput, onTakeScroll]
+  )
   const scrollerProps = useMemo(
     () =>
       nativeChatReaderScrollInputHandlers({
@@ -179,23 +275,21 @@ export function useNativeChatReaderScrollInput(
   )
   const forwardedGesture = useCallback(
     (gesture: ReaderGesture) => {
-      onReaderScroll()
+      if (gesture.kind === 'content-press') {
+        // The same as a press on the transcript's own content: the view becomes the reader's.
+        onReaderAct?.()
+        const transcript = scrollRef.current
+        if (transcript && gestureLeavesEnd(gesture, transcript)) {
+          onLeaveEnd()
+        } else {
+          onScrollGesture(gesture)
+        }
+        return
+      }
+      onReaderScroll(gesture)
       onScrollGesture(gesture)
     },
-    [onScrollGesture, onReaderScroll]
-  )
-  // Reported before the rail moves the transcript, so the gesture reads where it started.
-  const railWheel = useCallback(
-    (deltaY: number) => {
-      if (deltaY !== 0) {
-        onReaderScroll()
-        const transcript = scrollRef.current
-        if (transcript && gestureLeavesEnd({ kind: 'wheel', deltaY, zoom: false }, transcript)) {
-          onLeaveEnd()
-        }
-      }
-    },
-    [onLeaveEnd, onReaderScroll, scrollRef]
+    [onLeaveEnd, onReaderAct, onScrollGesture, onReaderScroll, scrollRef]
   )
   const revealFindMatch = useCallback(
     (match: Range, bar: DOMRectReadOnly | null) => {
@@ -208,11 +302,7 @@ export function useNativeChatReaderScrollInput(
       if (geometry.inView(match, bar)) {
         return
       }
-      const delta = nativeChatFindScrollDelta(
-        match.getBoundingClientRect(),
-        transcript.getBoundingClientRect(),
-        bar
-      )
+      const delta = nativeChatFindScrollDelta(match.getBoundingClientRect(), geometry.view(), bar)
       const maxScrollTop = transcript.scrollHeight - transcript.clientHeight
       const target = Math.min(Math.max(transcript.scrollTop + delta, 0), maxScrollTop)
       // A scroll that cannot move fires no scroll event, so nothing would re-arm following.
@@ -225,5 +315,5 @@ export function useNativeChatReaderScrollInput(
     },
     [onLeaveEnd, onReaderScroll, scrollRef]
   )
-  return { scrollerProps, railWheel, forwardedGesture, revealFindMatch }
+  return { scrollerProps, forwardedGesture, revealFindMatch }
 }

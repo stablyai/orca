@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import type { AddRepoExistingWorkspaceSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
+} from '#shared/execution-host/execution-host'
+import type { AddRepoExistingWorkspaceSource } from '#shared/telemetry/schemas/telemetry-property-schemas'
 import { AddRepoWslHostOffer } from './AddRepoWslHostOffer'
 import { AddRepoExistingWslHostOffer } from './AddRepoExistingWslHostOffer'
-import type { DroppedHostPath } from './add-repo-wsl-host-folder-picker'
+import type { DroppedHostPath } from '@/runtime/hosts/wsl/add-repo-wsl-host-folder-picker'
 import {
   existingWslHostOfferFor,
   readExistingWslHosts,
@@ -15,29 +16,34 @@ import {
   shouldOfferWslHost,
   wslHostOfferFor,
   type ExistingWslHostOffer
-} from './wsl-host-offer'
-import type { WslHostOffer } from './wsl-host-offer-actions'
+} from '@/runtime/hosts/wsl/wsl-host-offer'
+import type { WslHostOffer } from '@/runtime/hosts/wsl/wsl-host-offer-actions'
+import { isSavedLocalProject } from './offline-wsl-folders'
 import { resolveWslMappedDrivePath } from './wsl-mapped-drive-path'
 import { wslHostOfferProjectRef } from '../../../wsl-move/wsl-host-offer-move'
 
-type PendingOffer =
+/** `hostOnly`: the WSL bridge is offline, so only the distro's host can take the folder. */
+type PendingOffer = { hostOnly: boolean; request: number } & (
   | ({ kind: 'run-host' } & WslHostOffer)
   | ({
       kind: 'existing-host'
       path: string
       source: AddRepoExistingWorkspaceSource
     } & ExistingWslHostOffer)
+)
 
-/** Holds a local `\\wsl.localhost` (or distro-mapped drive) add to offer its distro as a host (E9). */
+/** Holds a local `\\wsl.localhost` (or distro-mapped drive) add to offer its distro as a host. */
 export function useAddRepoWslHostOffer(
   isOpen: boolean,
   {
     selectedHostId,
+    requestedHostId,
     handleSelectAddProjectHost: selectHost,
     // Starts a host that is not selectable yet; the user's click is what may start its distro.
     handleConnectAddProjectHost: connectHost
   }: {
     selectedHostId: ExecutionHostId | null
+    requestedHostId: ExecutionHostId
     handleSelectAddProjectHost: (hostId: ExecutionHostId) => Promise<boolean>
     handleConnectAddProjectHost: (hostId: ExecutionHostId) => Promise<boolean>
   },
@@ -55,6 +61,7 @@ export function useAddRepoWslHostOffer(
   /** The newest of "Add on host" and a drop onto a host, prefilled once that host is selected. */
   hostPath: DroppedHostPath | null
 } {
+  const t = useTranslate()
   const [pending, setPending] = useState<PendingOffer | null>(null)
   const [hostPath, setHostPath] = useState<DroppedHostPath | null>(null)
   const [wasOpen, setWasOpen] = useState(isOpen)
@@ -72,11 +79,18 @@ export function useAddRepoWslHostOffer(
     setSeenDrop(droppedHostPath)
     setHostPath(null)
   }
-  // Each offer, close, reopen and host change starts a new request; only the newest may show.
+  // Each offer, close, reopen and host choice starts a new request; only the newest may show.
+  // Not the selected host settling: that would drop the add it answers for without a word.
   const requestRef = useRef(0)
+  const requestScopeRef = useRef<string | null>(null)
   useEffect(() => {
-    requestRef.current += 1
-  }, [isOpen, selectedHostId])
+    // Why compare: an effect re-run with the same scope (StrictMode, a remount) is no new request.
+    const scope = `${isOpen}:${requestedHostId}`
+    if (requestScopeRef.current !== scope) {
+      requestScopeRef.current = scope
+      requestRef.current += 1
+    }
+  }, [isOpen, requestedHostId])
   const offer = useCallback(
     async (
       path: string,
@@ -90,14 +104,18 @@ export function useAddRepoWslHostOffer(
       const before = useAppStore.getState()
       const hosts = readExistingWslHosts(before)
       // Only a path an offer could take asks main; ordinary adds never wait on it.
-      const mightOffer = hosts.length > 0 || shouldOfferWslHost(readWslHostOfferGate(before))
+      const hostOnly = before.wslBridgeOffline
+      const mightOffer =
+        hostOnly || hosts.length > 0 || shouldOfferWslHost(readWslHostOfferGate(before))
       const sharePath = mightOffer ? await resolveWslMappedDrivePath(path) : null
       if (request !== requestRef.current || !isCurrent()) {
         // Closed, re-hosted or superseded while main resolved the drive: nothing to offer or add.
         return true
       }
       // Already saved at its drive spelling: the add finds that project, never a second copy.
-      if (sharePath && wslHostOfferProjectRef(path)) {
+      if (
+        hostOnly ? isSavedLocalProject(path, sharePath) : sharePath && wslHostOfferProjectRef(path)
+      ) {
         return false
       }
       const offerPath = sharePath ?? path
@@ -108,22 +126,42 @@ export function useAddRepoWslHostOffer(
         sharePath ? readExistingWslHosts(state) : hosts
       )
       if (existing) {
-        setPending({ kind: 'existing-host', path, source, ...existing })
+        setPending({ kind: 'existing-host', path, source, hostOnly, request, ...existing })
         return true
       }
-      const distro = wslHostOfferFor(offerPath, readWslHostOfferGate(state))
+      const gate = readWslHostOfferGate(state)
+      // A past "Add on this computer" can't hold here: this computer no longer takes the folder.
+      const distro = wslHostOfferFor(offerPath, hostOnly ? { ...gate, dismissed: false } : gate)
       if (!distro) {
         return false
       }
       // Accepting adds the share spelling, the one a move onto the host can take.
-      setPending({ kind: 'run-host', path, distro, source, ...(sharePath ? { sharePath } : {}) })
+      setPending({
+        kind: 'run-host',
+        path,
+        distro,
+        source,
+        hostOnly,
+        request,
+        ...(sharePath ? { sharePath } : {})
+      })
       return true
     },
     [selectedHostId]
   )
+  // Read at use: a host added by this offer is selectable only in a later render.
+  const hostActionsRef = useRef({ selectHost, connectHost })
+  useLayoutEffect(() => {
+    hostActionsRef.current = { selectHost, connectHost }
+  }, [connectHost, selectHost])
   const addOnHost = useCallback(
-    async (target: ExistingWslHostOffer): Promise<void> => {
-      setHostPath({ hostId: target.hostId, path: target.linuxPath })
+    async (target: ExistingWslHostOffer, addNow: boolean): Promise<void> => {
+      setHostPath({
+        hostId: target.hostId,
+        path: target.linuxPath,
+        ...(addNow ? { addNow: true } : {})
+      })
+      const { selectHost, connectHost } = hostActionsRef.current
       if ((await selectHost(target.hostId)) || (await connectHost(target.hostId))) {
         setPending(null)
         return
@@ -131,8 +169,28 @@ export function useAddRepoWslHostOffer(
       // Keep the offer so the user can retry or add it on this computer instead.
       setHostPath(null)
     },
-    [connectHost, selectHost]
+    []
   )
+  const addOnNewHost = async (offer: WslHostOffer & { request: number }): Promise<void> => {
+    if (offer.request !== requestRef.current) {
+      // Closed or re-hosted while the distro was set up: the host stays, nothing is added.
+      return
+    }
+    const state = useAppStore.getState()
+    const target = existingWslHostOfferFor(
+      offer.sharePath ?? offer.path,
+      readExistingWslHosts(state)
+    )
+    if (!target) {
+      throw new Error(
+        t(
+          'auto.components.sidebar.useAddRepoHostSelection.wslConnectionFailed',
+          'Couldn’t start the WSL host.'
+        )
+      )
+    }
+    await addOnHost(target, true)
+  }
   return {
     offer,
     hostPath: hostPath ?? droppedHostPath,
@@ -145,7 +203,8 @@ export function useAddRepoWslHostOffer(
         <AddRepoExistingWslHostOffer
           key={pending.path}
           distro={pending.distro}
-          onAddOnHost={() => addOnHost(pending)}
+          hostOnly={pending.hostOnly}
+          onAddOnHost={() => addOnHost(pending, pending.hostOnly)}
           onAddOnThisComputer={() => {
             onSettled()
             void addLocalPath(pending.path, pending.source)
@@ -155,6 +214,7 @@ export function useAddRepoWslHostOffer(
         <AddRepoWslHostOffer
           key={pending.path}
           offer={pending}
+          addOnNewHost={pending.hostOnly ? () => addOnNewHost(pending) : null}
           onSettled={onSettled}
           addLocalPath={addLocalPath}
         />

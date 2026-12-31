@@ -1,14 +1,14 @@
 import { useRef, useState } from 'react'
 import { Plus, X } from 'lucide-react'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { isNativeChatShellEnvironmentName } from '../../../../../shared/native-chat/settings/native-chat-shell-environment'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { isNativeChatShellEnvironmentName } from '#shared/native-chat/settings/native-chat-shell-environment'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { getChatBehaviorEntriesByKey } from './chat-behavior-search'
-import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import {
   getHostSettingUnsupportedNote,
   getHostSettingUpdateFailedMessage,
@@ -127,7 +127,7 @@ function ShellEnvironmentNamesField({
       <p className="text-xs text-muted-foreground">
         {t(
           'auto.components.settings.ExperimentalPane.nativeChat.shellEnvNamesAlwaysPassed',
-          'PATH, locale, and SSH_AUTH_SOCK are always passed. Applies the next time a chat starts or resumes.'
+          'Always includes PATH, locale and SSH_AUTH_SOCK. Applies when chats start or resume.'
         )}
       </p>
     </div>

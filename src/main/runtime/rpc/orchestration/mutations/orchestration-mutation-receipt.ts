@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
-import { isTerminalPromptMutation } from '../../../../../shared/orchestration/orchestration-rpc-contract'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { isTerminalPromptMutation } from '#shared/orchestration/orchestration-rpc-contract'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { OrchestrationEntryCaller } from '../../../orchestration/addressing/orchestration-caller-identity'
 
@@ -50,7 +50,7 @@ export function replayStableCallerParams(
     const paneKey =
       property === 'from' && typeof source.senderPaneKey === 'string'
         ? source.senderPaneKey
-        : runtime.getTerminalPaneKey(handle)
+        : runtime.parts.records.getTerminalPaneKey(handle)
     if (paneKey) {
       const leafId = parsePaneKey(paneKey)?.leafId
       result[property] = leafId ? { paneLeafId: leafId } : { paneKey }
@@ -73,6 +73,18 @@ export function readPromptBasePayloadHash(payloadHash: string): string {
 export function readPromptBindingPayloadHash(payloadHash: string): string | null {
   const separator = payloadHash.indexOf(':')
   return separator === -1 ? null : payloadHash.slice(separator + 1)
+}
+
+/** Gone or unreadable prompt terminals count as changed bindings. */
+export function readTerminalPromptBindingHash(
+  runtime: OrcaRuntimeService,
+  handle: string
+): string | null {
+  try {
+    return hashCanonical(runtime.parts.input.getTerminalPromptRequestBinding(handle))
+  } catch {
+    return null
+  }
 }
 
 /** A stored `observation` only describes the incarnation the prompt was written to. */
@@ -110,12 +122,9 @@ export function shouldObserveCompletedMutation(
   return Array.isArray(stages) && !stages.includes('turn_started')
 }
 
-export function attachMutationReplayNudge(
-  receipt: unknown,
-  replayNudge: MutationReplayNudge
-): unknown {
+export function attachMutationReplayNudge<T>(receipt: T, replayNudge: MutationReplayNudge): T {
   return receipt && typeof receipt === 'object' && !Array.isArray(receipt)
-    ? { ...(receipt as Record<string, unknown>), [REPLAY_NUDGE_KEY]: replayNudge }
+    ? { ...receipt, [REPLAY_NUDGE_KEY]: replayNudge }
     : receipt
 }
 

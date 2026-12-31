@@ -9,13 +9,13 @@ import { PendingPtyGroupSweep } from '../../pty/process-retirement/pending-pty-g
 import { killConptyNow, terminatePtyJob } from '../../windows/windows-pty-job'
 import { SessionTerminationController } from '../sessions/session-termination-controller'
 import { shutdownOwnedTerminalProcess } from '../terminal-host/terminal-host-session-shutdown'
-import { createGitBashConsoleCapacityDetector } from '../../../shared/terminal/pty/lifecycle/git-bash-console-capacity'
-import { resolvePtyOwnerBackend } from '../../../shared/terminal/pty/lifecycle/pty-owner-backend'
+import { createGitBashConsoleCapacityDetector } from '#shared/terminal/pty/lifecycle/git-bash-console-capacity'
+import { resolvePtyOwnerBackend } from '#shared/terminal/pty/lifecycle/pty-owner-backend'
 import {
   HOST_LOST_EXIT_CAUSE,
   resolveProcessExitCause
-} from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
-import { withInitialOutputDiagnostic } from '../../../shared/terminal/pty/lifecycle/terminal-start-failure'
+} from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
+import { withInitialOutputDiagnostic } from '#shared/terminal/pty/lifecycle/terminal-start-failure'
 
 export function createDaemonPtyPhysicalOwner(proc: pty.IPty, shellPath: string) {
   const nativeProc: DisposableNativePty = proc
@@ -79,7 +79,7 @@ export function createDaemonPtyPhysicalOwner(proc: pty.IPty, shellPath: string) 
       return
     }
     // Re-request the owned job even after a native close; neither request proves exit.
-    terminatePtyJob(proc)
+    void Promise.resolve(terminatePtyJob(proc)).catch(() => {})
     kill()
   }
 

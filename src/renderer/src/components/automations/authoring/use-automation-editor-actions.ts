@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { useAppStore } from '@/store/index'
 import { buildAutomationEditDraft } from './automation-edit-draft'
 import { AUTOMATION_DEFAULT_TIME, getDefaultWorktree } from './automation-draft-model'
@@ -8,6 +8,7 @@ import { dispatchAutomationReread } from '../hosts/automation-row-action-dispatc
 import { listAutomationsForTarget } from '../hosts/automation-host-client'
 import { automationCreateHostFor } from './automation-create-destination'
 import type { AutomationDraft } from './AutomationEditorDialog'
+import { preloadAutomationsEditorDialog } from '../LazyAutomationsPageEditorDialog'
 import type { AutomationListRow } from '../listing/automation-list-row-identity'
 import type { AutomationsPageDestinationState } from './use-automations-page-destination-state'
 import type { AutomationsPageDestinationFormState } from './use-automations-page-destination-form'
@@ -30,6 +31,7 @@ export function useAutomationEditorActions({
   const { defaultAgent, worktreesByRepo, fetchWorktrees } = store
   const {
     editRequestRef,
+    editorOpensRef,
     setEditingAutomationId,
     setEditingRowKey,
     setEditingDestination,
@@ -47,7 +49,9 @@ export function useAutomationEditorActions({
     destinationForm
 
   const openCreateDialog = (template?: AutomationTemplate): void => {
+    preloadAutomationsEditorDialog()
     editRequestRef.current += 1
+    editorOpensRef.current += 1
     const target = getDefaultTarget()
     setEditingAutomationId(null)
     setEditingDestination(null)
@@ -97,6 +101,9 @@ export function useAutomationEditorActions({
     row: AutomationListRow,
     { headless = false }: { headless?: boolean } = {}
   ): Promise<boolean> => {
+    if (!headless) {
+      preloadAutomationsEditorDialog()
+    }
     const requestId = (editRequestRef.current += 1)
     const automationId = row.automation.id
     const reread = await dispatchAutomationReread(
@@ -135,6 +142,9 @@ export function useAutomationEditorActions({
     setDraft(nextDraft)
     setDraftAtOpen(nextDraft)
     setTargetEdited(movingToServer)
+    if (!headless) {
+      editorOpensRef.current += 1
+    }
     setCreateOpen(!headless)
     return true
   }
@@ -172,12 +182,18 @@ export function useAutomationEditorActions({
           setEditingHostStableKey(target.entry.stableKey)
         }
       }
-      setDraft((current) => ({
-        ...current,
-        projectId,
-        workspaceId: currentDefaultWorktree?.id ?? '',
-        baseBranch: ''
-      }))
+      setDraft((current) =>
+        current.projectId === projectId
+          ? current
+          : {
+              ...current,
+              projectId,
+              workspaceId: currentDefaultWorktree?.id ?? '',
+              baseBranch: '',
+              // Undefined lets the new project's own setup default apply.
+              setupDecision: editingAutomationId === null ? undefined : current.setupDecision
+            }
+      )
       void fetchWorktrees(projectId, worktreeFetchOptions).then(() => {
         const latestWorktrees = selectWorktreesByRepo(useAppStore.getState())[projectId] ?? []
         const latestWorktree = getDefaultWorktree(latestWorktrees)

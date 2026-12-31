@@ -9,16 +9,25 @@ import {
 import { installNativeChatVisualGuestTheme } from './native-chat/native-chat-visual-guest-theme'
 import { installBrowserGuestEditProtection } from './browser/edit-protection/browser-guest-edit-protection'
 import { installBrowserGuestDarkScrollbar } from './browser/scrollbars/browser-guest-dark-scrollbar'
-import { isHeaderRewriteSiteHost } from '../shared/browser/identity/browser-site-hosts'
-import { BROWSER_GUEST_SUBFRAME_UNLOADED_CHANNEL } from '../shared/browser/identity/browser-subframe-unload'
+import { isHeaderRewriteSiteHost } from '#shared/browser/identity/browser-site-hosts'
+import {
+  BROWSER_GUEST_COMPOSITION_CHANNEL,
+  BROWSER_GUEST_COPY_CHANNEL
+} from '#shared/browser/guest-lifecycle/browser-guest-events'
+import { BROWSER_GUEST_PROTECTION_REPORT } from '#shared/browser/guest-lifecycle/browser-guest-discard-protection'
+import { BROWSER_GUEST_SUBFRAME_UNLOADED_CHANNEL } from '#shared/browser/identity/browser-subframe-unload'
 import { installBrowserGuestPageVisibilityReport } from './browser/visibility/browser-guest-page-visibility-report'
-import { BROWSER_GUEST_PAGE_VISIBILITY_CHANNEL } from '../shared/browser/guest-lifecycle/browser-guest-page-visibility'
+import { BROWSER_GUEST_PAGE_VISIBILITY_CHANNEL } from '#shared/browser/guest-lifecycle/browser-guest-page-visibility'
 import { installBrowserGuestLinkChordClickReport } from './browser/links/browser-guest-link-chord-click-report'
-import { BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL } from '../shared/browser/guest-lifecycle/browser-guest-link-chord-click'
+import { installBrowserGuestPinchZoom } from './browser/pinch-zoom/browser-guest-pinch-zoom'
+import { installHistorySwipeWheel } from './history-swipe/history-swipe-wheel'
+import { BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL } from '#shared/browser/guest-lifecycle/browser-guest-link-chord-click'
+import { installBrowserGuestNoOpenerNavigationReport } from './browser/links/browser-guest-noopener-navigation-report'
+import { BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL } from '#shared/browser/guest-lifecycle/browser-guest-noopener-navigation'
 import {
   BROWSER_GUEST_NATIVE_THEME_UPDATED,
   BROWSER_TAB_SCROLLBARS_ARGUMENT
-} from '../shared/browser/guest-lifecycle/browser-guest-native-theme'
+} from '#shared/browser/guest-lifecycle/browser-guest-native-theme'
 
 // Raw require keeps the sandboxed preload standalone in the CJS build.
 const electron: {
@@ -49,32 +58,90 @@ if (process.isMainFrame) {
       ipcRenderer.on(BROWSER_GUEST_NATIVE_THEME_UPDATED, listener)
     )
   }
-  installBrowserGuestEditProtection({
-    send: (channel, payload) => ipcRenderer.send(channel, payload),
-    on: (channel, listener) =>
-      ipcRenderer.on(channel, (_event, payload: unknown) => listener(payload))
-  })
+  if (process.platform === 'darwin') {
+    installHistorySwipeWheel({
+      send: (channel, wheel) => ipcRenderer.send(channel, wheel),
+      on: (channel, listener) => ipcRenderer.on(channel, (_event, payload) => listener(payload))
+    })
+  }
+  installBrowserGuestPinchZoom(ipcRenderer)
   contextBridge.executeInMainWorld({
     func: installBrowserWindowCloseGuard,
     args: [() => ipcRenderer.sendToHost(PRELOAD_BROWSER_GUEST_WINDOW_CLOSE_CHANNEL)]
   })
 }
-// Electron reports no frame removal; a site iframe's demand for header rewrites ends with it.
-// Only those sites' documents report, so ordinary iframes send main nothing.
-if (!process.isMainFrame) {
-  window.addEventListener('pagehide', () => {
-    if (isHeaderRewriteSiteHost(location.hostname.toLowerCase())) {
-      ipcRenderer.send(BROWSER_GUEST_SUBFRAME_UNLOADED_CHANNEL)
-    }
-  })
+// Guest events never reach the embedder. Signal the copy without exposing any clipboard data.
+function onGuestCopy(event: ClipboardEvent): void {
+  if (event.isTrusted) {
+    ipcRenderer.sendToHost(BROWSER_GUEST_COPY_CHANNEL)
+  }
 }
+window.addEventListener('copy', onGuestCopy, true)
+window.addEventListener('cut', onGuestCopy, true)
+
+// The embedder must refuse agent input that would end text the user is composing in here.
+let composing = false
+function reportComposition(next: boolean): void {
+  if (next !== composing) {
+    composing = next
+    ipcRenderer.sendToHost(BROWSER_GUEST_COMPOSITION_CHANNEL, next)
+  }
+}
+function onCompositionOpen(event: CompositionEvent): void {
+  if (event.isTrusted && (event.type === 'compositionstart' || event.data !== '')) {
+    reportComposition(true)
+  }
+}
+function onCompositionClose(event: Event): void {
+  // Chromium can send an untrusted compositionend; page script must not fake the others.
+  if (
+    event.type === 'compositionend' ||
+    (event.isTrusted && !('isComposing' in event && event.isComposing))
+  ) {
+    reportComposition(false)
+  }
+}
+function watchComposition(): void {
+  window.addEventListener('compositionstart', onCompositionOpen, true)
+  window.addEventListener('compositionupdate', onCompositionOpen, true)
+  // A page that rewrites the field ends the composition without compositionend; the next key's isComposing shows it.
+  for (const type of ['compositionend', 'input', 'keyup', 'blur']) {
+    window.addEventListener(type, onCompositionClose, true)
+  }
+}
+watchComposition()
+ipcRenderer.on(BROWSER_GUEST_COMPOSITION_CHANNEL, () =>
+  ipcRenderer.sendToHost(BROWSER_GUEST_COMPOSITION_CHANNEL, composing, true)
+)
+
+// Every frame runs isolated-world boolean-only edit/PiP/PDF reporting so clean iframe pages can be discarded without leaking cross-origin data.
+installBrowserGuestEditProtection({
+  send: (channel, payload) => ipcRenderer.send(channel, payload),
+  on: (channel, listener) =>
+    ipcRenderer.on(channel, (_event, payload: unknown) => listener(payload)),
+  onPageHide: !process.isMainFrame
+    ? () => {
+        if (isHeaderRewriteSiteHost(location.hostname.toLowerCase())) {
+          ipcRenderer.send(BROWSER_GUEST_SUBFRAME_UNLOADED_CHANNEL)
+        }
+        ipcRenderer.send(BROWSER_GUEST_PROTECTION_REPORT, { unloaded: true })
+      }
+    : undefined,
+  onListenersLost: () => {
+    reportComposition(false)
+    watchComposition()
+  }
+})
 // Electron's visibilityState override runs in every frame of the guest.
 installBrowserGuestPageVisibilityReport((state) =>
   ipcRenderer.send(BROWSER_GUEST_PAGE_VISIBILITY_CHANNEL, state)
 )
-// Every frame's links can open popups, so every frame reports chord clicks.
+// Every frame's links can open popups, so every frame reports chord clicks and noopener navigations.
 installBrowserGuestLinkChordClickReport((click) =>
   ipcRenderer.send(BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL, click)
+)
+installBrowserGuestNoOpenerNavigationReport((report) =>
+  ipcRenderer.send(BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL, report)
 )
 
 // Why no contextBridge exposure: page script must not be able to call into the detector.

@@ -1,11 +1,8 @@
 import { createHash } from 'node:crypto'
 import { stat } from 'node:fs/promises'
 import { isMissingTranscriptPathError } from '../../discovery/session-path-absence'
-import type {
-  AiVaultScanIssue,
-  AiVaultSession
-} from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import { buildOpenCodeSqliteCandidatePath } from '../../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
+import type { AiVaultScanIssue, AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import { buildOpenCodeSqliteCandidatePath } from '#shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
 import type SyncDatabase from '../../../sqlite/sync-database'
 import { scopedSessionRows } from '../session-scanner-sqlite-scope-rows'
 import { createAccumulator, finalizeSession } from '../../parsing/session-scanner-accumulator'
@@ -16,7 +13,7 @@ import {
   extractContentText,
   normalizeTitleText
 } from '../../parsing/session-scanner-text-normalization'
-import { extractString } from '../../../../shared/text/trimmed-string'
+import { extractString } from '#shared/text/trimmed-string'
 import type { FileWithMtime, SessionFileCandidate } from '../../session-scanner-types'
 import type { TranscriptMessageSink } from '../../transcripts/session-transcript-consumers'
 import {
@@ -36,7 +33,7 @@ const ACTIVITY_BATCH_SIZE = 500
 const REVISION_CACHE_LIMIT = 8
 const revisionCache = new Map<string, { stamp: string; sessions: Map<string, number> }>()
 
-type DevinSessionActivity = readonly [number, number | null, number | null, number]
+type DevinSessionActivity = readonly [number, number | null]
 
 function sessionFile(dbPath: string, id: string, row: Record<string, unknown>): FileWithMtime {
   const modifiedAt =
@@ -82,7 +79,9 @@ function cachedRevisions(dbPath: string, stamp: string): Map<string, number> {
   return sessions
 }
 
-/** Aggregate per-session message activity inside SQLite without transferring chat_message blobs to JS. */
+/** Row count and newest row_id per session, from the session_id index alone. Devin never rewrites
+ *  chat_message in place: every write is an INSERT (OR REPLACE) under AUTOINCREMENT, so these catch
+ *  each change without reading message pages, which multi-GB stores cannot afford per sweep. */
 function readDevinSessionActivity(
   db: SyncDatabase,
   sessionIds: readonly string[]
@@ -92,8 +91,7 @@ function readDevinSessionActivity(
     const batch = sessionIds.slice(start, start + ACTIVITY_BATCH_SIZE)
     const rows = db
       .prepare(
-        `SELECT session_id, COUNT(*) AS n, MAX(node_id) AS max_node,
-          MAX(created_at) AS max_at, COALESCE(SUM(octet_length(chat_message)), 0) AS bytes
+        `SELECT session_id, COUNT(*) AS n, MAX(rowid) AS last_row
          FROM message_nodes WHERE session_id IN (${batch.map(() => '?').join(',')}) GROUP BY session_id`
       )
       .all(...batch)
@@ -102,9 +100,7 @@ function readDevinSessionActivity(
       if (id) {
         activity.set(id, [
           Number(row.n ?? 0),
-          typeof row.max_node === 'number' ? row.max_node : null,
-          typeof row.max_at === 'number' ? row.max_at : null,
-          Number(row.bytes ?? 0)
+          typeof row.last_row === 'number' ? row.last_row : null
         ])
       }
     }
@@ -170,7 +166,7 @@ export async function listDevinSqliteSessions(args: {
             revisions.set(id, revision)
             candidates.push({
               agent: 'devin',
-              file: { ...sessionFile(dbPath, id, row), sizeBytes: revision },
+              file: { ...sessionFile(dbPath, id, row), revision },
               codexHome: null
             })
           }

@@ -1,5 +1,6 @@
-import { Children, Fragment, isValidElement, type ReactNode } from 'react'
-import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native'
+import { Children, createContext, Fragment, isValidElement, type ReactNode, type Ref } from 'react'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
+import type { HostInstance, StyleProp, ViewStyle } from 'react-native'
 import { ChevronDown } from 'lucide-react-native'
 import { DisclosureChevron } from './DisclosureChevron'
 import { MiddleClippedText } from './MiddleClippedText'
@@ -24,18 +25,23 @@ type ListGroupProps = {
   style?: StyleProp<ViewStyle>
 }
 
+/** True inside a group: a row that slides over something needs the group's surface of its own. */
+export const InsideListGroupContext = createContext(false)
+
 /** Rows on one rounded surface with hairlines between them; the group draws the separators, never the rows. */
 export function ListGroup({ children, separatorInset = LIST_ROW_PADDING, style }: ListGroupProps) {
   const styles = useThemedStyles(stylesSheet)
   const rows = Children.toArray(children).filter(isValidElement)
   return (
     <View style={[styles.group, style]}>
-      {rows.map((row, index) => (
-        <Fragment key={String(row.key)}>
-          {index > 0 ? <View style={[styles.separator, { marginLeft: separatorInset }]} /> : null}
-          {row}
-        </Fragment>
-      ))}
+      <InsideListGroupContext value>
+        {rows.map((row, index) => (
+          <Fragment key={String(row.key)}>
+            {index > 0 ? <View style={[styles.separator, { marginLeft: separatorInset }]} /> : null}
+            {row}
+          </Fragment>
+        ))}
+      </InsideListGroupContext>
     </View>
   )
 }
@@ -57,6 +63,10 @@ type SectionHeaderProps = {
   title: string
   /** How many rows the section holds, drawn right after the title: "acme-web 4". */
   count?: number
+  /** Inline after the title and optional count. */
+  titleAccessory?: ReactNode
+  /** Keep the disclosure row height while the toggle is absent. */
+  disclosureBand?: boolean
   /** What a screen reader says for the header; the title by default. */
   accessibilityLabel?: string
   /** A small mark before the title, e.g. the agent a section belongs to. */
@@ -72,12 +82,18 @@ type SectionHeaderProps = {
   first?: boolean
   /** Cut a long title in the middle, for a path whose end is the part that differs. */
   clipMiddle?: boolean
+  /** Enlarged 16 pt Semibold primary heading used for Bot Items groups. */
+  variant?: 'default' | 'prominent'
+  wrap?: boolean
+  headingRef?: Ref<HostInstance>
 }
 
-/** A section's label above a ListGroup: 13 pt in sentence case, lined up with the row text. */
+/** A section's label above a ListGroup: 13 pt by default, or 16 pt Semibold with variant="prominent". */
 export function SectionHeader({
   title,
   count,
+  titleAccessory,
+  disclosureBand,
   accessibilityLabel,
   icon,
   trailing,
@@ -85,36 +101,49 @@ export function SectionHeader({
   expanded,
   onToggle,
   first = false,
-  clipMiddle = false
+  clipMiddle = false,
+  variant = 'default',
+  wrap = false,
+  headingRef
 }: SectionHeaderProps) {
   const colors = useMobileColors()
-  const sectionHeaderStyles = useThemedStyles(sectionHeaderStylesSheet)
+  const s = useThemedStyles(sectionHeaderStylesSheet)
+  const prominent = variant === 'prominent'
+  const titleStyle = prominent ? s.lg : s.title
   const label = (
     <>
       {icon}
-      {clipMiddle ? (
-        <MiddleClippedText style={sectionHeaderStyles.title}>{title}</MiddleClippedText>
-      ) : (
-        <Text style={sectionHeaderStyles.title} numberOfLines={1}>
-          {title}
-        </Text>
-      )}
-      {count !== undefined ? <Text style={sectionHeaderStyles.count}>{count}</Text> : null}
-      <View style={sectionHeaderStyles.spacer} />
-      {typeof trailing === 'string' ? (
-        <Text style={sectionHeaderStyles.title}>{trailing}</Text>
-      ) : (
-        trailing
-      )}
+      <View style={[s.pair, wrap && s.pairInline]}>
+        {clipMiddle ? (
+          <MiddleClippedText style={titleStyle}>{title}</MiddleClippedText>
+        ) : (
+          <Text style={titleStyle} numberOfLines={1}>
+            {title}
+          </Text>
+        )}
+        {count !== undefined ? <Text style={s.count}>{count}</Text> : null}
+        {titleAccessory}
+      </View>
+      {typeof trailing === 'string' ? <Text style={s.title}>{trailing}</Text> : trailing}
     </>
   )
   if (onToggle === undefined) {
+    const labeled = accessibilityLabel !== undefined
     return (
-      <View style={[sectionHeaderStyles.header, first && sectionHeaderStyles.first]}>
+      <View
+        style={[
+          s.header,
+          wrap && s.headerWrap,
+          disclosureBand && s.band,
+          first && (wrap ? s.headerWrapFirst : s.first)
+        ]}
+      >
         <View
-          style={sectionHeaderStyles.label}
-          accessible={accessibilityLabel !== undefined}
-          accessibilityRole={accessibilityLabel !== undefined ? 'header' : undefined}
+          ref={headingRef}
+          tabIndex={headingRef ? -1 : undefined}
+          style={[s.label, wrap && s.labelWrap]}
+          accessible={labeled}
+          accessibilityRole={labeled ? 'header' : undefined}
           accessibilityLabel={accessibilityLabel}
         >
           {label}
@@ -123,20 +152,17 @@ export function SectionHeader({
       </View>
     )
   }
+  const open = expanded === true
   // Toggle, action and chevron are siblings so a screen reader reaches the action; each fills the 44 pt band.
-  const band = [sectionHeaderStyles.toggleBand, first && sectionHeaderStyles.first]
+  const band = [s.band, prominent && s.lgBand, first && s.first]
   return (
-    <View style={[sectionHeaderStyles.header, sectionHeaderStyles.toggleRow]}>
+    <View style={[s.header, s.row]}>
       <Pressable
         onPress={onToggle}
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel ?? title}
-        accessibilityState={{ expanded: expanded === true }}
-        style={({ pressed }) => [
-          sectionHeaderStyles.label,
-          ...band,
-          pressed && sectionHeaderStyles.pressed
-        ]}
+        accessibilityState={{ expanded: open }}
+        style={({ pressed }) => [s.label, ...band, pressed && s.pressed]}
       >
         {label}
       </Pressable>
@@ -144,10 +170,11 @@ export function SectionHeader({
       <Pressable
         onPress={onToggle}
         accessible={false}
+        tabIndex={-1}
         importantForAccessibility="no-hide-descendants"
-        style={({ pressed }) => [...band, pressed && sectionHeaderStyles.pressed]}
+        style={({ pressed }) => [...band, pressed && s.pressed]}
       >
-        <DisclosureChevron expanded={expanded === true} collapsedDeg={-90} expandedDeg={0}>
+        <DisclosureChevron expanded={open} collapsedDeg={-90} expandedDeg={0}>
           <ChevronDown size={15} color={colors.textMuted} strokeWidth={2.2} />
         </DisclosureChevron>
       </Pressable>

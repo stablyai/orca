@@ -3,54 +3,60 @@
 import { Suspense, useRef } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { ArrowUpRight, ChevronRight, Pencil } from 'lucide-react'
-import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import { useBots, useCardBot } from '@/lib/bot-catalog'
+import { useChatMemberReason } from '@/lib/bots/use-bot-member-limit'
+import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { cn } from '@/lib/class-names'
-import { BotAvatar, BotAvatarTile } from '../bots/BotAvatar'
-import { BOT_MASCOT_URLS } from '../bots/bot-mascots'
-import { botErrorMessage } from '../bots/bot-presentation'
-import { useBotOfferCard } from '../bots/use-bot-offer-card'
-import { NativeChatBotOfferHost } from './NativeChatBotOfferHost'
-import { isBotMascotId } from '../../../../shared/bot-avatar'
-import { botInitial } from '../../../../shared/bots/bot-avatar-fallback'
+import { BotAvatar, BotAvatarTile } from '../bots/avatars/BotAvatar'
+import { BOT_MASCOT_URLS } from '../bots/avatars/bot-mascots'
+import { botErrorMessage } from '../bots/core/bot-presentation'
+import { useBotOfferCard } from '../bots/requests/use-bot-offer-card'
+import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { BotOfferWarning, NativeChatBotOfferHost } from './NativeChatBotOfferHost'
+import { isBotMascotId } from '#shared/bot-avatar'
+import { botInitial } from '#shared/bots/avatars/bot-avatar-fallback'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { AgentIcon } from '../agent/icons/AgentIcon'
 import { StateIndicatorTooltip } from '../agent/status/StateIndicatorTooltip'
 import { chatUnavailableLabel } from '../agent/launch-menu/agent-menu-row-presentation'
-import { useBotOfferAgentCheck } from '../bots/use-bot-offer-agent-check'
+import { useBotOfferAgentCheck } from '../bots/requests/use-bot-offer-agent-check'
 
 const LazyNewBotDialog = lazy(() =>
-  import('../bots/NewBotDialog').then((module) => ({ default: module.NewBotDialog }))
+  import('../bots/create/NewBotDialog').then((module) => ({ default: module.NewBotDialog }))
 )
-import type { Bot } from '../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   botCreateOfferState,
   type BotCreateOfferRecord,
   type BotProposal
-} from '../../../../shared/bots/bot-proposal'
+} from '#shared/bots/create/bot-proposal'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { SharedBotHostView } from '#shared/bots/shared-with-me/shared-bot-hosts'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
-  BOT_CREATE_OFFER_COPY,
   botCreateOfferAgent,
   botCreateOfferOrigin,
   botCreateOfferTakenOver,
   botCreateOfferView,
   botProposalDetails,
-  type BotCreateOfferSay,
   type BotOfferAgentCheck
-} from '../../../../shared/bots/bot-create-offer-view'
-import { botTemplateText } from '../../../../shared/bots/bot-template-text'
-import type { BotCardCopyValues } from '../../../../shared/native-chat/bot-cards/bot-card-copy'
+} from '#shared/bots/create/bot-create-offer-view'
+import { botTemplateText } from '#shared/bots/create/bot-template-text'
+import { botCreateOfferSay } from './bot-create-offer-copy'
+import { sayNativeChatSessionOptionTranslated } from './session/options/controls/native-chat-session-option-labels-text'
 import {
   NativeChatCardActions,
   NativeChatCardFrame,
   NativeChatCardStatus
 } from './NativeChatCardFrame'
 import { NativeChatCardFact } from './NativeChatAutomationCardDetails'
+import { NativeChatOfferActions, useNativeChatOffer } from './NativeChatOfferActions'
 import { NativeChatExpandable } from './messages/disclosure/NativeChatExpandable'
 import { useNativeChatDisclosure } from './messages/disclosure/native-chat-disclosure-store'
 import { useNativeChatViewGuard } from './pane/ownership/native-chat-view-memory'
@@ -58,79 +64,19 @@ import { useNativeChatViewGuard } from './pane/ownership/native-chat-view-memory
 // Every new-bot card in a chat shares this prefix, so opening one closes the rest.
 const BOT_CREATE_CARD_DISCLOSURE = 'bot-create-card:'
 
-const COPY = BOT_CREATE_OFFER_COPY
-const PIECES: Record<keyof typeof COPY, (t: Translate, values?: BotCardCopyValues) => string> = {
-  takesOverOne: (t) => t('components.native-chat.botCreateOffer.takesOverOne', COPY.takesOverOne),
-  takesOverMany: (t, values) =>
-    t('components.native-chat.botCreateOffer.takesOverMany', COPY.takesOverMany, values),
-  created: (t) => t('components.native-chat.botCreateOffer.created', COPY.created),
-  createdAskedOne: (t) =>
-    t('components.native-chat.botCreateOffer.createdAskedOne', COPY.createdAskedOne),
-  createdAskedMany: (t, values) =>
-    t('components.native-chat.botCreateOffer.createdAskedMany', COPY.createdAskedMany, values),
-  createdTookOverSome: (t, values) =>
-    t(
-      'components.native-chat.botCreateOffer.createdTookOverSome',
-      COPY.createdTookOverSome,
-      values
-    ),
-  createdTookOverOne: (t) =>
-    t('components.native-chat.botCreateOffer.createdTookOverOne', COPY.createdTookOverOne),
-  createdTookOverMany: (t, values) =>
-    t(
-      'components.native-chat.botCreateOffer.createdTookOverMany',
-      COPY.createdTookOverMany,
-      values
-    ),
-  askedOne: (t) => t('components.native-chat.botCreateOffer.askedOne', COPY.askedOne),
-  askedMany: (t, values) =>
-    t('components.native-chat.botCreateOffer.askedMany', COPY.askedMany, values),
-  tookOverSome: (t, values) =>
-    t('components.native-chat.botCreateOffer.tookOverSome', COPY.tookOverSome, values),
-  tookOverOne: (t) => t('components.native-chat.botCreateOffer.tookOverOne', COPY.tookOverOne),
-  tookOverMany: (t, values) =>
-    t('components.native-chat.botCreateOffer.tookOverMany', COPY.tookOverMany, values),
-  deleted: (t) => t('components.native-chat.botCreateOffer.deleted', COPY.deleted),
-  nameTaken: (t, values) =>
-    t('components.native-chat.botCreateOffer.nameTaken', COPY.nameTaken, values),
-  rename: (t) => t('components.native-chat.botCreateOffer.rename', COPY.rename),
-  edit: (t) => t('components.native-chat.botCreateOffer.edit', COPY.edit),
-  create: (t) => t('components.native-chat.botCreateOffer.create', COPY.create),
-  open: (t) => t('components.native-chat.botCreateOffer.open', COPY.open),
-  openBot: (t, values) => t('components.native-chat.botCreateOffer.openBot', COPY.openBot, values),
-  origin: (t, values) => t('components.native-chat.botCreateOffer.origin', COPY.origin, values),
-  originTemplate: (t, values) =>
-    t('components.native-chat.botCreateOffer.originTemplate', COPY.originTemplate, values),
-  watches: (t) => t('components.native-chat.botCreateOffer.watches', COPY.watches),
-  does: (t) => t('components.native-chat.botCreateOffer.does', COPY.does),
-  reports: (t) => t('components.native-chat.botCreateOffer.reports', COPY.reports),
-  willPropose: (t) => t('components.native-chat.botCreateOffer.willPropose', COPY.willPropose),
-  takesOver: (t) => t('components.native-chat.botCreateOffer.takesOver', COPY.takesOver),
-  template: (t) => t('components.native-chat.botCreateOffer.template', COPY.template),
-  runsOn: (t, values) => t('components.native-chat.botCreateOffer.runsOn', COPY.runsOn, values),
-  runsOnLike: (t, values) =>
-    t('components.native-chat.botCreateOffer.runsOnLike', COPY.runsOnLike, values),
-  asksFor: (t, values) => t('components.native-chat.botCreateOffer.asksFor', COPY.asksFor, values),
-  agentUnavailable: (t, values) =>
-    t('components.native-chat.botCreateOffer.agentUnavailable', COPY.agentUnavailable, values)
-}
-function sayWith(t: Translate): BotCreateOfferSay {
-  return (id, values) => PIECES[id](t, values)
-}
-
 /** How many of the asked-for workspaces are under the new bot now. */
 function useTakenOver(bot: Bot | undefined, worktrees: BotProposal['worktrees']): number {
-  return useAppStore((state) =>
+  return useAppStoreKey('workspaceLineageByChildKey', (workspaceLineageByChildKey) =>
     botCreateOfferTakenOver(
       bot,
       worktrees,
-      (child) => state.workspaceLineageByChildKey[child]?.parentWorkspaceKey
+      (child) => workspaceLineageByChildKey[child]?.parentWorkspaceKey
     )
   )
 }
 
 /** A proposed bot's picture: its mascot, else its initial. Also drawn on Bot templates' suggestions. */
-export function ProposalAvatar({
+function ProposalAvatar({
   proposal,
   className = 'mt-0.5 size-8 rounded-lg'
 }: {
@@ -148,23 +94,37 @@ type OfferCardProps = {
   bots: readonly Bot[]
   messageId: string
   legacyState: ReturnType<typeof botCreateOfferState>
+  teammate: boolean
+  sharedHost: SharedBotHostView | null
 }
 
-function OfferCard({ messageId, ...props }: OfferCardProps): React.JSX.Element {
+function OfferCard({
+  messageId,
+  teammate,
+  sharedHost,
+  ...props
+}: OfferCardProps): React.JSX.Element {
   const t = useTranslate()
-  const say = sayWith(t)
-  useTranslation()
+  const say = botCreateOfferSay(t)
   const { offer, proposer } = props
   const { proposal } = offer
+  const answering = useNativeChatOffer(proposer.id, messageId)
   // Kept with the chat tab: a card released mid-create returns still creating.
   const guard = useNativeChatViewGuard(`bot-create:${messageId}`, false)
   const creating = guard[0]
   const [editing, setEditing, isEditing] = useNativeChatViewGuard(undefined, false)
-  const card = useBotOfferCard({ ...props, editing, setEditing, creating: guard })
+  const card = useBotOfferCard({ ...props, teammate, editing, setEditing, creating: guard })
+  const showProposerHost = proposer.hostId !== LOCAL_EXECUTION_HOST_ID && !isPairedWebClientWindow()
+  const pairedHost = useAppStore((app) =>
+    !card.hostLabel && showProposerHost
+      ? selectExecutionHostDisplayLabel(app, proposer.hostId, { t, sharedHost })
+      : null
+  )
+  const host = card.hostLabel ?? pairedHost
   const { state, created } = card
   const { open, setOpen } = useNativeChatDisclosure(
     messageId ? `${BOT_CREATE_CARD_DISCLOSURE}${messageId}` : undefined,
-    false,
+    useChatMemberReason() !== null,
     BOT_CREATE_CARD_DISCLOSURE
   )
   const toggle = useRef<HTMLButtonElement>(null)
@@ -180,12 +140,6 @@ function OfferCard({ messageId, ...props }: OfferCardProps): React.JSX.Element {
               ? t('components.native-chat.botCreateOffer.agentOff', 'Off in Agent settings')
               : chatUnavailableLabel(availability.reason, t)
         }
-  // An agent installed or a computer back since: looking at the card again asks again.
-  const recheckUnavailable = (): void => {
-    if (availability.kind === 'unavailable') {
-      recheck()
-    }
-  }
   const shown = { ...offer, proposal: { ...proposal, worktrees: card.worktrees } }
   const taken = useTakenOver(created, card.worktrees)
   const view = botCreateOfferView(shown, state, created, taken, say, (text) =>
@@ -194,10 +148,17 @@ function OfferCard({ messageId, ...props }: OfferCardProps): React.JSX.Element {
   const details = botProposalDetails(proposal, (text) => botTemplateText(text, t))
   const hasDetails = details.length > 0
   const agent =
-    view.open === null || card.blockedHint
-      ? null
-      : botCreateOfferAgent({ agent: card.agent }, proposer, check, getAgentLabel, say)
-  const agentLabel = agent ? getAgentLabel(agent.agent) : null
+    view.open || (view.createdBotId && proposal.agent)
+      ? botCreateOfferAgent(
+          { ...proposal, agent: card.agent },
+          proposer,
+          check,
+          getAgentLabel,
+          say,
+          created,
+          sayNativeChatSessionOptionTranslated
+        )
+      : null
   const editLabel = say('edit')
   const createDisabled =
     creating || editing || (agent !== null && agent.create !== 'ready') || card.createBlocked
@@ -210,8 +171,9 @@ function OfferCard({ messageId, ...props }: OfferCardProps): React.JSX.Element {
   return (
     <div
       className="group/card [&_button:focus-visible]:ring-2 [&_button:focus-visible]:ring-ring"
-      onPointerEnter={recheckUnavailable}
-      onFocus={recheckUnavailable}
+      // The agent may have been installed, removed or turned off since: looking at the card asks again.
+      onPointerEnter={recheck}
+      onFocus={recheck}
       onKeyDown={(event) => {
         if (event.key === 'Escape' && hasDetails && open) {
           event.preventDefault()
@@ -231,7 +193,7 @@ function OfferCard({ messageId, ...props }: OfferCardProps): React.JSX.Element {
         }
         heading={t('components.native-chat.botCreateOffer.heading', 'New bot')}
         trailing={
-          !card.checkCreation && view.open?.actions === 'editAndCreate' ? (
+          !teammate && !card.checkCreation && view.open?.actions === 'editAndCreate' ? (
             <Tooltip>
               <span className="-my-1 flex opacity-0 group-hover/card:opacity-100 group-focus-within/card:opacity-100 [@media(hover:none)]:opacity-100">
                 <TooltipTrigger asChild>
@@ -270,22 +232,20 @@ function OfferCard({ messageId, ...props }: OfferCardProps): React.JSX.Element {
             >
               {view.title}
             </button>
-          ) : agent && agentLabel ? (
-            <span className="inline-flex items-center gap-1.5">
-              <span>{view.title}</span>
-              <StateIndicatorTooltip label={agentLabel}>
-                <span role="img" aria-label={agentLabel} className="flex shrink-0">
-                  <AgentIcon agent={agent.agent} size={14} />
-                </span>
-              </StateIndicatorTooltip>
-            </span>
           ) : (
             view.title
           )
         }
         footer={
-          view.line.kind === 'deleted' && !card.checkCreation ? undefined : (
-            <NativeChatCardActions stretchOnNarrow={false}>
+          teammate ? (
+            view.open === null || answering.dismissed ? undefined : (
+              <NativeChatOfferActions offer={answering} />
+            )
+          ) : view.line.kind === 'deleted' && !card.checkCreation ? undefined : (
+            <NativeChatCardActions
+              stretchOnNarrow={false}
+              start={card.blockedHint && <BotOfferWarning message={card.blockedHint} />}
+            >
               {card.checkCreation ? (
                 <Button
                   type="button"
@@ -320,14 +280,45 @@ function OfferCard({ messageId, ...props }: OfferCardProps): React.JSX.Element {
           )
         }
       >
+        {host || agent ? (
+          <div className="mb-1 overflow-hidden text-xs text-muted-foreground">
+            {/* Clip the separator of whichever group starts a line. */}
+            <div className="-ml-3.5 flex flex-wrap items-baseline *:flex *:min-w-0 *:max-w-full">
+              {host ? (
+                <span>
+                  <span className="w-3.5 shrink-0 text-center" aria-hidden>
+                    ·
+                  </span>
+                  <NativeChatBotOfferHost host={host} problem={card.blockedHint} />
+                </span>
+              ) : null}
+              {agent ? (
+                <span>
+                  <span className="w-3.5 shrink-0 text-center" aria-hidden>
+                    ·
+                  </span>
+                  <StateIndicatorTooltip label={agent.label}>
+                    <span
+                      role="img"
+                      aria-label={agent.label}
+                      className="inline-flex min-w-0 items-center gap-1"
+                    >
+                      <span className="flex shrink-0" aria-hidden>
+                        <AgentIcon agent={agent.agent} size={12} />
+                      </span>
+                      <span className="[overflow-wrap:anywhere]">{agent.text}</span>
+                    </span>
+                  </StateIndicatorTooltip>
+                </span>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
         <div className="min-w-0 text-xs text-muted-foreground [overflow-wrap:anywhere]">
           <p className={hasDetails && !open ? 'line-clamp-2' : undefined}>{view.purpose}</p>
           {view.takeover ? <p>{view.takeover}</p> : null}
           {view.open?.note ? <p>{view.open.note}</p> : null}
         </div>
-        {card.hostLabel ? (
-          <NativeChatBotOfferHost host={card.hostLabel} problem={card.blockedHint} />
-        ) : null}
         {hasDetails ? (
           <Button
             ref={toggle}
@@ -368,14 +359,14 @@ function OfferCard({ messageId, ...props }: OfferCardProps): React.JSX.Element {
           </NativeChatExpandable>
         ) : null}
       </NativeChatCardFrame>
-      {editing ? (
+      {!teammate && editing ? (
         <Suspense fallback={null}>
           <LazyNewBotDialog
             open
             onOpenChange={setEditing}
             proposal={proposal}
             offerAcceptance={card.dialog}
-            initialAgent={proposal.agent}
+            initialSetup={agent ? { agent: agent.agent, launch: proposal.launch } : undefined}
             agentAskedBy={proposal.agent ? proposer.name : undefined}
             origin={botCreateOfferOrigin(proposal, proposer.name, say, (text) =>
               botTemplateText(text, t)
@@ -399,9 +390,11 @@ export function NativeChatBotCreateOfferCard({
 }): React.JSX.Element {
   const bots = useBots()
   const { bot: proposer } = useCardBot(offer.botId)
+  const sharedHost = useSharedBotHostOf(proposer?.hostId ?? LOCAL_EXECUTION_HOST_ID)
   if (!proposer) {
     return <p className="text-sm text-chat-foreground-faint">{fallback}</p>
   }
+  const teammate = sharedHost !== null || proposer.shareViewer !== undefined
   const hostBots = bots.filter((bot) => bot.hostId === proposer.hostId)
   return (
     <OfferCard
@@ -410,7 +403,9 @@ export function NativeChatBotCreateOfferCard({
       proposer={proposer}
       bots={bots}
       messageId={messageId}
-      legacyState={botCreateOfferState(offer, proposer, hostBots)}
+      legacyState={botCreateOfferState(offer, proposer, teammate ? [] : hostBots)}
+      teammate={teammate}
+      sharedHost={sharedHost}
     />
   )
 }

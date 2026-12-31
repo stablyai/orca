@@ -39,7 +39,7 @@ export function TaskPageJiraErrorBanner({
                 </Button>
               </CollapsibleTrigger>
               <CollapsibleContent>
-                <div className="mt-1 rounded-md border border-destructive/20 bg-background/80 px-2 py-1.5 font-mono text-xs text-foreground">
+                <div className="mt-1 rounded-md border border-destructive/20 bg-background/80 px-2 py-1.5 font-mono text-xs text-foreground wrap-anywhere">
                   {error.details}
                 </div>
               </CollapsibleContent>

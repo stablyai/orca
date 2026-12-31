@@ -1,13 +1,13 @@
 import {
   isPluginSyntaxMetadata,
   type PluginSyntaxMetadata
-} from '../../../../../shared/plugins/artifacts/plugin-syntax-artifact'
+} from '#shared/plugins/artifacts/plugin-syntax-artifact'
 import { createPluginContentListStore } from '../catalog/plugin-content-list-store'
 import { prunePluginSyntaxFailures } from './plugin-syntax-failures'
 import {
   matchPluginFile,
   pluginFileMatchRank
-} from '../../../../../shared/plugins/contributions/plugin-file-match'
+} from '#shared/plugins/contributions/plugin-file-match'
 
 const syntaxes = createPluginContentListStore<PluginSyntaxMetadata>({
   kind: 'syntaxes',
@@ -28,12 +28,20 @@ export const usePluginSyntaxes = syntaxes.useEntries
 /** The plugin syntax for a file: an exact file name wins, then the longest extension, then the lower id. */
 export function matchPluginSyntax(
   entries: readonly PluginSyntaxMetadata[],
-  filePath: string
+  filePath: string,
+  mode: 'language' | 'overlay' = 'language'
 ): PluginSyntaxMetadata | null {
   let best: PluginSyntaxMetadata | null = null
   let bestRank = 0
   for (const entry of entries) {
-    const rank = pluginFileMatchRank(matchPluginFile(filePath, entry))
+    const match = matchPluginFile(
+      filePath,
+      mode === 'overlay' ? { extensions: entry.extensions, filenames: [] } : entry
+    )
+    if (mode === 'overlay' && (match?.by !== 'extension' || !match.extension.includes('.', 1))) {
+      continue
+    }
+    const rank = pluginFileMatchRank(match)
     // Why: plugin load order is not stable across restarts, so ties need a fixed winner.
     if (rank > bestRank || (rank > 0 && rank === bestRank && best && entry.id < best.id)) {
       best = entry
@@ -44,7 +52,7 @@ export function matchPluginSyntax(
 }
 
 // Core languages whose Monaco id drives more than coloring: language services or Markdown features.
-const PLUGIN_PROTECTED_CORE_LANGUAGES = new Set([
+export const PLUGIN_PROTECTED_CORE_LANGUAGES: ReadonlySet<string> = new Set([
   'typescript',
   'javascript',
   'json',
@@ -58,10 +66,7 @@ const PLUGIN_PROTECTED_CORE_LANGUAGES = new Set([
 const PLUGIN_OVERRIDABLE_STOPGAP_EXTENSIONS = ['.jsp', '.jspf']
 
 /** Whether a plugin syntax that claims this file may replace Orca's own language for it. */
-export function canPluginSyntaxReplaceCoreLanguage(
-  filePath: string,
-  coreLanguage: string
-): boolean {
+function canPluginSyntaxReplaceCoreLanguage(filePath: string, coreLanguage: string): boolean {
   if (!PLUGIN_PROTECTED_CORE_LANGUAGES.has(coreLanguage)) {
     return true
   }

@@ -1,11 +1,16 @@
-import type { OrchestrationCliCommand } from './orchestration-cli-command'
-import { AGENT_MAIL_ANSWER_RULE } from '../../../../../shared/orchestration/mailbox/agent-status-rule'
+import type { WorkerSelection } from '#shared/orchestration/workers/worker-settings'
+import { agentOrcaCli, type OrcaCliName } from './orchestration-cli-command'
+import {
+  AGENT_MAIL_ANSWER_RULE,
+  AGENT_MAIL_QUOTING_RULE
+} from '#shared/orchestration/mailbox/agent-status-rule'
 import type { RuntimeAgentPromptWriteOptions } from '../../../terminal/input/agent-prompt-write-options'
-import { ORCA_DISPATCH_PROMPT_LEAD_LINE } from '../../../../../shared/orchestration/workers/orca-dispatch-status-prompt'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
-import { windowsSandboxCliEscalationRule } from '../../../../../shared/cli/windows-sandbox-cli-escalation'
+import { ORCA_DISPATCH_PROMPT_LEAD_LINE } from '#shared/orchestration/workers/orca-dispatch-status-prompt'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
+import { windowsSandboxCliEscalationRule } from '#shared/cli/windows-sandbox-cli-escalation'
 
 export type PreambleParams = {
+  configured?: WorkerSelection
   taskId: string
   // Dispatch ids fence completion authority across retries of one Task.
   dispatchId: string
@@ -16,8 +21,10 @@ export type PreambleParams = {
   coordinatedFrom?: string
   workerHandle: string
   devMode?: boolean
-  // Packaged WSL uses orca-ide; other hosts retain their existing launcher.
-  cliCommand?: OrchestrationCliCommand
+  // Packaged Linux desktops and WSL use orca-ide; other hosts retain their existing launcher.
+  cliCommand?: OrcaCliName
+  cliPath?: string
+  agent?: string
   // Codex's Windows sandbox account cannot read Orca's install there (#49301).
   runsOnNativeWindows?: boolean
   // Antigravity's terminal sandbox blocks Orca runtime metadata/socket access (#55341).
@@ -45,6 +52,9 @@ function isSessionHandle(handle: string): boolean {
 
 /** A terminal coordinator's handle is not printed: workers splice a second term_ UUID into their own --from (#14570). */
 function dispatchIdentityLines(params: PreambleParams): string {
+  const configured = Object.entries(params.configured ?? {})
+    .map(([key, value]) => `${key}=${value}`)
+    .join(' ')
   return [
     params.coordinatedFrom
       ? `You are coordinated from ${params.coordinatedFrom}. Your coordinator's address here is: ${params.coordinatorHandle}`
@@ -54,6 +64,9 @@ function dispatchIdentityLines(params: PreambleParams): string {
     `Your task ID is: ${params.taskId}`,
     ...(isSessionHandle(params.workerHandle)
       ? [`Your Orca session ID is: ${params.workerHandle}`]
+      : []),
+    ...(configured
+      ? [`Configured ${configured}. If asked, quote these settings without guessing.`]
       : [])
   ].join('\n')
 }
@@ -70,12 +83,17 @@ function windowsSandboxLine(
 }
 
 // Antigravity tries commands sandboxed first "unless mentioned otherwise"; stating the bypass up front avoids a failing turn per call.
+// The file flags stay out of its auto-approval list: a bypassed CLI could mail any file the user can read (#71607).
 function antigravitySandboxLine(cli: string, runsInAntigravity: boolean | undefined): string {
   if (!runsInAntigravity) {
     return ''
   }
   return `Run only these \`${cli} orchestration\` commands (\`check\`, \`ask\`, \`send\`, \`task-update\`, \`reply\`)
 with the terminal sandbox bypassed (\`BypassSandbox: true\`); Antigravity's sandbox blocks Orca runtime access.
+\`--body-file\` and \`--note-file\` can stop to ask the user, so keep \`--body\` and \`--note\` to one plain line without
+apostrophes, backslashes, $, % or backticks. On Windows, put values and paths in double quotes, not single quotes.
+For a longer report, write a file and add \`--report-path <path>\` to worker_done, with the key results in \`--body\`.
+Only if your coordinator is on another computer, where it cannot open that path, send the report with \`--body-file <path>\`.
 
 `
 }
@@ -111,7 +129,12 @@ function checkLines({
 // Place behavior rules beside CLI examples, where agent readers use them.
 export function buildDispatchPreamble(params: PreambleParams): string {
   // Dev agents must reach the dev socket through orca-dev.
-  const cli = params.devMode ? 'orca-dev' : (params.cliCommand ?? 'orca')
+  const { cliCommand = 'orca' } = params
+  // `cliPath` is `cliCommand`'s launcher, so a packaged app's path must not stand in for orca-dev.
+  const cli =
+    params.devMode && cliCommand !== 'orca-dev'
+      ? 'orca-dev'
+      : agentOrcaCli({ ...params, cliCommand })
   const chat = isSessionHandle(params.workerHandle)
   const surface = chat ? 'chat' : 'terminal'
   const postDoneInstructions = buildPostWorkerDoneInstructions({
@@ -126,31 +149,35 @@ ${dispatchIdentityLines(params)}
 
 The coordinator cannot see this ${surface}. Reach it with the \`${cli} orchestration\` commands
 below: ask, report a blocker, and finish with one worker_done; it needs no progress mail unless
-the task asks. Any send between you and it wakes it, status included; your progress goes in
-task-update --note, which never wakes. ${AGENT_MAIL_ANSWER_RULE}
-${windowsSandboxLine(cli, params.runsOnNativeWindows, params.runsInAntigravity)}Do only this task, yourself: no subagents or helper workers unless the task asks.
+the task asks. An unthreaded status to your own coordinator is recorded passively and does not wake it when sent without --item.
+Use task-update --note for progress. ${AGENT_MAIL_ANSWER_RULE}
+Unless the task asks you to keep waiting, if your work is waiting on CI or a review, send worker_done now and say what is still pending; task waiting instructions override this rule.
+${windowsSandboxLine(cli, params.runsOnNativeWindows, params.runsInAntigravity)}Do only this task, yourself unless the task or your agent's own settings or instructions call for subagents. Start no Orca helper workers unless the task asks.
+Every worktree of a repository shares one \`git stash\`: set work aside with a WIP commit instead. Never run a bare \`git stash pop\`, \`drop\` or \`clear\`; restore your own entry with \`git stash apply <sha>\`.
 Terminals you open with \`${cli} terminal create\` or \`split\` close with this worker; add --keep-open to one the user keeps.
 
 === CLI COMMANDS ===
 
 ${antigravitySandboxLine(cli, params.runsInAntigravity)}\`\`\`sh
-${checkLines({ chat, unreadMail: params.unreadMail, cli, workerHandle: params.workerHandle })}  # Ask the coordinator, then end your turn; Orca wakes you with the answer.
+${checkLines({ chat, unreadMail: params.unreadMail, cli, workerHandle: params.workerHandle })}  # ${AGENT_MAIL_QUOTING_RULE}
+  # Ask the coordinator, then end your turn; Orca wakes you with the answer.
   # Never use a local question prompt such as AskUserQuestion; the
   # coordinator cannot see or answer it.
-  ${cli} orchestration ask --from ${params.workerHandle} --question "<your question>"
+  ${cli} orchestration ask --from ${params.workerHandle} --question '<your question>'
 
   # Blocked, and the coordinator must act before you can continue:
-  ${cli} orchestration send --from ${params.workerHandle} --type escalation --subject "Blocked: <reason>" --body "<details>" --task-id ${params.taskId} --dispatch-id ${params.dispatchId}
+  ${cli} orchestration send --from ${params.workerHandle} --type escalation --subject 'Blocked: <reason>' --body '<details>' --task-id ${params.taskId} --dispatch-id ${params.dispatchId}
 
   # Finish: send exactly once. --body is three sentences: what you did, what
   # you found, what is left. --outcome failed means only that you could not
   # finish (e.g. no access to the repo). Finished work is succeeded even when
   # results are bad (e.g. tests found bugs); list the problems in --body.
+  # Name any file you made for the user by its full path.
   # Add --files-modified or --report-path only with real values. You are
   # done when it confirms; if it fails, follow the recovery it prints.
-  ${cli} orchestration send --from ${params.workerHandle} --type worker_done --subject "<short status>" --body "<3-sentence summary: what you did, what you found, what's left>" --task-id ${params.taskId} --dispatch-id ${params.dispatchId} --outcome succeeded
+  ${cli} orchestration send --from ${params.workerHandle} --type worker_done --subject '<short status>' --body '<3-sentence summary: what you did, what you found, what remains>' --task-id ${params.taskId} --dispatch-id ${params.dispatchId} --outcome succeeded
 
-  # Optional passive progress for long runs: ${cli} orchestration task-update --from ${params.workerHandle} --note "<status>"
+  # Optional passive progress for long runs: ${cli} orchestration task-update --from ${params.workerHandle} --note '<status>'
 \`\`\`
 
 ${postDoneInstructions}`
@@ -173,7 +200,13 @@ ${params.taskSpec}`
 
 export type DispatchPreambleSendOptions = Pick<
   RuntimeAgentPromptWriteOptions,
-  'leadLine' | 'acceptQueued' | 'observationTimeoutMs' | 'requestId' | 'inputKind' | 'beforeWrite'
+  | 'leadLine'
+  | 'workerBrief'
+  | 'acceptQueued'
+  | 'observationTimeoutMs'
+  | 'requestId'
+  | 'inputKind'
+  | 'beforeWrite'
 >
 
 export function dispatchPreambleSendOptions(requestId: string): DispatchPreambleSendOptions {
@@ -181,16 +214,17 @@ export function dispatchPreambleSendOptions(requestId: string): DispatchPreamble
   return {
     inputKind: 'orchestration',
     leadLine: ORCA_DISPATCH_PROMPT_LEAD_LINE,
+    workerBrief: true,
     acceptQueued: true,
     observationTimeoutMs: 0,
     requestId
   }
 }
 
-export const TERMINAL_REDISPATCH_PARAGRAPH = `Do not exit the shell. More supervised work arrives here as a fresh preamble
+const TERMINAL_REDISPATCH_PARAGRAPH = `Do not exit the shell. More supervised work arrives here as a fresh preamble
 and TASK block; follow it under its new Dispatch, using that preamble's --task-id and --dispatch-id.`
 
-export const CHAT_REDISPATCH_PARAGRAPH = `More supervised work arrives in this chat as a fresh preamble and TASK
+const CHAT_REDISPATCH_PARAGRAPH = `More supervised work arrives in this chat as a fresh preamble and TASK
 block; follow it under its new Dispatch, using that preamble's --task-id and --dispatch-id.`
 
 function buildPostWorkerDoneInstructions({
@@ -222,7 +256,7 @@ start other work, do NOT run a sleep/poll loop, and do NOT keep calling
 
 A direct instruction from the user takes precedence over this idle rule: it is
 new work, so do it without the settled task or Dispatch IDs.
-Never refuse a direct user request because you were a worker.
+Handle a direct user request normally even though you previously ran as a worker.
 
 ${chat ? CHAT_REDISPATCH_PARAGRAPH : TERMINAL_REDISPATCH_PARAGRAPH}`
 }
@@ -239,7 +273,7 @@ your coordinator's mail.
 \`\`\`sh
   ${cli} orchestration worker-start --from ${workerHandle} --spec "<sub-task>" --worktree current --agent <agent> --json
   # Answer a helper's question by its message ID:
-  ${cli} orchestration reply --from ${workerHandle} --id <message_id> --body "<answer>"
+  ${cli} orchestration reply --from ${workerHandle} --id <message_id> --body '<answer>'
 \`\`\`
 
 Wait until every helper has settled (worker_done, a failed start, stop, or

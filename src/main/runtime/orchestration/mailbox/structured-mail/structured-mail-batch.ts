@@ -1,18 +1,18 @@
-import type { ChatMailPlace } from '../../../../../shared/connectors/external-conversation-link'
-import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
-import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { ChatMailPlace } from '#shared/connectors/external-conversation-link'
+import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { MessageRow } from '../../db/orchestration-records'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { SenderSnapshotResolver } from '../senders/agent-message-sender'
 import type { OrchestrationCliCommand } from '../../workers/launch/orchestration-cli-command'
-import type { ReportFollowUpAction } from '../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
-import type { BotItemReportFact } from '../../../../../shared/bots/bot-item-report-hint'
-import type { BotItemOwner } from '../../../../../shared/bots/bot-item-owner'
+import type { ReportFollowUpAction } from '#shared/orchestration/mailbox/orchestration-report-follow-up'
+import type { BotItemReportFact } from '#shared/bots/items/bot-item-report-hint'
+import type { BotItemOwner } from '#shared/bots/items/bot-item-owner'
 import {
   formatMessageBannerWithContent,
   formatMessagePointer
 } from '../formatting/message-formatting'
-import { structuredAgentSessionBlocksTooLarge } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
+import { structuredAgentSessionBlocksTooLarge } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import { botItemMailImageBlocks } from './bot-item-mail-images'
 import {
   structuredMailBatchSource,
@@ -22,8 +22,10 @@ import {
   type StructuredMailSourceResult
 } from './structured-mail-source'
 
+type StructuredMailSplitReason = 'place' | 'size'
+
 /** One member of a folded card: the message and what its own card would have carried. */
-export type StructuredMailBatchMember = {
+type StructuredMailBatchMember = {
   message: MessageRow
   followUp: ReportFollowUpAction | undefined
   reportItem?: BotItemReportFact | null
@@ -37,9 +39,15 @@ type StructuredMailBatchContext = {
   cliCommand: OrchestrationCliCommand
   senderSnapshot: SenderSnapshotResolver
   sessionId?: string
+  itemOwner?: BotItemOwner | null
+  statusRule?: string
   conversationPlace?: (from: AgentMessageSource) => ChatMailPlace | null
   provenanceCache?: StructuredMailProvenanceCache
-  onSplitSources?: (sources: Map<string, StructuredMailSourceResult>) => void
+  /** `size`: the members fit no one card; `place`: their answers land in different places. */
+  onSplitSources?: (
+    sources: Map<string, StructuredMailSourceResult>,
+    reason: StructuredMailSplitReason
+  ) => void
 }
 
 /** A bound chat's note and reply routing depend on every member agreeing on where its answer lands. */
@@ -61,6 +69,13 @@ function sameConversationPlace(
   })
 }
 
+function sharedItemOwner(
+  members: readonly Pick<StructuredMailBatchMember, 'itemOwner'>[]
+): BotItemOwner | null {
+  const first = members[0]?.itemOwner ?? null
+  return first && members.every((member) => member.itemOwner?.botId === first.botId) ? first : null
+}
+
 /** Several orchestration messages as one chat message, so they take one turn: each whole, oldest
  *  first. Null when they are better sent one by one: images, a conversation note, or too large. */
 export function structuredMailBatchMessage(
@@ -68,16 +83,18 @@ export function structuredMailBatchMessage(
     members: readonly StructuredMailBatchMember[]
   }
 ): AgentJournalMessageItem | null {
-  const { members } = input
+  // Priority picks the card's mail; within it, a later message supersedes an earlier one.
+  const members = input.members.toSorted((a, b) => a.message.sequence - b.message.sequence)
   if (members.some(({ message }) => botItemMailImageBlocks(message).length > 0)) {
     return null
   }
   const batchSource = structuredMailBatchSource({
     ...input,
+    itemOwner: input.itemOwner ?? sharedItemOwner(members),
     batch: members.map(({ message }) => message)
   })
   if (!sameConversationPlace(input.conversationPlace, batchSource)) {
-    input.onSplitSources?.(batchSource.memberSources())
+    input.onSplitSources?.(batchSource.memberSources(), 'place')
     return null
   }
   const { from } = batchSource
@@ -86,7 +103,7 @@ export function structuredMailBatchMessage(
     const formatted = formatMessageBannerWithContent(message, {
       cliCommand: input.cliCommand,
       followUp,
-      peerMail: input.db,
+      senderRecords: input.db,
       reportItem: reportItem ?? undefined
     })
     const offset = text.length + 2
@@ -100,12 +117,12 @@ export function structuredMailBatchMessage(
       ...(payload ? { payload: shift(payload) } : {})
     }
   })
-  // The fullest note that fits; item mail never folds, so the first member's sender stands for all.
+  // The fullest note that fits; item mail only folds with item mail, so the first member's sender stands for all.
   const blocks = withConversationNotes(text, from, input, members[0]!.message.from_handle).find(
     (noted) => !structuredAgentSessionBlocksTooLarge(noted)
   )
   if (!blocks) {
-    input.onSplitSources?.(batchSource.memberSources())
+    input.onSplitSources?.(batchSource.memberSources(), 'size')
     return null
   }
   return {
@@ -128,7 +145,7 @@ export function structuredMailBatchMessage(
 /** Several messages already offered whole, whose send is in doubt: one card that names them and says
  *  to read them with `check`, never their content again. Null when their conversation routing differs
  *  or the pointer card exceeds a chat message's size limit. */
-export function structuredMailPointerBatchMessage(
+function structuredMailPointerBatchMessage(
   input: StructuredMailBatchContext & {
     members: readonly MessageRow[]
   }
@@ -136,7 +153,7 @@ export function structuredMailPointerBatchMessage(
   const { members } = input
   const batchSource = structuredMailBatchSource({ ...input, batch: [...members] })
   if (!sameConversationPlace(input.conversationPlace, batchSource)) {
-    input.onSplitSources?.(batchSource.memberSources())
+    input.onSplitSources?.(batchSource.memberSources(), 'place')
     return null
   }
   const { from } = batchSource
@@ -150,7 +167,7 @@ export function structuredMailPointerBatchMessage(
   ).trim()
   const blocks = [{ type: 'text' as const, text }]
   if (structuredAgentSessionBlocksTooLarge(blocks)) {
-    input.onSplitSources?.(batchSource.memberSources())
+    input.onSplitSources?.(batchSource.memberSources(), 'size')
     return null
   }
   return {
@@ -172,6 +189,7 @@ export function structuredMailCardBody(
   body: AgentJournalMessageItem | null
   whole: boolean
   splitSources?: Map<string, StructuredMailSourceResult>
+  splitReason?: StructuredMailSplitReason
 } {
   const { members } = input
   if (members.length === 1) {
@@ -183,24 +201,36 @@ export function structuredMailCardBody(
       precomputedFrom: only!.itemOwner ? undefined : input.precomputedFrom
     })
   }
-  let splitSources: Map<string, StructuredMailSourceResult> | undefined
+  let split:
+    | {
+        splitSources: Map<string, StructuredMailSourceResult>
+        splitReason: StructuredMailSplitReason
+      }
+    | undefined
   const withSplit = {
     ...input,
-    onSplitSources: (sources: Map<string, StructuredMailSourceResult>) => {
-      splitSources = sources
+    onSplitSources: (
+      splitSources: Map<string, StructuredMailSourceResult>,
+      splitReason: StructuredMailSplitReason
+    ) => {
+      split = { splitSources, splitReason }
     }
   }
   if (members.every((member) => member.offered)) {
     const messages = members.map((member) => member.message)
     return {
-      body: structuredMailPointerBatchMessage({ ...withSplit, members: messages }),
+      body: structuredMailPointerBatchMessage({
+        ...withSplit,
+        itemOwner: sharedItemOwner(members),
+        members: messages
+      }),
       whole: false,
-      ...(splitSources ? { splitSources } : {})
+      ...split
     }
   }
   return {
     body: members.some((member) => member.offered) ? null : structuredMailBatchMessage(withSplit),
     whole: true,
-    ...(splitSources ? { splitSources } : {})
+    ...split
   }
 }

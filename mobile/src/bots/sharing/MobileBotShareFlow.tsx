@@ -1,9 +1,9 @@
 // Share bot as a page of the bot's Settings: the bot as the link shows it, then either its contents and
 // Publish link, or its live link and what Update link would send. The desktop's BotShareFlow.
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { CloudOff, Link2, ShieldAlert } from 'lucide-react-native'
-import { BOT_SHARE_ERRORS } from '../../../../src/shared/bots/bot-share-errors'
-import { botShareFlagSpot } from '../../../../src/shared/bots/bot-share-flag-spots'
+import { BOT_SHARE_ERRORS } from '#shared/bots/sharing/bot-share-errors'
+import { candidateFlagSpots } from '#shared/bots/sharing/bot-share-flag-spots'
 import { ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
@@ -15,9 +15,10 @@ import { SettingsNote, SettingsSection } from '../../settings/settings-screen-fr
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
-import { BOT_HERO_FACE, BOT_INLINE_FACE } from '../MobileBotAvatar'
+import { BOT_HERO_FACE, BOT_INLINE_FACE } from '../avatars/MobileBotAvatar'
 import { MobileBotShareHero } from './MobileBotShareHero'
-import { MobileBotTextButton } from '../MobileBotTextButton'
+import { MobileBotTextButton } from '../core/MobileBotTextButton'
+import { MobileShareLinkCopyButton } from './MobileShareLinkCopyButton'
 import {
   botShareDate,
   botShareErrorMessage,
@@ -42,12 +43,14 @@ import {
   type SharePage
 } from './mobile-share-pages'
 import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
+import { failToast } from '../../components/feedback/fail-toast'
 
-export type ShareFlowProps = {
+type ShareFlowProps = {
   client: RpcClient | null
   bot: { id: string; name: string }
   avatar: MobileBotAvatarSource
   linkState: PhoneShareLinkState
+  sharingOffered?: boolean
   hostName: string
   online: boolean
   banner: ReactNode
@@ -85,11 +88,12 @@ export function MobileBotShareFlow(props: ShareFlowProps) {
   )
 
   const spots = useMemo(
-    () => (candidate ? candidate.flags.map((flag) => botShareFlagSpot(flag, candidate)) : []),
-    [candidate]
+    () => (candidate ? candidateFlagSpots(candidate, state.note, t) : []),
+    [candidate, state.note, t]
   )
   const secret = spots.find((spot) => spot.flag.kind === 'secret') ?? null
-  const open = (page: SharePage) => setNav((current) => [...current, page])
+  const open = (page: SharePage) =>
+    setNav((nav) => (page.kind === 'list' && page.list === 'note' ? [page] : [...nav, page]))
   const upToDate =
     link && candidate && state.committed && link.digest !== null
       ? candidate.botDigest === link.digest && state.note.trim() === (candidate.bot.setupNote ?? '')
@@ -100,7 +104,7 @@ export function MobileBotShareFlow(props: ShareFlowProps) {
       await clipboard.writeText(url)
       props.showToast(t('bots.share.linkCopied', 'Link copied'))
     } catch {
-      props.showToast(t('bots.share.copyFailed', 'Couldn’t copy the link'))
+      failToast(props.showToast, t('bots.share.copyFailed', 'Couldn’t copy the link'))
     }
   }
 
@@ -172,15 +176,25 @@ export function MobileBotShareFlow(props: ShareFlowProps) {
     setPhase({ kind: 'done', updated: !first })
   }
 
+  // Two presses can arrive before the first one shows as busy.
+  const sending = useRef(false)
+  const press = async () => {
+    if (!sending.current) {
+      sending.current = true
+      await publish()
+      sending.current = false
+    }
+  }
+
   const ctx: ShareContext | null = candidate
     ? {
         client,
         botId: bot.id,
         candidate,
         selection: state.selection,
-        select: (change) => void state.select(change),
+        select: (change) => void (sending.current || state.select(change)),
         spots,
-        open,
+        open: (page) => void (sending.current || open(page)),
         note: state.note,
         setNote: state.setNote
       }
@@ -193,7 +207,11 @@ export function MobileBotShareFlow(props: ShareFlowProps) {
   const levelNode = (): ReactNode => {
     if (page && ctx) {
       const backLabel =
-        nav.length > 1 ? pageTitle(nav.at(-2)!) : t('bots.share.shareBot', 'Share bot…')
+        nav.length > 1
+          ? pageTitle(nav.at(-2)!)
+          : props.sharingOffered
+            ? t('bots.share.shareCopy', 'Send a copy…')
+            : t('bots.share.shareBot', 'Share bot…')
       return (
         <>
           <SheetHeader
@@ -226,6 +244,7 @@ export function MobileBotShareFlow(props: ShareFlowProps) {
     }
 
     const done = phase.kind === 'done'
+    const busy = phase.kind === 'busy'
     return (
       <>
         <SheetHeader title={t('bots.share.title', 'Share bot')} onBack={props.onBack} />
@@ -278,13 +297,7 @@ export function MobileBotShareFlow(props: ShareFlowProps) {
                       .filter(Boolean)
                       .join(' · ')
               }
-              accessory={
-                <MobileBotTextButton
-                  label={t('bots.share.copy', 'Copy')}
-                  accessibilityLabel={t('bots.share.copyLink', 'Copy link')}
-                  onPress={() => void copy(link.url)}
-                />
-              }
+              accessory={<MobileShareLinkCopyButton url={link.url} showToast={props.showToast} />}
             />
           </SettingsSection>
         ) : null}
@@ -331,7 +344,7 @@ export function MobileBotShareFlow(props: ShareFlowProps) {
                 />
               </SettingsSection>
             ) : null}
-            <ShareOverview ctx={ctx} online={props.online} first={Boolean(link)} />
+            <ShareOverview ctx={ctx} online={props.online && !busy} first={Boolean(link)} />
             {link ? (
               <SettingsNote>
                 {t(
@@ -350,16 +363,12 @@ export function MobileBotShareFlow(props: ShareFlowProps) {
           secret={secret !== null}
           upToDate={upToDate}
           ready={
-            candidate !== null &&
-            !candidate.blocked &&
-            state.committed &&
-            props.online &&
-            read.kind === 'read'
+            candidate !== null && !secret && state.committed && props.online && read.kind === 'read'
           }
           building={state.building}
           signIn={signIn}
           hostName={props.hostName}
-          onPublish={() => void publish()}
+          onPublish={() => void press()}
           onReload={() => {
             setError(null)
             reread()
@@ -371,7 +380,11 @@ export function MobileBotShareFlow(props: ShareFlowProps) {
   }
   return (
     <PushLevels
-      level={page && ctx ? nav.map((entry) => entry.kind).join('/') : 'share'}
+      level={
+        page && ctx
+          ? nav.map((entry) => (entry.kind === 'list' ? entry.list : 'part')).join('/')
+          : 'share'
+      }
       depth={page && ctx ? nav.length : 0}
     >
       {levelNode()}

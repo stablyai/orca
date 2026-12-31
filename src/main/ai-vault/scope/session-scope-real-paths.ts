@@ -1,15 +1,12 @@
 import { realpath } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
-import type {
-  AiVaultListResult,
-  AiVaultSession
-} from '../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultListResult, AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   normalizeRuntimePathForComparison,
   relativePathInsideRoot
-} from '../../../shared/file-access/cross-platform-path'
-import { sessionFileExecutionNamespace } from '../../../shared/ai-vault/scanning/ai-vault-scope-cwd-match'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+} from '#shared/file-access/cross-platform-path'
+import { sessionFileExecutionNamespace } from '#shared/ai-vault/scanning/ai-vault-scope-cwd-match'
+import { isWslBackedPath } from '../../wsl/filesystem/wsl-mapped-drive-last-known'
 
 type AiVaultScopeLink = { scopePath: string; realPath: string }
 
@@ -25,8 +22,8 @@ export async function resolveAiVaultScopeRealPaths(
 ): Promise<AiVaultScopeRealPaths> {
   const links: AiVaultScopeLink[] = []
   for (const scopePath of scopePaths) {
-    // Windows cannot resolve Linux symlinks through a WSL UNC share.
-    if (!isAbsolute(scopePath) || parseWslUncPath(scopePath)) {
+    // Windows cannot resolve Linux symlinks through a WSL share, and the read boots a stopped distro.
+    if (!isAbsolute(scopePath) || isWslBackedPath(scopePath)) {
       continue
     }
     const realPath = await realpath(scopePath).catch(() => null)

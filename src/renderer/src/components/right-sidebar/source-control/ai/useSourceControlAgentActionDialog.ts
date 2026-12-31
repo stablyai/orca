@@ -2,8 +2,11 @@ import { useSourceControlState } from '../panel/worktree-scope'
 import type {
   AgentPickerDraft,
   AgentPickerEntry
-} from '../../../../../../shared/agent-launch/picker/agent-launch-picker'
-import { applySourceControlPickerDraft } from '../../../../lib/source-control/ai/source-control-agent-launch-picker'
+} from '#shared/agent-launch/picker/agent-launch-picker'
+import {
+  applySourceControlPickerDraft,
+  sameSourceControlSetupSelection
+} from '../../../../lib/source-control/ai/source-control-agent-launch-picker'
 import {
   canonicalSourceControlActionSelection,
   commitSourceControlActionArguments,
@@ -11,13 +14,13 @@ import {
   pickSourceControlActionAgent,
   selectSourceControlActionRecipe,
   type CurrentActionSelection
-} from '../../../../../../shared/source-control/ai/recipes/source-control-action-selection'
-import { captureSourceControlActionSelection } from '../../../../../../shared/source-control/ai/source-control-ai-operation-policy'
+} from '#shared/source-control/ai/recipes/source-control-action-selection'
+import { captureSourceControlActionSelection } from '#shared/source-control/ai/source-control-ai-operation-policy'
 import { useCallback, useMemo, useState } from 'react'
-import { resolveSourceControlLaunchAgentScope } from '../../../../../../shared/source-control/ai/source-control-launch-agent-selection'
+import { resolveSourceControlLaunchAgentScope } from '#shared/source-control/ai/source-control-launch-agent-selection'
 import { selectRepoByIdForActiveWorkspace } from '@/store/repos/active-workspace-repository'
-import { renderSourceControlActionCommandTemplate } from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+import { renderSourceControlActionCommandTemplate } from '#shared/source-control/ai/recipes/source-control-ai-actions'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { AgentLaunchSurface } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import { savedSurfaceForPick } from '@/lib/source-control/ai/source-control-agent-picker'
 import type { SourceControlAgentActionDialogProps } from './SourceControlAgentActionDialog'
@@ -61,13 +64,15 @@ export function useSourceControlAgentActionDialog({
   const repo = useSourceControlState((state) =>
     selectRepoByIdForActiveWorkspace(state, repoId ?? null)
   )
-  const [currentSelection, setCurrentSelection] = useState<CurrentActionSelection>(
+  const [initialActionSelection] = useState<CurrentActionSelection>(
     () =>
       initialSelection ??
       (capturedRecipe
         ? canonicalSourceControlActionSelection(capturedRecipe)
         : captureSourceControlActionSelection({ settings, repo, actionId }))
   )
+  const [currentSelection, setCurrentSelection] =
+    useState<CurrentActionSelection>(initialActionSelection)
   const recipe = useMemo(
     () => selectSourceControlActionRecipe(currentSelection),
     [currentSelection]
@@ -76,6 +81,11 @@ export function useSourceControlAgentActionDialog({
   const [livePick, setLivePick] = useState<AgentLaunchSurface | undefined>(undefined)
   const commandTemplate = recipe.commandInputTemplate ?? '{basePrompt}'
   const agentArgs = recipe.agentArgs ?? ''
+  const initialCommandTemplate =
+    initialActionSelection.current.commandInputTemplate ?? '{basePrompt}'
+  const hasUnsavedDraft =
+    !sameSourceControlSetupSelection(initialActionSelection, currentSelection) ||
+    commandTemplate.trim() !== initialCommandTemplate.trim()
   const saveTargets = useMemo(() => buildSourceControlAgentSaveTargets(repoId), [repoId])
   const [saveLaunchRecipe, setSaveLaunchRecipe] = useState(true)
   const [explicitSaveTarget, setSaveTargetValue] = useState<string>()
@@ -145,9 +155,6 @@ export function useSourceControlAgentActionDialog({
     initialCwd,
     promptDelivery,
     launchPlatform,
-    // Why: an SSH host runs the plain `orca` shim; keep the previewed command
-    // label aligned with the real remote launch (no `orca-ide` rename).
-    isRemote: typeof connectionId === 'string',
     launchSource,
     recoveryContext,
     connectionUnavailable,
@@ -248,6 +255,7 @@ export function useSourceControlAgentActionDialog({
       }
       onOpenChange(nextOpen)
     },
+    hasUnsavedDraft,
     agentScopeNote,
     agentOptions: choice.agentOptions,
     selectedAgent,

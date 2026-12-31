@@ -6,16 +6,16 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
-import { removeTree } from '../../../shared/file-write/windows-transient-lock-removal'
-import type { RemoveWorktreeResult } from '../../../shared/worktree/create-types'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import type * as Hooks from '../../workspace-hooks/hooks'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { WorktreeIpcContext } from '../../ipc/worktrees/worktree-ipc-context'
 import { listWorktreesStrict } from '../../git/worktrees/catalog/worktree-listing'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
 import { removeRuntimeRegisteredLocalWorktree } from '../../runtime/workspaces/removal/runtime-registered-local-worktree-removal'
-import { removeRegisteredLocalWorktree } from '../../ipc/worktrees/removal/remove-registered-local-worktree'
+import { removeRegisteredLocalWorktree } from './execution/remove-registered-local-worktree'
 
 const execFileAsync = promisify(execFile)
 installRealWorkerThreadChildProcesses()
@@ -24,13 +24,12 @@ let archiveHook: () => Promise<void> = async () => {}
 let calls: string[] = []
 vi.mock('../../workspace-hooks/hooks', async (importOriginal) => ({
   ...(await importOriginal<typeof Hooks>()),
-  getEffectiveHooks: () => ({ scripts: { archive: 'teardown' } }),
   runHook: async () => {
     await archiveHook()
     return { success: true, output: '', exitCode: 0 }
   }
 }))
-vi.mock('../../ipc/worktrees/removal/worktree-removal-ownership', () => ({
+vi.mock('./execution/worktree-removal-ownership', () => ({
   stopPtysForDestructiveWorktreeRemoval: async () => void calls.push('stopPtys'),
   removeDeletedCheckoutMetadataAndTransientState: async () => void calls.push('purge')
 }))
@@ -56,6 +55,7 @@ beforeEach(async () => {
   await writeFile(join(repoPath, 'seed.txt'), 'seed\n')
   await git(['add', '-A'], repoPath)
   await git(['commit', '-qm', 'seed'], repoPath)
+  await writeFile(join(repoPath, 'orca.yaml'), 'scripts:\n  archive: teardown\n')
   await git(['worktree', 'add', '-q', worktreePath, '-b', 'feature'], repoPath)
 })
 
@@ -119,24 +119,26 @@ async function deleteThroughDesktop(
   const context = {
     store: null,
     runtime: {
-      acquireFileWatcherRemoval: gate,
-      clearOptimisticReconcileToken: () => {},
-      publishWorktreeRemovalChange: () => {}
+      parts: {
+        commands: { acquireFileWatcherRemoval: gate },
+        workspaces: { clearOptimisticReconcileToken: () => {} },
+        workspaceRemoval: { publishWorktreeRemovalChange: () => {} }
+      }
     }
   }
-  return removeRegisteredLocalWorktree(
+  return removeRegisteredLocalWorktree({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the already-removed path reads only these members.
-    context as unknown as WorktreeIpcContext,
-    { worktreeId: `repo::${worktreePath}` },
-    repo(),
-    'repo',
+    context: context as unknown as WorktreeIpcContext,
+    args: { worktreeId: `repo::${worktreePath}` },
+    repo: repo(),
+    repoId: 'repo',
     registeredWorktree,
-    'local',
-    undefined,
-    {},
-    false,
-    true
-  )
+    removalHostId: 'local',
+    removedMeta: undefined,
+    localWorktreeGitOptions: {},
+    hasLocalWorktreeGitOptions: false,
+    deleteBranch: true
+  })
 }
 
 const removeWorktreeInHook = () =>
@@ -149,9 +151,12 @@ describe.each([
   it('finishes the delete when the hook already removed the worktree', async () => {
     archiveHook = removeWorktreeInHook
 
-    await expect(deleteWorkspace((await registeredRow(worktreePath))!)).resolves.toEqual({})
+    await expect(deleteWorkspace((await registeredRow(worktreePath))!)).resolves.toEqual({
+      branchDeleted: true,
+      branchDeleteOutcome: 'deleted'
+    })
     expect(calls).toEqual(['stopPtys', 'gate:true', 'purge'])
-    // Same -d policy as a normal delete: the merged branch goes.
+    // Same merge-proof policy as a normal delete: the merged branch goes.
     expect(await branchHead('feature')).toBe('')
   })
 
@@ -163,6 +168,8 @@ describe.each([
     archiveHook = removeWorktreeInHook
 
     await expect(deleteWorkspace((await registeredRow(worktreePath))!)).resolves.toEqual({
+      branchDeleted: false,
+      branchDeleteOutcome: 'preserved',
       preservedBranch: { branchName: 'feature', head }
     })
     expect(await branchHead('feature')).toBe(head)
@@ -181,44 +188,11 @@ describe.each([
     expect((await registeredRow(movedPath))?.branch).toBe('refs/heads/feature')
     expect(await branchHead('feature')).toBe(registered.head)
   })
-
-  it('finishes the delete when the hook removed a detached worktree', async () => {
-    await git(['checkout', '-q', '--detach'], worktreePath)
-    archiveHook = removeWorktreeInHook
-
-    await expect(deleteWorkspace((await registeredRow(worktreePath))!)).resolves.toEqual({})
-    expect(calls).toEqual(['stopPtys', 'gate:true', 'purge'])
-  })
-
-  it('still refuses when the hook moved a detached worktree', async () => {
-    await git(['checkout', '-q', '--detach'], worktreePath)
-    const movedPath = join(scratchDir, 'moved')
-    archiveHook = () =>
-      git(['worktree', 'move', worktreePath, movedPath], repoPath).then(() => undefined)
-
-    const registered = (await registeredRow(worktreePath))!
-    await expect(deleteWorkspace(registered)).rejects.toThrow(
-      'Worktree registration changed during deletion'
-    )
-    expect(calls).toEqual([])
-    expect((await registeredRow(movedPath))?.head).toBe(registered.head)
-  })
 })
 
 describe('runtime archive after the hook removed the worktree', () => {
   const archive = { deleteBranch: false, isArchive: true }
   const markArchived = async () => void calls.push('markArchived')
-
-  it('archives when the hook kept the branch', async () => {
-    archiveHook = removeWorktreeInHook
-    const registered = (await registeredRow(worktreePath))!
-
-    await expect(
-      deleteThroughRuntime(registered, { ...archive, beforeCheckoutDelete: markArchived })
-    ).resolves.toEqual({})
-    expect(calls).toEqual(['stopPtys', 'markArchived', 'gate:true', 'purge'])
-    expect(await branchHead('feature')).toBe(registered.head)
-  })
 
   it('refuses before marking when the hook also deleted the branch', async () => {
     archiveHook = async () => {

@@ -26,6 +26,7 @@ export class RuntimeBrowserCommands {
   readonly browserZoom: RuntimeBrowserNavigation['browserZoom']
   readonly browserSiteDisplay: RuntimeBrowserNavigation['browserSiteDisplay']
   readonly browserSetSiteColorScheme: RuntimeBrowserNavigation['browserSetSiteColorScheme']
+  readonly browserSetSiteFitWidth: RuntimeBrowserNavigation['browserSetSiteFitWidth']
   readonly browserStop: RuntimeBrowserNavigation['browserStop']
   readonly browserSetAudioMuted: RuntimeBrowserNavigation['browserSetAudioMuted']
   readonly browserFindInPage: RuntimeBrowserNavigation['browserFindInPage']
@@ -93,6 +94,7 @@ export class RuntimeBrowserCommands {
   readonly browserStorageSessionSet: RuntimeBrowserStorage['browserStorageSessionSet']
   readonly browserStorageSessionClear: RuntimeBrowserStorage['browserStorageSessionClear']
   readonly browserTabList: RuntimeBrowserTabQueries['browserTabList']
+  readonly browserOwnListTabs: RuntimeBrowserTabQueries['browserOwnListTabs']
   readonly browserProceedCertificate: RuntimeBrowserTabQueries['browserProceedCertificate']
   readonly browserTabShow: RuntimeBrowserTabQueries['browserTabShow']
   readonly browserTabCurrent: RuntimeBrowserTabQueries['browserTabCurrent']
@@ -107,6 +109,7 @@ export class RuntimeBrowserCommands {
   readonly browserProfileList: RuntimeBrowserProfiles['browserProfileList']
   readonly browserProfileCreate: RuntimeBrowserProfiles['browserProfileCreate']
   readonly browserProfileDelete: RuntimeBrowserProfiles['browserProfileDelete']
+  readonly browserProfileSetDefault: RuntimeBrowserProfiles['browserProfileSetDefault']
   readonly browserCloseServerPagesOfMissingProfiles: RuntimeBrowserProfiles['browserCloseServerPagesOfMissingProfiles']
   readonly browserScreencast: RuntimeBrowserScreencasts['browserScreencast']
   readonly browserDialogAccept: RuntimeBrowserDialogs['browserDialogAccept']
@@ -123,6 +126,9 @@ export class RuntimeBrowserCommands {
 
   readonly browserProfileDetectBrowsers: RuntimeBrowserProfiles['browserProfileDetectBrowsers']
   readonly browserProfileImportFromBrowser: RuntimeBrowserProfiles['browserProfileImportFromBrowser']
+  readonly browserProfileListSourceSites: RuntimeBrowserProfiles['browserProfileListSourceSites']
+  readonly browserProfileCookieRefreshSource: RuntimeBrowserProfiles['browserProfileCookieRefreshSource']
+  readonly browserProfileRefreshCookies: RuntimeBrowserProfiles['browserProfileRefreshCookies']
   readonly browserProfileClearGoogleCookies: RuntimeBrowserProfiles['browserProfileClearGoogleCookies']
   readonly browserProfileClearDefaultCookies: RuntimeBrowserProfiles['browserProfileClearDefaultCookies']
   readonly browserProfileClearCookies: RuntimeBrowserProfiles['browserProfileClearCookies']
@@ -149,12 +155,16 @@ export class RuntimeBrowserCommands {
       close
     )
     const dialogs = new RuntimeBrowserDialogs(targets)
-    const grab = new RuntimeBrowserGrab(targets, catalog, (pageId) =>
-      screencasts.emitCleanFrame(pageId)
+    const grab = new RuntimeBrowserGrab(targets, catalog, (pageId, signal, timeoutMs) =>
+      screencasts.emitCleanFrame(pageId, signal, timeoutMs)
     )
     const pageMenu = new RuntimeBrowserPageMenu(targets)
     this.browserProfileDetectBrowsers = profiles.browserProfileDetectBrowsers.bind(profiles)
     this.browserProfileImportFromBrowser = profiles.browserProfileImportFromBrowser.bind(profiles)
+    this.browserProfileListSourceSites = profiles.browserProfileListSourceSites.bind(profiles)
+    this.browserProfileCookieRefreshSource =
+      profiles.browserProfileCookieRefreshSource.bind(profiles)
+    this.browserProfileRefreshCookies = profiles.browserProfileRefreshCookies.bind(profiles)
     this.browserProfileClearGoogleCookies = profiles.browserProfileClearGoogleCookies.bind(profiles)
     this.browserProfileClearDefaultCookies =
       profiles.browserProfileClearDefaultCookies.bind(profiles)
@@ -168,6 +178,7 @@ export class RuntimeBrowserCommands {
     this.browserZoom = navigation.browserZoom.bind(navigation)
     this.browserSiteDisplay = navigation.browserSiteDisplay.bind(navigation)
     this.browserSetSiteColorScheme = navigation.browserSetSiteColorScheme.bind(navigation)
+    this.browserSetSiteFitWidth = navigation.browserSetSiteFitWidth.bind(navigation)
     this.browserStop = navigation.browserStop.bind(navigation)
     this.browserSetAudioMuted = navigation.browserSetAudioMuted.bind(navigation)
     this.browserFindInPage = navigation.browserFindInPage.bind(navigation)
@@ -235,6 +246,7 @@ export class RuntimeBrowserCommands {
     this.browserStorageSessionSet = storage.browserStorageSessionSet.bind(storage)
     this.browserStorageSessionClear = storage.browserStorageSessionClear.bind(storage)
     this.browserTabList = queries.browserTabList.bind(queries)
+    this.browserOwnListTabs = queries.browserOwnListTabs.bind(queries)
     this.browserProceedCertificate = queries.browserProceedCertificate.bind(queries)
     this.browserTabShow = queries.browserTabShow.bind(queries)
     this.browserTabCurrent = queries.browserTabCurrent.bind(queries)
@@ -249,6 +261,7 @@ export class RuntimeBrowserCommands {
     this.browserProfileList = profiles.browserProfileList.bind(profiles)
     this.browserProfileCreate = profiles.browserProfileCreate.bind(profiles)
     this.browserProfileDelete = profiles.browserProfileDelete.bind(profiles)
+    this.browserProfileSetDefault = profiles.browserProfileSetDefault.bind(profiles)
     this.browserCloseServerPagesOfMissingProfiles =
       profiles.browserCloseServerPagesOfMissingProfiles.bind(profiles)
     this.browserScreencast = screencasts.browserScreencast.bind(screencasts)

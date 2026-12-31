@@ -7,7 +7,7 @@ import {
 } from './workspace-cleanup'
 import { getWorkspaceCleanupHostIdentity } from './workspace-cleanup-host-identity'
 
-/** Keep browse state when an older client or host publishes dismissals only. */
+/** Keep fields the incoming state omits (older clients publish dismissals only). */
 export function mergeWorkspaceCleanupUIState(
   current: WorkspaceCleanupUIState | undefined,
   incoming: WorkspaceCleanupUIState | undefined

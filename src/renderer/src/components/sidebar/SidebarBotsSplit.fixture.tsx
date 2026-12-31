@@ -1,19 +1,21 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { stubBots } from '../../component-fixtures/fixture-bots'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
-import type { Bot } from '../../../../shared/bot-types'
-import { mascotAvatar, type BotMascotId } from '../../../../shared/bot-avatar'
+import type { Bot } from '#shared/bot-types'
+import { mascotAvatar, type BotMascotId } from '#shared/bot-avatar'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import {
   folderWorkspaceKey,
   worktreeWorkspaceKey
-} from '../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/workspace/identity/workspace-scope'
 import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
-import { SidebarBotsSection } from '../bots/SidebarBotsSection'
+import { SidebarBotsSection } from '../bots/sidebar/SidebarBotsSection'
 import { SidebarBotsSplit, SidebarProjectsListSlot } from './SidebarBotsSplit'
 import { SidebarContentViewport } from './SidebarContentViewport'
 import SidebarHeader from './chrome/SidebarHeader'
-import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
+import { BOTS_GROUP_KEY } from '#shared/sidebar-list/sections/group-keys'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import { useBotsEnabled } from '@/lib/bot-catalog'
 
 function bot(id: string, name: string, mascot: BotMascotId, sidebarOrder: number): Bot {
   return {
@@ -159,3 +161,60 @@ export const overflowWithWorkspaces = defineFixture({
     </ConfirmationDialogProvider>
   )
 })
+
+// The sidebar's own choice of whether Bots shows, as index.tsx makes it.
+function OnboardingSidebarFrame(): React.JSX.Element {
+  const botsShown = useBotsEnabled()
+  return (
+    <div
+      className="flex flex-col bg-worktree-sidebar text-worktree-sidebar-foreground"
+      style={{ height: 360 }}
+    >
+      <SidebarContentViewport>
+        {botsShown ? (
+          <SidebarBotsSplit>
+            <SidebarBotsSection onOpenBot={() => {}} />
+          </SidebarBotsSplit>
+        ) : null}
+        <SidebarHeader collapsible={botsShown} onWorkspaceBoardMenuOpenChange={() => {}} />
+        <SidebarProjectsListSlot botsShown={botsShown}>
+          <ProjectsStandIn />
+        </SidebarProjectsListSlot>
+      </SidebarContentViewport>
+    </div>
+  )
+}
+
+function onboarding({
+  skipped,
+  pitched = false,
+  width = 300
+}: {
+  skipped: boolean
+  pitched?: boolean
+  width?: number
+}) {
+  return defineFixture({
+    width,
+    store: {
+      persistedUIReady: true,
+      onboardingSettled: false,
+      featureTipsSeenIds: pitched ? ['bots-teammate'] : [],
+      settings: { ...getDefaultSettings('/home/me'), botsEnabled: !skipped }
+    },
+    setup: () => stubBots([]),
+    render: () => (
+      <ConfirmationDialogProvider>
+        <OnboardingSidebarFrame />
+      </ConfirmationDialogProvider>
+    )
+  })
+}
+
+/** No bots yet: the first-bot card under the Bots header. Enable bots on after a Skip looks the same. */
+export const onboardingCard = onboarding({ skipped: false })
+/** No bots after the card was shown once: only the header and its +. */
+export const onboardingPitched = onboarding({ skipped: false, pitched: true })
+/** Skipped: bots are off, so no Bots section at all and Projects at the top. */
+export const onboardingSkipped = onboarding({ skipped: true })
+export const onboardingSkippedNarrow = onboarding({ skipped: true, width: 220 })

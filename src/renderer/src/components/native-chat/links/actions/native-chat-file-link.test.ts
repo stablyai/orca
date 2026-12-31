@@ -1,10 +1,28 @@
 import { describe, expect, it } from 'vitest'
-import { extractTerminalFileLinks } from '../../../../../../shared/terminal/links/terminal-links'
-import { createNativeChatFileHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
+import { extractTerminalFileLinks } from '#shared/terminal/links/terminal-links'
+import { createNativeChatFileHref } from '#shared/native-chat/file-access/native-chat-href-routing'
+import { linkNativeChatFilePaths } from '#shared/native-chat/file-access/native-chat-file-link-tree'
 import { resolveFileLinkPath } from '@/components/terminal-pane/links/files/terminal-file-link-target'
 import { resolveNativeChatFileLink } from './native-chat-file-link'
 
 describe('resolveNativeChatFileLink', () => {
+  it('keeps HTML fragments separate from literal hashes in authored and detected Windows links', () => {
+    const tree = {
+      type: 'root',
+      children: [
+        { type: 'link', url: 'file:///C:/repo/C%23/story.html#final/characters' },
+        { type: 'text', value: 'file:///C:/repo/C%23/story.html#final/settings' }
+      ]
+    }
+    linkNativeChatFilePaths(tree, ({ pathText }) => pathText === 'C:/repo/C#/story.html', true)
+    const context = { worktreeId: 'w', worktreePath: 'C:/repo', runtimeEnvironmentId: null }
+    const page = { absolutePath: 'C:/repo/C#/story.html', line: null, column: null }
+    expect(tree.children.map(({ url }) => resolveNativeChatFileLink(url, context))).toEqual([
+      { ...page, htmlHash: '#final/characters' },
+      { ...page, htmlHash: '#final/settings' }
+    ])
+  })
+
   it.each(['E:\\repo', '\\\\wsl.localhost\\Ubuntu\\home\\u\\p', '\\\\nas\\share\\repo'])(
     'opens detected /E:/ text in %s where the existence check looked',
     (worktreePath) => {
@@ -25,4 +43,46 @@ describe('resolveNativeChatFileLink', () => {
       ])
     }
   )
+
+  it.each([
+    ['C:reports/a.txt', 'C:\\workspace', undefined, 'C:/workspace/reports/a.txt'],
+    ['c:..\\notes.md', 'C:\\workspace\\app', undefined, 'C:/workspace/notes.md'],
+    ['D:reports/a.txt', 'C:\\workspace', undefined, undefined],
+    ['C:reports/a.txt', '\\\\nas\\share\\repo', undefined, undefined],
+    [
+      'a:b.txt',
+      '\\\\wsl.localhost\\Ubuntu\\home\\u\\repo',
+      undefined,
+      '//wsl.localhost/Ubuntu/home/u/repo/a:b.txt'
+    ],
+    ['C:reports/a.txt', 'C:\\workspace', '/c/workspace', 'C:/workspace/reports/a.txt'],
+    ['D:reports/a.txt', 'C:\\workspace', '/c/workspace', undefined],
+    ['a:b.txt', '/home/u/workspace', undefined, '/home/u/workspace/a:b.txt'],
+    ['D:/reports/a.txt', 'C:\\workspace', undefined, 'D:/reports/a.txt']
+  ])(
+    'resolves literal path %s in %s (base %s) without misreading Windows drive-relative paths',
+    (path, worktreePath, pathBase, expected) => {
+      const clicked = resolveNativeChatFileLink(createNativeChatFileHref(path, 'literal'), {
+        worktreeId: 'w',
+        worktreePath,
+        ...(pathBase ? { pathBase } : {}),
+        runtimeEnvironmentId: null
+      })
+      expect(clicked?.absolutePath).toBe(expected)
+    }
+  )
+
+  it.each([
+    ['/src/C#/Billing/Program.cs:7', '/src/C#/Billing/Program.cs', 7],
+    ['C:\\src\\C# Projects\\App.cs#L3', 'C:/src/C# Projects/App.cs', 3],
+    ['/src/C#/api.yaml#/paths/users', '/src/C#/api.yaml', null]
+  ])('keeps the `#` of a folder name in %s', (href, absolutePath, line) => {
+    expect(
+      resolveNativeChatFileLink(href, {
+        worktreeId: 'w',
+        worktreePath: '/src',
+        runtimeEnvironmentId: null
+      })
+    ).toMatchObject({ absolutePath, line })
+  })
 })

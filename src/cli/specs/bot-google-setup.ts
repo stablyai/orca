@@ -1,5 +1,5 @@
 import type { CommandSpec } from '../discovery/command-spec'
-import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
+import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '#shared/cli/cli-argument-boundary'
 
 const FROM_CHAT =
   "Run it from the bot's chat. The setup cards in the chat draw from this run; you can't post cards yourself."
@@ -74,6 +74,7 @@ export const BOT_GOOGLE_SETUP_COMMAND_SPECS: CommandSpec[] = [
     positionalArgs: ['card'],
     notes: [
       'Only for what the person typed in chat; their clicks are recorded already and reach you as "Card google-setup/<card> answered: …".',
+      "A typed Do it for me or Take over from here is refused: ask them to press it on the card, in the Home Chat where the setup's cards are.",
       OWNER_CLICKS
     ]
   },

@@ -1,3 +1,4 @@
+import { splitByteOrderMark } from '#shared/text/byte-order-mark'
 import {
   createTomlLineScanState,
   getTomlTableHeader,
@@ -7,32 +8,21 @@ import {
   updateTomlLineScanState
 } from './config-toml-line-scan'
 
-export type TopLevelTomlStringSetting = {
-  value: string
-  /** Offset of the line that assigns the key. */
-  lineStart: number
-  /** Offset just past the closing quote of the value. */
-  valueEnd: number
-}
-
-/** The first root-table string assignment of `key`; table, profile and inline-table keys do not count. */
-export function findTopLevelTomlStringSetting(
-  config: string,
-  key: string
-): TopLevelTomlStringSetting | null {
+/** Root keys precede the first table header, so the scan stops there without parsing the rest. */
+export function readCodexTopLevelString(config: string, key: string): string | null {
+  const { text } = splitByteOrderMark(config)
   let state = createTomlLineScanState()
   let lineOffset = 0
-  while (lineOffset <= config.length) {
-    const lineEnd = config.indexOf('\n', lineOffset)
-    const line = config.slice(lineOffset, lineEnd === -1 ? config.length : lineEnd)
+  while (lineOffset <= text.length) {
+    const lineEnd = text.indexOf('\n', lineOffset)
+    const line = text.slice(lineOffset, lineEnd === -1 ? text.length : lineEnd)
     if (isTomlStructuralLine(state)) {
       if (getTomlTableHeader(line)) {
         return null
       }
-      const valueOffset = getKeyValueOffset(line, key)
+      const valueOffset = getTopLevelValueOffset(line, key)
       if (valueOffset !== null) {
-        const parsed = parseTomlStringValue(config, lineOffset + valueOffset)
-        return parsed ? { value: parsed.value, lineStart: lineOffset, valueEnd: parsed.end } : null
+        return parseTomlStringValue(text, lineOffset + valueOffset)?.value ?? null
       }
     }
     state = updateTomlLineScanState(state, line)
@@ -41,7 +31,7 @@ export function findTopLevelTomlStringSetting(
   return null
 }
 
-function getKeyValueOffset(line: string, key: string): number | null {
+function getTopLevelValueOffset(line: string, key: string): number | null {
   let index = 0
   while (line[index] === ' ' || line[index] === '\t') {
     index += 1

@@ -8,6 +8,8 @@ type RemoteFileWriteOptions = SshRemoteFileOptions & { signal?: AbortSignal }
 export type RemoteCommandChannel = Duplex & {
   readonly stdin: Writable
   readonly stderr: Readable
+  /** The command runs in a shell other commands share, so it can hang where a new process answers. */
+  readonly reusedShell?: true
   close(): void
 }
 
@@ -27,6 +29,18 @@ export type RemoteInstallTransport = {
     remoteDir: string,
     options?: RemoteFileWriteOptions
   ): Promise<void>
+}
+
+/**
+ * The transport will start no command now: a no-boot WSL connect whose distro stopped (its stop
+ * fence), or a cancelled operation. Retrying only spins, so lock waits and probes stop at once.
+ */
+export function isRemoteTransportRefusal(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    (error.name === 'AbortError' ||
+      ('transportRefused' in error && error.transportRefused === true))
+  )
 }
 
 export function combineInstallSignals(

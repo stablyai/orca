@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { holdPtyResizesForPanelDrag } from '@/lib/pane-manager/pane-layout/pty-resize-hold-for-drag'
 
 type UseSidebarResizeOptions<T extends HTMLElement> = {
   isOpen: boolean
@@ -16,6 +17,8 @@ type UseSidebarResizeOptions<T extends HTMLElement> = {
   /** Read at drag start from live layout, so the limit never trails the space actually free. */
   measureMaxSize?: (container: T) => number
   applyRenderedSize?: (container: T, size: number) => void
+  /** Adjusts a moved drag's clamped end size before it is drawn and saved. */
+  resolveFinalWidth?: (draft: number, start: number) => number
   /** Every drag's end, after the final size is applied and before `setWidth`: the size the drag
    *  ended at, or null when it ended where it started. `setWidth` alone skips a drag that ends at the
    *  current size. */
@@ -56,6 +59,10 @@ export function getNextSidebarResizeWidth({
   maxWidth: number
 }): number {
   const delta = (clientX - startX) * deltaSign
+  // Back at the start, or shrinking something already under its minimum, changes nothing.
+  if (delta === 0 || (delta < 0 && startWidth < minWidth)) {
+    return startWidth
+  }
   return clampSidebarResizeWidth(startWidth + delta, minWidth, maxWidth)
 }
 
@@ -72,16 +79,18 @@ export function useSidebarResize<T extends HTMLElement>({
   measureStartSize,
   measureMaxSize,
   applyRenderedSize,
+  resolveFinalWidth,
   onResizeEnd
 }: UseSidebarResizeOptions<T>): UseSidebarResizeResult<T> {
   const containerRef = useRef<T | null>(null)
-  const isResizingRef = useRef(false)
+  const dragRef = useRef<AbortController | null>(null)
   const startXRef = useRef(0)
   const startWidthRef = useRef(width)
   const draftWidthRef = useRef(width)
   const measuredMaxWidthRef = useRef<number | null>(null)
   const frameRef = useRef<number | null>(null)
   const overlayRef = useRef<HTMLDivElement | null>(null)
+  const releasePtyResizesRef = useRef<(() => void) | null>(null)
   const [isResizing, setIsResizing] = useState(false)
 
   const removeDragOverlay = useCallback(() => {
@@ -90,6 +99,11 @@ export function useSidebarResize<T extends HTMLElement>({
       overlay.parentNode.removeChild(overlay)
     }
     overlayRef.current = null
+  }, [])
+
+  const releasePtyResizes = useCallback(() => {
+    releasePtyResizesRef.current?.()
+    releasePtyResizesRef.current = null
   }, [])
 
   const resetDocumentStyles = useCallback(() => {
@@ -116,7 +130,7 @@ export function useSidebarResize<T extends HTMLElement>({
   )
 
   useLayoutEffect(() => {
-    if (isResizingRef.current) {
+    if (dragRef.current) {
       return
     }
 
@@ -126,11 +140,12 @@ export function useSidebarResize<T extends HTMLElement>({
   }, [applyRenderedWidth, onDraftWidthChange, width])
 
   const stopResize = useCallback(() => {
-    if (!isResizingRef.current) {
+    if (!dragRef.current) {
       return
     }
 
-    isResizingRef.current = false
+    dragRef.current.abort()
+    dragRef.current = null
     setIsResizing(false)
 
     if (frameRef.current !== null) {
@@ -142,18 +157,34 @@ export function useSidebarResize<T extends HTMLElement>({
 
     // A press without movement (or a double-click) must not save the measured start size.
     const moved = draftWidthRef.current !== startWidthRef.current
-    const finalWidth = moved ? draftWidthRef.current : width
+    // The limit can drop mid-drag, such as when the other sidebar opens.
+    const limit = measuredMaxWidthRef.current ?? maxWidth
+    const clamped = Math.min(limit, draftWidthRef.current)
+    const finalWidth = moved
+      ? (resolveFinalWidth?.(clamped, startWidthRef.current) ?? clamped)
+      : width
     applyRenderedWidth(finalWidth)
+    releasePtyResizes()
     onDraftWidthChange?.(finalWidth)
     onResizeEnd?.(moved ? finalWidth : null)
     if (finalWidth !== width) {
       setWidth(finalWidth)
     }
-  }, [applyRenderedWidth, onDraftWidthChange, onResizeEnd, resetDocumentStyles, setWidth, width])
+  }, [
+    applyRenderedWidth,
+    maxWidth,
+    onDraftWidthChange,
+    onResizeEnd,
+    releasePtyResizes,
+    resetDocumentStyles,
+    resolveFinalWidth,
+    setWidth,
+    width
+  ])
 
   const handleMouseMove = useCallback(
     (event: MouseEvent) => {
-      if (!isResizingRef.current) {
+      if (!dragRef.current) {
         return
       }
 
@@ -190,26 +221,20 @@ export function useSidebarResize<T extends HTMLElement>({
   })
 
   useEffect(() => {
-    const onWindowMouseMove = (event: MouseEvent): void => dragHandlersRef.current.move(event)
-    const onWindowStop = (): void => dragHandlersRef.current.stop()
-    window.addEventListener('mousemove', onWindowMouseMove)
-    window.addEventListener('mouseup', onWindowStop)
-    window.addEventListener('blur', onWindowStop)
-
     return () => {
-      window.removeEventListener('mousemove', onWindowMouseMove)
-      window.removeEventListener('mouseup', onWindowStop)
-      window.removeEventListener('blur', onWindowStop)
-
+      if (!dragRef.current) {
+        return
+      }
+      dragRef.current.abort()
+      dragRef.current = null
       if (frameRef.current !== null) {
         cancelAnimationFrame(frameRef.current)
         frameRef.current = null
       }
-
-      isResizingRef.current = false
       resetDocumentStyles()
+      releasePtyResizes()
     }
-  }, [resetDocumentStyles])
+  }, [releasePtyResizes, resetDocumentStyles])
 
   const onResizeStart = useCallback(
     (event: React.MouseEvent) => {
@@ -218,7 +243,18 @@ export function useSidebarResize<T extends HTMLElement>({
       const startWidth = container && measureStartSize ? measureStartSize(container) : width
       measuredMaxWidthRef.current = container && measureMaxSize ? measureMaxSize(container) : null
       const cursor = axis === 'y' ? 'row-resize' : 'col-resize'
-      isResizingRef.current = true
+      dragRef.current?.abort()
+      const drag = new AbortController()
+      dragRef.current = drag
+      const { signal } = drag
+      const stop = (): void => dragHandlersRef.current.stop()
+      window.addEventListener('mousemove', (move) => dragHandlersRef.current.move(move), { signal })
+      window.addEventListener('mouseup', stop, { signal })
+      window.addEventListener('blur', stop, { signal })
+      releasePtyResizes()
+      if (axis === 'x') {
+        releasePtyResizesRef.current = holdPtyResizesForPanelDrag()
+      }
       setIsResizing(true)
       startXRef.current = axis === 'y' ? event.clientY : event.clientX
       startWidthRef.current = startWidth
@@ -239,7 +275,7 @@ export function useSidebarResize<T extends HTMLElement>({
         overlayRef.current = overlay
       }
     },
-    [axis, measureMaxSize, measureStartSize, onDraftWidthChange, width]
+    [axis, measureMaxSize, measureStartSize, onDraftWidthChange, releasePtyResizes, width]
   )
 
   return { containerRef, isResizing, onResizeStart }

@@ -1,13 +1,13 @@
-import type { SleepingAgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
 import { projectAgentPaneConversation } from '../conversation/agent-pane-conversation'
 import type { AppState } from '../../../types'
-import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import { MAX_LIVE_AGENT_STATUSES } from './agent-status-capacity-eviction'
 import type { AgentLaunchConfigRegistryEntry } from '../contracts/agent-status-contract'
 import type { AgentStatusLiveEntryBuild } from './agent-status-live-entry-contract'
-import { agentProviderSessionsEqual } from '../../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
-import { liveResumeRecordChange } from '../../../../../../shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
+import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import { liveResumeRecordChange } from '#shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
 import { retiresLaunch } from '../launch-config/agent-status-launch-config'
 
 export type AgentStatusLiveUpdateReduction = {
@@ -69,24 +69,31 @@ export function reduceAgentStatusLiveUpdate(
     state.terminalLayoutsByTabId,
     paneKey,
     updatedAt,
-    MAX_LIVE_AGENT_STATUSES
+    MAX_LIVE_AGENT_STATUSES,
+    state.activeWorktreeId
   )
   const evictedOrphans = evictedPaneKeys.length > 0
   const evictedEntries = evictedPaneKeys.flatMap((key) => {
     const row = nextLive.get(key)
     return row ? [row] : []
   })
+  // Preserve resume/launch records for placed panes evicted over capacity; only drop records for unplaced/dead panes.
+  const evictedUnplacedPaneKeys = evictedOrphans
+    ? evictedPaneKeys.filter(
+        (key) => !nextLive.projection.isLivePaneKey(key, state.terminalLayoutsByTabId)
+      )
+    : evictedPaneKeys
   const launchConfigReplacements = paneRecordReplacements(
     state.agentLaunchConfigByPaneKey,
     paneKey,
     launchConfig,
-    evictedPaneKeys
+    evictedUnplacedPaneKeys
   )
   const sleepingRecordReplacements = paneRecordReplacements<SleepingAgentSessionRecord>(
     state.sleepingAgentSessionsByPaneKey,
     paneKey,
     recordChange === 'clear' ? null : recordChange?.set,
-    evictedPaneKeys
+    evictedUnplacedPaneKeys
   )
   nextLive.replace(evictedPaneKeys.map((key) => [key, null] as const))
   const nextConversations = projectConversation(

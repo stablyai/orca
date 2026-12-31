@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { lazyZodSchema, unwrapLazyZodSchema } from '../../schema/lazy-zod-schema'
 import { PLUGIN_MANIFEST_V2_SINCE, pluginFieldDoc } from '../manifest/plugin-schema-field-docs'
 
 // Why VS Code's shape: authors can paste a VS Code theme's `tokenColors` unchanged.
@@ -37,6 +37,14 @@ export const pluginThemeTokenColorsSchema = lazyZodSchema(() =>
 
 export type PluginThemeTokenColorRule = z.infer<typeof tokenColorRuleSchema>
 
+const tolerantTokenColorRuleSchema = lazyZodSchema(() => {
+  const fields = createTokenColorRuleFields()
+  return z.object({
+    ...fields,
+    settings: z.object(fields.settings.shape)
+  })
+})
+
 /** Runtime keeps the rules it understands, so one malformed or newer rule never drops the theme. */
 export function tolerantPluginThemeTokenColors(
   value: unknown
@@ -44,11 +52,7 @@ export function tolerantPluginThemeTokenColors(
   if (!Array.isArray(value)) {
     return undefined
   }
-  const fields = createTokenColorRuleFields()
-  const ruleSchema = z.object({
-    ...fields,
-    settings: z.object(fields.settings.shape)
-  })
+  const ruleSchema = unwrapLazyZodSchema(tolerantTokenColorRuleSchema)
   return value.slice(0, MAX_TOKEN_COLOR_RULES).flatMap((rule) => {
     const parsed = ruleSchema.safeParse(rule)
     return parsed.success

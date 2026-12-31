@@ -1,12 +1,19 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { OptionalBoolean, requiredString } from '../rpc-param-primitives'
+import { OptionalBoolean, OptionalString, requiredString } from '../rpc-param-primitives'
 import { OptionalGitAdmissionTier } from './git-admission-tier-params'
+
+export const HostedReviewDetectProvider = lazyZodSchema(() =>
+  z.object({
+    repo: requiredString('Missing repo selector')
+  })
+)
 
 export const HostedReviewForBranch = lazyZodSchema(() =>
   z.object({
     repo: requiredString('Missing repo selector'),
     branch: requiredString('Missing branch'),
+    taskFolderWorktreeId: z.string().min(1).optional(),
     force: z.boolean().optional(),
     userRefresh: z.boolean().optional(),
     reportReadOutcome: z.boolean().optional(),
@@ -19,7 +26,9 @@ export const HostedReviewForBranch = lazyZodSchema(() =>
     linkedGitLabMR: z.number().int().positive().nullable().optional(),
     linkedBitbucketPR: z.number().int().positive().nullable().optional(),
     linkedAzureDevOpsPR: z.number().int().positive().nullable().optional(),
-    linkedGiteaPR: z.number().int().positive().nullable().optional()
+    linkedGiteaPR: z.number().int().positive().nullable().optional(),
+    /** A user's Refresh, which may start a stopped WSL distro; older hosts drop it. */
+    wakeWslDistro: OptionalBoolean
   })
 )
 
@@ -41,7 +50,9 @@ export const HostedReviewCreationEligibility = lazyZodSchema(() =>
     linkedGiteaPR: z.number().int().positive().nullable().optional(),
     currentHeadOid: z.string().nullable().optional(),
     /** The user's Create PR; older hosts drop it. */
-    wakeWslDistro: OptionalBoolean
+    wakeWslDistro: OptionalBoolean,
+    /** Answer with the repo's review template as `body`; older hosts drop it. */
+    includeTemplate: OptionalBoolean
   })
 )
 
@@ -59,3 +70,40 @@ export const HostedReviewCreate = lazyZodSchema(() =>
     useTemplate: z.boolean().optional()
   })
 )
+
+export const HostedReviewProperties = lazyZodSchema(() =>
+  z.object({
+    repo: requiredString('Missing repository ID'),
+    target: z.discriminatedUnion('provider', [
+      z.object({
+        provider: z.literal('github'),
+        number: z.number().int().positive(),
+        prRepo: z.object({
+          host: requiredString('Missing GitHub host'),
+          owner: requiredString('Missing GitHub owner'),
+          repo: requiredString('Missing GitHub repository')
+        })
+      }),
+      z.object({
+        provider: z.literal('gitlab'),
+        number: z.number().int().positive(),
+        projectRef: z.object({
+          host: requiredString('Missing GitLab host'),
+          path: requiredString('Missing GitLab project path'),
+          subfolder: OptionalString
+        })
+      })
+    ])
+  })
+)
+
+export type HostedReviewPropertiesParams = z.infer<typeof HostedReviewProperties>
+
+export type HostedReviewPropertiesResult = {
+  canClose: boolean
+  canReopen: boolean
+  canChangeDraft: boolean
+  canEditLabels: boolean
+  canRequestReviewers: boolean | null
+  allowsMultipleReviewers: boolean
+}

@@ -1,79 +1,95 @@
-import { defineMethod } from '../../../core'
+import { SHARE_BY_ENVELOPE_SESSION } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
+import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
+import { typedByOf } from '../../../callers/rpc-caller-typed-by'
+import { isPersonRpcCaller } from '../../../callers/rpc-caller-identity'
 import { clientReadsOptionsWithoutModel } from '../structured-agent-session-policy'
 import {
   requireStructuredAgentAudience,
   requireStructuredSessionHost as requireSessionHost,
   structuredCallerFor as callerFor
 } from '../creation/structured-agent-session-gate'
+import { isAgentSessionProviderSwitchReleased } from '../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
   RespondParams,
   SetOptionParams,
-  SwitchProviderParams
+  SetTargetSelectionParams
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-continue-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-rename-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params'
-import { isAgentSessionProviderSwitchReleased } from '../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
-import { refuse } from '../../../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { RespondToQuestionParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-question-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
+
+function requirePersonInteractionCaller(ctx: RpcContext, action: string): void {
+  if (!isPersonRpcCaller(ctx) || ctx.orchestrationCaller !== undefined) {
+    throw new InvalidArgumentError(`Only a person using Orca desktop or mobile can ${action}.`)
+  }
+}
 
 export const STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS = [
   defineMethod({
     name: 'agentSession.respondToApproval',
     permission: 'workspace',
+    share: SHARE_BY_ENVELOPE_SESSION,
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: RespondParams,
-    handler: async (params, ctx) =>
-      requireSessionHost(ctx, params.envelope.sessionId).respondToPrompt(callerFor(ctx), {
-        ...params,
-        kind: 'approval'
-      })
+    handler: async (params, ctx): Promise<RpcResultByMethod['agentSession.respondToApproval']> => {
+      requirePersonInteractionCaller(ctx, 'answer agent session prompts')
+      return requireSessionHost(ctx, params.envelope.sessionId).mutations.respondToPrompt(
+        callerFor(ctx),
+        {
+          ...params,
+          kind: 'approval'
+        }
+      )
+    }
   }),
   defineMethod({
     name: 'agentSession.respondToQuestion',
     permission: 'workspace',
+    share: SHARE_BY_ENVELOPE_SESSION,
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: RespondToQuestionParams,
-    handler: async (params, ctx) =>
-      requireSessionHost(ctx, params.envelope.sessionId).respondToPrompt(callerFor(ctx), {
-        ...params,
-        kind: 'question'
-      })
+    handler: async (params, ctx): Promise<RpcResultByMethod['agentSession.respondToQuestion']> => {
+      requirePersonInteractionCaller(ctx, 'answer agent session prompts')
+      return requireSessionHost(ctx, params.envelope.sessionId).mutations.respondToPrompt(
+        callerFor(ctx),
+        {
+          ...params,
+          kind: 'question'
+        }
+      )
+    }
   }),
   defineMethod({
     name: 'agentSession.setOption',
     permission: 'workspace',
+    share: SHARE_BY_ENVELOPE_SESSION,
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: SetOptionParams,
-    handler: async (params, ctx) =>
-      requireSessionHost(ctx, params.envelope.sessionId).setOption(
+    handler: async (params, ctx): Promise<RpcResultByMethod['agentSession.setOption']> => {
+      if (params.key === AGENT_CHAT_PERMISSION_MODE_OPTION_ID) {
+        requirePersonInteractionCaller(ctx, 'change agent session permission mode')
+      }
+      return requireSessionHost(ctx, params.envelope.sessionId).mutations.setOption(
         { ...callerFor(ctx), readsOptionsWithoutModel: clientReadsOptionsWithoutModel(ctx) },
         params
       )
+    }
   }),
   defineMethod({
-    name: 'agentSession.switchProvider',
+    name: 'agentSession.setTargetSelection',
     permission: 'workspace',
-    params: SwitchProviderParams,
-    handler: async (params, ctx) => {
+    share: SHARE_BY_ENVELOPE_SESSION,
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
+    params: SetTargetSelectionParams,
+    handler: async (params, ctx): Promise<RpcResultByMethod['agentSession.setTargetSelection']> => {
       const host = requireSessionHost(ctx, params.envelope.sessionId)
-      requireStructuredAgentAudience(ctx, params.agent)
-      if (!isAgentSessionProviderSwitchReleased()) {
-        return {
-          ok: false as const,
-          refusal: refuse(
-            'structured_agent_session_unsupported',
-            { reason: 'hostUnsupported' },
-            'This host does not switch agents in a chat.'
-          )
-        }
+      if (params.targetSelection !== null && isAgentSessionProviderSwitchReleased()) {
+        requireStructuredAgentAudience(ctx, params.targetSelection.agent)
       }
-      const record = host.deps.store.getRecord(params.envelope.sessionId)
-      return host.mutations.switchProvider(callerFor(ctx), {
+      return host.mutations.setTargetSelection(callerFor(ctx), {
         ...params,
-        accountHome: () =>
-          ctx.runtime.resolveStructuredAgentAccountHome(params.agent, 'launch', {
-            worktree: record ? `id:${record.location.workspaceId}` : '',
-            location: record?.location ?? null,
-            launchDirectory: record?.launchDirectory
-          })
+        typedBy: typedByOf(ctx)
       })
     }
   })

@@ -8,6 +8,7 @@ import type { ManagedOrcadPreloadApi } from '../../../../../../preload/api/runti
 import type { RemoteServerUpdateEntry } from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import type { UpdateCheckOptions } from '../../../../../../shared/updater/update-status-types'
 import { getRuntimeServerProblemLine, getRuntimeServerRoute } from './runtime-server-row-meta'
+import { RuntimeServerRowInfo } from './runtime-server-row-info'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { LoadingSpinner } from '../../../ui/LoadingSpinner'
@@ -15,8 +16,6 @@ import { Button } from '../../../ui/button'
 import type { RuntimeHostDetails } from '../catalog/runtime-environment-host-details'
 import {
   formatRuntimeEndpointAddress,
-  getRuntimeServerAvailableUpdateText,
-  getRuntimeServerNewerThanAppText,
   getRuntimeServerStatusIndicator,
   getRuntimeServerVersionText,
   isRemoteServerUpdateInFlight
@@ -35,14 +34,17 @@ import {
 import { RuntimeSshAccessControl } from '../ssh-access/RuntimeSshAccessControl'
 import { RuntimeSshAccessDialog } from '../ssh-access/runtime-ssh-access-dialog'
 import {
+  getManagedServerStatusProblem,
   getManagedServerSummary,
   ManagedServerConfirmations,
   ManagedServerDetailLines,
   managedServerHasConfirmation,
   ManagedServerMenuItems,
   managedServerHasPrimaryAction,
+  managedServerHasUpdateAction,
   managedServerForgettable,
-  ManagedServerPrimaryAction
+  ManagedServerPrimaryAction,
+  ManagedServerUpdateAction
 } from '../managed-servers/managed-server-row-content'
 import type { ManagedServerLifecycle } from '../managed-servers/use-managed-server-lifecycle'
 import { openRemoteServerUpdateDialog } from '../updates/RemoteServerUpdateDialog'
@@ -54,6 +56,8 @@ type RuntimeServerRowProps = {
   environment: PublicKnownRuntimeEnvironment
   /** Other saved servers with this one's host key: the same machine paired twice. */
   duplicateOfNames?: readonly string[]
+  /** Another saved SSH-managed entry manages the same server, so Remove can drop this duplicate. */
+  hasManagedSshTwin?: boolean
   details: RuntimeHostDetails | undefined
   isActive: boolean
   remoteUpdate: RemoteServerUpdateEntry | undefined
@@ -88,6 +92,7 @@ type RuntimeServerRowProps = {
 export function RuntimeServerRow({
   environment,
   duplicateOfNames = NO_DUPLICATES,
+  hasManagedSshTwin = false,
   details,
   isActive,
   remoteUpdate,
@@ -126,6 +131,8 @@ export function RuntimeServerRow({
   const canConnect = !(row.accessRevoked && repairable)
   const updateActionable = remoteUpdate?.phase === 'available' || remoteUpdate?.phase === 'failed'
   const deployment = getOrcadSshDeployment(environment)
+  // The backend refuses to remove a solo SSH-managed server; Stop and Forget decommission it.
+  const canRemove = !deployment || hasManagedSshTwin
   const sshAccess = environment.sshAccess
   const pendingSshAccess = environment.pendingSshAccessOperation
 
@@ -133,8 +140,8 @@ export function RuntimeServerRow({
   const needsRecheck =
     row.connectionState === 'runtime-unavailable' ||
     row.connectionState === 'workspace-window-closed'
-  // Updates live in the row menu and the list's Update all, so the row keeps only recovery actions.
-  const primary: 'managed' | 'repair' | 'connect' | 'retry' | 'recheck' | null =
+  // Recovery wins ahead of Connect/Retry; healthy outdated SSH-managed rows show Update inline.
+  const primary: 'managed' | 'repair' | 'connect' | 'retry' | 'recheck' | 'managed-update' | null =
     managed && managedServerHasPrimaryAction(managed)
       ? 'managed'
       : row.accessRevoked && repairable
@@ -146,7 +153,9 @@ export function RuntimeServerRow({
             : 'connect'
           : needsRecheck && onRecheck
             ? 'recheck'
-            : null
+            : managed && managedServerHasUpdateAction(managed)
+              ? 'managed-update'
+              : null
 
   const status: ServerRowStatus = getRuntimeServerStatusIndicator(
     {
@@ -157,7 +166,8 @@ export function RuntimeServerRow({
       connecting,
       disconnecting,
       remoteUpdate,
-      managedNotRunning: Boolean(managed?.status && !managed.status.activeVersion)
+      managedNotRunning: Boolean(managed?.status && !managed.status.activeVersion),
+      managedUpdating: managed?.busy === 'update' || managed?.busy === 'forceUpdate'
     },
     t
   )
@@ -173,8 +183,9 @@ export function RuntimeServerRow({
       environment,
       row,
       remoteUpdate,
-      managedStatusError: managed?.statusError ?? null,
+      managedStatusError: managed ? getManagedServerStatusProblem(managed) : null,
       managedSummary: managed ? getManagedServerSummary(managed, t) : null,
+      managedUpdateAvailable: Boolean(managed?.status?.availableUpdate),
       address,
       duplicateOfNames
     },
@@ -189,17 +200,6 @@ export function RuntimeServerRow({
       row.descriptorStatus?.appVersion,
     t
   )
-  const availableText =
-    getRuntimeServerAvailableUpdateText(remoteUpdate, t) ??
-    (managed?.status?.availableUpdate
-      ? t('auto.components.settings.RemoteServerUpdateStatus.available', 'Update available')
-      : null)
-  const availableVersion =
-    remoteUpdate?.phase === 'available'
-      ? getRuntimeServerVersionText(undefined, remoteUpdate.targetVersion, t)
-      : null
-  const infoParts = [sshRoute ?? address, versionText].filter(Boolean)
-  const newerThanAppText = getRuntimeServerNewerThanAppText(remoteUpdate, t)
 
   // Narrow rows that already spell out the status leave the full problem to Details.
   const problemYieldsToStatus = !isHealthyServerRowStatus(status)
@@ -224,35 +224,19 @@ export function RuntimeServerRow({
       <ServerRowDetailsToggle expanded={expanded} onToggle={() => setExpanded((v) => !v)} />
     </>
   ) : (
-    <span className="flex min-w-0 flex-1 shrink-100 items-center gap-1 overflow-hidden">
-      {infoParts.length > 0 ? (
-        <span className="min-w-0 shrink-100 truncate">{infoParts.join(' · ')}</span>
-      ) : null}
-      {availableVersion ? (
-        <span
-          className="max-w-full shrink-0 truncate text-status-warning"
-          title={availableText ?? undefined}
-        >
-          {t('auto.components.settings.serverList.updateArrow', '→ {{version}}', {
-            version: availableVersion
-          })}
-        </span>
-      ) : availableText ? (
-        <span className="max-w-full shrink-0 truncate text-status-warning" title={availableText}>
-          {availableText}
-        </span>
-      ) : null}
-      {newerThanAppText ? (
-        <span className="min-w-0 truncate" title={newerThanAppText}>
-          {newerThanAppText}
-        </span>
-      ) : null}
-    </span>
+    <RuntimeServerRowInfo
+      location={sshRoute ?? address}
+      versionText={versionText}
+      remoteUpdate={remoteUpdate}
+      managedUpdateAvailable={Boolean(managed?.status?.availableUpdate)}
+    />
   )
 
   const primaryAction =
     primary === 'managed' && managed ? (
       <ManagedServerPrimaryAction lifecycle={managed} />
+    ) : primary === 'managed-update' && managed ? (
+      <ManagedServerUpdateAction lifecycle={managed} />
     ) : primary === 'repair' ? (
       <Button
         ref={repairTriggerRef}
@@ -299,14 +283,19 @@ export function RuntimeServerRow({
           />
         ) : null}
         {managed ? (
-          <ManagedServerConfirmations lifecycle={managed} forgettable={managedForgettable} />
+          <ManagedServerConfirmations
+            lifecycle={managed}
+            forgettable={managedForgettable}
+            environmentId={environment.id}
+          />
         ) : null}
         {expanded ? (
           <RuntimeServerRowDetails
             endpoint={endpoint}
             details={row.effectiveDetails}
             remoteUpdate={remoteUpdate}
-            problem={row.problem ?? problemLine?.text ?? null}
+            help={problemLine?.help}
+            problem={row.problem ?? (problemLine?.help ? null : problemLine?.text) ?? null}
             sshRoute={sshRoute}
             unreachable={row.probeFailed}
           >
@@ -348,19 +337,20 @@ export function RuntimeServerRow({
         menuTriggerRef={menuTriggerRef}
         menuItems={
           <RuntimeServerRowMenuItems
-            showUpdate={updateActionable}
+            showUpdate={updateActionable && !managed}
             updateDisabled={
               remoteServerUpdatesRunning || isRemoteServerUpdateInFlight(remoteUpdate)
             }
             showConnect={
               !row.isReachable && canConnect && primary !== 'connect' && primary !== 'retry'
             }
-            showDisconnect={row.isReachable}
+            showDisconnect={row.canDisconnect || connecting}
             showMakeDefault={Boolean(onMakeDefault) && !isActive}
             showMakeLocalDefault={Boolean(onMakeLocalDefault) && isActive}
             sshAccessLinked={showSshAccess ? Boolean(sshAccess) : null}
             detailsExpanded={expanded}
             actionBusy={actionBusy}
+            disconnectDisabled={switching || disconnecting || removing}
             isBusy={isBusy}
             connectDisabled={row.connectionState === 'checking'}
             managedItems={
@@ -383,7 +373,7 @@ export function RuntimeServerRow({
               setSshDialogOpen(true)
             }}
             onToggleDetails={() => setExpanded((v) => !v)}
-            onRemove={() => onRemove(environment)}
+            onRemove={canRemove ? () => onRemove(environment) : undefined}
           />
         }
         footer={footer}

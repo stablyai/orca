@@ -1,4 +1,4 @@
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { OrchestrationAddressableAgent } from './structured-worker-group-addressing'
 
 // Resolve per-recipient mail at send-time; candidates are Run-scoped except explicit @worktree addresses, never host-wide.
@@ -9,6 +9,7 @@ const AGENT_NAME_GROUPS = [
   'codex',
   'opencode',
   'mimo',
+  'gemini',
   'droid',
   'grok',
   'cursor'
@@ -26,6 +27,7 @@ const GROUP_AGENT_IDS: Record<AgentNameGroup, TuiAgent> = {
   codex: 'codex',
   opencode: 'opencode',
   mimo: 'mimo-code',
+  gemini: 'gemini',
   droid: 'droid',
   grok: 'grok',
   cursor: 'cursor'

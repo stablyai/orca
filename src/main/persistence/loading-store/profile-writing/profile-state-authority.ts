@@ -1,5 +1,5 @@
-import type { LegacyPaneKeyAliasEntry } from '../../../../shared/orca-profiles/persisted-state-types'
-import type { AutomationRun } from '../../../../shared/automations/history/automation-run'
+import type { LegacyPaneKeyAliasEntry } from '#shared/orca-profiles/persisted-state-types'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type { AutomationRunsPatchInput } from '../../profile-state/automation-runs/profile-state-automation-runs-model'
 import type { ProfileStateDatabaseQuarantine } from '../../profile-state/recovery/profile-state-database-quarantine'
 import type { ProfileStateDomainPatch } from '../../profile-state/documents/profile-state-domain-patches'
@@ -83,13 +83,13 @@ export type AsyncProfileStateAuthority = Omit<
     patches?: readonly ProfileStateDomainPatch[],
     automationRunsPatch?: AutomationRunsPatchInput
   ): Promise<void>
-  writeJsonExport(targetPath: string): Promise<number>
-  writeLatestJsonExport(dataFile: string): Promise<number | undefined>
   quarantineDatabase(
     quarantineRoot?: string,
     reason?: string
   ): Promise<ProfileStateDatabaseQuarantine>
   close(): Promise<void>
+  /** Hands ownership to an in-process SQLite authority when the worker bundle disappeared on disk. */
+  retireToSyncAuthority?: () => Promise<ProfileStateAuthority>
 }
 
 export type ProfileStatePersistenceAuthority = ProfileStateAuthority | AsyncProfileStateAuthority

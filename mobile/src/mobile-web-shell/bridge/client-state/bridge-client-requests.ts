@@ -90,7 +90,7 @@ export class BridgeClientRequests {
       }
       timer = setTimeout(
         () => abandon(new Error('Promise settlement wait timed out')),
-        Math.max(1, options?.timeoutMs ?? 30_000)
+        Math.max(1, options?.responseTimeoutMs ?? options?.timeoutMs ?? 30_000)
       )
       const handle: unknown = timer
       if (

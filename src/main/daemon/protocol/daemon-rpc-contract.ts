@@ -1,5 +1,8 @@
+import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { HostedProviderRequest } from './daemon-provider-process-protocol'
 import type { ProviderRelayRequest } from './daemon-provider-relay-protocol'
+import type { DaemonConnectionErrorCode } from './daemon-connection-error'
+import type { ProviderRelayErrorCode } from './provider-relay-error'
 import type { ToolRelayFrontRequest } from './daemon-tool-relay-front-protocol'
 import type { TerminalStartFailure } from '../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import type {
@@ -14,6 +17,7 @@ import type { SessionInfo } from './daemon-session-info'
 import type {
   CancelProcessInspectionRequest,
   ConfirmForegroundProcessRequest,
+  ConfirmMouseTrackingStaleRequest,
   ConfirmShellForegroundRequest,
   GetForegroundProcessRequest,
   InspectProcessRequest
@@ -28,6 +32,7 @@ import type {
 } from '../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type * as HistorySeedProtocol from '../history/seed-transfer/terminal-history-seed-transfer-protocol'
 import type * as PtyOwnerQueryProtocol from './daemon-pty-owner-query-protocol'
+import type { DaemonHandoverRequest } from './daemon-handover-protocol'
 import type { TerminalSnapshot, TerminalSnapshotReadOptions } from './terminal-snapshot'
 import type { SetLaunchNoteRequest } from './daemon-launch-note-protocol'
 
@@ -42,6 +47,7 @@ export type CreateOrAttachRequest = {
     sessionId: string
     cols: number
     rows: number
+    cell?: PtyCellSize
     cwd?: string
     env?: Record<string, string>
     envToDelete?: string[]
@@ -52,6 +58,8 @@ export type CreateOrAttachRequest = {
     launchAgent?: TuiAgent
     /** Canonical agent-command classification from main so `orca-terminal-host` enforces exact root-cwd parity. */
     isRecognizedAgentLaunch?: boolean
+    /** Turns xterm's fast path on or off for all terminals of a Node daemon; optional, an old daemon ignores it. */
+    xtermFastPath?: boolean
     /** Rejects an absent session instead of interpreting mount uncertainty as create permission. */
     attachOnly?: boolean
     /** Preserve the selected shell instead of defaulting to the daemon’s platform fallback. */
@@ -89,6 +97,8 @@ export type WriteRequest = {
   payload: {
     sessionId: string
     data: string
+    /** Empty write: wait for focus recovery before the caller validates and sends its input. */
+    claimFocus?: boolean
   }
 }
 
@@ -99,6 +109,7 @@ export type ResizeRequest = {
     sessionId: string
     cols: number
     rows: number
+    cell?: PtyCellSize
   }
 }
 
@@ -155,6 +166,8 @@ export type SignalRequest = {
 export type ListSessionsRequest = {
   id: string
   type: 'listSessions'
+  /** Only these sessions are listed. Daemons from earlier builds ignore it and list every session. */
+  payload?: { sessionIds?: readonly string[] }
 }
 
 export type ShutdownIfIdleRequest = {
@@ -235,6 +248,8 @@ export type TakePendingOutputRequest = {
     includeSnapshot?: boolean
     /** Final pre-teardown checkpoints may release held parser bytes without disturbing live or warm snapshots. */
     teardownSnapshot?: boolean
+    /** Ask for `overflowTail` in the reply. */
+    overflowTail?: boolean
   }
 }
 
@@ -246,6 +261,10 @@ export type TakePendingOutputResult = {
   seq: number
   /** Lost pending records require a full snapshot checkpoint. */
   overflowed: boolean
+  /** The newest output of an overflow and the screen it continues from; absent on older daemons and when it does not fit the reply. */
+  overflowTail?: { base: TerminalSnapshot; records: PendingOutputRecord[] }
+  /** The last take whose output cleared the scrollback, 0 for none: older saved rows must not come back. Absent on older daemons. */
+  lastClearSeq?: number
   snapshot: TerminalSnapshot | null
 }
 
@@ -272,6 +291,7 @@ export type DaemonRequest =
   | CancelProcessInspectionRequest
   | ConfirmForegroundProcessRequest
   | ConfirmShellForegroundRequest
+  | ConfirmMouseTrackingStaleRequest
   | TerminalBufferActionRequest
   | SessionNoticeRequest
   | ShutdownRequest
@@ -286,6 +306,7 @@ export type DaemonRequest =
   | PtyOwnerQueryProtocol.CloseStartupQueryAuthorityRequest
   | PtyOwnerQueryProtocol.SetColorQueryReplyColorsRequest
   | SetLaunchNoteRequest
+  | DaemonHandoverRequest
 
 export type RpcResponseOk<T = unknown> = {
   id: string
@@ -298,6 +319,9 @@ export type RpcResponseError = {
   ok: false
   error: string
   terminalStartFailure?: TerminalStartFailure
+  // Older daemons send neither code, only `error`.
+  relayErrorCode?: ProviderRelayErrorCode
+  connectionErrorCode?: DaemonConnectionErrorCode
 }
 
 export type RpcResponse<T = unknown> = RpcResponseOk<T> | RpcResponseError

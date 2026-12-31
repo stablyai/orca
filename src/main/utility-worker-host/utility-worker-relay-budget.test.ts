@@ -1,10 +1,17 @@
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { UtilityWorkerHostCrashLoop } from './utility-worker-host-crash-loop'
 import { serialize } from 'node:v8'
+import { installBackendHeavyWorkerHost } from '../host/backend-heavy-worker-host'
+import { heavyWorkersPauseMessage, spawnHeavyWorker } from './heavy-worker-spawn'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { UtilityWorkerRelayBudget } from './utility-worker-relay-budget'
-import type {
-  UtilityWorkerHostRequest,
-  UtilityWorkerPortEvent
-} from './utility-worker-host-protocol'
+import {
+  UTILITY_WORKER_RELAY_HOLD_LIMIT_MS,
+  UtilityWorkerRelayBudget
+} from './utility-worker-relay-budget'
+import type { UtilityWorkerHostRequest } from './utility-worker-host-protocol'
+import { UtilityWorkerHost } from './utility-worker-host'
 
 const electronMock = await vi.hoisted(async () => {
   const { EventEmitter } = await import('node:events')
@@ -68,8 +75,6 @@ vi.mock('electron', () => ({
   }
 }))
 
-import { UtilityWorkerHost } from './utility-worker-host'
-
 afterEach(() => {
   electronMock.children.length = 0
   electronMock.portPairs.length = 0
@@ -132,96 +137,218 @@ describe('UtilityWorkerRelayBudget batched ack accounting', () => {
     budget.ackBatch([fullSeq])
     expect(relayed).toHaveLength(totalReplies + 2)
   })
+
+  it('meters per-worker budgets independently from unbudgeted siblings and expires missed acks', () => {
+    vi.useFakeTimers()
+    try {
+      let nowMs = 0
+      const relayed: { id: number; bytes: number; seq: number | undefined }[] = []
+      const expired: number[] = []
+      const budget = new UtilityWorkerRelayBudget(
+        (id, bytes, seq) => relayed.push({ id, bytes: bytes.byteLength, seq }),
+        (id) => expired.push(id),
+        () => nowMs
+      )
+
+      budget.setWorkerLimit(1, 128)
+      budget.setWorkerLimit(3, 128)
+
+      // Worker 1 fills its own 128 B budget; its second reply waits for an ack.
+      budget.offer(1, new Uint8Array(128))
+      budget.offer(1, new Uint8Array(64))
+      expect(relayed).toEqual([{ id: 1, bytes: 128, seq: 1 }])
+
+      // Unbudgeted sibling worker 2 relays immediately without a seq/ack cycle.
+      budget.offer(2, new Uint8Array(512))
+      budget.offer(2, new Uint8Array(512))
+      expect(relayed.slice(1)).toEqual([
+        { id: 2, bytes: 512, seq: undefined },
+        { id: 2, bytes: 512, seq: undefined }
+      ])
+
+      // Another per-worker budgeted sibling (worker 3) is not blocked behind worker 1.
+      budget.offer(3, new Uint8Array(64))
+      budget.offer(3, new Uint8Array(64))
+      expect(relayed.slice(3)).toEqual([
+        { id: 3, bytes: 64, seq: 2 },
+        { id: 3, bytes: 64, seq: 3 }
+      ])
+
+      // Acking worker 1 releases its held reply; acking both returns worker 1 to 0 outstanding.
+      budget.ack(1)
+      expect(relayed.at(-1)).toEqual({ id: 1, bytes: 64, seq: 4 })
+      budget.ackBatch([4, 2, 3])
+
+      // Missed-ack path: worker 1 fills its budget and never gets acked; hold limit expires it
+      // and flushes its follower without affecting unbudgeted worker 2.
+      budget.offer(1, new Uint8Array(128))
+      budget.offer(1, new Uint8Array(64))
+      let exitedAfterDrop = false
+      budget.after(1, () => {
+        exitedAfterDrop = true
+      })
+      nowMs = UTILITY_WORKER_RELAY_HOLD_LIMIT_MS
+      vi.advanceTimersByTime(UTILITY_WORKER_RELAY_HOLD_LIMIT_MS)
+      expect(expired).toEqual([1])
+      expect(exitedAfterDrop).toBe(true)
+
+      budget.offer(2, new Uint8Array(256))
+      expect(relayed.at(-1)).toEqual({ id: 2, bytes: 256, seq: undefined })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
 
-describe('UtilityWorkerHost batched acks', () => {
-  it('coalesces acks per setImmediate and flushes before worker exit or host retire', async () => {
-    const host = new UtilityWorkerHost(
-      'test-readers',
-      () => '/tmp/host-entry.js',
-      () => {
-        throw new Error('should not fall back in-process')
-      },
-      undefined,
-      undefined,
-      1024
+it('observes a window retry between rows of the same paused scan', async () => {
+  const main = new UtilityWorkerHostCrashLoop('test', {
+    crashes: 1,
+    windowMs: 1000,
+    message: 'paused',
+    onPause() {},
+    onResume() {}
+  })
+  installBackendHeavyWorkerHost({ call: async () => main.pauseMessage })
+  main.record()
+  const worker = spawnHeavyWorker('scan.js', { name: 'orca-workspace-space-scan' })
+  worker.on('error', () => {})
+  await new Promise((resolve) => worker.once('exit', resolve))
+  expect(await heavyWorkersPauseMessage()).toBe('paused')
+  main.retry()
+  expect(await heavyWorkersPauseMessage()).toBeNull()
+})
+
+it('removes a failed transcript write when the backend disappears after worker exit', async () => {
+  const destinationDirectory = mkdtempSync(join(tmpdir(), 'transcript-'))
+  const temporaryPath = join(destinationDirectory, 'conversation.jsonl.1.2.abc.tmp')
+  const filename = join(destinationDirectory, 'fail.cjs')
+  const parent = new electronMock.FakePort()
+  const port = new electronMock.FakePort()
+  const backend = new electronMock.FakePort()
+  port.peer = backend
+  backend.peer = port
+  vi.stubGlobal('process', Object.create(process, { parentPort: { value: parent } }))
+  vi.doMock('../crash-reporting/fatal-signal-listener-guard', () => ({
+    installFatalSignalListenerGuard() {}
+  }))
+  try {
+    writeFileSync(
+      filename,
+      `require('node:fs').writeFileSync(require('node:worker_threads').workerData.temporaryPath, 'partial')
+throw new Error('interrupted')`
     )
-
-    const worker = host.spawn({ filename: '/tmp/reader.js', name: 'orca-journal-sql-reader' })
-    const child = electronMock.children[0]!
-    const { port1 } = electronMock.portPairs[0]!
-
-    child.emit('message', { type: 'ready' })
-    const releases: (() => void)[] = []
-    worker.on('message', (_message: unknown, release?: () => void) => {
-      if (release) {
-        releases.push(release)
-      }
+    await import('./utility-worker-host-entry')
+    parent.emit('message', {
+      data: {
+        type: 'spawn',
+        backendOwned: true,
+        id: 1,
+        filename,
+        name: 'orca-claude-rewind-transcript',
+        workerData: { destinationDirectory, temporaryPath }
+      },
+      ports: [port]
     })
+    const exited = new Promise<number>((resolve) =>
+      backend.on('message', ({ data }) => {
+        if (data.type === 'exit') {
+          resolve(data.code)
+        }
+      })
+    )
+    backend.postMessage({ type: 'start' })
+    expect(await exited).toBe(1)
+    backend.close()
+    await vi.waitFor(() => expect(existsSync(temporaryPath)).toBe(false))
+  } finally {
+    vi.unstubAllGlobals()
+    vi.doUnmock('../crash-reporting/fatal-signal-listener-guard')
+    rmSync(destinationDirectory, { recursive: true, force: true })
+  }
+})
 
-    const sendReply = (seq: number) => {
-      const event: UtilityWorkerPortEvent = {
-        type: 'message',
-        bytes: serialize({ ok: seq }),
-        more: false,
-        seq
-      }
-      port1.postMessage(event)
+it('keeps a completed transcript when the port and its deadline are both waiting', () => {
+  vi.useFakeTimers()
+  try {
+    const accept = installBackendHeavyWorkerHost({ call: async () => null })
+    const worker = spawnHeavyWorker('fork.js', { name: 'orca-claude-rewind-transcript' })
+    const events: unknown[] = []
+    worker.on('message', (reply) => events.push(reply))
+    worker.on('error', () => events.push('failed'))
+    worker.on('exit', (code) => events.push(code))
+    const port = new electronMock.FakePort()
+    vi.advanceTimersToNextTimer()
+    accept(1, port)
+    port.emit('message', { data: { type: 'message', bytes: serialize('copied'), more: false } })
+    port.emit('message', { data: { type: 'exit', code: 0 } })
+    vi.runAllTimers()
+    expect(events).toEqual(['copied', 0])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+describe('UtilityWorkerHost replacement', () => {
+  it('moves new workers off a host whose threads stopped starting, and lets its healthy worker finish', async () => {
+    vi.useFakeTimers()
+    try {
+      const { children, portPairs } = electronMock
+      const host = new UtilityWorkerHost(
+        'test host',
+        () => 'entry.js',
+        () => {
+          throw new Error('unexpected in-process worker')
+        }
+      )
+      const spawn = () => host.spawn({ filename: 'reader.js', name: 'orca-journal-sql-reader' })
+      const answer = (worker: number, data: unknown) => portPairs[worker]!.port1.postMessage(data)
+
+      const healthy = spawn()
+      children[0]!.emit('message', { type: 'ready' })
+      answer(0, { type: 'loaded' })
+      const replies: unknown[] = []
+      healthy.on('message', (message) => replies.push(message))
+
+      const remote = host.spawnRemote(
+        { filename: 'scan.js', name: 'orca-workspace-space-scan' },
+        () => {},
+        () => {
+          throw new Error('interrupted a healthy scan')
+        }
+      )
+      const failures: unknown[] = []
+      spawn().on('error', (error) => failures.push(error))
+      answer(2, {
+        type: 'error',
+        error: { name: 'Error', message: 'EINVAL', code: 'ERR_WORKER_INIT_FAILED' }
+      })
+      expect(failures).toHaveLength(1)
+
+      // The replacement never answers this worker, not even its terminate.
+      const silent = spawn()
+      expect(children).toHaveLength(2)
+      children[1]!.emit('message', { type: 'ready' })
+      vi.advanceTimersByTime(10_000)
+      const silentExit = silent.terminate()
+      spawn()
+      expect(children).toHaveLength(3)
+      children[2]!.emit('message', { type: 'ready' })
+      vi.advanceTimersByTime(2_000)
+      expect(children[1]!.killed).toBe(true)
+      await silentExit
+
+      answer(0, { type: 'json-message', json: '"still here"', more: false })
+      expect(replies).toEqual(['still here'])
+      expect(children[0]!.killed).toBe(false)
+      const healthyExit = healthy.terminate()
+      vi.advanceTimersByTime(2_000)
+      expect(children[0]!.killed).toBe(false)
+      remote('exit')
+      vi.advanceTimersByTime(2_000)
+      expect(children[0]!.killed).toBe(true)
+      await healthyExit
+    } finally {
+      vi.useRealTimers()
     }
-
-    sendReply(1)
-    sendReply(2)
-    sendReply(3)
-    for (const release of releases.splice(0)) {
-      release()
-    }
-
-    // Not flushed synchronously; coalesced into a single { type: 'ack', seqs } on setImmediate.
-    const acksBefore = child.posted.filter((msg) => msg.type === 'ack')
-    expect(acksBefore).toEqual([])
-
-    await new Promise<void>((resolve) => setImmediate(resolve))
-    const acksAfter = child.posted.filter((msg) => msg.type === 'ack')
-    expect(acksAfter).toEqual([{ type: 'ack', seqs: [1, 2, 3] }])
-
-    // Pending acks flush synchronously before worker exit.
-    sendReply(4)
-    sendReply(5)
-    for (const release of releases.splice(0)) {
-      release()
-    }
-    const exitEvent: UtilityWorkerPortEvent = { type: 'exit', code: 0 }
-    port1.postMessage(exitEvent)
-    const acksOnExit = child.posted.filter((msg) => msg.type === 'ack')
-    expect(acksOnExit).toEqual([
-      { type: 'ack', seqs: [1, 2, 3] },
-      { type: 'ack', seqs: [4, 5] }
-    ])
-
-    // Also flush on host retire / will-quit if a second worker leaves pending acks.
-    const worker2 = host.spawn({ filename: '/tmp/reader.js', name: 'orca-journal-sql-reader' })
-    const { port1: port1b } = electronMock.portPairs[1]!
-    const releases2: (() => void)[] = []
-    worker2.on('message', (_message: unknown, release?: () => void) => {
-      if (release) {
-        releases2.push(release)
-      }
-    })
-    port1b.postMessage({
-      type: 'message',
-      bytes: serialize({ ok: 6 }),
-      more: false,
-      seq: 6
-    } satisfies UtilityWorkerPortEvent)
-    releases2.pop()?.()
-    electronMock.appEmitter.emit('will-quit')
-    expect(child.posted.filter((msg) => msg.type === 'ack')).toEqual([
-      { type: 'ack', seqs: [1, 2, 3] },
-      { type: 'ack', seqs: [4, 5] },
-      { type: 'ack', seqs: [6] }
-    ])
-    const terminated = worker2.terminate()
-    port1b.postMessage({ type: 'exit', code: 0 } satisfies UtilityWorkerPortEvent)
-    await terminated
   })
 })

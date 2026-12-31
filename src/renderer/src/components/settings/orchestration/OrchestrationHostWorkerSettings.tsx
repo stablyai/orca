@@ -1,13 +1,14 @@
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { NumberField, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
-import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import {
   getHostSettingUnsupportedNote,
   getHostSettingUpdateFailedMessage,
   useHostSetting
 } from '../host-scope/use-host-setting'
+import { useLocalHostRename } from '@/runtime/hosts/display/saved-host-name'
 import { usePickedSettingsHostName } from '../host-scope/setting-scope-label'
-import { getLocalExecutionHostLabel } from '../../../../../shared/execution-host/execution-host'
+import { getLocalExecutionHostLabel } from '#shared/execution-host/execution-host'
 import {
   getNestedWorkerDepthDescription,
   getNestedWorkerDepthTitle
@@ -16,6 +17,10 @@ import {
   getWorkerAutoReleaseDescription,
   getWorkerAutoReleaseTitle
 } from './worker-auto-release-copy'
+import {
+  getCoordinatorApprovalsDescription,
+  getCoordinatorApprovalsTitle
+} from './coordinator-approvals-copy'
 import { useTranslate } from '../../../i18n/use-translate'
 
 type OrchestrationHostWorkerSettingsProps = {
@@ -31,7 +36,9 @@ export function OrchestrationHostWorkerSettings({
   updateSettings
 }: OrchestrationHostWorkerSettingsProps): React.JSX.Element {
   const t = useTranslate()
-  const hostLabel = usePickedSettingsHostName() ?? getLocalExecutionHostLabel()
+  const pickedHostName = usePickedSettingsHostName()
+  const localRename = useLocalHostRename()
+  const hostLabel = pickedHostName ?? localRename ?? getLocalExecutionHostLabel()
   const host = {
     owner: hostScope.target,
     available: hostScope.available,
@@ -43,6 +50,10 @@ export function OrchestrationHostWorkerSettings({
   const autoRelease = useHostSetting({
     ...host,
     settingKey: 'orchestrationWorkerAutoReleaseEnabled'
+  })
+  const approvals = useHostSetting({
+    ...host,
+    settingKey: 'orchestrationCoordinatorApprovalsEnabled'
   })
   const updateNote = getHostSettingUnsupportedNote(hostLabel, t)
   const loadFailedNote = t(
@@ -57,6 +68,7 @@ export function OrchestrationHostWorkerSettings({
         : undefined
   const depthState = depth.readOnly ? 'read-only' : depth.setting.state
   const autoReleaseState = autoRelease.readOnly ? 'read-only' : autoRelease.setting.state
+  const approvalsState = approvals.readOnly ? 'read-only' : approvals.setting.state
   return (
     <>
       <NumberField
@@ -77,6 +89,18 @@ export function OrchestrationHostWorkerSettings({
         onChange={() => {
           if ('value' in autoRelease.setting) {
             void autoRelease.update(!autoRelease.setting.value)
+          }
+        }}
+      />
+      <SettingsSwitchRow
+        label={getCoordinatorApprovalsTitle(t)}
+        description={note(approvalsState) ?? getCoordinatorApprovalsDescription(t, hostLabel)}
+        checked={'value' in approvals.setting && approvals.setting.value}
+        ariaLabel={getCoordinatorApprovalsTitle(t)}
+        disabled={approvalsState !== 'ready' || !hostScope.available}
+        onChange={() => {
+          if ('value' in approvals.setting) {
+            void approvals.update(!approvals.setting.value)
           }
         }}
       />

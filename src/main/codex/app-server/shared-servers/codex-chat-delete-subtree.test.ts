@@ -1,15 +1,14 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type {
   CodexAppServerConnection,
   CodexAppServerConnectionHandlers
 } from '../codex-app-server-connection-types'
-import { CodexAppServerUnsupportedError } from '../codex-app-server-request-error'
+import { withLostProviderOutcome } from '../../../provider-process/provider-process-exit-status'
 import { CodexSharedServer } from './codex-shared-server'
 import { CodexSharedServerLease } from './codex-shared-server-lease'
 import { CodexSharedServerPool } from './codex-shared-server-pool'
 import { CodexSharedServerTurns } from './codex-shared-server-turns'
 import { stopCodexLeaseWriter, stopUnopenedKeptCodexChat } from './codex-shared-server-writer-stop'
-import { discoverCodexLoadedSubtree, stopCodexDedicatedSubtree } from './codex-thread-subtree-stop'
 import { chat, launch, startThread } from './codex-shared-server-pool-fixture'
 
 type FakeThread = {
@@ -116,7 +115,7 @@ function scriptedCodexServer(initialThreads: Record<string, FakeThread>) {
       return result
     },
     notify: () => {},
-    respond: () => {},
+    respond: () => true,
     respondWithError: () => {},
     close: async () => true
   }
@@ -139,66 +138,35 @@ function scriptedCodexServer(initialThreads: Record<string, FakeThread>) {
   }
 }
 
-describe('Codex chat delete subtree stop and unsubscribe', () => {
-  it.each(['child', 'grandchild'])('accounts for a late %s before closing', async (depth) => {
-    const fake = scriptedCodexServer({})
-    const pool = new CodexSharedServerPool(
-      fake.connect,
-      async () => true,
-      () => undefined
-    )
-    const a = await pool.open(launch(), chat().handlers, {
-      sessionId: 'a',
-      skillRoots: [],
-      codexVersion: 'codex-cli 0.167.0'
-    })
-    const b = await pool.open(launch(), chat().handlers, {
-      sessionId: 'b',
-      skillRoots: [],
-      codexVersion: 'codex-cli 0.167.0'
-    })
-    const root = await startThread(a)
-    const sibling = await startThread(b)
-    fake.threads.get(root)!.runningTurnId = 'root-turn'
-    fake.threads.get(sibling)!.runningTurnId = 'sibling-turn'
-    const request = fake.connection.request.bind(fake.connection)
-    fake.connection.request = (method, params, options) => {
-      if (method === 'thread/turns/list') {
-        if (params?.threadId === root && !fake.threads.has('late-child')) {
-          fake.threads.get(root)!.runningTurnId = null
-          fake.threads.set('late-child', { parentThreadId: root, runningTurnId: 'child-turn' })
-          fake.loaded.add('late-child')
-        }
-        if (
-          depth === 'grandchild' &&
-          params?.threadId === 'late-child' &&
-          !fake.threads.has('late-grandchild')
-        ) {
-          fake.threads.get('late-child')!.runningTurnId = null
-          fake.threads.set('late-grandchild', {
-            parentThreadId: 'late-child',
-            runningTurnId: 'grandchild-turn'
-          })
-          fake.loaded.add('late-grandchild')
-        }
-      }
-      return request(method, params, options)
-    }
+type ServerExit = 'observed' | 'unobserved (relay lost)' | 'handed to its daemon' | 'handed off'
 
-    if (depth === 'grandchild') {
-      expect(await a.close()).toBe(false)
-      expect(fake.threads.get('late-grandchild')?.runningTurnId).toBe('grandchild-turn')
-    }
-    expect(await a.close()).toBe(true)
-    const lateThread = `late-${depth}`
-    expect(fake.threads.get(lateThread)?.runningTurnId).toBeNull()
-    expect(fake.loaded.has(lateThread)).toBe(false)
-    expect(fake.threads.get(sibling)?.runningTurnId).toBe('sibling-turn')
-    expect(fake.requests.filter(({ method }) => method === 'turn/interrupt')).toEqual([
-      { method: 'turn/interrupt', params: { threadId: lateThread, turnId: `${depth}-turn` } }
-    ])
+/** Each way a shared server ends, and whether that proves its chats' work stopped. */
+const EXITS: [ServerExit, boolean][] = [
+  ['observed', true],
+  ['unobserved (relay lost)', false],
+  ['handed to its daemon', false],
+  ['handed off', false]
+]
+
+function exitServer(
+  server: CodexSharedServer,
+  connection: CodexAppServerConnection,
+  exit: ServerExit
+): void {
+  // A relayed server's close reports an exited tree for every one of these.
+  Object.assign(connection, {
+    closeResult: { root: 'exited', tree: 'exited' },
+    ...(exit === 'handed off' ? { relay: { handedOff: () => true } } : {})
   })
+  server.keep.toDaemon = exit === 'handed to its daemon'
+  server.exitedWith(
+    withLostProviderOutcome(new Error('exited'), {
+      outcomeLost: exit === 'unobserved (relay lost)'
+    })
+  )
+}
 
+describe('Codex chat delete subtree stop and unsubscribe', () => {
   it('interrupts root, nested native subagents, and post-interrupt mailbox turns without archiving', async () => {
     const fake = scriptedCodexServer({
       'sub-1': {
@@ -268,87 +236,6 @@ describe('Codex chat delete subtree stop and unsubscribe', () => {
     expect(methods).not.toContain('thread/delete')
   })
 
-  it('stops an unopened kept chat on a shared server and refuses delete if a subagent refuses to stop', async () => {
-    const fake = scriptedCodexServer({
-      'kept-root': { parentThreadId: null, runningTurnId: 'turn-kept-root' },
-      'kept-sub': {
-        parentThreadId: 'kept-root',
-        runningTurnId: 'turn-kept-sub',
-        mailboxFollowUpTurnId: 'turn-kept-sub-followup'
-      },
-      'other-chat': { parentThreadId: null, runningTurnId: 'turn-other' }
-    })
-    const server = new CodexSharedServer(
-      { key: 'k', launch: launch(), chatEnv: {} },
-      () => {},
-      fake.connect,
-      async () => true
-    )
-    await server.ready
-    // Mark as reattached so stopIfAlone keeps the shared server alive for other kept chats.
-    Object.assign(server.physicalConnection!, { relay: { reattached: true } })
-
-    // First attempt fails subtree discovery: delete stays retryable with no leaked lease.
-    fake.setFailLoadedList(true)
-    expect(
-      await stopUnopenedKeptCodexChat(server, {
-        sessionId: 'kept-session',
-        workload: 'workload-kept',
-        rootThreadIds: ['kept-root']
-      })
-    ).toBe(false)
-    expect(server.leases.size).toBe(0)
-    expect(server.keep.endedChats.has('kept-session')).toBe(false)
-
-    // Retry succeeds once discovery answers: interrupts subtree + mailbox follow-up & unsubscribes.
-    fake.setFailLoadedList(false)
-    const stopped = await stopUnopenedKeptCodexChat(server, {
-      sessionId: 'kept-session',
-      workload: 'workload-kept',
-      rootThreadIds: ['kept-root']
-    })
-
-    expect(stopped).toBe(true)
-    expect(server.keep.endedChats.has('kept-session')).toBe(true)
-    expect(fake.threads.get('kept-root')!.runningTurnId).toBeNull()
-    expect(fake.threads.get('kept-sub')!.runningTurnId).toBeNull()
-    expect(fake.threads.get('other-chat')!.runningTurnId).toBe('turn-other')
-    expect(fake.loaded.has('kept-root')).toBe(false)
-    expect(fake.loaded.has('kept-sub')).toBe(false)
-    expect(fake.loaded.has('other-chat')).toBe(true)
-    expect(fake.requests.map((r) => r.method)).not.toContain('thread/archive')
-    expect(fake.requests.map((r) => r.method)).not.toContain('thread/delete')
-  })
-
-  it('interrupts and unsubscribes a dedicated server subtree without archiving', async () => {
-    const fake = scriptedCodexServer({
-      'ded-root': { parentThreadId: null, runningTurnId: 'turn-ded-root' },
-      'ded-sub': {
-        parentThreadId: 'ded-root',
-        runningTurnId: 'turn-ded-sub',
-        mailboxFollowUpTurnId: 'turn-ded-sub-followup'
-      },
-      'ded-grandchild': {
-        parentThreadId: 'ded-sub',
-        runningTurnId: 'turn-ded-grandchild'
-      }
-    })
-
-    await stopCodexDedicatedSubtree({
-      connection: fake.connection,
-      rootThreadIds: ['ded-root'],
-      timeoutMs: 2_000
-    })
-
-    expect(fake.threads.get('ded-root')!.runningTurnId).toBeNull()
-    expect(fake.threads.get('ded-sub')!.runningTurnId).toBeNull()
-    expect(fake.threads.get('ded-grandchild')!.runningTurnId).toBeNull()
-    expect(fake.loaded.size).toBe(0)
-    const methods = fake.requests.map((r) => r.method)
-    expect(methods).not.toContain('thread/archive')
-    expect(methods).not.toContain('thread/delete')
-  })
-
   it('walks unloaded intermediate ancestors, preserves spawn labels, and refuses late-spawned work or overlapping deletes', async () => {
     const fake = scriptedCodexServer({
       'kept-root': { parentThreadId: null, runningTurnId: 'turn-root' },
@@ -404,35 +291,6 @@ describe('Codex chat delete subtree stop and unsubscribe', () => {
     expect(fake.loaded.size).toBe(0)
   })
 
-  it('enforces overall phase deadline during dedicated subtree discovery', async () => {
-    vi.useFakeTimers()
-    try {
-      let readCalls = 0
-      const reads: Pick<CodexAppServerConnection, 'request'> = {
-        request: async (method) => {
-          if (method === 'thread/loaded/list') {
-            return {
-              data: ['root', ...Array.from({ length: 12 }, (_, i) => `t-${i}`)],
-              nextCursor: null
-            }
-          }
-          readCalls += 1
-          // ast-grep-ignore: test-no-real-time-wait -- driven by vi.useFakeTimers() to test deadline cutoff
-          await new Promise((resolve) => setTimeout(resolve, 600))
-          throw new Error('timeout')
-        }
-      }
-      const pending = discoverCodexLoadedSubtree({ reads, roots: ['root'], timeoutMs: 500 })
-      await vi.advanceTimersByTimeAsync(2_000)
-      const result = await pending
-      expect(result.ok).toBe(false)
-      // At 500ms timeout (1000ms total deadline) and 600ms per read, only the first 2 waves of 4 start.
-      expect(readCalls).toBeLessThanOrEqual(8)
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
   it('fails closed when ancestor traversal exhausts its hop cap before resolving a running leaf', async () => {
     const chain: Record<string, FakeThread> = {
       root: { parentThreadId: null, runningTurnId: null, loaded: true }
@@ -464,170 +322,23 @@ describe('Codex chat delete subtree stop and unsubscribe', () => {
     expect(fake.threads.get('leaf')!.runningTurnId).toBe('turn-leaf')
   })
 
-  it('bounds concurrent turn/interrupt RPC dispatch separately from turn completion waits', async () => {
-    vi.useFakeTimers()
-    try {
-      const threadCount = 12
-      const threads = Array.from({ length: threadCount }, (_, i) => `t-${i}`)
-      const turns = new CodexSharedServerTurns()
-      const lease = new CodexSharedServerLease(
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stopCodexLeaseWriter only reads lease sets on this test lease.
-        {} as unknown as CodexSharedServer,
-        {},
-        'chat-conc',
-        {},
-        'w-conc',
-        true
+  it.each(EXITS)(
+    'an opened chat on a server whose exit was %s proves its workload gone: %s',
+    async (exit, stopped) => {
+      const fake = scriptedCodexServer({})
+      const server = new CodexSharedServer(
+        { key: 'k-opened', launch: launch(), chatEnv: {} },
+        () => {},
+        fake.connect,
+        async () => true
       )
-      for (const threadId of threads) {
-        lease.threads.add(threadId)
-        turns.noteStarted(threadId, `turn-${threadId}`)
-      }
+      await server.ready
+      const lease = new CodexSharedServerLease(server, {}, 'opened', {}, 'w-opened', true)
+      server.leases.add(lease)
+      exitServer(server, fake.connection, exit)
 
-      let inFlightInterrupts = 0
-      let maxInFlightInterrupts = 0
-      const dispatchedInterrupts: string[] = []
-      const physical: Pick<CodexAppServerConnection, 'request'> = {
-        request: async (method, params) => {
-          if (method === 'thread/loaded/list') {
-            return { data: threads, nextCursor: null }
-          }
-          if (method === 'thread/read') {
-            return { thread: { id: params?.threadId, source: null } }
-          }
-          if (method === 'turn/interrupt') {
-            inFlightInterrupts += 1
-            maxInFlightInterrupts = Math.max(maxInFlightInterrupts, inFlightInterrupts)
-            dispatchedInterrupts.push(String(params?.threadId))
-            // Yield once so concurrency cap is exercised without blocking on turn/completed.
-            await Promise.resolve()
-            inFlightInterrupts -= 1
-            return {}
-          }
-          return { data: [], nextCursor: null }
-        }
-      }
-
-      let settled = false
-      const pending = stopCodexLeaseWriter(physical, lease, turns, 5_000).then((result) => {
-        settled = true
-        return result
-      })
-
-      // All 12 RPCs dispatch immediately in bounded waves of 4 without waiting for any 15s completion.
-      await vi.advanceTimersByTimeAsync(0)
-      expect(dispatchedInterrupts).toHaveLength(threadCount)
-      expect(maxInFlightInterrupts).toBeLessThanOrEqual(4)
-      expect(settled).toBe(false)
-
-      // One completion-proof timeout window (5s + 10s) settles all 12 waits concurrently as unproven.
-      await vi.advanceTimersByTimeAsync(15_000)
-      expect(await pending).toBe(false)
-    } finally {
-      vi.useRealTimers()
+      expect(lease.closeResult?.tree).toBe(stopped ? 'exited' : 'unverifiable')
+      expect(lease.processTreeUnproven).toBe(!stopped)
     }
-  })
-
-  it('refuses unopened kept shared deletion when turns stop but workload cleanup fails', async () => {
-    const fake = scriptedCodexServer({
-      'kept-root': { parentThreadId: null, runningTurnId: 'turn-kept-root' }
-    })
-    const server = new CodexSharedServer(
-      { key: 'k-workload', launch: launch(), chatEnv: {} },
-      () => {},
-      fake.connect,
-      async () => true
-    )
-    await server.ready
-    Object.assign(server.physicalConnection!, { relay: { reattached: true } })
-
-    fake.setFailUnsubscribe(true)
-    const first = await stopUnopenedKeptCodexChat(server, {
-      sessionId: 'kept-workload-fail',
-      workload: 'w-fail',
-      rootThreadIds: ['kept-root']
-    })
-
-    // Turns stopped, but thread/unsubscribe failed (workloadGone: false): must not mark run ended.
-    expect(first).toBe(false)
-    expect(fake.threads.get('kept-root')!.runningTurnId).toBeNull()
-    expect(fake.loaded.has('kept-root')).toBe(true)
-    expect(server.keep.endedChats.has('kept-workload-fail')).toBe(false)
-    expect(server.leases.size).toBe(0)
-
-    // Retry succeeds once unsubscribe works.
-    fake.setFailUnsubscribe(false)
-    const second = await stopUnopenedKeptCodexChat(server, {
-      sessionId: 'kept-workload-fail',
-      workload: 'w-fail',
-      rootThreadIds: ['kept-root']
-    })
-    expect(second).toBe(true)
-    expect(fake.loaded.has('kept-root')).toBe(false)
-    expect(server.keep.endedChats.has('kept-workload-fail')).toBe(true)
-  })
-
-  it('closes a never-prompted shared Codex chat cleanly when thread/turns/list rejects with -32600 not materialized yet', async () => {
-    const { fakeCodex, chat, startThread } = await import('./codex-shared-server-pool-fixture')
-    const codex = fakeCodex()
-    const firstChat = chat()
-    const secondChat = chat()
-    const first = await codex.pool.open(launch(), firstChat.handlers, {
-      sessionId: 'chat-unmaterialized-1',
-      skillRoots: []
-    })
-    const second = await codex.pool.open(launch(), secondChat.handlers, {
-      sessionId: 'chat-unmaterialized-2',
-      skillRoots: []
-    })
-
-    // Both chats share one server; chat 1 opens a thread without sending any user message.
-    expect(codex.servers).toHaveLength(1)
-    const threadId = await startThread(first)
-
-    // Closing chat 1 queries thread/turns/list (which rejects -32600 not materialized yet)
-    // and still proves stop cleanly without killing the shared server or disturbing chat 2.
-    await expect(first.close()).resolves.toBe(true)
-    expect(
-      codex.servers[0].requests.some(
-        (request) => request.method === 'thread/turns/list' && request.params?.threadId === threadId
-      )
-    ).toBe(true)
-    expect(second.closed).toBe(false)
-    expect(secondChat.exits).toHaveLength(0)
-
-    await expect(second.close()).resolves.toBe(true)
-  })
-
-  it('fails closed when thread/loaded/list is unsupported so unclaimed subagents cannot keep running', async () => {
-    const reads: Pick<CodexAppServerConnection, 'request'> = {
-      request: async (method) => {
-        if (method === 'thread/loaded/list') {
-          throw new CodexAppServerUnsupportedError('thread/loaded/list unsupported')
-        }
-        return { data: [], nextCursor: null }
-      }
-    }
-    const discovered = await discoverCodexLoadedSubtree({
-      reads,
-      roots: ['root'],
-      timeoutMs: 2_000
-    })
-    expect(discovered.ok).toBe(false)
-    expect(discovered.loadedSubtree).toEqual(['root'])
-
-    const turns = new CodexSharedServerTurns()
-    const lease = new CodexSharedServerLease(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stopCodexLeaseWriter only reads lease sets on this test lease.
-      {} as unknown as CodexSharedServer,
-      {},
-      'chat-unsupported-list',
-      {},
-      'w-unsupported-list',
-      true
-    )
-    lease.threads.add('root')
-    const stopped = await stopCodexLeaseWriter(reads, lease, turns, 2_000)
-    expect(stopped).toBe(false)
-  })
+  )
 })

@@ -1,8 +1,7 @@
 import { useCallback, useRef, type RefObject } from 'react'
-import { browseRuntimeServerDirectory } from '@/runtime/files/reads/runtime-server-directory-browser'
-import { browseRuntimeSshDirectory } from '@/runtime/hosts/ssh/runtime-ssh-target-management'
+import { browseRemoteHostDirectory } from '@/runtime/files/reads/runtime-remote-directory-browser'
 import type { DirEntry } from './remote-file-browser-entry-actions'
-import type { FilesystemPathFlavor } from '../../../../../shared/file-access/filesystem-path-flavor'
+import type { FilesystemPathFlavor } from '#shared/file-access/filesystem-path-flavor'
 
 export type BrowseResult = {
   resolvedPath: string
@@ -12,7 +11,7 @@ export type BrowseResult = {
 
 export type FetchListing = (dirPath: string) => Promise<BrowseResult>
 
-export type RemoteFileBrowserListing = {
+type RemoteFileBrowserListing = {
   fetchListing: FetchListing
   homePathRef: RefObject<string | null>
 }
@@ -32,16 +31,7 @@ export function useRemoteFileBrowserListing(
       if (cached) {
         return cached
       }
-      // Why: with both set, the target is the server's own SSH host and only the server dials it.
-      const result =
-        targetId && runtimeEnvironmentId
-          ? await browseRuntimeSshDirectory(runtimeEnvironmentId, targetId, dirPath)
-          : targetId
-            ? await window.api.ssh.browseDir({ targetId, dirPath })
-            : await browseRuntimeServerDirectory(
-                requireRuntimeEnvironmentId(runtimeEnvironmentId),
-                dirPath
-              )
+      const result = await browseRemoteHostDirectory({ dirPath, targetId, runtimeEnvironmentId })
       listingCacheRef.current.set(result.resolvedPath, result)
       // Cache requested aliases too so repeated home/relative requests reuse the resolved listing.
       if (dirPath !== result.resolvedPath) {
@@ -53,11 +43,4 @@ export function useRemoteFileBrowserListing(
   )
 
   return { fetchListing, homePathRef }
-}
-
-function requireRuntimeEnvironmentId(runtimeEnvironmentId: string | undefined): string {
-  if (!runtimeEnvironmentId) {
-    throw new Error('Runtime environment is required')
-  }
-  return runtimeEnvironmentId
 }

@@ -2,12 +2,14 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { pluginMarketplaceListingSchema } from '../../../shared/plugins/catalog/plugin-marketplace'
-import { pluginLockfileSchema } from '../../../shared/plugins/installation/plugin-install-lockfile'
+import { pluginMarketplaceListingSchema } from '#shared/plugins/catalog/plugin-marketplace'
+import { pluginLockfileSchema } from '#shared/plugins/installation/plugin-install-lockfile'
+import { hashPluginTree } from '../artifacts/plugin-content-hash'
 import { pluginCatalogTakeoverError } from '../installation/plugin-catalog-install-guard'
 import { checkoutPluginGitSource } from '../installation/plugin-git-repository'
 import type * as PluginGitRepository from '../installation/plugin-git-repository'
-import { installPluginFromMarketplace, readPluginLockfile } from '../installation/plugin-install'
+import { installPluginFromMarketplace } from '../installation/plugin-install'
+import { serializePluginMutation } from '../installation/plugin-mutation-queue'
 import { marketplaceInstallMoved } from './plugin-marketplace-install-origin'
 import { PluginMarketplaceInstaller } from './plugin-marketplace-installer'
 import { PluginMarketplaceService } from './plugin-marketplace-service'
@@ -35,11 +37,14 @@ afterEach(async () => {
 
 describe('plugin catalog re-registered under another URL spelling', () => {
   it('passes the takeover guard, while another repository, host, port or ref is still refused', () => {
-    for (const url of [`${CATALOG_URL}.git`, 'git@github.com:example/catalog.git']) {
-      const catalog = { url, ref: 'main' }
-      expect(pluginCatalogTakeoverError(pluginKey, installedSource, catalog, registered(url))).toBe(
-        null
-      )
+    for (const catalog of [
+      { url: `${CATALOG_URL}.git`, ref: 'main' },
+      { url: 'git@github.com:example/catalog.git', ref: 'main' },
+      { url: CATALOG_URL, ref: 'refs/heads/main' }
+    ]) {
+      expect(
+        pluginCatalogTakeoverError(pluginKey, installedSource, catalog, [{ source: catalog }])
+      ).toBe(null)
     }
     for (const catalog of [
       { url: 'https://github.com/evil/catalog.git', ref: 'main' },
@@ -47,24 +52,13 @@ describe('plugin catalog re-registered under another URL spelling', () => {
       { url: 'https://github.com:8443/example/catalog', ref: 'main' },
       { url: 'other@github.com:example/catalog.git', ref: 'main' },
       { url: `${CATALOG_URL}-fork`, ref: 'main' },
-      { url: `${CATALOG_URL}.git`, ref: 'release' }
+      { url: `${CATALOG_URL}.git`, ref: 'release' },
+      { url: CATALOG_URL, ref: 'refs/tags/main' }
     ]) {
       const error = pluginCatalogTakeoverError(pluginKey, installedSource, catalog, [
         { source: catalog }
       ])
       expect(error).toContain('remove it first')
-    }
-  })
-
-  it('refuses a respelling in the takeover guard when the repository has more than one spelling', () => {
-    const readded = { url: `${CATALOG_URL}.git`, ref: 'main' }
-    for (const catalogs of [
-      registered(readded.url, 'git@github.com:example/catalog'),
-      registered(CATALOG_URL, readded.url)
-    ]) {
-      expect(pluginCatalogTakeoverError(pluginKey, installedSource, readded, catalogs)).toContain(
-        'registered under more than one spelling'
-      )
     }
   })
 
@@ -75,71 +69,6 @@ describe('plugin catalog re-registered under another URL spelling', () => {
     await catalogs.add(CATALOG_URL, true, 'release')
 
     expect(await catalogs.hostUpdateSourceId()).toBe(readded.id)
-  })
-
-  it('resolves no update source when the exact spelling is registered but does not list the plugin', async () => {
-    const catalogs = await setUp()
-    await catalogs.add(CATALOG_URL, false)
-    await catalogs.add(`${CATALOG_URL}.git`, true)
-
-    expect(await catalogs.hostUpdateSourceId()).toBe(null)
-  })
-
-  it('offers no update when two other spellings are registered, and says so', async () => {
-    const catalogs = await setUp()
-    await catalogs.add(`${CATALOG_URL}.git`, true)
-    await catalogs.add('git@github.com:example/catalog', true)
-
-    expect(await catalogs.hostUpdateSourceId()).toBe(null)
-    await expect(catalogs.previewUpdate()).rejects.toThrow(
-      'registered under more than one spelling'
-    )
-  })
-
-  it('moves the lock to the re-added spelling on update, and the next update matches it exactly', async () => {
-    const commit = 'c'.repeat(40)
-    let version = 0
-    vi.mocked(checkoutPluginGitSource).mockImplementation(async ({ destination }) => {
-      await writeFile(
-        join(destination, 'orca-plugin.json'),
-        JSON.stringify({
-          manifestVersion: 1,
-          id: 'demo',
-          publisher: 'acme',
-          name: 'Demo',
-          // Why a new version each pass: a same-byte reinstall keeps the prior lock provenance.
-          version: `1.0.${version++}`,
-          engines: { orca: '>=1.0.0' },
-          pluginApi: 1,
-          contributes: { panels: [], commands: [], events: [] },
-          capabilities: []
-        })
-      )
-      return commit
-    })
-    const root = await mkdtemp(join(tmpdir(), 'orca-catalog-spelling-install-'))
-    roots.push(root)
-    const pluginsDir = join(root, 'plugins')
-    const install = (url: string, requireInstalled: boolean) =>
-      installPluginFromMarketplace({
-        pluginsDir,
-        hostVersion: '2.0.0',
-        expectedPluginKey: pluginKey,
-        expectedResolvedCommit: commit,
-        marketplace: { url, ref: 'main', resolvedCommit: 'b'.repeat(40) },
-        registeredCatalogs: registered(url),
-        plugin: installedSource.plugin,
-        requireInstalled
-      })
-    const readdedUrl = `${CATALOG_URL}.git`
-
-    expect((await install(CATALOG_URL, false)).ok).toBe(true)
-    for (let pass = 0; pass < 2; pass++) {
-      expect((await install(readdedUrl, true)).ok).toBe(true)
-      // Why: the next lookup then matches the registered spelling exactly.
-      const { source } = (await readPluginLockfile(pluginsDir)).plugins[pluginKey]
-      expect(source.kind === 'marketplace' && source.marketplace.url).toBe(readdedUrl)
-    }
   })
 
   it('refuses self-hosted SSH account, path-form, protocol, port, and .git collisions', async () => {
@@ -205,6 +134,238 @@ describe('plugin catalog re-registered under another URL spelling', () => {
       false
     )
   })
+
+  it('does not revoke consent when a moved self-hosted Git replacement is rejected by guards or checkout', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-catalog-consent-guard-'))
+    roots.push(root)
+    const pluginsDir = join(root, 'plugins')
+    const store = new PluginMarketplaceStore(join(root, 'plugins-data'))
+    const marketplace = new PluginMarketplaceService({
+      pluginsDataDir: join(root, 'plugins-data'),
+      store,
+      hostVersion: '2.0.0'
+    })
+    // Why the queue: applying the revoke waits on the plugin service queue, which an uninstall
+    // holds while it waits for the install queue, so it would hang if run inside that queue.
+    const applyRevokedConsent = vi.fn(() => serializePluginMutation(pluginsDir, async () => {}))
+    const revokeConsent = vi.fn((_pluginKey: string) => applyRevokedConsent)
+    const installer = new PluginMarketplaceInstaller({
+      marketplace,
+      userDataPath: root,
+      hostVersion: '2.0.0',
+      revokeConsent
+    })
+    const initialCatalogUrl = 'alice@git.corp.example:team/catalog'
+    const movedCatalogUrl = 'bob@git.corp.example:team/catalog'
+    const movedPlugin = { kind: 'git' as const, url: 'bob@git.corp.example:team/demo', ref: 'main' }
+    const initialCommit = 'a'.repeat(40)
+    const nextCommit = 'c'.repeat(40)
+    vi.mocked(checkoutPluginGitSource).mockImplementation(async ({ destination }) => {
+      await writeFile(
+        join(destination, 'orca-plugin.json'),
+        JSON.stringify({
+          manifestVersion: 1,
+          id: 'demo',
+          publisher: 'acme',
+          name: 'Demo',
+          version: '1.0.0',
+          engines: { orca: '>=1.0.0' },
+          pluginApi: 1,
+          contributes: { panels: [], commands: [], events: [] },
+          capabilities: []
+        })
+      )
+      return initialCommit
+    })
+    expect(
+      (
+        await installPluginFromMarketplace({
+          pluginsDir,
+          hostVersion: '2.0.0',
+          expectedPluginKey: pluginKey,
+          expectedResolvedCommit: initialCommit,
+          marketplace: { url: initialCatalogUrl, ref: 'main', resolvedCommit: 'b'.repeat(40) },
+          registeredCatalogs: registered(initialCatalogUrl),
+          plugin: { url: 'alice@git.corp.example:team/demo', ref: 'main' }
+        })
+      ).ok
+    ).toBe(true)
+
+    const movedCatalog = await store.addSource({ kind: 'git', url: movedCatalogUrl, ref: 'main' })
+    await store.writeSnapshot({
+      source: movedCatalog,
+      marketplaceCommit: 'd'.repeat(40),
+      marketplace: pluginMarketplaceListingSchema.parse({
+        name: 'Moved',
+        owner: 'bob',
+        plugins: [
+          {
+            id: pluginKey,
+            categories: [],
+            source: movedPlugin
+          }
+        ]
+      })
+    })
+
+    // 1. Rejected by takeover guard: consent must stay intact.
+    const takeoverResult = await installer.install({
+      marketplaceSourceId: movedCatalog.id,
+      marketplaceCommit: 'd'.repeat(40),
+      pluginKey,
+      resolvedCommit: nextCommit,
+      source: movedPlugin
+    })
+    expect(takeoverResult.ok).toBe(false)
+    expect(revokeConsent).not.toHaveBeenCalled()
+
+    // 2. Same catalog, moved plugin repo, rejected by expectedResolvedCommit mismatch: consent stays intact.
+    const sameCatalog = await store.addSource({ kind: 'git', url: initialCatalogUrl, ref: 'main' })
+    await store.writeSnapshot({
+      source: sameCatalog,
+      marketplaceCommit: 'e'.repeat(40),
+      marketplace: pluginMarketplaceListingSchema.parse({
+        name: 'Same',
+        owner: 'alice',
+        plugins: [
+          {
+            id: pluginKey,
+            categories: [],
+            source: movedPlugin
+          }
+        ]
+      })
+    })
+    const commitMismatch = await installer.install({
+      marketplaceSourceId: sameCatalog.id,
+      marketplaceCommit: 'e'.repeat(40),
+      pluginKey,
+      resolvedCommit: nextCommit,
+      source: movedPlugin
+    })
+    expect(commitMismatch.ok).toBe(false)
+    expect(revokeConsent).not.toHaveBeenCalled()
+
+    // 3. Same catalog, moved plugin repo, checkout matches and succeeds: consent is revoked before publish.
+    vi.mocked(checkoutPluginGitSource).mockImplementation(async ({ destination }) => {
+      await writeFile(
+        join(destination, 'orca-plugin.json'),
+        JSON.stringify({
+          manifestVersion: 1,
+          id: 'demo',
+          publisher: 'acme',
+          name: 'Demo',
+          version: '1.0.1',
+          engines: { orca: '>=1.0.0' },
+          pluginApi: 1,
+          contributes: { panels: [], commands: [], events: [] },
+          capabilities: []
+        })
+      )
+      return nextCommit
+    })
+    const succeeded = await installer.install({
+      marketplaceSourceId: sameCatalog.id,
+      marketplaceCommit: 'e'.repeat(40),
+      pluginKey,
+      resolvedCommit: nextCommit,
+      source: movedPlugin
+    })
+    expect(succeeded).toMatchObject({ ok: true, repositoryMoved: true })
+    expect(revokeConsent).toHaveBeenCalledTimes(1)
+    expect(revokeConsent).toHaveBeenCalledWith(pluginKey)
+    expect(applyRevokedConsent).toHaveBeenCalledTimes(1)
+  })
+
+  it('installs a preview after an unrelated catalog commit, but not another repository or release', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-catalog-newer-commit-'))
+    roots.push(root)
+    const manifest = JSON.stringify({
+      manifestVersion: 2,
+      id: 'demo',
+      publisher: 'acme',
+      name: 'Demo',
+      version: '2.0.0',
+      execution: 'data',
+      license: 'MIT',
+      engines: { orca: '>=1.0.0' },
+      capabilities: [],
+      contributes: {}
+    })
+    vi.mocked(checkoutPluginGitSource).mockImplementation(async ({ destination, ref }) => {
+      await writeFile(join(destination, 'orca-plugin.json'), manifest)
+      return ref
+    })
+    const tree = await mkdtemp(join(root, 'tree-'))
+    await writeFile(join(tree, 'orca-plugin.json'), manifest)
+    const hashed = await hashPluginTree(tree)
+    if (!hashed.ok) {
+      throw new Error(hashed.error)
+    }
+    const store = new PluginMarketplaceStore(join(root, 'plugins-data'))
+    const installer = new PluginMarketplaceInstaller({
+      marketplace: new PluginMarketplaceService({
+        pluginsDataDir: join(root, 'plugins-data'),
+        store,
+        hostVersion: '2.0.0'
+      }),
+      userDataPath: root,
+      hostVersion: '2.0.0',
+      revokeConsent: () => async () => undefined
+    })
+    const source = await store.addSource({ kind: 'git', url: CATALOG_URL, ref: 'main' })
+    const pinned = 'c'.repeat(40)
+    const publish = (catalogCommit: string, url: string, commit: string | null) =>
+      store.writeSnapshot({
+        source,
+        marketplaceCommit: catalogCommit.repeat(40),
+        marketplace: pluginMarketplaceListingSchema.parse({
+          name: 'Example',
+          owner: 'example',
+          plugins: [
+            {
+              id: pluginKey,
+              categories: [],
+              source: { kind: 'git', url, ref: 'main' },
+              ...(commit
+                ? {
+                    releases: [
+                      {
+                        version: '2.0.0',
+                        commit,
+                        contentHash: hashed.hash,
+                        execution: 'data',
+                        minimumOrca: '1.0.0'
+                      }
+                    ]
+                  }
+                : {})
+            }
+          ]
+        })
+      })
+    const { url } = installedSource.plugin
+    await publish('1', url, pinned)
+    const preview = await installer.preview(source.id, pluginKey)
+
+    for (const [catalogCommit, listedUrl, commit] of [
+      ['2', 'https://github.com/evil/demo.git', pinned],
+      ['3', url, 'd'.repeat(40)],
+      ['4', url, null]
+    ] as const) {
+      await publish(catalogCommit, listedUrl, commit)
+      expect(await installer.install(preview)).toEqual({
+        ok: false,
+        error: 'marketplace changed after preview; review the plugin again'
+      })
+    }
+
+    await publish('5', url, pinned)
+    expect(await installer.install(preview)).toMatchObject({ ok: true, resolvedCommit: pinned })
+    expect((await installer.readInstallLockfile()).plugins[pluginKey]?.source).toMatchObject({
+      marketplace: { resolvedCommit: '5'.repeat(40) }
+    })
+  })
 })
 
 async function setUp(installed: typeof installedSource = installedSource): Promise<{
@@ -224,7 +385,7 @@ async function setUp(installed: typeof installedSource = installedSource): Promi
     marketplace,
     userDataPath: root,
     hostVersion: '2.0.0',
-    revokeConsent: async () => undefined
+    revokeConsent: () => async () => undefined
   })
   const lock = pluginLockfileSchema.parse({
     version: 1,

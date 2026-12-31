@@ -1,22 +1,25 @@
 // A subpage that must ask before the view leaves it (Back, Escape), such as Soul with a disk conflict open.
 import { createContext, useContext, useEffect, useRef } from 'react'
 
-/** Resolves true when the view may leave. */
-export type BotSettingsLeaveGuard = () => Promise<boolean>
+/** Resolves true when the view may leave. `gone` aborts with the subpage, whose question then answers nothing. */
+type BotSettingsLeaveGuard = (gone: AbortSignal) => Promise<boolean>
 
 /** The view's one guard slot: the open subpage registers into it; Back and Escape ask it. */
-export type BotSettingsLeaveGuards = {
+type BotSettingsLeaveGuards = {
   register: (guard: BotSettingsLeaveGuard) => () => void
   ask: () => Promise<boolean>
 }
 
 export function createBotSettingsLeaveGuards(): BotSettingsLeaveGuards {
-  let current: BotSettingsLeaveGuard | null = null
+  let current: (() => Promise<boolean>) | null = null
   return {
     register: (guard) => {
-      current = guard
+      const page = new AbortController()
+      const ask = async (): Promise<boolean> => (await guard(page.signal)) && !page.signal.aborted
+      current = ask
       return () => {
-        if (current === guard) {
+        page.abort()
+        if (current === ask) {
           current = null
         }
       }
@@ -34,12 +37,9 @@ export function useBotSettingsLeaveGuard(guard: BotSettingsLeaveGuard | null): v
   useEffect(() => {
     latest.current = guard
   })
-  const active = guard !== null
+  // For as long as the subpage is open, as answering its question can end what it asks about.
   useEffect(
-    () =>
-      guards && active
-        ? guards.register(() => latest.current?.() ?? Promise.resolve(true))
-        : undefined,
-    [guards, active]
+    () => guards?.register((gone) => latest.current?.(gone) ?? Promise.resolve(true)),
+    [guards]
   )
 }

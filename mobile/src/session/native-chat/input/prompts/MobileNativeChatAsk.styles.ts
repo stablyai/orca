@@ -1,13 +1,12 @@
-import { StyleSheet } from 'react-native'
+import { Platform, StyleSheet } from 'react-native'
 import { radii, spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../../theme/themed-styles'
 import { LIST_ROW_PADDING } from '../../../../components/list/ListGroup'
 
 const MIN_TOUCH_TARGET = 44
 export const ASK_CARD_PADDING = spacing.md
-/** The radio, and the title's glyph above it, in one slot so their centres line up. */
+/** The radio, and the asker's face above it, in one slot so their centres line up. */
 export const PROMPT_CARD_MARK_SLOT = 20
-export const TITLE_GLYPH_SIZE = 18
 /** Where a row's text starts inside the group, and its hairline with it. */
 export const PROMPT_CARD_TEXT_INSET = LIST_ROW_PADDING + PROMPT_CARD_MARK_SLOT + spacing.md
 const FOOTER_HEIGHT = 36
@@ -18,7 +17,7 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
   card: {
     flexShrink: 1,
     minHeight: 0,
-    marginHorizontal: spacing.md,
+    marginHorizontal: spacing.lg,
     marginBottom: spacing.xsm,
     backgroundColor: colors.composerSurface,
     borderRadius: radii.floating,
@@ -58,10 +57,9 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     color: colors.textPrimary
   },
   scroll: {
-    paddingHorizontal: ASK_CARD_PADDING,
-    paddingTop: ASK_CARD_PADDING
+    paddingHorizontal: ASK_CARD_PADDING
   },
-  // A glyph and the question, the glyph over the rows' radios and the text on their text edge.
+  // The question starts on the rows' radio edge.
   titleRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -70,23 +68,38 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: LIST_ROW_PADDING,
     paddingVertical: spacing.xsm
   },
-  titleMark: {
-    width: PROMPT_CARD_MARK_SLOT,
-    height: type.rowTitle.lineHeight,
-    alignItems: 'center',
-    justifyContent: 'center'
+  titleRowFlush: {
+    minHeight: 24,
+    gap: spacing.sm,
+    paddingHorizontal: 0,
+    paddingVertical: 0
+  },
+  // The card's top padding, inside what holds still, so no row shows above it.
+  pinnedTitle: {
+    paddingTop: ASK_CARD_PADDING,
+    zIndex: 1,
+    backgroundColor: colors.composerSurface,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: react-native-web passes this CSS value through; web only.
+    ...Platform.select({ web: { position: 'sticky' as 'relative' } })
   },
   titleText: { flex: 1 },
+  // 44×44 touch target aligned with the title's first line; mirrors the strip's expand chevron.
+  foldButton: {
+    width: MIN_TOUCH_TARGET,
+    height: MIN_TOUCH_TARGET,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+    marginVertical: (type.rowTitle.lineHeight - MIN_TOUCH_TARGET) / 2,
+    marginStart: -spacing.sm,
+    marginEnd: -(MIN_TOUCH_TARGET - 16) / 2
+  },
+  // Over foldButton: the box ends where the fold chevron's begins.
+  cancelButton: { marginEnd: -(spacing.md - spacing.sm) },
   title: {
     ...type.rowTitle,
     fontWeight: '600',
     color: colors.textPrimary
-  },
-  // Under the title, on its text edge: what the card adds before its rows.
-  context: {
-    gap: spacing.xsm,
-    paddingLeft: PROMPT_CARD_TEXT_INSET,
-    paddingRight: LIST_ROW_PADDING
   },
   group: {
     marginTop: spacing.sm,
@@ -120,8 +133,11 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.separator
   },
   // Off a sheet, a field takes the translucent grey that reads on any surface (composer-input's filledFill).
+  // Keep it borderless with the group's radius even when actions sit below, avoiding an extra hairline inside the card.
   other: {
     marginTop: spacing.sm,
+    borderWidth: 0,
+    borderRadius: radii.surface,
     backgroundColor: colors.translucentFill
   },
   footer: {
@@ -130,16 +146,29 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     justifyContent: 'space-between',
     minHeight: FOOTER_HEIGHT + ASK_CARD_PADDING,
     marginTop: spacing.md,
-    // Not now sits on the glyph and radio column.
+    // Not now sits on the title and radio edge.
     paddingLeft: ASK_CARD_PADDING + LIST_ROW_PADDING,
     paddingRight: ASK_CARD_PADDING,
     paddingBottom: ASK_CARD_PADDING,
     gap: spacing.sm
   },
-  // 44 tall to the touch, centred in the 36 pt bar.
+  // Not now with the count beside it, or under it when the words leave no room.
+  footerStart: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: spacing.sm
+  },
+  footerWords: { marginRight: 'auto' },
+  // 44×44 minimum touch target, centred vertically in the 36 pt bar.
   notNow: {
+    marginRight: 'auto',
+    minWidth: MIN_TOUCH_TARGET,
     minHeight: MIN_TOUCH_TARGET,
     marginVertical: (FOOTER_HEIGHT - MIN_TOUCH_TARGET) / 2,
+    alignItems: 'flex-start',
     justifyContent: 'center'
   },
   notNowText: {
@@ -150,6 +179,8 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
   stopText: { color: colors.statusRed },
   progress: {
     ...type.meta,
+    flexShrink: 1,
+    textAlign: 'center',
     color: colors.textSecondary
   },
   // A failed answer, quiet in the bar rather than a banner over the card.

@@ -7,7 +7,11 @@ import {
   CODEX_USER_INPUT_METHOD,
   CodexPromptRegistry
 } from './codex-prompt-registry'
-import { codexReadOnlyMcpOff, codexReadOnlyThreadConfig } from './codex-structured-read-only'
+import {
+  codexReadOnlyMcpOff,
+  codexReadOnlyThreadConfig,
+  withCodexReadOnlyMcpOff
+} from './codex-structured-read-only'
 
 const ids = { threadId: 'thread-1', turnId: 'turn-1', itemId: 'item-1' }
 
@@ -48,13 +52,6 @@ describe('a read-only Codex session', () => {
       { command: `/bin/zsh -lc 'orca slack read slack:T1:C1'` },
       'reply-only'
     )
-    expect(connection.respond).toHaveBeenCalledWith(7, { decision: 'decline' })
-  })
-
-  it('declines a disallowed command in look-around mode', () => {
-    const { connection } = answer(CODEX_COMMAND_APPROVAL_METHOD, {
-      command: "/bin/zsh -lc 'gh pr merge 12'"
-    })
     expect(connection.respond).toHaveBeenCalledWith(7, { decision: 'decline' })
   })
 
@@ -119,15 +116,6 @@ describe('a read-only Codex session', () => {
     it('disables login shells in thread config so Codex passes -NoProfile on Windows', () => {
       expect(codexReadOnlyThreadConfig('look-around')).toMatchObject({ allow_login_shell: false })
     })
-  })
-
-  it('leaves the Codex PowerShell wrapper wrapped off Windows', () => {
-    Object.defineProperty(process, 'platform', { value: 'darwin' })
-    const command = String.raw`"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -NoProfile -Command 'orca bot chats'`
-    expect(
-      answer(CODEX_COMMAND_APPROVAL_METHOD, { command }).connection.respond
-    ).toHaveBeenCalledWith(7, { decision: 'decline' })
-    expect(codexReadOnlyThreadConfig('look-around')).not.toHaveProperty('allow_login_shell')
   })
 
   it('declines an argv array, whose words could hide a flag inside one argument', () => {
@@ -199,5 +187,18 @@ describe("a read-only Codex run's MCP servers", () => {
     await expect(codexReadOnlyMcpOff(connection, '/bots/scout')).rejects.toThrow(
       "won't start a read-only run"
     )
+  })
+
+  it('opens a read-only launch with every server off, over any the launch turned on', async () => {
+    const connection = configRead({ type: 'user' })
+    const launch = {
+      cwd: '/bots/scout',
+      readOnly: 'look-around' as const,
+      threadConfig: { a: 1, 'mcp_servers.probe.enabled': true }
+    }
+    await expect(withCodexReadOnlyMcpOff(connection, launch)).resolves.toEqual({
+      ...launch,
+      threadConfig: { a: 1, 'mcp_servers.probe.enabled': false }
+    })
   })
 })

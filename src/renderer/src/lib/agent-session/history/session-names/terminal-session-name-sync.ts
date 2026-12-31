@@ -1,7 +1,8 @@
-import { isAiVaultAgent } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import { isAiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
 import { getTerminalTabOwnerWorktreeId } from '@/store/terminals/ownership/terminal-tab-owner-index'
 import type { AppState } from '@/store/types'
 import { readTabMapChanges } from '@/store/record-transitions/keyed-record-change-reads'
+import { isPersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 import { createAgentPaneConversationIndex } from '../../identity/pane-agent-conversation-index'
 import {
   ownerInputsChanged,
@@ -9,6 +10,7 @@ import {
 } from '../title-sync/ai-vault-tab-title-sync-inputs'
 import { reconcileTerminalSessionNames } from './terminal-session-name-pass'
 import { terminalTabNameUnsettled } from './terminal-session-name-recording'
+import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 
 type SyncDependencies = {
   getState: () => AppState
@@ -20,7 +22,7 @@ type SyncDependencies = {
 }
 
 /** Tab ids or names changed. Title churn replaces one bucket, so only changed buckets are read. */
-export function terminalTabNamesChanged(current: AppState, previous: AppState): boolean {
+function terminalTabNamesChanged(current: AppState, previous: AppState): boolean {
   if (current.tabsByWorktree === previous.tabsByWorktree) {
     return false
   }
@@ -60,13 +62,14 @@ export function terminalTabNamesChanged(current: AppState, previous: AppState): 
 }
 
 /** Tabs in `previous` gone from `current` whose session name the last pass has not settled. */
-export function unsettledTerminalTabsClosed(current: AppState, previous: AppState): Set<string> {
+function unsettledTerminalTabsClosed(current: AppState, previous: AppState): Set<string> {
   const unsettled = new Set<string>()
   const changes = readTabMapChanges(current.tabsByWorktree, previous.tabsByWorktree)
   if (changes?.kind === 'addressed') {
     for (const worktreeId of changes.workspaceIds) {
       const prevTabs = previous.tabsByWorktree[worktreeId]
-      if (!prevTabs) {
+      // A viewed teammate's tabs are theirs: this window settles none of their names.
+      if (!prevTabs || isPersonWorkspaceKey(worktreeId)) {
         continue
       }
       for (const tab of prevTabs) {
@@ -81,7 +84,7 @@ export function unsettledTerminalTabsClosed(current: AppState, previous: AppStat
     }
     return unsettled
   }
-  for (const [worktreeId, tabs] of Object.entries(previous.tabsByWorktree)) {
+  for (const [worktreeId, tabs] of ownWorkspaceEntries(previous.tabsByWorktree)) {
     for (const tab of tabs) {
       if (
         getTerminalTabOwnerWorktreeId(current.tabsByWorktree, tab.id) === null &&
@@ -97,7 +100,7 @@ export function unsettledTerminalTabsClosed(current: AppState, previous: AppStat
 const sessionIdOf = (entry: { providerSession?: { id?: string } }) => entry.providerSession?.id
 
 /** Which session runs in which pane changed, for any agent; status heartbeats leave this false. */
-export function agentSessionBindingsChanged(current: AppState, previous: AppState): boolean {
+function agentSessionBindingsChanged(current: AppState, previous: AppState): boolean {
   const statuses = current.agentStatusByPaneKey
   const priorStatuses = previous.agentStatusByPaneKey
   if (

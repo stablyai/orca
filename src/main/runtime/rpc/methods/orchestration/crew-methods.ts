@@ -1,7 +1,7 @@
 import {
   WorkerApprovalsSubscribeParams,
   WorkerApprovalsUnsubscribeParams
-} from '../../../../../shared/orchestration/orchestration-crew'
+} from '#shared/orchestration/orchestration-crew'
 import { subscribeOrchestrationWorkerApprovals } from '../../../orchestration/crew/runtime-crew-read-model'
 import type { RpcContext } from '../../core'
 import {
@@ -26,8 +26,8 @@ async function streamUntilClosed(
   let stop: (() => void) | null = null
   let finish: (() => void) | null = null
   let endOnRelease = true
-  const release = () => runtime.cleanupSubscription(key)
-  runtime.registerSubscriptionCleanup(
+  const release = () => runtime.parts.events.subscriptions.cleanup(key)
+  runtime.parts.events.subscriptions.register(
     key,
     () => {
       if (released) {
@@ -52,7 +52,7 @@ async function streamUntilClosed(
     return
   }
   try {
-    await runtime.openAgentSessionRecordStore()
+    await runtime.parts.host.openAgentSessionRecordStore()
   } catch (error) {
     if (released) {
       return
@@ -85,22 +85,27 @@ export const ORCHESTRATION_CREW_METHODS = [
     name: 'orchestration.workerApprovalsSubscribe',
     access: { kind: 'localOnly', targets: { party: 'party' } },
     permission: 'workspace',
+    share: 'not-shared',
+    // A coordinator chat's worker prompts wait on the host that runs its workers.
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorkerApprovalsSubscribeParams,
     handler: ({ party }, context, emit) =>
       streamUntilClosed(
         'worker-approvals',
         context,
         () => emit({ type: 'end' }),
-        () => subscribeOrchestrationWorkerApprovals(context.runtime, party, emit)
+        () => subscribeOrchestrationWorkerApprovals(context.runtime.parts.crew, party, emit)
       )
   }),
   defineOrchestrationMethod({
     name: 'orchestration.workerApprovalsUnsubscribe',
     access: { kind: 'localOnly', targets: {} },
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'own', hostWindow: 'none' } },
     params: WorkerApprovalsUnsubscribeParams,
     handler: ({ subscriptionId }, { runtime, connectionId }) => {
-      runtime.releaseSubscriptionByRequest(connectionId, subscriptionId)
+      runtime.parts.events.subscriptions.releaseByRequest(connectionId, subscriptionId)
       return { unsubscribed: true }
     }
   })

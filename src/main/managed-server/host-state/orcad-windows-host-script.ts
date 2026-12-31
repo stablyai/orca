@@ -8,13 +8,14 @@ import {
   ORCAD_NODE_RUNTIME_WINDOWS_EXECUTABLE,
   ORCAD_RUNTIMES_DIRNAME,
   ORCAD_WINDOWS_PROCESS_TREE_FILENAME
-} from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
-import { ORCAD_STANDALONE_WINDOWS_EXECUTABLE } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
+} from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { ORCAD_BUILD_HASH_FILENAME } from '#shared/remote-runtime/orcad-distribution/orcad-build-identity'
+import { ORCAD_STANDALONE_WINDOWS_EXECUTABLE } from '#shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
 import {
   ORCAD_STOP_REQUEST_FILENAME,
   ORCAD_STOP_REQUESTS_CAPABILITY
-} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
-import { ORCAD_STDIO_BRIDGE_FUNCTION } from '../lifecycle/orcad-stdio-bridge-script'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
+import { ORCAD_STDIO_BRIDGE_FUNCTION } from '../lifecycle/stdio-bridge/orcad-stdio-bridge-script'
 import {
   ORCAD_WINDOWS_FENCE_PRELUDE,
   ORCAD_WINDOWS_HOST_FENCE_OPS
@@ -101,10 +102,13 @@ function orcadState(dir, record) {
 }
 
 function readiness(dir) {
-  const buffer = readHead(path.join(dir, ${text(ORCAD_READINESS_FILENAME)}), ${ORCAD_READINESS_MAX_BYTES})
-  if (buffer.length > ${ORCAD_READINESS_MAX_BYTES}) return null
-  const line = buffer.toString('utf8').split('\\n').find((candidate) => candidate.trim().startsWith('{'))
-  try { return line ? JSON.parse(line) : null } catch { return null }
+  const head = readHead(path.join(dir, ${text(ORCAD_READINESS_FILENAME)}), ${ORCAD_READINESS_MAX_BYTES}).subarray(0, ${ORCAD_READINESS_MAX_BYTES})
+  for (const line of head.toString('utf8').split('\\n')) {
+    const trimmed = line.trim()
+    if (!trimmed.startsWith('{')) continue
+    try { const parsed = JSON.parse(trimmed); if (parsed?.type === 'orca_server_ready') return parsed } catch {}
+  }
+  return null
 }
 
 // A launch creates the readiness file first, so a slot with neither it nor a process record
@@ -119,15 +123,55 @@ function livenessWord(dir) {
   return state === 'alive' ? 'LIVE' : state === 'dead' ? 'DEAD' : 'UNKNOWN'
 }
 
+// Pids of running terminal daemons, which outlive the server that started them; null when unreadable.
+function daemonPids(userDataDir) {
+  const root = path.join(userDataDir, 'daemon')
+  const pids = []
+  try {
+    for (const dir of [root, path.join(root, 'relay')].filter((name) => fs.existsSync(name))) {
+      for (const name of fs.readdirSync(dir)) {
+        if (!/^daemon-v[0-9]+[.]pid$/.test(name)) continue
+        const contents = fs.readFileSync(path.join(dir, name), 'utf8')
+        const pid = Number((/"pid" *: *([0-9]+)/.exec(contents) || [])[1] || contents)
+        if (!Number.isSafeInteger(pid) || pid <= 0) continue
+        try { process.kill(pid, 0) } catch (error) { if (error.code === 'ESRCH') continue }
+        pids.push(pid)
+      }
+    }
+  } catch { return null }
+  return pids
+}
+
+// Calls back with a test for "some process runs from this dir", or null when that cannot be known.
+function readSlotUse(userDataDir, dirs, done) {
+  const daemons = daemonPids(userDataDir)
+  let addon
+  for (const dir of dirs) {
+    try { addon = require(path.join(dir, ${text(ORCAD_WINDOWS_PROCESS_TREE_FILENAME)})); break } catch {}
+  }
+  if (!daemons || !addon) return done(null)
+  const commandLineFlag = 2
+  addon.getProcessList((rows) => {
+    if (!Array.isArray(rows)) return done(null)
+    const commands = new Map(rows.map((row) => [row.pid, (row.commandLine || '').toLowerCase().replaceAll(path.sep, '/')]))
+    if (daemons.some((pid) => !commands.get(pid))) return done(null)
+    // The trailing separator skips this process, whose own arguments name the bare dirs.
+    done((dir) => [...commands.values()].some((command) => command.includes('/' + path.basename(dir).toLowerCase() + '/')))
+  }, commandLineFlag)
+}
+
 const ops = {
   liveness(dir) {
     answer(livenessWord(dir))
   },
 
   // One process for a whole GC pass: a node.exe per version dir is the burst EDR scores.
-  'liveness-many'(...dirs) {
-    const states = dirs.map(livenessWord)
-    answer(${text(`${ORCAD_WINDOWS_LIVENESS_MANY_MARKER} `)} + states.join(',') + '\\n')
+  'liveness-many'(userDataDir, activeDir, ...dirs) {
+    const servers = dirs.map(livenessWord)
+    readSlotUse(userDataDir, [activeDir, ...dirs], (inUse) => {
+      const states = servers.map((state, i) => (!inUse ? 'UNKNOWN' : inUse(dirs[i]) ? 'LIVE' : state))
+      answer(${text(`${ORCAD_WINDOWS_LIVENESS_MANY_MARKER} `)} + states.join(',') + '\\n')
+    })
   },
 
   // Never a signal: on Windows that is TerminateProcess, which skips the durable shutdown.
@@ -192,10 +236,24 @@ const ops = {
     let targetFile = file
     if (path.basename(file) === ${text(ORCAD_LAUNCHER_FILENAME)}) {
       const standalone = path.join(path.dirname(file), ${text(ORCAD_STANDALONE_WINDOWS_EXECUTABLE)})
-      if (fs.existsSync(standalone)) targetFile = standalone
+      if (fs.existsSync(standalone)) {
+        try {
+          const pre = fs.readFileSync(path.join(path.dirname(file), ${text(ORCAD_BUILD_HASH_FILENAME)}), 'utf8').trim().toLowerCase()
+          if (/^[0-9a-f]{16}$/.test(pre)) return answer(${text(`${ORCAD_BUILD_HASH_MARKER} `)} + pre + '\\n')
+        } catch {}
+        targetFile = standalone
+      }
     }
-    const digest = crypto.createHash('sha256').update(fs.readFileSync(targetFile)).digest('hex')
-    answer(${text(`${ORCAD_BUILD_HASH_MARKER} `)} + digest.slice(0, 16) + '\\n')
+    const hash = crypto.createHash('sha256')
+    const buf = Buffer.allocUnsafe(65536)
+    const fd = fs.openSync(targetFile, 'r')
+    try {
+      let n
+      while ((n = fs.readSync(fd, buf, 0, buf.length, null)) > 0) {
+        hash.update(n === buf.length ? buf : buf.subarray(0, n))
+      }
+    } finally { fs.closeSync(fd) }
+    answer(${text(`${ORCAD_BUILD_HASH_MARKER} `)} + hash.digest('hex').slice(0, 16) + '\\n')
   },
 
   'record-read'(file, maxArg) {

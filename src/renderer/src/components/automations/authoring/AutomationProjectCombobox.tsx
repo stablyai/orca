@@ -1,21 +1,21 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useMemo, useRef, useState } from 'react'
 import { ChevronsUpDown, Plus, Settings } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Command, CommandInput, CommandList } from '@/components/ui/command'
+import { Command, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { COMBOBOX_MENU_ROW } from '@/components/new-workspace/type-ahead/type-ahead-combobox-styles'
 import { openManageProjectsSettings } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
 import RepoBadgeLabel from '@/components/repo/RepoBadgeLabel'
-import { useAppStore } from '@/store/index'
-import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { isGitRepoKind } from '#shared/repository/repo-kind'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { isRepoSearchQueryTooLarge, searchRepos } from '@/lib/workspace/catalog/repo-search'
 import { cn } from '@/lib/class-names'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import { projectHostCountLabel } from '@/components/host-picker/project-host-count-label'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Bot } from '#shared/bot-types'
+import { filterAutomationProjectBots } from './automation-picker-search'
 import {
   getAutomationProjectGroupForRepo,
   getAutomationProjectGroups,
@@ -24,10 +24,12 @@ import {
   getAutomationProjectSelectedSource
 } from './automation-project-groups'
 import { AutomationProjectOptionRow } from './AutomationProjectOptionRow'
-import { BotAvatar } from '@/components/bots/BotAvatar'
+import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
+import { useProjectHostHoverMenu } from './use-project-host-hover-menu'
 import { AutomationBotTargetOptions } from './AutomationBotTargetOptions'
 import { botTargetLabel } from './automation-bot-target-label'
-import type { BotRef } from '@/lib/bot-hosts'
+import { botRefKey, type BotRef } from '@/lib/bot-hosts'
+import { appStoreActions } from '@/store/actions'
 
 type BotTargetOption = Pick<Bot, 'id' | 'name' | 'avatar' | 'hostId'>
 
@@ -67,16 +69,10 @@ export default function AutomationProjectCombobox({
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [commandValue, setCommandValue] = useState('')
-  const [hostMenuProjectKey, setHostMenuProjectKey] = useState<string | null>(null)
-  const hostMenuCloseTimerRef = useRef<number | null>(null)
-  const hostMenuHoverRef = useRef<{
-    projectKey: string | null
-    row: boolean
-    content: boolean
-  }>({ projectKey: null, row: false, content: false })
-  const addRepo = useAppStore((s) => s.addRepo)
-  const fetchWorktrees = useAppStore((s) => s.fetchWorktrees)
+  const addRepo = appStoreActions.addRepo
+  const fetchWorktrees = appStoreActions.fetchWorktrees
   const [isAdding, setIsAdding] = useState(false)
+  const selectionVersionRef = useRef(0)
   const inputRef = useRef<HTMLInputElement | null>(null)
   const focusFrameRef = useRef<number | null>(null)
   const mountedRef = useMountedRef()
@@ -111,10 +107,10 @@ export default function AutomationProjectCombobox({
     }
     return groups.filter((group) => searchRepos(group.sources, trimmed).length > 0)
   }, [groups, query])
-  const filteredBots = useMemo(() => {
-    const needle = query.trim().toLowerCase()
-    return needle ? bots.filter((bot) => bot.name.toLowerCase().includes(needle)) : bots
-  }, [bots, query])
+  const filteredBots = useMemo(() => filterAutomationProjectBots(bots, query), [bots, query])
+  const showRecordedChoice =
+    recordedChoice !== null &&
+    filterAutomationProjectBots([{ name: recordedChoice.label }], query).length > 0
 
   const cancelFocusFrame = useCallback((): void => {
     if (focusFrameRef.current !== null) {
@@ -141,69 +137,36 @@ export default function AutomationProjectCombobox({
     })
   }, [cancelFocusFrame])
 
-  const clearHostMenuCloseTimer = useCallback(() => {
-    if (hostMenuCloseTimerRef.current !== null) {
-      window.clearTimeout(hostMenuCloseTimerRef.current)
-      hostMenuCloseTimerRef.current = null
-    }
-  }, [])
-
-  const resetHostMenuHover = useCallback(() => {
-    hostMenuHoverRef.current = { projectKey: null, row: false, content: false }
-  }, [])
-
-  const setHostMenuHover = useCallback(
-    (projectKey: string, region: 'row' | 'content', hovered: boolean) => {
-      clearHostMenuCloseTimer()
-      if (hostMenuHoverRef.current.projectKey !== projectKey) {
-        hostMenuHoverRef.current = { projectKey, row: false, content: false }
-      }
-      hostMenuHoverRef.current[region] = hovered
-      if (hovered) {
-        setHostMenuProjectKey(projectKey)
-        return
-      }
-      hostMenuCloseTimerRef.current = window.setTimeout(() => {
-        const hover = hostMenuHoverRef.current
-        if (hover.projectKey === projectKey && !hover.row && !hover.content) {
-          setHostMenuProjectKey((current) => (current === projectKey ? null : current))
-          resetHostMenuHover()
-        }
-        hostMenuCloseTimerRef.current = null
-      }, 100)
-    },
-    [clearHostMenuCloseTimer, resetHostMenuHover]
-  )
-
-  useEffect(() => clearHostMenuCloseTimer, [clearHostMenuCloseTimer])
+  const { hostMenuProjectKey, setHostMenuProjectKey, setHostMenuHover, closeHostMenu } =
+    useProjectHostHoverMenu()
 
   const handleOpenChange = useCallback(
     (nextOpen: boolean) => {
       setOpen(nextOpen)
       if (nextOpen) {
-        setCommandValue(value)
+        setCommandValue(selectedBot ? botRefKey(selectedBot) : value)
         return
       }
       cancelFocusFrame()
       setQuery('')
-      setHostMenuProjectKey(null)
-      resetHostMenuHover()
+      closeHostMenu()
     },
-    [cancelFocusFrame, resetHostMenuHover, value]
+    [cancelFocusFrame, closeHostMenu, selectedBot, value]
   )
 
   const handleSelect = useCallback(
     (repoId: string) => {
+      selectionVersionRef.current += 1
       onValueChange(repoId)
       setOpen(false)
       setQuery('')
-      setHostMenuProjectKey(null)
-      resetHostMenuHover()
+      closeHostMenu()
     },
-    [onValueChange, resetHostMenuHover]
+    [closeHostMenu, onValueChange]
   )
 
   const handleSelectBot = (bot: BotRef): void => {
+    selectionVersionRef.current += 1
     onBotChange?.(bot)
     handleOpenChange(false)
   }
@@ -212,6 +175,7 @@ export default function AutomationProjectCombobox({
     if (isAdding) {
       return
     }
+    const version = selectionVersionRef.current
     setIsAdding(true)
     try {
       const repo = await addRepo()
@@ -219,10 +183,10 @@ export default function AutomationProjectCombobox({
         if (isGitRepoKind(repo)) {
           await fetchWorktrees(repo.id)
         }
-        if (!mountedRef.current) {
-          return
+        // A later pick wins even when the user picked the original project again.
+        if (mountedRef.current && selectionVersionRef.current === version) {
+          handleSelect(repo.id)
         }
-        handleSelect(repo.id)
       }
     } finally {
       if (mountedRef.current) {
@@ -239,6 +203,7 @@ export default function AutomationProjectCombobox({
           variant="outline"
           role="combobox"
           aria-expanded={open}
+          aria-label={placeholder}
           className={cn(
             'h-8 min-w-[184px] justify-between px-3 text-xs font-normal',
             triggerClassName
@@ -293,24 +258,19 @@ export default function AutomationProjectCombobox({
               <AutomationBotTargetOptions
                 bots={filteredBots}
                 selectedBot={selectedBot}
-                highlightedValue={commandValue}
-                onHighlight={setCommandValue}
                 onSelect={handleSelectBot}
               />
-              {recordedChoice ? (
-                <button
-                  type="button"
-                  className={cn(
-                    COMBOBOX_MENU_ROW,
-                    'w-full text-left hover:bg-accent hover:text-accent-foreground'
-                  )}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => handleSelect(recordedChoice.id)}
+              {showRecordedChoice ? (
+                <CommandItem
+                  value={recordedChoice.id}
+                  density="menu"
+                  className="min-h-9"
+                  onSelect={() => handleSelect(recordedChoice.id)}
                 >
                   {recordedChoice.label}
-                </button>
+                </CommandItem>
               ) : null}
-              {filteredGroups.length === 0 && filteredBots.length === 0 && !recordedChoice ? (
+              {filteredGroups.length === 0 && filteredBots.length === 0 && !showRecordedChoice ? (
                 <div className="px-3 py-6 text-center text-xs text-muted-foreground">
                   {bots.length > 0
                     ? t(
@@ -341,6 +301,9 @@ export default function AutomationProjectCombobox({
                     highlighted={commandValue === group.repo.id}
                     hasHostMenu={hasHostMenu}
                     hostMenuOpen={hostMenuProjectKey === group.projectKey}
+                    otherHostMenuOpen={
+                      hostMenuProjectKey !== null && hostMenuProjectKey !== group.projectKey
+                    }
                     detail={detail}
                     showDetail={
                       Boolean(detail) && ambiguousProjectNames.has(group.repo.displayName)
@@ -361,7 +324,15 @@ export default function AutomationProjectCombobox({
             </div>
           </CommandList>
           {allowAddProject ? (
-            <div className="border-t border-border p-1">
+            <div
+              className="border-t border-border p-1"
+              onKeyDown={(event) => {
+                // cmdk's root turns Enter into a select of the highlighted row.
+                if (event.key === 'Enter') {
+                  event.stopPropagation()
+                }
+              }}
+            >
               <button
                 type="button"
                 disabled={isAdding}

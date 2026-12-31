@@ -1,5 +1,5 @@
 import type { CommandSpec } from '../discovery/command-spec'
-import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
+import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '#shared/cli/cli-argument-boundary'
 
 export const PAIR_COMMAND_SPECS: CommandSpec[] = [
   {
@@ -33,6 +33,19 @@ export const PAIR_COMMAND_SPECS: CommandSpec[] = [
       'orca pair --address 100.64.1.20',
       'orca pair --mobile --rotate --json'
     ]
+  },
+  {
+    path: ['pair', 'mobile'],
+    summary: 'Open Settings → Mobile in Orca desktop to show a phone pairing QR code on screen',
+    usage: 'orca pair mobile [target-host] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'target-host'],
+    positionalArgs: ['target-host'],
+    notes: [
+      'Asks the running Orca desktop app to open Settings → Mobile with the chosen host selected and show the QR code on screen.',
+      'Pass a saved remote server name or ID as [target-host], or omit it to pair this computer.',
+      'Never prints or returns pairing codes, tokens, or QR payloads.'
+    ],
+    examples: ['orca pair mobile', 'orca pair mobile my-server']
   },
   {
     path: ['pair', 'devices'],

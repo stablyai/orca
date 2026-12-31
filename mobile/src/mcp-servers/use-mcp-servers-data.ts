@@ -5,14 +5,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useFocusEffect } from 'expo-router'
-import type { BotToolProblem } from '../../../src/shared/bot-tools'
+import type { BotToolProblem } from '#shared/bot-tools'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../src/shared/execution-host/execution-host'
-import { getRuntimePathBasename } from '../../../src/shared/file-access/cross-platform-path'
-import { MCP_SERVER_AGENTS, normalizeMcpAgentId } from '../../../src/shared/mcp-servers/mcp-servers'
+} from '#shared/execution-host/execution-host'
+import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
+import { MCP_SERVER_AGENTS, normalizeMcpAgentId } from '#shared/mcp-servers/mcp-servers'
+import {
+  getRepoDisplayLabelKey,
+  getRepoDisplayLabelsByPath
+} from '#shared/repository/appearance/repo-display-labels'
 import { hostRepoCatalogQuery, NO_HOST_LIST_INPUT } from '../host-screen/catalog/host-list-queries'
 import { defineHostQuery, useHostQuery } from '../query/host-query'
 import { hostQueryKey } from '../query/host-query-key'
@@ -236,20 +240,38 @@ export function useMcpServersData(
   )
 
   const workspaces = useMemo((): McpWorkspace[] => {
+    const excludedKeys = list.data?.projectBoundBotHomeKeys
+    const excluded = excludedKeys && excludedKeys.length > 0 ? new Set(excludedKeys) : null
     const local = (repos.data?.catalog ?? []).filter(
       (repo) => getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
     )
+    const labelled = local.map(({ id, displayName, path }) => ({
+      id,
+      displayName,
+      path: path ?? id
+    }))
+    const labels = getRepoDisplayLabelsByPath(labelled)
     return [
-      ...local.map((repo) => ({ key: repo.id, name: repo.displayName, folder: false })),
+      ...labelled.map((repo) => ({
+        key: repo.id,
+        name: labels.get(getRepoDisplayLabelKey(repo)) ?? repo.displayName,
+        folder: false
+      })),
       ...(folders.data ?? [])
-        .filter((folder) => !folder.connectionId && !folder.executionHostId && !folder.isArchived)
+        .filter(
+          (folder) =>
+            !folder.connectionId &&
+            !folder.executionHostId &&
+            !folder.isArchived &&
+            !excluded?.has(`folder:${folder.id}`)
+        )
         .map((folder) => ({
           key: `folder:${folder.id}`,
           name: folder.name || getRuntimePathBasename(folder.folderPath),
           folder: true
         }))
     ]
-  }, [repos.data, folders.data])
+  }, [repos.data, folders.data, list.data?.projectBoundBotHomeKeys])
 
   // Both catalogs must succeed before "Workspaces added later" or subtitle filtering treats the list as complete.
   const workspacesLoaded = repos.isSuccess && folders.isSuccess

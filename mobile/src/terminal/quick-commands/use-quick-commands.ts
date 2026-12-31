@@ -1,31 +1,40 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { isLogicalClientCutoverError } from '../../transport/connection/logical-client-cutover-error'
 import { refusedRpcMessageOrFallback } from '../../transport/rpc/rpc-refusal-message'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
-import type { TerminalQuickCommand } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-types'
-import { quickCommandsRead, quickCommandsWrite } from './mobile-quick-command-operations'
+import type { TerminalQuickCommand } from '#shared/terminal/quick-commands/terminal-quick-command-types'
+import type { TerminalQuickCommandProjectSetup } from '#shared/terminal/quick-commands/terminal-quick-command-project-scope'
+import {
+  quickCommandProjectSetupsRead,
+  quickCommandsRead,
+  quickCommandsWrite
+} from './mobile-quick-command-operations'
 
 import {
   applyTerminalQuickCommandMutation,
   parseNormalizedTerminalQuickCommands,
   type TerminalQuickCommandMutation
-} from '../../../../src/shared/terminal/quick-commands/terminal-quick-commands'
+} from '#shared/terminal/quick-commands/terminal-quick-commands'
 
 type Args = {
   client: RpcClient | null
   // Hydrate only while open; session screens do not otherwise need quick-command settings.
   enabled: boolean
+  // Repo-scoped commands match sibling checkouts of the same project; without a repo only globals show.
+  readProjectSetups: boolean
 }
 
 type QuickCommandsState = {
   commands: TerminalQuickCommand[]
+  projectSetups: readonly TerminalQuickCommandProjectSetup[]
   loading: boolean
   ready: boolean
   error: string | null
   // Serialize optimistic writes and adopt the host’s canonical result.
   persist: (mutation: TerminalQuickCommandMutation) => Promise<boolean>
+  retry: (() => void) | null
 }
 
 type QuickCommandError = {
@@ -47,15 +56,16 @@ type MutationContext = {
 }
 
 const LOAD_CUTOVER_MAX_RETRIES = 5
+const EMPTY_PROJECT_SETUPS: readonly TerminalQuickCommandProjectSetup[] = []
 
 // Relay-to-direct cutover can reject reads while still connected; safely replay instead of leaving the sheet empty.
-async function loadQuickCommandsWithCutoverRetry(
-  client: RpcClient,
+async function requestWithCutoverRetry(
+  request: () => Promise<RpcResponse>,
   cancelled: () => boolean
 ): Promise<RpcResponse> {
   for (let migrationRetry = 0; ; migrationRetry += 1) {
     try {
-      return await quickCommandsRead.request(client)
+      return await request()
     } catch (error) {
       if (
         cancelled() ||
@@ -68,9 +78,22 @@ async function loadQuickCommandsWithCutoverRetry(
   }
 }
 
-export function useQuickCommands({ client, enabled }: Args): QuickCommandsState {
+function parseProjectSetups(
+  reply: RpcResponse | null
+): readonly TerminalQuickCommandProjectSetup[] {
+  try {
+    const setups = reply && quickCommandProjectSetupsRead.interpret(reply)
+    return setups?.accepted ? setups.value.setups : EMPTY_PROJECT_SETUPS
+  } catch {
+    return EMPTY_PROJECT_SETUPS
+  }
+}
+
+export function useQuickCommands({ client, enabled, readProjectSetups }: Args): QuickCommandsState {
   const t = useMobileTranslation()
   const [commands, setCommands] = useState<TerminalQuickCommand[]>([])
+  const [projectSetups, setProjectSetups] = useState(EMPTY_PROJECT_SETUPS)
+  const [attempt, retry] = useReducer((n: number) => n + 1, 0)
   const [loading, setLoading] = useState(false)
   const [ready, setReady] = useState(false)
   const [error, setError] = useState<QuickCommandError | null>(null)
@@ -103,32 +126,31 @@ export function useQuickCommands({ client, enabled }: Args): QuickCommandsState 
     setLoading(true)
     setReady(false)
     setError(null)
+    const cancelled = () =>
+      stale ||
+      operationId !== operationIdRef.current ||
+      mutationContextRef.current !== mutationContext
 
     void (async () => {
       try {
         // Wait for overlapping saves before reading so stale snapshots cannot replace their canonical result.
         await mutationContext.queue
-        if (
-          stale ||
-          operationId !== operationIdRef.current ||
-          mutationContextRef.current !== mutationContext
-        ) {
+        if (cancelled()) {
           return
         }
-        const response = await loadQuickCommandsWithCutoverRetry(
-          client,
-          () =>
-            stale ||
-            operationId !== operationIdRef.current ||
-            mutationContextRef.current !== mutationContext
-        )
-        if (
-          stale ||
-          operationId !== operationIdRef.current ||
-          mutationContextRef.current !== mutationContext
-        ) {
+        const [response, setupsReply] = await Promise.all([
+          requestWithCutoverRetry(() => quickCommandsRead.request(client), cancelled),
+          readProjectSetups
+            ? requestWithCutoverRetry(
+                () => quickCommandProjectSetupsRead.request(client),
+                cancelled
+              ).catch(() => null)
+            : null
+        ])
+        if (cancelled()) {
           return
         }
+        setProjectSetups(parseProjectSetups(setupsReply))
         let next
         try {
           next = parseNormalizedTerminalQuickCommands(quickCommandsRead.interpret(response))
@@ -148,19 +170,11 @@ export function useQuickCommands({ client, enabled }: Args): QuickCommandsState 
         setCommands(next)
         setReady(true)
       } catch (err) {
-        if (
-          !stale &&
-          operationId === operationIdRef.current &&
-          mutationContextRef.current === mutationContext
-        ) {
+        if (!cancelled()) {
           setError({ kind: 'loadFailed', message: err instanceof Error ? err.message : undefined })
         }
       } finally {
-        if (
-          !stale &&
-          operationId === operationIdRef.current &&
-          mutationContextRef.current === mutationContext
-        ) {
+        if (!cancelled()) {
           setLoading(false)
         }
       }
@@ -169,13 +183,13 @@ export function useQuickCommands({ client, enabled }: Args): QuickCommandsState 
     return () => {
       stale = true
     }
-  }, [client, enabled])
+  }, [client, enabled, readProjectSetups, attempt])
 
   const persist = useCallback(
     async (commandMutation: TerminalQuickCommandMutation) => {
       // Wait for the rollback baseline; mutating before load would invent recovery state.
       const mutationContext = mutationContextRef.current
-      if (!client || loading || !ready || mutationContext?.client !== client) {
+      if (!enabled || !client || loading || !ready || mutationContext?.client !== client) {
         return false
       }
       const mutation: PendingMutation = {
@@ -247,7 +261,7 @@ export function useQuickCommands({ client, enabled }: Args): QuickCommandsState 
       )
       return await request
     },
-    [client, loading, ready]
+    [client, enabled, loading, ready]
   )
 
   const errorMessage =
@@ -258,5 +272,13 @@ export function useQuickCommands({ client, enabled }: Args): QuickCommandsState 
           ? t('session.useQuickCommands.loadFailed', 'Failed to load quick commands')
           : t('session.useQuickCommands.saveFailed', 'Failed to save quick command')))
 
-  return { commands, loading, ready, error: errorMessage, persist }
+  return {
+    commands,
+    projectSetups,
+    loading,
+    ready: enabled && ready,
+    error: errorMessage,
+    persist,
+    retry: enabled && error?.kind === 'loadFailed' ? retry : null
+  }
 }

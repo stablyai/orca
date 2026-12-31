@@ -8,17 +8,16 @@ import { toRuntimeExecutionHostId } from '../../shared/execution-host/execution-
 import { removeRecipeWorkspace } from './workspace-removal'
 
 const tempDirs: string[] = []
+const environmentId = 'env-1'
+const worktreeId = 'repo::/workspace/feature'
 
 afterEach(() => {
   removeTempDirs(tempDirs.splice(0))
 })
 
-it('treats replacementCheckoutAtPath as settled without polling worktree.show or destroying the VM', async () => {
+function seedRecipeRuntime(): string {
   const userDataPath = mkdtempSync(join(tmpdir(), 'orca-recipe-removal-replacement-'))
   tempDirs.push(userDataPath)
-
-  const environmentId = 'env-1'
-  const worktreeId = 'repo::/workspace/feature'
   upsertEphemeralVmRuntime(userDataPath, {
     id: 'rt-1',
     recipeId: 'recipe-1',
@@ -39,7 +38,11 @@ it('treats replacementCheckoutAtPath as settled without polling worktree.show or
       userData: { resourceId: 'res-1' }
     }
   })
+  return userDataPath
+}
 
+it('treats replacementCheckoutAtPath as settled without polling worktree.show or destroying the VM', async () => {
+  const userDataPath = seedRecipeRuntime()
   const call = vi.fn(async () => ({
     id: '1',
     ok: true as const,

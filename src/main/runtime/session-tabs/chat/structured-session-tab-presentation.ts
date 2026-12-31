@@ -1,18 +1,19 @@
+import type { SessionTabCloseConsent } from '#shared/workspace-layout/client-views/session-tab-close'
 import type {
   RuntimeMobileSessionTabsSnapshot,
   RuntimeSessionTabCloseReason
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeMobileSessionAgentTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { closeCapturedStructuredSession } from '../../agent-session/lifecycle/structured-session-captured-close'
+import type { RuntimeMobileSessionAgentTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import { closeRenderedStructuredSessionTab } from './structured-session-renderer-close'
 import {
   captureInstalledStructuredSessionSurface,
-  closeCapturedStructuredSession,
   type StructuredSessionSurfaceRuntime
 } from '../../agent-session/lifecycle/structured-agent-session-close'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredAgentSessionTabCloseCause } from './structured-agent-session-tab-close-cause'
-import { isReopenedChatTabId } from '../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { isReopenedChatTabId } from '#shared/agent-session/view/structured-agent-session-host-tab-id'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { savedSessionId } from '../../agent-session/lifecycle/saved-structured-agent-session-restoration'
 import type { QueuedChatTabChange } from './agent-session-tab-layout-queue'
 
@@ -79,7 +80,7 @@ export function windowlessStructuredSessionTabSaveEligible(
   session: WorkspaceSessionState | null,
   worktreeId: string
 ): boolean {
-  const current = getStructuredAgentSessionHost()?.getSessionTabId(sessionId)
+  const current = getStructuredAgentSessionHost()?.tabs.getSessionTabId(sessionId)
   if (isReopenedChatTabId(tabId)) {
     return current === tabId
   }
@@ -95,6 +96,7 @@ export async function closeMobileStructuredSessionPresentation(input: {
   tab: RuntimeMobileSessionAgentTab
   worktreeId: string
   reason?: RuntimeSessionTabCloseReason
+  consent?: SessionTabCloseConsent
   local: () => boolean
   rows: () => RuntimeMobileSessionTabsSnapshot['tabs'] | undefined
   notifier: Parameters<typeof closeRenderedStructuredSessionTab>[0]
@@ -104,7 +106,12 @@ export async function closeMobileStructuredSessionPresentation(input: {
   const hostlessRaw =
     !host && (input.reason === undefined || input.reason === 'user') && input.local()
   const surface = captureInstalledStructuredSessionSurface(input.tab.sessionId, input.runtime)
-  await closeRenderedStructuredSessionTab(input.notifier, input.tab.id, input.worktreeId)
+  await closeRenderedStructuredSessionTab(
+    input.notifier,
+    input.tab.id,
+    input.worktreeId,
+    input.consent
+  )
   if (hostlessRaw) {
     if (!getStructuredAgentSessionHost() && input.local()) {
       const rows = input.rows()
@@ -112,7 +119,7 @@ export async function closeMobileStructuredSessionPresentation(input: {
         (row) => row.type === 'agent-session' && row.sessionId === input.tab.sessionId
       )
       if (rows && (!current || current.id === input.tab.id)) {
-        input.runtime.retireStructuredAgentSessionTabFromSnapshot(
+        input.runtime.parts.chats.retireStructuredAgentSessionTabFromSnapshot(
           input.tab.sessionId,
           input.tab.id,
           input.worktreeId

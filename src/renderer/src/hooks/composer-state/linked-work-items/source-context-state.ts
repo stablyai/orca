@@ -1,110 +1,54 @@
-import type { ComposerModel } from '../composer-model'
-
-type ComposerSourceContextStateInput = Pick<
-  ComposerModel,
-  | 'folderSourceRepos'
-  | 'decisions'
-  | 'initialLinkedWorkItem'
-  | 'initialName'
-  | 'initialPrompt'
-  | 'initialNote'
-  | 'initialTaskSourceContext'
-  | 'isProjectGroupTarget'
-  | 'newWorkspaceDraft'
-  | 'persistDraft'
-  | 'onRepoIdOverrideChange'
-  | 'projects'
-  | 'repoId'
-  | 'selectedProjectGroup'
-  | 'selectedProjectHostSetupId'
-  | 'selectedProjectId'
-  | 'selectedRepo'
-  | 'selectedRepoIsGit'
-  | 'setInternalRepoId'
-  | 'setPendingInitialWorkspaceTarget'
-  | 'selectedWorkspaceTarget'
->
-
+import type { ComposerGroups } from '../composer-groups'
 import { useCallback, useMemo, useState } from 'react'
-import { getWorkspaceSourceProvider } from '../../../../../shared/new-workspace/workspace-source'
+import { getWorkspaceSourceProvider } from '#shared/new-workspace/workspace-source'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 import { getLinearLinkedWorkItemBranchName } from '@/lib/work-items/linear/linear-linked-work-item'
 import {
   type TaskSourceContext,
   buildTaskSourceContextFromRepo,
   normalizeTaskSourceContext
-} from '../../../../../shared/work-items/task-source-context'
-import { resolveJiraSourceHostId } from '../../../../../shared/jira/jira-source-host'
+} from '#shared/work-items/task-source-context'
+import { resolveJiraSourceHostId } from '#shared/jira/jira-source-host'
 import {
   normalizeGitHubLinkedWorkItem,
   getGitHubLinkedWorkItemIdentity
 } from './source-selection-decisions'
+import { getMatchingLinkedTaskSourceContext } from '../composer-decisions'
 
-export function useComposerSourceContextState(input: ComposerSourceContextStateInput) {
+export function useComposerSourceContextState(
+  groups: Pick<
+    ComposerGroups,
+    'composerTargetStore' | 'initialTargetState' | 'runtimeTargetSelection'
+  >
+) {
+  const { initialLinkedWorkItem, initialName, initialNote, initialTaskSourceContext, projects } =
+    groups.composerTargetStore
+  const { selectedProjectGroup, setPendingInitialWorkspaceTarget, setRequestedRepoId } =
+    groups.initialTargetState
   const {
     folderSourceRepos,
-    decisions,
-    initialLinkedWorkItem,
-    initialName,
-    initialPrompt,
-    initialNote,
-    initialTaskSourceContext,
     isProjectGroupTarget,
-    newWorkspaceDraft,
-    persistDraft,
-    onRepoIdOverrideChange,
-    projects,
     repoId,
-    selectedProjectGroup,
     selectedProjectHostSetupId,
     selectedProjectId,
     selectedRepo,
     selectedRepoIsGit,
-    setInternalRepoId,
-    setPendingInitialWorkspaceTarget,
     selectedWorkspaceTarget
-  } = input
-  const { getMatchingLinkedTaskSourceContext } = decisions
+  } = groups.runtimeTargetSelection
   const setRepoId = useCallback(
     (value: string) => {
       setPendingInitialWorkspaceTarget(null)
-      if (onRepoIdOverrideChange) {
-        onRepoIdOverrideChange(value)
-      } else {
-        setInternalRepoId(value)
-      }
+      setRequestedRepoId(value)
     },
-    [onRepoIdOverrideChange, setInternalRepoId, setPendingInitialWorkspaceTarget]
+    [setPendingInitialWorkspaceTarget, setRequestedRepoId]
   )
 
-  const [name, setName] = useState<string>(
-    persistDraft ? (newWorkspaceDraft?.name ?? initialName) : initialName
-  )
+  const [name, setName] = useState<string>(initialName)
+  const [agentPrompt, setAgentPrompt] = useState('')
 
-  const [agentPrompt, setAgentPrompt] = useState<string>(
-    persistDraft ? (newWorkspaceDraft?.prompt ?? initialPrompt) : initialPrompt
-  )
-
-  const [note, setNote] = useState<string>(
-    persistDraft ? (newWorkspaceDraft?.note ?? initialNote ?? '') : (initialNote ?? '')
-  )
-
-  const [attachmentPaths, setAttachmentPaths] = useState<string[]>(
-    persistDraft ? (newWorkspaceDraft?.attachments ?? []) : []
-  )
+  const [note, setNote] = useState<string>(initialNote)
 
   const normalizedInitialLinkedWorkItem = normalizeGitHubLinkedWorkItem(initialLinkedWorkItem)
-
-  const normalizedDraftLinkedWorkItem = persistDraft
-    ? normalizeGitHubLinkedWorkItem(newWorkspaceDraft?.linkedWorkItem)
-    : null
-
-  const draftLinkedTaskSourceContext = persistDraft
-    ? getMatchingLinkedTaskSourceContext(
-        normalizedDraftLinkedWorkItem,
-        newWorkspaceDraft?.linkedTaskSourceContext ?? newWorkspaceDraft?.taskSourceContext
-      )
-    : null
 
   const initialLinkedTaskSourceContext = getMatchingLinkedTaskSourceContext(
     normalizedInitialLinkedWorkItem,
@@ -118,27 +62,16 @@ export function useComposerSourceContextState(input: ComposerSourceContextStateI
       ? null
       : normalizedInitialLinkedWorkItem
 
-  const draftLinkedWorkItemSeed =
-    normalizedDraftLinkedWorkItem &&
-    getWorkspaceSourceProvider(normalizedDraftLinkedWorkItem) === 'jira' &&
-    !draftLinkedTaskSourceContext
-      ? null
-      : normalizedDraftLinkedWorkItem
-
-  const linkedWorkItemSeed = persistDraft
-    ? (draftLinkedWorkItemSeed ?? initialLinkedWorkItemSeed)
-    : initialLinkedWorkItemSeed
-
-  const linkedWorkItemSeedIdentity = getGitHubLinkedWorkItemIdentity(linkedWorkItemSeed)
+  const linkedWorkItemSeedIdentity = getGitHubLinkedWorkItemIdentity(initialLinkedWorkItemSeed)
 
   const [linkedWorkItem, setLinkedWorkItem] = useState<LinkedWorkItemSummary | null>(
-    () => linkedWorkItemSeed
+    () => initialLinkedWorkItemSeed
   )
 
-  const initialLinearBranchName = getLinearLinkedWorkItemBranchName(linkedWorkItemSeed)
+  const initialLinearBranchName = getLinearLinkedWorkItemBranchName(initialLinkedWorkItemSeed)
 
   const [linkedTaskSourceContext, setLinkedTaskSourceContext] = useState<TaskSourceContext | null>(
-    () => draftLinkedTaskSourceContext ?? initialLinkedTaskSourceContext
+    () => initialLinkedTaskSourceContext
   )
 
   const derivedGitHubTaskSourceContext = useMemo(() => {
@@ -209,8 +142,7 @@ export function useComposerSourceContextState(input: ComposerSourceContextStateI
       hostId: resolveJiraSourceHostId({
         workspaceHostId:
           selectedWorkspaceTarget.status === 'ready' ? selectedWorkspaceTarget.target.hostId : null,
-        groupExecutionHostId: selectedProjectGroup?.executionHostId,
-        groupConnectionId: selectedProjectGroup?.connectionId
+        group: selectedProjectGroup
       }),
       projectHostSetupId: selectedProjectGroup ? null : selectedProjectHostSetupId,
       repoId: sourceRepo?.id ?? null,
@@ -236,22 +168,12 @@ export function useComposerSourceContextState(input: ComposerSourceContextStateI
     setAgentPrompt,
     note,
     setNote,
-    attachmentPaths,
-    setAttachmentPaths,
-    normalizedInitialLinkedWorkItem,
-    normalizedDraftLinkedWorkItem,
-    draftLinkedTaskSourceContext,
-    initialLinkedTaskSourceContext,
     initialLinkedWorkItemSeed,
-    draftLinkedWorkItemSeed,
-    linkedWorkItemSeed,
     linkedWorkItemSeedIdentity,
     linkedWorkItem,
     setLinkedWorkItem,
     initialLinearBranchName,
-    linkedTaskSourceContext,
     setLinkedTaskSourceContext,
-    derivedGitHubTaskSourceContext,
     taskSourceContext,
     selectedRepoGitHubSourceContext,
     smartNameJiraSourceContext

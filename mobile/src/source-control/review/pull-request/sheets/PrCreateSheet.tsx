@@ -15,8 +15,9 @@ import { MobileSwitch } from '../../../../components/controls/MobileSwitch'
 import {
   hostedReviewBaseLabel,
   normalizeHostedReviewHeadRef
-} from '../../../../../../src/shared/source-control/hosted-review/hosted-review-refs'
-import { hostedReviewProviderSupportsDraft } from '../../../../../../src/shared/source-control/hosted-review/hosted-review-contracts'
+} from '#shared/source-control/hosted-review/hosted-review-refs'
+import { hostedReviewProviderSupportsDraft } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   hostedReviewCopy,
   mobileHostedReviewCreateIntentProgressMessage
@@ -27,20 +28,18 @@ import {
   isMobileHostedReviewCommitFailure,
   runMobileHostedReviewCreateIntent
 } from '../../creation/mobile-hosted-review-create-intent-runner'
-import {
-  cancelMobilePrFields,
-  generateMobilePrFields,
-  loadMobilePrCreateDraft
-} from '../../creation/mobile-pr-create-draft'
+import { cancelMobilePrFields, generateMobilePrFields } from '../../creation/mobile-pr-create-draft'
 import {
   getMobileCommitFailureStagedEntries,
   type MobileCommitFailureRecovery
 } from '../../../commits/mobile-commit-failure-recovery'
 import { useMobileCommitFailureRecovery } from '../../../commits/use-mobile-commit-failure-recovery'
 import { MobileCommitFailurePanel } from '../../../commits/MobileCommitFailurePanel'
+import { textGenerationErrorText } from '../../../commits/text-generation-failure-copy'
 import type { MobilePrTab } from '../use-mobile-pr-tab'
 import { prSheetStylesSheet as sheetStylesSheet } from '../pr-tab-styles'
 import { PrBasePicker } from './PrBasePicker'
+import { useMobilePrCreateSeed } from './use-mobile-pr-create-seed'
 import { MessageBox } from '../../../../components/composer-input/MessageBox'
 import { groupFieldStylesSheet } from '../../../../components/composer-input/composer-input-styles'
 import { workspaceDraftRowKey } from '../../../../drafts/durable-draft-rows'
@@ -49,6 +48,7 @@ import {
   useDurableDraftField
 } from '../../../../drafts/durable-draft-fields'
 import { useWorkspaceExecutionHost } from '../../../../navigation/workspace-execution-host'
+import { WaitSpinner } from '../../../../components/feedback/WaitSpinner'
 
 // The provider rides along so a kept draft reopens without asking the host again.
 type Fields = { title: string; body: string; base: string; draft: boolean; provider: string }
@@ -95,6 +95,7 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
   const [seeded, setSeeded] = useState<Fields | null>(null)
   const [seedError, setSeedError] = useState<string | null>(null)
   const fields = kept ?? seeded
+  const hasBase = !!fields?.base.trim()
   const [pickingBase, setPickingBase] = useState(false)
   const [generating, setGenerating] = useState(false)
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null)
@@ -114,40 +115,23 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
   useLayoutEffect(() => {
     commitsAheadRef.current = tab.commitsAhead
   })
-  // Seed once per open, and not over a kept draft: a reconnect or a status reload must not overwrite what was typed.
-  const seedRef = useRef(kept !== null)
-
-  useEffect(() => {
-    if (!client || !gitBranch || seedRef.current) {
-      return
-    }
-    let cancelled = false
-    void loadMobilePrCreateDraft(client, worktreeId, {
-      branch: gitBranch,
-      status: statusRef.current,
-      commitsAhead: commitsAheadRef.current
-    })
-      .then((loaded) => {
-        if (!cancelled) {
-          seedRef.current = true
-          setSeeded({
-            title: loaded.title,
-            body: loaded.body,
-            base: loaded.base,
-            draft: false,
-            provider: loaded.prefill.provider
-          })
-        }
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) {
-          setSeedError(err instanceof Error ? err.message : String(err))
-        }
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [client, gitBranch, worktreeId])
+  useMobilePrCreateSeed({
+    client,
+    gitBranch,
+    worktreeId,
+    statusRef,
+    commitsAheadRef,
+    kept: kept !== null,
+    onSeeded: (loaded) =>
+      setSeeded({
+        title: loaded.title,
+        body: loaded.body,
+        base: loaded.base,
+        draft: loaded.draft,
+        provider: loaded.prefill.provider
+      }),
+    onError: setSeedError
+  })
 
   const copy = hostedReviewCopy(fields?.provider, t)
   const title = t('pullRequest.createSheet.title', 'Create {{reviewLabel}}', {
@@ -192,7 +176,7 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
   )
 
   const writeWithAi = async () => {
-    if (!client || !fields || generating) {
+    if (!client || !fields || !hasBase || generating) {
       return
     }
     const generation = ++generationRef.current
@@ -206,11 +190,11 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
       if (result.success) {
         update({ title: result.fields.title || fields.title, body: result.fields.body })
       } else if (!result.canceled) {
-        setMessage({ text: result.error, error: true })
+        setMessage({ text: textGenerationErrorText(result), error: true })
       }
     } catch (err) {
       if (generation === generationRef.current) {
-        setMessage({ text: err instanceof Error ? err.message : String(err), error: true })
+        setMessage({ text: errorMessage(err), error: true })
       }
     } finally {
       if (generation === generationRef.current) {
@@ -222,7 +206,7 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
   // A second tap can land before `creating` re-renders, so a ref guards the push-and-create.
   const createInFlightRef = useRef(false)
   const create = async () => {
-    if (!client || !gitBranch || !fields || creating || createInFlightRef.current) {
+    if (!client || !gitBranch || !fields || !hasBase || creating || createInFlightRef.current) {
       return
     }
     createInFlightRef.current = true
@@ -275,11 +259,19 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
         provider: outcome.prefill.provider,
         committed: outcome.committed
       }
+      tab.showCreated({
+        provider: created.provider,
+        number: outcome.number,
+        url: outcome.url,
+        title: fields.title.trim(),
+        base: hostedReviewBaseLabel(fields.base),
+        draft: fields.draft
+      })
       // A Created notice is another modal, so it waits for this sheet to finish closing.
       tab.closeSheetThen(() => tab.onCreateSettled?.({ created, committed: outcome.committed }))
     } catch (err) {
       triggerError()
-      setMessage({ text: err instanceof Error ? err.message : String(err), error: true })
+      setMessage({ text: errorMessage(err), error: true })
     } finally {
       createInFlightRef.current = false
       setCreating(false)
@@ -316,7 +308,7 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
                 label: t('pullRequest.createSheet.create', 'Create'),
                 onPress: () => void create(),
                 busy: creating,
-                disabled: fields.title.trim().length === 0 || !fields.base.trim() || generating
+                disabled: fields.title.trim().length === 0 || !hasBase || generating
               }
             }
           : {})}
@@ -333,7 +325,7 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
           ) : seedError ? (
             <Text style={sheetStyles.error}>{seedError}</Text>
           ) : (
-            <ActivityIndicator color={colors.textSecondary} />
+            <WaitSpinner />
           )}
         </View>
       ) : (
@@ -369,14 +361,18 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
               }
               onPress={() => void writeWithAi()}
               busy={generating}
-              disabled={creating}
+              disabled={creating || !hasBase}
             />
           </ListGroup>
           <ListGroup>
             <ListRow
               key="base"
               title={t('pullRequest.createSheet.base', 'Base')}
-              value={hostedReviewBaseLabel(fields.base)}
+              value={
+                hasBase
+                  ? hostedReviewBaseLabel(fields.base)
+                  : t('pullRequest.createSheet.searchBranches', 'Search branches')
+              }
               picker
               onPress={() => setPickingBase(true)}
               // Generated text describes the base it was asked about, so the base waits for it.

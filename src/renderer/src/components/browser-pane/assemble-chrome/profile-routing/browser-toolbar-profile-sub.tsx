@@ -9,8 +9,8 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { translateBrowserSessionProfileLabel } from '@/lib/browser/profiles/browser-session-profile-label'
-import { BROWSER_FAMILY_LABELS } from '../../../../../../shared/browser/browser-family-labels'
-import type { BrowserSessionProfile } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+import { BROWSER_FAMILY_LABELS } from '#shared/browser/browser-family-labels'
+import type { BrowserSessionProfile } from '#shared/browser/workspaces/browser-workspace-types'
 
 export type BrowserToolbarProfileSubProps = {
   browserPageId: string
@@ -37,13 +37,17 @@ export function BrowserToolbarProfileSub({
     <DropdownMenuSub>
       <DropdownMenuSubTrigger disabled={switching}>
         <UserRound className="size-3.5" />
-        {t('browser.toolbar.profile', 'Profile')}
-        <span className="ml-auto truncate pl-2 text-xs text-muted-foreground">
+        <span className="shrink-0">{t('browser.toolbar.profile', 'Profile')}</span>
+        <span className="-me-1 min-w-0 flex-1 truncate ps-2 text-end text-xs text-muted-foreground">
           {translateBrowserSessionProfileLabel(currentProfile?.label, effectiveProfileId)}
         </span>
       </DropdownMenuSubTrigger>
       <DropdownMenuPortal>
-        <DropdownMenuSubContent className="w-56" data-browser-page-menu-id={browserPageId}>
+        <DropdownMenuSubContent
+          scrollable
+          className="w-56"
+          data-browser-page-menu-id={browserPageId}
+        >
           {allProfiles.map((profile) => {
             const isSelectedProfile = profile.id === effectiveProfileId
             return (

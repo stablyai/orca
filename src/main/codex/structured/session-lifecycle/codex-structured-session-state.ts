@@ -10,8 +10,14 @@ import { randomUUID } from 'node:crypto'
 import type { AgentJournalDispatchRejection } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import type { openCodexAppServerConnection } from '../../app-server/codex-app-server-connection'
-import { CodexAcquisitionWindow } from '../acquisition/codex-structured-acquisition-window'
+import type { CodexAcquisitionWindow } from '../acquisition/codex-structured-acquisition-window'
 import type { CodexBotLaunchOptions } from '../launch/codex-bot-launch-options'
+import type { CodexSessionAuthState } from '../launch/codex-auth-retirement'
+import type {
+  CodexCliFreshnessSnapshot,
+  CodexLaunchedCli
+} from '../launch/codex-launched-cli-freshness'
+import { createCodexAcquisitionAttempt } from '../acquisition/codex-structured-acquisition-lifecycle'
 import { AgentSessionStartEndings } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
 import {
   createCodexTurnOpenWaits,
@@ -57,6 +63,8 @@ export type CodexStructuredLaunch = CodexBotLaunchOptions & {
   customCommand?: boolean
   /** Carries grants that end with this app (a bot's tool-relay token), so it can't outlive it. */
   appBoundGrants?: true
+  /** Thread should open with Codex async compaction enabled. */
+  backgroundCompaction?: true
 }
 
 /** Boundaries, and the error frame a person's Stop judges against its turn's end, retain host
@@ -76,9 +84,11 @@ export type CodexStructuredSessionEvent =
       threadId: string
       method: string
       params: unknown
+      helperSnapshot?: true | 'capture' | 'recover' | 'running'
+      helperRevision?: number
       /** Original host receipt time for CODEX_RECEIPT_TIMED_METHODS boundaries. */
       observedAt?: number
-      /** Highest dispatch sequence armed when this turn-start was first received. */
+      /** Latest dispatch sequence when this turn or item notification was first received. */
       dispatchSequenceAtReceipt?: number
     }
   | { type: 'server-request'; sessionId: string; threadId: string; method: string; params: unknown }
@@ -144,13 +154,21 @@ export type CodexStructuredSessionAdapterDeps = {
   demandModelCatalog?: (sessionId: string, legacy?: boolean) => Promise<unknown>
   /** The host's Suggested prompts setting; off means no `thread/sample` requests. */
   promptSuggestions?: () => boolean
+  /** The host's Background compaction setting; changes retire an idle thread before the next turn. */
+  backgroundCompaction?: () => boolean
 }
 
-export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly'> & {
+export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly' | 'ephemeral'> & {
   events?: StructuredAgentSessionEventSink
   account?: AgentSessionAccountKind
   /** CODEX_HOME this app-server launched under. */
   codexHome?: string | null
+  /** Auth retirement epoch and status captured when this child launched. */
+  auth?: CodexSessionAuthState
+  /** CLI binary/version identity captured at launch for upgrade detection. */
+  launchedCli?: CodexLaunchedCli
+  /** Whether this thread was opened with async compaction; absent on reattached kept threads. */
+  backgroundCompactionApplied?: boolean
   connection: CodexAppServerConnection
   ended: boolean
   /** First observed child exit survives rejected settlement admission. */
@@ -176,6 +194,12 @@ export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly'> & {
   activeTurnIds?: Set<string>
   /** Interrupt-acknowledged turns cannot accept steers while awaiting turn/completed. */
   abortedTurnIds?: Set<string>
+  /** The open turn's latest item is the model's answer, which a steer would cut off. */
+  writingAnswer?: boolean
+  /** Codex's last goal report said it keeps working on the goal by itself. */
+  goalActive?: boolean
+  /** The latest turn, when the goal opened it rather than a send. */
+  goalTurnId?: string
   turnOpenWaits: CodexTurnOpenWaits
   dispatchPending?: boolean
   prompts: CodexAcquisitionWindow['prompts']
@@ -213,13 +237,15 @@ export function mintCodexAcquisitionGeneration(deps: CodexStructuredSessionAdapt
 
 export function codexSessionLifecycle(
   fence: number,
-  acquisitionGeneration: string
-): Pick<CodexSession, 'ended' | 'fence' | 'acquisitionGeneration' | 'turnOpenWaits'> {
+  acquisitionGeneration: string,
+  auth?: CodexSessionAuthState
+): Pick<CodexSession, 'ended' | 'fence' | 'acquisitionGeneration' | 'turnOpenWaits' | 'auth'> {
   return {
     ended: false,
     fence,
     acquisitionGeneration,
-    turnOpenWaits: createCodexTurnOpenWaits()
+    turnOpenWaits: createCodexTurnOpenWaits(),
+    ...(auth ? { auth } : {})
   }
 }
 
@@ -245,6 +271,8 @@ export function requireLiveCodexSession(
 
 export type CodexAcquisitionAttempt = {
   window: CodexAcquisitionWindow
+  readonly freshness: CodexCliFreshnessSnapshot
+  auth?: CodexSessionAuthState
   acquisitionGeneration?: string
   open?: StructuredAgentSessionProviderOpen
   dispose?: () => void
@@ -255,20 +283,6 @@ export type CodexAcquisitionAttempt = {
   historyCatchUp?: AbortController
   finished: Promise<void>
   finish: () => void
-}
-
-export function createCodexAcquisitionAttempt(): CodexAcquisitionAttempt {
-  let finish = (): void => {}
-  const finished = new Promise<void>((resolve) => {
-    finish = resolve
-  })
-  return {
-    window: new CodexAcquisitionWindow(),
-    cancelled: false,
-    exitProven: false,
-    finished,
-    finish
-  }
 }
 
 export class CodexAcquisitionRegistry {

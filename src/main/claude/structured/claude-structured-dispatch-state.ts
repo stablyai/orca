@@ -1,6 +1,6 @@
-import type { AgentJournalDispatchRejection } from '../../../shared/agent-session/failures/agent-session-failure-words'
-import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalAnsweredTurnIdentity } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalDispatchRejection } from '#shared/agent-session/failures/agent-session-failure-words'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalAnsweredTurnIdentity } from '#shared/agent-session/journal/agent-session-journal-types'
 
 export type ClaudeStartedSend = { clientMessageId: string; requestedAt?: number }
 
@@ -8,7 +8,7 @@ export type ClaudeLateDispatchOutcome =
   | {
       clientMessageId: string
       providerIdentity: AgentJournalItemIdentity
-      /** The running turn it joined, which another send opened. */
+      /** The running turn it opened or joined. */
       answeredInTurn?: AgentJournalAnsweredTurnIdentity
     }
   /** `unrun`: the CLI reported it removed the send without running it. */
@@ -29,8 +29,10 @@ export type ClaudeDispatchWaiter = {
   requestedAt: number | null
   /** Set when the provider replay settled this waiter before send returned. */
   settledUuid?: string
-  /** Sent with priority `now`: the step it interrupts hands its open turn to this send. */
+  /** Sent as a steer: the open turn carries on with this send. */
   steers?: true
+  /** The turn already open when this was sent, which it therefore cannot have opened. */
+  openTurnIdAtSend?: string | null
   /** Settled with no echo (failed write, child exit, doubt after start); a replay may name it. */
   retired?: boolean
   /** The CLI's last non-terminal `command_lifecycle` state for this send; in memory only. */
@@ -39,4 +41,12 @@ export type ClaudeDispatchWaiter = {
   renamesSession?: true
   /** Bounded digest/summary for compatibility CLIs that mint UUIDs. */
   replayContentKey: string
+}
+
+export type ClaudeHeldSendState = {
+  dispatchWaiters: ClaudeDispatchWaiter[]
+  /** Sends the frame being handled settled, until their settlements reach the host. */
+  unreportedSettlements?: ReadonlySet<string>
+  /** Called by whatever moves either of them. */
+  noteHeldSendsMoved?: () => void
 }

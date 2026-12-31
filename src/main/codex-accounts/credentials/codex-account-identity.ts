@@ -1,28 +1,25 @@
+import { hasChatGptCredential } from './codex-credential-fields'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { readFileSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import type { CodexSystemDefaultIdentity } from '../../../shared/agent-accounts/managed-account-types'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import type { CodexSystemDefaultIdentity } from '#shared/agent-accounts/managed-account-types'
 import {
   readCodexAuthIdentity,
   type CodexAuthIdentity as ResolvedCodexIdentity
 } from './codex-auth-identity'
 import { ManagedCodexHomeTemporarilyUnavailableError } from '../managed-homes/host-codex-managed-home-ownership'
-import { codexCredentialStoreMayBypassAuthJson } from '../../codex/configuration/settings/codex-credential-store-setting'
-import { createCodexCliAccountStatusReader } from './codex-cli-account-status'
-import { clearCodexCredentialStoreSignedOut } from '../../rate-limits/providers/codex/codex-credential-store-signed-out-backoff'
 
-const PROVIDERS_WITHOUT_OPENAI_AUTH = new Set([
-  'amazon-bedrock',
-  'amazon-bedrock-runtime',
-  'gcp',
-  'ollama',
-  'lmstudio'
-])
+export type CodexHostLoginConfig = {
+  skipsOpenAiAuth: boolean
+  /** False when Codex may keep its login elsewhere, such as the system keyring, or it is unknown. */
+  keepsLoginInFile: boolean
+}
+
 const API_KEY_AUTH_MODES = new Set(['apikey', 'bedrockApiKey', 'bedrockAccessKeys'])
 
-function resolveStoredAuthMode(parsed: unknown): string | null {
+export function resolveStoredAuthMode(parsed: unknown): string | null {
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     return null
   }
@@ -58,9 +55,7 @@ export class CodexAccountIdentity {
     private readonly assertManagedHomePath: (
       candidatePath: string,
       expectedAccountId?: string
-    ) => string | Promise<string>,
-    private readonly readCredentialStoreAccount: () => Promise<CodexSystemDefaultIdentity | null> = createCodexCliAccountStatusReader(),
-    private readonly systemCodexHomePath: () => string = () => join(homedir(), '.codex')
+    ) => string | Promise<string>
   ) {}
 
   async readFromHome(
@@ -115,40 +110,38 @@ export class CodexAccountIdentity {
         workspaceAccountId: null
       }
     }
+    if (
+      identity.chatgptUserId &&
+      (!isPlainRecord(parsed) || !hasChatGptCredential(parsed.tokens))
+    ) {
+      return { ...identity, chatgptUserId: null }
+    }
     return identity
   }
 
-  // Resolve the system default live from ~/.codex rather than stored managed-account identity.
-  async resolveSystemDefault(provider: string | null): Promise<CodexSystemDefaultIdentity> {
-    const usesProviderAuth = provider !== null && PROVIDERS_WITHOUT_OPENAI_AUTH.has(provider)
+  /** Resolves the system default live from ~/.codex rather than stored managed-account identity.
+   *  'none' is proof that there is no login; one that can't be read stays undefined. */
+  resolveSystemDefault({
+    skipsOpenAiAuth: usesProviderAuth,
+    keepsLoginInFile
+  }: CodexHostLoginConfig): CodexSystemDefaultIdentity | undefined {
     let contents: string
     try {
-      contents = readFileSync(join(this.systemCodexHomePath(), 'auth.json'), 'utf-8')
+      contents = readFileSync(join(homedir(), '.codex', 'auth.json'), 'utf-8')
     } catch (error) {
       const code = (error as NodeJS.ErrnoException | null)?.code
       if (code === 'ENOENT' || code === 'ENOTDIR') {
-        if (!usesProviderAuth && (await this.systemConfigMayBypassAuthJson())) {
-          // Keyring sign-ins leave no auth.json; Codex reads its own credential store for us.
-          const fromCodex = await this.readCredentialStoreAccount()
-          if (fromCodex?.hasAuth) {
-            // A sign-in made outside Orca (`codex login`) ends the usage signed-out backoff.
-            clearCodexCredentialStoreSignedOut(this.systemCodexHomePath())
-          }
-          if (fromCodex && (fromCodex.hasAuth || !this.hasEnvApiKey())) {
-            return fromCodex
-          }
-        }
         // Environment API keys can authenticate without an auth.json file.
-        return this.systemDefaultIdentity(
-          false,
-          usesProviderAuth || this.hasEnvApiKey() ? 'api-key' : 'none'
-        )
+        if (usesProviderAuth || this.hasEnvApiKey()) {
+          return this.systemDefaultIdentity(false, 'api-key')
+        }
+        return keepsLoginInFile ? this.systemDefaultIdentity(false, 'none') : undefined
       }
       console.warn(
         '[codex-accounts] Failed to read system-default Codex identity',
         code ?? 'unknown-error'
       )
-      return this.systemDefaultIdentity(true, usesProviderAuth ? 'api-key' : 'none')
+      return usesProviderAuth ? this.systemDefaultIdentity(true, 'api-key') : undefined
     }
 
     if (usesProviderAuth) {
@@ -161,15 +154,15 @@ export class CodexAccountIdentity {
     } catch {
       // Keep malformed credentials out of parser error logs.
       console.warn('[codex-accounts] System-default Codex auth is not valid JSON')
-      return this.systemDefaultIdentity(true, 'none')
+      return undefined
     }
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       console.warn('[codex-accounts] System-default Codex auth has an unexpected format')
-      return this.systemDefaultIdentity(true, 'none')
+      return undefined
     }
     const mode = resolveStoredAuthMode(parsed)
     if (!mode || API_KEY_AUTH_MODES.has(mode)) {
-      return this.systemDefaultIdentity(true, mode ? 'api-key' : 'none')
+      return mode ? this.systemDefaultIdentity(true, 'api-key') : undefined
     }
 
     const identity = hasChatGptTokenIdentity(mode) ? readCodexAuthIdentity(contents) : null
@@ -192,16 +185,6 @@ export class CodexAccountIdentity {
       email: null,
       providerAccountId: null,
       workspaceLabel: null
-    }
-  }
-
-  private async systemConfigMayBypassAuthJson(): Promise<boolean> {
-    try {
-      return codexCredentialStoreMayBypassAuthJson(
-        await readFile(join(this.systemCodexHomePath(), 'config.toml'), 'utf-8')
-      )
-    } catch {
-      return false
     }
   }
 

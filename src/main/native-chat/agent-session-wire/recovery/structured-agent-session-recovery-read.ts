@@ -5,7 +5,6 @@ import {
 import { withoutInheritedClaudeConfigDir } from '../../../claude/structured/launch/claude-config-dir-pin'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
 import type { AgentSessionJournalReads } from '../../agent-session-journal/journal-reads'
-import type { ChatAccountRecovery } from '../../../../shared/agent-accounts/next-account-in-order'
 
 type RecoverySession = {
   journal: {
@@ -14,20 +13,11 @@ type RecoverySession = {
 }
 type RecoveryDeps = Pick<
   StructuredAgentSessionHostDeps,
-  | 'resolveLaunchEnv'
-  | 'resolveWorkspacePath'
-  | 'canSwitchAntigravityAccount'
-  | 'usageLimitAutoContinue'
+  'resolveWorkspacePath' | 'canSwitchAntigravityAccount'
 > & {
   store: Pick<StructuredAgentSessionHostDeps['store'], 'getRecord'>
 }
-type AccountFlight = {
-  key: string
-  abort: AbortController
-  result: Promise<ChatAccountRecovery | undefined>
-}
-type RecoveryCache = RecoveryContextCache & { account?: AccountFlight }
-const contexts = new WeakMap<RecoverySession, RecoveryCache>()
+const contexts = new WeakMap<RecoverySession, RecoveryContextCache>()
 
 async function recoveryIdentity(session: RecoverySession, deps: RecoveryDeps, sessionId: string) {
   // Before the rows: a write between them moves the cursor, so a stale key never matches.
@@ -36,7 +26,6 @@ async function recoveryIdentity(session: RecoverySession, deps: RecoveryDeps, se
   const record = deps.store.getRecord(sessionId)
   return cut && record
     ? {
-        cut,
         record,
         key: JSON.stringify([
           cursor,
@@ -64,20 +53,14 @@ export async function readStructuredSessionRecovery(
     const deps = context.deps
     const identity = await recoveryIdentity(session, deps, sessionId)
     if (!identity) {
-      contexts.get(session)?.account?.abort.abort()
       contexts.delete(session)
       return { canSwitchAccount: false }
     }
-    const cache: RecoveryCache = contexts.get(session) ?? {}
+    const cache: RecoveryContextCache = contexts.get(session) ?? {}
     contexts.set(session, cache)
-    const { cut, record, key } = identity
-    const overlay = await deps.resolveLaunchEnv?.(record.provider)
-    const launchEnv = {
-      ...(record.provider === 'claude'
-        ? withoutInheritedClaudeConfigDir(process.env)
-        : process.env),
-      ...overlay
-    }
+    const { record, key } = identity
+    const launchEnv =
+      record.provider === 'claude' ? withoutInheritedClaudeConfigDir(process.env) : process.env
     const [options, canSwitchAntigravityAccount] = await Promise.all([
       structuredSessionRecoveryOptions(record, launchEnv, {
         cache,
@@ -89,41 +72,9 @@ export async function readStructuredSessionRecovery(
         return false
       })
     ])
-    const readAccounts = deps.usageLimitAutoContinue?.readAccountRecovery
-    while (cache.account && cache.account.key !== key) {
-      const previous = cache.account
-      if (key !== (await recoveryIdentity(session, deps, sessionId))?.key) {
-        return { canSwitchAccount: false }
-      }
-      if (cache.account === previous) {
-        break
-      }
-    }
-    if (readAccounts && cache.account?.key !== key) {
-      cache.account?.abort.abort()
-      const abort = new AbortController()
-      const result = readAccounts({
-        record,
-        cut,
-        launchEnv,
-        transcriptPath: options.transcriptPath,
-        signal: abort.signal
-      }).catch(() => undefined)
-      const flight = { key, abort, result }
-      cache.account = flight
-      void result.then(() => {
-        if (cache.account === flight) {
-          cache.account = undefined
-        }
-      })
-    }
-    const accountRecovery = cache.account?.key === key ? await cache.account.result : undefined
     const result = {
       ...options,
-      ...(canSwitchAntigravityAccount ? { canSwitchAntigravityAccount } : {}),
-      ...(accountRecovery
-        ? { accountRecovery: { ...accountRecovery, turnItemId: cut.turnItemId } }
-        : {})
+      ...(canSwitchAntigravityAccount ? { canSwitchAntigravityAccount } : {})
     }
     const current = await context.conversation(sessionId)
     return current === session && key === (await recoveryIdentity(session, deps, sessionId))?.key

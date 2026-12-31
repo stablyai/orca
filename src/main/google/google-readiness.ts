@@ -1,18 +1,20 @@
 // One bounded, harmless read per Google API, so status can say which services work and what to do
 // about the rest: grant the permission, turn the API on in the project, or ask the company admin.
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { HOST_COPY } from '#shared/host-copy/host-copy'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type {
   GoogleServiceReadiness,
   GoogleServiceState
-} from '../../shared/google/google-connect-types'
+} from '#shared/google/google-connect-types'
 import {
   GOOGLE_SERVICE_INFO,
   googleApiEnableUrl,
   googleChoiceServices,
   type GoogleService,
   type GoogleServiceChoice
-} from '../../shared/google/google-scopes'
+} from '#shared/google/google-scopes'
 import type { GoogleHttp } from './google-token-endpoint'
 
 const PROBE_TIMEOUT_MS = 10_000
@@ -80,7 +82,7 @@ export function readGoogleApiError(status: number, body: unknown): GoogleApiErro
     .find((url) => url !== undefined && CONSOLE_URL.test(url))
   return {
     status,
-    message: error?.message?.slice(0, MAX_DETAIL_CHARS) ?? `HTTP ${status}`,
+    message: sliceAtCodeUnitLimit(error?.message ?? `HTTP ${status}`, MAX_DETAIL_CHARS),
     reasons,
     ...(activationUrl ? { activationUrl } : {})
   }
@@ -127,7 +129,12 @@ async function probe(
       signal: AbortSignal.timeout(PROBE_TIMEOUT_MS)
     })
   } catch {
-    return { service, state: 'error', detail: "Couldn't reach Google." }
+    return {
+      service,
+      state: 'error',
+      detail: HOST_COPY.googleReadinessUnreachable,
+      detailCode: 'googleReadinessUnreachable'
+    }
   }
   if (response.ok || (absentIsReady && (response.status === 404 || response.status === 400))) {
     return { service, state: 'ready' }

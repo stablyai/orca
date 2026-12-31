@@ -6,11 +6,12 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { Translate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { cn } from '@/lib/class-names'
-import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { relayedWslHostOf } from '#shared/remote-runtime/relay/relayed-wsl-hosts'
 import {
   isWslHostRuntimeEnvironment,
   type OrcadDeploymentLink
-} from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
 
 /** The distro a WSL host runs in; null for any other host, including an unknown runtime id. */
 export function selectWslHostDistro(
@@ -26,6 +27,11 @@ export function selectWslHostDistro(
   const host = parseExecutionHostId(hostId)
   if (host?.kind !== 'runtime') {
     return null
+  }
+  // A paired machine's own WSL host, reached through it, carries the same mark.
+  const relayed = relayedWslHostOf(hostId)
+  if (relayed) {
+    return relayed.distro
   }
   const environment = (state.runtimeEnvironments ?? []).find(
     (candidate) => candidate.id === host.environmentId

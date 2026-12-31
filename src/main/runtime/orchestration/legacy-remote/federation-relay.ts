@@ -1,5 +1,5 @@
 import { federationRelayWireItem } from './federation-relay-wire'
-import { ORCHESTRATION_FEDERATION_CONTROL_MAIL_PROTOCOL_VERSION } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { ORCHESTRATION_FEDERATION_CONTROL_MAIL_PROTOCOL_VERSION } from '#shared/orchestration/orchestration-runtime-capabilities'
 import { deliverQuestionAnswer } from '../mailbox/questions/question-answer-delivery'
 import { importFederatedControlMessage } from './federation-control-message'
 import { OrchestrationError } from '../orchestration-error'
@@ -14,24 +14,27 @@ import {
   FederationAckParams,
   FederationImportParams,
   FederationPullParams
-} from '../../../../shared/rpc-contract/orchestration/orchestration-federation-relay-params'
+} from '#shared/rpc-contract/orchestration/orchestration-federation-relay-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const ORCHESTRATION_FEDERATION_RELAY_METHODS = [
   defineOrchestrationMethod({
     name: 'orchestration.federationPull',
     access: { kind: 'localOnly', targets: { dispatchId: 'dispatch' } },
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: FederationPullParams,
     handler: (params, { runtime, authenticatedCallerFingerprint }) => {
       requireHomeAttachment(runtime, params.dispatchId, authenticatedCallerFingerprint)
       return {
         dispatchId: params.dispatchId,
-        runtimeEpoch: runtime.getRuntimeId(),
+        runtimeEpoch: runtime.parts.host.getRuntimeId(),
         items: (params.replayUnacknowledged
-          ? runtime
+          ? runtime.parts.orchestration
               .getOrchestrationDb()
-              .listPendingFederationRelay(params.dispatchId, 'to_home', params.limit)
-          : runtime.getOrchestrationDb().listFederationRelay({
+              .relayAcks.listPendingFederationRelay(params.dispatchId, 'to_home', params.limit)
+          : runtime.parts.orchestration.getOrchestrationDb().relayReports.listFederationRelay({
               dispatchId: params.dispatchId,
               direction: 'to_home',
               afterSequence: params.afterSequence ?? 0,
@@ -45,8 +48,13 @@ export const ORCHESTRATION_FEDERATION_RELAY_METHODS = [
     name: 'orchestration.federationAck',
     access: { kind: 'localOnly', targets: { dispatchId: 'dispatch' } },
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: FederationAckParams,
-    handler: (params, { runtime, authenticatedCallerFingerprint }) => {
+    handler: (
+      params,
+      { runtime, authenticatedCallerFingerprint }
+    ): RpcResultByMethod['orchestration.federationAck'] => {
       requireHomeAttachment(runtime, params.dispatchId, authenticatedCallerFingerprint)
       const receivedSettlements = (params.settlements ?? []).filter(
         (settlement) => settlement.sequence <= params.throughSequence
@@ -79,7 +87,7 @@ export const ORCHESTRATION_FEDERATION_RELAY_METHODS = [
           `Federation acknowledgment for ${params.dispatchId} contains conflicting settlements.`
         )
       }
-      runtime.getOrchestrationDb().acknowledgeFederationRelay({
+      runtime.parts.orchestration.getOrchestrationDb().relayAcks.acknowledgeFederationRelay({
         dispatchId: params.dispatchId,
         direction: 'to_home',
         throughSequence: params.throughSequence,
@@ -112,9 +120,14 @@ export const ORCHESTRATION_FEDERATION_RELAY_METHODS = [
     name: 'orchestration.federationImport',
     access: { kind: 'localOnly', targets: { dispatchId: 'dispatch' } },
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: FederationImportParams,
-    handler: (params, { runtime, authenticatedCallerFingerprint }) => {
-      const db = runtime.getOrchestrationDb()
+    handler: (
+      params,
+      { runtime, authenticatedCallerFingerprint }
+    ): RpcResultByMethod['orchestration.federationImport'] => {
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       const attachment = requireHomeAttachment(
         runtime,
         params.dispatchId,
@@ -148,7 +161,7 @@ export const ORCHESTRATION_FEDERATION_RELAY_METHODS = [
         try {
           if (item.kind === 'reply') {
             const reply = parseFederatedReply(item.payload)
-            db.answerRemoteQuestion({
+            db.remoteQuestions.answerRemoteQuestion({
               messageId: reply.questionId,
               dispatchId: params.dispatchId,
               answerMessageId: reply.answerMessageId,
@@ -178,7 +191,10 @@ export const ORCHESTRATION_FEDERATION_RELAY_METHODS = [
             imported += controlMessage.imported ? 1 : 0
             if (controlMessage.imported) {
               notify = () =>
-                runtime.notifyMessageArrived(`dispatch:${params.dispatchId}`, controlMessage.type)
+                runtime.parts.mail.notifyMessageArrived(
+                  `dispatch:${params.dispatchId}`,
+                  controlMessage.type
+                )
             }
           } else {
             throw new OrchestrationError(
@@ -187,7 +203,7 @@ export const ORCHESTRATION_FEDERATION_RELAY_METHODS = [
             )
           }
           cursor = item.sequence
-          db.setRemoteWorkerImportSequence(params.dispatchId, cursor)
+          db.remoteQuestions.setRemoteWorkerImportSequence(params.dispatchId, cursor)
           db.db.exec('RELEASE received_relay_item')
         } catch (error) {
           db.db.exec('ROLLBACK TO received_relay_item')
@@ -206,7 +222,9 @@ function requireHomeAttachment(
   dispatchId: string,
   callerFingerprint: string | undefined
 ) {
-  const attachment = runtime.getOrchestrationDb().getRemoteDispatchAttachment(dispatchId)
+  const attachment = runtime.parts.orchestration
+    .getOrchestrationDb()
+    .remoteAttachments.getRemoteDispatchAttachment(dispatchId)
   if (!attachment || attachment.home_peer_fingerprint !== callerFingerprint) {
     throw new OrchestrationError(
       'dispatch_not_found',

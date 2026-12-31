@@ -6,7 +6,7 @@ import {
   isAnsweredOrcadTerminalCensus,
   type OrcadTerminalCensus,
   UNVERIFIABLE_ORCAD_TERMINAL_CENSUS
-} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import {
   censusNeedsHostDaemonProtocols,
   CURRENT_ORCAD_DAEMON_PROTOCOL
@@ -40,7 +40,22 @@ export function asksCandidateForLiveDaemons(
   // Only full force probes an uncounted census: a failed probe must not mark a deferred host incompatible.
   return (
     censusNeedsHostDaemonProtocols(census) ||
+    // A stopped incumbent leaves only daemons to rule out, and only the candidate can (#52171).
+    census.incumbentStopped === true ||
     (force === true && census.liveSessions === null && isAnsweredOrcadTerminalCensus(census))
+  )
+}
+
+/** Whether a deferral may still clear once the candidate names the live daemons. */
+export function awaitsCandidateDaemonProbe(
+  census: OrcadTerminalCensus,
+  plan: OrcadUpdatePlan,
+  asksCandidate: boolean
+): boolean {
+  return (
+    asksCandidate &&
+    plan.action === 'defer' &&
+    (plan.code === 'orcad_update_daemon_protocol_unverifiable' || census.incumbentStopped === true)
   )
 }
 

@@ -1,3 +1,4 @@
+import { mayBeCappedPartialEscapeTail } from '#shared/terminal/protocol/escape/terminal-partial-escape-tail'
 import { HeadlessEmulator, type HeadlessEmulatorOptions } from '../emulation/headless-emulator'
 import type { HeadlessEmulatorExtraSuspendState } from '../emulation/headless-emulator-suspend-state'
 import { projectTerminalVisibleLines } from '../emulation/terminal-screen-projection'
@@ -13,7 +14,7 @@ export const MAX_IDLE_SUSPEND_MS = 2_147_483_647
 
 export type EmulatorRecreateOptions = Pick<
   HeadlessEmulatorOptions,
-  'scrollback' | 'wslDistro' | 'windowsPty'
+  'scrollback' | 'wslDistro' | 'uncHost' | 'windowsPty'
 >
 
 export type BaseVisibleProjectionSnapshot = Omit<
@@ -85,10 +86,29 @@ export function projectResidentVisibleProjection(
   }
 }
 
+function canResumeParserTail(tail: string | undefined): boolean {
+  if (!tail?.startsWith('\x1b') || mayBeCappedPartialEscapeTail(tail)) {
+    return false
+  }
+  // Joining writes can change how xterm parses a leading CSI control or DEL inside a DCS.
+  return (
+    !tail.includes('\x7f') &&
+    !tail.includes('\ufeff') &&
+    !(tail[1] === '[' && tail.charCodeAt(2) < 32)
+  )
+}
+
 export function captureSuspendedEmulatorCheckpoint(
   emulator: HeadlessEmulator
-): SuspendedEmulatorCheckpoint {
+): SuspendedEmulatorCheckpoint | null {
+  if (emulator.hasWriteGap) {
+    return null
+  }
   const snapshot = emulator.getSnapshot()
+  const extraState = emulator.captureExtraSuspendState()
+  if (extraState.parserPending && !canResumeParserTail(snapshot.pendingEscapeTailAnsi)) {
+    return null
+  }
   const visibleProjection: BaseVisibleProjectionSnapshot = {
     cols: snapshot.cols,
     rows: snapshot.rows,
@@ -97,10 +117,7 @@ export function captureSuspendedEmulatorCheckpoint(
     lastTitle: snapshot.lastTitle,
     visibleProjection: projectTerminalVisibleLines(emulator, { clipToGrid: true })
   }
-  const payload: CompressedCheckpointPayload = {
-    snapshot,
-    extraState: emulator.captureExtraSuspendState()
-  }
+  const payload: CompressedCheckpointPayload = { snapshot, extraState }
   const rawBytes = Buffer.from(JSON.stringify(payload), 'utf8')
   const compressed = lz4CompressBlock(rawBytes)
   return {
@@ -141,6 +158,16 @@ export function decompressSuspendedVisibleProjection(
   checkpoint: SuspendedEmulatorCheckpoint
 ): BaseVisibleProjectionSnapshot {
   return structuredClone(checkpoint.visibleProjection)
+}
+
+export function readSuspendedSnapshot(
+  checkpoint: SuspendedEmulatorCheckpoint,
+  scrollbackRows?: number
+): TerminalSnapshot | null {
+  if (scrollbackRows !== undefined && scrollbackRows < checkpoint.scrollbackLines) {
+    return null
+  }
+  return tryDecompressSuspendedSnapshot(checkpoint)
 }
 
 export function tryDecompressSuspendedSnapshot(
@@ -218,6 +245,7 @@ export function createFallbackEmulatorFromCheckpoint(
     rows: checkpoint.rows,
     scrollback: recreateOptions.scrollback,
     wslDistro: recreateOptions.wslDistro,
+    uncHost: recreateOptions.uncHost,
     ...(recreateOptions.windowsPty ? { windowsPty: recreateOptions.windowsPty } : {})
   })
   emulator.setCwd(checkpoint.cwd)
@@ -225,6 +253,23 @@ export function createFallbackEmulatorFromCheckpoint(
     emulator.setLastTitle(checkpoint.lastTitle)
   }
   return emulator
+}
+
+function resumeParserTail(tail: string): string {
+  let pending = '\x1b'
+  let inEscape = true
+  for (let i = 1; i < tail.length; i += 1) {
+    const code = tail.charCodeAt(i)
+    if (inEscape && ']PX^_'.includes(tail[i])) {
+      return pending + tail.slice(i)
+    }
+    // C0 already ran on the old host. DEL keeps the same prefix without executing it again.
+    pending += code < 32 ? '\x7f' : tail[i]
+    if (code >= 32 && code !== 127) {
+      inEscape = false
+    }
+  }
+  return pending
 }
 
 export function rehydrateHeadlessEmulatorFromCheckpoint(
@@ -237,6 +282,7 @@ export function rehydrateHeadlessEmulatorFromCheckpoint(
     rows: snapshot.rows,
     scrollback: recreateOptions.scrollback,
     wslDistro: recreateOptions.wslDistro,
+    uncHost: recreateOptions.uncHost,
     ...(recreateOptions.windowsPty ? { windowsPty: recreateOptions.windowsPty } : {})
   })
   const writeRequired = (data: string): void => {
@@ -258,6 +304,10 @@ export function rehydrateHeadlessEmulatorFromCheckpoint(
     }
     // Replaying scrollbackAnsi + snapshotAnsi already re-registers live OSC 8 links in xterm;
     // avoid setRestoredOscLinks() so links shift and clear naturally on subsequent scroll/clear/alt-screen.
+    // Live handover can split a sequence. A malformed tail might already have printed as text.
+    if (extraState?.parserPending && snapshot.pendingEscapeTailAnsi?.startsWith('\x1b')) {
+      writeRequired(resumeParserTail(snapshot.pendingEscapeTailAnsi))
+    }
     emulator.restoreExtraSuspendState(extraState)
     return emulator
   } catch (error) {

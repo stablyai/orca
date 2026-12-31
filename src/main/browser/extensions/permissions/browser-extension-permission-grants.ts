@@ -1,4 +1,7 @@
-import { matchesExtensionMatchPattern } from '../../../../shared/browser/extensions/browser-extension-match-pattern'
+import {
+  matchesExtensionMatchPattern,
+  parseExtensionMatchPattern
+} from '#shared/browser/extensions/browser-extension-match-pattern'
 import type { BrowserExtensionProfileState } from '../profile-storage/browser-extension-profile-state-store'
 
 /** chrome.permissions.Permissions */
@@ -12,7 +15,7 @@ function stringList(value: unknown): string[] {
     : []
 }
 
-export function isOriginPattern(value: string): boolean {
+function isOriginPattern(value: string): boolean {
   return value === '<all_urls>' || value.includes('://')
 }
 
@@ -35,23 +38,26 @@ export function manifestPermissionSets(manifest: ManifestLike): {
   return { required, optional }
 }
 
-const PATTERN = /^(\*|https?|wss?|file|ftp):\/\/(\*|\*\.[^/*]+|[^/*]+)?(\/.*)$/
-
 /** Whether every URL `requested` matches is also matched by `granted` (Chrome's subset rule). */
 export function originPatternCovers(granted: string, requested: string): boolean {
   if (granted === '<all_urls>') {
-    return true
+    if (requested === '<all_urls>') {
+      return true
+    }
+    const r = parseExtensionMatchPattern(requested)
+    return r !== null && r.scheme !== 'file'
   }
   if (requested === '<all_urls>') {
     return false
   }
-  const g = PATTERN.exec(granted)
-  const r = PATTERN.exec(requested)
-  if (!g || !r) {
+  const g = parseExtensionMatchPattern(granted)
+  const r = parseExtensionMatchPattern(requested)
+  // Orca loads all extensions with allowFileAccess: false, so file:// origins are never covered.
+  if (!g || !r || g.scheme === 'file' || r.scheme === 'file') {
     return false
   }
-  const [, gScheme, gHost = '', gPath] = g
-  const [, rScheme, rHost = '', rPath] = r
+  const { scheme: gScheme, host: gHost, port: gPort, path: gPath } = g
+  const { scheme: rScheme, host: rHost, port: rPort, path: rPath } = r
   const schemeOk =
     gScheme === rScheme || (gScheme === '*' && ['http', 'https', 'ws', 'wss'].includes(rScheme))
   const gh = gHost.toLowerCase()
@@ -64,7 +70,8 @@ export function originPatternCovers(granted: string, requested: string): boolean
     gPath === rPath ||
     gPath === '/*' ||
     (!rPath.includes('*') && matchesExtensionMatchPattern(`https://x${gPath}`, `https://x${rPath}`))
-  return schemeOk && hostOk && pathOk
+  const portOk = gPort === '*' || gPort === rPort
+  return schemeOk && hostOk && portOk && pathOk
 }
 
 function covered(origin: string, patterns: string[]): boolean {
@@ -108,7 +115,7 @@ export function hasBrowserExtensionHostPermission(patterns: string[], url: strin
 
 const NOT_IN_MANIFEST = 'Only permissions specified in the manifest may be requested.'
 
-export type BrowserExtensionPermissionRequestPlan =
+type BrowserExtensionPermissionRequestPlan =
   | { kind: 'invalid'; error: string }
   | { kind: 'already-granted' }
   | { kind: 'prompt'; add: BrowserExtensionPermissionSet }
@@ -142,7 +149,7 @@ export function planBrowserExtensionPermissionRequest(
     : { kind: 'prompt', add }
 }
 
-export type BrowserExtensionPermissionRemovalPlan =
+type BrowserExtensionPermissionRemovalPlan =
   | { kind: 'invalid'; error: string }
   | { kind: 'remove'; removed: BrowserExtensionPermissionSet }
 

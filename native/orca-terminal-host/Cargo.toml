@@ -14,7 +14,6 @@ serde_json = "1"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
-portable-pty = "0.9"
 
 [profile.release]
 opt-level = "z"
@@ -22,6 +21,8 @@ lto = true
 codegen-units = 1
 panic = "unwind"
 strip = true
+# Keeps build-machine paths out of shipped binaries; needs Cargo 1.101+.
+trim-paths = "object"
 
 [lints.clippy]
 all = { level = "warn", priority = -1 }

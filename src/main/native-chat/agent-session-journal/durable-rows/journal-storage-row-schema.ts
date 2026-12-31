@@ -1,9 +1,9 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   AgentJournalProducerLinkageFields,
   AgentJournalTurnScopeSchema
-} from '../../../../shared/agent-session/journal/agent-session-journal-schemas'
+} from '#shared/agent-session/journal/agent-session-journal-schemas'
 import type { JournalRow } from './journal-row-schema'
 import {
   storedFailureFact,
@@ -136,7 +136,8 @@ const createCommonRows = () => {
         .object({ turnItemId: value, resetsAt: value, resetFromSwitch: value })
         .optional(),
       source: z.object({ kind: value }).optional(),
-      options: legacyOptions
+      options: legacyOptions,
+      targetSelection: targetSelection.optional()
     }),
     z.object({
       ...envelope,

@@ -7,12 +7,11 @@ import {
   type NativeChatBlock,
   type NativeChatMessage
 } from '../native-chat-types'
+import { isAskWrittenInProse } from '../input/questions/native-chat-ask-row'
 import { isKnownHarnessInjectedUserTurnText } from '../../agent-session/journal/harness-injected-user-turns'
 import { isNoiseMessage } from '../transcript/messages/native-chat-noise'
-import {
-  CODEX_PLAN_UPDATED_FRAME_KIND,
-  isWordlessProviderFrameMessage
-} from '../transcript/notices/native-chat-provider-frame-summary'
+import { isTaskListProviderFrame } from '../input/task-lists/native-chat-task-list-frames'
+import { isWordlessProviderFrameMessage } from '../transcript/notices/native-chat-provider-frame-summary'
 import {
   FoldedToolResultSources,
   type NativeChatOrphanOrigin
@@ -59,10 +58,7 @@ export function isUndrawnProviderFrameMessage(message: NativeChatMessage): boole
     isWordlessProviderFrameMessage(message) &&
     !isAgentSessionReplyBoundary(message) &&
     !message.blocks.some(
-      (block) =>
-        block.type === 'text' &&
-        block.providerFrame?.provider === 'codex' &&
-        block.providerFrame.kind === CODEX_PLAN_UPDATED_FRAME_KIND
+      (block) => block.type === 'text' && isTaskListProviderFrame(block.providerFrame)
     )
   )
 }
@@ -89,6 +85,11 @@ export type NativeChatToolFoldKind =
   | 'pass'
   | 'boundary'
 
+export type NativeChatToolFoldKinds = Pick<
+  ReadonlyMap<NativeChatMessage, NativeChatToolFoldKind>,
+  'get'
+>
+
 export function nativeChatToolFoldKind(message: NativeChatMessage): NativeChatToolFoldKind {
   if (message.unpairedToolResults) {
     return 'orphan'
@@ -110,11 +111,16 @@ export function nativeChatToolFoldKind(message: NativeChatMessage): NativeChatTo
     : 'boundary'
 }
 
+/** Tool rows never join a reply from another turn: a turn the agent starts itself has no prompt row between. */
+export function nativeChatTurnsMayJoin(head: string | undefined, row: string | undefined): boolean {
+  return head === row || head === undefined || row === undefined
+}
+
 /** Fold consecutive tool-only messages into their preceding assistant turn. */
 export function foldToolMessages(
   messages: readonly NativeChatMessage[],
   allocatedIds?: ReadonlySet<string>,
-  kinds?: ReadonlyMap<NativeChatMessage, NativeChatToolFoldKind>,
+  kinds?: NativeChatToolFoldKinds,
   recordOrphan?: (origin: NativeChatOrphanOrigin) => void
 ): NativeChatMessage[] {
   const output: NativeChatMessage[] = []
@@ -128,6 +134,16 @@ export function foldToolMessages(
       mutableAssistantIndex = -1
       clonedAssistantIndex = -1
       continue
+    }
+    // Grouped rows bring their kinds, and grouping has already split them by turn.
+    if (
+      !kinds &&
+      (kind === 'tool' || kind === 'sidecar') &&
+      mutableAssistantIndex >= 0 &&
+      !nativeChatTurnsMayJoin(output[mutableAssistantIndex]!.turnItemId, message.turnItemId)
+    ) {
+      mutableAssistantIndex = -1
+      clonedAssistantIndex = -1
     }
     if (kind === 'sidecar' && mutableAssistantIndex >= 0) {
       const index = mutableAssistantIndex
@@ -181,14 +197,27 @@ export function splitNativeChatBlocks(blocks: readonly NativeChatBlock[]): {
   prose: NativeChatBlock[]
   tools: NativeChatBlock[]
 } {
-  const prose: NativeChatBlock[] = []
-  const tools: NativeChatBlock[] = []
-  for (const block of blocks) {
-    if (isToolCallBlock(block) || isToolResultBlock(block)) {
-      tools.push(block)
-    } else {
-      prose.push(block)
+  let prose: NativeChatBlock[]
+  let tools: NativeChatBlock[]
+  if (blocks.length === 1) {
+    const block = blocks[0]!
+    const tool = isToolCallBlock(block) || isToolResultBlock(block)
+    prose = tool ? [] : [block]
+    tools = tool ? [block] : []
+  } else {
+    prose = []
+    tools = []
+    for (let i = 0; i < blocks.length; i++) {
+      const block = blocks[i]!
+      if (isToolCallBlock(block) || isToolResultBlock(block)) {
+        tools.push(block)
+      } else {
+        prose.push(block)
+      }
     }
   }
-  return { prose, tools }
+  return {
+    prose,
+    tools: tools.filter((block) => !isAskWrittenInProse(block, blocks))
+  }
 }

@@ -1,11 +1,13 @@
+import { reconcileDshTaskFailures } from '#shared/agent-session/journal/agent-session-journal-dsh-results'
 import {
   decodeDshTranscriptLine,
   isSupportedDshSessionVersion,
   parseDshSessionHeader,
   type DshSessionHeader
 } from '../../../dsh/dsh-session-transcript'
-import { dshSessionIdFromFilePath } from '../../../../shared/dsh-session-log'
+import { dshSessionIdFromFilePath } from '#shared/dsh-session-log'
 import { parseJsonObject } from '../../../ai-vault/parsing/session-json-object'
+import { isZstdTranscriptPath } from '../../transcript-streaming/transcript-zstd-decompression'
 import type { JournalPayloadLimits } from '../item-lifecycle/journal-payload-bounds'
 import {
   assertAdoptedSourceIdentity,
@@ -34,7 +36,7 @@ export async function prepareDshImport(
     }
   }
   let header: DshSessionHeader | null = null
-  return prepareRecordIdTranscriptImport({
+  const prepared = await prepareRecordIdTranscriptImport({
     agent: 'dsh',
     sessionId,
     filePath,
@@ -67,8 +69,13 @@ export async function prepareDshImport(
         )
       }
     },
+    salvageTrailingZstdError: isZstdTranscriptPath(filePath),
     signal: options.signal,
     limits,
     retainedBytes
   })
+  if (prepared.ok) {
+    reconcileDshTaskFailures(prepared.items)
+  }
+  return prepared
 }

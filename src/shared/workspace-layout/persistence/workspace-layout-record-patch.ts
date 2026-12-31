@@ -1,10 +1,10 @@
 // Isolate command edits by diffing saves before/after the command; patch only those fields onto stored data so unrelated Loader normalizations remain unwritten.
 
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import type { WorkspaceSessionState } from '../../workspace-session/workspace-session-state-types'
 import { editorFileKey } from '../editor-tabs/workspace-layout-editor-tab-file'
 import { adoptTouchedFoldedRows } from './workspace-layout-folded-rows'
 import { sameJson } from './workspace-layout-load-report'
+import { isPlainRecord } from '../../validation/plain-record'
 
 type Json = Record<string, unknown>
 
@@ -13,9 +13,9 @@ const LIST_FIELDS: Record<string, (record: Json) => unknown> = {
   tabsByWorktree: (record) => record.id,
   unifiedTabs: (record) => record.id,
   tabGroups: (record) => record.id,
-  // Why the switch: a local and a runtime-environment file can share a path in a layout-owner build.
+  // A local and a runtime-environment file can share a path, so key by runtime owner too.
   openFilesByWorktree: (record) =>
-    ORCA_LAYOUT_OWNER_IS_MAIN && typeof record.filePath === 'string'
+    typeof record.filePath === 'string'
       ? editorFileKey({
           filePath: record.filePath,
           runtimeEnvironmentId:
@@ -91,7 +91,9 @@ function patchRecords(
       )
     } else {
       const keys =
-        isRecord(beforeField) && isRecord(afterField) ? changedKeys(beforeField, afterField) : null
+        isPlainRecord(beforeField) && isPlainRecord(afterField)
+          ? changedKeys(beforeField, afterField)
+          : null
       touched?.set(field, keys && new Set(keys))
       patched[field] = patchValue(
         storedFields[field],
@@ -196,8 +198,9 @@ function insertionIndex(
   position: number,
   idOf: (record: Json) => unknown
 ): number {
-  for (const preceding of after.slice(0, position).toReversed()) {
-    const index = result.findIndex((record) => idOf(record) === idOf(preceding))
+  for (let i = position - 1; i >= 0; i -= 1) {
+    const precedingId = idOf(after[i])
+    const index = result.findIndex((record) => idOf(record) === precedingId)
     if (index !== -1) {
       return index + 1
     }
@@ -216,15 +219,20 @@ function patchValue(
   // A record the stored partition lacks is written whole; a missing map is patched key by key.
   if (
     depth === 0 ||
-    !isRecord(before) ||
-    !isRecord(after) ||
-    (!isRecord(stored) && depth !== MAP_RECORD_DEPTH)
+    !isPlainRecord(before) ||
+    !isPlainRecord(after) ||
+    (!isPlainRecord(stored) && depth !== MAP_RECORD_DEPTH)
   ) {
     return after
   }
+  const diffKeys = keys ?? changedKeys(before, after)
+  if (diffKeys.length === 0 && isPlainRecord(stored)) {
+    return stored
+  }
   const base = asJson(stored)
   const patched: Json = { ...base }
-  for (const key of keys ?? changedKeys(before, after)) {
+  for (let i = 0; i < diffKeys.length; i++) {
+    const key = diffKeys[i]!
     if (after[key] === undefined) {
       delete patched[key]
     } else {
@@ -235,21 +243,34 @@ function patchValue(
 }
 
 function changedKeys(before: Json, after: Json): string[] {
-  return [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(
-    (key) => !sameJson(before[key], after[key])
-  )
-}
-
-function isRecord(value: unknown): value is Json {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
+  const changed: string[] = []
+  for (const key in before) {
+    if (!Object.hasOwn(before, key)) {
+      continue
+    }
+    const bv = before[key]
+    const av = after[key]
+    if (bv !== av && !sameJson(bv, av)) {
+      changed.push(key)
+    }
+  }
+  for (const key in after) {
+    if (!Object.hasOwn(after, key) || Object.hasOwn(before, key)) {
+      continue
+    }
+    if (!sameJson(undefined, after[key])) {
+      changed.push(key)
+    }
+  }
+  return changed
 }
 
 function asJson(value: unknown): Json {
-  return isRecord(value) ? value : {}
+  return isPlainRecord(value) ? value : {}
 }
 
 function asList(value: unknown): Json[] {
-  return Array.isArray(value) ? value.filter(isRecord) : []
+  return Array.isArray(value) ? value.filter(isPlainRecord) : []
 }
 
 function toJson(session: WorkspaceSessionState): Json {

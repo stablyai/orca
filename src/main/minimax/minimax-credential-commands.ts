@@ -1,4 +1,5 @@
 // Share host-local credential commands across IPC/RPC so paired saves reach the usage poller.
+import { cookieLimitReader } from '../rate-limits/cookie-limit-reader'
 import {
   clearMiniMaxSessionCookie,
   getMiniMaxSessionCookieProtection,
@@ -19,10 +20,10 @@ import {
   savedCredentialUnreadable
 } from '../credentials/saved-credential-readability'
 import { clearMiniMaxSessionCookieJar } from '../rate-limits/providers/minimax/minimax-request-context'
-import { refreshAfterCredentialChange } from '../ipc/accounts/credential-change-rate-limit-refresh'
+import { refreshAfterCredentialChange } from '../rate-limits/service/credential-change-rate-limit-refresh'
 import { getMainHttpClient } from '../network/http-client'
 import type { RateLimitService } from '../rate-limits/service/rate-limit-service'
-import type { MiniMaxCredentialsStatus } from '../../shared/agent-accounts/usage-credentials/minimax-credentials-status'
+import type { MiniMaxCredentialsStatus } from '#shared/agent-accounts/usage-credentials/minimax-credentials-status'
 
 type UsageRefresher = Pick<RateLimitService, 'refresh' | 'invalidateMiniMaxCredentialState'>
 
@@ -35,7 +36,7 @@ export async function getMiniMaxCredentialsStatus(): Promise<MiniMaxCredentialsS
     apiKeyConfigured,
     cookieProtection: cookieConfigured ? await getMiniMaxSessionCookieProtection() : null,
     apiKeyProtection: apiKeyConfigured ? await getMiniMaxApiKeyProtection() : null,
-    sessionCookieSupported: getMainHttpClient().partitionSession !== undefined,
+    sessionCookieSupported: Boolean(cookieLimitReader || getMainHttpClient().partitionSession),
     cookieUnreadable: cookieConfigured ? await cookieUnreadable() : undefined,
     apiKeyUnreadable: apiKeyConfigured
       ? await savedCredentialUnreadable(miniMaxApiKeyEnvelopeFile())
@@ -83,7 +84,7 @@ export async function saveMiniMaxSessionCookieCredential(
     throw new Error('MiniMax session cookie must be a string')
   }
   // Cookie acquisition requires a desktop browser session; refuse unusable credentials elsewhere.
-  if (getMainHttpClient().partitionSession === undefined) {
+  if (!cookieLimitReader && !getMainHttpClient().partitionSession) {
     throw new Error(
       'MiniMax session cookies need the Orca desktop app on this computer. Save an API key instead.'
     )
@@ -97,12 +98,12 @@ export async function clearMiniMaxSessionCookieCredential(
   rateLimits: UsageRefresher | null
 ): Promise<MiniMaxCredentialsStatus> {
   await clearMiniMaxSessionCookie()
+  refreshAfterChange(rateLimits, 'clear')
   try {
     await clearMiniMaxSessionCookieJar()
   } catch (error) {
     console.error('[minimax] failed to clear session cookie jar after credential clear:', error)
   }
-  refreshAfterChange(rateLimits, 'clear')
   return getMiniMaxCredentialsStatus()
 }
 

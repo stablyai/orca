@@ -13,11 +13,13 @@ import { startSurfaceTouchGestures } from './surface-input/surface-touch-gesture
 import { stopSurfaceTouchGestures } from './surface-input/surface-touch-gesture-stop'
 import { startTapDispatch, stopTapDispatch } from './surface-input/tap-dispatch'
 import { stopTerminalInit } from './engine/terminal-init'
+import { stopDocumentPredictiveEcho } from './engine/predictive-echo'
 import { startTextScaling } from './viewport/text-scaling'
 import { stopViewportTransform } from './viewport/viewport-transform'
 import { startWebglRecovery, stopWebglRecovery } from './engine/webgl-recovery'
 import type { TerminalDocumentScope } from './document-scope'
 import type { TerminalDocument, TerminalDocumentHost } from './document-host-seams'
+import { errorMessage } from '#shared/errors/error-message'
 
 // Own scope per document so overlapping mounts and stale callbacks cannot share state.
 // Start in dependency order, stop in reverse, and cancel frames after every stop that could still hold one.
@@ -28,6 +30,7 @@ export function createTerminalDocument(host: TerminalDocumentHost = {}): Termina
     send: (message) => {
       handleMsg(scope, message)
     },
+    shownTerminal: () => scope.committedTerm,
     stop: () => {
       stopTerminalDocument(scope)
     }
@@ -55,12 +58,7 @@ export function startTerminalDocument(scope: TerminalDocumentScope) {
 
 function failDeferredStartup(scope: TerminalDocumentScope, error: unknown) {
   stopTerminalDocument(scope)
-  reportEngineError(
-    scope,
-    'terminal startup failed',
-    error instanceof Error ? error.message : String(error),
-    true
-  )
+  reportEngineError(scope, 'terminal startup failed', errorMessage(error), true)
 }
 
 export function stopTerminalDocument(scope: TerminalDocumentScope) {
@@ -70,6 +68,7 @@ export function stopTerminalDocument(scope: TerminalDocumentScope) {
   stopSelectionOverlay(scope)
   stopNormalBufferSmoothScroll(scope)
   stopHostNotify(scope)
+  stopDocumentPredictiveEcho(scope)
   stopTerminalInit(scope)
   stopWebglRecovery(scope)
   stopFitScale(scope)

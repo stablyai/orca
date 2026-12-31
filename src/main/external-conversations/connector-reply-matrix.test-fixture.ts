@@ -2,15 +2,15 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, vi } from 'vitest'
-import type { AgentJournalConnectorDelivery } from '../../shared/agent-session/journal/agent-journal-bot-message-fields'
-import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalConnectorDelivery } from '#shared/agent-session/journal/agent-journal-bot-message-fields'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentJournalMessageItem,
   AgentJournalRenderItem,
   AgentJournalSubmission,
   AgentJournalTurnLifecycleState
-} from '../../shared/agent-session/journal/agent-session-journal-types'
-import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { ensureAgentSessionAttachmentClaimTables } from '../native-chat/agent-session-attachments/agent-session-attachment-claims'
 import {
   cutJournalConnectorReplies,
@@ -24,9 +24,10 @@ import {
   readJournalConnectorReplies,
   readOwedJournalConnectorReplies
 } from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies-read'
-import { readJournalDomainDispatchItem } from '../native-chat/agent-session-journal/journal-domain-dispatch-placement'
-import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/journal-domain-schema'
+import { readJournalDomainDispatchItem } from '../native-chat/agent-session-journal/dispatch/journal-domain-dispatch-placement'
+import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/database/journal-domain-schema'
 import { applyJournalDomainSubmission } from '../native-chat/agent-session-journal/journal-domain-submission-admission'
+import type { JournalOperationWindowAnchors } from '../native-chat/agent-session-journal/operation-window/journal-domain-operation-window'
 import Database from '../sqlite/sync-database'
 import type { ConnectorReplyCutJournal } from '../connector-cloud/connector-reply-outbox'
 import { conversationReplyFill } from './external-conversation-reply-fill'
@@ -157,9 +158,11 @@ export function start(
     bot?: boolean
     /** An empty turn's retry: whether the chat tried a post itself, and how its ask's send goes. */
     retry?: { posted?: boolean; send: EmptyRetrySend }
+    /** Provider-side item aliases (e.g. Claude's echo id -> canonical `orca:` itemId). */
+    aliases?: Readonly<Record<string, string>>
   } = {}
 ) {
-  const { bot = false, retry: retrying, ...recoveryOptions } = options
+  const { bot = false, retry: retrying, aliases = {}, ...recoveryOptions } = options
   const { db, journal } = openJournal()
   let items: AgentJournalRenderItem[] = []
   let submissions: AgentJournalSubmission[] = []
@@ -167,12 +170,12 @@ export function start(
   const chat = {
     conversation: async () => ({}),
     journalReads: async () => ({
-      operationWindow: async () => ({
+      operationWindow: async (_anchors: JournalOperationWindowAnchors) => ({
         snapshot: { sessionId: 'chat-1', cursor: { epoch: 'e', sequence: 99 }, items, submissions },
         complete: true
       }),
       canonicalItemIds: async (ids: readonly string[]) =>
-        ids.map((itemId) => ({ itemId, canonicalItemId: itemId }))
+        ids.map((itemId) => ({ itemId, canonicalItemId: aliases[itemId] ?? itemId }))
     }),
     observeJournalPublications: (_sessionId: string, observer: () => void) => {
       observers.push(observer)
@@ -215,7 +218,8 @@ export function start(
     // `failed`: completed with a failure, as a usage limit ends a turn.
     ended: AgentJournalTurnLifecycleState | 'failed',
     // Several: one message each, in order.
-    prose?: string | readonly string[]
+    prose?: string | readonly string[],
+    options?: { userItemId?: string }
   ): AgentJournalRenderItem[] => {
     const opener = message(openerId)
     const at = Math.max(opener.sequence, ...items.map((item) => item.sequence)) + 1
@@ -246,7 +250,7 @@ export function start(
           ...(ended === 'completed' ? { outcome: 'success' as const } : {}),
           ...(ended === 'failed' ? { outcome: 'failure' as const } : {}),
           startedAt: NOW,
-          userItemId: opener.itemId
+          userItemId: options?.userItemId ?? opener.itemId
         }
       }
     ]

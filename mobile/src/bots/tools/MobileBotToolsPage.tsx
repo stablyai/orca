@@ -2,28 +2,30 @@
 // like the desktop's BotToolsSection, with each tool on a page of its own.
 import { useEffect, useState, type ReactNode } from 'react'
 import { Plus, Wrench } from 'lucide-react-native'
+import { botToolsLine, botToolSubtitle, botToolTitle } from '#shared/bots/tools/bot-tool-labels'
+import { botToolSignInFace } from '#shared/bots/tools/bot-tool-sign-in-face'
+import { COMPOSIO_SESSION_MCP_URL } from '#shared/composio/composio-apps'
+import { MCP_SERVERS_RUNTIME_CAPABILITY } from '#shared/mcp-servers/mcp-servers'
 import {
-  botToolsLine,
-  botToolSubtitle,
-  botToolTitle
-} from '../../../../src/shared/bots/bot-tool-labels'
-import { botToolSignInFace } from '../../../../src/shared/bots/bot-tool-sign-in-face'
-import { COMPOSIO_SESSION_MCP_URL } from '../../../../src/shared/composio/composio-apps'
-import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../../../src/shared/mcp-servers/mcp-servers'
-import type { BotToolProblem } from '../../../../src/shared/bot-tools'
+  botToolProblemOwnWords,
+  botToolProblemText,
+  maySetUpBotTools,
+  type BotToolProblem
+} from '#shared/bot-tools'
 import { LIST_LEADING_INSET, ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { DrillRow } from '../../host-screen/workspace-options/workspace-option-rows'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
+import { formatList } from '../../i18n/list-format'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { readAcrossReconnect } from '../../transport/rpc/read-across-reconnect'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useRouteRelaysCapability } from '../../worktree/execution-hosts/workspace-server-context'
-import { botAgentLabel } from '../mobile-bot-sheet-copy'
-import { MobileBotSettingsOffline } from '../MobileBotSettingsOffline'
+import { botAgentLabel } from '../core/mobile-bot-sheet-copy'
 import { botToolsListRead, type PhoneOwnTool } from './bot-tool-operations'
 import {
   botToolAppName,
@@ -37,6 +39,7 @@ import { MobileBotHostMcpServersRow } from './MobileBotHostMcpServersRow'
 import { MobileBotToolPage } from './MobileBotToolPage'
 import { useBotToolsPage, type PhoneBotTools } from './use-bot-tools-page'
 import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
+import { RouteOfflineBanner } from '../../components/host-connection/RouteOfflineBanner'
 
 function toolsLine(
   tools: PhoneBotTools | null,
@@ -48,7 +51,7 @@ function toolsLine(
     none: t('bots.tools.none', 'None'),
     from: (count) => t('bots.tools.from', '{{count}} from {{agent}}', { count, agent }),
     more: (count) => t('bots.tools.more', '{{count}} more from {{agent}}', { count, agent }),
-    list: (names) => new Intl.ListFormat(intlLocale, { type: 'unit', style: 'short' }).format(names)
+    list: (names) => formatList(t, names, intlLocale, { type: 'unit', style: 'short' })
   })
 }
 
@@ -67,23 +70,24 @@ export function MobileBotToolsRow(props: {
     if (!client) {
       return
     }
-    let live = true
-    void botToolsListRead
-      .request(client, { botId })
+    const reading = new AbortController()
+    void readAcrossReconnect(
+      client,
+      () => botToolsListRead.request(client, { botId }),
+      reading.signal
+    )
       .then((response) => {
         const read = botToolsListRead.interpret(response)
-        if (live) {
+        if (!reading.signal.aborted) {
           setTools({ own: read.own ?? [], inherited: read.inherited ?? [] })
         }
       })
       .catch(() => {
-        if (live) {
+        if (!reading.signal.aborted) {
           setTools('failed')
         }
       })
-    return () => {
-      live = false
-    }
+    return () => reading.abort()
   }, [client, botId])
   return (
     <DrillRow
@@ -106,7 +110,8 @@ export function MobileBotToolsPage(props: {
   bot: ToolsBot
   hostName: string
   online: boolean
-  onBack: () => void
+  /** Where the header's Back goes, and its name. */
+  onBack: { label: string; onPress: () => void }
   showToast: (message: string, durationMs?: number) => void
   /** The route's reads: the host's notices read the tools again (a lost sign-in found). */
   reads?: number
@@ -114,12 +119,16 @@ export function MobileBotToolsPage(props: {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const mcpServersRelayed = useRouteRelaysCapability(MCP_SERVERS_RUNTIME_CAPABILITY)
-  const banner = <MobileBotSettingsOffline hostName={props.hostName} client={props.client} />
+  const banner = (
+    <RouteOfflineBanner
+      host={{ name: props.hostName, client: props.client, online: props.online }}
+    />
+  )
   const page = useBotToolsPage(props.client, props.bot.id, 'all', props.reads)
   const [opened, setOpened] = useState<Opened | null>(null)
   const [adding, setAdding] = useState(false)
   useBackClaim(() => {
-    props.onBack()
+    props.onBack.onPress()
     return true
   })
   const agent = botAgentLabel(props.bot.agent)
@@ -198,13 +207,11 @@ export function MobileBotToolsPage(props: {
     }
     const inherited = page.tools?.inherited ?? []
     const hostMcp = page.tools?.hostMcpServers
-    const showHostMcp = hostMcp !== undefined && mcpServersRelayed
+    const hostMcpWorkspaceKey = page.tools?.hostMcpWorkspaceKey ?? null
+    const showHostMcp = hostMcp !== undefined && mcpServersRelayed && maySetUpBotTools(props.bot)
     return (
       <>
-        <SheetHeader
-          title={t('bots.tools.title', 'Tools')}
-          onBack={{ label: t('bots.lookAround.back', 'Back to Settings'), onPress: props.onBack }}
-        />
+        <SheetHeader title={t('bots.tools.title', 'Tools')} onBack={props.onBack} />
         {banner}
         {showHostMcp ? (
           <SettingsSection first separatorInset={LIST_LEADING_INSET}>
@@ -212,6 +219,7 @@ export function MobileBotToolsPage(props: {
               client={props.client}
               botId={props.bot.id}
               agent={props.bot.agent}
+              workspaceKey={hostMcpWorkspaceKey}
               enabled={hostMcp}
               online={props.online}
               onChanged={() => page.reread()}
@@ -307,10 +315,17 @@ export function ToolRow(props: {
   const signIn = botToolSignInActionLabel(face, t) !== null
   const trouble =
     problem?.kind === 'failed'
-      ? t('bots.tools.wontStart', 'Won’t start')
+      ? (botToolProblemOwnWords(problem) ? botToolProblemText(problem, t) : undefined) ||
+        t('bots.tools.wontStart', 'Won’t start')
       : problem?.kind === 'unconfirmed'
         ? t('bots.tools.unconfirmed', 'Not confirmed')
         : null
+  // Orca's own sentence gets a second line; host text and Won't start keep one.
+  const ownWords =
+    keyMissingLine === null &&
+    signInLine === null &&
+    problem?.kind === 'failed' &&
+    botToolProblemOwnWords(problem)
   const name = props.title ?? botToolAppName(tool.name)
   return (
     <ListRow
@@ -324,7 +339,7 @@ export function ToolRow(props: {
             ? colors.statusRed
             : undefined
       }
-      subtitleLines={1}
+      subtitleLines={ownWords ? 2 : 1}
       leading={props.leading ?? <Wrench size={17} color={colors.textMuted} />}
       navigates
       // A tool that needs a sign-in opens on it; Back from there is the tool's page.

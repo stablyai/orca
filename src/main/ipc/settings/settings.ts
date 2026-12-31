@@ -1,17 +1,26 @@
-import { BrowserWindow, ipcMain } from 'electron'
+import { app, BrowserWindow, ipcMain, nativeTheme } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import { registerLazySettingsImportAndAppIconHandlers } from './lazy-settings-import-and-app-icon-ipc'
 import type { AgentAwakeService } from '../../power/agent-awake-service'
+import { normalizeComputerAwakeMode } from '../../../shared/app-lifecycle/computer-awake-mode'
 import { applyAutomaticUpdatesSetting } from '../../updater/updater-service-slot'
-import { readSettingsWithRuntimeEnvironmentPreference } from '../runtime-environments/catalog/runtime-environment-preference'
-import { getRuntimeEnvironmentRegistryRoot } from '../runtime-environments/catalog/runtime-environment-registry-root'
-import { keepMainRecordedPREntries } from '../../github/pull-requests/refresh/main-recorded-pr-entries'
+import { readSettingsWithRuntimeEnvironmentPreference } from '../../runtime/environments/catalog/runtime-environment-preference'
+import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
+import { registerSettingsGetSyncHandler } from './settings-get-sync-handler'
 import {
-  sharedCodexServersEnabled,
-  withEffectiveSharedCodexServersSetting
-} from '../../codex/app-server/shared-servers/codex-shared-server-rollout'
+  deliverAgentHookSettingsEditNotice,
+  registerSharedAgentHookSettingsHandlers,
+  registerSharedSettingsHandlers,
+  settingsChangedPayload,
+  windowSettings
+} from './shared-settings-handlers'
+import {
+  onSettingsFileApplied,
+  onSettingsFileStatusChanged,
+  readSettingsFileStatus
+} from '../../settings-file/settings-file-ipc'
+import { settingsFileFor } from '../../settings-file/settings-file-startup'
 
 const registryRoot = getRuntimeEnvironmentRegistryRoot
 
@@ -24,6 +33,7 @@ export function registerSettingsHandlers(
     'agentAwake:getStatus',
     () => agentAwakeService?.getStatus() ?? { mode: 'off', active: false }
   )
+  ipcMain.handle('agentAwake:needsScreenOn', () => agentAwakeService?.needsScreenOn() ?? false)
   agentAwakeService?.subscribe?.((status) => {
     for (const window of BrowserWindow.getAllWindows()) {
       if (!window.isDestroyed()) {
@@ -32,58 +42,84 @@ export function registerSettingsHandlers(
     }
   })
 
-  store.onSettingsChanged((updates, settings, originWebContentsId) => {
-    if ('automaticUpdateMode' in updates || 'automaticUpdates' in updates) {
-      applyAutomaticUpdatesSetting()
-    }
-    const rendererUpdates =
-      'experimentalSharedCodexServers' in updates ||
-      'experimentalSharedCodexServersUserSet' in updates
-        ? { ...updates, experimentalSharedCodexServers: sharedCodexServersEnabled(settings) }
-        : updates
+  registerSharedAgentHookSettingsHandlers(store, ipcMain, () => {
     for (const window of BrowserWindow.getAllWindows()) {
-      const isOrigin =
-        originWebContentsId !== undefined && window.webContents.id === originWebContentsId
-      if (!window.isDestroyed() && !isOrigin) {
-        window.webContents.send('settings:changed', rendererUpdates)
+      try {
+        window.webContents.send('agentHooks:changed')
+      } catch {
+        // A closing window must not fail the hook change or hide it from the others.
       }
     }
   })
 
-  const readSettings = async (): Promise<GlobalSettings> =>
-    withEffectiveSharedCodexServersSetting(
-      await readSettingsWithRuntimeEnvironmentPreference(store, registryRoot())
-    )
-  ipcMain.handle('settings:get', readSettings)
-
-  ipcMain.handle(
-    'settings:update-pr-bot-author-override',
-    async (event, args: { author: string; isBot: boolean }) => {
-      const { applyPRBotAuthorOverride } =
-        await import('../../../shared/source-control/review-comments/pr-bot-author-overrides')
-      const current = store.getSettings().prBotAuthorOverrides
-      const next = applyPRBotAuthorOverride(current, args.author, args.isBot)
-      store.updateSettings(
-        { prBotAuthorOverrides: next },
-        { notifyListeners: true, originWebContentsId: event.sender.id }
-      )
-      return withEffectiveSharedCodexServersSetting(store.getSettings())
+  store.onSettingsChanged((updates, settings, originWebContentsId) => {
+    if ('automaticUpdateMode' in updates || 'automaticUpdates' in updates) {
+      applyAutomaticUpdatesSetting()
     }
-  )
-
-  // PTYs can bind before hydration; transport authority selection needs persisted settings synchronously.
-  ipcMain.on('settings:get-sync', async (event) => {
-    event.returnValue = await readSettings()
+    const modeChanged =
+      'computerAwakeMode' in updates || 'keepComputerAwakeWhileAgentsRun' in updates
+    if ('keepScreenOn' in updates || modeChanged) {
+      agentAwakeService?.applySettings({
+        ...('keepScreenOn' in updates ? { keepScreenOn: updates.keepScreenOn === true } : {}),
+        ...(modeChanged
+          ? {
+              mode: normalizeComputerAwakeMode(
+                updates.computerAwakeMode ?? settings.computerAwakeMode,
+                updates.keepComputerAwakeWhileAgentsRun ?? settings.keepComputerAwakeWhileAgentsRun
+              )
+            }
+          : {})
+      })
+    }
+    const payload = settingsChangedPayload(updates, settings)
+    for (const window of BrowserWindow.getAllWindows()) {
+      const isOrigin =
+        originWebContentsId !== undefined && window.webContents.id === originWebContentsId
+      if (!window.isDestroyed() && !isOrigin) {
+        window.webContents.send('settings:changed', payload)
+      }
+    }
   })
 
+  const { pendingRailSaves, readSettledSettings } = registerSharedSettingsHandlers(store, ipcMain, {
+    registryRoot
+  })
+
+  // PTYs can bind before hydration; transport authority selection needs persisted settings synchronously.
+  registerSettingsGetSyncHandler(async () =>
+    windowSettings(await readSettingsWithRuntimeEnvironmentPreference(store, registryRoot()))
+  )
+
   ipcMain.handle('settings:set', async (event, args: Partial<GlobalSettings>) => {
-    const { handleSettingsSet } = await import('./settings-set-handler')
-    const { sanitizedArgs, before, result } = await handleSettingsSet(
+    const [{ handleSettingsSet }, { applySettingsUpdateSideEffects }] = await Promise.all([
+      import('./settings-set-handler'),
+      import('./settings-update-side-effects')
+    ])
+    const { sanitizedArgs, before, result, hookResult } = await handleSettingsSet(
       store,
       agentAwakeService,
       event,
-      args
+      args,
+      pendingRailSaves,
+      {
+        confirmDisablePasswordReauth: async () =>
+          (
+            await import('../../browser-passwords/browser-password-reauth')
+          ).confirmBrowserPasswordOwner('turn off saved password fill authentication', {
+            always: true
+          }),
+        onThemeChanged: (theme) => {
+          nativeTheme.themeSource = theme
+        },
+        applySideEffects: applySettingsUpdateSideEffects
+      }
     )
+    await deliverAgentHookSettingsEditNotice(store, event.sender, {
+      sanitizedArgs,
+      before,
+      result,
+      hookResult
+    })
     if ('appIcon' in sanitizedArgs && before.appIcon !== result.appIcon) {
       const { applyAppIcon } = await import('../../window/desktop-integration/app-icon')
       applyAppIcon(result.appIcon)
@@ -93,42 +129,34 @@ export function registerSettingsHandlers(
         await import('../../ai-vault-search/session-search-enablement')
       applySessionSearchSettingsChange(before, result)
     }
-    return withEffectiveSharedCodexServersSetting(store.getSettings())
+    return readSettledSettings()
   })
 
-  ipcMain.handle(
-    'settings:set-active-runtime-environment-preference',
-    async (event, args: { environmentId?: unknown }): Promise<GlobalSettings> => {
-      const requestedEnvironmentId = args?.environmentId
-      if (requestedEnvironmentId !== null && typeof requestedEnvironmentId !== 'string') {
-        throw new Error('Invalid default host for new projects')
-      }
-      const requestedId = requestedEnvironmentId?.trim() || null
-      let environmentId: string | null = null
-      if (requestedId !== null) {
-        const { resolveEnvironment } =
-          await import('../../../shared/remote-runtime/host-store/runtime-environment-store')
-        environmentId = (await resolveEnvironment(registryRoot(), requestedId)).id
-      }
-      return withEffectiveSharedCodexServersSetting(
-        store.updateSettings(
-          { activeRuntimeEnvironmentId: environmentId },
-          { notifyListeners: true, originWebContentsId: event.sender.id }
-        )
-      )
-    }
+  ipcMain.handle('settings:file-status', (_event, args?: { create?: unknown }) =>
+    readSettingsFileStatus(store, args)
   )
+  onSettingsFileApplied(store, async ({ updates, before, result }) => {
+    if ('theme' in updates) {
+      nativeTheme.themeSource = result.theme
+    }
+    const { applySettingsUpdateSideEffects } = await import('./settings-update-side-effects')
+    await applySettingsUpdateSideEffects({ store, sanitizedArgs: updates, before, result })
+  })
+  onSettingsFileStatusChanged(store, (status) => {
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (!window.isDestroyed()) {
+        window.webContents.send('settings:file-status-changed', status)
+      }
+    }
+  })
+  const settingsFile = settingsFileFor(store)
+  if (settingsFile) {
+    // Covers folders whose file watch does not report edits, such as network homes.
+    app.on('browser-window-focus', () => void settingsFile.refresh().catch(() => {}))
+  }
 
   ipcMain.handle('settings:listFonts', async () => {
     const { listSystemFontFamilies } = await import('../../window/desktop-integration/system-fonts')
     return listSystemFontFamilies()
-  })
-
-  ipcMain.handle('cache:getGitHub', () => {
-    return store.getGitHubCache()
-  })
-
-  ipcMain.handle('cache:setGitHub', (_event, args: { cache: PersistedState['githubCache'] }) => {
-    store.setGitHubCache(keepMainRecordedPREntries(store, args.cache, store.getGitHubCache()))
   })
 }

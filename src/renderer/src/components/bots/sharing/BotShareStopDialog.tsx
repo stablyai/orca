@@ -13,17 +13,21 @@ import {
 } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
 import { settleBotShare, stopBotShare } from './bot-share-rpc'
+import type { BotRef } from '@/lib/bot-hosts'
 
 /** Stop sharing, confirmed: the link stops working. Needs only the link, so a link whose bot isn't on
  *  this computer can be stopped too. */
 export function BotShareStopDialog({
   name,
   shareId,
+  bot,
   onStopped,
   onCancel
 }: {
   name: string
   shareId: string
+  /** The bot's own link: this computer forgets its last published picks too. */
+  bot?: BotRef
   onStopped: () => void
   onCancel: () => void
 }): React.JSX.Element {
@@ -33,7 +37,7 @@ export function BotShareStopDialog({
   const stop = async (): Promise<void> => {
     setStopping(true)
     setError(null)
-    const result = await settleBotShare(stopBotShare(shareId))
+    const result = await settleBotShare(stopBotShare(shareId, bot))
     setStopping(false)
     if (!result.ok) {
       setError(result.error)

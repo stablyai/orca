@@ -1,3 +1,4 @@
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import {
   connectRegisteredSshTarget,
   getRegisteredSshState,
@@ -17,20 +18,21 @@ import {
 import type {
   SshTarget as SshTargetRecord,
   SshTargetSummary
-} from '../../../../../shared/remote-runtime/ssh/ssh-types'
-import { isRemoteCliControlAllowed } from '../../../../../shared/remote-runtime/ssh/ssh-remote-cli-control'
+} from '#shared/remote-runtime/ssh/ssh-types'
+import { isRemoteCliControlAllowed } from '#shared/remote-runtime/ssh/ssh-remote-cli-control'
 import type {
   SshEditableTarget,
   SshEditableTargetField,
   SshEditableTargetInput
-} from '../../../../../shared/remote-runtime/ssh/ssh-target-management'
+} from '#shared/remote-runtime/ssh/ssh-target-management'
 import {
   SshBrowseDir,
   SshConnect,
   SshTarget,
   SshTargetAdd,
   SshTargetUpdate
-} from '../../../../../shared/rpc-contract/ssh/ssh-params'
+} from '#shared/rpc-contract/ssh/ssh-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 // Keep generation optional so older server rows still key by target id.
 function toSshTargetSummary(
@@ -42,10 +44,19 @@ function toSshTargetSummary(
   return {
     id,
     label,
-    ...(generation === undefined ? {} : { generation }),
+    ...(generation === undefined
+      ? {}
+      : ({ generation } satisfies AddedReplyField<SshTargetSummary, 'generation'>)),
     connected: state?.status === 'connected',
-    ...(state?.status === undefined ? {} : { connectionStatus: state.status }),
-    ...(remotePlatform === undefined ? {} : { remotePlatform }),
+    ...(state?.status === undefined
+      ? {}
+      : ({ connectionStatus: state.status } satisfies AddedReplyField<
+          SshTargetSummary,
+          'connectionStatus'
+        >)),
+    ...(remotePlatform === undefined
+      ? {}
+      : ({ remotePlatform } satisfies AddedReplyField<SshTargetSummary, 'remotePlatform'>)),
     ...(isManagedOrcadSshTarget(target) ? { managedServer: true as const } : {})
   }
 }
@@ -95,6 +106,8 @@ export const SSH_METHODS = [
   defineMethod({
     name: 'ssh.getState',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: SshTarget,
     handler: (params) => ({
       state: getPublicSshState(getRegisteredSshState(params.targetId) ?? null)
@@ -103,6 +116,9 @@ export const SSH_METHODS = [
   defineMethod({
     name: 'ssh.connect',
     permission: 'host-admin',
+    share: 'not-shared',
+    // SSH targets belong to the host that holds them; untargeted calls stay the Mac's own, as on the desktop.
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: SshConnect,
     handler: async (params) => {
       try {
@@ -119,6 +135,8 @@ export const SSH_METHODS = [
   defineMethod({
     name: 'ssh.listTargets',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: null,
     // Legacy direct calls must preserve the HUB-private secret boundary too.
     handler: () => ({ targets: listRegisteredSshTargetSummaries() })
@@ -126,6 +144,8 @@ export const SSH_METHODS = [
   defineMethod({
     name: 'ssh.listTargetSummaries',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: null,
     // Expose only display identity; SSH addresses, jump chains and credentials stay HUB-private.
     handler: () => ({ targets: listRegisteredSshTargetSummaries() })
@@ -133,6 +153,8 @@ export const SSH_METHODS = [
   defineMethod({
     name: 'ssh.listRemovedTargetLabels',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: null,
     handler: () => ({ labels: listRegisteredRemovedSshTargetLabels() })
   }),
@@ -140,14 +162,20 @@ export const SSH_METHODS = [
   defineMethod({
     name: 'ssh.listEditableTargets',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
-    handler: () => ({ targets: listRegisteredSshTargets().map(toSshEditableTarget) })
+    handler: (): RpcResultByMethod['ssh.listEditableTargets'] => ({
+      targets: listRegisteredSshTargets().map(toSshEditableTarget)
+    })
   }),
   defineMethod({
     name: 'ssh.addTarget',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SshTargetAdd,
-    handler: (params) => {
+    handler: (params): RpcResultByMethod['ssh.addTarget'] => {
       const result = getRegisteredSshTargetMutations().add({
         ...withExplicitRemoteCliControl(params.target),
         source: 'manual'
@@ -161,6 +189,8 @@ export const SSH_METHODS = [
   defineMethod({
     name: 'ssh.updateTarget',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SshTargetUpdate,
     handler: (params) => {
       // Replace semantics clear omitted optional fields, matching SSH settings.
@@ -177,6 +207,8 @@ export const SSH_METHODS = [
   defineMethod({
     name: 'ssh.removeTarget',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SshTarget,
     handler: async (params) => {
       await getRegisteredSshTargetMutations().remove(params.targetId)
@@ -186,8 +218,10 @@ export const SSH_METHODS = [
   defineMethod({
     name: 'ssh.browseDir',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SshBrowseDir,
-    handler: (params) => {
+    handler: (params): Promise<RpcResultByMethod['ssh.browseDir']> => {
       const manager = getSshConnectionManager()
       if (!manager) {
         throw new SshTargetManagementUnservedError()

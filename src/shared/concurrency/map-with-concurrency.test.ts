@@ -1,21 +1,8 @@
 import { expect, it } from 'vitest'
 import {
-  forEachWithConcurrency,
-  mapWithConcurrency,
+  forEachFairlyWithConcurrency,
   mapWithConcurrencyUntilFailure
 } from './map-with-concurrency'
-
-it('returns rejected promises for synchronous worker failures in small batches', async () => {
-  const fail = (): Promise<never> => {
-    throw new Error('Worker failed before returning a promise')
-  }
-  await expect(mapWithConcurrency([1], 2, fail)).rejects.toThrow(
-    'Worker failed before returning a promise'
-  )
-  await expect(forEachWithConcurrency([1], 2, fail)).rejects.toThrow(
-    'Worker failed before returning a promise'
-  )
-})
 
 it('stops admitting items after a failure and settles in-flight ones before rejecting', async () => {
   const started: number[] = []
@@ -42,4 +29,22 @@ it('stops admitting items after a failure and settles in-flight ones before reje
   await expect(rejection).rejects.toThrow('first item failed')
   expect(secondSettled).toBe(true)
   expect(started).toEqual([0, 1])
+})
+
+it('a partition that never settles, listed first, cannot starve another partition', async () => {
+  const started: string[] = []
+  const items = ['hung-a', 'hung-b', 'hung-c', 'hung-d', 'hung-e', 'ok-a', 'ok-b']
+  const done = forEachFairlyWithConcurrency(
+    items,
+    4,
+    (item) => item.split('-')[0],
+    (item) => {
+      started.push(item)
+      return item.startsWith('hung') ? new Promise(() => {}) : Promise.resolve()
+    }
+  )
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  // Healthy items all ran; the hung partition got the rest of the workers, not every one.
+  expect(started).toEqual(['hung-a', 'ok-a', 'hung-b', 'ok-b', 'hung-c', 'hung-d'])
+  void done
 })

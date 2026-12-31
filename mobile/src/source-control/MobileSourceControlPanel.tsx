@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { noteUserOpen } from '../query/user-open-intent'
+import { gitHistoryOpenKey } from './history/mobile-git-history'
 import { useHostConnectionInputs } from '../transport/connection/client-context-connection-metrics'
 import { View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import {
-  MobileLoadErrorState,
-  MobileOfflineState,
-  MobileStateView
-} from '../components/feedback/MobileStateView'
+import { MobileLoadErrorState, MobileStateView } from '../components/feedback/MobileStateView'
+import { RouteOfflineBanner } from '../components/host-connection/RouteOfflineBanner'
+import { MobileOfflineState } from '../components/host-connection/MobileOfflineState'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 import { connectionRetryAction } from '../transport/connection/connection-retry-action'
@@ -46,6 +46,7 @@ import {
 import { openExternalLink as openMobilePrUrl } from '../platform/external-links/external-link'
 import { useThemedStyles } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { LoadedContent } from '../components/motion/LoadedContent'
 
 export type MobileSourceControlPanelProps = {
   hostId: string
@@ -79,7 +80,10 @@ export function MobileSourceControlPanel({
   } = useSourceControlHubNavigation(initialTab)
   const [barHeight, setBarHeight] = useState(0)
   const openHubScreen = hubScreens.open
-  const openCommitsScreen = useCallback(() => openHubScreen('commits'), [openHubScreen])
+  const openCommitsScreen = useCallback(() => {
+    noteUserOpen(gitHistoryOpenKey(worktreeId))
+    openHubScreen('commits')
+  }, [openHubScreen, worktreeId])
   // The PR tab owns the Create PR and Merge sheets; the bar and Changes reach them through this.
   const prOpeners = useRef<MobilePrTabOpeners>({ createPr: () => {}, merge: () => {} })
   const openCreatePr = useCallback(() => prOpeners.current.createPr(), [])
@@ -129,7 +133,6 @@ export function MobileSourceControlPanel({
   }, [statusBranch, statusHead])
   const prBranch = status ? statusBranch : lastPrBranchRef.current
   const prHeadSha = statusHead ?? lastPrHeadRef.current
-  // The hub always shows the PR's summary; its body and comments load once the PR tab or Comments is up.
   const prController = useMobilePrSidebarController({
     hostId,
     client,
@@ -137,14 +140,15 @@ export function MobileSourceControlPanel({
     worktreeId,
     branch: prBranch,
     headSha: prHeadSha,
-    demand: activeTab === 'pr' || hubScreens.page === 'comments' ? 'details' : 'summary'
+    // Read as soon as a PR is known, so its tab opens whole; cached until the PR changes.
+    readsAll: true
   })
   const prSidebarState = prController.prSidebarState
   const review = useMemo(
     () => resolveMobileSourceControlReviewInputs(prSidebarState),
     [prSidebarState]
   )
-  const primaryActionArgs = state.primaryActionArgs
+  const { primaryActionArgs, heldUpstreamStatus, heldUpstreamPending } = state
   const actionSheetActions = useMobileSourceControlActionSheet(state, review)
   // The menu closes on a pick; the bar and the rows show the action's progress.
   const gitMenu = useMemo(
@@ -159,13 +163,25 @@ export function MobileSourceControlPanel({
     [actionSheetActions]
   )
   const primaryAction = useMemo(
-    () => buildMobileSourceControlPrimaryAction({ ...primaryActionArgs, review }, t),
-    [primaryActionArgs, review, t]
+    () =>
+      buildMobileSourceControlPrimaryAction(
+        { ...primaryActionArgs, heldUpstreamStatus, heldUpstreamPending, review },
+        t
+      ),
+    [heldUpstreamPending, heldUpstreamStatus, primaryActionArgs, review, t]
   )
-  const isHostedRepo = prController.prSidebarIsGithubRepo
+  const isHostedRepo = prController.prSidebarIsSupportedRepo
   const prSidebarKind = prController.prSidebarState.kind
   // Keep the push effect stable when the PR read changes with headSha.
   const rereadPrAfterPush = useEffectEvent((includeDetails: boolean) => {
+    if (prController.prSidebarProvider === 'gitlab') {
+      void prController.rereadPRSlices([
+        'summary',
+        'checks',
+        ...(includeDetails ? ['details' as const] : [])
+      ])
+      return
+    }
     void prController.refetchPRSidebar({ includeDetails })
   })
 
@@ -181,6 +197,7 @@ export function MobileSourceControlPanel({
   }, [aheadOfUpstream, activeTab, isHostedRepo, prBranch, prSidebarKind])
 
   const nextStep = useMobileSourceControlNextStep({
+    hostId,
     worktreeId,
     state,
     primaryAction,
@@ -270,7 +287,7 @@ export function MobileSourceControlPanel({
         <MobileSegmentedControl
           segments={SOURCE_CONTROL_HUB_TABS.map((tab) => ({
             value: tab,
-            label: sourceControlHubTabLabel(tab, t)
+            label: sourceControlHubTabLabel(tab, t, prController.prSidebarProvider)
           }))}
           selected={activeTab}
           onSelect={selectTab}
@@ -292,11 +309,20 @@ export function MobileSourceControlPanel({
   })
   const statusGate =
     screenState.kind === 'loading' ? (
-      <MobileStateView loading title={t('sourceControl.panel.loading', 'Loading changes…')} />
+      <MobileStateView
+        loading
+        title={
+          activeTab !== 'pr'
+            ? t('sourceControl.panel.loading', 'Loading changes…')
+            : prController.prSidebarProvider === 'gitlab'
+              ? t('components.prSidebar.loadingMr', 'Loading merge request…')
+              : t('components.prSidebar.loading', 'Loading pull request…')
+        }
+      />
     ) : screenState.kind === 'unavailable' ? (
       <HostUpdateNotice hostId={hostId} variant="screen" feature={screenState.message} />
     ) : screenState.kind === 'error' && connState !== 'connected' ? (
-      <MobileOfflineState onReconnect={statusRetry} />
+      <MobileOfflineState />
     ) : screenState.kind === 'error' ? (
       <MobileLoadErrorState error={screenState.message} onRetry={statusRetry} />
     ) : null
@@ -315,9 +341,16 @@ export function MobileSourceControlPanel({
           {header}
         </SafeAreaView>
       )}
+      <RouteOfflineBanner
+        hasData={ready}
+        // The pull request has reads of its own.
+        asOf={activeTab === 'pr' ? null : state.rowsReadAt}
+      />
 
       {showChanges ? (
-        <View style={activeTab === 'changes' ? hubStyles.tabBody : hubStyles.tabBodyHidden}>
+        <LoadedContent
+          style={activeTab === 'changes' ? hubStyles.tabBody : hubStyles.tabBodyHidden}
+        >
           <MobileSourceControlContent
             state={state}
             stageAllInBar={nextStep.view.kind === 'composer' && primaryAction.kind === 'stage'}
@@ -325,7 +358,7 @@ export function MobileSourceControlPanel({
             bottomInset={barInset}
             onOpenCommits={openCommitsScreen}
           />
-        </View>
+        </LoadedContent>
       ) : activeTab === 'changes' ? (
         statusGate
       ) : null}
@@ -336,7 +369,7 @@ export function MobileSourceControlPanel({
             tab={prTab}
             onRetry={prController.retryPRSidebar}
             bottomInset={barInset}
-            onOpenChanges={() => selectTab('changes')}
+            onOpenFiles={prTab.openFilesScreen}
             branchCompare={branchCompare}
             grouped
           />
@@ -387,6 +420,9 @@ export function MobileSourceControlPanel({
               bottomInset={insets.bottom}
               onOpenFile={(filePath) =>
                 state.openDiffForFile({ kind: 'changes', filePath, area: 'branch' })
+              }
+              onPressInFile={(filePath) =>
+                state.readDiffAhead({ kind: 'changes', filePath, area: 'branch' })
               }
             />
           ) : null

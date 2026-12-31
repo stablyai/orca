@@ -4,12 +4,12 @@ import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-tran
 import {
   automationRunEventSourceKey,
   sayAutomationRunEnglish
-} from '../../../src/shared/automations/automation-run-row-words'
+} from '#shared/automations/automation-run-row-words'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ScrollView, Text, View, type HostInstance } from 'react-native'
 import { Copy, Ellipsis, SquareTerminal } from 'lucide-react-native'
-import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
-import { getAutomationRunContent } from '../../../src/shared/automations/history/automation-run-content'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { getAutomationRunContent } from '#shared/automations/history/automation-run-content'
 import { mobileSessionRouteTarget } from '../session/mobile-session-route'
 import { hostStackRouteHref } from '../navigation/host-stack-navigation'
 import { useRouteHandoff } from '../navigation/route-handoff'
@@ -18,18 +18,29 @@ import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
 import { SheetPrimaryButton } from '../components/sheets/SheetPrimaryButton'
+import { MobileMarkdown } from '../components/markdown/MobileMarkdown'
 import { TransientToast } from '../components/feedback/TransientToast'
 import { useClipboardWriter } from '../platform/clipboard/clipboard'
 import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
 import type { AutomationHeaderBar } from './AutomationControls'
-import { mobileUsageLimitClock } from '../bots/mobile-usage-limit-copy'
-import { automationRunErrorText, automationRunStatusLabel } from './automation-run-presentation'
+import { mobileUsageLimitClock } from '../bots/core/mobile-usage-limit-copy'
+import {
+  automationRunErrorText,
+  automationRunStartedAt,
+  automationRunStatusLabel
+} from './automation-run-presentation'
 import { canOpenAutomationRunAgent } from './automation-run-agent'
 import type { MobileAutomationRun } from './automation-reply-schema'
 import type { AutomationRunObservation } from './use-automation-runs'
 import { useFullAutomationRun } from './use-full-automation-run'
 import { automationStylesSheet as stylesSheet } from './automation-styles'
 import { useThemedStyles } from '../theme/themed-styles'
+import {
+  nativeChatFontScale,
+  useNativeChatTextSettingsFollowingShell
+} from '../session/native-chat/preferences/native-chat-text-settings'
+import { scaledType } from '../session/native-chat/transcript/messages/mobile-native-chat-message-styles'
+import { failToast } from '../components/feedback/fail-toast'
 
 export function AutomationRunDetails(props: {
   run: MobileAutomationRun
@@ -46,6 +57,7 @@ export function AutomationRunDetails(props: {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
+  const outputFontScale = nativeChatFontScale(useNativeChatTextSettingsFollowingShell().size)
   // Read once, as the row that opened the page just did; a clock here would wake every minute for a label
   // that changes about once a day.
   const [openedAt] = useState(() => Date.now())
@@ -57,6 +69,7 @@ export function AutomationRunDetails(props: {
     history.scope
   )
   const run = full.run
+  const startedAt = automationRunStartedAt(run)
   const runError = automationRunErrorText(run, t)
   const [opening, setOpening] = useState(false)
   const [barHeight, setBarHeight] = useState(0)
@@ -164,6 +177,8 @@ export function AutomationRunDetails(props: {
     { ...run, error: runError },
     t('automations.mobile.noOutput', 'No output content available.')
   )
+  // What the agent answered; a check command's output and Orca's own lines are not Markdown.
+  const reply = Boolean(run.outputSnapshot?.content.trim())
   // Open agent shows only when the run's pane can open; a gone pane reads as an error on tap.
   const canOpen = props.connected && Boolean(run.terminalPaneKey) && Boolean(run.workspaceId)
   return (
@@ -189,11 +204,11 @@ export function AutomationRunDetails(props: {
           />
           <ListRow
             title={
-              run.startedAt !== null
+              startedAt !== null
                 ? t('automations.mobile.started', 'Started')
                 : t('automations.mobile.scheduledFor', 'Scheduled for')
             }
-            value={mobileUsageLimitClock(run.startedAt ?? run.scheduledFor, openedAt, intlLocale)}
+            value={mobileUsageLimitClock(startedAt ?? run.scheduledFor, openedAt, intlLocale)}
           />
           <ListRow title={t('automations.mobile.trigger', 'Trigger')} value={trigger} />
           {workspace ? (
@@ -204,9 +219,15 @@ export function AutomationRunDetails(props: {
           <>
             <SectionHeader title={t('automations.mobile.output', 'Output')} />
             <ListGroup>
-              <Text selectable style={styles.output}>
-                {output}
-              </Text>
+              {reply ? (
+                <View style={styles.reply}>
+                  <MobileMarkdown content={output} textScale={outputFontScale} rangeSelectable />
+                </View>
+              ) : (
+                <Text selectable style={[styles.output, scaledType(13, outputFontScale, 6)]}>
+                  {output}
+                </Text>
+              )}
             </ListGroup>
           </>
         )}
@@ -285,7 +306,8 @@ function AutomationRunMenu(props: { runId: string; showToast: (message: string) 
               onPress: () =>
                 void clipboard.writeText(props.runId).then(
                   () => props.showToast(t('common.copied', 'Copied')),
-                  () => props.showToast(t('automations.mobile.copyFailed', 'Couldn’t copy'))
+                  () =>
+                    failToast(props.showToast, t('automations.mobile.copyFailed', 'Couldn’t copy'))
                 )
             }
           ]

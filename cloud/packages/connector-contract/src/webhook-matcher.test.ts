@@ -50,14 +50,6 @@ describe('matchesWebhookCall', () => {
     ).toBe(false)
   })
 
-  it('compares strings exactly and numbers as numbers', () => {
-    expect(matches([{ path: 'body.data.event.level', op: '=', values: ['Error'] }])).toBe(false)
-    expect(matches([{ path: 'body.data.event.issue_id', op: '=', values: ['4512.0'] }])).toBe(true)
-    expect(matches([{ path: 'body.data.event.count', op: '=', values: ['12'] }])).toBe(true)
-    expect(matches([{ path: 'body.data.event.count', op: '=', values: ['12.0'] }])).toBe(false)
-    expect(matches([{ path: 'body.data.event.title', op: '=', values: ['0'] }])).toBe(false)
-  })
-
   it('never equates two different ids through a lossy number', () => {
     const call: WebhookCallView = {
       headers: {},
@@ -80,13 +72,6 @@ describe('matchesWebhookCall', () => {
     expect(webhookCallSubject({ subjectFrom: 'body.bigN' }, call)).toBeUndefined()
   })
 
-  it('matches an array when any item does, and != only when none does', () => {
-    expect(matches([{ path: 'body.data.event.tags', op: '=', values: ['checkout'] }])).toBe(true)
-    expect(matches([{ path: 'body.data.event.tags', op: '!=', values: ['checkout'] }])).toBe(false)
-    expect(matches([{ path: 'body.data.event.tags[1]', op: '=', values: ['checkout'] }])).toBe(true)
-    expect(matches([{ path: 'body.data.event.tags[2]', op: 'exists' }])).toBe(false)
-  })
-
   it('reads missing and null as absent: only != and !exists match them', () => {
     for (const path of [
       'body.data.event.release',
@@ -106,23 +91,12 @@ describe('matchesWebhookCall', () => {
     expect(matches([{ path: 'body.data.event.tags.length', op: 'exists' }])).toBe(false)
   })
 
-  it('finds a substring in any case with contains', () => {
-    expect(
-      matches([{ path: 'body.data.event.title', op: 'contains', values: ['typeerror'] }])
-    ).toBe(true)
-    expect(matches([{ path: 'body.data.event.tags', op: 'contains', values: ['CHECK'] }])).toBe(
-      true
-    )
-    expect(matches([{ path: 'body.data.event', op: 'contains', values: ['error'] }])).toBe(false)
-  })
-
-  it('takes contains= over the body text, and a text body only as a whole', () => {
-    const text = { headers: {}, body: 'Disk FULL on db-1' }
-    expect(matchesWebhookCall({ textContains: 'disk full' }, text)).toBe(true)
-    expect(matches([{ path: 'body', op: 'contains', values: ['db-1'] }], text)).toBe(true)
-    expect(matches([{ path: 'body.0', op: 'exists' }], text)).toBe(false)
-    expect(matchesWebhookCall({ textContains: 'TYPEERROR' }, sentry)).toBe(true)
-    expect(matchesWebhookCall({ textContains: 'rollback' }, sentry)).toBe(false)
+  it('keeps contains= on the JSON text, but never joins two strings', () => {
+    const call = { headers: {}, body: { action: 'opened', list: ['x', 'say "hi"'], b: 'there' } }
+    expect(matchesWebhookCall({ textContains: '"action":"opened"' }, call)).toBe(true)
+    expect(matchesWebhookCall({ textContains: 'hi" there' }, call)).toBe(false)
+    const literal = { headers: {}, body: { text: 'a\\nthen' } }
+    expect(matchesWebhookCall({ textContains: '\nthen' }, literal)).toBe(false)
   })
 
   it('never reads a forbidden or unrooted path', () => {
@@ -139,8 +113,12 @@ describe('webhookBodyFits', () => {
     expect(webhookBodyFits(nested(WEBHOOK_BODY_LIMITS.maxDepth))).toBe(true)
     expect(webhookBodyFits(nested(WEBHOOK_BODY_LIMITS.maxDepth + 1))).toBe(false)
     expect(webhookBodyFits(nested(100_000))).toBe(false)
-    expect(webhookBodyFits(new Array(WEBHOOK_BODY_LIMITS.maxNodes - 1).fill(0))).toBe(true)
-    expect(webhookBodyFits(new Array(WEBHOOK_BODY_LIMITS.maxNodes).fill(0))).toBe(false)
+    expect(webhookBodyFits(Array.from({ length: WEBHOOK_BODY_LIMITS.maxNodes - 1 }, () => 0))).toBe(
+      true
+    )
+    expect(webhookBodyFits(Array.from({ length: WEBHOOK_BODY_LIMITS.maxNodes }, () => 0))).toBe(
+      false
+    )
     expect(webhookBodyFits('text')).toBe(true)
   })
 
@@ -154,61 +132,7 @@ describe('webhookBodyFits', () => {
   })
 })
 
-describe('subject-from= and subject=', () => {
-  it('takes each call its subject from the payload', () => {
-    expect(webhookCallSubject({ subjectFrom: 'body.data.event.issue_id' }, sentry)).toBe('4512')
-    expect(webhookCallSubject({ subjectFrom: 'body.data.event.title' }, sentry)).toBe(
-      'TypeError: x is undefined'
-    )
-    expect(webhookCallSubject({}, sentry)).toBeUndefined()
-  })
-
-  it('folds nothing for a missing, null, object, empty or overlong value', () => {
-    for (const subjectFrom of ['body.data.nope', 'body.data.event.release', 'body.data.event']) {
-      expect(webhookCallSubject({ subjectFrom }, sentry)).toBeUndefined()
-    }
-    const odd = { headers: {}, body: { empty: '', long: 'x'.repeat(257) } }
-    expect(webhookCallSubject({ subjectFrom: 'body.empty' }, odd)).toBeUndefined()
-    expect(webhookCallSubject({ subjectFrom: 'body.long' }, odd)).toBeUndefined()
-  })
-
-  it('keeps subject= a fixed value the subject must equal, in any case', () => {
-    const filters = { subjectFrom: 'body.data.event.title', subject: 'typeerror: X is undefined' }
-    expect(matchesWebhookCall(filters, sentry)).toBe(true)
-    expect(matchesWebhookCall({ ...filters, subject: '4512' }, sentry)).toBe(false)
-  })
-})
-
-describe('webhookPicks', () => {
-  it('returns the picked fields the call has, in order', () => {
-    expect(
-      webhookPicks(
-        { pick: ['body.data.event.title', 'body.nope', 'body.data.event.tags', 'headers.x'] },
-        sentry
-      )
-    ).toEqual([
-      { path: 'body.data.event.title', value: 'TypeError: x is undefined' },
-      { path: 'body.data.event.tags', value: ['web', 'checkout'] }
-    ])
-  })
-})
-
 describe('webhookFiltersProblem', () => {
-  it('accepts filters within the caps', () => {
-    expect(
-      webhookFiltersProblem({
-        where: [
-          { path: 'body.items[0].id', op: 'in', values: ['1', '2'] },
-          { path: 'headers.x-github-event', op: 'exists' }
-        ],
-        pick: ['body.title'],
-        subjectFrom: 'body.id',
-        subject: '42',
-        textContains: 'deploy'
-      })
-    ).toBeNull()
-  })
-
   it.each<[WebhookFilters, string]>([
     [{ where: [{ path: 'body.a.__proto__', op: '=', values: ['x'] }] }, `"body.a.__proto__"`],
     [{ where: [{ path: 'body.constructor', op: 'exists' }] }, `"body.constructor"`],

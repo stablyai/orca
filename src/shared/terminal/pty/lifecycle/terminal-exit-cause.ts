@@ -10,11 +10,13 @@ export type TerminalExitCause =
       kind: 'exited'
       exitCode: number
       initialOutputDiagnostic?: 'git-bash-console-capacity'
+      /** A WSL bridge pane's guest shell reported this exit itself; a distro stop never does. */
+      wslShellReportedExit?: true
     }
   /** Nothing here is provable. Never narrow this by guessing. */
   | { kind: 'unknown'; reason: TerminalExitUnknownReason }
 
-export type TerminalExitUnknownReason =
+type TerminalExitUnknownReason =
   /** A stop was issued and no exit was ever observed, so the process may still be alive. */
   | 'stop_unverified'
   /** Its terminal host or session went away with no stop asked for; nothing saw the process end. */

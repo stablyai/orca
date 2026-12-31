@@ -2,9 +2,9 @@ import type {
   AgentSessionFailureCopyId,
   AgentSessionFailureCopyValues,
   AgentSessionFailureSay
-} from '../../../../../src/shared/agent-session/failures/agent-session-failure-copy'
+} from '#shared/agent-session/failures/agent-session-failure-copy'
 import { translate, type Translate } from '../../../i18n/mobile-i18n'
-import { AGENT_SESSION_FAILURE_COPY } from '../../../../../src/shared/agent-session/failures/agent-session-failure-copy'
+import { AGENT_SESSION_FAILURE_COPY } from '#shared/agent-session/failures/agent-session-failure-copy'
 import { startFailureCopy } from './agent-session-start-failure-copy'
 import { sendFailureCopy } from './agent-session-send-failure-copy'
 
@@ -12,6 +12,13 @@ export function mobileAgentSessionFailureSay(t: Translate): AgentSessionFailureS
   const copy: Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopyValues) => string> =
     {
       ...startFailureCopy(t),
+      antigravityAuthUnreachable: () =>
+        t(
+          'session.failure.antigravityAuthUnreachable',
+          "Antigravity couldn't reach Google to verify your sign-in."
+        ),
+      mcpServerFailed: (values) =>
+        t('session.failure.mcpServerFailed', AGENT_SESSION_FAILURE_COPY.mcpServerFailed, values),
       forkOriginalMissing: (values) =>
         t(
           'session.failure.forkOriginalMissing',
@@ -77,10 +84,35 @@ export function mobileAgentSessionFailureSay(t: Translate): AgentSessionFailureS
           "Answer the agent's question or approval, then run /{{command}}.",
           values
         ),
+      contextFull: (values) => t('session.failure.contextFull', 'Context is full.', values),
+      contextFullNotFreed: (values) =>
+        t(
+          'session.failure.contextFullNotFreed',
+          'Context is full, and compacting could not free enough space. Start a new chat, or shorten large instruction files such as CLAUDE.md.',
+          values
+        ),
       compactionFailed: (values) =>
         t('session.failure.compactionFailed', 'Compaction failed.', values),
       compactionFailedQuoted: (values) =>
         t('session.failure.compactionFailedQuoted', 'Compaction failed: {{detail}}.', values),
+      compactionTooFewMessages: (values) =>
+        t(
+          'session.failure.compactionTooFewMessages',
+          'Compaction failed: there are too few earlier messages to compact.',
+          values
+        ),
+      compactionNotEnoughFreed: (values) =>
+        t(
+          'session.failure.compactionNotEnoughFreed',
+          'Compaction failed: it could not free enough space.',
+          values
+        ),
+      compactionMediaTooLarge: (values) =>
+        t(
+          'session.failure.compactionMediaTooLarge',
+          'Compaction failed: the attached images or files are too large.',
+          values
+        ),
       compactionUnconfirmed: (values) =>
         t('session.failure.compactionUnconfirmed', 'Compaction completion is unconfirmed.', values),
       cancelUnconfirmed: (values) =>
@@ -124,6 +156,14 @@ export function mobileAgentSessionFailureSay(t: Translate): AgentSessionFailureS
           "Orca ran into a problem, so this didn't go through. Try again.",
           values
         ),
+      hostDiskFull: (values) =>
+        t(
+          'session.failure.hostDiskFull',
+          '{{agent}} stopped because the disk on the computer running this chat was full.',
+          values
+        ),
+      freeDiskSpace: () =>
+        t('session.writeNotice.freeDiskSpace', 'Free up space on that disk, then try again.'),
       hostStopped: (values) =>
         t(
           'session.failure.hostStopped',
@@ -177,6 +217,11 @@ export function mobileAgentSessionFailureSay(t: Translate): AgentSessionFailureS
           'session.failure.sessionBackendChanged',
           'Antigravity is signed in differently now, so this chat continues in a new conversation that includes its earlier messages.'
         ),
+      sessionReplacedForMcpServers: () =>
+        t(
+          'session.failure.sessionReplacedForMcpServers',
+          "This chat's saved conversation may have an outdated MCP server setup, so it continues in a new conversation with its earlier messages."
+        ),
       sessionRestoredWithHistory: (values) =>
         t(
           'session.failure.sessionRestoredWithHistory',
@@ -188,7 +233,27 @@ export function mobileAgentSessionFailureSay(t: Translate): AgentSessionFailureS
           'session.failure.sessionNotRestored',
           "{{agent}} couldn't reopen its earlier session, so this chat continues in a new one. {{agent}} doesn't remember the earlier messages.",
           values
-        )
+        ),
+      agentSwitchUnavailable: (values) =>
+        t(
+          'session.failure.agentSwitchUnavailable',
+          "{{targetAgent}} isn't available on the computer running this chat, so this chat stays on {{agent}}. Install {{targetAgent}} there or pick another agent.",
+          values
+        ),
+      agentSwitchNoAccount: (values) =>
+        t(
+          'session.failure.agentSwitchNoAccount',
+          AGENT_SESSION_FAILURE_COPY.agentSwitchNoAccount,
+          values
+        ),
+      agentSwitchDropsApprovals: (values) =>
+        t(
+          'session.failure.agentSwitchDropsApprovals',
+          AGENT_SESSION_FAILURE_COPY.agentSwitchDropsApprovals,
+          values
+        ),
+      agentSwitchFailed: (values) =>
+        t('session.failure.agentSwitchFailed', AGENT_SESSION_FAILURE_COPY.agentSwitchFailed, values)
     }
   return (id, values = {}) => copy[id](values)
 }

@@ -1,7 +1,6 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { ExecutionHostPlatformFact } from '../../../../runtime/hosts/platform/execution-host-platform-fact'
 
 type Recovery = Extract<ExecutionHostPlatformFact, { kind: 'withheld' }>['recovery']
@@ -28,12 +27,21 @@ export function agentLaunchRecoveryMessage(recovery: Recovery): string {
         'agentLaunch.updateServer',
         'Update Orca on this workspace’s server, then try again.'
       )
+    case 'wakeHost':
+      return translate('agentLaunch.wakeHost', 'Wake this WSL host, then try again.')
     case 'refreshProjects':
       return translate(
         'auto.store.slices.workspace.cleanup.hostUnresolved',
         'Orca cannot tell which host owns this workspace. Refresh projects and review it again.'
       )
   }
+}
+
+/** What to do about a withheld host: its own message when it gives one, else its recovery kind's. */
+export function withheldHostRecoveryMessage(
+  unavailable: Extract<ExecutionHostPlatformFact, { kind: 'withheld' }>
+): string {
+  return unavailable.recoveryMessage ?? agentLaunchRecoveryMessage(unavailable.recovery)
 }
 
 export function agentLaunchCheckSettingsMessage(): string {
@@ -43,13 +51,17 @@ export function agentLaunchCheckSettingsMessage(): string {
   )
 }
 
-export function notifyAgentLaunchFailure(agent: TuiAgent, description?: string): void {
+export function notifyAgentLaunchFailure(
+  agent: string,
+  description?: string,
+  action?: { label: string; onClick: () => void }
+): void {
   toast.error(
     translate(
       'components.agentSessionContinuation.launchFailed',
       'Could not start a new {{agent}} session.',
       { agent: getAgentLabel(agent) }
     ),
-    { description: description ?? agentLaunchCheckSettingsMessage() }
+    { description: description ?? agentLaunchCheckSettingsMessage(), ...(action ? { action } : {}) }
   )
 }

@@ -1,9 +1,9 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { pressedStyle, radii, spacing, typography } from '../../../../theme/mobile-theme'
+import { pressedStyle, radii, spacing, typography, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import type { AskPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
-import { nativeChatQuestionOptionLabel } from '../../../../../../src/shared/native-chat/input/questions/native-chat-question-option-label'
+import type { AskPrompt } from '#shared/native-chat/input/questions/native-chat-ask-types'
+import { nativeChatQuestionOptionLabel } from '#shared/native-chat/input/questions/native-chat-question-option-label'
 import { MobileNativeChatQuestionText } from '../../transcript/message-content/MobileNativeChatQuestionText'
 
 function occurrenceEntries<T>(
@@ -119,7 +119,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     marginTop: 1
   },
   // The phone's Recommended tag, as on the answerable ask's options.
-  recommended: { color: colors.statusGreen, fontSize: 11, fontWeight: '700' },
+  recommended: { ...type.badge, color: colors.statusGreen },
   footer: { flexShrink: 0, gap: spacing.sm },
   footerSeparated: {
     borderTopWidth: StyleSheet.hairlineWidth,

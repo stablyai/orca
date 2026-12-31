@@ -7,6 +7,7 @@ import {
   rpcSuccess
 } from '../mobile-web-shell/test-support/bridge-host-test-fakes'
 import { HostSettingsChangeEventsContext } from '../query/settings-query-signal'
+import { accountsSnapshotKey } from './accounts-snapshot-stream'
 import { useMobileAccountsSnapshot } from './use-mobile-accounts-snapshot'
 
 let renderer: ReactTestRenderer | undefined
@@ -82,7 +83,6 @@ async function mountAccounts(count: number, settingsEventsSupported: boolean) {
     settingsRequests()[0]!.resolve(
       rpcSuccess('order', {
         settings: {
-          experimentalAccountSwitching: true,
           providerAccountOrder: { claude: accounts.map(({ id }) => id) }
         }
       })
@@ -112,8 +112,80 @@ it.each([100, 1_000])(
   }
 )
 
-it('rereads settings on focus when the host does not advertise settings events', async () => {
-  const settingsRequests = await mountAccounts(100, false)
-  await foreground()
-  expect(settingsRequests()).toHaveLength(2)
+function snapshotFor(email: string) {
+  return {
+    claude: {
+      accounts: [{ id: email, email }],
+      activeAccountId: null
+    },
+    codex: {
+      accounts: [],
+      activeAccountId: null
+    },
+    rateLimits: {
+      claude: null,
+      codex: null,
+      inactiveClaudeAccounts: [],
+      inactiveCodexAccounts: []
+    }
+  }
+}
+
+it.each([
+  ['a newer Home stream snapshot', snapshotFor('new@example.test')],
+  ['an invalid Home stream snapshot', null]
+])('keeps %s from being refilled by a pending accounts.list reply', async (_, homeSnapshot) => {
+  vi.useFakeTimers()
+  vi.setSystemTime(10_000)
+  focusManager.setFocused(true)
+  const connectedAt = Date.now()
+  const client = createFakeRpcClient({ getLastConnectedAt: () => connectedAt })
+  const hostId = 'host-1'
+  let model: ReturnType<typeof useMobileAccountsSnapshot> | undefined
+  const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  queryClient = cache
+
+  function Accounts() {
+    model = useMobileAccountsSnapshot({
+      hostId,
+      client,
+      connState: 'connected',
+      lastConnectedAt: connectedAt
+    })
+    return null
+  }
+
+  await act(async () => {
+    renderer = create(
+      <QueryClientProvider client={cache}>
+        <HostSettingsChangeEventsContext.Provider value={false}>
+          <Accounts />
+        </HostSettingsChangeEventsContext.Provider>
+      </QueryClientProvider>
+    )
+  })
+
+  await act(async () => {
+    const settingsRequest = client.requests.find(({ method }) => method === 'settings.get')
+    settingsRequest?.resolve(rpcSuccess('order', { settings: { providerAccountOrder: {} } }))
+    await vi.advanceTimersByTimeAsync(1)
+  })
+
+  const refreshPromise = model!.refresh()
+  await act(async () => {
+    await Promise.resolve()
+  })
+  const accountsRequest = client.requests.find(({ method }) => method === 'accounts.list')
+  expect(accountsRequest).toBeDefined()
+
+  await act(async () => {
+    for (const request of client.requests.filter(({ method }) => method === 'settings.get')) {
+      request.resolve(rpcSuccess('order', { settings: { providerAccountOrder: {} } }))
+    }
+    cache.setQueryData(accountsSnapshotKey(hostId), homeSnapshot)
+    accountsRequest!.resolve(rpcSuccess('accounts', snapshotFor('old@example.test')))
+    await refreshPromise
+  })
+
+  expect(cache.getQueryData(accountsSnapshotKey(hostId))).toEqual(homeSnapshot)
 })

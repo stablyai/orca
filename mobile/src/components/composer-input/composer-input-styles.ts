@@ -11,12 +11,15 @@ export const COMPOSER_COMPACT_CONTROL_HIT_SLOP = (44 - COMPOSER_COMPACT_CONTROL_
 // Every input uses the composer's size, which also keeps the page above iOS's 16px focus-zoom floor.
 export const COMPOSER_TEXT_SIZE = 16
 export const COMPOSER_LINE_HEIGHT = 22
-const MESSAGE_PADDING_VERTICAL = 2
-const MESSAGE_PADDING_HORIZONTAL = 6
+// A box that is the whole screen's job, the launcher's: its words lead everything around them.
+export const LARGE_TEXT_SIZE = 18
+export const LARGE_LINE_HEIGHT = 25
+export const MESSAGE_PADDING_VERTICAL = 2
+export const MESSAGE_PADDING_HORIZONTAL = 6
 export const MESSAGE_MIN_HEIGHT = 30
 /** The message text's height for this many lines, its own padding included. */
-export const linesHeight = (lines: number) =>
-  lines * COMPOSER_LINE_HEIGHT + 2 * MESSAGE_PADDING_VERTICAL
+export const linesHeight = (lines: number, lineHeight = COMPOSER_LINE_HEIGHT) =>
+  lines * lineHeight + 2 * MESSAGE_PADDING_VERTICAL
 // A box with no controls is a form field: it opens a few lines tall so it reads as room to write.
 export const FORM_MESSAGE_MIN_HEIGHT = linesHeight(3)
 // Seven whole lines, the text's own padding included, so the seventh is not cut.
@@ -116,6 +119,7 @@ export const composerInputStylesSheet = themedStyleSheet((colors) => ({
   },
   inlineText: {
     flex: 1,
+    minWidth: 0,
     paddingVertical: (COMPOSER_CONTROL_SIZE - MESSAGE_MIN_HEIGHT) / 2
   },
   inlineActions: {
@@ -136,14 +140,35 @@ export const composerInputStylesSheet = themedStyleSheet((colors) => ({
     paddingTop: MESSAGE_PADDING_VERTICAL,
     paddingBottom: MESSAGE_PADDING_VERTICAL
   },
+  largeText: {
+    fontSize: LARGE_TEXT_SIZE,
+    lineHeight: LARGE_LINE_HEIGHT
+  },
   actionRow: {
     marginTop: spacing.sm,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm
   },
-  actionSpacer: {
-    flex: 1
+  leadingActions: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm
+  },
+  inlineLeadingActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm
+  },
+  trailingActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm
+  },
+  trailingActionsEnd: {
+    marginLeft: 'auto'
   },
   controlButton: {
     ...roundControl,
@@ -162,6 +187,9 @@ export const composerInputStylesSheet = themedStyleSheet((colors) => ({
   },
   sendButtonDisabled: {
     backgroundColor: colors.composerControl
+  },
+  sendButtonDisabledOnCard: {
+    backgroundColor: colors.answerCardRow
   },
   // Save and Cancel hug their translated label and truncate only when the row runs out.
   sendLabelButton: {
