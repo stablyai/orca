@@ -1,6 +1,6 @@
 import { useContext } from 'react'
-import type { NativeChatDirectiveBotCard } from '../../../../../src/shared/native-chat/bot-cards/native-chat-bot-card-kind'
-import { webhookCardFallbackText } from '../../../../../src/shared/webhook-card-fallback'
+import type { NativeChatDirectiveBotCard } from '#shared/native-chat/bot-cards/native-chat-bot-card-kind'
+import { webhookCardFallbackText } from '#shared/webhook-card-fallback'
 import { MarkdownText } from '../mobile-markdown-text'
 import { MobileMarkdownBotCardContext } from './mobile-markdown-bot-card-context'
 import type { ParagraphText } from './mobile-markdown-blocks'

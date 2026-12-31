@@ -48,7 +48,7 @@ export type JournalEpochRow = JournalRowBase & {
   historyOrigin?: unknown
 }
 
-export const AGENT_JOURNAL_EPOCH_REASONS = [
+const AGENT_JOURNAL_EPOCH_REASONS = [
   'session_created',
   'legacy_import',
   'corruption',
@@ -99,7 +99,7 @@ export type JournalStopEvent = {
   caller?: string
 }
 
-export type JournalStopOrResumeRow = JournalTombstoneRow &
+type JournalStopOrResumeRow = JournalTombstoneRow &
   (
     | { stopEvent: NonNullable<JournalTombstoneRow['stopEvent']> }
     | { queueResume: NonNullable<JournalTombstoneRow['queueResume']> }
@@ -138,7 +138,7 @@ export type JournalSubmissionRow = JournalRowBase & {
   targetSelection?: StructuredAgentSessionTargetSelection
 }
 
-export type JournalSubmissionOrigin = 'client' | 'host'
+type JournalSubmissionOrigin = 'client' | 'host'
 
 export type JournalDispatchRow = JournalRowBase & {
   kind: 'dispatch'
@@ -189,7 +189,7 @@ export type JournalRow =
   | JournalLifecycleBatchRow
   | JournalQueueRow
 
-export type JournalRowParse =
+type JournalRowParse =
   | { ok: true; row: JournalRow }
   | { ok: false; unreadable: false }
   /** Future content forbids writing/compacting this journal. */
@@ -315,7 +315,7 @@ const ROW_CONTENT_CHECK_BY_KIND: Record<
   },
   queue: journalQueueRowContent
 }
-export const KNOWN_ROW_KINDS = new Map(Object.entries(ROW_CONTENT_CHECK_BY_KIND))
+const KNOWN_ROW_KINDS = new Map(Object.entries(ROW_CONTENT_CHECK_BY_KIND))
 
 function hasJournalRowEnvelope(record: Record<string, unknown>): boolean {
   return (
@@ -340,7 +340,7 @@ const MUTATION_CONTENT_CHECK_BY_KIND: Record<
   tombstone: (mutation) =>
     fieldsContent(typeof mutation.itemId === 'string' && Number.isInteger(mutation.revision))
 }
-export const KNOWN_MUTATION_KINDS = new Map(Object.entries(MUTATION_CONTENT_CHECK_BY_KIND))
+const KNOWN_MUTATION_KINDS = new Map(Object.entries(MUTATION_CONTENT_CHECK_BY_KIND))
 
 function lifecycleMutationContent(value: unknown): AgentJournalContentVerdict {
   if (!isPlainRecord(value)) {

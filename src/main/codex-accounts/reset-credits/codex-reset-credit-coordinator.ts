@@ -5,13 +5,14 @@ import type {
   CodexRateLimitAccountsState
 } from '../../../shared/agent-accounts/managed-account-types'
 import {
-  buildCodexResetCreditExpectedScope,
-  type CodexResetCreditExpectedScope
+  buildCodexResetOfferRevision,
+  type CodexResetCreditExpectedScope,
+  type ShownCodexResetOffer
 } from '../../../shared/agent-accounts/codex/codex-reset-credit-scope'
 import type {
-  CodexRateLimitResetResult,
   RateLimitState,
-  RateLimitRuntimeTarget
+  RateLimitRuntimeTarget,
+  ShownCodexResetResult
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import * as codec from '#shared/agent-accounts/account-cooldown-codec'
 import { nextManagedSwitchState } from '../../providers/accounts/automatic-switch-source-recording'
@@ -112,54 +113,44 @@ export class CodexResetCreditCoordinator {
     return this.startAttempt(attemptKey, replayScope, existing)
   }
 
-  async consumeCurrent(): Promise<CodexRateLimitResetResult> {
+  /** Spends a reset for this desktop's own window, only while the offer it shows is current. */
+  async consumeShown(shown: ShownCodexResetOffer | null): Promise<ShownCodexResetResult> {
     if (this.ledger.error) {
       throw this.ledger.error
     }
-    const initialRateLimits = await this.dependencies.rateLimits.getState()
-    const initialTarget = { ...initialRateLimits.codexTarget }
-    const initialSettings = this.dependencies.store.getSettings()
-    const selectedAccountId = getSelectedCodexAccountIdForTarget(initialSettings, initialTarget)
-    if (selectedAccountId) {
-      const account = initialSettings.codexManagedAccounts.find(
-        (candidate) => candidate.id === selectedAccountId
-      )
-      const pendingAttempt = account
-        ? this.ledger.getPendingForAccount(initialTarget, account)
-        : null
-      const expectedScope =
-        pendingAttempt?.expectedScope ??
-        (account
-          ? buildCodexResetCreditExpectedScope({
-              target: initialTarget,
-              account: this.dependencies.toSummary(account),
-              limits: initialRateLimits.codex
-            })
-          : null)
-      if (!expectedScope) {
-        throw new Error('The managed Codex reset-credit offer is no longer available.')
-      }
+    if (!shown) {
+      return { outcome: null, state: await this.dependencies.rateLimits.getState() }
+    }
+    if (shown.accountId !== null) {
       // consume owns the mutation queue; entering it here first would deadlock.
-      const result = await this.consume(
-        pendingAttempt?.idempotencyKey ?? randomUUID(),
-        expectedScope
-      )
-      if ('status' in result) {
-        throw new Error('The Codex account or reset offer changed before reset.')
+      try {
+        const result = await this.consume(randomUUID(), shown)
+        return { outcome: 'status' in result ? null : result.outcome, state: result.rateLimits }
+      } catch (error) {
+        // An attempt with an unknown outcome must stay an error, so the window keeps offering Retry.
+        if (
+          error instanceof CodexResetCreditScopeRejection &&
+          !this.ledger.getUnresolvedKey(resetAccountScopeKey(shown))
+        ) {
+          return { outcome: null, state: error.rateLimits }
+        }
+        throw error
       }
-      return { outcome: result.outcome, state: result.rateLimits }
     }
 
     return this.dependencies.serializeMutation(async () => {
       if (this.ledger.error) {
         throw this.ledger.error
       }
-      const target = (await this.dependencies.rateLimits.getState()).codexTarget
-      if (!sameTarget(target, initialTarget)) {
-        throw new Error('The active Codex rate-limit target changed before reset.')
-      }
-      if (getSelectedCodexAccountIdForTarget(this.dependencies.store.getSettings(), target)) {
-        throw new Error('The selected Codex account changed before reset.')
+      const state = await this.dependencies.rateLimits.getState()
+      const target = state.codexTarget
+      if (
+        !sameTarget(target, shown.target) ||
+        getSelectedCodexAccountIdForTarget(this.dependencies.store.getSettings(), target) ||
+        !state.codex ||
+        buildCodexResetOfferRevision(state.codex) !== shown.offerRevision
+      ) {
+        return { outcome: null, state }
       }
       if (this.ledger.hasPendingForTarget(target)) {
         throw new Error('A previous reset attempt for this target still has an unknown outcome.')

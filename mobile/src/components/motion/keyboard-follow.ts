@@ -1,33 +1,46 @@
 import { useEffect, useState } from 'react'
-import { keyboardMotionMs } from '../../platform/keyboard/keyboard-occlusion'
-import { cssTransition } from './css-transition'
+import {
+  keyboardMotion,
+  keyboardMotionMs,
+  type KeyboardMotion
+} from '../../platform/keyboard/keyboard-occlusion'
+import { hostOs } from '../../platform/host-os'
+import { cssTransition, type TransitionedProperty } from './css-transition'
 import type { MotionCurve } from './sheet-motion-values'
 
-/** The iOS keyboard's own curve. */
-export const KEYBOARD_CURVE: MotionCurve = [0.38, 0.7, 0.125, 1]
+/** The phone's own keyboard curve. */
+export const KEYBOARD_CURVE: MotionCurve =
+  hostOs() === 'android' ? [0.2, 0, 0, 1] : [0.38, 0.7, 0.125, 1]
 
-/** Beside a moving `keyboard`, how long a change to `to` takes; one that comes on its own lands at once. */
-function useKeyboardMotionMs(to: number, keyboard: number): number {
-  const [drawn, setDrawn] = useState({ to, keyboard, ms: 0 })
+const AT_REST: KeyboardMotion = { ms: 0, passedMs: 0 }
+
+/** Beside a moving `keyboard`, a change to `to` moves with it; one that comes on its own lands at once. */
+function useKeyboardTransition(properties: TransitionedProperty[], to: number, keyboard: number) {
+  const [drawn, setDrawn] = useState({ to, keyboard, motion: AT_REST })
   const moved = drawn.keyboard !== keyboard
   if (moved || drawn.to !== to) {
-    setDrawn({ to, keyboard, ms: moved ? keyboardMotionMs() : drawn.ms })
+    setDrawn({
+      to,
+      keyboard,
+      motion: moved || drawn.motion.ms > 0 ? keyboardMotion(drawn.motion) : AT_REST
+    })
   }
+  const { ms, passedMs } = drawn.motion
   useEffect(() => {
-    if (drawn.ms === 0) {
+    if (ms === 0) {
       return undefined
     }
-    const landed = setTimeout(() => setDrawn((now) => ({ ...now, ms: 0 })), drawn.ms)
+    const landed = setTimeout(() => setDrawn((now) => ({ ...now, motion: AT_REST })), ms - passedMs)
     return () => clearTimeout(landed)
-  }, [drawn.keyboard, drawn.ms])
-  return drawn.ms
+  }, [drawn.keyboard, ms, passedMs])
+  return cssTransition(properties, ms, KEYBOARD_CURVE, passedMs)
 }
 
 /** What rests at the bottom rides the keyboard `lift` points up; spread it on a MotionView. */
 export function useKeyboardFollow(lift: number, keyboard: number = lift) {
   return {
     transform: [{ translateY: -lift }],
-    ...cssTransition(['transform'], useKeyboardMotionMs(lift, keyboard), KEYBOARD_CURVE)
+    ...useKeyboardTransition(['transform'], lift, keyboard)
   }
 }
 
@@ -47,7 +60,12 @@ export function useRaisedByKeyboard(keyboardUp: boolean): boolean {
   return raised
 }
 
+/** The most a box over the keyboard may take, which changes as the keys come and go. */
+export function useKeyboardCap(maxHeight: number, keyboard: number) {
+  return { maxHeight, ...useKeyboardTransition(['maxHeight'], maxHeight, keyboard) }
+}
+
 /** What gives the keyboard room by its own `top` and `height`; only for a box whose content keeps its size. */
 export function useKeyboardResize(covered: number, keyboard: number) {
-  return cssTransition(['top', 'height'], useKeyboardMotionMs(covered, keyboard), KEYBOARD_CURVE)
+  return useKeyboardTransition(['top', 'height'], covered, keyboard)
 }

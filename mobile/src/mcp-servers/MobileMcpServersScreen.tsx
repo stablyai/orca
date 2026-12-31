@@ -6,8 +6,8 @@ import { Keyboard, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLocalSearchParams } from 'expo-router'
 import { Server } from 'lucide-react-native'
-import { BOTS_MOBILE_RUNTIME_CAPABILITY } from '../../../src/shared/bot-runtime-capabilities'
-import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../../src/shared/mcp-servers/mcp-servers'
+import { BOTS_MOBILE_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import { MCP_SERVERS_RUNTIME_CAPABILITY } from '#shared/mcp-servers/mcp-servers'
 import { BottomDrawer, OptionPager, useOptionPager } from '../components/bottom-drawer/BottomDrawer'
 import { BottomDrawerModalHost } from '../components/bottom-drawer/bottom-drawer-modal-host'
 import { MobileLoadErrorState, MobileStateView } from '../components/feedback/MobileStateView'
@@ -70,6 +70,10 @@ export function MobileMcpServersScreen() {
     applyServer: data.applyServer,
     applyAgentFiles: data.applyAgentFiles,
     showToast: showActionToast,
+    showFailure: useCallback(
+      (text) => void showToast({ message: text, failure: true }),
+      [showToast]
+    ),
     t
   })
   const pager = useOptionPager<'server'>()
@@ -218,6 +222,7 @@ export function MobileMcpServersScreen() {
             list={data.list}
             agents={data.agents}
             agentsFailed={data.agentsFailed}
+            onRetryAgents={data.agentsReading ? null : data.retryAgents}
             workspaceNames={workspaceNames}
             online={online}
             banner={banner}

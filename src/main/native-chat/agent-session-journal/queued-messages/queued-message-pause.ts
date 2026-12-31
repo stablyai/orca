@@ -48,7 +48,7 @@ export type QueueCard = {
 }
 
 /** Restate clear-lift first, then active Stop/reopen marks so the lift cannot erase them. */
-export type JournalQueuePauseRestatement = {
+type JournalQueuePauseRestatement = {
   lifted: boolean
   failureHeld?: boolean
   liveStop: JournalStopEvent | null

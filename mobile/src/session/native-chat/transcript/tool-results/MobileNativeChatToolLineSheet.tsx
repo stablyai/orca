@@ -13,7 +13,7 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { mobileNativeChatStepExitCode } from './mobile-native-chat-step-words'
-import { errorMessage } from '../../../../../../src/shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** Long enough to read "Copied", short enough that a second copy finds the button ready. */
 const COPIED_MS = 1600

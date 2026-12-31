@@ -2,7 +2,7 @@
 // read a page opens with (its status, its row, its chat list), and each chat's transcript stream
 // since its last snapshot. Kept in memory for the launch, as Home keeps a computer's last list.
 import { z } from 'zod'
-import type { RpcResponse } from '../../../../src/shared/remote-runtime/rpc/rpc-response-shape'
+import type { RpcResponse } from '#shared/remote-runtime/rpc/rpc-response-shape'
 
 const KEPT_READS: ReadonlySet<string> = new Set(['status.get', 'bots.list', 'bots.chatTree'])
 const TRANSCRIPT_METHOD = 'agentSession.subscribe'

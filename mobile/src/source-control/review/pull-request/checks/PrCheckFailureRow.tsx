@@ -16,7 +16,7 @@ import type { Translate } from '../../../../i18n/mobile-i18n'
 import { openExternalLink } from '../../../../platform/external-links/external-link'
 import { useClipboardWriter } from '../../../../platform/clipboard/clipboard'
 import { triggerError } from '../../../../platform/haptics/haptics'
-import type { PRCheckDetail } from '../../../../../../src/shared/github/checks/check-types'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
 import { LIST_LEADING_SLOT, LIST_ROW_PADDING } from '../../../../components/list/ListGroup'
 import { AutoHeight } from '../../../../components/motion/AutoHeight'
 import { PullDownMenu } from '../../../../components/nav-bar/PullDownMenu'
@@ -209,10 +209,10 @@ export function PrCheckFailureRow({
           {actionable && fixShown ? (
             <MobilePendingButton
               label={fixLabel}
-              icon={<Sparkles size={17} color={colors.bgBase} strokeWidth={2.2} />}
+              icon={<Sparkles size={17} color={colors.onAccent} strokeWidth={2.2} />}
               style={styles.fix}
               labelStyle={styles.fixLabel}
-              spinnerColor={colors.bgBase}
+              spinnerColor={colors.onAccent}
               pending={fixBusy}
               disabled={!fixAvailable}
               onPress={onFix}
@@ -296,10 +296,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     gap: spacing.sm,
     paddingHorizontal: spacing.lg,
-    borderRadius: radii.control,
-    backgroundColor: colors.surfaceBright
+    borderRadius: radii.button,
+    backgroundColor: colors.accentBlue
   },
-  fixLabel: { ...type.button, color: colors.bgBase },
+  fixLabel: { ...type.button, color: colors.onAccent },
   error: {
     borderLeftWidth: 2,
     borderLeftColor: colors.statusRed,

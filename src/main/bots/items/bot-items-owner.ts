@@ -35,9 +35,9 @@ import { askedTextOf, skippedQuestionsOf } from './bot-item-waiting-ask-keep'
 import { chatQuestionsAnswered } from './bot-item-chat-questions'
 import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
 
-export type BotItemOwnerOutcome = { uid: string; eventId: number | null; woke: boolean }
+type BotItemOwnerOutcome = { uid: string; eventId: number | null; woke: boolean }
 
-export type BotItemOwnerSnoozeInput = {
+type BotItemOwnerSnoozeInput = {
   /** Each item with the newest event by anyone but the owner that the owner's view showed. */
   items: readonly { uid: string; othersLastEventId: number }[]
   /** Null brings the items back. */

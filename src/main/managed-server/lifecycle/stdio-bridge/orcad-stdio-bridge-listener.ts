@@ -13,7 +13,7 @@ import type {
 import { listenForPortForward } from '../../../ssh/port-forwarding/ssh2-port-forward-provider'
 
 // OpenSSH defaults to 10 sessions; cap bridges at 8 to leave capacity for exec work.
-export const ORCAD_STDIO_BRIDGE_MAX_CHANNELS = 8
+const ORCAD_STDIO_BRIDGE_MAX_CHANNELS = 8
 const ORCAD_STDIO_BRIDGE_QUEUE_TIMEOUT_MS = 30_000
 
 /** Fails every waiting connection too: admitting them would ask again for the login that was just refused. */

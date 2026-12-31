@@ -36,6 +36,7 @@ import { HostSharedLinksSheet } from './host-shared-links-sheet'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
 import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../../src/shared/mcp-servers/mcp-servers'
 import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
+import { useComputerMenuReadAhead } from './use-computer-menu-read-ahead'
 
 function isErrorVerdict(v: ConnectionVerdict): boolean {
   return isConnectionOutage(v) || v.kind === 'auth-failed'
@@ -134,6 +135,7 @@ export function HostScreenHeader({ controller }: { controller: HostScreenControl
   const t = useMobileTranslation()
   const {
     actions,
+    client,
     connState,
     embedded,
     floatingWorkspaceEnabled,
@@ -150,6 +152,7 @@ export function HostScreenHeader({ controller }: { controller: HostScreenControl
     setMenuOpen(false)
     setSharedLinksOpen(false)
   }
+  useComputerMenuReadAhead(hostId, client, menuOpen)
   // The computer's own bot links, once it lists bots; a server's live under that server's account.
   const listsBots = controller.bots.some(
     (entry) => entry.kind === 'listed' && entry.hostId === LOCAL_EXECUTION_HOST_ID

@@ -16,6 +16,7 @@ export type NativeChatFindInput = {
 export type NativeChatFindEntry = {
   itemId: string
   sequence: number
+  contextBefore?: number | null
   count: number
   startIndex: number
 }
@@ -24,6 +25,9 @@ export type NativeChatFindEntry = {
 export type NativeChatFindHit = {
   itemId: string
   sequence: number
+  /** Exclusive history cursor leaving room for replies after this hit; null reads the tail.
+   *  Absent when no later message fits the hit's page, and from older hosts. */
+  contextBefore?: number | null
   occurrence: number
   index: number
 }
