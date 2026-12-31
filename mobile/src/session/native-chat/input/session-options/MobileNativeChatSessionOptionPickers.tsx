@@ -91,6 +91,7 @@ type PresentationProps = {
   /** The sheet's title: the agent's name. */
   title?: string
   context?: MobileNativeChatContext
+  compactPill?: boolean
   presentation: MobileNativeChatPickerPresentation | null
   onNavigate: (page: string | null) => void
   onDrawerOpen: (page: string) => void
@@ -287,6 +288,7 @@ function PickersBody(
         }
         accessibleName={pillAccessibleName}
         disabled={!canOpen}
+        compact={props.compactPill}
         onPress={() => {
           if (!canOpen) {
             return

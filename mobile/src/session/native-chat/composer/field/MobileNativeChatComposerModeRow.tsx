@@ -44,6 +44,10 @@ export function MobileNativeChatComposerModeRow({
     sessionOptions?.controller.snapshot.some(
       (entry) => entry.id !== 'interactionMode' && entry.settable
     ) === true || Boolean(sessionOptions?.harnessSwitch?.activeAgent)
+  const planOn = sessionOptions?.controller.snapshot.some(
+    ({ id, kind }) =>
+      id === 'interactionMode' && kind.type === 'select' && kind.currentValue === 'plan'
+  )
   return (
     <Animated.View style={[styles.leadingExtras, fade]}>
       <View ref={keepsFocus} style={styles.leadingExtrasRow}>
@@ -53,6 +57,7 @@ export function MobileNativeChatComposerModeRow({
             {...sessionOptions}
             title={title}
             context={context}
+            compactPill={planOn || goalChip !== null}
             sendInFlight={sendInFlight}
             presentation={picker}
             // A pick that lands after Done must not reopen the closing sheet.

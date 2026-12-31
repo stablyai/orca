@@ -1,4 +1,4 @@
-import { Pressable, Text } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 import { X, type LucideIcon } from 'lucide-react-native'
 import { radii, spacing, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
@@ -44,7 +44,10 @@ export function MobileNativeChatComposerModeChip({
       testID={testID}
     >
       <Icon size={15} color={colors.textPrimary} strokeWidth={2} />
-      <Text style={styles.label}>{label}</Text>
+      <View style={styles.labelRoom}>
+        <View style={styles.labelLine} />
+        <Text style={styles.label}>{label}</Text>
+      </View>
       <X size={14} color={colors.textMuted} strokeWidth={2} />
     </Pressable>
   )
@@ -55,16 +58,29 @@ const stylesSheet = themedStyleSheet((colors) => ({
     height: COMPOSER_CONTROL_SIZE,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingLeft: spacing.md,
-    paddingRight: spacing.sm,
+    gap: spacing.xs,
+    paddingLeft: 10,
+    paddingRight: 6,
     borderRadius: radii.pill,
     backgroundColor: colors.translucentFill,
-    flexShrink: 0
+    // From the icon and the X alone up to the whole label, in the room the model pill leaves.
+    flexGrow: 1,
+    flexBasis: 53,
+    maxWidth: 'max-content'
   },
+  // A label that does not fit wraps below this line, out of sight.
+  labelRoom: {
+    flex: 1,
+    height: COMPOSER_CONTROL_SIZE,
+    overflow: 'hidden',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center'
+  },
+  labelLine: { height: COMPOSER_CONTROL_SIZE },
   label: {
     color: colors.textPrimary,
-    fontSize: typography.bodySize,
+    fontSize: typography.metaSize,
     fontWeight: '500'
   }
 }))

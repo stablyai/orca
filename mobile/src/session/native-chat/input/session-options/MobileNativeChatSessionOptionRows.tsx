@@ -57,6 +57,7 @@ export function ModelPill({
   leadingElement,
   accessibleName,
   disabled,
+  compact = false,
   onPress
 }: {
   primary: string
@@ -68,6 +69,8 @@ export function ModelPill({
   leadingElement?: ReactNode
   accessibleName: string
   disabled: boolean
+  /** Smaller beside a mode chip, so both fit one row. */
+  compact?: boolean
   onPress: () => void
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
@@ -79,7 +82,11 @@ export function ModelPill({
       accessibilityLabel={accessibleName}
       accessibilityRole="button"
       accessibilityState={{ disabled }}
-      style={({ pressed }) => [styles.pill, pressed && !disabled && styles.pressed]}
+      style={({ pressed }) => [
+        styles.pill,
+        compact && styles.pillCompact,
+        pressed && !disabled && styles.pressed
+      ]}
       onPress={onPress}
       disabled={disabled}
       hitSlop={6}
@@ -106,7 +113,11 @@ export function ModelPill({
       ) : null}
       {!Icon ? (
         <Text
-          style={[styles.pillText, disabled && styles.pillTextDisabled]}
+          style={[
+            styles.pillText,
+            compact && styles.pillTextCompact,
+            disabled && styles.pillTextDisabled
+          ]}
           numberOfLines={1}
           ellipsizeMode="tail"
         >
@@ -376,6 +387,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderRadius: radii.pill,
     backgroundColor: colors.composerControl
   },
+  pillCompact: { paddingLeft: 10, paddingRight: 8 },
+  pillTextCompact: { fontSize: typography.metaSize },
   // A web page would shrink these with the label, down to a dot.
   pillIcon: { flexShrink: 0 },
   pillText: {
