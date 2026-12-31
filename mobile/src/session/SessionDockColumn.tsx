@@ -12,6 +12,7 @@ import { NAV_BAR_HEIGHT } from '../components/nav-bar/NavBar'
 import { MotionView } from '../components/motion/css-transition'
 import { useMotionState } from '../components/motion/page-motion'
 import { CONTENT_RESIZE_MS, SHEET_CURVE } from '../components/motion/sheet-motion-values'
+import { OutsideNavRail } from '../layout/nav-rail-scope'
 import { useThemedStyles } from '../theme/themed-styles'
 
 type ColumnProps = SessionDockPanelContentProps & { availableWidth: number }
@@ -108,15 +109,17 @@ function DockColumn({
         </GestureHandlerRootView>
         {/* The column frame paints at once; its panel fills in from local disk with no spinner. */}
         <Suspense fallback={null}>
-          <SessionDockPanelContent
-            activePanel={activePanel}
-            hostId={hostId}
-            worktreeId={worktreeId}
-            name={name}
-            itemsOpen={itemsOpen}
-            itemsSlot={itemsSlot}
-            onRequestClose={onRequestClose}
-          />
+          <OutsideNavRail>
+            <SessionDockPanelContent
+              activePanel={activePanel}
+              hostId={hostId}
+              worktreeId={worktreeId}
+              name={name}
+              itemsOpen={itemsOpen}
+              itemsSlot={itemsSlot}
+              onRequestClose={onRequestClose}
+            />
+          </OutsideNavRail>
         </Suspense>
       </MotionView>
     </Animated.View>
