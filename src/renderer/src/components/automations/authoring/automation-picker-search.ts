@@ -35,7 +35,7 @@ export function shownWorkspaceBranch(
 }
 
 function scoreWorkspaceName(name: string, rawQuery: string, composedQuery: string | null): number {
-  const score = defaultFilter(foldPickerSearchText(name), foldPickerSearchText(rawQuery), [])
+  const score = defaultFilter(foldLatinAccents(name), foldLatinAccents(rawQuery), [])
   return score > 0 || composedQuery === null
     ? score
     : defaultFilter(composeQuickOpenText(foldPickerSearchText(name)), composedQuery, [])
