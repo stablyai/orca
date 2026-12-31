@@ -333,7 +333,7 @@ describe('cleanupCompanionMembersForWorktree', () => {
         checkClean: () => assertCompanionMembersCleanForRemoval(workspace),
         companion: members[1],
         checkout: path.join(taskRoot, 'web'),
-        remove: (options: { force?: boolean; isRetry?: boolean } = {}) =>
+        remove: (options: { force?: boolean; isRetry?: boolean; deleteBranch?: boolean } = {}) =>
           cleanupCompanionMembersForWorktree({
             ...workspace,
             deleteBranch: true,
@@ -428,7 +428,20 @@ describe('cleanupCompanionMembersForWorktree', () => {
     expect(git(other, 'branch', '--list', 'detached-*')).toBe('')
   })
 
-  it('drops a missing checkout unforced only when its source repository was deleted too', async () => {
+  it('recognizes a companion removed through Git with its branch deleted', async () => {
+    const { webPath, createWorkspace } = await createWorkspaces()
+    const { checkout, checkClean, remove } = await createWorkspace('retired')
+    git(webPath, 'worktree', 'remove', checkout)
+    await expect(checkClean()).rejects.toThrow('Could not verify git status')
+    git(webPath, 'branch', '-d', 'retired')
+    const before = git(webPath, 'worktree', 'list', '--porcelain')
+    await checkClean()
+    await remove({ deleteBranch: false })
+    expect(git(webPath, 'worktree', 'list', '--porcelain')).toBe(before)
+    expect(git(webPath, 'branch', '--format=%(refname:short)')).toBe('main')
+  })
+
+  it('refuses a stale registration until the source repository is deleted', async () => {
     const { webPath, createWorkspace } = await createWorkspaces()
     const { checkout, companion, checkClean, remove } = await createWorkspace('erased')
     await fs.rm(checkout, { recursive: true })
