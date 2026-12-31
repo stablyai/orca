@@ -66,10 +66,12 @@ function openedBy({ source: { item } }: JournalOutlineRow): string | undefined {
   return item.body.kind === 'turn' ? item.body.userItemId : undefined
 }
 
-/** Finds the message a turn names, by its own ID or the ID the provider gave it. */
-function openerFinder({ rows, sends }: JournalOutlineRows) {
-  const byId = new Map(rows.map((row) => [row.source.item.itemId, row]))
-  const sentAs = new Map(
+const isAsked = ({ source: { item } }: JournalOutlineRow) =>
+  item.body.kind === 'message' && item.body.role === 'user'
+
+/** A turn may name its message by the ID the provider gave it; the first send holding it counts. */
+const sentAs = (sends: readonly JournalOutlineSend[]) =>
+  new Map(
     sends
       .toReversed()
       .map(({ submission }) => [
@@ -77,27 +79,27 @@ function openerFinder({ rows, sends }: JournalOutlineRows) {
         agentJournalSubmissionKey(submission.clientMessageId)
       ])
   )
-  return (id: string) => byId.get(id) ?? byId.get(sentAs.get(id) ?? '')
-}
 
 const recordsTurns = (rows: readonly JournalOutlineRow[]) =>
   rows.some(({ source }) => source.item.turnScope !== undefined)
 
 /** Whether these rows depend on nothing older, so no saved question gains a reply or a steer. */
-export function journalOutlineRowsStandAlone(read: JournalOutlineRows): boolean {
-  const find = openerFinder(read)
+export function journalOutlineRowsStandAlone({ rows, sends }: JournalOutlineRows): boolean {
+  const ids = new Set(rows.map((row) => row.source.item.itemId))
+  const aliases = sentAs(sends)
   let asked = false
   return (
-    recordsTurns(read.rows) &&
-    read.rows.every((row) => {
+    recordsTurns(rows) &&
+    rows.every((row) => {
       const { body, turnScope } = row.source.item
-      asked ||= body.kind === 'message' && body.role === 'user'
+      asked ||= isAsked(row)
       const opener = openedBy(row)
-      const named = [turnScope?.kind === 'turn' ? turnScope.turnItemId : undefined, opener]
       return (
-        named.every((id) => id === undefined || find(id) !== undefined) &&
+        (turnScope?.kind !== 'turn' || ids.has(turnScope.turnItemId)) &&
         // A turn that names no message belongs to the nearest one before it.
-        (asked || body.kind !== 'turn' || opener !== undefined)
+        (opener === undefined
+          ? asked || body.kind !== 'turn'
+          : ids.has(opener) || ids.has(aliases.get(opener) ?? ''))
       )
     })
   )
@@ -112,19 +114,22 @@ export function planJournalOutlineCache(
 ): JournalOutlineCache | undefined {
   const { rows, sends } = read
   const turn = rows.findLast((row) => ![undefined, row.source.item.itemId].includes(openedBy(row)))
-  const opener = turn && openerFinder(read)(openedBy(turn)!)
+  const named = turn && openedBy(turn)!
+  const sent = named && sentAs(sends).get(named)
+  const opener = rows.findLast(({ source: { item } }) => [named, sent].includes(item.itemId))
   if (!opener) {
     return undefined
   }
   const sequence = opener.sequence - 1
-  const finished = rows.filter((row) => row.sequence <= sequence)
-  const unsaved = finished.filter((row) => row.sequence > (saved?.sequence ?? -1)).length
-  if (unsaved < (saved ? MIN_ROWS_BETWEEN_SAVES : 1)) {
+  const firstLaterRow = rows.findIndex((row) => row.sequence > sequence)
+  const finished = rows.slice(0, firstLaterRow)
+  const unsaved = saved ? finished.filter((row) => row.sequence > saved.sequence) : finished
+  if (unsaved.length < (saved ? MIN_ROWS_BETWEEN_SAVES : 1)) {
     return undefined
   }
-  const finishedIds = new Set(finished.map((row) => row.source.item.itemId))
+  const asked = new Set(finished.filter(isAsked).map((row) => row.source.item.itemId))
   const isFinished = ({ submission }: JournalOutlineSend) =>
-    finishedIds.has(agentJournalSubmissionKey(submission.clientMessageId))
+    asked.has(agentJournalSubmissionKey(submission.clientMessageId))
   // A rewind keeps a removed message's send, so sends are covered only up to the first such one.
   const uncovered = sends.find((send) => !isFinished(send))
   const lastSend = sends.at(-1)?.ordinal ?? base?.sendOrdinal ?? -1
@@ -134,7 +139,7 @@ export function planJournalOutlineCache(
     base?.rowOrdinal ?? -1
   )
   const later = {
-    rows: rows.filter((row) => row.sequence > sequence),
+    rows: rows.slice(firstLaterRow),
     sends: sends.filter((send) => send.ordinal > sendOrdinal)
   }
   const firstLater = entries.findIndex((entry) => entry.sequence > sequence)
