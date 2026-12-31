@@ -162,8 +162,9 @@ it('routes two webhooks in one all-reply room only to their own seats until a me
     ...binding(1)
   })
   const entries = [automation, other]
+  const now = 1_800_000_000_000
   const envelope = {
-    receivedAt: Date.now(),
+    receivedAt: now,
     contentType: 'application/json',
     headers: {},
     body: {
@@ -198,6 +199,7 @@ it('routes two webhooks in one all-reply room only to their own seats until a me
       () => new Set()
     )
     const runs = new WebhookCallRuns({
+      now: () => now,
       ledger,
       automations,
       runs: (id) => saved.listAutomationRuns(id),
@@ -216,14 +218,14 @@ it('routes two webhooks in one all-reply room only to their own seats until a me
         const delivery = ConnectorDelivery.parse({
           kind: 'trigger',
           deliveryId: callId,
-          expiresAt: Date.now() + 60000,
+          expiresAt: now + 60000,
           conversation: { source: 'webhook', externalId: callId },
           automationId: entries[index]!.id,
           triggerId: rule.id,
           botId,
           event: {
             key: callId,
-            occurredAt: Date.now(),
+            occurredAt: now,
             actorId: webhookActorId(hook(index)),
             webhook: { callId, epoch: 1 }
           }
