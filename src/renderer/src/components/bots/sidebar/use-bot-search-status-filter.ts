@@ -31,8 +31,8 @@ export function useBotSearchStatusFilter(
     [read]
   )
   const homes = useMemo<BotHomeWorkerInput[]>(
-    () => read.map((entry) => ({ home: entry.home, bot: entry.kind === 'bot' ? entry.bot : null })),
-    [read]
+    () => bots.map(({ home, bot }) => ({ home, bot })),
+    [bots]
   )
   const homeWorkers = useBotHomeWorkers(homes)
   const workersByHome = useMemo(
@@ -76,19 +76,9 @@ export function useBotSearchStatusFilter(
               failed: false,
               hostDown: !liveHosts.has(entry.group.hostId),
               itemsNeedYou: false,
-              workerStatuses:
-                workersByHome.get(getFolderWorkspaceHostIdentity(entry.home))?.workerStatuses ?? []
+              // As on its row, a room's status leaves its workspaces out.
+              workerStatuses: []
             }
       ).some((status) => picked.has(status))
-  }, [
-    active,
-    bots,
-    facts,
-    botStatuses,
-    roomStatuses,
-    movedRoomStatuses,
-    workersByHome,
-    liveHostIds,
-    picked
-  ])
+  }, [active, bots, facts, botStatuses, roomStatuses, movedRoomStatuses, liveHostIds, picked])
 }
