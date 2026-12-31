@@ -19,7 +19,17 @@ export function registerOcamlLanguage(monaco: Pick<typeof Monaco, 'languages'>):
         { open: '[', close: ']' },
         { open: '(', close: ')' },
         { open: '"', close: '"', notIn: ['string', 'comment'] }
-      ]
+      ],
+      surroundingPairs: [
+        { open: '{', close: '}' },
+        { open: '[', close: ']' },
+        { open: '(', close: ')' },
+        { open: '"', close: '"' },
+        { open: "'", close: "'" }
+      ],
+      folding: {
+        markers: { start: /^\s*\(\*\s*#region\b/, end: /^\s*\(\*\s*#endregion\b/ }
+      }
     }
   })
 }
