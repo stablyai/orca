@@ -177,8 +177,7 @@ function paneInputGuard(session: PtyInputForwardSession) {
     if (id && inputAvailable !== false) {
       return false
     }
-    const kept = id ?? session.restoredPtyIdForTransport
-    if (kept && api.keepsInput?.(kept)) {
+    if (id && api.keepsInput?.(id)) {
       return false
     }
     if (!isPersonTypedTerminalInput(data, { excludeQueryReplies: false })) {

@@ -17,6 +17,7 @@ import {
   sendPty,
   invokePty,
   getPtyDataListenerCount,
+  learnInputShell,
   writePty,
   ptyReconnectApi
 } from './pty-direct-port-bridge'
@@ -124,11 +125,11 @@ export const ptySessionControlApi = {
     antigravityAccountNotice?: TerminalLaunchResult['antigravityAccountNotice']
     shellReadyArmed?: boolean
     effectiveShellOverride?: string
-  }> => ipcRenderer.invoke('pty:spawn', opts),
+  }> => learnInputShell(ipcRenderer.invoke('pty:spawn', opts)),
   attachPane: (
     request: PaneAttachRequest
   ): Promise<PaneAttachReply<Awaited<ReturnType<PtyApi['spawn']>>>> =>
-    ipcRenderer.invoke('pty:attachPane', request),
+    learnInputShell(ipcRenderer.invoke('pty:attachPane', request)),
   write: (id: string, data: string, inputKind: TerminalInputKind): void => {
     writePty({ id, data, inputKind })
   },

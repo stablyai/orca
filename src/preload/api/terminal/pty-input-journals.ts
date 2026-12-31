@@ -37,6 +37,8 @@ export function endsLine(data: string): boolean {
 
 /** What was typed into each terminal and not yet confirmed by the terminal service, which outlives the backend. */
 export class PtyInputJournals {
+  /** The shell of each terminal whose service numbers input. */
+  private readonly shells = new Map<string, string>()
   private readonly lines = new Map<string, Line>()
   private open = false
   private outcome = { restarted: false, delivered: 0, dropped: 0 }
@@ -44,7 +46,20 @@ export class PtyInputJournals {
   constructor(private readonly onLost: (id: string, endsLine: boolean) => void) {}
 
   has(id: string): boolean {
-    return this.lines.has(id)
+    return this.shells.has(id)
+  }
+
+  /** Every start or attach names the shell. What waits for another one never reaches it. */
+  learn(id: string, shell: string | undefined): void {
+    const line = this.lines.get(id)
+    if (line && line.shell !== shell) {
+      this.lose(id, line)
+    }
+    if (shell) {
+      this.shells.set(id, shell)
+    } else {
+      this.shells.delete(id)
+    }
   }
 
   /** Text that must reach the terminal before anything newer. */
@@ -53,7 +68,7 @@ export class PtyInputJournals {
     return !!line && (!this.open || line.held) && line.journal.hasUnacknowledgedInput()
   }
 
-  start(id: string, shell: string): Line {
+  private start(id: string, shell: string): Line {
     const line: Line = {
       shell,
       journal: createRemoteRuntimeInputJournal({
@@ -76,10 +91,11 @@ export class PtyInputJournals {
   }
 
   write(id: string, data: string): void {
-    const line = this.lines.get(id)
-    if (!line) {
+    const shell = this.shells.get(id)
+    if (!shell) {
       return
     }
+    const line = this.lines.get(id) ?? this.start(id, shell)
     line.endsLine = endsLine(data)
     line.interrupted ||= !this.open
     line.journal.send(
@@ -97,8 +113,8 @@ export class PtyInputJournals {
 
   /** Settles once the text is kept for the terminal; a long paste also waits for earlier parts to arrive. */
   async writeAccepted(id: string, data: string): Promise<boolean> {
-    const line = this.lines.get(id)
     this.write(id, data)
+    const line = this.lines.get(id)
     while (
       line &&
       this.open &&
@@ -121,6 +137,9 @@ export class PtyInputJournals {
       return
     }
     if (ack.reason && ack.reason !== 'gap' && ack.reason !== 'not-ready') {
+      if (ack.reason === 'other-shell' || ack.reason === 'unsupported') {
+        this.shells.delete(id)
+      }
       if (ack.reason !== 'unknown' || !this.restartStream(id, line)) {
         this.lose(id, line)
       }
@@ -166,8 +185,14 @@ export class PtyInputJournals {
     this.report()
   }
 
-  /** The terminal ended or a phone took it, so waiting text has nowhere to go. */
-  forget(id: string): void {
+  ended(id: string): void {
+    this.forgetWaiting(id, true)
+    this.forget(id)
+    this.shells.delete(id)
+  }
+
+  /** What is still unconfirmed is dropped without a notice. */
+  private forget(id: string): void {
     const line = this.lines.get(id)
     if (line) {
       this.lines.delete(id)

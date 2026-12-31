@@ -65,7 +65,7 @@ function loseInput(id: string, ended: boolean): void {
 }
 
 function refuseInterruptedInput(id: string, data: string): boolean {
-  if (!portOpen) {
+  if (!portOpen && (interrupted.has(id) || !journals.has(id))) {
     loseInput(id, endsLine(data))
     return true
   }
@@ -126,10 +126,10 @@ function hasPtyId(payload: unknown): payload is { id: string } {
 
 function forgetInput(payload: unknown): void {
   if (hasPtyId(payload)) {
-    journals.forget(payload.id)
     progress.delete(payload.id)
     interrupted.delete(payload.id)
     droppedReconnectInputPtyIds.delete(payload.id)
+    journals.ended(payload.id)
   }
 }
 
@@ -198,15 +198,6 @@ function startPtyDelivery(): void {
       // A phone can take control before the renderer hears about it. No connection was lost.
       const paused = 'paused' in payload && payload.paused === true
       settleInput(payload.id, state, payload.ok || paused)
-      if (
-        payload.ok &&
-        !progress.has(payload.id) &&
-        !journals.has(payload.id) &&
-        'shell' in payload &&
-        typeof payload.shell === 'string'
-      ) {
-        journals.start(payload.id, payload.shell)
-      }
     }
   })
   onPortOpen((_replacement, restarted) => {
@@ -218,6 +209,20 @@ function startPtyDelivery(): void {
     reportDropped()
     untilInputReturns.splice(0).forEach((run) => run())
   })
+}
+
+/** Takes from a start or attach reply which shell the window may number input for. */
+export async function learnInputShell<T>(pending: Promise<T>): Promise<T> {
+  const reply = await pending
+  if (direct) {
+    const attached = reply && typeof reply === 'object' && 'terminal' in reply
+    const terminal = attached ? reply.terminal : reply
+    if (hasPtyId(terminal)) {
+      const shell = 'inputShell' in terminal ? terminal.inputShell : undefined
+      journals.learn(terminal.id, typeof shell === 'string' ? shell : undefined)
+    }
+  }
+  return reply
 }
 
 export function sendPty(channel: string, ...args: [] | [unknown]): void {
@@ -244,7 +249,7 @@ export function writePty(payload: {
   ) {
     sendStream({ t: 'pty', c: 'pty:write', p: payload })
   } else if (journals.has(payload.id)) {
-    if (!refuseLineSuffix(payload.id, payload.data)) {
+    if (!refuseInterruptedInput(payload.id, payload.data)) {
       journals.write(payload.id, payload.data)
     }
   } else if (!refuseInterruptedInput(payload.id, payload.data)) {
@@ -280,7 +285,7 @@ const writeAccepted: PtyApi['writeAccepted'] = async (id, data, inputKind, optio
     return portOpen ? invokePty<boolean>('pty:writeAccepted', request) : false
   }
   if (journals.has(id) && !options?.requireStartupDialog) {
-    return !refuseLineSuffix(id, data) && journals.writeAccepted(id, data)
+    return !refuseInterruptedInput(id, data) && journals.writeAccepted(id, data)
   }
   if (refuseInterruptedInput(id, data)) {
     return false

@@ -281,7 +281,10 @@ function mockPtyPorts() {
   const pair = createMockPortPair()
   const replacement = createMockPortPair()
   let current = pair
-  const ipc = Object.assign(new EventEmitter(), { send: vi.fn(), invoke: async () => true })
+  const ipc = Object.assign(new EventEmitter(), {
+    send: vi.fn(),
+    invoke: async (_channel: string): Promise<unknown> => true
+  })
   vi.doMock('electron', () => ({ ipcRenderer: ipc }))
   vi.doMock(import('#shared/backend/desktop-core-owner-switch'), async (importOriginal) => ({
     ...(await importOriginal()),
@@ -425,15 +428,15 @@ it('delivers typing once and in order through two lost connections, or none of w
     ptyApi.onDroppedReconnectInput?.((ids) => lost.push(...ids))
     ptyApi.onData(() => {})
     await flush()
-    ptyApi.write('t', 'a', 'driving')
-    await flush()
-    settle(pair, { seq: 1, ok: true, shell: 'shell-1' })
-    await flush()
+    let inputShell = 'shell-1'
+    ipc.invoke = async (channel) => channel !== 'pty:spawn' || { id: 't', inputShell }
+    const attach = () => ptyApi.spawn({ cols: 80, rows: 24, sessionId: 't' })
+    await attach()
     ptyApi.write('t', 'b', 'driving')
     ptyApi.write('t', 'c', 'driving')
     await flush()
     // The shell gets "b"; its confirmation and "c" are lost with the connection.
-    apply(first[1], () => {})
+    apply(first[0], () => {})
     ipc.emit('backend:connectionChanged', {}, { connected: false })
     ptyApi.write('t', '\r', 'driving')
     await reopen(replacement)
@@ -467,6 +470,16 @@ it('delivers typing once and in order through two lost connections, or none of w
     await flush()
     expect(lost).toEqual(['t'])
     ptyApi.write('t', '\r', 'driving')
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(third).toEqual([])
+    // Another shell answers for the terminal while "h" waits for the old one.
+    ptyApi.write('t', 'h', 'driving')
+    await flush()
+    const waiting = third.splice(0)[0].p
+    settle(last, { ...waiting, applied: 0, reason: 'not-ready' })
+    await flush()
+    inputShell = 'shell-2'
+    await attach()
     await vi.advanceTimersByTimeAsync(10_000)
     expect(third).toEqual([])
   } finally {

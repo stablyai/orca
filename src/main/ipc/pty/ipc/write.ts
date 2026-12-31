@@ -8,7 +8,7 @@ import type { PtyWindowHolderRegistry } from '../delivery/pty-window-holder'
 import { getPtyIpc, type PtyWebContents } from '../../../runtime/terminal/pty/pty-host-bindings'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { TerminalInputPausedError } from '../../../runtime/terminal/input/terminal-input-admission'
-import { createPtyWriteInput, numberedInputShell } from '../delivery/write-input'
+import { createPtyWriteInput } from '../delivery/write-input'
 import { ptyOwnership } from '../../../providers/pty/ownership-state'
 import { installPtyTerminalAttentionIpcHandler } from './terminal-attention'
 import { observeTerminalUserInput } from '../../../telemetry/protected-milestones'
@@ -131,14 +131,7 @@ export function installPtyWriteIpcHandlers(deps: {
       try {
         if (!event.sender.isDestroyed()) {
           const paused = error instanceof TerminalInputPausedError
-          const shell = ok ? numberedInputShell(id) : undefined
-          event.sender.send('pty:inputSettled', {
-            id,
-            seq,
-            ok,
-            ...(paused ? { paused } : {}),
-            ...(shell ? { shell } : {})
-          })
+          event.sender.send('pty:inputSettled', paused ? { id, seq, ok, paused } : { id, seq, ok })
         }
       } catch {
         // A retired document accounts for its unanswered writes on port loss.

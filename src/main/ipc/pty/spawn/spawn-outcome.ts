@@ -21,6 +21,8 @@ export type PtySpawnOutcome = {
     stablePaneOwner?: { handle: string; tabId: string; leafId: string }
     launchConfig?: SleepingAgentLaunchConfig
     agentResumeUnavailable?: true
+    /** The shell the window may number input for; absent while the terminal service cannot. */
+    inputShell?: string
   }
 }
 

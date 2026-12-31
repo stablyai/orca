@@ -1,4 +1,5 @@
 import { AGENT_LAUNCH_PANE_REFUSED_CODE } from '#shared/agent-launch/contracts/agent-launch-pane-verdict'
+import { numberedInputShell } from '../delivery/write-input'
 import { requireAcceptedSpawn } from '../spawn/spawn-outcome'
 import { runPtySpawn, normalizePtySpawnSessionId } from '../spawn/spawn-operation'
 import { checkPtyIpcLaunchPane, resolveEarlyPaneKey } from './spawn-begin'
@@ -200,6 +201,10 @@ export async function runPtyIpcSpawn(
   }
   if (ctx.codexResumeLaunch.codexResumeHome?.windowsRestartKeptOldAccount && outcome.result.id) {
     rememberWindowsFallbackLockProvenPty(outcome.result.id)
+  }
+  const inputShell = numberedInputShell(outcome.result.id)
+  if (inputShell) {
+    outcome.result = { ...outcome.result, inputShell }
   }
   return args.agentLaunch === undefined
     ? outcome.result
