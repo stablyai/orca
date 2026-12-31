@@ -1936,6 +1936,20 @@
       "wordsOnly": "텍스트로만 답변할 수 있습니다. 채팅에 파일을 보내려면 이 표시줄을 닫으세요.",
       "noLongerOpen": "더 이상 답변할 필요가 없습니다. 이 표시줄을 닫고 채팅으로 돌아가세요.",
       "openInItems": "항목에서 열기"
+    },
+    "install": {
+      "title": "채팅을 시작하려면 {{agent}}을(를) 설치하세요",
+      "continueTitle": "계속하려면 {{agent}}을(를) 설치하세요",
+      "install": "{{agent}} 설치",
+      "installShort": "설치",
+      "tryAgain": "다시 시도",
+      "failedTitle": "{{agent}}을(를) 설치하지 못했습니다",
+      "installing": "{{agent}} 설치 중",
+      "checkCommand": "설정 › 에이전트에서 명령을 확인하세요",
+      "orCheckCommand": "또는 설정 › 에이전트에서 명령을 확인하세요",
+      "website": "{{agent}} 웹사이트를 엽니다.",
+      "pairedTerminal": "이 채팅을 실행하는 컴퓨터의 터미널에서 설치됩니다.",
+      "terminalShort": "터미널에서 설치됩니다"
     }
   },
   "common": {
@@ -1945,6 +1959,7 @@
       "title": "불러올 수 없음",
       "generic": "문제가 발생했습니다. 다시 시도하세요.",
       "unreachable": "컴퓨터에 연결하지 못했습니다. 다시 시도하세요.",
+      "stillLoading": "컴퓨터에서 Orca를 아직 불러오는 중입니다. 잠시 후 다시 시도하세요.",
       "denied": "컴퓨터에서 Orca에 이 작업 권한을 주지 않았습니다.",
       "exists": "같은 이름의 항목이 이미 있습니다.",
       "missing": "이 항목은 더 이상 컴퓨터에 없습니다.",
@@ -2194,7 +2209,7 @@
       "serverTooLarge": "{{name}}: 워크스페이스가 너무 많아 표시할 수 없음"
     },
     "hostProtocolGate": {
-      "checkingCompatibility": "호스트 호환성 확인 중"
+      "checkingCompatibility": "컴퓨터 확인 중"
     },
     "hostRouteNoticeBanner": {
       "dismissNotice": "알림 닫기"
@@ -2577,6 +2592,7 @@
         "reasonEmpty": "게시할 내용이 없었습니다.",
         "reasonTooLong": "메시지가 너무 길어 Slack에 게시할 수 없습니다.",
         "reasonFile": "파일이 너무 커서 Slack에 게시할 수 없습니다.",
+        "changeFailed": "Slack 게시 설정을 변경하지 못했습니다. 다시 시도하세요.",
         "switch": "이 채팅을 Slack에 게시",
         "delete": "Slack에서 삭제",
         "channel": "{{channel}} 스레드에도 게시",
@@ -3258,6 +3274,7 @@
     },
     "unsavedEditsOffer": {
       "changedSince": "{{time}} 편집 이후 데스크톱에서 변경됨",
+      "closedSince": "컴퓨터에 더 이상 열려 있지 않습니다. {{time}} 편집 내용은 여기에만 있습니다",
       "copyMyEdits": "내 편집 복사",
       "discard": "버리기",
       "restore": "복원",
@@ -3770,7 +3787,8 @@
     "worktreeDelete": {
       "trustArchiveScriptFailed": "아카이브 스크립트를 신뢰하도록 설정하지 못했습니다.",
       "keptUnconfirmed": "Git에서 확인할 수 없어 Orca가 워크스페이스를 유지했습니다.",
-      "keptListed": "Git에 이 경로의 체크아웃이 등록되어 있어 Orca가 워크스페이스를 유지했습니다."
+      "keptListed": "Git에 이 경로의 체크아웃이 등록되어 있어 Orca가 워크스페이스를 유지했습니다.",
+      "archiveScriptChanged": "아카이브 스크립트가 실행되지 않았습니다. 승인한 후 orca.yaml이 변경되었습니다. 워크스페이스는 유지되었습니다. 새 스크립트를 검토하려면 다시 삭제하세요."
     }
   },
   "navigation": {
@@ -4832,9 +4850,9 @@
       "cli": "CLI",
       "cliOnly": "CLI 전용",
       "chatOnly": "채팅 전용",
-      "saveChangesTo": "{{name}}의 변경 사항을 저장할까요?",
-      "saveChangesToNotes": "노트 {{count}}개의 변경 사항을 저장할까요?",
-      "editsOnPhone": "편집한 내용은 이 휴대폰에만 있습니다.",
+      "saveChanges": "변경 사항을 저장할까요?",
+      "editsToNoteOnPhone": "{{name}}에서 편집한 내용은 이 휴대폰에만 있습니다.",
+      "editsToNotesOnPhone": "노트 {{count}}개에서 편집한 내용은 이 휴대폰에만 있습니다.",
       "saveAll": "모두 저장",
       "dontSave": "저장하지 않음",
       "copyNotes": "메모 복사",
@@ -5106,6 +5124,7 @@
       "pendingWork": "남은 작업과 메시지 처리가 끝날 때까지 기다린 후 이 명령을 사용하세요.",
       "promptPending": "에이전트가 질문 또는 승인 요청에 대한 응답을 기다리고 있습니다.",
       "questionChanged": "이 질문은 이미 답변되었거나 변경되었습니다.",
+      "botPaused": "이 봇은 일시 중지되었습니다.",
       "queueTooLarge": "대기열에 쌓인 텍스트가 너무 많습니다.",
       "quitTerminalAgent": "여기에서 채팅을 계속하려면 해당 에이전트를 종료하세요.",
       "reattachFile": "제거한 후 다시 첨부하세요.",
@@ -5214,7 +5233,7 @@
     },
     "presentation": {
       "loadingTabs": "탭 로드 중",
-      "tapToRetry": "{{status}} — 탭하여 다시 시도"
+      "tapToRetry": "{{status}} · 다시 시도"
     },
     "documentReaders": {
       "markdownFailed": "Markdown을 불러오지 못했습니다",
@@ -5307,6 +5326,7 @@
       "failed": "채팅에서 계속할 수 없습니다. {{detail}}",
       "failedAfterClose": "채팅에서 계속할 수 없습니다. {{detail}} 대화는 에이전트 기록에 있습니다.",
       "otherJob": "이 터미널에서 {{process}}이(가) 실행 중입니다. 종료한 뒤 채팅에서 계속하세요.",
+      "unsent": "여기에 아직 보내지 않은 메시지가 있습니다. 보내거나 지운 뒤 채팅에서 계속하세요.",
       "terminalChanged": "Orca가 확인하는 동안 이 터미널이 바뀌었습니다. 다시 시도하세요.",
       "tryAgain": "다시 시도하세요.",
       "unavailable": "이 컴퓨터에서는 {{agent}} 채팅을 사용할 수 없습니다.",
@@ -6345,8 +6365,8 @@
       "needsYourReview": "내 리뷰 필요",
       "openIssues": "열린 이슈",
       "closedIssues": "닫힌 이슈",
-      "closedPullRequests": "닫힌 풀 리퀘스트",
-      "mergedPullRequests": "병합된 풀 리퀘스트",
+      "closedPullRequests": "닫힌 PR",
+      "mergedPullRequests": "병합된 PR",
       "showMore": "더 보기"
     },
     "itemDetailPage": {
@@ -6503,7 +6523,7 @@
       "team": "팀",
       "updated": "업데이트됨",
       "newest": "최신순",
-      "pullRequests": "풀 리퀘스트"
+      "pullRequests": "PR"
     },
     "pickerProjection": {
       "allRepos": "모든 저장소",
@@ -6574,10 +6594,10 @@
     "taskViewOptions": {
       "noLinearTasks": "Linear 작업 없음",
       "noClosedIssues": "닫힌 이슈 없음",
-      "noClosedPullRequests": "닫힌 풀 리퀘스트 없음",
-      "noMergedPullRequests": "병합된 풀 리퀘스트 없음",
+      "noClosedPullRequests": "닫힌 PR 없음",
+      "noMergedPullRequests": "병합된 PR 없음",
       "noOpenIssues": "열린 이슈 없음",
-      "noOpenPullRequests": "열린 풀 리퀘스트 없음",
+      "noOpenPullRequests": "열린 PR 없음",
       "nothingForYou": "나에게 할당된 항목 없음"
     },
     "tasksCreateDrawers": {
@@ -6711,6 +6731,8 @@
       "loadGitLabTasksFailed": "GitLab 작업을 불러오지 못했습니다",
       "loadGitHubTasksFailed": "GitHub 작업을 불러오지 못했습니다",
       "loadLinearContextFailed": "Linear 컨텍스트를 불러오지 못했습니다",
+      "linearCredentialLocked": "저장된 Linear 자격 증명을 복호화하지 못했습니다. 키체인 접근을 허용하거나 Linear를 다시 연결하세요.",
+      "loadLinearIssuesFailed": "Linear 이슈를 불러오지 못했습니다. 다시 시도하세요.",
       "loadMoreGitHubTasksFailed": "GitHub 작업을 더 불러오지 못했습니다",
       "loadTasksFailed": "작업을 불러오지 못했습니다",
       "updateIssueSourceFailed": "이슈 소스를 업데이트하지 못했습니다",
@@ -6825,7 +6847,7 @@
   },
   "webShell": {
     "shellStateScreen": {
-      "checkingHost": "호스트 확인 중",
+      "checkingHost": "컴퓨터 확인 중",
       "connectToDownload": "최신 앱을 다운로드하려면 이 호스트에 연결하세요.",
       "documentLoadFailed": "다운로드한 앱을 열지 못했습니다.",
       "downloadFailed": "이 호스트에서 최신 앱을 다운로드하지 못했습니다.",
@@ -7167,6 +7189,7 @@
       "earlierRunQueued": "이전 예약 실행이 아직 시작을 기다리고 있어 Orca가 이 실행을 건너뛰었습니다.",
       "mailSenderNotConfirmed": "새 이메일이 이 규칙과 일치했지만 Orca가 Gmail의 확인 결과로 발신자를 확인할 수 없어 건너뛰었습니다.",
       "chatMoveInProgress": "이 채팅을 이동하고 있습니다. 메시지를 보내지 않았습니다.",
+      "gitIndexLocked": "Git의 index.lock 파일이 이 워크스페이스를 막고 있어 Orca가 이 실행을 건너뛰었습니다. Git 작업이 끝날 때까지 기다리세요. 여기서 실행 중인 Git 명령이 없다면 이 파일을 삭제한 후 다시 시도하세요. 파일 위치를 확인하려면 이 워크스페이스에서 다음을 실행하세요: git rev-parse --git-path index.lock",
       "sessionBusy": "세션 사용 중",
       "precheckDidNotExit": "사전 검사가 {{seconds}}초 안에 끝나지 않았습니다.",
       "newWorkspaceDidNotStart": "새 워크스페이스와 에이전트가 {{seconds}}초 안에 시작되지 않았습니다.",
@@ -7840,6 +7863,7 @@
         "slackRefusedReason": "Slack이 앱 설정을 거부했습니다: {{reason}}",
         "unknownBot": "Orca Cloud에 아직 이 봇이 등록되지 않았습니다. 1분 뒤에 다시 시도하세요.",
         "wrongWorkspace": "이 봇의 Slack 앱은 다른 워크스페이스에 있습니다. 먼저 Slack에서 제거하세요.",
+        "workspaceLimit": "이 봇은 이미 최대 한도인 Slack 워크스페이스 {{count}}개에 추가되어 있습니다. 그중 한 곳에서 제거한 다음 다시 시도하세요.",
         "notInstalled": "먼저 이 봇을 Slack에 추가하세요.",
         "unreachable": "Orca Cloud에 연결할 수 없습니다. 인터넷 연결을 확인하고 다시 시도하세요.",
         "orcaLimit": "지금은 Orca가 이 Slack 워크스페이스에 봇을 더 추가할 수 없습니다. 이 봇만 연결할 수는 있습니다."
@@ -10827,7 +10851,7 @@
       "children_one": "하위 워크스페이스 {{count}}개",
       "children_other": "하위 워크스페이스 {{count}}개",
       "more": "{{count}}개 더",
-      "pullRequest": "풀 리퀘스트 {{state}}",
+      "pullRequest": "PR {{state}}",
       "showFewer": "간단히 보기"
     }
   },
