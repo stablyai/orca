@@ -49,7 +49,7 @@ import { resetDesktopBrowserBridgeEnvironment } from '../desktop-browser-bridge/
 
 type DesktopRetirement = {
   retireMobileDesktopRelayEnvironment(id: string): void
-  retireBrowserClientHost(id: string): Promise<void>
+  retireBrowserClientHost?(id: string): Promise<void>
 }
 let desktop: DesktopRetirement | undefined
 export function setSavedServerDesktopRetirement(value: DesktopRetirement): void {
@@ -144,7 +144,7 @@ export async function invalidateRuntimeEnvironmentTransport(environmentId: strin
   desktop?.retireMobileDesktopRelayEnvironment(environmentId)
   resetDesktopBrowserBridgeEnvironment(environmentId)
   await reactivateRuntimeEnvironmentStatus(environmentId)
-  return desktop?.retireBrowserClientHost(environmentId)
+  return desktop?.retireBrowserClientHost?.(environmentId)
 }
 
 /** CLI update/rollback re-pairing needs a new status owner to publish the saved revision to renderers. */
