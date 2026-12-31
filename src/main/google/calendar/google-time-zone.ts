@@ -133,15 +133,13 @@ export function zonedInstant(date: string, time: string, timeZone: string): numb
   return zonedWallInstant(Date.parse(`${date}T${time}Z`), timeZone)
 }
 
-/** The instant `days` later on the same wall clock in the zone; null when the zone skips it. */
-export function addZonedDays(epochMs: number, days: number, timeZone: string): number | null {
+/** The instant `days` later on the same wall clock in the zone. */
+export function addZonedDays(epochMs: number, days: number, timeZone: string): number {
   // A repeated clock would otherwise come back as its first instant.
   if (days === 0) {
     return epochMs
   }
-  const wall = epochMs + zoneOffsetMs(epochMs, timeZone) + days * 86_400_000
-  const ms = zonedWallInstant(wall, timeZone)
-  return ms + zoneOffsetMs(ms, timeZone) === wall ? ms : null
+  return zonedWallInstant(epochMs + zoneOffsetMs(epochMs, timeZone) + days * 86_400_000, timeZone)
 }
 
 function zonedWallInstant(wall: number, timeZone: string): number {

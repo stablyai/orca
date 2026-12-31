@@ -1,11 +1,11 @@
 // `orca calendar update --series` takes times on the occurrence its ref names, but Google stores a
 // series' times as its first occurrence's.
-import { GoogleToolError } from '../google-api-client'
 import type { CalendarEvent } from './google-calendar-read'
 import type { EventTime } from './google-event-time'
 import { addDays, addZonedDays, zonedDate } from './google-time-zone'
 
-const instant = (event: CalendarEvent) => Date.parse(event.start.dateTime ?? '')
+// A rule that names its own days (BYDAY) would contradict a first occurrence moved off them.
+const NAMES_DAYS = /[;:]BY(?:DAY|MONTH|YEARDAY|WEEKNO)/i
 
 /** The given times moved from the occurrence's day to the series' first one, on the same clock. */
 export function timesOnFirstOccurrence({
@@ -24,44 +24,19 @@ export function timesOnFirstOccurrence({
   zones: { series: string; given: string }
 }): { start: EventTime | null; end: EventTime | null } {
   const dayOf = (event: CalendarEvent) =>
-    event.start.date ?? zonedDate(instant(event), zones.series)
-  const named = dayOf(occurrence)
+    event.start.date ?? zonedDate(Date.parse(event.start.dateTime ?? ''), zones.series)
   const first = dayOf(series)
-  const days = (Date.parse(first) - Date.parse(named)) / 86_400_000
-
+  let from = dayOf(occurrence)
   if (start) {
     const given = start.kind === 'day' ? start.date : zonedDate(start.ms, zones.given)
-    // A repeat rule can name its own days (BYDAY), which a moved first day would contradict.
-    if (given !== named) {
-      throw new GoogleToolError(
-        `That occurrence is on ${named} (${zones.series}), but --start is on ${given} (${zones.given}). --series changes the time of day and keeps the days: give a --start on ${named}, or drop --series to move only this occurrence. To move the series to other days, change its repeat in Google Calendar.`
-      )
+    if (given === first || series.recurrence?.some((rule) => NAMES_DAYS.test(rule))) {
+      from = given
     }
-  } else if (
-    end?.kind === 'time' &&
-    series.start.dateTime &&
-    (!occurrence.start.dateTime ||
-      addZonedDays(instant(occurrence), days, zones.given) !== instant(series))
-  ) {
-    throw new GoogleToolError(
-      `That occurrence doesn't start at its series' time of day (${zones.given}), so --end alone is unclear. Pass --start too, or --duration instead of --end.`
-    )
   }
-
-  const shift = (time: EventTime | null, flag: string): EventTime | null => {
-    if (!time) {
-      return null
-    }
-    if (time.kind === 'day') {
-      return { kind: 'day', date: addDays(time.date, days) }
-    }
-    const ms = addZonedDays(time.ms, days, zones.given)
-    if (ms === null) {
-      throw new GoogleToolError(
-        `The series starts on ${first}, when the clocks in ${zones.given} skip that ${flag} time. Pick another time.`
-      )
-    }
-    return { kind: 'time', ms }
-  }
-  return { start: shift(start, '--start'), end: shift(end, '--end') }
+  const days = (Date.parse(first) - Date.parse(from)) / 86_400_000
+  const shift = (time: EventTime | null): EventTime | null =>
+    time?.kind === 'day'
+      ? { kind: 'day', date: addDays(time.date, days) }
+      : time && { kind: 'time', ms: addZonedDays(time.ms, days, zones.given) }
+  return { start: shift(start), end: shift(end) }
 }

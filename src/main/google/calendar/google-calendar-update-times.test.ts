@@ -10,12 +10,14 @@ function storedEvent({
   start = { dateTime: '2026-12-04T10:00:00Z' },
   end = { dateTime: '2026-12-04T11:00:00Z' },
   attendees = [],
-  occurrence
+  occurrence,
+  rule = 'RRULE:FREQ=WEEKLY;BYDAY=TU'
 }: {
   start?: Time
   end?: Time
   attendees?: { email: string }[]
   occurrence?: { start: Time; end: Time }
+  rule?: string
 } = {}) {
   const original = {
     id: 'meeting',
@@ -23,7 +25,7 @@ function storedEvent({
     start,
     end,
     attendees,
-    ...(occurrence ? { recurrence: ['RRULE:FREQ=WEEKLY;BYDAY=TU'] } : {})
+    ...(occurrence ? { recurrence: [rule] } : {})
   }
   const writes: GoogleWrite[] = []
   const reads: string[] = []
@@ -188,24 +190,13 @@ it('an all-day series keeps its first day when an occurrence gets a new last day
   expect(writes[0].json).toEqual({ start: { date: '2026-10-06' }, end: { date: '2026-10-08' } })
 })
 
-it('changes nothing when a series cannot take the times given for an occurrence', async () => {
-  const anotherDay = storedEvent(tuesdays)
-  await expect(
-    anotherDay.update({
-      ref: 'meeting_1',
-      series: true,
-      title: 'Changed',
-      start: '2027-01-06T15:00'
-    })
-  ).rejects.toThrow('give a --start on 2027-01-05')
-  expect(anotherDay.writes).toEqual([])
+it.each([
+  ['stays on the days its rule names', 'RRULE:FREQ=WEEKLY;BYDAY=TU', '2026-10-06T19:00:00.000Z'],
+  ['moves along when its rule names none', 'RRULE:FREQ=WEEKLY', '2026-10-07T19:00:00.000Z']
+])('a series given a start one day later %s', async (_rule, rule, start) => {
+  const { writes, update } = storedEvent({ ...tuesdays, rule })
 
-  const movedAlone = storedEvent({
-    ...tuesdays,
-    occurrence: newYork('2027-01-05T14:00:00-05:00', '2027-01-05T15:00:00-05:00')
-  })
-  await expect(
-    movedAlone.update({ ref: 'meeting_1', series: true, end: '2027-01-05T16:00' })
-  ).rejects.toThrow('Pass --start too')
-  expect(movedAlone.writes).toEqual([])
+  await update({ ref: 'meeting_1', series: true, start: '2027-01-06T15:00' })
+
+  expect(writes[0].json).toMatchObject({ start: { dateTime: start } })
 })
