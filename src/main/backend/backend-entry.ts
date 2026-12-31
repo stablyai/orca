@@ -17,7 +17,7 @@ import { BackendPortRpc } from '#shared/backend/backend-port-rpc'
 import { setAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { agentTokenUsageDailySchema } from '#shared/telemetry/schemas/telemetry-agent-token-usage-schema'
 import { backendMessagePort, type BackendNativePort } from './backend-message-port'
-import { acceptSpeechPort } from './backend-speech-worker'
+import { acceptSpeechExit, acceptSpeechPort } from './backend-speech-worker'
 import { createBackendChildIpcParent, type BackendParentChannel } from './backend-ipc-port'
 import { createDesktopBackendEnvironment } from './node-service-environment'
 import { BackendDocumentPeers } from './backend-document-peers'
@@ -310,6 +310,7 @@ parent.on('message', (event) => {
     type?: unknown
     config?: unknown
     id?: unknown
+    code?: unknown
     error?: unknown
     document?: unknown
     reason?: unknown
@@ -317,6 +318,15 @@ parent.on('message', (event) => {
   const [port, ...surplus] = event.ports
   for (const extra of surplus) {
     extra.close()
+  }
+  if (
+    message?.type === 'speech-exit' &&
+    typeof message.id === 'number' &&
+    typeof message.code === 'number'
+  ) {
+    port?.close()
+    acceptSpeechExit(message.id, message.code)
+    return
   }
   if (
     message?.type === 'speech-worker' &&
