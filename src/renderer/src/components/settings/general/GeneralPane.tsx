@@ -101,10 +101,6 @@ export function GeneralPane(props: GeneralPaneProps): React.JSX.Element {
       getOrcaCloudTeamCapabilities(orcaProfileAuthStatus)?.teamPolicy
     )
   )
-  const includeRemoteServerUpdates = useAppStoreKey(
-    'remoteServerUpdates',
-    (remoteServerUpdates) => remoteServerUpdates.size > 0
-  )
   const updatesGroup = useUpdatesGroupSearchOptions(
     (props.hostScope ?? LOCAL_SETTINGS_HOST_SCOPE).target
   )
@@ -116,7 +112,6 @@ export function GeneralPane(props: GeneralPaneProps): React.JSX.Element {
       query,
       getGeneralUpdatesCardSearchEntries({
         includeUpdateDelay,
-        includeRemoteServerUpdates,
         ...updatesGroup
       })
     )

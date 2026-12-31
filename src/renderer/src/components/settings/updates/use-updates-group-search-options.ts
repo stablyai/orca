@@ -8,16 +8,20 @@ import { useServerUpdatesItself } from './use-server-updates-itself'
 /** What the Updates group offers for `target`; Orca web has only server rows, so it needs a server. */
 export function useUpdatesGroupSearchOptions(target: RuntimeClientTarget): {
   includeUpdatesHeading: boolean
+  includeRemoteServerUpdates: boolean
   selfUpdatingServerLabel: string | undefined
 } {
-  // The saved servers, not their update entries: those only exist after the first check.
+  const isWeb = isWebClientLocation()
+  const hasUpdateEntries = useAppStoreKey('remoteServerUpdates', (updates) => updates.size > 0)
+  // Update entries only exist after the first check, which web search has to be able to reach.
   const hasServer = useAppStoreKey('runtimeEnvironments', (environments) =>
     environments.some(isListedRemoteServer)
   )
   const updatesItself = useServerUpdatesItself(target)
   const label = useSettingsHostLabel(target)
   return {
-    includeUpdatesHeading: !isWebClientLocation() || hasServer || updatesItself,
+    includeUpdatesHeading: !isWeb || hasServer || updatesItself,
+    includeRemoteServerUpdates: hasUpdateEntries || (isWeb && hasServer),
     selfUpdatingServerLabel: updatesItself ? label : undefined
   }
 }

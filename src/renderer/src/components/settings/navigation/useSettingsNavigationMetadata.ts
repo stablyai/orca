@@ -182,12 +182,11 @@ export function useSettingsNavigationMetadata(
     )
   )
   const showSettingsFile = isSettingsFileActive(settings?.settingsFileState)
-  const showRemoteServerUpdates = useAppStoreKey(
-    'remoteServerUpdates',
-    (remoteServerUpdates) => remoteServerUpdates.size > 0
-  )
-  const { includeUpdatesHeading: showUpdatesHeading, selfUpdatingServerLabel } =
-    useUpdatesGroupSearchOptions(pickedHost ?? runtimeTarget)
+  const {
+    includeUpdatesHeading: showUpdatesHeading,
+    includeRemoteServerUpdates: showRemoteServerUpdates,
+    selfUpdatingServerLabel
+  } = useUpdatesGroupSearchOptions(pickedHost ?? runtimeTarget)
   const mcpServersAvailable = useMcpServersAvailable(
     isWebClient ? { kind: 'local' } : runtimeTarget,
     isWebClient ? undefined : pickedHost
