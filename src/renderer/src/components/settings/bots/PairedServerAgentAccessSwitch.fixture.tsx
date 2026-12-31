@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import type { PairedServerListItem } from '../../../../../shared/rpc-contract/paired-server-asks-params'
+import type { PairedServerListItem } from '#shared/rpc-contract/paired-server-asks-params'
 import { PairedServerAgentAccessSection } from './PairedServerAgentAccessSwitch'
 
 const ignore = (): void => {}

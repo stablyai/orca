@@ -5,17 +5,14 @@ import {
   type BotChatTreeChat,
   type BotChatTreeRead,
   type BotChatTreeWorker
-} from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
-import {
-  botChatTreeCursor,
-  mergeShownFinished
-} from '../../../../src/shared/bots/chat-tree/bot-chat-tree-model'
+} from '#shared/bots/chat-tree/bot-chat-tree'
+import { botChatTreeCursor, mergeShownFinished } from '#shared/bots/chat-tree/bot-chat-tree-model'
 import {
   BotChatSearchResultSchema,
   BotChatTreeReadSchema
-} from '../../../../src/shared/bots/chat-tree/bot-chat-tree-schema'
-import type { BotChatSearchAsk } from '../../../../src/shared/bots/chats/use-bot-chat-search'
-import { startUnrefTimeout } from '../../../../src/shared/timers/unref-timeout'
+} from '#shared/bots/chat-tree/bot-chat-tree-schema'
+import type { BotChatSearchAsk } from '#shared/bots/chats/use-bot-chat-search'
+import { startUnrefTimeout } from '#shared/timers/unref-timeout'
 import {
   type HostMethodReply,
   readHostMethodReply
@@ -79,6 +76,8 @@ async function readTree(
 export type PhoneBotChatTree = {
   currentReads: number | null
   refreshFailed: boolean
+  /** The host answered without its saved chats. */
+  chatsUnread: boolean
   retry: () => void
 } &
   /** Not answered yet: Activity shows a spinner. */
@@ -292,7 +291,12 @@ export function usePhoneBotChatTree({
     tree
       ? read.reads
       : null
-  const status = { currentReads, refreshFailed: read.botId === botId && read.failed, retry }
+  const status = {
+    currentReads,
+    refreshFailed: read.botId === botId && read.failed,
+    chatsUnread: tree?.chatsUnread === true,
+    retry
+  }
   if (chats) {
     return { kind: 'tree', chats, loadMore, search, ...status }
   }

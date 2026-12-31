@@ -93,7 +93,7 @@ export function IpynbToolbarButton({
   )
 }
 
-export type IpynbRunState = 'idle' | 'queued' | 'running'
+type IpynbRunState = 'idle' | 'queued' | 'running'
 
 /** Reserve a fixed count and run-button slot so hover/focus does not shift the cell. */
 export function IpynbRunPrompt({

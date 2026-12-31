@@ -3,8 +3,8 @@
 import { useRef, useState, type ReactNode } from 'react'
 import type { HostInstance } from 'react-native'
 import { KeyRound, LogOut, MoreHorizontal, RefreshCw } from 'lucide-react-native'
-import type { BotToolInput } from '../../../src/shared/bot-tools'
-import { botToolSignInUnreadable } from '../../../src/shared/bot-tool-sign-in'
+import type { BotToolInput } from '#shared/bot-tools'
+import { botToolSignInUnreadable } from '#shared/bot-tool-sign-in'
 import { ListRow } from '../components/list/ListGroup'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
@@ -37,6 +37,8 @@ export function MobileMcpServerPage(props: {
   list: PhoneMcpServerList
   agents: readonly string[] | null
   agentsFailed: boolean
+  /** Null while they are read again. */
+  onRetryAgents: (() => void) | null
   workspaceNames: ReadonlyMap<string, string> | null
   online: boolean
   banner?: ReactNode
@@ -44,6 +46,7 @@ export function MobileMcpServerPage(props: {
   onBack: () => void
   onWorkspaces: () => void
   onSignIn: () => void
+  onFooterHeight: (height: number) => void
 }) {
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
@@ -119,6 +122,7 @@ export function MobileMcpServerPage(props: {
       subtitle={mcpServerAddress(server, true)}
       banner={props.banner}
       onBack={props.onBack}
+      onFooterHeight={props.onFooterHeight}
       trailing={
         menu.length > 0 ? (
           <NavBarButton
@@ -210,14 +214,15 @@ export function MobileMcpServerPage(props: {
         server={server}
         agents={agents}
         agentsFailed={props.agentsFailed}
+        onRetry={props.onRetryAgents}
         agentProblems={list.agentProblems}
         locked={locked}
         actions={actions}
       />
       {server.transport === 'command' ? (
         <McpServerSharedProcessSection
-          server={server}
-          disabled={locked || actions.sharedBusy}
+          on={actions.sharedOn(server)}
+          disabled={locked}
           onChange={(shared) => actions.setShared(server, shared)}
         />
       ) : null}

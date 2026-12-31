@@ -8,13 +8,8 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
-import type { Bot } from '../../../../../shared/bot-types'
-import type {
-  BotOwnTool,
-  BotToolContext,
-  BotToolDetails,
-  BotTools
-} from '../../../../../shared/bot-tools'
+import type { Bot } from '#shared/bot-types'
+import type { BotOwnTool, BotToolContext, BotToolDetails, BotTools } from '#shared/bot-tools'
 import {
   botToolErrorMessage,
   readBotToolContext,

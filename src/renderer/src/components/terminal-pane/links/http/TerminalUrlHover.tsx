@@ -14,7 +14,7 @@ import {
 import {
   getConnectionExecutionHostId,
   toRuntimeExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 
 const TerminalUrlCard = lazy(() => import('./TerminalUrlCard'))
 

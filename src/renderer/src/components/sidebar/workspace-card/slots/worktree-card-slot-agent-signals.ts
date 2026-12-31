@@ -1,11 +1,11 @@
-import type { AgentRowState } from '../../../../../../shared/agent-status/presentation/agent-row-decay-state'
-import type { AgentChildRowModel } from '../../../../../../shared/agent-status/presentation/agent-child-row-model'
+import type { AgentRowState } from '#shared/agent-status/presentation/agent-row-decay-state'
+import type { AgentChildRowModel } from '#shared/agent-status/presentation/agent-child-row-model'
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import {
   buildAgentRowLineageTree,
   type AgentRowLineageTree
 } from '@/lib/agent-status/presentation/agent-row-lineage-model'
-import { agentRowDisplayDotState } from '../../../../../../shared/agent-row-dot-state'
+import { agentRowDisplayDotState } from '#shared/agent-row-dot-state'
 import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
 import { classifySlotLine, slotLineAt, type SlotLineSignal } from './worktree-card-slot-signal'
 

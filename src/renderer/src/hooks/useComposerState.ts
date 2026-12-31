@@ -1,6 +1,6 @@
 import type { StartPageProjects } from '@/lib/workspace/creation/start-page-project-order'
 import type { RefObject } from 'react'
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { ExecutionHostRegistryEntry } from '#shared/execution-host/execution-host-registry-entry'
 import type { QuickSubmitOptions } from './composer-state/submission/quick-creation-request'
 import { useComposerGroups } from './composer-state/use-composer-groups'

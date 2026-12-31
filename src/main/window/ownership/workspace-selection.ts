@@ -1,19 +1,16 @@
-import { parseExactHostId } from '../../../shared/window-ownership/window-claim-codec'
-import { isWindowsAbsolutePathLike } from '../../../shared/file-access/cross-platform-path'
+import { parseExactHostId } from '#shared/window-ownership/window-claim-codec'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
 import { app, type BrowserWindow } from 'electron'
-import {
-  MAIN_WINDOW_KEY,
-  type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import type { CreateWorktreeResult } from '../../../shared/worktree/create-types'
-import type { WorktreeStartupLaunch } from '../../../shared/worktree/creation/launch-types'
+import { MAIN_WINDOW_KEY, type WorkspaceIdentity } from '#shared/window-ownership/window-claims'
+import type { CreateWorktreeResult } from '#shared/worktree/create-types'
+import type { WorktreeStartupLaunch } from '#shared/worktree/creation/launch-types'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
-} from '../../../shared/worktree/host-qualified-identity'
-import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
-import { isFloatingWorkspaceId } from '../../../shared/workspace/identity/floating-workspace-worktree'
-import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+} from '#shared/worktree/host-qualified-identity'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { isBackgroundLaunch } from '../activation/foreground-activation-policy'
 import { whenBrowserWindowReady } from '../../browser/guest-lifecycle/browser-main-window-readiness'
 import { safelyRevealWindow } from '../activation/focus-existing-window'
@@ -22,12 +19,12 @@ import { ownerOfTab } from '../app-window-routing'
 
 type MainWindowPresentation = { readonly inBackground?: boolean }
 
-export type SelectWorkspaceMainWindowOpener = {
+type SelectWorkspaceMainWindowOpener = {
   canOpen: () => boolean
   open: (options?: MainWindowPresentation) => BrowserWindow | Promise<BrowserWindow>
 }
 
-export type SelectWorkspaceOptions = {
+type SelectWorkspaceOptions = {
   focus?: boolean
   revealFolderPath?: string
   /** Optional tab id to reveal inside the window that owns that tab (may be a tab window). */

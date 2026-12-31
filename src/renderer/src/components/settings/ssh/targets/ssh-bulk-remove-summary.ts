@@ -1,7 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import type { SshBulkRemovePlan } from './ssh-target-list-model'
 
-export type SshBulkRemoveSummary = {
+type SshBulkRemoveSummary = {
   tone: 'success' | 'neutral' | 'error'
   title: string
   description?: string

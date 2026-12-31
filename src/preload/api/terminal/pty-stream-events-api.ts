@@ -1,6 +1,6 @@
-import type { PtySessionLifecycle } from '../../../shared/terminal/pty/lifecycle/pty-listed-session'
-import type { PtyModelRestoreNeededEvent } from '../../../shared/terminal/replay/pty-model-restore-marker'
-import type { TerminalSideEffectBatch } from '../../../shared/terminal/output/terminal-side-effect-facts'
+import type { PtySessionLifecycle } from '#shared/terminal/pty/lifecycle/pty-listed-session'
+import type { PtyModelRestoreNeededEvent } from '#shared/terminal/replay/pty-model-restore-marker'
+import type { TerminalSideEffectBatch } from '#shared/terminal/output/terminal-side-effect-facts'
 
 export type PtyStreamEventsApi = {
   onData: (

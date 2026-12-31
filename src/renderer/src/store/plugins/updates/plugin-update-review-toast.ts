@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { PluginUpdateReviewNotice } from '../../../../../shared/plugins/catalog/plugin-update-policy'
+import type { PluginUpdateReviewNotice } from '#shared/plugins/catalog/plugin-update-policy'
 
 const noticeId = (notice: PluginUpdateReviewNotice): string =>
   `${notice.pluginKey}@${notice.version}`

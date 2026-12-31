@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { AGENT_SESSION_WORKFLOW_AGENT_TRANSCRIPT_METHOD } from '../../../../../shared/agent-session/background-tasks/agent-session-workflow-agent-transcript'
-import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { AGENT_SESSION_WORKFLOW_AGENT_TRANSCRIPT_METHOD } from '#shared/agent-session/background-tasks/agent-session-workflow-agent-transcript'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 
 const LIVE_READ_MS = 2_000
 const MAX_RETRY_MS = 32_000

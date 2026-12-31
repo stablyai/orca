@@ -2,11 +2,11 @@ import {
   foldRepeatedEditorFiles,
   holdsUnsavedText,
   unsavedDraftFiles
-} from '../../../../../shared/workspace-session/repeated-editor-files'
+} from '#shared/workspace-session/repeated-editor-files'
 import type {
   PersistedOpenFile,
   WorkspaceSessionState
-} from '../../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 import { ownedEditorFileId } from '#shared/workspace-session/workspace-session-pane-ownership'
 import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 

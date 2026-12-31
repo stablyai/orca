@@ -40,7 +40,7 @@ export const ACP_MESSAGE_BOUNDARIES = new Set([
   'plan_removed'
 ])
 
-export type AcpUpdateFields = {
+type AcpUpdateFields = {
   sessionId?: string
   sessionUpdate?: string
   messageId?: string

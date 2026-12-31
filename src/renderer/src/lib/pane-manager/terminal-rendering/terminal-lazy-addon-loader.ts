@@ -6,7 +6,7 @@ type LazyAddonLoadHandlers = {
   onFailed?: () => void
 }
 
-export type LazyXtermAddonLoader<TConstructor> = {
+type LazyXtermAddonLoader<TConstructor> = {
   setHandlers: (next: LazyAddonLoadHandlers) => void
   getConstructor: () => TConstructor | null
   prime: () => Promise<void>

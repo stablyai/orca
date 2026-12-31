@@ -1,7 +1,5 @@
-import {
-  sanitizeCrashReportBreadcrumbs,
-  sanitizeCrashReportDetails
-} from '#shared/crash-reporting/crash-report-redaction'
+import { sanitizeCrashReportBreadcrumbs } from '#shared/crash-reporting/crash-breadcrumb-redaction'
+import { sanitizeCrashReportDetails } from '#shared/crash-reporting/crash-report-redaction'
 import type {
   CrashReportBreadcrumbData,
   CrashReportBreadcrumb

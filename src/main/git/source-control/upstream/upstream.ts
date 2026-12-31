@@ -3,22 +3,19 @@ import { join } from 'node:path'
 import {
   readGitConfigSnapshot,
   type GitConfigSnapshot
-} from '../../../../shared/git/commands/git-config-snapshot-runner'
+} from '#shared/git/commands/git-config-snapshot-runner'
 import { findEnclosingGitDir } from '../resolve-git-dir'
 import { canProveUnchangedByStamp, readHostFilesStamp } from '../input-stamps/worktree-diff-stamp'
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import type {
   EffectiveGitUpstream,
   GitCommandRunner
-} from '../../../../shared/git/remotes/git-effective-upstream'
-import type { GitUpstreamStatus } from '../../../../shared/git/status/git-status-types'
-import type { GitPushTarget } from '../../../../shared/worktree/types'
-import {
-  isNoUpstreamError,
-  normalizeGitErrorMessage
-} from '../../../../shared/git/remotes/git-remote-error'
-import { getEffectiveGitUpstreamStatus } from '../../../../shared/git/remotes/git-effective-upstream'
-import { getPublishTargetStatus } from '../../../../shared/git/remotes/git-publish-target-status'
+} from '#shared/git/remotes/git-effective-upstream'
+import type { GitUpstreamStatus } from '#shared/git/status/git-status-types'
+import type { GitPushTarget } from '#shared/worktree/types'
+import { isNoUpstreamError, normalizeGitErrorMessage } from '#shared/git/remotes/git-remote-error'
+import { getEffectiveGitUpstreamStatus } from '#shared/git/remotes/git-effective-upstream'
+import { getPublishTargetStatus } from '#shared/git/remotes/git-publish-target-status'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { validateGitPushTarget } from '../../remotes/push-target-validation'
 import { readFormerBranchTip } from './effective-upstream-status-probe'

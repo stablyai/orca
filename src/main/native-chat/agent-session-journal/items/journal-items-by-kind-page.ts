@@ -42,7 +42,7 @@ function readInlineRow(row: Record<string, unknown>): ItemsByKindRowRead {
 }
 
 /** `rows` are the chosen items in ordinal order, read lazily so rows past the budget stay unread. */
-export function budgetItemsByKindPage(
+function budgetItemsByKindPage(
   rows: Iterable<Record<string, unknown>>,
   nextOrdinal: number | null,
   budget = ITEMS_BY_KIND_PAGE_JSON_BUDGET,
@@ -70,7 +70,7 @@ const PAYLOAD_JSON = boundedStoredJsonSql('payload_json', 'payload_json', {
 /** One kind's item headers after an ordinal, in order; `running` keeps only rows still saved as
  *  running, walking the unsettled-row index rather than every row of the kind. `byAgent` keeps
  *  one subagent's rows (bound before the kind), found through the producer index. */
-export function itemsByKindHeadersSql(running: boolean, byAgent = false): string {
+function itemsByKindHeadersSql(running: boolean, byAgent = false): string {
   if (byAgent) {
     // Seeks journal_items_producer_ordinal where the journal's writer built it (not named: a
     // read-only open may lack it).
@@ -102,7 +102,7 @@ function itemsByKindHeaderArgs(
 }
 
 /** Payload by primary key, so a page cut by the budget looks up no further rows. */
-export const ITEMS_BY_KIND_PAYLOAD_SQL = `SELECT ${PAYLOAD_JSON},ordinal,output_blob,item_owner_json FROM journal_items
+const ITEMS_BY_KIND_PAYLOAD_SQL = `SELECT ${PAYLOAD_JSON},ordinal,output_blob,item_owner_json FROM journal_items
   WHERE session_id=? AND epoch=? AND item_id=?`
 
 // A preview row past the item ceiling comes back with its tool output or patch head cut, so the
@@ -125,7 +125,7 @@ function itemsByKindPreviewSql(tails: boolean): string {
 }
 
 /** Each chosen item's row, in order, read only as the page budget asks for it. */
-export function* itemsByKindPayloads(
+function* itemsByKindPayloads(
   chosen: readonly SqliteRow[],
   lookup: (itemId: SqliteRow[string]) => SqliteRow | undefined
 ): Generator<SqliteRow> {

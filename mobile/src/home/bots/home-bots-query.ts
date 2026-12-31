@@ -1,12 +1,12 @@
-import type { BotChangeKind } from '../../../../src/shared/bots/core/bot-change-scope'
-import type { BotGroup } from '../../../../src/shared/bots/groups/bot-group-schema'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
+import type { BotChangeKind } from '#shared/bots/core/bot-change-scope'
+import type { BotGroup } from '#shared/bots/groups/bot-group-schema'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   readBotComputerAnswers,
   type BotComputerAnswer
 } from '../../bots/links/bot-link-host-reads'
 import { readHostAccessRequests } from '../../bots/access/bot-access-request-operations'
-import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
+import type { ConnectorAccessRequest } from '#shared/connector-bot-access-contract'
 import { scopeRpcClientToExecutionHost } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import { groupList } from '../../bots/bot-group-operations'
 import type { NO_HOST_LIST_INPUT } from '../../host-screen/catalog/host-list-queries'
@@ -17,7 +17,7 @@ import { hostConnectionEpoch } from '../../query/host-status-query'
 // One botsChanged burst reads once.
 const HOME_BOTS_REFRESH_FLOOR_MS = 3000
 // A stalled relayed server must not pin its group-list slot open indefinitely.
-export const HOME_RELAYED_BOT_GROUPS_TIMEOUT_MS = 8_000
+const HOME_RELAYED_BOT_GROUPS_TIMEOUT_MS = 8_000
 // A row's dot and line come from Home's worktree read, so a pane's turn needs no list read.
 const LINE_ONLY_KINDS: ReadonlySet<BotChangeKind> = new Set([
   'status',
