@@ -25374,6 +25374,19 @@
         "pairedComputer": "Paired computer",
         "recover": "Check creation"
       },
+      "botGroupOffer": {
+        "heading": "New group",
+        "created": "Created",
+        "create": "Create group",
+        "open": "Open",
+        "openGroup": "Open {{name}}",
+        "members": "With {{names}}",
+        "memberGone": "{{name}} is gone, so this group can’t be created.",
+        "membersGone": "{{names}} are gone, so this group can’t be created.",
+        "desktopOnly": "Create this group from Orca on the computer where these bots live.",
+        "generationLookupFailed": "Couldn't check whether this group offer is up to date.",
+        "retry": "Retry"
+      },
       "usage": {
         "description": "Show account and usage for this chat",
         "loading": "Loading {{provider}} usage…",

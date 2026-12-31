@@ -19,6 +19,14 @@ export const BotGroupCreate = lazyZodSchema(() =>
     botIds: z.array(z.string().min(1)).min(1).max(32),
     remoteBots: RemoteBots.optional(),
     openTab: z.boolean().optional(),
+    /** From a bot's offer card: that card and the generation it was rendered for, so stale clicks after delete cannot recreate the group. */
+    fromOffer: z
+      .object({
+        botId: z.string().min(1),
+        offerId: z.string().min(1),
+        generation: z.number().int().positive()
+      })
+      .optional(),
     // Same shape as `ClientWriteId`; importing it puts the RPC primitives in the journal reader worker.
     clientWriteId: z.string().min(1).max(128).optional()
   })
@@ -92,3 +100,5 @@ export const BotGroupRenameThread = lazyZodSchema(() =>
 )
 
 export const BotGroupDelete = GroupId
+
+export const BotGroupOfferGeneration = lazyZodSchema(() => z.object({ offerId: z.string().min(1) }))

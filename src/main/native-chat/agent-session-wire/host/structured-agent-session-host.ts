@@ -330,6 +330,7 @@ export class StructuredAgentSessionHost {
   private readonly startJournal = structuredAgentStartJournal(() => this.deps, this.conversation)
   captureAgentStartDestination = this.startJournal.captureAgentStartDestination
   appendAgentStart = this.startJournal.appendAgentStart
+  hasAgentStartMessage = this.startJournal.hasAgentStartMessage
 
   currentWork = this.clientDelivery.readCurrentWork
   readCurrentRequests: Background['currentRequests'] = (req) => this.background.currentRequests(req)

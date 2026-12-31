@@ -13,6 +13,7 @@ import {
   BotGroupCreate,
   BotGroupDelete,
   BotGroupNewThread,
+  BotGroupOfferGeneration,
   BotGroupRead,
   BotGroupRenameThread,
   BotGroupReorder,
@@ -20,7 +21,8 @@ import {
   BotGroupStop,
   BotGroupTurnRows,
   BotGroupUpdate
-} from '../bots/groups/bot-group'
+} from '../bots/groups/bot-group-command-schemas'
+import { BotGroupOfferRequest } from '../bots/groups/bot-group-offer'
 import { BotOfferAnswerParams } from '../bots/requests/bot-offer-answers'
 import {
   BotShareProvisionPhoneParams,
@@ -1638,9 +1640,11 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.googleSetup.start': GoogleSetupStart,
   'bots.googleSetup.write': GoogleSetupWrite,
   'bots.groups.create': BotGroupCreate,
+  'bots.groups.createOffer': BotGroupOfferRequest,
   'bots.groups.delete': BotGroupDelete,
   'bots.groups.list': null,
   'bots.groups.newThread': BotGroupNewThread,
+  'bots.groups.offerGeneration': BotGroupOfferGeneration,
   'bots.groups.read': BotGroupRead,
   'bots.groups.renameThread': BotGroupRenameThread,
   'bots.groups.reorder': BotGroupReorder,

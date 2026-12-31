@@ -1,4 +1,5 @@
 import type { AgentJournalOrcaCardItem } from '../../../../shared/agent-journal-orca-card-items'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalPlainStatusItem
@@ -137,5 +138,13 @@ export function structuredAgentStartJournal(
     return (await deps().journalDatabase.sessionEpoch(sessionId)) === destination.epoch
   }
 
-  return { captureAgentStartDestination, appendAgentStart }
+  const hasAgentStartMessage = async (sessionId: string, messageId: string): Promise<boolean> => {
+    const { journal } = await conversation(sessionId)
+    const item = await journal.reads.item(
+      agentJournalItemKey({ provider: 'orca', clientMessageId: messageId })
+    )
+    return item !== null
+  }
+
+  return { captureAgentStartDestination, appendAgentStart, hasAgentStartMessage }
 }

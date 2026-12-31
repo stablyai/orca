@@ -21,6 +21,7 @@ import {
 } from '../../bots/look-around/bot-look-around-off-note'
 import { connectorOfferOf } from '../../bots/connectors/bot-connector-offer'
 import { botCreateOfferOf } from '../../bots/create/bot-proposal'
+import { botGroupOfferOf } from '../../bots/groups/bot-group-offer'
 import { botImportDoneOf, botImportPlanOf } from '../../bots/create/bot-import-cards'
 import { botRequestCardOf } from '../../bots/requests/bot-request-card'
 import { googleSetupCardOf } from '../../google/google-setup-card'
@@ -58,6 +59,7 @@ export function structuredAgentSessionStatusBlock(
   const tidyUpOff = tidyUpOffNoteOf(body)
   const connectorOffer = connectorOfferOf(body)
   const botCreateOffer = botCreateOfferOf(body)
+  const botGroupOffer = botGroupOfferOf(body)
   const botImportPlan = botImportPlanOf(body)
   const botImportDone = botImportDoneOf(body)
   const botRequest = botRequestCardOf(body)
@@ -97,6 +99,7 @@ export function structuredAgentSessionStatusBlock(
     ...(tidyUpOff ? { tidyUpOff } : {}),
     ...(connectorOffer ? { connectorOffer } : {}),
     ...(botCreateOffer ? { botCreateOffer } : {}),
+    ...(botGroupOffer ? { botGroupOffer } : {}),
     ...(botImportPlan ? { botImportPlan } : {}),
     ...(botImportDone ? { botImportDone } : {}),
     ...(botRequest ? { botRequest } : {}),

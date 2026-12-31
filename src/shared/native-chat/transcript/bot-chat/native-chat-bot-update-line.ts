@@ -72,6 +72,7 @@ function cardMark(kind: NativeChatBotCardKind): NativeChatBotUpdateMark {
     case 'composioSetup':
     case 'connectorOffer':
     case 'createOffer':
+    case 'groupOffer':
     case 'googleSetup':
     case 'importDone':
     case 'importPlan':

@@ -10,12 +10,14 @@ import {
   BotGroupRenameThread,
   BotGroupReorder
 } from '../../../../../../shared/bots/groups/bot-group'
+import { BotGroupOfferGeneration } from '#shared/bots/groups/bot-group-command-schemas'
 import { discoverStoredBotGroups } from '../../../../../bots/groups/bot-group-runtime-registry'
 import { loadBotSubsystems } from '../../../../construction/bot-subsystems-slot'
 import { loadOrchestrationDbClass } from '../../../../orchestration/db/orchestration-db-class'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
-import { defineMethod, type RpcContext } from '../../../core'
+import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
 import { rememberClientWrite } from '../../client-writes/client-write-answers'
+import { BOT_GROUP_CREATE_OFFER_METHOD } from './bot-group-create-offer'
 
 async function botGroups(runtime: OrcaRuntimeService) {
   // Room storage may create the orchestration DB synchronously.
@@ -31,6 +33,19 @@ export function assertBotGroupOwner(context: Pick<RpcContext, 'caller'>): void {
   throw new Error(
     'Use the group chat as its human owner. Bots use the explicit question or handoff action.'
   )
+}
+
+/** Accepting a bot's offer card is strictly a local desktop owner action (never CLI, paired device, phone or plugin). */
+function assertBotGroupOfferAcceptor(
+  context: Pick<RpcContext, 'caller' | 'plugin'>,
+  remoteBots: readonly unknown[] | undefined
+): void {
+  if (context.caller?.kind !== 'desktop' || context.plugin !== undefined) {
+    throw new InvalidArgumentError('Create a group from its offer card in Orca on this computer.')
+  }
+  if (remoteBots !== undefined) {
+    throw new InvalidArgumentError('Offered groups support local bots on this computer only.')
+  }
 }
 
 /** Bots on other computers join or leave only from this computer's own window. */
@@ -61,10 +76,37 @@ export const BOT_GROUP_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: null,
     handler: async (_params, { runtime }) => {
-      const groups = runtime.parts.bots.records.enabled()
-        ? await discoverStoredBotGroups(runtime)
+      const enabled = runtime.parts.bots.records.enabled()
+      const groups = enabled ? await discoverStoredBotGroups(runtime) : null
+      const db = enabled
+        ? runtime.parts.orchestration.getExistingOrchestrationDbForReceipts()
         : null
-      return { groups: groups?.store.listing() ?? [] }
+      // Read reopened offer generations even when the last group on this host was deleted.
+      const generationPage =
+        groups?.store.offerGenerations() ??
+        (db && !db.isClosed ? db.botGroups.offers.listBotGroupOfferGenerations() : undefined)
+      const hasGenerations = generationPage && Object.keys(generationPage.generations).length > 0
+      return {
+        groups: groups?.store.listing() ?? [],
+        ...(hasGenerations ? { offerGenerations: generationPage.generations } : {}),
+        ...(generationPage?.truncated ? { offerGenerationsTruncated: true as const } : {})
+      }
+    }
+  }),
+  defineMethod({
+    name: 'bots.groups.offerGeneration',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
+    params: BotGroupOfferGeneration,
+    handler: ({ offerId }, { runtime }) => {
+      if (!runtime.parts.bots.records.enabled()) {
+        return { generation: 1 }
+      }
+      const db = runtime.parts.orchestration.getExistingOrchestrationDbForReceipts()
+      const generation =
+        db && !db.isClosed ? db.botGroups.offers.getBotGroupOfferGeneration(offerId) : null
+      return { generation: generation ?? 1 }
     }
   }),
   defineMethod({
@@ -76,7 +118,11 @@ export const BOT_GROUP_METHODS = [
     handler: ({ clientWriteId, ...params }, context) =>
       rememberClientWrite('bots.groups.create', clientWriteId, context, async () => {
         assertBotGroupOwner(context)
-        assertRemoteRosterCaller(context, params.remoteBots)
+        if (params.fromOffer) {
+          assertBotGroupOfferAcceptor(context, params.remoteBots)
+        } else {
+          assertRemoteRosterCaller(context, params.remoteBots)
+        }
         const groups = await botGroups(context.runtime)
         return {
           group: await groups.create(params, {
@@ -85,6 +131,7 @@ export const BOT_GROUP_METHODS = [
         }
       })
   }),
+  BOT_GROUP_CREATE_OFFER_METHOD,
   defineMethod({
     name: 'bots.groups.update',
     permission: 'workspace',

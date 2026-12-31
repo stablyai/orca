@@ -90,4 +90,13 @@ describe('the session a connector call names', () => {
       ).toEqual({ terminalHandle: 'term-1', paneKey: 'tab:leaf' })
     }
   })
+
+  it('names the chat calling bots.groups.createOffer on the same host only', () => {
+    const opts = { remote: false, mutation: true, requestId: undefined }
+    const evidence = new OrchestrationRequestEvidence({ ORCA_AGENT_SESSION_ID: CHAT })
+    expect(evidence.envelopeFor('bots.groups.createOffer', opts)).toEqual({
+      orchestrationCompatibilityEvidence: { agentSessionId: CHAT }
+    })
+    expect(evidence.envelopeFor('bots.groups.createOffer', { ...opts, remote: true })).toEqual({})
+  })
 })

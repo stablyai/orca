@@ -2636,6 +2636,19 @@
         "watches": "Watches",
         "willPropose": "Will propose"
       },
+      "botGroupOffer": {
+        "create": "Create group",
+        "created": "Created",
+        "desktopOnly": "Create this group from Orca on the computer where these bots live.",
+        "generationLookupFailed": "Couldn't check whether this group offer is up to date.",
+        "heading": "New group",
+        "memberGone": "{{name}} is gone, so this group can’t be created.",
+        "members": "With {{names}}",
+        "membersGone": "{{names}} are gone, so this group can’t be created.",
+        "open": "Open",
+        "openGroup": "Open {{name}}",
+        "retry": "Retry"
+      },
       "botRequest": {
         "asked": "Asked",
         "botsOff": "Bots are off.",

@@ -9,6 +9,9 @@ import { keepBotHostList, readKeptBotHostList } from './bot-host-kept-lists'
 import { createListenerSet } from '#shared/collections/listener-set'
 
 const byHost = new Map<ExecutionHostId, readonly BotGroup[]>()
+const offerGenerationsByHost = new Map<ExecutionHostId, Readonly<Record<string, number>>>()
+const offerGenerationsTruncatedByHost = new Set<ExecutionHostId>()
+const offerGenerationEpochs = new Map<ExecutionHostId, number>()
 const livePublishedHosts = new Set<ExecutionHostId>()
 let listedHostIds: readonly ExecutionHostId[] = []
 let groups: readonly BotGroup[] = []
@@ -34,10 +37,10 @@ function sameHostIds(a: readonly ExecutionHostId[], b: readonly ExecutionHostId[
 function reflatten(): void {
   const hostIds = readBotHostIds()
   listedHostIds = hostIds
-  // One host hands out its own list, so React sees a stable value.
+  // Always return a fresh array reference so useSyncExternalStore re-renders on generation-only updates.
   groups =
     hostIds.length === 1
-      ? (byHost.get(hostIds[0]) ?? [])
+      ? [...(byHost.get(hostIds[0]) ?? [])]
       : hostIds.flatMap((id) => byHost.get(id) ?? [])
   listeners.notify()
 }
@@ -129,6 +132,7 @@ function sameBotGroup(a: BotGroup, b: BotGroup): boolean {
       a.folder === b.folder &&
       a.folderWorkspaceId === b.folderWorkspaceId &&
       a.createdAt === b.createdAt &&
+      a.fromOfferId === b.fromOfferId &&
       a.sidebarOrder === b.sidebarOrder &&
       a.latest?.at === b.latest?.at &&
       a.latest?.text === b.latest?.text &&
@@ -141,6 +145,18 @@ function sameBotGroup(a: BotGroup, b: BotGroup): boolean {
   )
 }
 
+function sameOfferGenerations(
+  a: Readonly<Record<string, number>> | undefined,
+  b: Readonly<Record<string, number>> | undefined
+): boolean {
+  if (a === b) {
+    return true
+  }
+  const aEntries = a ? Object.entries(a) : []
+  const bEntries = b ? Object.entries(b) : []
+  return aEntries.length === bEntries.length && aEntries.every(([id, gen]) => b?.[id] === gen)
+}
+
 function botGroupsUnchanged(previous: readonly BotGroup[], next: readonly BotGroup[]): boolean {
   return (
     previous === next ||
@@ -151,11 +167,25 @@ function botGroupsUnchanged(previous: readonly BotGroup[], next: readonly BotGro
 
 export function publishBotGroups(
   next: readonly BotGroup[],
-  hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
+  hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID,
+  nextOfferGenerations?: Readonly<Record<string, number>>,
+  nextOfferGenerationsTruncated?: boolean
 ): void {
   const stamped = stamp(hostId, next)
   const previous = byHost.get(hostId)
-  if (livePublishedHosts.has(hostId) && previous && botGroupsUnchanged(previous, stamped)) {
+  const prevTruncated = offerGenerationsTruncatedByHost.has(hostId)
+  const truncatedUnchanged =
+    nextOfferGenerationsTruncated === undefined || prevTruncated === nextOfferGenerationsTruncated
+  const generationsUnchanged =
+    nextOfferGenerations === undefined ||
+    (sameOfferGenerations(offerGenerationsByHost.get(hostId), nextOfferGenerations) &&
+      truncatedUnchanged)
+  if (
+    livePublishedHosts.has(hostId) &&
+    previous &&
+    botGroupsUnchanged(previous, stamped) &&
+    generationsUnchanged
+  ) {
     if (hostId !== LOCAL_EXECUTION_HOST_ID) {
       const kept = readKeptBotHostList(hostId)
       if (!kept || !botGroupsUnchanged(stamp(hostId, kept.groups), stamped)) {
@@ -169,10 +199,48 @@ export function publishBotGroups(
   }
   livePublishedHosts.add(hostId)
   byHost.set(hostId, stamped)
+  if (nextOfferGenerations !== undefined) {
+    offerGenerationEpochs.set(hostId, (offerGenerationEpochs.get(hostId) ?? 0) + 1)
+    if (Object.keys(nextOfferGenerations).length > 0) {
+      offerGenerationsByHost.set(hostId, nextOfferGenerations)
+    } else {
+      offerGenerationsByHost.delete(hostId)
+    }
+    if (nextOfferGenerationsTruncated) {
+      offerGenerationsTruncatedByHost.add(hostId)
+    } else {
+      offerGenerationsTruncatedByHost.delete(hostId)
+    }
+  }
   if (hostId !== LOCAL_EXECUTION_HOST_ID) {
     keepBotHostList(hostId, { groups: next })
   }
   reflatten()
+}
+
+/** Monotonic epoch bumped whenever an authoritative bulk generation list is published or dropped. */
+export function readBotGroupOfferGenerationEpoch(hostId: ExecutionHostId): number {
+  return offerGenerationEpochs.get(hostId) ?? 0
+}
+
+/** Merge a single offer's resolved generation; returns false when discarded because a newer bulk list landed since `startedEpoch`. */
+export function recordBotGroupOfferGeneration(
+  hostId: ExecutionHostId,
+  offerId: string,
+  generation: number,
+  startedEpoch?: number
+): boolean {
+  if (startedEpoch !== undefined && readBotGroupOfferGenerationEpoch(hostId) !== startedEpoch) {
+    return false
+  }
+  const current = offerGenerationsByHost.get(hostId)
+  if (current?.[offerId] === generation) {
+    return true
+  }
+  offerGenerationEpochs.set(hostId, (offerGenerationEpochs.get(hostId) ?? 0) + 1)
+  offerGenerationsByHost.set(hostId, { ...current, [offerId]: generation })
+  reflatten()
+  return true
 }
 
 /** A group its host just created is part of that host's answered list, even before the next read. */
@@ -201,6 +269,9 @@ export function retainListedBotGroupHosts(): void {
   }
   for (const hostId of dropped) {
     byHost.delete(hostId)
+    offerGenerationsByHost.delete(hostId)
+    offerGenerationsTruncatedByHost.delete(hostId)
+    offerGenerationEpochs.delete(hostId)
     livePublishedHosts.delete(hostId)
   }
   for (const [hostId, groups] of seeded) {
@@ -217,6 +288,26 @@ export function readBotGroupHostListed(hostId: ExecutionHostId): boolean {
 /** An empty list is a known answer; undefined means this host has yet to answer. */
 export function readBotGroupsOnHost(hostId: ExecutionHostId): readonly BotGroup[] | undefined {
   return byHost.get(hostId)
+}
+
+/** The current server-side generation for an offer card; undefined before any live list answers or when omitted from a truncated bulk list. */
+export function readKnownBotGroupOfferGeneration(
+  hostId: ExecutionHostId,
+  offerId: string
+): number | undefined {
+  const known = offerGenerationsByHost.get(hostId)?.[offerId]
+  if (known !== undefined) {
+    return known
+  }
+  if (!livePublishedHosts.has(hostId) || offerGenerationsTruncatedByHost.has(hostId)) {
+    return undefined
+  }
+  return 1
+}
+
+/** The current server-side generation for an offer card; defaults to 1 before any delete/reopen. */
+export function readBotGroupOfferGeneration(hostId: ExecutionHostId, offerId: string): number {
+  return offerGenerationsByHost.get(hostId)?.[offerId] ?? 1
 }
 
 /** Every listed host's groups. */

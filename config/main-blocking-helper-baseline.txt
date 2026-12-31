@@ -1028,9 +1028,10 @@
 4 src/main/runtime/orchestration/crew/runtime-agent-orchestration-projection.ts
 1 src/main/runtime/orchestration/crew/runtime-crew-read-model.ts
 2 src/main/runtime/orchestration/db/bot-groups/bot-group-messages-db.ts
+2 src/main/runtime/orchestration/db/bot-groups/bot-group-offers-db.ts # offerTableColumns guards reads on preview DBs missing generation or accepted_group_id
 1 src/main/runtime/orchestration/db/bot-groups/bot-group-peer-mail-db.ts
 4 src/main/runtime/orchestration/db/bot-groups/bot-group-reply-intents-db.ts
-11 src/main/runtime/orchestration/db/bot-groups/bot-group-store-db.ts
+12 src/main/runtime/orchestration/db/bot-groups/bot-group-store-db.ts # ensureBotGroupOffersTable for bot_group_offers schema setup
 1 src/main/runtime/orchestration/db/bot-requests/bot-request-outcomes.ts
 17 src/main/runtime/orchestration/db/cache-revisions/orchestration-cache-revisions.ts # one-time install and scoped cache reads, with the moved TEMP debt query needed separately only on fallback
 5 src/main/runtime/orchestration/db/connector-workers/connector-worker-candidates.ts

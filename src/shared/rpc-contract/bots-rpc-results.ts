@@ -197,9 +197,15 @@ export type BotRpcResults = {
     | BotGoogleSetupAnswer
     | { routed: 'offer' | 'on' | 'server'; message: string }
   'bots.groups.create': { group: BotGroup }
+  'bots.groups.createOffer': { offered: boolean; message: string }
   'bots.groups.delete': { deleted: boolean }
-  'bots.groups.list': { groups: BotGroup[] }
+  'bots.groups.list': {
+    groups: BotGroup[]
+    offerGenerations?: Record<string, number>
+    offerGenerationsTruncated?: true
+  }
   'bots.groups.newThread': { group: BotGroup; threadId: string }
+  'bots.groups.offerGeneration': { generation: number }
   'bots.groups.read': BotGroupTranscript
   'bots.groups.renameThread': { group: BotGroup }
   'bots.groups.reorder': { ok: boolean }

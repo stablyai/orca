@@ -8,10 +8,12 @@ import type {
   BotGroupMessage
 } from '#shared/bots/groups/bot-group'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import type { BotGroupOffer } from '#shared/bots/groups/bot-group-offer'
 import {
   BotGroupDb,
   type BotGroupLatestOrder,
-  type PendingGroupTurn
+  type PendingGroupTurn,
+  type StoredBotGroupOfferRecord
 } from '../../runtime/orchestration/db/bot-groups/bot-group-store-db'
 import {
   MAX_REPLY_ORDER,
@@ -129,6 +131,42 @@ export class BotGroupStore {
 
   put(group: BotGroup): void {
     this.backend.records.putBotGroup(group)
+  }
+
+  readRecord(id: string): BotGroup | 'missing' | 'unreadable' {
+    return this.backend.records.readBotGroupRecord(id)
+  }
+
+  saveOffer(offer: BotGroupOffer, sessionId?: string): void {
+    this.backend.offers.saveBotGroupOffer(offer, sessionId)
+  }
+
+  markOfferPublished(offerId: string): void {
+    this.backend.offers.markBotGroupOfferPublished(offerId)
+  }
+
+  deleteOffer(offerId: string): void {
+    this.backend.offers.deleteBotGroupOffer(offerId)
+  }
+
+  getOffer(offerId: string): StoredBotGroupOfferRecord | null {
+    return this.backend.offers.getBotGroupOffer(offerId)
+  }
+
+  recordOfferAccepted(offerId: string, groupId: string): void {
+    this.backend.offers.recordBotGroupOfferAccepted(offerId, groupId)
+  }
+
+  reopenOfferForGroup(groupId: string): void {
+    this.backend.offers.reopenBotGroupOfferForGroup(groupId)
+  }
+
+  offerGenerations() {
+    return this.backend.offers.listBotGroupOfferGenerations()
+  }
+
+  offerGeneration(offerId: string): number | null {
+    return this.backend.offers.getBotGroupOfferGeneration(offerId)
   }
 
   /** The group and everything kept for it: messages, pending sends, operation and worker links. */

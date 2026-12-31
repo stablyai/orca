@@ -10,8 +10,11 @@ import { onBotsChanged } from './bots-changed-window-event'
 import { botHostTarget, callBotRpc, forEachBotHost } from './bot-hosts'
 import {
   publishBotGroups,
+  readBotGroupOfferGenerationEpoch,
   readBotGroups,
   readBotGroupsOnHost,
+  readKnownBotGroupOfferGeneration,
+  recordBotGroupOfferGeneration,
   subscribeToBotGroupChanges
 } from './bot-group-catalog-snapshot'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
@@ -32,11 +35,45 @@ const pendingOrders = new Map<
   { drops: number; shown: SidebarOrders; saved: SidebarOrders }
 >()
 
+export { readKnownBotGroupOfferGeneration }
+
+const generationLookups = new Map<string, Promise<number | null>>()
+
+/** Fetches a single offer's generation when the bulk list was truncated and omitted it.
+ *  Returns null when a newer bulk list landed in flight and the reply was discarded as stale. */
+export function resolveBotGroupOfferGeneration(
+  hostId: ExecutionHostId,
+  offerId: string
+): Promise<number | null> {
+  const key = `${hostId}:${offerId}`
+  const existing = generationLookups.get(key)
+  if (existing) {
+    return existing
+  }
+  const startedEpoch = readBotGroupOfferGenerationEpoch(hostId)
+  const request = callRuntimeRpc<RpcResultByMethod['bots.groups.offerGeneration']>(
+    botHostTarget(hostId),
+    'bots.groups.offerGeneration',
+    { offerId }
+  )
+    .then((result) =>
+      recordBotGroupOfferGeneration(hostId, offerId, result.generation, startedEpoch)
+        ? result.generation
+        : null
+    )
+    .finally(() => {
+      generationLookups.delete(key)
+    })
+  generationLookups.set(key, request)
+  return request
+}
+
 /** Re-reads one host's groups; a slower earlier read never undoes a later one. */
 export function refreshBotHostGroups(hostId: ExecutionHostId, signal?: AbortSignal): Promise<void> {
   let publishedGroups: readonly BotGroup[] | undefined
   const read = Promise.resolve()
     .then(async () => {
+      const startedEpoch = readBotGroupOfferGenerationEpoch(hostId)
       const result = await waitForPromiseWithSignal(
         callRuntimeRpc<RpcResultByMethod['bots.groups.list']>(
           botHostTarget(hostId),
@@ -49,8 +86,18 @@ export function refreshBotHostGroups(hostId: ExecutionHostId, signal?: AbortSign
         signal
       )
       if (requests.get(hostId) === read) {
-        // A list read while a drop is saving may predate it.
-        publishBotGroups(withOrders(result.groups, pendingOrders.get(hostId)?.shown), hostId)
+        const nextGroups = withOrders(result.groups, pendingOrders.get(hostId)?.shown)
+        // Only apply generation fields when no single-offer lookup or newer publish changed them in flight.
+        if (readBotGroupOfferGenerationEpoch(hostId) === startedEpoch) {
+          publishBotGroups(
+            nextGroups,
+            hostId,
+            result.offerGenerations ?? {},
+            result.offerGenerationsTruncated === true
+          )
+        } else {
+          publishBotGroups(nextGroups, hostId)
+        }
         publishedGroups = readBotGroupsOnHost(hostId)
       }
     })
@@ -192,8 +239,16 @@ function refresh(hostId: ExecutionHostId): void {
 }
 const NO_GROUPS: readonly BotGroup[] = []
 const readNoGroups = (): readonly BotGroup[] => NO_GROUPS
+
+// A chat hidden by <Activity> unsubscribes and is shown again without re-rendering, so each subscribe re-checks the list.
+function watchBotGroupsFromNow(listener: () => void): () => void {
+  const stop = watchBotGroups(listener)
+  listener()
+  return stop
+}
+
 /** Every listed host's groups; while `enabled` is false, none, and nothing is read. */
 export function useBotGroups(enabled = true): readonly BotGroup[] {
   const read = enabled ? readBotGroups : readNoGroups
-  return useSyncExternalStore(enabled ? watchBotGroups : subscribeToNothing, read, read)
+  return useSyncExternalStore(enabled ? watchBotGroupsFromNow : subscribeToNothing, read, read)
 }
