@@ -37853,6 +37853,12 @@
     "couldNotLoadChecks": "チェックを読み込めませんでした",
     "loadingChecks": "チェックを読み込み中",
     "noChecksYet": "チェックはまだありません",
-    "openOnProvider": "{{provider}} で開く"
+    "openOnProvider": "{{provider}} で開く",
+    "retry": "再試行",
+    "statusChangeFailed": "ステータスを変更できませんでした",
+    "statusRefreshFailed": "ステータスを更新できませんでした",
+    "writePermissionDenied": "この {{review}} を変更する権限がありません。",
+    "writeUnreachable": "{{host}} に接続できません。",
+    "writeFailureDetails": "詳細"
   }
 }

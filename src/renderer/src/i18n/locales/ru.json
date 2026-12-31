@@ -39262,6 +39262,12 @@
     "couldNotLoadChecks": "Не удалось загрузить проверки",
     "loadingChecks": "Загрузка проверок",
     "noChecksYet": "Проверок пока нет",
-    "openOnProvider": "Открыть в {{provider}}"
+    "openOnProvider": "Открыть в {{provider}}",
+    "retry": "Повторить",
+    "statusChangeFailed": "Не удалось изменить статус",
+    "statusRefreshFailed": "Не удалось обновить статус",
+    "writePermissionDenied": "У вас нет разрешения изменять этот {{review}}.",
+    "writeUnreachable": "Нет связи с {{host}}.",
+    "writeFailureDetails": "Подробности"
   }
 }

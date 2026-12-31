@@ -37880,6 +37880,12 @@
     "couldNotLoadChecks": "無法載入檢查",
     "loadingChecks": "正在載入檢查",
     "noChecksYet": "尚無檢查",
-    "openOnProvider": "在 {{provider}} 上開啟"
+    "openOnProvider": "在 {{provider}} 上開啟",
+    "retry": "重試",
+    "statusChangeFailed": "無法變更狀態",
+    "statusRefreshFailed": "無法重新整理狀態",
+    "writePermissionDenied": "你沒有權限變更此 {{review}}。",
+    "writeUnreachable": "無法連線至 {{host}}。",
+    "writeFailureDetails": "詳細資訊"
   }
 }

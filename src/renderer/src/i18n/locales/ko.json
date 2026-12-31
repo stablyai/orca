@@ -37873,6 +37873,12 @@
     "couldNotLoadChecks": "체크를 불러오지 못했습니다",
     "loadingChecks": "체크 불러오는 중",
     "noChecksYet": "아직 체크가 없습니다",
-    "openOnProvider": "{{provider}}에서 열기"
+    "openOnProvider": "{{provider}}에서 열기",
+    "retry": "다시 시도",
+    "statusChangeFailed": "상태를 변경하지 못했습니다",
+    "statusRefreshFailed": "상태를 새로고침하지 못했습니다",
+    "writePermissionDenied": "이 {{review}}을 변경할 권한이 없습니다.",
+    "writeUnreachable": "{{host}}에 연결할 수 없습니다.",
+    "writeFailureDetails": "세부 정보"
   }
 }

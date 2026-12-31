@@ -37884,6 +37884,12 @@
     "couldNotLoadChecks": "无法加载检查",
     "loadingChecks": "正在加载检查",
     "noChecksYet": "暂无检查",
-    "openOnProvider": "在 {{provider}} 上打开"
+    "openOnProvider": "在 {{provider}} 上打开",
+    "retry": "重试",
+    "statusChangeFailed": "无法更改状态",
+    "statusRefreshFailed": "无法刷新状态",
+    "writePermissionDenied": "你没有权限更改此 {{review}}",
+    "writeUnreachable": "无法连接到 {{host}}",
+    "writeFailureDetails": "详情"
   }
 }

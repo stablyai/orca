@@ -38577,6 +38577,12 @@
     "couldNotLoadChecks": "Impossible de charger les vérifications",
     "loadingChecks": "Chargement des vérifications",
     "noChecksYet": "Aucune vérification pour le moment",
-    "openOnProvider": "Ouvrir sur {{provider}}"
+    "openOnProvider": "Ouvrir sur {{provider}}",
+    "retry": "Réessayer",
+    "statusChangeFailed": "Impossible de modifier le statut",
+    "statusRefreshFailed": "Impossible d’actualiser le statut",
+    "writePermissionDenied": "Vous n’avez pas l’autorisation de modifier cette {{review}}.",
+    "writeUnreachable": "Impossible de joindre {{host}}.",
+    "writeFailureDetails": "Détails"
   }
 }

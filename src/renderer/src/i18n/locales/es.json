@@ -38577,6 +38577,12 @@
     "couldNotLoadChecks": "No se pudieron cargar los checks",
     "loadingChecks": "Cargando checks",
     "noChecksYet": "Aún no hay checks",
-    "openOnProvider": "Abrir en {{provider}}"
+    "openOnProvider": "Abrir en {{provider}}",
+    "retry": "Reintentar",
+    "statusChangeFailed": "No se pudo cambiar el estado",
+    "statusRefreshFailed": "No se pudo actualizar el estado",
+    "writePermissionDenied": "No tienes permiso para modificar esta solicitud de revisión ({{review}}).",
+    "writeUnreachable": "No se puede conectar con {{host}}.",
+    "writeFailureDetails": "Detalles"
   }
 }

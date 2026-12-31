@@ -37892,6 +37892,12 @@
     "couldNotLoadChecks": "Checks konnten nicht geladen werden",
     "loadingChecks": "Checks werden geladen",
     "noChecksYet": "Noch keine Checks",
-    "openOnProvider": "Auf {{provider}} öffnen"
+    "openOnProvider": "Auf {{provider}} öffnen",
+    "retry": "Erneut versuchen",
+    "statusChangeFailed": "Status konnte nicht geändert werden",
+    "statusRefreshFailed": "Status konnte nicht aktualisiert werden",
+    "writePermissionDenied": "Du hast keine Berechtigung, diesen {{review}} zu ändern.",
+    "writeUnreachable": "{{host}} ist nicht erreichbar.",
+    "writeFailureDetails": "Details"
   }
 }
