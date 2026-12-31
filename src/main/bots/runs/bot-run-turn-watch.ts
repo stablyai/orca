@@ -1,10 +1,7 @@
 // A bot automation run's turn: started before its prompt is sent, it ends when the run's own turn does.
 import { randomUUID } from 'node:crypto'
 import type { AgentJournalTurnOutcome } from '#shared/agent-status/lifecycle/agent-turn-outcome'
-import {
-  readAgentSessionFailureFact,
-  type AgentSessionFailureKind
-} from '#shared/agent-session/failures/agent-session-failure'
+import { readAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { automationRunCodedError } from '#shared/automations/history/automation-run-failure-copy'
 import type {
   AgentJournalSubmission,
@@ -13,7 +10,8 @@ import type {
 import { structuredAgentSessionTurnReply } from '#shared/agent-session/requests/structured-agent-session-turn-reply'
 import {
   structuredAgentSessionTurnFailureDetail,
-  structuredAgentSessionTurnFailureEvidence
+  structuredAgentSessionTurnFailureEvidence,
+  type TurnFailureCause
 } from '#shared/agent-session/requests/structured-agent-session-turn-failure'
 import { structuredAgentSessionSendTurn } from '#shared/structured-agent-session-send-turn'
 import {
@@ -55,10 +53,8 @@ export type BotTurnEnd =
       outcome: AgentJournalTurnOutcome
       message: string
       error?: string
-      /** Typed cause selected for `error`, when a turn failed on a typed status row. */
-      failureKind?: AgentSessionFailureKind
-      /** True when `error` came from a raw provider error row without a typed failure fact. */
-      rawProviderError?: true
+      /** What `error` was read from. */
+      failureCause?: TurnFailureCause
       /** The provider's redacted words behind a failed turn. */
       providerDetail?: string
       /** Why the agent refused the prompt before any turn, such as a failed start. */
@@ -193,18 +189,12 @@ async function readRunTurn(
     return resolveRunBackgroundWork(observed.journal, sent, live, capExpired, closedItsChat)
   }
   const reply = shared ? undefined : structuredAgentSessionTurnReply(items, sent.itemId)
-  const failure =
-    outcome === 'failure'
-      ? structuredAgentSessionTurnFailureEvidence(items, sent.itemId)
-      : undefined
   return {
     outcome,
     message: (outcome === 'success' ? reply?.botProse : undefined) || reply?.prose || '',
     ...(outcome === 'failure'
       ? {
-          error: failure?.line,
-          ...(failure?.factKind ? { failureKind: failure.factKind } : {}),
-          ...(failure?.rawProviderError ? { rawProviderError: true as const } : {}),
+          ...structuredAgentSessionTurnFailureEvidence(items, sent.itemId),
           providerDetail: structuredAgentSessionTurnFailureDetail(items, sent.itemId)
         }
       : {})

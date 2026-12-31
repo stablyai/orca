@@ -76,16 +76,11 @@ export type AutomationTerminalLauncher = {
 }
 
 export class AutomationRunLaunchError extends Error {
-  readonly failure?: AutomationRunFailure
-
   constructor(
-    message: string | AutomationRunFailure,
+    readonly failure: AutomationRunFailure,
     readonly target?: AutomationLaunch
   ) {
-    super(typeof message === 'string' ? message : message.error)
-    if (typeof message !== 'string') {
-      this.failure = message
-    }
+    super(failure.error)
   }
 }
 
@@ -93,7 +88,7 @@ export class AutomationRunLaunchError extends Error {
 export class AutomationRetryableStartError extends Error {
   constructor(
     message: string,
-    readonly errorCode?: AutomationRunExtraFailureCode
+    readonly errorCode: AutomationRunExtraFailureCode = 'transientStartFailure'
   ) {
     super(message)
     this.name = 'AutomationRetryableStartError'

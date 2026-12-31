@@ -7,8 +7,7 @@ import type {
 } from '../journal/agent-session-journal-types'
 import {
   structuredAgentSessionTurnFailureDetail,
-  structuredAgentSessionTurnFailureEvidence,
-  structuredAgentSessionTurnFailureLine
+  structuredAgentSessionTurnFailureEvidence
 } from './structured-agent-session-turn-failure'
 
 const EMPTY_PAYLOAD = { head: '', byteLength: 0, digest: '', truncated: false }
@@ -43,9 +42,9 @@ it("gives a failed turn's provider words on one redacted, bounded line, apart fr
   expect(structuredAgentSessionTurnFailureDetail(items, 'turn-1')).toBe(
     'Request failed: OPENAI_API_KEY=[redacted] at [redacted-path]'
   )
-  expect(structuredAgentSessionTurnFailureLine(items, 'turn-1')).not.toContain('Request failed')
   expect(structuredAgentSessionTurnFailureEvidence(items, 'turn-1')).toMatchObject({
-    factKind: 'providerResponseFailed'
+    error: expect.not.stringContaining('Request failed'),
+    failureCause: 'providerResponseFailed'
   })
 
   const longFrame = turnStatus({
@@ -62,10 +61,9 @@ it("gives a failed turn's provider words on one redacted, bounded line, apart fr
     providerFrame: { provider: 'codex', kind: 'error', payload: EMPTY_PAYLOAD },
     text: '\nProvider error'
   })
-  expect(structuredAgentSessionTurnFailureLine(leadingNewline, 'turn-1')).toBe('Provider error')
   expect(structuredAgentSessionTurnFailureEvidence(leadingNewline, 'turn-1')).toEqual({
-    line: 'Provider error',
-    rawProviderError: true
+    error: 'Provider error',
+    failureCause: 'rawProviderError'
   })
   expect(structuredAgentSessionTurnFailureDetail(leadingNewline, 'turn-1')).toBe('Provider error')
 
@@ -84,7 +82,7 @@ it("gives a failed turn's provider words on one redacted, bounded line, apart fr
     },
     text: '   '
   })
-  expect(structuredAgentSessionTurnFailureLine(blankTextWithFrame, 'turn-1')).toBe(
+  expect(structuredAgentSessionTurnFailureEvidence(blankTextWithFrame, 'turn-1')?.error).toBe(
     'Upstream gateway error'
   )
   expect(structuredAgentSessionTurnFailureDetail(blankTextWithFrame, 'turn-1')).toBe(

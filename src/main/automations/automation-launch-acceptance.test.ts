@@ -317,7 +317,7 @@ describe('a launch counts as taken once its agent has the prompt', () => {
       })
     ).toMatchObject({
       status: 'dispatch_failed',
-      errorCode: 'sendTransportFailed',
+      errorCode: 'transientStartFailure',
       notStarted: true,
       retryableStartFailure: true
     })

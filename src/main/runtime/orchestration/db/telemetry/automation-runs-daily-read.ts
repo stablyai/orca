@@ -91,22 +91,13 @@ export function readAutomationRunsDailyOutcomes(
       p[`${surface}_cancelled`]++
     } else {
       p[`${surface}_failed`]++
-      if (!nonEmpty(code)) {
-        p.failed_missing_code++
-        if (surface === 'chat') {
-          p.chat_failed_uncoded = (p.chat_failed_uncoded ?? 0) + 1
-        } else if (surface === 'terminal') {
-          p.terminal_failed_uncoded = (p.terminal_failed_uncoded ?? 0) + 1
-        }
-      } else if (isAutomationRunDailyFailureCode(code)) {
-        const fk: S.AutomationFailureCodeField = `failed_code_${code}`
-        p[fk] = (p[fk] ?? 0) + 1
+      if (isAutomationRunDailyFailureCode(code)) {
+        const field: S.AutomationFailureCodeField = `failed_code_${code}`
+        p[field] = (p[field] ?? 0) + 1
       } else {
-        p.failed_unrecognized_code++
-        if (surface === 'chat') {
-          p.chat_failed_uncoded = (p.chat_failed_uncoded ?? 0) + 1
-        } else if (surface === 'terminal') {
-          p.terminal_failed_uncoded = (p.terminal_failed_uncoded ?? 0) + 1
+        p[nonEmpty(code) ? 'failed_unrecognized_code' : 'failed_missing_code']++
+        if (surface !== 'prelaunch') {
+          p[`${surface}_failed_uncoded`] = (p[`${surface}_failed_uncoded`] ?? 0) + 1
         }
       }
     }

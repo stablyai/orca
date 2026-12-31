@@ -8,6 +8,8 @@ import type { AutomationRun } from '#shared/automations/history/automation-run'
 import { automationRunCodedError } from '#shared/automations/history/automation-run-failure-copy'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { launchAgentOnHost } from '../../runtime/rpc/methods/agent-launch/agent-launch'
+import { AgentLaunchStructuredSessionRefusedError } from '../../agent-launch/agent-launch-surface-factories'
+import { wireRefusalFailureCode } from '../../bots/turns/bot-turn-failure-fields'
 import { reuseAutomationChat } from './automation-chat-session-reuse'
 import { resolveLocalExistingWorkspace } from './automation-existing-workspace'
 import { AutomationLaunchWithdrawnError, type AutomationLaunchGate } from './automation-launch-gate'
@@ -75,9 +77,13 @@ export async function launchAutomationChatAgent(
       throw error
     }
     console.error('[automations] chat launch failed:', error)
-    throw new Error(
-      `${tuiAgentDisplayName(request.automation.agentId) ?? 'The agent'} could not confirm this run's prompt. Open its workspace before running again.`
-    )
+    const cause = error instanceof Error ? error.cause : undefined
+    throw new AutomationRunLaunchError({
+      error: `${tuiAgentDisplayName(request.automation.agentId) ?? 'The agent'} could not confirm this run's prompt. Open its workspace before running again.`,
+      ...(cause instanceof AgentLaunchStructuredSessionRefusedError
+        ? { errorCode: wireRefusalFailureCode(cause.refusal) }
+        : {})
+    })
   }
 }
 

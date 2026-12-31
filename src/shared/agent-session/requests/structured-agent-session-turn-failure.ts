@@ -69,17 +69,13 @@ function rawProviderErrorText(body: AgentJournalStatusItem): string | undefined 
     : providerFrameReadableText(body.providerFrame)
 }
 
-export type StructuredTurnFailureEvidence = {
-  line: string
-  factKind?: AgentSessionFailureKind
-  rawProviderError?: true
-}
+export type TurnFailureCause = AgentSessionFailureKind | 'rawProviderError'
 
-/** One redacted line saying why one turn failed, with its typed fact kind or raw provider marker. */
+/** One redacted line saying why one turn failed, from its typed failure or the provider's own error. */
 export function structuredAgentSessionTurnFailureEvidence(
   items: readonly AgentJournalRenderItem[],
   turnItemId: string
-): StructuredTurnFailureEvidence | undefined {
+): { error: string; failureCause: TurnFailureCause } | undefined {
   for (const body of turnStatusRows(items, turnItemId)) {
     const fact = readAgentSessionFailureFact(body.failure)
     if (fact?.kind === 'providerRetrying') {
@@ -88,18 +84,10 @@ export function structuredAgentSessionTurnFailureEvidence(
     const text = fact ? agentSessionFailureSentence(fact, 'row') : rawProviderErrorText(body)
     const line = text ? failureLine(text) : ''
     if (line) {
-      return fact ? { line, factKind: fact.kind } : { line, rawProviderError: true }
+      return { error: line, failureCause: fact?.kind ?? 'rawProviderError' }
     }
   }
   return undefined
-}
-
-/** One redacted line saying why one turn failed: its typed failure, or the provider's own error. */
-export function structuredAgentSessionTurnFailureLine(
-  items: readonly AgentJournalRenderItem[],
-  turnItemId: string
-): string | undefined {
-  return structuredAgentSessionTurnFailureEvidence(items, turnItemId)?.line
 }
 
 /** The provider's own words behind one turn's failure, redacted and on one line. */

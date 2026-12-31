@@ -252,7 +252,7 @@ describe('deliverBotRunResult status table', () => {
             outcome: 'failure',
             message: '',
             error: 'Hit usage limit.',
-            failureKind: 'usageLimitReached'
+            failureCause: 'usageLimitReached'
           }
         })
       )
@@ -265,7 +265,12 @@ describe('deliverBotRunResult status table', () => {
       await deliverBotRunResult(
         h.deps,
         makeResult({
-          ended: { outcome: 'failure', message: '', error: 'Gateway 502', rawProviderError: true }
+          ended: {
+            outcome: 'failure',
+            message: '',
+            error: 'Gateway 502',
+            failureCause: 'rawProviderError'
+          }
         })
       )
     ).toMatchObject({ status: 'dispatch_failed', errorCode: 'providerError', error: 'Gateway 502' })
@@ -284,6 +289,22 @@ describe('deliverBotRunResult status table', () => {
         makeResult({ ended: { outcome: 'superseded', message: '' } })
       )
     ).toMatchObject({ status: 'dispatch_failed', errorCode: 'botTurnSuperseded' })
+
+    // A code never blames a provider outage for a refused prompt, a safety stop or a missing answer.
+    for (const [failureCause, errorCode] of [
+      ['providerRejected', 'providerRejected'],
+      ['providerSafetyStopped', 'providerSafetyStopped'],
+      ['antigravityAuthUnreachable', 'providerUnavailable'],
+      ['permissionCheckUnavailable', 'botTurnFailed'],
+      ['compactionUnconfirmed', 'botTurnFailed']
+    ] as const) {
+      expect(
+        await deliverBotRunResult(
+          h.deps,
+          makeResult({ ended: { outcome: 'failure', message: '', failureCause } })
+        )
+      ).toMatchObject({ errorCode })
+    }
 
     // Delivery failures + quiet/no-post successes.
     expect(

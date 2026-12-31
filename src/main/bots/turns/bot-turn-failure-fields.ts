@@ -5,11 +5,7 @@ import {
   type AutomationRunExtraFailureCode,
   type AutomationRunFailureCodeFields
 } from '#shared/automations/history/automation-run-failure-copy'
-import {
-  isSubmissionRejectionKind,
-  readAgentSessionFailureFact,
-  type AgentSessionFailureKind
-} from '#shared/agent-session/failures/agent-session-failure'
+import { readAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionRefusalReference } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import {
   classifyDispatchRejection,
@@ -17,53 +13,43 @@ import {
   wireRefusalIsTransientStartFailure,
   type DispatchRejectionCategory
 } from '#shared/agent-session/requests/structured-agent-session-dispatch-rejection'
+import type { TurnFailureCause } from '#shared/agent-session/requests/structured-agent-session-turn-failure'
 import type { BotTurnEnd } from '../runs/bot-run-turn-watch'
 
-const FAILURE_KIND_CODE_ENTRIES: readonly (readonly [
-  AgentSessionFailureKind,
-  AutomationRunExtraFailureCode
-])[] = [
-  ['notSignedIn', 'agentAuthFailed'],
-  ['antigravityAuthUnreachable', 'agentAuthFailed'],
-  ['usageLimitReached', 'agentUsageLimit'],
-  ['contextFull', 'agentContextOrModel'],
-  ['historyTooLarge', 'agentContextOrModel'],
-  ['modelUnavailable', 'agentContextOrModel'],
-  ['modelNotSelected', 'agentContextOrModel'],
-  ['cliMissing', 'agentInstallOrConfig'],
-  ['launchFolderMissing', 'agentInstallOrConfig'],
-  ['agentCommandNotRunnable', 'agentInstallOrConfig'],
-  ['runtimeNotInstalled', 'agentInstallOrConfig'],
-  ['autoPermissionUnavailable', 'agentInstallOrConfig'],
-  ['fullAccessAsRoot', 'agentInstallOrConfig'],
-  ['botToolsNeedStatusHooks', 'agentInstallOrConfig'],
-  ['botToolsGatewayOutdated', 'agentInstallOrConfig'],
-  ['managedAccountEnvOverride', 'agentInstallOrConfig'],
-  ['managedAccountUnsupported', 'agentInstallOrConfig'],
-  ['historyInOtherAccount', 'agentInstallOrConfig'],
-  ['claudeAccountFolderMissing', 'agentInstallOrConfig'],
-  ['claudeAccountSetupFailed', 'agentInstallOrConfig'],
-  ['codexSystemHomeMissing', 'agentInstallOrConfig'],
-  ['claudeEffortInvalid', 'agentInstallOrConfig'],
-  ['permissionCheckUnavailable', 'agentInstallOrConfig'],
-  ['hostDiskFull', 'hostDiskFull'],
-  ['hostFault', 'hostFault'],
-  ['providerRejected', 'providerUnavailable'],
-  ['providerUnavailable', 'providerUnavailable'],
-  ['providerSafetyStopped', 'providerUnavailable'],
-  ['providerResponseFailed', 'providerError'],
-  ['compactionFailed', 'providerError'],
-  ['compactionUnconfirmed', 'providerError']
-]
+/** Kinds left out say only that a turn or send failed, not why. */
+const FAILURE_CAUSE_CODES: Partial<Record<TurnFailureCause, AutomationRunExtraFailureCode>> = {
+  notSignedIn: 'agentAuthFailed',
+  usageLimitReached: 'agentUsageLimit',
+  contextFull: 'agentContextOrModel',
+  historyTooLarge: 'agentContextOrModel',
+  modelUnavailable: 'agentContextOrModel',
+  modelNotSelected: 'agentContextOrModel',
+  cliMissing: 'agentInstallOrConfig',
+  launchFolderMissing: 'agentInstallOrConfig',
+  agentCommandNotRunnable: 'agentInstallOrConfig',
+  runtimeNotInstalled: 'agentInstallOrConfig',
+  autoPermissionUnavailable: 'agentInstallOrConfig',
+  fullAccessAsRoot: 'agentInstallOrConfig',
+  botToolsNeedStatusHooks: 'agentInstallOrConfig',
+  botToolsGatewayOutdated: 'agentInstallOrConfig',
+  managedAccountEnvOverride: 'agentInstallOrConfig',
+  managedAccountUnsupported: 'agentInstallOrConfig',
+  historyInOtherAccount: 'agentInstallOrConfig',
+  claudeAccountFolderMissing: 'agentInstallOrConfig',
+  claudeAccountSetupFailed: 'agentInstallOrConfig',
+  codexSystemHomeMissing: 'agentInstallOrConfig',
+  claudeEffortInvalid: 'agentInstallOrConfig',
+  hostDiskFull: 'hostDiskFull',
+  hostFault: 'hostFault',
+  antigravityAuthUnreachable: 'providerUnavailable',
+  providerUnavailable: 'providerUnavailable',
+  providerRejected: 'providerRejected',
+  providerSafetyStopped: 'providerSafetyStopped',
+  providerResponseFailed: 'providerError',
+  rawProviderError: 'providerError'
+}
 
-const FAILURE_KIND_CODES: ReadonlyMap<string, AutomationRunExtraFailureCode> = new Map(
-  FAILURE_KIND_CODE_ENTRIES
-)
-
-const DISPATCH_REJECTION_CATEGORY_CODES: Record<
-  DispatchRejectionCategory,
-  AutomationRunExtraFailureCode
-> = {
+const REJECTION_CATEGORY_CODES: Record<DispatchRejectionCategory, AutomationRunExtraFailureCode> = {
   withdrawn: 'sendWithdrawn',
   undelivered: 'sendUndelivered',
   startFailed: 'sendStartFailed',
@@ -71,79 +57,40 @@ const DISPATCH_REJECTION_CATEGORY_CODES: Record<
   transport: 'sendTransportFailed'
 }
 
-/** Fixed reason code for a refused or rejected submission, falling back to plain `sendRefused`. */
+/** The code of a refused send; plain `sendRefused` when nothing typed says why. */
 export function refusedSendFailureCode(
   rejection: unknown,
   reason: string | null = null
 ): AutomationRunExtraFailureCode {
-  const fact = readAgentSessionFailureFact(rejection)
-  if (fact) {
-    const mapped = FAILURE_KIND_CODES.get(fact.kind)
-    if (mapped) {
-      return mapped
-    }
-  }
-  if (rejection === undefined && !reason) {
-    return 'sendRefused'
-  }
-  const classified = classifyDispatchRejection({ reason, rejection })
-  if (classified.kind !== undefined || (typeof rejection === 'object' && rejection !== null)) {
-    return DISPATCH_REJECTION_CATEGORY_CODES[classified.category]
-  }
-  return 'sendRefused'
+  const cause = readAgentSessionFailureFact(rejection)?.kind
+  const { category, kind } = classifyDispatchRejection({ reason, rejection })
+  return (
+    (cause && FAILURE_CAUSE_CODES[cause]) ??
+    (kind ? REJECTION_CATEGORY_CODES[category] : 'sendRefused')
+  )
 }
 
-/** Fixed reason code for a wire refusal on a bot or chat session operation. */
+/** Wire refusal codes and reasons that are not failure kinds. */
+const WIRE_REFUSAL_CODES: ReadonlyMap<string, AutomationRunExtraFailureCode> = new Map([
+  ['attachFailed', 'sendStartFailed'],
+  ['journalWriteFailed', 'hostFault'],
+  ['journalStorageFull', 'hostDiskFull'],
+  ['agent_session_journal_unreadable', 'hostFault'],
+  ['agent_session_owner_restart_failed', 'sendStartFailed'],
+  ['agent_session_operation_expired', 'chatStartExpired']
+])
+
 export function wireRefusalFailureCode(
   refusal: AgentSessionRefusalReference
 ): AutomationRunExtraFailureCode {
-  if (refusal.code === 'agent_session_operation_invalid') {
-    const reason = refusal.details?.reason
-    if (reason) {
-      const mapped =
-        FAILURE_KIND_CODES.get(reason) ??
-        (isSubmissionRejectionKind(reason)
-          ? DISPATCH_REJECTION_CATEGORY_CODES[
-              classifyDispatchRejection({ reason: null, rejection: { kind: reason } }).category
-            ]
-          : undefined)
-      if (mapped) {
-        return mapped
-      }
-      if (reason === 'attachFailed') {
-        return 'sendStartFailed'
-      }
-      if (reason === 'journalWriteFailed') {
-        return 'hostFault'
-      }
-      if (reason === 'queueTooLarge') {
-        return 'sendTransportFailed'
-      }
-      if (reason === 'attachmentExpired' || reason === 'requestMalformed') {
-        return 'sendRejectedContent'
-      }
-    }
-    return 'sendRefused'
-  }
-  if (refusal.code === 'agent_session_journal_unreadable') {
-    return refusal.details?.reason === 'journalStorageFull' ? 'hostDiskFull' : 'hostFault'
-  }
-  if (refusal.code === 'structured_agent_session_unsupported') {
-    return 'agentInstallOrConfig'
-  }
-  if (refusal.code === 'agent_session_operation_capacity') {
-    return 'sendTransportFailed'
-  }
-  if (refusal.code === 'agent_session_owner_restart_failed') {
-    return 'sendStartFailed'
-  }
-  if (wireRefusalIsTransientStartFailure(refusal)) {
-    return 'transientStartFailure'
-  }
-  if (refusal.code === 'agent_session_operation_expired') {
-    return 'chatStartExpired'
-  }
-  return 'sendRefused'
+  const reason = refusal.details?.reason
+  return (
+    WIRE_REFUSAL_CODES.get(reason ?? '') ??
+    WIRE_REFUSAL_CODES.get(refusal.code) ??
+    (wireRefusalIsTransientStartFailure(refusal)
+      ? 'transientStartFailure'
+      : refusedSendFailureCode({ kind: reason }))
+  )
 }
 
 function botTurnFailureCode(
@@ -158,10 +105,7 @@ function botTurnFailureCode(
   if (ended.outcome === 'superseded') {
     return 'botTurnSuperseded'
   }
-  return (
-    (ended.failureKind && FAILURE_KIND_CODES.get(ended.failureKind)) ||
-    (ended.rawProviderError ? 'providerError' : 'botTurnFailed')
-  )
+  return (ended.failureCause && FAILURE_CAUSE_CODES[ended.failureCause]) ?? 'botTurnFailed'
 }
 
 /** How a run's failed turn ended beyond its outcome: cut before it recorded one, or refused before it opened. */

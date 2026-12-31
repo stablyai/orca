@@ -106,6 +106,8 @@ export const AUTOMATION_RUN_EXTRA_FAILURE_CODES = [
   'hostFault',
   'providerUnavailable',
   'providerError',
+  'providerRejected',
+  'providerSafetyStopped',
   'sendRefused',
   'sendWithdrawn',
   'sendTransportFailed',
@@ -169,14 +171,12 @@ export const AUTOMATION_RUN_DAILY_FAILURE_CODES: readonly AutomationRunDailyFail
   ...AUTOMATION_RUN_EXTRA_FAILURE_CODES
 ]
 
-const AUTOMATION_RUN_DAILY_FAILURE_CODE_SET: ReadonlySet<string> = new Set(
-  AUTOMATION_RUN_DAILY_FAILURE_CODES
-)
+const DAILY_FAILURE_CODES: ReadonlySet<unknown> = new Set(AUTOMATION_RUN_DAILY_FAILURE_CODES)
 
 export function isAutomationRunDailyFailureCode(
-  code: string
+  code: unknown
 ): code is AutomationRunDailyFailureCode {
-  return AUTOMATION_RUN_DAILY_FAILURE_CODE_SET.has(code)
+  return DAILY_FAILURE_CODES.has(code)
 }
 
 /** Pairs an existing stored error string with a closed-list reason code without changing copy. */

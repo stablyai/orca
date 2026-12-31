@@ -20,7 +20,6 @@ import { wireRefusalIsTransientStartFailure } from '../../../shared/agent-sessio
 import type { AutomationRunTargetResult } from '../ownership/run-target-resolution'
 import {
   automationRunFailure,
-  type AutomationRunExtraFailureCode,
   type AutomationRunFailure
 } from '../../../shared/automations/history/automation-run-failure-copy'
 import { parseWslDistroHold } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
@@ -140,9 +139,6 @@ export async function runAutomationLaunch<Target extends RunTarget>(
           keptProviderRelayUnreachableWithin(error) ||
           (error instanceof BotSessionRefusedError &&
             wireRefusalIsTransientStartFailure(error.data.refusal)))
-      const launchFailure = error instanceof AutomationRunLaunchError ? error.failure : undefined
-      const fallbackErrorCode =
-        !refusal && !expired && !launchFailure ? typedLaunchErrorCode(error) : undefined
       const failed = ctx.transition({
         status: refusal ? 'skipped_unavailable' : 'dispatch_failed',
         workspaceId: automation.workspaceId,
@@ -157,11 +153,7 @@ export async function runAutomationLaunch<Target extends RunTarget>(
           : {}),
         ...(automation.surface === 'chat' ? { dispatchedAt } : {}),
         precheckResult,
-        ...(refusal ??
-          (expired ? handOff.failure : launchFailure) ?? {
-            error: errorMessage(error),
-            ...(fallbackErrorCode ? { errorCode: fallbackErrorCode } : {})
-          })
+        ...(refusal ?? (expired ? handOff.failure : launchFailureOf(error)))
       })
       return expired ? timedOut(ctx, failed) : failed.run
     }
@@ -189,10 +181,7 @@ export async function runAutomationLaunch<Target extends RunTarget>(
         status: 'dispatch_failed',
         ...launchRunTarget,
         launchedAt: dispatchedAt,
-        error: delivery.error,
-        ...(delivery.errorCode ? { errorCode: delivery.errorCode } : {}),
-        ...(delivery.errorParams ? { errorParams: delivery.errorParams } : {}),
-        ...(delivery.providerDetail ? { providerDetail: delivery.providerDetail } : {})
+        ...delivery
       }).run
     }
   }
@@ -248,19 +237,13 @@ export async function runAutomationLaunch<Target extends RunTarget>(
             ...(completion.notStarted ? { notStarted: true as const } : {}),
             ...(completion.retryableStartFailure ? { retryableStartFailure: true as const } : {})
           }),
-        (error) => {
-          const failure = error instanceof AutomationRunLaunchError ? error.failure : undefined
-          const errorCode = failure?.errorCode ?? typedLaunchErrorCode(error)
-          return ctx.markDispatchResult({
+        (error) =>
+          ctx.markDispatchResult({
             runId: run.id,
             status: 'dispatch_failed',
             ...completionTarget,
-            error: failure?.error ?? errorMessage(error),
-            ...(errorCode ? { errorCode } : {}),
-            ...(failure?.errorParams ? { errorParams: failure.errorParams } : {}),
-            ...(failure?.providerDetail ? { providerDetail: failure.providerDetail } : {})
+            ...launchFailureOf(error)
           })
-        }
       )
       .finally(untrack)
       .catch((error) => console.error('[automations] Failed to persist run completion:', error))
@@ -268,17 +251,20 @@ export async function runAutomationLaunch<Target extends RunTarget>(
   return updated.run
 }
 
-function typedLaunchErrorCode(error: unknown): AutomationRunExtraFailureCode | undefined {
-  if (error instanceof AutomationRetryableStartError) {
-    return error.errorCode ?? 'transientStartFailure'
+/** A failure's stored words, coded only when its type says why. */
+function launchFailureOf(error: unknown): AutomationRunFailure {
+  if (error instanceof AutomationRunLaunchError) {
+    return error.failure
   }
-  if (error instanceof BotSessionRefusedError) {
-    return wireRefusalFailureCode(error.data.refusal)
-  }
-  if (keptProviderRelayUnreachableWithin(error)) {
-    return 'providerRelayUnreachable'
-  }
-  return undefined
+  const errorCode =
+    error instanceof AutomationRetryableStartError
+      ? error.errorCode
+      : error instanceof BotSessionRefusedError
+        ? wireRefusalFailureCode(error.data.refusal)
+        : keptProviderRelayUnreachableWithin(error)
+          ? 'providerRelayUnreachable'
+          : undefined
+  return { error: errorMessage(error), ...(errorCode ? { errorCode } : {}) }
 }
 
 function timedOut(

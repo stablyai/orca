@@ -213,21 +213,17 @@ function blockedObservation(
   blockedReason: string,
   outputSnapshot: AutomationRunOutputSnapshot | null
 ): AutomationRunCompletionObservation {
-  if (blockedReason === 'agent-hooks-review-prompt') {
-    return {
-      blockedReason,
-      status: 'dispatch_failed',
-      outputSnapshot,
-      ...automationRunFailure('hooksReviewBlocked')
-    }
-  }
   const errorCode = BLOCKED_REASON_CODES.get(blockedReason)
   return {
     blockedReason,
     status: 'dispatch_failed',
     outputSnapshot,
-    error: `Automation agent is blocked: ${blockedReason}.`,
-    ...(errorCode ? { errorCode } : {})
+    ...(blockedReason === 'agent-hooks-review-prompt'
+      ? automationRunFailure('hooksReviewBlocked')
+      : {
+          error: `Automation agent is blocked: ${blockedReason}.`,
+          ...(errorCode ? { errorCode } : {})
+        })
   }
 }
 

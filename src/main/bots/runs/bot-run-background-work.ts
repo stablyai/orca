@@ -171,18 +171,12 @@ export function resolveRunBackgroundWork(
     if (!outcome || outcome === 'success' || takenOver) {
       return null
     }
-    const failure =
-      outcome === 'failure'
-        ? structuredAgentSessionTurnFailureEvidence(items, entry.itemId)
-        : undefined
     return {
       outcome,
       message: isMixed(entry) || isJoined(entry) ? '' : replyOf(entry.itemId, outcome),
       ...(outcome === 'failure'
         ? {
-            error: failure?.line,
-            ...(failure?.factKind ? { failureKind: failure.factKind } : {}),
-            ...(failure?.rawProviderError ? { rawProviderError: true as const } : {}),
+            ...structuredAgentSessionTurnFailureEvidence(items, entry.itemId),
             providerDetail: structuredAgentSessionTurnFailureDetail(items, entry.itemId)
           }
         : {})
