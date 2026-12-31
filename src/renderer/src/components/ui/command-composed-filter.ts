@@ -2,7 +2,7 @@ import { defaultFilter } from 'cmdk'
 import {
   composeQuickOpenText,
   toComposedSearchQuery
-} from '../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 
 const composeLowerText = (text: string): string => composeQuickOpenText(text.toLowerCase())
 

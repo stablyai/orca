@@ -5,11 +5,11 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { usePluginTerminalThemes, usePluginThemes } from '@/store/plugins/appearance/plugin-themes'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { buildThemeLooks, type ThemeLook, type ThemeLookBase } from './onboarding-theme-looks'
 import { selectedThemeLookId } from './onboarding-theme-look-settings'
 
-export type ThemeLooksByBase = Record<ThemeLookBase, ThemeLook[]>
+type ThemeLooksByBase = Record<ThemeLookBase, ThemeLook[]>
 
 /** The looks for both modes and which one each mode's slot holds now. */
 export function useThemeLooks(

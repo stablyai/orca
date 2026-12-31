@@ -31,8 +31,11 @@ export async function readChatAppHistory<Heard extends Pick<ChatIncoming, 'id' |
   const told = result.messages
     .slice(0, end === -1 ? undefined : end)
     .filter((said) => said.chat.id === chat.id && said.thread === thread)
-    .filter((said) => overheardText(said) && (said.sentAt ?? 0) <= sentAt)
-  const unknown = told.slice(since ? told.findLastIndex(({ sender }) => sender.id === me) + 1 : 0)
+    .filter((said) => (said.sentAt ?? 0) <= sentAt)
+  // The last post may be a file without words.
+  const unknown = told
+    .slice(since ? told.findLastIndex(({ sender }) => sender.id === me) + 1 : 0)
+    .filter(overheardText)
   const all = [...new Map([...unknown, ...heard].map((said) => [said.id, said])).values()]
   const inOrder = all.every((said) => said.sentAt !== undefined)
     ? all.toSorted((a, b) => a.sentAt! - b.sentAt!)

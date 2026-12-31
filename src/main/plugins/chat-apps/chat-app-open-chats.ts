@@ -27,7 +27,8 @@ export function toOpenChats(
     isMember: (asked, signal) => to(asked.chat, () => connection.isMember(asked, signal)),
     find: async (asked, signal) => {
       const said = await connection.find(asked, signal)
-      await Promise.all((said.kind === 'done' ? (said.chats ?? []) : []).map(closes))
+      // Also one that could not be saved is closed until Orca quits.
+      await Promise.allSettled((said.kind === 'done' ? (said.chats ?? []) : []).map(closes))
       return said
     }
   }

@@ -2,7 +2,7 @@ import { getCellHeight, getCellWidth, getTotalScale } from '../viewport/cell-met
 import { viewportPoint } from '../viewport/viewport-cell'
 import type { TerminalDocumentScope } from '../document-scope'
 
-export type MouseReportCell = { col: number; row: number; x: number; y: number }
+type MouseReportCell = { col: number; row: number; x: number; y: number }
 
 // Undo pan/scale instead of using the transformed element box; xterm reports untransformed grid coordinates.
 export function viewportToMouseReportCell(

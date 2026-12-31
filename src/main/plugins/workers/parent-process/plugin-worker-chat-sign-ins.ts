@@ -17,7 +17,7 @@ import {
   type ChatSignedIn,
   type ChatSignInStep
 } from '#shared/plugins/workers/plugin-chat-sign-in-protocol'
-import { createOwnerText, holdsSecret } from './plugin-chat-owner-text'
+import { createOwnerText, holdsSecret, isSecretCode } from './plugin-chat-owner-text'
 import {
   requestError,
   sendPluginWorkerRequest,
@@ -98,7 +98,10 @@ export function createPluginWorkerChatSignIns(channel: PluginWorkerRequestChanne
       if (method === CHAT_SIGN_IN_HOST_METHODS.show) {
         return answer(chatSignInShowSchema, params, ({ input, secrets }, { step }) => {
           const { text, qr = '', link = '', code = '' } = step
-          if ([qr, link, code].some((shown) => holdsSecret(secrets, shown))) {
+          if (
+            [qr, link].some((shown) => holdsSecret(secrets, shown)) ||
+            isSecretCode(secrets, code)
+          ) {
             throw new Error('this would show a secret of the login')
           }
           input.show(text === undefined ? step : { ...step, text: createOwnerText(secrets)(text) })

@@ -14,7 +14,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { emulatorErrorText } from '@/lib/simulator/launch/emulator-error-copy'
 import { emulatorHostTarget } from '@/lib/simulator/runtime/emulator-host-control'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { EMULATOR_KEYBOARD_CONTROLS_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/emulator-runtime-capabilities'
+import { EMULATOR_KEYBOARD_CONTROLS_CAPABILITY } from '#shared/remote-runtime/protocol/emulator-runtime-capabilities'
 
 const KEYBOARD_TIMEOUT_MS = 45_000
 

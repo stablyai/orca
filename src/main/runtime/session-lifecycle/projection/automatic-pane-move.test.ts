@@ -8,8 +8,13 @@ import type {
   ClaudeRateLimitAccountsState
 } from '#shared/agent-accounts/managed-account-types'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
-import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
+import {
+  CUSTOM_CLI_AGENT_ID_ENV,
+  type CustomCliAgentConfig
+} from '#shared/agent-launch/custom-cli-agents'
+import type { AgentPhase } from '#shared/agent-status/lifecycle/agent-transitions'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { syncCustomCliProcessConfigs } from '#shared/agent-status/process/custom-cli-process-registry'
 import type {
   AutomaticSwitchTerminalAdapter,
   AutomaticSwitchTerminalPane
@@ -220,6 +225,13 @@ function makeManagedAccount(
   }
 }
 
+type ClaudeMoveEntry = {
+  ptyId: string
+  paneKey: string
+  pty: RuntimePtyWorktreeRecord
+  row: AgentStatusIpcPayload
+}
+
 function claudeMoveFixture() {
   const managed: ClaudeManagedAccount[] = [
     makeManagedAccount('acct-a', 'a@example.test', '/tmp/claude-acct-a'),
@@ -239,8 +251,9 @@ function claudeMoveFixture() {
     activeAccountIdsByRuntime: { host: id, wsl: {} }
   })
   const key = (n: string) => `tab-1:11111111-1111-4111-8111-1111111111${n}`
+  let selected = 'acct-b'
   const run = (specs: [string, string, string, true?][], fresh = 'claude') => {
-    const entries = specs.map(([ptyId, leaf, id, shared]) => ({
+    const entries = specs.map(([ptyId, leaf, id, shared]): ClaudeMoveEntry => ({
       ptyId,
       paneKey: key(leaf),
       pty: makePty(ptyId),
@@ -258,10 +271,11 @@ function claudeMoveFixture() {
           id,
           transcriptPath: `/tmp/claude-acct-a/projects/repo/${id}.jsonl`
         }
-      } satisfies AgentStatusIpcPayload
+      }
     }))
     const ptys = new Map(entries.map((e) => [e.ptyId, e.pty]))
     const restarted: string[] = []
+    const resumed: (string | undefined)[] = []
     let onRestart: (() => void) | undefined
     const moves = new ClaudeRunningPaneMoves(
       {
@@ -285,21 +299,28 @@ function claudeMoveFixture() {
       },
       {
         refusalBeforeStop: () => null,
-        restart: async (ptyId, _session, current) => {
+        restart: async (ptyId, session, current) => {
           if (current && !(await current())) {
             onRestart?.()
             return { ok: false, reason: 'busy' }
           }
           restarted.push(ptyId)
+          resumed.push(session.providerSession?.id)
+          const next = `${ptyId}-next`
+          const entry = entries.find((e) => e.ptyId === ptyId)!
+          entry.ptyId = next
+          entry.pty = { ...entry.pty, ptyId: next }
+          ptys.delete(ptyId)
+          ptys.set(next, entry.pty)
           onRestart?.()
-          return { ok: true, ptyId: `${ptyId}-next` }
+          return { ok: true, ptyId: next }
         },
         readUnsentText: async () => false,
         composerHoldsUnsentText: () => false
       },
       {
         getSettings: () => ({ ...getDefaultSettings('/tmp'), claudeManagedAccounts: managed }),
-        getAccounts: () => accts('acct-b'),
+        getAccounts: () => accts(selected),
         tellWindowPaneHeld: () => {}
       }
     )
@@ -312,7 +333,7 @@ function claudeMoveFixture() {
       agyPanePlans: async () => undefined,
       handleByPtyId: new Map(),
       claudeAgentTeams: { holdsHandle: () => false },
-      accounts: { getClaudeAccountsSnapshot: () => accts('acct-b') },
+      accounts: { getClaudeAccountsSnapshot: () => accts(selected) },
       store: () => undefined,
       isReattachedPty: () => false,
       getPtyRecordForPaneKey: (k) => entries.find((e) => e.paneKey === k)?.pty,
@@ -328,14 +349,24 @@ function claudeMoveFixture() {
       forgetAgyInvocation: () => {}
     }
     const adapter = createClaudeAutomaticTerminalAdapter(runtime)
-    return { moves, adapter, restarted, wait: () => new Promise<void>((r) => (onRestart = r)) }
+    return {
+      moves,
+      adapter,
+      entries,
+      restarted,
+      resumed,
+      wait: () => new Promise<void>((r) => (onRestart = r))
+    }
   }
-  const change = (runningSessions: 'restart' | 'ask') => ({
-    target: { runtime: 'host' as const },
-    before: { state: accts('acct-a'), accountId: 'acct-a' },
-    after: { state: accts('acct-b'), accountId: 'acct-b' },
-    runningSessions
-  })
+  const change = (runningSessions: 'restart' | 'ask', from = 'acct-a', to = 'acct-b') => {
+    selected = to
+    return {
+      target: { runtime: 'host' as const },
+      before: { state: accts(from), accountId: from },
+      after: { state: accts(to), accountId: to },
+      runningSessions
+    }
+  }
 
   return { run, change, key }
 }
@@ -347,6 +378,85 @@ it('leaves an editor in the terminal when Claude exits between listing and the f
   await pane.moves.move(change('restart'))
   await done
   expect(pane.restarted).toEqual([])
+})
+
+it('moves a custom agent on the selected account and its latest conversation, never one with its own login', async () => {
+  const agent = (
+    id: string,
+    env: Record<string, string>,
+    command = 'claude',
+    args = ['--model', 'opus']
+  ): CustomCliAgentConfig => ({
+    id,
+    name: id,
+    command,
+    args,
+    env,
+    hookPreset: 'claude-hooks',
+    promptInjectionMode: 'argv'
+  })
+  const agents = [
+    agent('claude-work', { CLAUDE_CONFIG_DIR: '~/.claude-work' }),
+    agent('claude-gateway', { ANTHROPIC_AUTH_TOKEN: 'gateway-token' }),
+    agent('claude-opus', {}),
+    agent('claude-outlived', { ANTHROPIC_AUTH_TOKEN: 'gateway-token' }),
+    agent('claude-settings', {}, 'claude', ['--settings', '/home/user/glm.json']),
+    agent('claude-wrapper', {}, 'claude-glm'),
+    agent('claude-mantle', { CLAUDE_CODE_USE_MANTLE: '1' }),
+    agent('claude-aws', { CLAUDE_CODE_USE_ANTHROPIC_AWS: '1' }),
+    agent('claude-gcp', { CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD: '1' }),
+    agent('claude-headers', { ANTHROPIC_CUSTOM_HEADERS: 'Authorization: Bearer token' }),
+    agent('claude-keychain', { CLAUDE_SECURESTORAGE_CONFIG_DIR: '/home/user/.claude-keychain' }),
+    agent('claude-token', { CLAUDE_CODE_OAUTH_TOKEN: 'setup-token' })
+  ]
+  syncCustomCliProcessConfigs(agents)
+  try {
+    const { run, change } = claudeMoveFixture()
+    const panes = run([
+      ['claude-work', '01', 'own-folder-job'],
+      ['claude-gateway', '02', 'gateway-job'],
+      ['claude-opus', '03', 'conv-1'],
+      ['claude-outlived', '04', 'outlived-job'],
+      ['claude-settings', '05', 'settings-job'],
+      ['claude-wrapper', '06', 'wrapper-job'],
+      ['claude-mantle', '07', 'mantle-job'],
+      ['claude-aws', '08', 'aws-job'],
+      ['claude-gcp', '09', 'gcp-job'],
+      ['claude-headers', '10', 'headers-job'],
+      ['claude-keychain', '11', 'keychain-job'],
+      ['claude-token', '12', 'token-job']
+    ])
+    for (const [index, config] of agents.entries()) {
+      const { pty, row } = panes.entries[index]!
+      pty.launchConfig = {
+        agentCommand: [config.command, ...config.args].join(' '),
+        agentArgs: config.args.join(' '),
+        agentEnv: { ...config.env, [CUSTOM_CLI_AGENT_ID_ENV]: config.id }
+      }
+      row.agentType = config.id
+    }
+    // A terminal that outlived the app: only its status row names the agent.
+    panes.entries[3]!.pty.launchConfig = null
+    const firstMove = panes.wait()
+    expect(await panes.moves.move(change('restart'))).toEqual({ restarting: 1, notMoved: 0 })
+    await firstMove
+    await new Promise((resolve) => setImmediate(resolve))
+    panes.entries[2]!.row.providerSession = {
+      key: 'session_id',
+      id: 'conv-2',
+      transcriptPath: '/tmp/claude-acct-b/projects/repo/conv-2.jsonl'
+    }
+    const secondMove = panes.wait()
+    expect(await panes.moves.move(change('restart', 'acct-b', 'acct-a'))).toEqual({
+      restarting: 1,
+      notMoved: 0
+    })
+    await secondMove
+    expect(panes.restarted).toEqual(['claude-opus', 'claude-opus-next'])
+    expect(panes.resumed).toEqual(['conv-1', 'conv-2'])
+  } finally {
+    syncCustomCliProcessConfigs([])
+  }
 })
 
 it('skips shared Claude viewers in host moves while keeping holder counts, ordinary neighbor moves, and adapter cannotFollow', async () => {
@@ -368,6 +478,269 @@ it('skips shared Claude viewers in host moves while keeping holder counts, ordin
   const [shared, own] = [mixed.adapter.paneForKey!(key('01')), mixed.adapter.paneForKey!(key('02'))]
   expect([shared?.session?.id, shared?.cannotFollow]).toEqual(['shared-job', true])
   expect([own?.session?.id, own?.cannotFollow]).toEqual(['own-job', undefined])
+})
+
+type RacePolicy = 'restart' | 'keep' | 'ask'
+const racePane = (
+  ptyId: string,
+  tab: number,
+  leaf: string,
+  sessionId: string,
+  accountId?: string
+): readonly [string, string, string, string?] => [
+  ptyId,
+  `tab-${tab}:11111111-1111-4111-8111-1111111111${leaf}`,
+  sessionId,
+  accountId
+]
+
+function claudeSwitchRaceFixture(options: {
+  slowShell: boolean
+  setting?: RacePolicy
+  accounts?: readonly string[]
+  panes?: readonly (readonly [string, string, string, string?])[]
+  pauseFirstRead?: boolean
+  onForegroundRead?: (ptyId: string, readIndex: number) => Promise<void> | void
+}) {
+  const { slowShell, pauseFirstRead, onForegroundRead } = options
+  const accountIds = options.accounts ?? ['Z', 'A', 'B', 'C', 'D']
+  const paneSpecs = options.panes ?? [racePane('p0', 1, '01', 's1')]
+  let setting: RacePolicy = options.setting ?? 'restart'
+  const managed = accountIds.map((id) =>
+    makeManagedAccount(id, `${id}@example.test`, `/tmp/claude-${id}`)
+  )
+  let active = accountIds[0]!
+  const state = (): ClaudeRateLimitAccountsState => ({
+    accounts: managed.map(({ managedAuthPath: home, ...rest }) => ({ ...rest, home })),
+    activeAccountId: active,
+    activeAccountIdsByRuntime: { host: active, wsl: {} }
+  })
+  const ptys = new Map<string, RuntimePtyWorktreeRecord>()
+  const paneKeys = new Map<string, string>()
+  const sessions = new Map<string, { key: 'session_id'; id: string }>()
+  const front = new Map<string, string>()
+  for (const [ptyId, paneKey, sessionId] of paneSpecs) {
+    ptys.set(ptyId, { ...makePty(ptyId), launchAgent: 'claude' })
+    paneKeys.set(ptyId, paneKey)
+    sessions.set(paneKey, { key: 'session_id', id: sessionId })
+    front.set(ptyId, 'claude')
+  }
+  const launches: string[] = []
+  const during: ((nextPtyId: string, sessionId: string) => void)[] = []
+  let seq = 0
+  let fgReads = 0
+  let releaseFirstRead: (() => void) | undefined
+  const moves = new ClaudeRunningPaneMoves(
+    {
+      ptys,
+      paneKeyOf: (pty) => paneKeys.get(pty.ptyId) ?? null,
+      statusRowsOf: () => [],
+      savedSessionOf: (_pty, paneKey) => {
+        const providerSession = sessions.get(paneKey)
+        return (
+          providerSession && {
+            paneKey,
+            tabId: paneKey.split(':')[0]!,
+            worktreeId: 'wt-1',
+            agent: 'claude',
+            providerSession,
+            prompt: '',
+            state: 'done',
+            capturedAt: 1,
+            updatedAt: 1
+          }
+        )
+      },
+      isAgentTeamsLead: () => false,
+      foregroundName: async (id) => front.get(id) ?? null,
+      restartRead: 'retry',
+      readForeground: async (id) => {
+        const readIndex = ++fgReads
+        if (pauseFirstRead && readIndex === 1) {
+          await new Promise<void>((resolve) => (releaseFirstRead = resolve))
+        }
+        await onForegroundRead?.(id, readIndex)
+        return front.get(id) === 'claude'
+      }
+    },
+    {
+      refusalBeforeStop: () => null,
+      readUnsentText: async () => false,
+      composerHoldsUnsentText: () => false,
+      restart: async (id, nextSession, stillCurrent, beforeStop) => {
+        const current = ptys.get(id)
+        if (!current || (stillCurrent && !(await stillCurrent())) || !beforeStop?.(current)) {
+          return { ok: false, reason: 'busy' }
+        }
+        ptys.set(id, { ...current, connected: false })
+        const nextId = `p-next-${++seq}`
+        const sessionId = nextSession.providerSession?.id ?? ''
+        launches.push(`${active}/${sessionId}`)
+        ptys.set(nextId, { ...makePty(nextId), launchAgent: 'claude' })
+        paneKeys.set(nextId, paneKeys.get(id)!)
+        front.set(nextId, slowShell ? 'bash' : 'claude')
+        during.shift()?.(nextId, sessionId)
+        return { ok: true, ptyId: nextId }
+      }
+    },
+    {
+      getSettings: () => ({
+        ...getDefaultSettings('/tmp'),
+        claudeManagedAccounts: managed,
+        claudeAccountSwitchRunningSessions: setting
+      }),
+      getAccounts: state,
+      tellWindowPaneHeld: () => {}
+    }
+  )
+  for (const [ptyId, paneKey, , accountId] of paneSpecs) {
+    moves.restartedPanes.set(ptyId, {
+      session: sessions.get(paneKey)!,
+      accountId: accountId ?? active
+    })
+  }
+  const pick = (
+    to: string,
+    opts?: {
+      runningSessions?: RacePolicy
+      target?: { runtime: 'host' } | { runtime: 'wsl'; distro: string }
+    }
+  ) => {
+    const target = opts?.target ?? { runtime: 'host' as const }
+    const before = { state: state(), accountId: active }
+    if (target.runtime === 'host') {
+      active = to
+    }
+    return moves.move({
+      target,
+      before,
+      after: { state: state(), accountId: target.runtime === 'host' ? to : active },
+      runningSessions: opts && 'runningSessions' in opts ? opts.runningSessions : 'restart'
+    })
+  }
+  const idle = async (ticks = 60) => {
+    for (let i = 0; i < ticks; i += 1) {
+      await new Promise<void>((r) => setImmediate(r))
+    }
+  }
+  const setSetting = (next: RacePolicy) => {
+    setting = next
+  }
+  const runWhilePlanning = async <T>(whilePaused: () => Promise<T>): Promise<T> => {
+    const first = pick('A', { runningSessions: 'restart' })
+    await idle(4)
+    const pending = whilePaused()
+    releaseFirstRead?.()
+    const [, result] = await Promise.all([first, pending])
+    await idle()
+    return result
+  }
+  return { moves, setSetting, runWhilePlanning, during, launches, pick, idle }
+}
+
+it('stops retrying when Keep lands during a Claude host restart or final foreground read', async () => {
+  for (const [setting, aPolicy, bPolicy] of [
+    ['restart', 'restart', 'keep'],
+    ['keep', 'restart', undefined]
+  ] as const) {
+    const race = claudeSwitchRaceFixture({ slowShell: false, setting })
+    race.during.push(() => void race.pick('B', { runningSessions: bPolicy }))
+    await race.pick('A', { runningSessions: aPolicy })
+    await race.idle()
+    expect(race.launches).toEqual(['A/s1'])
+    expect(race.moves.restartedPanes.get('p-next-1')?.accountId).toBeUndefined()
+  }
+  const lateKeep = claudeSwitchRaceFixture({
+    slowShell: false,
+    onForegroundRead: (_id, readIndex) => {
+      if (readIndex === 2) {
+        void lateKeep.pick('B', { runningSessions: 'keep' })
+      }
+    }
+  })
+  await lateKeep.pick('A')
+  await lateKeep.idle()
+  expect(lateKeep.launches).toEqual([])
+})
+
+it('leaves waiting terminals and splits where they were after Keep', async () => {
+  const queued = claudeSwitchRaceFixture({
+    slowShell: false,
+    panes: [
+      racePane('p0', 1, '01', 's0'),
+      racePane('p1', 2, '02', 's1'),
+      racePane('p2', 1, '03', 's2')
+    ]
+  })
+  queued.during.push(() => void queued.pick('B', { runningSessions: 'keep' }))
+  await queued.pick('A')
+  await queued.idle()
+  expect(queued.launches).toEqual(['A/s0'])
+  expect(queued.moves.listPanes().map((p) => p.pty.ptyId)).toEqual(['p1', 'p2', 'p-next-1'])
+
+  const planning = claudeSwitchRaceFixture({ slowShell: false, pauseFirstRead: true })
+  await planning.runWhilePlanning(() => planning.pick('B', { runningSessions: 'keep' }))
+  expect(planning.launches).toEqual([])
+})
+
+it('ignores WSL and same-account switches when tracking the host Keep choice', async () => {
+  const wsl = { runtime: 'wsl' as const, distro: 'Ubuntu' }
+  for (const [firstPolicy, secondTo, secondOpts, expected] of [
+    ['keep', 'C', { runningSessions: 'restart', target: wsl }, ['A/s1']],
+    ['keep', 'B', { runningSessions: 'restart' }, ['A/s1']],
+    ['restart', 'C', { runningSessions: 'keep', target: wsl }, ['A/s1', 'B/s1']],
+    ['restart', 'B', { runningSessions: 'keep' }, ['A/s1', 'B/s1']]
+  ] as const) {
+    const race = claudeSwitchRaceFixture({ slowShell: false })
+    race.during.push(() => {
+      void race.pick('B', { runningSessions: firstPolicy })
+      void race.pick(secondTo, secondOpts)
+    })
+    await race.pick('A')
+    await race.idle()
+    expect(race.launches).toEqual(expected)
+  }
+})
+
+it('moves to a later Restart after an intervening Keep', async () => {
+  const midRestart = claudeSwitchRaceFixture({ slowShell: false })
+  midRestart.during.push(() => {
+    void midRestart.pick('B', { runningSessions: 'keep' })
+    void midRestart.pick('C', { runningSessions: 'restart' })
+  })
+  await midRestart.pick('A')
+  await midRestart.idle()
+  expect(midRestart.launches).toEqual(['A/s1', 'C/s1'])
+
+  const planning = claudeSwitchRaceFixture({ slowShell: false, pauseFirstRead: true })
+  await planning.runWhilePlanning(() =>
+    Promise.all([
+      planning.pick('B', { runningSessions: 'keep' }),
+      planning.pick('C', { runningSessions: 'restart' })
+    ])
+  )
+  expect(planning.launches).toEqual(['C/s1'])
+})
+
+it('keeps summary and launches in agreement when the host setting flips before planning', async () => {
+  for (const [initial, flipped, expectedSummary, expectedLaunches] of [
+    ['keep', 'restart', undefined, []],
+    ['restart', 'keep', { restarting: 1, notMoved: 0 }, ['B/s0', 'B/s1']]
+  ] as const) {
+    const race = claudeSwitchRaceFixture({
+      slowShell: false,
+      setting: initial,
+      pauseFirstRead: true,
+      panes: [racePane('p0', 1, '01', 's0', 'Z'), racePane('p1', 2, '02', 's1', 'A')]
+    })
+    const secondSummary = await race.runWhilePlanning(() => {
+      const second = race.pick('B', { runningSessions: undefined })
+      race.setSetting(flipped)
+      return second
+    })
+    expect(secondSummary).toEqual(expectedSummary)
+    expect(race.launches).toEqual(expectedLaunches)
+  }
 })
 
 it.each([

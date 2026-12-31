@@ -1,10 +1,10 @@
-import type { AgentSessionOperationRow } from '../../../../shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
-import type { PersistedAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/leases/agent-session-legacy-handoff-lease'
+import type { AgentSessionOperationRow } from '#shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
+import type { PersistedAgentSessionRecord } from '#shared/agent-session/lifecycle/leases/agent-session-legacy-handoff-lease'
 import {
   encodePersistedAgentSessionProviderHandle,
   isAgentSessionProviderHandle
-} from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+} from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import {
   initializeJournalDomainDatabase,
   openJournalDomainDatabase

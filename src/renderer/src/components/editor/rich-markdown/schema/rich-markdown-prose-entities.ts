@@ -1,5 +1,5 @@
 import type { Editor, JSONContent } from '@tiptap/core'
-import { memoizeStringResult } from '../../../../../../shared/collections/string-result-cache'
+import { memoizeStringResult } from '#shared/collections/string-result-cache'
 import { decodeHtmlTextCharacterReferences } from '../../markdown/source-scanning/html-character-reference-decoder'
 
 // Literal `&` only parses differently before an entity name, `<` unless spaced (HTML, autolinks, MDX JSX), and `>` at a

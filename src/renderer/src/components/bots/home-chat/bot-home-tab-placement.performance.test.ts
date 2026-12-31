@@ -2,10 +2,10 @@
 // not across the whole bot roster.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { installBotHomeTabPlacement } from './bot-home-tab-placement'
-import type * as BotHomeTabModule from '../../../../../shared/bots/chats/bot-home-tab'
+import type * as BotHomeTabModule from '#shared/bots/chats/bot-home-tab'
 
 const { BOT_COUNT, homeLookups } = vi.hoisted(() => {
   const workspaces: string[] = []
@@ -24,7 +24,7 @@ vi.mock('@/lib/bot-catalog', () => ({
   subscribeToBotChanges: () => () => {}
 }))
 
-vi.mock('../../../../../shared/bots/chats/bot-home-tab', async (importOriginal) => {
+vi.mock('#shared/bots/chats/bot-home-tab', async (importOriginal) => {
   const actual = await importOriginal<typeof BotHomeTabModule>()
   return {
     ...actual,

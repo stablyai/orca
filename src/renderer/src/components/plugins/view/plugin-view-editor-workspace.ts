@@ -21,7 +21,7 @@ type WorkspaceRow = {
   removalRecorded?: true
 }
 
-export type PluginEditorWorkspace = {
+type PluginEditorWorkspace = {
   worktreeId: string
   relativePath: string
   filePath: string
@@ -30,7 +30,7 @@ export type PluginEditorWorkspace = {
 }
 
 /** Folder workspaces as rows keyed like the tabs they hold, on their own host. */
-export function folderWorkspaceRows(
+function folderWorkspaceRows(
   folderWorkspaces:
     | readonly Pick<
         FolderWorkspace,

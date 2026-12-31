@@ -5,6 +5,10 @@ import {
   readHookProcessVerdict
 } from '#shared/agent-hook-listener/presence/agent-hook-owner-presence'
 import { previewHookPresence } from '#shared/agent-hook-listener/presence/agent-hook-presence-transition'
+import {
+  reportsOnlyClaudeModel,
+  withReportedClaudeModel
+} from '#shared/agent-hook-listener/providers/claude/lifecycle/claude-model-switch'
 import { reconcileCodexStatusEvent } from '#shared/agent-hook-listener/providers/codex/codex-session-start'
 import { reportsOnlyComposerDraft } from '#shared/agent-hook-listener/providers/pi-family/reported-composer-draft'
 import { resolveCancelVerdictLatch } from '#shared/agent-hook-listener/state/agent-hook-cancel-verdict-latch'
@@ -13,6 +17,10 @@ import {
   shouldSuppressInheritedTerminalStatus
 } from '#shared/agent-status/identity/agent-status-identity'
 import { sameAgentStatusTerminalOwner } from '#shared/agent-status/identity/agent-status-terminal-owner'
+import {
+  type AgentProcessIdentity,
+  isSameAgentProcess
+} from '#shared/agent-status/process/agent-process-presence'
 import {
   attachClaudePermissionToolUseId,
   shouldKeepClaudePermissionVisible,
@@ -55,6 +63,34 @@ type Restatement = {
   settlesClaudePermission: boolean
 }
 
+function isLiveClaudeSessionClear(
+  fromAgentHook: boolean,
+  payload: AgentHookEventPayload,
+  identity: { inheritedFromActivePane: boolean },
+  rootContext: { continuesOwnerSession?: boolean },
+  incoming: IncomingAgentHookEvent,
+  sender: AgentProcessIdentity | undefined,
+  enriched: Row
+): boolean {
+  return (
+    fromAgentHook &&
+    payload.isReplay !== true &&
+    !identity.inheritedFromActivePane &&
+    enriched.payload.agentType === 'claude' &&
+    incoming.hookEventName === 'SessionStart' &&
+    payload.payload.sessionBoundary === true &&
+    payload.payload.hasEarlierTurns !== true &&
+    rootContext.continuesOwnerSession === true &&
+    (!enriched.agentPresence ||
+      (enriched.agentPresence.agent === 'claude' &&
+        (!enriched.agentPresence.process ||
+          (sender !== undefined && isSameAgentProcess(enriched.agentPresence.process, sender))) &&
+        (!enriched.agentPresence.session ||
+          !incoming.providerSession?.id ||
+          enriched.agentPresence.session === incoming.providerSession.id)))
+  )
+}
+
 /** Turns one admitted report into its pane's next row: who owns the pane, whether the turn may
  *  change, and what the row keeps from the last one. */
 export class AgentStatusApplier {
@@ -86,6 +122,14 @@ export class AgentStatusApplier {
     application: StatusApplication = {},
     restatement?: Restatement
   ): Row | undefined {
+    if (reportsOnlyClaudeModel(incoming)) {
+      const previous = this.parts.rows.get(incoming.paneKey)
+      if (!previous) {
+        return undefined
+      }
+      const next = withReportedClaudeModel(previous, incoming)
+      return next === previous ? previous : this.parts.writer.writeSessionSettings(next, previous)
+    }
     const applied = this.applyEvent(incoming, application, restatement)
     // Claude can still block the prompt after this hook, and its idle may already have landed.
     if (
@@ -351,11 +395,22 @@ export class AgentStatusApplier {
       sender
     )
     this.parts.rowTiming.noteTurnCompleted(enriched.paneKey, enriched.payload.turnCompletedAt)
+    const fromAgentHook = origin === 'hook' && !restatement
+    const sessionCleared = isLiveClaudeSessionClear(
+      fromAgentHook,
+      payload,
+      identity,
+      rootContext,
+      incoming,
+      sender,
+      enriched
+    )
     return this.parts.writer.writeNextRow(enriched, {
       rowBefore,
       onCommitted: liftRestartTokenFence,
-      fromAgentHook: origin === 'hook' && !restatement,
-      authorityRestartId: payload.isReplay === true ? undefined : authorityRestartId
+      fromAgentHook,
+      authorityRestartId: payload.isReplay === true ? undefined : authorityRestartId,
+      sessionCleared
     })
   }
 }

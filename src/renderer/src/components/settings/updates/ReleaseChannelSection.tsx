@@ -10,8 +10,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { ReleaseBuildNotice } from './ReleaseBuildNotice'
 import { ReleaseChannelRow } from './ReleaseChannelRow'
 import { updaterMessageText } from '@/app-shell/updates/updater-message-copy'
-import { errorMessage } from '../../../../../shared/errors/error-message'
-import type { UpdaterCodedMessage } from '../../../../../shared/updater/updater-failure-copy'
+import { errorMessage } from '#shared/errors/error-message'
+import type { UpdaterCodedMessage } from '#shared/updater/updater-failure-copy'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import {
   getVersionChannel,
@@ -19,7 +19,7 @@ import {
   requiresManualDevChannelInstall,
   type ReleaseBuild,
   type ReleaseChannel
-} from '../../../../../shared/updater/release-channel'
+} from '#shared/updater/release-channel'
 import { appStoreActions } from '@/store/actions'
 
 export function ReleaseChannelSection(): React.JSX.Element {
