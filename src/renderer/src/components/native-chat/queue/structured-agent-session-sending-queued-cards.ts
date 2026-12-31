@@ -11,7 +11,6 @@ import {
 } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import { translate } from '@/i18n/i18n'
 import { returnMessageToComposer } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-hand-back'
-import { queuedMessageEditableText } from '#shared/native-chat/input/queued-messages/queued-message-edit'
 import { startQueuedEditLease } from './editing/structured-agent-session-queued-edit-lease'
 import { structuredSessionOperationId } from '../session/structured/writes/structured-agent-session-operation-id'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
@@ -205,21 +204,16 @@ type QueuedCardSendAction = QueuedCardAction & {
   target: RuntimeClientTarget
 }
 
-function queuedCardRecovery(args: QueuedCardAction) {
+function queuedCardRecovery(
+  args: QueuedCardAction,
+  body: AgentSessionQueuedMessage['body'] | undefined
+) {
   const scope = args.composerScopeKey
+  if (!scope || !args.deleteFingerprintCapable || !body) {
+    return undefined
+  }
   const card = args.cards.find(({ messageId }) => messageId === args.messageId)
-  const body = args.queuedMessages?.find(({ messageId }) => messageId === args.messageId)?.body
-  if (
-    !scope ||
-    !args.deleteFingerprintCapable ||
-    !body ||
-    !card ||
-    card.from ||
-    card.orca ||
-    card.itemOwner ||
-    card.automationRun ||
-    queuedMessageEditableText(body) === null
-  ) {
+  if (!card || card.from || card.itemOwner || card.notEditable) {
     return undefined
   }
   const fingerprint = agentSessionSendBodyFingerprint(args.sessionId, body)
@@ -272,12 +266,15 @@ export async function sendQueuedMessageCard(args: QueuedCardSendAction): Promise
     return
   }
   // Bind Send to the visible draft before waiting for a pending send to settle.
-  const body =
-    args.queuedMessages?.find((card) => card.messageId === messageId)?.body ??
-    args.sending.find((entry) => entry.clientMessageId === messageId)?.body
+  const queuedBody = args.queuedMessages?.find((card) => card.messageId === messageId)?.body
+  const recovery = queuedCardRecovery(args, queuedBody)
+  const body = queuedBody ?? args.sending.find((entry) => entry.clientMessageId === messageId)?.body
   const reviewed =
     args.sendFingerprintCapable && body
-      ? { expectedBodyFingerprint: agentSessionSendBodyFingerprint(args.sessionId, body) }
+      ? {
+          expectedBodyFingerprint:
+            recovery?.fingerprint ?? agentSessionSendBodyFingerprint(args.sessionId, body)
+        }
       : {}
   if ((await awaitSendingQueuedCardRecorded({ ...args, unconfirmedKind: 'send' })) !== 'queued') {
     return
@@ -287,7 +284,6 @@ export async function sendQueuedMessageCard(args: QueuedCardSendAction): Promise
       messageId,
       ...reviewed
     })
-  const recovery = queuedCardRecovery(args)
   if (!recovery || !args.sendFingerprintCapable) {
     await send()
     return
@@ -358,7 +354,8 @@ export async function deleteQueuedMessageCard(args: QueuedCardAction): Promise<v
   if (stopStructuredAgentSessionPendingSend(args.sessionId, args.messageId)) {
     return
   }
-  const recovery = queuedCardRecovery(args)
+  const body = args.queuedMessages?.find((card) => card.messageId === args.messageId)?.body
+  const recovery = queuedCardRecovery(args, body)
   const state = await awaitSendingQueuedCardRecorded({ ...args, unconfirmedKind: 'command' })
   if (state === 'dispatched') {
     if (args.isCurrent()) {

@@ -206,24 +206,18 @@ export const CancelParams = lazyZodSchema(() =>
     })
 )
 
-/** Queued draft actions require agent-session.queued-messages.v2; older hosts lack these methods. */
+/** Older clients and host-initiated actions only identify the card. */
 export const QueuedMessageActionParams = lazyZodSchema(() =>
   z
     .object({
       envelope: MutationEnvelope,
-      messageId: Identifier('Invalid queued message id')
+      messageId: Identifier('Invalid queued message id'),
+      expectedBodyFingerprint: z
+        .string()
+        .regex(/^[0-9a-f]{64}$/)
+        .optional()
     })
     .strict()
-)
-
-/** Older clients and host-initiated sends only identify the card. */
-export const ReviewedQueuedMessageActionParams = lazyZodSchema(() =>
-  QueuedMessageActionParams.extend({
-    expectedBodyFingerprint: z
-      .string()
-      .regex(/^[0-9a-f]{64}$/)
-      .optional()
-  })
 )
 
 /** Resume dispatch after Stop/restart pauses; gated like queued draft actions. */

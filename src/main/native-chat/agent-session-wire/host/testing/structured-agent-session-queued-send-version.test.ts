@@ -1,6 +1,6 @@
 import { expect, it, onTestFinished } from 'vitest'
 import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
-import { ReviewedQueuedMessageActionParams } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-core-params'
+import { QueuedMessageActionParams } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-core-params'
 import {
   HOST_TEST_SESSION as sessionId,
   hostTestOperationId
@@ -45,7 +45,7 @@ it('only sends the returned draft the window reviewed, even after another window
     const fields = { messageId, expectedBodyFingerprint }
     return rig.host.queued.queuedMessageSend(
       QUEUED_RIG_CALLER,
-      ReviewedQueuedMessageActionParams.parse({
+      QueuedMessageActionParams.parse({
         envelope: rig.envelope(fields, 'agentSession.queuedMessageSend', id),
         ...fields
       })
