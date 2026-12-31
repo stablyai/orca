@@ -1,3 +1,4 @@
+import { transcriptOwner } from '../../../runtime/terminal/launch/claude-kept-pane'
 import { customCliNamesClaudeFolder } from '../../../claude-accounts/runtime-auth/pane-launch-account'
 import {
   RESUME_COMMAND_REQUIRED,
@@ -7,8 +8,6 @@ import { withoutInheritedClaudeConfigDir } from '../../../claude/structured/laun
 import { coldRestoreSource } from '../../../pty/host-env/saved-resume-admission'
 import { savedResumeRecord } from '../../../pty/host-env/saved-resume-record'
 import type { PtySpawnOperationState } from './spawn-operation-state'
-import { dirname } from 'node:path'
-import * as folders from '#shared/agent-accounts/claude/claude-pane-account-folder'
 import {
   tokenizeStartupCommand,
   quoteStartupArg,
@@ -17,7 +16,6 @@ import {
 import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV as sequence } from '#shared/agent-launch/startup/setup-agent-sequencing'
 import { nameLocalTypedLineShell } from '../../../runtime/terminal/launch/agent-launch-typed-line-shell'
 import * as sessions from '#shared/agent-session/lifecycle/agent-session-resume'
-import { claudeProfileHomeAccountId } from '../../../claude-accounts/profiles/claude-profile-paths'
 import * as profiles from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import type { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
 import * as chats from '../../../claude/structured/launch/claude-chat-account'
@@ -34,24 +32,6 @@ class ClaudeResumeAccountError extends Error {
   constructor(readonly reason: Reason) {
     super(resumeAccountErrors[reason])
   }
-}
-
-export function transcriptOwner(router: ClaudeProfileRouter, path: string | undefined) {
-  const dir = folders.claudeTranscriptConfigDir(path)
-  if (!dir) {
-    return
-  }
-  const id = claudeProfileHomeAccountId(dirname(dirname(router.pointerPath)), dir)
-  const matches = router.savedAccounts().filter((row) => {
-    const folder = folders.resolveClaudePaneFolder(path, [row], undefined, process.platform)
-    return row.managedAuthRuntime !== 'wsl' && (row.id === id || folder?.kind === 'account')
-  })
-  if (matches.length > 1) {
-    return
-  }
-  const system =
-    folders.claudeConfigFolderKey(dir) === folders.claudeConfigFolderKey(router.systemDefaultHome())
-  return matches[0]?.id ?? id ?? (system ? null : undefined)
 }
 
 async function ownerOf(
