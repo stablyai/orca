@@ -153,8 +153,15 @@ const changesOutsideTheHold = new Set<string>([
 ])
 
 /** After a lost answer, such a change may have been done. A name not listed keeps the usual text. */
-export const mayHaveBeenDone = (name: string): boolean =>
-  changesOutsideTheHold.has(name) || (personsActs.has(name) && !questions.has(name))
+export const mayHaveBeenDone = (name: string, args?: unknown): boolean =>
+  !(
+    name === 'git:continueRebase' &&
+    typeof args === 'object' &&
+    args !== null &&
+    'action' in args &&
+    args.action === 'inspect'
+  ) &&
+  (changesOutsideTheHold.has(name) || (personsActs.has(name) && !questions.has(name)))
 
 /** Their callers decide what to offer next, so the lost answer reaches them as a value. */
 const answersAsValue = new Set<string>([

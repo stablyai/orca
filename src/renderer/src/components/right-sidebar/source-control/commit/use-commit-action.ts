@@ -9,7 +9,7 @@ import { toast } from 'sonner'
 import { requireGitOwnerTarget } from '../sync/worktree-git-owner-target'
 import { translate } from '@/i18n/i18n'
 import { sourceControlConnectionId, useSourceControlScope } from '../panel/worktree-scope'
-import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { failureToastText, readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
   commitRuntimeGit,
   completeRuntimeGitMerge
@@ -233,11 +233,14 @@ export function useSourceControlCommitAction({
     if (!result.success) {
       // The commit area and its inline error stay hidden while the merge is paused.
       toast.error(
-        translate(
-          'auto.components.right.sidebar.source.control.commit.completeMergeFailed',
-          'Complete merge failed'
-        ),
-        { description: result.error && hostCopyCodedText(result.errorCode, result.error) }
+        ...failureToastText(
+          result.errorCode === BACKEND_OUTCOME_UNKNOWN_CODE,
+          translate(
+            'auto.components.right.sidebar.source.control.commit.completeMergeFailed',
+            'Complete merge failed'
+          ),
+          result.error && hostCopyCodedText(result.errorCode, result.error)
+        )
       )
       return
     }

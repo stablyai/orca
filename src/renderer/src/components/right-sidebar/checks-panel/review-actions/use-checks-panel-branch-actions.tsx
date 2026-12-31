@@ -1,4 +1,3 @@
-import { isBackendOutcomeUnknown } from '#shared/backend/backend-document-ipc'
 import { useCallback, useRef } from 'react'
 
 import { appStoreActions } from '@/store/actions'
@@ -31,7 +30,7 @@ export function useChecksPanelBranchActions({
   const [isPullingBranch, setIsPullingBranch] = useStateByKey<boolean>(worktreeActionKey, false)
   // Claimed synchronously so Pull and Force Push cannot overlap before busy state renders.
   const pullOrForcePushInFlightRef = useRef(new Set<string>())
-  const pushBeforeCreatePullRequest = useCallback(async (): Promise<boolean | 'may-be-done'> => {
+  const pushBeforeCreatePullRequest = useCallback(async (): Promise<boolean> => {
     if (!activeWorktreeId || !activeWorktree?.path) {
       return false
     }
@@ -49,8 +48,8 @@ export function useChecksPanelBranchActions({
         runtimeTarget: ownerTarget
       })
       return true
-    } catch (error) {
-      return isBackendOutcomeUnknown(error) && 'may-be-done'
+    } catch {
+      return false
     }
   }, [
     activeConnectionId,

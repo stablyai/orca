@@ -199,6 +199,11 @@ export async function runCreatePrIntentBranchPrep({
     return false
   }
   if (!committed) {
+    const { commitError: commitFailure, commitMayBeDone } = operationStore.getState()
+    if (commitFailure && commitMayBeDone) {
+      setCreatePrIntentNotice({ tone: 'destructive', message: commitFailure })
+      return false
+    }
     // Failed hooks may rewrite tracked files; restage their outputs so Create PR retries retain those changes.
     if ((await refreshIntentSnapshot('commit-failed')) && !member) {
       await stageLatestIntentPaths('commit-failed')
@@ -206,24 +211,20 @@ export async function runCreatePrIntentBranchPrep({
     if (abortIfStale()) {
       return false
     }
-    const { commitError: commitFailure, commitMayBeDone } = operationStore.getState()
     setCreatePrIntentNotice({
       tone: 'destructive',
-      message:
-        commitFailure && commitMayBeDone
-          ? commitFailure
-          : getCreatePrIntentCommitFailureNoticeMessage(commitFailure, {
-              fallback: translate(
-                'auto.components.right.sidebar.SourceControl.createPrIntentCommitFailed',
-                'Could not commit changes. Fix the issue, then retry Create PR.'
-              ),
-              withSummary: (summary) =>
-                translate(
-                  'auto.components.right.sidebar.SourceControl.createPrIntentCommitBlockedSummary',
-                  'Commit blocked: {{value0}} Fix the issue, then retry Create PR.',
-                  { value0: summary }
-                )
-            })
+      message: getCreatePrIntentCommitFailureNoticeMessage(operationStore.getState().commitError, {
+        fallback: translate(
+          'auto.components.right.sidebar.SourceControl.createPrIntentCommitFailed',
+          'Could not commit changes. Fix the issue, then retry Create PR.'
+        ),
+        withSummary: (summary) =>
+          translate(
+            'auto.components.right.sidebar.SourceControl.createPrIntentCommitBlockedSummary',
+            'Commit blocked: {{value0}} Fix the issue, then retry Create PR.',
+            { value0: summary }
+          )
+      })
     })
     return false
   }

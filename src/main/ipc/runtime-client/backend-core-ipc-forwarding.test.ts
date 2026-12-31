@@ -304,9 +304,9 @@ describe('backend core IPC forwarding and host', () => {
     )
     forwarder.register()
     const sender = createFakeSender(78)
-    const call = (channel: string) =>
+    const call = (channel: string, args = {}) =>
       orLostAnswer(
-        Promise.resolve(ipcHandles.get(channel)!({ sender, senderFrame: sender.mainFrame }, {}))
+        Promise.resolve(ipcHandles.get(channel)!({ sender, senderFrame: sender.mainFrame }, args))
       )
     const lost = () =>
       Promise.reject(new Error('Orca disconnected. Try again after it reconnects.'))
@@ -324,6 +324,14 @@ describe('backend core IPC forwarding and host', () => {
       expect(isBackendOutcomeUnknown(await call('git:push').catch((error) => error))).toBe(false)
       expect(isBackendOutcomeUnknown(await call('git:push').catch((error) => error))).toBe(true)
     }
+    // One channel both reads and changes: only the change may have been done.
+    replies.push(lost, lost)
+    await expect(call('git:continueRebase', { action: 'inspect' })).rejects.toThrow(
+      'Orca disconnected.'
+    )
+    await expect(call('git:continueRebase', { action: 'continue' })).rejects.toThrow(
+      'It may have been done.'
+    )
     forwarder.dispose()
   })
 

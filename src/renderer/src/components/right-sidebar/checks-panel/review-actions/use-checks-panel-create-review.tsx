@@ -1,4 +1,3 @@
-import { outcomeUnknownText } from '@/runtime/errors/ipc-error'
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import { appStoreActions } from '@/store/actions'
 import { toast } from 'sonner'
@@ -141,14 +140,12 @@ export function useChecksPanelCreateReview(
           createPrPushFirst || hostedReviewCreation?.blockedReason === 'needs_push'
         if (shouldPushBeforeCreate) {
           const ok = await pushBeforeCreatePullRequest()
-          if (ok !== true) {
+          if (!ok) {
             showCreateError(
-              ok === 'may-be-done'
-                ? outcomeUnknownText()
-                : translate(
-                    'sourceControl.createReviewFailure.pushFailed',
-                    'Push failed. Resolve the push error, then try again.'
-                  )
+              translate(
+                'sourceControl.createReviewFailure.pushFailed',
+                'Push failed. Resolve the push error, then try again.'
+              )
             )
             return
           }
