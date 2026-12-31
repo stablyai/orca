@@ -2,6 +2,7 @@ import { runProcess, spawnProcess } from '@orca/process-host'
 import { randomBytes } from 'node:crypto'
 import { readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { waitForTargetProcessExit } from '../launch/daemon-process-exit-probe'
 import { removeChromiumDisabledSessionBus } from '../../pty/shell-startup/chromium-session-bus-env'
 import {
   DAEMON_SCOPE_UNIT_PREFIX,
@@ -9,6 +10,7 @@ import {
   scopeUnitFromCgroupPath
 } from './daemon-cgroup-scope'
 import { systemctlEnv } from './daemon-scope-death-watch'
+import { isProcessDeadOrZombie } from './process-dead-or-zombie'
 
 const TERMINAL_HOST_SCOPE_UNIT_PREFIX = 'orca-terminal-host-'
 const TERMINAL_HOST_OWNER_FILE_NAME = 'pty-host-v2.owner'
@@ -136,19 +138,6 @@ async function unlinkTerminalHostOwnerIfOwned(
   }
 }
 
-async function isProcessDeadOrZombie(pid: number, procRoot = '/proc'): Promise<boolean> {
-  if (!Number.isSafeInteger(pid) || pid <= 0) {
-    return true
-  }
-  try {
-    const stat = await readFile(join(procRoot, String(pid), 'stat'), 'utf8')
-    const tail = stat.slice(stat.lastIndexOf(')') + 1).trimStart()
-    return stat.includes(')') && tail.startsWith('Z')
-  } catch {
-    return true
-  }
-}
-
 function stopScopeNonBlocking(
   hostScope: string,
   log: (event: string, details?: Record<string, unknown>) => void
@@ -191,12 +180,14 @@ export function createTerminalHostScopeController(deps: {
   setSliceHost: (scope: string | null) => void | Promise<void>
   log: (event: string, details?: Record<string, unknown>) => void
   readScopeUnit?: (pid: number) => Promise<string | null>
+  platform?: NodeJS.Platform
 }) {
   const ownerKey =
     deps.daemonScope ??
     (deps.ownerId ? `daemon-${deps.ownerId.replace(/[^A-Za-z0-9._-]/g, '-')}` : null)
   let lastHost: { pid: number; scope: string } | null = null
   let lastHostPid: number | null = null
+  let ownHostPid: number | null = null
   let chain: Promise<void> = Promise.resolve()
 
   const applyControllerChange = async ({
@@ -210,6 +201,7 @@ export function createTerminalHostScopeController(deps: {
   }): Promise<void> => {
     if (hostPid !== null) {
       lastHostPid = hostPid
+      ownHostPid = hostPid
       const unit = await (deps.readScopeUnit ?? readProcessScopeUnit)(hostPid)
       const nextScope = isTerminalHostScopeUnit(unit) ? unit : null
       if (lastHost && lastHost.pid !== hostPid) {
@@ -283,12 +275,28 @@ export function createTerminalHostScopeController(deps: {
       return chain
     },
     /**
-     * Another daemon's record names this host: its death-watch stops it, so replace it rather than adopt it.
+     * Linux: another daemon's record names this host, so its death-watch stops it; replace it rather than adopt it.
+     * macOS: any host this daemon does not own may belong to a dead login session, where every shell gets a login prompt.
      * Only reached with no controller attached; a live owner's host rejects our hello first.
      */
     retireOrphanedHost: async (hostPid: number, shutdownHost: () => Promise<void>) => {
       const owner = deps.ownerFilePath ? await readTerminalHostOwnerFile(deps.ownerFilePath) : null
-      if (!owner || owner.ownerScope === ownerKey || !isDaemonScopeUnit(owner.ownerScope)) {
+      if (owner?.ownerScope === ownerKey) {
+        return false
+      }
+      if ((deps.platform ?? process.platform) === 'darwin') {
+        // The owner write is best-effort here, so a missing record can still be this daemon's own live host.
+        if (hostPid === ownHostPid) {
+          return false
+        }
+        deps.log('terminal-host-orphan-retire', { hostPid, ownerScope: owner?.ownerScope ?? null })
+        await shutdownHost()
+        if (!(await waitForTargetProcessExit(hostPid, null, ORPHANED_HOST_STOP_TIMEOUT_MS))) {
+          throw new Error(`orphaned terminal host ${hostPid} is still running`)
+        }
+        return true
+      }
+      if (!owner || !isDaemonScopeUnit(owner.ownerScope)) {
         return false
       }
       const hostScope = await (deps.readScopeUnit ?? readProcessScopeUnit)(hostPid)

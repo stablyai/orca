@@ -3,6 +3,7 @@ import { BOT_SHARE_ERRORS, type BotShareErrorCode } from '#shared/bots/sharing/b
 import type { BotShareFlag } from '#shared/bots/sharing/bot-package'
 import type { BotShareFlagSpot } from '#shared/bots/sharing/bot-share-flag-spots'
 import { translate, type Translate } from '../../i18n/mobile-i18n'
+import { missingMethodText } from '../../transport/rpc/mobile-method-unavailable'
 import { botShareErrorCode } from './bot-share-operations'
 
 function copyFor(code: BotShareErrorCode): string {
@@ -75,6 +76,10 @@ export function botShareErrorMessage(cause: unknown): string {
   }
   if (cause instanceof Error && cause.message === 'bot_name_taken') {
     return translate('bots.settings.nameTaken', 'Another bot already has that name.')
+  }
+  const missing = missingMethodText(cause, translate)
+  if (missing) {
+    return missing
   }
   // Unlike the desktop, the phone has no log to read: the computer's own reason is shown.
   return cause instanceof Error && cause.message

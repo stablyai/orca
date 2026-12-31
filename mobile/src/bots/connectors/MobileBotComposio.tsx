@@ -2,12 +2,13 @@
 // key, once for every bot on the host, then the app's sign-in at Composio in the phone's browser while the
 // host waits). Composio's pages are ordinary https pages.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ActivityIndicator, Image, Text, View } from 'react-native'
+import { ActivityIndicator, Text, View } from 'react-native'
 import { ArrowUpRight, ExternalLink } from 'lucide-react-native'
-import { COMPOSIO_PAGES, composioLogoUrl } from '../../../../src/shared/composio/composio-apps'
+import { COMPOSIO_PAGES } from '../../../../src/shared/composio/composio-apps'
 import { errorMessage } from '../../../../src/shared/errors/error-message'
 import { TextField } from '../../components/composer-input/TextField'
 import { MobileStateButton, MobileStateView } from '../../components/feedback/MobileStateView'
+import { AppLogo } from '../../components/icons/AppLogo'
 import { ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
@@ -43,10 +44,6 @@ export type ComposioScope = {
 }
 
 const LOGO = 28
-
-export function AppLogo({ slug, size = LOGO }: { slug: string; size?: number }) {
-  return <Image source={{ uri: composioLogoUrl(slug) }} style={{ width: size, height: size }} />
-}
 
 /** Adds one Composio app to the bot: the key first if the host has none, then its sign-in. */
 export function MobileBotComposioConnect(
@@ -147,7 +144,7 @@ export function MobileBotComposioConnect(
         {header}
         {props.banner}
         <MobileStateView
-          iconElement={<AppLogo slug={app.slug} />}
+          iconElement={<AppLogo slug={app.slug} size={LOGO} />}
           title={t(
             'chat.botCards.composio.setUpTitle',
             '{{app}} needs a one-time setup in Composio',
@@ -192,7 +189,7 @@ export function MobileBotComposioConnect(
       {header}
       {props.banner}
       <MobileStateView
-        iconElement={<AppLogo slug={app.slug} />}
+        iconElement={<AppLogo slug={app.slug} size={LOGO} />}
         title={
           failure
             ? t('bots.apps.couldNotSignIn', 'Couldn’t sign in to {{app}}', { app: app.name })

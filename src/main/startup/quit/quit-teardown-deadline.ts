@@ -2,11 +2,11 @@ import { WILL_QUIT_TEARDOWN_DEADLINE_MS } from '#shared/app-lifecycle/shutdown/q
 
 // Update quits must finish inside updateInstallExitTimeoutMs (20 s on macOS/Linux, 8 s on Windows),
 // whose watchdog starts slightly before quit does: teardown plus worker-store close stay 2 s under it.
-export const UPDATE_QUIT_TEARDOWN_DEADLINE_MS = 14_000
-export const UPDATE_QUIT_WORKER_STORE_DEADLINE_MS = 4_000
-export const WINDOWS_UPDATE_QUIT_TEARDOWN_DEADLINE_MS = 4_000
-export const WINDOWS_UPDATE_WORKER_STORE_DEADLINE_MS = 2_000
-export const UPDATE_QUIT_DIAGNOSTICS_DEADLINE_MS = 1_000
+const UPDATE_QUIT_TEARDOWN_DEADLINE_MS = 14_000
+const UPDATE_QUIT_WORKER_STORE_DEADLINE_MS = 4_000
+const WINDOWS_UPDATE_QUIT_TEARDOWN_DEADLINE_MS = 4_000
+const WINDOWS_UPDATE_WORKER_STORE_DEADLINE_MS = 2_000
+const UPDATE_QUIT_DIAGNOSTICS_DEADLINE_MS = 1_000
 
 export function quitTeardownDeadlineMs(
   updateQuit: boolean,
@@ -116,7 +116,7 @@ export async function finishQuitTeardown(input: {
   return { teardownsFulfilled: pendingTeardowns.length === 0 && rejected.size === 0 }
 }
 
-export type SettledWithinMs<T> =
+type SettledWithinMs<T> =
   | { outcome: 'settled'; value: T }
   | { outcome: 'failed'; error: unknown }
   | { outcome: 'timed-out' }

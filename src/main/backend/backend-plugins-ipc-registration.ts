@@ -141,7 +141,12 @@ export async function startBackendPlugins(
   return core
 }
 
-const profileWrites = new Set(['plugins:consent', 'plugins:setEnabled', 'plugins:remove'])
+const profileWrites = new Set([
+  'plugins:consent',
+  'plugins:setEnabled',
+  'plugins:remove',
+  'plugins:installMarketplacePlugin'
+])
 
 export function registerBackendPluginHandlers(
   core: BackendPlugins,

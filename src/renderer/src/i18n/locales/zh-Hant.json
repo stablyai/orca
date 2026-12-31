@@ -486,7 +486,7 @@
   },
   "browser": {
     "prompts": {
-      "answerFailed": "您的回答未能送達。請再試一次，或取消後重新開始。"
+      "answerFailed": "你的回答未能送達。請再試一次，或取消後重新開始。"
     },
     "googleCookieClear": {
       "signInKeyword": "登入",
@@ -3575,7 +3575,7 @@
       "unreachable": "無法連線到 Orca Cloud。請檢查網路連線，然後重試。",
       "retry": "再試一次",
       "unlinkTitle": "要取消連結 {{service}} 上的 {{name}} 嗎？",
-      "unlinkNoteTeams": "與你共用的機器人在那裡將無法辨識你，你自己的機器人也會停止在那裡回覆，直到你重新登入 Microsoft。",
+      "unlinkNoteTeams": "與你共用的 bots 在那裡將無法辨識你，你自己的 bots 也會停止在那裡回覆，直到你重新登入 Microsoft。",
       "unlinkNoteWorkspace": "其他人分享給你的 bots 將無法在該工作區中辨識你的身分。",
       "unlinkNote": "其他人分享給你的 bots 將無法在 {{service}} 上辨識你的身分。",
       "slackOff": "目前尚未支援連結 Slack。",
@@ -3647,6 +3647,10 @@
     },
     "projects": {
       "showCheckouts": "顯示 {{name}} 的簽出目錄",
+      "thisComputer": "這台電腦",
+      "machineCheckoutCount": "{{name}}（{{count}}）",
+      "moreMachines": "另有 {{count}} 台",
+      "checkoutsOnMachines": "{{count}} 個簽出目錄：{{machines}}",
       "scripts": "指令碼",
       "overviewDescription": "選擇專案以編輯存放庫、機密、掛鉤與工作區預設值。"
     },
@@ -3897,19 +3901,6 @@
           "repack": "repack",
           "maintenance": "維護",
           "disk": "磁碟"
-        }
-      },
-      "macTerminalHostIdentity": {
-        "title": "保持終端機的區域網路存取",
-        "description": "防止 Orca 更新或當機後，這部 Mac 上的終端機無法存取區域網路。",
-        "copy": "關閉此設定時，Orca 更新或終端機服務當機後，這部 Mac 上的終端機可能無法存取區域網路（「No route to host」）。開啟或關閉後，需要重新啟動終端機服務才會生效。重新啟動會結束執行中的工作階段；僅結束 Orca 並不夠。",
-        "restartBanner": "重新啟動終端機服務以套用變更。這會結束執行中的工作階段。",
-        "restart": "重新啟動終端機",
-        "kw": {
-          "localNetwork": "區域網路",
-          "lan": "lan",
-          "noRoute": "no route to host",
-          "terminal": "終端機"
         }
       },
       "unifiedSidebar": {
@@ -4194,7 +4185,7 @@
         "sessionNoEd25519": "此配對僅在此分頁開啟期間有效，因為此瀏覽器無法建立安全的登入金鑰（Ed25519）。請使用最新版瀏覽器以獲得此瀏覽器能記住的配對。"
       },
       "runtimeAuth": {
-        "insecureOrigin": "Orca 拒絕從此頁面配對：它是另一臺機器上的純 http 頁面，因此網路路徑上的任何人都可以替換它並取走配對碼。請透過 https、本機的 localhost 或 SSH 通道開啟網頁用戶端。如仍要允許，伺服器操作員可以使用 ORCA_ALLOW_INSECURE_WEB_PAIRING=1 重新啟動 Orca。",
+        "insecureOrigin": "Orca 拒絕從此頁面配對：它是另一台機器上的純 http 頁面，因此網路路徑上的任何人都可以替換它並取走配對碼。請透過 https、本機的 localhost 或 SSH 通道開啟網頁用戶端。如仍要允許，伺服器操作員可以使用 ORCA_ALLOW_INSECURE_WEB_PAIRING=1 重新啟動 Orca。",
         "deviceDowngraded": "此 Orca 伺服器不再支援此瀏覽器的登入金鑰（可能已被降級）。請更新伺服器，或重新配對此瀏覽器。",
         "unauthorized": "未授權。請重新配對此網頁用戶端。",
         "unauthorizedLinkUsedOrExpired": "未授權。此配對連結可能已過期或已被使用。請在 Orca 中建立新的配對連結並開啟。"
@@ -4933,7 +4924,7 @@
       },
       "file": {
         "preview": {
-          "webClientUnavailable": "文件預覽在 Web 用戶端中不可用。"
+          "webClientUnavailable": "文件預覽在網頁用戶端中不可用。"
         }
       },
       "clipboardWriteFailure": {
@@ -6702,7 +6693,7 @@
         "pr": {
           "merge": {
             "state": {
-              "a80132573b": "GitHub 仍在計算此 PR 合併狀態",
+              "a80132573b": "GitHub 正在檢查此 PR 是否可以合併。重新整理以再次檢查。",
               "f958920f3a": "檢查中",
               "9bd983ce8f": "GitHub 表示此 PR 可以合併，但檢查仍在執行",
               "4e2507176b": "檢查待處理",
@@ -12470,7 +12461,7 @@
           "linearTitle": "Linear",
           "linearDescription": "Linear 在 Orca 中的工作方式、設定清單、代理程式技能和提示詞範例。",
           "tasksDescription": "連線供應商、安裝 Linear 技能並選擇要在任務中顯示的內容。",
-          "remoteServersDescription": "在另一臺電腦上執行 Orca，並在這裡操作。",
+          "remoteServersDescription": "在另一台電腦上執行 Orca，並在這裡操作。",
           "noSettingsFoundForQuery": "找不到符合「{{value0}}」的設定",
           "045db77e21": "SSH 遠端主機",
           "c0900fa64a": "任務來源",
@@ -12617,8 +12608,8 @@
           "0e5aa04161": "需要主機或 SSH 設定別名",
           "f1fc50dad2": "無法載入 SSH 目標",
           "0cda732f43": "連線測試失敗",
-          "syncedServerSingular": "已同步 {{count}} 臺伺服器",
-          "syncedServerPlural": "已同步 {{count}} 臺伺服器",
+          "syncedServerSingular": "已同步 {{count}} 台伺服器",
+          "syncedServerPlural": "已同步 {{count}} 台伺服器",
           "noFilterMatch": "沒有符合條件的主機。",
           "addHost": "新增主機",
           "alreadyInSync": "~/.ssh/config 已同步"
@@ -13389,7 +13380,7 @@
               "background": "背景"
             },
             "cursor": {
-              "description": "顯示這臺電腦上已登入 Cursor 帳戶的方案用量。",
+              "description": "顯示這台電腦上已登入 Cursor 帳戶的方案用量。",
               "kw": {
                 "cursor": "cursor"
               },
@@ -14094,7 +14085,7 @@
           "name": {
             "search": {
               "title": "機器名稱",
-              "description": "選擇其他裝置和主機用來顯示這臺電腦的名稱。",
+              "description": "選擇其他裝置和主機用來顯示這台電腦的名稱。",
               "machineName": "機器名稱",
               "machine": "機器",
               "hostname": "主機名稱",
@@ -14503,7 +14494,7 @@
               "defaultHostKeyword": "預設主機",
               "newProjectsKeyword": "新專案",
               "activeServerKeyword": "使用中的伺服器",
-              "addShareDefault": "新增遠端 Orca 伺服器、共用這臺電腦，或選擇新專案的開啟位置。",
+              "addShareDefault": "新增遠端 Orca 伺服器、共用這台電腦，或選擇新專案的開啟位置。",
               "shareComputerKeyword": "共用此電腦",
               "accessLinkKeyword": "存取連結",
               "installKeyword": "安裝伺服器",
@@ -15431,7 +15422,7 @@
         },
         "MachineNameField": {
           "label": "機器名稱",
-          "description": "其他裝置和主機會看到「{{name}}」。留空則使用這臺電腦自己的名稱。",
+          "description": "其他裝置和主機會看到「{{name}}」。留空則使用這台電腦自己的名稱。",
           "pending": "其他裝置和主機會看到此名稱。留空則使用偵測到的電腦名稱。",
           "placeholder": "自動偵測"
         },
@@ -15559,7 +15550,7 @@
           "reconsent": "自你核准後已變更",
           "instructionalWarning": "其命令可代表你或你的代理程式執行操作",
           "mcpServersWarning": "讓你的代理程式使用它的 MCP 伺服器，這些伺服器可以啟動程式並代替代理程式執行動作",
-          "chatAppWarning": "可以在你的聊天應用程式中以你的身分讀取和傳送訊息，並以你的名義向你的機器人下達指令和核准",
+          "chatAppWarning": "可以在你的聊天應用程式中以你的身分讀取和傳送訊息，並以你的名義向你的 bots 下達指令和核准",
           "declarativeWarning": "僅含內容，不會執行任何程式碼。",
           "enable": "啟用外掛",
           "capability": {
@@ -15849,8 +15840,8 @@
           "cancel": "取消",
           "saveFailed": "無法儲存主機",
           "saveFailedHelp": "主機已驗證，但 Orca 無法儲存。檢查名稱和本機設定的儲存狀況，然後重試。",
-          "differentServer": "此連結適用於另一臺伺服器",
-          "differentServerHelp": "此配對連結屬於另一臺伺服器。請在要重新配對的伺服器上建立連結。",
+          "differentServer": "此連結適用於另一台伺服器",
+          "differentServerHelp": "此配對連結屬於另一台伺服器。請在要重新配對的伺服器上建立連結。",
           "loopbackRecoveryTunnel": "在另一台電腦上開啟「共用此電腦」，使用其 Tailscale 或區域網路位址，為「其他裝置」建立連結。若透過 SSH 通道存取，請開啟下方選項。",
           "sshTunnelReach": "透過 SSH 通道存取此位址",
           "addServerWithTunnel": "透過通道新增",
@@ -16314,7 +16305,7 @@
           "reassurance": "透過 SSH 連線。只有 Orca 的專案、分頁與終端機清單會移至主機。程式碼與檔案保留在原處。"
         },
         "sshHostServer": {
-          "sourceChanged": "這臺電腦有此主機的專案或資料夾尚未加入該主機的 Orca 伺服器，通常是由舊版 Orca 新增。將這些內容遷移至該主機的 Orca 伺服器，或保留伺服器的版本，即可重新連線。",
+          "sourceChanged": "這台電腦有此主機的專案或資料夾尚未加入該主機的 Orca 伺服器，通常是由舊版 Orca 新增。將這些內容遷移至該主機的 Orca 伺服器，或保留伺服器的版本，即可重新連線。",
           "deploying": "正在 {{host}} 上設定 Orca…",
           "converting": "正在遷移至 {{host}} 上的 Orca…",
           "connecting": "正在連線至 {{host}} 上的 Orca…",
@@ -16353,7 +16344,7 @@
           "automationsLeftDisabled_one": "此主機的 Orca 伺服器已接管 {{count}} 項自動化，但無法重新啟用。請在「自動化」中啟用。",
           "automationsLeftDisabled_other": "此主機的 Orca 伺服器已接管 {{count}} 項自動化，但無法重新啟用。請在「自動化」中啟用。",
           "unsavedEditsAfterRestart": "重新啟動 Orca 後，已移動專案中未儲存的變更就會顯示。",
-          "launchSessionEnded": "啟動此主機上 Orca 伺服器的 SSH 工作階段已結束，因此這臺 Mac 上的終端機可能已無法存取區域網路。請重新啟動 Orca 伺服器以恢復存取。",
+          "launchSessionEnded": "啟動此主機上 Orca 伺服器的 SSH 工作階段已結束，因此這台 Mac 上的終端機可能已無法存取區域網路。請重新啟動 Orca 伺服器以恢復存取。",
           "behindRolledBack": "正在執行的 Orca 伺服器版本比此應用程式舊；上次更新已回復舊版。請使用「更新伺服器」再試一次。",
           "behindStartFailed": "正在執行的 Orca 伺服器版本比此應用程式舊；新版本兩次啟動失敗。請使用「更新伺服器」再試一次。",
           "behindNoTemplate": "正在執行的 Orca 伺服器版本無法由此應用程式更新；此建置版本未提供適用於此主機的伺服器。",
@@ -16361,13 +16352,13 @@
           "behindCheckFailed": "正在執行 Orca 伺服器，但 Orca 無法檢查其版本是否比此應用程式舊。",
           "runtimeNoexec": "此主機不允許執行 ~/.orca-remote 中的程式，因此 Orca 無法在該處啟動伺服器。通常是因為家目錄以 noexec 選項掛載。請洽主機管理員，允許在該處執行程式後再重新連線。",
           "setupContactLost": "Orca 在設定伺服器時與此主機失去連線。主機上的程式均未停止。請重新連線以繼續。",
-          "nodeDownloadBlocked": "這臺電腦與此主機都無法下載 Orca 伺服器所需的 Node.js。請使用 Node.js 鏡像站，或檢查兩臺電腦的網路。",
-          "nodeDownloadBlockedNoMirror": "這臺電腦與此主機都無法下載 Orca 伺服器所需的 Node.js。請檢查兩臺電腦的網路或代理伺服器設定，再重新連線。",
-          "nodeDownloadBlockedMirrorTried": "即使透過 Node.js 下載鏡像站，這臺電腦與此主機仍無法下載 Node.js。請檢查鏡像站設定，再重新連線。",
+          "nodeDownloadBlocked": "這台電腦與此主機都無法下載 Orca 伺服器所需的 Node.js。請使用 Node.js 鏡像站，或檢查兩台電腦的網路。",
+          "nodeDownloadBlockedNoMirror": "這台電腦與此主機都無法下載 Orca 伺服器所需的 Node.js。請檢查兩台電腦的網路或代理伺服器設定，再重新連線。",
+          "nodeDownloadBlockedMirrorTried": "即使透過 Node.js 下載鏡像站，這台電腦與此主機仍無法下載 Node.js。請檢查鏡像站設定，再重新連線。",
           "reassurance": "在 {{host}} 上執行，並透過自己的 SSH 連線存取。程式碼與檔案會留在原處，只有 Orca 的專案、分頁與終端機清單會遷移至 {{host}}。",
           "refusedBlockedReason": "尚未在此主機上設定 Orca。{{reason}}",
-          "refusedLeaveBehind": "此主機的部分已儲存內容無法遷移至其 Orca 伺服器：{{items}}。選擇「仍要遷移」會連線至主機，並將這些內容保留在這臺電腦上。",
-          "refusedLeaveBehindUnnamed": "此主機的部分已儲存內容無法遷移至其 Orca 伺服器。選擇「仍要遷移」會連線至主機，並將這些內容保留在這臺電腦上。",
+          "refusedLeaveBehind": "此主機的部分已儲存內容無法遷移至其 Orca 伺服器：{{items}}。選擇「仍要遷移」會連線至主機，並將這些內容保留在這台電腦上。",
+          "refusedLeaveBehindUnnamed": "此主機的部分已儲存內容無法遷移至其 Orca 伺服器。選擇「仍要遷移」會連線至主機，並將這些內容保留在這台電腦上。",
           "windowsBuildUnsupported": "此主機的 Windows 版本早於 Windows 10 與 Windows Server 2016，因此無法執行 Orca 伺服器。請使用 Windows 版本較新的主機，或改用 Linux 或 macOS 主機。",
           "windowsNoExtractor": "此 Windows 主機既沒有 tar.exe，也沒有 PowerShell 的 Expand-Archive，因此 Orca 無法在該處解壓縮伺服器。請在主機上安裝 Windows PowerShell 5.1，再重新連線。",
           "linkedProjects": "此主機的 Orca 伺服器已有 {{paths}}，因此此桌面現在使用伺服器的副本。此桌面在那裡的分頁和 {{count}} 個自動化未被遷移，它在那裡建立的工作樹會顯示為外部工作樹。",
@@ -16409,7 +16400,7 @@
           "usingCli": "正在使用 ZCode CLI 登入",
           "usingCliHelp": "Orca 會從此電腦上的 ZCode CLI 憑證儲存區中讀取所選的 Coding Plan。在下方儲存 API 金鑰，即可改為在此連結方案。",
           "notConfigured": "尚未關聯 GLM Coding Plan",
-          "notConfiguredHelp": "在下方儲存方案 API 金鑰，或在這臺電腦上透過 ZCode CLI 登入。",
+          "notConfiguredHelp": "在下方儲存方案 API 金鑰，或在這台電腦上透過 ZCode CLI 登入。",
           "refreshUsage": "重新整理用量",
           "siteTitle": "方案網站",
           "siteDescription": "國際方案請選 Z.AI，中國大陸方案請選 Zhipu BigModel。",
@@ -16456,19 +16447,19 @@
         "keepServer": {
           "action": "保留伺服器的版本…",
           "title": "保留伺服器的版本",
-          "description": "此主機會繼續使用目前的 Orca 伺服器。舊版 Orca 在這裡新增或變更的內容不會遷移，只會保留在這臺電腦已儲存的設定中，直到清理這些設定為止。",
+          "description": "此主機會繼續使用目前的 Orca 伺服器。舊版 Orca 在這裡新增或變更的內容不會遷移，只會保留在這台電腦已儲存的設定中，直到清理這些設定為止。",
           "cancel": "取消",
           "confirm": "保留伺服器版本"
         },
         "moveAnyway": {
           "action": "仍要遷移…",
           "title": "仍要遷移此主機",
-          "description": "Orca 會在 {{host}} 上完成設定，但不會包含下列已儲存內容。這些內容會留在這臺電腦上，不會出現在 {{host}} 上。未儲存的編輯內容會保留，絕不刪除。",
+          "description": "Orca 會在 {{host}} 上完成設定，但不會包含下列已儲存內容。這些內容會留在這台電腦上，不會出現在 {{host}} 上。未儲存的編輯內容會保留，絕不刪除。",
           "cancel": "取消",
           "confirm": "仍要遷移"
         },
         "NotificationHostToggles": {
-          "offCount": "{{count}} 臺已關閉",
+          "offCount": "{{count}} 台已關閉",
           "machines": "機器",
           "machinesDescription": "選擇哪些機器可在這裡通知你。各已配對伺服器也包含透過該伺服器存取的工作。"
         },
@@ -16527,7 +16518,7 @@
           "submit": "重新配對",
           "success": "已與 {{name}} 重新配對",
           "failed": "重新配對失敗",
-          "descriptionShareComputer": "{{name}} 已不再接受這臺電腦連線。請在 {{name}} 上開啟「設定 → 遠端 Orca 伺服器 → 共用此電腦」，建立供另一個 Orca 使用的連結，再貼到這裡。",
+          "descriptionShareComputer": "{{name}} 已不再接受這台電腦連線。請在 {{name}} 上開啟「設定 → 遠端 Orca 伺服器 → 共用此電腦」，建立供另一個 Orca 使用的連結，再貼到這裡。",
           "accessLinkHelp": "在沒有螢幕的伺服器上，請在該伺服器上執行 `orca pair` 以取得連結。"
         },
         "usageCredentialHost": {
@@ -23763,7 +23754,7 @@
         "notDoneGoalChangeIncomplete": "未能完成目標變更。請查看聊天。",
         "notDoneQueuedEdit": "編輯內容未儲存。",
         "restartFailed": "代理程式無法重新啟動。",
-        "capacity": "執行此聊天的電腦上的 Orca 已達到請求上限。請在那臺電腦上更新 Orca，然後重試。",
+        "capacity": "執行此聊天的電腦上的 Orca 已達到請求上限。請在那台電腦上更新 Orca，然後重試。",
         "outcomeUnknown": "Orca 無法確認發生了什麼。請檢視聊天。",
         "sendOutcomeLost": "Orca 無法確認你的訊息已送達代理程式。請檢視聊天，如有需要請重新傳送。",
         "continuationSuperseded": "此聊天已有後續進展。請先查看最新訊息再繼續。",
@@ -23803,6 +23794,7 @@
         "waitForBackgroundTasks": "請等待背景任務完成。",
         "messagesUnsettled": "你之前傳送的一則訊息尚未確認。",
         "settleEarlierMessage": "請等待之前的訊息送達，或重試該訊息。",
+        "botPaused": "這個 bot 已暫停。",
         "queueTooLarge": "佇列中等待的文字過多。",
         "shrinkQueue": "請刪除一則排隊的訊息，或等待其送達，然後重試。",
         "messageTooLarge": "已超過每則訊息 256 KB 的上限。",
@@ -26103,6 +26095,14 @@
       },
       "groupMember": {
         "sendInRoom": "請在群組聊天中傳送訊息。"
+      },
+      "terminalInstall": {
+        "installing": "正在安裝 {{agent}}",
+        "terminal": "在終端機中安裝。",
+        "pairedTerminal": "在執行此聊天的電腦的終端機中安裝。",
+        "website": "開啟 {{agent}} 的網站。",
+        "orCheckCommand": "或檢查「設定 › 代理程式」中的命令",
+        "checkCommand": "檢查「設定 › 代理程式」中的命令"
       }
     },
     "tab": {
@@ -29190,9 +29190,9 @@
       "upgrade": "如果帳戶未顯示，請更新或重新啟動 Orca 主機。",
       "remove": "移除",
       "removeTitle": "移除受管理的帳戶？",
-      "removeFilesInUse": "另一個程式仍在使用此帳號的檔案。請關閉該程式後再試一次。",
-      "removeOpenCode": "此帳號上正在執行的 OpenCode 聊天將停止。聊天會保留，並使用其他登入帳號繼續。",
-      "removeOpenCodeTerminalHistory": "此帳號下的 OpenCode 終端機對話將遭刪除。",
+      "removeFilesInUse": "另一個程式仍在使用此帳戶的檔案。請關閉該程式後再試一次。",
+      "removeOpenCode": "此帳戶上正在執行的 OpenCode 聊天將停止。聊天會保留，並使用其他登入帳戶繼續。",
+      "removeOpenCodeTerminalHistory": "此帳戶下的 OpenCode 終端機對話將遭刪除。",
       "systemHistory": "屆時，OpenCode 會將這些聊天儲存到本機的歷史記錄中。",
       "removeDescription": "請先停止使用此設定檔的代理程式。移除將刪除其儲存的憑證和對話資料。系統登入不受影響。",
       "cancel": "取消",
@@ -30516,7 +30516,7 @@
       "title": "修復設定檔",
       "message": "此設定檔儲存的部分狀態已損毀。",
       "restUnchanged": "其餘內容維持現狀。",
-      "damagedCopyKept": "Orca 會在其資料資料夾中保留損毀檔案的副本，然後重新啟動。"
+      "damagedCopyKept": "Orca 會在其存放資料的資料夾中保留損毀檔案的副本，然後重新啟動。"
     },
     "recoveryNotApplied": {
       "quitButton": "結束",
@@ -30568,7 +30568,7 @@
       "revisionConflict": "Orca 啟動期間，目前使用的設定檔發生變更。請關閉使用此設定檔的其他 Orca 行程，然後重新啟動 Orca。",
       "writerUnavailable": "Orca 無法啟動設定檔儲存功能。請重新啟動 Orca；若問題持續發生，請修復或重新安裝此版本。",
       "walDirectorySettings": "使用 Orca CLI 時，請設定 {{cliSetting}}。直接啟動 orcad 時，請設定 {{serverSetting}}。",
-      "walLocalDirectory": "請在能永久保存資料的本機磁碟上使用只有自己能存取且可寫入的目錄。使用空目錄會建立新的設定檔。",
+      "walLocalDirectory": "請在能永久儲存資料的本機磁碟上使用只有自己能存取且可寫入的目錄。使用空目錄會建立新的設定檔。",
       "walSharedMemoryUnavailable": "Orca 無法在 {{directory}} 中使用 SQLite WAL 共用記憶體。",
       "walUnsupportedMounts": "使用 NFS、SMB、SSHFS 或其他 FUSE 掛載時，可能會發生這種情況。這並不表示資料庫已損毀。",
       "publicationUnavailable": "Orca 無法將設定檔狀態安全地儲存至 {{directory}}。",
@@ -30753,7 +30753,7 @@
     },
     "remoteServerPairingErrors": {
       "invalidPairingCode": "配對碼無效。需要 orca://pair?... URL 或原始配對資料。",
-      "selfPairingCode": "此配對碼是給目前這個 Orca 用的。請改在另一臺電腦上產生配對碼。",
+      "selfPairingCode": "此配對碼是給目前這個 Orca 用的。請改在另一台電腦上產生配對碼。",
       "managedDeployment": "Orca 會在 SSH 主機上為你執行此伺服器；無法在此取代或移除其配對。若要停用，請執行 `orca environment stop --environment <name> --yes`，或使用設定 > SSH 主機上的 Orca；若主機已不存在，請執行 `orca environment forget --environment <name> --yes`。",
       "wslHostDeployment": "Orca 會在 WSL 發行版中為你執行此伺服器；無法在此取代或移除其配對。請在 Orca 中移除該 WSL 主機，或執行 `orca environment forget --environment <name> --yes`，在不連線至其發行版的情況下將其移除。",
       "sshAccessChangePending": "此伺服器的 SSH 存取變更未完成。取代配對或移除此伺服器前，請在設定 > 遠端 Orca 伺服器中重試或取消變更。",
@@ -31455,7 +31455,7 @@
       "reviewBody": "由於分支的 <code>orca.yaml</code> 設定命令已變更，某次執行略過了設定。核准後，後續執行即可使用這些命令。僅在你信任 <repo/> 時核准。",
       "approved": "已核准設定。此自動化之後的執行將執行它。",
       "skippedSinceApproved": "由於分支的 orca.yaml 設定命令已變更，此次執行未執行設定。這些命令此後已獲核准，之後的執行將執行它們。",
-      "skippedReview": "設定未執行：此次執行分支中的 orca.yaml 設定命令與為此自動化核准的命令不同。請審查它們，以便之後的執行執行設定。",
+      "skippedReview": "設定未執行：此次執行分支中的 orca.yaml 設定命令與為此自動化核准的命令不同。審查後，之後的執行才會執行設定。",
       "reviewAction": "檢查設定",
       "listSkipped": "已略過設定",
       "listSkippedTitle": "由於分支的 orca.yaml 設定命令已變更，上次執行略過了設定。請從動作選單中審查。"
@@ -33857,7 +33857,7 @@
         "step1": "在 Slack 應用程式設定中找到「Your App Configuration Tokens」，然後選擇「Generate Token」。",
         "step2": "選擇 bot 要加入的工作區。",
         "step3": "複製 Refresh Token，並貼到下方。",
-        "kept": "Orca Cloud 會加密保存此權杖，讓你之後在此工作區建立的 bots 可以重複使用此權杖。",
+        "kept": "Orca Cloud 會加密儲存此權杖，讓你之後在此工作區建立的 bots 可以重複使用此權杖。",
         "label": "應用程式設定用的 Refresh Token",
         "accessPasted": "這是 Access Token。請複製它旁邊的 Refresh Token。",
         "openSettings": "開啟 Slack 應用程式設定",
@@ -33927,12 +33927,12 @@
       "mentionLine": "在頻道或私訊中提及 <code>@{{name}}</code>。",
       "reconnect": {
         "expiredTitle": "Slack 權杖已過期",
-        "whyMine": "每台電腦各自保存自己的 Slack 權杖。Slack 已不再接受 {{email}} 使用的權杖。",
-        "whyHost": "每台電腦各自保存自己的 Slack 權杖。Slack 已不再接受 {{host}} 使用的權杖。",
+        "whyMine": "每台電腦各自儲存自己的 Slack 權杖。Slack 已不再接受 {{email}} 使用的權杖。",
+        "whyHost": "每台電腦各自儲存自己的 Slack 權杖。Slack 已不再接受 {{host}} 使用的權杖。",
         "why": "Slack 已不再接受此工作區已儲存的權杖。",
         "submit": "重新連線",
         "about": "關於 Slack 權杖",
-        "kept": "Orca Cloud 會加密保存新權杖，讓你之後在這裡建立的 bots 可以重複使用此權杖。",
+        "kept": "Orca Cloud 會加密儲存新權杖，讓你之後在這裡建立的 bots 可以重複使用此權杖。",
         "mineMac": "這台 Mac 的權杖已過期。請貼上新的權杖。",
         "mine": "這台電腦的權杖已過期。請貼上新的權杖。",
         "paste": "貼上新的權杖以重新連線。",
@@ -35087,7 +35087,7 @@
       "soulLeaveDescription": "離開前，請保留你的編輯，或直接使用目前的檔案。",
       "openFileFailed": "無法開啟 {{name}} 的資料夾。",
       "accountChecking": "檢查中…",
-      "noHome": "無法在這裡開啟 {{name}} 的靈魂與記憶。它們保存在其資料夾 {{path}} 中。",
+      "noHome": "無法在這裡開啟 {{name}} 的靈魂與記憶。它們會留在其資料夾 {{path}} 中。",
       "unreadOffline": "{{host}} 恢復連線後即可開啟 {{file}}。",
       "itemsStale": {
         "days": "{{days}} 天",
@@ -35157,7 +35157,7 @@
       "toolSignInManaged": "這個工具由 Orca 登入。請改為登入或登出它。",
       "toolCredentialsRaced": "bot 的工具憑證已在另一個 Orca 中變更。請重試。",
       "toolSourceManaged": "這個工具由 Orca 管理。請到你設定它的地方變更。",
-      "toolValuesUnmoved": "有個工具仍保存著它的值。請重新開啟 bot 的工具以移轉這些值。",
+      "toolValuesUnmoved": "有個工具仍保留著已儲存的值。請重新開啟 bot 的工具以移轉這些值。",
       "googleAccountsChanged": "你開啟帳戶清單後，這個 bot 可使用的 Google 帳戶已有變更。請確認清單後再儲存一次。",
       "toolCodexCheckFailed": "Codex 無法檢查或連線這些工具。請檢查它的設定後重試。",
       "toolCodexNoThread": "Codex 沒有啟動用於檢查工具的討論串。",
@@ -35452,12 +35452,12 @@
       "askedYou": "{{bot}} 向你提問",
       "accessAsked": "{{person}} 請求使用 {{bot}}",
       "answerNotSent": "{{bot}} 的回答未送達 {{app}}",
-      "answerRefused": "{{app}} 拒絕了它。回答保存在 Orca 中。",
+      "answerRefused": "{{app}} 拒絕了它。回答儲存在 Orca 中。",
       "answerLate": "{{app}} 尚未接受它。Orca 會在一天內持續嘗試。",
-      "answerTooOld": "{{app}} 在一天內未接受它。回答保存在 Orca 中。",
+      "answerTooOld": "{{app}} 在一天內未接受它。回答儲存在 Orca 中。",
       "answerMayMiss": "{{app}} 中可能缺少 {{bot}} 的部分回答",
       "answerUnsure": "{{app}} 未確認收到這一部分：",
-      "chatClosed": "有人加入了該聊天，因此機器人不再在那裡讀取或傳送訊息。若要一起繼續，請建立一個包含機器人的新群組。",
+      "chatClosed": "有人加入了該聊天，因此 bot 不再在那裡讀取或傳送訊息。若要一起繼續，請建立一個包含 bot 的新群組。",
       "chatStopped": "{{bot}} 已在 {{app}} 的一個私聊中停止",
       "webhookNeedsLook": "{{bot}} 的 Webhook 需要查看",
       "webhookRefusals": "「{{automation}}」在過去 10 分鐘內拒絕了 {{refused}} 次呼叫。如果這些呼叫不在預期內，請暫停它。",
@@ -35847,7 +35847,7 @@
       "removeAction": "移除 {{app}}…",
       "notRunning": "外掛 {{plugin}} 未在執行。",
       "loginRejected": "{{service}} 未接受該登入資訊。",
-      "otherAccount": "該登入資訊屬於另一個帳號。",
+      "otherAccount": "該登入資訊屬於另一個帳戶。",
       "signedOut": "{{app}} 已將 {{name}} 登出。請重新連線以繼續。",
       "blocked": "{{app}} 不允許 {{name}} 存取。",
       "loginLost": "儲存的登入資訊已不存在。請重新連線以繼續。",
@@ -36032,7 +36032,7 @@
       "unsure": "開啟「訊息」並使用已驗證的 iMessage 電子郵件地址登入。",
       "pick": "選擇 iMessage 地址",
       "owner": "你的 iMessage 電話號碼或電子郵件",
-      "risk": "自動化可能會讓此帳號面臨風險。允許的訊息可能會傳送給你的模型供應商。",
+      "risk": "自動化可能會讓此帳戶面臨風險。允許的訊息可能會傳送給你的模型供應商。",
       "details": "權限與限制",
       "limits": "「完全取用磁碟」也涵蓋其他檔案。訊息自動化能以你的名義傳送訊息。Orca 會保留聊天紀錄並追蹤訊息 ID 七天。僅支援單一私訊對話中的文字。",
       "done": "{{name}} 已加入 iMessage",
@@ -36091,7 +36091,7 @@
       "listens": "在 {{host}} 處於喚醒狀態時監聽。",
       "ownerPlaceholder": "+1 415 555 0123 或 maya@example.com",
       "invalidOwner": "請輸入電子郵件地址，或加上 + 與國碼的電話號碼。",
-      "sameOwner": "請使用與這部 Mac 上帳號不同的地址。"
+      "sameOwner": "請使用與這部 Mac 上帳戶不同的地址。"
     },
     "homeAgentSwitch": {
       "title": "要將 {{name}} 切換到 {{agent}} 嗎？",
@@ -36175,15 +36175,15 @@
         "retry": "重試",
         "details": "詳細資料",
         "waiting": "請在瀏覽器中完成 Microsoft 登入…",
-        "stoppedHelp": "請使用你的公司帳號。如果 Microsoft 仍然阻止你，請將這則訊息傳給管理員。",
+        "stoppedHelp": "請使用你的公司帳戶。如果 Microsoft 仍然阻止你，請將這則訊息傳給管理員。",
         "nothingNew": "Teams 尚無新進展。"
       },
       "problem": {
-        "signInNext": "請使用你的公司帳號。如果已經使用，管理員可能只允許部分人使用 Orca：請管理員加入你。",
+        "signInNext": "請使用你的公司帳戶。如果已經使用，管理員可能只允許部分人使用 Orca：請管理員加入你。",
         "notTheMaker": "其他人已開始在 {{company}} 設定 {{name}}。",
         "notTheMakerUnnamed": "你公司的其他人已開始設定 {{name}}。",
-        "notTheMakerNext": "Microsoft 只允許該人員完成。請聯絡對方，或使用你開始時的帳號登入。",
-        "anotherAccount": "使用其他帳號",
+        "notTheMakerNext": "Microsoft 只允許該人員完成。請聯絡對方，或使用你開始時的帳戶登入。",
+        "anotherAccount": "使用其他帳戶",
         "signIn": "Microsoft 登入未完成。",
         "blocked": "{{name}} 在 {{company}} 的 Teams 中已被封鎖或移除。",
         "blockedUnnamed": "{{name}} 在 Teams 中已被封鎖或移除。",
@@ -36245,7 +36245,7 @@
         "save": "儲存檔案"
       },
       "errors": {
-        "off": "此 Orca 帳號無法使用 Microsoft Teams。",
+        "off": "此 Orca 帳戶無法使用 Microsoft Teams。",
         "unanswered": "Microsoft 沒有回應。請重試。",
         "rateLimited": "嘗試次數過多。請等待一分鐘，然後重試。",
         "signedOut": "請登入 Orca Cloud 以連線 Microsoft Teams。",
@@ -36295,12 +36295,12 @@
         "message": "助理 {{name}} 已不再用於 Microsoft Teams。\n請在 Teams 系統管理中心的「管理應用程式」中將其刪除，並刪除它在 Microsoft Entra 中的身分識別：{{link}}"
       },
       "itsMe": {
-        "title": "連結你的 Microsoft 帳號",
+        "title": "連結你的 Microsoft 帳戶",
         "why": "讓你的 bot 在 Teams 中認得你",
-        "which": "請使用你在按下「Link Orca account」的那家公司的 Teams 中所用的帳號登入。它會連結到你的 Orca 帳號。",
+        "which": "請使用你在按下「Link Orca account」的那家公司的 Teams 中所用的帳戶登入。它會連結到你的 Orca 帳戶。",
         "again": "每個「Link Orca account」按鈕只能使用一次，十分鐘內有效。請在 Teams 中再按一次。",
         "goBack": "回到 Teams，再問一次。",
-        "done": "你的 Microsoft 帳號已連結"
+        "done": "你的 Microsoft 帳戶已連結"
       },
       "update": {
         "button": "在 Teams 中更新",
@@ -37371,7 +37371,7 @@
     "codexAppServerTimedOut": "Codex app-server 工作階段超過時限：{{limit}}",
     "codexNoSignInLink": "Codex 未傳回登入連結。",
     "codexLoginWithoutEmail": "Codex 登入已完成，但 Orca 無法取得帳戶的電子郵件地址。",
-    "codexCustomProviderPinned": "~/.codex/config.toml 指定了自訂供應商 {{provider}}，因此 Orca 無法新增 Codex OAuth 帳戶。請繼續以Codex CLI 登入使用此供應商；若要新增 OAuth 帳戶，請先移除 model_provider（或將其設為 \"openai\"）。Orca 未變更你的設定檔。",
+    "codexCustomProviderPinned": "~/.codex/config.toml 指定了自訂供應商 {{provider}}，因此 Orca 無法新增 Codex OAuth 帳戶。請繼續以 Codex CLI 登入使用此供應商；若要新增 OAuth 帳戶，請先移除 model_provider（或將其設為 \"openai\"）。Orca 未變更你的設定檔。",
     "claudeCommandExited": "Claude 命令已結束，結束代碼為 {{code}}。",
     "claudeCommandExitedWithoutCode": "Claude 命令已結束，結束代碼未知。",
     "claudeSignInDenied": "Claude 登入遭到拒絕。請再試一次。",
@@ -37735,6 +37735,7 @@
     }
   },
   "startPage": {
+    "botMentionBlocked": "若要傳送，請切換回原本電腦上的聊天，或移除對 bot 的提及。",
     "searchingFor": "正在搜尋「{{query}}」…",
     "chatWith": "與 {{name}} 聊天",
     "messageContact": "傳訊息給 {{name}}",
@@ -37872,10 +37873,20 @@
     "description": "選擇同一主機上的工作區。"
   },
   "pullRequestSidebar": {
+    "changes": "變更",
     "checksPassed": "{{count}} 項通過",
+    "couldNotLoadChanges": "無法載入已變更的檔案",
     "couldNotLoadChecks": "無法載入檢查",
+    "loadingChangedFiles": "正在載入已變更的檔案",
     "loadingChecks": "正在載入檢查",
+    "noChangedFiles": "沒有已變更的檔案",
     "noChecksYet": "尚無檢查",
-    "openOnProvider": "在 {{provider}} 上開啟"
+    "openOnProvider": "在 {{provider}} 上開啟",
+    "retry": "重試",
+    "statusChangeFailed": "無法變更狀態",
+    "statusRefreshFailed": "無法重新整理狀態",
+    "writePermissionDenied": "你沒有權限變更此 {{review}}。",
+    "writeUnreachable": "無法連線至 {{host}}。",
+    "writeFailureDetails": "詳細資訊"
   }
 }
