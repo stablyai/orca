@@ -10,20 +10,44 @@ import type { GitBlobReadResult } from './git-blob-read'
 
 type Sides = [original: GitBlobReadResult | undefined, modified: GitBlobReadResult | undefined]
 
+/** chardet names a file ISO until it sees a byte in 0x80-0x9F, which is punctuation only in the Windows variant. */
+const WINDOWS_VARIANTS: Readonly<Partial<Record<string, string>>> = {
+  iso88591: 'windows1252',
+  iso88592: 'windows1250',
+  iso88597: 'windows1253',
+  iso88598: 'windows1255'
+}
+const C1_CONTROL = /[\u0080-\u009F]/
+
+async function readAs(side: GitBlobReadResult, encoding: string): Promise<string | undefined> {
+  return side.legacy?.encoding === encoding ? side.content : side.legacy?.decodeAs(encoding)
+}
+
 /** Each side guessed its encoding alone, and one with only a few old characters guesses wrong or not at all.
  *  It is read like the surer side, so lines that nobody touched stay equal. */
 async function withOneLegacyEncoding([original, modified]: Sides): Promise<Sides> {
   const [left, right] = [original?.legacy, modified?.legacy]
-  if (!left || !right || left.encoding === right.encoding) {
+  if (!original || !modified || !left || !right || left.encoding === right.encoding) {
     return [original, modified]
   }
-  const leftIsSurer = (left.confidence ?? 0) >= (right.confidence ?? 0)
-  const [weaker, encoding] = leftIsSurer ? [right, left.encoding] : [left, right.encoding]
-  const content = encoding && (await weaker.decodeAs(encoding))
-  if (!original || !modified || content === undefined) {
-    return [original, modified]
+  const surer = (left.confidence ?? 0) >= (right.confidence ?? 0) ? left : right
+  for (const encoding of [surer.encoding, WINDOWS_VARIANTS[surer.encoding ?? '']]) {
+    if (!encoding) {
+      break
+    }
+    const leftText = await readAs(original, encoding)
+    const rightText = await readAs(modified, encoding)
+    if (leftText === undefined || rightText === undefined) {
+      break
+    }
+    if (!C1_CONTROL.test(leftText) && !C1_CONTROL.test(rightText)) {
+      return [
+        { ...original, content: leftText },
+        { ...modified, content: rightText }
+      ]
+    }
   }
-  return leftIsSurer ? [original, { ...modified, content }] : [{ ...original, content }, modified]
+  return [original, modified]
 }
 
 export async function buildBlobDiffResult(

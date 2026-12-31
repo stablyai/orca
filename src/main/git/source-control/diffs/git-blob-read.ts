@@ -379,6 +379,10 @@ async function bufferToBlob(
   const agreeable = legacy && {
     legacy: { ...legacy, decodeAs: (encoding: string) => decodeGitDiffTextAs(buffer, encoding) }
   }
+  // Saves compare original disk bytes, and oversized diffs won't need a signature.
+  const baseline = retainUtf8DiskSignature && {
+    diskBaseline: () => readModifiedDiskBaseline(buffer)
+  }
   const decoded = utf16 ?? legacy?.text
   if (decoded !== undefined) {
     return {
@@ -386,8 +390,7 @@ async function bufferToBlob(
       isBinary: false,
       exists: true,
       ...agreeable,
-      // Saves compare original disk bytes, and oversized diffs won't need a signature.
-      ...(retainUtf8DiskSignature ? { diskBaseline: () => readModifiedDiskBaseline(buffer) } : {})
+      ...baseline
     }
   }
   return {
@@ -398,6 +401,7 @@ async function bufferToBlob(
       : buffer.toString('utf-8'),
     isBinary,
     exists: true,
-    ...agreeable
+    ...agreeable,
+    ...(legacy && baseline)
   }
 }

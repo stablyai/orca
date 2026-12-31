@@ -219,6 +219,13 @@ it.each([
     '',
     '2f2a2090dd92e882f095db91b682b582c48381836a8385815b82c996df82e9202a2f0a766f6964207361766528766f6964293b0a2f2a208f4997b9202a2f0a766f6964207175697428766f6964293b0a',
     '/* 終了 */\nvoid quit(void);\n'
+  ],
+  [
+    'windows-1252 French that gains its first curly quotes and euro sign',
+    '2f2f2052e973756de92064657320706172616de8747265730a2f2f2093636974e994203520800a',
+    '// “cité” 5 €\n',
+    '2f2f2052e973756de92064657320706172616de8747265730a',
+    '// Résumé des paramètres\n'
   ]
 ])(
   'reads both sides of %s in one encoding',
