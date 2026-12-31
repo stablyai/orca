@@ -23,6 +23,15 @@ const ROWS = {
     rounds: 3,
     aside: true
   },
+  'B beside an older one': {
+    steps: [
+      'prepare start open:2 freeze',
+      'older: copy start open:1 shells',
+      'start ask works older'
+    ],
+    rounds: 3,
+    older: true
+  },
   'Q recovers before the answer': {
     steps: ['prepare start open:2 freeze', 'start ask:thaw works', LAST],
     rounds: 3,
@@ -117,6 +126,52 @@ export function asideFaults(r, baseQuestions) {
   })
   return wrong
 }
+/** RULE.txt SILENT 4: an older Orca's service, which holds a terminal and no chat, was adopted beside the frozen one. */
+export function olderFaults(r) {
+  const wrong = []
+  const [older] = r.pick(r.all, 'older')
+  const [ask] = r.pick(r.all, 'ask')
+  const [works] = r.pick(r.all, 'works')
+  const [opened] = r.pick(r.all, 'older-app opened')
+  if (!ask || !works || !older) {
+    return ['UNANSWERED, a step is missing']
+  }
+  const [first] = ask.questions
+  if (!opened?.service || opened.service !== older.pid || !older.shells || !first.oldAlive) {
+    wrong.push(
+      `UNANSWERED, no frozen service beside an older one: ${JSON.stringify({ opened, older, first })}`
+    )
+  }
+  if (
+    !older.alive ||
+    older.shellsAlive !== older.shells ||
+    !older.reattached ||
+    !older.terminal ||
+    older.pid === works.service
+  ) {
+    wrong.push(`the older service or its terminal: ${JSON.stringify(older)}`)
+  }
+  const kinds = ask.questions.map((q) => q.kind).join(' ')
+  if (kinds !== 'silent') {
+    wrong.push(`frozen, questions: ${kinds}`)
+  }
+  if (ask.tookMs > 28_000) {
+    wrong.push(`${ask.tookMs} ms`)
+  }
+  if (!ask.result.success) {
+    wrong.push(`Restart: ${JSON.stringify(ask.result)}`)
+  }
+  if (ask.result.olderServiceKept || ask.questions.some((q) => q.olderServiceKept)) {
+    wrong.push('Restart calls the reachable service an unreachable older one')
+  }
+  if (ask.endedAtMs === null || !works.beforeGone) {
+    wrong.push('the frozen service is still there')
+  }
+  if (!works.terminal || works.running.length !== 2) {
+    wrong.push(`works: ${works.terminal}, ${works.running.length} services`)
+  }
+  return wrong
+}
 export function silent({ one, say, verdict }) {
   for (const [name, row] of Object.entries(ROWS)) {
     const only = { 1: 'moved', 2: 'aside' }[process.env.HANG_EXTRA]
@@ -135,6 +190,18 @@ export function silent({ one, say, verdict }) {
             row.last ? [...row.steps, row.last[round]] : row.steps
           )
           if (!r) {
+            continue
+          }
+          if (row.older) {
+            const [ask] = r.pick(r.all, 'ask')
+            const wrong = olderFaults(r)
+            const what = `${ask?.questions.map((q) => q.kind).join(' ')}, ${ask?.tookMs} ms`
+            say(`OLDER ${r.label}: ${what}, ${JSON.stringify(r.pick(r.all, 'older'))}`)
+            if (arm === 'base') {
+              say(`MAIN ${r.label}, recorded only: ${what}; ${wrong.join('; ') || 'nothing wrong'}`)
+            } else {
+              verdict(!wrong.length, r.label, wrong.join('; ') || what)
+            }
             continue
           }
           if (row.aside) {

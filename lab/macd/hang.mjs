@@ -85,8 +85,12 @@ export async function bundle(root, commit, out) {
   })
   return `${out}.cjs`
 }
-export async function hang({ root, LAB, app, version, say, verdict, commits }) {
+export async function hang({ root, LAB, app, version, say, verdict, commits, older }) {
   const proofs = {}
+  if (older) {
+    execFileSync('git', ['fetch', '-q', '--depth', '1', 'origin', older.commit], { cwd: root })
+    proofs.older = await bundle(root, older.commit, join(LAB, 'hang-older'))
+  }
   for (const [arm, commit] of Object.entries(commits)) {
     say(`${arm} is ${commit}`)
     proofs[arm] = await bundle(root, commit, join(LAB, `hang-${arm}`))
@@ -97,31 +101,37 @@ export async function hang({ root, LAB, app, version, say, verdict, commits }) {
     mkdirSync(profile, { mode: 0o700 })
     const rows = []
     let broke = null
-    for (const steps of starts) {
+    for (const part of starts) {
+      // "older:" steps run as the older Orca: its app, its code, its own terminals, the same profile.
+      const isOlder = part.startsWith('older: ')
+      const steps = isOlder ? part.slice(7) : part
+      const from = isOlder ? older.app : app
       const r = spawnSync(
-        join(app, 'Contents/MacOS/Orca'),
-        [proofs[arm], app, 'hang', join(LAB, 'hang-report.json')],
+        join(from, 'Contents/MacOS/Orca'),
+        [proofs[isOlder ? 'older' : arm], from, 'hang', join(LAB, 'hang-report.json')],
         {
           encoding: 'utf8',
           maxBuffer: 1 << 28,
           timeout: 400_000,
           env: {
             ...process.env,
-            NEW: version,
+            NEW: isOlder ? older.version : version,
             ELECTRON_RUN_AS_NODE: '1',
             ORCA_PROOF_ASSETS: join(LAB, 'assets-hang'),
             HANG_PROFILE: profile,
-            HANG_RUNTIME: runtime,
+            HANG_RUNTIME: isOlder ? 'node' : runtime,
+            HANG_STATE: isOlder ? 'hang-state-older.json' : 'hang-state.json',
             HANG_STEPS: steps
           }
         }
       )
       appendFileSync(
         join(LAB, 'hang-log.txt'),
-        `\n#### ${arm} ${runtime} ${name} ${round}: ${steps}\n${r.stdout}\n${r.stderr}\n`
+        `\n#### ${arm} ${runtime} ${name} ${round}: ${part}\n${r.stdout}\n${r.stderr}\n`
       )
       const got = (r.stdout.match(/^HANG .*$/gm) ?? []).map((l) => JSON.parse(l.slice(5)))
-      rows.push(got)
+      // Apart from the current app's own rows, so no check mixes the two.
+      rows.push(isOlder ? got.map(([what, row]) => [`older-app ${what}`, row]) : got)
       if (r.status !== 0) {
         broke = `exit ${r.status} ${r.signal ?? ''} ${got.find(([w]) => w === 'broke')?.[1] ?? r.stderr.slice(-400)}`
         break

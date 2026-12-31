@@ -274,10 +274,10 @@ async function bundleProof(fixed = false, slow = false) {
             name: 'slow',
             setup: (b) =>
               b.onLoad({ filter: /macos-daemon-launchd\.ts$/ }, (a) => ({
-                contents: readFileSync(fixed ? a.path.replace('.ts', '.fixed.ts') : a.path, 'utf8').replace(
-                  "'/bin/launchctl'",
-                  JSON.stringify(join(LAB, 'launchctl'))
-                ),
+                contents: readFileSync(
+                  fixed ? a.path.replace('.ts', '.fixed.ts') : a.path,
+                  'utf8'
+                ).replace("'/bin/launchctl'", JSON.stringify(join(LAB, 'launchctl'))),
                 resolveDir: join(a.path, '..'),
                 loader: 'ts'
               }))
@@ -329,12 +329,29 @@ if (what === 'identity') {
     cpSync(join(DL, NEW, f), join(good, f))
   }
   const { hang } = await import('./hang.mjs')
-  const [base, fix] = process.env.HANG_COMMITS.split(' ')
-  await hang({ root, LAB, app: app(NEW), version: NEW, say, verdict, commits: { base, fix } })
+  const [base, fix, older] = process.env.HANG_COMMITS.split(' ')
+  await hang({
+    root,
+    LAB,
+    app: app(NEW),
+    version: NEW,
+    say,
+    verdict,
+    commits: { base, fix },
+    older: older && { app: app(OLD), version: OLD, commit: older }
+  })
 } else {
   const proof = await bundleProof()
   if (what === 'whodeadline') {
-    await whoIsResponsible({ LAB, proof, app: app(NEW), assets: assets(), say, verdict, direct: 'deadline' })
+    await whoIsResponsible({
+      LAB,
+      proof,
+      app: app(NEW),
+      assets: assets(),
+      say,
+      verdict,
+      direct: 'deadline'
+    })
   } else if (what === 'registered') {
     const LS =
       '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister'
@@ -411,14 +428,42 @@ if (what === 'identity') {
       }
     }
     const after = rows.filter((r) => r.fixed)
-    const told = (r) => (/never/.test(r.what) ? 'never sent' : /no answer/.test(r.what) ? 'reached launchd 0' : 'late bootstrap')
+    const told = (r) =>
+      /never/.test(r.what)
+        ? 'never sent'
+        : /no answer/.test(r.what)
+          ? 'reached launchd 0'
+          : 'late bootstrap'
     const idle = rows.filter((r) => !r.held.some((l) => l.startsWith(told(r))))
-    verdict(rows.length === 40 && !idle.length, 'every row met the hang it is named after', idle.map((r) => `${r.what}, ${r.runtime} ${r.round}`).join('; '))
-    const bad = (f) => after.filter(f).map((r) => `${r.what}, ${r.runtime} ${r.round}`).join('; ')
-    verdict(after.length === 30 && !bad((r) => r.failedMs || !r.terminal), 'fixed: every start gives a working terminal service', bad((r) => r.failedMs || !r.terminal))
-    verdict(after.length === 30 && !bad((r) => r.readyMs > 55_000), 'fixed: within 55 s, before the 60 s limit', `slowest ${Math.max(...after.map((r) => r.readyMs ?? 0))} ms`)
-    verdict(after.length === 30 && !bad((r) => r.daemons20sLater !== 1 || r.sameStillServes !== true), 'fixed: 20 s later exactly one daemon runs and the same terminal answers', bad((r) => r.daemons20sLater !== 1 || r.sameStillServes !== true))
-    verdict(!bad((r) => /never reaches/.test(r.what) && r.countedAgainstBun.length), 'fixed: a Bun that never ran is not counted as failed')
+    verdict(
+      rows.length === 40 && !idle.length,
+      'every row met the hang it is named after',
+      idle.map((r) => `${r.what}, ${r.runtime} ${r.round}`).join('; ')
+    )
+    const bad = (f) =>
+      after
+        .filter(f)
+        .map((r) => `${r.what}, ${r.runtime} ${r.round}`)
+        .join('; ')
+    verdict(
+      after.length === 30 && !bad((r) => r.failedMs || !r.terminal),
+      'fixed: every start gives a working terminal service',
+      bad((r) => r.failedMs || !r.terminal)
+    )
+    verdict(
+      after.length === 30 && !bad((r) => r.readyMs > 55_000),
+      'fixed: within 55 s, before the 60 s limit',
+      `slowest ${Math.max(...after.map((r) => r.readyMs ?? 0))} ms`
+    )
+    verdict(
+      after.length === 30 && !bad((r) => r.daemons20sLater !== 1 || r.sameStillServes !== true),
+      'fixed: 20 s later exactly one daemon runs and the same terminal answers',
+      bad((r) => r.daemons20sLater !== 1 || r.sameStillServes !== true)
+    )
+    verdict(
+      !bad((r) => /never reaches/.test(r.what) && r.countedAgainstBun.length),
+      'fixed: a Bun that never ran is not counted as failed'
+    )
   } else if (what === 'cold') {
     for (let i = 0; i < 12; i++) {
       for (const r of i % 2 ? ['bun-jit', 'node'] : ['node', 'bun-jit']) {

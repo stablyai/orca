@@ -1,0 +1,52 @@
+// An older Orca's own service with a terminal, seen by the current app that adopted it.
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
+import { getDaemonProvider } from '../../../../src/main/daemon/providers/lifecycle/daemon-provider-state'
+import { profile } from './launchd-proof-app'
+import { isAlive, launchdService } from './macos-process-inspection'
+
+export const OLDER_STATE = 'hang-state-older.json'
+/** Same process, same shells, and its terminal still answers here with what it printed before. */
+export async function lookOlder(): Promise<Record<string, unknown>> {
+  const path = join(profile.userData, OLDER_STATE)
+  if (!existsSync(path)) {
+    return { pid: 0 }
+  }
+  const {
+    pid,
+    ids,
+    shells = []
+  } = JSON.parse(readFileSync(path, 'utf8')) as {
+    pid: number
+    ids: string[]
+    shells?: number[]
+  }
+  const id = ids[0]!
+  let out = ''
+  let error: string | null = null
+  let reattached = false
+  try {
+    const provider = getDaemonProvider()!
+    const off = provider.onData((e) => void (e.id === id && (out += e.data)))
+    const got = await provider.spawn({ sessionId: id, cols: 80, rows: 24, attachOnly: true })
+    reattached = got.isReattach === true
+    provider.write(id, 'echo older-$((40+2))\r')
+    for (let i = 0; i < 400 && !out.includes('older-42'); i++) {
+      await delay(50)
+    }
+    off()
+  } catch (e) {
+    error = String(e).slice(0, 300)
+  }
+  return {
+    pid,
+    alive: isAlive(pid),
+    job: isAlive(pid) ? launchdService(pid) : null,
+    shells: shells.length,
+    shellsAlive: shells.filter(isAlive).length,
+    reattached,
+    terminal: out.includes('older-42'),
+    error
+  }
+}

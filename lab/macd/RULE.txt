@@ -382,6 +382,21 @@ SILENT 3 Added before any run, asked for by the coordinator: main got #97423 (pr
           required, and takes 53.9 to 59.2 s against 28 s. Main does the same. These are real: the start against the frozen service is not reported as failed when an older service was adopted beside it, so #93937's question is skipped. Rescored rows are a diagnosis, not a pass.
           Afterwards the frozen main is compared with the then current one: only files that any of the three PRs touches and the start and replacement code.
 
+SILENT 4 Added before any run, asked for by the coordinator. #93937 now also asks its one question when an older service was adopted beside the frozen one, and Restart then stops the
+          frozen one by PID and launch nonce. A stays FAILED for the commits of SILENT 3; there is no exception for it. All SILENT rows, "S moved socket", "A moved aside" and the row below,
+          both chips, rules and limits unchanged. BASE = the then current main, frozen; FIX = that main + #98456 + #93937 + #94528. Their commits are written here before the run.
+          New row, Node and Bun, FIX three rounds, BASE one, recorded only:
+          B beside an older one   the wider case: the older service holds a terminal and no chat. Signed v1.4.327 (protocol 75) started by v1.4.327's own code, in the same profile.
+                          Two terminals in the current service, app closed, that service frozen. The older Orca is opened, starts its own service with one terminal, and is closed.
+                          The current app is opened (it adopts only the older service), Restart.
+                          Limits of A: exactly one question, the silent one, at most 28 s, no word of an older service that can't be reached. The frozen service has ended, a new terminal
+                          works, exactly two services run. The older service is the same process with the same shells, and its terminal, reattached and not made anew, still answers.
+                          No older service, no shell in it, or a "frozen" service that was already gone: UNANSWERED (= FAILED).
+          Control, arm64, the A rows once, FIX = the same tree without 05a0291dbf05 (the moved service is taken for an unreachable older one): it must FAIL on "calls the reachable
+          service an unreachable older one". Since that false finding makes Restart ask about it, a second question in the frozen part and its time are consequences and may
+          fail too. Any other fault is real. If the false notice doesn't show, the control proves nothing.
+          "It answers after all" beside an older service isn't a row here; the PR's own test holds it, with real services: asked again, nothing ended.
+
 PANES   Added before any run. The same PR in a signed full build of it (FIX=1), on Node only, next to published v1.4.327 (no pass or fail: what it does today, and Retry after
           a Restart). One Mac each, macOS 15 arm64, test project only. Two terminals, app closed, service frozen, app opened, the button in the window pressed.
           silent        FIX: the message says the service isn't responding and the terminal may still run, never "Quit and reopen"; one question; the frozen service gone;

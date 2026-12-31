@@ -36,6 +36,7 @@ import {
   waitForCurrentToEnd,
   type ChatHost
 } from './launchd-moved-aside'
+import { lookOlder } from './launchd-older-service'
 import {
   JIT_VERSION,
   prepareCopy,
@@ -49,7 +50,7 @@ const SWITCH = DAEMON_JIT_HELPERS.darwin!
 let wanted = process.env.HANG_RUNTIME as Runtime
 profile.userData = process.env.HANG_PROFILE ?? ''
 profile.version = JIT_VERSION
-const statePath = join(profile.userData, 'hang-state.json')
+const statePath = join(profile.userData, process.env.HANG_STATE ?? 'hang-state.json')
 const state: {
   pid: number
   ids: string[]
@@ -398,6 +399,14 @@ async function main(): Promise<void> {
     if (name === 'prepare') {
       await prepareCopy('node')
       await prepareCopy('bun-jit')
+    } else if (name === 'copy') {
+      await prepareCopy('node')
+    } else if (name === 'shells') {
+      state.shells = below(state.pid)
+      say('shells', state.shells.length)
+    } else if (name === 'older') {
+      const { running } = now()
+      say('older', { ...(await lookOlder()), running })
     } else if (name === 'start') {
       await start()
     } else if (name === 'open') {
