@@ -1,22 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppState } from 'react-native'
 import * as z from 'zod'
-import type { AgentSessionQueuedMessage } from '../../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
+import type { AgentSessionQueuedMessage } from '#shared/agent-session/requests/agent-session-queued-message-wire'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   createKeptChatAccountHooks,
   KEPT_SEND_TIMEOUT_MS,
   KEPT_START_TIMEOUT_MS,
   shownQueuedMessages
-} from '../../../../../../src/shared/agent-session/view/kept-chat-account-hooks'
-import { rowsBesideStreamedText } from '../../../../../../src/shared/agent-session/view/structured-agent-session-streamed-text-rows'
-import { errorMessage } from '../../../../../../src/shared/errors/error-message'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import { KEPT_ACCOUNT_SETTINGS } from '../../../../../../src/shared/agent-accounts/kept-account-settings'
-import type { RpcSendParams } from '../../../../../../src/shared/rpc-contract/rpc-send-params'
+} from '#shared/agent-session/view/kept-chat-account-hooks'
+import { rowsBesideStreamedText } from '#shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import { errorMessage } from '#shared/errors/error-message'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { KEPT_ACCOUNT_SETTINGS } from '#shared/agent-accounts/kept-account-settings'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import { subscribeSharedClientEvents } from '../../../../transport/connection/shared-client-events'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import {
