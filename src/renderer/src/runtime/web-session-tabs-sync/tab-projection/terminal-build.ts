@@ -17,22 +17,6 @@ import type { MirroredTerminalTab, ReadyTerminalSurface } from '../state'
 import type { RuntimeMobileSessionTerminalClientTab } from '../../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import { chooseRemoteTerminalLayout, isTerminalSurfaceTab } from './terminal-surfaces'
 
-/** A pending handle can retain a pane binding but cannot vouch for a running command. */
-function mirroredCustomCliIds(
-  surfaces: readonly RuntimeMobileSessionTerminalClientTab[],
-  freshPtyIdsByLeafId: Record<string, string>
-): Record<string, string> | undefined {
-  let ids: Record<string, string> | undefined
-  for (const surface of surfaces) {
-    const ptyId = freshPtyIdsByLeafId[surface.leafId]
-    if (surface.status === 'ready' && ptyId && surface.customCliAgentId) {
-      ids ??= {}
-      ids[ptyId] = surface.customCliAgentId
-    }
-  }
-  return ids
-}
-
 function pendingBindingBelongsToEnvironment(
   ptyId: string,
   environmentId: string,
@@ -212,8 +196,6 @@ export function buildMirroredTerminalTabs(
         .filter((surface): surface is ReadyTerminalSurface => surface.status === 'ready')
         .map((surface) => [surface.leafId, ptyIdForSurface(surface.terminal)])
     )
-    const customCliAgentIdByPty =
-      terminalPtyMode === 'remote' ? mirroredCustomCliIds(surfaces, freshPtyIdsByLeafId) : undefined
     const ptyIdsByLeafId = retainPendingTerminalBindings(
       surfaces,
       existingLayout,
@@ -300,7 +282,6 @@ export function buildMirroredTerminalTabs(
         sortOrder: sortOffset + index,
         createdAt: existing?.createdAt ?? now + index,
         // Why: launchAgent is host-owned lifecycle metadata; once the host omits it, don't resurrect stale startup intent.
-        ...(customCliAgentIdByPty ? { customCliAgentIdByPty } : {}),
         ...(launchAgent ? { launchAgent } : {})
       },
       hostTabId: parentTabId,
