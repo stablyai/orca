@@ -14,7 +14,7 @@ import {
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 
 // A commit message is kept in chat's draft store, so a restart keeps it like a chat draft.
 function commitDraftScope(draftKey: string): string {

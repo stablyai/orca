@@ -15,7 +15,7 @@ import {
   type RemoteBrowserRuntimeTarget
 } from './remote-browser-page-input-model'
 import { remoteBrowserWheelZoomDirection } from './use-remote-browser-page-zoom'
-import type { BrowserPageZoomDirection } from '../../../../../shared/browser/site-settings/browser-page-zoom'
+import type { BrowserPageZoomDirection } from '#shared/browser/site-settings/browser-page-zoom'
 
 export function useRemoteBrowserPageWheel({
   busy,

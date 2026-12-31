@@ -10,12 +10,12 @@ import {
   BOT_MCP_APPS,
   type BotAppCategory,
   type BotMcpApp
-} from '../../../../../shared/bots/connectors/bot-mcp-apps'
+} from '#shared/bots/connectors/bot-mcp-apps'
 import {
   COMPOSIO_CURATED_APPS,
   type ComposioCuratedApp
-} from '../../../../../shared/composio/composio-curated-apps'
-import { botMcpAppLine } from '../../../../../shared/bots/connectors/bot-app-lines'
+} from '#shared/composio/composio-curated-apps'
+import { botMcpAppLine } from '#shared/bots/connectors/bot-app-lines'
 
 export type { BotAppCategory }
 export { BOT_APP_CATEGORIES }
@@ -123,7 +123,7 @@ export function directAppLine(app: BotDirectApp): string {
 const DIRECT_COMPOSIO = new Set(DIRECT_APPS.flatMap((app) => app.composio ?? []))
 
 /** Whether a Composio app also has a direct route, so it is listed under Composio only in its full catalog. */
-export function hasDirectRoute(slug: string): boolean {
+function hasDirectRoute(slug: string): boolean {
   return DIRECT_COMPOSIO.has(slug)
 }
 

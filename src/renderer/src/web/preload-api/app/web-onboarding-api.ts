@@ -2,11 +2,11 @@ import type { PreloadApi } from '../../../../../preload/api-types'
 import {
   ONBOARDING_FLOW_VERSION,
   getDefaultOnboardingState
-} from '../../../../../shared/onboarding/onboarding-defaults'
-import type { OnboardingState } from '../../../../../shared/onboarding/onboarding-state-types'
+} from '#shared/onboarding/onboarding-defaults'
+import type { OnboardingState } from '#shared/onboarding/onboarding-state-types'
 import { ONBOARDING_STORAGE_KEY, readJson, writeJson } from '../web-storage'
 
-export function getStoredOnboarding(): OnboardingState {
+function getStoredOnboarding(): OnboardingState {
   const storedRaw = window.localStorage.getItem(ONBOARDING_STORAGE_KEY)
   if (storedRaw) {
     const stored = readJson(ONBOARDING_STORAGE_KEY, getDefaultOnboardingState())
@@ -19,7 +19,7 @@ export function getStoredOnboarding(): OnboardingState {
   return closed
 }
 
-export function closeWebOnboarding(base: OnboardingState): OnboardingState {
+function closeWebOnboarding(base: OnboardingState): OnboardingState {
   return {
     ...base,
     flowVersion: ONBOARDING_FLOW_VERSION,

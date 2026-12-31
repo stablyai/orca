@@ -63,7 +63,7 @@ export function forgetAnsweredRequests(record: SavedThread, thread: SidebarThrea
   return ids === record.snoozedPromptIds ? record : { ...record, snoozedPromptIds: ids }
 }
 
-export function pendingThreadRequests(thread: SidebarThread): string[] {
+function pendingThreadRequests(thread: SidebarThread): string[] {
   const entry = thread.currentAgentEntry ?? thread.paneEntry ?? thread.latestEvent?.entry
   return pendingRequestIds(entry, thread.latestTimestamp)
 }

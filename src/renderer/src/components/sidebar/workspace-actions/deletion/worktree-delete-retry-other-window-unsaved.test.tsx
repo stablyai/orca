@@ -2,11 +2,11 @@
 import type React from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import { useAppStore } from '@/store'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
-import { workspaceIdentityOf } from '../../../../../../shared/window-ownership/window-claims'
-import type { OtherWindowTabOverview } from '../../../../../../shared/window-ownership/window-ownership-contracts'
+import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
+import type { OtherWindowTabOverview } from '#shared/window-ownership/window-ownership-contracts'
 import { runWorktreeDeleteWithToast } from './run-worktree-delete-with-toast'
 
 const sonner = vi.hoisted(() => {

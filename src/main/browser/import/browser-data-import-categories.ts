@@ -300,7 +300,7 @@ export async function importHistoryCategory(
   if (signal?.aborted) {
     return { status: 'error', importedCount: 0, skippedCount: 0, error: importCanceledError() }
   }
-  const history = await readBrowserHistory(browser, { rendererId, purpose: 'import' })
+  const history = await readBrowserHistory(browser, rendererId)
   if (signal?.aborted) {
     return { status: 'error', importedCount: 0, skippedCount: 0, error: importCanceledError() }
   }

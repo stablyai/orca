@@ -12,7 +12,7 @@ import { daemonRuntimeDirFor } from '../../../daemon/endpoint/publication/daemon
 export const WINDOWS_ANTIGRAVITY_PROMPT_DIR_NAME = 'orca-antigravity-prompts'
 export const WINDOWS_ANTIGRAVITY_PROMPT_FILE_PREFIX = 'prompt-'
 export const WINDOWS_ANTIGRAVITY_PROMPT_STALE_MS = 60 * 60 * 1000
-export const WINDOWS_ANTIGRAVITY_PROMPT_CONSUMED_GRACE_MS = 2 * 60 * 1000
+const WINDOWS_ANTIGRAVITY_PROMPT_CONSUMED_GRACE_MS = 2 * 60 * 1000
 
 const SWEEP_INTERVAL_MS = 5 * 60 * 1000
 const FAILED_DELETE_RETRY_MS = 60 * 1000
@@ -51,7 +51,7 @@ function isTransientLockError(error: unknown): boolean {
 }
 
 /** Single-file removal: Node ignores rm maxRetries without recursive: true, so retry Windows locks explicitly. */
-export async function removeWindowsAntigravityPromptFile(filePath: string): Promise<boolean> {
+async function removeWindowsAntigravityPromptFile(filePath: string): Promise<boolean> {
   const maxAttempts = process.platform === 'win32' ? WINDOWS_RM_MAX_RETRIES + 1 : 1
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     try {

@@ -1,37 +1,34 @@
-import { isBlankBrowserUrl } from '../../../../../shared/browser/browser-blank-page'
+import { isBlankBrowserUrl } from '#shared/browser/browser-blank-page'
 import type {
   BrowserPage,
   BrowserWorkspace
-} from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
-import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
-import { compareBaseSensitivityLocaleText } from '../../../../../shared/i18n/locale-text-collators'
+} from '#shared/browser/workspaces/browser-workspace-types'
+import type { Worktree } from '#shared/worktree/types'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
+import { compareBaseSensitivityLocaleText } from '#shared/i18n/locale-text-collators'
 import {
   comparePaletteTabResults,
   isOmniboxPaletteTabFieldAllowed,
   matchPaletteTabDocument,
   preparePaletteTabQuery
-} from '../../../../../shared/palette-match/tab-match'
-import { buildPaletteTabDocument } from '../../../../../shared/palette-match/tab-document'
+} from '#shared/palette-match/tab-match'
+import { buildPaletteTabDocument } from '#shared/palette-match/tab-document'
 import {
   resolveWorktreeBranchLabel,
   resolveWorktreeDisplayName
 } from '../../workspace/display/worktree-default-display-name'
 import { getRelativePathInsideRoot } from '@/lib/path'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { MatchRange } from '../../../../../shared/palette-match/normalized-text'
-import type {
-  PaletteDocument,
-  PaletteDocumentRank
-} from '../../../../../shared/palette-match/palette-document'
-import type { PaletteResultQualityClass } from '../../../../../shared/palette-match/match-quality'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { MatchRange } from '#shared/palette-match/normalized-text'
+import type { PaletteDocument, PaletteDocumentRank } from '#shared/palette-match/palette-document'
+import type { PaletteResultQualityClass } from '#shared/palette-match/match-quality'
 import {
   createPaletteSearchContext,
   encodePaletteIdentity,
   preparePaletteActivity,
   type PaletteActivityRank,
   type PaletteSearchContext
-} from '../../../../../shared/palette-match/palette-ranking'
+} from '#shared/palette-match/palette-ranking'
 
 const NO_RANGES: readonly MatchRange[] = []
 
@@ -91,7 +88,7 @@ export type BrowserPaletteSearchResult = {
   activity: PaletteActivityRank
 }
 
-export const BROWSER_PALETTE_QUERY_MAX_BYTES = 2 * 1024
+const BROWSER_PALETTE_QUERY_MAX_BYTES = 2 * 1024
 
 function isBrowserPaletteQueryTooLarge(
   query: string,

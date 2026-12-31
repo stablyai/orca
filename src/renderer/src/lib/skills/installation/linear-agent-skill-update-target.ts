@@ -1,4 +1,4 @@
-import type { DiscoveredSkill } from '../../../../../shared/skills/discovery/skills'
+import type { DiscoveredSkill } from '#shared/skills/discovery/skills'
 import {
   GLOBAL_AGENT_SKILL_SOURCE_KINDS,
   hasInstalledAgentSkill
@@ -8,7 +8,7 @@ import {
   ORCA_LINEAR_SKILL_NAME
 } from '@/lib/skills/installation/agent-feature-skill-names'
 
-export type LinearAgentSkillUpdateTarget = {
+type LinearAgentSkillUpdateTarget = {
   skillName: typeof ORCA_LINEAR_SKILL_NAME | typeof LINEAR_TICKETS_SKILL_NAME
 }
 

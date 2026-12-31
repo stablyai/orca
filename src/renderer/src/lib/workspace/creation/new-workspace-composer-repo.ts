@@ -2,14 +2,14 @@ import {
   getRepoExecutionHostId,
   isRuntimeOwnedSshTargetId,
   parseExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { getProjectIdentityKey } from '../../../../../shared/project/host-setup/project-host-setup-projection'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+} from '#shared/execution-host/execution-host'
+import { getProjectIdentityKey } from '#shared/project/host-setup/project-host-setup-projection'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   isEphemeralVmRuntimeEnvironment,
   type PublicKnownRuntimeEnvironment
-} from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { isRepoHiddenFromProjects } from '../../../../../shared/project/catalog/hidden-projects'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { isRepoHiddenFromProjects } from '#shared/project/catalog/hidden-projects'
 
 type RuntimeEnvironmentSource = Pick<
   PublicKnownRuntimeEnvironment,
