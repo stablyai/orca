@@ -1,5 +1,5 @@
 import React from 'react'
-import type { KeybindingFileDiagnostic } from '../../../../../shared/keybindings/types'
+import type { KeybindingFileDiagnostic } from '#shared/keybindings/types'
 import { keybindingDiagnosticText } from './keybinding-diagnostic-text'
 
 export function KeybindingFileDiagnostics({

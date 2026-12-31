@@ -6,6 +6,7 @@ import { takeHistoryRecoveryFreeze } from '../checkpointing/daemon-history-recov
 import {
   coldRestorePayloadFromInfo,
   ColdRestorePayloadCache,
+  coldRestoreWithShellPosition,
   type ColdRestorePayload
 } from '../../history/restoration/cold-restore-payload-cache'
 import type { ColdRestoreInfo } from '../../history/restoration/terminal-history-cold-restore-info'
@@ -113,13 +114,15 @@ export class DaemonPtyColdRestores {
   /** An app that died before the first save left this shell unsaved on its damaged files. */
   saveRunningShell(
     sessionId: string,
-    result: Pick<CreateOrAttachResult, 'historySeeded'>,
+    result: Pick<CreateOrAttachResult, 'historySeeded' | 'historySeedShellPosition'>,
     historyRecovery: HistoryRecoveryContext,
     old: ColdRestoreInfo | null,
     size: Omit<SessionSize, 'cwd'> & { cwd: string | undefined }
   ): void {
     const recoveryFreeze = takeHistoryRecoveryFreeze(historyRecovery, sessionId)
-    const screen = old && coldRestorePayloadFromInfo(old)
+    const recovered = old && coldRestorePayloadFromInfo(old)
+    const screen =
+      recovered && coldRestoreWithShellPosition(recovered, result.historySeedShellPosition)
     if (
       !this.saveOnDamagedFiles(sessionId, result, historyRecovery, recoveryFreeze, screen, {
         ...size,

@@ -2,9 +2,9 @@ import type {
   SleepingAgentSessionRecord,
   AgentProviderSessionMetadata,
   SleepingAgentLaunchConfig
-} from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import type { MigrationUnsupportedPtyEntry } from '../../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+} from '#shared/agent-session/lifecycle/agent-session-resume'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import type { MigrationUnsupportedPtyEntry } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AppState } from '../../../types'
 import type { localAgentConversationAcceptance } from '../conversation/agent-conversation-acceptance'
 import type {

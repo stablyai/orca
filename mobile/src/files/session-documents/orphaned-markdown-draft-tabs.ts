@@ -1,5 +1,5 @@
 import type { OrphanedMarkdownDraftsScope } from './orphaned-markdown-drafts-scope'
-import { hashMarkdownContent } from '../../../../src/shared/editor/markdown/mobile-markdown-document'
+import { hashMarkdownContent } from '#shared/editor/markdown/mobile-markdown-document'
 import {
   getDocumentEditDraftSnapshot,
   markdownTabDraftKey,
@@ -11,7 +11,7 @@ import type { MobileSessionTab } from '../../session/tabs/mobile-session-tabs'
 
 type MarkdownSessionTab = Extract<MobileSessionTab, { type: 'markdown' }>
 
-export type OrphanedMarkdownDraftSource = {
+type OrphanedMarkdownDraftSource = {
   readonly tabId: string
   readonly title: string
   readonly relativePath: string

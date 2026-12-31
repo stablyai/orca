@@ -3,7 +3,7 @@ import type { AgentCliUpdateRun } from '@/store/slices/runtime-host-updates/agen
 import type {
   AgentCliUpdate,
   AgentCliUpdateAgent
-} from '../../../../shared/agent-launch/installation/agent-cli-update'
+} from '#shared/agent-launch/installation/agent-cli-update'
 import { AgentCliUpdateButton } from './AgentCliUpdateButton'
 
 const claude = {

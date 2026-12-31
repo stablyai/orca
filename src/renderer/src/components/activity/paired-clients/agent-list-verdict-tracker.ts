@@ -1,6 +1,6 @@
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import { agentAttentionTurnAt } from '#shared/agent-status/presentation/agent-turn-unread'
-import type { AgentListVerdict } from '../../../../../shared/agent-status/presentation/agent-list-status'
+import type { AgentListVerdict } from '#shared/agent-status/presentation/agent-list-status'
 import { isRunningActivityState } from '../events/activity-event-state'
 import { isClearableActivityThread } from '../thread-list/activity-clear-completed'
 import {
@@ -12,14 +12,14 @@ import type { AgentPaneThread } from '../threads/activity-thread-types'
 
 type ListedVerdict = Extract<AgentListVerdict, { listed: true }>
 
-export type AgentListVerdictSources = {
+type AgentListVerdictSources = {
   threads: readonly AgentPaneThread[]
   thread: (paneKey: string) => AgentPaneThread | undefined
   statuses: ReadonlyMap<string, AgentStatusEntry>
   acknowledgedAt: Readonly<Record<string, number>>
 }
 
-export type AgentListVerdictChanges = {
+type AgentListVerdictChanges = {
   changed: Record<string, AgentListVerdict>
   removed: string[]
 }

@@ -1,4 +1,4 @@
-export type SentinelDivergence = {
+type SentinelDivergence = {
   textCells: number
   missing: number
   missPct: number

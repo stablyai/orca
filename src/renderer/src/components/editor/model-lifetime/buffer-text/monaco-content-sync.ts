@@ -1,8 +1,9 @@
 import { diffArrays } from 'diff'
 import type { editor, Selection } from 'monaco-editor'
-import type { EditorLineEnding } from '../../../../../../shared/editor/saving/editor-end-of-line'
+import type { EditorLineEnding } from '#shared/editor/saving/editor-end-of-line'
 import { adoptDiskLineEnding } from './disk-line-ending'
-import { viewStateAfterLineEdits, type LinesHunk } from './view-state-after-line-edits'
+import { revealLinesLeftByEdits } from './reveal-lines-left-by-edits'
+import { viewStateFollower, type LinesHunk } from './view-state-after-line-edits'
 import { editorModelRegistry } from '@/lib/editor/monaco/editor-model-registry'
 import {
   adoptFileByteOrderMark,
@@ -71,6 +72,10 @@ function modelAndIncomingText(
   return [current, normalizeToModelEol(content, model, current)]
 }
 
+function attachedEditors(editorInstance: editor.ICodeEditor): readonly editor.ICodeEditor[] {
+  return editorModelRegistry.get()?.editor.getEditors() ?? [editorInstance]
+}
+
 function applyModelEdits(
   editorInstance: editor.IStandaloneCodeEditor,
   model: editor.ITextModel,
@@ -78,6 +83,7 @@ function applyModelEdits(
   mode: MonacoContentSyncMode,
   withUndoStops: boolean
 ): void {
+  revealLinesLeftByEdits(attachedEditors(editorInstance), model, edits)
   if (mode === 'read-only-live-tail') {
     // Machine-owned live tails need no undo; recording them retains another growing log copy.
     model.applyEdits(edits)
@@ -249,8 +255,7 @@ function captureAppendSelections(
     !selection.isEmpty() &&
     selection.endLineNumber === endLineNumber &&
     selection.endColumn === endColumn
-  const editors = editorModelRegistry.get()?.editor.getEditors() ?? [editorInstance]
-  const snapshots = editors.flatMap((attachedEditor) => {
+  const snapshots = attachedEditors(editorInstance).flatMap((attachedEditor) => {
     const selections = attachedEditor.getModel() === model ? attachedEditor.getSelections() : null
     return selections?.some(endsAtAppend) ? [{ attachedEditor, selections }] : []
   })
@@ -294,8 +299,7 @@ function replaceModelContent(
   const edits = hunks.flatMap((hunk) => hunkEdits(oldLines, eol, hunk))
   applyModelEdits(editorInstance, model, edits, mode, withUndoStops)
   if (viewState) {
-    const follow = (state: editor.ICodeEditorViewState): editor.ICodeEditorViewState =>
-      viewStateAfterLineEdits(state, hunks)
+    const follow = viewStateFollower(oldLines, hunks)
     editorInstance.restoreViewState(follow(viewState))
     updateEditorViewStatesOfModel(model.uri.toString(), follow)
   }

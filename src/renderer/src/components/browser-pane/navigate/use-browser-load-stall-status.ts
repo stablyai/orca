@@ -1,5 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react'
-import type { BrowserLoadStallEvent } from '../../../../../shared/browser/guest-lifecycle/browser-guest-events'
+import type { BrowserLoadStallEvent } from '#shared/browser/guest-lifecycle/browser-guest-events'
 import { useTranslate } from '@/i18n/use-translate'
 
 // One subscription for the app, so a pane that remounts mid-stall still knows its load is stuck.

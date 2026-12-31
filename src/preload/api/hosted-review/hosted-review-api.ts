@@ -2,7 +2,7 @@ import type {
   BitbucketConnectArgs,
   BitbucketConnectResult,
   BitbucketConnectionStatus
-} from '../../../shared/bitbucket/bitbucket-credentials'
+} from '#shared/bitbucket/bitbucket-credentials'
 import type {
   CreateHostedReviewArgs,
   CreateHostedReviewResult,
@@ -13,7 +13,7 @@ import type {
   HostedReviewForBranchArgs,
   HostedReviewForBranchReply,
   HostedReviewInfo
-} from '../../../shared/source-control/hosted-review/hosted-review-contracts'
+} from '#shared/source-control/hosted-review/hosted-review-contracts'
 
 export type HostedReviewApi = {
   forBranch: {

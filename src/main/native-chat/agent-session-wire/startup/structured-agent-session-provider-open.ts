@@ -1,7 +1,7 @@
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { structuredAgentSessionImmediatePermission } from '../options/structured-agent-session-launch-permission'
 import { canFirstStartAutoFallBack } from './structured-agent-session-refused-auto-fallback'
-import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import {
   noteProviderChildStartingMcpServers,
   sameProviderChild

@@ -8,7 +8,7 @@ import {
   CLAUDE_INSIGHT_TITLE,
   quoteClaudeInsights,
   takeClaudeInsightHeading
-} from '../../../../../shared/markdown/claude-insight-quotes'
+} from '#shared/markdown/claude-insight-quotes'
 
 const INSIGHT_PROPERTY = 'dataInsight'
 

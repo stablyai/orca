@@ -38,7 +38,7 @@ export function composedGraphDeltaOf(graph: RuntimeSyncWindowGraph): ComposedGra
   return composedGraphDeltas.get(graph) ?? null
 }
 
-export type IncrementalComposeDirtyHints = {
+type IncrementalComposeDirtyHints = {
   /** PTY ids whose registration, liveness, incarnation, or workspace changed; `null` rechecks all bound leaves. */
   dirtyPtyIds?: ReadonlySet<string> | null
   /** Leaf keys whose merged mounted entry changed; `null` diffs against the last mounted snapshot. */

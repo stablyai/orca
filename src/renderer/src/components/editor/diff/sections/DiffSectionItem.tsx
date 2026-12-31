@@ -1,15 +1,16 @@
 import { afterDiffModelEdit } from './diff-section-bom-history'
-import { pathSpellingMatcher } from '../../../../../../shared/git/status/git-path-decoration'
+import { pathSpellingMatcher } from '#shared/git/status/git-path-decoration'
 import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { NO_RESOURCE_EVIDENCE } from '@/lib/workspace/ownership/workspace-copy-owner'
 import { useDiffCommentView } from '../../../diff-comments/use-diff-comment-owner'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { DiffOnMount } from '@monaco-editor/react'
 import type { editor as monacoEditor } from 'monaco-editor'
-import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useEditorTypography } from '@/lib/editor/appearance/use-editor-typography'
 import { useDiffCommentDecorator } from '../../../diff-comments/useDiffCommentDecorator'
+import type { SubmittedDiffComment } from '../../../diff-comments/diff-comment-view-zone-entry'
 import { applyDiffEditorLineNumberOptions } from '../monaco-view/diff-editor-line-number-options'
 import { DiffSectionHeader } from './DiffSectionHeader'
 import { isDiffComment } from '@/lib/source-control/review/comments/diff-comment-compat'
@@ -130,21 +131,13 @@ export const DiffSectionItem = memo(function DiffSectionItem({
   }, [scrollToDiffCommentId, diffComments])
 
   const handleCreateComment = useCallback(
-    async ({
-      lineNumber,
-      startLine,
-      body
-    }: {
-      lineNumber: number
-      startLine?: number
-      body: string
-    }): Promise<boolean> => {
+    async ({ body, ...target }: SubmittedDiffComment): Promise<boolean> => {
       return submitDiffSectionComment({
         owner: commentOwner,
         addDiffComment,
         body,
         onAddLineComment,
-        target: { lineNumber, startLine },
+        target,
         section,
         worktreeId
       })

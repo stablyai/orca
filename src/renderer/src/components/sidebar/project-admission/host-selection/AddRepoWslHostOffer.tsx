@@ -6,7 +6,7 @@ import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { addOnThisComputerLabel } from '@/lib/workspace/creation/wsl-host-windows-drive-refusal-toast'
 import { useAppStore } from '@/store/index'
 import { appStoreActions } from '@/store/actions'
-import type { AddRepoExistingWorkspaceSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
+import type { AddRepoExistingWorkspaceSource } from '#shared/telemetry/schemas/telemetry-property-schemas'
 import { addWslHostDistro } from '@/runtime/hosts/wsl/add-wsl-host-distro'
 import { wslHostAddRefusalMessage } from '@/runtime/hosts/wsl/wsl-host-failure-text'
 import {
@@ -21,7 +21,7 @@ import type { WslHostAddResult } from '#shared/remote-runtime/wsl-hosts/wsl-host
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { useWslHostAddProgressText } from '@/runtime/hosts/wsl/use-wsl-host-add-progress-text'
-import { isWslHostsSettingOn } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+import { isWslHostsSettingOn } from '#shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 
 /** Inline in the add-project flow: run the `\\wsl.localhost` path's distro as a host instead. */
 export function AddRepoWslHostOffer({

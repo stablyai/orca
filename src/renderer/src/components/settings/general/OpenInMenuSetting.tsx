@@ -22,6 +22,7 @@ import {
 } from '@/lib/files/os-open/open-in-app-catalog'
 import { useTranslate } from '@/i18n/use-translate'
 import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
+import { useSaveOnClose } from '@/app-shell/shutdown/use-save-on-close'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 
 type OpenInMenuSettingProps = {
@@ -140,12 +141,14 @@ export function OpenInMenuEditor({
       openInApplications: committableOpenInApplications(nextDraft, applications ?? [])
     })
   }
-  useSaveBeforeWindowClose(draft, async () => {
+  const savePending = async (): Promise<void> => {
     const next = committableOpenInApplications(draft, applications ?? [])
     if (JSON.stringify(next) !== JSON.stringify(applications ?? [])) {
       await commit(draft)
     }
-  })
+  }
+  useSaveBeforeWindowClose(draft, savePending)
+  useSaveOnClose(() => void savePending())
 
   const updateDraft = (nextDraft: OpenInApplication[]): void => {
     setDraftState((current) => ({

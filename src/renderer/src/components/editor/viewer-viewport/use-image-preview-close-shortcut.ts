@@ -4,7 +4,7 @@ import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { getFrontOpenDialog } from '@/lib/overlay-interaction/visible-overlay'
 import { useAppStore } from '@/store'
-import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
 
 /** The tab close chord closes the image preview in front, through `close`, before the workspace
  *  router sees it. Returns the ref for the preview's DialogContent. */

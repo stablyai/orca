@@ -7,10 +7,7 @@ import {
   type WslDistrosInUse
 } from './wsl-renderer-reask-deferrals'
 
-export {
-  broadcastWhenWslDistroRunning,
-  PREFLIGHT_WSL_DISTRO_RUNNING_CHANNEL
-} from './wsl-renderer-reask-deferrals'
+export { broadcastWhenWslDistroRunning } from './wsl-renderer-reask-deferrals'
 
 /**
  * A background read a stopped distro refused: renderers hear once it runs, so they re-ask.

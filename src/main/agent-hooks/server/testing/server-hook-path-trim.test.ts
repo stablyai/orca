@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentHookServer } from '../agent-hook-server'
 import type { LateHookReport } from '../rows/status-subscribers'
+import { GOOD_PANE, PANE, buildBody, postHookEvent } from './server.test-fixtures'
 import { HOOK_REQUEST_MAX_BYTES, readRequestBody } from '#shared/agent-hook-listener/request-body'
 import { isHookRequestTruncatedError } from '#shared/agent-hook-listener/transport/agent-hook-transport-interference'
 
@@ -155,5 +156,190 @@ describe('/hook-late', () => {
     expect((await postLate(spoofed)).status).toBe(204)
     expect((await postLate('agent=codex&stage=input')).status).toBe(204)
     expect(reports).toEqual([{ agent: 'codex', stage: 'input' }])
+  })
+})
+
+describe('/hook/custom multi-step transitions', () => {
+  it('tracks prompt, permission, and stop transitions under the custom agent ID', async () => {
+    const latestFor = (paneKey: string) => server.getStatusSnapshotForPane(paneKey)[0]
+
+    expect(
+      (
+        await postHookEvent(
+          server,
+          buildBody(
+            {
+              hook_event_name: 'UserPromptSubmit',
+              session_id: 's1',
+              prompt: 'hello custom claude'
+            },
+            { paneKey: PANE, hookEventName: 'UserPromptSubmit', agentProcess: '12345:100' }
+          ),
+          '/hook/custom/claude/my-claude'
+        )
+      ).status
+    ).toBe(204)
+    expect(latestFor(PANE)).toMatchObject({
+      agentType: 'my-claude',
+      state: 'working',
+      prompt: 'hello custom claude'
+    })
+
+    expect(
+      (
+        await postHookEvent(
+          server,
+          buildBody(
+            {
+              hook_event_name: 'PermissionRequest',
+              session_id: 's1',
+              tool_name: 'Bash',
+              tool_use_id: 'tool-1',
+              tool_input: { command: 'ls' }
+            },
+            { paneKey: PANE, hookEventName: 'PermissionRequest', agentProcess: '12345:100' }
+          ),
+          '/hook/custom/claude/my-claude'
+        )
+      ).status
+    ).toBe(204)
+    expect(latestFor(PANE)).toMatchObject({
+      agentType: 'my-claude',
+      state: 'waiting',
+      providerSession: { id: 's1' }
+    })
+
+    expect(
+      (
+        await postHookEvent(
+          server,
+          buildBody(
+            { hook_event_name: 'Stop', session_id: 's1', last_assistant_message: 'all done' },
+            { paneKey: PANE, hookEventName: 'Stop', agentProcess: '12345:100' }
+          ),
+          '/hook/custom/claude/my-claude'
+        )
+      ).status
+    ).toBe(204)
+    expect(latestFor(PANE)).toMatchObject({
+      agentType: 'my-claude',
+      state: 'done',
+      lastAssistantMessage: 'all done'
+    })
+
+    expect(
+      (
+        await postHookEvent(
+          server,
+          buildBody(
+            { hook_event_name: 'agent_start', sessionId: 'p1', prompt: 'hello custom pi' },
+            { paneKey: GOOD_PANE, tabId: 'tab-good', hookEventName: 'agent_start' }
+          ),
+          '/hook/custom/pi/my-pi'
+        )
+      ).status
+    ).toBe(204)
+    expect(latestFor(GOOD_PANE)).toMatchObject({
+      agentType: 'my-pi',
+      state: 'working',
+      prompt: 'hello custom pi'
+    })
+
+    expect(
+      (
+        await postHookEvent(
+          server,
+          buildBody(
+            { hook_event_name: 'agent_end', sessionId: 'p1', last_assistant_message: 'pi done' },
+            { paneKey: GOOD_PANE, tabId: 'tab-good', hookEventName: 'agent_end' }
+          ),
+          '/hook/custom/pi/my-pi'
+        )
+      ).status
+    ).toBe(204)
+    expect(latestFor(GOOD_PANE)).toMatchObject({
+      agentType: 'my-pi',
+      state: 'done',
+      prompt: 'hello custom pi'
+    })
+  })
+
+  it('tracks multi-step /hook/custom/status transitions and preserves prompt across plain working updates', async () => {
+    const env = server.buildPtyEnv()
+    const postStatus = (body: Record<string, unknown>) =>
+      fetch(`http://127.0.0.1:${env.ORCA_AGENT_HOOK_PORT}/hook/custom/status/loop-cli`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Connection: 'close',
+          'X-Orca-Agent-Hook-Token': env.ORCA_AGENT_HOOK_TOKEN
+        },
+        body: JSON.stringify({ env: 'production', paneKey: PANE, tabId: 'tab-1', ...body })
+      })
+    const latest = () => server.getStatusSnapshotForPane(PANE)[0]
+
+    expect((await postStatus({ status: 'working', prompt: 'build app' })).status).toBe(204)
+    const first = latest()
+    expect(first).toMatchObject({
+      agentType: 'loop-cli',
+      state: 'working',
+      prompt: 'build app'
+    })
+    const startedAt = first?.turnStartedAt
+
+    // Plain working during an active turn keeps prompt and turnStartedAt.
+    expect((await postStatus({ status: 'working' })).status).toBe(204)
+    expect(latest()).toMatchObject({
+      agentType: 'loop-cli',
+      state: 'working',
+      prompt: 'build app',
+      turnStartedAt: startedAt
+    })
+
+    // Waiting and resuming with plain working also keeps prompt and turnStartedAt.
+    expect((await postStatus({ status: 'waiting', toolName: 'Bash' })).status).toBe(204)
+    expect(latest()).toMatchObject({ agentType: 'loop-cli', state: 'waiting', prompt: 'build app' })
+
+    expect((await postStatus({ status: 'working' })).status).toBe(204)
+    expect(latest()).toMatchObject({
+      agentType: 'loop-cli',
+      state: 'working',
+      prompt: 'build app',
+      turnStartedAt: startedAt
+    })
+
+    // Done, error, and stopped all transition cleanly under loop-cli.
+    expect((await postStatus({ status: 'done', message: 'finished' })).status).toBe(204)
+    expect(latest()).toMatchObject({
+      agentType: 'loop-cli',
+      state: 'done',
+      lastAssistantMessage: 'finished'
+    })
+
+    expect((await postStatus({ status: 'working' })).status).toBe(204)
+    expect(latest()).toMatchObject({ agentType: 'loop-cli', state: 'working', prompt: '' })
+
+    expect((await postStatus({ status: 'stopped' })).status).toBe(204)
+    expect(latest()).toMatchObject({ agentType: 'loop-cli', state: 'done', interrupted: true })
+
+    expect((await postStatus({ status: 'working', prompt: 'retry' })).status).toBe(204)
+    expect((await postStatus({ status: 'error', message: 'boom' })).status).toBe(204)
+    expect(latest()).toMatchObject({
+      agentType: 'loop-cli',
+      state: 'done',
+      lastAssistantMessage: 'boom'
+    })
+
+    // Tool-bearing working after completion starts a fresh turn (clearing prior prompt) and accepts ses_ session IDs.
+    expect(
+      (await postStatus({ status: 'working', toolName: 'Bash', sessionId: 'ses_custom123' })).status
+    ).toBe(204)
+    expect(latest()).toMatchObject({
+      agentType: 'loop-cli',
+      state: 'working',
+      prompt: '',
+      toolName: 'Bash',
+      providerSession: { id: 'ses_custom123' }
+    })
   })
 })

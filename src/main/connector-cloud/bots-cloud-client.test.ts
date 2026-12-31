@@ -41,3 +41,13 @@ describe('setting up an agent’s Slack app', () => {
     })
   })
 })
+
+// Who can ask hides who is already added, so a full answer of added people read as "No one to add".
+it('says someone may be missing when Slack’s answer is full', async () => {
+  const people = (count: number) =>
+    Array.from({ length: count }, (_, at) => ({ id: `U${at}`, name: `Person ${at}` }))
+  const completeWith = (count: number) =>
+    clientAnswering(200, { members: people(count), complete: true }).slackMembers('agent-1', '')
+  expect(await completeWith(50)).toMatchObject({ ok: true, value: { complete: false } })
+  expect(await completeWith(49)).toMatchObject({ ok: true, value: { complete: true } })
+})

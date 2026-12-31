@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { Project, ProjectHostSetup } from '../../../shared/project/project-types'
+import { mergeGitConfigEnvProtocol } from '#shared/git/commands/git-credential-prompt-env'
+import type { Project, ProjectHostSetup } from '#shared/project/project-types'
 import { ProjectSecretResolver } from '../../credentials/project-secrets/project-secret-resolver'
 import {
+  mergeProjectEnvDefaults,
   resolveProjectRuntimeContext,
   type ProjectRuntimeContextStore,
   type ResolveProjectRuntimeContextArgs
@@ -212,5 +214,51 @@ describe('resolveProjectRuntimeContext', () => {
     expect(await envOn('linux')).toEqual(kept)
     expect(await envOn('darwin')).toEqual(kept)
     expect(await envOn('win32')).toEqual({ ...kept, ...windows })
+  })
+
+  it('gives a Windows launch one value for names that differ only in case', async () => {
+    const envVars = {
+      TF_VAR_REGION: 'old',
+      TF_VAR_region: 'new',
+      npm_token: 'plain',
+      App_Mode: 'project',
+      database_url: 'project',
+      http_proxy: 'blocked',
+      Orca_User_Data_Path: 'blocked'
+    }
+    const project = { ...sampleProject, config: { ...sampleProject.config, envVars } }
+    const launchOn = async (platform: NodeJS.Platform) => {
+      const spy = vi.spyOn(process, 'platform', 'get').mockReturnValue(platform)
+      try {
+        const context = await resolveProjectRuntimeContext({
+          store: { ...makeStore(), getProjects: () => [project] },
+          projectId: project.id,
+          principal: { kind: 'user-terminal' },
+          stage: 'build',
+          resolveSecrets: makeSecretResolver()
+        })
+        const spawnOptions = { env: { APP_MODE: 'launch' } }
+        const env = { APP_MODE: 'launch' }
+        mergeProjectEnvDefaults(context.env, spawnOptions, env)
+        expect(env).toEqual(spawnOptions.env)
+        return mergeGitConfigEnvProtocol({ DATABASE_URL: 'machine' }, env)
+      } finally {
+        spy.mockRestore()
+      }
+    }
+    const windows = {
+      TF_VAR_region: 'new',
+      NPM_TOKEN: 'val:npm',
+      APP_MODE: 'launch',
+      database_url: 'project'
+    }
+    expect(await launchOn('win32')).toEqual(windows)
+    expect(await launchOn('linux')).toEqual({
+      ...windows,
+      DATABASE_URL: 'machine',
+      TF_VAR_REGION: 'old',
+      npm_token: 'plain',
+      App_Mode: 'project'
+    })
   })
 })

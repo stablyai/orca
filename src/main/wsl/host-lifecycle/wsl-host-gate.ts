@@ -259,12 +259,13 @@ export function assertWslHostRunAllowed(
 
 export function wslHostRuntimeCallGuard(
   message: string,
-  reason: 'parked' | 'unavailable' | 'idle'
+  reason: 'parked' | 'unavailable' | 'idle',
+  data?: { terminalsGone: boolean }
 ): Error {
   return noteWslHostFailure(
     // Only this class reaches a window with its code; IPC keeps nothing but another error's message.
     reason === 'idle'
-      ? new RemoteRuntimeClientError(RUNTIME_IDLE_STOPPED_ERROR_CODE, message)
+      ? new RemoteRuntimeClientError(RUNTIME_IDLE_STOPPED_ERROR_CODE, message, { data })
       : new Error(message),
     reason === 'parked' ? 'distro_stopped' : 'not_connected'
   )
