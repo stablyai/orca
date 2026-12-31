@@ -17,14 +17,13 @@ function normalizeBotLookupName(name: string | null | undefined): string {
   return name?.trim().toLowerCase() ?? ''
 }
 
-/** A display address can spell a live session. A local chat must carry its structured session. A
- *  worker in a bot's home isn't the bot, unless its host named it so (older hosts, or no own name). */
+/** A display address can spell a live session. A local chat must carry its structured session. */
 export function isLocalBotSender(
   sender: AgentMessageSender | undefined
 ): sender is AgentMessageSender {
   return Boolean(
     sender &&
-    (sender.bot || sender.relation !== 'worker') &&
+    !sender.botWorker &&
     !sender.host &&
     !sender.botHostId &&
     !sender.botId &&
