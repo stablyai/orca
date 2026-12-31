@@ -2517,47 +2517,78 @@ async function back() {
   await m.same('back on Bun')
   await m.quit()
 }
-/** Diagnosis only, judges nothing: why does NOTICE's click on the Settings button time out? */
+/** Diagnosis only, judges nothing: why does NOTICE's click on the Settings button time out? The same steps as NOTICE, on builds with and without the two PRs. */
 async function gear() {
   m.serveHelper('')
-  m.forget()
-  m.install(NEW)
-  await m.profile()
-  m.policy(1000, true)
-  await m.open()
-  project()
-  await m.term('new')
-  const browser = await chromium.connectOverCDP('http://127.0.0.1:9333')
-  const p = browser.contexts()[0].pages().find((x) => !/devtools/.test(x.url()))
-  const state = () => p.evaluate(async () => {
-    let frames = 0
-    const tick = () => { frames++; requestAnimationFrame(tick) }
-    requestAnimationFrame(tick)
-    await new Promise((r) => setTimeout(r, 1000))
-    const gear = [...document.querySelectorAll('button[aria-label="Settings"]')].map((e) => ({ hiddenBy: e.closest('[aria-hidden=true],[inert]')?.outerHTML.slice(0, 150) ?? null, box: JSON.stringify(e.getBoundingClientRect()) }))
-    return { visibility: document.visibilityState, focus: document.hasFocus(), frames, gear, dialogs: document.querySelectorAll('[role=dialog]').length }
-  })
-  const settings = () => p.getByRole('button', { name: 'Settings', exact: true }).first()
-  const open = () => p.locator('[data-settings-sidebar]').count()
-  const tryIt = async (what, f) => {
-    say(`GEAR ${what}: state ${JSON.stringify(await state())}`)
-    const r = await f().then(() => 'ok', (e) => e.message.replace(/\s+/g, ' ').slice(0, 1500))
-    await delay(2000)
-    say(`GEAR ${what}: ${r}; Settings open ${await open()}`)
-    await p.screenshot({ path: join(LAB, `gear-${what.replace(/ /g, '-')}.png`), timeout: 15_000 }).catch(() => say('no picture'))
+  for (const what of ['new profile', 'no older service', 'older service from Node']) {
+    m.forget()
+    await m.stopEverything()
+    m.install(what === 'new profile' ? NEW : OLD)
+    await m.profile()
+    m.policy(1000, true)
+    await m.open()
+    project()
+    if (what !== 'new profile') {
+      await m.term('first')
+      m.forget()
+      await m.restart()
+      await m.term('old')
+      const c = await chat()
+      await m.quit()
+      if (what === 'no older service') await m.stopEverything()
+      else for (const f of [c.sock, join(c.dir, 'daemon-v75.token'), join(c.dir, 'daemon-v75.pid')]) rmSync(f, { force: true })
+      m.install(NEW)
+      await delay(12_000)
+      await m.open()
+      m.forget()
+    }
+    await m.term('new')
+    const why = `GEAR ${NEW}, ${what}`
+    const browser = await chromium.connectOverCDP('http://127.0.0.1:9333')
+    const p = browser.contexts()[0].pages().find((x) => !/devtools/.test(x.url()))
+    const timed = async (f) => { const t = performance.now(); await Promise.race([f(), delay(10_000)]); return Math.round(performance.now() - t) }
+    const state = async () => ({
+      ...(await p.evaluate(async () => {
+        let frames = 0, last = performance.now(), gap = 0
+        const tick = () => { frames++; requestAnimationFrame(tick) }
+        requestAnimationFrame(tick)
+        const beat = setInterval(() => { const now = performance.now(); gap = Math.max(gap, now - last); last = now }, 20)
+        await new Promise((r) => setTimeout(r, 2000))
+        clearInterval(beat)
+        const name = (e) => e && `${e.tagName} ${e.getAttribute('aria-label') ?? ''} ${e.getAttribute('data-slot') ?? ''} ${String(e.className?.baseVal ?? e.className).slice(0, 100)}`
+        const gears = [...document.querySelectorAll('button[aria-label="Settings"]')].map((e) => {
+          const r = e.getBoundingClientRect(), top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
+          return { at: [r.x, r.y, r.width, r.height].map(Math.round), top: name(top), onTop: e === top || e.contains(top), hiddenBy: name(e.closest('[aria-hidden=true],[inert]')), pointerEvents: getComputedStyle(e).pointerEvents }
+        })
+        return { visibility: document.visibilityState, focus: document.hasFocus(), framesIn2s: frames, longestTimerGapMs: Math.round(gap), bodyPointerEvents: getComputedStyle(document.body).pointerEvents, gears, dialogs: [...document.querySelectorAll('[role=dialog],[role=alertdialog]')].map(name) }
+      })),
+      rendererAnswersMs: [await timed(() => p.evaluate(() => 1)), await timed(() => p.evaluate(() => 1))],
+      mainAnswersMs: [await timed(() => m.page('window.api.pty.management.listSessions()')), await timed(() => m.page('window.api.pty.management.listSessions()'))],
+      cliMs: await timed(async () => m.cli(['worktree', 'list', '--json']))
+    })
+    const settings = () => p.getByRole('button', { name: 'Settings', exact: true }).first()
+    const open = () => p.locator('[data-settings-sidebar]').count()
+    const tryIt = async (how, f) => {
+      say(`${why}, ${how}, before: ${JSON.stringify(await state())}`)
+      const r = await f().then(() => 'ok', (e) => e.message.replace(/\s+/g, ' ').slice(0, 1500))
+      await delay(2000)
+      say(`${why}, ${how}: ${r}; Settings open ${await open()}`)
+      await p.screenshot({ path: join(LAB, `gear-${what}-${how}.png`.replace(/ /g, '-')), timeout: 15_000 }).catch(() => say('no picture'))
+    }
+    for (const x of [/not now/i, /got it/i]) await p.getByRole('button', { name: x }).first().click({ timeout: 5000 }).catch((e) => say(`${why}, ${x}: ${e.message.replace(/\s+/g, ' ').slice(0, 700)}`))
+    await tryIt('click', () => settings().click({ timeout: 5000 }))
+    if (!(await open())) await tryIt('raw mouse', async () => { const b = await settings().boundingBox({ timeout: 5000 }); await p.mouse.click(b.x + b.width / 2, b.y + b.height / 2) })
+    if (!(await open())) {
+      await p.getByText('master', { exact: true }).first().click({ timeout: 4000 }).catch((e) => say(`${why}, workspace row: ${e.message.replace(/\s+/g, ' ').slice(0, 800)}`))
+      await tryIt('click with the workspace open', () => settings().click({ timeout: 5000 }))
+    }
+    if (!(await open())) await tryIt('dispatched', () => settings().dispatchEvent('click', {}, { timeout: 5000 }))
+    await tryIt('Terminal page', () => p.locator('[data-settings-sidebar]').getByRole('button', { name: /^terminal$/i }).first().click({ timeout: 5000 }))
+    say(`${why}: Restart daemon buttons ${await p.locator('#terminal-manage-sessions').getByRole('button', { name: /^restart daemon$/i }).count()}`)
+    await browser.close()
+    m.forget()
+    await m.quit()
   }
-  await tryIt('click', () => settings().click({ timeout: 5000 }))
-  if (!(await open())) {
-    await p.getByText('master', { exact: true }).first().click({ timeout: 4000 }).catch((e) => say(`GEAR workspace row: ${e.message.replace(/\s+/g, ' ').slice(0, 800)}`))
-    await tryIt('click with the workspace open', () => settings().click({ timeout: 5000 }))
-  }
-  if (!(await open())) await tryIt('keyboard', () => settings().press('Enter', { timeout: 5000 }))
-  if (!(await open())) await tryIt('dispatched', () => settings().dispatchEvent('click', {}, { timeout: 5000 }))
-  const nav = p.locator('[data-settings-sidebar]')
-  await tryIt('Terminal page', () => nav.getByRole('button', { name: /^terminal$/i }).first().click({ timeout: 5000 }))
-  say(`GEAR Restart daemon buttons: ${await p.locator('#terminal-manage-sessions').getByRole('button', { name: /^restart daemon$/i }).count()}`)
-  await browser.close()
-  await m.quit()
 }
 const part = process.argv[2]
 say(`#### app ${part} ${NEW} on macOS ${sh('sw_vers -productVersion')} ${process.arch}`)
