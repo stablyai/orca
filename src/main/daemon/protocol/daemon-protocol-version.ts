@@ -1,4 +1,5 @@
 // Why: daemons survive app updates, so wire behavior must be version-gated.
+// v76 hands terminals over while chats run: a v75 daemon still holding a chat refuses any same-version successor.
 // v75 moves new terminals onto a fresh daemon and detached orca-terminal-host (pty-host-v2) with Unix PTY pixel reporting.
 // v74 bounds unendable detached relay work by the detached cap (`providerRelayUnendableCap`).
 // v73 sends openWorkTracked on relayAttach so flagless older daemons are treated as untracked.
@@ -33,7 +34,7 @@
 // v43 dropped it with the revert); v41 stages long startup commands as sourced scripts; v40 rolled
 // the #25130/#24636 shell-wrapper changes and the wider agent list into a fresh daemon; older owners
 // stay attachable.
-export const PROTOCOL_VERSION = 75
+export const PROTOCOL_VERSION = 76
 export const RUST_PTY_HANDOVER_PROTOCOL_VERSION = 75
 export const IDLE_FENCED_TERMINATION_PROTOCOL_VERSION = 67
 export const REPAINT_REQUEST_PROTOCOL_VERSION = 60

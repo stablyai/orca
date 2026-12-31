@@ -175,6 +175,7 @@ export class DaemonHandoverController {
               ? 'other_clients_connected'
               : null
     if (decline) {
+      ctx.log().log('handover-declined', { reason: decline })
       return { ok: false, reason: decline }
     }
     const lease = { clientId, ctx, allowActiveRelays, client: getActiveRustPtyHostClient() }
@@ -195,6 +196,7 @@ export class DaemonHandoverController {
         return { ok: false, reason: 'handover_aborted' }
       }
       if (!result.ok) {
+        ctx.log().log('handover-declined', { reason: result.reason })
         this.resetExportState()
       } else {
         HostTerminalLedger.setHandover(ctx.hostHandover().ledgerDir, result.handoverId)

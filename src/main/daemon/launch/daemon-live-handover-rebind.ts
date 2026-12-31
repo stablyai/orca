@@ -38,6 +38,23 @@ export function trackHandover(
   })
 }
 
+const EXPORT_DECLINE_DETAILS: Readonly<Record<string, RustNativeDaemonLaunchDetail | null>> = {
+  no_live_sessions: null,
+  session_export_incomplete: 'export_incomplete',
+  provider_relays_active: 'chats_active',
+  spawns_in_flight: 'spawns_in_flight',
+  other_clients_connected: 'other_clients_connected',
+  session_transitioning: 'session_transitioning'
+}
+
+/** A refused export keeps the user on the old daemon, so each reason must be countable. */
+export function trackExportDeclined(reason: string | undefined): void {
+  const known = reason === undefined ? undefined : EXPORT_DECLINE_DETAILS[reason]
+  if (known !== null) {
+    trackHandover('fallback_node', known ?? 'export_declined')
+  }
+}
+
 export function reportHandoverSucceeded(
   outcome: { importedCount: number; failedCount: number },
   crossProtocol?: { fromVersion: number; toVersion: number }
