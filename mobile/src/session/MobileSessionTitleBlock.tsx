@@ -67,15 +67,15 @@ export function MobileSessionTitleBlock({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   // The line ends in "· Retry", which stays when larger text cuts the reason, unless that leaves too little of it.
-  const [reasonFirst, setReasonFirst] = useState('')
-  const retryAt = showConnectionRetry && reasonFirst !== subtitle ? subtitle.lastIndexOf(' · ') : -1
+  const [reasonFirst, setReasonFirst] = useState(false)
+  const retryAt = showConnectionRetry && !reasonFirst ? subtitle.lastIndexOf(' · ') : -1
   const reason = useRef<HostInstance>(null)
   const shortestReason = 3 * type.navSubtitle.fontSize * useSystemTextScale()
   useLayoutEffect(() => {
     const room = retryAt < 0 ? 0 : (reason.current?.getBoundingClientRect().width ?? 0)
     // Zero on a covered page; one in view keeps its minWidth.
     if (room > 0 && room < shortestReason) {
-      setReasonFirst(subtitle)
+      setReasonFirst(true)
     }
   })
   const subtitleRow = (
