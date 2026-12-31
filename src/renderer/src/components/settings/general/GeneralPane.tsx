@@ -29,7 +29,6 @@ import { getGeneralEditorSearchDescriptors } from '../editor/general-editor-sear
 import { getGeneralProjectRuntimeSearchEntries } from './project-runtime/general-project-runtime-search'
 import { RecentTabOrderControl } from '../appearance/RecentTabOrderControl'
 import { matchesSettingsSearch, type SettingsSearchEntry } from '../search/settings-search'
-import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SettingsNavigationRow } from '../form-controls/SettingsNavigationRow'
@@ -130,8 +129,7 @@ export function GeneralPane(props: GeneralPaneProps): React.JSX.Element {
       key={props.subPage ?? 'root'}
       {...props}
       query={query}
-      // Orca web updates with its server, so without one listed the card has no rows.
-      aboutMatches={aboutMatches && (includeRemoteServerUpdates || !isWebClientLocation())}
+      aboutMatches={aboutMatches}
     />
   )
 }

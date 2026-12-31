@@ -213,7 +213,6 @@ type GeneralPaneSearchOptions = GeneralUpdateSearchOptions & {
 export function getGeneralPaneSearchEntries(
   options: GeneralPaneSearchOptions = {}
 ): SettingsSearchEntry[] {
-  const updateEntries = getGeneralUpdateSearchEntries(options)
   return [
     ...getGeneralWorkspaceSearchEntries(),
     ...(isWebClientLocation() || options.includeDefaultWorktreeHost === false
@@ -228,14 +227,8 @@ export function getGeneralPaneSearchEntries(
     ...(options.includeSettingsFile && !isWebClientLocation()
       ? [getSettingsFileSearchEntry()]
       : []),
-    // The Updates card, which also holds Star, is hidden while it has no rows.
-    ...(updateEntries.length > 0
-      ? [
-          ...getGeneralUpdatesHeadingSearchEntries(),
-          ...updateEntries,
-          ...getGeneralSupportSearchEntries()
-        ]
-      : [])
+    ...getGeneralUpdateSearchEntries(options),
+    ...getGeneralSupportSearchEntries()
   ]
 }
 
@@ -257,11 +250,12 @@ export function getGeneralWorkspaceSettingKeywords(sectionId: string): string[] 
   return getGeneralWorkspaceSearchKeywordsByAnchor().get(sectionId)
 }
 
-export const getGeneralDestinationSearchEntries = createLocalizedCatalog(() =>
-  (['folder', 'worktrees', 'open-in', 'editor'] as const).map((page) => ({
+export const getGeneralDestinationSearchEntries = createLocalizedCatalog(() => [
+  ...(['folder', 'worktrees', 'open-in', 'editor'] as const).map((page) => ({
     title: getGeneralSubPageTitle(page, translate)
-  }))
-)
+  })),
+  ...getGeneralUpdatesHeadingSearchEntries()
+])
 
 /** The card's own name and its old About name; a match on these shows every update row. */
 export const getGeneralUpdatesTitleSearchEntries = createLocalizedCatalog(() => [
