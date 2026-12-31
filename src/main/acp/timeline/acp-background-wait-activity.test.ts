@@ -15,6 +15,66 @@ function sessionUpdate(update: Record<string, unknown>) {
   return { sessionId: SESSION_ID, update }
 }
 
+function createRetrySlotHarness(generation: string, now: number) {
+  const activities: (AgentSessionTurnActivity | null)[] = []
+  const setActivity = (activity: AgentSessionTurnActivity | null): void => {
+    activities.push(activity)
+  }
+  let refuseWrites = false
+  const lane = new AcpStructuredLane({
+    sink: {
+      tryAppendTransition: () =>
+        refuseWrites ? { accepted: false, reason: 'backpressure' } : { accepted: true },
+      setActivity
+    },
+    sessionId: SESSION_ID,
+    agent: 'antigravity',
+    agentName: 'Antigravity',
+    generation,
+    providerSessionId: SESSION_ID,
+    dialect: ANTIGRAVITY_ACP_DIALECT,
+    logger: { warn: () => {}, error: () => {} },
+    onInputAccepted: () => {},
+    onFailed: () => {},
+    now: () => now
+  })
+  const captured: {
+    publishRetry?: (activity: Omit<AgentSessionTurnActivity, 'turnId'> | null) => void
+  } = {}
+  const slot = new AcpSessionLaneSlot()
+  slot.open({
+    setActivity,
+    launch: {
+      args: [],
+      env: {},
+      sessionStoreArgs: [],
+      spec: {
+        observeTurnRetries: ({ publish }) => {
+          captured.publishRetry = publish
+          return {
+            progress: () => publish(null),
+            dispose: () => {}
+          }
+        }
+      }
+    },
+    lane,
+    providerSessionId: SESSION_ID,
+    attaching: false,
+    onReplayOverflow: () => {},
+    now: () => now
+  })
+  return {
+    activities,
+    lane,
+    slot,
+    captured,
+    setRefuseWrites: (value: boolean) => {
+      refuseWrites = value
+    }
+  }
+}
+
 describe('AcpBackgroundWaitActivity', () => {
   it('emits, updates, and clears passive background-wait activity for Antigravity background tasks and subagents', () => {
     const translator = new AcpTimelineTranslator({
@@ -161,6 +221,7 @@ describe('AcpBackgroundWaitActivity', () => {
         sessionUpdate: 'tool_call',
         toolCallId: 'read-1',
         name: 'read_file',
+        title: 'Read file',
         kind: 'read',
         status: 'in_progress'
       }),
@@ -508,56 +569,10 @@ describe('AcpBackgroundWaitActivity', () => {
   })
 
   it('drops a backpressured passive wait if a newer retry takes ownership before drain', async () => {
-    const activities: (AgentSessionTurnActivity | null)[] = []
-    const setActivity = (activity: AgentSessionTurnActivity | null): void => {
-      activities.push(activity)
-    }
-    let refuseWrites = false
-    const lane = new AcpStructuredLane({
-      sink: {
-        tryAppendTransition: () =>
-          refuseWrites ? { accepted: false, reason: 'backpressure' } : { accepted: true },
-        setActivity
-      },
-      sessionId: SESSION_ID,
-      agent: 'antigravity',
-      agentName: 'Antigravity',
-      generation: 'gen-2',
-      providerSessionId: SESSION_ID,
-      dialect: ANTIGRAVITY_ACP_DIALECT,
-      logger: { warn: () => {}, error: () => {} },
-      onInputAccepted: () => {},
-      onFailed: () => {},
-      now: () => 600
-    })
-
-    const captured: {
-      publishRetry?: (activity: Omit<AgentSessionTurnActivity, 'turnId'> | null) => void
-    } = {}
-
-    const slot = new AcpSessionLaneSlot()
-    slot.open({
-      setActivity,
-      launch: {
-        args: [],
-        env: {},
-        sessionStoreArgs: [],
-        spec: {
-          observeTurnRetries: ({ publish }) => {
-            captured.publishRetry = publish
-            return {
-              progress: () => publish(null),
-              dispose: () => {}
-            }
-          }
-        }
-      },
-      lane,
-      providerSessionId: SESSION_ID,
-      attaching: false,
-      onReplayOverflow: () => {},
-      now: () => 600
-    })
+    const { activities, lane, slot, captured, setRefuseWrites } = createRetrySlotHarness(
+      'gen-2',
+      600
+    )
 
     lane.apply(lane.translator.openPrompt('msg-6', 600).events)
     lane.apply(
@@ -610,7 +625,7 @@ describe('AcpBackgroundWaitActivity', () => {
 
     // First retry owns activity, then journal backpressure blocks the lane backlog.
     captured.publishRetry?.({ text: 'Retrying (attempt 1)…' })
-    refuseWrites = true
+    setRefuseWrites(true)
     lane.apply(
       lane.translator.notification(
         'session/update',
@@ -636,7 +651,7 @@ describe('AcpBackgroundWaitActivity', () => {
     expect(activities.at(-1)?.text).toBe('Retrying (attempt 2)…')
 
     // Draining the backlog must drop the stale passive wait instead of replacing the active retry.
-    refuseWrites = false
+    setRefuseWrites(false)
     lane.retry()
     expect(activities.at(-1)?.text).toBe('Retrying (attempt 2)…')
 
@@ -651,56 +666,10 @@ describe('AcpBackgroundWaitActivity', () => {
   })
 
   it('preserves retry ownership when an empty text chunk re-enters start() for the same turn', async () => {
-    const activities: (AgentSessionTurnActivity | null)[] = []
-    const setActivity = (activity: AgentSessionTurnActivity | null): void => {
-      activities.push(activity)
-    }
-    let refuseWrites = false
-    const lane = new AcpStructuredLane({
-      sink: {
-        tryAppendTransition: () =>
-          refuseWrites ? { accepted: false, reason: 'backpressure' } : { accepted: true },
-        setActivity
-      },
-      sessionId: SESSION_ID,
-      agent: 'antigravity',
-      agentName: 'Antigravity',
-      generation: 'gen-3',
-      providerSessionId: SESSION_ID,
-      dialect: ANTIGRAVITY_ACP_DIALECT,
-      logger: { warn: () => {}, error: () => {} },
-      onInputAccepted: () => {},
-      onFailed: () => {},
-      now: () => 700
-    })
-
-    const captured: {
-      publishRetry?: (activity: Omit<AgentSessionTurnActivity, 'turnId'> | null) => void
-    } = {}
-
-    const slot = new AcpSessionLaneSlot()
-    slot.open({
-      setActivity,
-      launch: {
-        args: [],
-        env: {},
-        sessionStoreArgs: [],
-        spec: {
-          observeTurnRetries: ({ publish }) => {
-            captured.publishRetry = publish
-            return {
-              progress: () => publish(null),
-              dispose: () => {}
-            }
-          }
-        }
-      },
-      lane,
-      providerSessionId: SESSION_ID,
-      attaching: false,
-      onReplayOverflow: () => {},
-      now: () => 700
-    })
+    const { activities, lane, slot, captured, setRefuseWrites } = createRetrySlotHarness(
+      'gen-3',
+      700
+    )
 
     lane.apply(lane.translator.openPrompt('msg-7', 700).events)
     lane.apply(
@@ -737,7 +706,7 @@ describe('AcpBackgroundWaitActivity', () => {
     await Promise.resolve()
 
     // Under backpressure, a thought chunk unsets modelStepEndedTurn and queues a passive clear.
-    refuseWrites = true
+    setRefuseWrites(true)
     lane.apply(
       lane.translator.notification(
         'session/update',
@@ -766,9 +735,92 @@ describe('AcpBackgroundWaitActivity', () => {
     })
 
     // Draining the backlog must still suppress the queued passive clear and preserve retry.
-    refuseWrites = false
+    setRefuseWrites(false)
     lane.retry()
     expect(activities.at(-1)?.text).toBe('Retrying…')
+    slot.dispose()
+  })
+
+  it('drops stale backpressured passive waits when a retry starts and preserves retry across user_message_chunk echo', async () => {
+    const { activities, lane, slot, captured, setRefuseWrites } = createRetrySlotHarness(
+      'gen-4',
+      800
+    )
+
+    // Opening a prompt starts the retry observer before any user_message_chunk echo arrives.
+    lane.apply(lane.translator.openPrompt('msg-8', 800).events)
+    await Promise.resolve()
+    captured.publishRetry?.({ text: 'Retrying initial request…' })
+    expect(lane.translator.isRetryActivityActive()).toBe(true)
+
+    // Echoed user_message_chunk must not reset retryActive via start().
+    lane.apply(
+      lane.translator.notification(
+        'session/update',
+        sessionUpdate({
+          sessionUpdate: 'user_message_chunk',
+          content: { type: 'text', text: 'Run work' }
+        }),
+        805
+      )
+    )
+    expect(lane.translator.isRetryActivityActive()).toBe(true)
+
+    // Retry clears, then background work starts and queues a passive wait under backpressure.
+    captured.publishRetry?.(null)
+    lane.apply(
+      lane.translator.notification(
+        'session/update',
+        sessionUpdate({
+          sessionUpdate: 'agent_message_chunk',
+          content: { type: 'text', text: 'Working in background.' }
+        }),
+        810
+      )
+    )
+    lane.apply(
+      lane.translator.notification(
+        ANTIGRAVITY_CHILD_UPDATE_METHOD,
+        {
+          type: 'status',
+          rootSessionId: SESSION_ID,
+          childSessionId: 'sub-8',
+          label: 'Worker',
+          state: 'working',
+          started: true
+        },
+        815
+      )
+    )
+    setRefuseWrites(true)
+    lane.apply(
+      lane.translator.notification(
+        'session/update',
+        sessionUpdate({ sessionUpdate: 'usage_update', size: 100_000, used: 1_000 }),
+        820
+      )
+    )
+    // Retry starts (dropping the queued stale wait), subagent finishes, then retry clears before drain.
+    captured.publishRetry?.({ text: 'Retrying…' })
+    lane.apply(
+      lane.translator.notification(
+        ANTIGRAVITY_CHILD_UPDATE_METHOD,
+        {
+          type: 'status',
+          rootSessionId: SESSION_ID,
+          childSessionId: 'sub-8',
+          label: 'Worker',
+          state: 'completed'
+        },
+        825
+      )
+    )
+    captured.publishRetry?.(null)
+
+    // Draining after retry clears must not replay the stale pre-retry passive wait.
+    setRefuseWrites(false)
+    lane.retry()
+    expect(activities.at(-1)).toBeNull()
     slot.dispose()
   })
 })

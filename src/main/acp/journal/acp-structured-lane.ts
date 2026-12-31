@@ -185,6 +185,16 @@ export class AcpStructuredLane {
 
   retry = (): void => this.drain()
 
+  /** Discard stale queued passive wait activities so they cannot replay after a retry clears. */
+  dropPendingPassiveActivities(): void {
+    for (let i = this.backlog.length - 1; i >= 0; i -= 1) {
+      const event = this.backlog[i]
+      if (event?.type === 'activity' && event.passive) {
+        this.backlog.splice(i, 1)
+      }
+    }
+  }
+
   /** Matches this acquisition's request row, including reused-key incarnations. */
   isRequestRow(itemId: string, requestKey: string): boolean {
     const identity = parseAgentJournalItemKey(itemId)

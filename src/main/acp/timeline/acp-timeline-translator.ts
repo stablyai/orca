@@ -121,6 +121,7 @@ export class AcpTimelineTranslator {
     this.agentTurns.resume()
     if (this.prompts.current?.opened) {
       this.ownership.operation().open(prompt.promptId)
+      this.backgroundWait.onActiveTurn(this.prompts.current.turn)
     }
     return prompt
   }

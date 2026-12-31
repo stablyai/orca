@@ -160,6 +160,9 @@ export class AcpSessionLaneSlot {
               const turnStillOpen = lane.openTurnId === turnId
               if (turnStillOpen) {
                 lane.translator.setRetryActivityActive(activity !== null)
+                if (activity !== null) {
+                  lane.dropPendingPassiveActivities()
+                }
               }
               setActivity(activity ? { ...activity, turnId } : null)
               if (activity === null && turnStillOpen) {
