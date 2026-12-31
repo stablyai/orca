@@ -97,7 +97,7 @@ export function MobileSessionMarkdownPane({
       orphanedDrafts={orphanedDrafts}
       onRefresh={() => void controller.documentReaders.readMarkdownTab(tab)}
       onChange={(content) => controller.markdownActions.updateMarkdownLocalContent(tab.id, content)}
-      onSave={(overwrite) => void controller.markdownActions.saveMarkdownTab(tab, overwrite)}
+      onSave={(overwrite) => void controller.markdownActions.saveMarkdownTab(tab, { overwrite })}
       onCopy={(text) => void controller.markdownActions.copyMarkdownText(text)}
       onDiscard={() => controller.markdownActions.discardMarkdownLocalContent(tab)}
       onDiscardOffer={() => controller.tabApplication.forgetIndexedMarkdownDraft(tab.id)}
@@ -253,7 +253,8 @@ export function MarkdownReader({
             content: externalDraft.content,
             baseHash: externalDraft.baseHash,
             savedAt: externalDraft.savedAt || fallbackSavedAt,
-            baseMatches: false
+            baseMatches: false,
+            closed: orphaned
           },
           t,
           intlLocale,
@@ -265,7 +266,7 @@ export function MarkdownReader({
           }
         )
       : editDraft.offer
-        ? offerBar(editDraft.offer, t, intlLocale, colors, {
+        ? offerBar({ ...editDraft.offer, closed: orphaned }, t, intlLocale, colors, {
             onDiscard: () => {
               // With an older draft behind the offer the tab stays, showing that one next.
               if (orphaned && !editDraft.offer?.older && onDiscardOrphanedDraft) {
@@ -293,7 +294,8 @@ export function MarkdownReader({
                 content: ready.localContent,
                 baseHash: slotDraft?.baseHash ?? '',
                 savedAt: slotDraft?.savedAt ?? fallbackSavedAt,
-                baseMatches: false
+                baseMatches: false,
+                closed: true
               },
               t,
               intlLocale,
@@ -309,6 +311,7 @@ export function MarkdownReader({
       <MobileRichMarkdownEditor
         key={documentId}
         content={orphanedSelfDraft ? orphanedSelfDraft.content : ready!.localContent}
+        savedFrom={ready?.savedFrom}
         editable={!orphaned && ready !== null && ready.editable && !ready.saving}
         onChange={onChange}
         onOpenLink={handleOpenLink}
@@ -372,7 +375,7 @@ function noteBar(
 }
 
 function offerBar(
-  offer: DocumentEditDraftOffer,
+  offer: DocumentEditDraftOffer & { closed?: boolean },
   t: Translate,
   intlLocale: string,
   colors: MobilePalette,

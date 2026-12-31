@@ -10,6 +10,7 @@ import { SHARE_BY_BOT } from '#shared/bots/sharing/bot-share-rpc-methods'
 // account, for whichever of its clients asks (its own window, a paired desktop or the web client).
 import {
   BOT_SLACK_DESKTOP_ERRORS,
+  BOT_SLACK_WORKSPACE_LIMIT,
   slackTeamState,
   type BotSlackResult,
   type ConnectorBotSlackState
@@ -35,7 +36,7 @@ import { connectorSessionMatches } from '../../../../../connector-cloud/connecto
 import { UNREADABLE_ANSWER } from '../../../../../connector-cloud/connector-cloud-request'
 import { CONNECT_ACCOUNT_CHANGED } from '#shared/connectors/connector-cloud-contract'
 import { defineMethod, type RpcContext } from '../../../core'
-import { recordAddedSlack, recordSlack } from './slack-record'
+import { pastSlackLimit, recordAddedSlack, recordSlack } from './slack-record'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 
@@ -82,6 +83,10 @@ async function setUpSlackApp(
   expectedAccountId?: string
 ) {
   const { runtime } = context
+  // Before Slack makes an app that would then be left behind.
+  if (pastSlackLimit(runtime, botId, teamId)) {
+    return { ok: false as const, error: BOT_SLACK_WORKSPACE_LIMIT }
+  }
   // The owner's approval of Orca adds bots only for the owner: a teammate gets the bot's own link.
   const mayUseOrca = viaOrca === true && botShareScopeOf(context) === null
   const cloud = runtime.parts.bots.getConnectorCloud()
@@ -276,6 +281,9 @@ export const BOT_SLACK_METHODS = [
       { botId, teamId },
       context
     ): Promise<RpcResultByMethod['bots.slack.handOff']> => {
+      if (pastSlackLimit(context.runtime, botId, teamId)) {
+        return { ok: false, error: BOT_SLACK_WORKSPACE_LIMIT }
+      }
       const cloud = context.runtime.parts.bots.getConnectorCloud()
       const link = `${botId} ${teamId}`
       const code = Symbol(link)

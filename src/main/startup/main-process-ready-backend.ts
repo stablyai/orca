@@ -19,8 +19,10 @@ import { createDetachedNativeSettingsProjection } from '../core-desktop/native-s
 import { installMainThreadHangWatchdog } from '../hang-watchdog/main-thread-hang-watchdog'
 import { preservePreviousHangDetection } from '../hang-watchdog/previous-hang-detection'
 import { quitTeardownStartGate } from '../host/quit-teardown-start-gate'
+import { installBackendServerCalls } from '../ipc/runtime-client/backend-server-calls'
 import { registerLazyDocPreviewGrantHandlers } from '../ipc/register-lazy-doc-preview-grant-handlers'
 import {
+  registerLazyServerDownloadCopyHandlers,
   registerLazyPetWindowHandlers,
   registerLazyWorkspaceSpaceWindowHandlers
 } from '../ipc/register-core-handlers/lazy-secondary-ipc-handlers'
@@ -98,7 +100,8 @@ export async function initializeBackendOwnedMainProcessReady(
   preservePreviousHangDetection(canonicalUserDataPath)
   const hangWatchdog = installMainThreadHangWatchdog({ userDataPath: canonicalUserDataPath })
   installBackendAppIdentityAndCertificates()
-  const profile = await startBackendDesktop(canonicalUserDataPath)
+  const firstWindowOpen = Promise.withResolvers<void>()
+  const profile = await startBackendDesktop(canonicalUserDataPath, firstWindowOpen.promise)
   // The backend can serve paired layout writes before the primary window opens.
   const windowListReady = appWindowList.initialize(profile.profileDirectory)
   await Promise.all([
@@ -223,7 +226,8 @@ export async function initializeBackendOwnedMainProcessReady(
     ])
     return checkpoint
   }
-  handleRuntimeControl = forwarder.handleRuntimeControl
+  handleRuntimeControl = installBackendServerCalls(backend, forwarder.handleRuntimeControl)
+  registerLazyServerDownloadCopyHandlers()
   forwarder.register()
   registerLazyMobileHandlers()
   coreIpcForwarder.register()
@@ -374,7 +378,9 @@ export async function initializeBackendOwnedMainProcessReady(
     Promise.all([
       backendBrowser.ensureLocalHubStartedBeforeWindow(),
       nativeUiWrites.seedMainWindowPlace(windowListReady)
-    ]).then(() => (quitTeardownStartGate.hasStarted() ? null : options.openMainWindow()))
+    ])
+      .then(() => (quitTeardownStartGate.hasStarted() ? null : options.openMainWindow()))
+      .finally(firstWindowOpen.resolve)
   ])
   if (i18nResult.status === 'rejected') {
     throw i18nResult.reason
