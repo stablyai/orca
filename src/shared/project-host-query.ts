@@ -62,10 +62,8 @@ function projectWordsNamingHosts(
   const hostIndexes = target.hostLabels.flatMap((label, index) =>
     named.every((word) => includes(label, word)) ? [index] : []
   )
-  // Words split across hosts, or naming every host, say nothing about which one.
-  return hostIndexes.length > 0 && hostIndexes.length < target.hostLabels.length
-    ? hostIndexes
-    : null
+  // Words split across hosts say nothing about which one; a named host counts even when it is the only one.
+  return hostIndexes.length > 0 ? hostIndexes : null
 }
 
 /**
