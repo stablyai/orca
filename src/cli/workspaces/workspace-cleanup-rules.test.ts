@@ -6,7 +6,10 @@ import {
   getDefaultWorkspaceCleanupRules,
   type WorkspaceCleanupRules
 } from '#shared/workspace-cleanup/workspace-cleanup-policy'
-import type { WorkspaceCleanupApplyResult } from '#shared/workspace-cleanup/workspace-cleanup-run'
+import type {
+  WorkspaceCleanupApplyResult,
+  WorkspaceCleanupRun
+} from '#shared/workspace-cleanup/workspace-cleanup-run'
 import { parseArgs, validateCommandAndFlags } from '../arguments/args'
 import { dispatch } from '../dispatch/dispatch'
 import { RuntimeClient } from '../runtime/client'
@@ -87,7 +90,10 @@ async function runCli(argv: string[], impl: Rpc, lines: string[] = []): Promise<
   return lines.join('\n')
 }
 
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.restoreAllMocks()
+  process.exitCode = undefined
+})
 
 describe('workspace cleanup rules CLI', () => {
   it('never reverses a concurrent botWorkspaces opt-out through real WorkspaceCleanupRunGate.apply', async () => {
@@ -151,5 +157,72 @@ describe('workspace cleanup rules CLI', () => {
     expect(stored.botWorkspaces.enabled).toBe(false)
     expect(stored.merged.enabled).toBe(true)
     expect(runSelected).not.toHaveBeenCalled()
+  })
+})
+
+describe('workspace cleanup run CLI', () => {
+  const RUN = ['workspace', 'cleanup', 'run']
+  const RUN_JSON = [...RUN, '--json']
+  const receipt = (fields: Partial<WorkspaceCleanupRun> = {}): WorkspaceCleanupRun => ({
+    id: 'run-1',
+    trigger: 'cli',
+    startedAt: 1,
+    finishedAt: 2,
+    counts: { removed: 0, archived: 0, kept: 0, failed: 0 },
+    freedBytes: 0,
+    rows: [],
+    ...fields
+  })
+  // runNow is the only call: --json skips the no-rule lookup, and a failed row is not an empty receipt.
+  const runCleanup = (argv: string[], run: WorkspaceCleanupRun) =>
+    runCli(argv, async (method) => {
+      expect(method).toBe('workspaceCleanup.runNow')
+      return applyReply(run)
+    })
+
+  it('exits 1 with the receipt still printed for a failed removal, and 0 for a clean run', async () => {
+    const failed = receipt({
+      counts: { removed: 0, archived: 0, kept: 0, failed: 1 },
+      rows: [
+        {
+          worktreeId: 'repo-1::/work/probe',
+          repoId: 'repo-1',
+          repoName: 'probe',
+          displayName: 'probe',
+          branch: 'probe',
+          path: '/work/probe',
+          outcome: 'failed',
+          error: 'EBUSY'
+        }
+      ]
+    })
+
+    expect(await runCleanup(RUN, failed)).toMatch(/^Removed 0, kept 0, failed 1\./)
+    expect(process.exitCode).toBe(1)
+
+    process.exitCode = undefined
+    expect(JSON.parse(await runCleanup(RUN_JSON, failed)).result.counts.failed).toBe(1)
+    expect(process.exitCode).toBe(1)
+
+    process.exitCode = undefined
+    const clean = JSON.parse(await runCleanup(RUN_JSON, receipt()))
+    expect(clean.result.counts).toEqual({ removed: 0, archived: 0, kept: 0, failed: 0 })
+    expect(process.exitCode).toBeUndefined()
+  })
+
+  it('exits 1 when the run stopped early or a chat deletion failed, with no failed workspace', async () => {
+    const stopped = receipt({ error: 'git failed' })
+    const chats = receipt({ chatHistory: { deleted: 2, failed: 1, freedBytes: 0 } })
+
+    expect(JSON.parse(await runCleanup(RUN_JSON, stopped)).result.error).toBe('git failed')
+    expect(process.exitCode).toBe(1)
+
+    process.exitCode = undefined
+    expect(JSON.parse(await runCleanup(RUN_JSON, chats)).result.chatHistory).toEqual({
+      deleted: 2,
+      failed: 1,
+      freedBytes: 0
+    })
+    expect(process.exitCode).toBe(1)
   })
 })
