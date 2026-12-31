@@ -328,6 +328,8 @@ export function resolveUsageLimitPick(args: {
   }
   const planned =
     !cut.resetFromSwitch &&
+    // Before usageLimitCutContinuable, so a cancelled chat never scans sleeping worktrees.
+    !cancelsCut(host.store.getRecord(id)?.usageLimitContinueCancel, cut) &&
     usageLimitCutContinuable(host, id, cut) &&
     !isUsageLimitAttemptExhausted(cut, attempts.get(id)) &&
     host.chatPaused?.(id) !== true &&
