@@ -163,7 +163,6 @@ export async function beginSubmissionHandover(
   try {
     await prepare(ctx.fence, turnScope)
     markStructuredAgentSessionHandoverPrepared(ctx.journal, clientMessageId, released)
-    ctx.handoverBegan?.()
   } catch (error) {
     attempt?.end()
     release?.()
