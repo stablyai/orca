@@ -250,6 +250,8 @@ export const SshStatusSegment = React.memo(function SshStatusSegment(): React.JS
       onOpenChange={(open) => {
         setMenuOpen(open)
         if (open) {
+          // A keyboard open never closes the tooltip, so it would return over the host search.
+          setTooltipOpen(false)
           void hydrateRuntimeEnvironmentStatuses()
           void syncSshConfigTargetsPassively()
           recordFeatureInteraction('ssh')
