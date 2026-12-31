@@ -22,6 +22,8 @@ export type StoredWebRuntimeEnvironment = Omit<PublicKnownRuntimeEnvironment, 'e
   hostDescriptor?: RuntimeHostDescriptor
   /** Paired where no key can be persisted: kept in memory only, never in localStorage. */
   sessionOnly?: true
+  /** Plain-http pages: the token made here to replace the link's; `accepted` once the host took it. */
+  linkExchange?: WebLinkExchange
   endpoints: {
     id: string
     kind: 'websocket'
@@ -31,6 +33,8 @@ export type StoredWebRuntimeEnvironment = Omit<PublicKnownRuntimeEnvironment, 'e
     publicKeyB64: string
   }[]
 }
+
+export type WebLinkExchange = { deviceToken: string; accepted?: true }
 
 const ENVIRONMENT_STORAGE_KEY = 'orca.web.runtimeEnvironment.v1'
 
@@ -97,37 +101,69 @@ export function saveStoredWebRuntimeEnvironment(environment: StoredWebRuntimeEnv
   }
   window.localStorage.setItem(
     ENVIRONMENT_STORAGE_KEY,
-    JSON.stringify(keepMigratedPlaceholders(environment, stored))
+    JSON.stringify(keepReplacedTokens(environment, stored))
   )
 }
 
-// Stale tabs must retain another tab’s migrated placeholder; only re-pair’s new revision may store a fresh code.
-function keepMigratedPlaceholders(
+// Stale tabs must retain the token or placeholder another tab stored; only re-pair’s new revision may store a fresh code.
+function keepReplacedTokens(
   next: StoredWebRuntimeEnvironment,
   stored: StoredWebRuntimeEnvironment | null
 ): StoredWebRuntimeEnvironment {
   if (!stored || stored.id !== next.id || pairingRevision(stored) !== pairingRevision(next)) {
     return next
   }
+  const exchanged = stored.linkExchange?.accepted === true
+  const linkExchange = exchanged ? stored.linkExchange : (next.linkExchange ?? stored.linkExchange)
   return {
     ...next,
+    ...(linkExchange ? { linkExchange } : {}),
     endpoints: next.endpoints.map((endpoint) => {
       const storedToken = stored.endpoints.find((entry) => entry.id === endpoint.id)?.deviceToken
-      return storedToken?.startsWith(MIGRATED_DEVICE_TOKEN_PREFIX)
+      return storedToken && (exchanged || storedToken.startsWith(MIGRATED_DEVICE_TOKEN_PREFIX))
         ? { ...endpoint, deviceToken: storedToken }
         : endpoint
     })
   }
 }
 
+/** What any tab stored for this same pairing; null once the browser is paired with something else. */
+export function readStoredLinkExchange(
+  environment: StoredWebRuntimeEnvironment
+): WebLinkExchange | null {
+  return readStoredPairing(environment)?.linkExchange ?? null
+}
+
+/** Once accepted, the link's token is no longer kept. */
+export function saveStoredLinkExchange(
+  environment: StoredWebRuntimeEnvironment,
+  linkExchange: WebLinkExchange
+): void {
+  const stored = readStoredPairing(environment)
+  if (!stored) {
+    return
+  }
+  const endpoints = linkExchange.accepted
+    ? stored.endpoints.map((entry) => ({ ...entry, deviceToken: linkExchange.deviceToken }))
+    : stored.endpoints
+  saveStoredWebRuntimeEnvironment({ ...stored, linkExchange, endpoints })
+}
+
+function readStoredPairing(
+  environment: StoredWebRuntimeEnvironment
+): StoredWebRuntimeEnvironment | null {
+  const stored = readStoredWebRuntimeEnvironment()
+  return stored?.id === environment.id && pairingRevision(stored) === pairingRevision(environment)
+    ? stored
+    : null
+}
+
 // A background reply from an old tab must never select its server again.
 // Explicit pairing still uses saveStoredWebRuntimeEnvironment directly.
 function persistCurrentPairingUpdate(next: StoredWebRuntimeEnvironment): void {
-  const stored = readStoredWebRuntimeEnvironment()
-  if (!stored || stored.id !== next.id || pairingRevision(stored) !== pairingRevision(next)) {
-    return
+  if (readStoredPairing(next)) {
+    saveStoredWebRuntimeEnvironment(next)
   }
-  saveStoredWebRuntimeEnvironment(next)
 }
 
 function pairingRevision(environment: StoredWebRuntimeEnvironment): number {
@@ -198,6 +234,7 @@ export function redactStoredWebRuntimeEnvironment(
     compatibleEnvironmentIds: _compatibleEnvironmentIds,
     hostDescriptor: _hostDescriptor,
     sessionOnly: _sessionOnly,
+    linkExchange: _linkExchange,
     ...publicEnvironment
   } = environment
   return {

@@ -3,8 +3,8 @@ import type { WebDeviceKeyRecord, WebDeviceKeyStore } from './web-device-key-sto
 
 /**
  * - persistent: a non-extractable Ed25519 key survives reloads.
- * - token-insecure-origin: plain http on another machine (no WebCrypto keys there); the pairing
- *   code stays in local storage and signs in, so reloads, new tabs and bookmarks keep working.
+ * - token-insecure-origin: plain http on another machine (no WebCrypto keys there); a token this
+ *   browser traded the pairing code for stays in local storage, so reloads and new tabs keep working.
  * - session-no-ed25519: a secure page whose browser cannot make Ed25519 keys.
  */
 export type WebDeviceKeySupport = 'persistent' | 'token-insecure-origin' | 'session-no-ed25519'

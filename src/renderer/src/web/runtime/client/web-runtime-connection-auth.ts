@@ -18,10 +18,11 @@ import { WEB_PAIRED_E2EE_PRIMITIVES } from '../security/web-paired-e2ee-primitiv
 import {
   tokenOnlyCredentialSource,
   withWebRuntimeAuthPlan,
-  withoutTokenOnKeyedSocket,
+  withoutMismatchedToken,
   type WebRuntimeAuthPlan,
   type WebRuntimeCredentialSource
 } from '../security/web-runtime-credential-source'
+import { exchangeWebPairingLink } from '../security/web-link-exchange'
 import { migrateWebRuntimeToDeviceKey } from '../security/web-runtime-device-key-migration'
 import { WebTokenFraming } from '../security/web-token-framing'
 import { pairedRuntimeConnectionToken } from '../../../../../shared/remote-runtime/pairing/paired-runtime-connection'
@@ -121,21 +122,31 @@ export class WebRuntimeConnectionAuth {
   }
 
   outbound(message: unknown): unknown {
-    return withoutTokenOnKeyedSocket(this.plan, message)
+    return withoutMismatchedToken(this.plan, message)
   }
 
   failureError(): WebRuntimeClientError {
     return createWebRuntimeUnauthorizedError(this.failureReason)
   }
 
-  /** True when this socket is a key migration, which then reconnects instead of going live. */
+  /** True when this socket first replaces its credential, then reconnects with the new one. */
   migrateIfPlanned(args: {
     handshake: PairedE2EEClientHandshake
     beginMigration: () => void
     call: (method: string, params?: unknown) => Promise<RuntimeRpcResponse<unknown>>
     reconnect: () => void
+    goLive: () => void
   }): boolean {
     const plan = this.plan
+    if (plan?.kind === 'legacy-token' && plan.replacement) {
+      args.beginMigration()
+      void exchangeWebPairingLink({
+        replacement: plan.replacement,
+        source: this.credential,
+        call: args.call
+      }).then((outcome) => (outcome === 'exchanged' ? args.reconnect() : args.goLive()))
+      return true
+    }
     if (plan?.kind !== 'migrate') {
       return false
     }

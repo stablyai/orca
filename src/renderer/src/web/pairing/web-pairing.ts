@@ -8,7 +8,10 @@ import type { DeviceScope } from '../../../../shared/remote-runtime/session-grap
 import { classifyRuntimeHostRePair } from '../../../../shared/remote-runtime/host-status/runtime-host-pairing-identity'
 import type { StoredWebRuntimeEnvironment } from './web-runtime-environment'
 
-type SavedServerIdentity = Pick<StoredWebRuntimeEnvironment, 'hostDescriptor'> & {
+type SavedServerIdentity = Pick<
+  StoredWebRuntimeEnvironment,
+  'hostDescriptor' | 'linkExchange' | 'pairedDeviceId'
+> & {
   endpoints: readonly Pick<
     StoredWebRuntimeEnvironment['endpoints'][number],
     'endpoint' | 'publicKeyB64'
@@ -31,7 +34,8 @@ export type WebPairingStartupDecision =
   | { kind: 'auto-save-runtime-offer'; offer: WebPairingOffer }
   | { kind: 'show-connect'; initialPairingInput: string | null }
   | { kind: 'confirm-replace-saved-server'; initialPairingInput: string }
-  | { kind: 'use-stored-environment' }
+  // `spentLink`: this browser already used the link it was opened with.
+  | { kind: 'use-stored-environment'; spentLink?: true }
 
 export function parseWebPairingInput(input: string): WebPairingOffer | null {
   if (input.length > PAIRING_INPUT_MAX_CHARACTERS) {
@@ -98,6 +102,13 @@ export function decideWebPairingStartup(args: {
     !isSameSavedServer(storedEnvironment, offer)
   ) {
     return { kind: 'confirm-replace-saved-server', initialPairingInput }
+  }
+  if (
+    offer?.pairedDeviceId &&
+    storedEnvironment?.linkExchange?.accepted &&
+    storedEnvironment.pairedDeviceId === offer.pairedDeviceId
+  ) {
+    return { kind: 'use-stored-environment', spentLink: true }
   }
   if (offer?.scope === 'runtime') {
     return { kind: 'auto-save-runtime-offer', offer }

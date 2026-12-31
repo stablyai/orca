@@ -9,7 +9,12 @@ import {
   tokenOnlyCredentialSource,
   type WebRuntimeCredentialSource
 } from '../security/web-runtime-credential-source'
-import type { StoredWebRuntimeEnvironment } from '../../pairing/web-runtime-environment'
+import { linkExchangeCredentialSource } from '../security/web-link-exchange'
+import {
+  readStoredLinkExchange,
+  saveStoredLinkExchange,
+  type StoredWebRuntimeEnvironment
+} from '../../pairing/web-runtime-environment'
 
 let keyStore: WebDeviceKeyStore | null = null
 const sources = new Map<string, WebRuntimeCredentialSource>()
@@ -34,11 +39,17 @@ export function webRuntimeCredentialFor(
     throw new Error('No runtime endpoint is stored for this web client.')
   }
   const support = readWebDeviceKeySupport()
-  if (!support || support === 'token-insecure-origin') {
-    // Why: plain http never holds a device key, so the token is its only way onto v2.
-    return tokenOnlyCredentialSource(endpoint.deviceToken, {
-      tryV2Token: support === 'token-insecure-origin'
+  if (!support) {
+    return tokenOnlyCredentialSource(endpoint.deviceToken)
+  }
+  if (support === 'token-insecure-origin') {
+    const source = linkExchangeCredentialSource({
+      linkToken: endpoint.deviceToken,
+      read: () => readStoredLinkExchange(environment),
+      save: (exchange) => saveStoredLinkExchange(environment, exchange)
     })
+    sources.set(cacheKey, source)
+    return source
   }
   // Why persistent-only: session keys live in memory, so IndexedDB and its persist() prompt would guard nothing.
   keyStore ??=

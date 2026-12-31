@@ -55,7 +55,7 @@ function WebRoot({ keylessPairingRevision }: WebRootProps): React.JSX.Element {
       decision.kind === 'auto-save-runtime-offer' ||
       decision.kind === 'confirm-replace-saved-server' ||
       (decision.kind === 'show-connect' && decision.initialPairingInput !== null)
-    if (hasPairingInput) {
+    if (hasPairingInput || (decision.kind === 'use-stored-environment' && decision.spentLink)) {
       clearPairingInputFromAddressBar()
     }
     // Only replace a usable saved server after WebConnect succeeds.
