@@ -27,7 +27,7 @@ function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((entry) => typeof entry === 'string')
 }
 
-export function assertVerifiedSleepResult(
+function assertVerifiedSleepResult(
   value: unknown
 ): asserts value is RuntimeWorktreeTerminalSleepResult & { postStopVerified: true } {
   if (

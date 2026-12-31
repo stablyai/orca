@@ -20,6 +20,7 @@ export type TerminalDocumentCore = XtermUnicodeServiceCore & {
     dimensions?: { css: { cell: { height: number; width: number } } }
     refreshRows?: (start: number, end: number, sync: boolean) => void
   }
+  _bufferService?: { scrollLines: (rows: number) => void }
   _writeBuffer?: { flushSyncAttempt?: () => void; _pendingData?: number }
   buffers?: {
     normal?: BufferMargins
@@ -142,7 +143,6 @@ export type TerminalDocumentTerminal = {
   options: TerminalDocumentTerminalOptions
   write: (data: string, callback?: () => void) => void
   open: (element: HTMLElement) => void
-  scrollToLine: (line: number) => void
   clear: () => void
   reset: () => void
   selectAll: () => void

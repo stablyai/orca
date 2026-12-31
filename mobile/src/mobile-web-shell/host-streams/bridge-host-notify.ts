@@ -52,7 +52,8 @@ export function createBridgeNotifyForwarder(args: {
     if (message.name === BRIDGE_FAULT_GRANT) {
       options.onPageFault(message.error, {
         ...(message.stack === undefined ? {} : { stack: message.stack }),
-        ...(message.componentStack === undefined ? {} : { componentStack: message.componentStack })
+        ...(message.componentStack === undefined ? {} : { componentStack: message.componentStack }),
+        ...(message.contained ? { contained: message.contained } : {})
       })
       return
     }

@@ -14,7 +14,7 @@ import { onRuntimeEnvironmentRemoved } from '../../runtime/environments/catalog/
 import { callRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
 
 // Add waits for the seed, so a slow host must not hold the dialog for the default RPC timeout.
-export const SEED_DEADLINE_MS = 5_000
+const SEED_DEADLINE_MS = 5_000
 
 /** Best-effort: a failed seed leaves the host at its own default, which Settings can still change. */
 export async function seedHostPermission(

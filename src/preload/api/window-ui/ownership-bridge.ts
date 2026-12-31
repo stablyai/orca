@@ -76,7 +76,7 @@ export const ownershipApi: WindowOwnershipApi = {
       callback(state)
     return subscribeToIpc(OWNERSHIP_DROP_HIGHLIGHT_CHANGED_CHANNEL, listener)
   },
-  listOtherWindowTabs: () => ipcRenderer.invoke('ownership:listOtherWindowTabs'),
+  listOtherWindowTabs: (alsoIn) => ipcRenderer.invoke('ownership:listOtherWindowTabs', alsoIn),
   onChanged: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, snapshot: WindowOwnershipSnapshot): void =>
       callback(snapshot)

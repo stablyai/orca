@@ -10,15 +10,19 @@ import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/
 import { useRemovedRelayedWslHost } from '@/runtime/hosts/connections/use-offline-runtime-host'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
+import { useOrcaAwayGap } from '@/runtime/orca-away/orca-away-status'
 import { NativeChatHostOutageContext } from './native-chat-host-outage-owner'
 import {
   nativeChatHostOutageKind,
   readNativeChatHostOutage,
   retainNativeChatHostOutage,
   subscribeNativeChatHostOutage,
-  type NativeChatHostOutage
+  type NativeChatHostOutage as HostOutage
 } from '@/runtime/native-chat/status/native-chat-host-outage-latch'
-export type { NativeChatHostOutage } from '@/runtime/native-chat/status/native-chat-host-outage-latch'
+
+/** `orca-away`: this computer's own backend is gone, so no chat answers, whatever its host. */
+export type NativeChatHostOutage = HostOutage | { kind: 'orca-away'; hostLabel: string }
+export const ORCA_AWAY_OUTAGE: NativeChatHostOutage = { kind: 'orca-away', hostLabel: 'Orca' }
 
 /** Use host connection state; the chat stream cannot establish host availability. */
 export function useNativeChatHostOutage(
@@ -62,7 +66,11 @@ export function useNativeChatHostOutage(
   const earned = useSyncExternalStore(subscribe, read, read)
   const earnedHere = earned?.environmentId === environmentId ? earned.kind : null
   const shown = removed || kind === 'offline' ? 'offline' : kind === null ? null : earnedHere
+  const orcaAway = useOrcaAwayGap() !== null && target !== null
   return useMemo(() => {
+    if (orcaAway) {
+      return ORCA_AWAY_OUTAGE
+    }
     if (environmentId === null) {
       return null
     }
@@ -78,5 +86,5 @@ export function useNativeChatHostOutage(
           hostLabel,
           canReconnect: shown === 'offline' && !refused && !removed
         }
-  }, [environmentId, hostLabel, refused, removed, shown, stoppedDistro])
+  }, [environmentId, hostLabel, orcaAway, refused, removed, shown, stoppedDistro])
 }

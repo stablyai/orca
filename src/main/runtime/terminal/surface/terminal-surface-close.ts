@@ -25,10 +25,7 @@ import {
 export type PaneCloseResolution = 'pane' | 'last-pane' | 'absent'
 
 /** Only positive evidence that this is the last pane widens a close to its tab; empty copies prove nothing. */
-export function resolvePaneClose(
-  leafIds: readonly string[] | null,
-  leafId: string
-): PaneCloseResolution {
+function resolvePaneClose(leafIds: readonly string[] | null, leafId: string): PaneCloseResolution {
   if (!leafIds?.includes(leafId)) {
     return 'absent'
   }
@@ -36,7 +33,7 @@ export function resolvePaneClose(
 }
 
 /** Every copy of a tab's panes main can read when it resolves a close it started. */
-export type TerminalCloseLayoutCopies = {
+type TerminalCloseLayoutCopies = {
   /** The desktop renderer lists the tab, so it owns the tab's panes. */
   rendererListsTab: boolean
   /** The tab's rows in the published session snapshot. */
@@ -72,12 +69,12 @@ export function resolveTerminalCloseTarget(
     : resolvePaneClose(readLayoutOwnerLeafIds(copies), target.leafId)
 }
 
-export type TerminalSurfaceCloseResult = WorkspaceSessionTerminalTabCloseResult & {
+type TerminalSurfaceCloseResult = WorkspaceSessionTerminalTabCloseResult & {
   resolution: PaneCloseResolution | 'tab'
 }
 
 /** Commit tab/pane removal and advance topology revision so stale saves cannot restore it. Pane closes never remove siblings; tab closes stamp the owning host partition. */
-export function closeTerminalSurfaceInWorkspaceSession(
+function closeTerminalSurfaceInWorkspaceSession(
   session: WorkspaceSessionState,
   worktreeId: string,
   target: TerminalSurfaceCloseTarget,

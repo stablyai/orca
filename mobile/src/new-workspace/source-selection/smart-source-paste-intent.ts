@@ -1,14 +1,14 @@
-import type { GitHubWorkItem } from '../../../../src/shared/github/work-items/work-item-types'
-import type { GitLabWorkItem } from '../../../../src/shared/gitlab/gitlab-types'
-import { normalizeGitHubLinkQuery } from '../../../../src/shared/new-workspace/github-links'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { GitLabWorkItem } from '#shared/gitlab/gitlab-types'
+import { normalizeGitHubLinkQuery } from '#shared/new-workspace/github-links'
 import {
   findGitHubIssueOrPRLinkInText,
   type GitHubIssueOrPRLink,
   type RepoSlug
-} from '../../../../src/shared/github/repositories/links'
-import { parseGitLabIssueOrMRLink } from '../../../../src/shared/new-workspace/gitlab-links'
-import { findLinkInText } from '../../../../src/shared/text/link-in-text'
-import { isSmartWorkspaceSourceQueryWithinLimit } from '../../../../src/shared/new-workspace/smart-workspace-source-results'
+} from '#shared/github/repositories/links'
+import { parseGitLabIssueOrMRLink } from '#shared/new-workspace/gitlab-links'
+import { findLinkInText } from '#shared/text/link-in-text'
+import { isSmartWorkspaceSourceQueryWithinLimit } from '#shared/new-workspace/smart-workspace-source-results'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { isMethodNotFoundRefusal } from '../../transport/rpc/rpc-acceptance-policies'
 import {
@@ -17,7 +17,7 @@ import {
   readGitHubWorkItemByNumber,
   gitlabWorkItemByPathRead
 } from '../../tasks/providers/mobile-task-source-search-operations'
-import { githubRepoIdentityKey } from '../../../../src/shared/github/repositories/repository-identity-key'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
 
 export type PasteRepoCandidate = {
   id: string

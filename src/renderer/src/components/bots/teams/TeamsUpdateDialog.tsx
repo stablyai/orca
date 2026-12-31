@@ -1,5 +1,5 @@
 // @protected-copy: drawn inside the security-surface setup dialog
-// Teams shows an app's new name and picture only once an admin of the company uploads its file again.
+// Teams shows an app's new name only once an admin of the company uploads its file again.
 import React from 'react'
 import { TeamsIcon } from '@/components/icons/TeamsIcon'
 import { Button } from '@/components/ui/button'
@@ -48,7 +48,7 @@ export function TeamsUpdateDialog({
         <p className="text-sm">
           {t(
             'bots.teams.update.how',
-            'Teams still shows the old name and picture. Your Teams admin updates them with this file.'
+            'Teams still shows the old name. Your Teams admin updates it with this file.'
           )}
         </p>
         <TeamsAdminMessage

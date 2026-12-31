@@ -1,18 +1,34 @@
-import { Check, Download } from 'lucide-react'
+import { Check, Download, ExternalLink } from 'lucide-react'
 import { useManagedRuntimeInstallCard } from '@/components/managed-runtime/use-managed-runtime-install-card'
 import { Button } from '@/components/ui/button'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Progress } from '@/components/ui/progress'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { NativeChatInstallSlotInstall } from './NativeChatInstallSlot'
+import type {
+  NativeChatInstallSlotInstall,
+  NativeChatInstallSlotShown
+} from './NativeChatInstallSlot'
 import { NativeChatInstallTile } from './NativeChatInstallTile'
+import type { NativeChatInstallCard } from './native-chat-terminal-install-card'
 
 /** Keep the disabled composer below installation so completing setup does not move the input. */
 export function NativeChatInstallHero(props: {
+  slot: NativeChatInstallSlotShown
+  agentLabel: string
+}): React.JSX.Element {
+  const { slot, agentLabel } = props
+  return slot.kind === 'install' ? (
+    <ManagedInstallHero slot={slot} agentLabel={agentLabel} />
+  ) : (
+    <InstallHero agent={slot.agent} agentLabel={agentLabel} {...slot.install} refusal={null} />
+  )
+}
+
+function ManagedInstallHero(props: {
   slot: NativeChatInstallSlotInstall
   agentLabel: string
 }): React.JSX.Element {
-  const t = useTranslate()
   const { slot, agentLabel } = props
   const { card, pending, refusal, act } = useManagedRuntimeInstallCard(
     slot.observation,
@@ -20,6 +36,25 @@ export function NativeChatInstallHero(props: {
     agentLabel,
     'hero'
   )
+  const { agent } = slot.observation.subject
+  return (
+    <InstallHero
+      {...{ agent, agentLabel, card, pending, refusal }}
+      onAct={() => card.action && act(card.action)}
+    />
+  )
+}
+
+function InstallHero(props: {
+  agent: string
+  agentLabel: string
+  card: NativeChatInstallCard
+  pending: boolean
+  refusal: string | null
+  onAct: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const { agentLabel, card, pending, refusal, onAct } = props
   const { action, progress, steps } = card
   return (
     <div
@@ -27,11 +62,7 @@ export function NativeChatInstallHero(props: {
       className="flex h-full w-full flex-col items-center justify-center p-6 text-center"
     >
       <div className="flex w-full max-w-sm flex-col items-center">
-        <NativeChatInstallTile
-          agent={slot.observation.subject.agent}
-          failed={card.tone === 'failed'}
-          large
-        />
+        <NativeChatInstallTile agent={props.agent} failed={card.tone === 'failed'} large />
         <h2 className="mt-4 text-sm font-semibold text-chat-foreground-strong">{card.title}</h2>
         {card.detail ? (
           <p className="mt-1.5 text-balance text-sm text-chat-foreground-faint">{card.detail}</p>
@@ -54,6 +85,11 @@ export function NativeChatInstallHero(props: {
               <span>{progress.percentText}</span>
             </div>
           </div>
+        ) : null}
+        {card.tone === 'running' && !progress ? (
+          <span className="mt-3 flex text-chat-foreground-strong">
+            <LoadingSpinner className="size-4" />
+          </span>
         ) : null}
         {steps ? (
           <ol className="mt-3 mb-3 flex justify-center gap-4 text-xs">
@@ -88,9 +124,10 @@ export function NativeChatInstallHero(props: {
             variant={action.kind === 'cancel' ? 'ghost' : 'default'}
             className={action.kind === 'cancel' ? 'mt-1' : 'mt-5'}
             disabled={pending}
-            onClick={() => act(action)}
+            onClick={onAct}
           >
             {action.kind === 'install' ? <Download /> : null}
+            {action.kind === 'website' ? <ExternalLink /> : null}
             {action.label}
           </Button>
         ) : null}

@@ -19,6 +19,8 @@ const PATH_WORD_CHAR_PATTERN = /[^\s()[\]{}'",;<>|`]/
 const MAX_PATH_NAME_LENGTH = 255
 const FILENAME_PATTERN =
   /\.[\p{L}\p{N}][\p{L}\p{N}\p{M}_+-]*(?::\d+(?:-\d+(?::\d+)?|:\d+(?:-\d+(?::\d+)?)?)?)?[.,;:!?]*$/u
+// One word of a folder name, capturing the separator that ends it; never a flag, a glob, a sibling path or `Folder/..`.
+const SPACED_FOLDER_WORD_PATTERN = /^(?!-.)[^\\/*?]+([\\/][.:]?)?$/
 
 // Tested on the two characters before a word: line start, a column gap, or a `label: `.
 const PRINTED_PATH_START_PATTERN = /^(?:\s*|[^]?[^\S ]|:\s)$/
@@ -60,7 +62,7 @@ function growLeftSpacedPathRange(
   return null
 }
 
-/** Rooted: one reading per following word, up to ten; relative: its first filename, and one reading from the printed start on its left. `wordEndIndex` ends the path's own word. */
+/** Rooted: one reading per following word, up to ten; relative: its first folder end and first filename, and one reading from the printed start on its left. `wordEndIndex` ends the path's own word. */
 function growSpacedPathRanges(
   lineText: string,
   path: DetectedTerminalFileLinkRange,
@@ -84,12 +86,14 @@ function growSpacedPathRanges(
   if (leftRange) {
     ranges.push(leftRange)
   }
-  // Why: relative paths come in dense lists (`src/a.ts src/b.ts`), so they grow only to their first filename.
+  // Why: relative paths come in dense lists (`src/a.ts src/b.ts`), so they grow only to their first folder end and filename.
   if (relative && FILENAME_PATTERN.test(path.text + continuation)) {
     return { ranges, wordEndIndex }
   }
   SPACED_PATH_WORD_REGEX.lastIndex = wordEndIndex
   let match: RegExpExecArray | null
+  // Why: `src/ lib/`, `src/a* lib/` and `ls -F` (`bin/a@ lib/`) name several paths, and each guess costs a host file check.
+  let mayEndFolder = relative && !/[*?]|[\\/@]$/.test(path.text + continuation)
   for (
     let words = 0;
     words < MAX_SPACED_PATH_WORDS &&
@@ -100,7 +104,9 @@ function growSpacedPathRanges(
     words += 1
   ) {
     const filename = FILENAME_PATTERN.test(match[1])
-    if (relative && !filename) {
+    const folderWord = mayEndFolder ? SPACED_FOLDER_WORD_PATTERN.exec(match[1]) : null
+    mayEndFolder = folderWord !== null && !folderWord[1]
+    if (relative && !filename && !folderWord?.[1]) {
       continue
     }
     const range = trimTerminalPathBoundaryPunctuation(
@@ -117,7 +123,7 @@ function growSpacedPathRanges(
         })
       }
     }
-    if (relative) {
+    if (relative && filename) {
       break
     }
   }

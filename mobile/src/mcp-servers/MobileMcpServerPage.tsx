@@ -3,8 +3,8 @@
 import { useRef, useState, type ReactNode } from 'react'
 import type { HostInstance } from 'react-native'
 import { KeyRound, LogOut, MoreHorizontal, RefreshCw } from 'lucide-react-native'
-import type { BotToolInput } from '../../../src/shared/bot-tools'
-import { botToolSignInUnreadable } from '../../../src/shared/bot-tool-sign-in'
+import type { BotToolInput } from '#shared/bot-tools'
+import { botToolSignInUnreadable } from '#shared/bot-tool-sign-in'
 import { ListRow } from '../components/list/ListGroup'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
@@ -37,6 +37,8 @@ export function MobileMcpServerPage(props: {
   list: PhoneMcpServerList
   agents: readonly string[] | null
   agentsFailed: boolean
+  /** Null while they are read again. */
+  onRetryAgents: (() => void) | null
   workspaceNames: ReadonlyMap<string, string> | null
   online: boolean
   banner?: ReactNode
@@ -212,6 +214,7 @@ export function MobileMcpServerPage(props: {
         server={server}
         agents={agents}
         agentsFailed={props.agentsFailed}
+        onRetry={props.onRetryAgents}
         agentProblems={list.agentProblems}
         locked={locked}
         actions={actions}

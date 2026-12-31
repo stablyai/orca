@@ -1,6 +1,6 @@
 import type { Translate } from '../../../../i18n/mobile-i18n'
-import type { AgentSessionCompactionTokens } from '../../../../../../src/shared/agent-session/conversation-context/agent-session-compaction'
-import { nativeChatCompactionSizes } from '../../../../../../src/shared/native-chat/native-chat-context-usage-summary'
+import type { AgentSessionCompactionTokens } from '#shared/agent-session/conversation-context/agent-session-compaction'
+import { nativeChatCompactionSizes } from '#shared/native-chat/native-chat-context-usage-summary'
 
 export function nativeChatNoticeCopy(t: Translate) {
   return {

@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { Alert } from 'react-native'
-import { botGroupRouteHref } from '../../bots/bot-group-room-host'
+import { useQueryClient } from '@tanstack/react-query'
+import { openListedBotGroup } from '../../bots/listed-bot-group'
 import { holdsStoredBotHomeChat } from '../../bots/chats/stored-bot-home-chat'
 import { useOpenBotHome } from '../../bots/chats/use-open-bot-home'
 import {
@@ -38,6 +39,7 @@ function useHomeFocus(cancelBot: () => void, onShow: () => void): boolean {
 export function useHomeBotOpening(router: Pick<ReturnType<typeof useRouteHandoff>, 'push'>) {
   const t = useMobileTranslation()
   const openBotHome = useOpenBotHome({ standalone: true })
+  const queryClient = useQueryClient()
   // An older tap cannot open a chat after leaving Home or making another choice.
   const botTap = useRef(0)
   // The tap whose bot covers Home, which its computer may still move to a newer Home Chat.
@@ -59,7 +61,7 @@ export function useHomeBotOpening(router: Pick<ReturnType<typeof useRouteHandoff
       if (row.kind === 'shared') {
         // A shared agent opens while its owner's computer is away: its page says so.
         router.push(
-          `/h/${encodeURIComponent(row.pairedHostId)}/shared/${encodeURIComponent(row.environmentId)}`
+          `/h/${encodeURIComponent(row.pairedHostId)}/shared/${encodeURIComponent(row.environmentId)}?name=${encodeURIComponent(row.title)}`
         )
         return
       }
@@ -86,10 +88,10 @@ export function useHomeBotOpening(router: Pick<ReturnType<typeof useRouteHandoff
           corrects: () => tap === coveringTap.current
         })
       } else {
-        router.push(botGroupRouteHref(row.pairedHostId, row.group.id, row.executionHost))
+        openListedBotGroup(queryClient, router, row)
       }
     },
-    [openBotHome, router, t, uncover]
+    [openBotHome, queryClient, router, t, uncover]
   )
   return { openBot, openingBot, cancelBot, focused }
 }

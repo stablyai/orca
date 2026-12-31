@@ -2,15 +2,15 @@ import type { Translate } from '../../i18n/mobile-i18n'
 
 import { mobileCommitDropdownCopy } from './mobile-commit-dropdown-copy'
 import { mobileRemoteDropdownCopy } from './mobile-remote-dropdown-copy'
-import type { GitConflictOperation } from '../../../../src/shared/git/status/git-status-types'
-import { deriveDropdownActionContext } from '../../../../src/shared/source-control/dropdown/source-control-dropdown-action-context'
-import { buildCommitDropdownItems } from '../../../../src/shared/source-control/dropdown/source-control-dropdown-commit-items'
-import type { DropdownItem } from '../../../../src/shared/source-control/dropdown/source-control-dropdown-item-types'
-import { buildRemoteDropdownItems } from '../../../../src/shared/source-control/dropdown/source-control-dropdown-remote-items'
+import type { GitConflictOperation } from '#shared/git/status/git-status-types'
+import { deriveDropdownActionContext } from '#shared/source-control/dropdown/source-control-dropdown-action-context'
+import { buildCommitDropdownItems } from '#shared/source-control/dropdown/source-control-dropdown-commit-items'
+import type { DropdownItem } from '#shared/source-control/dropdown/source-control-dropdown-item-types'
+import { buildRemoteDropdownItems } from '#shared/source-control/dropdown/source-control-dropdown-remote-items'
 import type {
   SourceControlCommitAreaPrimaryActionDecision,
   SourceControlPrimaryActionDecisionInputs
-} from '../../../../src/shared/source-control/decisions/source-control-primary-action-decision-types'
+} from '#shared/source-control/decisions/source-control-primary-action-decision-types'
 
 // String identifiers keep native lucide imports out of this module.
 export type MobileSourceControlActionIcon =

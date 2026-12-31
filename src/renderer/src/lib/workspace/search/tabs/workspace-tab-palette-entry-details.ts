@@ -1,5 +1,6 @@
 import { agentTypeToIconAgent } from '#shared/agent-status/presentation/agent-type-icon-agent'
 import { disambiguatePlainShellTabTitles } from '#shared/workspace-layout/tab-groups/tab-title-resolution'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { resolveTerminalDisplayLabel } from '#shared/workspace-layout/tab-groups/terminal-display-label'
 import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
@@ -96,6 +97,31 @@ export function describeTab(
     : describeFileTab(tab, tabIdentity, scope)
 }
 
+function readTerminalLiveTitle(tab: Tab, terminalTab: TerminalTab | undefined): string {
+  return (
+    (terminalTab ? readLiveTerminalTabTitle(terminalTab.id, terminalTab.title) : undefined) ??
+    readLiveTabLabel(tab.id, tab.label)
+  )
+}
+
+/** Reads the terminal's own title: the shown one can be a custom name that says nothing about the agent. */
+export function terminalOccupantAgent(
+  tab: Tab,
+  terminalTab: TerminalTab | undefined,
+  options: BuildSearchableWorkspaceTabsOptions
+): TerminalAgent | null {
+  return resolveOpenTabOccupantAgent({
+    tabId: tab.entityId,
+    title: readTerminalLiveTitle(tab, terminalTab),
+    defaultTitle: terminalTab?.defaultTitle,
+    launchAgent: terminalTab?.launchAgent,
+    layout: options.terminalLayoutsByTabId?.[tab.entityId],
+    agentStatusByPaneKey: options.agentStatusByPaneKey,
+    sleepingAgentSessionsByPaneKey: options.sleepingAgentSessionsByPaneKey,
+    paneForegroundAgentByPaneKey: options.paneForegroundAgentByPaneKey
+  })
+}
+
 function describeTerminalTab(
   tab: Tab,
   tabIdentity: string,
@@ -107,15 +133,12 @@ function describeTerminalTab(
     return null
   }
   const liveLabel = readLiveTabLabel(tab.id, tab.label)
-  const liveTitle =
-    (terminalTab ? readLiveTerminalTabTitle(terminalTab.id, terminalTab.title) : undefined) ??
-    liveLabel
   const title = resolveTerminalDisplayLabel({
     tab: { ...tab, label: liveLabel },
     terminalTab: terminalTab ?? null,
     generatedTitlesEnabled: options.generatedTitlesEnabled,
     disambiguatedTitles: scope.disambiguatedTerminals,
-    liveTitle,
+    liveTitle: readTerminalLiveTitle(tab, terminalTab),
     fallback: 'Terminal'
   })
   const defaultTitle = terminalTab?.defaultTitle?.trim()
@@ -142,16 +165,7 @@ function describeTerminalTab(
       worktree,
       scope.ambiguousWorktreeIds
     ),
-    occupantAgent: resolveOpenTabOccupantAgent({
-      tabId: tab.entityId,
-      title: liveTitle,
-      defaultTitle: terminalTab?.defaultTitle,
-      launchAgent: terminalTab?.launchAgent,
-      layout: options.terminalLayoutsByTabId?.[tab.entityId],
-      agentStatusByPaneKey: options.agentStatusByPaneKey,
-      sleepingAgentSessionsByPaneKey: options.sleepingAgentSessionsByPaneKey,
-      paneForegroundAgentByPaneKey: options.paneForegroundAgentByPaneKey
-    })
+    occupantAgent: terminalOccupantAgent(tab, terminalTab, options)
   }
 }
 

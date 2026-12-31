@@ -4,8 +4,8 @@ import {
   BOTS_ITEM_COMMENT_QUESTION_ID_RUNTIME_CAPABILITY,
   BOTS_ITEM_COMMENT_REQUEST_ID_RUNTIME_CAPABILITY,
   BOTS_ITEM_COMMENT_SKILLS_RUNTIME_CAPABILITY
-} from '../../../../../../src/shared/bot-runtime-capabilities'
-import type { BotItemCommentSkill } from '../../../../../../src/shared/bots/items/bot-items'
+} from '#shared/bot-runtime-capabilities'
+import type { BotItemCommentSkill } from '#shared/bots/items/bot-items'
 import { commentOnBotItem } from '../../../../bots/items/bot-item-operations'
 import { botItemWriteFailure } from '../../../../bots/items/use-bot-item-moves'
 import type { Translate } from '../../../../i18n/mobile-i18n'

@@ -91,7 +91,8 @@ export class Ssh2PortForwardProvider implements SshPortForwardProvider {
         void close()
       },
       // Reconnect replaces client identity; this forward belongs to its original client.
-      isLive: (current) => !closed && current.getClient() === client
+      isLive: (current) => !closed && current.getClient() === client,
+      listeningOnStart: true
     }
   }
 }

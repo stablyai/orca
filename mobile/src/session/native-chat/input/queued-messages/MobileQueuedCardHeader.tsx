@@ -1,6 +1,6 @@
 import type { ComponentProps, ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { ChevronDown, ChevronUp, Send } from 'lucide-react-native'
+import { ChevronUp, Send } from 'lucide-react-native'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { pressedStyle, spacing } from '../../../../theme/mobile-theme'
@@ -14,6 +14,7 @@ import {
   QUEUE_ICON_SIZE,
   queuedMessageStylesSheet
 } from './mobile-native-chat-queued-message-styles'
+import { DisclosureChevron } from '../../../../components/list/DisclosureChevron'
 
 export const queuedCountLabel = (count: number, t: Translate) =>
   count === 1
@@ -132,11 +133,9 @@ export function MobileQueuedCardHeader({
             style={({ pressed }) => [styles.foldChevron, pressed && pressedStyle]}
             onPress={onToggle}
           >
-            {open ? (
-              <ChevronDown size={QUEUE_ICON_SIZE} color={colors.textMuted} strokeWidth={2} />
-            ) : (
+            <DisclosureChevron expanded={open} collapsedDeg={0} expandedDeg={180}>
               <ChevronUp size={QUEUE_ICON_SIZE} color={colors.textMuted} strokeWidth={2} />
-            )}
+            </DisclosureChevron>
           </Pressable>
         ) : null}
       </View>
