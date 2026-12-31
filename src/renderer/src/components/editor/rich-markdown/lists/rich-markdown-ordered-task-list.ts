@@ -34,7 +34,11 @@ export function areJoinableLists(
   before: ProseMirrorNode | null,
   after: ProseMirrorNode | null
 ): boolean {
-  return before?.type === after?.type && before?.attrs.type === after?.attrs.type
+  return (
+    before?.type === after?.type &&
+    readOrderedTaskListAttrs(before?.attrs).ordered ===
+      readOrderedTaskListAttrs(after?.attrs).ordered
+  )
 }
 
 function orderedTaskItemToken(
