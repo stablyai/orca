@@ -14,7 +14,7 @@ The manifest, `orca-plugin.json`. No capability is needed.
   "id": "my-chat",
   "name": "My Chat",
   "version": "0.1.0",
-  "engines": { "orca": ">=FIRST_ORCA" },
+  "engines": { "orca": ">=1.4.329" },
   "main": "main.ts",
   "contributes": {
     "chatApps": [
@@ -151,9 +151,12 @@ export default function activate(orca: OrcaWorkerApi) {
 
 ## Try it
 
-`orca plugin validate .`, then `orca plugin dev load .`; the app stands under Connectors of a bot. Use a bot
-and a chat made for it. For the types of Node, `npm i -D @types/node` and write
-`/// <reference types="node" />` as the first line of `main.ts`.
+`orca plugin validate .`, then `orca plugin dev load .`. The first load lists what the plugin may do; approve
+it with the command it prints, or in Settings → Plugins. Then the app stands under Connectors of a bot. Use a
+bot and a chat made for it. Orca reloads the folder when you change the code, without asking again.
+
+For the types of Node, `npm i -D @types/node` and write `/// <reference types="node" />` as the first line
+of `main.ts`.
 
 ## Before others use it
 

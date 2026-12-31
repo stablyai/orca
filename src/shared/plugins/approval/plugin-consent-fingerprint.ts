@@ -81,7 +81,8 @@ function replacementIdentity(manifest: PluginConsentSubject): string {
   return actions.length > 0 ? `\0replaces:${actions.join(',')}` : ''
 }
 
-/** Reading and writing as someone's chat account needs its own approval, also for a dev folder. */
+/** Reading and writing as someone's chat account needs its own approval, also for a dev folder, whose
+ *  later code changes run without a new one, as for every plugin: they are its author's own. */
 function chatAppIdentity(manifest: PluginConsentSubject): string {
   const ids = (manifest.contributes?.chatApps ?? [])
     .flatMap((chatApp) => (isPluginJsonObject(chatApp) ? [String(chatApp.id)] : []))

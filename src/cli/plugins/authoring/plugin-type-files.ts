@@ -2,7 +2,6 @@ import { existsSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { isPluginSourceModulePath } from '#shared/plugins/frames/plugin-frame-source-modules'
-import { PLUGIN_CHAT_APPS_SINCE } from '#shared/plugins/manifest/plugin-schema-field-docs'
 import { parsePluginManifest } from '#shared/plugins/manifest/plugin-manifest'
 import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 import { pluginAppRoot } from './plugin-test-runner'
@@ -93,10 +92,7 @@ export async function writePluginTypeFiles(pluginDir: string): Promise<string[]>
     files[`${PLUGIN_TYPES_DIR}/${dir}/index.d.ts`] = GENERATED_NOTE + text
   }
   const guide = join(defaultTypingsRoot(), 'types', 'orca-chat.md')
-  files[`${PLUGIN_TYPES_DIR}/orca-chat/README.md`] = (await readFile(guide, 'utf8')).replace(
-    'FIRST_ORCA',
-    PLUGIN_CHAT_APPS_SINCE
-  )
+  files[`${PLUGIN_TYPES_DIR}/orca-chat/README.md`] = await readFile(guide, 'utf8')
   files[`${PLUGIN_TYPES_DIR}/tsconfig.json`] = `${JSON.stringify(TYPES_TSCONFIG, null, 2)}\n`
   for (const [file, content] of Object.entries(files)) {
     await writeFile(join(pluginDir, ...file.split('/')), content)

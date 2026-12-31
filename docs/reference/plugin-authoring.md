@@ -793,7 +793,8 @@ Users approve a plugin once per level of access. An update from the same reposit
 for nothing new, code changes included, installs without asking again and stays enabled. Orca
 asks again, listing what is new, when an update adds a capability, raises the execution profile,
 adds a command, shortcut, panel or event subscription, ships virtual machine recipes, or comes from
-a different repository. Orca asks before every update of a plugin that connects a chat app.
+a different repository. Orca asks before every update of an installed plugin that connects a chat
+app; a development folder reloads without asking.
 
 With **Update plugins automatically** on (the default), Orca installs such updates for enabled
 catalog plugins by itself, checking at startup and every 6 hours. A release installs only once it
