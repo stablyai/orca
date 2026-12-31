@@ -62,6 +62,10 @@ import type {
   EarlierOperationsResult,
   SendRecordedResult
 } from './structured-agent-session-send-recorded-params'
+import type {
+  ListUsageLimitContinuesResult,
+  UsageLimitContinueCancelOutcome
+} from './usage-limit-continue-params'
 
 export type AgentSessionRevealReply =
   | {
@@ -87,7 +91,11 @@ export type AgentSessionRpcResults = {
   'agentSession.approveAutoReviewDenial': AgentSessionAutoReviewApprovalResult
   'agentSession.backgroundCommand': { command: string | null }
   'agentSession.cancel': AgentSessionMutationResult<AgentSessionCancelResult>
-  'agentSession.cancelUsageLimitContinue': { ok: true }
+  'agentSession.cancelUsageLimitContinue': {
+    ok: true
+    outcome?: UsageLimitContinueCancelOutcome
+  }
+  'agentSession.listUsageLimitContinues': ListUsageLimitContinuesResult
   'agentSession.close': { ok: true }
   'agentSession.commands': AgentSessionCommandsResult
   'agentSession.continuationContext': AgentSessionContinuationContext

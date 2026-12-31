@@ -13,6 +13,7 @@ import {
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
 import {
+  listScheduledUsageLimits,
   resolveUsageLimitReadState,
   retainUsageLimitShown,
   runUsageLimitContinueSweep,
@@ -381,11 +382,21 @@ export class StructuredAgentSessionUsageLimitContinue {
     (!cut.switchOnly || (this.holds.isSwitchedMove(id, cut) && followMove(this.deps, id, cut))) &&
     isSignedOutContinueAllowed(this.deps.host, id, cut)
 
+  listScheduled = (filter?: (sessionId: string) => boolean) =>
+    listScheduledUsageLimits({
+      deps: this.deps,
+      holds: this.holds,
+      cold: this.cold,
+      activeCut: this.activeCut,
+      readState: this.readState,
+      filter
+    })
+
   private updateCancel = (
     input: { sessionId: string; turnItemId: string; resetsAt: number },
     write: (id: string, cut: { turnItemId: string; resetsAt: number }) => Promise<unknown>,
     allowSwitch = false
-  ): Promise<void> =>
+  ) =>
     updateUsageLimitCancel({
       deps: this.deps,
       holds: this.holds,
@@ -396,7 +407,7 @@ export class StructuredAgentSessionUsageLimitContinue {
       allowSwitch
     })
 
-  cancel = (input: { sessionId: string; turnItemId: string; resetsAt: number }): Promise<void> => {
+  cancel = (input: { sessionId: string; turnItemId: string; resetsAt: number }) => {
     const key = JSON.stringify([input.sessionId, identity(input)])
     this.cancelling.add(key)
     return this.updateCancel(input, this.deps.host.store.cancelUsageLimitContinue).finally(() => {
@@ -405,6 +416,7 @@ export class StructuredAgentSessionUsageLimitContinue {
     })
   }
 
-  resume = (input: { sessionId: string; turnItemId: string; resetsAt: number }): Promise<void> =>
-    this.updateCancel(input, this.deps.host.store.clearUsageLimitContinueCancel, true)
+  resume = async (input: { sessionId: string; turnItemId: string; resetsAt: number }) => {
+    await this.updateCancel(input, this.deps.host.store.clearUsageLimitContinueCancel, true)
+  }
 }

@@ -114,12 +114,12 @@ it('continues once when Continue and cancel land while the sweep continues the c
   expect(fired()).toBe(true)
   const [sent, cancelled] = await Promise.allSettled(clicks)
   // The sweep's continue was admitted first: the person's Continue is refused as superseded, not
-  // sent a second time, and the cancel settles without error.
+  // sent a second time, and the cancel settles as not_scheduled (never cancelled).
   expect(sent).toMatchObject({
     status: 'fulfilled',
     value: { ok: false, refusal: { details: { reason: 'continuationSuperseded' } } }
   })
-  expect(cancelled).toMatchObject({ status: 'fulfilled' })
+  expect(cancelled).toMatchObject({ status: 'fulfilled', value: 'not_scheduled' })
   expect(await continuations()).toEqual(['host'])
   await host.usageLimitContinue.tick()
   expect(await continuations()).toEqual(['host'])

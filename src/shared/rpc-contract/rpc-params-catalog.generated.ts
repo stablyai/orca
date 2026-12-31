@@ -1209,7 +1209,10 @@ import {
   LiveTextShownParams,
   SubscribeParams
 } from './structured-agent-session/structured-agent-session-subscribe-params'
-import { CancelUsageLimitContinueParams } from './structured-agent-session/usage-limit-continue-params'
+import {
+  CancelUsageLimitContinueParams,
+  ListUsageLimitContinuesParams
+} from './structured-agent-session/usage-limit-continue-params'
 import { CreateAgentSessionParams, EnsureAgentSessionParams } from './terminal/agent-session-params'
 import { TerminalInferCodexQuestionSkip } from './terminal/terminal-codex-question-params'
 import {
@@ -1482,6 +1485,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.history': HistoryParams,
   'agentSession.hold': HoldParams,
   'agentSession.item': ItemParams,
+  'agentSession.listUsageLimitContinues': ListUsageLimitContinuesParams,
   'agentSession.liveTextShown': LiveTextShownParams,
   'agentSession.mcp': AgentSessionMcpParams,
   'agentSession.mcpAppCallTool': AgentSessionMcpAppCallToolParams,

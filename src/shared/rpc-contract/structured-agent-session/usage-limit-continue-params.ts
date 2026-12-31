@@ -10,3 +10,26 @@ export const CancelUsageLimitContinueParams = lazyZodSchema(() =>
     })
     .strict()
 )
+
+export const ListUsageLimitContinuesParams = lazyZodSchema(() =>
+  z.object({ bot: z.string().min(1).optional() }).strict()
+)
+
+export type UsageLimitContinueCancelOutcome = 'cancelled' | 'not_scheduled'
+
+export type UsageLimitContinueEntry = {
+  sessionId: string
+  orcaSessionId: string
+  agent: string
+  title: string | null
+  bot?: string
+  workspace?: string
+  continuesAt: number
+  resetsAt: number
+  turnItemId: string
+}
+
+export type ListUsageLimitContinuesResult = {
+  continues: UsageLimitContinueEntry[]
+  incomplete?: true
+}
