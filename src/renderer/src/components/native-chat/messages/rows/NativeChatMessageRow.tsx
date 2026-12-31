@@ -358,6 +358,7 @@ function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
             agentName={agentName}
             hostAgentName={hostAgentName}
             suppressUsageLimitRow={blocks.length === 1}
+            messageNotSent={message.answersUnsent}
           />
         )}
       </div>

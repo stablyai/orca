@@ -205,6 +205,7 @@ export function projectStructuredAgentSessionMessageRows(
           items.filter((item) => isAgentSessionContextClear(item.body)).map((item) => item.sequence)
         )
   const replacedFailures = resent.size > 0 ? startFailureRowsAfter(items, resent) : resent
+  const unsentFailures = inPlace.size > 0 ? startFailureRowsAfter(items, inPlace) : inPlace
   const visibleItems: AgentJournalRenderItem[] = []
   const unsentItems: AgentJournalRenderItem[] = []
   let pairDshResults = false
@@ -246,7 +247,9 @@ export function projectStructuredAgentSessionMessageRows(
           }
         : submission?.queuedMessageId && row.from
           ? deliveredAgentMailRow(row, submission.queuedMessageId)
-          : withNotAnswered(row, submission)
+          : unsentFailures.has(row.id)
+            ? { ...row, answersUnsent: true }
+            : withNotAnswered(row, submission)
     // Until handover, queued sends have no conversation position.
     if (
       submission &&

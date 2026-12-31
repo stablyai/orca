@@ -8,12 +8,16 @@ import {
 } from '#shared/agent-session/failures/agent-session-failure-copy'
 import {
   ANTIGRAVITY_RESTART as restart,
-  agentSessionFailureSentence
+  agentSessionFailureSentence,
+  type AgentSessionFailureWordsContext
 } from '#shared/agent-session/failures/agent-session-failure-words'
 import { structuredAgentSessionHostPlace } from '../../pane/ownership/use-structured-agent-session-host-label'
 import { agentSessionGoalControlWords } from '../../session/goals/agent-session-goal-control-words'
 import { agentSessionRestartNoteText } from './agent-session-restart-note-text'
 import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
+import { sayAgentSessionStartNoticeTranslated } from '@/lib/agent-session/failure-text/agent-session-start-failure-words-text'
+import { agentSessionStartNotice } from '#shared/agent-session/failures/agent-session-start-notice-words'
+import { agentSessionFailureDetails } from '#shared/agent-session/failures/agent-session-start-problem-words'
 
 const REWORDABLE_FAILURE_KINDS: ReadonlySet<AgentSessionFailureFact['kind']> = new Set([
   'notSignedIn',
@@ -33,6 +37,14 @@ const REWORDABLE_FAILURE_KINDS: ReadonlySet<AgentSessionFailureFact['kind']> = n
   'sessionReplacedForMcpServers'
 ])
 
+/** Every way a host ends a failed start's sentence, for a message, a new chat or a command. */
+const START_FAILURE_ENDINGS = [
+  {},
+  { messageSubmitted: false },
+  { command: 'clear' },
+  { command: 'compact' }
+] as const satisfies readonly AgentSessionFailureWordsContext[]
+
 const FAILURE_SURFACES = ['row', 'rejection'] as const
 
 function antigravityRestartText(text: string, t: Translate): string {
@@ -51,7 +63,69 @@ function antigravityRestartText(text: string, t: Translate): string {
   }
 }
 
-export function nativeChatFailureNoticeText({
+type FailureNoticeArgs = {
+  text: string
+  failure: AgentSessionFailureFact | undefined
+  agentName?: string
+  hostAgentName?: string
+  view?: 'chat' | 'group'
+  hostLabel: string | null
+  remoteHost: boolean
+  wslDistro?: string | null
+  /** The row's message is shown above it as not sent. */
+  messageNotSent?: boolean
+  t: Translate
+}
+
+/** A failure row's words, and what its Details hold. */
+export function nativeChatFailureNotice(args: FailureNoticeArgs): {
+  text: string
+  details?: string
+} {
+  return (
+    startFailureNotice(args) ?? {
+      text: failureNoticeText(args),
+      details: agentSessionFailureDetails(args.failure, sayAgentSessionFailureTranslated)
+    }
+  )
+}
+
+/** The short card, only over a sentence a host wrote whole from this fact; any other text stays. */
+function startFailureNotice({
+  text,
+  failure,
+  agentName,
+  hostAgentName,
+  hostLabel,
+  remoteHost,
+  messageNotSent,
+  t
+}: FailureNoticeArgs): { text: string; details?: string } | undefined {
+  const ending =
+    failure &&
+    START_FAILURE_ENDINGS.find((context) =>
+      [agentName, hostAgentName, undefined].some(
+        (name) =>
+          text === agentSessionFailureSentence(failure, 'row', { ...context, agentName: name })
+      )
+    )
+  return (
+    ending &&
+    agentSessionStartNotice(
+      failure,
+      {
+        agentName,
+        hostName: structuredAgentSessionHostPlace(remoteHost, hostLabel, t),
+        messageNotSent,
+        command: 'command' in ending ? ending.command : undefined
+      },
+      sayAgentSessionFailureTranslated,
+      sayAgentSessionStartNoticeTranslated
+    )
+  )
+}
+
+function failureNoticeText({
   text,
   failure,
   agentName,
@@ -61,17 +135,7 @@ export function nativeChatFailureNoticeText({
   remoteHost,
   wslDistro,
   t
-}: {
-  text: string
-  failure: AgentSessionFailureFact | undefined
-  agentName?: string
-  hostAgentName?: string
-  view?: 'chat' | 'group'
-  hostLabel: string | null
-  remoteHost: boolean
-  wslDistro?: string | null
-  t: Translate
-}): string {
+}: FailureNoticeArgs): string {
   if (failure?.kind === 'sessionBackendChanged') {
     return antigravityRestartText(text, t)
   }

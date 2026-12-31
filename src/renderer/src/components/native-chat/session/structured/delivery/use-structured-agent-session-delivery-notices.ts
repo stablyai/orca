@@ -19,11 +19,12 @@ export function useStructuredAgentSessionDeliveryNotices(args: {
   submissions: readonly AgentJournalSubmission[]
   journalItems: readonly AgentJournalRenderItem[]
   agentName: string
+  hostName?: string
   startFailures?: readonly AgentSessionFailureFact[]
   /** A shared agent's held messages' own lines, by the same row ids. */
   heldNotices?: ReadonlyMap<string, NativeChatDeliveryNotice>
 }): ReadonlyMap<string, NativeChatDeliveryNotice> {
-  const { agentName, pending, submissions } = args
+  const { agentName, hostName, pending, submissions } = args
   // Only rejection wording needs journal items; pending delivery comes from submissions alone.
   const hasRejected = submissions.some(
     (submission) => submission.dispatchState === 'rejected' && !dispatchWasWithdrawn(submission)
@@ -43,11 +44,12 @@ export function useStructuredAgentSessionDeliveryNotices(args: {
         pending,
         submissions,
         agentName,
+        hostName,
         startFailures,
         commandItemIds
       }),
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- notice text is translated.
-    [pending, submissions, agentName, startFailures, commandItemIds, languageRevision]
+    [pending, submissions, agentName, hostName, startFailures, commandItemIds, languageRevision]
   )
   const notices = useMemo(() => (held?.size ? new Map([...held, ...own]) : own), [own, held])
   // Reuse unchanged notices/maps across submission batches to avoid rerendering rows.
