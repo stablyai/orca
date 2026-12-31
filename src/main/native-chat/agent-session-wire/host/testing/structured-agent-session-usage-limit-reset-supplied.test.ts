@@ -250,3 +250,31 @@ it.each(['turned off', 'cancelled'] as const)(
     )
   }
 )
+
+it('keeps a picked account ready when a later usage refresh fails or grows old, until it is spent', async () => {
+  const chat = await manualPickChat({ reset: NOW + 48 * HOUR })
+  await chat.pickB(2_000)
+  const room = reading(10, NOW + 3_000, NOW + 90 * HOUR)
+  const shown = () => chat.host.readStatusSummary(SESSION)?.usageLimitPick
+  await chat.pass(3_000, room)
+  await chat.pass(20_000, { ...room, status: 'error', error: 'failed' })
+  expect(shown()).toBeUndefined()
+  await chat.pass(40 * MINUTE, room)
+  expect(shown()).toBeUndefined()
+  await chat.pass(41 * MINUTE, reading(100, NOW + 41 * MINUTE, NOW + 90 * HOUR))
+  await eventually(() => expect(shown()).toBeDefined())
+})
+
+it('goes back to the same planned time when automatic continue is turned on again', async () => {
+  const chat = await manualPickChat({ reset: NOW + 48 * HOUR, switchingOn: true })
+  await chat.pickB(2_000)
+  await chat.pass(3_000, null)
+  const shown = () => chat.host.readStatusSummary(SESSION)?.usageLimitPick
+  await eventually(() => expect(shown()?.autoAt).toBe(NOW + 48 * HOUR))
+  const cut = { sessionId: SESSION, turnItemId: shown()!.turnItemId, resetsAt: NOW + 48 * HOUR }
+  await chat.host.usageLimitContinue.cancel(cut)
+  await eventually(() => expect(shown()?.autoAt).toBeUndefined())
+  await chat.host.usageLimitContinue.resume(cut)
+  await eventually(() => expect(shown()?.autoAt).toBe(NOW + 48 * HOUR))
+  expect(await chat.pass(HOUR, null)).toEqual([])
+})

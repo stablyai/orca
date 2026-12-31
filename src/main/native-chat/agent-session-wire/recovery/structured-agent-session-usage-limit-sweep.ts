@@ -73,7 +73,11 @@ export async function updateUsageLimitCancel(args: {
     const resetsAt =
       !allowSwitch && (cut.resetsAt === undefined || cut.resetFromSwitch) ? 0 : input.resetsAt
     await write(input.sessionId, { turnItemId: input.turnItemId, resetsAt })
-    if (allowSwitch) {
+    // Turning the wait back on is no consent to move off a picked account early.
+    const waitsOnPick =
+      disp.pickedAfterCut(deps.host, input.sessionId, cut) &&
+      holds.movedWithoutRoom(input.sessionId, cut, deps.now()) !== undefined
+    if (allowSwitch && !waitsOnPick) {
       const provider = deps.host.store.getRecord(input.sessionId)?.provider
       deps.host.usageLimitAutoContinue?.allowSwitchForCut?.(provider, cut.turnEndedAt)
     }

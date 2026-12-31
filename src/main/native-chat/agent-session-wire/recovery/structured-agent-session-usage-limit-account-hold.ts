@@ -345,7 +345,12 @@ export class UsageLimitAccountHolds {
       return undefined
     }
     const picked = this.auto?.pickedAccount?.(provider, move.account, this.demands.get(id), now)
-    if (move.targetHold?.(now) === undefined && (picked?.room ?? this.readsRoom(id, now))) {
+    if (move.targetHold?.(now) !== undefined || this.readsSpent(id, now)) {
+      move.roomSeen = false
+    } else if (picked?.room ?? this.readsRoom(id, now)) {
+      move.roomSeen = true
+    }
+    if (move.roomSeen) {
       return undefined
     }
     const saved = move.account ? this.auto?.accountLabel?.(provider, move.account) : undefined

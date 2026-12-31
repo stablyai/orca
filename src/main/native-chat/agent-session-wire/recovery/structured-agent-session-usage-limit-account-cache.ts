@@ -36,6 +36,8 @@ export type UsageLimitAccountMove = {
   targetHold?: (now: number) => number | null | undefined
   at: number
   blockedUntil?: number
+  /** Room seen on this account since the move; only a spent reading takes it back. */
+  roomSeen?: boolean
 } & Partial<UsageLimitSavedAccountMove> &
   /** The account moved to, when it is out of quota too; its label is '' when it has none. */
   Partial<UsageLimitAccountLabel>

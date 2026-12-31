@@ -81,17 +81,18 @@ function useLimitTimes(actions: MobileNativeChatUsageLimit | null, resetsAt: num
 /** The card's muted line. A picked account's card names only a try the host has planned. */
 function usageLimitCardMeta(
   card: {
-    picked: boolean
+    picked: Pick<MobileNativeChatUsageLimit, 'autoContinue' | 'autoContinuePending'> | null
     movedFree: boolean
-    autoClock: string | null
+    clock: string | null
     status: Parameters<typeof nativeChatUsageLimitMeta>[0]
   },
   t: Translate,
   locale: string
 ): string | null {
   if (card.picked) {
-    return card.autoClock
-      ? t('chat.usageLimit.continuesAt', 'Continues at {{time}}', { time: card.autoClock })
+    const on = card.picked.autoContinuePending ?? card.picked.autoContinue === 'scheduled'
+    return on && card.clock
+      ? t('chat.usageLimit.continuesAt', 'Continues at {{time}}', { time: card.clock })
       : null
   }
   return card.movedFree ? null : nativeChatUsageLimitMeta(card.status, t, locale)
@@ -141,7 +142,6 @@ export function MobileNativeChatUsageLimitCard({
     return null
   }
   const title = nativeChatUsageLimitReached(limit, t)
-  const picked = actions?.picked ?? null
   // The limit shows at once; its actions wait for the host's answer for this cut, then draw together.
   const answered = actions?.canSwitchAccount !== undefined ? actions : null
   const switchAccount = answered?.antigravityAccounts
@@ -154,9 +154,7 @@ export function MobileNativeChatUsageLimitCard({
   const continueNow = answered !== null && resetPassed ? answered.continueNow : null
   // Past the reset the host may still queue the send for minutes; it can be stopped until it goes.
   const auto =
-    answered?.autoContinue && ((waiting && !picked) || answered.autoContinue === 'scheduled')
-      ? answered
-      : null
+    answered?.autoContinue && (waiting || answered.autoContinue === 'scheduled') ? answered : null
   const autoOn = auto ? (auto.autoContinuePending ?? auto.autoContinue === 'scheduled') : false
   const setAuto = auto?.setAutoContinue ?? null
   const failedText = t(
@@ -182,9 +180,9 @@ export function MobileNativeChatUsageLimitCard({
   const clock = clockAt === undefined ? null : nativeChatUsageLimitClock(clockAt, locale)
   const meta = usageLimitCardMeta(
     {
-      picked: picked !== null,
+      picked: actions?.picked ? actions : null,
       movedFree,
-      autoClock: autoOn ? clock : null,
+      clock,
       status: { at: shownAt, passed: shownPassed, limitedAccount: actions?.limitedAccount }
     },
     t,

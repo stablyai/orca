@@ -295,10 +295,12 @@ function antigravityShowsRoom(
   const id = cdCodec.canonicalCooldownPayerId('antigravity', saved)
   const reading = rl?.cachedAntigravityAccounts().find((a) => a.accountId === id)?.rateLimits
   const o = { staleMs: STALE_THRESHOLD_MS, allowOverage: true, retainStale: false }
-  return (
-    demand !== undefined &&
-    demandEval.evaluatePayerDemand(demand, reading ?? null, now, o).status === 'room'
-  )
+  // A chat that names no model needs room in every group.
+  const d =
+    demand && demand.scope !== 'unknown'
+      ? demand
+      : { provider: 'antigravity' as const, scope: 'all' as const }
+  return demandEval.evaluatePayerDemand(d, reading ?? null, now, o).status === 'room'
 }
 
 export function usageLimitAutoContinueSwitchDeps(
