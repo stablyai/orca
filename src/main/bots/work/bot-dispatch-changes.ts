@@ -5,7 +5,7 @@ import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestrati
 import type { DispatchRowNotice } from '../../runtime/orchestration/db/worker-status-notice'
 import type { BotDispatchPlacement } from './bot-chat-dispatches'
 
-export type BotDispatchChangesDeps = {
+type BotDispatchChangesDeps = {
   db: () => OrchestrationDb
   /** Catches kept placements up before a batch applies; the bots whose placement that changed. */
   prepare: () => Iterable<string>
