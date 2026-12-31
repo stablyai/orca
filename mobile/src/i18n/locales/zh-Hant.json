@@ -3621,6 +3621,7 @@
       "markRead": "標記為已讀",
       "markUnread": "標記為未讀",
       "muteNotifications": "將通知靜音",
+      "muteUnconfirmed": "Orca 無法確認你的通知變更是否已儲存。",
       "unmuteNotifications": "取消通知靜音",
       "status": "狀態",
       "handOff": "交接",

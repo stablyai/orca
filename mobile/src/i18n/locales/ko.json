@@ -3699,6 +3699,7 @@
       "markRead": "읽음으로 표시",
       "markUnread": "읽지 않음으로 표시",
       "muteNotifications": "알림 음소거",
+      "muteUnconfirmed": "Orca가 알림 변경 사항이 저장되었는지 확인하지 못했습니다.",
       "unmuteNotifications": "알림 음소거 해제",
       "status": "상태",
       "handOff": "넘기기",
