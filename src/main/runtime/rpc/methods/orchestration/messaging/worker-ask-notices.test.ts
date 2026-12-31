@@ -252,6 +252,7 @@ it.each([
   { prompted: false, end: 'exits' },
   { prompted: true, end: 'exits' },
   { prompted: true, end: 'ends its turn' },
+  { prompted: true, end: 'has its turn cut off' },
   { prompted: true, end: 'loses its Run' }
 ])(
   'holds an ask while its terminal coordinator asks a person (prompt first: $prompted), until it $end',
@@ -264,7 +265,8 @@ it.each([
       asking: false,
       awaitsPerson: false,
       takesInput: true,
-      working: true
+      working: true,
+      cutOff: false
     }
     const prompt = { ...working, awaitsPerson: true, takesInput: false, working: false }
     let terminal: ReturnType<QuestionPartyReads['terminal']> = prompted ? prompt : working
@@ -297,8 +299,8 @@ it.each([
       // Its exit names only the pty: the handle no longer resolves.
       terminal = null
       reconciler.ptyChanged('pty_coord')
-    } else if (end === 'ends its turn') {
-      terminal = { ...working, working: false }
+    } else if (end.includes('turn')) {
+      terminal = { ...working, working: false, cutOff: end !== 'ends its turn' }
       reconciler.terminalChanged('terminal:term_coord', false)
     } else {
       db.runBindings.bindRun({

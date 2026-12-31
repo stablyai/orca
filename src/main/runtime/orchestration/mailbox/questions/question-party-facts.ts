@@ -23,7 +23,7 @@ export type QuestionPartyReads = {
   chatHandingOver(mailbox: string): boolean
   /** A live terminal agent: its pty, panes, whether typed input would answer a prompt, whether a
    *  person is being asked (its hook says so before the prompt is painted), whether delivery would
-   *  type into it now (an agent that exited to its shell would not), and its hook phase. */
+   *  type into it now (an agent that exited to its shell would not), its hook phase, and whether its last turn was cut off (failed or stopped). */
   terminal(handle: string): {
     ptyId: string
     paneKeys: readonly string[]
@@ -31,6 +31,7 @@ export type QuestionPartyReads = {
     awaitsPerson: boolean
     takesInput: boolean
     working: boolean
+    cutOff: boolean
   } | null
   terminalHandingOver(ptyId: string): boolean
   /** False while the bot list isn't loaded. */
@@ -114,7 +115,9 @@ export async function readQuestionPartyFacts(
         }
         if (takesMail) {
           ptys.set(party, terminal.ptyId)
-          resting.add(party)
+          if (!terminal.cutOff) {
+            resting.add(party)
+          }
           mailboxes.set(party, [handle, ...ownedMailboxes])
         }
       }
