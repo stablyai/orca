@@ -44,7 +44,7 @@ export type FakeLarkAppConfig = {
 }
 
 export type RecordedMessageOp = {
-  kind: 'send' | 'reply' | 'patch' | 'delete'
+  kind: 'send' | 'reply' | 'patch' | 'delete' | 'private'
   messageId: string
   targetId?: string
   receiveIdType?: string

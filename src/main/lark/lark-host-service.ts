@@ -7,7 +7,7 @@ import { recheckLarkApproval } from './lark-approval-recheck'
 import { recordLarkSendOutcome } from './lark-send-permission'
 import { LarkBridge } from './lark-bridge'
 import type { LarkAppRuntimeState, LarkHostServiceDeps } from './lark-host-service-types'
-import { replyLarkNote, replyLarkText } from './lark-bridge-delivery'
+import { replyLarkNote, replyLarkText, showLarkPrivateNote } from './lark-bridge-delivery'
 import {
   completeLarkOwnerPairing,
   createLarkPlaceNamer,
@@ -110,8 +110,12 @@ export class LarkHostService {
       },
       onUnaskedMessage: (heard) => this.startMessageRuns(heard),
       hasChat: this.hasChat,
-      sendNotice: (app, event, text) =>
-        replyLarkText(this.clients.get(app.appId), event.messageId, text),
+      sendNotice: (app, event, text, kind) => {
+        const client = this.clients.get(app.appId)
+        return kind === 'not_allowed' && event.chatType === 'group'
+          ? showLarkPrivateNote(client, event.chatId, event.senderOpenId, text)
+          : replyLarkText(client, event.messageId, text)
+      },
       sendNote: (app, event, text) =>
         replyLarkNote(this.clients.get(app.appId), event.messageId, text),
       onOwnerPaired: (app, ownerOpenId, chatId) =>
