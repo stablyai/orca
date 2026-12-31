@@ -80,6 +80,8 @@ function desktopOnlyHandovers(
 export type ServerEditorHandover = {
   /** Whether a workspace not yet gated may gate now; if not, hands its desktop-only tabs over. */
   admits: (key: string) => boolean
+  /** Its tabs are handed over, with an answer still to come. */
+  isWaiting: (key: string) => boolean
   /** Asked before and kept on the mirror, with no answer still to come. */
   keepsOnMirror: (key: string) => boolean
   /** A workspace waits on a restored file with no route yet: closing or moving it may free the gate. */
@@ -310,6 +312,7 @@ export function createServerEditorHandover(options: {
       }
       return false
     },
+    isWaiting: (key) => waiting.has(key),
     keepsOnMirror: (key) => notGateable.has(key) || awaitingRoute.has(key),
     waitsOnFiles: () => awaitingRoute.size > 0,
     hasPending: () => waiting.size > 0 || notGateable.size > 0 || awaitingRoute.size > 0,

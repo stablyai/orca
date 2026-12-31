@@ -254,16 +254,12 @@ export function prepareWebSessionTabsSnapshotBrowser(
       displacedEditorTabIds.set(tab.id, createNonSecureContextUuid())
     }
   }
-  const releasedEditorFileIds = new Set([...releasedEditorFiles].map((file) => file.id))
   const rekeyedUnifiedTabs =
-    displacedEditorTabIds.size === 0 && releasedEditorFileIds.size === 0
+    displacedEditorTabIds.size === 0
       ? currentUnifiedTabs
       : currentUnifiedTabs.map((tab) => {
           const id = displacedEditorTabIds.get(tab.id)
-          if (!id && !releasedEditorFileIds.has(tab.entityId)) {
-            return tab
-          }
-          return { ...tab, id: id ?? tab.id, serverEntityId: undefined }
+          return id ? { ...tab, id } : tab
         })
   const retainedUnifiedTabs = rekeyedUnifiedTabs.filter((tab) => {
     if (tab.contentType === 'agent-session') {

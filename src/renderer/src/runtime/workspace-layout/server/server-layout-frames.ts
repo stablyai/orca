@@ -89,11 +89,12 @@ function openServerFrames(
   )
   const draws = serverDraws(environmentId)
   const owns = (key: string): boolean => draws(store.getState())(key)
-  let gated = inherited
+  /** The mirror stays out of these: what the frames draw, and held ones whose hand-over is unanswered. */
+  let held = inherited
+  /** What the frames draw. Empty until the first snapshot: tabs opened since are handed over first. */
+  let gated: ReadonlySet<string> = new Set()
   /** From the stream's snapshot until it stops: only then do its frames draw. */
   let live = false
-  /** Empty until the first snapshot gates: tabs opened while no stream ran are handed over first. */
-  let admitted: ReadonlySet<string> = new Set()
   const orphanPruner = createOrphanedDesktopOnlyTabPruner({
     environmentId,
     getState: () => store.getState(),
@@ -103,12 +104,19 @@ function openServerFrames(
   const pureFreeze = createPureClientFreezeController(environmentId, () => store.getState())
   /** Gates `keys`; a workspace leaving the gate that is still this server's returns to the mirror.
    *  `serverRemoved`: a live stream's frame took unlisted ones away, so they have nothing to return. */
-  const gate = (keys: ReadonlySet<string>, serverRemoved = false, releasePure = false): void => {
+  const gate = (
+    keys: ReadonlySet<string>,
+    serverRemoved = false,
+    releasePure = false,
+    nextHeld = keys
+  ): void => {
     const listed = serverRemoved ? new Set(translator.keys()) : null
-    const returned = [...gated].filter((k) => !keys.has(k) && owns(k) && (!listed || listed.has(k)))
+    const returned = [...held].filter(
+      (k) => !nextHeld.has(k) && owns(k) && (!listed || listed.has(k))
+    )
     gated = keys
-    admitted = keys
-    setFrameDrawnServerWorkspaces(environmentId, keys)
+    held = nextHeld
+    setFrameDrawnServerWorkspaces(environmentId, held)
     syncPureClientMirrorGate(environmentId, !releasePure && (live || serverRemoved))
     resyncReturnedServerWorkspaces(environmentId, returned)
   }
@@ -133,13 +141,16 @@ function openServerFrames(
   const regate = (serverRemoved = false, listed = translator.keys()): string[] => {
     selectForFrame ??= createFrameFilter(
       () => store.getState(),
-      () => admitted,
+      () => gated,
       owns,
       (key) => handover.admits(key)
     )
     const { keys, added } = selectForFrame(listed, serverRemoved)
-    if (added.length > 0 || keys.size !== gated.size) {
-      gate(keys, serverRemoved)
+    const nextHeld = handover.hasPending()
+      ? new Set([...keys, ...[...held].filter(handover.isWaiting)])
+      : keys
+    if (added.length > 0 || keys.size !== gated.size || nextHeld.size !== held.size) {
+      gate(keys, serverRemoved, false, nextHeld)
     } else if (live || serverRemoved) {
       syncPureClientMirrorGate(environmentId, true)
     }
@@ -353,7 +364,7 @@ function openServerFrames(
         pureFreeze.unfreeze(false)
       }
       showServerLayoutHeldPanes(environmentId, [])
-      return gated
+      return held
     }
   }
 }

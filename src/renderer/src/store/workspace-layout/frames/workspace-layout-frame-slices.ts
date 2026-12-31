@@ -1,7 +1,10 @@
 // Build main-owned frame slices through Serializer/restore builders; global selection stays window-owned, remote server workspaces mirror-owned. Sleeping/closed records, default marks and startup reattach remain outside frames.
 
 import { pendingShownTabId } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
-import { LOCAL_EXECUTION_HOST_ID, parseExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
+} from '#shared/execution-host/execution-host'
 import type {
   CarriedSessionFields,
   DesktopLayoutView,
@@ -89,22 +92,6 @@ function stampExecutionHosts(
         }))
       ]
     })
-  )
-}
-
-/** Each tab a paired server's frame draws knows it came from there. */
-function markServerTabs(
-  tabsByWorktree: AppState['unifiedTabsByWorktree']
-): AppState['unifiedTabsByWorktree'] {
-  return Object.fromEntries(
-    Object.entries(tabsByWorktree).map(([key, tabs]) => [
-      key,
-      tabs.map((tab) =>
-        parseExecutionHostId(tab.executionHostId)?.kind === 'runtime'
-          ? { ...tab, serverEntityId: tab.entityId }
-          : tab
-      )
-    ])
   )
 }
 
@@ -243,12 +230,17 @@ function buildLayoutFrameSlicesTitledBy(
     ...tabs,
     ...migrateHydratedEditorTabsAndGroups(tabs, editor.editorFileIdMigrationsByWorktree)
   }
+  // This build's own records: each tab a paired server's frame draws knows it came from there.
+  for (const tab of Object.values(editorTabs.unifiedTabsByWorktree).flat()) {
+    if (parseExecutionHostId(tab.executionHostId)?.kind === 'runtime') {
+      tab.serverEntityId = tab.entityId
+    }
+  }
   return {
     tabsByWorktree: rows.tabsByWorktree,
     terminalLayoutsByTabId,
     activeTabIdByWorktree,
     ...editorTabs,
-    unifiedTabsByWorktree: markServerTabs(editorTabs.unifiedTabsByWorktree),
     groupsByWorktree: withShownTabs(editorTabs.groupsByWorktree),
     openFiles,
     editorDrafts: editor.state.editorDrafts,

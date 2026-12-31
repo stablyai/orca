@@ -39,6 +39,7 @@ import {
 } from '../../web-session-tabs-sync/closing/web-session-close-replay'
 import { redrawServerLayoutWorkspace, serverLayoutApplyRoute } from './server-layout-apply-routes'
 import { serverShowsNoTabs } from './awaited-server-frames'
+import { rekeyOpenFilesPatch } from '@/store/slices/editor/file-ids/rekey-open-files-action'
 import { mainLayoutFrameSender } from '../testing/main-loaded-layout-frames.test-fixture'
 import {
   CAPABLE,
@@ -63,6 +64,8 @@ type LifecycleMocks = {
   rpcCalls: { method: string; params: unknown }[]
   resyncCalls: { environmentId: string; worktreeId: string }[]
   refresh: ReturnType<typeof vi.fn<(...args: unknown[]) => unknown>>
+  /** The frame a layout.apply reply waits for. */
+  answeringFrame: number | undefined
 }
 
 const mocks = vi.hoisted((): LifecycleMocks => ({
@@ -70,7 +73,8 @@ const mocks = vi.hoisted((): LifecycleMocks => ({
   owners: new Map(),
   rpcCalls: [],
   resyncCalls: [],
-  refresh: vi.fn()
+  refresh: vi.fn(),
+  answeringFrame: undefined
 }))
 
 vi.mock('../../web-session-tabs-sync/inventory/web-runtime-session-snapshot', () => ({
@@ -97,7 +101,7 @@ vi.mock('../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspaces',
 vi.mock('../../rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: async (_target: unknown, method: string, params: unknown) => {
     mocks.rpcCalls.push({ method, params })
-    return { ok: true, result: {} }
+    return { ok: true, result: {}, frameSeq: mocks.answeringFrame }
   }
 }))
 
@@ -113,6 +117,7 @@ describe('paired server layout frames lifecycle', () => {
     mocks.rpcCalls.length = 0
     mocks.resyncCalls.length = 0
     mocks.refresh.mockReset()
+    mocks.answeringFrame = undefined
     latestSessionTabsSnapshotByWorktree.clear()
     replayableSessionTabsSnapshotByWorktree.clear()
     setFrameDrawnServerWorkspaces(ENV, new Set())
@@ -254,9 +259,9 @@ describe('paired server layout frames lifecycle', () => {
     }
     connect(true)
     harness.install(store)
-    const listed = ['closed.txt', 'unsaved.txt']
+    const listed = ['closed.txt', 'unsaved.txt', 'old-name.txt']
     await serverShows(listed, 1)
-    const drawn = ['web-terminal-host-tab-1', 'host-closed.txt', 'host-unsaved.txt']
+    const drawn = ['web-terminal-host-tab-1', ...listed.map((name) => `host-${name}`)]
     expect(tabs()).toEqual(drawn)
 
     loseContact()
@@ -265,31 +270,52 @@ describe('paired server layout frames lifecycle', () => {
     const unsaved = store.getState().openFiles.find((open) => open.relativePath === 'unsaved.txt')!
     store.getState().setEditorDraft(unsaved.id, 'typed offline')
     store.getState().markFileDirty(unsaved.id, true)
+    const { id } = store.getState().openFiles.find((open) => open.relativePath === 'old-name.txt')!
+    const renamed = rekeyOpenFilesPatch(
+      store.getState(),
+      [
+        {
+          oldFileId: id,
+          newFileId: id.replace('old-name', 'renamed'),
+          oldFilePath: '/srv/old-name.txt',
+          newFilePath: '/srv/renamed.txt',
+          newRelativePath: 'renamed.txt'
+        }
+      ],
+      undefined
+    )
+    expect(renamed.ok).toBe(true)
+    store.setState(renamed.ok ? renamed.patch : {})
     store.getState().openFile({ ...file('opened.txt'), runtimeEnvironmentId: ENV, mode: 'edit' })
     store.getState().createUnifiedTab(WT, 'editor', {
       entityId: store.getState().openFiles.find((open) => open.relativePath === 'opened.txt')!.id,
       label: 'opened.txt'
     })
-    mocks.rpcCalls.length = 0
-    connect(true)
-    mirrorAnswers(3)
-    expect(tabs()).toHaveLength(4)
-    // Another client closed both files the server listed.
-    await serverShows([], 2)
-    const offered = mocks.rpcCalls.filter(({ method }) => method === 'layout.apply')
-    expect(JSON.stringify(offered)).not.toContain('closed.txt')
-    expect(offered).toMatchObject(
-      ['unsaved.txt', 'opened.txt'].map((name) => ({
-        params: { command: { type: 'openEditorTab', file: { relativePath: name } } }
-      }))
-    )
+    // Another client closed every file. Contact is lost again before a frame answers the first offers.
+    for (const seq of [2, 3]) {
+      mocks.rpcCalls.length = 0
+      mocks.answeringFrame = seq + 1
+      connect(true)
+      mirrorAnswers(seq + 1)
+      await serverShows([], seq)
+      const offered = mocks.rpcCalls.filter(({ method }) => method === 'layout.apply')
+      expect(offered).toMatchObject(
+        ['unsaved.txt', 'renamed.txt', 'opened.txt'].map((name) => ({
+          params: { command: { type: 'openEditorTab', file: { relativePath: name } } }
+        }))
+      )
+      loseContact()
+      mirrorAnswers(seq + 3)
+      expect(tabs()).toHaveLength(5)
+    }
 
-    await serverShows(['unsaved.txt', 'opened.txt'], 3)
+    connect(true)
+    await serverShows(['unsaved.txt', 'renamed.txt', 'opened.txt'], 4)
     mocks.resyncCalls.length = 0
     loseContact()
     connect(false)
     expect(mocks.resyncCalls).toContainEqual({ environmentId: ENV, worktreeId: WT })
-    mirrorAnswers(4)
+    mirrorAnswers(8)
     expect(tabs()).toContain('web-terminal-host-tab-2')
   })
 

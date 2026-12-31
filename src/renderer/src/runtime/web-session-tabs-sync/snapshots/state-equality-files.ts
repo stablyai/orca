@@ -98,7 +98,6 @@ function tabEqual(a: Tab, b: Tab): boolean {
     a.color === b.color &&
     a.sortOrder === b.sortOrder &&
     a.createdAt === b.createdAt &&
-    a.serverEntityId === b.serverEntityId &&
     a.isPreview === b.isPreview &&
     a.isPinned === b.isPinned
   )
