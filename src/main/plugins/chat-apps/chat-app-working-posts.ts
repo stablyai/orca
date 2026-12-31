@@ -84,6 +84,7 @@ export class ChatAppWorkingPosts {
       state: ChatAppStateStore
       outbox: ChatAppOutbox
       journal: () => Promise<DiscardableReplyJournal | null>
+      seam?: () => Pick<ExternalConversationSeam, 'compacting'> | null
     }
   ) {}
 
@@ -229,6 +230,7 @@ export class ChatAppWorkingPosts {
         post.nextEditAt = Date.now() + EDIT_GAP_MS
         const edit = live.edit(at, { text, buttons: buttonsOf(post) ?? [] }).then((said) => {
           this.calls.delete(at)
+          post.text = said.kind === 'done' ? text : undefined
           if (said.kind === 'later') {
             post.nextEditAt = Date.now() + (said.afterMs ?? EDIT_GAP_MS)
           } else if (said.kind === 'never') {
@@ -263,9 +265,10 @@ export class ChatAppWorkingPosts {
     const { state, outbox } = this.deps
     const entries = this.waits.get(account)?.isLimit ? [] : state.shown(account)
     const journal = entries.length > 0 ? await this.deps.journal() : null
+    const compacting = this.deps.seam?.()?.compacting(`plugin:${account}`) ?? []
     const asked = entries
       .flatMap(({ deliveryIds }) => deliveryIds)
-      .filter((id) => !this.onTheWay.has(`${account}\0${id}`))
+      .filter((id) => !this.onTheWay.has(`${account}\0${id}`) && !compacting.includes(id))
     const keys = asked.map((deliveryId) => ({ account: `plugin:${account}`, deliveryId }))
     const rows = await journal?.read(undefined, { keys })
     // What was not asked about, such as a question that came meanwhile, counts as open.

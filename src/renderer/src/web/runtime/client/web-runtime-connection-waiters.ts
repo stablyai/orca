@@ -1,4 +1,4 @@
-import { withRemoteRuntimeConnectionHint } from '../../../../../shared/remote-runtime/remote-runtime-connection-hint'
+import { withRemoteRuntimeConnectionHint } from '#shared/remote-runtime/remote-runtime-connection-hint'
 import { createWebRuntimeTransportError } from './web-runtime-client-error'
 import type { WebRuntimeConnectionState } from './web-runtime-connection-frame-router'
 

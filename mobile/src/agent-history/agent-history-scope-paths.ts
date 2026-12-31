@@ -1,11 +1,11 @@
-import { deriveAiVaultScopeSessionPaths } from '../../../src/shared/ai-vault/scanning/ai-vault-scope-paths'
-import { toAiVaultProjectKey } from '../../../src/shared/ai-vault/scanning/ai-vault-project-key'
+import { deriveAiVaultScopeSessionPaths } from '#shared/ai-vault/scanning/ai-vault-scope-paths'
+import { toAiVaultProjectKey } from '#shared/ai-vault/scanning/ai-vault-project-key'
 import {
   boundedAiVaultScopeArgs,
   type AiVaultListArgs,
   type AiVaultScope
-} from '../../../src/shared/ai-vault/contracts/ai-vault-types'
-import type { ProjectHostSetup } from '../../../src/shared/project/project-types'
+} from '#shared/ai-vault/contracts/ai-vault-types'
+import type { ProjectHostSetup } from '#shared/project/project-types'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 
 type ScopeWorktree = Pick<Worktree, 'worktreeId' | 'path' | 'repoId' | 'priorWorktreeIds'>

@@ -10,7 +10,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
-import type { GitHistoryItem } from '../../../../../../shared/git/history/git-history-types'
+import type { GitHistoryItem } from '#shared/git/history/git-history-types'
 import type { GitHistoryPanelState } from '../sync/use-git-history'
 import { formatGitHistoryAge } from '../sync/git-history-format'
 import { formatSourceControlRefLabel } from './branch-context-stats'

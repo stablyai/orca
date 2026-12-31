@@ -1,16 +1,16 @@
-import type { ItemGoneEvent } from '../../../shared/window-ownership/window-claim-mutations'
-import type { WindowItemRemap } from '../../../shared/window-ownership/window-claim-workspace-migration'
+import type { ItemGoneEvent } from '#shared/window-ownership/window-claim-mutations'
+import type { WindowItemRemap } from '#shared/window-ownership/window-claim-workspace-migration'
 import type {
   PrunedRestoreClaimsResult,
   RestoredWindowClaimRecord
-} from '../../../shared/window-ownership/window-claim-restore'
+} from '#shared/window-ownership/window-claim-restore'
 import {
   MAIN_WINDOW_KEY,
   type WindowClaim,
   type WindowOwnershipSnapshot,
   type WindowOwnershipView,
   type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
+} from '#shared/window-ownership/window-claims'
 import type {
   ClaimOptions,
   ClaimResult,
@@ -18,7 +18,7 @@ import type {
   WindowBoundsRect,
   WindowMoveDestinationsResult,
   WindowOwnershipListResult
-} from '../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-ownership-contracts'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { LayoutTab } from '#shared/workspace-layout/workspace-layout-model'
 import {

@@ -1,6 +1,6 @@
 import { clamp } from '#shared/numbers/clamp'
 
-export const SCRIPT_TEXTAREA_ROW_SCAN_CODE_UNITS = 64 * 1024
+const SCRIPT_TEXTAREA_ROW_SCAN_CODE_UNITS = 64 * 1024
 
 export function getDetectedSetupScriptTextareaRows(setup: string): number {
   return clamp(countScriptTextareaLines(setup, 6), 2, 6)
