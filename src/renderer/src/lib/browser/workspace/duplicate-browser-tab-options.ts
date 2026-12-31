@@ -10,7 +10,6 @@ import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/
 import type { AppState } from '@/store/types'
 import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
 import { BROWSER_CLIENT_PROFILE_SWITCH_RUNTIME_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
-import type { BrowserTabInfo } from '#shared/browser/runtime/runtime-browser-contracts'
 import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
 
 export function buildDuplicatedBrowserTabOptions(
@@ -38,22 +37,7 @@ function resolveDuplicatedRemoteBrowserProfileId(
     : (handle?.browserProfileId ?? source.sessionProfileId ?? 'default')
 }
 
-/** The list answers while the page loads; `browser.tabShow` waits for the load, but also finds a page the list leaves out. */
-async function readServerPage(
-  environmentId: string,
-  worktree: string,
-  page: string
-): Promise<BrowserTabInfo> {
-  const target = { kind: 'environment', environmentId } as const
-  const options = { timeoutMs: 5_000, suppressFeatureInteraction: true }
-  const { tabs } = await callRuntimeRpc(target, 'browser.tabList', { worktree }, options)
-  const listed = tabs.find((tab) => tab.browserPageId === page)
-  return listed?.profileId && listed.loaded !== false
-    ? listed
-    : (await callRuntimeRpc(target, 'browser.tabShow', { worktree, page }, options)).tab
-}
-
-/** A streamed page can have moved on while hidden, so its server says what to copy; without an answer nothing opens. */
+/** A streamed page can move on while hidden: copy address and profile as its server lists them, else both as this window knows them. */
 export async function duplicateRemoteBrowserTab(
   source: BrowserWorkspace,
   environmentId: string,
@@ -64,61 +48,59 @@ export async function duplicateRemoteBrowserTab(
   const pageId = source.activePageId ?? source.pageIds?.[0]
   const handle = pageId ? before.remoteBrowserPageHandlesByPageId[pageId] : undefined
   const clientHosted = handle ? isClientHostedBrowserPageHandle(handle) : source.clientHost
-  let page: { url: string; profileId: string; focusOnCreate?: boolean } | null = {
+  let page = {
     url: source.url,
     profileId: resolveDuplicatedRemoteBrowserProfileId(before, source)
   }
+  let focusOnCreate: boolean | undefined
   if (pageId && !clientHosted && !handle?.staged) {
-    const shown = await readServerPage(
-      environmentId,
-      toRuntimeWorktreeSelector(worktreeId),
-      handle?.remotePageId ?? pageId
+    // Not `browser.tabShow`: it waits until the page has loaded.
+    const listed = await callRuntimeRpc(
+      { kind: 'environment', environmentId },
+      'browser.tabList',
+      { worktree: toRuntimeWorktreeSelector(worktreeId) },
+      { timeoutMs: 5_000, suppressFeatureInteraction: true }
     )
-      .then(({ url, profileId }) => {
-        // A page still blank, or one a script built, has no address another page could open.
-        const copied = !url || url.startsWith('blob:') ? source.url : url
-        return profileId
-          ? { url: redactKagiSessionToken(copied || 'about:blank'), profileId }
-          : null
-      })
-      .catch(() => null)
-    const now = useAppStore.getState()
-    if (!now.browserTabsByWorktree[worktreeId]?.some((row) => row.id === source.id)) {
-      return
+      .then(({ tabs }) =>
+        tabs.find((tab) => tab.browserPageId === (handle?.remotePageId ?? pageId))
+      )
+      .catch(() => undefined)
+    if (
+      listed?.url &&
+      listed.profileId &&
+      !listed.url.startsWith('blob:') &&
+      canOpenProfile(environmentId, listed.profileId)
+    ) {
+      page = { url: redactKagiSessionToken(listed.url), profileId: listed.profileId }
     }
-    const stayed =
+    const now = useAppStore.getState()
+    focusOnCreate =
       now.activeWorktreeId === before.activeWorktreeId &&
       now.activeWorkspaceExecutionHostId === before.activeWorkspaceExecutionHostId &&
       resolveWebSessionVisibleTabId(now, worktreeId) ===
         resolveWebSessionVisibleTabId(before, worktreeId)
-    page = shown && { ...shown, focusOnCreate: stayed }
   }
-  const created =
-    page &&
-    (await createWebRuntimeSessionBrowserTabOnHost(
-      { ...placement, ...page, worktreeId, selectWorktree: page.focusOnCreate },
-      environmentId
-    ))
-  if (created) {
-    return
+  const created = await createWebRuntimeSessionBrowserTabOnHost(
+    { ...placement, ...page, worktreeId, focusOnCreate, selectWorktree: focusOnCreate },
+    environmentId
+  )
+  if (!created) {
+    throw new Error(
+      translate(
+        'auto.components.tab.group.useTabGroupCreationCommands.duplicateBrowserTabFailed',
+        'The paired runtime could not duplicate the managed browser tab.'
+      )
+    )
   }
+}
+
+/** Some servers can open pages on this computer only in the Default profile. */
+function canOpenProfile(environmentId: string, profileId: string): boolean {
   const capabilities = readRuntimeHostStatusEntry(environmentId)?.status?.capabilities
-  // Such a server refuses to open another profile's page on this computer, so say that.
-  const opensDefaultOnly =
-    page &&
-    page.profileId !== 'default' &&
-    capabilities &&
-    !capabilities.includes(BROWSER_CLIENT_PROFILE_SWITCH_RUNTIME_CAPABILITY) &&
-    runtimeHostsPagesOnThisDesktop(useAppStore.getState(), environmentId)
-  throw new Error(
-    opensDefaultOnly
-      ? translate(
-          'auto.components.tab.group.useTabGroupCreationCommands.duplicateBrowserTabDefaultOnly',
-          'Not duplicated: this tab uses another browser profile, and its server can open pages on this computer only in the Default profile.'
-        )
-      : translate(
-          'auto.components.tab.group.useTabGroupCreationCommands.duplicateBrowserTabFailed',
-          'The paired runtime could not duplicate the managed browser tab.'
-        )
+  return (
+    profileId === 'default' ||
+    !capabilities ||
+    capabilities.includes(BROWSER_CLIENT_PROFILE_SWITCH_RUNTIME_CAPABILITY) ||
+    !runtimeHostsPagesOnThisDesktop(useAppStore.getState(), environmentId)
   )
 }
