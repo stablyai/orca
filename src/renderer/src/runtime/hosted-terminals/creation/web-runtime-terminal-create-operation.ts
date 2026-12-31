@@ -13,6 +13,7 @@ import {
   withAgentSessionCreateOperationId
 } from './agent-launch/agent-session-create-operation'
 import { runRemoteAgentSessionLaunch } from './agent-launch/remote-agent-session-launch'
+import { isRecord } from '#shared/validation/record'
 import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import { resolveWebRuntimeSessionEnvironmentId } from '../../web-session-tabs-sync/workspace-selection/web-runtime-session-workspace-routing'
@@ -58,11 +59,17 @@ import {
   agentSessionCreateRequest
 } from './agent-launch/agent-session-create-request'
 
+type SplitAttempt = { tabId: string; accepted: boolean }
+type SplitTurn = {
+  previous?: Promise<SplitAttempt | undefined>
+  attempt?: SplitAttempt
+}
+
 function createdAgentMove(
   args: CreateWebRuntimeSessionTerminalOnHostArgs,
   environmentId: string,
   legacyAlreadyPlacedInGroup: boolean,
-  first?: CreatedWebRuntimeSessionTerminal
+  previous?: SplitAttempt
 ) {
   const { agentSplit, targetGroupId } = args
   const route = args.agentSource ? serverLayoutApplyRoute(environmentId, args.worktreeId) : null
@@ -74,12 +81,12 @@ function createdAgentMove(
       ? { kind: 'move-to-group', targetGroupId }
       : undefined
   }
-  if (first) {
-    const firstId = first.hostTabId && route?.serverTabId(webTerminalMirroredTabId(first.hostTabId))
-    const group = firstId && groups?.find((g) => g.tabIds.includes(firstId))
-    return group && group.id !== agentSplit.sourceGroupId
-      ? { kind: 'move-to-group', targetGroupId: group.id }
-      : undefined
+  if (previous) {
+    const previousId = route?.serverTabId(webTerminalMirroredTabId(previous.tabId))
+    const group = previousId && groups?.find((g) => g.tabIds.includes(previousId))
+    if (group && group.id !== agentSplit.sourceGroupId) {
+      return { kind: 'move-to-group', targetGroupId: group.id }
+    }
   }
   // A manual split or new selection can supersede the automatic split during creation.
   if (
@@ -96,33 +103,84 @@ function createdAgentMove(
   return undefined
 }
 
+// A split can commit before either its reply or its layout frame reaches this window.
+async function listedAgentGroup(
+  callEnvironment: ReturnType<typeof captureRuntimeEnvironmentCall>,
+  worktreeId: string,
+  tabId: string
+) {
+  const reply = await callEnvironment({
+    method: 'session.tabs.list',
+    params: { worktree: toRuntimeWorktreeSelector(worktreeId) },
+    timeoutMs: 15_000
+  })
+  const list = reply.ok && reply.result
+  if (!isRecord(list) || list.worktree !== worktreeId || !Array.isArray(list.tabGroups)) {
+    return
+  }
+  const parent = webTerminalPlacementParentTabId(tabId)
+  for (const group of list.tabGroups) {
+    if (
+      isRecord(group) &&
+      typeof group.id === 'string' &&
+      group.id &&
+      Array.isArray(group.tabOrder) &&
+      group.tabOrder.some(
+        (id: unknown) => typeof id === 'string' && webTerminalPlacementParentTabId(id) === parent
+      )
+    ) {
+      return { id: group.id, only: list.tabGroups.length === 1 }
+    }
+  }
+  return undefined
+}
+
 async function placeCreatedAgent(
   args: CreateWebRuntimeSessionTerminalOnHostArgs,
   environmentId: string,
   callEnvironment: ReturnType<typeof captureRuntimeEnvironmentCall>,
   tabId: string,
   legacyAlreadyPlacedInGroup: boolean,
-  pending?: Promise<CreatedWebRuntimeSessionTerminal>
+  turn?: SplitTurn
 ) {
-  const move = createdAgentMove(
-    args,
-    environmentId,
-    legacyAlreadyPlacedInGroup,
-    pending && (await pending)
-  )
+  const previous = turn?.previous && (await turn.previous)
+  const plan = () => createdAgentMove(args, environmentId, legacyAlreadyPlacedInGroup, previous)
+  let move = plan()
+  if (previous && move?.kind === 'split') {
+    const group = await listedAgentGroup(callEnvironment, args.worktreeId, previous.tabId).catch(
+      () => undefined
+    )
+    move = plan()
+    if (move?.kind === 'split') {
+      if (!group) {
+        return undefined
+      }
+      if (group.id !== move.targetGroupId) {
+        move = { kind: 'move-to-group', targetGroupId: group.id }
+      } else if (!group.only || previous.accepted) {
+        return undefined
+      }
+    }
+  }
   if (!move) {
     return args.clientTargetGroupId ?? (legacyAlreadyPlacedInGroup ? args.targetGroupId : undefined)
   }
-  await callEnvironment({
+  if (turn && move.kind === 'split') {
+    turn.attempt = { tabId, accepted: false }
+  }
+  const response = await callEnvironment({
     method: 'session.tabs.move',
     params: { worktree: toRuntimeWorktreeSelector(args.worktreeId), tabId, ...move },
     timeoutMs: 15_000
   })
+  if (turn?.attempt) {
+    turn.attempt.accepted = response.ok
+  }
   return move.kind === 'move-to-group' ? move.targetGroupId : undefined
 }
 
 // Only one move can split an editor while the server frame is still in flight.
-const pendingAgentSplits = new Map<string, Promise<CreatedWebRuntimeSessionTerminal>>()
+const pendingAgentSplits = new Map<string, Promise<SplitAttempt | undefined>>()
 
 export function createWebRuntimeSessionTerminalResult(
   args: CreateWebRuntimeSessionTerminalOnHostArgs
@@ -133,18 +191,23 @@ export function createWebRuntimeSessionTerminalResult(
   }
   const { pairingRevision } = captureWebSessionIntentOwner(environmentId)
   const key = JSON.stringify([environmentId, pairingRevision, worktreeId, agentSplit.sourceGroupId])
-  const pending = pendingAgentSplits.get(key)
-  if (pending) {
-    return createSessionTerminal(args, pending)
-  }
-  const first = createSessionTerminal(args)
-  pendingAgentSplits.set(key, first)
-  return first.finally(() => pendingAgentSplits.delete(key))
+  // Start every create immediately. A failed create must pass its predecessor on to later waiters.
+  const turn: SplitTurn = { previous: pendingAgentSplits.get(key) }
+  const created = createSessionTerminal(args, turn)
+  const lastAttempt = () => turn.attempt ?? turn.previous
+  const pending = created.then(lastAttempt, lastAttempt)
+  pendingAgentSplits.set(key, pending)
+  void pending.then(() => {
+    if (pendingAgentSplits.get(key) === pending) {
+      pendingAgentSplits.delete(key)
+    }
+  })
+  return created
 }
 
 async function createSessionTerminal(
   args: CreateWebRuntimeSessionTerminalOnHostArgs,
-  pending?: Promise<CreatedWebRuntimeSessionTerminal>
+  turn?: SplitTurn
 ): Promise<CreatedWebRuntimeSessionTerminal> {
   const environmentId = resolveWebRuntimeSessionEnvironmentId(args.environmentId, null)
   if (!environmentId || !isWebRuntimeSessionActive(environmentId)) {
@@ -293,7 +356,7 @@ async function createSessionTerminal(
           callEnvironment,
           createdTabId,
           legacyAlreadyPlacedInGroup,
-          pending
+          turn
         )
       }
     } else {

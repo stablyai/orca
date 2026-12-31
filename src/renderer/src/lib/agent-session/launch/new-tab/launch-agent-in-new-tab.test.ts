@@ -1,4 +1,17 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { MoveTab } from '#shared/rpc-contract/session-tabs/session-tabs-schemas-params'
+import { translateSessionTabMove } from '#shared/workspace-layout/old-client/old-client-method-translation'
+import { publishWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import {
+  toHostSessionTabId,
+  toWebTerminalSurfaceTabId
+} from '#shared/workspace-layout/terminal-surface-id'
+import * as capabilities from '@/runtime/rpc/compatibility/runtime-capability-proof'
+import * as transport from '@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment'
+import { clearWebSessionFocusIntent } from '@/runtime/web-session-tabs-sync/navigation/web-session-focus-intent'
+import * as inventory from '@/runtime/web-session-tabs-sync/inventory/web-runtime-session-snapshot'
+import { provideServerLayoutApplyRoutes } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
+import { launchAgentInWebHostTab } from './launch-agent-web-host-tab'
 import { createGlobalSettingsFixture } from '#shared/settings/global-settings-test-fixture'
 import { useAppStore } from '@/store'
 import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
@@ -166,17 +179,17 @@ it.each([true, false])(
   }
 )
 
-it('keeps two simultaneous chat opens together before the first host frame arrives', () => {
+function editorWorkspace(executionHostId: 'local' | typeof host) {
   useAppStore.setState({
     activeWorktreeId: workspace,
-    activeWorkspaceExecutionHostId: 'local',
+    activeWorkspaceExecutionHostId: executionHostId,
     settings: createGlobalSettingsFixture({ separateAgentAndFileTabs: true })
   })
   const { groupId } = useAppStore
     .getState()
-    .createUnifiedTab(workspace, 'editor', { id: 'file', entityId: '/w/a.ts' })
+    .createUnifiedTab(workspace, 'editor', { id: 'file', entityId: '/w/a.ts', executionHostId })
   const context = testContext()
-  let { model } = build(context, [
+  const { model } = build(context, [
     {
       type: 'openEditorTab',
       workspace,
@@ -187,6 +200,12 @@ it('keeps two simultaneous chat opens together before the first host frame arriv
       file: { filePath: '/w/a.ts', relativePath: 'a.ts', language: 'typescript' }
     }
   ])
+  return { groupId, context, model }
+}
+
+it('keeps two simultaneous chat opens together before the first host frame arrives', () => {
+  const { context, model: initial } = editorWorkspace('local')
+  let model = initial
   const release: (() => void)[] = []
   vi.mocked(sendLayoutApply).mockImplementation((_state, id, command, handlers) => {
     if (command.type !== 'openAgentSessionTab') {
@@ -216,3 +235,105 @@ it('keeps two simultaneous chat opens together before the first host frame arriv
     }
   }
 })
+
+it.each(['create refusal', 'split refusal', 'split exception', 'lost split reply'])(
+  'lets overlapping agents share one split after a %s',
+  async (failure) => {
+    const { groupId, context, model: initial } = editorWorkspace(host)
+    let model = initial
+    const layout = () => model.workspaces[workspace]
+    const delayedFrame = failure === 'lost split reply'
+    const dispose = provideServerLayoutApplyRoutes('paired', () => ({
+      environmentId: 'paired',
+      serverTabId: toHostSessionTabId,
+      desktopTabId: toWebTerminalSurfaceTabId,
+      redraw: () => {},
+      serverLayout: () =>
+        publishWorkspaceLayout(delayedFrame ? initial.workspaces[workspace] : layout(), 'local')
+    }))
+    vi.spyOn(capabilities, 'runtimeEnvironmentSupportsCapabilities').mockResolvedValue([true, true])
+    vi.spyOn(capabilities, 'runtimeEnvironmentSupportsCapability').mockResolvedValue(true)
+    vi.spyOn(inventory, 'refreshWebRuntimeSessionTabsSnapshot').mockResolvedValue()
+    // The two waiting terminals exist before the first launch has answered.
+    const overlap = Promise.withResolvers<void>()
+    let next = 0
+    const refused = {
+      id: 'rpc',
+      ok: false as const,
+      error: { code: 'refused', message: 'Refused' }
+    }
+    vi.spyOn(transport, 'captureRuntimeEnvironmentCall').mockReturnValue(
+      async ({ method, params }) => {
+        const reply = { id: 'rpc', ok: true as const, _meta: { runtimeId: 'paired' } }
+        if (method === 'terminal.createAgentSession') {
+          const tabId = String(++next)
+          if (tabId === '1') {
+            await overlap.promise
+            if (failure === 'create refusal') {
+              return refused
+            }
+          }
+          model = build(
+            context,
+            [{ type: 'createTerminalTab', workspace, groupId, tabId }],
+            model
+          ).model
+          const id = toWebTerminalSurfaceTabId(tabId)
+          useAppStore
+            .getState()
+            .createUnifiedTab(workspace, 'terminal', { id, entityId: id, activate: false })
+          if (tabId === '3') {
+            overlap.resolve()
+          }
+          return { ...reply, result: { terminal: { tabId } } }
+        }
+        const tabGroups = layout().groups.map((group) => ({ ...group, activeTabId: null }))
+        if (method === 'session.tabs.list') {
+          return { ...reply, result: { worktree: workspace, tabGroups } }
+        }
+        const move = MoveTab.parse(params)
+        if (move.tabId === '1' && !delayedFrame) {
+          if (failure === 'split exception') {
+            throw new Error('Split failed before dispatch')
+          }
+          return refused
+        }
+        const translated = translateSessionTabMove(workspace, layout(), { tabGroups }, move)
+        if (!translated.ok) {
+          throw new Error(translated.code)
+        }
+        model = build(context, translated.commands, model).model
+        if (move.tabId === '1') {
+          throw new Error('Lost reply after commit')
+        }
+        return { ...reply, result: { moved: true } }
+      }
+    )
+    const launchPaired = () =>
+      launchAgentInWebHostTab({
+        environmentId: 'paired',
+        worktreeId: workspace,
+        agent: 'aider',
+        groupId,
+        agentGroupSource: captureAgentGroupSource(useAppStore.getState(), workspace, true),
+        prompt: '',
+        promptDelivery: 'auto-submit'
+      })
+    try {
+      const results = await Promise.all([launchPaired(), launchPaired(), launchPaired()])
+      expect(results.map((result) => result.outcome.status)).toEqual([
+        failure === 'create refusal' ? 'failed' : 'created',
+        'created',
+        'created'
+      ])
+      expect(layout().groups.map((group) => group.tabOrder)).toEqual(
+        delayedFrame
+          ? [['file'], ['1', '2', '3']]
+          : [failure === 'create refusal' ? ['file'] : ['file', '1'], ['2', '3']]
+      )
+    } finally {
+      clearWebSessionFocusIntent(transport.captureWebSessionIntentOwner('paired'), workspace)
+      dispose()
+    }
+  }
+)
