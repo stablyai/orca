@@ -37470,6 +37470,14 @@
     "sourceLinkUnconfirmed": "Hedef eklendi ancak kaynak bağlantısı doğrulanamadı. Kaynağa yeniden bağlanıp bu kurulumu tekrar deneyin.",
     "folderLinkUpdateRequired": "Klasör projelerini bağlamak için bu ana bilgisayarda Orca’yı güncelleyin."
   },
+  "entryCreation": {
+    "invalidFolderName": ". veya .. olmayan, / ya da \\ içermeyen bir klasör adı girin",
+    "driveRequired": "Klasör oluşturmadan önce bir sürücü açın",
+    "nameTooLong": "Bu ad veya tam yolu çok uzun. Daha kısa bir ad girin.",
+    "alreadyExists": "Bu konumda \"{{name}}\" adlı bir dosya veya klasör zaten var",
+    "permissionDenied": "İzin verilmedi: \"{{name}}\" oluşturulamıyor",
+    "windowsName": "\"{{name}}\", Windows'ta dosya veya klasör adı olarak kullanılamaz"
+  },
   "forms": {
     "commentLeadingWhitespace": "Yorumun başındaki fazla boşlukları veya boş satırları kaldırın.",
     "positiveInteger": "Sıfırdan büyük bir tam sayı girin.",

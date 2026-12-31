@@ -84,7 +84,8 @@ export function RemoteFileBrowser({
     discardPreview,
     resetPreviewForNavigation,
     cancelPreviewWork,
-    previewMatchesInput
+    previewMatchesInput,
+    refreshPreview
   } = useRemoteFileBrowserPathPreview({
     resolvedPath,
     pathFlavor,
@@ -175,8 +176,9 @@ export function RemoteFileBrowser({
     const listing = await fetchListing(resolvedPath).catch(() => null)
     if (listing && gen === genRef.current && refresh === refreshRef.current) {
       setEntries(listing.entries)
+      refreshPreview()
     }
-  }, [fetchListing, resolvedPath])
+  }, [fetchListing, resolvedPath, refreshPreview])
 
   useEffect(() => {
     // A suggested folder may not exist on the host yet.

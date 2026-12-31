@@ -38146,6 +38146,14 @@
     "sourceLinkUnconfirmed": "La destination a été ajoutée, mais le lien de la source n’a pas pu être confirmé. Reconnectez la source et relancez cette configuration.",
     "folderLinkUpdateRequired": "Mettez à jour Orca sur cet hôte pour lier des projets de dossier."
   },
+  "entryCreation": {
+    "invalidFolderName": "Saisissez un nom de dossier autre que . ou .. et sans / ni \\",
+    "driveRequired": "Ouvrez un lecteur avant de créer un dossier",
+    "nameTooLong": "Ce nom ou son chemin complet est trop long. Saisissez un nom plus court.",
+    "alreadyExists": "Un fichier ou un dossier nommé « {{name}} » existe déjà à cet emplacement",
+    "permissionDenied": "Autorisation refusée : impossible de créer « {{name}} »",
+    "windowsName": "« {{name}} » ne peut pas être utilisé comme nom de fichier ou de dossier sous Windows"
+  },
   "forms": {
     "commentLeadingWhitespace": "Supprimez les espaces ou les lignes vides en trop au début du commentaire.",
     "positiveInteger": "Saisissez un nombre entier supérieur à zéro.",

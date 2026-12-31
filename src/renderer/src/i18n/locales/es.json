@@ -38146,6 +38146,14 @@
     "sourceLinkUnconfirmed": "Se añadió el destino, pero no se pudo confirmar el vínculo del origen. Vuelve a conectar el origen y reintenta esta configuración.",
     "folderLinkUpdateRequired": "Actualiza Orca en este host para vincular proyectos de carpeta."
   },
+  "entryCreation": {
+    "invalidFolderName": "Escribe un nombre de carpeta que no sea . ni .. y que no contenga / ni \\",
+    "driveRequired": "Abre una unidad antes de crear una carpeta",
+    "nameTooLong": "Este nombre o su ruta completa es demasiado largo. Escribe un nombre más corto.",
+    "alreadyExists": "Ya existe un archivo o una carpeta con el nombre «{{name}}» en esta ubicación",
+    "permissionDenied": "Permiso denegado: no se puede crear «{{name}}»",
+    "windowsName": "«{{name}}» no se puede usar como nombre de archivo o carpeta en Windows"
+  },
   "forms": {
     "commentLeadingWhitespace": "Elimina los espacios o las líneas en blanco que sobran al principio del comentario.",
     "positiveInteger": "Introduce un número entero mayor que cero.",

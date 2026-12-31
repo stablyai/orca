@@ -25,6 +25,9 @@ const FOLDER_MISSING_REFUSAL = /^Folder does not exist: (.+)\. Choose an existin
 const PATH_NOT_FOLDER_REFUSAL = /^Path is not a folder: (.+)\. Choose a folder instead\.$/s
 const FOLDER_INACCESSIBLE_REFUSAL =
   /^Cannot access folder: (.+)\. Check its permissions and try again\.$/s
+const ENTRY_EXISTS_REFUSAL = /^A file or folder named '(.+)' already exists in this location$/s
+const CREATE_DENIED_REFUSAL = /^Permission denied: unable to create '(.+)'$/s
+const WINDOWS_NAME_REFUSAL = /^'(.+)' can't be used as a file or folder name on Windows$/s
 
 /** True when the message starts with the wrapper ipcRenderer.invoke adds when a main handler throws. */
 export function isIpcInvokeRejection(message: string): boolean {
@@ -99,7 +102,43 @@ export function unwrapIpcErrorMessage(
         'projectSetup.folderLinkUpdateRequired',
         'Update Orca on this host to link folder projects.'
       )
+    case "Enter a folder name that isn't . or .. and has no / or \\":
+      return t(
+        'entryCreation.invalidFolderName',
+        "Enter a folder name that isn't . or .. and has no / or \\"
+      )
+    case 'Open a drive before creating a folder':
+      return t('entryCreation.driveRequired', 'Open a drive before creating a folder')
+    case 'This name or its full path is too long. Enter a shorter name.':
+      return t(
+        'entryCreation.nameTooLong',
+        'This name or its full path is too long. Enter a shorter name.'
+      )
     default: {
+      const existing = ENTRY_EXISTS_REFUSAL.exec(unwrapped)
+      if (existing) {
+        return t(
+          'entryCreation.alreadyExists',
+          "A file or folder named '{{name}}' already exists in this location",
+          { name: existing[1] }
+        )
+      }
+      const denied = CREATE_DENIED_REFUSAL.exec(unwrapped)
+      if (denied) {
+        return t(
+          'entryCreation.permissionDenied',
+          "Permission denied: unable to create '{{name}}'",
+          { name: denied[1] }
+        )
+      }
+      const windowsName = WINDOWS_NAME_REFUSAL.exec(unwrapped)
+      if (windowsName) {
+        return t(
+          'entryCreation.windowsName',
+          "'{{name}}' can't be used as a file or folder name on Windows",
+          { name: windowsName[1] }
+        )
+      }
       const missingFolder = FOLDER_MISSING_REFUSAL.exec(unwrapped)
       if (missingFolder) {
         return t(

@@ -91,6 +91,9 @@ export function createPathError(error: unknown, name: string): unknown {
     if (error.code === 'EACCES' || error.code === 'EPERM') {
       return new Error(`Permission denied: unable to create '${name}'`)
     }
+    if (error.code === 'ENAMETOOLONG') {
+      return new Error('This name or its full path is too long. Enter a shorter name.')
+    }
   }
   return error
 }

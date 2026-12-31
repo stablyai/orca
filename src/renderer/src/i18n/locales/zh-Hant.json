@@ -37466,6 +37466,14 @@
     "sourceLinkUnconfirmed": "已新增目標資料夾，但無法確認來源資料夾的連結。請重新連線至來源主機，再試一次這項設定。",
     "folderLinkUpdateRequired": "請先更新這台主機上的 Orca，才能連結資料夾專案。"
   },
+  "entryCreation": {
+    "invalidFolderName": "請輸入資料夾名稱，不能是 . 或 ..，也不能包含 / 或 \\",
+    "driveRequired": "請先開啟磁碟機，再建立資料夾",
+    "nameTooLong": "此名稱或其完整路徑過長。請輸入較短的名稱。",
+    "alreadyExists": "此位置已有名為「{{name}}」的檔案或資料夾",
+    "permissionDenied": "權限不足：無法建立「{{name}}」",
+    "windowsName": "「{{name}}」不能用作 Windows 上的檔案或資料夾名稱"
+  },
   "forms": {
     "commentLeadingWhitespace": "請移除留言開頭多餘的空格或空白行。",
     "positiveInteger": "請輸入大於零的整數。",

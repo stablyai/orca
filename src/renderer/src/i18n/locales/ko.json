@@ -37459,6 +37459,14 @@
     "sourceLinkUnconfirmed": "대상은 추가되었지만 원본 연결을 확인하지 못했습니다. 원본에 다시 연결한 뒤 이 설정을 다시 시도하세요.",
     "folderLinkUpdateRequired": "폴더 프로젝트를 연결하려면 이 호스트의 Orca를 업데이트하세요."
   },
+  "entryCreation": {
+    "invalidFolderName": "폴더 이름으로 . 또는 ..은 쓸 수 없고, / 또는 \\도 넣을 수 없습니다",
+    "driveRequired": "폴더를 만들려면 먼저 드라이브를 여세요",
+    "nameTooLong": "이름 또는 전체 경로가 너무 깁니다. 더 짧은 이름을 입력하세요.",
+    "alreadyExists": "이 위치에 이름이 '{{name}}'인 파일 또는 폴더가 이미 있습니다",
+    "permissionDenied": "권한이 없어 '{{name}}' 항목을 만들 수 없습니다",
+    "windowsName": "Windows에서는 '{{name}}' 항목을 파일 또는 폴더 이름으로 사용할 수 없습니다"
+  },
   "forms": {
     "commentLeadingWhitespace": "댓글 시작 부분의 불필요한 공백이나 빈 줄을 삭제하세요.",
     "positiveInteger": "0보다 큰 정수를 입력하세요.",

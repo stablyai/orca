@@ -37475,6 +37475,14 @@
     "sourceLinkUnconfirmed": "The destination was added, but the source link could not be confirmed. Reconnect the source and retry this setup.",
     "folderLinkUpdateRequired": "Update Orca on this host to link folder projects."
   },
+  "entryCreation": {
+    "invalidFolderName": "Enter a folder name that isn't . or .. and has no / or \\",
+    "driveRequired": "Open a drive before creating a folder",
+    "nameTooLong": "This name or its full path is too long. Enter a shorter name.",
+    "alreadyExists": "A file or folder named '{{name}}' already exists in this location",
+    "permissionDenied": "Permission denied: unable to create '{{name}}'",
+    "windowsName": "'{{name}}' can't be used as a file or folder name on Windows"
+  },
   "forms": {
     "commentLeadingWhitespace": "Remove extra spaces or blank lines at the start of the comment.",
     "positiveInteger": "Enter a whole number greater than zero.",

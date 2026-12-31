@@ -37470,6 +37470,14 @@
     "sourceLinkUnconfirmed": "Das Ziel wurde hinzugefügt, aber die Verknüpfung der Quelle konnte nicht bestätigt werden. Verbinde die Quelle erneut und wiederhole diese Einrichtung.",
     "folderLinkUpdateRequired": "Aktualisiere Orca auf diesem Host, um Ordnerprojekte zu verknüpfen."
   },
+  "entryCreation": {
+    "invalidFolderName": "Gib einen Ordnernamen ein, der nicht . oder .. lautet und weder / noch \\ enthält",
+    "driveRequired": "Öffne ein Laufwerk, bevor du einen Ordner erstellst",
+    "nameTooLong": "Dieser Name oder der vollständige Pfad ist zu lang. Gib einen kürzeren Namen ein.",
+    "alreadyExists": "An diesem Ort gibt es bereits eine Datei oder einen Ordner namens „{{name}}“",
+    "permissionDenied": "Zugriff verweigert: „{{name}}“ kann nicht erstellt werden",
+    "windowsName": "„{{name}}“ kann unter Windows nicht als Datei- oder Ordnername verwendet werden"
+  },
   "forms": {
     "commentLeadingWhitespace": "Entferne überflüssige Leerzeichen oder Leerzeilen am Anfang des Kommentars.",
     "positiveInteger": "Gib eine ganze Zahl größer als null ein.",

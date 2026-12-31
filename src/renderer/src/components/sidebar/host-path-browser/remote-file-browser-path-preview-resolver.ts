@@ -23,6 +23,7 @@ type ResolvePathInputArgs = {
   pathFlavor: FilesystemPathFlavor
   fetchListing: FetchListing
   homePathRef: RefObject<string | null>
+  inputRef: RefObject<HTMLInputElement | null>
   previewGenRef: RefObject<number>
   lastCommittedPrefixRef: RefObject<string>
   setPreview: Dispatch<SetStateAction<PreviewState | null>>
@@ -34,6 +35,7 @@ export async function resolvePathInput({
   pathFlavor,
   fetchListing,
   homePathRef,
+  inputRef,
   previewGenRef,
   lastCommittedPrefixRef,
   setPreview
@@ -135,10 +137,14 @@ export async function resolvePathInput({
       return
     }
     lastCommittedPrefixRef.current = committedPrefix(raw)
+    // The filter after an unchanged path can be edited while its listing loads.
+    const input = inputRef.current?.value ?? raw
+    const latest =
+      committedPrefix(input) === committedPrefix(raw) ? parsePathInput(input, pathFlavor) : parsed
     setPreview({
       resolvedPath: finalListing.resolvedPath,
       entries: finalListing.entries,
-      filter: parsed.trailingFilter,
+      filter: latest.mode === 'path' ? latest.trailingFilter : parsed.trailingFilter,
       error: null,
       loading: false
     })

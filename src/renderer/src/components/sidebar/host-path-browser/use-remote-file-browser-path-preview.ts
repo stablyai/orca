@@ -45,6 +45,8 @@ type RemoteFileBrowserPathPreview = {
   cancelPreviewWork: () => void
   /** False while a typed path's directory part still waits on the resolve debounce. */
   previewMatchesInput: (raw: string) => boolean
+  /** Resolves the path in the input again; does nothing when it holds a plain filter. */
+  refreshPreview: () => void
 }
 
 export function useRemoteFileBrowserPathPreview({
@@ -102,13 +104,25 @@ export function useRemoteFileBrowserPathPreview({
         pathFlavor,
         fetchListing,
         homePathRef,
+        inputRef,
         previewGenRef,
         lastCommittedPrefixRef,
         setPreview
       })
     },
-    [resolvedPath, fetchListing, pathFlavor, homePathRef]
+    [resolvedPath, fetchListing, pathFlavor, homePathRef, inputRef]
   )
+
+  const refreshPreview = useCallback(() => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current)
+      debounceTimerRef.current = null
+    }
+    const value = inputRef.current?.value ?? ''
+    if (!isRemoteFileBrowserPathResolveTextTooLarge(value) && isPathMode(value, pathFlavor)) {
+      resolvePathInput(value)
+    }
+  }, [resolvePathInput, pathFlavor, inputRef])
 
   // Resolve committed path changes remotely; filter-mode and trailing-filter edits stay local.
   const handleInputChange = useCallback(
@@ -189,17 +203,10 @@ export function useRemoteFileBrowserPathPreview({
       }
       pasteResolveTimerRef.current = setTimeout(() => {
         pasteResolveTimerRef.current = null
-        if (debounceTimerRef.current) {
-          clearTimeout(debounceTimerRef.current)
-          debounceTimerRef.current = null
-        }
-        const value = inputRef.current?.value ?? ''
-        if (!isRemoteFileBrowserPathResolveTextTooLarge(value) && isPathMode(value, pathFlavor)) {
-          resolvePathInput(value)
-        }
+        refreshPreview()
       }, 0)
     },
-    [resolvePathInput, pathFlavor, inputRef]
+    [refreshPreview]
   )
 
   const previewMatchesInput = useCallback(
@@ -214,6 +221,7 @@ export function useRemoteFileBrowserPathPreview({
     discardPreview,
     resetPreviewForNavigation,
     cancelPreviewWork,
-    previewMatchesInput
+    previewMatchesInput,
+    refreshPreview
   }
 }
