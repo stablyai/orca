@@ -27,7 +27,10 @@ import { nativeChatDraftScopeSupportsStagedRemoteUploads } from '@/store/native-
 import { currentDraftScope } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { AGENT_SESSION_ATTACHMENTS_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
-import type { NativeChatAttachmentOwner } from '@/store/native-chat/attachments/native-chat-attachment-owner'
+import {
+  capturePaneAttachmentDestination,
+  type NativeChatAttachmentOwner
+} from '@/store/native-chat/attachments/native-chat-attachment-owner'
 
 import type { UseNativeChatComposerPasteArgs } from './native-chat-composer-paste-options'
 
@@ -205,40 +208,31 @@ export function useNativeChatComposerPaste({
         nativeChatDraftScopeSupportsStagedRemoteUploads(currentDraftScope(attachmentScopeKey))
       // Wait for server acceptance before minting a preview; the operation is visible from the start.
       const awaitServer = Boolean(text) && owner.kind === 'runtime-session' && !stagedRemote
-      const finishImage = (imageFile: File, pendingId: string, reveal: (() => void) | undefined) =>
-        saveClipboardImage(
-          owner,
-          pendingId,
-          Boolean(text),
-          awaitServer ? reveal : undefined,
-          imageFile
-        ).then((settled) => {
+      const paneDestination = capturePaneAttachmentDestination(attachmentScopeKey)
+      const pending = [paste.images].flat().map((imageFile) => ({
+        imageFile,
+        ...startImageChip(owner, imageFile, {
+          deferPreview: awaitServer,
+          canShow: () => ownerAcceptsClipboardImage(owner) && canPaste()
+        })
+      }))
+      // Serialize remote clipboard uploads so multi-image pastes stay below the host concurrency cap.
+      void (async () => {
+        for (const { imageFile, id, reveal } of pending) {
+          const settled = await saveClipboardImage(
+            owner,
+            id,
+            Boolean(text),
+            awaitServer ? reveal : undefined,
+            imageFile,
+            { paneDestination }
+          )
           if (settled && restoreCaret && canPaste()) {
             restoreCaret = false
             setCaret(caret)
           }
-        })
-      if (Array.isArray(paste.images)) {
-        const pending = paste.images.map((imageFile) => ({
-          imageFile,
-          chip: startImageChip(owner, imageFile, {
-            deferPreview: awaitServer,
-            canShow: () => ownerAcceptsClipboardImage(owner) && canPaste()
-          })
-        }))
-        // Serialize remote clipboard uploads so multi-image pastes stay below the host concurrency cap.
-        void (async () => {
-          for (const { imageFile, chip } of pending) {
-            await finishImage(imageFile, chip.id, chip.reveal)
-          }
-        })()
-      } else {
-        const { id: pendingId, reveal } = startImageChip(owner, paste.images, {
-          deferPreview: awaitServer,
-          canShow: () => ownerAcceptsClipboardImage(owner) && canPaste()
-        })
-        void finishImage(paste.images, pendingId, reveal)
-      }
+        }
+      })()
     },
     [
       acceptsImages,

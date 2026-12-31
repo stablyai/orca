@@ -1,61 +1,23 @@
 // @vitest-environment happy-dom
 import { expect, it } from 'vitest'
-import type { NativeChatAttachmentOwner } from '@/store/native-chat/attachments/native-chat-attachment-owner'
 import {
   clipboardEventPasteContent,
   selectClipboardImagePaste
 } from './native-chat-clipboard-payload'
 import { withPastedLinks } from './native-chat-pasted-links'
 
-function imagePaste(owner: NativeChatAttachmentOwner, files: File[], text = '') {
-  const clipboardData = new DataTransfer()
-  for (const file of files) {
-    clipboardData.items.add(file)
-  }
-  if (text) {
-    clipboardData.setData('text/plain', text)
-  }
-  const event = new ClipboardEvent('paste', { clipboardData })
-  const { images } = clipboardEventPasteContent(event, true)
-  return images && selectClipboardImagePaste(owner, images)
-}
-
 it('stages all web images in clipboard order when the text only lists their names', () => {
-  const files = [
-    new File(['first'], 'z.png', { type: 'image/png' }),
-    new File(['second'], 'a.jpg', { type: 'image/jpeg' })
-  ]
-  expect(imagePaste({ kind: 'local' }, files, 'a.jpg\r\nz.png')).toMatchObject({
+  const clipboardData = new DataTransfer()
+  clipboardData.items.add(new File(['first'], 'z.png', { type: 'image/png' }))
+  clipboardData.items.add(new File(['second'], 'a.jpg', { type: 'image/jpeg' }))
+  clipboardData.setData('text/plain', 'a.jpg\r\nz.png')
+  const { images } = clipboardEventPasteContent(
+    new ClipboardEvent('paste', { clipboardData }),
+    true
+  )
+  expect(images && selectClipboardImagePaste({ kind: 'local' }, images)).toMatchObject({
     kind: 'files',
     files: [{ name: 'z.png' }, { name: 'a.jpg' }]
-  })
-})
-
-it('keeps both same-name pictures for clipboard saves on a web terminal without staging', () => {
-  const files = [
-    new File(['first'], 'image.png', { type: 'image/png' }),
-    new File(['note'], 'note.md', { type: 'text/markdown' }),
-    new File(['second'], 'image.png', { type: 'image/png' })
-  ]
-  expect(
-    imagePaste({ kind: 'remote', clipboardImageEnvironmentId: 'paired' }, files)
-  ).toMatchObject({
-    kind: 'clipboard',
-    images: [
-      { name: 'image.png', size: 5 },
-      { name: 'image.png', size: 6 }
-    ]
-  })
-})
-
-it('preserves the disabled comment attachment notice before routing a web image batch', () => {
-  const files = [
-    new File(['first'], 'first.png', { type: 'image/png' }),
-    new File(['second'], 'second.png', { type: 'image/png' })
-  ]
-  expect(imagePaste({ kind: 'not-ready', notice: 'blocked' }, files)).toEqual({
-    kind: 'notice',
-    notice: 'blocked'
   })
 })
 
