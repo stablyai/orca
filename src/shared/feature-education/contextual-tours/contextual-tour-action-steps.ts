@@ -22,6 +22,11 @@ export function hasContextualTourActionStep(tour: ContextualTour): boolean {
   )
 }
 
+/** Such a tour never pulls the keyboard from the page; it owns it only while focus is inside its tip. */
+export function contextualTourLeavesFocusInPage(tour: ContextualTour): boolean {
+  return tour.preserveFocus === true || hasContextualTourActionStep(tour)
+}
+
 export function hasUndoneContextualTourAction(
   tour: ContextualTour,
   featureInteractions: FeatureInteractionState,

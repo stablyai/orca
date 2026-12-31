@@ -1,5 +1,8 @@
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
-import { hasContextualTourActionStep } from '#shared/feature-education/contextual-tours/contextual-tour-action-steps'
+import {
+  contextualTourLeavesFocusInPage,
+  hasContextualTourActionStep
+} from '#shared/feature-education/contextual-tours/contextual-tour-action-steps'
 import { useEffect, useRef, type RefObject } from 'react'
 import {
   getContextualTour,
@@ -44,8 +47,7 @@ export function useContextualTourFocus({
     ) {
       previousFocusRef.current = currentFocus
     }
-    // Passive announcements and action tours must not redirect ongoing typing.
-    if ((tour.preserveFocus || actionTour) && (firstStepOfActivation || !focusWasInCallout)) {
+    if (contextualTourLeavesFocusInPage(tour) && (firstStepOfActivation || !focusWasInCallout)) {
       return
     }
 
