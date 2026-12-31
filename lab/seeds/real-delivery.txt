@@ -50,3 +50,12 @@ real2 (NOT A COUNTED SET), written before it ran
 round3 (NOT A COUNTED SET), written before it ran
 - base against fix: the change for main alone, on its earlier seeds and on as many new ones, plus local panes with the product's own delivery, where both sides play the same script.
 - main against small: the server cuts output at its image, also output that arrives late, and the app keeps queued output that a repaint does not show. It asks how much of the gain a small change brings, and whether it has faults of its own.
+
+round3, how it is judged (written before its results were opened; not a counted set, nothing here changes set 6)
+- Every kind is judged: text, colour, order, clipboard, folder, bell, title, status, and doubled, halved or skipped answers.
+- "Only in ours" is a seed and kind that is wrong with the change and right on its base. Totals decide nothing by themselves.
+- Such a case is settled only if the base shows the same fault when its timing is moved: the choices of our run played on the base, each shell end tried, or the base's reader fed with exactly the same input. The fault must be the same kind at the same place in the output, or, for text, lose or repeat at least as much.
+- The same script on both sides (local panes with the product's delivery) leaves no timing to move: a case there is settled only by an end of the shell that differs, or it blocks.
+- A case that is not settled blocks. If there are too many to check, all wrong text, clipboard, folder, colour and order cases are checked, and a random sample of the others drawn with a fixed seed; the rest is reported as not checked.
+- 1890176, the extra bells and the cut copies of the small version are checked by name.
+- Reported: cases found, checked, settled, not settled, not checked.
