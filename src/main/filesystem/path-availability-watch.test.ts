@@ -6,7 +6,8 @@ import {
   withBackgroundWorktreeFsSlot
 } from '../lib/worktree-background-fs-semaphore'
 import { readWorktreeStats } from '../workspaces/watchers/stat-worker/worktree-stat-client'
-import { watchForPathAvailability } from './path-availability-watch'
+import { notifyMainWindowFocused } from '../window/visibility/main-window-visibility'
+import { lookAfterDriveMounted, watchForPathAvailability } from './path-availability-watch'
 
 const looks = vi.hoisted((): Record<'took' | 'startedAt', number[]> => ({
   took: [],
@@ -85,6 +86,34 @@ it('looks less often only after two looks in a row that took 10 seconds', async 
   expect(pauses[2]).toBeLessThanOrEqual(16_000)
   expect(pauses[1]).toBeLessThanOrEqual(7_000)
   expect(pauses[3]).toBeGreaterThanOrEqual(60_000)
+})
+
+// An unplugged drive woke Orca every second for as long as it was away.
+it('looks less often at paths that stay away, and at once after a newer one or a signal', async () => {
+  vi.useFakeTimers({ now: 5_000_000 })
+  const looksWithin = async (ms: number): Promise<number> => {
+    looks.startedAt = []
+    await vi.advanceTimersByTimeAsync(ms)
+    return looks.startedAt.length
+  }
+  const stopOld = watchForPathAvailability('/mnt/old', () => {})
+  expect(await looksWithin(30_000)).toBeGreaterThanOrEqual(29)
+  await looksWithin(150_000)
+  expect(await looksWithin(60_000)).toBe(12)
+
+  const stopNew = watchForPathAvailability('/mnt/new', () => {})
+  expect(await looksWithin(10_000)).toBeGreaterThanOrEqual(20)
+  stopNew()
+  await looksWithin(180_000)
+  notifyMainWindowFocused()
+  expect(await looksWithin(1_000)).toBeGreaterThanOrEqual(1)
+
+  looks.took = [12_000, 12_000]
+  await looksWithin(30_000)
+  expect(await looksWithin(10_000)).toBe(0)
+  lookAfterDriveMounted()
+  expect(await looksWithin(1)).toBe(1)
+  stopOld()
 })
 
 // Missing projects on a slow drive held back branch changes of healthy projects for up to 13 seconds.

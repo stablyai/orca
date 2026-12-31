@@ -5,6 +5,8 @@ import {
   BACKGROUND_WORKTREE_FS_PRIORITY,
   withBackgroundWorktreeFsSlot
 } from '../lib/worktree-background-fs-semaphore'
+import { onSystemResume } from '../power/system-power-lifecycle'
+import { onMainWindowFocused } from '../window/visibility/main-window-visibility'
 import { forgetMissingGitPath } from '../workspaces/watchers/stat-worker/worktree-stat-client'
 
 export function isUnavailablePathError(error: unknown): boolean {
@@ -23,6 +25,7 @@ type PendingPath = {
 }
 
 const PROBE_INTERVAL_MS = 1_000
+const MAX_PROBE_INTERVAL_MS = 5_000
 // Shorter than the interval, so a check a few ms after its round is not left out of the next one.
 const MIN_PATH_DELAY_MS = PROBE_INTERVAL_MS / 2
 // Two looks this slow in a row mean a dead network path; shorter ones can come from a busy computer.
@@ -39,6 +42,7 @@ let backstop: ReturnType<typeof setTimeout> | undefined
 let immediateBackstop = false
 let checksInFlight = 0
 let lastLookAt = 0
+let lastSignalAt = 0
 
 function enqueueProbe(entry: PendingPath): void {
   entry.nextProbe = 0
@@ -92,7 +96,28 @@ async function probe(entry: PendingPath): Promise<void> {
   }
 }
 
-function armBackstop(delay = PROBE_INTERVAL_MS): void {
+/** Every second for the first 30 s after a path went missing or a signal, then slower: most paths return soon or much later. */
+function roundInterval(): number {
+  const wait = (Date.now() - lastSignalAt) / 30
+  return Math.min(MAX_PROBE_INTERVAL_MS, Math.max(PROBE_INTERVAL_MS, wait))
+}
+
+function lookSoon(): void {
+  lastSignalAt = Date.now()
+  armBackstop(0)
+}
+onMainWindowFocused(lookSoon)
+onSystemResume(lookSoon)
+
+/** A mounted drive ends even the long pause of a path that hung. */
+export function lookAfterDriveMounted(): void {
+  for (const entry of pendingByPath.values()) {
+    entry.nextProbe = 0
+  }
+  lookSoon()
+}
+
+function armBackstop(delay = roundInterval()): void {
   if (backstop && delay === 0 && !immediateBackstop) {
     clearTimeout(backstop)
     backstop = undefined
@@ -146,12 +171,15 @@ function removeRequest(entry: PendingPath, request: Request): void {
   }
 }
 
-/** Looks for a missing path every second until `accepts` agrees. */
+/** Looks for a missing path every 1 to 5 seconds until `accepts` agrees. */
 export function watchForPathAvailability(
   path: string,
   ready: () => void,
   accepts: (stats: Stats) => boolean = () => true
 ): () => void {
+  if (!pendingByPath.has(path)) {
+    lastSignalAt = Date.now()
+  }
   const entry = pendingByPath.get(path) ?? {
     path,
     requests: new Set<Request>(),
