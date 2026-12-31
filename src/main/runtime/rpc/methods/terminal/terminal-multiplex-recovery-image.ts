@@ -54,6 +54,8 @@ export function isBehindSentOutput(
   )
 }
 
+// Enough for a full log. A fast flood adds to it in every turn, and its image must not wait for the end of that.
+const MAX_TURNS_READ_AHEAD = 12
 let lastRead = Promise.resolve()
 
 /** Reads what the image replaces ahead, a little in each turn of the event loop for all viewers that fell behind. */
@@ -67,7 +69,8 @@ export function takeImageAndReadAhead<T>(
 
 async function readAhead<T>(output: UnreadTerminalOutput, taken: Promise<T>): Promise<T> {
   const image = await taken
-  for (let hasMore = true; hasMore;) {
+  let hasMore = true
+  for (let turn = 0; hasMore && turn < MAX_TURNS_READ_AHEAD; turn += 1) {
     lastRead = lastRead.then(() => new Promise((resolve) => setImmediate(resolve)))
     await lastRead
     hasMore = output.readAhead()
