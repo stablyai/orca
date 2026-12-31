@@ -65,16 +65,11 @@ export function detectCsvDelimiter(
     if (!existingConsistent || !existingSamples.every(hasVaryingSemicolons)) {
       return ';'
     }
-    if (existingDelimiter === '\t') {
-      const quoted = sampleCsvDelimiterCounts(text, '\t', truncated, { semicolonOpensField: true })
-      // Ignore a quoted note's semicolon only when the same complete rows still line up.
-      if (
-        quoted.length === existingRows.length &&
-        hasConsistentCsvColumns(quoted) &&
-        !hasVaryingSemicolons(quoted)
-      ) {
-        return ';'
-      }
+    if (
+      existingDelimiter === '\t' &&
+      quotedSemicolonRowsAgree(text, truncated, existingRows.length)
+    ) {
+      return ';'
     }
     return existingDelimiter
   }
@@ -87,6 +82,20 @@ export function detectCsvDelimiter(
     return existingDelimiter
   }
   return ';'
+}
+
+function quotedSemicolonRowsAgree(text: string, truncated: boolean, rowCount: number): boolean {
+  const quoted = sampleCsvDelimiterCounts(text, '\t', truncated, { semicolonOpensField: true })
+  if (
+    quoted.length !== rowCount ||
+    !hasConsistentCsvColumns(quoted) ||
+    hasVaryingSemicolons(quoted)
+  ) {
+    return false
+  }
+  // The semicolon reader won't open a quoted field after a tab.
+  const rows = sampleCsvDelimiterCounts(text, ';', truncated)
+  return rows.length === rowCount && hasConsistentCsvColumns(rows)
 }
 
 type CommaOrTabPick = { delimiter: string; records?: CsvSniffRecord[] }

@@ -46,6 +46,15 @@ it('keeps a tab table when a literal closing quote would swallow the rest of the
   expect(detectCsvDelimiter('commands.csv', source)).toBe('\t')
 })
 
+it('keeps tab columns when only a quote after a tab protects the last semicolon', () => {
+  const source =
+    'Region;Country;City\tDispatch\nEU;FR;"Paris; center"\tReady\nEU;DE;Berlin\t"Hold; review"\n'
+  expect(parseCsv(source, detectCsvDelimiter('routes.csv', source)).rows[2]).toEqual([
+    'EU;DE;Berlin',
+    'Hold; review'
+  ])
+})
+
 it('ignores the cut-off last record of a truncated prefix when breaking a header tie', () => {
   const source = `a;b,c\nx;${'y'.repeat(70_000)},z\n1,2\n3,4\n`
   const prefix = source.slice(0, 64 * 1024)
