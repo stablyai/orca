@@ -11,12 +11,11 @@ export function restoreTerminalPaneLayout(args: {
   manager: PaneManager
   deps: UseTerminalPaneLifecycleDeps
   ptyDeps: PtyConnectionDeps
-  takesFocus: boolean
 }): Map<string, number> {
-  const { manager, deps, ptyDeps, takesFocus } = args
-  const { initialLayoutRef, managerRef } = deps
+  const { manager, deps, ptyDeps } = args
+  const { initialLayoutRef, isActive, managerRef } = deps
   const restoredPaneByLeafId = replayLayoutWithOneShotParkIntent(ptyDeps, () =>
-    replayTerminalLayout(manager, initialLayoutRef.current, takesFocus)
+    replayTerminalLayout(manager, initialLayoutRef.current, isActive)
   )
   const restoredTitles = mapRestoredPaneTitlesByPaneId(
     initialLayoutRef.current.titlesByLeafId,
@@ -35,7 +34,7 @@ export function restoreTerminalPaneLayout(args: {
     manager.getPanes()[0]?.id ??
     null
   if (restoredActivePaneId !== null) {
-    manager.setActivePane(restoredActivePaneId, { focus: takesFocus })
+    manager.setActivePane(restoredActivePaneId, { focus: isActive })
   }
   const restoredExpandedPaneId = initialLayoutRef.current.expandedLeafId
     ? (restoredPaneByLeafId.get(initialLayoutRef.current.expandedLeafId) ?? null)

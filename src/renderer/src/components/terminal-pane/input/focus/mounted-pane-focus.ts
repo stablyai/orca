@@ -3,23 +3,10 @@ import {
   focusPanePreservingOverlays,
   isFocusInsideOrUnclaimed
 } from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
-import { isDocumentBodyOrNull } from '@/lib/text-input/ime/terminal-ime-input-context-refresh'
 import { shouldPreserveEditableFocus } from '../../../../lib/text-input/focus/editable-focus-preservation'
 
-const rebuiltManagers = new WeakSet<PaneManager>()
-
-/** Whether a mounting terminal takes the keyboard. One rebuilt in place takes back only what nobody else holds. */
-export function mountGetsFocus(manager: PaneManager, isActive: boolean, rebuilt: boolean) {
-  if (!rebuilt) {
-    return isActive
-  }
-  rebuiltManagers.add(manager)
-  return (
-    isActive &&
-    isDocumentBodyOrNull(document.activeElement, document) &&
-    !document.querySelector('[data-tab-rename-input="true"]')
-  )
-}
+/** Terminals that replaced one on screen: their first claim takes back only a keyboard nobody else holds. */
+export const rebuiltManagers = new WeakSet<PaneManager>()
 
 export function focusActivePane(manager: PaneManager): void {
   // Tab rename focuses next frame; queued layout focus must not blur it closed first.

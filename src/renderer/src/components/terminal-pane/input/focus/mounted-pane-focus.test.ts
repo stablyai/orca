@@ -7,7 +7,7 @@ import { ContextualTourOverlaySurface } from '@/components/contextual-tours/Cont
 import { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { focusPanePreservingOverlays } from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
 import { CONTEXTUAL_TOUR_IDS } from '#shared/feature-education/contextual-tours/contextual-tours'
-import { mountGetsFocus } from './mounted-pane-focus'
+import { focusActivePane, rebuiltManagers } from './mounted-pane-focus'
 
 const add = <K extends keyof HTMLElementTagNameMap>(tag: K, parent: Element = document.body) =>
   parent.appendChild(document.createElement(tag))
@@ -16,21 +16,25 @@ afterEach(() => document.body.replaceChildren())
 
 // Regression: a rebuilt terminal lost typed input beside a tip, or took it from a field in use.
 it('gives a rebuilt terminal only a keyboard nobody else holds', () => {
-  const manager = new PaneManager(add('div'), {})
-  const input = add('input')
-  input.focus()
-  expect(mountGetsFocus(manager, true, true)).toBe(false)
-  expect(mountGetsFocus(manager, true, false)).toBe(true)
-
-  const button = add('button')
-  button.focus()
-  expect(mountGetsFocus(manager, true, true)).toBe(false)
-
-  button.blur()
-  expect(mountGetsFocus(manager, true, true)).toBe(true)
-  input.dataset.tabRenameInput = 'true'
-  expect(mountGetsFocus(manager, true, true)).toBe(false)
-  manager.destroy()
+  const container = add('div')
+  const terminal = add('textarea', container)
+  const pane = { container, terminal }
+  const manager = Object.assign(new PaneManager(add('div'), {}), {
+    getPanes: () => [pane],
+    getActivePane: () => pane
+  })
+  const claim = (): Element | null => {
+    rebuiltManagers.add(manager)
+    focusActivePane(manager)
+    return document.activeElement
+  }
+  for (const holder of [add('input'), add('button')]) {
+    holder.focus()
+    expect(claim()).toBe(holder)
+    holder.blur()
+    expect(claim()).toBe(terminal)
+    terminal.blur()
+  }
 })
 
 it.each(CONTEXTUAL_TOUR_IDS)('lets a terminal have the keyboard the %s tip does not hold', (id) => {

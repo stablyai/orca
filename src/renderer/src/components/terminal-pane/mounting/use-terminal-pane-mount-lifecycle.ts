@@ -17,7 +17,7 @@ import { createTerminalPaneManagerOptions } from './terminal-pane-manager-option
 import { restoreTerminalPaneLayout } from '../layout/terminal-pane-layout-restore'
 import { runBootstrapSplitInMain } from '../layout/split/terminal-pane-bootstrap-split-in-main'
 import { installTerminalPaneMountEvents } from './terminal-pane-mount-events'
-import { mountGetsFocus } from '../input/focus/mounted-pane-focus'
+import { rebuiltManagers } from '../input/focus/mounted-pane-focus'
 import { cleanupTerminalPaneMount } from './terminal-pane-mount-cleanup'
 import type { UseTerminalPaneLifecycleDeps } from './terminal-pane-lifecycle-types'
 import type { TerminalPaneLifecycleRefs } from './use-terminal-pane-lifecycle-refs'
@@ -99,10 +99,12 @@ export function useTerminalPaneMountLifecycle(
         refs,
         mountFollowsTerminalPark,
         snapshots,
-        retainedInlineLayout,
-        isRebuild
+        retainedInlineLayout
       )
       if (current.managerRef.current) {
+        if (isRebuild) {
+          rebuiltManagers.add(current.managerRef.current)
+        }
         setMount({ tabId, worktreeId, cwd, manager: current.managerRef.current, phase: 'ready' })
       }
     }
@@ -157,8 +159,7 @@ function mountTerminalPane(
   refs: TerminalPaneLifecycleRefs,
   mountFollowsTerminalPark: boolean,
   snapshots: LocalScrollbackSnapshots,
-  retainedInlineLayout: UseTerminalPaneLifecycleDeps['initialLayoutRef']['current'],
-  isRebuild: boolean
+  retainedInlineLayout: UseTerminalPaneLifecycleDeps['initialLayoutRef']['current']
 ): (() => void) | undefined {
   const preparation = prepareTerminalPaneMount(
     deps,
@@ -217,12 +218,10 @@ function mountTerminalPane(
     window.__paneManagers = window.__paneManagers ?? new Map()
     window.__paneManagers.set(deps.tabId, manager)
   }
-  const takesFocus = mountGetsFocus(manager, deps.isActive, isRebuild)
   restoreTerminalPaneLayout({
     manager,
     deps,
-    ptyDeps,
-    takesFocus
+    ptyDeps
   })
 
   runBootstrapSplitInMain({
@@ -231,7 +230,7 @@ function mountTerminalPane(
     tabId: deps.tabId,
     ptyDeps,
     issueCommandSplit: deps.issueCommandSplit,
-    isActive: takesFocus
+    isActive: deps.isActive
   })
 
   if (deps.issueCommandSplit) {
