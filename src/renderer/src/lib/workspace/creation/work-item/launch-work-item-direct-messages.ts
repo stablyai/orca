@@ -3,15 +3,15 @@ import { notifyAgentLaunchFailure } from '@/lib/agent-session/launch/failure/age
 import {
   planAgentCliArgsSuffix,
   type AgentStartupShell
-} from '../../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
+} from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import { getAgentLabel } from '../../../agent-catalog/agent-catalog'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 
-import { isGitLabIssueUrl } from '../../../../../../shared/new-workspace/workspace-source'
+import { isGitLabIssueUrl } from '#shared/new-workspace/workspace-source'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
-export type DirectLaunchIssueLike = {
+type DirectLaunchIssueLike = {
   type: string
   number?: number | null
   url?: string

@@ -1,7 +1,7 @@
 import {
   isDurableMutation,
   isTerminalPromptMutation
-} from '../../../../../shared/orchestration/orchestration-rpc-contract'
+} from '#shared/orchestration/orchestration-rpc-contract'
 import {
   beginAtomicWorkerReceipt,
   openMutationReceiptAccess

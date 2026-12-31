@@ -1,5 +1,5 @@
-import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
-import type { HeldPtyInputSegment } from '../../../../shared/window-ownership/window-ownership-contracts'
+import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-kind'
+import type { HeldPtyInputSegment } from '#shared/window-ownership/window-ownership-contracts'
 
 type BufferedHeldSegment = {
   data: string

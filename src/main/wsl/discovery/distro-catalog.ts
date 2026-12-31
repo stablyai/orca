@@ -232,7 +232,7 @@ export async function listRunningWslDistrosAsync(
     return []
   }
   return resolveRunningWslDistros(
-    () =>
+    (noteAttemptStart) =>
       // A host known to lose redirected list output goes straight to the console.
       isWslListOutputLost()
         ? runningFromList('')
@@ -240,7 +240,7 @@ export async function listRunningWslDistrosAsync(
             ['--list', '--running', '--quiet'],
             { ...process.env, WSL_UTF8: '1' },
             WSL_PROBE_TIMEOUT_MS,
-            (probe) => runWslListProbe(probe, RUNNING_LIST_START_ALLOWANCE_MS)
+            (probe) => runWslListProbe(probe, RUNNING_LIST_START_ALLOWANCE_MS, noteAttemptStart)
           ).then(runningFromList),
     options
   )

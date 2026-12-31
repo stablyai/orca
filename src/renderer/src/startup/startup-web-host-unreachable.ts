@@ -4,8 +4,8 @@ import { isWebClient } from '../components/sidebar/workspace-card/controller/wor
 import {
   isRecoverableRemoteRuntimeConnectionError,
   toRemoteRuntimeClientErrorLike
-} from '../../../shared/remote-runtime/remote-runtime-client-error-classification'
-import type { RuntimeHostStatusSnapshot } from '../../../shared/remote-runtime/host-status/runtime-host-status'
+} from '#shared/remote-runtime/remote-runtime-client-error-classification'
+import type { RuntimeHostStatusSnapshot } from '#shared/remote-runtime/host-status/runtime-host-status'
 import { relaunchFromStartupNotice } from './startup-relaunch'
 
 function hasReadyTransport(snapshots: readonly RuntimeHostStatusSnapshot[]): boolean {

@@ -12,8 +12,8 @@ import { RestoredMailStageQueue, type RestoredMailEntry } from './restored-mail-
 /** When a mailbox is asked: once the chat host is up, then while its chat's lease reconciles. */
 export const RESTORED_MAIL_RECHECK_MS = [2_000, 10_000, 30_000, 60_000]
 /** Chat mailboxes offered per tick, max unfinished deliveries, and the gap between ticks while more are due. */
-export const RESTORED_MAIL_BATCH = 8
-export const RESTORED_MAIL_MAX_IN_FLIGHT = RESTORED_MAIL_BATCH
+const RESTORED_MAIL_BATCH = 8
+const RESTORED_MAIL_MAX_IN_FLIGHT = RESTORED_MAIL_BATCH
 export const RESTORED_MAIL_TICK_MS = 500
 /** Mailboxes checked per tick: ones no chat owns take no offer, but each check reads the database. */
 export const RESTORED_MAIL_MAX_CHECKS = 256
@@ -22,7 +22,7 @@ const RESTORED_MAIL_MAX_CONSECUTIVE_PROBE_ERRORS = 3
 /** `resumable`: idle-evicted, so recovery may start it. `cold`: a chat owns the mailbox, but recovery may
  *  not start its agent. `none`: no chat owns it. `no-host`: no chat host yet; paced like a
  *  chat's, so a host that comes up still finds the waiting ones' `settles` and `taken`. */
-export type RestoredChatAgent = 'running' | 'resumable' | 'unknown' | 'cold' | 'none' | 'no-host'
+type RestoredChatAgent = 'running' | 'resumable' | 'unknown' | 'cold' | 'none' | 'no-host'
 
 export class RestoredMailRedrive {
   private readonly stages = RESTORED_MAIL_RECHECK_MS.map(() => new RestoredMailStageQueue())

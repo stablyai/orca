@@ -1,9 +1,9 @@
 // A teammate's connection that names another teammate's workspace (`teammateView` on its auth): each
 // call runs as the owner's window view of that workspace runs (teammate-view-channel.ts), on a device
 // of its own beside the viewer's, the viewer acting.
-import type { Bot } from '../../../shared/bot-types'
-import type { TeammateViewAuth } from '../../../shared/remote-runtime/pairing/teammate-view-auth'
-import type { PersonWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
+import type { Bot } from '#shared/bot-types'
+import type { TeammateViewAuth } from '#shared/remote-runtime/pairing/teammate-view-auth'
+import type { PersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import type { RpcRequest } from '../../runtime/rpc/core'
 import { viewCallParamsToHome } from '../../runtime/environments/teammate-view/teammate-view-call-fingerprint'

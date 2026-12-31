@@ -2,7 +2,7 @@ import { useLayoutEffect, useState } from 'react'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useTakenWorkspaceNames } from '../runtime/use-taken-workspace-names'
 import { BottomDrawerModalHost } from '../../../components/bottom-drawer/bottom-drawer-modal-host'
@@ -17,6 +17,7 @@ import {
 } from './use-new-worktree-drawer-navigation'
 import { useGroupWorkspaceCreate } from './use-new-workspace-group-target'
 import { useModalLifecycle, useNewWorkspaceAvailability } from './use-new-workspace-modal-state'
+import { useRouteOffline } from '../../../components/host-connection/RouteOfflineBanner'
 import { LauncherBox, LauncherMenus } from '../../launcher/LauncherBox'
 import { useLauncherFrame } from '../../launcher/launcher-frame'
 import { launcherBoxState } from '../../launcher/launcher-box-state'
@@ -86,6 +87,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
   const hasOtherTarget =
     groupPick.options.length > 0 || groupPick.pickedName !== null || bots.pickedKey !== null
   const waitingForProjects = !hasOtherTarget && repos.length === 0
+  const offline = useRouteOffline({ hostId })
   const { existingWorktreePaths, retiredWorktreeNames } = useTakenWorkspaceNames(
     client,
     selectedRepo?.id,
@@ -288,6 +290,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
           interactive={formInteractive}
           draft={draft}
           loading={repoCatalog.loading && !hasOtherTarget}
+          away={offline.state !== null}
           hasRepos={repos.length > 0 || hasOtherTarget}
           // A failed project read doesn't hide groups or a bot that can still be picked.
           loadError={hasOtherTarget ? null : repoCatalog.loadError}
@@ -320,6 +323,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
               model={box}
               waitingForProjects={waitingForProjects}
               loadingProjects={repoCatalog.loading}
+              offline={machine ? { ...offline, hostName: machine.label } : offline}
               anchors={menuAnchors}
               active={formInteractive}
               typing={typing}
@@ -367,6 +371,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
           selectedRepo={selectedRepo}
           repos={hostRepos}
           pasteRepos={pasteRepos}
+          linearWorkspaceId={runtime.linearWorkspaceId}
           jiraSiteId={runtime.jiraConnection.selection}
           jiraSites={runtime.jiraConnection.sites}
           sshReady={!executionTarget.sshGate.requiresConnection}

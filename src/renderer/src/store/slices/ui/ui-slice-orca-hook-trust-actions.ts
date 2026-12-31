@@ -1,9 +1,9 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { UISlice } from './ui-slice-contract'
-import type { UiMutateOrcaHookTrustParams } from '../../../../../shared/rpc-contract/client-ui/client-ui-hook-trust-params'
-import type { PersistedTrustedOrcaHooks } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { UiMutateOrcaHookTrustParams } from '#shared/rpc-contract/client-ui/client-ui-hook-trust-params'
+import type { PersistedTrustedOrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   applyOrcaHookTrustMutation,
   isPairedRuntimeHostId,
