@@ -12,6 +12,7 @@ import {
   type QuestionReconcilerInstall
 } from '../../orchestration/mailbox/questions/question-reconciler-install'
 import { isMailboxTerminalTakingInput } from '../../orchestration/mailbox/routing/mailbox-owner'
+import { agentMainAgentVerdict } from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
 import type { RuntimeBotsDeps } from '../runtime-bots-contract'
 
 /** Decides when an agent question's asker is told its taker stopped without answering. */
@@ -75,7 +76,11 @@ export class AgentQuestionChecks {
           asking,
           awaitsPerson: asking || phases.includes('needs-you'),
           takesInput: isMailboxTerminalTakingInput(terminal),
-          working: phases.includes('working')
+          working: phases.includes('working'),
+          succeeded: paneKeys.every((paneKey) => {
+            const row = agents.agentTransitions.latestRow(paneKey)
+            return row !== null && agentMainAgentVerdict(row) === 'success'
+          })
         }
       },
       terminalHandingOver: (ptyId) => mail().orchestrationMailboxPointerDelivery.handingOver(ptyId),
