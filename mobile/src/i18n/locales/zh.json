@@ -1884,7 +1884,8 @@
       "waitingFor": "正在等待 {{host}}",
       "waiting": "正在等待你的电脑",
       "reconnect": "重新连接",
-      "nothingChanged": "无法连接到你的电脑。未做任何更改"
+      "nothingChanged": "无法连接到你的电脑。未做任何更改",
+      "mayHaveGoneThrough": "连接已断开。操作可能已经完成，请先确认再重试。"
     },
     "noMatch": {
       "title": "无匹配结果",
@@ -6155,7 +6156,7 @@
     "filterPickers": {
       "allTeams": "所有团队",
       "changeStatus": "更改状态",
-      "statesFailed": "无法加载状态，请重新打开后重试",
+      "statesFailed": "无法加载状态。",
       "loadingStates": "正在加载状态…",
       "noStates": "无可用状态",
       "switchWorkspaceFailed": "切换工作区失败",

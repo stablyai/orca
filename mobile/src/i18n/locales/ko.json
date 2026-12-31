@@ -1954,7 +1954,8 @@
       "waitingFor": "{{host}} 연결 대기 중",
       "waiting": "컴퓨터 연결 대기 중",
       "reconnect": "다시 연결",
-      "nothingChanged": "컴퓨터에 연결할 수 없습니다. 변경된 내용은 없습니다."
+      "nothingChanged": "컴퓨터에 연결할 수 없습니다. 변경된 내용은 없습니다.",
+      "mayHaveGoneThrough": "연결이 끊어졌습니다. 이미 처리되었을 수 있으니 다시 시도하기 전에 확인하세요."
     },
     "noMatch": {
       "title": "일치하는 항목 없음",
@@ -6337,7 +6338,7 @@
     "filterPickers": {
       "allTeams": "모든 팀",
       "changeStatus": "상태 변경",
-      "statesFailed": "상태를 불러오지 못했습니다. 닫았다가 다시 열어 보세요.",
+      "statesFailed": "상태를 불러오지 못했습니다.",
       "loadingStates": "상태 로드 중…",
       "noStates": "사용 가능한 상태가 없습니다.",
       "switchWorkspaceFailed": "워크스페이스를 전환하지 못했습니다.",

@@ -2035,7 +2035,8 @@
       "waitingFor": "Esperando por {{host}}",
       "waiting": "Aguardando seu computador",
       "reconnect": "Reconectar",
-      "nothingChanged": "Não foi possível conectar ao seu computador. Nada foi alterado."
+      "nothingChanged": "Não foi possível conectar ao seu computador. Nada foi alterado.",
+      "mayHaveGoneThrough": "A conexão caiu. A ação pode ter sido concluída, então verifique antes de tentar de novo."
     },
     "noMatch": {
       "title": "Nenhuma correspondência",
@@ -6394,7 +6395,7 @@
       "teams_many": "{{count}} equipes",
       "teams_one": "{{count}} equipe",
       "teams_other": "{{count}} equipes",
-      "statesFailed": "Não foi possível carregar os estados. Reabra para tentar novamente."
+      "statesFailed": "Não foi possível carregar os estados."
     },
     "githubProjectList": {
       "browseProjects": "Navegar pelos projetos",

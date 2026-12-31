@@ -1960,7 +1960,8 @@
       "waitingFor": "Warten auf {{host}}",
       "waiting": "Warten auf deinen Computer",
       "reconnect": "Erneut verbinden",
-      "nothingChanged": "Dein Computer ist nicht erreichbar. Es wurde nichts geändert."
+      "nothingChanged": "Dein Computer ist nicht erreichbar. Es wurde nichts geändert.",
+      "mayHaveGoneThrough": "Die Verbindung ist abgebrochen. Es könnte trotzdem geklappt haben. Prüfe es, bevor du es erneut versuchst."
     },
     "noMatch": {
       "title": "Keine Treffer",
@@ -6338,7 +6339,7 @@
     "filterPickers": {
       "allTeams": "Alle Teams",
       "changeStatus": "Status ändern",
-      "statesFailed": "Status konnten nicht geladen werden. Zum erneuten Versuch noch einmal öffnen.",
+      "statesFailed": "Status konnten nicht geladen werden.",
       "loadingStates": "Statusoptionen werden geladen…",
       "noStates": "Keine Statusoptionen verfügbar",
       "switchWorkspaceFailed": "Arbeitsbereich konnte nicht gewechselt werden.",
