@@ -22,6 +22,8 @@ type Attempt = {
   /** Step-1 username captured when this attempt started, insulated from later non-secret submits. */
   fallbackUsername: string | null
   startedAt: number
+  // With overlapping logins, only this action can confirm the submission. Null means ambiguous.
+  requiredAction?: string | null
   // submitted: still on the same document, and only the form going away counts as success (an
   // in-page route change alone doesn't, as in Chromium); navigating: a cross-document load
   // started; loaded: the next document is ready and we wait to see if the form comes back.
@@ -46,6 +48,45 @@ const NEXT_DOCUMENT_SETTLE_MS = 2500
 // Chrome keeps a username typed on step one of a sign-in for five minutes.
 const USERNAME_CANDIDATE_TTL_MS = 5 * 60 * 1000
 const MAX_USERNAME_CANDIDATES = 10
+
+function endpoint(url: string | null): string | null {
+  const parsed = url && URL.parse(url)
+  return parsed && (parsed.protocol === 'https:' || parsed.protocol === 'http:')
+    ? `${parsed.origin}${parsed.pathname}`
+    : null
+}
+
+// Chromium already canonicalizes the navigation URL. Never parse a potentially large GET query.
+function targetsAction(url: string | undefined, action: string | null): boolean {
+  if (!action || !url?.startsWith(action)) {
+    return false
+  }
+  const next = url[action.length]
+  return next === undefined || next === '?' || next === '#'
+}
+
+function requiredAction(
+  current: BrowserPasswordGuestCapture,
+  other: BrowserPasswordGuestCapture | undefined,
+  previous?: string | null
+): string | null | undefined {
+  if (
+    !other ||
+    (current.formSignature === other.formSignature &&
+      current.username === other.username &&
+      current.password === other.password &&
+      current.newPassword === other.newPassword)
+  ) {
+    return previous
+  }
+  // Keep one action, never the previous login. More competitors make the redirect ambiguous.
+  if (previous !== undefined) {
+    return null
+  }
+  const action = endpoint(current.action)
+  const competing = endpoint(other.action)
+  return competing && action !== competing ? action : null
+}
 
 function hasSecret(capture: BrowserPasswordGuestCapture): boolean {
   return Boolean(capture.password || capture.newPassword)
@@ -75,14 +116,21 @@ export class BrowserPasswordLoginTracker {
     }
   }
 
-  submitted(origin: string, capture: BrowserPasswordGuestCapture): void {
+  submitted(origin: string, capture: BrowserPasswordGuestCapture, loading = false): void {
     if (!hasSecret(capture)) {
       if (capture.username) {
         this.rememberUsername(origin, capture.username)
       }
       return
     }
-    this.startAttempt(origin, capture, 'submitted')
+    const previous = this.attempt ?? undefined
+    // Allow corrections after inline validation unless another form or a live load can still win.
+    const overlaps =
+      previous?.stage === 'submitted'
+        ? previous.requiredAction !== undefined ||
+          previous.capture.formSignature !== capture.formSignature
+        : loading && previous?.stage === 'navigating'
+    this.startAttempt(origin, capture, 'submitted', overlaps ? previous : undefined)
     this.schedule(BROWSER_PASSWORD_SAME_DOCUMENT_FAILURE_MS, () => {
       if (this.attempt?.stage === 'submitted') {
         this.dropAttempt()
@@ -90,10 +138,21 @@ export class BrowserPasswordLoginTracker {
     })
   }
 
-  navigationStarted(rendererInitiated: boolean): void {
+  navigationStarted(rendererInitiated: boolean, url?: string): void {
     this.lastSameDocSuccess = null
-    if (this.attempt && (this.attempt.stage === 'submitted' || rendererInitiated)) {
-      this.attempt.stage = 'navigating'
+    const attempt = this.attempt
+    if (attempt && (attempt.stage === 'submitted' || rendererInitiated)) {
+      const action = requiredAction(
+        attempt.capture,
+        attempt.stage === 'loaded' ? undefined : this.pendingCapture?.capture,
+        attempt.requiredAction
+      )
+      if (action !== undefined && (!rendererInitiated || !targetsAction(url, action))) {
+        return this.dropAttempt()
+      }
+      this.pendingCapture = null
+      attempt.requiredAction = action
+      attempt.stage = 'navigating'
       this.cancelTimer()
       return
     }
@@ -108,8 +167,14 @@ export class BrowserPasswordLoginTracker {
 
   navigated(httpStatus: number): void {
     if (this.attempt?.stage !== 'navigating') {
+      // A previous request committed before the competing submission ever navigated.
+      if (this.attempt?.requiredAction !== undefined) {
+        this.dropAttempt()
+      }
       return
     }
+    this.attempt.requiredAction = undefined
+    this.pendingCapture = null
     if (httpStatus >= 400) {
       this.dropAttempt()
     }
@@ -179,7 +244,8 @@ export class BrowserPasswordLoginTracker {
   private startAttempt(
     origin: string,
     capture: BrowserPasswordGuestCapture,
-    stage: Attempt['stage']
+    stage: Attempt['stage'],
+    previous?: Attempt
   ): void {
     this.cancelTimer()
     this.pendingCapture = null
@@ -191,6 +257,7 @@ export class BrowserPasswordLoginTracker {
     this.attempt = {
       origin,
       capture,
+      requiredAction: requiredAction(capture, previous?.capture, previous?.requiredAction),
       fallbackUsername: capture.username ? null : this.peekUsername(origin),
       startedAt: this.options.now(),
       stage,
