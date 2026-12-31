@@ -10761,9 +10761,6 @@
           "codexConfigSyncUnreadableSource": "Codex utilise toujours les derniers paramètres synchronisés car {{value0}} n'a pas pu être lu. Vérifiez les permissions de ce fichier.",
           "62ab430f94": "Collez l'en-tête Cookie complet depuis DevTools → Réseau → toute requête opencode.ai, y compris __Host-console_session (par ex.",
           "0335bd31d5": "Collez l’en-tête Cookie complet d’opencode.ai, y compris __Host-console_session, pour la récupération de la limite de débit.",
-          "codexLoginLinkPending": "Ouvrez ce lien dans le navigateur ou le profil à utiliser pour vous connecter à Codex.",
-          "codexLoginLinkCopy": "Copier le lien",
-          "codexLoginLinkOpen": "Ouvrir",
           "7c5d8a4e1b": "La clé API MiniMax n'a pas été enregistrée.",
           "4d2c7b9e83": "Clé API MiniMax enregistrée.",
           "f8a4b9d210": "Point de terminaison MiniMax",
@@ -19304,6 +19301,14 @@
           "pairedDescription": "Il ne pourra pas se connecter tant que vous ne l’aurez pas appairé à nouveau.",
           "removed": "Téléphone retiré",
           "notRemoved": "Impossible de retirer le téléphone"
+        },
+        "relayUnavailableReason": {
+          "network": "Orca n’a pas pu se connecter au service Relay. Vérifiez votre connexion réseau ou le DNS, ou utilisez le LAN.",
+          "timeout": "Le service Relay n’a pas répondu à temps. Vérifiez votre connexion réseau ou utilisez le LAN.",
+          "proxy": "Orca n’a pas pu appliquer vos paramètres de proxy et ne s’est donc pas connecté à Relay. Vérifiez vos paramètres de proxy ou utilisez le LAN.",
+          "serverError": "Le service Relay a renvoyé une erreur (HTTP {{status}}). Réessayez plus tard ou utilisez le LAN.",
+          "connectionClosed": "La connexion d’Orca au service Relay s’est fermée. Réessayez plus tard ou utilisez le LAN.",
+          "unknown": "Orca Relay n’est pas connecté pour le moment. Réessayez plus tard ou utilisez le LAN."
         }
       },
       "gitlab": {
@@ -23716,7 +23721,6 @@
         "codeLanguagePick": "Langage du bloc de code",
         "retryUpload": "Réessayer le téléversement",
         "uploadFailed": "Échec du téléversement",
-        "uploadingLabel": "Téléversement",
         "waitingForUpload": "En attente de la fin du téléversement…",
         "pasteSaving": "Enregistrement du texte collé…",
         "mentionUnavailable": "Impossible d’envoyer dans ce chat",
@@ -25845,6 +25849,7 @@
         "continuesOn": "Se poursuit sur {{computer}}",
         "connect": "Se connecter",
         "tryAgain": "Réessayer",
+        "continueInCopy": "Continuer dans une copie",
         "keepHere": "Garder ici",
         "notThere": "Le chat n’est pas sur {{computer}}.",
         "cannotReach": "Impossible de joindre {{computer}}. Le chat y est peut-être déjà.",
@@ -26886,7 +26891,7 @@
           "gitUnknown": "Impossible de lire le statut Git",
           "wslStopped": "La distribution WSL n’est pas en cours d’exécution",
           "archiveUnavailable": "Archivage indisponible",
-          "archiveScript": "Possède un script d'archivage",
+          "archiveScript": "Possède peut-être un script d'archivage",
           "removing": "Déjà en cours de suppression",
           "folderWorkspaceSibling": "Un autre dépôt de cet espace de travail est encore utilisé",
           "waiting": "En attente",
@@ -28455,6 +28460,16 @@
         "insert": "Insérer",
         "codeBlock": "Bloc de code",
         "math": "Mathématiques"
+      },
+      "page": {
+        "titlePlaceholder": "Page sans titre",
+        "starterTodo": "Liste de tâches",
+        "starterTracker": "Suivi de projet",
+        "starterWeekly": "Point hebdomadaire",
+        "starterFeedback": "Suivi des retours",
+        "moreTemplates": "Plus de modèles",
+        "templateReadError": "Impossible de lire le modèle.",
+        "templatesDescription": "Choisissez un modèle Markdown à insérer."
       }
     },
     "fileLoad": {
@@ -29089,6 +29104,12 @@
     "sessionAccountUnknown": "Inconnu",
     "errors": {
       "runtimeHostsUnavailable": "Les hôtes d'exécution sont indisponibles."
+    },
+    "oldFolder": {
+      "title": "Reprendre dans le dossier d’origine ?",
+      "description": "Ce chat s’est déroulé dans {{folder}}. Son espace de travail a peut-être été déplacé depuis vers un lecteur Windows. Dans ce cas, un agent lancé là modifiera des fichiers que vous ne voyez pas dans votre espace de travail.",
+      "handOff": "Pour continuer dans votre espace de travail, utilisez « {{action}} ».",
+      "confirm": "Reprendre dans le dossier d’origine"
     }
   },
   "common": {
@@ -29651,6 +29672,13 @@
     "failed": "Échec de l'ouverture du fichier."
   },
   "terminal": {
+    "accountRefusal": {
+      "removed": "Compte {{agent}} supprimé",
+      "removedDetail": "La conversation de ce terminal a été supprimée avec lui.",
+      "unreadable": "Impossible de lire le compte {{agent}}",
+      "tryAgain": "Réessayer",
+      "trying": "Nouvelle tentative…"
+    },
     "codexRestart": {
       "sharedWindowsHistory": "Orca ne peut pas redémarrer Codex en toute sécurité avec le compte sélectionné. Réessayez l’action « Redémarrer » ou ouvrez un nouveau volet Codex.",
       "title": "Compte Codex changé",
@@ -32869,6 +32897,7 @@
       "emptySubtitle": "Posez n’importe quelle question à {{name}}. Il se souvient de l’essentiel d’un chat à l’autre.",
       "nothingToReport": "Rien à signaler",
       "mentionPaused": "En pause",
+      "mentionNameOnHost": "{{name}} sur {{host}}",
       "mentionUnreachable": "Injoignable",
       "mentionPlaceholder": "Posez une question, @ ou /",
       "mentionLabel": "Bot mentionné : {{name}}",
@@ -36003,7 +36032,7 @@
         "slackRefusedReason": "Slack a refusé de configurer l’app : {{reason}}",
         "unknownBot": "Orca Cloud n’a pas encore vu ce bot. Réessayez dans une minute.",
         "wrongWorkspace": "L’app Slack de ce bot se trouve dans un autre espace de travail. Retirez-la d’abord de Slack.",
-        "workspaceLimit": "Ce bot est déjà dans {{count}} espaces de travail Slack, le maximum possible. Retirez-le de l’un d’eux, puis réessayez.",
+        "workspaceLimit": "Ce bot a atteint la limite de {{count}} espaces de travail Slack, y compris ceux où il n’est pas encore installé. Retirez-le d’un espace de travail à la fois, en réessayant après chacun.",
         "notInstalled": "Ajoutez d’abord ce bot à Slack.",
         "signedOut": "Connectez-vous à Orca Cloud pour connecter Slack.",
         "unreachable": "Impossible de joindre Orca Cloud. Vérifiez votre connexion et réessayez.",

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
 import { acpLaunchSpecFor } from '../../agent-acp/acp-launch-registry'
 import { KILO_LAUNCH_SPEC } from '../../kilo/kilo-acp-launch-spec'
@@ -10,6 +10,8 @@ import {
 } from '../../native-chat/agent-session-wire/options/structured-agent-session-resting-options'
 import { acpStructuredAgentDefinition } from '../session/acp-structured-agent-definitions'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
+import { readSessionModels } from '../discovery/acp-listing-session-models'
+import type { AcpSessionEvent } from '../protocol/acp-session-events'
 
 const OPENCODE_LISTED_MODELS: AgentSessionModelOption[] = [
   {
@@ -60,6 +62,74 @@ const AGENT_SPECS = [
   ['opencode2', acpLaunchSpecFor('opencode2')!],
   ['kilo', KILO_LAUNCH_SPEC]
 ] as const
+
+it.each([0, 100])(
+  'keeps a custom provider when OpenCode replaces its menu %i ms after session/new',
+  async (delay) => {
+    const menu = (id: string) => [
+      {
+        id: 'model',
+        name: 'Model',
+        type: 'select' as const,
+        currentValue: id,
+        options: [{ value: id, name: id }]
+      }
+    ]
+    let notify: ((event: AcpSessionEvent) => void) | undefined
+    const report = (sessionId: string, id: string) =>
+      notify?.({
+        kind: 'known',
+        notification: {
+          sessionId,
+          update: { sessionUpdate: 'config_option_update', configOptions: menu(id) }
+        }
+      })
+    vi.useFakeTimers()
+    try {
+      const result = readSessionModels({
+        spec: acpLaunchSpecFor('opencode2')!,
+        listing: { kind: 'session', listingNamesConfiguredModel: false },
+        workspace: '/work',
+        connection: {
+          initialize: async () => ({
+            protocolVersion: 1,
+            agentCapabilities: { sessionCapabilities: { delete: {} } }
+          }),
+          subscribe: (listener: (event: AcpSessionEvent) => void) => {
+            notify = listener
+            return () => {
+              notify = undefined
+            }
+          },
+          start: async (_, received) => {
+            vi.advanceTimersByTime(5_140)
+            const started = {
+              kind: 'new' as const,
+              sessionId: 'probe',
+              response: { sessionId: 'probe', configOptions: menu('opencode/free') }
+            }
+            received?.(started)
+            report('another', 'other/model')
+            report('probe', 'opencode/free')
+            if (delay === 0) {
+              report('probe', 'custom/writer')
+            } else {
+              setTimeout(() => report('probe', 'custom/writer'), delay)
+            }
+            return started
+          },
+          deleteSession: async () => ({}),
+          setConfigOption: async () => ({ configOptions: [] }),
+          close: async () => true
+        }
+      })
+      await vi.runAllTimersAsync()
+      expect((await result).models.map((model) => model.id)).toEqual(['custom/writer'])
+    } finally {
+      vi.useRealTimers()
+    }
+  }
+)
 
 async function readRestingOptions(
   agent: string,

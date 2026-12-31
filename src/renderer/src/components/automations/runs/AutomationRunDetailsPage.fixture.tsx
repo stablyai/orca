@@ -185,6 +185,18 @@ const scenarios = {
       usage: makeRunUsage({ totalTokens: 21_000, estimatedCostUsd: 0.08 })
     }
   },
+  usageNotEnabled: {
+    run: {
+      workspaceId: 'ws-2',
+      workspaceDisplayName: 'Release notes',
+      usage: makeRunUsage({
+        status: 'unavailable',
+        totalTokens: null,
+        estimatedCostUsd: null,
+        unavailableReason: 'usage_not_enabled'
+      })
+    }
+  },
   notLaunched: {
     run: {
       status: 'pending',
@@ -246,6 +258,10 @@ export const shortNameWideLargeText = defineFixture({
 export const shortNameNarrow = defineFixture({
   width: 400,
   render: () => renderRunPage('run-23', scenarios.shortName)
+})
+export const usageNotEnabledWide = defineFixture({
+  width: 1280,
+  render: () => renderRunPage('run-23', scenarios.usageNotEnabled)
 })
 export const notLaunchedWide = defineFixture({
   width: 1280,
