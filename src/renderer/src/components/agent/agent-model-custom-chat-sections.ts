@@ -3,7 +3,11 @@ import type {
   AgentModelPickerRow as Row,
   AgentModelPickerSectionContent as Section
 } from './AgentModelPickerSection'
-import { choiceMatches, type AgentPickerChoice } from './agent-picker-search-rows'
+import {
+  AGENT_SETTINGS_CHOICE,
+  choiceMatches,
+  type AgentPickerChoice
+} from './agent-picker-search-rows'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { AgentPickerModel } from '#shared/agent-launch/picker/agent-launch-picker'
 import { splitAgentPickerGroupModels } from '#shared/agent-launch/picker/agent-launch-picker-groups'
@@ -25,10 +29,14 @@ export function splitCustomChatChoices(choices: readonly AgentPickerChoice[]): {
 }
 
 /** Sections that stay below the custom agents. */
-const TRAILING_SECTIONS: ReadonlySet<string> = new Set(['blank', 'found-others', 'blocked-agents'])
+const TRAILING_SECTIONS: ReadonlySet<string> = new Set([
+  'blank',
+  AGENT_SETTINGS_CHOICE,
+  'blocked-agents'
+])
 
 /** Model rows for custom ACP chat choices, placed under the agent in use on the home list and after
- *  the found models in a search. */
+ *  the found models, bots and Blank Terminal in a search. */
 export function customChatSections({
   baseSections,
   openedOn,
