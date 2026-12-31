@@ -225,6 +225,8 @@ export async function readReplyEvidence(
     submissionOf,
     inCut,
     passedOver,
+    // A cut whose "Continue." was refused before it was recorded: none will name a lost send any more.
+    cutAlone: rows.some((row) => row.cut?.kind === 'restart' && row.claimMessageId === undefined),
     turnOpenedBy,
     cutOpener,
     claimVerdict,
@@ -389,6 +391,9 @@ export function rowVerdict(
     }
     if (isLost(submission) && submission.reason === DISPATCH_DOUBT_PROVIDER_EXITED) {
       return { outcome: 'interrupted' }
+    }
+    if (isLost(submission) && settled && view.cutAlone) {
+      return { outcome: 'interrupted', failure: UNCONFIRMED }
     }
   }
   // Delivered, no turn proves it took it, and the chat is idle after a later turn ended or it was
