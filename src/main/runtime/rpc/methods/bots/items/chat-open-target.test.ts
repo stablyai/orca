@@ -89,12 +89,18 @@ function askFrom(asker: string, tabs: readonly string[]) {
   items.set(uid, ask, { ...owner, chatId: asker }, 2_000)
 
   const runtime = {
-    bots: { assertEnabled: () => {}, list: () => [BOT] },
-    botItems,
-    lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
-    listAutomationRuns: () => [{ automationId: 'wait', chatSessionId: SIDE_CHAT }],
-    showAutomation: () => ({ bot: { botId: BOT.id, runsIn: 'chat' } }),
     parts: {
+      commands: {
+        automations: {
+          listRuns: () => [{ automationId: 'wait', chatSessionId: SIDE_CHAT }],
+          show: () => ({ bot: { botId: BOT.id, runsIn: 'chat' } })
+        }
+      },
+      bots: {
+        botItems,
+        lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+        records: { assertEnabled: () => {}, list: () => [BOT] }
+      },
       orchestration: {
         getOrchestrationDb: () => db,
         getExistingOrchestrationDb: () => db

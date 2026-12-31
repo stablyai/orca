@@ -2,7 +2,7 @@ import { translateMain } from '../i18n/main-i18n'
 import type { BrowserWindow } from 'electron'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { sendToMainWindow } from './app-window-routing'
-import type { KeybindingOverrides } from '../../shared/keybindings/types'
+import type { KeybindingOverrides } from '#shared/keybindings/types'
 import { openAppWindow } from './app-window-factory'
 import { appWindowOfKind } from './app-window-registry'
 

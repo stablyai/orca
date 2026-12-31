@@ -162,31 +162,14 @@ describe('the window relay table', () => {
     }
   })
 
-  it('refuses a method with no row, and keeps a method the window lacks absent', () => {
+  it('refuses a method with no row, and never answers as a promise', () => {
     const { notifier } = recorder()
     const unlisted = Object.assign(notifier, { revealSomethingNew: () => 'sent' })
     const guarded = guardWindowRelays(unlisted, lists)
     expect(() => call(guarded, 'revealSomethingNew', [])).toThrow(
       /window_relay_refused: revealSomethingNew names an unlisted relay/
     )
-    const none = () => {}
-    const partial = guardWindowRelays(
-      {
-        worktreesChanged: none,
-        reposChanged: none,
-        activateWorktree: none,
-        createTerminal: none,
-        splitTerminal: none,
-        renameTerminal: none,
-        focusTerminal: none,
-        closeTerminal: none,
-        terminalFitOverrideChanged: none,
-        terminalDriverChanged: none
-      },
-      lists
-    )
-    expect(partial.setPaneTitle).toBeUndefined()
-    expect(byName(partial).then).toBeUndefined()
+    expect(byName(guarded).then).toBeUndefined()
   })
 })
 

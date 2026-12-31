@@ -23,7 +23,7 @@ import type { TerminalWorkerTurnStops } from '../../orchestration/workers/turn-s
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentStatusStoreView } from '../../sidebar-inputs/workspace-facts/workspace-activity-facts-producer'
 import { registerBoundPty } from '../layout/bind-first-pane.test-fixture'
-import { AGENT_SESSION_RESTART_CONTINUATION_MESSAGE } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
+import { AGENT_SESSION_RESTART_CONTINUATION_MESSAGE } from '#shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
 
 vi.mock('electron', () => ({
   app: { getPath: vi.fn(() => tmpdir()), isPackaged: false },
@@ -97,7 +97,7 @@ function mainRestartRun(runtime: Awaited<ReturnType<typeof createRuntime>>['runt
 }
 
 function takeOverPaneHandle(runtime: OrcaRuntimeService): void {
-  runtime.registerPreAllocatedHandleForPty('pty-restarted', TERMINAL_HANDLE)
+  runtime.parts.records.registerPreAllocatedHandleForPty('pty-restarted', TERMINAL_HANDLE)
   registerBoundPty(runtime, 'pty-restarted', WORKTREE_ID, null, {
     tabId: TAB_ID,
     leafId: LEAF_ID,
@@ -158,7 +158,7 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
         db.dispatches.getDispatchContextById(dispatchId)!.consumer_generation
 
       // First replacement: SessionEnd arrives before PTY exit, then the new process binds.
-      const settleFirst = runtime.intentionalPtyStops.mark(
+      const settleFirst = runtime.parts.records.intentionalPtyStops.mark(
         PTY_ID,
         'replaced-resume',
         'mailbox-incarnation'
@@ -196,7 +196,7 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
       ).toBe('pty-replacement-1:incarnation-1')
 
       // Second replacement binds again without being blocked by a restart stage.
-      const settleSecond = runtime.intentionalPtyStops.mark(
+      const settleSecond = runtime.parts.records.intentionalPtyStops.mark(
         'pty-replacement-1',
         'replaced-resume',
         'incarnation-1'
@@ -343,7 +343,7 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
     try {
       const { runtime } = await createRuntime(db, { launchAgent: 'claude' })
       const dispatchId = seedReadyWorker(db, { retained: true })
-      const settle = runtime.intentionalPtyStops.mark(
+      const settle = runtime.parts.records.intentionalPtyStops.mark(
         PTY_ID,
         'replaced-resume',
         'mailbox-incarnation'
@@ -372,7 +372,7 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
     try {
       const { runtime } = await createRuntime(db, { launchAgent: 'claude' })
       const dispatchId = seedReadyWorker(db)
-      const settle = runtime.intentionalPtyStops.mark(
+      const settle = runtime.parts.records.intentionalPtyStops.mark(
         PTY_ID,
         'replaced-resume',
         'mailbox-incarnation'

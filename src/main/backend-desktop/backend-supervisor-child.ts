@@ -1,24 +1,24 @@
-import { hostedBrowserDisconnected, hostedBrowserReady } from './backend-hosted-browser-control'
+import type { AgentSessionResumeTrigger } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import { spawnProcess } from '@orca/process-host'
 import { dirname } from 'node:path'
 import { MessageChannelMain, session, utilityProcess, type UtilityProcess } from 'electron'
 import { handleElectronProxyLogin } from '../network/electron-proxy-credentials'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import { scheduleCrashpadDumpPrune } from '../crash-reporting/capture/crashpad-capture'
-import { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
+import { BackendPortRpc } from '#shared/backend/backend-port-rpc'
 import {
   desktopAppResourcesPathEnv,
   resolveDevBunAotCoreRuntimePath,
   resolveReadyDesktopBunAotRuntimePath
-} from '../../shared/runtime/desktop-bun-aot-runtime'
-import { deleteEnvKeys } from '../../shared/runtime/install-sibling-require'
-import { buildOrcaInternalChildArgs } from '../../shared/runtime/orcad-internal-child'
+} from '#shared/runtime/desktop-bun-aot-runtime'
+import { deleteEnvKeys } from '#shared/runtime/install-sibling-require'
+import { buildOrcaInternalChildArgs } from '#shared/runtime/orcad-internal-child'
 import { createBackendParentIpcBridge } from '../backend/backend-ipc-port'
 import {
   BACKEND_UTILITY_PROCESS_NAME,
   type BackendSupervisorRole
-} from '../../shared/backend/backend-service-contract'
-import { BACKEND_RUNTIME_RPC_LIMITS } from '../../shared/backend/backend-runtime-contract'
+} from '#shared/backend/backend-service-contract'
+import { BACKEND_RUNTIME_RPC_LIMITS } from '#shared/backend/backend-runtime-contract'
 import { backendMessagePort } from '../backend/backend-message-port'
 import {
   currentWorkerEntryLayout,
@@ -34,6 +34,7 @@ import {
   terminateBackendChild,
   type BackendChildMessage
 } from './backend-desktop-capabilities'
+import { createBackendSpeechProcesses } from './backend-speech-processes'
 import { createBackendHeavyWorkers } from '../host/electron-utility-worker-hosts'
 import { sendBackendBootstrap } from './backend-bootstrap'
 import { withInheritedWorkerCompileCacheEnv } from '../worker-threads/worker-compile-cache-env'
@@ -117,7 +118,6 @@ function forkBackend(role: BackendSupervisorRole, startedAt: number) {
 
 export function spawnBackendChild(args: {
   windowRestoresTerminals: boolean
-  coreReadyAt?: number
   role: BackendSupervisorRole
   store: UsageWorktreeSource | null
   options?: BackendSupervisorOptions
@@ -134,7 +134,7 @@ export function spawnBackendChild(args: {
   const msg = backendRoleMessages(args.role)
   const startedAt = performance.now()
   const { port1, port2 } = new MessageChannelMain()
-  let heavyWorkers: ReturnType<typeof createBackendHeavyWorkers> | undefined
+  let disposeSpeech: (() => void) | undefined
   const control: BackendPortRpc = new BackendPortRpc(
     backendMessagePort(port1),
     'desktop',
@@ -145,9 +145,10 @@ export function spawnBackendChild(args: {
       args.role === 'runtime'
         ? { handle: (params) => heavyWorkers?.handle(params) ?? null }
         : undefined,
-      () => control
+      () => control,
+      args.role === 'runtime' ? (params) => speech.handle(params) : undefined
     ),
-    () => hostedBrowserDisconnected(control),
+    () => disposeSpeech?.(),
     undefined,
     {
       limits:
@@ -171,9 +172,6 @@ export function spawnBackendChild(args: {
     throw error
   }
   const { child, bridge, healthProbe, runtimeSession } = processHandle
-  if (args.role === 'runtime') {
-    heavyWorkers = createBackendHeavyWorkers(child)
-  }
   if (runtimeSession) {
     child.on('login', (event, details, authInfo, callback) => {
       if (details.firstAuthAttempt && args.isCurrent(child)) {
@@ -181,6 +179,12 @@ export function spawnBackendChild(args: {
       }
     })
   }
+  const speech = createBackendSpeechProcesses(
+    child,
+    () => !!runtimeSession && args.isCurrent(child)
+  )
+  disposeSpeech = speech.dispose
+  const heavyWorkers = args.role === 'runtime' ? createBackendHeavyWorkers(child) : undefined
   let isReady = false,
     settled = false,
     disposed = false,
@@ -246,7 +250,7 @@ export function spawnBackendChild(args: {
       return
     }
     exitHandled = true
-    hostedBrowserDisconnected(control)
+    speech.dispose()
     heavyWorkers?.dispose()
     clearAll()
     const expected = disposed || args.isIdleRetired(child) || !args.isDesiredRunning()
@@ -299,9 +303,6 @@ export function spawnBackendChild(args: {
         startupTimer.clear()
         healthProbe.markReady(childPid ?? child.pid, () => !exitHandled)
         control.notePeerActivity()
-        if (args.role === 'runtime') {
-          hostedBrowserReady(control)
-        }
         args.onReady(child, incarnation)
         resolve()
       } else if (message.type === 'failed') {
@@ -327,7 +328,6 @@ export function spawnBackendChild(args: {
   child.once('exit', (code) => finalizeExit(code))
   const bootstrapFailed = (): void => {
     if (!settled && args.isCurrent(child)) {
-      port2.close()
       failed(new Error(msg.startFailed))
       killAndWatch()
     }
@@ -343,17 +343,17 @@ export function spawnBackendChild(args: {
     args.role,
     args.options,
     bootstrapFailed,
-    args.windowRestoresTerminals,
-    args.coreReadyAt
+    args.windowRestoresTerminals
   )
-  const stop = (deadlineMs: number): Promise<void> =>
+  const stop = (deadlineMs: number, reason: AgentSessionResumeTrigger): Promise<void> =>
     stopBackendUtilityChild({
       child,
       control,
       closeOwnerWatch,
       exited,
       isCurrentChild: args.isCurrent,
-      deadlineMs
+      deadlineMs,
+      reason
     })
   return { child, control, ready, exited, stop }
 }

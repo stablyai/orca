@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest'
+import {
+  readNativeChatApprovalChange,
+  repeatsApprovalChangeFile
+} from '#shared/native-chat/input/native-chat-approval-change'
+import { claudeEditApprovalDetail } from './claude-edit-approval-detail'
+
+const EDIT = { file_path: '/w/a.ts', old_string: 'b\n@@ -9 +9 @@', new_string: 'c\n@@ -9 +9 @@' }
+
+// People allow an edit on this card alone, so what it cannot show whole must not be previewed.
+describe('an edit approval', () => {
+  it('previews one edit of one file', () => {
+    const detail = claudeEditApprovalDetail('Edit', EDIT)
+    expect(readNativeChatApprovalChange(detail ?? '')).toMatchObject({
+      path: '/w/a.ts',
+      added: 1,
+      removed: 1,
+      lines: [
+        { kind: 'del', text: 'b' },
+        { kind: 'add', text: 'c' }
+      ]
+    })
+  })
+
+  // The counts are those of the red and green lines, not of the file's.
+  it.each([
+    ['a replacement inside a line', 'rate = 12', 'rate = 15', ['-rate = 12', '+rate = 15'], [1, 1]],
+    ['lines added between others', 'a\nc', 'a\nb\nc', ['+b'], [1, 0]],
+    ['lines added at the end', 'run()', 'run()\nend()', ['-run()', '+run()', '+end()'], [2, 1]],
+    ['a removal', 'a\nb', '', ['-a', '-b'], [0, 2]]
+  ])('previews %s', (_name, old_string, new_string, lines, counts) => {
+    const detail = claudeEditApprovalDetail('Edit', { ...EDIT, old_string, new_string })
+    const change = readNativeChatApprovalChange(detail ?? '')
+    expect(change?.lines.map(({ kind, text }) => (kind === 'add' ? '+' : '-') + text)).toEqual(
+      lines
+    )
+    expect([change?.added, change?.removed]).toEqual(counts)
+  })
+
+  it('drops a description that only names the file', () => {
+    const change = readNativeChatApprovalChange(claudeEditApprovalDetail('Edit', EDIT) ?? '')
+    expect(repeatsApprovalChangeFile('a.ts', change)).toBe(true)
+  })
+
+  it('keeps a description that says more than the file', () => {
+    const change = readNativeChatApprovalChange(claudeEditApprovalDetail('Edit', EDIT) ?? '')
+    expect(repeatsApprovalChangeFile('a.ts and b.ts', change)).toBe(false)
+  })
+
+  it.each([
+    ['an unknown field', 'Edit', { ...EDIT, mode: 'all files' }],
+    ['every match', 'Edit', { ...EDIT, replace_all: true }],
+    ['a whole file', 'Write', { file_path: '/w/a.ts', content: 'c' }],
+    ['a lone line break', 'Edit', { ...EDIT, old_string: '\n', new_string: '' }],
+    ['a line joined to the next', 'Edit', { ...EDIT, old_string: '}\n', new_string: ')' }],
+    ['a CRLF line joined', 'Edit', { ...EDIT, old_string: '}\r\n', new_string: ')' }],
+    ['a lone CR put in front', 'Edit', { ...EDIT, old_string: 'a', new_string: '\rb' }],
+    ['two joined lines', 'Edit', { ...EDIT, old_string: 'left\nright', new_string: 'leftright' }],
+    ['an unseen change', 'Edit', { ...EDIT, old_string: 'a\tb', new_string: 'a\u034f b' }]
+  ])('leaves %s to the full detail', (_name, tool, input) => {
+    expect(claudeEditApprovalDetail(tool, input)).toBeNull()
+  })
+
+  it.each([
+    ['a deleted patch file', 'delete /w/a.patch\n\n@@ -1 +1 @@\n-x\n+y'],
+    ['a moved file', 'update a -> b\n\n@@ -1 +1 @@\n-x\n+y'],
+    ['a new or replaced file', 'a.ts\n\n@@ -0,0 +1 @@\n+y'],
+    [
+      'a detail that was cut',
+      'update a\n\n@@ -1 +1 @@\n-x\n+y\n[Orca: output truncated — 90000 bytes total]'
+    ],
+    ['two files', 'update a\nupdate b\n\na\n@@ -1 +1 @@\n-x\n+y\n\nb\n@@ -1 +1 @@\n-x\n+y'],
+    ['text between the lines', 'update a\n\n@@ -1 +1 @@\n-x\nalso runs a script\n+y']
+  ])('does not preview %s', (_name, detail) => {
+    expect(readNativeChatApprovalChange(detail)).toBeNull()
+  })
+})

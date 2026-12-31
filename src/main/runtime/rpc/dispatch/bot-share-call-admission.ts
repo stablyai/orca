@@ -5,6 +5,7 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RpcMethodShare } from '#shared/bots/sharing/bot-share-rpc-methods'
 import type { BotShareCallerScope } from '../callers/rpc-caller-scope'
 import { botShareReachesSession } from '../../../bots/team-share/bot-share-chats'
+import { teammateFindsAutomation } from '../../../bots/team-share/teammate-automations'
 import {
   confineBotShareFolderRead,
   confinedFolderParams
@@ -15,6 +16,10 @@ export type BotShareRefusal =
   | 'session_not_found'
   | 'method_not_found'
   | 'path_not_found'
+  /** What its method says of one that is gone, so another's answers the same. */
+  | 'Automation not found.'
+  /** Theirs to see, and an Admin's to do: answered with the Admins' names. */
+  | 'member_refused'
 
 export async function refuseBotShareCall(
   runtime: OrcaRuntimeService,
@@ -53,6 +58,17 @@ export async function refuseBotShareCall(
       return (await confineBotShareFolderRead(runtime, scope, access.read(params)))
         ? null
         : 'path_not_found'
+    case 'automation': {
+      const named = access.named(params)
+      const automation = runtime.parts.commands.automations
+        .list()
+        .find((entry) => entry.id === named?.id)
+      return automation &&
+        (named?.toBotId ?? scope.botId) === scope.botId &&
+        teammateFindsAutomation(scope, automation)
+        ? null
+        : 'Automation not found.'
+    }
     case undefined:
       return 'method_not_found'
   }

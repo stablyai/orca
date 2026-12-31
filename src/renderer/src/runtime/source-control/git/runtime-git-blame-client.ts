@@ -1,5 +1,5 @@
-import type { GitBlameResult } from '../../../../../shared/git/blame/git-blame-types'
-import { GIT_BLAME_CAPABILITY } from '../../../../../shared/source-control/runtime/git-graph-capabilities'
+import type { GitBlameResult } from '#shared/git/blame/git-blame-types'
+import { GIT_BLAME_CAPABILITY } from '#shared/source-control/runtime/git-graph-capabilities'
 import { resolveLocalWorktreePath, type RuntimeGitContext } from './runtime-git-client-context'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'

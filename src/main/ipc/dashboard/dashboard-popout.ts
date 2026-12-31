@@ -2,7 +2,7 @@ import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import type { KeybindingService } from '../../keybindings/keybinding-service'
-import type { DashboardSnapshot } from '../../../shared/agent-status/presentation/dashboard-snapshot'
+import type { DashboardSnapshot } from '#shared/agent-status/presentation/dashboard-snapshot'
 import {
   createOrFocusDashboardPopout,
   closeDashboardPopout,

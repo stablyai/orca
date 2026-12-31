@@ -58,10 +58,15 @@ export class RelayRetryTimer {
   }
 
   scheduleRetry(delay: number, fire: () => void): void {
+    const dueAt = this.dependencies.now() + delay
     if (this.timer) {
-      return
+      // A handoff dial's failure can book a shorter cooldown than the old network's pending timer.
+      if (this.tickArmed || !this.retry || dueAt >= this.retry.dueAt) {
+        return
+      }
+      this.clear()
     }
-    this.retry = { dueAt: this.dependencies.now() + delay, fire }
+    this.retry = { dueAt, fire }
     if (!this.held) {
       this.pause()
       return

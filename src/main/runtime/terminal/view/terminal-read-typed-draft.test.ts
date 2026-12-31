@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
 import { projectTerminalVisibleLines } from '../../../daemon/emulation/terminal-screen-projection'
+import { readTerminalComposerTypedText } from '#shared/terminal/input/terminal-composer-draft'
 
 const FRAME = '─'.repeat(80)
 
@@ -22,9 +23,29 @@ it('omits a dim prompt suggestion that the user has not typed', async () => {
   expect(projection.lines.join('\n')).not.toContain('proceed with the release')
 })
 
+it('keeps Claude side art and status text out of an empty or multiline draft', async () => {
+  const footer = `${'─'.repeat(64)}     -+-\r\n  当前会话上下文${' '.repeat(51)}(o o)`
+  const empty = await projectVisible(`${FRAME}\r\n❯ \x1b7\r\n${footer}\x1b8`)
+  expect(empty.draft).toBeUndefined()
+  const draft = await projectVisible(`${FRAME}\r\n❯ first\x1b7\r\n  second\r\n${footer}\x1b8`)
+  expect(draft.draft).toBe('first\nsecond')
+})
+
 it('keeps typed text when the caret sits on a dim completion', async () => {
   const projection = await projectVisible(
     `\x1b[?25l${FRAME}\r\n❯ /mo\x1b7\x1b[7md\x1b[27m\x1b[2mel\x1b[22m\r\n${FRAME}\x1b8`
   )
   expect(projection.draft).toBe('/mo')
+})
+
+it('reads a dim suggestion as empty after full-screen Claude loses focus', async () => {
+  const emulator = new HeadlessEmulator({ cols: 80, rows: 8 })
+  try {
+    await emulator.write(
+      `\x1b[?1049h\x1b[?1004h\x1b[?25l\x1b[H${FRAME}\r\n❯ \x1b7\x1b[2mrun the tests again\x1b[0m\r\n${FRAME}\x1b8`
+    )
+    expect(readTerminalComposerTypedText(emulator.getCursorLineContext())).toBe('')
+  } finally {
+    emulator.dispose()
+  }
 })

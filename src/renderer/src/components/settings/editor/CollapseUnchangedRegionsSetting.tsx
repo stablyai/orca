@@ -1,5 +1,5 @@
 import { GENERAL_SETTING_ANCHORS } from '../general/general-setting-anchors'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { Label } from '../../ui/label'
@@ -26,7 +26,7 @@ function getTitle(t: Translate = translate): string {
 function getDescription(t: Translate = translate): string {
   return t(
     'auto.components.settings.GeneralEditorSettingsSection.collapseUnchangedDescription',
-    'Show changes with surrounding lines. Expand hidden lines as needed. View All Changes always collapses unchanged lines.'
+    'Show changes with surrounding lines. Expand hidden lines as needed. “View all” always collapses unchanged lines.'
   )
 }
 

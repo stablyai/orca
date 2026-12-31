@@ -152,7 +152,7 @@ export const GOOGLE_TRIGGER_OPTIONS: Record<GoogleEventSource, string> = {
   gmail: [
     'gmail:',
     '  gmail.new_email  when a new email arrives (not your own sent mail, drafts, spam or trash)',
-    '  from=<addresses or domains>  only mail from these, comma-separated (sam@acme.com,acme.com); only when Gmail shows the sender passed its domain check, so a forged sender never matches',
+    '  from=<addresses or domains>  only mail from these, comma-separated (sam@acme.com,acme.com); only when Gmail confirmed the sender’s domain (DMARC, or that domain’s own DKIM signature); other mail from them shows as a skipped run',
     '  to=<addresses>  only mail sent to one of these (To or Cc)',
     '  subject="<text>"  only when the subject contains this (any case)',
     '  label=<label>  only mail with this Gmail label, by name or id',

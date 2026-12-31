@@ -3,18 +3,18 @@ import {
   type WorkspaceActivityStampSlots
 } from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import type { LineageState } from '../activity/worktree-agent-rows-projection'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { HostScopedWorktreeKey } from '../../../../../../shared/worktree/host-qualified-identity'
-import { getWorktreeIdFromHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import type { Worktree } from '#shared/worktree/types'
+import type { HostScopedWorktreeKey } from '#shared/worktree/host-qualified-identity'
+import { getWorktreeIdFromHostIdentity } from '#shared/worktree/host-qualified-identity'
 import {
   isLineageRange,
   type WorktreeLineageSource,
   type WorktreeLineageTree
-} from '../../../../../../shared/sidebar-list/worktree-lineage-range'
+} from '#shared/sidebar-list/worktree-lineage-range'
 import {
   createLineageRangeAggregate,
   type LineageRangeAggregate
-} from '../../../../../../shared/sidebar-list/lineage-range-aggregate'
+} from '#shared/sidebar-list/lineage-range-aggregate'
 import type { SlotTarget } from './worktree-card-slot-targets'
 import {
   toLineageSlotRecord,

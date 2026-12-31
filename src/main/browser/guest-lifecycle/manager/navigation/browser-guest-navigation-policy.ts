@@ -24,6 +24,7 @@ import type { BrowserGuestLookup } from '../registration/browser-guest-directory
 import type { BrowserGuestStateNotices } from '../rows/browser-guest-state-notices'
 import type { BrowserPageRowState } from '../rows/browser-page-row-state'
 import type { BrowserGuestLoadErrors } from './browser-guest-load-errors'
+import { keepBrowserDocument } from '../../browser-guest-document'
 import { createBrowserNavigationGuard } from './browser-navigation-guard'
 import type { BrowserPendingNavigations } from './browser-pending-navigations'
 import type { BrowserTabUserAgents } from './browser-tab-user-agents'
@@ -104,6 +105,7 @@ export class BrowserGuestNavigationPolicy {
       // A failed navigation must not leave its target as the current host.
       const failedNavigationWasCurrent = this.deps.navigations.fail(guest.id, validatedURL)
       if (failedNavigationWasCurrent) {
+        keepBrowserDocument(guest)
         void this.deps.userAgents.retarget(guest, guest.getURL())
       }
       const browserPageId = this.deps.guests.pageIdByGuestId.get(guest.id)
@@ -277,25 +279,12 @@ export class BrowserGuestNavigationPolicy {
     bind('did-fail-provisional-load', subframeSettled)
     bind('ipc-message', subframeUnloaded)
     bind('did-fail-load', didFailLoadHandler)
-    // Why emit: a blocked guest main frame commits no error page, so Electron reports
+    // Why emit: an extension-blocked guest main frame commits no error page, so Electron reports
     // nothing; every did-fail-load reader (this policy, the pane, webNavigation) needs the failure.
-    const stopWatchingBlockedMainFrames = watchDecisionBlockedMainFrames(
-      guest.id,
-      (url, reason) => {
-        const { processId, routingId } = guest.mainFrame
-        const proxy = reason === 'proxy'
-        guest.emit(
-          'did-fail-load',
-          {},
-          proxy ? -130 : -20,
-          proxy ? 'ERR_PROXY_CONNECTION_FAILED' : 'ERR_BLOCKED_BY_CLIENT',
-          url,
-          true,
-          processId,
-          routingId
-        )
-      }
-    )
+    const stopWatchingBlockedMainFrames = watchDecisionBlockedMainFrames(guest.id, (url) => {
+      const { processId, routingId } = guest.mainFrame
+      guest.emit('did-fail-load', {}, -20, 'ERR_BLOCKED_BY_CLIENT', url, true, processId, routingId)
+    })
     const disposeUnloadPolicy = installBrowserGuestUnloadPolicy(guest)
     const handleDestroyed = (): void => {
       const browserTabId = this.deps.guests.pageIdByGuestId.get(guest.id)

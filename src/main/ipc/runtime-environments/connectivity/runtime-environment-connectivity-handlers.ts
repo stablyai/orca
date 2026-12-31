@@ -8,18 +8,18 @@ import {
   connectRelayedWslHost,
   relayedWslHostCall
 } from '../../../runtime/environments/relayed-wsl/relayed-wsl-host-calls'
-import { parseRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import { listRelayedWslHosts } from '../../../runtime/environments/relayed-wsl/relayed-wsl-host-list'
 import { onRelayedWslHostListStale } from '../../../runtime/environments/relayed-wsl/relayed-wsl-host-connection'
-import { RELAYED_WSL_HOST_LIST_STALE_CHANNEL } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-list-channel'
-import { withTestRelayReach } from '../../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
+import { RELAYED_WSL_HOST_LIST_STALE_CHANNEL } from '#shared/remote-runtime/relay/relayed-wsl-host-list-channel'
+import { withTestRelayReach } from '#shared/remote-runtime/pairing/runtime-relay-endpoint'
 import { clearRelayDialHolds } from '../../../runtime/environments/connections/runtime-environment-relay-link'
 import type { IpcHandleRegistrar, IpcHandleListener } from '../../lazy-ipc-group'
 import { broadcastToAllWindows } from '../../../host/full-window-broadcast-port'
 import {
   bindPairedTeammateView,
   clearPairedTeammateViews
-} from '../../../../shared/remote-runtime/pairing/paired-teammate-views'
+} from '#shared/remote-runtime/pairing/paired-teammate-views'
 import { onTeamSharingSwitched, teamSharingOn } from '../../../bots/team-share/team-sharing-switch'
 import {
   callFromWindow,
@@ -32,14 +32,15 @@ import {
   addEnvironmentFromPairingCode,
   listEnvironments,
   resolveEnvironment
-} from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+} from '#shared/remote-runtime/host-store/runtime-environment-store'
 import {
   redactRuntimeEnvironment,
   type PublicKnownRuntimeEnvironment
-} from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { connectThroughOwningService } from '../../../runtime/environments/connectivity/runtime-environment-host-service-ops'
-import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { connectRuntimeEnvironmentStatus } from '../../../runtime/environments/connectivity/runtime-environment-connect-status'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { readSettingsWithRuntimeEnvironmentPreference } from '../../../runtime/environments/catalog/runtime-environment-preference'
 import { verifyAndAddRuntimeEnvironmentFromPairingCode } from '../../../runtime/environments/pairing/runtime-environment-pairing-verification'
 import { publishVerifiedPairing } from '../../../runtime/environments/pairing/runtime-environment-verified-pairing-publish'
@@ -201,9 +202,7 @@ export function registerRuntimeEnvironmentConnectivityHandlers(
       clearSshCredentialDeclinedForEnvironment(environment)
       await liftSshUserDisconnectForEnvironment(environment)
       await connectThroughOwningService(environment)
-      return getRuntimeEnvironmentStatus(getUserDataPath(), environment.id, args.timeoutMs, {
-        reconnect: true
-      })
+      return connectRuntimeEnvironmentStatus(getUserDataPath(), environment, args.timeoutMs)
     }
   )
 }

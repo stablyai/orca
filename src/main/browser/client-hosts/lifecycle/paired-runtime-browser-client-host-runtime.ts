@@ -1,6 +1,3 @@
-import type { HostedPages } from '#shared/backend/backend-hosted-browser'
-import type { BrowserNetworkExecutionHost } from '#shared/browser/client-hosting/browser-network-execution-host'
-import type { PairedRuntimeTunnelSubscribe } from '../../network/execution-routes/paired-runtime-browser-network-transport'
 import { BROWSER_CLIENT_PROFILE_SWITCH_CAPABILITY } from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
 import type { BrowserRouteViewer } from '../../routing/sessions/browser-route-session-policy'
 import { sharedHostKey } from '../../../../shared/remote-runtime/pairing/shared-host-keys'
@@ -24,10 +21,7 @@ import {
   type KnownRuntimeEnvironment
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { errorMessage } from '../../../../shared/errors/error-message'
-import {
-  BrowserClientNetworkRouteRegistry,
-  type BrowserClientNetworkRoute
-} from '../../network/client-routes/browser-client-network-route-registry'
+import { BrowserClientNetworkRouteRegistry } from '../../network/client-routes/browser-client-network-route-registry'
 import {
   browserAuthorityExecutionHostStorageIdentity,
   legacyBrowserNativeExecutionHostStorageIdentity
@@ -87,19 +81,6 @@ export {
 
 type ProductionBrowserClientHostStart = PairedRuntimeBrowserClientHostStart &
   BrowserClientPageAuthorityIdentity & {
-    sockets?: {
-      viewHost?: string
-      viewer: BrowserRouteViewer
-      hostedPagesChanged(read: () => HostedPages): void
-      hostedLease(server: PairedRuntimeBrowserClientHostStart): PairedRuntimeTunnelSubscribe
-      hostedRoute(
-        server: PairedRuntimeBrowserClientHostStart,
-        authority: BrowserClientHostLeaseAuthority,
-        executionHost: BrowserNetworkExecutionHost,
-        unavailable: (error: Error) => void,
-        viewer: BrowserRouteViewer
-      ): BrowserClientNetworkRoute
-    }
     connection: PairedRuntimeConnection
     orcaProfileId: string
     storageScope: string
@@ -107,19 +88,6 @@ type ProductionBrowserClientHostStart = PairedRuntimeBrowserClientHostStart &
     /** Decided once when the host starts: a share ending later can't turn a teammate's pages into the owner's. */
     viewer: BrowserRouteViewer
   }
-
-const pageReaders = new Map<string, { read: () => string[]; viewHost?: string }>()
-let publishPages: (() => void) | undefined
-
-function readPages() {
-  return {
-    clientId: getBrowserClientHostId(),
-    environments: Array.from(clientHostRouteIdentities.keys(), (environmentId) => {
-      const entry = pageReaders.get(environmentId)
-      return { environmentId, pages: entry?.read() ?? [], viewHost: entry?.viewHost }
-    })
-  }
-}
 
 const browserClientHosts =
   new PairedRuntimeBrowserClientHostRegistry<ProductionBrowserClientHostStart>({
@@ -144,18 +112,14 @@ const browserClientHosts =
       const releaseViewer = recordClientHostViewer(input.environmentId, input.viewer)
       return new PairedRuntimeBrowserClientHostComposition({
         onClosing: () => {
-          if (input.sockets) {
-            pageReaders.delete(input.environmentId)
-            publishPages?.()
-          }
           releaseViewer()
           routes.release()
         },
         initialInput: input,
-        createRoutes: (next, authority) => createNetworkRoutes(next, authority, input.viewer),
+        createRoutes: (next, authority) =>
+          createNetworkRoutes(next.connection, authority, next.storageScope, input),
         createExecutor: (next, { retainNetworkRoute, onPageUnavailable }) => {
           executor = new BrowserClientPageCommandExecutor({
-            onHostedPagesChanged: publishPages,
             orcaProfileId: next.orcaProfileId,
             authorityConnectionIdentity: next.authorityConnectionIdentity,
             pairingAuthorityConnectionIdentity: next.pairingAuthorityConnectionIdentity,
@@ -180,12 +144,6 @@ const browserClientHosts =
                 onPageUnavailable(browserPageId, generation)
               )
           })
-          if (input.sockets) {
-            pageReaders.set(input.environmentId, {
-              read: () => executor?.hostedPageIds() ?? [],
-              viewHost: input.sockets.viewHost
-            })
-          }
           return executor
         },
         createHost: (
@@ -195,7 +153,6 @@ const browserClientHosts =
           const host = new PairedRuntimeBrowserClientHost({
             environmentId: input.environmentId,
             connection: next.connection,
-            subscribe: next.sockets?.hostedLease(next),
             authorityRuntimeId: next.authorityRuntimeId,
             browserHostClientId: getBrowserClientHostId(),
             hostCapabilities: [
@@ -236,8 +193,6 @@ registerPairedRuntimeBrowserClientHostPageQuery((environmentId, browserPageId) =
 )
 
 export async function startPairedRuntimeBrowserClientHost(options: {
-  sockets?: ProductionBrowserClientHostStart['sockets']
-  isCurrent?: () => boolean
   environment: KnownRuntimeEnvironment
   authorityRuntimeId: string
 }): Promise<BrowserClientHostLeaseAuthority> {
@@ -268,22 +223,7 @@ export async function startPairedRuntimeBrowserClientHost(options: {
       options.authorityRuntimeId
     )
   }
-  const sockets = options.sockets
-  // Only the core has the kept shares in backend mode.
-  const viewer = sockets
-    ? sockets.viewer
-    : sharedHostKey(options.environment.id)
-      ? 'teammate'
-      : 'own-computer'
-  if (viewer !== 'teammate' && viewer !== 'own-computer') {
-    throw new Error('browser_client_host_viewer_unavailable')
-  }
-  if (sockets) {
-    const { hostedPagesChanged } = sockets
-    publishPages ??= () => hostedPagesChanged(readPages)
-  }
   const authority = await browserClientHosts.start({
-    sockets: options.sockets,
     environmentId: options.environment.id,
     pairingRevision,
     authorityRuntimeId: options.authorityRuntimeId,
@@ -291,12 +231,10 @@ export async function startPairedRuntimeBrowserClientHost(options: {
     orcaProfileId,
     storageScope: routeIdentity.storageScope,
     environmentLabel: options.environment.name,
-    viewer,
+    // A shared agent's host is a teammate's computer; any other paired host is one of the user's own.
+    viewer: sharedHostKey(options.environment.id) ? 'teammate' : 'own-computer',
     ...authorityIdentity
   })
-  if (options.isCurrent && !options.isCurrent()) {
-    throw new Error('browser_client_host_pairing_changed')
-  }
   const previous = clientHostRouteIdentities.get(options.environment.id)
   // An in-flight cookie clear uses object identity to detect route replacement.
   if (JSON.stringify(previous) !== JSON.stringify(routeIdentity)) {
@@ -336,18 +274,16 @@ export function shutdownPairedRuntimeBrowserClientHosts(): Promise<void> {
 }
 
 function createNetworkRoutes(
-  input: ProductionBrowserClientHostStart,
+  connection: PairedRuntimeConnection,
   authority: BrowserClientHostLeaseAuthority,
-  viewer: BrowserRouteViewer
+  authorityStorageKey: string,
+  { environmentId, viewer }: Pick<ProductionBrowserClientHostStart, 'environmentId' | 'viewer'>
 ): BrowserClientNetworkRouteRegistry {
-  const { environmentId, connection, storageScope: authorityStorageKey } = input
-  const onUnavailable = (error: Error) => retireFailedEnvironmentHost(environmentId, error)
   return new BrowserClientNetworkRouteRegistry({
     authority,
     authorityStorageKey,
     viewer,
     createRoute: (executionHost) =>
-      input.sockets?.hostedRoute(input, authority, executionHost, onUnavailable, viewer) ??
       new PairedRuntimeBrowserNetworkRoute({
         environmentId,
         connection,
@@ -356,7 +292,7 @@ function createNetworkRoutes(
         executionHostRevision: executionHost.kind === 'native' ? executionHost.revision : 0,
         onError: reportBrowserClientHostError,
         // Retire the host after bounded recovery fails so its pages cannot keep issuing doomed requests.
-        onUnavailable
+        onUnavailable: (error) => retireFailedEnvironmentHost(environmentId, error)
       })
   })
 }
@@ -375,7 +311,6 @@ function retireFailedEnvironmentHost(environmentId: string, error: Error): void 
 }
 
 function notifyRouteProfilesChanged(): void {
-  publishPages?.()
   try {
     browserSessionRegistry.onProfilesChanged?.()
   } catch (error) {

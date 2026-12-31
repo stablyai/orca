@@ -8,14 +8,14 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { dispatch } from '../../../src/cli/dispatch/dispatch'
 import { RuntimeClient } from '../../../src/cli/runtime/client'
 import { RuntimeClientError } from '../../../src/cli/runtime/connection/types'
-import { removeTree } from '../../../src/shared/file-write/windows-transient-lock-removal'
-import { hostWorktreeTarget } from '../../../src/shared/worktree/host-qualified-identity'
-import { composeWorktreeId } from '../../../src/shared/worktree/id'
-import { UNSTOPPED_PTY_REMOVAL_PREFIX } from '../../../src/shared/worktree/removal/removal'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
+import { composeWorktreeId } from '#shared/worktree/id'
+import { UNSTOPPED_PTY_REMOVAL_PREFIX } from '#shared/worktree/removal/removal'
 import {
   folderWorkspaceKey,
   worktreeWorkspaceKey
-} from '../../../src/shared/workspace/identity/workspace-scope'
+} from '#shared/workspace/identity/workspace-scope'
 import type { IpcHandleRegistrar } from '../../../src/main/ipc/lazy-ipc-handle-group'
 import { registerWorktreeRemovalHandlers } from '../../../src/main/ipc/worktrees/removal/register-worktree-removal-handlers'
 import { createWorktreeRemovalRegistry } from '../../../src/main/workspaces/removal/execution/worktree-removal-coordinator'
@@ -74,9 +74,9 @@ async function setupFixture() {
   const rpc = new RpcDispatcher({ runtime, methods: WORKTREE_METHODS })
   const client = new RuntimeClient(testState.dir, undefined, null, 'test-host', 'orca')
   vi.spyOn(client, 'call').mockImplementation(async (method, params, options) => {
-    const status = runtime.getStatus()
+    const status = runtime.parts.host.getStatus()
     if (method === 'status.get') {
-      return { id: method, ok: true, result: status, _meta: { runtimeId: runtime.getRuntimeId() } }
+      return { id: method, ok: true, result: status, _meta: { runtimeId: status.runtimeId } }
     }
     const selection = options?.requestSelection
     const request = selection?.paramsForStatus(status) ?? params
@@ -266,16 +266,16 @@ it('refuses parent removal across id/path/branch/name selectors and --force whil
       leafId: 'pty:pty-live-child',
       incarnationId: 'inc-live-1'
     })
-    const handle = (await runtime.parts.queries.listTerminals(`id:${child.id}`, 10)).terminals[0]!
-      .handle
-    expect(runtime.getTerminalProcessIncarnation(handle)).toBe('pty-live-child:inc-live-1')
+    const { records, queries } = runtime.parts
+    const { handle } = (await queries.listTerminals(`id:${child.id}`, 10)).terminals[0]!
+    expect(records.getTerminalProcessIncarnation(handle)).toBe('pty-live-child:inc-live-1')
     insertWorker(db, {
       dispatchId: 'live-ctx',
       taskId: 'task-live-1',
       state: 'ready',
       worktreeId: child.id,
       handle,
-      processIncarnation: runtime.getTerminalProcessIncarnation(handle) ?? undefined
+      processIncarnation: records.getTerminalProcessIncarnation(handle) ?? undefined
     })
 
     const expected =

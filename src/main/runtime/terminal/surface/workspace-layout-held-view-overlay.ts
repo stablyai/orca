@@ -3,20 +3,17 @@
 import {
   executionHostOfPartition,
   type WorkspaceSessionPartitionId
-} from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { checkRunDetailsOwnerScope } from '../../../../shared/source-control/checks/check-run-details-owner-scope'
-import { omitStoredFields } from '../../../../shared/workspace-layout/persistence/stored-record-fields'
-import { worktreeShareRef } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
-import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import { loadEditorViews } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-workspace'
-import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
-import { placeHeldEmptyGroups } from '../../../../shared/workspace-layout/tab-groups/held-empty-groups'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import type {
-  LayoutTab,
-  WorkspaceLayout
-} from '../../../../shared/workspace-layout/workspace-layout-model'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/teammate-homes-session-partition'
+import { checkRunDetailsOwnerScope } from '#shared/source-control/checks/check-run-details-owner-scope'
+import { omitStoredFields } from '#shared/workspace-layout/persistence/stored-record-fields'
+import { worktreeShareRef } from '#shared/workspace-layout/persistence/workspace-layout-load-slice'
+import type { LoadedWorkspaceLayoutRead } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
+import { loadEditorViews } from '#shared/workspace-layout/persistence/workspace-layout-load-workspace'
+import { nameBasedLoadContext } from '#shared/workspace-layout/persistence/workspace-layout-minted-ids'
+import { placeHeldEmptyGroups } from '#shared/workspace-layout/tab-groups/held-empty-groups'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { LayoutTab, WorkspaceLayout } from '#shared/workspace-layout/workspace-layout-model'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { WorkspaceHeldLayout } from '../../../persistence/loading-store/workspace-sessions/held-layouts'
 import type { PartitionLoad } from './workspace-layout-partition-reload'
 import {

@@ -21,6 +21,7 @@ import type { ExternalConversationHost } from './external-conversation-host'
 import type { ExternalConversationLinkStore } from './external-conversation-link-index'
 import type { EndedTurnReplies } from './external-conversation-reply-fill'
 import { ExternalConversationSeam } from './external-conversation-seam'
+import { quietSeamDeps } from './external-conversation-seam-deps.test-fixture'
 import { asLocalBridge } from './external-conversation-watch-audiences'
 
 const SESSION_ID = 'reopened-chat-1'
@@ -278,24 +279,25 @@ async function reopenedChat({
   >()
   let row: AgentStatusIpcPayload | null = null
   const filled: EndedTurnReplies[] = []
-  const conversations = (seam = new ExternalConversationSeam({
-    store,
-    receipts: new DeliveryReceipts(() => orchestration),
-    onWorkspaceRemoved: () => () => {},
-    readHookRow: () => row,
-    onAgentPaneChange: (listener) => {
-      paneListeners.add(listener)
-      return () => paneListeners.delete(listener)
-    },
-    promptsAudience: () => true,
-    replyFill: () =>
-      outbox
-        ? async (turn) => {
-            filled.push(turn)
-            return { covered: new Set([conversation.externalId]), paused: false }
-          }
-        : null
-  }))
+  const conversations = (seam = new ExternalConversationSeam(
+    quietSeamDeps({
+      store,
+      receipts: new DeliveryReceipts(() => orchestration),
+      readHookRow: () => row,
+      onAgentPaneChange: (listener) => {
+        paneListeners.add(listener)
+        return () => paneListeners.delete(listener)
+      },
+      promptsAudience: () => true,
+      replyFill: () =>
+        outbox
+          ? async (turn) => {
+              filled.push(turn)
+              return { covered: new Set([conversation.externalId]), paused: false }
+            }
+          : null
+    })
+  ))
   const sent: ConversationEvent[] = []
   const releases: (() => void)[] = []
   const connect = (localBridge = false, account?: string) => {

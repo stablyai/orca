@@ -31,7 +31,6 @@ import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { distroWorktreeMovePlanDeps } from './distro-worktree-move-wiring'
 import { restartToFinishMove } from './restart-to-finish-move'
 import { createWslMoveDriverDeps } from './wsl-move-driver-wiring'
-import { wslMoveMainPorts } from './wsl-move-main-ports'
 
 export function registerDistroWorktreeMoveHandler(
   store: Store,
@@ -60,13 +59,7 @@ export function registerDistroWorktreeMoveHandler(
       const plan = distroWorktreeMovePlanDeps(store, driveDeps)
       const request = parseRequest(args)
       const { activeProfileId } = getOrcaProfileListState()
-      const pauseDeps = createWslMoveDriverDeps(
-        store,
-        runtime,
-        'user',
-        'pause-only',
-        wslMoveMainPorts()
-      )
+      const pauseDeps = createWslMoveDriverDeps(store, runtime, 'user', 'pause-only')
       let restarting = false
       let distro: string | null = null
       return runAsWslBridgeMove(() =>

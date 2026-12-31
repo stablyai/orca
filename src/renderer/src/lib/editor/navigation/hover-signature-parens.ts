@@ -267,6 +267,16 @@ export function findSignatureHeaderBounds(
     const generic = findMultilineGenericList(code, firstLineEnd)
     if (generic) {
       const genericPrefix = code.slice(0, generic.start)
+      if (family === 'ecmascript' && /^\s*=>/.test(code.slice(generic.end))) {
+        const parameters = scanParentheses(genericPrefix, 0, generic.start, false)
+        if (
+          parameters &&
+          FUNCTION_VALUE.test(genericPrefix.slice(0, parameters.start)) &&
+          /^\s*:/.test(genericPrefix.slice(parameters.end))
+        ) {
+          return withReturnGeneric(code, 0, parameters.end, family)
+        }
+      }
       const genericLineBreak = code.indexOf('\n', generic.end)
       const genericLineEnd = genericLineBreak === -1 ? code.length : genericLineBreak
       const parens = scanParentheses(code, generic.end, genericLineEnd, true)

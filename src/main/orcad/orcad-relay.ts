@@ -16,8 +16,8 @@ export type RelayNetwork = Pick<RelayHostOptions, 'whenNetworkReady' | 'proxySes
 export type OrcadRelay = Pick<RelayHost, 'accountChanged' | 'signOutStarted' | 'stop'> & {
   start: (
     rpc: OrcaRuntimeRpcServer,
-    publishStatus?: MobileRelayStatusPublisher,
-    network?: RelayNetwork
+    network?: RelayNetwork,
+    publishStatus?: MobileRelayStatusPublisher
   ) => void
 }
 
@@ -46,7 +46,7 @@ export function createOrcadRelay(
     signOutStarted: () => host?.signOutStarted(),
     // Call after RPC starts and automations register their cleanups: cleanups run newest first, so
     // the fence comes before both.
-    start: (rpc, publishStatus, network) => {
+    start: (rpc, network, publishStatus) => {
       const app = getAppEnvironment()
       const started = install({
         runtimeRpc: rpc,

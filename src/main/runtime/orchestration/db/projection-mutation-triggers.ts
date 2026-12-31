@@ -1,4 +1,4 @@
-export type ProjectionMutationTrigger = {
+type ProjectionMutationTrigger = {
   table: string
   name?: string
   columns?: string

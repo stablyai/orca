@@ -18,14 +18,18 @@ import {
   type AgentSessionRecordReader
 } from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
 import { readSessionParties } from '../../../../orchestration/addressing/session-party-reader'
-import { ensurePersistedStructuredAgentSessionHostUnlessRefused } from '../../../../agent-session/installation/structured-agent-session-host-refusal'
+import {
+  ensurePersistedStructuredAgentSessionHostUnlessRefused,
+  ensureStructuredAgentSessionHostForChatList,
+  hasOpenOrSavedChats
+} from '../../../../agent-session/installation/structured-agent-session-host-refusal'
 import {
   localSessionParty,
   createStructuredSessionReachContext
 } from '../../../../orchestration/mailbox/routing/structured-session-mail-address'
 import { botChatTakingMailNow, type BotChatReadRuntime } from './chat-reach'
 import { refuseUndeliverableSessionRecipientWith } from '../../orchestration/messaging/session-recipient'
-import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { RuntimeBotsPart } from '../../../../agent-session/runtime-bots-part'
 import type { RuntimeOrchestrationPart } from '../../../../orchestration/runtime-orchestration-part'
 import {
   isBotBackgroundRun,
@@ -34,8 +38,11 @@ import {
 
 /** A bot's chats on this host once the chat host is open; with `all`, its closed ones too. */
 export function readBotChatsNow(
-  runtime: Pick<OrcaRuntimeService, 'lookAround'> & {
-    parts: { orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'> }
+  runtime: {
+    parts: {
+      bots: Pick<RuntimeBotsPart, 'lookAround'>
+      orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'>
+    }
   },
   bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
   callerSessionId: string | null,
@@ -47,13 +54,13 @@ export function readBotChatsNow(
     runtime.parts.orchestration.getOrchestrationDb(),
     bot,
     callerSessionId,
-    runtime.lookAround,
+    runtime.parts.bots.lookAround,
     view
   )
   return all ? rows : rows.filter((row) => !row.closed)
 }
 
-/** A bot's chats on this host; with `all`, its closed ones too. */
+/** A bot's chats on this host; with `all`, its closed ones too. Throws when saved chats can't be opened. */
 export async function readBotChats(
   runtime: BotChatReadRuntime,
   bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
@@ -62,9 +69,11 @@ export async function readBotChats(
   view: 'chats' | 'sessions' = 'chats'
 ): Promise<BotChatRow[]> {
   // The records live in the chat host, which opens lazily only when a persisted store exists.
-  await ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
-    runtime.parts.chatHost.ensureStructuredAgentSessionHost()
-  ).catch(() => undefined)
+  if (await hasOpenOrSavedChats()) {
+    await ensureStructuredAgentSessionHostForChatList(() =>
+      runtime.parts.chatHost.ensureStructuredAgentSessionHost()
+    )
+  }
   return readBotChatsNow(runtime, bot, callerSessionId, all, view)
 }
 

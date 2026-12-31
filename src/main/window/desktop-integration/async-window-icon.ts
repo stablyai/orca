@@ -25,7 +25,7 @@ function builtinIconPath(iconId: BuiltInAppIconId): string {
 }
 
 /** Resolve the window icon path without synchronous fs calls. */
-export async function resolveAsyncWindowIconPath(value: unknown): Promise<string> {
+async function resolveAsyncWindowIconPath(value: unknown): Promise<string> {
   const iconId = normalizeAppIconId(value)
   if (iconId !== CUSTOM_APP_ICON_ID) {
     return builtinIconPath(iconId)

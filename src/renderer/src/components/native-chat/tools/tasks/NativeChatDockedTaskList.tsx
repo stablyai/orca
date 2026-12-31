@@ -1,8 +1,8 @@
 import { cn } from '@/lib/class-names'
 import { useMemo } from 'react'
 import { createPortal } from 'react-dom'
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import { nativeChatDockedTaskList } from '../../../../../../shared/native-chat/input/task-lists/native-chat-task-list-state'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { nativeChatDockedTaskList } from '#shared/native-chat/input/task-lists/native-chat-task-list-state'
 import { useNativeChatComposerTasksSlot } from '../../composer/tray/NativeChatComposerTrayStack'
 import { NativeChatTaskList } from './NativeChatTaskList'
 

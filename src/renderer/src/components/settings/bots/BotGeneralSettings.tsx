@@ -37,6 +37,7 @@ import {
   AGENT_CHAT_PERMISSION_MODES,
   type AgentChatPermissionMode
 } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { botAgentPermissionSupport } from '@/components/bots/bot-agent-permission-support'
 import {
   agentChatPermissionModes,
   chatAsksNoApprovals,
@@ -165,7 +166,7 @@ export function BotPermissionSettings({
   const computer = computerLabel ?? fallbackComputer
   const defaultPermission = useBotDefaultPermission(bot, { readWhenPinned: true })
   const openAgents = openAgentSettingsAction(botTarget(bot), t).onClick
-  const support = agentChatPermissionModes(bot.agent)
+  const support = botAgentPermissionSupport(bot.agent, bot.hostId)
   const asksNoApprovals = chatAsksNoApprovals(bot.agent)
   const saved =
     support && bot.permissionMode

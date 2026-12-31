@@ -1,7 +1,7 @@
 import {
   BACKEND_CORE_IPC_INVOKE_CHANNELS,
   type BackendCoreIpcHostSendChannel
-} from '../../shared/backend/backend-runtime-contract'
+} from '#shared/backend/backend-runtime-contract'
 import {
   GITHUB_ACCOUNT_CHANNELS,
   GITHUB_ISSUE_MUTATION_CHANNELS,
@@ -10,7 +10,7 @@ import {
   GITHUB_PR_REVIEW_CHANNELS,
   GITHUB_PROJECT_VIEW_CHANNELS,
   GITHUB_WORK_ITEM_CHANNELS
-} from '../../shared/github/github-ipc-channels'
+} from '#shared/github/github-ipc-channels'
 import { setGitHubWorkItemMutationPort } from '../github/work-items/github-work-item-mutation-port'
 import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
 import { registerGitHubPRRefreshHandlers } from '../ipc/source-control/github-pr-refresh-handlers'
@@ -22,7 +22,7 @@ import type { BackendExposedCoreServices } from './core-runtime'
 const channelsByPrefix = (prefix: string) =>
   BACKEND_CORE_IPC_INVOKE_CHANNELS.filter((c) => c.startsWith(prefix))
 
-export type RegisterBackendIntegrationIpcOptions = {
+type RegisterBackendIntegrationIpcOptions = {
   registrar: IpcHandleRegistrar
   runtime: OrcaRuntimeService
   store: Store
@@ -119,7 +119,7 @@ export function registerBackendIntegrationIpcHandlers(
     registerJiraHandlers(ipc)
     registerJiraIssueSummaryGenerationHandlers(
       store,
-      runtime.getCommitMessageAgentEnvironmentResolvers(),
+      runtime.parts.host.accounts.getCommitMessageAgentEnvironment(),
       ipc
     )
   })

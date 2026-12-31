@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { hostname, tmpdir } from 'node:os'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
+import { detachedDesktopSession } from '../../test-runtime/environment/detached-desktop-session.mjs'
 
 const scriptDir = import.meta.dirname
 const repoRoot = path.resolve(scriptDir, '../../..', '..')
@@ -52,6 +53,7 @@ const childEnv = { ...process.env }
 delete childEnv.CODEX_HOME
 delete childEnv.ORCA_CODEX_HOME
 Object.assign(childEnv, {
+  ...detachedDesktopSession(childEnv),
   // Prevent disposable pairing smoke from reading/mutating developer’s default Codex profile.
   ORCA_DEV_USER_DATA_PATH: profileDir,
   HOME: isolatedHome,

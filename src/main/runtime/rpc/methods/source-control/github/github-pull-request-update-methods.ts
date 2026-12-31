@@ -13,7 +13,7 @@ import {
   UpdatePr,
   UpdatePrState,
   UpdatePrTitle
-} from '../../../../../../shared/rpc-contract/github/github-pull-request-update-params'
+} from '#shared/rpc-contract/github/github-pull-request-update-params'
 
 export const GITHUB_PULL_REQUEST_UPDATE_METHODS = [
   defineMethod({
@@ -130,15 +130,17 @@ export const GITHUB_PULL_REQUEST_UPDATE_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: SubmitPrReview,
-    handler: async (params, { runtime }) =>
-      runtime.submitRepoPRReview(params.repo, {
-        prNumber: params.prNumber,
-        event: params.reviewEvent,
-        expectedGhAccount: params.expectedGhAccount,
-        body: params.body,
-        commitId: params.commitId ?? null,
-        prRepo: params.prRepo ?? null
-      })
+    handler: (params, context) =>
+      rememberClientWrite('github.submitPRReview', params.clientWriteId, context, async () =>
+        context.runtime.submitRepoPRReview(params.repo, {
+          prNumber: params.prNumber,
+          event: params.reviewEvent,
+          expectedGhAccount: params.expectedGhAccount,
+          body: params.body,
+          commitId: params.commitId ?? null,
+          prRepo: params.prRepo ?? null
+        })
+      )
   }),
   defineMethod({
     name: 'github.addPRReviewComment',

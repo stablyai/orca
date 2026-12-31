@@ -19,7 +19,6 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { startWslDriveUncConversion } from '../../wsl/filesystem/wsl-drive-unc-conversion-run'
 import { wslHostsGateOpen, wslHostsOptedIn } from '../../wsl/host-lifecycle/wsl-host-gate'
 import { createWslMoveDriverDeps } from './wsl-move-driver-wiring'
-import { wslMoveMainPorts } from './wsl-move-main-ports'
 import { mainWindowWebContents } from '../../window/app-window-registry'
 import {
   listPendingWslDriveUncRendererRewrites,
@@ -57,13 +56,7 @@ export function registerWslDriveUncConversionHandlers(
       const request = parseWslDriveUncConversionRequest(args)
       const userDataPath = app.getPath('userData')
       const { activeProfileId } = getOrcaProfileListState()
-      const pauseDeps = createWslMoveDriverDeps(
-        store,
-        runtime,
-        'user',
-        'pause-only',
-        wslMoveMainPorts()
-      )
+      const pauseDeps = createWslMoveDriverDeps(store, runtime, 'user', 'pause-only')
       let restarting = false
       const result = await startWslDriveUncConversion(
         {

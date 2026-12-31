@@ -1,8 +1,8 @@
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
-import { makePaneKey, isTerminalLeafId } from '../../../../shared/workspace-layout/stable-pane-id'
-import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
+import { makePaneKey, isTerminalLeafId } from '#shared/workspace-layout/stable-pane-id'
+import { isValidTerminalTabId } from '#shared/workspace-layout/terminal-surfaces/terminal-tab-id'
 import {
   routesFreshSpawnsToLocalProvider,
   beginPtySpawnForWorktree
@@ -76,7 +76,7 @@ export async function buildRuntimePtySpawnOptions(
     sessionId: ctx.sessionId,
     spawnIntent: ctx.preAdoptedStablePane ? undefined : args.spawnIntent,
     historyIsolationEnabled,
-    headlessHost: ctx.deps.runtime?.servesWithoutWindow?.() === true,
+    headlessHost: ctx.deps.runtime?.parts.host.servesWithoutWindow() === true,
     getSettings: ctx.deps.getSettings,
     store: ctx.deps.store,
     claudeAuth: ctx.claudeAuth
@@ -182,6 +182,7 @@ export async function buildRuntimePtySpawnOptions(
   ctx.rejectedRegistrationCandidate = null
   ctx.pendingRegistrationPtyId = null
   ctx.provedSnapshotSeq = undefined
+  ctx.earlyOutput = undefined
   ctx.preparedProvisionalExecutionContext = false
 
   return null

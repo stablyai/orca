@@ -1,13 +1,13 @@
-import React, { useState } from 'react'
+import React, { useContext, useState } from 'react'
 import { UserRound, Users, X } from 'lucide-react'
 import { ConnectorAvatar } from '@/components/ConnectorAvatar'
 import { BotFaceIcon } from '@/components/icons/BotFaceIcon'
 import { useTranslate } from '@/i18n/use-translate'
-import { useBotConnectorPaged } from '@/lib/bots/settings/bot-connector-page'
+import { ConnectorMemberReason, useBotConnectorPaged } from '@/lib/bots/settings/bot-connector-page'
 import { LOGO_TILES } from '../apps/brand-logo-tiles'
-import type { BotMember } from '../../../../../shared/bot-types'
-import { botMemberAvatarUrl } from '../../../../../shared/bots/avatars/bot-member-avatar-url'
-import { visibleWithOverflow } from '../../../../../shared/list-overflow'
+import type { BotMember } from '#shared/bot-types'
+import { botMemberAvatarUrl } from '#shared/bots/avatars/bot-member-avatar-url'
+import { visibleWithOverflow } from '#shared/list-overflow'
 
 // Chips past these show as "+N": four people after You when open, three avatars when closed.
 const CHIP_LIMIT = 4
@@ -80,7 +80,7 @@ export function BotOwnerAvatar({
 }
 
 /** Formats a Discord 24-bit RGB role color integer as #rrggbb; 0 or unset returns null. */
-export const discordRoleColorHex = (color?: number): string | null =>
+const discordRoleColorHex = (color?: number): string | null =>
   color && color > 0 ? `#${(color & 0xffffff).toString(16).padStart(6, '0')}` : null
 
 /** A person with access: their picture, else their initials; a role as a color dot; an app or group as an icon. */
@@ -163,7 +163,8 @@ export function BotPeopleChips({
   roleMeta?: (memberId: string) => { color?: number; deleted?: boolean } | null
 }): React.JSX.Element {
   const t = useTranslate()
-  const [showAll, setShowAll] = useState(false)
+  // A Member's page has its buttons off, so it lists everybody.
+  const [showAll, setShowAll] = useState(useContext(ConnectorMemberReason) !== null)
   const { visible: shown, hiddenCount: hidden } = visibleWithOverflow(
     members,
     showAll ? members.length : CHIP_LIMIT

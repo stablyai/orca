@@ -1,5 +1,6 @@
 import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
+import type { ComposerCreateHandoff } from '@/lib/workspace/creation/composer-create-handoff'
 import { settleComposerSubmit } from '@/lib/workspace/creation/composer-submit-cancellation'
 import { getWorkspaceSourceProvider } from '../../../../../shared/new-workspace/workspace-source'
 import { canUseIssueCommandForLinkedItemProvider } from '@/lib/workspace/creation/new-workspace'
@@ -37,7 +38,7 @@ export function useQuickSubmitPreparation(
     branchNameOverridePreservesNameEdits,
     parentBranchPrefill
   } = groups.workspaceIdentityState
-  const { branchAutoNameRef, revealSetupChoice } = groups.asyncComposerState
+  const { branchAutoNameRef, stopForSetupChoice } = groups.asyncComposerState
   const { needsChoice, needsRecheck, recheck, resolvedSetupDecision } = groups.setupScript
   const { prepareQuickSubmitSource } = groups.quickSubmitSourcePreparation
 
@@ -45,7 +46,8 @@ export function useQuickSubmitPreparation(
     async (
       smartGitHubResolution: PendingSmartGitHubSubmitResolution,
       requestedAgent: TuiAgent | null,
-      workspaceNameSeed: string
+      workspaceNameSeed: string,
+      handoff?: Pick<ComposerCreateHandoff, 'isHandedOff'>
     ) => {
       const source = prepareQuickSubmitSource(
         smartGitHubResolution,
@@ -93,7 +95,7 @@ export function useQuickSubmitPreparation(
       }
 
       if (setup.needsChoice) {
-        revealSetupChoice()
+        stopForSetupChoice(handoff?.isHandedOff())
         return null
       }
 
@@ -231,7 +233,7 @@ export function useQuickSubmitPreparation(
       selectedRepo,
       selectedRepoExecutionHostId,
       selectedRepoIsGit,
-      revealSetupChoice,
+      stopForSetupChoice,
       settings,
       branchListNamesBranch,
       branchAutoNameRef

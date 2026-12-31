@@ -45,7 +45,7 @@ export type TerminalSplitOptions = Pick<TerminalCreateOptions, 'terminalImageVie
   preAllocatedHandle?: string
 }
 
-export type PtyTerminalSplitsHost = {
+type PtyTerminalSplitsHost = {
   getPtyController(): RuntimePtyController | null
   getStore(): RuntimeStore | null
   getNotifier(): Pick<RuntimeNotifier, 'revealTerminalSession'> | null
@@ -179,7 +179,7 @@ export class PtyTerminalSplits {
       if (!windowShowsSource) {
         return
       }
-      await this.host.getNotifier()?.revealTerminalSession?.(workspace.id, {
+      await this.host.getNotifier()?.revealTerminalSession(workspace.id, {
         ptyId: result.id,
         title: null,
         activate: opts.activate !== false,

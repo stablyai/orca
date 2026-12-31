@@ -1,4 +1,4 @@
-import type { EmulatorTabSplit } from '../../../shared/emulator/emulator-tab-contracts'
+import type { EmulatorTabSplit } from '#shared/emulator/emulator-tab-contracts'
 
 export type EmulatorApi = {
   onPaneFocus: (callback: (data: { worktreeId: string }) => void) => () => void
