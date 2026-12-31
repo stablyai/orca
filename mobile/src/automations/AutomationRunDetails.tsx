@@ -16,7 +16,7 @@ import { hostStackRouteHref } from '../navigation/host-stack-navigation'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
-import { NavBarButton } from '../components/nav-bar/NavBarButton'
+import { asNavBarButton, NavBarButton } from '../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
 import { SheetPrimaryButton } from '../components/sheets/SheetPrimaryButton'
 import { MobileMarkdown } from '../components/markdown/MobileMarkdown'
@@ -325,3 +325,4 @@ function AutomationRunMenu(props: { runId: string; showToast: (message: string) 
     </>
   )
 }
+asNavBarButton(AutomationRunMenu)
