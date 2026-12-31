@@ -29,7 +29,7 @@ export const hostJournal: ChatModelWaitJournal = {
   observeRetries: (sessionId, onRetry) =>
     getStructuredAgentSessionHost()?.observeRetries(sessionId, onRetry) ?? (() => {}),
   observe: (sessionId, onItems, onSeed, tools = 'root') => {
-    const seeds = (item: AgentJournalRenderItem, turnItemId: string) =>
+    const seeds = (item: AgentJournalRenderItem, turnItemId: string | undefined) =>
       tools === 'any' ||
       (isRootAgentJournalItem(item) &&
         item.turnScope?.kind === 'turn' &&
@@ -46,11 +46,13 @@ export const hostJournal: ChatModelWaitJournal = {
         if (signal.aborted) {
           return
         }
-        if (running) {
-          const turnChanged = current.changed.has(running.item.itemId)
+        // Every agent's tools are read even with no root turn yet: one may start during the scan.
+        const rootItemId = running?.item.itemId
+        if (rootItemId !== undefined || tools === 'any') {
+          const turnChanged = rootItemId === undefined || current.changed.has(rootItemId)
           // The tool scan reads changes committed while the running turn was being looked up.
           current.changed.clear()
-          if (!turnChanged) {
+          if (running && !turnChanged) {
             onItems([running.item])
           }
           // A shortened wait drops the helpers it names, so it is read whole after the scan.
@@ -58,7 +60,7 @@ export const hostJournal: ChatModelWaitJournal = {
           await journal.reads.visitItems(
             { kinds: ['tool-call'], running: true, outputs: 'preview', signal },
             (id, _sequence, body, _attribution, item) => {
-              if (!signal.aborted && !current.changed.has(id) && seeds(item, running.item.itemId)) {
+              if (!signal.aborted && !current.changed.has(id) && seeds(item, rootItemId)) {
                 if (item.shortened && body.kind === 'tool-call' && body.name === 'wait_agent') {
                   shortenedWaits.push(id)
                 } else {
@@ -119,7 +121,9 @@ export const hostJournal: ChatModelWaitJournal = {
               isRootAgentJournalItem(item) &&
               isRunningAgentJournalTurn(item.body)
           )
-          if (newTurn) {
+          // Tools of any agent outlive a turn, so their scan goes on and reports ready itself.
+          const restartsSeed = newTurn && !(seed && tools === 'any')
+          if (restartsSeed) {
             seed?.abort.abort()
             seed = undefined
           } else if (seed) {
@@ -142,7 +146,7 @@ export const hostJournal: ChatModelWaitJournal = {
           if (items.length || removedItemIds?.length) {
             onItems(items, removedItemIds)
           }
-          if (newTurn) {
+          if (restartsSeed) {
             onSeed('ready')
           }
         }

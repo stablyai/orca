@@ -295,6 +295,7 @@ export function botStructuredSessionWiring(
       ...deps,
       botOfRecord,
       onSessionObserved: ownSkills.noteSession,
+      isWorker: (sessionId) => isWorkerSession(sessionId, deps.orchestrationDb),
       getSettings: () => deps.store().getSettings?.() ?? {}
     }),
     onContextCleared: createBotContextClearedHook({ ...deps, botOfRecord }),

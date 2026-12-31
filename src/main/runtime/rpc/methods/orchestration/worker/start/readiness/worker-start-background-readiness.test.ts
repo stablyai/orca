@@ -4,7 +4,6 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { RuntimeTerminalWaitBlockedReason } from '#shared/terminal/runtime/runtime-terminal-contracts'
-import { waitForWorkerAgentReady } from '../../../../../../terminal/wait/launched-agent-composer-readiness'
 import * as startReport from '../../../../../../orchestration/workers/turn-stops/awaiting-worker-start-report'
 import { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import '../../../../../../orchestration/db/contract-constants'
@@ -17,6 +16,8 @@ import {
 } from './worker-start-background-readiness'
 import { reportNeverReadyWorkerStart } from '../../../../../../orchestration/workers/turn-stops/awaiting-worker-start-report'
 import { waitForWorkerAgentReady } from '../../../../../../terminal/wait/launched-agent-composer-readiness'
+import type * as composerReadiness from '../../../../../../terminal/wait/launched-agent-composer-readiness'
+import { terminalExitError } from '#shared/terminal/pty/lifecycle/terminal-start-failure'
 import { LaunchedAgentExitedError } from '../../../../../../terminal/wait/launched-agent-exit-watch'
 import { isOperatorClosedTerminalError } from '../../../../../../terminal/wait/terminal-wait-results'
 
@@ -34,6 +35,10 @@ vi.mock('../../../../../../terminal/wait/launched-agent-composer-readiness', () 
 const { reportBlockedWorkerStart } = await vi.importActual<typeof startReport>(
   '../../../../../../orchestration/workers/turn-stops/awaiting-worker-start-report'
 )
+
+const { waitForWorkerAgentReady: realWaitForWorkerAgentReady } = await vi.importActual<
+  typeof composerReadiness
+>('../../../../../../terminal/wait/launched-agent-composer-readiness')
 
 const cleanups: (() => void)[] = []
 afterEach(() => {
@@ -287,6 +292,36 @@ describe('a worker start whose agent is not ready', () => {
     return { ...started, fail, handedToFallback }
   }
 
+  /** The real wait on a pane whose process died, whose failure names what it printed. */
+  const exitedWithOutput = () =>
+    realWaitForWorkerAgentReady(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the wait reads only these runtime members.
+      {
+        parts: {
+          output: {
+            readExitedLaunchOutput: () => 'command not found',
+            readRecentTerminalOutput: () => '',
+            subscribeToTerminalData: () => () => {}
+          },
+          ptyHost: { getPtyLivenessVerdict: () => ({ status: 'exited', incarnationId: 'i1' }) },
+          startupPrompts: {
+            waitForFreshWorkerComposer: () =>
+              Promise.reject(terminalExitError('terminal_exited', null))
+          },
+          input: {
+            waitForTerminal: () => Promise.reject(terminalExitError('terminal_exited', null))
+          }
+        }
+      } as never,
+      'term_worker',
+      {
+        agent: 'codex',
+        reusesTerminal: false,
+        timeoutMs: 60_000,
+        creation: { handle: 'term_worker', ptyId: 'pty-1', incarnationId: 'i1' }
+      }
+    )
+
   /** Never resolves on its own: the agent is alive but slow. */
   const slow = () => new Promise(() => {})
 
@@ -295,6 +330,7 @@ describe('a worker start whose agent is not ready', () => {
       'its launch command returns to the shell',
       () => Promise.reject(new LaunchedAgentExitedError('exited'))
     ],
+    ['its terminal exits with output on its screen', exitedWithOutput],
     ['its terminal exits', () => Promise.resolve({ satisfied: false, status: 'exited' })]
   ])('moves to a fallback agent when %s before it is ready', async (_name, waitFor) => {
     const worker = start(waitFor)

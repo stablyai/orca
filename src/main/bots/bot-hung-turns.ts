@@ -20,18 +20,21 @@ export function createBotHungTurns(deps: {
   journal?: ChatModelWaitJournal
 }) {
   const stopped = new Map<string, HungBotTurn>()
-  const failures = new Map<string, number>()
+  /** Each chat's failed Stops of its latest silent turn, kept until that turn ends. */
+  const failures = new Map<string, { turnItemId: string; count: number }>()
+  const failedStops = (sessionId: string, turn: HungBotTurn): number => {
+    const failed = failures.get(sessionId)
+    return failed?.turnItemId === turn.turnItemId ? failed.count : 0
+  }
   /** A failed Stop leaves the turn running: try again later, a few times at most. */
   const stopFailed = (sessionId: string, turn: HungBotTurn): void => {
     if (stopped.get(sessionId) === turn) {
       stopped.delete(sessionId)
     }
-    const count = (failures.get(turn.turnItemId) ?? 0) + 1
-    failures.set(turn.turnItemId, count)
+    const count = failedStops(sessionId, turn) + 1
+    failures.set(sessionId, { turnItemId: turn.turnItemId, count })
     if (count < HUNG_STOP_MAX_FAILURES) {
       watch.rearm(sessionId, turn)
-    } else {
-      failures.delete(turn.turnItemId)
     }
   }
   const hasNextAgent = (sessionId: string) =>
@@ -41,6 +44,7 @@ export function createBotHungTurns(deps: {
     // No agent to move to, or a person picked this turn's agent: the turn keeps running, as before.
     if (
       !host ||
+      failedStops(sessionId, turn) >= HUNG_STOP_MAX_FAILURES ||
       !(await host.usageLimitContinue.fallback.mayStopHungTurn(sessionId, turn.turnItemId)) ||
       // A tool or prompt that started while that was read makes it work again.
       !watch.stillHung(sessionId, turn)
@@ -64,9 +68,7 @@ export function createBotHungTurns(deps: {
         turnId: turn.turnId
       }
     )
-    if (result.ok) {
-      failures.delete(turn.turnItemId)
-    } else {
+    if (!result.ok) {
       stopFailed(sessionId, turn)
     }
   }
@@ -100,6 +102,7 @@ export function createBotHungTurns(deps: {
       watch.observe(sessionId, status),
     /** The turn Orca stopped as hung ended: the chat moves to its next fallback agent. */
     turnEnded: (sessionId: string, turnId: string) => {
+      failures.delete(sessionId)
       const turn = stopped.get(sessionId)
       if (!turn || (turn.turnId !== turnId && turn.turnItemId !== turnId)) {
         return

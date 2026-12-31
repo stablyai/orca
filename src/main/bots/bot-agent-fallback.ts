@@ -22,6 +22,8 @@ export type BotAgentFallbackDeps = {
   bots: Pick<BotController, 'update' | 'agentChanges'>
   /** Look around and Tidy-up chats never move: they run on the agent they were started on. */
   lookAround?: Pick<BotLookAroundStore, 'botOfLook' | 'botOfTidyUp'>
+  /** A chat started as a worker follows the worker list, never its bot's. */
+  isWorker?: (sessionId: string) => boolean
   /** The host's settings, for the shared list a bot in `shared` mode follows. */
   getSettings?: () => SharedFallbackAgentsSettings & Parameters<typeof botEffectiveLaunchOptions>[0]
   /** Whether a chat was deleted for good, so its hold can go; absent, none counts as deleted. */
@@ -140,6 +142,7 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
       const bot = deps.botOfRecord(session)
       return !bot ||
         bot.paused ||
+        deps.isWorker?.(session.sessionId) ||
         deps.lookAround?.botOfLook(session.sessionId) ||
         deps.lookAround?.botOfTidyUp(session.sessionId)
         ? []

@@ -183,6 +183,7 @@ export function createBotProviderSwitchWiring(
       SharedFallbackAgentsSettings
     onSessionObserved?: (record: AgentSessionRecord) => void
     lookAround?: BotAgentFallbackDeps['lookAround']
+    isWorker?: BotAgentFallbackDeps['isWorker']
   }
 ) {
   const agentFallback = createBotAgentFallback({
