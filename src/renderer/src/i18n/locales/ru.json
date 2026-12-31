@@ -27021,6 +27021,7 @@
         "continuesOn": "Продолжается на {{computer}}",
         "connect": "Подключиться",
         "tryAgain": "Повторить",
+        "continueInCopy": "Продолжить в копии",
         "keepHere": "Оставить здесь",
         "notThere": "Чата нет на {{computer}}.",
         "cannotReach": "Не удаётся связаться с {{computer}}. Возможно, чат уже там.",

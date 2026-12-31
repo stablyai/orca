@@ -26101,6 +26101,7 @@
         "continuesOn": "{{computer}} üzerinde devam ediyor",
         "connect": "Bağlan",
         "tryAgain": "Tekrar dene",
+        "continueInCopy": "Kopyada devam et",
         "keepHere": "Burada tut",
         "notThere": "Sohbet {{computer}} üzerinde değil.",
         "cannotReach": "{{computer}} bilgisayarına ulaşılamıyor. Sohbet zaten orada olabilir.",

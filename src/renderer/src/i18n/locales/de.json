@@ -26101,6 +26101,7 @@
         "continuesOn": "Wird auf {{computer}} fortgesetzt",
         "connect": "Verbinden",
         "tryAgain": "Erneut versuchen",
+        "continueInCopy": "In einer Kopie fortfahren",
         "keepHere": "Hier behalten",
         "notThere": "Der Chat ist nicht auf {{computer}}.",
         "cannotReach": "{{computer}} ist nicht erreichbar. Der Chat ist möglicherweise schon dort.",

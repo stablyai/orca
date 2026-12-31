@@ -26114,6 +26114,7 @@
         "continuesOn": "Continues on {{computer}}",
         "connect": "Connect",
         "tryAgain": "Try again",
+        "continueInCopy": "Continue in a copy",
         "keepHere": "Keep it here",
         "notThere": "The chat isn’t on {{computer}}.",
         "cannotReach": "Can’t reach {{computer}}. The chat may already be there.",

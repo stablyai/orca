@@ -26097,6 +26097,7 @@
         "continuesOn": "在 {{computer}} 上繼續",
         "connect": "連線",
         "tryAgain": "重試",
+        "continueInCopy": "在副本中繼續",
         "keepHere": "留在這裡",
         "notThere": "聊天不在 {{computer}} 上。",
         "cannotReach": "無法連線到 {{computer}}。聊天可能已經在那裡。",
