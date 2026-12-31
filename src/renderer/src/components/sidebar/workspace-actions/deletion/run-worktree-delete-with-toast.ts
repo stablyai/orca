@@ -58,6 +58,8 @@ export function runWorktreeDeleteWithToast(
       target.executionHostId ?? undefined
     )
   const refusedRow = currentRow()
+  // Kept for a later Force Delete, which would otherwise bring the archive refusal back.
+  let archiveFailureWaived = false
   // A toast can outlive its workspace; its buttons must never act on a replacement at the same path.
   const refuseReplacedWorkspace = (): boolean => {
     if (isSameWorktreeCopy(currentRow(), refusedRow)) {
@@ -108,7 +110,8 @@ export function runWorktreeDeleteWithToast(
         useAppStore.getState().updateSettingsOrThrow({ alwaysForceDeleteWorktrees: true }),
       // Waive archive-hook failure only after explicit refusal review; force alone does not imply consent.
       onDeleteAnyway: () => {
-        void retryFromToast({ force: options.force === true, allowFailedArchiveHook: true })
+        archiveFailureWaived = true
+        void retryFromToast({ force: options.force === true })
       },
       // The explicit Force Delete retry may waive an unverified PTY-stop proof.
       onForceDelete: () => {
@@ -139,7 +142,6 @@ export function runWorktreeDeleteWithToast(
   const retryFromToast = async (retry: {
     force: boolean
     allowUnverifiedPtyStop?: boolean
-    allowFailedArchiveHook?: boolean
     failedTitle?: string
     withViewAction?: boolean
   }): Promise<void> => {
@@ -186,7 +188,7 @@ export function runWorktreeDeleteWithToast(
     }
     const retryRemoval = useAppStore.getState().removeWorktree(target, retry.force, {
       ...(retry.allowUnverifiedPtyStop ? { allowUnverifiedPtyStop: true } : {}),
-      ...(retry.allowFailedArchiveHook ? { allowFailedArchiveHook: true } : {}),
+      ...(archiveFailureWaived ? { allowFailedArchiveHook: true } : {}),
       ...(options.assertBeforeDispatch
         ? { assertBeforeDispatch: options.assertBeforeDispatch }
         : {})
