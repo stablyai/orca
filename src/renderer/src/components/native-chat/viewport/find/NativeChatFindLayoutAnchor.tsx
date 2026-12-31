@@ -1,11 +1,12 @@
 import { Component, useCallback, useEffect, useRef, type ReactNode } from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
-import { nativeChatSlotIndexOf } from '../../conversation/slots/native-chat-transcript-slot-selection'
-import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
+import { botUpdateMemberIds } from '../../conversation/slots/native-chat-bot-chat-folds'
 import {
-  nativeChatTranscriptSlotRow,
-  settleFoldLanding
-} from '../navigation/use-native-chat-rail-jump-landing'
+  nativeChatSlotIndexOf,
+  nativeChatSlotKey
+} from '../../conversation/slots/native-chat-transcript-slot-selection'
+import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
+import { settleFoldLanding } from '../navigation/use-native-chat-rail-jump-landing'
 import {
   nativeChatRowDrawnAbove,
   type NativeChatAlignEdge
@@ -32,19 +33,28 @@ export function useNativeChatRestoreFindAnchor({
   /** Changes once the reader scrolls on from the restored place, or another jump takes the view. */
   heldAlign: () => object | null
   restoreScrollOffset: (offset: number) => void
-}): (messageId: string, offset: number, settles?: boolean) => void {
+}): (messageId: string, offset: number, settles?: boolean, refocuses?: boolean) => void {
   const cancelSettling = useRef<(() => void) | undefined>(undefined)
   useEffect(() => () => cancelSettling.current?.(), [])
   return useCallback(
-    (messageId, offset, settles = false) => {
+    (messageId, offset, settles = false, refocuses = false) => {
       cancelSettling.current?.()
       const index = nativeChatSlotIndexOf(slots, messageId)
       if (index < 0) {
         return
       }
       const root = scrollRef.current
-      const memberIn = (slotRow: HTMLElement | null): HTMLElement | null =>
-        slotRow?.querySelector<HTMLElement>(
+      const slot = slots[index]!
+      const updates = slot.kind === 'message' ? slot.updates : undefined
+      const key = nativeChatSlotKey(slot)
+      // By key: older messages can arrive above before the row is drawn.
+      const drawnRows = (): HTMLElement[] => [
+        ...(root?.querySelectorAll<HTMLElement>('[data-native-chat-window] > [data-index]') ?? [])
+      ]
+      const slotRow = (): HTMLElement | undefined =>
+        drawnRows().find((row) => row.dataset.nativeChatRowKey === key)
+      const memberIn = (row: HTMLElement | undefined): HTMLElement | null =>
+        row?.querySelector<HTMLElement>(
           `[data-native-chat-bot-fold-member="${CSS.escape(messageId)}"]`
         ) ?? null
       let ownAlign: object | null = null
@@ -56,23 +66,38 @@ export function useNativeChatRestoreFindAnchor({
       const alignTo = (target: HTMLElement): void => {
         alignToViewportTop(target, 'start', insetIn(target))
         ownAlign = heldAlign()
+        // Moving in or out of a fold remounts the result, so the box just clicked loses focus.
+        if (refocuses && document.activeElement === document.body) {
+          target.querySelector<HTMLElement>('[role="checkbox"]')?.focus({ preventScroll: true })
+        }
       }
       const land = (): boolean => {
-        const row = nativeChatTranscriptSlotRow(root, index)
+        const row = slotRow()
         if (!row) {
           return false
         }
         if (settles) {
-          // An offset past the height counted so far would leave the row out of the window, undrawn.
-          virtualizer.resizeItem(index, row.offsetHeight)
+          // Rows still count at their heights from before the regroup. Landing by those misplaces this
+          // row, and an offset past its own would leave it out of the window, undrawn.
+          for (const drawn of drawnRows()) {
+            virtualizer.resizeItem(Number(drawn.dataset.index), drawn.offsetHeight)
+          }
+        }
+        const member = memberIn(row)
+        if (settles && !member && row.querySelector('[data-native-chat-bot-fold-children]')) {
+          // A long open fold draws only the members in view: go near this one, then settle on it.
+          const at = updates?.findIndex((update) => botUpdateMemberIds(update).includes(messageId))
+          const share = Math.max(0, at ?? 0) / (updates?.length ?? 1)
+          alignToViewportTop(row, 'start', offset + row.offsetHeight * share)
+          ownAlign = heldAlign()
+          return true
         }
         // A message refolded behind a collapsed summary keeps the reader on that summary, not past it.
-        alignTo(memberIn(row) ?? row)
+        alignTo(member ?? row)
         return true
       }
       let landed = land()
-      const slot = slots[index]
-      if (settles && root && (!landed || (slot?.kind === 'message' && slot.updates))) {
+      if (settles && root && (!landed || updates)) {
         // Land once the row is drawn, then on the result once its place inside a fold is known.
         cancelSettling.current = settleFoldLanding(
           root,
@@ -80,8 +105,10 @@ export function useNativeChatRestoreFindAnchor({
             if (!ownAlign || heldAlign() !== ownAlign) {
               return null
             }
-            landed ||= land()
-            return landed ? memberIn(nativeChatTranscriptSlotRow(root, index)) : null
+            if (!landed) {
+              landed = land()
+            }
+            return landed ? memberIn(slotRow()) : null
           },
           alignTo,
           () => {},
@@ -107,14 +134,14 @@ export function useNativeChatRestoreFindAnchor({
   )
 }
 
-type Anchor = { messageId: string; offset: number; settles: boolean }
+type Anchor = { messageId: string; offset: number; settles: boolean; refocuses?: boolean }
 type Props = {
   unfolded: boolean
   /** Changes when other automation results are chosen to open by default, which regroups the rows. */
   resultChoice?: unknown
   transcript: React.RefObject<HTMLDivElement | null>
   isFollowingEnd: () => boolean
-  restore: (messageId: string, offset: number, settles: boolean) => void
+  restore: (messageId: string, offset: number, settles: boolean, refocuses?: boolean) => void
   children: ReactNode
 }
 
@@ -157,7 +184,8 @@ export class NativeChatFindLayoutAnchor extends Component<
     const heldRect = held?.getBoundingClientRect()
     if (held && heldId && heldRect && heldRect.top < bottom && heldRect.bottom > top) {
       const drawnTop = heldRect.top - nativeChatRowDrawnAbove(held)
-      return { messageId: heldId, offset: top - drawnTop, settles }
+      const refocuses = document.activeElement?.matches('[role="checkbox"]')
+      return { messageId: heldId, offset: top - drawnTop, settles, refocuses }
     }
     for (const row of transcript.querySelectorAll<HTMLElement>(
       ':scope > [data-native-chat-row-key]'
@@ -185,7 +213,7 @@ export class NativeChatFindLayoutAnchor extends Component<
     anchor: Anchor | null = null
   ): void {
     if (anchor) {
-      this.props.restore(anchor.messageId, anchor.offset, anchor.settles)
+      this.props.restore(anchor.messageId, anchor.offset, anchor.settles, anchor.refocuses)
     }
   }
 
