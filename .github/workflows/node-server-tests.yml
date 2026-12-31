@@ -161,7 +161,7 @@ jobs:
       # The first pass only needs the two trees. Tracing imports needs the full working copy.
       - name: Complete checkout for the headless import graph
         if: steps.scope.outputs.graph_required == 'true' && github.event_name == 'pull_request' && !github.event.repository.private
-        run: bash .github/actions/install-node-dependencies/complete-checkout.sh
+        run: bash .github/actions/install-node-dependencies/complete-checkout.sh 1 2
       - uses: ./.github/actions/prepare-headless-compiler
         id: compiler
         if: steps.scope.outputs.graph_required == 'true'
