@@ -177,41 +177,70 @@ describe('Telegram outbound files (RPC -> shared owner -> Telegram Bot API)', ()
       expect(await journal.readOwed(`telegram:${TG_BOT_ID}`, null, 5)).toEqual([])
     })
 
-    it('has the words saved while the file is on its way, and posts them if it is refused', async () => {
-      let owed: unknown
-      server.injectNextError(FAKE_TOKEN, 'sendDocument', {
-        status: 403,
-        errorCode: 403,
-        description: 'Forbidden'
-      })
-      const sendDocument = TelegramBotApiClient.prototype.sendDocument
-      const upload = vi
-        .spyOn(TelegramBotApiClient.prototype, 'sendDocument')
-        .mockImplementation(async function (this: TelegramBotApiClient, params) {
-          await bridge.drainReplies()
-          owed = await journal.readOwed(`telegram:${TG_BOT_ID}`, null, 5)
-          return sendDocument.call(this, params)
+    it.each([
+      [false, 'Queued: the text; send only the rest.'],
+      [true, 'Check the chat before trying again. Queued: the text.']
+    ])(
+      'posts the saved words, then what came later, if the file fails (drop: %s)',
+      async (drop, said) => {
+        let owed: unknown
+        server.injectNextError(FAKE_TOKEN, 'sendDocument', {
+          status: 403,
+          errorCode: 403,
+          description: 'Forbidden',
+          drop
         })
-      const reply = await makeRpc(externalId)({ text, files: [file()] })
-      upload.mockRestore()
-      expect(owed).toMatchObject([{ fill: { prose: text } }])
-      expect(reply).toMatchObject({
-        error: { message: expect.stringContaining('Queued: the text; send only the rest.') }
+        const sendDocument = TelegramBotApiClient.prototype.sendDocument
+        const upload = vi
+          .spyOn(TelegramBotApiClient.prototype, 'sendDocument')
+          .mockImplementation(async function (this: TelegramBotApiClient, params) {
+            enqueueFilledJournalConnectorReply(db, {
+              account: `telegram:${TG_BOT_ID}`,
+              deliveryId: 'report:zzzzzzzzz-later',
+              conversation: { source: 'telegram', externalId },
+              sessionId: SESSION_ID,
+              prose: 'later',
+              filledAt: 1_800_000_000_000
+            })
+            await bridge.drainReplies()
+            owed = await journal.readOwed(`telegram:${TG_BOT_ID}`, null, 5)
+            return sendDocument.call(this, params)
+          })
+        const reply = await makeRpc(externalId)({ text, files: [file()] })
+        upload.mockRestore()
+        expect(owed).toMatchObject([{ fill: { prose: text } }, { fill: { prose: 'later' } }])
+        expect(reply).toMatchObject({ error: { message: expect.stringContaining(said) } })
+        await bridge.drainReplies()
+        expect(sends()).toEqual([
+          ['sendDocument', caption],
+          ['sendMessage', caption],
+          ['sendMessage', 'later\n\n<i>Kestrel</i>']
+        ])
+      }
+    )
+
+    it('sends a picture once more with plain words when Telegram refuses their formatting', async () => {
+      const picture = join(dir, 'chart.png')
+      writeFileSync(picture, PNG_BYTES)
+      server.injectNextError(FAKE_TOKEN, 'sendPhoto', {
+        status: 400,
+        errorCode: 400,
+        description: "Bad Request: can't parse entities"
       })
+      expect((await makeRpc(externalId)({ text, files: [picture] })).ok).toBe(true)
       await bridge.drainReplies()
       expect(sends()).toEqual([
-        ['sendDocument', caption],
-        ['sendMessage', caption]
+        ['sendPhoto', caption],
+        ['sendPhoto', '@robin_test_bot read this\n\nKestrel']
       ])
     })
 
-    it('posts words too long for a caption after the file', async () => {
+    it('posts words too long for a caption before the file', async () => {
       const long = 'x'.repeat(1016)
       expect((await makeRpc(externalId)({ text: long, files: [file()] })).ok).toBe(true)
-      await bridge.drainReplies()
       expect(sends()).toEqual([
-        ['sendDocument', ''],
-        ['sendMessage', `${long}\n\n<i>Kestrel</i>`]
+        ['sendMessage', `${long}\n\n<i>Kestrel</i>`],
+        ['sendDocument', '']
       ])
     })
   })

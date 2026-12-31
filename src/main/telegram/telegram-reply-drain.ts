@@ -13,7 +13,6 @@ import {
   notifyLocalLeaveLineTaken
 } from '../external-conversations/external-conversation-leave-lines'
 import {
-  heldLocalReplies,
   isLocalDirectDeliveryId,
   localOwnedTurnReplyProse,
   localPostsSettled,
@@ -114,6 +113,8 @@ export type DrainTelegramOutboxParams = {
   ) => Promise<TelegramFinishedSlot | undefined>
   clearAckReactions?: (deliveryIds: readonly string[]) => Promise<void>
   progress: TelegramAnswerProgress
+  /** Skips what a file is to carry, and what has to wait for that file. */
+  isHeld?: (externalId: string, deliveryId: string) => boolean
   onRetryAfter?: (delayMs: number) => void
   now: () => number
 }
@@ -187,7 +188,7 @@ export async function drainTelegramOutboxForBot(p: DrainTelegramOutboxParams): P
     }
     const groups = new Map<string, JournalConnectorReplyRow[]>()
     for (const row of page) {
-      const isHeld = heldLocalReplies.has(row.deliveryId)
+      const isHeld = p.isHeld?.(row.conversation.externalId, row.deliveryId)
       if (row.fill && !isHeld && parseTelegramConversationExternalId(row.conversation.externalId)) {
         const key = `${row.conversation.externalId}\0${row.fill.answerDeliveryId}`
         groups.set(key, [...(groups.get(key) ?? []), row])

@@ -159,9 +159,6 @@ export const localReplyDeliveryId = (
   reply: Pick<LocalReply, 'paneKey' | 'replyId' | 'turnId'>
 ): string => reportDeliveryId(reply.turnId, reply.paneKey, reply.replyId)
 
-/** Words a file may take along, by delivery id. Memory only: after a quit the outbox sends them. */
-export const heldLocalReplies = new Set<string>()
-
 // Replies being written, by pane and reply id.
 const queueing = new Map<string, Promise<void>>()
 
