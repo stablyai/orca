@@ -5,7 +5,7 @@ import {
   type GitLabBranchReview
 } from './branch-review-discovery'
 import { resolveReviewSourceProject } from './branch-review-source'
-import { forgetReviewProjectIdentity, readReviewProjectIdentity } from './review-project-identity'
+import { forgetReviewProjectIdentity } from './review-project-identity'
 import { forgetMergedMRCommitMembership } from './merged-mr-commit-membership'
 import { isStaleCompletedImplicitMR } from './completed-mr-visibility'
 import {
@@ -114,7 +114,6 @@ export async function getMergeRequestForBranch(
     repoPath,
     branchName,
     projectRef,
-    originPath: projectRef.path,
     connectionId,
     localGitOptions,
     options
@@ -122,9 +121,18 @@ export async function getMergeRequestForBranch(
   await acquire()
   try {
     return typeof linkedMRIid === 'number'
-      ? await findLinkedMergeRequest(lookup, linkedMRIid)
+      ? (await fetchMergeRequest(lookup, linkedMRIid)).info
       : await findMergeRequestOfBranch(lookup)
   } catch (error) {
+    if (lookup.foundTargetProjectId !== undefined && mayMeanProjectAccessChanged(error)) {
+      forgetMergedMRCommitMembership({
+        targetProjectId: lookup.foundTargetProjectId,
+        repoPath,
+        project: projectRef,
+        connectionId,
+        localGitOptions
+      })
+    }
     if (throwOnFailure) {
       throw error
     }
@@ -137,12 +145,14 @@ export async function getMergeRequestForBranch(
 type BranchMergeRequestLookup = {
   repoPath: string
   branchName: string
-  /** The project whose merge requests are read: origin's, or the parent of that fork. */
   projectRef: ProjectRef
-  originPath: string
   connectionId: string | null | undefined
   localGitOptions: HostedReviewLocalGitOptions
   options: BranchReviewOptions
+  /** Set once a merge request is found, so a later failure can drop what was cached about its project. */
+  foundTargetProjectId?: number
+  /** `projectRef` is the parent of the fork that both origin and the branch's push point to. */
+  inForkParent?: boolean
 }
 
 type SourceProject = Awaited<ReturnType<typeof resolveReviewSourceProject>>
@@ -158,23 +168,6 @@ function mayMeanProjectAccessChanged(error: unknown): boolean {
   return (
     type === 'not_found' || type === 'permission_denied' || /HTTP\s+401|unauthorized/i.test(text)
   )
-}
-
-function isNotFound(error: unknown): boolean {
-  return classifyGlabError(glabErrorText(error)).type === 'not_found'
-}
-
-/** A parent that refuses this user (403, 404) has nothing to show; unclear failures are still thrown. */
-async function unlessRefused<T>(read: Promise<T>): Promise<T | null> {
-  try {
-    return await read
-  } catch (error) {
-    // Only the status counts: the text also holds the project path, which can say "forbidden".
-    if (/\bHTTP 40[34]\b/.test(glabErrorText(error))) {
-      return null
-    }
-    throw error
-  }
 }
 
 async function fetchMergeRequest(lookup: BranchMergeRequestLookup, iid: number) {
@@ -196,42 +189,6 @@ async function fetchMergeRequest(lookup: BranchMergeRequestLookup, iid: number) 
   } = JSON.parse(stdout)
   const pipelineStatus = derivePipelineStatus(raw.head_pipeline ?? raw.pipeline ?? null)
   return { raw, info: { ...mapMRInfo(raw, pipelineStatus), projectRef } }
-}
-
-function inForkParent(lookup: BranchMergeRequestLookup, path: string): BranchMergeRequestLookup {
-  return { ...lookup, projectRef: { host: lookup.projectRef.host, path } }
-}
-
-/** Compare and rebase put a review's base on origin's remote, where a parent's branch may be stale. */
-function withholdParentBase(lookup: BranchMergeRequestLookup, info: MRInfo): MRInfo {
-  return lookup.projectRef.path === lookup.originPath ? info : { ...info, baseRefName: undefined }
-}
-
-/** Reads a linked number from origin, then from the parent of that fork when origin has no such number. */
-async function findLinkedMergeRequest(
-  lookup: BranchMergeRequestLookup,
-  iid: number
-): Promise<MRInfo> {
-  try {
-    return (await fetchMergeRequest(lookup, iid)).info
-  } catch (error) {
-    if (!isNotFound(error)) {
-      throw error
-    }
-    const { repoPath, projectRef, connectionId, localGitOptions } = lookup
-    const origin = await unlessRefused(
-      readReviewProjectIdentity(repoPath, projectRef, connectionId, localGitOptions)
-    )
-    if (!origin?.parentPath) {
-      throw error
-    }
-    const parentLookup = inForkParent(lookup, origin.parentPath)
-    const inParent = await unlessRefused(fetchMergeRequest(parentLookup, iid))
-    if (!inParent) {
-      throw error
-    }
-    return withholdParentBase(parentLookup, inParent.info)
-  }
 }
 
 /** Finds the merge request by where the branch pushes, retrying once if a cached project id went stale. */
@@ -260,9 +217,16 @@ async function findMergeRequestOfBranch(lookup: BranchMergeRequestLookup): Promi
         readSourceProject(urls, isRetry)
       )
     try {
-      return await findInOriginOrParent(lookup, sourceProject.forkParentPath, discover)
+      const candidate = await discover(lookup)
+      if (sourceProject.forkParentPath && !(candidate && isActiveGitLabReview(candidate))) {
+        const inParent = await findOpenInForkParent(lookup, sourceProject.forkParentPath, discover)
+        if (inParent) {
+          return inParent
+        }
+      }
+      return candidate && (await readVisibleMergeRequest(lookup, candidate))
     } catch (error) {
-      if (isRetry || !isNotFound(error)) {
+      if (isRetry || classifyGlabError(glabErrorText(error)).type !== 'not_found') {
         throw error
       }
       forgetReviewProjectIdentity(repoPath, sourceProject.project, connectionId, localGitOptions)
@@ -271,30 +235,35 @@ async function findMergeRequestOfBranch(lookup: BranchMergeRequestLookup): Promi
   return null
 }
 
-/** Asks the parent of a fork only when origin has no open merge request. */
-async function findInOriginOrParent(
+async function findOpenInForkParent(
   lookup: BranchMergeRequestLookup,
-  parentPath: string | undefined,
+  path: string,
   discover: (target: BranchMergeRequestLookup) => Promise<GitLabBranchReview | null>
 ): Promise<MRInfo | null> {
-  const own = await discover(lookup)
-  const readOwn = async () => own && (await readVisibleMergeRequest(lookup, own))
-  const ownFirst = !parentPath || (own && isActiveGitLabReview(own)) ? await readOwn() : null
-  if (!parentPath || ownFirst) {
-    return ownFirst
+  const projectRef = { host: lookup.projectRef.host, path }
+  const parentLookup = { ...lookup, projectRef, inForkParent: true }
+  try {
+    const candidate = await discover(parentLookup)
+    if (!candidate) {
+      return null
+    }
+    const { info, raw } = await fetchMergeRequest(parentLookup, candidate.iid)
+    // Compare and rebase put a review's base on origin's remote, where a parent's branch may be stale.
+    return raw.state === 'opened' && raw.source_project_id === candidate.source_project_id
+      ? { ...info, baseRefName: undefined }
+      : null
+  } catch (error) {
+    // A parent that refuses this user has nothing to show; other failures leave the answer open.
+    if (/\bHTTP 40[34]\b/.test(glabErrorText(error))) {
+      return null
+    }
+    throw error
   }
-  const parentLookup = inForkParent(lookup, parentPath)
-  const inParent = await unlessRefused(discover(parentLookup))
-  const readInParent = async () =>
-    inParent && (await unlessRefused(readVisibleMergeRequest(parentLookup, inParent)))
-  return inParent && isActiveGitLabReview(inParent)
-    ? ((await readInParent()) ?? (await readOwn()))
-    : ((await readOwn()) ?? (await readInParent()))
 }
 
 /** Looks under the branch's push name, then under the differently named branch it tracks. */
 async function discoverBranchReview(
-  { repoPath, projectRef, originPath, connectionId, localGitOptions }: BranchMergeRequestLookup,
+  { repoPath, projectRef, connectionId, localGitOptions, inForkParent }: BranchMergeRequestLookup,
   source: GitReviewBranchSource,
   sourceProject: SourceProject,
   readSourceProject: (urls: string[]) => Promise<SourceProject>
@@ -304,7 +273,8 @@ async function discoverBranchReview(
     project: projectRef,
     sourceProjectId: sourceProject.id,
     connectionId,
-    localGitOptions
+    localGitOptions,
+    openOnly: inForkParent
   })
   const candidate = await discover(source.branchName)
   if (candidate || !source.trackedBranchName || !source.trackedUrls) {
@@ -318,7 +288,7 @@ async function discoverBranchReview(
   // A branch that only tracks the default branch does not own that branch's merge requests.
   const tracksDefaultBranch =
     source.trackedBranchName === (await readDefaultBranch()) &&
-    trackedProject.project.path === originPath
+    (inForkParent || trackedProject.project.path === projectRef.path)
   if (trackedProject.id !== sourceProject.id || tracksDefaultBranch) {
     return null
   }
@@ -339,50 +309,38 @@ async function readVisibleMergeRequest(
   candidate: GitLabBranchReview
 ): Promise<MRInfo | null> {
   const { repoPath, branchName, projectRef, connectionId, localGitOptions, options } = lookup
-  try {
-    const { info, raw } = await fetchMergeRequest(lookup, candidate.iid)
-    if (
-      info.number !== candidate.iid ||
-      raw.source_project_id !== candidate.source_project_id ||
-      raw.target_project_id !== candidate.target_project_id ||
-      raw.source_branch !== candidate.source_branch
-    ) {
-      throw new Error('GitLab merge request identity changed during lookup')
-    }
-    // Why: the default-branch guard hides every non-open MR from its cached branch name, so it
-    // runs before the stale check, which costs glab reads while holding an admission slot.
-    const isHidden =
-      (await shouldHideNonOpenReviewOnDefaultBranch({
-        state: info.state,
-        reviewNumber: info.number,
-        branchName,
-        repoPath,
-        connectionId,
-        localGitOptions
-      })) ||
-      (await isStaleCompletedImplicitMR({
-        repoPath,
-        project: projectRef,
-        info,
-        raw,
-        currentHeadOid: options.currentHeadOid,
-        connectionId,
-        localGitOptions,
-        userRefresh: options.userRefresh
-      }))
-    return isHidden ? null : withholdParentBase(lookup, info)
-  } catch (error) {
-    if (mayMeanProjectAccessChanged(error)) {
-      forgetMergedMRCommitMembership({
-        targetProjectId: candidate.target_project_id,
-        repoPath,
-        project: projectRef,
-        connectionId,
-        localGitOptions
-      })
-    }
-    throw error
+  lookup.foundTargetProjectId = candidate.target_project_id
+  const { info, raw } = await fetchMergeRequest(lookup, candidate.iid)
+  if (
+    info.number !== candidate.iid ||
+    raw.source_project_id !== candidate.source_project_id ||
+    raw.target_project_id !== candidate.target_project_id ||
+    raw.source_branch !== candidate.source_branch
+  ) {
+    throw new Error('GitLab merge request identity changed during lookup')
   }
+  // Why: the default-branch guard hides every non-open MR from its cached branch name, so it
+  // runs before the stale check, which costs glab reads while holding an admission slot.
+  const isHidden =
+    (await shouldHideNonOpenReviewOnDefaultBranch({
+      state: info.state,
+      reviewNumber: info.number,
+      branchName,
+      repoPath,
+      connectionId,
+      localGitOptions
+    })) ||
+    (await isStaleCompletedImplicitMR({
+      repoPath,
+      project: projectRef,
+      info,
+      raw,
+      currentHeadOid: options.currentHeadOid,
+      connectionId,
+      localGitOptions,
+      userRefresh: options.userRefresh
+    }))
+  return isHidden ? null : info
 }
 
 /** Preserve lookup failures as unavailable rather than confirmed missing reviews. */

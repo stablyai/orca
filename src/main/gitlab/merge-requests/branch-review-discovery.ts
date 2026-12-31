@@ -66,6 +66,7 @@ export function createGitLabBranchDiscovery(args: {
   sourceProjectId: number
   connectionId?: string | null
   localGitOptions: LocalGitExecOptions
+  openOnly?: boolean
 }): (branch: string) => Promise<GitLabBranchReview | null> {
   let completeTraversal = false
   const endpoint = `projects/${encodedProject(args.project.path)}/merge_requests`
@@ -114,6 +115,18 @@ export function createGitLabBranchDiscovery(args: {
       throw new Error('Invalid GitLab active review list')
     }
     return rows
+  }
+  if (args.openOnly) {
+    return async (branch) => {
+      const [open] = await read(branch, 'opened', 1).catch((error: unknown) => {
+        // A server without the source filter cannot say which project a review comes from.
+        if (error instanceof GitLabReviewFilterUnavailableError) {
+          return []
+        }
+        throw error
+      })
+      return open ?? null
+    }
   }
   return async (branch) => {
     if (completeTraversal) {
