@@ -42,6 +42,9 @@ function movePan(scope: TerminalDocumentScope, next: number): void {
 
 /** A new fit keeps rows a finger moved to; otherwise the newest ones show. */
 export function fitPan(scope: TerminalDocumentScope): void {
+  if (!scope.term) {
+    return
+  }
   scope.newestPanY = newestPan(scope)
   scope.panY = scope.panMoved
     ? Math.min(0, Math.max(-hiddenHeight(scope), scope.panY))
@@ -56,7 +59,8 @@ export function panToNewestRows(scope: TerminalDocumentScope): void {
 
 /** Output keeps the prompt in view, until a finger has moved the rows away from it. */
 export function followNewestRows(scope: TerminalDocumentScope): void {
-  if (scope.term && !scope.panMoved && hiddenHeight(scope) > 0) {
+  const held = scope.panMoved || scope.touchGesture.isPinching
+  if (scope.term && !held && hiddenHeight(scope) > 0) {
     panToNewestRows(scope)
   }
 }

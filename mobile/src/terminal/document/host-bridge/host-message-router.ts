@@ -2,7 +2,7 @@ import { suspendSurfaceTouchGestures } from '../surface-input/surface-interactio
 import type { TerminalDocumentScope } from '../document-scope'
 import { applyFitScale } from '../viewport/fit-scale'
 import { notify } from './host-notify'
-import { panToNewestRows } from '../viewport/desktop-grid-pan'
+import { fitPan, panToNewestRows } from '../viewport/desktop-grid-pan'
 import { emitKeyboardAvoidanceMetrics } from '../viewport/keyboard-avoidance-metrics'
 import { emitModesIfChanged } from '../engine/mode-mirroring'
 import { reflow } from '../viewport/reflow'
@@ -112,8 +112,8 @@ export function handleMsg(scope: TerminalDocumentScope, msg: TerminalHostMessage
     ) {
       scope.userScale = 1
       scope.panX = 0
-      scope.panY = scope.newestPanY
       scope.panMoved = false
+      fitPan(scope)
       applyTextScale(scope, msg.fontScale)
     }
   } else if (msg.type === 'set-font-style') {

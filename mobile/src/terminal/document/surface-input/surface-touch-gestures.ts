@@ -2,7 +2,7 @@ import { getCellHeight, getTotalScale } from '../viewport/cell-metrics'
 import type { TerminalDocumentScope } from '../document-scope'
 import { cancelDocumentFrame, scheduleDocumentFrame } from '../document-frame-registry'
 import { touchesInRoot } from '../document-host-seams'
-import { panDesktopRows } from '../viewport/desktop-grid-pan'
+import { fitPan, panDesktopRows } from '../viewport/desktop-grid-pan'
 import { clampPan } from '../viewport/fit-scale'
 import { notify } from '../host-bridge/host-notify'
 import { attachSurfaceMouseClickDragHandler } from './mouse-click-drag'
@@ -286,8 +286,8 @@ export function attachSurfaceEventHandlers(
         const changed = target !== scope.currentTextScale
         scope.userScale = 1
         scope.panX = 0
-        scope.panY = scope.newestPanY
         scope.panMoved = false
+        fitPan(scope)
         applyTextScale(scope, target)
         updateTransform(scope)
         notify(scope, { type: 'font-scale-changed', fontScale: target })
