@@ -123,6 +123,7 @@ async function startOrca(growsAt: number, buttons: number) {
       tell = listener
       return () => undefined
     },
+    compacting: () => [],
     linkedChat: () => null,
     promptShown: () => undefined,
     receipts: {

@@ -19,7 +19,7 @@ export const mobileBotItemPageStyles = themedStyleSheet((colors) => ({
   note: {
     paddingHorizontal: LIST_ROW_PADDING,
     paddingVertical: spacing.md,
-    borderRadius: radii.surface,
+    borderRadius: radii.group,
     backgroundColor: colors.sheetGroup
   },
   noteText: { ...type.footnote, color: colors.textMuted },

@@ -63,6 +63,10 @@ const topPadding = (content: Box): number =>
 const bottomPadding = (content: Box): number =>
   Number.parseFloat(getComputedStyle(content).paddingBottom) || 0
 
+/** What the composer covers of the view: the scroller runs on under it by its own padding. */
+const underComposer = (s: MobileNativeChatPinScroller): number =>
+  s instanceof HTMLElement ? Number.parseFloat(s.style.paddingBottom) || 0 : 0
+
 function sentRoom(
   key: string,
   content: Box,
@@ -162,7 +166,7 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
     room.key = found.key
     const { content } = room
     const top = found.el.getBoundingClientRect().top - content.getBoundingClientRect().top
-    const next = `${Math.round(top + s.clientHeight - topPadding(content))}px`
+    const next = `${Math.round(top + s.clientHeight - underComposer(s) - topPadding(content))}px`
     if (content.style.minHeight !== next) {
       content.style.minHeight = next
     }
@@ -257,7 +261,7 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
     deps.anchorWindow()
     step(s)
     if (ease) {
-      lift = liftMobileNativeChatSentRow(el, s, bottomPadding(content))
+      lift = liftMobileNativeChatSentRow(el, s, () => underComposer(s) + bottomPadding(content))
       lift?.follow(el)
       run()
     }
@@ -325,7 +329,10 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
     if (!content || !end || ease || deps.turnLive() || !deps.resting()) {
       return false
     }
-    if (end.getBoundingClientRect().bottom < s.getBoundingClientRect().bottom - 0.5) {
+    if (
+      end.getBoundingClientRect().bottom <
+      s.getBoundingClientRect().bottom - underComposer(s) - 0.5
+    ) {
       return false
     }
     clearRoom()

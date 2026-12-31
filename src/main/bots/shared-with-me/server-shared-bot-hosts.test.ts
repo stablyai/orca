@@ -56,15 +56,15 @@ const ivy = (state: MineShare['state']): MineShare => ({
 /** Orca Cloud and the sharer, as one server's connector reaches them. */
 function cloud(shares: Record<string, MineShare[]>, first: string | null = 'bea') {
   const world = { account: first, reachable: true, accepts: 0, shares }
-  let switched = (): void => {}
+  const switched = new Set<(account: string | null) => void>()
   let signingOut = false
   const mine = () => world.shares[world.account ?? ''] ?? []
   const connector = {
     origin: () => 'https://cloud.example',
     isSigningOut: () => signingOut,
     invites: { up: true, listen: () => () => true, releaseShares: () => {} },
-    onAccountSwitched: (listener: typeof switched) => {
-      switched = listener
+    onAccountSwitched: (listener: (account: string | null) => void) => {
+      switched.add(listener)
     },
     readShares: async () =>
       world.account === null
@@ -113,13 +113,13 @@ function cloud(shares: Record<string, MineShare[]>, first: string | null = 'bea'
     signIn: (dir: string, account: string | null) => {
       world.account = account
       openProfile(dir, account)
-      return () => switched()
+      return () => switched.forEach((listener) => listener(account))
     },
     /** The connector leaves first; the profile names the account until the cloud heard of it. */
     startSignOut: () => {
       world.account = null
       signingOut = true
-      switched()
+      switched.forEach((listener) => listener(null))
     }
   }
 }
@@ -363,8 +363,9 @@ describe("a server's shared agents", () => {
 function backend(dir: string, { connector, world }: ReturnType<typeof cloud>) {
   const lifetime = new AbortController()
   const account = () => world.account
+  const backendCloud = { ...connector, knownAccount: account, signedInAccount: account }
   const bots = {
-    getConnectorCloud: () => ({ ...connector, knownAccount: account, signedInAccount: account }),
+    getConnectorCloud: () => backendCloud,
     onBotShareHostKeyReady: () => () => {},
     notifySharedBotsChanged: () => {}
   }
