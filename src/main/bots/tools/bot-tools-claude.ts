@@ -13,7 +13,7 @@ import {
   normalizeRuntimePathForComparison
 } from '#shared/file-access/cross-platform-path'
 import { rawOrcaBridgeEntry } from '#shared/mcp/agent-mcp-bridge-entry'
-import { editClaudeConfigAsClaude } from '../../claude/configuration/claude-config-command-edit'
+import { dropClaudeServersAsClaude } from '../../claude/configuration/claude-config-command-edit'
 import { toClaudeTrustKey } from '../../claude/configuration/claude-folder-trust-file'
 import { resolveClaudeGlobalConfigFileAsync } from '../../claude/configuration/claude-folder-trust-file-async'
 import { cmdShimmedCommand } from '../../windows/windows-cmd-shim-command'
@@ -217,21 +217,14 @@ export async function dropClaudeMirrorServers(
   // Claude names the folder by its real path.
   const real = await realpath(cli.signInFolder).catch(() => cli.signInFolder)
   const folders = new Set([comparePathKey(cli.signInFolder), comparePathKey(real)])
-  await editClaudeConfigAsClaude(configFile, (config) => {
-    const projects = record(config.projects)
-    let changed = false
-    for (const [key, value] of Object.entries(projects)) {
-      if (!folders.has(comparePathKey(key))) {
-        continue
-      }
-      const project = record(value)
-      const servers = Object.entries(record(project.mcpServers))
-      const kept = servers.filter(([name, entry]) => !drop(name, entry))
-      if (kept.length < servers.length) {
-        projects[key] = { ...project, mcpServers: Object.fromEntries(kept) }
-        changed = true
-      }
-    }
-    return changed ? { ...config, projects } : null
-  })
+  const servers = Object.entries(record((await readJson(configFile)).projects))
+    .filter(([key]) => folders.has(comparePathKey(key)))
+    .flatMap(([key, project]) =>
+      Object.entries(record(record(project).mcpServers))
+        .filter(([name, entry]) => drop(name, entry))
+        .map(([name]) => [key, name] as const)
+    )
+  if (servers.length > 0) {
+    await dropClaudeServersAsClaude(configFile, servers)
+  }
 }

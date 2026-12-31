@@ -10,7 +10,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { _resetSecretStoreForTests, setSecretStore } from '#shared/secure-storage/secret-store'
 import {
   botToolCredentialsPath,
@@ -30,6 +30,17 @@ import {
   readBotToolServers,
   writeBotToolServers
 } from './bot-tools-file'
+
+// The worker's entry is build output; its real edit runs here instead.
+vi.mock('../../claude-accounts/profiles/setup/claude-profile-setup-worker', async () => {
+  const { dropClaudeConfigServers } =
+    await import('../../claude/configuration/claude-config-server-drop')
+  return {
+    runClaudeConfigServerDropInWorker: async (
+      drop: Parameters<typeof dropClaudeConfigServers>[0]
+    ) => dropClaudeConfigServers(drop)
+  }
+})
 
 const style = process.platform === 'win32' ? 'win32' : 'posix'
 const dirs: string[] = []

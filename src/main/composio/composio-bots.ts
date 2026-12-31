@@ -10,7 +10,7 @@ import {
   type ComposioStatus
 } from '#shared/composio/composio-apps'
 import type { BotToolsHome } from '../bots/tools/bot-tools-host'
-import { removeBotTool } from '../bots/tools/bot-tools-removal'
+import { BotToolCopyLeftError, removeBotTool } from '../bots/tools/bot-tools-removal'
 import { readBotToolServers } from '../bots/tools/bot-tools-file'
 import { ComposioApi } from './composio-api'
 import { ComposioCleanup, composioCleanupFile, composioProjectOf } from './composio-cleanup'
@@ -114,14 +114,14 @@ export class ComposioBots extends ComposioKeyAccess {
   async removeKey(): Promise<void> {
     const copyLeft: string[] = []
     const failed = await this.eachBotWithTool(async (botId) => {
-      const { folder } = await this.deps.cliOf(botId)
-      await this.removeFromBot(botId).catch(async (error: unknown) => {
-        // An old copy left in Claude's config doesn't put the tool on the bot.
-        if (composioServerOf(await readBotToolServers(folder))) {
+      try {
+        await this.removeFromBot(botId)
+      } catch (error) {
+        if (!(error instanceof BotToolCopyLeftError)) {
           throw error
         }
         copyLeft.push(botId)
-      })
+      }
     })
     const names = (botIds: string[]) =>
       botIds.map((botId) => this.deps.nameOf?.(botId) ?? botId).join(', ')

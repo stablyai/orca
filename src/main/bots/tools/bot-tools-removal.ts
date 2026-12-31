@@ -5,13 +5,16 @@ import { dropClaudeMirrorServers } from './bot-tools-claude'
 import { changeBotToolServers } from './bot-tools-file'
 import { hasBotToolsCli, type BotToolsHome } from './bot-tools-home'
 
+/** The tool is off the bot; only an old copy stays in Claude's config. */
+export class BotToolCopyLeftError extends Error {}
+
 export async function removeBotTool(cli: BotToolsHome, name: string): Promise<void> {
   await changeBotToolServers(cli.folder, (current) =>
     current.filter((server) => server.name !== name)
   )
   if (hasBotToolsCli(cli) && cli.agent === 'claude') {
     await dropClaudeMirrorServers(cli, (mirrored) => mirrored === name).catch((cause: unknown) => {
-      throw new Error(
+      throw new BotToolCopyLeftError(
         `${name} was removed, but Orca couldn't take its copy out of Claude Code's config file. Make sure that file can be changed, then add ${name} again and remove it.`,
         { cause }
       )
