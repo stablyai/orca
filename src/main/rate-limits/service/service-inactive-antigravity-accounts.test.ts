@@ -1,8 +1,8 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   AntigravityAccountService,
   type AntigravityCredentialBackend
@@ -62,6 +62,10 @@ vi.mock('../../minimax/minimax-api-key-store', () => ({ hasMiniMaxApiKey: async 
 vi.mock('../../zcode/zcode-plan-api-key-store', () => ({ hasZcodePlanApiKey: async () => false }))
 vi.mock('../../deepseek/deepseek-api-key-store', () => ({ hasDeepSeekApiKey: async () => false }))
 
+const actualUsage = await vi.importActual<{
+  fetchInactiveAntigravityAccountUsage: typeof fetchInactiveAntigravityAccountUsage
+}>('../providers/antigravity/antigravity-inactive-account-usage')
+
 const START = Date.parse('2026-12-08T12:00:00Z')
 
 function fakeCred(id: string, refreshToken = `ref-${id}`, accessToken = `access-${id}`): string {
@@ -112,10 +116,9 @@ function antigravityOk(usedPercent: number, updatedAt = Date.now()): ProviderRat
   }
 }
 
-const okRead = (usedPercent: number, refreshedCredentials: string | null = null) => ({
+const okRead = (usedPercent: number) => ({
   kind: 'ok' as const,
-  limits: antigravityOk(usedPercent),
-  refreshedCredentials
+  limits: antigravityOk(usedPercent)
 })
 
 function createHarness(
@@ -141,17 +144,21 @@ function createHarness(
       vault = structuredClone(next)
     }
   }
+  const writes: string[] = []
+  const read = async () => (current ? parseAntigravityNativeCredential(current) : null)
   const backend: AntigravityCredentialBackend = {
-    read: async () => (current ? parseAntigravityNativeCredential(current) : null),
-    readWithoutPrompt: async () => ({
-      credential: current ? parseAntigravityNativeCredential(current) : null
-    }),
-    write: async (contents) => {
+    read,
+    readWithoutPrompt: async () => ({ credential: await read() }),
+    automaticSelection: async () => true,
+    write: async (contents, _expected, beforeWrite) => {
+      beforeWrite?.()
+      writes.push(contents)
       current = contents
     }
   }
   const rateLimits = new RateLimitService()
-  const service = new AntigravityAccountService(store, backend, () => Date.now())
+  const restore = { signInHoldsLogin: () => false, mayHaveDrifted: () => true }
+  const service = new AntigravityAccountService(store, backend, Date.now, restore, () => true)
   const recorder = createAntigravityAccountUsageRecorderForService(service)
   rateLimits.setAntigravityAccountUsageRecorder(recorder)
   return {
@@ -162,6 +169,7 @@ function createHarness(
       readError = error
     },
     getVault: () => vault,
+    writes,
     getWriteCount: () => writeCount,
     setActiveCredential: (n: string | null) => {
       current = n
@@ -199,32 +207,197 @@ const skipInactiveAccountPass = process.platform === 'win32' || process.platform
 describe.skipIf(skipInactiveAccountPass)(
   'RateLimitService.fetchInactiveAntigravityAccountsOnOpen',
   () => {
-    it('CAS-writes refreshed token only while inactive with matching refresh token, and drops if switched active mid-read', async () => {
+    it.each(['manual', 'automatic', 'chat', 'B then C', 'switch first'])(
+      'keeps the valid login during selection (%s)',
+      async (mode) => {
+        const h = createHarness([makeAccount('a'), makeAccount('b')], fakeCred('a'))
+        const last = mode === 'B then C'
+        const guard =
+          mode === 'automatic' ? { source: 'a', prepare: async () => () => {} } : undefined
+        let valid = fakeCred('b')
+        let selection: Promise<unknown> | undefined
+        const select = () => h.service.selectAccount('b', undefined, guard)
+        if (mode === 'chat') {
+          h.getVault().selectedAccountId = 'b'
+        }
+        if (mode === 'switch first') {
+          vi.mocked(prepareHostAntigravityRunner).mockImplementationOnce(async () => {
+            selection = select()
+            return dummyRunner
+          })
+        }
+        const probe = vi.mocked(fetchInactiveAntigravityAccountUsage)
+        probe.mockImplementationOnce(async (account, _, opts) => {
+          valid = fakeCred('b', 'rotated')
+          selection ??=
+            mode === 'chat' ? h.service.prepareForLaunch({ mayPrompt: false }) : select()
+          if (last) {
+            h.getVault().accounts.push(makeAccount('c'))
+            selection = Promise.all([selection, h.service.selectAccount('c')])
+          }
+          await vi.advanceTimersByTimeAsync(0)
+          const { id: accountId, credentials: originalCredentials } = account
+          const renewal = { accountId, originalCredentials, refreshedCredentials: valid }
+          await opts?.saveRenewal?.(renewal)
+          return okRead(25)
+        })
+        await h.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
+        await selection
+        expect(h.getVault().accounts[1].credentials === valid).toBe(true)
+        expect(h.getVault().selectedAccountId).toBe(last ? 'c' : 'b')
+        expect(h.writes[0] === valid).toBe(true)
+        expect(h.writes.at(-1) === (last ? fakeCred('c') : valid)).toBe(true)
+      }
+    )
+
+    it.each([
+      ['success', 'other active'],
+      ['success', 'no login'],
+      ['success', 'selected during read'],
+      ['quota error', 'inactive'],
+      ['timeout', 'inactive'],
+      ['cancel', 'inactive'],
+      ['throw', 'inactive']
+    ])('handles a rotated login after %s (%s)', async (ending, selection) => {
       const active = makeAccount('active')
-      const bob = makeAccount('bob', fakeCred('bob', 'ref-bob', 'access-old'))
-      const bobRefreshed = fakeCred('bob', 'ref-bob', 'access-new')
-      const carol = makeAccount('carol', fakeCred('carol', 'ref-carol', 'access-c-old'))
-      const carolRefreshed = fakeCred('carol', 'ref-carol', 'access-c-new')
-      const dave = makeAccount('dave', fakeCred('dave', 'ref-dave', 'access-d-old'))
-      const daveWrongRefresh = fakeCred('dave', 'ref-DIFFERENT', 'access-d-new')
-      const harness = createHarness([active, bob, carol, dave], active.credentials)
-
-      vi.mocked(fetchInactiveAntigravityAccountUsage).mockImplementation(async (account) => {
-        if (account.id === 'bob') {
-          return okRead(20, bobRefreshed)
-        }
-        if (account.id === 'carol') {
-          harness.setActiveCredential(carol.credentials)
-          return okRead(35, carolRefreshed)
-        }
-        return okRead(50, daveWrongRefresh)
+      const bob = { ...makeAccount('bob'), signedOutAt: START - 1 }
+      const harness =
+        selection === 'no login'
+          ? createHarness([bob], null)
+          : createHarness([active, bob], active.credentials)
+      if (selection === 'other active' || selection === 'no login') {
+        harness.getVault().selectedAccountId = bob.id
+      }
+      const renewed = JSON.stringify({
+        auth_method: 'consumer',
+        token: { access_token: 'renewed', refresh_token: 'rotated' }
       })
+      const root = await mkdtemp(join(tmpdir(), 'agy-renew-'))
+      try {
+        const cli = join(root, '.gemini', 'antigravity-cli')
+        await mkdir(cli, { recursive: true })
+        await writeFile(join(cli, 'installation_id'), 'fixture')
+        vi.mocked(fetchInactiveAntigravityAccountUsage).mockImplementation(
+          (account, runner, options) =>
+            actualUsage.fetchInactiveAntigravityAccountUsage(
+              account,
+              {
+                ...runner,
+                homePath: root,
+                async run(_args, _timeout, opts) {
+                  await writeFile(
+                    join(opts!.cwd!, '.gemini', 'antigravity-cli', 'antigravity-oauth-token'),
+                    renewed
+                  )
+                  if (selection === 'selected during read') {
+                    harness.getVault().selectedAccountId = bob.id
+                    harness.setActiveCredential(null)
+                  }
+                  if (ending === 'cancel') {
+                    harness.rateLimits.stop()
+                  }
+                  if (ending === 'throw') {
+                    throw new Error('runner stopped')
+                  }
+                  const replied = ending === 'success' || ending === 'cancel'
+                  return {
+                    code: replied ? 0 : 1,
+                    signal: null,
+                    stderr: '',
+                    timedOut: ending === 'timeout',
+                    stdout: replied
+                      ? '{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[{"name":"Gemini models","buckets":[{"id":"gemini-weekly","name":"Weekly Limit Remaining","window":"weekly","remaining_fraction":0.8,"reset_time":"2026-12-12T00:00:00Z","disabled":false}]}]}}}'
+                      : ''
+                  }
+                }
+              },
+              { ...options, usageRootDir: root }
+            )
+        )
+        await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
+        const saved = harness.getVault().accounts.at(-1)!
+        const expected = selection === 'selected during read' ? bob.credentials : renewed
+        expect(saved.credentials === expected).toBe(true)
+        expect(harness.getWriteCount()).toBe(1)
+        expect(saved.signedOutAt).toBe(ending === 'success' ? undefined : START - 1)
+      } finally {
+        await rm(root, { recursive: true, force: true })
+      }
+    })
 
-      const casPass = harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
-      await vi.advanceTimersByTimeAsync(INACTIVE_ANTIGRAVITY_PROBE_STAGGER_MS * 3)
-      await casPass
-      const saved = harness.getVault().accounts.map((a) => a.credentials)
-      expect(saved.slice(1)).toEqual([bobRefreshed, carol.credentials, dave.credentials])
+    it('keeps a legacy login address through rotation so signing in again reuses its row', async () => {
+      const active = makeAccount('active')
+      const login = (grant: string, email?: string) =>
+        JSON.stringify({
+          auth_method: 'consumer',
+          id_token_email: email,
+          token: { access_token: 'fixture', refresh_token: grant }
+        })
+      const bob = {
+        ...makeAccount('bob', login('original', 'bob@example.com')),
+        subject: null,
+        email: null
+      }
+      const harness = createHarness([active, bob], active.credentials)
+      const renewed = login('rotated')
+      await harness.recorder.recordInactiveReadings!({ runtime: 'host', wslDistro: null }, [
+        {
+          accountId: bob.id,
+          originalCredentials: bob.credentials,
+          refreshedCredentials: renewed
+        }
+      ])
+      expect(harness.getVault().accounts[1].credentials === renewed).toBe(true)
+      expect(harness.getVault().accounts[1].email).toBe('bob@example.com')
+      harness.setActiveCredential(fakeCred('bob', 'new-sign-in'))
+      const state = await harness.service.addCurrentAccount()
+      expect(state.accounts.map((account) => account.id)).toEqual(['active', 'bob'])
+    })
+
+    it('keeps an unchanged-grant renewal when the saved row is among ambiguous matches', async () => {
+      const active = makeAccount('active')
+      const bob = makeAccount('bob')
+      const duplicate = { ...bob, id: 'duplicate', subject: null, email: null }
+      const harness = createHarness([active, bob, duplicate], active.credentials)
+      const renewed = JSON.stringify({
+        auth_method: 'consumer',
+        token: { access_token: 'renewed', refresh_token: 'ref-bob' }
+      })
+      await harness.recorder.recordInactiveReadings!({ runtime: 'host', wslDistro: null }, [
+        {
+          accountId: bob.id,
+          originalCredentials: bob.credentials,
+          refreshedCredentials: renewed
+        }
+      ])
+      expect(harness.getVault().accounts[1].credentials === renewed).toBe(true)
+      expect(harness.getVault().accounts[2].credentials === duplicate.credentials).toBe(true)
+    })
+
+    it('only refreshes unchanged inactive logins across selection, replacement and identity races', async () => {
+      const active = makeAccount('active')
+      const accounts = ['bob', 'carol', 'dave', 'eve', 'fred'].map((id) => makeAccount(id))
+      const harness = createHarness([active, ...accounts], active.credentials)
+      const replacement = fakeCred('dave', 'replacement')
+      const inputs = accounts.map(({ id, credentials }) => ({
+        accountId: id,
+        originalCredentials: credentials,
+        refreshedCredentials: fakeCred(
+          id === 'fred' ? 'other' : id,
+          id === 'bob' ? 'rotated' : `ref-${id}`,
+          'new'
+        )
+      }))
+      harness.getVault().selectedAccountId = 'carol'
+      harness.getVault().accounts[3].credentials = replacement
+      harness.setActiveCredential(accounts[3].credentials)
+      await harness.recorder.recordInactiveReadings!({ runtime: 'host', wslDistro: null }, inputs)
+      const saved = harness.getVault().accounts
+      expect(saved[1].credentials === fakeCred('bob', 'rotated', 'new')).toBe(true)
+      expect(saved[2].credentials === accounts[1].credentials).toBe(true)
+      expect(saved[3].credentials === replacement).toBe(true)
+      expect(saved[4].credentials === accounts[3].credentials).toBe(true)
+      expect(saved[5].credentials === accounts[4].credentials).toBe(true)
     })
 
     it('does not deadlock when a non-aborting active refresh starts mid-inactive-pass', async () => {

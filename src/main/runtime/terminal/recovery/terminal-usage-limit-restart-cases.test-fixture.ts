@@ -70,6 +70,7 @@ export type PaneRestartOptions = {
   launchEnv?: NodeJS.ProcessEnv
   resumes?: boolean
   cannotFollow?: boolean
+  afterStop?: () => void
   onSelect?: () => Promise<void> | void
   onSwitchStart?: () => Promise<void> | void
   onMoveCheck?: () => Promise<void> | void
@@ -81,10 +82,11 @@ export function delayedDelivery() {
 }
 
 export function paneRestartMover(
-  isEnabled: () => boolean,
+  isEnabled: (provider: string) => boolean,
   panes: AutomaticSwitchTerminalPane[],
   rows: Map<string, AgentStatusIpcPayload>,
-  delivery?: ReturnType<typeof delayedDelivery>
+  delivery?: ReturnType<typeof delayedDelivery>,
+  afterStop?: () => void
 ) {
   return new AutomaticPaneMover({
     isSwitchingEnabled: isEnabled,
@@ -96,9 +98,15 @@ export function paneRestartMover(
       if (!(await stillCurrent()) || !beforeStop(panes[i]!.pty)) {
         return { ok: false, reason: 'busy' }
       }
+      afterStop?.()
       const nextId = `${ptyId}-next`
       panes[i] = { ...panes[i]!, pty: { ...panes[i]!.pty, ptyId: nextId } }
       const followupAccepted = Promise.resolve().then(async () => {
+        try {
+          session.assertBeforeFollowup?.()
+        } catch {
+          return false
+        }
         await session.followupBeforePaste?.(nextId)
         const row = rows.get(panes[i]!.paneKey)!
         row.stateStartedAt++

@@ -1,15 +1,12 @@
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
-import type {
-  NativeChatBlock,
-  NativeChatMessage
-} from '../../../../../../shared/native-chat/native-chat-types'
-import type { AgentMessageSource } from '../../../../../../shared/agent-session/journal/agent-session-message-source'
-import type { OrchestrationSessionWorker } from '../../../../../../shared/orchestration-session-workers'
-import { projectStructuredAgentStartItem } from '../../../../../../shared/native-chat/transcript/messages/structured-agent-start-projection'
+import type { NativeChatBlock, NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
+import type { OrchestrationSessionWorker } from '#shared/orchestration-session-workers'
+import { projectStructuredAgentStartItem } from '#shared/native-chat/transcript/messages/structured-agent-start-projection'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { NativeChatWorkersContext } from '../../native-chat-workers-context'
-import { createMembershipStore } from '../../../../../../shared/collections/membership-store'
+import { createMembershipStore } from '#shared/collections/membership-store'
 import {
   NativeChatWaitingAgentMailContext,
   type NativeChatWaitingAgentMail

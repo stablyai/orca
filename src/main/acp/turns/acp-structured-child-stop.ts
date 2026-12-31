@@ -10,7 +10,7 @@ import type { InitializeResponse } from '../generated/acp-protocol.generated'
 import type {
   AgentChildWorkStopAcknowledgement,
   AgentSessionBackgroundTaskStops
-} from '../../../shared/agent-status/child-work/agent-child-work-stop-targets'
+} from '#shared/agent-status/child-work/agent-child-work-stop-targets'
 import { acpBackgroundTaskStopId } from '../timeline/acp-background-task-child-work'
 import { acpSubagentOutcome } from '../timeline/acp-subagents'
 

@@ -13,7 +13,7 @@ import {
 } from './federated-fleet-snapshot'
 
 /** How long an answer stands before the next read refreshes it in the background. */
-export const FEDERATED_OBSERVATION_FRESH_MS = 10_000
+const FEDERATED_OBSERVATION_FRESH_MS = 10_000
 /** A settled worker is read no more, so its last answer would stay forever. */
 const FORGET_AFTER_MS = 10 * 60_000
 

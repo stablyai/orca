@@ -115,7 +115,8 @@ export function NewWorkspaceComposerFooter({
                 creating ? 'opacity-100' : 'invisible opacity-0'
               )}
             >
-              <LoaderCircle className="size-4 animate-spin" />
+              {/* A hidden spinner that turns still redraws the page on every frame. */}
+              <LoaderCircle className={cn('size-4', creating && 'animate-spin')} />
             </span>
           </span>
         </Button>

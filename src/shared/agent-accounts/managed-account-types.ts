@@ -103,7 +103,7 @@ export type CodexSystemDefaultIdentity = {
   hasAuth: boolean
   /** 'oauth' = ChatGPT sign-in with an id token (has ChatGPT usage);
    *  'api-key' = env-key/custom provider (no ChatGPT usage);
-   *  'none' = signed out or identity could not be resolved. */
+   *  'none' = signed out; older hosts also send it for a login they could not read. */
   authKind: 'oauth' | 'api-key' | 'none'
   email: string | null
   providerAccountId: string | null

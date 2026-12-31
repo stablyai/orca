@@ -22,7 +22,8 @@ export function useMobileWebShellGates(args: {
   onGates: (gates: MobileWebShellGates) => void
 }): HostStatusReply | null {
   const { gates, connState, client, rearmKey, onGates } = args
-  const { statusPending, statusReadable, hostCapabilities, hostProtocolWindow } = gates
+  const { statusPending, statusReadable, statusRetrying, hostCapabilities, hostProtocolWindow } =
+    gates
   const reachability = readMobileWebShellReachability(connState, client)
   const retrying =
     client !== null && isEarlyConnectRetry(connState, () => client.getReconnectAttempt())
@@ -30,6 +31,7 @@ export function useMobileWebShellGates(args: {
     onGates({
       statusPending,
       statusReadable,
+      statusRetrying,
       reachability,
       retrying,
       hostCapabilities,
@@ -44,7 +46,8 @@ export function useMobileWebShellGates(args: {
     reachability,
     retrying,
     statusPending,
-    statusReadable
+    statusReadable,
+    statusRetrying
   ])
   const raw =
     connState === 'connected' && client !== null ? readConnectionStatusProbe(client) : undefined

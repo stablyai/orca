@@ -32,7 +32,7 @@ export function browserPageMoveFailureText(
 }
 
 /** The page opened on the other side, but its old tab is still open. */
-export function browserPageMoveSourceCloseFailureText(t: Translate = translate): string {
+function browserPageMoveSourceCloseFailureText(t: Translate = translate): string {
   return t(
     'browser.clientHosted.hostRowCloseFailed',
     "Couldn't close this page. The device hosting it may be busy — try again."

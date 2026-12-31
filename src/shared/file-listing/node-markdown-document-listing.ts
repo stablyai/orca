@@ -16,7 +16,7 @@ import {
 } from './markdown-document-listing-limits'
 
 const MARKDOWN_LISTING_TIMEOUT_MS = 15_000
-export const MARKDOWN_DOCUMENT_GLOB = '*.{[mM][dD],[mM][dD][xX],[mM][aA][rR][kK][dD][oO][wW][nN]}'
+const MARKDOWN_DOCUMENT_GLOB = '*.{[mM][dD],[mM][dD][xX],[mM][aA][rR][kK][dD][oO][wW][nN]}'
 export const MARKDOWN_DOCUMENT_LISTING_ARGS = [
   '--files',
   '--hidden',

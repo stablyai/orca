@@ -3,7 +3,7 @@ import { ChevronDown, Minus, Plus, Trash, Undo2 } from 'lucide-react'
 import { FolderIcon } from '@/components/icons/FileTypeIcon'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import type { DiscardAllArea } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
+import type { DiscardAllArea } from '#shared/source-control/listing/source-control-discard-all-sequence'
 import type {
   BranchSourceControlTreeDirectoryNode,
   SourceControlDirectoryActionPaths,

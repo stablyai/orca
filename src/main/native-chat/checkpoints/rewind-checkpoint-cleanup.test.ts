@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import type * as FsPromises from 'node:fs/promises'
-import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
@@ -18,7 +18,7 @@ import { noteWslDistroMayHaveStopped } from '../../wsl/discovery/wsl-background-
 import { resetWslStoppedDistroHoldsForTests } from '../../wsl/filesystem/wsl-stopped-distro-hold'
 import { lastKnownWslMappedDrives } from '../../wsl/filesystem/wsl-mapped-drive-last-known-read'
 import type * as DistroRegistryModule from '../../wsl/discovery/wsl-distro-registry-id'
-import { hasGitCheckpointRef } from './git-checkpoint-restore'
+import { hasGitCheckpointRef } from './git/git-checkpoint-restore'
 import { RewindCheckpointService, turnCheckpointRef } from './rewind-checkpoint-service'
 import type { RewindCheckpointStorage } from './rewind-checkpoint-schema'
 
@@ -219,6 +219,67 @@ describe('RewindCheckpoint cleanup admission tier, absence classification, and n
     expect(await hasGitCheckpointRef({ cwd: repo }, ref)).toBe(false)
   })
 
+  it.skipIf(process.platform === 'win32')(
+    'leaves no ref lock when a stopped deletion is slow to react, so the retry succeeds',
+    async () => {
+      const repo = await createRepo()
+      const { storage } = createSqliteStorage()
+      let now = 10_000
+      const service = new RewindCheckpointService(storage, silentLogger, () => now)
+      const ref = turnCheckpointRef('sess-slow', 'orca:send:1')
+      await git(repo, ['update-ref', ref, 'HEAD'])
+      await git(repo, ['pack-refs', '--all'])
+      await storage.write({
+        kind: 'upsert',
+        row: {
+          sessionId: 'sess-slow',
+          itemId: 'orca:send:1',
+          checkpointRef: ref,
+          cwd: repo,
+          wslDistro: null,
+          gitCommonDir: path.join(repo, '.git'),
+          status: 'deleting',
+          capturedAt: 1
+        }
+      })
+      // A paused Git holds its locks and acts on SIGTERM only once resumed, like one stuck on slow storage.
+      const hook = path.join(repo, '.git', 'hooks', 'reference-transaction')
+      await mkdir(path.dirname(hook), { recursive: true })
+      await writeFile(
+        hook,
+        `#!/bin/sh\n[ "$1" = prepared ] || exit 0\ntrap '' TERM\nkill -STOP $PPID\necho held >&2\nsleep 3\nkill -CONT $PPID\n`
+      )
+      await chmod(hook, 0o755)
+
+      const held = new AbortController()
+      let ended: Promise<void> | undefined
+      gitExecOverride = async (args, options, original) =>
+        original(
+          args,
+          args.includes('update-ref')
+            ? {
+                ...options,
+                signal: held.signal,
+                onStderr: () => held.abort(),
+                observeChildTermination: (terminated) => (ended = terminated)
+              }
+            : options
+        )
+      await service.drainDeletingCheckpoints()
+      await ended
+      expect(held.signal.aborted).toBe(true)
+      const gitFiles = await readdir(path.join(repo, '.git'), { recursive: true })
+      expect(gitFiles.filter((file) => file.endsWith('.lock'))).toEqual([])
+
+      gitExecOverride = null
+      await rm(hook)
+      now += 60_000
+      await service.drainDeletingCheckpoints()
+      expect(await storage.read({ kind: 'list-session', sessionId: 'sess-slow' })).toEqual([])
+      expect(await hasGitCheckpointRef({ cwd: repo }, ref)).toBe(false)
+    }
+  )
+
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     'retains cleanup debt when stat on cwd fails with EACCES instead of treating it as absent',
     async () => {
@@ -372,6 +433,33 @@ describe('RewindCheckpoint cleanup admission tier, absence classification, and n
       await service.drainDeletingCheckpoints()
       expect(await chatsLeft(storage)).toEqual([])
     })
+
+    // An interactive bash without a terminal, as in the login-shell route, always prints this.
+    const bashNoise =
+      'bash: cannot set terminal process group (-1): Inappropriate ioctl for device\nbash: no job control in this shell\n'
+    it.each([
+      ['rev-parse', bashNoise],
+      ['for-each-ref', '']
+    ])(
+      'starts nothing and keeps the rows when a stop cuts off %s unnoticed',
+      async (cutOff, stderr) => {
+        const { storage } = createSqliteStorage()
+        const service = new RewindCheckpointService(storage, silentLogger, () => 10_000)
+        await leaveRow(storage, 'Ubuntu')
+        wsl.running.add('Ubuntu')
+        gitExecOverride = async (args) => {
+          if (args.includes(cutOff)) {
+            throw Object.assign(new Error('cut off'), { code: 1, stdout: '', stderr })
+          }
+          return { stdout: '', stderr: '' }
+        }
+
+        await service.deleteSessionCheckpoints('sess-Ubuntu')
+        expect(recordedGitCalls.at(-1)?.args).toContain(cutOff)
+        expect(recordedGitCalls).toHaveLength(cutOff === 'rev-parse' ? 1 : 2)
+        expect(await chatsLeft(storage)).toEqual(['sess-Ubuntu'])
+      }
+    )
 
     it('still removes a checkpoint whose chat was deleted while it was being taken', async () => {
       const { storage } = createSqliteStorage()

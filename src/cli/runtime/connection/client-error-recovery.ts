@@ -1,3 +1,5 @@
+import { isMethodUnknown } from '#shared/older-versions/hosts-before'
+import type { RuntimeRpcFailure } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { RuntimeClientError, RuntimeConnectionLostError, RuntimeRpcFailureError } from './types'
 
 /** True when the wait ended without a reply, so the host may still be running the request. */
@@ -24,6 +26,22 @@ export function rewordClientError(
   return error instanceof RuntimeConnectionLostError
     ? new RuntimeConnectionLostError(error.code, message, data)
     : new RuntimeClientError(error.code, message, data)
+}
+
+/** A local app older than this CLI, often one still running after an update, knows fewer methods. */
+export function localRefusal(response: RuntimeRpcFailure): RuntimeRpcFailureError {
+  return new RuntimeRpcFailureError(
+    isMethodUnknown(response.error)
+      ? {
+          ...response,
+          error: {
+            ...response.error,
+            message:
+              'The running Orca is older than this command. The command works once Orca has been restarted or updated.'
+          }
+        }
+      : response
+  )
 }
 
 export function attachMutationRecovery(

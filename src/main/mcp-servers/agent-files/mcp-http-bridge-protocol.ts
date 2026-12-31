@@ -5,7 +5,7 @@ import {
   StreamableHTTPError
 } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js'
-import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 
 export type Connect = () => Promise<McpServerConnection>
 export type HttpConnection = Extract<McpServerConnection, { url: string }>

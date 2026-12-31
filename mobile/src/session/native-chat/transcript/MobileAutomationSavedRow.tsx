@@ -5,7 +5,7 @@ import {
   MobileNativeChatBotIdentityContext,
   MobileNativeChatBotWaitsContext
 } from '../mobile-native-chat-bot-identity'
-import type { NativeChatMessage } from '../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   automationRowMark,
   waitRowLabel,
@@ -13,7 +13,7 @@ import {
   waitRowThen,
   waitRowState,
   waitRowTime
-} from '../../../../../src/shared/automations/automation-chat-row'
+} from '#shared/automations/automation-chat-row'
 import { automationWhenText } from '../../../bots/core/mobile-bot-sheet-copy'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { typography } from '../../../theme/mobile-theme'
@@ -25,7 +25,7 @@ import { mobileNativeChatRowId } from './viewport/mobile-native-chat-reading-pla
 import { stylesSheet } from './mobile-automation-run-row-styles'
 import { MobileAutomationRowFrame } from './MobileAutomationRowFrame'
 import { MobileWebhookSetupCard } from './bot-cards/MobileWebhookSetupCard'
-import { automationHookId } from '../../../../../src/shared/automation-event-triggers'
+import { automationHookId } from '#shared/automation-event-triggers'
 import {
   MobileAutomationRunMessage,
   useMobileAutomationRowWording

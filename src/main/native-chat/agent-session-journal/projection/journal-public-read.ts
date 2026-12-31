@@ -42,7 +42,7 @@ export function renderJournalStatusItem(
     : null
 }
 
-export function renderJournalItems(state: JournalReducerState): AgentJournalSnapshot['items'] {
+function renderJournalItems(state: JournalReducerState): AgentJournalSnapshot['items'] {
   // Map insertion order changes on recreation; journal position alone orders the timeline.
   return [...memoryJournalMap(state.items).values()]
     .filter((item) => journalInputPresentationMember(state, item.itemId))

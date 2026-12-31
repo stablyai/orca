@@ -1,6 +1,9 @@
 import { join } from 'node:path'
 import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-version'
-import { pluginUpdateGrowsAccess } from '../../../shared/plugins/approval/plugin-update-access-growth'
+import {
+  pluginUpdateGrowsAccess,
+  pluginUpdateNeedsApproval
+} from '../../../shared/plugins/approval/plugin-update-access-growth'
 import type {
   PluginAutoUpdateState,
   PluginUpdateHold
@@ -22,6 +25,7 @@ import type { PluginPolicySource } from '../activation/plugin-activation-policy'
 import type { PluginMarketplaceInstaller } from './plugin-marketplace-installer'
 import { marketplaceInstallOf } from './plugin-marketplace-install-origin'
 import type { PluginReleaseFirstSeenStore } from './plugin-release-first-seen-store'
+import type { PluginService } from '../plugin-service'
 import type { PluginServiceOptions } from '../plugin-service-options'
 import { readPluginRolledBackFromVersion } from '../installation/plugin-rollback-candidate'
 
@@ -35,6 +39,8 @@ type AutoUpdatePluginService = {
   getDiscovered: () => readonly DiscoveredPlugin[]
   findValidPlugin: (pluginKey: string) => ValidDiscoveredPlugin | null
   refresh: () => Promise<void>
+  isBeingRemoved: PluginService['isBeingRemoved']
+  replaceVersion: PluginService['replaceVersion']
 }
 
 type AutoUpdateInstaller = Pick<
@@ -44,8 +50,8 @@ type AutoUpdateInstaller = Pick<
 
 /**
  * Installs catalog updates for enabled plugins when they ask for nothing new, like an editor's
- * extension auto-update. An update that grows access, or comes from a moved repository, is left
- * uninstalled and marked for review; the running version keeps running.
+ * extension auto-update. An update that grows access, connects a chat app, or comes from a moved
+ * repository, is left uninstalled and marked for review; the running version keeps running.
  */
 export class PluginAutoUpdater {
   private readonly options: {
@@ -220,8 +226,10 @@ export class PluginAutoUpdater {
     if (preview.repositoryMoved) {
       return { kind: 'needs-review', version: preview.manifest.version, held: 'repository' }
     }
-    if (pluginUpdateGrowsAccess(await readPreviewAccessGrowth(plugin, preview))) {
-      return { kind: 'needs-review', version: preview.manifest.version, held: 'access' }
+    const growth = await readPreviewAccessGrowth(plugin, preview)
+    if (pluginUpdateNeedsApproval(growth)) {
+      const held = pluginUpdateGrowsAccess(growth) ? 'access' : 'chat-app'
+      return { kind: 'needs-review', version: preview.manifest.version, held }
     }
     // Why fail closed: without a current kill list a takedown could not stop this install.
     await refreshKillList()
@@ -231,7 +239,12 @@ export class PluginAutoUpdater {
       // Why at the last await: the user may turn auto-update off while this pass waits.
       install: async () =>
         this.options.isEnabled()
-          ? installer.install(preview, { requireInstalled: true, trigger: 'auto_update' })
+          ? installer.install(preview, {
+              requireInstalled: true,
+              // Compared with this version only; the user may have gone back to another one meanwhile.
+              expectedInstalledContentHash: plugin.contentHash ?? undefined,
+              trigger: 'auto_update'
+            })
           : { ok: false, error: 'automatic updates were turned off' },
       approve: this.options.approve
     })

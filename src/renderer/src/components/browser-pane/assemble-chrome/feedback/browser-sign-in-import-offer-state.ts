@@ -1,6 +1,6 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store/index'
-import type { BrowserSignInImportOffer } from '../../../../../../shared/browser/cookies/browser-sign-in-import-offer'
+import type { BrowserSignInImportOffer } from '#shared/browser/cookies/browser-sign-in-import-offer'
 
 const NOTICE_EFFECT_GRACE_MS = 100
 let importsRunning = 0

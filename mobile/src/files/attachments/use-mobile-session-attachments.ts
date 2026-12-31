@@ -4,7 +4,7 @@ import { AppState, type AppStateStatus } from 'react-native'
 import {
   AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY,
   AGENT_SESSION_PHONE_IMAGE_RETRY_CAPABILITY
-} from '../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
+} from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { useOptionalRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { useClipboardReader } from '../../platform/clipboard/clipboard'
 import { triggerSelection, triggerError } from '../../platform/haptics/haptics'
@@ -49,7 +49,7 @@ export function useMobileSessionAttachments(
   const { deviceTokenRef, clientRef, connStateRef } = scope.connectionRefs
   const { activeHandleRef, activeSessionTabTypeRef, activeSessionTab } = scope.selection
   const { flushPendingLiveInputBeforeExternalSend, canSend } = scope.liveInput
-  const { showToast } = scope.feedback
+  const { showToast, refusesInputWhileReconnecting } = scope.feedback
   const {
     nativeChatScopeKey,
     nativeChatSendError,
@@ -70,7 +70,7 @@ export function useMobileSessionAttachments(
     },
     [terminalRefs]
   )
-  const handlePaste = useMobileTerminalPaste({
+  const paste = useMobileTerminalPaste({
     sendTerminalUserInput: scope.terminalWebview.sendTerminalUserInput,
     sendTerminalUserInputChunks: scope.terminalWebview.sendTerminalUserInputChunks,
     client,
@@ -91,6 +91,14 @@ export function useMobileSessionAttachments(
     refreshCanPaste,
     showToast
   })
+  const handlePaste = useCallback(
+    async (text?: string) => {
+      if (!refusesInputWhileReconnecting()) {
+        await paste(text)
+      }
+    },
+    [paste, refusesInputWhileReconnecting]
+  )
 
   const flushPendingLiveInputBeforeAttachmentSend = useMobileAttachmentInputLeaseGate({
     flushPendingLiveInputBeforeExternalSend,
@@ -120,7 +128,7 @@ export function useMobileSessionAttachments(
   const nativeChatSessionId = resolveMobileNativeChatSessionId(activeSessionTab)
   // Terminal attachments paste immediately; native chat defers composer chips until submit.
   const {
-    attachImage,
+    attachImage: attachTerminalImage,
     cancelPendingInlineAttachment,
     isAttaching,
     isAttachmentBusy,
@@ -151,6 +159,14 @@ export function useMobileSessionAttachments(
     onUploadStart: triggerSelection,
     onError: triggerError
   })
+  const attachImage = useCallback<typeof attachTerminalImage>(
+    async (source, beforePick) => {
+      if (!refusesInputWhileReconnecting()) {
+        await attachTerminalImage(source, beforePick)
+      }
+    },
+    [attachTerminalImage, refusesInputWhileReconnecting]
+  )
   const nativeChatStructuredComposer = useMobileNativeChatStructuredComposer({
     structured: structuredNativeChat,
     sessionCommands: nativeChatController.nativeChatSessionCommands,
@@ -195,6 +211,7 @@ export function useMobileSessionAttachments(
     hostId,
     hostCapabilities,
     worktreeId,
+    allowCustomChatAgents: true,
     open: showCreateTabDrawer || pendingDiffNotesDelivery !== null,
     // After the session's own first reads, so the list is ready by the first "+" tap.
     prefetch: terminalsLoaded

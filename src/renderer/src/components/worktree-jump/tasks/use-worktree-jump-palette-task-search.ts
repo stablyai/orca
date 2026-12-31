@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useShallow } from '@/store/shallow'
-import { forEachFairlyWithConcurrency } from '../../../../../shared/concurrency/map-with-concurrency'
+import { forEachFairlyWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { createCmdJTaskSearchRequests } from '../../cmd-j/task-search-requests'
 import { taskResultHostLabel, taskSourceFailureLabels } from '../../cmd-j/task-source-host-label'
 import {
@@ -21,7 +21,7 @@ import {
   parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { isRuntimeHostKnownUnreachable } from '../../../runtime/hosts/connections/runtime-host-connection-state'
 import { translateHostDisplayLabel } from '../../../runtime/hosts/display/execution-host-label'
 import { taskSearchWslRefusal } from './worktree-jump-palette-task-search-status'

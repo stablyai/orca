@@ -71,7 +71,8 @@ export async function waitForTargetProcessExit(
 ): Promise<boolean> {
   let exited = isTargetDaemonProcessExited(observedPid, target)
   const deadline = Date.now() + timeoutMs
-  while (!exited && Date.now() < deadline) {
+  const monotonicDeadline = performance.now() + timeoutMs
+  while (!exited && Date.now() < deadline && performance.now() < monotonicDeadline) {
     await new Promise((resolve) => setTimeout(resolve, 50))
     exited = isTargetDaemonProcessExited(observedPid, target)
   }

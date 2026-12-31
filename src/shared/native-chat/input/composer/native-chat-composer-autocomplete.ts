@@ -70,7 +70,7 @@ export function deriveComposerAutocomplete(
   discovery: NativeChatSkillDiscoverySnapshot = { ...EMPTY_DISCOVERY, skills },
   dismissedTriggerKey: string | null = null,
   sessionSkills?: readonly NativeChatSessionSkill[],
-  commandAvailable?: (name: string) => boolean,
+  acceptsCommandText?: (text: string) => boolean,
   mentionNameMatches?: (query: string) => boolean
 ): ComposerAutocomplete {
   const before = draft.slice(0, caret)
@@ -85,7 +85,7 @@ export function deriveComposerAutocomplete(
       discovery,
       dismissedTriggerKey,
       sessionSkills,
-      commandAvailable
+      acceptsCommandText
     )
   }
   // Mid-prompt slash tokens use the command menu without dispatch; dollar tokens open the agent’s skills-only menu.
@@ -109,7 +109,7 @@ export function deriveComposerAutocomplete(
           discovery,
           dismissedTriggerKey,
           sessionSkills,
-          commandAvailable
+          acceptsCommandText
         )
   const mention = matchMentionTrigger(before, mentionNameMatches)
   if (mention) {
@@ -142,7 +142,7 @@ function deriveSlashAutocomplete(
   discovery: NativeChatSkillDiscoverySnapshot,
   dismissedTriggerKey: string | null,
   sessionSkills: readonly NativeChatSessionSkill[] | undefined,
-  commandAvailable?: (name: string) => boolean
+  acceptsCommandText?: (text: string) => boolean
 ): ComposerAutocomplete {
   const triggerKey = `${prefix}:${triggerPosition}`
   if (dismissedTriggerKey === triggerKey) {
@@ -158,7 +158,7 @@ function deriveSlashAutocomplete(
     triggerPosition === 0 ? sessionSkills : sessionSkills?.filter((skill) => !skill.mcp),
     undefined,
     prefix,
-    commandAvailable
+    acceptsCommandText
   )
   return {
     mode: 'slash',

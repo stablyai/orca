@@ -5,14 +5,14 @@ import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { useLatestHandler } from '@/lib/use-latest-handler'
-import type { Bot } from '../../../../../../shared/bot-types'
-import type { BotItem } from '../../../../../../shared/bots/items/bot-items'
+import type { Bot } from '#shared/bot-types'
+import type { BotItem } from '#shared/bots/items/bot-items'
 import { botItemQuestionEvent } from '#shared/bots/items/bot-item-question-view'
 import {
   botItemQuickReplyText,
   type BotItemQuestionShape,
   type BotItemQuickReply
-} from '../../../../../../shared/bots/items/bot-item-ask'
+} from '#shared/bots/items/bot-item-ask'
 import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers'
 import { useBotItemPendingComments } from '../comments/use-bot-item-pending-comments'
 import { useBotItemQuestionSteps } from './use-bot-item-question-steps'

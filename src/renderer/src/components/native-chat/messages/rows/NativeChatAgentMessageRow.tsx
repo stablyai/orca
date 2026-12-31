@@ -1,6 +1,6 @@
 import { use, useContext, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { workerActivityBadgeLabel } from '../../../../../../shared/orchestration/workers/worker-activity-badge'
+import { workerActivityBadgeLabel } from '#shared/orchestration/workers/worker-activity-badge'
 import { cn } from '@/lib/class-names'
 import { observeElementsResize } from '@/lib/dom/shared-resize-observer'
 import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
@@ -29,9 +29,9 @@ import {
 
 /** Takes no width until the row is hovered or holds keyboard focus, so it never cuts the first line
  *  short; kept on touch, where nothing hovers. It stays laid out at zero width, its gap pulled back,
- *  so a row can measure the room it will need. */
+ *  so a row can measure the room it will need. Focus rings show whole. */
 const REVEAL =
-  'shrink-0 overflow-hidden can-hover:-ml-1.5 can-hover:w-0 can-hover:group-hover/agent-row:ml-0 can-hover:group-hover/agent-row:w-auto can-hover:group-has-[:focus-visible]/agent-row:ml-0 can-hover:group-has-[:focus-visible]/agent-row:w-auto'
+  'shrink-0 can-hover:overflow-hidden can-hover:-ml-1.5 can-hover:w-0 can-hover:group-hover/agent-row:ml-0 can-hover:group-hover/agent-row:w-auto can-hover:group-has-[:focus-visible]/agent-row:ml-0 can-hover:group-has-[:focus-visible]/agent-row:w-auto can-hover:group-has-[:focus-visible]/agent-row:overflow-visible'
 
 /** How much wider an element's text is than its box, to the fraction of a pixel: the text is laid out
  *  whole even where it is drawn cut or the box has no width. Whole-pixel scroll widths miss a line a

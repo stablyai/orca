@@ -54,7 +54,7 @@ export function sanitizeWslHookInstanceKey(value: string | undefined): string | 
 }
 
 /** The guest always uses POSIX endpoint.env; the Windows host’s getEndpointFileName would choose endpoint.cmd. */
-export const WSL_HOOK_RELAY_ENDPOINT_FILE = 'endpoint.env'
+const WSL_HOOK_RELAY_ENDPOINT_FILE = 'endpoint.env'
 
 /** WSL transport provenance only. These panes execute locally, so ownership checks treat the prefix as null, not a remote connection. */
 export const WSL_HOOK_RELAY_CONNECTION_PREFIX = 'wsl:'

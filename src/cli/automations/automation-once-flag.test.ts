@@ -26,3 +26,14 @@ it('reads --by on the --timezone clock unless the text names its own offset', ()
   })
   expect(actual).toEqual(deadlines)
 })
+
+it("reads an edit's --by on the time zone its automation was given", () => {
+  const flags = new Map<string, string | boolean>([
+    ['once', true],
+    ['by', '2099-07-06T17:00']
+  ])
+  const saved = { timezone: 'America/New_York', timezoneExplicit: true }
+  expect(getOnceFlags(flags, saved)).toEqual({ by: Date.parse('2099-07-06T21:00:00Z') })
+  flags.set('timezone', 'Asia/Tokyo')
+  expect(getOnceFlags(flags, saved)).toEqual({ by: Date.parse('2099-07-06T08:00:00Z') })
+})

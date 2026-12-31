@@ -83,7 +83,7 @@ export function teamsCloudClient(cloud: Pick<ConnectorCloud, 'call'>) {
           ConnectorBotTeamsPeopleResponse
         )
       ),
-    /** Microsoft's sign-in for "It's me", which links only the person the link was made for. */
+    /** Microsoft's sign-in for "Link Orca account", which links only the person the link was made for. */
     linkTeamsPerson: async (pressed: string, options: ConnectStartOptions) =>
       teamsAnswer(
         await cloud.call(

@@ -15,7 +15,7 @@ import {
   stubEditorWindowWithDisk,
   withLoadedBaselines
 } from './editor-autosave-controller-test-fixture'
-import { getDiskBaselineSignature } from '../../../../../shared/file-write/disk-baseline-signature'
+import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
 
 const mocks = vi.hoisted(() => ({
   getConnectionIdForFile: vi.fn()

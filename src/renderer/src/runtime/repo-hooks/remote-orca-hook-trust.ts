@@ -1,17 +1,17 @@
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import {
   getRepoExecutionHostId,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { UiMutateOrcaHookTrustParams } from '../../../../shared/rpc-contract/client-ui/client-ui-hook-trust-params'
-import { applyOrcaHookTrustMutation } from '../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
-export { applyOrcaHookTrustMutation } from '../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
-import type { PersistedTrustedOrcaHooks } from '../../../../shared/workspace-setup/orca-yaml-hook-types'
+} from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import type { UiMutateOrcaHookTrustParams } from '#shared/rpc-contract/client-ui/client-ui-hook-trust-params'
+import { applyOrcaHookTrustMutation } from '#shared/workspace-setup/hooks/orca-hook-trust-entries'
+export { applyOrcaHookTrustMutation } from '#shared/workspace-setup/hooks/orca-hook-trust-entries'
+import type { PersistedTrustedOrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
 import { sanitizeTrustedOrcaHooks } from '@/store/slices/ui/ui-slice-hydration-sanitizers'
 import { runtimeEnvironmentPairingId } from '../hosts/teammate-views/teammate-view-environment'
 import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'

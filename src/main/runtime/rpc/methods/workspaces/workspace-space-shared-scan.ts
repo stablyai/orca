@@ -16,7 +16,7 @@ import type { RpcContext } from '../../core'
 
 const REPLAY_MEASUREMENT_BATCH_SIZE = 256
 
-export type SharedScanProgressCallback = (
+type SharedScanProgressCallback = (
   progress: WorkspaceSpaceScanProgress,
   options?: { immediate?: boolean }
 ) => void

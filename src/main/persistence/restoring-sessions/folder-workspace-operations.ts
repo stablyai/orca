@@ -1,4 +1,9 @@
-import { FOLDER_WORKSPACE_REMOVAL_DOMAINS, type ProfileSaveDomains } from '../profile-save-domains'
+import {
+  BACKGROUND_WORKSPACE_FIELDS,
+  FOLDER_WORKSPACE_REMOVAL_DOMAINS,
+  setsOnly,
+  type ProfileSaveDomains
+} from '../profile-save-domains'
 import { randomUUID } from 'node:crypto'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
@@ -259,10 +264,10 @@ export class FolderWorkspacePersistenceOperations {
       workspace.botOwner = updates.botOwner
     }
     workspace.updatedAt = Date.now()
-    this.operations.scheduleSave(
-      ['folderWorkspaces'],
-      folderWorkspaceWriteOptions(workspace, updates, { isUnread, isArchived, folderPath })
-    )
+    this.operations.scheduleSave(['folderWorkspaces'], {
+      ...folderWorkspaceWriteOptions(workspace, updates, { isUnread, isArchived, folderPath }),
+      background: setsOnly(BACKGROUND_WORKSPACE_FIELDS, updates)
+    })
     return workspace
   }
 

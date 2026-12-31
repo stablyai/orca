@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { selectActiveTabForWorktree } from '../../../store/slices/tabs/active-tab-selection'

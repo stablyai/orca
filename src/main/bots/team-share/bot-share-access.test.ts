@@ -1,11 +1,12 @@
 import { mkdtempSync, rmSync } from 'node:fs'
+import type { AutomationBotTarget } from '#shared/automation-bot-target'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import nacl from 'tweetnacl'
 import { describe, expect, it, vi } from 'vitest'
-import type { Bot } from '../../../shared/bot-types'
-import { botHomeActsFor, botShareAskerOf } from '../../../shared/bots/chats/bot-home-of'
-import type { BotShare } from '../../../shared/bots/sharing/bot-team-shares'
+import type { Bot } from '#shared/bot-types'
+import { botHomeActsFor, botShareAskerOf } from '#shared/bots/chats/bot-home-of'
+import type { BotShare } from '#shared/bots/sharing/bot-team-shares'
 import { postSlackMirrorMessage } from '../../external-conversations/slack-mirror-cloud'
 import { journalCloseLabel } from '../soul-memory/bot-memory-journal'
 import { askedByLine } from '../access/bot-owner-writes'
@@ -93,8 +94,22 @@ describe('teammate access from the share list', () => {
         ...(home ? { home } : {})
       }
     })
+    const aliceFromSlack: AutomationBotTarget = {
+      botId: 'bot-1',
+      runsIn: 'new',
+      resultsTo: 'chat',
+      isFor: {
+        kind: 'person',
+        source: 'slack',
+        userId: 'U_ALICE',
+        workspaceId: 'T1',
+        viaAccount: 'acct-alice',
+        role: 'member'
+      }
+    }
     const automations = [
       automation('alice-1', 'bot-1', 'acct-alice'),
+      { id: 'alice-from-slack', enabled: true, bot: aliceFromSlack },
       automation('alice-paused', 'bot-1', 'acct-alice', false),
       automation('alice-other-bot', 'bot-2', 'acct-alice'),
       automation('bo-1', 'bot-1', 'acct-bo'),
@@ -114,7 +129,7 @@ describe('teammate access from the share list', () => {
       'bot-1',
       'share-alice'
     )
-    expect(pause).toHaveBeenCalledExactlyOnceWith(['alice-1'])
+    expect(pause).toHaveBeenCalledExactlyOnceWith(['alice-1', 'alice-from-slack'])
     expect(saved.shares).toEqual([bo])
   })
 

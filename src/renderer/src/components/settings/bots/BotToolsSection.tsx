@@ -9,7 +9,7 @@ import { ConnectorPageBrowserPicker } from '@/components/bots/connectors/Connect
 import { AddBotToolDialog } from '@/components/bots/tools/AddBotToolDialog'
 import { BotToolFinishSignIn } from '@/components/bots/tools/BotToolFinishSignIn'
 import { BotToolKeyEntry, useBotToolKeyFix } from '@/components/bots/tools/BotToolKeyEntry'
-import { botToolSubtitle, botToolTitle } from '../../../../../shared/bots/tools/bot-tool-labels'
+import { botToolSubtitle, botToolTitle } from '#shared/bots/tools/bot-tool-labels'
 import { botToolErrorMessage, removeBotTool } from '@/components/bots/tools/bot-tools-client'
 import { useBotToolSignInAction } from '@/components/bots/tools/bot-tool-sign-in-action'
 import { useBotTools } from '@/components/bots/tools/bot-tool-checks'
@@ -17,7 +17,7 @@ import { retryToolsFor } from '@/components/bots/tools/bot-tool-reads'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { botAgentLabel } from '@/components/bots/core/bot-presentation'
 import { toolsLine } from '@/components/bots/settings-view/bot-settings-row-states'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   botToolProblemOwnWords,
   botToolProblemText,
@@ -26,14 +26,14 @@ import {
   type BotOwnTool,
   type BotToolProblem,
   type BotTools
-} from '../../../../../shared/bot-tools'
+} from '#shared/bot-tools'
 import { cn } from '@/lib/class-names'
 import { BotHostMcpServersRow } from './BotHostMcpServersRow'
 import { SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
 import { SettingsGroupScrollRows } from '../section-layout/SettingsGroup'
 import { ComposioToolRow } from '@/components/bots/composio/ComposioToolRow'
 import { BotToolLogo } from '@/components/bots/apps/BotToolLogo'
-import { COMPOSIO_SESSION_MCP_URL } from '../../../../../shared/composio/composio-apps'
+import { COMPOSIO_SESSION_MCP_URL } from '#shared/composio/composio-apps'
 
 function OwnToolRow(props: {
   bot: Bot

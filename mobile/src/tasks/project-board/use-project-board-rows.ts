@@ -1,12 +1,7 @@
 import { useMemo } from 'react'
-import {
-  groupRows,
-  sortRows,
-  type ProjectGroup
-} from '../../../../src/shared/github/projects/project-group-sort'
-import { githubProjectIdentityKey as githubProjectKey } from '../../../../src/shared/github/projects/project-identity'
+import { groupRows, sortRows, type ProjectGroup } from '#shared/github/projects/project-group-sort'
+import { githubProjectIdentityKey as githubProjectKey } from '#shared/github/projects/project-identity'
 import type { GitHubProjectRow } from '../mobile-tasks-view-state-types'
-import type { ProjectListEntry } from '../task-list/mobile-tasks-options'
 import { filterGitHubProjectRowsForRepos } from './github-project-repo-match'
 import {
   normalizeProjectTableForMobileSort,
@@ -16,6 +11,14 @@ import {
 import type { ProjectProjectionModel } from './use-mobile-tasks-project-projection'
 import type { ProjectBoardRepositories } from './use-project-board-repositories'
 import type { ProjectBoardState } from './use-project-board-state'
+
+/** One of the view's groups; a view without grouping is a single one. A folded one hands over no rows. */
+export type ProjectBoardSection = {
+  key: string
+  group: ProjectGroup
+  closed: boolean
+  data: readonly GitHubProjectRow[]
+}
 
 /** The open view, and its rows as the list shows them: in Orca, sorted, grouped, with the fields not hidden. */
 export function useProjectBoardRows(
@@ -71,31 +74,16 @@ export function useProjectBoardRows(
     const sorted = sortRows(normalizedTable, normalizedTable.rows)
     return groupRows(normalizedTable, sorted)
   }, [githubProjectSortOverride, githubProjectTable, visibleGitHubProjectRows])
-  const githubProjectListEntries = useMemo<ProjectListEntry[]>(() => {
-    const grouped = githubProjectTable?.selectedView.groupByFields?.[0] != null
-    if (!grouped) {
-      return visibleGitHubProjectGroups.flatMap((group) =>
-        group.rows.map((row) => ({
-          type: 'row' as const,
-          row: row as unknown as GitHubProjectRow
-        }))
-      )
-    }
-    return visibleGitHubProjectGroups.flatMap((group) => {
-      const collapsed = collapsedGitHubProjectGroups.has(group.key)
-      const header: ProjectListEntry = { type: 'group', group, collapsed }
-      if (collapsed) {
-        return [header]
-      }
-      return [
-        header,
-        ...group.rows.map((row) => ({
-          type: 'row' as const,
-          row: row as unknown as GitHubProjectRow
-        }))
-      ]
-    })
-  }, [collapsedGitHubProjectGroups, githubProjectTable, visibleGitHubProjectGroups])
+  const githubProjectGroupField = githubProjectTable?.selectedView.groupByFields?.[0]
+  const grouped = githubProjectGroupField != null
+  const githubProjectSections = useMemo<ProjectBoardSection[]>(
+    () =>
+      visibleGitHubProjectGroups.map((group) => {
+        const closed = grouped && collapsedGitHubProjectGroups.has(group.key)
+        return { key: group.key, group, closed, data: closed ? [] : group.rows }
+      }),
+    [collapsedGitHubProjectGroups, grouped, visibleGitHubProjectGroups]
+  )
   const githubProjectAvailableSummaryFields = useMemo(
     () => projectSummaryFields(githubProjectTable),
     [githubProjectTable]
@@ -122,7 +110,8 @@ export function useProjectBoardRows(
     activeGitHubProjectViewId,
     activeGitHubProjectView,
     visibleGitHubProjectRows,
-    githubProjectListEntries,
+    githubProjectGroupField,
+    githubProjectSections,
     githubProjectAvailableSummaryFields,
     githubProjectFieldVisibilityScope,
     githubProjectHiddenFieldIds,

@@ -71,7 +71,7 @@ export const RETRY_PR: EvalGithubThread = {
 }
 
 /** Another pull request, named in chat rather than woken on. */
-export const RENAME_PR: EvalGithubThread = {
+const RENAME_PR: EvalGithubThread = {
   number: 21,
   title: 'Rename uploader options',
   body: 'Renames `maxTries` to `maxAttempts` in the uploader options.',

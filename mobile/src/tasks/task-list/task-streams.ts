@@ -181,7 +181,7 @@ export function taskStreams(input: StreamInput): TaskStream[] {
 
 const EMPTY_GITHUB_REPO_SOURCES: Record<string, GitHubRepoSources> = {}
 
-export type HeldTaskStreams = {
+type HeldTaskStreams = {
   rows: (TaskItem[] | undefined)[]
   githubRepoSources: Record<string, GitHubRepoSources>
   hasMoreByStream: boolean[]

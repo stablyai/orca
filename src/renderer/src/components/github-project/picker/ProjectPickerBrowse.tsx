@@ -6,13 +6,13 @@ import { useTranslate } from '@/i18n/use-translate'
 import type {
   GitHubProjectSettings,
   GitHubProjectSummary
-} from '../../../../../shared/github/projects/project-types'
-import type { GitHubProjectViewError } from '../../../../../shared/github/projects/project-result-types'
-import { isGitHubProjectRefInputTooLarge } from '../../../../../shared/github/projects/project-ref-input'
+} from '#shared/github/projects/project-types'
+import type { GitHubProjectViewError } from '#shared/github/projects/project-result-types'
+import { isGitHubProjectRefInputTooLarge } from '#shared/github/projects/project-ref-input'
 import {
   githubProjectHost,
   githubProjectIdentityKey
-} from '../../../../../shared/github/projects/project-identity'
+} from '#shared/github/projects/project-identity'
 import type { ProjectPickerChoice } from './project-picker-selection'
 import {
   ProjectPickerError,
@@ -81,6 +81,12 @@ export function ProjectPickerBrowse(props: Props): React.JSX.Element {
 function ProjectBrowseRows(props: Props): React.JSX.Element {
   const t = useTranslate()
   const { projectSettings } = props
+  const recentProjects = projectSettings.recent.filter(
+    (recent) =>
+      !projectSettings.pinned.some(
+        (pinned) => githubProjectIdentityKey(pinned) === githubProjectIdentityKey(recent)
+      )
+  )
   return (
     <div className="max-h-[340px] overflow-y-auto p-1 scrollbar-sleek">
       {projectSettings.pinned.length > 0 ? (
@@ -97,7 +103,6 @@ function ProjectBrowseRows(props: Props): React.JSX.Element {
                 key={key}
                 title={match?.title ?? `#${project.number}`}
                 subtitle={project.owner}
-                zombie={projectSettings.lastViewByProject[key]?.viewId == null}
                 onClick={() =>
                   props.onChooseProject({
                     owner: project.owner,
@@ -120,7 +125,7 @@ function ProjectBrowseRows(props: Props): React.JSX.Element {
           })}
         </ProjectPickerSection>
       ) : null}
-      {projectSettings.recent.length > 0 ? <RecentProjects {...props} /> : null}
+      {recentProjects.length > 0 ? <RecentProjects {...props} projects={recentProjects} /> : null}
       <ProjectPickerSection
         label={t(
           props.browseLoading
@@ -156,15 +161,11 @@ function ProjectBrowseRows(props: Props): React.JSX.Element {
   )
 }
 
-function RecentProjects(props: Props): React.JSX.Element {
+function RecentProjects(
+  props: Props & { projects: GitHubProjectSettings['recent'] }
+): React.JSX.Element {
   const t = useTranslate()
-  const { projectSettings } = props
-  const projects = projectSettings.recent.filter(
-    (recent) =>
-      !projectSettings.pinned.some(
-        (pinned) => githubProjectIdentityKey(pinned) === githubProjectIdentityKey(recent)
-      )
-  )
+  const { projectSettings, projects } = props
   return (
     <ProjectPickerSection
       label={t('auto.components.github.project.ProjectPicker.b3044b7a25', 'Recent')}

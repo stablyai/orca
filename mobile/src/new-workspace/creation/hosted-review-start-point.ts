@@ -1,4 +1,4 @@
-export type HostedReviewStartPointType = 'issue' | 'pr' | 'mr'
+type HostedReviewStartPointType = 'issue' | 'pr' | 'mr'
 
 export function shouldResolveHostedReviewStartPoint(args: {
   type: HostedReviewStartPointType

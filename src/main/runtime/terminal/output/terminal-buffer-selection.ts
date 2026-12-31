@@ -1,10 +1,10 @@
-import type { TerminalOscLinkRange } from '../../../../shared/terminal/links/terminal-osc-link-ranges'
+import type { TerminalOscLinkRange } from '#shared/terminal/links/terminal-osc-link-ranges'
 import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
 import type { ProviderTerminalBuffers } from './provider-terminal-buffers'
 import type { HeadlessTerminalBuffer } from './headless-terminal-snapshots'
 import type { RuntimeTerminalBufferSnapshot } from '../records/runtime-terminal-state-records'
 
-export type TerminalBufferSelectionHost = {
+type TerminalBufferSelectionHost = {
   getController(): RuntimePtyController | null
   prefersProvider(ptyId: string): boolean
   providerOwnsScrollback(ptyId: string): boolean
@@ -70,10 +70,17 @@ export class TerminalBufferSelection {
   async serializeHiddenOutputRecovery(
     ptyId: string,
     opts: { scrollbackRows?: number } = {}
-  ): Promise<(RuntimeTerminalBufferSnapshot & { terminalOwner?: 'shell' }) | null> {
+  ): Promise<
+    (RuntimeTerminalBufferSnapshot & { terminalOwner?: 'shell'; hostCopyLate?: true }) | null
+  > {
     const restoredSnapshot = await this.serializePreferredRestored(ptyId, opts)
     if (restoredSnapshot) {
-      return restoredSnapshot
+      // A provider that can never answer is not late: asking again would not help.
+      return 'source' in restoredSnapshot &&
+        restoredSnapshot.source === 'renderer' &&
+        this.host.getController()?.canProvideAuthoritativeBufferSnapshot?.(ptyId) === true
+        ? { ...restoredSnapshot, hostCopyLate: true }
+        : restoredSnapshot
     }
     const headlessSnapshot = await this.host.serializeHeadless(ptyId, {
       ...opts,

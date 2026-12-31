@@ -20,7 +20,7 @@ type OrcadIdleExitMonitorOptions = {
   log?: (line: string) => void
 }
 
-export function resolveOrcadIdlePollMs(timeoutMs: number): number {
+function resolveOrcadIdlePollMs(timeoutMs: number): number {
   return Math.min(60_000, Math.max(250, Math.floor(timeoutMs / 5)))
 }
 

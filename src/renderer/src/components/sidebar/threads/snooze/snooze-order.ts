@@ -56,7 +56,7 @@ function balance(item: Candidate, left: SnoozeOrder, right: SnoozeOrder): Snooze
   return node(item, left, right)
 }
 
-export function firstSnooze(tree: SnoozeOrder) {
+function firstSnooze(tree: SnoozeOrder) {
   let first = tree
   while (first?.left) {
     first = first.left

@@ -13,7 +13,7 @@ type HostLiveness = Pick<RuntimeStatus, 'runtimeId' | 'deviceScope'> &
   Partial<Pick<RuntimeStatus, 'graphStatus'>>
 
 /** Answers only `probe: true`; a host that predates probes sends its whole status. */
-export type HostLivenessReply = HostLiveness &
+type HostLivenessReply = HostLiveness &
   Partial<Record<Exclude<keyof HostStatusReply, keyof HostLiveness>, undefined>>
 
 export type StatusRpcResults = {

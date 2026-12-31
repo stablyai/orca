@@ -1,21 +1,21 @@
 import {
   isPerfPrereleaseAppVersion,
   isPrereleaseAppVersion
-} from '../../../../../src/shared/app-lifecycle/identity/app-version'
-import type { RemoteServerUpdaterSnapshot } from '../../../../../src/shared/remote-runtime/host-catalog/remote-server-update'
+} from '#shared/app-lifecycle/identity/app-version'
+import type { RemoteServerUpdaterSnapshot } from '#shared/remote-runtime/host-catalog/remote-server-update'
 import {
   describeRemoteServerUpdateError,
   type RemoteServerUpdateEntry
-} from '../../../../../src/shared/remote-runtime/host-updates/remote-server-update-entry'
+} from '#shared/remote-runtime/host-updates/remote-server-update-entry'
 import {
   assertMatchingRemoteRuntimeId,
   downloadRemoteServerUpdate,
   type RemoteServerUpdateStageTransport
-} from '../../../../../src/shared/remote-runtime/host-updates/remote-server-update-stages'
+} from '#shared/remote-runtime/host-updates/remote-server-update-stages'
 import {
   pollRemoteServerUpdater,
   RemoteServerUpdaterStatusError
-} from '../../../../../src/shared/remote-runtime/host-updates/remote-server-updater-polling'
+} from '#shared/remote-runtime/host-updates/remote-server-updater-polling'
 import { PHONE_UPDATE_TIMING, startEntry, withoutInstall } from './host-orca-update-entry'
 import { offeredOrcaVersion } from './host-orca-update-snapshot'
 

@@ -14,11 +14,19 @@ describe('diffFromToolCall', () => {
     })
   })
 
+  it("shows Copilot's apply_patch sent as a bare patch string", () => {
+    // Why: Copilot's pending and denied apply_patch calls carry the patch itself as the input.
+    const patch =
+      '*** Begin Patch\n*** Update File: .gitignore\n@@\n node_modules/\n+dist/\n*** End Patch'
+    expect(diffFromToolCall('apply_patch', patch)).toContainEqual({ kind: 'add', text: 'dist/' })
+    expect(diffFromToolCall('apply_patch', 'please add dist/ to .gitignore')).toBeNull()
+  })
+
   it('keeps whole-file signs literal between patch sections', () => {
     const lines = diffFromToolCall('apply_patch', {
       changes: [
         { path: 'a.ts', kind: { type: 'update' }, diff: '@@ -1 +1 @@\n-old a\n+new a' },
-        { path: 'two\nlines.md', kind: { type: 'add' }, diff: '- Build\n- Test' },
+        { path: 'two\nlines.md', kind: { type: 'add' }, diff: '- Build\n- Test\n' },
         { path: 'c.md', kind: 'delete', diff: '+ pending' },
         { path: 'd.ts', kind: { type: 'update' }, diff: '@@ -1 +1 @@\n-old\n+new' }
       ]
@@ -26,11 +34,11 @@ describe('diffFromToolCall', () => {
     expect(lines?.slice(5)).toEqual([
       { kind: 'meta', text: '--- "two\\nlines.md"' },
       { kind: 'meta', text: '+++ "two\\nlines.md"' },
-      { kind: 'context', text: '- Build' },
-      { kind: 'context', text: '- Test' },
+      { kind: 'add', text: '- Build' },
+      { kind: 'add', text: '- Test' },
       { kind: 'meta', text: '--- c.md' },
       { kind: 'meta', text: '+++ c.md' },
-      { kind: 'context', text: '+ pending' },
+      { kind: 'del', text: '+ pending' },
       { kind: 'meta', text: '--- d.ts' },
       { kind: 'meta', text: '+++ d.ts' },
       { kind: 'meta', text: '@@ -1 +1 @@' },
@@ -96,13 +104,13 @@ describe('diffFromText', () => {
       )
     ).toEqual([
       ['meta', '@@ -1,2 +1,2 @@'],
-      ['context', ' a'],
+      ['context', 'a'],
       ['del', 'b'],
       ['meta', NO_NEWLINE],
       ['add', 'c'],
       ['meta', NO_NEWLINE],
       ['meta', '@@ -9 +9 @@'],
-      ['context', ' x'],
+      ['context', 'x'],
       ['meta', NO_NEWLINE]
     ])
   })

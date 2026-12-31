@@ -2,13 +2,13 @@ import {
   agentSessionRowId,
   isStructuredAgentSessionHostTabId,
   structuredAgentSessionHostTabId
-} from '../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
+} from '#shared/agent-session/view/structured-agent-session-host-tab-id'
 import {
   CHAT_PANE_ADDRESS_PREFIX,
   structuredAgentSessionTabId
-} from '../../../../shared/agent-session/view/chat-pane-address'
-import type { RuntimeMobileSessionTabGroup } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { Tab, TabGroup } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/agent-session/view/chat-pane-address'
+import type { RuntimeMobileSessionTabGroup } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
 
 const LIVE_CHAT_TAB_PREFIX = structuredAgentSessionHostTabId('')
 
