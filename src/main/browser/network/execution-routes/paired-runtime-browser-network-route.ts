@@ -12,6 +12,7 @@ import {
 import { PairedRuntimeBrowserNetworkTransport } from './paired-runtime-browser-network-transport'
 import { RemoteBrowserSocksServer } from '../tunnels/remote-browser-socks-server'
 import { browserNetworkTunnelAttach } from './browser-network-tunnel-attach'
+import { sharedPromiseSettlementWaiters } from '#shared/concurrency/promise-settlement-waiters'
 import { toError } from '#shared/errors/to-error'
 
 const outboundMemoryBudgets = new BrowserNetworkTunnelOutboundMemoryBudgetRegistry()
@@ -47,6 +48,7 @@ export class PairedRuntimeBrowserNetworkRoute {
   private address: BrowserNetworkRouteAddress | null = null
   private recovery: { abort: AbortController; deadline: number; promise: Promise<void> } | null =
     null
+  private lookUp = new AbortController()
   private readonly recoveryGraceMs: number
   private readonly recoveryRetryDelayMs: number
   private lastTunnelGeneration = 0
@@ -142,9 +144,13 @@ export class PairedRuntimeBrowserNetworkRoute {
       throw new Error('Browser network route memory lease is unavailable')
     }
     const { lease, environmentId, connection, executionHost, executionHostRevision } = this.options
+    const { signal } = this.lookUp
+    const target =
+      typeof connection === 'function' ? await this.findConnection(connection, signal) : connection
+    signal.throwIfAborted()
     const transport = new PairedRuntimeBrowserNetworkTransport({
       environmentId,
-      connection,
+      connection: target,
       attach: browserNetworkTunnelAttach(
         lease,
         executionHost ?? {
@@ -154,7 +160,6 @@ export class PairedRuntimeBrowserNetworkRoute {
         }
       ),
       timeoutMs: this.options.timeoutMs ?? 15_000,
-      recoveryDeadline: this.recovery?.deadline,
       subscription: this.options.subscription,
       outboundMemory,
       maxStreamIds: this.options.maxStreamIdsPerTunnel,
@@ -177,6 +182,29 @@ export class PairedRuntimeBrowserNetworkRoute {
       throw new Error('Browser network route transport was superseded')
     }
     this.lastTunnelGeneration = Math.max(this.lastTunnelGeneration, tunnel.generation)
+  }
+
+  /** Ends by result, by suspend or close, or by the limit; a failure recovers like a lost transport. */
+  private async findConnection(
+    find: () => Promise<PairedRuntimeConnection>,
+    signal: AbortSignal
+  ): Promise<PairedRuntimeConnection> {
+    const left = (this.recovery?.deadline ?? Infinity) - Date.now()
+    try {
+      if (left <= 0) {
+        throw new Error('Browser network route recovery expired')
+      }
+      return await sharedPromiseSettlementWaiters(find()).wait({
+        signal,
+        timeoutMs: Math.min(this.options.timeoutMs ?? 15_000, left),
+        createTimeoutError: () => new Error('Browser network route look-up timed out')
+      })
+    } catch (error) {
+      if (!signal.aborted) {
+        this.beginRecovery(toError(error))
+      }
+      throw error
+    }
   }
 
   private beginReconnect(): Promise<BrowserNetworkRouteAddress> {
@@ -282,6 +310,8 @@ export class PairedRuntimeBrowserNetworkRoute {
   private cancelRecovery(): void {
     this.recovery?.abort.abort()
     this.recovery = null
+    this.lookUp.abort()
+    this.lookUp = new AbortController()
   }
 
   private reportUnavailable(recoveryError: Error, transportError: Error): void {
