@@ -23,7 +23,7 @@ export type RelayControlRequestTimeout = {
   sentAt: number
 }
 
-export type OnRelayControlRequestTimeout = (timeout: RelayControlRequestTimeout) => void
+type OnRelayControlRequestTimeout = (timeout: RelayControlRequestTimeout) => void
 
 // REQUEST_TIMEOUT_CODE is an anchored relay_* classification key; diagnostics belong in liveness logs.
 const REQUEST_TIMEOUT_CODE = 'relay_control_request_timeout'
@@ -32,7 +32,7 @@ export type DeviceCredentialInstallAuthorization =
   | { mode: 'relay-basis'; basisConnId: string }
   | { mode: 'authenticated-direct'; directAuthId: string }
 
-export type DeviceCredentialInstallInput = {
+type DeviceCredentialInstallInput = {
   relayDeviceId: string
   newResumeTokenHash: string
   expectedCurrentHash?: string

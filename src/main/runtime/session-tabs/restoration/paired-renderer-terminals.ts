@@ -4,7 +4,7 @@ import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/se
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { PtyPaneOf } from '../../terminal/surface/pty-pane-query'
 
-export type PairedRendererTerminalHost = {
+type PairedRendererTerminalHost = {
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   paneOfPty: PtyPaneOf
   getSnapshot(worktreeId: string): RuntimeMobileSessionTabsSnapshot | undefined

@@ -38,7 +38,7 @@ function extendWorkerLifetime(worker: Electron.ServiceWorkerMain | null): void {
 }
 
 /** False when no stream is open (the worker is stopped or starting): the caller queues. */
-export function sendToWorkerEventStream(
+function sendToWorkerEventStream(
   context: WorkerContext,
   payload: BrowserExtensionEventPayload
 ): boolean {

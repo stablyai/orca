@@ -94,6 +94,7 @@ export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
       reason: z.literal('windows-administrator').optional()
     }),
     z.object({ call: z.literal('settleCloudSessions') }),
+    z.object({ call: z.literal('flushDiagnostics'), cutoffMs: z.number().int().nonnegative() }),
     z.object({
       call: z.literal('restoreTerminals'),
       args: z.object({ step: z.enum(terminalRestoreSteps) })

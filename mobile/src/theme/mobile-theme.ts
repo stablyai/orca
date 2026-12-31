@@ -1,6 +1,6 @@
 import type { TextStyle } from 'react-native'
 import { codeFontFamily } from './mobile-code-font'
-import { createListenerSet } from '../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 // Desktop's main.css tokens per scheme; keep mobile on these instead of introducing inline colors.
 

@@ -1,8 +1,5 @@
 import { useMemo, useState } from 'react'
-import {
-  applyBotUpdates,
-  type BotUpdateParams
-} from '../../../../src/shared/rpc-contract/bots-params'
+import { applyBotUpdates, type BotUpdateParams } from '#shared/rpc-contract/bots-params'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { botUpdate, type SheetBot } from '../core/bot-sheet-operations'
 import { readListedHostBots } from '../core/host-bot-store'
