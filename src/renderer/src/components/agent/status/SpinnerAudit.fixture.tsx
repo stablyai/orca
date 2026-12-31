@@ -13,7 +13,7 @@ import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusI
 const ROWS: [string, string, React.ReactNode][] = [
   [
     'A',
-    'StatusIndicator (card status lane) · 8px',
+    'StatusIndicator (card status lane) · 10px',
     <StatusIndicator key="a" status="working" showTooltip={false} />
   ],
   ['B', 'Card title row · 12px', <AgentWorkingSpinner key="b" size={12} />],
