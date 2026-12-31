@@ -17,7 +17,7 @@ import {
   type ClaudeProfileReport,
   type ClaudeProfileSurfaceOutcome
 } from '../claude-profile-report'
-import { personalKeybindings } from './claude-profile-keybindings'
+import { personalKeybindings, preserveProfileShortcut } from './claude-profile-keybindings'
 import { syncClaudeProfileSettings } from './claude-profile-settings'
 import {
   nextCopiedServers,
@@ -285,6 +285,14 @@ export async function provisionClaudeProfile(args: {
         path: join(dirname(args.profileHome), `${name}.copied`),
         // Orca only ever wrote the import line, so any other memory is the user's.
         missing: memoryImport ? 'edited' : args.firstSetup ? 'copy' : 'compare-times'
+      }
+      if (personalOnly) {
+        record.preserve = (desired, current) =>
+          preserveProfileShortcut(
+            desired,
+            current,
+            readClaudeProfileObject(join(args.profileHome, markerName))
+          )
       }
       if (name.toLowerCase() === 'keybindings.json') {
         // Adding and removing Orca's shortcut can leave other whitespace behind.

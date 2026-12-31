@@ -216,6 +216,7 @@ export type ClaudeProfileCopyRecord = {
   missing: 'edited' | 'copy' | 'compare-times'
   /** Leaves out what Orca itself adds to the file in `home`. */
   userText?: (contents: Buffer, home: string) => string
+  preserve?: (desired: Buffer, current: Buffer) => Buffer
 }
 
 async function readCopyRecord(path: string): Promise<string | undefined> {
@@ -258,7 +259,6 @@ export async function copyClaudeProfileFile(
       return 'user-owned'
     }
     const current = readFileSync(target)
-    unchanged = current.equals(desired)
     const currentDigest = digest(current, target)
     if (record && currentDigest !== desiredDigest) {
       // An untouched copy is never newer than the personal change it lacks.
@@ -271,6 +271,8 @@ export async function copyClaudeProfileFile(
         return 'user-owned'
       }
     }
+    desired = record?.preserve?.(desired, current) ?? desired
+    unchanged = current.equals(desired)
   } catch (error) {
     if (!isDefinitiveAbsence(error)) {
       throw error
