@@ -1,9 +1,10 @@
 import { isPlainRecord } from '#shared/validation/plain-record'
 
-/** `opencode-go` is a /connect Go key; `opencode` is the OpenCode Console sign-in, scoped by org. */
+/** `opencode-go` is a /connect Go key; `opencode` is the OpenCode Console sign-in, scoped by org, or a
+ *  saved key that names none. */
 export type OpenCodeGoStoredCredential =
   | { status: 'found'; integration: 'opencode-go'; key: string }
-  | { status: 'found'; integration: 'opencode'; key: string; orgId: string }
+  | { status: 'found'; integration: 'opencode'; key: string; orgId?: string }
   | { status: 'missing' }
 
 export type OpenCodeGoStoredCredentialRead = OpenCodeGoStoredCredential | { status: 'unreadable' }
@@ -32,6 +33,9 @@ export function parseOpenCodeGoStoredCredential(value: unknown): OpenCodeGoStore
   if (value.status === 'found' && isValidToken(value.key)) {
     if (value.integration === 'opencode-go') {
       return { status: 'found', integration: 'opencode-go', key: value.key }
+    }
+    if (value.integration === 'opencode' && value.orgId === undefined) {
+      return { status: 'found', integration: 'opencode', key: value.key }
     }
     if (
       value.integration === 'opencode' &&

@@ -62,12 +62,16 @@ function consoleCredential(value: Record<string, unknown>): OpenCodeGoStoredCred
   if (!isOpenCodeConsoleServer(metadata.server)) {
     return null
   }
-  // Without an org the key is likely Zen-only; OpenCode shows Go usage only for org-scoped sign-ins.
+  const orgId = trimmed(metadata.orgID)
+  // OpenCode shows Go usage only for org-scoped sign-ins, but 2.6 saves a Go key with no org.
+  if (!orgId && value.type !== 'key') {
+    return null
+  }
   return parseOpenCodeGoStoredCredential({
     status: 'found',
     integration: CONSOLE_INTEGRATION_ID,
     key: trimmed(token),
-    orgId: trimmed(metadata.orgID)
+    ...(orgId && { orgId })
   })
 }
 

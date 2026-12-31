@@ -32,14 +32,20 @@ export type OpenCodeGoApiKeyTier =
   | 'opencode-credential-database'
 
 export type OpenCodeGoApiKeyResolution =
-  | { status: 'found'; key: string; tier: OpenCodeGoApiKeyTier }
-  /** Console sign-in usage is scoped to its org. */
-  | { status: 'found'; key: string; tier: 'opencode-console-login'; orgId: string }
+  /** consoleLogin: tried when the key is rejected or has no Go. */
+  | {
+      status: 'found'
+      key: string
+      tier: OpenCodeGoApiKeyTier
+      consoleLogin?: OpenCodeConsoleLogin
+    }
+  /** Console sign-in usage is scoped to its org, when it names one. */
+  | ({ status: 'found'; tier: 'opencode-console-login' } & OpenCodeConsoleLogin)
   | { status: 'missing' }
   /** A credential database failed to read while OPENCODE_API_KEY was set. */
   | { status: 'credential-database-unreadable' }
 
-type OpenCodeConsoleLogin = { key: string; orgId: string }
+export type OpenCodeConsoleLogin = { key: string; orgId?: string }
 
 export type OpenCodeCredentialDatabaseGoKeyRead =
   | { status: 'found'; key: string }
@@ -148,7 +154,7 @@ export async function readOpenCodeCredentialDatabaseGoKey(
       if (read.integration === 'opencode-go') {
         return { status: 'found', key: read.key }
       }
-      consoleLogin ??= { key: read.key, orgId: read.orgId }
+      consoleLogin ??= { key: read.key, ...(read.orgId && { orgId: read.orgId }) }
     }
     // An unreadable/foreign/locked DB may hold a key; continue looking before declaring absence.
     sawUnreadable ||= read.status === 'unreadable'
@@ -205,7 +211,12 @@ export async function resolveOpenCodeGoApiKey(input: {
   const fromAuthFile =
     backend && !inline?.configured ? readOpenCodeAuthFileGoKey(environment) : null
   if (fromAuthFile) {
-    return { status: 'found', key: fromAuthFile, tier: 'opencode-auth-file' }
+    return {
+      status: 'found',
+      key: fromAuthFile,
+      tier: 'opencode-auth-file',
+      ...(consoleLogin && { consoleLogin })
+    }
   }
   const fromEnvironment = trimmedKey(environment[OPENCODE_API_KEY_ENV])
   // Orca's own copy is only a hint, so its unreadable database does not withhold the env key.
@@ -213,7 +224,12 @@ export async function resolveOpenCodeGoApiKey(input: {
     return { status: 'credential-database-unreadable' }
   }
   if (fromEnvironment) {
-    return { status: 'found', key: fromEnvironment, tier: 'environment' }
+    return {
+      status: 'found',
+      key: fromEnvironment,
+      tier: 'environment',
+      ...(consoleLogin && { consoleLogin })
+    }
   }
   if (consoleLogin) {
     return { status: 'found', ...consoleLogin, tier: 'opencode-console-login' }

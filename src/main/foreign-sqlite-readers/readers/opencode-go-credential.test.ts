@@ -83,6 +83,17 @@ describe('readOpenCodeGoStoredCredential', () => {
     })
   })
 
+  it('reads the key OpenCode 2.6 saves without an org', () => {
+    writeCredentials([
+      { integration: 'opencode', active: 1, value: { type: 'key', key: 'fixture-key' } }
+    ])
+    expect(readOpenCodeGoStoredCredential(dbPath)).toEqual({
+      status: 'found',
+      integration: 'opencode',
+      key: 'fixture-key'
+    })
+  })
+
   it.each<[string, Row[]]>([
     [
       'a sign-in without an org (likely a Zen key)',
