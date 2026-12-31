@@ -55,7 +55,6 @@ export type EventLoopStallSummaryOptions = {
   reportableMaxGapMs: number
   /** Flush the window as soon as a counted gap reaches this length, instead of waiting for windowMs. */
   immediateReportGapMs?: number
-  sleepUnknown?: boolean
   /** Longer gaps are treated as sleep and not counted; unset counts every gap. */
   maxCountedGapMs?: number
   /** False keeps a reportable window open, e.g. while startup has no trace sink yet. */
@@ -179,11 +178,12 @@ export function createEventLoopStallSummary(
   const measureGap = (gap: TimerGap, cpuMs: number, reading: PowerReading | null): void => {
     const elapsedMs = gap.endMs - gap.startMs
     const gapMs = elapsedMs - intervalMs
-    if (reading && gapMs >= reportableMaxGapMs) {
+    if (gapMs >= reportableMaxGapMs && reportableMaxGapMs > 0) {
       const slept =
-        gap.suspends > 0 || overlapsPowerPeriod(gap.startMs, gap.endMs, reading.timestamps)
+        gap.suspends > 0 ||
+        (reading && overlapsPowerPeriod(gap.startMs, gap.endMs, reading.timestamps))
       gap.sleep = slept || 'unknown'
-      pending = gap
+      pending = reading ? gap : undefined
       if (elapsedMs < limit) {
         recent[cursor] = gap
         cursor = (cursor + 1) % 32
@@ -249,7 +249,7 @@ export function createEventLoopStallSummary(
         if (overlapsPowerPeriod(startMs, endMs + LATE_SUSPEND_GRACE_MS, reading.timestamps)) {
           pending.sleep = true
           pending.suspends += Math.max(0, reading.suspendCount - pending.suspendCount)
-        } else if (!options.sleepUnknown && Math.abs(wallDriftMs) < reportableMaxGapMs) {
+        } else if (Math.abs(wallDriftMs) < reportableMaxGapMs) {
           pending.sleep = pending.sleep === true
         }
         pending = undefined

@@ -31,6 +31,7 @@ import {
   type AiVaultSearchSettings
 } from '../../shared/ai-vault/search/ai-vault-search-settings'
 import { adoptWslHostLoginEnvironmentLogged } from '../orcad/host-runtime/orcad-wsl-host-login-environment'
+import type { OrcadEventLoopWatchdog } from '../orcad/diagnostics/orcad-event-loop-watchdog'
 import { createOrcadStartupTimingForHost } from '../orcad/diagnostics/orcad-startup-timing'
 import { restoreOrcadTerminalAuthority } from '../orcad/host-runtime/orcad-restored-terminal-authority'
 import { installOrcadFeatureReadiness } from '../runtime/rpc/startup/orcad-readiness'
@@ -59,7 +60,8 @@ export async function activateBackendRuntime(
   host: BackendCoreHost,
   registerCleanup: (cleanup: BackendServiceCleanup) => void,
   profileShutdown: BackendCoreProfileShutdown,
-  setObservabilityCleanup: (close: () => Promise<void>) => void
+  setObservabilityCleanup: (close: () => Promise<void>) => void,
+  watchdog?: OrcadEventLoopWatchdog | null
 ): Promise<Pick<OrcadHandle, 'readiness'>> {
   const { time: timed, report } = createOrcadStartupTimingForHost(host.onProgress)
   // Overlap login-shell probing with imports and store startup.
@@ -145,8 +147,10 @@ export async function activateBackendRuntime(
   const { startOrcadDesktopPushService } = await import('../orcad/host-runtime/orcad-desktop-push')
 
   const runtimeUserDataPath = getAppEnvironment().getPath('userData')
-  const { startEventLoopDelayProbe } = await import('../diagnostics/event-loop-delay-probe')
-  startEventLoopDelayProbe('orcad', runtimeUserDataPath)
+  if (watchdog) {
+    const { startEventLoopDelayProbe } = await import('../diagnostics/event-loop-delay-probe')
+    startEventLoopDelayProbe(watchdog, runtimeUserDataPath)
+  }
   await timed('cli-launcher', () => host.prepareCliLauncher()).catch((error: unknown) => {
     console.warn('[orcad] Could not prepare the profile CLI launcher', error)
   })

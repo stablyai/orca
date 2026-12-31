@@ -1,15 +1,15 @@
 import { expect, it } from 'vitest'
 import { createEventLoopStallSummary, type EventLoopStallWindow } from './event-loop-stall-summary'
 
+const options = { tickMs: 500, windowMs: 3_000, reportableMaxGapMs: 100, maxCountedGapMs: 60_000 }
+
 it('waits for late suspend events before publishing a gap or attributing it to a request', () => {
   let lastSuspendAtMs: number | null = null
   const reports: EventLoopStallWindow[] = []
   const summary = createEventLoopStallSummary(
     0,
     {
-      tickMs: 500,
-      windowMs: 3_000,
-      reportableMaxGapMs: 100,
+      ...options,
       immediateReportGapMs: 2_000,
       power: {
         suspendCount: () => Number(lastSuspendAtMs !== null),
@@ -30,13 +30,7 @@ it('waits for late suspend events before publishing a gap or attributing it to a
 it('uses the same idle deadline and elapsed sleep cutoff after resume', () => {
   const summary = createEventLoopStallSummary(
     0,
-    {
-      tickMs: 500,
-      idle: { afterMs: 500, tickMs: 2_000 },
-      windowMs: 60_000,
-      maxCountedGapMs: 60_000,
-      reportableMaxGapMs: 100
-    },
+    { ...options, idle: { afterMs: 500, tickMs: 2_000 } },
     () => {}
   )
   summary.tick(500)

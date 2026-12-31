@@ -2,6 +2,7 @@ import { appendFile } from 'node:fs/promises'
 import { loadavg } from 'node:os'
 import { join } from 'node:path'
 import { monitorEventLoopDelay } from 'node:perf_hooks'
+import type { OrcadEventLoopWatchdog } from '../orcad/diagnostics/orcad-event-loop-watchdog'
 import { setBeforeObservabilityShutdown } from '../observability/index'
 import { setSlowRpcEventLoopGapReader } from '../observability/slow-rpc-trace'
 import { hasActiveTraceSink, startSpan } from '../observability/tracer'
@@ -150,7 +151,7 @@ function createDelayReport(
   let ticks = 0
   return (now) => {
     ticks += 1
-    if (ticks % REPORT_EVERY_TICKS !== 0) {
+    if (processKind === 'main' && ticks % REPORT_EVERY_TICKS !== 0) {
       return
     }
     const windowMs = Math.round(now - lastReport)
@@ -177,11 +178,12 @@ function createDelayReport(
  * the per-second histogram file stays opt-in for perf runs and keeps a fixed tick.
  */
 export function startEventLoopDelayProbe(
-  processKind: EventLoopDelayWindow['process'],
+  source: 'main' | OrcadEventLoopWatchdog,
   userDataPath: string,
   env: NodeJS.ProcessEnv = process.env,
   readPowerContext?: () => EventLoopPowerContext | null
 ): void {
+  const processKind = source === 'main' ? 'main' : 'orcad'
   const startedAt = performance.now()
   const startedWallAt = Date.now()
   const delayReport = isEventLoopDelayProbeEnabled(env)
@@ -192,36 +194,47 @@ export function startEventLoopDelayProbe(
     startedAt,
     {
       ...MAIN_STALL_SUMMARY,
-      immediateReportGapMs: processKind === 'orcad' ? 2_000 : undefined,
-      sleepUnknown: processKind === 'orcad',
-      ...(delayReport ? {} : { idle: MAIN_IDLE_TICKS }),
-      syncCalls:
-        processKind === 'main' ? { longest: longestSyncCall, reset: resetSyncCalls } : undefined,
-      onWindowReset: fallbacks?.reset,
-      power: { suspendCount: systemSuspendCount, timestamps: getSystemPowerTimestamps }
+      ...(source === 'main'
+        ? {
+            idle: delayReport ? undefined : MAIN_IDLE_TICKS,
+            syncCalls: { longest: longestSyncCall, reset: resetSyncCalls },
+            onWindowReset: fallbacks?.reset,
+            power: { suspendCount: systemSuspendCount, timestamps: getSystemPowerTimestamps }
+          }
+        : // A two-second block can start a full beat before its first missed deadline.
+          { tickMs: source.beatIntervalMs, immediateReportGapMs: 2_000 - source.beatIntervalMs })
     },
     traceStallWindow(processKind, readPowerContext, fallbacks?.readSpanAttributes),
     startedWallAt
   )
-  if (processKind === 'main') {
-    recordSyncCallsOnThisThread(true)
+  const tick = (): number => {
+    const now = performance.now()
+    const delay = stallSummary.tick(now, mainThreadCpuMs(), Date.now())
+    delayReport?.(now)
+    return delay
   }
-  const unsubPower = subscribeSystemPowerLifecycle({
-    onSuspend: stallSummary.pause,
-    onResume: () => stallSummary.resume(performance.now(), mainThreadCpuMs(), Date.now())
-  })
-  const schedule = (delayMs: number): NodeJS.Timeout =>
-    setTimeout(() => {
-      const now = performance.now()
-      const nextDelayMs = stallSummary.tick(now, mainThreadCpuMs(), Date.now())
-      delayReport?.(now)
-      timer = schedule(nextDelayMs)
-    }, delayMs).unref()
-  let timer = schedule(TICK_MS)
+  let timer: NodeJS.Timeout | undefined
+  let unsubPower: (() => void) | undefined
+  if (source === 'main') {
+    recordSyncCallsOnThisThread(true)
+    unsubPower = subscribeSystemPowerLifecycle({
+      onSuspend: stallSummary.pause,
+      onResume: () => stallSummary.resume(performance.now(), mainThreadCpuMs(), Date.now())
+    })
+    const schedule = (ms: number): void => {
+      timer = setTimeout(() => schedule(tick()), ms).unref()
+    }
+    schedule(TICK_MS)
+  } else {
+    source.onBeat = tick
+  }
   setSlowRpcEventLoopGapReader(stallSummary.overlap)
   setBeforeObservabilityShutdown(() => {
+    if (source !== 'main') {
+      source.onBeat = undefined
+    }
     clearTimeout(timer)
-    unsubPower()
+    unsubPower?.()
     setSlowRpcEventLoopGapReader(null)
     stallSummary.flush(performance.now(), mainThreadCpuMs(), Date.now())
   })
