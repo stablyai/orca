@@ -3846,6 +3846,10 @@
     },
     "projects": {
       "showCheckouts": "Показать рабочие копии проекта {{name}}",
+      "thisComputer": "Этот компьютер",
+      "machineCheckoutCount": "{{name}} ({{count}})",
+      "moreMachines": "ещё {{count}}",
+      "checkoutsOnMachines": "Рабочих копий ({{count}}): {{machines}}",
       "scripts": "Скрипты",
       "overviewDescription": "Выберите проект для настройки репозиториев, секретов, хуков и параметров рабочих пространств по умолчанию."
     },
