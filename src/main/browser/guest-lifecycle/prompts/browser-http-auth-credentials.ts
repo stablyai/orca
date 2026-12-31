@@ -1,11 +1,11 @@
 import { browserPagePromptOrigin } from './browser-page-prompts'
 
-export type BrowserHttpAuthGuest = Pick<
+type BrowserHttpAuthGuest = Pick<
   Electron.WebContents,
   'id' | 'getURL' | 'isDestroyed' | 'on' | 'removeListener' | 'once'
 >
 
-export type ProgrammedGuestHttpAuth = {
+type ProgrammedGuestHttpAuth = {
   origin: string | null
   username: string
   password: string

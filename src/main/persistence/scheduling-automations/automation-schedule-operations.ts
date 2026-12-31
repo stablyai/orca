@@ -1,15 +1,12 @@
-import type {
-  Automation,
-  AutomationUpdateInput
-} from '../../../shared/automations/automation-definition'
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+import type { Automation, AutomationUpdateInput } from '#shared/automations/automation-definition'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import {
   latestAutomationOccurrenceAtOrBefore,
   nextAutomationOccurrenceAfter
-} from '../../../shared/automations/scheduling/automation-schedule-occurrences'
-import { canonicalAutomationSchedule } from '../../../shared/automations/scheduling/automation-schedule-canonical-form'
+} from '#shared/automations/scheduling/automation-schedule-occurrences'
+import { canonicalAutomationSchedule } from '#shared/automations/scheduling/automation-schedule-canonical-form'
 import type { AutomationStorageAuthority } from './automation-owner-projection'
-import { automationScheduleSpreadMs } from '../../../shared/automations/scheduling/automation-schedule-spread'
+import { automationScheduleSpreadMs } from '#shared/automations/scheduling/automation-schedule-spread'
 
 /**
  * The zone an automation's hours are read in; undefined reads the host's own clock. A desktop

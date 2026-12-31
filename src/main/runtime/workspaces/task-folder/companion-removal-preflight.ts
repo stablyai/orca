@@ -1,11 +1,11 @@
 import { lstat, stat } from 'node:fs/promises'
 import path from 'node:path'
-import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import type { TaskFolderMemberCheckout } from '#shared/project/task-folder/task-folder-types'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   CheckoutIdentityRefusal,
   SUBMODULE_REMOVAL_REFUSAL
-} from '../../../../shared/worktree/removal/removal'
+} from '#shared/worktree/removal/removal'
 import { resolveGitDir } from '../../../git/source-control/resolve-git-dir'
 import { hasLinkedWorktreeSubmoduleStore } from '../../../git/worktrees/removal/prunable-worktree-registration-removal'
 import { getErrorCode } from '../../../git/worktrees/worktree-operation-options'
@@ -13,7 +13,7 @@ import {
   WorktreeStatusRefusal,
   assertRemovableSubmodules
 } from '../../../git/worktrees/removal/worktree-removal-preflight'
-import { rethrowWslBridgeOfflineRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { rethrowWslBridgeOfflineRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { isTaskFolderMemberDeleted } from './deleted-task-folder-member'
 import { assertTaskFolderMembersOnlineForRemoval } from './task-folder-offline-member-refusal'
 import { isTaskFolderGitDirty } from './task-folder-git'

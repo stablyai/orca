@@ -1,10 +1,7 @@
 // Runs in the isolated world so page scripts cannot access the link reporter or its listeners.
 import type { DocPreviewLinkModifiers } from '#shared/document-preview/doc-preview-scheme'
 
-export type DocPreviewExternalLinkReporter = (
-  url: string,
-  modifiers: DocPreviewLinkModifiers
-) => void
+type DocPreviewExternalLinkReporter = (url: string, modifiers: DocPreviewLinkModifiers) => void
 
 // Keep this literal: shared imports emit chunk requires the sandboxed preload cannot load.
 export const PRELOAD_DOC_PREVIEW_LINK_CLICK_CHANNEL = 'docPreview:linkClick'
@@ -118,10 +115,7 @@ function openInPlaceUnlessCanceled(click: Event, href: string): void {
   )
 }
 
-export function handleDocPreviewLinkClick(
-  event: Event,
-  report: DocPreviewExternalLinkReporter
-): void {
+function handleDocPreviewLinkClick(event: Event, report: DocPreviewExternalLinkReporter): void {
   // Only user clicks may open external links.
   if (!event.isTrusted) {
     return
@@ -149,7 +143,7 @@ export function handleDocPreviewLinkClick(
   })
 }
 
-export function handleDocPreviewLinkAuxClick(event: MouseEvent): void {
+function handleDocPreviewLinkAuxClick(event: MouseEvent): void {
   if (!event.isTrusted || event.button !== 1) {
     return
   }

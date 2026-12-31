@@ -1,4 +1,4 @@
-export type ComputerUseErrorRecoveryData = {
+type ComputerUseErrorRecoveryData = {
   nextSteps: string[]
 }
 

@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { lz4DecompressBlock } from '../../../daemon/sessions/checkpoint-lz4-block'
 import { isPlainRecord } from '#shared/validation/plain-record'
 
-export type FirefoxSessionCookie = {
+type FirefoxSessionCookie = {
   name: string
   value: string
   host: string
@@ -24,7 +24,7 @@ const MAX_SESSION_STORE_BYTES = 256 * 1024 * 1024
 // Firefox restores a session cookie without sameSite as None.
 const FIREFOX_SAMESITE_NONE = 0
 
-export function decodeMozLz4(file: Buffer): Buffer {
+function decodeMozLz4(file: Buffer): Buffer {
   if (
     file.length < MOZ_LZ4_HEADER_BYTES ||
     !file.subarray(0, MOZ_LZ4_MAGIC.length).equals(MOZ_LZ4_MAGIC)
@@ -68,7 +68,7 @@ function parseSessionCookie(entry: unknown): FirefoxSessionCookie | null {
   }
 }
 
-export function parseFirefoxSessionCookies(state: unknown): FirefoxSessionCookie[] {
+function parseFirefoxSessionCookies(state: unknown): FirefoxSessionCookie[] {
   const cookies = isPlainRecord(state) ? state.cookies : null
   if (!Array.isArray(cookies)) {
     return []
@@ -83,7 +83,7 @@ export function parseFirefoxSessionCookies(state: unknown): FirefoxSessionCookie
   return parsed
 }
 
-export type FirefoxSessionStoreRead = { cookies: FirefoxSessionCookie[]; error?: string }
+type FirefoxSessionStoreRead = { cookies: FirefoxSessionCookie[]; error?: string }
 
 /** Firefox keeps session cookies only in its session store, never in cookies.sqlite. */
 export async function readFirefoxSessionCookies(
