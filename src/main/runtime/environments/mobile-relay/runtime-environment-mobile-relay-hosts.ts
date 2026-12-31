@@ -65,9 +65,10 @@ function desktopWslHostFlags(reach: WslHostPhoneReach | null): {
   return reach === 'unavailable' ? { unavailableOnDesktop: true } : {}
 }
 
-/** Relay requests use exact saved environment IDs. */
+/** Relay requests use exact saved environment IDs. Optional args let desktop callers layer updater
+ *  policy and browser placement while headless servers (orcad) call it with no arguments. */
 export function createRuntimeEnvironmentMobileRelayHosts(
-  getSettingsReader: () => RemoteServerPolicySettingsReader | null | undefined,
+  getSettingsReader?: () => RemoteServerPolicySettingsReader | null | undefined,
   prepareBrowserHost?: MobileDesktopRelayHosts['prepareBrowserHost']
 ): MobileDesktopRelayHosts {
   const userDataPath = getRuntimeEnvironmentRegistryRoot()
@@ -192,35 +193,40 @@ export function createRuntimeEnvironmentMobileRelayHosts(
             : {})
         }
       ),
-    enforceUpdaterPolicy: async ({ host, method, params, signal }) => {
-      const { dispatchRemoteServerUpdaterPolicy } =
-        await import('../connectivity/remote-server-updater-policy-gate')
-      return dispatchRemoteServerUpdaterPolicy({
-        userDataPath,
-        environmentId: host.environmentId,
-        runtimeId: null,
-        expectedPairingRevision: host.pairingRevision,
-        method,
-        params,
-        settingsReader: getSettingsReader(),
-        signal
-      })
-    },
-    prepareRelayedStatus: async () => {
-      if (getActiveTeamCapabilities()?.teamPolicy !== undefined && !rewriteStatusResultFn) {
-        const mod = await import('../../../updater/releases/remote-server-release-policy')
-        rewriteStatusResultFn = mod.rewriteStatusResultWithClientPolicy
-        rewriteUpdaterStatusResultFn = mod.rewriteUpdaterStatusResultWithClientPolicy
-      }
-    },
-    rewriteRelayedStatus: (result) =>
-      getActiveTeamCapabilities()?.teamPolicy !== undefined && rewriteStatusResultFn !== null
-        ? rewriteStatusResultFn(result)
-        : false,
-    rewriteRelayedUpdaterStatus: (result) =>
-      getActiveTeamCapabilities()?.teamPolicy !== undefined && rewriteUpdaterStatusResultFn !== null
-        ? rewriteUpdaterStatusResultFn(result)
-        : false,
+    ...(getSettingsReader
+      ? {
+          enforceUpdaterPolicy: async ({ host, method, params, signal }) => {
+            const { dispatchRemoteServerUpdaterPolicy } =
+              await import('../connectivity/remote-server-updater-policy-gate')
+            return dispatchRemoteServerUpdaterPolicy({
+              userDataPath,
+              environmentId: host.environmentId,
+              runtimeId: null,
+              expectedPairingRevision: host.pairingRevision,
+              method,
+              params,
+              settingsReader: getSettingsReader(),
+              signal
+            })
+          },
+          prepareRelayedStatus: async () => {
+            if (getActiveTeamCapabilities()?.teamPolicy !== undefined && !rewriteStatusResultFn) {
+              const mod = await import('../../../updater/releases/remote-server-release-policy')
+              rewriteStatusResultFn = mod.rewriteStatusResultWithClientPolicy
+              rewriteUpdaterStatusResultFn = mod.rewriteUpdaterStatusResultWithClientPolicy
+            }
+          },
+          rewriteRelayedStatus: (result) =>
+            getActiveTeamCapabilities()?.teamPolicy !== undefined && rewriteStatusResultFn !== null
+              ? rewriteStatusResultFn(result)
+              : false,
+          rewriteRelayedUpdaterStatus: (result) =>
+            getActiveTeamCapabilities()?.teamPolicy !== undefined &&
+            rewriteUpdaterStatusResultFn !== null
+              ? rewriteUpdaterStatusResultFn(result)
+              : false
+        }
+      : {}),
     serverStateForOpening: async (environmentId) =>
       await recipeVmServerState(userDataPath, environmentId),
     userDisconnects: runtimeEnvironmentManualDisconnectCount,

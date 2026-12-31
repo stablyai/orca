@@ -32,6 +32,7 @@ import { useRetryTooLargeServers } from './catalog/use-retry-too-large-servers'
 import { useHostDisplay } from '../host-descriptors/use-host-display'
 import { classifyConnection } from '../transport/connection/connection-health'
 import { useHostBots } from '../bots/use-host-bots'
+import { botServerHosts } from '../worktree/execution-hosts/server-workspaces'
 import { useOrderHold, useStillWhileHeld } from '../home/tabs/use-list-order-hold'
 import { useQueryClient } from '@tanstack/react-query'
 import { refreshBotListing } from '../bots/host-bot-listing-query'
@@ -217,14 +218,15 @@ export function useHostScreenController({
     t,
     catalog
   )
+  const relayedBotHosts = botServerHosts(state.serverWorkspaces)
   const hostBots = useHostBots({
     client,
     pairedHostId: hostId,
     connState,
     hostCapabilities,
     hostLabel: state.hostName,
-    serverHosts: state.serverWorkspaces.hosts,
-    confirmedServerHosts: catalog.relayHostsSnapshot,
+    serverHosts: relayedBotHosts,
+    confirmedServerHosts: catalog.allRelayHostsSnapshot,
     refreshGeneration: catalog.refreshGeneration,
     paused: listHidden
   })

@@ -73,6 +73,11 @@ export function useHostCatalogDiscovery(
   const connected = connState === 'connected'
   const announces = hostCapabilities.includes(MOBILE_RELAY_HOSTS_CHANGED_EVENT_RUNTIME_CAPABILITY)
   const listed = useRelayHosts(subscribed && relays && announces ? client : null, hostCapabilities)
+  const allListed = useRelayHosts(
+    subscribed && relays && announces ? client : null,
+    hostCapabilities,
+    'all'
+  )
   const settledAt = Math.max(servers.dataUpdatedAt, servers.errorUpdatedAt)
   const [scope, setScope] = useState(() => ({ hostId, client, connected, relays, settledAt }))
   if (
@@ -86,6 +91,8 @@ export function useHostCatalogDiscovery(
   // Older desktops omit push announcements; read the already-populated feed snapshot on workspace query completion.
   const relayHostsSnapshot: readonly MobileRelayHost[] | null =
     relays && client ? (listed ?? relayHostsFeed(client).getSnapshot()) : null
+  const allRelayHostsSnapshot: readonly MobileRelayHost[] | null =
+    relays && client ? (allListed ?? relayHostsFeed(client).getAllSnapshot()) : null
   const serversSettled =
     servers.isFetchedAfterMount && (scope.settledAt === 0 || settledAt !== scope.settledAt)
   const active = connected && subscribed && !!hostId && client !== null
@@ -109,8 +116,15 @@ export function useHostCatalogDiscovery(
       initialCatalogPending,
       relayDiscoveryPending,
       relayDiscoveryFailed,
-      relayHostsSnapshot
+      relayHostsSnapshot,
+      allRelayHostsSnapshot
     }),
-    [initialCatalogPending, relayDiscoveryPending, relayDiscoveryFailed, relayHostsSnapshot]
+    [
+      initialCatalogPending,
+      relayDiscoveryPending,
+      relayDiscoveryFailed,
+      relayHostsSnapshot,
+      allRelayHostsSnapshot
+    ]
   )
 }
