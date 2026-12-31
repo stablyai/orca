@@ -66,19 +66,17 @@ async function managedBundleName(
   bundleName: string,
   skillNames: readonly string[]
 ): Promise<string> {
-  try {
-    const details = await cloud.getPackage(packageId, {})
-    if (
-      details.status === 'ok' &&
-      suffixedBundleNames(bundleName, skillNames).includes(details.value.name)
-    ) {
-      return details.value.name
+  const details = await cloud.getPackage(packageId, {}).catch((error: unknown) => {
+    // A deleted package has no name to keep; failing here would block sharing for good.
+    if (error instanceof SkillCloudRequestError && error.statusCode === 404) {
+      return null
     }
-  } catch (error) {
-    // The package is already chosen, so a failed read can't redirect another link.
-    console.warn('[skills] could not read the name of a managed skill bundle:', error)
-  }
-  return bundleName
+    throw error
+  })
+  return details?.status === 'ok' &&
+    suffixedBundleNames(bundleName, skillNames).includes(details.value.name)
+    ? details.value.name
+    : bundleName
 }
 
 /**
@@ -112,12 +110,9 @@ export async function resolveDerivedBundleTarget(
       throw error
     }
     if (ownedId === null) {
+      // Keep looking: this set may have a later name from before this one was freed.
       freeName ??= name
-      if (name === bundleName) {
-        // This set may still have a suffixed package from before the plain name was freed.
-        continue
-      }
-      break
+      continue
     }
     const details = ownedId === undefined ? null : await cloud.getPackage(ownedId, {})
     if (ownedId === undefined || details?.status !== 'ok') {
