@@ -5,6 +5,7 @@ import { DirectWorkItemSetupDialog } from '@/components/new-workspace/composer/c
 import { NewWorkspaceComposerDialog } from '@/components/new-workspace/composer/NewWorkspaceComposerDialog'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { appStoreActions } from '@/store/actions'
+import { useAppStore } from '@/store/index'
 import { NewWorkspaceComposerBody } from '@/components/start-page/NewWorkspaceComposerBody'
 
 export default function NewWorkspaceComposerModal({
@@ -52,12 +53,12 @@ function ComposerModalBody({
   }, [onClose])
   const isSubmissionCancelled = useCallback(() => submitCancelledRef.current, [])
   const mountedRef = useMountedRef()
-  // A create can answer after this dialog is gone, when another one may be open.
+  // A late create closes its own dialog, even one a crash or sign-in screen hides, but never a newer one.
   const handleSubmitted = useCallback(() => {
-    if (mountedRef.current) {
+    if (mountedRef.current || useAppStore.getState().modalData === modalData) {
       onClose()
     }
-  }, [mountedRef, onClose])
+  }, [mountedRef, modalData, onClose])
 
   return (
     <NewWorkspaceComposerDialog
