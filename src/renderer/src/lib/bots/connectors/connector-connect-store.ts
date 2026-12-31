@@ -32,7 +32,7 @@ type Trip = {
   resume: string | null
   /** The host was asked to begin the waiting trip; before that, a cancel would end another window's. */
   asked?: boolean
-  /** A held Slack sign-in's trip on the host, by which alone it is cancelled there. */
+  /** The newest trip begun here on the host, by which alone it is cancelled there; unknown until its start is answered. */
   hostTrip?: string
   /** Teams: the start's place among the questions about Teams. */
   question?: number
