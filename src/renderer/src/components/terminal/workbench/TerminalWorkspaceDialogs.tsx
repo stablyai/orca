@@ -8,7 +8,7 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
-import { ignoreHeldKey, ignoreRepeatedClick } from '@/components/ui/held-key-guard'
+import { ignoreHeldKey } from '@/components/ui/held-key-guard'
 import { useTranslate } from '@/i18n/use-translate'
 import { useWorkspaceMemberReason } from '@/lib/bots/use-bot-member-limit'
 import { useModalReturnFocus } from '@/lib/pane-manager/pane-focus/useModalReturnFocus'
@@ -63,8 +63,7 @@ export function TerminalWorkspaceDialogs({
           className="z-[80]"
           overlayClassName="z-[80]"
           // The next file's question opens in the same place.
-          onMouseDownCapture={ignoreRepeatedClick}
-          onClickCapture={ignoreRepeatedClick}
+          ignoreDoubleClicks
           onOpenAutoFocus={captureReturnFocus}
         >
           <DialogHeader>
@@ -127,8 +126,7 @@ export function TerminalWorkspaceDialogs({
           className="z-[80]"
           overlayClassName="z-[80]"
           // Opens where the last "Unsaved Changes" question was.
-          onMouseDownCapture={ignoreRepeatedClick}
-          onClickCapture={ignoreRepeatedClick}
+          ignoreDoubleClicks
         >
           <DialogHeader>
             <DialogTitle>{t('auto.components.Terminal.2fa9c69ff3', 'Close Window?')}</DialogTitle>

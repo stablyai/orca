@@ -159,6 +159,7 @@ function DialogContent({
   phoneSheet = false,
   busy = false,
   initialFocus,
+  ignoreDoubleClicks = initialFocus !== undefined,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> &
   VariantProps<typeof dialogContentVariants> & {
@@ -178,6 +179,9 @@ function DialogContent({
     /** `cancel` starts focus on the `DialogCancel`, for destructive and trust decisions.
      *  `dialog` is for questions that can open while someone types, so no button has the focus. */
     initialFocus?: 'cancel' | 'dialog'
+    /** For questions that can open under a double click: its second click presses no answer.
+     *  Destructive answers always ignore it. */
+    ignoreDoubleClicks?: boolean
   }) {
   const insidePopover = useInsidePopover()
   const { ref: focusScopeRef, scope } = useOverlayFocusScope(props.ref)
@@ -223,11 +227,13 @@ function DialogContent({
         {...props}
         {...initialFocusRingHandlers}
         ref={contentRef}
+        onMouseDownCapture={(event) => {
+          props.onMouseDownCapture?.(event)
+          ignoreRepeatedClick(event, ignoreDoubleClicks)
+        }}
         onClickCapture={(event) => {
           props.onClickCapture?.(event)
-          if (initialFocus) {
-            ignoreRepeatedClick(event)
-          }
+          ignoreRepeatedClick(event, ignoreDoubleClicks)
         }}
         onOpenAutoFocus={(event) => {
           onOpenAutoFocus?.(event)
