@@ -14,6 +14,12 @@ import {
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { MobileBotRowFacts } from '../host-bot-row-facts'
 
+/** Not one gone quiet too long to count, which the host's verdict on it says; older hosts send none. */
+function stillWorks({ state, activity }: RuntimeWorktreeAgentRow): boolean {
+  const shown = activity?.listed ? activity.status : null
+  return state === 'working' && shown !== 'idle' && shown !== 'unverifiable'
+}
+
 /** A listed bot's Agent Activity rank: what it shows the owner, Needs you items counted, and nothing
  *  live for a down host. As on the desktop, Hide sleeping hides a quiet bot, and Hide failed one resting on a failed turn, unless it is open. */
 export function hostBotActivity({
@@ -70,7 +76,7 @@ export function hostBotActivity({
         workerStatuses: [
           ...workers.flatMap((worker) => [getWorktreeDotStatus(worker), getWorktreeStatus(worker)]),
           // The home's also counts other people's agents, so one of the reader's must be working.
-          ...(agents.some(({ state }) => state === 'working') ? [getWorktreeStatus(homeRow)] : [])
+          ...(agents.some(stillWorks) ? [getWorktreeStatus(homeRow)] : [])
         ]
       })
   }
