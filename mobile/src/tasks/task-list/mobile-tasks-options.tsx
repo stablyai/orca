@@ -4,11 +4,10 @@ import {
   resolveLinearAutoName,
   resolveWorkItemAutoName
 } from '../../new-workspace/source-selection/composer-linked-work-item'
+import type { JiraIssueKeyCasing } from '../../../../src/shared/ui-chrome/ui-chrome-types'
 import type { GitHubProjectSettings } from '../project-board/github-project-reference'
 import type { GitHubProjectSortDirection } from '../../../../src/shared/github/projects/project-types'
-import type { ProjectGroup } from '../../../../src/shared/github/projects/project-group-sort'
 import type {
-  GitHubProjectRow,
   LinearDisplayProperty,
   LinearFilter,
   LinearGroupBy,
@@ -55,7 +54,10 @@ export function taskWorkspaceFallback(item: ActionableTaskItem): string {
 }
 
 // The composer's seed for the same source, so Start work names the workspace as desktop does.
-function taskWorkspaceSeedName(item: ActionableTaskItem): string {
+function taskWorkspaceSeedName(
+  item: ActionableTaskItem,
+  jiraIssueKeyCasing: JiraIssueKeyCasing | undefined
+): string {
   switch (item.provider) {
     case 'github':
     case 'gitlab':
@@ -68,17 +70,19 @@ function taskWorkspaceSeedName(item: ActionableTaskItem): string {
     case 'linear':
       return resolveLinearAutoName(item.source)
     case 'jira':
-      return resolveJiraAutoName(item.source)
+      return resolveJiraAutoName(item.source, jiraIssueKeyCasing)
   }
 }
 
-export function taskWorkspaceSuggestedName(item: ActionableTaskItem): string {
-  return taskWorkspaceSeedName(item) || taskWorkspaceFallback(item)
+export function taskWorkspaceSuggestedName(
+  item: ActionableTaskItem,
+  jiraIssueKeyCasing: JiraIssueKeyCasing | undefined
+): string {
+  return taskWorkspaceSeedName(item, jiraIssueKeyCasing) || taskWorkspaceFallback(item)
 }
 
 export function linearGroupOptions(t: Translate): PickerOption<LinearGroupBy>[] {
   return [
-    { value: 'none', label: t('tasks.options.noGrouping', 'No grouping') },
     { value: 'status', label: t('tasks.options.status', 'Status') },
     { value: 'assignee', label: t('tasks.options.assignee', 'Assignee') },
     { value: 'priority', label: t('tasks.options.priority', 'Priority') },
@@ -122,10 +126,6 @@ export function sortOptions(t: Translate): PickerOption<TaskSort>[] {
 }
 
 export type ProjectSortOverride = { fieldId: string; direction: GitHubProjectSortDirection }
-
-export type ProjectListEntry =
-  | { type: 'group'; group: ProjectGroup; collapsed: boolean }
-  | { type: 'row'; row: GitHubProjectRow }
 
 export type LinearIssueSection = {
   key: string

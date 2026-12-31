@@ -1,9 +1,9 @@
 import { useMemo } from 'react'
-import { PATH_EXISTENCE_BATCH_MAX } from '../../../../src/shared/file-access/path-existence-batch'
+import { PATH_EXISTENCE_BATCH_MAX } from '#shared/file-access/path-existence-batch'
 import {
   createNativeChatFileLinkChecker,
   type NativeChatFileLinkExistence
-} from '../../../../src/shared/native-chat/file-access/native-chat-file-link-existence'
+} from '#shared/native-chat/file-access/native-chat-file-link-existence'
 import {
   useRecheckNativeChatFileLinksWhenSettled,
   type MobileMarkdownLinks

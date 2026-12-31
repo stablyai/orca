@@ -5,7 +5,7 @@ import {
 import { useLayoutEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
-import type { BrowserGrabPayload } from '../../../../../../shared/browser/element-grab/browser-grab-types'
+import type { BrowserGrabPayload } from '#shared/browser/element-grab/browser-grab-types'
 
 /** Revalidate the original pick before acting, including the gap before a route-removal report arrives. */
 export function useHeldGrabAction(

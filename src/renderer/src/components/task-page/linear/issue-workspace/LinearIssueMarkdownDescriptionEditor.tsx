@@ -11,7 +11,7 @@ import { createRichMarkdownExtensions } from '@/components/editor/rich-markdown/
 import { setRichMarkdownImageResolverContext } from '@/components/editor/rich-markdown/images/rich-markdown-image-context'
 import { encodeLoadedMarkdownForRichEditor } from '@/components/editor/rich-markdown/raw-source/raw-markdown-html'
 import { getRichMarkdownRoundTripOutput } from '@/components/editor/markdown/render-mode/markdown-round-trip'
-import { reconcileSerializedMarkdown } from '@/components/editor/rich-markdown/document/rich-markdown-source-reconcile'
+import { reconcileSerializedMarkdown } from '#shared/markdown/rich-markdown-source/rich-markdown-source-reconcile'
 import { replaceChangedRichMarkdown } from '@/components/editor/rich-markdown/document/rich-markdown-changed-ranges'
 import { keepLoadedCodeEmphasis } from '@/components/editor/rich-markdown/document/rich-markdown-code-emphasis'
 import {

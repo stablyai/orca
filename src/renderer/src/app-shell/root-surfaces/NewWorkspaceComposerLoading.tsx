@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import { returnFocusFromBody } from '@/components/languages/focus-return'
+import { returnFocusAfterCancel } from '@/components/dismiss/use-cancelled-dialog-focus'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
@@ -29,7 +29,7 @@ export function NewWorkspaceComposerLoading({
           if (useAppStore.getState().activeModal === 'new-workspace-composer') {
             event.preventDefault()
           } else if (dismissedRef.current) {
-            returnFocusFromBody(opener)
+            returnFocusAfterCancel(opener)
           }
         }}
       >

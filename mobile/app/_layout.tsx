@@ -17,6 +17,7 @@ import {
 import { StatusBar } from 'expo-status-bar'
 import * as SplashScreen from 'expo-splash-screen'
 import * as Notifications from 'expo-notifications'
+import { liftLaunchCover } from '../modules/orca-mobile-web-shell/src/spare-document'
 import { APPEARANCE_STORAGE_KEY, startMobileAppearance } from '../src/theme/mobile-appearance'
 import { themedStyleSheet, useThemedStyles } from '../src/theme/themed-styles'
 import { useMobileColorScheme, useMobileColors } from '../src/theme/use-mobile-color-scheme'
@@ -42,7 +43,7 @@ import { homeInView, homeReady, startHomeLaunch } from '../src/home/home-launch'
 import { APP_PAGE_RECORD_KEY } from '../src/mobile-web-shell/app-page/app-page-record'
 import { usePairingLinks } from '../src/navigation/use-pairing-links'
 import { readWorkspaceRouteExecutionHost } from '../src/navigation/route-param-reader'
-import { consumeInitialLaunchIntent } from '../src/navigation/initial-launch-intent'
+import { takeLaunchNotification } from '../src/navigation/initial-launch-intent'
 import { recoverMobileRelayPairing } from '../src/pairing/mobile-relay-pairing-recovery'
 import { appUpdateChecker, isRetiredGithubAndroidApp } from '../src/app-update/app-update-runtime'
 import { phoneAccount } from '../src/account/phone-account'
@@ -51,7 +52,9 @@ import { AppMoveScreen } from '../src/app-move/AppMoveScreen'
 import { NavigatorSideArea, screenSideAreaLayout } from '../src/layout/screen-side-area'
 import { BotLinkRouter } from '../src/bots/links/BotLinkRouter'
 import { SideRailProvider } from '../src/layout/side-rail'
+import { SentWorkspaceVisit } from '../src/new-workspace/sent/SentWorkspaceVisit'
 import { useFollowDeviceUiLocale } from '../src/i18n/use-follow-device-ui-locale'
+import { useReduceMotion } from '../src/platform/accessibility/use-reduced-motion'
 import { startMobileUiLanguage, UI_LANGUAGE_STORAGE_KEY } from '../src/i18n/ui-language-preference'
 import { multiGetAsyncStorage } from '../src/storage/async-storage-batch'
 import { FEED_PREVIEW_LAYOUT_KEY, seedFeedPreviewLayout } from '../src/home/feed-preview-layout'
@@ -59,7 +62,9 @@ import { HOME_BOT_PINS_KEY, seedHomeBotPins } from '../src/home/bots/home-bot-pi
 import { HOME_TAB_ORDER_KEY, seedHomeTabOrder } from '../src/home/tabs/home-tab-order'
 import { subscribeMobileUiLanguage } from '../src/i18n/mobile-i18n'
 import { startDeviceStore } from '../src/device-store/device-store'
+import { publishContainedFaultReporter } from '../src/diagnostics/contained-fault'
 import { startJsStallWatch } from '../src/diagnostics/js-stall-watch'
+import { recordNativeRenderError } from '../src/diagnostics/native-render-log'
 import { MobileCrashReportPrompt } from '../src/diagnostics/crash/MobileCrashReportPrompt'
 import {
   NativeScreenErrorBoundary,
@@ -67,9 +72,17 @@ import {
 } from '../src/components/feedback/NativeScreenRecovery'
 
 export function ErrorBoundary(props: ErrorBoundaryProps) {
+  useEffect(() => {
+    if (Platform.OS === 'android' && Number(Platform.Version) >= 35) {
+      void liftLaunchCover().catch(() => {})
+    }
+  }, [])
   // Root layout is unmounted when this fallback renders, so retrying remounts the Stack at Home.
   return <NativeScreenRecovery {...props} onHome={() => void props.retry()} />
 }
+
+// A link that starts the app opens over Home, so Back goes there and not out of the app.
+export const unstable_settings = { anchor: 'index' }
 
 // Keep splash visible until React content is ready to avoid a blank frame.
 SplashScreen.preventAutoHideAsync()
@@ -110,6 +123,8 @@ void registerPushDismissalTask().catch(() => {})
 Notifications.setNotificationHandler({
   handleNotification: foregroundNotificationBehavior
 })
+
+publishContainedFaultReporter((error) => recordNativeRenderError(error, 'row'))
 
 // Survive root recovery, including shells without clearLastNotificationResponse.
 const handledNotificationIds = new Set<string>()
@@ -162,6 +177,7 @@ export default function RootLayout() {
   const styles = useThemedStyles(stylesSheet)
   const colorScheme = useMobileColorScheme()
   const statusBarStyle = colorScheme === 'dark' ? 'light' : 'dark'
+  const reduceMotion = useReduceMotion()
   useFollowDeviceUiLocale()
   const openNotificationRoute = useOpenNotificationRoute()
   usePairingLinks()
@@ -246,9 +262,7 @@ export default function RootLayout() {
       }
     }
 
-    const initialResponse = consumeInitialLaunchIntent('notification')
-      ? getInitialNotificationResponse()
-      : null
+    const initialResponse = takeLaunchNotification() ? getInitialNotificationResponse() : null
     if (initialResponse) {
       void handleNotificationResponse(initialResponse)
     }
@@ -306,6 +320,8 @@ export default function RootLayout() {
                       headerTitleStyle: { fontSize: 16, fontWeight: '600' },
                       contentStyle: { backgroundColor: colors.bgBase },
                       headerShadowVisible: false,
+                      // iOS 26 also goes back from a swipe mid-screen, which fights whatever is dragged sideways there.
+                      fullScreenGestureEnabled: false,
                       // iOS takes the style from the top native screen, not from <StatusBar>.
                       statusBarStyle: Platform.OS === 'ios' ? statusBarStyle : undefined
                       // Leave orientation unset: react-native-screens overrides rotation lock even for default; Android manifest fullUser honors the user’s setting.
@@ -343,11 +359,15 @@ export default function RootLayout() {
                     <Stack.Screen name="sign-in-company" options={{ headerShown: false }} />
                     <Stack.Screen name="account" options={{ headerShown: false }} />
                     <Stack.Screen name="open-computer" options={{ headerShown: false }} />
-                    {/* A chat opened from Home is all this holds, so a swipe back from it pops the whole screen. */}
                     <Stack.Screen
-                      name="h"
-                      options={{ headerShown: false, fullScreenGestureEnabled: false }}
+                      name="artifacts"
+                      options={{
+                        headerShown: false,
+                        animation: reduceMotion ? 'fade' : 'slide_from_bottom'
+                      }}
                     />
+                    <Stack.Screen name="artifact" options={{ headerShown: false }} />
+                    <Stack.Screen name="h" options={{ headerShown: false }} />
                     <Stack.Screen
                       name="new-workspace"
                       options={{
@@ -362,6 +382,7 @@ export default function RootLayout() {
                 </NavigatorSideArea>
                 {/* Last, so its waiting drawer sits above whatever screen the link landed on. */}
                 <BotLinkRouter />
+                <SentWorkspaceVisit />
               </SideRailProvider>
             </ThemeProvider>
             {isRetiredGithubAndroidApp ? <AppMoveScreen /> : null}

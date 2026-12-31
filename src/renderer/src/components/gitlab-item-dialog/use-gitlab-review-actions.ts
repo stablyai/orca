@@ -9,8 +9,8 @@ import type {
   GitLabAssignableUser,
   GitLabMRReviewersUpdateResult,
   GitLabWorkItem
-} from '../../../../shared/gitlab/gitlab-types'
-import { getGitLabContextLineOldNumber } from '../../../../shared/gitlab/mr-inline-comment-position'
+} from '#shared/gitlab/gitlab-types'
+import { getGitLabContextLineOldNumber } from '#shared/gitlab/mr-inline-comment-position'
 import {
   dedupeGitLabUsers,
   gitLabUserKey,
@@ -63,13 +63,12 @@ export function useGitLabReviewActions(
     } catch {
       // Options stay unset so the next click asks again.
     } finally {
-      if (mountedRef.current) {
+      if (ownsResult()) {
         setReviewerOptionsLoading(false)
       }
     }
   }, [
     claimDetailsOwner,
-    mountedRef,
     repoSelector,
     reviewerOptions,
     reviewerOptionsLoading,
@@ -229,7 +228,7 @@ export function useGitLabReviewActions(
       return false
     })
     if (sent) {
-      clearInlineCommentTarget({ filePath: inlineCommentFilePath, line: inlineCommentLine })
+      clearInlineCommentTarget()
     }
   }, [
     claimDetailsOwner,

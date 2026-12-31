@@ -9,7 +9,7 @@ export const JOURNAL_LEGACY_SOURCE_RECEIPT_VERSION = {
 } as const
 const VERSION = JOURNAL_LEGACY_SOURCE_RECEIPT_VERSION
 
-export type JournalLegacyFileIdentity = {
+type JournalLegacyFileIdentity = {
   dev: string
   ino: string
   size: string

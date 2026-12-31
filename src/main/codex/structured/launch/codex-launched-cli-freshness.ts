@@ -1,4 +1,8 @@
 import { BoundedMap } from '#shared/collections/bounded-map'
+import {
+  launchedAgentCliOwner,
+  type AgentCliOwner
+} from '../../../agent-cli-update/agent-cli-own-install'
 import { onAgentCliUpdateFinished } from '../../../agent-cli-update/agent-cli-update-events'
 import { onManagedRuntimeReleasesChanged } from '../../../node-runtime/managed-runtime-installation'
 import { resolveProviderChildEnv } from '../../../provider-process/provider-process-launch'
@@ -32,6 +36,8 @@ export type CodexCliFreshnessSnapshot = {
 export type CodexLaunchedCli = CodexFreshnessProbeTarget & {
   readonly resolvedCommand: string
   readonly managed: boolean
+  /** Whose Codex the running process is; a reattached one never ran this launch's command. */
+  readonly owner: AgentCliOwner
   readonly codexAppFallback: boolean
   readonly stamp: string | null
   readonly runningVersion: string | null
@@ -107,8 +113,13 @@ export class CodexCliFreshnessTracker {
       ...(launch.customCommand ? { customCommand: true } : {})
     }
     const { managedVersion, ...managedMeta } = classifyCodexManagedLaunch(target)
-    const stamp = await this.probes.readStamp(target)
     const rawReattached = options.reattached === true
+    const [stamp, owner] = await Promise.all([
+      this.probes.readStamp(target),
+      rawReattached
+        ? ('unknown' as const)
+        : launchedAgentCliOwner({ command, prefixArgs, custom: launch.customCommand })
+    ])
     // Reopen landing back on the exact relay we just tried to retire (unproven shared workload) must not loop.
     const stuckSameRelay =
       rawReattached &&
@@ -125,6 +136,7 @@ export class CodexCliFreshnessTracker {
     return {
       ...target,
       ...managedMeta,
+      owner,
       stamp,
       runningVersion,
       versionBaseline: runningVersion ?? diskVer,

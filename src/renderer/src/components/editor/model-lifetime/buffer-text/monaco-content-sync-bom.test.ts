@@ -2,7 +2,7 @@
 import * as monaco from 'monaco-editor/esm/vs/editor/editor.api.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubCanvasMeasureText } from '@/test-support/monaco/canvas-measure-text-stub'
-import { withoutByteOrderMark } from '../../../../../../shared/text/byte-order-mark'
+import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
 import {
   diffFileText,
   diffModelContents,

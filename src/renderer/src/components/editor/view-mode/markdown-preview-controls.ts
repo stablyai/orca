@@ -2,8 +2,8 @@ import {
   getMarkdownViewModes,
   type MarkdownPreviewTarget
 } from '@/lib/editor/view-state/markdown-view-modes'
-import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
-import type { KeybindingOverrides } from '../../../../../shared/keybindings/types'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
+import type { KeybindingOverrides } from '#shared/keybindings/types'
 import type { EditorToggleValue } from './EditorViewToggle'
 
 // Expose Changes alongside language modes in one control; diff/conflict tabs already provide review surfaces.

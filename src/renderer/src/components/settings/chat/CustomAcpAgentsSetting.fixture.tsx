@@ -242,6 +242,7 @@ export const customCliHttpStatus = defineFixture({
         hookPreset: 'http-status'
       }}
       existingIds={['loop-cli']}
+      target={{ kind: 'local' }}
       onSave={async () => {}}
     />
   )

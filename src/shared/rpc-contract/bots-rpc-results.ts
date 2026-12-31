@@ -97,6 +97,8 @@ export type BotsListAnswer = {
   githubEvents2?: boolean
   githubWorkflows?: boolean
   githubCiFinished?: boolean
+  /** Absent until the host's Orca Cloud answered, and from an older host. */
+  teams?: boolean
   teamsEvents?: true
   /** The host's name when it is a headless Orca server; null with a window; absent from an older host. */
   signInServer?: string | null
@@ -109,7 +111,10 @@ type BotItemWriteAnswer = {
   eventId: string | null
   created?: boolean
   unchanged?: boolean
+  /** Set only when the item isn't the writer's own; absent from older hosts. */
+  otherBotOwner?: BotItem['owner']
   advice?: { codes: string[]; tip: string }
+  slackQuestion?: string
   intro?: string
 }
 

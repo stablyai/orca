@@ -268,6 +268,7 @@ class StringSerializeHandler extends BaseSerializeHandler {
     this._lastContentCursorRow = start;
     this._lastCursorRow = start;
     this._firstRow = start;
+    this._cursorStyleRow = start;
   }
 
   private _thisRowLastChar: IBufferCell = this._buffer.getNullCell();
@@ -289,8 +290,8 @@ class StringSerializeHandler extends BaseSerializeHandler {
 
     // handle row separator
     if (!isLastRow) {
-      // Enable BCE
-      if (row - this._firstRow >= this._terminal.rows) {
+      // Enable BCE. Orca: the break after the last row of the first screen already scrolls a row in.
+      if (row - this._firstRow >= this._terminal.rows - 1) {
         this._buffer.getLine(this._cursorStyleRow)?.getCell(this._cursorStyleCol, this._backgroundCell);
       }
 

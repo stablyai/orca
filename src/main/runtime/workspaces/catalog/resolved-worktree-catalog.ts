@@ -65,7 +65,7 @@ import { resolveWorktreeMetaOwner } from '../../../persistence/host-qualified-wo
 import { resolvedWorktreeRow, resolvedWorktreeForHost } from './resolved-worktree-row'
 
 const RESOLVED_WORKTREE_CACHE_TTL_MS = 1000
-export type ResolvedWorktreeCatalogHost = {
+type ResolvedWorktreeCatalogHost = {
   getStore(): RuntimeStore | null
   requireStore(): RuntimeStore
 }
@@ -140,6 +140,15 @@ export class ResolvedWorktreeCatalog {
     const lineageById = this.store.getAllWorktreeLineage()
     const worktrees = projectResolvedWorktreeLineage(perRepoWorktrees.flat(), lineageById)
     return { worktrees, platformByRepoId }
+  }
+
+  /** Counts every change to the listed workspaces; a snapshot whose scan it moved past may be stale. */
+  revision(): number {
+    return this.cache.generation + getWorktreeScanMutationRevision()
+  }
+
+  isCurrent(): boolean {
+    return this.cache.isCurrent(getWorktreeScanMutationRevision())
   }
 
   /** A warm fleet snapshot already answers any selector for free, so scoped scanning must yield to it. */

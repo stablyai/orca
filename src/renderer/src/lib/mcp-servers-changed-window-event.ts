@@ -1,7 +1,7 @@
 import {
   normalizeExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { hostWindowEvent } from './host-window-event'
 
 /** A host's MCP server list changed (another window, a phone or the CLI edited it), so its pages re-read. */

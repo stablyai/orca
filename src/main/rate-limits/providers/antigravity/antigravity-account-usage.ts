@@ -60,6 +60,11 @@ export type AntigravityAccountUsageRecorder = {
     target: RateLimitRuntimeTarget,
     signal?: AbortSignal
   ): Promise<InactiveAntigravityCandidatesSnapshot>
+  readSavedLogin?<T>(
+    target: RateLimitRuntimeTarget,
+    id: string,
+    read: () => Promise<T>
+  ): Promise<T | null>
   recordInactiveReadings?(
     target: RateLimitRuntimeTarget,
     inputs: readonly InactiveAntigravityUsageRecordInput[]
@@ -122,10 +127,11 @@ export function createAntigravityAccountUsageRecorderForService(
         'parallel',
         signal
       )) ?? { activeAccountId: null, selectedAccountId: null, hasActiveLogin: false, accounts: [] },
+    readSavedLogin: async (_target, id, read) => service.readSavedLogin(id, read),
     recordInactiveReadings: async (target, inputs) =>
       (await service.runPromptFreeUsageOp(
         (deps) => recordInactiveAntigravityUsageReadings(deps, target, inputs),
-        'skip'
+        inputs.some((input) => input.refreshedCredentials) ? 'parallel' : 'skip'
       )) ?? null
   }
 }
@@ -273,6 +279,11 @@ export function createAntigravityAccountUsageRecorder(): AntigravityAccountUsage
         resolved.serviceTarget,
         signal
       )
+    },
+    async readSavedLogin(target, id, read) {
+      const resolved = await resolveVaultTarget(target)
+      const service = resolved && (await getAntigravityAccountService(resolved.serviceTarget))
+      return service?.readSavedLogin(id, read) ?? null
     },
     async recordInactiveReadings(target, inputs) {
       const resolved = await resolveVaultTarget(target)

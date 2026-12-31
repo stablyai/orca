@@ -1,4 +1,4 @@
-import type { ActivityGroupBy } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
+import type { ActivityGroupBy } from '#shared/agent-status/presentation/agents-view-thread-filters'
 import type { ActivityThreadGroup, AgentPaneThread } from '../threads/activity-thread-types'
 
 /** One row of the virtualized Activity list: a group header or a thread. */
@@ -6,9 +6,9 @@ export type ActivityVirtualItemDescriptor =
   | { type: 'header'; group: ActivityThreadGroup }
   | { type: 'thread'; thread: AgentPaneThread; groupKey: string }
 
-export const ACTIVITY_HEADER_ROW_ESTIMATE = 32
-export const ACTIVITY_THREAD_ROW_COMPACT_ESTIMATE = 96
-export const ACTIVITY_THREAD_ROW_FULL_ESTIMATE = 116
+const ACTIVITY_HEADER_ROW_ESTIMATE = 32
+const ACTIVITY_THREAD_ROW_COMPACT_ESTIMATE = 96
+const ACTIVITY_THREAD_ROW_FULL_ESTIMATE = 116
 
 /**
  * Flatten grouped threads into a single virtualizable row list, honoring

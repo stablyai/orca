@@ -1,4 +1,4 @@
-import { isAgentSessionId } from '../../../../../../shared/agent-session/lifecycle/agent-session-record'
+import { isAgentSessionId } from '#shared/agent-session/lifecycle/agent-session-record'
 import { recordDraft, type RecordDraft } from '@/store/record-transitions/keyed-record-transitions'
 import {
   CHAT_READ_MARK_FIELDS,
@@ -12,13 +12,13 @@ import {
   type ChatReadMarkMatches,
   type LegacyChatReadMarkIndex,
   type ChatReadMarks
-} from '../../../../../../shared/agent-session/view/chat-read-mark-move'
-import { capPaneKeyTimestampRecord } from '../../../../../../shared/agent-session/view/pane-key-timestamp-record'
+} from '#shared/agent-session/view/chat-read-mark-move'
+import { capPaneKeyTimestampRecord } from '#shared/agent-session/view/pane-key-timestamp-record'
 import {
   CHAT_PANE_ADDRESS_PREFIX,
   chatPaneKeySessionId
-} from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
-import { isStablePaneId } from '../../../../../../shared/workspace-layout/stable-pane-id'
+} from '#shared/agent-session/view/structured-agent-session-projection'
+import { isStablePaneId } from '#shared/workspace-layout/stable-pane-id'
 
 const MIGRATION_DEADLINE_MS = 120_000
 

@@ -96,12 +96,12 @@ export function extractHiddenStartupRendererQueryData(
 // Must match every query classified below, whole; near misses stay unmatched so a flood of them is never parsed one by one.
 const RENDERER_QUERY_CANDIDATE =
   // oxlint-disable-next-line no-control-regex -- ESC, CAN and SUB delimit the escape sequences this matches.
-  /\x1b\[(?:[^\x18\x1a\x1b@-~]*c|[56]n|>q|1[46]t|\?[^\x18\x1a\x1b@-~]*\$p)|\x1b\]1[01];\?(?:;\?)?(?:\x07|\x1b\\)/g
+  /\x1b\[(?:[^\x18\x1a\x1b@-~]*c|[56]n|>0?q|1[46]t|\?[^\x18\x1a\x1b@-~]*\$p)|\x1b\]1[01];\?(?:;\?)?(?:\x07|\x1b\\)/g
 
 // The candidates isStatelessRendererReplyCsiQuery accepts.
 const STATELESS_QUERY_CANDIDATE =
   // oxlint-disable-next-line no-control-regex -- ESC, CAN and SUB delimit the escape sequences this matches.
-  /\x1b\[(?:[^\x18\x1a\x1b@-~]*c|5n|>q|1[46]t)/g
+  /\x1b\[(?:[^\x18\x1a\x1b@-~]*c|5n|>0?q|1[46]t)/g
 
 /** Queries in complete data, grouped like extractHiddenStartupRendererQueryData; parses only regex candidates, so bulk output costs at most one pass. Past `maxChars` only stateless queries still count, as they lead the result. */
 export function extractCompleteRendererQueryData(data: string, maxChars: number): string {
@@ -201,12 +201,19 @@ export function isTerminalPixelSizeQuerySequence(sequence: string): boolean {
   return sequence === '\x1b[14t' || sequence === '\x1b[16t'
 }
 
+/** XTVERSION asks for the terminal's name; programs send it with or without the default 0. */
+export function isTerminalVersionQuerySequence(sequence: string): boolean {
+  return sequence === '\x1b[>q' || sequence === '\x1b[>0q'
+}
+
 export function isStatelessRendererReplyCsiQuery(sequence: string): boolean {
   if (sequence.endsWith('c')) {
     return true
   }
   return (
-    sequence === '\x1b[5n' || sequence === '\x1b[>q' || isTerminalPixelSizeQuerySequence(sequence)
+    sequence === '\x1b[5n' ||
+    isTerminalVersionQuerySequence(sequence) ||
+    isTerminalPixelSizeQuerySequence(sequence)
   )
 }
 

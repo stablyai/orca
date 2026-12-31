@@ -1,5 +1,6 @@
 import type { UiLanguageDetection } from '../../shared/i18n/ui-locale'
 import type { WindowMaterial } from '../../shared/app-lifecycle/windows/window-material'
+import type { HourCycle } from '#shared/i18n/system-hour-cycle'
 import type { AppIdentity } from '../../shared/app-lifecycle/identity/app-identity'
 import type { MacosUpgradeSupport } from '../../shared/updater/requirements/macos-upgrade-support'
 import type { E2EConfig } from '../../shared/app-lifecycle/launch/e2e-config'
@@ -42,6 +43,8 @@ export type AppApi = {
   restart: () => Promise<void>
   /** Experimental desktop core process owner switch (desktop only; optional for web clients). */
   desktopCoreOwner?: {
+    /** True when this desktop session booted with the backend owning the core. */
+    activeInSession?: boolean
     getStatus: () => Promise<DesktopCoreOwnerStatus>
     setEnabled: (enabled: boolean) => Promise<DesktopCoreOwnerStatus>
   }
@@ -118,6 +121,8 @@ export type PlatformApi = {
     displayServer: 'wayland' | 'x11' | null
     /** Material this window was created with; secondary windows and the web client are 'off'. */
     windowMaterial: WindowMaterial
+    /** The desktop's own clock choice; unset on Linux, in the web client, and when none was made. */
+    hourCycle?: HourCycle
   }
 }
 

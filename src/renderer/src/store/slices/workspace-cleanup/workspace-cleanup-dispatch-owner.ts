@@ -3,7 +3,7 @@ import {
   findIndexedWorktrees,
   findIndexedDetectedWorktrees
 } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
-import { parseRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { parseRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import {
   canonicalExecutionHostId,
   getConnectionExecutionHostId,
@@ -11,8 +11,8 @@ import {
   parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { getPtyExecutionHost } from '../../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
+} from '#shared/execution-host/execution-host'
+import { getPtyExecutionHost } from '#shared/terminal/pty/lifecycle/terminal-execution-host'
 import type { AppState } from '../../types'
 import {
   selectWorktreesByRepo,

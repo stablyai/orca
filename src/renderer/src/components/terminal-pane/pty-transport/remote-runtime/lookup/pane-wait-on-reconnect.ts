@@ -1,7 +1,7 @@
 import { hostSnapshotAffirmsWorktreeContents } from '#shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import { runtimeTerminalErrorMessage } from '@/runtime/hosted-terminals/streams/runtime-terminal-error-message'
-import { isPairingRefusedError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { BoundTerminal } from '../attachment/bound-terminal'
+import { isHostRefusalError } from '../attachment/remote-terminal-errors'
 import type { PaneHostCalls } from '../host/pane-host-calls'
 import type { UserWake } from '../host/user-wake'
 import type { UnconfirmedSends } from '../input/unconfirmed-sends'
@@ -90,7 +90,12 @@ export class PaneWaitOnReconnect {
                 requestRemainingMs
               )
         lastRequestError = null
-        const nextHandle = this.lookup.readyHandle(listed, hostTabId)
+        const nextHandle = this.lookup.readyHandle(
+          listed,
+          hostTabId,
+          // Why: the pane may show another terminal by now; a late answer must not give that one a wrong incarnation.
+          (handle) => [null, previousHandle, handle].includes(this.bound.handle)
+        )
         if (nextHandle) {
           lastReadyHandle = nextHandle
         }
@@ -126,7 +131,7 @@ export class PaneWaitOnReconnect {
         }
       } catch (error) {
         // Why: the inventory can race the reconnect that invalidated the handle; unknown liveness must not retire the pane.
-        if (isPairingRefusedError(error)) {
+        if (isHostRefusalError(error)) {
           throw error
         }
         lastRequestError = error
