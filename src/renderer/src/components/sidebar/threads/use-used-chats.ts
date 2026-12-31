@@ -93,8 +93,7 @@ export function useUsedChats(rows: ReadonlyMap<string, SavedThread>): {
 export function useListedOpenThreads(
   threads: readonly SidebarThread[],
   records: ThreadRecords,
-  activeId: string | null,
-  activeHost: SavedThread['host'] | null
+  activeId: string | null
 ): readonly SidebarThread[] {
   const placeholders = useMemo(() => {
     const rows = new Map<string, SavedThread>()
@@ -117,13 +116,8 @@ export function useListedOpenThreads(
     }
     return threads.filter(({ paneKey }) => {
       const row = placeholders.get(paneKey)
-      return (
-        !row?.chat ||
-        (row.workspace === activeId && (activeHost === null || row.host === activeHost)) ||
-        used.has(row.chat) ||
-        !unused.has(row.chat)
-      )
+      return !row?.chat || row.workspace === activeId || used.has(row.chat) || !unused.has(row.chat)
     })
-  }, [threads, placeholders, activeId, activeHost, used, unused])
+  }, [threads, placeholders, activeId, used, unused])
   return useShallow((rows: readonly SidebarThread[]) => rows)(visible)
 }

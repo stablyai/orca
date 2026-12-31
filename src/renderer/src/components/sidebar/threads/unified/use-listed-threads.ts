@@ -277,7 +277,7 @@ export function useListedThreads(
       getActiveSidebarWorkspaceId(activeWorkspaceKey, activeWorktreeId)
   )
   const activeHostId = useAppStoreKey('activeWorkspaceExecutionHostId')
-  const threads = useListedOpenThreads(open, records, activeId, activeHostId)
+  const threads = useListedOpenThreads(open, records, activeId)
   const shown = useMemo(() => {
     const scope: ActivityScopeFilter = {
       visibleHostIds: hostIds,
