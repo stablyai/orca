@@ -105,8 +105,11 @@ ${BROWSER_ANNOTATION_MARKER_TARGETS_SCRIPT}
         }
       }
       next = found.length === 1 ? found[0] : null;
-      // The tag leaves with the pick, so the saved badge keeps the element from here.
-      if (next) markerTargets.set(selectionId, next);
+      // The tag leaves with the pick, so the saved badge keeps the element and its anchor from here.
+      if (next) {
+        markerTargets.set(selectionId, next);
+        captureMarkerAnchor(selectionId, next);
+      }
     }
     if (next !== current) {
       state.target = next;
