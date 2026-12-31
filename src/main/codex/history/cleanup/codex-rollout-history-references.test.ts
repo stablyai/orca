@@ -205,6 +205,25 @@ describe('codex-rollout-history-references edge cases', () => {
     }
   })
 
+  it('keeps the parent of a fork that exists only in the import folder', async () => {
+    root = mkdtempSync(join(tmpdir(), 'orca-codex-import-fork-'))
+    vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))
+    const [home, imported] = [join(root, 'codex'), join(root, 'import')]
+    mkdirSync(join(home, 'thread-writer-locks'), { recursive: true })
+    const parent = write(join(home, ...DATED, NAMED(2801)), paginatedRollout('/gone'))
+    const unrelated = write(join(home, ...DATED, NAMED(2802)), paginatedRollout('/gone'))
+    write(join(imported, ...DATED, NAMED(2803)), forkRollout('/live', uuid(2801)))
+
+    const result = await deleteCodexRolloutsPermanently(
+      [parent, unrelated].map((filePath) => ({ agent: 'codex', filePath })),
+      async () => true,
+      async () => ({ homes: [home], protectedRoots: [imported] })
+    )
+
+    expect([parent, unrelated].map(exists)).toEqual([true, false])
+    expect(result).toMatchObject({ deleted: 1, failed: 0 })
+  })
+
   it.skipIf(process.platform === 'win32')(
     'marks the scan incomplete and keeps parents when a rollout header hits a read error',
     async () => {
