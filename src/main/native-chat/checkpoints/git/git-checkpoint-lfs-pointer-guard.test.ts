@@ -5,6 +5,7 @@ import {
   readdir,
   readFile,
   readlink,
+  rename,
   rm,
   symlink,
   writeFile
@@ -14,13 +15,14 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { captureGitCheckpoint } from './git-checkpoint-capture'
+import type { CaptureLook } from './git-checkpoint-capture-look'
 import {
   disableLfsFilterConfigArgs,
   parseLfsFilterConfig,
   readLfsFilterNames
 } from './git-checkpoint-lfs-filters'
 import { RawWorkspaceBackup } from './git-checkpoint-raw-backup'
-import { restoreGitCheckpoint } from './git-checkpoint-restore'
+import { copyGitCheckpointRefIfUnchanged, restoreGitCheckpoint } from './git-checkpoint-restore'
 import { resolveRestoreCandidatesWithFallbackLfs } from './git-checkpoint-restore-candidates'
 import { prepareSeededRestoreContext } from './git-checkpoint-restore-context'
 
@@ -554,5 +556,49 @@ describe('git-checkpoint uninstalled LFS filter guard (STA-23544)', () => {
     await expect(readFile(path.join(mixedRepo, 'drop.txt'), 'utf8')).rejects.toThrow()
     expect(await readFile(path.join(mixedRepo, 'code.ts'), 'utf8')).toBe('v1\n')
     expect(await listTempRestoreFiles(path.join(mixedRepo, '.git'))).toEqual([])
+  })
+
+  it('leaves out a new LFS file whose rule is only missing on disk', async () => {
+    const repo = await createTempRepo()
+    const target = { cwd: path.join(repo, 'sub') }
+    await mkdir(target.cwd)
+    await writeFile(path.join(target.cwd, 'code.txt'), 'v1\n', 'utf8')
+    await writeFile(path.join(repo, '.gitattributes'), '*.bin filter=lfs\n', 'utf8')
+    await git(repo, ['add', '.'])
+    await git(repo, ['commit', '-m', 'lfs'])
+    await git(repo, ['config', 'filter.lfs.clean', 'cat'])
+    const [first, second] = ['refs/orca/checkpoints/look/t1', 'refs/orca/checkpoints/look/t2']
+    await writeFile(path.join(target.cwd, 'code.txt'), 'v2\n', 'utf8')
+    await captureGitCheckpoint(target, first)
+    await writeFile(path.join(repo, '.gitattributes'), '# none\n', 'utf8')
+    await writeFile(path.join(target.cwd, 'code.txt'), 'v3\n', 'utf8')
+    await writeFile(path.join(target.cwd, 'file.bin'), 'raw', 'utf8')
+    const look: CaptureLook = {}
+    expect(await copyGitCheckpointRefIfUnchanged(target, first, second, true, look)).toBe(false)
+    await captureGitCheckpoint(target, second, { look })
+
+    expect(await git(repo, ['show', `${second}:sub/code.txt`])).toBe('v3')
+    expect(await git(repo, ['ls-tree', '--name-only', second, 'sub/'])).toBe('sub/code.txt')
+  })
+
+  it('keeps an edit that moves over another file between the look and staging', async () => {
+    const repo = await createTempRepo()
+    const target = { cwd: repo }
+    await writeFile(path.join(repo, 'x'), 'base', 'utf8')
+    await writeFile(path.join(repo, 'y'), 'keep', 'utf8')
+    await git(repo, ['add', '.'])
+    await git(repo, ['commit', '-m', 'init'])
+    await git(repo, ['config', 'filter.lfs.clean', 'cat'])
+    const [first, second] = ['refs/orca/checkpoints/look/m1', 'refs/orca/checkpoints/look/m2']
+    await writeFile(path.join(repo, 'x'), 'first', 'utf8')
+    await captureGitCheckpoint(target, first)
+    await writeFile(path.join(repo, 'x'), 'user', 'utf8')
+    const look: CaptureLook = {}
+    expect(await copyGitCheckpointRefIfUnchanged(target, first, second, true, look)).toBe(false)
+    expect(look.dirty?.entries.map((entry) => entry.relFromTop)).toEqual(['x'])
+    await rename(path.join(repo, 'x'), path.join(repo, 'y'))
+    await captureGitCheckpoint(target, second, { look })
+
+    expect(await git(repo, ['show', `${second}:y`])).toBe('user')
   })
 })
