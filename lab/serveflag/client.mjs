@@ -1,7 +1,9 @@
 // LAB ONLY. Talks to a server like a paired desktop: opens terminals, types and reads their output.
 import { mkdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { spawn } from 'node:child_process'
 import { createConnection } from 'node:net'
+import { createInterface } from 'node:readline'
 import { join } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -9,7 +11,29 @@ import { LAB, WINDOWS } from './common.mjs'
 
 const C = createRequire(import.meta.url)('./client.cjs')
 const hr = () => Number(process.hrtime.bigint()) / 1e6
-export async function connect(ready, data) {
+/** A link of its own between client and server, see proxy.mjs. */
+export async function openLink(ready) {
+  const { endpoint } = C.pairedRuntimeConnectionFromOffer(C.decodePairingOffer(ready.pairing.url))
+  const child = spawn(process.execPath, [join(LAB, 'proxy.mjs'), new URL(endpoint).port], {
+    stdio: ['pipe', 'pipe', 'inherit']
+  })
+  const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]()
+  const { value: port } = await lines.next()
+  return {
+    port: +port,
+    set: async (o) => {
+      child.stdin.write(`${JSON.stringify(o)}\n`)
+      await lines.next()
+    },
+    end: () => child.stdin.end()
+  }
+}
+/** Time stamps that stamp.js printed; the last one is the newest line. */
+const newest = (text) => {
+  const at = text.lastIndexOf('T1', text.length - 14)
+  return at === -1 ? 0 : +(/^T(\d{13})/.exec(text.slice(at, at + 14))?.[1] ?? 0)
+}
+export async function connect(ready, data, port = 0) {
   const meta = JSON.parse(readFileSync(join(data, 'orca-runtime.json'), 'utf8'))
   const local = meta.transports.find((t) => t.kind !== 'websocket')
   const rpc = (method, params = null) =>
@@ -60,6 +84,12 @@ export async function connect(ready, data) {
     s.unacked = 0
   }
   const pair = C.pairedRuntimeConnectionFromOffer(C.decodePairingOffer(ready.pairing.url))
+  if (port) {
+    const url = new URL(pair.endpoint)
+    url.hostname = '127.0.0.1'
+    url.port = String(port)
+    pair.endpoint = url.toString()
+  }
   const mux = await C.subscribeRemoteRuntimeTransport(pair, 'terminal.multiplex', {}, 20_000, {
     onResponse: () => up(),
     onError: (e) => console.error('mux', e.message),
@@ -86,6 +116,10 @@ export async function connect(ready, data) {
       if (f.opcode === 1 || f.opcode === 15) {
         s.lastOutput = performance.now()
         s.on?.(f.payload)
+        if (s.stamps) {
+          s.tail = s.tail.slice(-20) + Buffer.from(f.payload).toString('latin1')
+          s.newest = newest(s.tail) || s.newest
+        }
         if (seen) {
           seen.bytes += f.payload.length
           if (s.pause && seen.bytes > s.pause.at) {
@@ -106,6 +140,10 @@ export async function connect(ready, data) {
         }
       } else if (f.opcode === 4) {
         s.snapped()
+        if (s.stamps) {
+          s.newest = newest(s.image) || s.newest
+          s.tail = ''
+        }
       }
     }
   })
@@ -114,10 +152,11 @@ export async function connect(ready, data) {
   return {
     close: () => mux.close?.(),
     closed: () => closed,
-    terminal: async () => {
-      const { terminal } = await rpc('terminal.create', { worktree })
+    terminal: async (given, shell) => {
+      const terminal =
+        given ?? (await rpc('terminal.create', { worktree, ...(shell ? { shell } : {}) })).terminal
       const id = next++
-      const s = { unacked: 0, timer: null, image: '' }
+      const s = { unacked: 0, timer: null, image: '', tail: '', terminal }
       const snapped = new Promise((r) => (s.snapped = r))
       streams.set(id, s)
       send(
@@ -126,13 +165,15 @@ export async function connect(ready, data) {
         C.encodeTerminalStreamJson({
           terminal: terminal.handle,
           streamId: id,
-          client: { id: 'bench', type: 'desktop' },
+          client: { id: `bench${port}`, type: 'desktop' },
           viewport: { cols: 120, rows: 40 },
           capabilities: { ackOutput: 1 }
         })
       )
       await Promise.race([snapped, sleep(5000)])
-      await sleep(WINDOWS ? 4000 : 500)
+      if (!given) {
+        await sleep(WINDOWS ? 4000 : 500)
+      }
       s.ask = () => send(11, id, C.encodeTerminalStreamJson({}))
       /** Counts what arrives from now on. Dropped output shows as an image with this reason. */
       s.count = () => {

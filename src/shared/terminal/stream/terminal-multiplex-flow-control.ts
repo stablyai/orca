@@ -5,6 +5,8 @@ export const TERMINAL_MULTIPLEX_ACK_STREAM_MAX_WINDOW_BYTES = 2 * 1024 * 1024
 export const TERMINAL_MULTIPLEX_ACK_TOTAL_INITIAL_WINDOW_BYTES = 2 * 1024 * 1024
 export const TERMINAL_MULTIPLEX_ACK_TOTAL_MAX_WINDOW_BYTES = 8 * 1024 * 1024
 export const TERMINAL_MULTIPLEX_PENDING_MAX_BYTES = 256 * 1024
+// Output waiting behind a full ACK window: a viewer that stalls for a moment must not lose history when the server got faster.
+export const TERMINAL_MULTIPLEX_ACK_PENDING_MAX_BYTES = 1024 * 1024
 export const TERMINAL_MULTIPLEX_ACK_BATCH_BYTES = 192 * 1024
 export const TERMINAL_MULTIPLEX_ACK_FLUSH_MS = 4
 // Visible-but-unfocused panes accept a longer host coalescing window; output stays byte-exact.

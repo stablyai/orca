@@ -1,6 +1,6 @@
 # Next run for #94170: smaller young generation plus a larger waiting limit
 
-Written on 2026-12-30, before anything here was measured. **Nothing starts before #89021 and #91471 are merged and the team lead says so.** Then: re-read the code they changed, fill in the new parent commit, make no other change, commit, run.
+Written on 2026-12-30, before anything here was measured; changed on 2026-12-31, still before. #89021 and #91471 will not be merged, and the lead released this run as the one try: if any row is worse than main, #94170 stops and no third variant follows. **The section "Changes of 2026-12-31" at the end wins where it differs.**
 
 It continues `../RULE.md` (run 52698010255: LOSS on dropped text). Everything there stays unless this file says otherwise. No limit is loosened.
 
@@ -77,3 +77,34 @@ On every platform, for each pause: when it began and ended, bytes in flight and 
 ## Apart from this: history after a drop
 
 The 1,000 lines a viewer gets back after a drop are an existing fault on main and get their own PR, also after the two merges. That change must not be in either build here.
+
+## Changes of 2026-12-31, before any measurement
+
+`off` = main 8baae63730b, `same` = its second copy, `on` = #94170 with that main merged, plus the larger limit. Released files and Node of v1.4.329. The queue of one viewer has at most a few hundred blocks, so summing them again costs nothing worth changing.
+
+**Order.** The parts most likely to fail come first, C, D, E and the keys on a slow link. If one of them is worse than main, the rest isn't run.
+
+### Slow links (C and D, replaced)
+
+Asked for by the lead: 1 and 6 MB/s, 50 ms and 1 s round trip, on Linux and Windows. A proxy between client and server holds the rate, the delay and at most 256 KiB more. The client confirms what it gets at once, like an app that keeps up with its link. Text on the wire is encrypted, so nothing compresses. Loads: a flood at full speed, and a steady stream at 1.5 times the link's rate. 48 rounds per system (4 jobs of 12), all three builds in turn, 8 cells each.
+
+- Age: every line carries the time it was printed. Age of the newest line, every 100 ms for 12 s from the fourth second on; median and 95th percentile per round.
+- Keys: one every 300 ms in a second terminal on the same connection meanwhile, until its echo; median and 95th percentile.
+- Ctrl+C: after those 12 s, until the program's answer to it is there, in text or an image.
+
+For each of the five numbers in each cell, `on` minus `off` in ms, mean and 95% t interval over the rounds. Limit: 100 ms or 10% of main's mean, whichever is larger, as before. Passed if the upper end is within it; COST if the lower end is above 0 and the upper end above the limit; NO ANSWER otherwise, or if `same` is not inside the limit both ways.
+
+Expected: at 1 MB/s, 0.75 MiB more takes 0.8 s, on top of about 2.4 s that main can already have on the way. That is a third more, so a flood at 1 MB/s will likely fail.
+
+### Stalled viewers (E, replaced)
+
+50 terminals, 3 viewers each on a link of its own, on Linux and Windows. All links stand still for 10 s while every terminal prints 10 MB. 24 rounds per system (2 jobs of 12), one build at a time. Peak of the server since its start, and the settled value 120 s after the flood. Passed if the upper end of `on` minus `off` is at most 0 for both: the saving must survive. COST if the lower end is above 0; NO ANSWER otherwise, or if `same` is not inside plus or minus 3%.
+
+### If those pass
+
+The rows of `../RULE.md` with 600 key presses, B, and:
+
+- Pause until a drop, in ms: besides the shared pause, each build moves a pause of its own by 10 ms after each of 40 floods per round, so it finds where it drops half the time. Mean over the rounds from the second on, `on` minus `off` with interval. Passed if the upper end isn't below 0. This is reported in any case.
+- A is done with the client instead of the packaged app: numbered lines, a 400 ms pause, 10 floods per build and round. No line may be missing or doubled between an image and the text after it more often with `on` than with `off`. What the app itself does with an image is the same code in all builds and isn't tested.
+
+A session or job that breaks for a reason outside Orca is repeated once. A trial with `off` and `same` comes first and doesn't count.

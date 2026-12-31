@@ -151,7 +151,7 @@ export async function startSsh(build, data) {
       build.slot,
       build.node,
       join(build.slot, 'orcad.js'),
-      '1.4.327',
+      '1.4.329',
       WINDOWS ? data.replaceAll('\\', '/') : data
     ],
     { encoding: 'utf8' }
@@ -204,7 +204,7 @@ export function killAll(needle) {
     if (
       p.pid !== process.pid &&
       command.includes(needle.replaceAll('\\', '/')) &&
-      !/bench\.mjs|starts\.mjs/.test(command)
+      !/bench\.mjs|starts\.mjs|slow\.mjs|proxy\.mjs/.test(command)
     ) {
       try {
         process.kill(p.pid, 'SIGKILL')
@@ -213,4 +213,30 @@ export function killAll(needle) {
       }
     }
   }
+}
+
+export const powershell = (script) =>
+  execFileSync('powershell', ['-NoProfile', '-Command', script], { encoding: 'utf8' }).trim()
+
+/** MB of the server; `peak` since its start. */
+export function memory(pid) {
+  if (WINDOWS) {
+    const [priv, peak, ws, peakWs] = powershell(
+      `$p=Get-Process -Id ${pid}; "$($p.PrivateMemorySize64) $($p.PeakPagedMemorySize64) $($p.WorkingSet64) $($p.PeakWorkingSet64)"`
+    )
+      .split(' ')
+      .map((x) => +x / 2 ** 20)
+    return { now: priv, peak, ws, peakWs }
+  }
+  if (MAC) {
+    const text = execFileSync('sudo', ['/usr/bin/footprint', '-f', 'bytes', '-p', String(pid)], {
+      encoding: 'utf8'
+    })
+    const read = (name) => +new RegExp(`${name}:\\s+(\\d+)`).exec(text)[1] / 2 ** 20
+    return { now: read('phys_footprint'), peak: read('phys_footprint_peak') }
+  }
+  const rollup = readFileSync(`/proc/${pid}/smaps_rollup`, 'utf8')
+  const status = readFileSync(`/proc/${pid}/status`, 'utf8')
+  const read = (text, name) => +new RegExp(`^${name}:\\s+(\\d+)`, 'm').exec(text)[1] / 1024
+  return { now: read(rollup, 'Pss'), peak: read(status, 'VmHWM'), rss: read(status, 'VmRSS') }
 }

@@ -1,17 +1,13 @@
 {
-  "arms": "off,same,on",
-  "note": "probe, not counted: bytes held and collections during a pause",
-  "parallel": 1,
-  "probe": true,
-  "first": [
-    {
-      "name": "probe",
-      "os": "ubuntu-24.04",
-      "kind": "serve",
-      "n": 1,
-      "rounds": 6
-    }
+  "arms": "off,same",
+  "note": "trial of the slow links and the stalled viewers, not counted",
+  "parallel": 4,
+  "first": null,
+  "rows": [
+    { "name": "slow-linux", "os": "ubuntu-24.04", "kind": "slow", "n": 1, "rounds": 1 },
+    { "name": "slow-win", "os": "windows-2025", "kind": "slow", "n": 1, "rounds": 1 },
+    { "name": "viewers-linux", "os": "ubuntu-24.04", "kind": "viewers", "n": 1, "rounds": 1 },
+    { "name": "viewers-win", "os": "windows-2025", "kind": "viewers", "n": 1, "rounds": 1 }
   ],
-  "rows": [],
   "bun": false
 }

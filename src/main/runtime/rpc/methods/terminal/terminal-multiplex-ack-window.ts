@@ -1,6 +1,6 @@
 import {
   TERMINAL_MULTIPLEX_ACK_BATCH_BYTES,
-  TERMINAL_MULTIPLEX_PENDING_MAX_BYTES,
+  TERMINAL_MULTIPLEX_ACK_PENDING_MAX_BYTES,
   TERMINAL_MULTIPLEX_ACK_STREAM_MAX_WINDOW_BYTES,
   TERMINAL_MULTIPLEX_ACK_TOTAL_MAX_WINDOW_BYTES
 } from '#shared/terminal/stream/terminal-multiplex-flow-control'
@@ -70,7 +70,7 @@ export function ackPendingOutputBudgetBytes(
   stream: TerminalMultiplexStream
 ): number {
   if (!connection.linkEstimate.enabled) {
-    return TERMINAL_MULTIPLEX_PENDING_MAX_BYTES
+    return TERMINAL_MULTIPLEX_ACK_PENDING_MAX_BYTES
   }
   // The steady window, not a probe's zero, sizes the grant.
   const steady = isPacedStream(connection, stream)
@@ -92,7 +92,7 @@ export function ackPendingOutputBudgetBytes(
       )
     )
   }
-  return TERMINAL_MULTIPLEX_PENDING_MAX_BYTES + stream.ackPendingHoldbackBytes
+  return TERMINAL_MULTIPLEX_ACK_PENDING_MAX_BYTES + stream.ackPendingHoldbackBytes
 }
 
 function setAckPendingHoldback(
@@ -111,7 +111,7 @@ export function releaseAckPendingHoldbackIfDrained(
 ): void {
   if (
     stream.ackPendingHoldbackBytes > 0 &&
-    stream.ackPendingOutputBytes <= TERMINAL_MULTIPLEX_PENDING_MAX_BYTES
+    stream.ackPendingOutputBytes <= TERMINAL_MULTIPLEX_ACK_PENDING_MAX_BYTES
   ) {
     setAckPendingHoldback(connection, stream, 0)
   }

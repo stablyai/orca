@@ -21,6 +21,8 @@ import {
   LAB,
   layOut,
   MAC,
+  memory,
+  powershell,
   processes,
   serverOf,
   startServe,
@@ -38,32 +40,6 @@ const EDGE_BLOCKS = 40
 const EDGE_STEP_MS = 10
 const put = (row) => {
   appendFileSync(OUT, `${JSON.stringify({ job: process.env.JOB_N ?? '0', ...row })}\n`)
-}
-
-const powershell = (script) =>
-  execFileSync('powershell', ['-NoProfile', '-Command', script], { encoding: 'utf8' }).trim()
-
-/** MB of the server; `peak` since its start. */
-function memory(pid) {
-  if (WINDOWS) {
-    const [priv, peak, ws, peakWs] = powershell(
-      `$p=Get-Process -Id ${pid}; "$($p.PrivateMemorySize64) $($p.PeakPagedMemorySize64) $($p.WorkingSet64) $($p.PeakWorkingSet64)"`
-    )
-      .split(' ')
-      .map((x) => +x / 2 ** 20)
-    return { now: priv, peak, ws, peakWs }
-  }
-  if (MAC) {
-    const text = execFileSync('sudo', ['/usr/bin/footprint', '-f', 'bytes', '-p', String(pid)], {
-      encoding: 'utf8'
-    })
-    const read = (name) => +new RegExp(`${name}:\\s+(\\d+)`).exec(text)[1] / 2 ** 20
-    return { now: read('phys_footprint'), peak: read('phys_footprint_peak') }
-  }
-  const rollup = readFileSync(`/proc/${pid}/smaps_rollup`, 'utf8')
-  const status = readFileSync(`/proc/${pid}/status`, 'utf8')
-  const read = (text, name) => +new RegExp(`^${name}:\\s+(\\d+)`, 'm').exec(text)[1] / 1024
-  return { now: read(rollup, 'Pss'), peak: read(status, 'VmHWM'), rss: read(status, 'VmRSS') }
 }
 
 /** Processor time in ms. */

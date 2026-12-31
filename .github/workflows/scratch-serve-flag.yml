@@ -9,8 +9,8 @@ env:
   ORCA_BACKGROUND_LAUNCH: '1'
   ORCA_TELEMETRY_DISABLED: '1'
   DO_NOT_TRACK: '1'
-  TAG: v1.4.327
-  BASE: 5172a82f0fd185c2b9548c717e65d03809879e9c
+  TAG: v1.4.329
+  BASE: 8baae63730b525ce322d4a275eecab8f5111f410
   GH_TOKEN: '${{ github.token }}'
 jobs:
   build:
@@ -74,7 +74,7 @@ jobs:
           }
           case "$RUNNER_OS" in
           macOS)
-            get Orca-1.4.327-arm64-mac.zip; ditto -xk Orca-*.zip /Applications; slot "$PWD/slot" /Applications/Orca.app/Contents/Resources/bin/orca; pkill -f orcad.js || true; sleep 3; pkill -9 -f 'Orca|daemon-entry' || true ;;
+            get Orca-1.4.329-arm64-mac.zip; ditto -xk Orca-*.zip /Applications; slot "$PWD/slot" /Applications/Orca.app/Contents/Resources/bin/orca; pkill -f orcad.js || true; sleep 3; pkill -9 -f 'Orca|daemon-entry' || true ;;
           Windows)
             get orca-windows-setup.exe; powershell -NoProfile -Command "Start-Process -Wait -FilePath .\\orca-windows-setup.exe -ArgumentList '/S'"
             app=$(find "$LOCALAPPDATA/Programs" -maxdepth 3 -iname 'orca.exe' -not -path '*resources*' | head -1)
@@ -98,6 +98,8 @@ jobs:
               gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p orca-linux.AppImage -D ~/rel; chmod +x ~/rel/orca-linux.AppImage; export ORCA_APPIMAGE=$HOME/rel/orca-linux.AppImage
             fi
             node starts.mjs node "bench-$JOB_N.jsonl"
+          elif [ "$(get .kind)" = slow ] || [ "$(get .kind)" = viewers ]; then
+            node slow.mjs "$(get .kind)" "$(jq -r .arms <<<"$PLAN")" "$(get .rounds)" "bench-$JOB_N.jsonl" "$(get .n)"
           else
             node bench.mjs "$(get .kind)" "$(jq -r .arms <<<"$PLAN")" "$(get .rounds)" "bench-$JOB_N.jsonl" "$(get .n)" $(jq -r 'if .dry then "dry" elif .probe then "probe" else "" end' <<<"$PLAN")
           fi
@@ -143,7 +145,7 @@ jobs:
           }
           case "$RUNNER_OS" in
           macOS)
-            get Orca-1.4.327-arm64-mac.zip; ditto -xk Orca-*.zip /Applications; slot "$PWD/slot" /Applications/Orca.app/Contents/Resources/bin/orca; pkill -f orcad.js || true; sleep 3; pkill -9 -f 'Orca|daemon-entry' || true ;;
+            get Orca-1.4.329-arm64-mac.zip; ditto -xk Orca-*.zip /Applications; slot "$PWD/slot" /Applications/Orca.app/Contents/Resources/bin/orca; pkill -f orcad.js || true; sleep 3; pkill -9 -f 'Orca|daemon-entry' || true ;;
           Windows)
             get orca-windows-setup.exe; powershell -NoProfile -Command "Start-Process -Wait -FilePath .\\orca-windows-setup.exe -ArgumentList '/S'"
             app=$(find "$LOCALAPPDATA/Programs" -maxdepth 3 -iname 'orca.exe' -not -path '*resources*' | head -1)
@@ -167,6 +169,8 @@ jobs:
               gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p orca-linux.AppImage -D ~/rel; chmod +x ~/rel/orca-linux.AppImage; export ORCA_APPIMAGE=$HOME/rel/orca-linux.AppImage
             fi
             node starts.mjs node "bench-$JOB_N.jsonl"
+          elif [ "$(get .kind)" = slow ] || [ "$(get .kind)" = viewers ]; then
+            node slow.mjs "$(get .kind)" "$(jq -r .arms <<<"$PLAN")" "$(get .rounds)" "bench-$JOB_N.jsonl" "$(get .n)"
           else
             node bench.mjs "$(get .kind)" "$(jq -r .arms <<<"$PLAN")" "$(get .rounds)" "bench-$JOB_N.jsonl" "$(get .n)" $(jq -r 'if .dry then "dry" elif .probe then "probe" else "" end' <<<"$PLAN")
           fi
