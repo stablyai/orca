@@ -28463,6 +28463,16 @@
         "insert": "Insérer",
         "codeBlock": "Bloc de code",
         "math": "Mathématiques"
+      },
+      "page": {
+        "titlePlaceholder": "Page sans titre",
+        "starterTodo": "Liste de tâches",
+        "starterTracker": "Suivi de projet",
+        "starterWeekly": "Point hebdomadaire",
+        "starterFeedback": "Suivi des retours",
+        "moreTemplates": "Plus de modèles",
+        "templateReadError": "Impossible de lire le modèle.",
+        "templatesDescription": "Choisissez un modèle Markdown à insérer."
       }
     },
     "fileLoad": {
@@ -32877,6 +32887,7 @@
       "emptySubtitle": "Posez n’importe quelle question à {{name}}. Il se souvient de l’essentiel d’un chat à l’autre.",
       "nothingToReport": "Rien à signaler",
       "mentionPaused": "En pause",
+      "mentionNameOnHost": "{{name}} sur {{host}}",
       "mentionUnreachable": "Injoignable",
       "mentionPlaceholder": "Posez une question, @ ou /",
       "mentionLabel": "Bot mentionné : {{name}}",

@@ -2072,10 +2072,10 @@
     "codexResetCreditAction": {
       "activeAccountHint": "Verbraucht einen verdienten Credit zum Zurücksetzen des Ratenlimits für das aktive Codex-Konto",
       "earnedReset": "Verdienter Credit zum Zurücksetzen des Codex-Ratenlimits",
-      "resetting": "Wird zurückgesetzt…",
+      "resetting": "Läuft…",
       "resettingLabel": "Codex-Ratenlimits werden zurückgesetzt",
       "scopedHint": "Verbraucht einen verdienten Credit zum Zurücksetzen des Ratenlimits für {{scopeLabel}}",
-      "useReset": "Jetzt zurücksetzen",
+      "useReset": "Nutzen",
       "useResetLabel": "Zurücksetzung des Codex-Ratenlimits verwenden"
     },
     "customKeyModal": {
@@ -5251,7 +5251,7 @@
     },
     "presentation": {
       "loadingTabs": "Tabs werden geladen",
-      "tapToRetry": "{{status}} · Erneut versuchen"
+      "tapToRetry": "{{status}} · Verbinden"
     },
     "documentReaders": {
       "markdownFailed": "Markdown konnte nicht geladen werden",
@@ -9850,6 +9850,7 @@
       "nothingToReport": "Nichts zu melden",
       "mentionOwnChats": "Deine anderen Chats",
       "mentionPaused": "Pausiert",
+      "mentionNameOnHost": "{{name}} auf {{host}}",
       "mentionChatsLoadFailed": "Chats konnten nicht geladen werden"
     },
     "tabs": {
