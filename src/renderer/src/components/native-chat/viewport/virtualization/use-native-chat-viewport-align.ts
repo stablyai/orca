@@ -150,6 +150,7 @@ export function useNativeChatViewportAlign({
 
   const alignIndex = useCallback(
     (index: number, edge: NativeChatAlignEdge, drawnAbove: number) => {
+      finishReaderTakeover()
       // Target the row's index so measurements can correct its landing offset. Only these jumps
       // align by index, so the scroll padding lands just this row by what it draws.
       if (virtualizer.options.scrollPaddingStart !== drawnAbove) {
@@ -167,7 +168,7 @@ export function useNativeChatViewportAlign({
       }
       virtualizer.scrollToIndex(index, { align: edge, behavior: 'auto' })
     },
-    [holdJumpDrawnAbove, virtualizer]
+    [finishReaderTakeover, holdJumpDrawnAbove, virtualizer]
   )
 
   const alignToViewportTop = useCallback(
