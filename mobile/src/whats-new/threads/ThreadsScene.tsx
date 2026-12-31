@@ -1,6 +1,6 @@
-import { Check, Clock, Ellipsis } from 'lucide-react-native'
+import { Ellipsis } from 'lucide-react-native'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, Text, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Animated, {
   Easing,
@@ -10,9 +10,15 @@ import Animated, {
   withSpring,
   withTiming
 } from 'react-native-reanimated'
+import { threadSwipeActions } from '../../agents/threads/thread-row-actions'
 import { transientToastStylesSheet } from '../../components/feedback/transient-toast-styles'
 import { glassSurface } from '../../components/glass/glass-surface'
 import { ListGroup } from '../../components/list/ListGroup'
+import {
+  actionsWidth,
+  SwipeActionButton,
+  useSwipedCard
+} from '../../components/list/SwipeActionButton'
 import { SETTLE_SPRING } from '../../components/motion/sheet-motion-values'
 import { NAV_BAR_HEIGHT } from '../../components/nav-bar/NavBar'
 import { NAV_BAR_BUTTON_SIZE, NAV_BAR_ICON_SIZE } from '../../components/nav-bar/NavBarButton'
@@ -33,8 +39,9 @@ import { useSnoozeSample } from './use-snooze-sample'
 
 const ROW_WIDTH = 368
 const ROW_HEIGHT = 63
-const ACTIONS = 168
+const ACTIONS = actionsWidth(2)
 const COMMIT = 210
+const FILL_MS = 200
 
 /** The Threads tab on a phone, then one row swiped away, then its snooze times. */
 export function ThreadsScene({ page, moving, onTouched }: AnnouncementSceneProps) {
@@ -139,6 +146,8 @@ function SwipeToFinish(props: {
   const { moving, onTouched, onToast } = props
   const x = useSharedValue(moving ? 0 : -ACTIONS)
   const start = useSharedValue(0)
+  // 0 to 1 as Done takes the whole swipe.
+  const filled = useSharedValue(0)
   const height = useSharedValue(ROW_HEIGHT)
   const [demo, setDemo] = useState(moving)
   const [round, setRound] = useState(0)
@@ -159,10 +168,11 @@ function SwipeToFinish(props: {
     const timer = setTimeout(() => {
       onToast(null)
       x.set(0)
+      filled.set(0)
       height.set(withTiming(ROW_HEIGHT, { duration: 320 }))
     }, 2600)
     return () => clearTimeout(timer)
-  }, [round, onToast, x, height])
+  }, [round, onToast, x, filled, height])
 
   // Reduce Motion turned on midway: rest where it would have stood.
   useEffect(() => {
@@ -170,14 +180,14 @@ function SwipeToFinish(props: {
       x.set(-ACTIONS)
     }
   }, [moving, x])
-
   const slide = (to: number, duration: number) =>
     x.set(withTiming(to, { duration, easing: Easing.bezier(0.22, 1, 0.36, 1) }))
   useSceneSteps('swipe', demo && moving, [
     [1000, () => setFinger({ x: 290, y: 30 })],
     [1400, () => setFinger({ x: 290, y: 30, down: true })],
-    [1600, () => (slide(-ACTIONS, 560), setFinger({ x: 140, y: 30, down: true }))],
-    [3100, () => (slide(-COMMIT - 60, 380), setFinger({ x: 40, y: 30, down: true }))],
+    [1600, () => (slide(-ACTIONS, 560), setFinger({ x: 160, y: 30, down: true }))],
+    [3100, () => (slide(-COMMIT - 60, 380), setFinger({ x: 30, y: 30, down: true }))],
+    [3300, () => filled.set(withTiming(1, { duration: FILL_MS }))],
     [3560, () => (setFinger(null), finish())]
   ])
 
@@ -185,7 +195,6 @@ function SwipeToFinish(props: {
     () => {
       const touch = () => {
         setDemo(false)
-        setFinger(null)
         onTouched()
       }
       return Gesture.Pan()
@@ -196,7 +205,11 @@ function SwipeToFinish(props: {
           runOnJS(touch)()
         })
         .onUpdate((event) => {
-          x.set(Math.min(0, start.get() + event.translationX))
+          const next = Math.min(0, start.get() + event.translationX)
+          if (next < -COMMIT !== x.get() < -COMMIT) {
+            filled.set(withTiming(next < -COMMIT ? 1 : 0, { duration: FILL_MS }))
+          }
+          x.set(next)
         })
         .onEnd((event) => {
           if (x.get() < -COMMIT) {
@@ -208,44 +221,44 @@ function SwipeToFinish(props: {
         })
     },
     // `finish` only touches shared values and setters.
-    [onTouched, start, x]
+    [onTouched, start, x, filled]
   )
   const boxStyle = useAnimatedStyle(() => ({ height: height.get() }), [height])
-  const rowStyle = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }), [x])
-  // Past the line Done takes the whole width, which says that letting go finishes the thread.
-  const doneStyle = useAnimatedStyle(
-    () => ({ width: x.get() < -COMMIT ? ROW_WIDTH : Math.max(ACTIONS / 2, -x.get() / 2) }),
-    [x]
-  )
+  const card = useSwipedCard(x)
+  const pressed = (then: () => void) => () => {
+    setDemo(false)
+    onTouched()
+    then()
+  }
+  const back = pressed(() => slide(0, 300))
+  const handlers = {
+    onDone: pressed(finish),
+    onSnooze: back,
+    onReopen: back,
+    onWake: back,
+    onDelete: back
+  }
+  const actions = threadSwipeActions(props.thread.row, handlers, colors, t)
   return (
     <>
       <GestureDetector gesture={drag}>
         <Animated.View style={[styles.swipe, boxStyle]}>
-          <View style={styles.actions}>
-            <View style={[styles.action, styles.snooze]}>
-              <Clock size={18} color={colors.textPrimary} strokeWidth={2.2} />
-              <Text style={[styles.actionLabel, { color: colors.textPrimary }]}>
-                {t('agents.threads.snooze', 'Snooze')}
-              </Text>
-            </View>
-            <Animated.View style={[styles.action, styles.done, doneStyle]}>
-              <Pressable
-                onPress={() => {
-                  setDemo(false)
-                  onTouched()
-                  finish()
-                }}
-                style={styles.actionFace}
-              >
-                <Check size={18} color={colors.onMergeGreen} strokeWidth={2.4} />
-                <Text style={[styles.actionLabel, { color: colors.onMergeGreen }]}>
-                  {t('agents.threads.done', 'Done')}
-                </Text>
-              </Pressable>
-            </Animated.View>
-          </View>
-          <Animated.View style={[styles.swipeRow, rowStyle]}>
+          {actions.map((action, index) => (
+            <SwipeActionButton
+              key={action.id}
+              action={action}
+              offset={x}
+              filled={filled}
+              side="trailing"
+              edge="right"
+              place={actions.length - 1 - index}
+              count={actions.length}
+              onPress={action.onPress}
+            />
+          ))}
+          <Animated.View style={[styles.swipeRow, card.rowStyle]}>
             <SampleThreadRow thread={props.thread} />
+            <Animated.View pointerEvents="none" style={card.cardStyle} />
           </Animated.View>
         </Animated.View>
       </GestureDetector>
@@ -333,20 +346,6 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
   gone: { opacity: 0 },
   swipe: { overflow: 'hidden' },
   swipeRow: { height: ROW_HEIGHT, backgroundColor: colors.groupedPage },
-  actions: { position: 'absolute', top: 0, bottom: 0, right: 0, left: 0, flexDirection: 'row' },
-  action: { alignItems: 'center', justifyContent: 'center' },
-  actionFace: { width: 84, height: '100%', alignItems: 'center', justifyContent: 'center', gap: 2 },
-  actionLabel: { fontSize: 13, lineHeight: 17, fontWeight: '600' },
-  snooze: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    right: ACTIONS / 2,
-    width: ACTIONS / 2,
-    gap: 2,
-    backgroundColor: colors.answerCardRow
-  },
-  done: { position: 'absolute', top: 0, bottom: 0, right: 0, backgroundColor: colors.mergeGreen },
   snoozeSheet: { padding: 14, paddingTop: 0 },
   snoozeHeader: { alignItems: 'center', paddingVertical: 14 },
   snoozeTitle: { ...type.navTitle, color: colors.textPrimary },

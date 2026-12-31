@@ -33,6 +33,7 @@ function sampleThread(sample: Sample, now: number): SampleThread {
     clearable: false,
     depth: 0,
     workers: [],
+    thread: { id: sample.chat, state: 'open', running: state === 'waiting' || state === 'working' },
     entry: {
       worktreeId: sample.chat,
       workspaceName: sample.chat,
