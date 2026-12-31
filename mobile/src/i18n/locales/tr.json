@@ -10904,6 +10904,15 @@
   },
   "whatsNew": {
     "title": "Yenilikler",
-    "page": "Sayfa {{number}}/{{count}}"
+    "page": "Sayfa {{number}}/{{count}}",
+    "threads": {
+      "listTitle": "İleti dizileri artık telefonunuzda",
+      "listBody": "Tüm bilgisayarlardaki tüm sohbetler tek listede. Sizi bekleyenler en üstte.",
+      "doneTitle": "Bitirdiğinizde kaydırın",
+      "doneBody": "Bir ileti dizisini tamamlandı olarak işaretlemek ve sekmesini kapatmak için sola kaydırın. Bunun üzerinde deneyin.",
+      "snoozeTitle": "Sonrası için erteleyin",
+      "snoozeBody": "Seçtiğiniz saatte, size ihtiyaç duyarsa daha erken döner.",
+      "open": "İleti dizilerini aç"
+    }
   }
 }
