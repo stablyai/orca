@@ -127,8 +127,14 @@ export function useSkillDeleteFlow(
         if (!mountedRef.current) {
           return true
         }
-        const kept = outcome.skills.filter((skill) => skill.status !== 'deleted')
-        const deleted = rows.length - skillDeleteRowsIn(rows, kept).length
+        const rowsWhere = (deleted: boolean) =>
+          skillDeleteRowsIn(
+            rows,
+            outcome.skills.filter((skill) => (skill.status === 'deleted') === deleted)
+          )
+        const kept = rowsWhere(false)
+        // Only what the host reports as deleted: a skill it leaves out stayed with its pack.
+        const deleted = rowsWhere(true).filter((row) => !kept.includes(row)).length
         if (deleted > 0) {
           toast.success(skillDeletedToast(deleted))
         }
