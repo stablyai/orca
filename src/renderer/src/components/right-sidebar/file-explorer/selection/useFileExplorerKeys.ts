@@ -196,6 +196,17 @@ export function useFileExplorerKeys(opts: {
       }
 
       const focusedButton = document.activeElement
+      // Leave bare ArrowDown unhandled so it opens the focused toolbar menu.
+      if (
+        e.key === 'ArrowDown' &&
+        !e.shiftKey &&
+        !e.altKey &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        focusedButton?.closest('[data-explorer-toolbar] [aria-haspopup="menu"]')
+      ) {
+        return
+      }
       const segmentPath =
         focusedButton instanceof HTMLElement ? focusedButton.dataset.compactPath : undefined
       if (
