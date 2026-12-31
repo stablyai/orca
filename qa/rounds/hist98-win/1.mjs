@@ -1,2 +1,2 @@
 import { runMovedChats } from '../../worktree-move.mjs'
-await runMovedChats('win')
+await runMovedChats('win', { search: false })
