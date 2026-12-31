@@ -132,6 +132,13 @@ function linkDestinationReader(
   let stop = -1
   let titledClose: number | undefined
   return (linkStart, destStart, open) => {
+    // Leading space can introduce a title without an address: [Draft]( "a title").
+    if (options?.previewLabels && options.allowTitles && destStart > open + 1) {
+      const close = titleClose(text, open + 1)
+      if (close !== undefined) {
+        return { urlEnd: destStart, close, isAngle: false, isSpaced: false }
+      }
+    }
     // Why: a malformed `<...>` falls back to bare parsing, as before, so local paths still unwrap.
     const angleEnd =
       text.charCodeAt(destStart) === 60 ? findAngleDestinationEnd(text, destStart) : undefined
