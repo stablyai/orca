@@ -36,7 +36,7 @@ class ClaudeResumeAccountError extends Error {
   }
 }
 
-function transcriptOwner(router: ClaudeProfileRouter, path: string | undefined) {
+export function transcriptOwner(router: ClaudeProfileRouter, path: string | undefined) {
   const dir = folders.claudeTranscriptConfigDir(path)
   if (!dir) {
     return
