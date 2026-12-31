@@ -179,7 +179,7 @@ function PrMergeSheet({ tab, request }: { tab: MobilePrTab; request: PrTabSheetR
             : t('pullRequest.mergeSheet.title', 'Merge #{{number}}', { number: pr.number })
         }
         subtitle={t('pullRequest.mergeSheet.subtitle', 'Into {{base}}', { base })}
-        trailing={{ label: t('common.cancel', 'Cancel'), onPress: tab.closeSheet }}
+        trailing={{ label: t('common.cancel', 'Cancel'), symbol: 'close', onPress: tab.closeSheet }}
       />
       <View style={sheetStyles.body}>
         <ListGroup>
@@ -286,9 +286,10 @@ function PrEditTextSheet({
             : t('pullRequest.editSheet.description', 'Edit description')
         }
         subtitle={data ? formatReviewNumber(data.provider ?? 'github', data.pr.number) : undefined}
-        leading={{ label: t('common.cancel', 'Cancel'), onPress: cancel }}
+        leading={{ label: t('common.cancel', 'Cancel'), symbol: 'close', onPress: cancel }}
         trailing={{
           label: t('common.save', 'Save'),
+          symbol: 'check',
           onPress: () => void save(),
           busy: textAction.saving,
           disabled: field === 'title' && draft.trim().length === 0

@@ -196,6 +196,10 @@ export class PaneAgentsPart implements PaneAgents {
     return this.screenClaims.shellPrompt(ptyId)
   }
 
+  shellTakesPaste(ptyId: string): Promise<boolean> {
+    return this.screenClaims.shellPaste(ptyId)
+  }
+
   claimStartupDialogChoice(ptyId: string, prompt: string): boolean {
     return this.screenClaims.startupDialogChoice(ptyId, prompt)
   }

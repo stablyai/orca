@@ -8,7 +8,6 @@ import {
   type ReactNode
 } from 'react'
 import {
-  ActivityIndicator,
   Animated,
   Platform,
   Pressable,
@@ -21,17 +20,24 @@ import {
 } from 'react-native'
 import { ChevronLeft, X } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { feedback, pressedStyle, radii, spacing, type } from '../../theme/mobile-theme'
+import { pressedStyle, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useLargeSystemText } from '../../theme/use-large-system-text'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { useStartTick } from '../../platform/haptics/start-tick'
 import { useDrawerPageBack } from '../bottom-drawer/bottom-drawer-modal-host-scope'
-import { ControlSwap, SwapFace } from '../motion/ControlSwap'
-import { NAV_BAR_BUTTON_SIZE, NavBarButton, NavBarButtonOnSheetContext } from './NavBarButton'
+import {
+  NAV_BAR_BUTTON_SIZE,
+  NavBarButton,
+  NavBarButtonGroup,
+  NavBarButtonOnSheetContext
+} from './NavBarButton'
+import {
+  HeaderAction,
+  sheetHeaderActionStylesSheet,
+  type SheetTextAction
+} from './SheetHeaderAction'
 import { SheetPageBarContext, useSheetPageTop } from './sheet-page-scroll'
 
-type SheetTextAction = { label: string; onPress: () => void; disabled?: boolean; busy?: boolean }
+const SIDE_WIDTH = 84
 
 type SheetHeaderProps = {
   /** Text, or Text-compatible nodes such as a fork's marked name. */
@@ -91,9 +97,9 @@ export function SheetHeader({
   const t = useMobileTranslation()
   useSheetPageTop(typeof title === 'string' ? title : (titleAccessibilityLabel ?? ''))
   const bar = useContext(SheetPageBarContext)
-  const back = leading?.takesBack ? leading : onBack
+  const back = leading?.symbol === 'back' || leading?.takesBack ? leading : onBack
   useDrawerPageBack(back ? () => !back.disabled && back.onPress() : null)
-  const hasTextAction = Boolean(leading || trailing)
+  const hasTextAction = [leading, trailing].some((action) => action && !action.symbol)
   const largeText = useLargeSystemText()
   const { crowded, ruler } = useCrowdedActions({
     title,
@@ -102,7 +108,8 @@ export function SheetHeader({
     fixed: Boolean(titleAboveActions || titleLeading || onTitlePress),
     largeText
   })
-  const titleAbove = titleAboveActions || crowded
+  // Only words need the title out of their way; round buttons leave it room between them.
+  const stacked = hasTextAction && (titleAboveActions === true || crowded)
   const titleLines = largeText ? 2 : 1
   // Sides as narrow as one round button when that's all either holds, so the title gets the room.
   const narrow =
@@ -122,7 +129,7 @@ export function SheetHeader({
           ]
         }
       >
-        {titleAbove ? (
+        {stacked ? (
           <View style={styles.heading}>
             <Text
               style={styles.title}
@@ -143,25 +150,27 @@ export function SheetHeader({
             ) : null}
           </View>
         ) : null}
-        {titleAbove ? belowTitle : null}
+        {stacked ? belowTitle : null}
         <View style={styles.header}>
           {ruler}
           <View style={side}>
-            {leading ? (
-              <TextAction action={leading} emphasis={false} />
-            ) : onBack ? (
-              <NavBarButton
-                icon={ChevronLeft}
-                accessibilityLabel={onBack.label}
-                onPress={onBack.onPress}
-                size={onBack.size}
-                disabled={onBack.disabled}
-              />
-            ) : (
-              (leadingButton ?? null)
-            )}
+            <NavBarButtonGroup>
+              {leading ? (
+                <HeaderAction action={leading} emphasis={false} />
+              ) : onBack ? (
+                <NavBarButton
+                  icon={ChevronLeft}
+                  accessibilityLabel={onBack.label}
+                  onPress={onBack.onPress}
+                  size={onBack.size}
+                  disabled={onBack.disabled}
+                />
+              ) : (
+                (leadingButton ?? null)
+              )}
+            </NavBarButtonGroup>
           </View>
-          {!titleAbove ? (
+          {!stacked ? (
             // Without onTitlePress it is disabled and takes no touches, as a View. With it, screen readers hear
             // one header (title and subtitle) that a double tap activates.
             <Pressable
@@ -210,16 +219,22 @@ export function SheetHeader({
             <View style={center} />
           )}
           <View style={[...side, styles.trailing]}>
-            {trailing ? <TextAction action={trailing} emphasis /> : (trailingButtons ?? null)}
-            {onClose && !trailing && !trailingButtons ? (
-              <NavBarButton
-                icon={X}
-                accessibilityLabel={t('components.sheetHeader.close', 'Close')}
-                onPress={onClose}
-              />
-            ) : null}
+            <NavBarButtonGroup>
+              {trailing ? (
+                <HeaderAction action={trailing} emphasis />
+              ) : trailingButtons ? (
+                trailingButtons
+              ) : onClose ? (
+                <NavBarButton
+                  icon={X}
+                  accessibilityLabel={t('components.sheetHeader.close', 'Close')}
+                  onPress={onClose}
+                />
+              ) : null}
+            </NavBarButtonGroup>
           </View>
         </View>
+        {titleAboveActions && !stacked ? belowTitle : null}
         {bar ? (
           <Animated.View
             pointerEvents="none"
@@ -231,7 +246,7 @@ export function SheetHeader({
   )
 }
 
-/** Whether two text actions leave the title no room between them, with the ruler that finds out. */
+/** Whether the actions' words leave the title no room between them, with the ruler that finds out. */
 function useCrowdedActions({
   title,
   leading,
@@ -243,7 +258,7 @@ function useCrowdedActions({
   largeText: boolean
 }): { crowded: boolean; ruler: ReactNode } {
   const [crowded, setCrowded] = useState(false)
-  if (fixed || !leading || !trailing) {
+  if (fixed || !leading || !trailing || (leading.symbol && trailing.symbol)) {
     return { crowded: false, ruler: null }
   }
   if (largeText || !title) {
@@ -254,8 +269,8 @@ function useCrowdedActions({
     ruler: (
       <HeaderRuler
         title={title}
-        leading={leading.label}
-        trailing={trailing.label}
+        leading={leading.symbol ? '' : leading.label}
+        trailing={trailing.symbol ? '' : trailing.label}
         onCrowdedChange={setCrowded}
       />
     )
@@ -275,6 +290,7 @@ function HeaderRuler({
   onCrowdedChange: (crowded: boolean) => void
 }) {
   const styles = useThemedStyles(stylesSheet)
+  const words = useThemedStyles(sheetHeaderActionStylesSheet)
   const headerRef = useRef<HostInstance>(null)
   const sideRef = useRef<HostInstance>(null)
   const titleRef = useRef<HostInstance>(null)
@@ -291,10 +307,10 @@ function HeaderRuler({
   return (
     <View ref={headerRef} style={styles.ruler} pointerEvents="none" aria-hidden onLayout={measure}>
       <View ref={sideRef} style={styles.rulerSide} onLayout={measure}>
-        <Text style={styles.actionLabel} numberOfLines={1}>
+        <Text style={words.actionLabel} numberOfLines={1}>
           {leading}
         </Text>
-        <Text style={[styles.actionLabel, styles.actionEmphasis]} numberOfLines={1}>
+        <Text style={[words.actionLabel, words.actionEmphasis]} numberOfLines={1}>
           {trailing}
         </Text>
       </View>
@@ -306,45 +322,6 @@ function HeaderRuler({
     </View>
   )
 }
-
-function TextAction({ action, emphasis }: { action: SheetTextAction; emphasis: boolean }) {
-  const notePress = useStartTick(action.busy === true)
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
-  return (
-    <Pressable
-      onPress={() => {
-        notePress()
-        action.onPress()
-      }}
-      disabled={action.disabled || action.busy}
-      accessibilityRole="button"
-      accessibilityLabel={action.label}
-      accessibilityState={{ disabled: action.disabled === true, busy: action.busy === true }}
-      style={({ pressed }) => [
-        styles.action,
-        pressed && styles.actionPressed,
-        action.disabled && styles.actionDisabled
-      ]}
-    >
-      <View style={styles.actionPad} />
-      {/* Hidden, not gone: the header keeps its layout while the spinner stands over the word. */}
-      <SwapFace shown={!action.busy} style={styles.actionFace}>
-        <Text style={[styles.actionLabel, emphasis && styles.actionEmphasis]} numberOfLines={1}>
-          {action.label}
-        </Text>
-      </SwapFace>
-      <View pointerEvents="none" style={styles.actionSpinner}>
-        <ControlSwap swapKey={action.busy ? 'busy' : 'idle'} icon>
-          {action.busy ? <ActivityIndicator size="small" color={colors.textPrimary} /> : null}
-        </ControlSwap>
-      </View>
-      <View style={styles.actionPad} />
-    </Pressable>
-  )
-}
-
-const SIDE_WIDTH = 84
 
 const PINNED: StyleProp<ViewStyle> = Platform.select({
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: react-native-web passes this CSS value through; web only.
@@ -415,33 +392,5 @@ const stylesSheet = themedStyleSheet((colors) => ({
   subtitle: {
     ...type.navSubtitle,
     color: colors.textSecondary
-  },
-  // Give up the extra padding before truncating a long action.
-  actionPad: { width: spacing.sm, flexShrink: 1 },
-  action: {
-    maxWidth: '100%',
-    minHeight: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: spacing.xs,
-    borderRadius: radii.control,
-    justifyContent: 'center'
-  },
-  // bgRaised is the light sheet's own color; the translucent fill reads on both themes.
-  actionPressed: {
-    backgroundColor: colors.translucentFill
-  },
-  actionDisabled: {
-    opacity: feedback.disabledOpacity
-  },
-  actionFace: { maxWidth: '100%' },
-  actionLabel: {
-    ...type.navAction,
-    flexShrink: 0,
-    color: colors.textPrimary
-  },
-  actionEmphasis: {
-    fontWeight: '600'
-  },
-  actionSpinner: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' }
+  }
 }))

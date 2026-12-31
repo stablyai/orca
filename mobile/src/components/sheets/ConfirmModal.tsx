@@ -5,9 +5,10 @@ import { triggerMediumImpact } from '../../platform/haptics/haptics'
 import { spacing, radii, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { BottomDrawer } from '../bottom-drawer/BottomDrawer'
 import { RisenSheetRows, useHoldTaps } from '../bottom-drawer/second-tap-guard'
+import { glassFillEdge } from '../glass/glass-surface'
 import { MobilePendingButton } from '../controls/MobilePendingButton'
+import { AlertCard } from './AlertCard'
 
 type ContentProps = {
   /** Above a centred title, e.g. a security confirm's shield tile. */
@@ -37,9 +38,9 @@ type Props = ContentProps & {
 
 export function ConfirmModal({ visible, dismissible, ...content }: Props) {
   return (
-    <BottomDrawer visible={visible} onClose={content.onCancel} dismissible={dismissible}>
+    <AlertCard visible={visible} onClose={content.onCancel} dismissible={dismissible}>
       <ConfirmContent {...content} />
-    </BottomDrawer>
+    </AlertCard>
   )
 }
 
@@ -96,9 +97,9 @@ export function ConfirmContent({
               onCancelPress?.()
               onCancel()
             }}
-            spinnerColor={colors.textSecondary}
-            style={[styles.button, styles.cancelButton]}
-            labelStyle={styles.cancelText}
+            spinnerColor={colors.textPrimary}
+            style={[styles.button, styles.quietButton]}
+            labelStyle={styles.quietText}
           />
         )}
         <MobilePendingButton
@@ -116,8 +117,8 @@ export function ConfirmContent({
               onCancel()
             }
           }}
-          spinnerColor={destructive ? colors.onStatusRed : colors.bgBase}
-          style={[styles.button, destructive ? styles.destructiveButton : styles.confirmButton]}
+          spinnerColor={destructive ? colors.statusRed : colors.onAccent}
+          style={[styles.button, destructive ? styles.quietButton : styles.confirmButton]}
           labelStyle={destructive ? styles.destructiveText : styles.confirmText}
         />
       </RisenSheetRows>
@@ -181,7 +182,7 @@ function keyedMessageLines(lines: readonly string[]): { key: string; text: strin
   return entries
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
+const stylesSheet = themedStyleSheet((colors, scheme) => ({
   content: {
     paddingBottom: spacing.lg
   },
@@ -205,34 +206,16 @@ const stylesSheet = themedStyleSheet((colors) => ({
   button: {
     flex: 1,
     minHeight: 48,
-    paddingVertical: spacing.sm + 2,
-    borderRadius: radii.control,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.button,
     alignItems: 'center',
     justifyContent: 'center'
   },
-  cancelButton: {
-    backgroundColor: colors.sheetGroup
-  },
-  confirmButton: {
-    backgroundColor: colors.textPrimary
-  },
-  destructiveButton: {
-    backgroundColor: colors.statusRed
-  },
-  cancelText: {
-    ...type.button,
-    color: colors.textSecondary,
-    textAlign: 'center'
-  },
-  confirmText: {
-    ...type.button,
-    color: colors.bgBase,
-    textAlign: 'center'
-  },
-  // The desktop's destructive-foreground: dark ink on dark's light red, white on light's.
-  destructiveText: {
-    ...type.button,
-    color: colors.onStatusRed,
-    textAlign: 'center'
-  }
+  quietButton: { backgroundColor: colors.translucentFill },
+  confirmButton: { backgroundColor: colors.accentBlue, ...glassFillEdge(scheme) },
+  quietText: { ...type.button, fontWeight: '500', color: colors.textPrimary, textAlign: 'center' },
+  confirmText: { ...type.button, color: colors.onAccent, textAlign: 'center' },
+  // As iOS draws a destructive answer: red words on the quiet fill.
+  destructiveText: { ...type.button, color: colors.statusRed, textAlign: 'center' }
 }))

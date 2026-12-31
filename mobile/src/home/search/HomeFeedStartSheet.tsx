@@ -66,8 +66,8 @@ export function HomeFeedStartSheet(props: {
                 title={sideChatWith}
                 leading={{
                   label: t('common.back', 'Back'),
-                  onPress: () => setAllBots(false),
-                  takesBack: true
+                  symbol: 'back',
+                  onPress: () => setAllBots(false)
                 }}
               />
             </View>

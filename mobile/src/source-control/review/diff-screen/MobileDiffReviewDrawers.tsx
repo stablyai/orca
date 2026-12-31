@@ -239,9 +239,10 @@ function NoteComposerContent({
         {...(controller.currentItem
           ? { subtitle: getRuntimePathBasename(controller.currentItem.filePath) }
           : {})}
-        leading={{ label: t('common.cancel', 'Cancel'), onPress: onCancel }}
+        leading={{ label: t('common.cancel', 'Cancel'), symbol: 'close', onPress: onCancel }}
         trailing={{
           label: t('common.save', 'Save'),
+          symbol: 'check',
           onPress: () => run(controller.saveComposer),
           busy,
           disabled: !controller.composerBody.trim()

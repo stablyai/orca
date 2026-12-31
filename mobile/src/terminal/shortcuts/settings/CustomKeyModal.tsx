@@ -238,9 +238,14 @@ export function CustomKeyModal({ visible, onClose, onKeysChanged }: Props) {
             title={t('components.customKeyModal.title', 'Add a key')}
             // What the new key will read, kept as a line even when empty so switching kinds doesn't move the title.
             subtitle={kind === 'combo' ? (shortcut?.label ?? '') : macroName}
-            leading={{ label: t('common.cancel', 'Cancel'), onPress: () => guard.leave(onClose) }}
+            leading={{
+              label: t('common.cancel', 'Cancel'),
+              symbol: 'close',
+              onPress: () => guard.leave(onClose)
+            }}
             trailing={{
               label: t('components.customKeyModal.add', 'Add'),
+              symbol: 'check',
               onPress: add,
               disabled: !canAdd
             }}

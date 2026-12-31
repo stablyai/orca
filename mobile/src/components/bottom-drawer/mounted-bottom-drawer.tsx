@@ -24,6 +24,7 @@ import { spacing } from '../../theme/mobile-theme'
 import { resolveBottomDrawerFillHeight } from './bottom-drawer-fill-height'
 import { resolveBottomDrawerKeyboardInset } from './bottom-drawer-keyboard-inset'
 import { bottomDrawerKeyboardFollow } from './bottom-drawer-keyboard-follow'
+import { spaceUnderSheet } from './bottom-drawer-constants'
 import { AutoHeight } from '../motion/AutoHeight'
 import {
   bottomDrawerOffset,
@@ -97,7 +98,7 @@ export type MountedBottomDrawerProps = {
   fullWidth?: boolean
   /** False leaves the screen behind undimmed, for a sheet whose changes show there. */
   dimsBackground?: boolean
-  /** Docked full-width below the sheet (within horizontal safe areas); it pads the bottom safe area itself. */
+  /** Floats over the sheet's foot and stays put as it slides (within horizontal safe areas); it pads the bottom safe area itself. */
   footer?: ReactNode
   /** Shared by drawers that take each other's place, so the next one carries on from where the last was. */
   position?: DrawerPosition
@@ -169,8 +170,8 @@ export function MountedBottomDrawer({
   // Cap/center tablet width while retaining phone’s bottom anchor and drag/keyboard transforms.
   const { isWideLayout, modalMaxWidth } = useResponsiveLayout()
   const insideModalHost = useBottomDrawerModalHost() !== null
-  const footerSpace = footer ? footerHeight : 0
-  const stageHeight = Math.max(0, screenHeight - footerSpace)
+  const stageHeight = screenHeight
+  const floats = !fillAvailable
   const tapHold = useTapHold()
   const contentTouches = tapHold.held ? 'none' : undefined
   // Registered before the open effect below runs, so the page's first open is on the compositor.
@@ -397,7 +398,7 @@ export function MountedBottomDrawer({
     stageHeight - insets.top - spacing.lg - (fillAvailable ? 0 : keyboardInset)
   )
   // Content-sized sheets ease to a new height when what they show changes; fill sheets have a fixed one.
-  const belowContent = footer ? 0 : insets.bottom + spacing.lg
+  const belowContent = footer ? footerHeight : spaceUnderSheet(insets.bottom, floats)
   const contentCap = Math.max(
     0,
     sheetMaxHeight - belowContent - (edgeToEdge ? 0 : HANDLE_AREA_HEIGHT)
@@ -477,14 +478,11 @@ export function MountedBottomDrawer({
           style={[styles.frame, { paddingLeft: insets.left, paddingRight: insets.right }]}
           pointerEvents="box-none"
         >
-          <View
-            style={[styles.anchor, footer ? styles.anchorClipped : null]}
-            pointerEvents="box-none"
-          >
-            {/* The page moves this view, inside the clip, so the sheet still slides behind its footer. */}
+          <View style={styles.anchor} pointerEvents="box-none">
+            {/* The page moves this view, so the footer stays where it is. */}
             <View
               ref={pageLayers.sheetRef}
-              style={[styles.anchor, isWideLayout && styles.anchorWide]}
+              style={[styles.anchor, floats && styles.floatGap, isWideLayout && styles.anchorWide]}
               pointerEvents="box-none"
             >
               <Animated.View
@@ -494,7 +492,8 @@ export function MountedBottomDrawer({
                 testID="bottom-drawer-sheet"
                 style={[
                   styles.drawer,
-                  fillAvailable ? styles.drawerFill : null,
+                  fillAvailable ? styles.drawerFill : styles.drawerGlass,
+                  floats && styles.drawerFloating,
                   {
                     width: '100%',
                     maxWidth: isWideLayout && !fullWidth ? modalMaxWidth : undefined,
@@ -503,10 +502,10 @@ export function MountedBottomDrawer({
                     height: fillHeight,
                     marginBottom: fillAvailable ? keyboardInset : 0,
                     paddingBottom: footer
-                      ? 0
+                      ? footerHeight
                       : fillAvailable && keyboardInset > 0
                         ? spacing.sm
-                        : insets.bottom + spacing.lg
+                        : belowContent
                   },
                   drawerStyle
                 ]}
@@ -515,12 +514,16 @@ export function MountedBottomDrawer({
                 }}
               >
                 <HoldTapsContext.Provider value={tapHold.hold}>{body}</HoldTapsContext.Provider>
-                <View style={styles.bottomExtension} />
+                {floats ? null : <View style={styles.bottomExtension} />}
               </Animated.View>
             </View>
           </View>
           {footer ? (
-            <View onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}>
+            <View
+              style={[styles.footer, { paddingLeft: insets.left, paddingRight: insets.right }]}
+              pointerEvents="box-none"
+              onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}
+            >
               {footer}
             </View>
           ) : null}

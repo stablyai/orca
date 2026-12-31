@@ -105,7 +105,11 @@ function AgentsFilterContent({
     agent: t('agents.groupBy.agent', 'Agent'),
     desktop: t('agents.groupBy.computer', 'Computer')
   }
-  const done = { label: t('agents.filterSheet.done', 'Done'), onPress: onDone }
+  const done = {
+    label: t('agents.filterSheet.done', 'Done'),
+    symbol: 'check',
+    onPress: onDone
+  } as const
   const projectsLabel = t('agents.filterSheet.projects', 'Projects')
   const picked = view.projects
   const main = (
@@ -115,6 +119,7 @@ function AgentsFilterContent({
           title={t('agents.filterSheet.title', 'Filter')}
           leading={{
             label: t('agents.filterSheet.reset', 'Reset'),
+            symbol: 'reset',
             onPress: () => onViewChange(DEFAULT_AGENT_LIST_VIEW),
             disabled: agentsFilterCount(view) === 0
           }}

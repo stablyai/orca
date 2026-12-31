@@ -30,23 +30,24 @@ import { useSystemTextScale } from '../../theme/use-system-text-scale'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { ActionSheetAction } from '../sheets/ActionSheetModal'
 import { useWindowSafeAreaInsets } from '../../layout/side-safe-area'
+import { PullDownMenuPanel } from './PullDownMenuPanel'
 import {
   placePullDownMenu,
   WIDE_MENU_WIDTH,
   type PullDownMenuPlacement
 } from './pull-down-menu-placement'
-import { useMotionState } from '../motion/page-motion'
 import { MotionView } from '../motion/css-transition'
-import { EASE_OUT } from '../motion/sheet-motion-values'
 import { MOTION_ROLES } from '../motion/motion-roles'
 import { pressFeedbackStyle } from '../controls/press-feedback'
+import { GLASS_ON } from '../glass/glass-surface'
 import { useKeyboardPersistingTaps } from '../../platform/keyboard/keyboard-persisting-taps'
 import { fadeOutLikeness } from './menu-likeness'
 import { useInWindowMenuFocusTrap } from './use-in-window-menu-focus-trap'
 
-const { menuOpen, menuClose } = MOTION_ROLES
+const { menuClose } = MOTION_ROLES
 // A sheet still settling over a moving keyboard carries the button with it.
 const KEYBOARD_SETTLE_MS = 300
+const MENU_ROW_INSET = 22
 
 type PullDownMenuGroups = readonly (readonly ActionSheetAction[])[]
 
@@ -189,6 +190,12 @@ export function PullDownMenu({
   const shown: readonly (readonly (ActionSheetAction | ClosedPullDownMenuItem)[])[] =
     frozen?.groups ?? liveGroups
 
+  const everyItem = shown.flat()
+  // Labels line up down the whole menu, as iOS's do, whichever items carry a check or an icon.
+  const columns = {
+    check: everyItem.some((item) => item.checked !== undefined),
+    icon: everyItem.some((item) => item.icon || 'renderedIcon' in item || 'renderIcon' in item)
+  }
   const panelRef = useRef<unknown>(null)
   const press = (action: ActionSheetAction) => {
     if (action.closeBeforePress) {
@@ -244,29 +251,28 @@ export function PullDownMenu({
         accessibilityLabel={t('components.pullDownMenu.close', 'Close menu')}
       />
       {placement ? (
-        <PullDownMenuPanel nodeRef={panelRef} visible={visible} placement={placement} align={align}>
+        <PullDownMenuPanel
+          nodeRef={panelRef}
+          visible={visible}
+          placement={placement}
+          align={align}
+          anchorRef={anchorRef}
+        >
           <View style={styles.menuClip}>
             <ScrollView
               bounces={false}
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="always"
+              contentContainerStyle={styles.menuContent}
             >
               {shown.map((group, groupIndex) => (
-                <View
-                  key={groupIndex}
-                  style={
-                    groupIndex > 0 &&
-                    // Two single items read as one list: a hairline, not the band.
-                    (group.length === 1 && shown[groupIndex - 1].length === 1
-                      ? styles.itemDivider
-                      : styles.groupGap)
-                  }
-                >
-                  {group.map((action, index) => (
+                <View key={groupIndex}>
+                  {groupIndex > 0 ? <View style={styles.groupLine} /> : null}
+                  {group.map((action) => (
                     <PullDownMenuRow
                       key={action.id ?? action.label}
                       action={action}
-                      divided={index > 0}
+                      columns={columns}
                       disabled={!visible}
                       wrapLabels={wrapLabels}
                       stacked={stacked}
@@ -310,14 +316,14 @@ export function PullDownMenu({
 
 function PullDownMenuRow({
   action,
-  divided,
+  columns,
   disabled,
   wrapLabels,
   stacked,
   onPress
 }: {
   action: ActionSheetAction | ClosedPullDownMenuItem
-  divided: boolean
+  columns: { check: boolean; icon: boolean }
   disabled: boolean
   wrapLabels: boolean
   stacked: boolean
@@ -330,14 +336,12 @@ function PullDownMenuRow({
   const pressReadAhead = usePressReadAhead(action.readAhead)
   const Icon = action.icon
   const tint = action.destructive ? colors.statusRed : colors.textPrimary
-  const check = action.checked ? <Check size={17} color={tint} strokeWidth={2.2} /> : null
   const icon =
     'renderedIcon' in action
       ? action.renderedIcon
       : 'renderIcon' in action && action.renderIcon
         ? action.renderIcon()
-        : Icon && <Icon size={17} color={tint} strokeWidth={2} />
-  const trailing = check ?? (stacked ? null : icon)
+        : Icon && <Icon size={20} color={tint} strokeWidth={1.8} />
   return (
     <Pressable
       disabled={disabled || action.disabled || action.loading}
@@ -353,7 +357,6 @@ function PullDownMenuRow({
           style={[
             styles.item,
             (stacked || largerText) && styles.itemPadded,
-            divided && styles.itemDivider,
             pressFeedbackStyle('row', pressed, {
               fill: colors.translucentFill,
               reduceMotion
@@ -361,8 +364,13 @@ function PullDownMenuRow({
             action.disabled && styles.itemDisabled
           ]}
         >
-          {stacked && icon ? <View style={styles.fixedIcon}>{icon}</View> : null}
-          <View style={[styles.labelBlock, stacked && styles.labelBlockStacked]}>
+          {columns.check ? (
+            <View style={styles.checkColumn}>
+              {action.checked ? <Check size={16} color={tint} strokeWidth={2.6} /> : null}
+            </View>
+          ) : null}
+          {columns.icon ? <View style={styles.iconColumn}>{icon}</View> : null}
+          <View style={styles.labelBlock}>
             <Text
               style={[styles.label, wrapLabels && styles.labelWrapped, { color: tint }]}
               numberOfLines={wrapLabels ? undefined : stacked || largerText ? 2 : 1}
@@ -386,99 +394,34 @@ function PullDownMenuRow({
               {action.status}
             </Text>
           ) : null}
-          {trailing ? <View style={styles.fixedIcon}>{trailing}</View> : null}
         </MotionView>
       )}
     </Pressable>
   )
 }
 
-// Mounted only while placed, so a closed menu in every row of a list carries no motion state.
-function PullDownMenuPanel({
-  nodeRef,
-  visible,
-  placement,
-  align,
-  children
-}: {
-  nodeRef: RefObject<unknown>
-  visible: boolean
-  placement: PullDownMenuPlacement
-  align: PullDownMenuProps['align']
-  children: ReactNode
-}) {
-  const styles = useThemedStyles(stylesSheet)
-  // Drawn small and clear first, then grows: its motion needs a drawn element to start from.
-  const [drawn, setDrawn] = useState(false)
-  const open = visible && drawn
-  const fade = useMotionState(
-    { opacity: open ? 1 : 0 },
-    { duration: open ? menuOpen.opacityMs : menuClose.opacityMs, curve: EASE_OUT }
-  )
-  const grow = useMotionState(
-    { scale: open ? 1 : visible ? menuOpen.fromScale : menuClose.toScale },
-    { duration: open ? menuOpen.scaleMs : menuClose.opacityMs, curve: EASE_OUT }
-  )
-  const fadeRef = fade.ref
-  const outerRef = useCallback(
-    (node: unknown) => {
-      fadeRef(node)
-      nodeRef.current = node
-      setDrawn(node != null)
-    },
-    [fadeRef, nodeRef]
-  )
-  return (
-    <MotionView ref={outerRef} style={[styles.placed, placement, fade.style]}>
-      <MotionView
-        ref={grow.ref}
-        style={[
-          styles.menu,
-          { maxHeight: placement.maxHeight },
-          // Grows out of the button it hangs from rather than from its own middle.
-          {
-            transformOrigin: `${'top' in placement ? 'top' : 'bottom'} ${align === 'center' ? 'center' : align === 'start' ? 'left' : 'right'}`
-          },
-          grow.style
-        ]}
-        accessibilityRole="menu"
-      >
-        {children}
-      </MotionView>
-    </MotionView>
-  )
-}
-
-const stylesSheet = themedStyleSheet((colors, scheme) => ({
-  placed: { position: 'absolute' },
+const stylesSheet = themedStyleSheet((colors) => ({
   // As a sheet's backdrop: focused as the menu opens, with no ring around the whole screen.
   outside: { ...StyleSheet.absoluteFill, outlineStyle: 'solid', outlineWidth: 0 },
   // Above any sheet sharing the window.
   inWindow: { ...StyleSheet.absoluteFill, zIndex: 1200, elevation: 1200 },
-  // Casts the shadow without overflow: 'hidden', which clips CALayer shadows on iOS.
-  menu: {
-    borderRadius: radii.surface,
-    backgroundColor: colors.sheetGroup,
-    shadowColor: '#000',
-    shadowOpacity: scheme === 'dark' ? 0.45 : 0.18,
-    shadowRadius: 24,
-    shadowOffset: { width: 0, height: 10 },
-    elevation: 12
-  },
   // Clips pressed-row highlights and scroll content to the continuous rounded border.
   menuClip: {
     flexShrink: 1,
-    borderRadius: radii.surface,
+    borderRadius: radii.menu,
     overflow: 'hidden',
-    borderWidth: 1,
+    borderWidth: GLASS_ON ? 0 : 1,
     borderColor: colors.floatingCardBorder
   },
-  groupGap: {
-    borderTopWidth: spacing.xsm,
-    borderTopColor: colors.sheetSurface
+  menuContent: { paddingVertical: 10 },
+  groupLine: {
+    height: StyleSheet.hairlineWidth,
+    marginVertical: 10,
+    marginHorizontal: MENU_ROW_INSET,
+    backgroundColor: colors.separator
   },
   footer: {
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: MENU_ROW_INSET,
     paddingVertical: spacing.sm
   },
   footerDivider: {
@@ -493,25 +436,21 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
     minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
     gap: spacing.md,
-    paddingHorizontal: spacing.lg
+    paddingHorizontal: MENU_ROW_INSET
   },
   itemPadded: { paddingVertical: spacing.sm },
-  itemDivider: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.separator
-  },
   itemDisabled: {
     opacity: 0.4
   },
-  // Beside a long label the page would shrink it to a dot.
-  fixedIcon: { flexShrink: 0 },
+  // Fixed, so a long label never squeezes them.
+  checkColumn: { width: 16, flexShrink: 0, marginLeft: -6, marginRight: -4 },
+  iconColumn: { width: 24, flexShrink: 0, alignItems: 'center' },
   labelBlock: {
+    flexGrow: 1,
     flexShrink: 1,
     gap: 2
   },
-  labelBlockStacked: { flexGrow: 1 },
   label: {
     ...type.rowTitle,
     flexShrink: 1
