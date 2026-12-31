@@ -7,10 +7,13 @@ import { isDeepStrictEqual } from 'node:util'
 import { diffArrays } from 'diff'
 import { applyBotMemoryChange, botMemoryChange, botMemoryDate } from '#shared/bot-memory-lines'
 import type { Bot } from '#shared/bot-types'
+import { whoAsked } from '#shared/bots/access/bot-acts-for'
+import { botAccountDisplayName } from '#shared/bots/chats/bot-home-of'
 import type { BotMemoryHistoryView } from '#shared/bots/soul-memory/bot-memory-history'
 import { BOT_WISH_LIMITS, type BotWish, type BotWishPage } from '#shared/bots/wishes/bot-wish'
 import { BotItemError } from '../items/bot-item-error'
 import type { BotMemoryRecord } from '../soul-memory/bot-memory-record'
+import { teammateOf } from '../turns/bot-turn-audience'
 import { botHomeFolder, type BotHomeFilesystem } from '../workspaces/bot-home'
 import type { BotWishStore, StoredWish } from './bot-wish-store'
 import { readBotWish, readNewerLine, type BotWishReading } from './bot-wish-text'
@@ -53,7 +56,9 @@ export class BotWishes {
       Promise.all(
         this.ofBot(botId)
           .filter(({ decided }) => !decided)
-          .map(async (wish) => viewOf(wish, wish.saving ? undefined : (await this.read(wish)).fit))
+          .map(async (wish) =>
+            viewOf(this.named(wish), wish.saving ? undefined : (await this.read(wish)).fit)
+          )
       )
     )
   }
@@ -64,10 +69,15 @@ export class BotWishes {
       const { edits, decided, saving, told } = wish
       if (decided || saving) {
         const { text, by, at } = (decided ?? saving)!
-        return { ...viewOf(wish), edits, text, ...(decided ? { decided: { by, at } } : {}) }
+        return {
+          ...viewOf(this.named(wish)),
+          edits,
+          text,
+          ...(decided ? { decided: { by, at } } : {})
+        }
       }
       const { fit, ...seen } = await this.read(wish)
-      return { ...viewOf(wish, fit), edits, told, ...seen }
+      return { ...viewOf(this.named(wish), fit), edits, told, ...seen }
     })
   }
 
@@ -330,11 +340,34 @@ export class BotWishes {
     const read: BotWishReading = today === null ? { fit: 'unread' } : readBotWish(wish, today)
     const seen =
       today !== null && read.fit === 'changed'
-        ? { ...read, ...readNewerLine(wish, today, this.ofBot(wish.botId)) }
+        ? {
+            ...read,
+            ...readNewerLine(
+              wish,
+              today,
+              this.ofBot(wish.botId).map((one) => this.named(one))
+            )
+          }
         : read
     const { id, edits, title, why, told } = wish
     const shown = JSON.stringify([id, edits, title, why, told, today, seen])
     return { ...seen, mark: createHash('sha256').update(shown).digest('hex') }
+  }
+
+  /** As the owner and admins see it: whoever asked without a name, as the Share window names them. Their mail
+   *  is never stored here, nor told to the bot. */
+  private named(wish: StoredWish): StoredWish {
+    const shares = this.botOf(wish.botId)?.shares ?? []
+    const unnamed = whoAsked(wish.people).filter(
+      (one) => one.kind === 'person' && (!one.name || one.name.includes('@'))
+    )
+    const names = unnamed.flatMap((one) => {
+      const share = shares.find(
+        (entry) => entry.kind === 'account' && entry.accountId === teammateOf(one)?.accountId
+      )
+      return botAccountDisplayName(share) ?? []
+    })
+    return wish.askedBy ? wish : { ...wish, askedBy: [...new Set(names)].join(', ') || null }
   }
 
   /** None once the bot is gone, even if its wishes could not be deleted. */

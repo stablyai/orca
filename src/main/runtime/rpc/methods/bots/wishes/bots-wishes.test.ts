@@ -489,6 +489,21 @@ describe('a wish for the soul or memory', () => {
     expect(offered).toBeGreaterThan(6)
   })
 
+  it('shows the mail of somebody without a name to who decides, never to the bot or its memory', async () => {
+    const mail = 'lea@example.com'
+    const unnamed = { ...share(LEA, ''), email: mail }
+    BOT.shares = [share(BEN, 'Ben Cole'), unnamed]
+    writeFileSync(memoryFile(), '- Keep red\n')
+    const edits = [{ old: '', next: 'Ben pays.' }]
+    const id = await ask({ file: 'memory', edits, askedBy: null })
+    expect(await show(id)).toMatchObject({ askedBy: mail })
+    expect(await call(null, 'list')).toMatchObject([{ askedBy: mail }])
+    await press(id)
+    await vi.waitFor(() => expect(sent).toHaveLength(1))
+    const kept = [sent, await memory.history(BOT.id), store.all(), text(memoryFile())]
+    expect(JSON.stringify(kept)).not.toContain(mail)
+  })
+
   it('has no requests of a deleted bot, and follows the profile', async () => {
     const id = await ask()
     bots = []

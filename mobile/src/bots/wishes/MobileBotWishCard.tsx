@@ -3,6 +3,7 @@ import { Fragment, useMemo, useState } from 'react'
 import { Text, View } from 'react-native'
 import type { BotWishPage } from '../../../../src/shared/bots/wishes/bot-wish'
 import {
+  botWishAbout,
   botWishCard,
   botWishFileName,
   botWishListTitle,
@@ -120,7 +121,7 @@ export function MobileBotWishCard({
       : status === 'saving'
         ? t('bots.wish.saving', 'Orca can’t tell yet if this was saved')
         : askedBy
-          ? t('bots.wish.about', '{{what}}, asked for by {{name}}', { what: about, name: askedBy })
+          ? botWishAbout(about, askedBy, t)
           : about
   const lead = today && !rests ? (card.question ?? title) : title
   const send = (says: string, picked: BotWishAnswer | { words: string }) =>

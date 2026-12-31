@@ -27,6 +27,9 @@ export function botWishListTitle({ file, title, fit }: BotWish, t: Translate): s
     : t('bots.wish.list', '{{file}}: {{title}}', values)
 }
 
+export const botWishAbout = (what: string, name: string, t: Translate): string =>
+  t('bots.wish.about', '{{what}}, asked for by {{name}}', { what, name })
+
 /** Where a wish stands for an item: its key among what needs the owner, and what its page opens by. */
 export const botWishKey = (id: string): string => `wish:${id}`
 export const botWishIdOf = (key: string): string | null =>
@@ -113,7 +116,17 @@ export function botWishCard(page: BotWishPage, botName: string, t: Translate): B
   if (fit !== 'changed') {
     return {
       sentence: why,
-      texts: text ? [change(name, text.before, text.after, wanted)] : [],
+      texts: text
+        ? [
+            change(
+              // The bot's own sentence names nobody it knows no name of.
+              page.askedBy?.includes('@') ? botWishAbout(name, page.askedBy, t) : name,
+              text.before,
+              text.after,
+              wanted
+            )
+          ]
+        : [],
       question: questionOf(file, edits, t),
       answers: [approve, decline]
     }

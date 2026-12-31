@@ -36441,6 +36441,7 @@
     },
     "wish": {
       "you": "you",
+      "about": "{{what}}, asked for by {{name}}",
       "working": "{{name}} is working on it",
       "saving": "Orca can’t tell yet if this was saved",
       "approvedBy": "Approved by {{name}}",
