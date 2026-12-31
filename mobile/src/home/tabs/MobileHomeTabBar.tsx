@@ -9,6 +9,7 @@ import Animated, {
 import { AgentSpinnerActiveContext } from '../../agents/presentation/agent-spinner-visibility'
 import { pressFeedbackStyle } from '../../components/controls/press-feedback'
 import { CountBadge } from '../../components/feedback/CountBadge'
+import { SecondTabTapsContext, type SecondTabTaps } from '../../components/nav-bar/second-tab-tap'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { spacing, type } from '../../theme/mobile-theme'
@@ -59,6 +60,13 @@ export function MobileHomeTabBar(props: {
   const styles = useThemedStyles(stylesSheet)
   const { rail = false } = props
   const labels = useHomeTabLabels()
+  // A tab holds about ten letters, so the longest names have a shorter one here.
+  const shortLabels: Partial<typeof labels> = {
+    workspaces: t('home.tabBar.workspaces', 'Workspaces'),
+    activity: t('home.tabBar.activity', 'Activity'),
+    automations: t('home.tabBar.automations', 'Automations'),
+    artifacts: t('home.tabBar.artifacts', 'Artifacts')
+  }
   const inMore = props.order.slice(HOME_BAR_SLOTS)
   const tabs: HomeBarItemId[] = ['feed', ...props.order.slice(0, HOME_BAR_SLOTS)]
   const badgeInMore = (id: HomeDestinationId) => (inMore.includes(id) ? (props.badges[id] ?? 0) : 0)
@@ -77,7 +85,8 @@ export function MobileHomeTabBar(props: {
         <TabButton
           key={tab}
           icon={HOME_TAB_ICONS[tab]}
-          label={labels[tab]}
+          label={shortLabels[tab] ?? labels[tab]}
+          fullLabel={labels[tab]}
           selected={tab === props.active && !props.moreOpen}
           rail={rail}
           badge={props.badges[tab] ?? 0}
@@ -101,6 +110,8 @@ export function MobileHomeTabBar(props: {
 function TabButton(props: {
   icon: (props: HomeTabIconProps) => React.JSX.Element
   label: string
+  /** What a screen reader says when the label is a short form. */
+  fullLabel?: string
   selected: boolean
   badge: number
   onPress: () => void
@@ -112,11 +123,12 @@ function TabButton(props: {
   const styles = useThemedStyles(stylesSheet)
   const label = useCappedType(type.tabLabel, LABEL_MAX_TEXT_SCALE)
   const Icon = props.icon
+  const { fullLabel = props.label } = props
   const tint = props.selected ? colors.textPrimary : colors.textMuted
   return (
     <Pressable
       accessibilityRole="tab"
-      accessibilityLabel={props.badge > 0 ? `${props.label}, ${props.badge}` : props.label}
+      accessibilityLabel={props.badge > 0 ? `${fullLabel}, ${props.badge}` : fullLabel}
       accessibilityState={{
         selected: props.selected,
         ...(props.expanded !== undefined && { expanded: props.expanded })
@@ -142,14 +154,17 @@ function TabButton(props: {
 export function HomeTabPane(props: {
   visible: boolean
   spinnerActive: boolean
+  secondTaps: SecondTabTaps | null
   children: ReactNode
 }) {
   const styles = useThemedStyles(stylesSheet)
   return (
     <View style={props.visible ? styles.fill : styles.hidden}>
-      <AgentSpinnerActiveContext value={props.spinnerActive}>
-        {props.children}
-      </AgentSpinnerActiveContext>
+      <SecondTabTapsContext value={props.secondTaps}>
+        <AgentSpinnerActiveContext value={props.spinnerActive}>
+          {props.children}
+        </AgentSpinnerActiveContext>
+      </SecondTabTapsContext>
     </View>
   )
 }
@@ -212,7 +227,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   tab: {
     flex: 1,
+    minWidth: 0,
     minHeight: 44,
+    paddingHorizontal: 2,
     alignItems: 'center',
     gap: 3,
     paddingTop: 2

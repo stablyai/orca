@@ -92,10 +92,10 @@ export function registerMainProcessIpcHandlers(): void {
     return consumePendingOpenMainView(event.sender.id)
   })
   ipcMain.handle('ui:consumePendingSkillShare', () => state.deepLinks.consumeSkillShare())
-  ipcMain.handle('ui:consumePendingBotLink', async () => {
+  ipcMain.handle('ui:consumePendingBotLink', async (event) => {
     const { areHostBotsEnabled } = await import('../bots/access/bot-team-policy')
     // Bots off: the link only brings Orca forward.
-    if (!areHostBotsEnabled(state.store?.getSettings())) {
+    if (!areHostBotsEnabled(state.store?.getSettings() ?? state.nativeSettings?.getSettings())) {
       state.deepLinks.discardConnectorLinks()
       state.deepLinks.consumeBotLink()
       return null
@@ -117,6 +117,19 @@ export function registerMainProcessIpcHandlers(): void {
     if (botShareId) {
       return { kind: 'bot-share', shareId: botShareId }
     }
+    if (state.backend?.role === 'runtime') {
+      const backend = state.backend
+      return state.deepLinks.resolveBotLink(async (link) => {
+        const lifetime = abortWhenRendererGone(event.sender)
+        try {
+          const { createBackendDesktopCoreCalls } =
+            await import('../ipc/runtime-client/backend-core-calls')
+          return await createBackendDesktopCoreCalls(backend).openBotDeepLink(link, lifetime.signal)
+        } finally {
+          lifetime.dispose()
+        }
+      })
+    }
     const link = state.deepLinks.consumeBotLink()
     if (!link) {
       return null
@@ -125,14 +138,7 @@ export function registerMainProcessIpcHandlers(): void {
       return { kind: 'missing' }
     }
     const { openBotDeepLink } = await import('../bots/links/bot-deep-link-open')
-    return openBotDeepLink(state.store, link, async (sessionId) => {
-      if (!state.core.runtime) {
-        return []
-      }
-      const { readSessionWorkers } =
-        await import('../runtime/rpc/methods/orchestration/worker/session-workers-method')
-      return readSessionWorkers(state.core.runtime, sessionId, { connectorOnly: true })
-    })
+    return openBotDeepLink(state.store, link, state.core.runtime)
   })
   ipcMain.handle('ui:consumePendingQuitAndStopAllSessions', (event) =>
     consumeQuitAndStopAllSessionsRequest(event.sender.id)

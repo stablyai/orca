@@ -197,7 +197,6 @@
       "invalidPairingCode": "Неверный код сопряжения — скопируйте его с компьютера и вставьте ещё раз",
       "invalidQrCode": "Неверный QR-код Orca",
       "openSettings": "Открыть настройки",
-      "pairingFailed": "Не удалось выполнить сопряжение: {{error}}",
       "pasteCodeMessage": "Скопируйте код, показанный под QR-кодом на компьютере.",
       "pasteCodePlaceholder": "orca://pair?code=... или вставьте код",
       "pasteCodeTitle": "Вставить код сопряжения",
@@ -272,7 +271,6 @@
       "predictiveEchoStyle": "Стиль предсказанного текста"
     },
     "pairing": {
-      "connectTimedOut": "Компьютер не ответил за {{seconds}} с.",
       "codeExpired": "Срок действия этого кода истёк, или он уже использован. Покажите новый код на компьютере.",
       "noAnswer": "Компьютер не ответил. Убедитесь, что он не в спящем режиме и Orca открыта, затем повторите попытку.",
       "looking": "Поиск вашего компьютера…",
@@ -3382,7 +3380,8 @@
     },
     "emptyState": {
       "connectComputer": "Подключите компьютер",
-      "openSettingsMobile": "Откройте Orca на компьютере, затем «Настройки → Мобильные устройства»."
+      "openSettingsMobile": "Откройте Orca на компьютере, затем «Настройки → Мобильные устройства».",
+      "getOrca": "На компьютере ещё нет Orca? Скачайте её на orca.dev"
     },
     "automationsTab": {
       "connectDesktop": "Подключите {{desktop}}, чтобы просматривать и запускать автоматизации.",
@@ -3428,6 +3427,12 @@
       "more": "Ещё",
       "activity": "Активность",
       "sessions": "Обсуждения"
+    },
+    "tabBar": {
+      "workspaces": "Области",
+      "activity": "Активность",
+      "automations": "Сценарии",
+      "artifacts": "Артефакты"
     },
     "usage": {
       "active": "Активна",
@@ -3928,7 +3933,9 @@
       "projectUnavailableOnHost": "Проект этого элемента недоступен на этом хосте.",
       "searchFailed": "Ошибка поиска",
       "selectedAgentDisabled": "Выбранный агент отключён. Выберите включённого агента перед созданием.",
-      "jiraLinkFailed": "Не удалось загрузить эту ссылку Jira. Очистите поле и вставьте её снова."
+      "jiraLinkFailed": "Не удалось загрузить эту ссылку Jira. Очистите поле и вставьте её снова.",
+      "noBase": "Не удалось найти исходную ветку. Выберите другую и повторите попытку.",
+      "noGitAccess": "Компьютеру не удалось войти на Git-сервер этого проекта."
     },
     "projectTargets": {
       "hostsConfigured": "Настроено хостов: {{count}}"
@@ -3938,7 +3945,7 @@
       "taskUnconfirmed": "Orca не удалось подтвердить отправку задачи. Проверьте рабочее пространство перед повторной отправкой.",
       "draftSaveFailed": "Не удалось сохранить изменения черновика. Перед повторной отправкой проверьте рабочее пространство.",
       "draftKept": "Чтобы найти черновик, снова откройте «Новое рабочее пространство».",
-      "promptNeedsUpdate": "Обновите Orca на этом компьютере, чтобы отправлять задачу при запуске.",
+      "promptNeedsNewerOrca": "Чтобы начать с задачи, нужна более новая версия.",
       "taskNotSent": "Задача не отправлена. Чтобы найти черновик, снова откройте «Новое рабочее пространство».",
       "newWorkspace": "Новое рабочее пространство",
       "messageBot": "Сообщение для {{name}}",
@@ -3985,8 +3992,7 @@
       "noProject": "Без проекта",
       "noProjectNeedsNewerOrca": "Чтобы начать без проекта, нужна более новая версия.",
       "noProjectNeedsUpdate": "Обновите Orca",
-      "startWithoutProject": "Начать без проекта",
-      "updateForNoProject": "Обновите Orca на этом компьютере, чтобы начать без проекта."
+      "startWithoutProject": "Начать без проекта"
     }
   },
   "notifications": {
@@ -4956,7 +4962,6 @@
     "quickCommandRow": {
       "copyCommand": "Скопировать «{{label}}»",
       "copyFailed": "Не удалось скопировать",
-      "deleteCommand": "Удалить «{{label}}»",
       "editCommand": "Изменить «{{label}}»",
       "nothingToCopy": "Копировать нечего",
       "runCommand": "Запустить «{{label}}»"
@@ -5049,8 +5054,8 @@
     "terminalActionSheetActions": {
       "clearTerminal": "Очистить терминал",
       "rename": "Переименовать",
-      "switchToDesktop": "Включить режим компьютера",
-      "switchToPhone": "Включить режим телефона"
+      "useDesktopWidth": "Использовать ширину компьютера",
+      "fitToPhone": "Подогнать под телефон"
     },
     "terminalLiveInputStatus": {
       "listening": "Прослушивание",
@@ -5385,10 +5390,8 @@
       "stopWorking": "{{title}} ещё работает. При закрытии вкладки работа остановится.",
       "stopConfirm": "Остановить и закрыть",
       "olderCount": "Более старых: {{count}}",
-      "closeFinished_few": "Закрыть {{count}} завершённые вкладки",
-      "closeFinished_many": "Закрыть {{count}} завершённых вкладок",
-      "closeFinished_one": "Закрыть {{count}} завершённую вкладку",
-      "closeFinished_other": "Закрыть {{count}} завершённой вкладки",
+      "closeFinished": "Закрыть завершённые",
+      "tabs": "Вкладки",
       "closeFinishedTitle_few": "Закрыть {{count}} завершённые вкладки?",
       "closeFinishedTitle_many": "Закрыть {{count}} завершённых вкладок?",
       "closeFinishedTitle_one": "Закрыть {{count}} завершённую вкладку?",
@@ -6277,7 +6280,7 @@
       "agentCannotGenerateBranchName": "Агент «{{agent}}» не поддерживает генерацию названий веток для функции «ИИ для управления версиями». Поддерживаемые агенты: {{agents}} или «Своя команда».",
       "agentCannotGenerateChatName": "Агент «{{agent}}» не поддерживает генерацию названий чатов. Поддерживаемые агенты: {{agents}} или «Своя команда».",
       "noModelForAgent": "Для {{label}} нет доступных моделей.",
-      "planCustomCommandEmpty": "Своя команда не задана. Добавьте её в разделе «Настройки → Git → Сообщения коммитов с ИИ».",
+      "planCustomCommandEmpty": "Своя команда не задана. Добавьте её в разделе «Настройки → Git и проверка кода → Настройки ИИ для управления версиями по умолчанию».",
       "planAgentUnsupported": "Агент «{{agent}}» не поддерживает генерацию сообщений коммитов с помощью ИИ.",
       "planModelUnavailable": "Модель «{{model}}» недоступна для {{label}}.",
       "planModelWithoutThinking": "Модель «{{model}}» не поддерживает настройку глубины рассуждений.",
@@ -6492,17 +6495,9 @@
       "browseProjects": "Просмотреть проекты",
       "chooseProject": "Выберите проект GitHub",
       "currentIteration": "Текущее",
-      "emptyField": "Пусто",
-      "issueSubtitle": "Задача · {{repository}}{{number}}",
-      "itemSubtitle": "Элемент проекта · {{repository}}{{number}}",
       "items": "Элементы",
-      "moreFields_few": "+{{count}} поля",
-      "moreFields_many": "+{{count}} полей",
-      "moreFields_one": "+{{count}} поле",
-      "moreFields_other": "+{{count}} поля",
       "noField": "Без {{field}}",
       "noItems": "В проекте нет элементов",
-      "pullRequestSubtitle": "Пул-реквест · {{repository}}{{number}}",
       "linkedPullRequestsOverflow": "Ещё {{count}}",
       "loading": "Загрузка проекта…",
       "noMatches": "Подходящих элементов проекта нет."
@@ -6646,44 +6641,17 @@
       "viewNumber": "Представление № {{number}}",
       "viewOrder": "Порядок представления"
     },
-    "projectComments": {
-      "comments_few": "{{count}} комментария",
-      "comments_many": "{{count}} комментариев",
-      "comments_one": "{{count}} комментарий",
-      "comments_other": "{{count}} комментария",
-      "discussion": "Обсуждение",
-      "noComments": "Комментариев нет.",
-      "resolvedCommentBy": "Закрытый комментарий от {{author}}",
-      "resolvedThreadBy": "Закрытое обсуждение от {{author}}",
-      "show": "Показать"
-    },
     "projectDetailDrawer": {
       "addRepositoryFromDesktop": "Репозиторий {{repository}} не добавлен в Orca. Добавьте его в настольном приложении, затем обновите раздел «Задачи» в мобильном приложении.",
-      "closeItem": "Закрыть элемент",
-      "copyGitHubLink": "Скопировать ссылку на GitHub",
       "copyRepository": "Скопировать имя репозитория",
-      "createWorkspace": "Создать рабочее пространство",
       "draftIssue": "Черновик задачи",
       "issue": "Задача",
-      "mergePullRequest": "Слить пул-реквест",
-      "mergeRepositoryRequirement": "Для слияния добавьте этот репозиторий в Orca.",
       "openInGitHub": "Открыть на GitHub",
-      "projectItem": "Элемент проекта",
-      "projectSubtitle": "Проект GitHub · {{repository}}{{itemNumber}}",
       "pullRequest": "Пул-реквест",
-      "reopenItem": "Открыть элемент заново",
       "repositoryNotInOrca": "Репозиторий не добавлен в Orca",
-      "status": "Статус",
-      "type": "Тип",
-      "workspaceCreationRequirement": "Рабочие пространства можно создавать только на основе задач и пул-реквестов GitHub.",
       "notInOrca": "Нет в Orca",
       "cloneTo": "Клонировать на {{host}}",
       "chooseItsFolder": "Выбрать папку…"
-    },
-    "projectMetadataEditors": {
-      "description": "Описание",
-      "noDescription": "Описания нет.",
-      "title": "Заголовок"
     },
     "providerPickers": {
       "allRepositories": "Все репозитории",
@@ -6830,6 +6798,7 @@
       "orderBy": "Упорядочить по",
       "title": "Фильтр и отображение",
       "done": "Готово",
+      "reset": "Сбросить",
       "repositories": "Репозитории",
       "sort": "Сортировка",
       "project": "Проект",
@@ -6966,13 +6935,9 @@
       "addProjectFailed": "Не удалось добавить проект.",
       "addRepoBeforeCreateWorkspace": "Добавьте репозиторий элемента проекта в Orca перед созданием рабочего пространства.",
       "expectedProjectUrlOrOwnerNumber": "Ожидался URL проекта или формат owner/number.",
-      "itemNotEditableOnMobile": "Этот элемент проекта нельзя изменить с мобильного устройства.",
       "loadProjectViewFailed": "Не удалось загрузить представление проекта",
-      "mergePullRequestFailed": "Не удалось выполнить слияние пул-реквеста",
       "noSupportedViews": "В этом проекте нет поддерживаемых представлений.",
       "selectProjectFailed": "Не удалось выбрать проект",
-      "updateGitHubItemFailed": "Не удалось обновить элемент GitHub",
-      "updateItemFailed": "Не удалось обновить элемент",
       "updateStatusFailed": "Не удалось обновить статус"
     },
     "workspaceCreationErrors": {
@@ -9469,7 +9434,7 @@
       "groupBotGone": "Выбранный бот больше недоступен.",
       "groupLocalOnly": "Пока группы поддерживают только ботов на этом локальном хосте.",
       "groupChanged": "Группа изменилась. Откройте это окно заново и попробуйте ещё раз.",
-      "groupReplierGone": "Выберите текущего участника в разделе «Ответы в комнате».",
+      "groupReplierGone": "Выберите текущего участника в разделе «Ответы:».",
       "groupEmptyBeforeThread": "Все боты покинули эту группу. Добавьте бота, прежде чем начинать обсуждение.",
       "groupNeedsLocalBot": "В этой группе должен быть хотя бы один бот на этом компьютере.",
       "groupNameTaken": "{{name}} уже в этой группе. У участников должны быть разные имена, чтобы упоминания были однозначными.",
@@ -11129,7 +11094,6 @@
     }
   },
   "artifacts": {
-    "checkFailed": "Не удалось проверить публикацию артефактов. Повторите попытку, чтобы проверить этот компьютер.",
     "openError": "Не удалось открыть ссылку",
     "back": "Назад к артефактам",
     "phone": "Использовать макет для телефона",

@@ -15,7 +15,7 @@ import type {
 // Stalled entries persist until PTY/generation removal; bound the backlog.
 const REQUESTS_PER_PTY_LIMIT = 1_024
 
-export type AgentPromptRequestBaseline = {
+type AgentPromptRequestBaseline = {
   generation: number
   requestId: string
   baselineWorkingSequence: number

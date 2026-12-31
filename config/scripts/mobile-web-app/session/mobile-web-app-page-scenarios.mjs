@@ -84,18 +84,19 @@ const HOME_SCENARIO = {
     const pair = words('home.computers.pairComputer')
     await text(pair).waitFor()
     await openTab(words('home.tabs.bots'), 'Scout')
-    await openTab(words('home.tabs.sessions'), 'Claude Chat')
+    await openTab(words('home.tabs.sessions'), 'Annotate capabilities')
     await openTab(words('homeSessions.segments.workspaces'), 'forks')
     await openTab(words('home.tabs.feed'), pair)
     await openFromMore(words('home.tabs.usage'), 'personal@example.com')
     await openFromMore(words('home.tabs.automations'), words('home.automationsTab.needsNewerOrca'))
     await openFromMore(words('home.tabs.activity'), words('activity.empty.caughtUp'))
     await openFromMore(words('home.more.artifacts'), 'Launch dashboard')
-    const opened = once(calls, 'native.link.open')
+    const opened = once(calls, 'notify.navigate')
     await text('Launch dashboard').click()
-    const [{ url }] = await opened
-    if (url !== ARTIFACT_URL) {
-      throw new Error(`The artifact opened ${url}`)
+    const [{ href }] = await opened
+    const screen = new URL(href, 'app://orca')
+    if (screen.pathname !== '/artifact' || screen.searchParams.get('url') !== ARTIFACT_URL) {
+      throw new Error(`The artifact opened ${href}`)
     }
   }
 }

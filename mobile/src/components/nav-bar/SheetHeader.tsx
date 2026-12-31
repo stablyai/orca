@@ -1,4 +1,12 @@
-import { Fragment, isValidElement, useContext, type ReactNode } from 'react'
+import {
+  Fragment,
+  isValidElement,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode
+} from 'react'
 import {
   ActivityIndicator,
   Animated,
@@ -7,6 +15,7 @@ import {
   StyleSheet,
   Text,
   View,
+  type HostInstance,
   type StyleProp,
   type ViewStyle
 } from 'react-native'
@@ -16,6 +25,8 @@ import { feedback, pressedStyle, radii, spacing, type } from '../../theme/mobile
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useLargeSystemText } from '../../theme/use-large-system-text'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { useStartTick } from '../../platform/haptics/start-tick'
+import { ControlSwap, SwapFace } from '../motion/ControlSwap'
 import { NAV_BAR_BUTTON_SIZE, NavBarButton, NavBarButtonOnSheetContext } from './NavBarButton'
 import { SheetPageBarContext, useSheetPageTop } from './sheet-page-scroll'
 
@@ -81,10 +92,14 @@ export function SheetHeader({
   const bar = useContext(SheetPageBarContext)
   const hasTextAction = Boolean(leading || trailing)
   const largeText = useLargeSystemText()
-  // Two words leave a large title no room between them.
-  const titleAbove =
-    titleAboveActions ||
-    (largeText && Boolean(leading && trailing) && !titleLeading && !onTitlePress)
+  const { crowded, ruler } = useCrowdedActions({
+    title,
+    leading,
+    trailing,
+    fixed: Boolean(titleAboveActions || titleLeading || onTitlePress),
+    largeText
+  })
+  const titleAbove = titleAboveActions || crowded
   const titleLines = largeText ? 2 : 1
   // Sides as narrow as one round button when that's all either holds, so the title gets the room.
   const narrow =
@@ -127,6 +142,7 @@ export function SheetHeader({
         ) : null}
         {titleAbove ? belowTitle : null}
         <View style={styles.header}>
+          {ruler}
           <View style={side}>
             {leading ? (
               <TextAction action={leading} emphasis={false} />
@@ -212,12 +228,92 @@ export function SheetHeader({
   )
 }
 
+/** Whether two text actions leave the title no room between them, with the ruler that finds out. */
+function useCrowdedActions({
+  title,
+  leading,
+  trailing,
+  fixed,
+  largeText
+}: Pick<SheetHeaderProps, 'title' | 'leading' | 'trailing'> & {
+  fixed: boolean
+  largeText: boolean
+}): { crowded: boolean; ruler: ReactNode } {
+  const [crowded, setCrowded] = useState(false)
+  if (fixed || !leading || !trailing) {
+    return { crowded: false, ruler: null }
+  }
+  if (largeText || !title) {
+    return { crowded: largeText, ruler: null }
+  }
+  return {
+    crowded,
+    ruler: (
+      <HeaderRuler
+        title={title}
+        leading={leading.label}
+        trailing={trailing.label}
+        onCrowdedChange={setCrowded}
+      />
+    )
+  }
+}
+
+/** Hidden copies at their natural width, so the answer never depends on the layout it picks. */
+function HeaderRuler({
+  title,
+  leading,
+  trailing,
+  onCrowdedChange
+}: {
+  title: ReactNode
+  leading: string
+  trailing: string
+  onCrowdedChange: (crowded: boolean) => void
+}) {
+  const styles = useThemedStyles(stylesSheet)
+  const headerRef = useRef<HostInstance>(null)
+  const sideRef = useRef<HostInstance>(null)
+  const titleRef = useRef<HostInstance>(null)
+  const measure = () => {
+    const width = (ref: typeof headerRef) => ref.current?.getBoundingClientRect?.().width ?? 0
+    const available = width(headerRef)
+    if (available > 0) {
+      // Both sides are as wide as the wider action, which keeps the title centred.
+      onCrowdedChange(2 * width(sideRef) + width(titleRef) > available)
+    }
+  }
+  // Before the first paint; onLayout follows later width and font changes.
+  useLayoutEffect(measure, [title, leading, trailing])
+  return (
+    <View ref={headerRef} style={styles.ruler} pointerEvents="none" aria-hidden onLayout={measure}>
+      <View ref={sideRef} style={styles.rulerSide} onLayout={measure}>
+        <Text style={styles.actionLabel} numberOfLines={1}>
+          {leading}
+        </Text>
+        <Text style={[styles.actionLabel, styles.actionEmphasis]} numberOfLines={1}>
+          {trailing}
+        </Text>
+      </View>
+      <View ref={titleRef} style={styles.rulerTitle} onLayout={measure}>
+        <Text style={styles.title} numberOfLines={1}>
+          {title}
+        </Text>
+      </View>
+    </View>
+  )
+}
+
 function TextAction({ action, emphasis }: { action: SheetTextAction; emphasis: boolean }) {
+  const notePress = useStartTick(action.busy === true)
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   return (
     <Pressable
-      onPress={action.onPress}
+      onPress={() => {
+        notePress()
+        action.onPress()
+      }}
       disabled={action.disabled || action.busy}
       accessibilityRole="button"
       accessibilityLabel={action.label}
@@ -229,17 +325,23 @@ function TextAction({ action, emphasis }: { action: SheetTextAction; emphasis: b
       ]}
     >
       <View style={styles.actionPad} />
-      {action.busy ? (
-        <ActivityIndicator size="small" color={colors.textPrimary} />
-      ) : (
+      {/* Hidden, not gone: the header keeps its layout while the spinner stands over the word. */}
+      <SwapFace shown={!action.busy} style={styles.actionFace}>
         <Text style={[styles.actionLabel, emphasis && styles.actionEmphasis]} numberOfLines={1}>
           {action.label}
         </Text>
-      )}
+      </SwapFace>
+      <View pointerEvents="none" style={styles.actionSpinner}>
+        <ControlSwap swapKey={action.busy ? 'busy' : 'idle'} icon>
+          {action.busy ? <ActivityIndicator size="small" color={colors.textPrimary} /> : null}
+        </ControlSwap>
+      </View>
       <View style={styles.actionPad} />
     </Pressable>
   )
 }
+
+const SIDE_WIDTH = 84
 
 const PINNED: StyleProp<ViewStyle> = Platform.select({
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: react-native-web passes this CSS value through; web only.
@@ -264,8 +366,21 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     alignItems: 'center'
   },
+  ruler: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 0,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    overflow: 'hidden',
+    opacity: 0
+  },
+  rulerSide: { flexShrink: 0, minWidth: SIDE_WIDTH, paddingHorizontal: spacing.md },
+  rulerTitle: { flexShrink: 0 },
   side: {
-    width: 84,
+    width: SIDE_WIDTH,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm
@@ -316,6 +431,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   actionDisabled: {
     opacity: feedback.disabledOpacity
   },
+  actionFace: { maxWidth: '100%' },
   actionLabel: {
     ...type.navAction,
     flexShrink: 0,
@@ -323,5 +439,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   actionEmphasis: {
     fontWeight: '600'
-  }
+  },
+  actionSpinner: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' }
 }))

@@ -261,7 +261,6 @@
       "invalidPairingCode": "유효한 페어링 코드가 아닙니다. 컴퓨터에서 코드를 복사해 다시 붙여넣으세요.",
       "invalidQrCode": "유효한 Orca QR 코드가 아닙니다.",
       "openSettings": "설정 열기",
-      "pairingFailed": "페어링 실패: {{error}}",
       "pasteCodeMessage": "컴퓨터의 QR 코드 아래에 표시된 코드를 복사하세요.",
       "pasteCodePlaceholder": "orca://pair?code=... 또는 코드 붙여넣기",
       "pasteCodeTitle": "페어링 코드 붙여넣기",
@@ -330,7 +329,6 @@
       "predictiveEchoStyle": "예측 텍스트 스타일"
     },
     "pairing": {
-      "connectTimedOut": "컴퓨터가 {{seconds}}초 안에 응답하지 않았습니다.",
       "codeExpired": "이 코드는 만료되었거나 이미 사용되었습니다. 컴퓨터에 새 코드를 표시하세요.",
       "noAnswer": "컴퓨터가 응답하지 않았습니다. 컴퓨터가 절전 상태가 아니고 Orca가 열려 있는지 확인한 후 다시 시도하세요.",
       "looking": "컴퓨터를 찾는 중…",
@@ -3331,7 +3329,8 @@
     },
     "emptyState": {
       "connectComputer": "컴퓨터 연결",
-      "openSettingsMobile": "컴퓨터에서 Orca를 열고 설정 → 모바일로 이동하세요."
+      "openSettingsMobile": "컴퓨터에서 Orca를 열고 설정 → 모바일로 이동하세요.",
+      "getOrca": "컴퓨터에 아직 Orca가 없나요? orca.dev에서 받으세요"
     },
     "automationsTab": {
       "connectDesktop": "자동화를 보고 실행하려면 {{desktop}}에 연결하세요.",
@@ -3380,6 +3379,12 @@
       "more": "더 보기",
       "activity": "활동",
       "sessions": "스레드"
+    },
+    "tabBar": {
+      "workspaces": "워크스페이스",
+      "activity": "활동",
+      "automations": "자동화",
+      "artifacts": "아티팩트"
     },
     "usage": {
       "active": "사용 중",
@@ -3815,7 +3820,9 @@
       "projectUnavailableOnHost": "이 항목의 프로젝트를 이 호스트에서 사용할 수 없습니다.",
       "searchFailed": "검색에 실패했습니다.",
       "selectedAgentDisabled": "선택한 에이전트가 비활성화되어 있습니다. 만들기 전에 활성화된 에이전트를 선택하세요.",
-      "jiraLinkFailed": "이 Jira 링크를 불러오지 못했습니다. 입력란을 비우고 링크를 다시 붙여넣으세요."
+      "jiraLinkFailed": "이 Jira 링크를 불러오지 못했습니다. 입력란을 비우고 링크를 다시 붙여넣으세요.",
+      "noBase": "시작할 브랜치를 찾을 수 없습니다. 다른 브랜치를 선택하고 다시 시도하세요.",
+      "noGitAccess": "컴퓨터가 이 프로젝트의 Git 서버에 로그인하지 못했습니다."
     },
     "projectTargets": {
       "hostsConfigured": "호스트 {{count}}개 구성됨"
@@ -3825,7 +3832,7 @@
       "taskUnconfirmed": "작업이 전송되었는지 확인할 수 없습니다. 다시 보내기 전에 워크스페이스를 확인하세요.",
       "draftSaveFailed": "초안 변경 사항을 저장하지 못했습니다. 다시 보내기 전에 워크스페이스를 확인하세요.",
       "draftKept": "‘새 워크스페이스’를 다시 열면 초안을 확인할 수 있습니다.",
-      "promptNeedsUpdate": "시작할 때 작업을 보내려면 해당 컴퓨터의 Orca를 업데이트하세요.",
+      "promptNeedsNewerOrca": "작업과 함께 시작하려면 최신 버전이 필요합니다.",
       "taskNotSent": "작업이 전송되지 않았습니다. ‘새 워크스페이스’를 다시 열면 초안을 확인할 수 있습니다.",
       "newWorkspace": "새 워크스페이스",
       "messageBot": "{{name}}에게 메시지 보내기",
@@ -3872,8 +3879,7 @@
       "noProject": "프로젝트 없음",
       "noProjectNeedsNewerOrca": "프로젝트 없이 시작하려면 최신 버전이 필요합니다.",
       "noProjectNeedsUpdate": "Orca 업데이트",
-      "startWithoutProject": "프로젝트 없이 시작",
-      "updateForNoProject": "프로젝트 없이 시작하려면 해당 컴퓨터의 Orca를 업데이트하세요."
+      "startWithoutProject": "프로젝트 없이 시작"
     }
   },
   "notifications": {
@@ -4775,7 +4781,6 @@
     "quickCommandRow": {
       "copyCommand": "{{label}} 복사",
       "copyFailed": "복사하지 못함",
-      "deleteCommand": "{{label}} 삭제",
       "editCommand": "{{label}} 편집",
       "nothingToCopy": "복사할 내용 없음",
       "runCommand": "{{label}} 실행"
@@ -4868,8 +4873,8 @@
     "terminalActionSheetActions": {
       "clearTerminal": "터미널 지우기",
       "rename": "이름 바꾸기",
-      "switchToDesktop": "데스크톱 모드로 전환",
-      "switchToPhone": "휴대폰 모드로 전환"
+      "useDesktopWidth": "데스크톱 너비 사용",
+      "fitToPhone": "휴대폰에 맞추기"
     },
     "terminalLiveInputStatus": {
       "listening": "듣는 중",
@@ -5244,8 +5249,8 @@
       "stopWorking": "{{title}}이(가) 아직 작업 중입니다. 탭을 닫으면 중지됩니다.",
       "stopConfirm": "중지하고 닫기",
       "olderCount": "오래된 탭 {{count}}개",
-      "closeFinished_one": "완료된 탭 {{count}}개 닫기",
-      "closeFinished_other": "완료된 탭 {{count}}개 닫기",
+      "closeFinished": "완료된 탭 닫기",
+      "tabs": "탭",
       "closeFinishedTitle_one": "완료된 탭 {{count}}개를 닫을까요?",
       "closeFinishedTitle_other": "완료된 탭 {{count}}개를 닫을까요?"
     },
@@ -6060,7 +6065,7 @@
       "agentCannotGenerateBranchName": "\"{{agent}}\" 에이전트는 소스 제어 AI의 브랜치 이름을 지원하지 않습니다. 지원되는 에이전트: {{agents}} 또는 사용자 지정 명령.",
       "agentCannotGenerateChatName": "\"{{agent}}\" 에이전트는 채팅 이름을 지원하지 않습니다. 지원되는 에이전트: {{agents}} 또는 사용자 지정 명령.",
       "noModelForAgent": "{{label}}에서 사용할 수 있는 모델이 없습니다.",
-      "planCustomCommandEmpty": "사용자 지정 명령이 비어 있습니다. 설정 → Git → AI 커밋 메시지에서 추가하세요.",
+      "planCustomCommandEmpty": "사용자 지정 명령이 비어 있습니다. 설정 → Git 및 리뷰 → 소스 제어 AI 기본값에서 추가하세요.",
       "planAgentUnsupported": "\"{{agent}}\" 에이전트는 AI 커밋 메시지를 지원하지 않습니다.",
       "planModelUnavailable": "\"{{model}}\" 모델은 {{label}}에서 사용할 수 없습니다.",
       "planModelWithoutThinking": "\"{{model}}\" 모델은 사고 강도 설정을 지원하지 않습니다.",
@@ -6227,6 +6232,7 @@
       "orderBy": "정렬 순서",
       "title": "필터 및 표시",
       "done": "완료",
+      "reset": "재설정",
       "repositories": "저장소",
       "sort": "정렬",
       "project": "프로젝트",
@@ -6339,15 +6345,9 @@
       "browseProjects": "프로젝트 찾아보기",
       "chooseProject": "GitHub 프로젝트를 선택하세요.",
       "currentIteration": "현재",
-      "emptyField": "비어 있음",
-      "issueSubtitle": "이슈 · {{repository}}{{number}}",
-      "itemSubtitle": "프로젝트 항목 · {{repository}}{{number}}",
       "items": "항목",
-      "moreFields_one": "필드 +{{count}}개",
-      "moreFields_other": "필드 +{{count}}개",
       "noField": "{{field}} 없음",
       "noItems": "프로젝트 항목이 없습니다.",
-      "pullRequestSubtitle": "PR · {{repository}}{{number}}",
       "linkedPullRequestsOverflow": "+{{count}}개 더",
       "loading": "프로젝트 로드 중…",
       "noMatches": "일치하는 프로젝트 항목이 없습니다."
@@ -6487,42 +6487,17 @@
       "viewNumber": "보기 #{{number}}",
       "viewOrder": "보기 순서"
     },
-    "projectComments": {
-      "comments_one": "댓글 {{count}}개",
-      "comments_other": "댓글 {{count}}개",
-      "discussion": "토론",
-      "noComments": "댓글이 없습니다.",
-      "resolvedCommentBy": "{{author}}의 해결된 댓글",
-      "resolvedThreadBy": "{{author}}의 해결된 스레드",
-      "show": "표시"
-    },
     "projectDetailDrawer": {
       "addRepositoryFromDesktop": "{{repository}}이(가) Orca에 추가되지 않았습니다. 데스크톱 앱에서 이 저장소를 추가한 후 모바일의 작업 화면을 새로고침하세요.",
-      "closeItem": "항목 닫기",
-      "copyGitHubLink": "GitHub 링크 복사",
       "copyRepository": "저장소 복사",
-      "createWorkspace": "워크스페이스 생성",
       "draftIssue": "초안 이슈",
       "issue": "이슈",
-      "mergePullRequest": "PR 병합",
-      "mergeRepositoryRequirement": "병합하려면 이 저장소가 Orca에 추가되어 있어야 합니다.",
       "openInGitHub": "GitHub에서 열기",
-      "projectItem": "프로젝트 항목",
-      "projectSubtitle": "GitHub 프로젝트 · {{repository}}{{itemNumber}}",
       "pullRequest": "PR",
-      "reopenItem": "항목 다시 열기",
       "repositoryNotInOrca": "Orca에 없는 저장소",
-      "status": "상태",
-      "type": "유형",
-      "workspaceCreationRequirement": "워크스페이스는 GitHub 이슈와 PR에서만 생성할 수 있습니다.",
       "notInOrca": "Orca에 없음",
       "cloneTo": "{{host}}에 복제",
       "chooseItsFolder": "폴더 선택…"
-    },
-    "projectMetadataEditors": {
-      "description": "설명",
-      "noDescription": "설명이 없습니다.",
-      "title": "제목"
     },
     "providerPickers": {
       "allRepositories": "모든 저장소",
@@ -6707,13 +6682,9 @@
       "addProjectFailed": "프로젝트를 추가하지 못했습니다.",
       "addRepoBeforeCreateWorkspace": "워크스페이스를 만들기 전에 프로젝트 항목의 저장소를 Orca에 추가하세요.",
       "expectedProjectUrlOrOwnerNumber": "프로젝트 URL 또는 owner/number 형식이어야 합니다.",
-      "itemNotEditableOnMobile": "이 프로젝트 항목은 모바일에서 편집할 수 없습니다.",
       "loadProjectViewFailed": "프로젝트 보기를 불러오지 못했습니다",
-      "mergePullRequestFailed": "PR을 병합하지 못했습니다",
       "noSupportedViews": "이 프로젝트에는 지원되는 보기가 없습니다.",
       "selectProjectFailed": "프로젝트를 선택하지 못했습니다",
-      "updateGitHubItemFailed": "GitHub 항목을 업데이트하지 못했습니다",
-      "updateItemFailed": "항목을 업데이트하지 못했습니다",
       "updateStatusFailed": "상태를 업데이트하지 못했습니다"
     },
     "workspaceCreationErrors": {
@@ -9977,7 +9948,7 @@
       "groupBotGone": "선택한 봇을 더 이상 사용할 수 없습니다.",
       "groupLocalOnly": "그룹은 현재 이 로컬 호스트의 봇만 지원합니다.",
       "groupChanged": "그룹이 바뀌었습니다. 이 대화상자를 다시 열고 다시 시도하세요.",
-      "groupReplierGone": "답장 설정에서 현재 그룹 멤버를 선택하세요.",
+      "groupReplierGone": "‘답장:’에서 현재 그룹 멤버를 선택하세요.",
       "groupEmptyBeforeThread": "모든 봇이 이 그룹을 나갔습니다. 스레드를 시작하기 전에 봇을 추가하세요.",
       "groupNeedsLocalBot": "이 그룹에는 이 컴퓨터의 봇이 하나 이상 필요합니다.",
       "groupNameTaken": "{{name}}은(는) 이미 이 그룹에 있습니다. 멘션이 헷갈리지 않도록 멤버 이름은 서로 달라야 합니다.",
@@ -10759,7 +10730,6 @@
     }
   },
   "artifacts": {
-    "checkFailed": "아티팩트 공유를 확인하지 못했습니다. 다시 시도하여 이 컴퓨터를 확인하세요.",
     "openError": "링크를 열지 못했습니다",
     "back": "아티팩트로 돌아가기",
     "phone": "휴대폰 레이아웃 사용",

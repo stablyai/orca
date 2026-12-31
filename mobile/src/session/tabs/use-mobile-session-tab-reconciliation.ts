@@ -5,10 +5,10 @@ import {
   startRuntimeStatusProbe
 } from '../../transport/connection/runtime-status-probe'
 import { supportsMobileQuickCommands } from '../../terminal/quick-commands/quick-commands'
-import { terminalQuickCommandAgentPromptMaxLength } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-prompt-limit'
+import { terminalQuickCommandAgentPromptMaxLength } from '#shared/terminal/quick-commands/terminal-quick-command-prompt-limit'
 import { MOBILE_AI_VAULT_CAPABILITY } from '../../agent-history/agent-history-capability'
-import { TERMINAL_QUERY_REPLY_INPUT_RUNTIME_CAPABILITY } from '../../../../src/shared/terminal/runtime-policy/terminal-runtime-capabilities'
-import { PROGRAM_STATUS_RUNTIME_CAPABILITY } from '../../../../src/shared/program-status/protocol'
+import { TERMINAL_QUERY_REPLY_INPUT_RUNTIME_CAPABILITY } from '#shared/terminal/runtime-policy/terminal-runtime-capabilities'
+import { PROGRAM_STATUS_RUNTIME_CAPABILITY } from '#shared/program-status/protocol'
 import { structuredAgentSessionHostSupport } from '../native-chat/agent-session/mobile-structured-agent-session-host-support'
 import { runAcceptedMobileSessionTabsEffects } from './mobile-session-tabs-accepted-effects'
 import type { SessionTabsStreamSource } from './mobile-session-tabs-stream-health'
@@ -20,6 +20,7 @@ import type { MobileSessionTab, SessionTabsResult } from './mobile-session-tabs'
 import { hostListedTabs } from './unlisted-created-tab'
 import { withoutSessionTabHostOwnership } from './mobile-session-tab-status-clock'
 import { useMobileSessionLastTabs } from './mobile-session-last-tabs'
+import { hostSnapshotAffirmsWorktreeContents } from '#shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import {
   mobileBrowserHostSupport,
   NO_MOBILE_BROWSER_HOST_SUPPORT
@@ -71,11 +72,14 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionTabReconci
     readLastSessionTabs,
     watchLastSessionTabs,
     rememberLastSessionTabs,
-    forgetLastSessionTab
+    forgetLastSessionTab,
+    terminalLastRows,
+    rememberTerminalLastRows,
+    forgetClosedTerminalRows
   } = useMobileSessionLastTabs(hostId, worktreeId)
   const consumeAcceptedSessionTabs = useCallback(
     (
-      _result: SessionTabsResult,
+      result: SessionTabsResult,
       effectiveTabs: readonly MobileSessionTab[],
       source: SessionTabsStreamSource
     ): void => {
@@ -87,6 +91,9 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionTabReconci
             previewChatTabIdRef?.current !== tab.id
         )
       )
+      if (hostSnapshotAffirmsWorktreeContents(result)) {
+        forgetClosedTerminalRows()
+      }
       runAcceptedMobileSessionTabsEffects<MobileSessionTab>({
         effectiveTabs,
         source,
@@ -108,7 +115,7 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionTabReconci
         }
       })
     },
-    [rememberLastSessionTabs]
+    [forgetClosedTerminalRows, rememberLastSessionTabs]
   )
   // While creation is in flight, follow the live strip without polling for registration.
   const openingPageRef = useRef(openingLinkPageId)
@@ -306,6 +313,8 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionTabReconci
     readLastSessionTabs,
     watchLastSessionTabs,
     forgetLastSessionTab,
+    terminalLastRows,
+    rememberTerminalLastRows,
     consumeAcceptedSessionTabs,
     hasSessionTabsRecoveryNeed,
     getSessionTabsApplicationRevision,

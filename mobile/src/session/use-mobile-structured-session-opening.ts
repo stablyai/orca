@@ -12,18 +12,19 @@ import {
   openMobileStructuredSession,
   mobileStructuredSessionHref
 } from './native-chat/agent-session/open-mobile-structured-session'
-import type { StructuredSessionOpenSource } from '../../../src/shared/agent-session/view/open-structured-agent-session'
+import type { StructuredSessionOpenSource } from '#shared/agent-session/view/open-structured-agent-session'
 import { mobileStructuredSessionOpenMessage } from './native-chat/agent-session/mobile-structured-session-open-message'
 import { translate } from '../i18n/mobile-i18n'
 import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { isStructuredAgentId } from '../../../src/shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { worktreeIdsEqual } from '../../../src/shared/worktree/id'
+import { isStructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { worktreeIdsEqual } from '#shared/worktree/id'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
 import {
   keepReturnedFile,
   pendingSelectionTabId,
   withoutPendingTabId
 } from './tabs/pending-session-selection'
+import { failToast } from '../components/feedback/fail-toast'
 
 export type OpenMobileNativeSessionOptions = {
   /** A tab whose optimistic activation failed; skip it in local inventory and selection pinning. */
@@ -148,7 +149,8 @@ export function useMobileStructuredSessionOpening(
         return
       }
       if ('refusal' in source) {
-        showToast(
+        failToast(
+          showToast,
           source.refusal ?? translate('bots.chatStartFailed', 'Couldn’t start the chat'),
           3_000
         )

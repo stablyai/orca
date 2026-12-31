@@ -13,7 +13,7 @@ import type { BrowserExtensionAccessLists as BrowserExtensionPermissionSummary }
  * and asks the user, leaving a short-lived approval for that frame; complete consumes it.
  */
 
-export const CHROME_WEB_STORE_APPROVAL_TTL_MS = 2 * 60_000
+const CHROME_WEB_STORE_APPROVAL_TTL_MS = 2 * 60_000
 
 /** The store tab's top frame, as main resolved it from the IPC sender. */
 export type ChromeWebStoreFrame = {
@@ -24,16 +24,16 @@ export type ChromeWebStoreFrame = {
   isStillValid: () => boolean
 }
 
-export type ChromeWebStoreBeginDetails = {
+type ChromeWebStoreBeginDetails = {
   id: string
   manifest: string
   localizedName?: string
   iconUrl?: string
 }
 
-export type ChromeWebStorePrompt = Omit<BrowserExtensionInstallPromptRequest, 'requestId'>
+type ChromeWebStorePrompt = Omit<BrowserExtensionInstallPromptRequest, 'requestId'>
 
-export type ChromeWebStoreInstallFlowDeps = {
+type ChromeWebStoreInstallFlowDeps = {
   now: () => number
   isEnabledInProfile: (profileId: string, extensionId: string) => boolean
   isBusy: (extensionId: string) => boolean

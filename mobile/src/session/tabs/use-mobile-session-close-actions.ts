@@ -25,6 +25,7 @@ import {
 import { useOptionalRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { AGENT_SESSION_RENAME_EXPECTED_NAME_RUNTIME_CAPABILITY } from '../../../../src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { normalizeAgentSessionConversationName } from '../../../../src/shared/agent-session/conversation-naming/agent-session-conversation-name'
+import { failToast } from '../../components/feedback/fail-toast'
 
 function closeFailureMessage(error?: RpcFailure['error']): string {
   const refusal = error?.code === 'runtime_error' ? error.message : error?.code
@@ -133,7 +134,7 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
     AGENT_SESSION_RENAME_EXPECTED_NAME_RUNTIME_CAPABILITY
   )
   function showCloseFailed(error?: RpcFailure['error']) {
-    showToast(closeFailureMessage(error), 2400)
+    failToast(showToast, closeFailureMessage(error), 2400)
   }
   // Throws on refusal so the sheet keeps the typed name and offers Retry.
   async function handleRename(

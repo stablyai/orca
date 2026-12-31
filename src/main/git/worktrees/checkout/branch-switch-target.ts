@@ -10,6 +10,7 @@ import {
 } from '../../command-runner/git-runtime-options'
 import { readGitCommandFailureStderr } from '#shared/git/commands/git-command-failure-text'
 import { getGitCurrentBranchName } from '#shared/git/refs/git-current-branch'
+import { branchBlockedReason } from '../../refs/resolution/branch-namespace-conflict'
 import { HostCopyError, type HostCopyErrorData } from '#shared/host-copy/host-copy-error'
 
 export class BranchSwitchCollisionError extends HostCopyError {
@@ -124,7 +125,11 @@ export async function resolveBranchSwitchTarget(
   return { branch, creation: { kind: 'remote', startPoint: full } }
 }
 
-export function branchSwitchFailure(error: unknown, branch: string): Error {
+export function branchSwitchFailure(
+  error: unknown,
+  branch: string,
+  creationKind?: BranchSwitchCreation['kind']
+): Error {
   if (error instanceof BranchSwitchCollisionError) {
     return error
   }
@@ -139,7 +144,17 @@ export function branchSwitchFailure(error: unknown, branch: string): Error {
   if (occupied) {
     return new HostCopyError('branchCheckedOutElsewhere', { path: occupied[2] })
   }
+  const blocker = blockingBranchOf(text)
+  if (blocker) {
+    const reason = branchBlockedReason(branch, blocker)
+    return new Error(creationKind === 'remote' ? reason : `${reason} Pick a different branch name.`)
+  }
   return trackingFailure(text, branch) ?? new HostCopyError('branchSwitchFailed')
+}
+
+/** Git cannot hold both `feature` and `feature/login`; it names the branch in the way. */
+export function blockingBranchOf(text: string): string | undefined {
+  return / 'refs\/heads\/(\S+)' exists; cannot create 'refs\/heads\//.exec(text)?.[1]
 }
 
 export function branchSwitchTrackingFailure(text: string, branch: string): string | null {

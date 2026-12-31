@@ -35,6 +35,7 @@ vi.mock('@react-native-async-storage/async-storage', async () => {
 vi.mock('../../../host-update-notice/HostUpdateNotice', () => ({
   useHostUpdateToast: () => ({ message: '', action: null })
 }))
+vi.mock('../../../platform/haptics/haptics', () => ({ triggerError: () => {} }))
 vi.mock('../../../navigation/workspace-route-handoff', () => ({
   useWorkspaceRouteHandoff: () => ({ push: () => {}, replace: () => {}, dismissTo: () => {} })
 }))
@@ -506,7 +507,7 @@ describe('preview lifecycle hooks and error delivery (#96700 review fixes)', () 
       const tabsRef = useRef(tabs)
       const activeIdRef = useRef(activeId)
       const selectedIdRef = useRef<string | null>(home.id)
-      const activeTypeRef = useRef<MobileSessionTab['type'] | null>('agent-session')
+      const activeTypeRef = useRef(null)
       const pendingSelectionRef = useRef(null)
       useEffect(() => {
         tabsRef.current = tabs

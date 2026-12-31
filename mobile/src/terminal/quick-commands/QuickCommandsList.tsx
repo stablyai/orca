@@ -1,4 +1,4 @@
-import { View, Text, Pressable, StyleSheet, ActivityIndicator } from 'react-native'
+import { View, Text, Pressable, StyleSheet } from 'react-native'
 import { Check, Plus, Search } from 'lucide-react-native'
 import { radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -7,11 +7,12 @@ import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { composerInputStylesSheet } from '../../components/composer-input/composer-input-styles'
 import { TextField } from '../../components/composer-input/TextField'
 import { MOBILE_AGENT_CATALOG } from '../../agents/mobile-agent-catalog'
-import type { TerminalQuickCommand } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-types'
-import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
-import { supportsTerminalAgentQuickCommand } from '../../../../src/shared/terminal/quick-commands/terminal-quick-commands'
+import type { TerminalQuickCommand } from '#shared/terminal/quick-commands/terminal-quick-command-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { supportsTerminalAgentQuickCommand } from '#shared/terminal/quick-commands/terminal-quick-commands'
 import { QuickCommandRow } from './QuickCommandRow'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { WaitSpinner } from '../../components/feedback/WaitSpinner'
 
 const QUICK_COMMAND_SUPPORTED_AGENTS = MOBILE_AGENT_CATALOG.filter((entry) =>
   supportsTerminalAgentQuickCommand(entry.id)
@@ -30,7 +31,6 @@ type ListProps = {
   onQueryChange: (value: string) => void
   onLaunch: (command: TerminalQuickCommand) => void
   onEdit: (command: TerminalQuickCommand) => void
-  onDelete: (command: TerminalQuickCommand) => void
   onAdd: () => void
 }
 
@@ -45,7 +45,6 @@ export function QuickCommandsList({
   onQueryChange,
   onLaunch,
   onEdit,
-  onDelete,
   onAdd
 }: ListProps) {
   const composerInputStyles = useThemedStyles(composerInputStylesSheet)
@@ -75,9 +74,7 @@ export function QuickCommandsList({
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
-      {loading && !hasVisible ? (
-        <ActivityIndicator style={styles.loading} color={colors.textSecondary} />
-      ) : null}
+      {loading && !hasVisible ? <WaitSpinner style={styles.loading} /> : null}
 
       {!loading && totalCount === 0 ? (
         <Text style={styles.empty}>
@@ -97,7 +94,6 @@ export function QuickCommandsList({
           commands={repoCommands}
           onLaunch={onLaunch}
           onEdit={onEdit}
-          onDelete={onDelete}
           disabled={disabled}
         />
       ) : null}
@@ -108,7 +104,6 @@ export function QuickCommandsList({
           commands={globalCommands}
           onLaunch={onLaunch}
           onEdit={onEdit}
-          onDelete={onDelete}
           disabled={disabled}
         />
       ) : null}
@@ -137,14 +132,12 @@ function QuickCommandGroup({
   commands,
   onLaunch,
   onEdit,
-  onDelete,
   disabled
 }: {
   label: string
   commands: TerminalQuickCommand[]
   onLaunch: (command: TerminalQuickCommand) => void
   onEdit: (command: TerminalQuickCommand) => void
-  onDelete: (command: TerminalQuickCommand) => void
   disabled: boolean
 }) {
   const styles = useThemedStyles(stylesSheet)
@@ -159,7 +152,6 @@ function QuickCommandGroup({
             first={index === 0}
             onLaunch={onLaunch}
             onEdit={onEdit}
-            onDelete={onDelete}
             disabled={disabled}
           />
         ))}

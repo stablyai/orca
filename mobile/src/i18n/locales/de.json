@@ -261,7 +261,6 @@
       "invalidPairingCode": "Kein gültiger Kopplungscode – vom Computer kopieren und erneut einfügen",
       "invalidQrCode": "Kein gültiger Orca-QR-Code",
       "openSettings": "Einstellungen öffnen",
-      "pairingFailed": "Kopplung fehlgeschlagen: {{error}}",
       "pasteCodeMessage": "Den Code kopieren, der auf dem Computer unter dem QR-Code angezeigt wird.",
       "pasteCodePlaceholder": "orca://pair?code=... oder den Code einfügen",
       "pasteCodeTitle": "Kopplungscode einfügen",
@@ -330,7 +329,6 @@
       "predictiveEchoStyle": "Stil für vorausgesagten Text"
     },
     "pairing": {
-      "connectTimedOut": "Dein Computer hat innerhalb von {{seconds}} Sekunden nicht geantwortet.",
       "codeExpired": "Dieser Code ist abgelaufen oder wurde bereits verwendet. Auf dem Computer einen neuen Code anzeigen.",
       "noAnswer": "Dein Computer hat nicht geantwortet. Vergewissere dich, dass er nicht im Ruhezustand ist und Orca geöffnet ist, und versuche es erneut.",
       "looking": "Dein Computer wird gesucht…",
@@ -3294,7 +3292,8 @@
     },
     "emptyState": {
       "connectComputer": "Computer verbinden",
-      "openSettingsMobile": "Orca auf dem Computer öffnen, dann Einstellungen → Mobilgeräte."
+      "openSettingsMobile": "Orca auf dem Computer öffnen, dann Einstellungen → Mobilgeräte.",
+      "getOrca": "Noch kein Orca auf deinem Computer? Hol es dir auf orca.dev"
     },
     "automationsTab": {
       "connectDesktop": "Verbinde dich mit {{desktop}}, um Automatisierungen anzuzeigen und auszuführen.",
@@ -3343,6 +3342,12 @@
       "more": "Mehr",
       "activity": "Aktivität",
       "sessions": "Threads"
+    },
+    "tabBar": {
+      "workspaces": "Bereiche",
+      "activity": "Aktivität",
+      "automations": "Automation",
+      "artifacts": "Artefakte"
     },
     "usage": {
       "active": "Aktiv",
@@ -3816,7 +3821,9 @@
       "projectUnavailableOnHost": "Das Projekt dieses Eintrags ist auf diesem Host nicht verfügbar.",
       "searchFailed": "Suche fehlgeschlagen",
       "selectedAgentDisabled": "Der ausgewählte Agent ist deaktiviert. Wähle vor dem Erstellen einen aktivierten Agenten aus.",
-      "jiraLinkFailed": "Dieser Jira-Link konnte nicht geladen werden. Leere das Feld und füge den Link erneut ein."
+      "jiraLinkFailed": "Dieser Jira-Link konnte nicht geladen werden. Leere das Feld und füge den Link erneut ein.",
+      "noBase": "Der Ausgangsbranch wurde nicht gefunden. Wähle einen anderen und versuche es erneut.",
+      "noGitAccess": "Dein Computer konnte sich nicht beim Git-Server dieses Projekts anmelden."
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} Hosts konfiguriert"
@@ -3826,7 +3833,7 @@
       "taskUnconfirmed": "Orca konnte nicht bestätigen, dass die Aufgabe gesendet wurde. Vor dem erneuten Senden den Arbeitsbereich prüfen.",
       "draftSaveFailed": "Änderungen am Entwurf konnten nicht gespeichert werden. Prüfe vor dem erneuten Senden den Arbeitsbereich.",
       "draftKept": "Der Entwurf ist unter „Neuer Arbeitsbereich“ zu finden.",
-      "promptNeedsUpdate": "Aktualisiere Orca auf diesem Computer, um beim Start eine Aufgabe zu senden.",
+      "promptNeedsNewerOrca": "Zum Starten mit einer Aufgabe wird eine neuere Version benötigt.",
       "taskNotSent": "Die Aufgabe wurde nicht gesendet. Der Entwurf ist unter „Neuer Arbeitsbereich“ zu finden.",
       "newWorkspace": "Neuer Arbeitsbereich",
       "messageBot": "Nachricht an {{name}}",
@@ -3873,8 +3880,7 @@
       "noProject": "Kein Projekt",
       "noProjectNeedsNewerOrca": "Zum Starten ohne Projekt wird eine neuere Version benötigt.",
       "noProjectNeedsUpdate": "Orca aktualisieren",
-      "startWithoutProject": "Ohne Projekt starten",
-      "updateForNoProject": "Aktualisiere Orca auf diesem Computer, um ohne Projekt zu starten."
+      "startWithoutProject": "Ohne Projekt starten"
     }
   },
   "notifications": {
@@ -4776,7 +4782,6 @@
     "quickCommandRow": {
       "copyCommand": "{{label}} kopieren",
       "copyFailed": "Kopieren fehlgeschlagen",
-      "deleteCommand": "{{label}} löschen",
       "editCommand": "{{label}} bearbeiten",
       "nothingToCopy": "Nichts zu kopieren",
       "runCommand": "{{label}} ausführen"
@@ -4869,8 +4874,8 @@
     "terminalActionSheetActions": {
       "clearTerminal": "Terminal leeren",
       "rename": "Umbenennen",
-      "switchToDesktop": "Zum Desktop-Modus wechseln",
-      "switchToPhone": "Zum Smartphone-Modus wechseln"
+      "useDesktopWidth": "Desktopbreite verwenden",
+      "fitToPhone": "An Telefon anpassen"
     },
     "terminalLiveInputStatus": {
       "listening": "Hört zu",
@@ -5245,8 +5250,8 @@
       "stopWorking": "{{title}} arbeitet noch. Beim Schließen des Tabs wird der Agent gestoppt.",
       "stopConfirm": "Stoppen und schließen",
       "olderCount": "Ältere: {{count}}",
-      "closeFinished_one": "{{count}} erledigten Tab schließen",
-      "closeFinished_other": "{{count}} erledigte Tabs schließen",
+      "closeFinished": "Erledigte schließen",
+      "tabs": "Tabs",
       "closeFinishedTitle_one": "{{count}} erledigten Tab schließen?",
       "closeFinishedTitle_other": "{{count}} erledigte Tabs schließen?"
     },
@@ -6228,6 +6233,7 @@
       "orderBy": "Ordnen nach",
       "title": "Filter & Anzeige",
       "done": "Fertig",
+      "reset": "Zurücksetzen",
       "repositories": "Repositorys",
       "sort": "Sortieren",
       "project": "Projekt",
@@ -6340,17 +6346,11 @@
       "browseProjects": "Projekte durchsuchen",
       "chooseProject": "GitHub-Projekt auswählen",
       "currentIteration": "Aktuell",
-      "emptyField": "Leer",
-      "issueSubtitle": "Issue · {{repository}}{{number}}",
-      "itemSubtitle": "Projekteintrag · {{repository}}{{number}}",
       "items": "Einträge",
-      "moreFields_one": "+{{count}} Feld",
-      "moreFields_other": "+{{count}} Felder",
       "loading": "Projekt wird geladen…",
       "noMatches": "Keine passenden Projekteinträge.",
       "noField": "Ohne {{field}}",
       "noItems": "Keine Projekteinträge",
-      "pullRequestSubtitle": "Pull Request · {{repository}}{{number}}",
       "linkedPullRequestsOverflow": "+{{count}} weitere"
     },
     "githubProjectPickers": {
@@ -6488,42 +6488,17 @@
       "viewNumber": "Ansicht #{{number}}",
       "viewOrder": "Reihenfolge der Ansicht"
     },
-    "projectComments": {
-      "comments_one": "{{count}} Kommentar",
-      "comments_other": "{{count}} Kommentare",
-      "discussion": "Diskussion",
-      "noComments": "Keine Kommentare.",
-      "resolvedCommentBy": "Erledigter Kommentar von {{author}}",
-      "resolvedThreadBy": "Erledigter Thread von {{author}}",
-      "show": "Anzeigen"
-    },
     "projectDetailDrawer": {
       "addRepositoryFromDesktop": "{{repository}} wurde Orca noch nicht hinzugefügt. Das Repository in der Desktop-App hinzufügen und anschließend die Aufgaben in der mobilen App aktualisieren.",
-      "closeItem": "Eintrag schließen",
-      "copyGitHubLink": "GitHub-Link kopieren",
       "copyRepository": "Repository kopieren",
-      "createWorkspace": "Arbeitsbereich erstellen",
       "draftIssue": "Issue-Entwurf",
       "issue": "Issue",
-      "mergePullRequest": "Pull Request mergen",
-      "mergeRepositoryRequirement": "Für den Merge muss dieses Repository in Orca vorhanden sein.",
       "openInGitHub": "In GitHub öffnen",
-      "projectItem": "Projekteintrag",
-      "projectSubtitle": "GitHub-Projekt · {{repository}}{{itemNumber}}",
       "pullRequest": "Pull Request",
-      "reopenItem": "Eintrag erneut öffnen",
       "repositoryNotInOrca": "Repository nicht in Orca",
-      "status": "Status",
-      "type": "Typ",
-      "workspaceCreationRequirement": "Arbeitsbereiche können nur aus GitHub-Issues und Pull Requests erstellt werden.",
       "notInOrca": "Nicht in Orca",
       "cloneTo": "Nach {{host}} klonen",
       "chooseItsFolder": "Ordner auswählen…"
-    },
-    "projectMetadataEditors": {
-      "description": "Beschreibung",
-      "noDescription": "Keine Beschreibung.",
-      "title": "Titel"
     },
     "providerPickers": {
       "allRepositories": "Alle Repositorys",
@@ -6708,13 +6683,9 @@
       "addProjectFailed": "Projekt konnte nicht hinzugefügt werden.",
       "addRepoBeforeCreateWorkspace": "Füge das Repository des Projekteintrags zu Orca hinzu, bevor du einen Arbeitsbereich erstellst.",
       "expectedProjectUrlOrOwnerNumber": "Eine Projekt-URL oder Eigentümer/Nummer wurde erwartet.",
-      "itemNotEditableOnMobile": "Dieser Projekteintrag kann mobil nicht bearbeitet werden.",
       "loadProjectViewFailed": "Projektansicht konnte nicht geladen werden",
-      "mergePullRequestFailed": "Pull Request konnte nicht gemergt werden",
       "noSupportedViews": "Dieses Projekt hat keine unterstützten Ansichten.",
       "selectProjectFailed": "Projekt konnte nicht ausgewählt werden",
-      "updateGitHubItemFailed": "GitHub-Eintrag konnte nicht aktualisiert werden",
-      "updateItemFailed": "Eintrag konnte nicht aktualisiert werden",
       "updateStatusFailed": "Status konnte nicht aktualisiert werden"
     },
     "workspaceCreationErrors": {
@@ -10769,7 +10740,6 @@
     }
   },
   "artifacts": {
-    "checkFailed": "Das Teilen von Artefakten konnte nicht geprüft werden. Versuche es erneut, um diesen Computer zu prüfen.",
     "openError": "Der Link konnte nicht geöffnet werden",
     "back": "Zurück zu den Artefakten",
     "phone": "Smartphone-Layout verwenden",
