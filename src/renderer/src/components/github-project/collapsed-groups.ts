@@ -1,13 +1,11 @@
 import { useCallback, useMemo, useState } from 'react'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { isStringArray } from '#shared/validation/string-array'
 
 // Folding is cosmetic and per device, so it stays out of settings like column widths do.
 const STORAGE_KEY = 'orca.githubProject.collapsedGroups'
 
 type CollapsedMap = Record<string, string[]>
-
-function isStringArray(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((item) => typeof item === 'string')
-}
 
 function readMap(): CollapsedMap {
   try {
@@ -16,7 +14,7 @@ function readMap(): CollapsedMap {
       return {}
     }
     const parsed: unknown = JSON.parse(raw)
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    if (!isPlainRecord(parsed)) {
       return {}
     }
     const map: CollapsedMap = {}
