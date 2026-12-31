@@ -36,8 +36,8 @@ export type JournalAccountMove = {
   stoppedTurnIds: string[]
   /** The account the newest of them found signed out. */
   signedOutId?: string
-  /** Moves an older build wrote here before the account worked. */
-  written: string[]
+  /** The account an older build's newest line here already names. */
+  writtenTo?: string
 }
 
 /** Turns somebody asked for, newest first: no slash commands. A turn the agent opened itself never
@@ -111,15 +111,15 @@ function movesWritten(state: JournalSqlStatusContext, last: string, turnItemId: 
     WHERE session_id=? AND epoch=? AND item_id>? AND item_id<? AND hidden=0 AND kind='status'
       AND (turn_item_id=? OR (turn_item_id IS NULL
         AND (sequence,sequence_index,ordinal)>${position}
-        AND (sequence,sequence_index,ordinal)<${position}))`)
+        AND (sequence,sequence_index,ordinal)<${position}))
+    ORDER BY sequence,sequence_index,ordinal`)
     .all(...prefix, noteKey(''), noteKey('~'), turnItemId, ...prefix, last, ...prefix, turnItemId)
     .flatMap((row) => {
       const { itemId, body, turnScope } = state.displayed(
         String(state.scope.examined(row).item_id)
       )!
-      return body.kind === 'status' && readAutomaticSwitchMove(itemId, body.text)
-        ? [{ text: body.text, own: turnScope?.kind === 'turn' }]
-        : []
+      const move = body.kind === 'status' && readAutomaticSwitchMove(itemId, body.text)
+      return move ? [{ to: move.to, own: turnScope?.kind === 'turn' }] : []
     })
 }
 
@@ -174,7 +174,7 @@ export function readJournalAccountMove(
   }
   return {
     noteId,
-    written: lines.map(({ text }) => text),
+    writtenTo: lines.at(-1)?.to,
     turnItemId,
     messageId: openedBy(state, turnItemId)?.clientMessageId,
     accountId: to.accountId,

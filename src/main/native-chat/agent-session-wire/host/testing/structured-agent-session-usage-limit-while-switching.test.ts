@@ -694,6 +694,32 @@ it('keeps the one line an older version filed under the second of two stops', as
   expect(await moveTexts(journal)).toEqual(['Moved to B.'])
 })
 
+it('adds no line when the newest older one already names the account that works', async () => {
+  const chat = await manualPickChat({ switchingOn: true })
+  const journal = await chat.journal()
+  const note = automaticSwitchNoteClientMessageId(agentJournalSubmissionKey('usage-limited'))
+  const older = ['Moved to B.', "B isn't signed in. Switched to C."]
+  for (const [hop, text] of older.entries()) {
+    await journal.appendItem(
+      { provider: 'orca', clientMessageId: hop ? `${note}:${hop}` : note },
+      { kind: 'status', text, tone: 'notice' },
+      { fence: chat.fence(), turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+  }
+  const worked = await continueOn(chat, 'c', 1_000)
+  const read = vi.spyOn(journal.reads, 'input')
+  const append = vi.spyOn(journal, 'appendItem')
+  await completeTurn(chat.current, journal, chat.fence, worked, NOW + 25_000, 'worked')
+  await eventually(async () =>
+    expect(read).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'account-move', turnItemId: expect.any(String) })
+    )
+  )
+  await Promise.all(read.mock.results.map(({ value }) => value))
+  await Promise.all(append.mock.results.map(({ value }) => value))
+  expect(await moveTexts(journal)).toEqual(older)
+})
+
 it('folds a refused retry when only the turns after the limited one are loaded', async () => {
   const chat = await manualPickChat({ switchingOn: true })
   const journal = await chat.journal()

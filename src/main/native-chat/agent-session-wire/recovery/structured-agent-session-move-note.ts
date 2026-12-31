@@ -61,7 +61,7 @@ async function recordMove(
   }
   const label = (account: string) => auto?.moveAccountLabel?.(record.provider, account)
   const to = label(move.accountId)
-  if (!to) {
+  if (!to || move.writtenTo === to) {
     return
   }
   const refused = signedOut.get(journal)
@@ -73,9 +73,6 @@ async function recordMove(
   const text = from
     ? automaticAccountSwitchOnwardMovedText(from, to)
     : automaticSwitchMovedToSentence(to)
-  if (move.written.includes(text)) {
-    return
-  }
   await journal.appendItem(
     { provider: 'orca', clientMessageId: move.noteId },
     {
