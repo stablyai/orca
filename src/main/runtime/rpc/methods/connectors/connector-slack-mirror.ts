@@ -7,14 +7,16 @@ import {
 } from '#shared/rpc-contract/connectors/connector-params'
 import { defineMethod } from '../../core'
 import { ownerOnly } from '../bots/access/caller-gates'
-import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeBotsPart } from '../../../agent-session/runtime-bots-part'
 import type { SlackMirror } from '../../../../external-conversations/slack-mirror'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 const REFUSAL = 'Only the owner can change what posts to Slack'
 
-function requireMirror(runtime: Pick<OrcaRuntimeService, 'getSlackMirror'>): SlackMirror {
-  const mirror = runtime.getSlackMirror()
+function requireMirror(runtime: {
+  parts: { bots: Pick<RuntimeBotsPart, 'getSlackMirror'> }
+}): SlackMirror {
+  const mirror = runtime.parts.bots.getSlackMirror()
   if (!mirror) {
     throw new Error('connectors_disabled')
   }

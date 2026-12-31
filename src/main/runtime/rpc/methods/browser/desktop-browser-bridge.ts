@@ -99,7 +99,7 @@ export const DESKTOP_BROWSER_BRIDGE_RPC_METHODS = [
         release()
       }
       try {
-        runtime.registerSubscriptionCleanup(
+        runtime.parts.events.subscriptions.register(
           `desktop-browser-bridge:${params.bridgeClientId}:${handle.attachmentId}`,
           cleanup,
           caller.connectionId
@@ -127,12 +127,12 @@ export const DESKTOP_BROWSER_BRIDGE_RPC_METHODS = [
       const registry = getDesktopBrowserBridgeRegistry(context.runtime)
       const cleanupId = `desktop-browser-bridge-unrouted:${caller.connectionId}`
       if (params.reason === null || context.signal?.aborted) {
-        context.runtime.cleanupSubscription(cleanupId)
+        context.runtime.parts.events.subscriptions.cleanup(cleanupId)
         registry.setUnroutedReason(caller.connectionId, null)
         return { recorded: false }
       }
       // Register cleanup before setting so replacing an older registration cannot wipe the new reason.
-      context.runtime.registerSubscriptionCleanup(
+      context.runtime.parts.events.subscriptions.register(
         cleanupId,
         () => registry.setUnroutedReason(caller.connectionId, null),
         caller.connectionId

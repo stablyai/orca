@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GoogleSetupRuns } from '../../../../../google/google-setup-runs'
-import type { GoogleClientView } from '../../../../../../shared/google/google-client-config'
-import type { GoogleAccountView } from '../../../../../../shared/google/google-connect-types'
+import type { GoogleClientView } from '#shared/google/google-client-config'
+import type { GoogleAccountView } from '#shared/google/google-connect-types'
 import type { RpcContext } from '../../../core'
 import type * as ChatCards from '../../../../../google/google-setup-chat-cards'
 
@@ -76,7 +76,7 @@ vi.mock('../../../../../google/google-card-reach', () => ({
   noWindowAnswersGoogleCards: () => false
 }))
 vi.mock('../../../../../google/google-setup-chat-cards', async (importOriginal) => {
-  const waiting = await import('../../../../../../shared/google/google-setup-waiting-card')
+  const waiting = await import('#shared/google/google-setup-waiting-card')
   const real = await importOriginal<typeof ChatCards>()
   return {
     ...real,
@@ -128,12 +128,14 @@ if (
 const context = {
   runtime: {
     parts: {
-      bots: { records: { assertEnabled: () => {}, enabled: () => true, list: () => [BOT] } },
+      bots: {
+        lookAround: { botOfLook: () => null },
+        records: { assertEnabled: () => {}, enabled: () => true, list: () => [BOT] }
+      },
       host: {
         getRuntimeId: () => 'rt-test'
       }
-    },
-    lookAround: { botOfLook: () => null }
+    }
   }
 } as unknown as RpcContext
 

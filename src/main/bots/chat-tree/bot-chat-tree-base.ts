@@ -99,7 +99,7 @@ export function botChatInputsKey(inputs: BotChatInputs): string {
       run.terminalPaneKey ?? null,
       inputs.automationById.get(run.automationId)?.name ?? null
     ]),
-    inputs.links.map((l) => [l.sessionId, l.source, l.place ?? null, l.title ?? null])
+    inputs.links.map((l) => [l.sessionId, l.source, l.place ?? l.appName ?? null, l.title ?? null])
   ])
 }
 
@@ -252,9 +252,10 @@ export function buildBotChatBase(
     }
   }
   for (const link of inputs.links) {
+    const label = link.place ?? link.appName
     originBySessionId.set(rootOf(link.sessionId), {
       origin: Object.hasOwn(CONNECTOR_SOURCE_NAMES, link.source) ? link.source : 'side',
-      ...(link.place ? { label: link.place } : {}),
+      ...(label ? { label } : {}),
       ...(link.title ? { title: link.title } : {})
     })
   }

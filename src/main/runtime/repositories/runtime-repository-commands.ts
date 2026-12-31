@@ -12,12 +12,14 @@ import type { Repo } from '#shared/repository/repo-types'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import type { RuntimeRepoSelector } from '../workspaces/catalog/runtime-repo-selector'
 import { RuntimeProjectHostSetupController } from './runtime-project-host-setup-controller'
+import type { RuntimeRepositoryCloneController } from './runtime-repository-clone-controller'
+import type { RuntimeRepositoryRegistrationController } from './runtime-repository-registration-controller'
 
 type RepositorySettingsDependencies = ConstructorParameters<
   typeof LazyRuntimeRepositorySettingsController
 >[0]
 
-export type RuntimeRepositoryCommandHost = {
+type RuntimeRepositoryCommandHost = {
   getStore: () => RuntimeStore | null
   resolveRepo: (selector: RuntimeRepoSelector) => Promise<Repo>
   invalidateResolvedWorktrees: () => void
@@ -81,5 +83,41 @@ export class RuntimeRepositoryCommands {
     this.sparsePresets = new LazyRuntimeRepositorySparsePresets({ getStore, resolveRepo })
     this.refQueries = new LazyRuntimeRepositoryRefQueries({ resolveRepo })
     this.forkBackfill = new LazyRuntimeRepositoryForkBackfill(getStore, host.notifyReposChanged)
+  }
+
+  // Finished adds. Project setup can still roll back, so it uses `registrations` and `clones` directly.
+  async addRepo(
+    ...args: Parameters<RuntimeRepositoryRegistrationController['add']>
+  ): Promise<Repo> {
+    const { repo, created } = await this.registrations.add(...args)
+    void this.forkBackfill.enqueue([repo])
+    if (created) {
+      void this.hostSetups.restoreOrphanedChats(repo)
+    }
+    return repo
+  }
+
+  async createRepo(
+    ...args: Parameters<RuntimeRepositoryRegistrationController['create']>
+  ): ReturnType<RuntimeRepositoryRegistrationController['create']> {
+    const result = await this.registrations.create(...args)
+    if ('repo' in result) {
+      void this.forkBackfill.enqueue([result.repo])
+    }
+    return result
+  }
+
+  async cloneRepo(...args: Parameters<RuntimeRepositoryCloneController['clone']>): Promise<Repo> {
+    const repo = await this.clones.clone(...args)
+    void this.forkBackfill.enqueue([repo])
+    return repo
+  }
+
+  async cloneRepoForDevice(
+    ...args: Parameters<RuntimeRepositoryCloneController['cloneForDevice']>
+  ): Promise<Repo> {
+    const repo = await this.clones.cloneForDevice(...args)
+    void this.forkBackfill.enqueue([repo])
+    return repo
   }
 }

@@ -13,16 +13,16 @@ import {
   releaseWindowItems,
   useWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
-import { workspaceIdentityOf } from '../../../../../../shared/window-ownership/window-claims'
-import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { Worktree } from '#shared/worktree/types'
 import { resolveWorkspaceBatchWindowMenuPlan } from './workspace-batch-window-policy'
 import { formatClaimRefusal } from './WorktreeWindowMenuItems'
 import {
   landsOnlyInMain,
   releaseDestinationsOf
-} from '../../../../../../shared/window-ownership/window-release-destinations'
+} from '#shared/window-ownership/window-release-destinations'
 
 export function WorktreeBatchWindowMenuItems({
   worktrees,

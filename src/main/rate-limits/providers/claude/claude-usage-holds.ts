@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { parseUsageRetryAfterMs } from '../usage-retry-after'
-import { OAuthUsageError } from './claude-oauth-usage-error'
+import { CLAUDE_NO_SUBSCRIPTION_MESSAGE, OAuthUsageError } from './claude-oauth-usage-error'
 
 type Held = 'cached-429-hold' | 'cached-auth-or-400-hold'
 type Live =
@@ -14,7 +14,7 @@ type Live =
 export type ClaudeUsageAdmissionOutcome = Live | Held
 type HIn = { configDir?: string | null; runtime?: 'host' | 'wsl'; wslDistro?: string | null }
 export type ClaudeHomeIn = HIn
-type Hold = { outcome: Held; error: OAuthUsageError; retryAtMs?: number }
+type Hold = { outcome: Held; error: OAuthUsageError; retryAtMs?: number; refusedAt?: number }
 export class ClaudeDispatchCancelledError extends Error {
   constructor() {
     super('Claude usage dispatch cancelled before send')
@@ -37,6 +37,7 @@ export const CLAUDE_USAGE_MSG = {
   v: 'OAuth token revoked.',
   s: 'OAuth token is missing the required user:profile scope.',
   a: 'OAuth token rejected.',
+  n: CLAUDE_NO_SUBSCRIPTION_MESSAGE,
   u: 'Claude usage is unavailable.'
 } as const
 type R = keyof typeof CLAUDE_USAGE_MSG
@@ -91,8 +92,11 @@ export function resolveClaudeUsageHomeKey(i?: ClaudeHomeIn): string {
 }
 const cls = (s: number, m?: string): R => {
   const a: R = s === 403 && m?.includes('user:profile') ? 's' : m && /revoked/i.test(m) ? 'v' : 'a'
-  return s === 429 ? 'r' : s === 400 ? 'u' : a
+  return s === 429 ? 'r' : s === 400 ? 'u' : m === CLAUDE_USAGE_MSG.n ? 'n' : a
 }
+// Paying brings a plan back on the same token, so a refresh asks again, and any read does a day later.
+const holds = (b: Blk, ex: boolean, t: number) =>
+  t - b.at < REUSE_WINDOW_MS || (b.r === 'n' ? !ex && t - b.at < MAX_HOLD : b.s !== 400 || !ex)
 const mkE = (s: number, r: R, at?: number, t = Date.now()) =>
   new OAuthUsageError(CLAUDE_USAGE_MSG[r], s, s !== 400, at ? Math.max(1, at - t) : null)
 const capHold = () => ({ outcome: 'cached-auth-or-400-hold' as const, error: mkE(400, 'u') })
@@ -123,8 +127,8 @@ export function checkClaudeEndpointHold(k: string, d: string, ex: boolean, now?:
   const b = rAt ? null : (h?.blk.get(d) ?? h?.blk.get(badRequestKey(d)))
   return rAt
     ? { outcome: 'cached-429-hold' as const, error: mkE(429, 'r', rAt, t), retryAtMs: rAt }
-    : b && (b.s !== 400 || !ex || t - b.at < REUSE_WINDOW_MS)
-      ? { outcome: 'cached-auth-or-400-hold' as const, error: mkE(b.s, b.r) }
+    : b && holds(b, ex, t)
+      ? { outcome: 'cached-auth-or-400-hold' as const, error: mkE(b.s, b.r), refusedAt: b.at }
       : null
 }
 export const assertClaudeEndpointAllowed = (k: string, d: string, exp: boolean) => {
@@ -199,12 +203,18 @@ export function recordClaudeHttpDenialSync(k: string, d: string, st: number, o?:
 }
 export const resetClaudeUsageHolds = () =>
   void (byHome.clear(), (nextRateExp = Infinity), (rand = Math.random), (hostDenialSeq = 0))
-export const clearClaudeBadRequestHold = (k: string, d: string) => {
+export const clearClaudeRetriedHold = (k: string, d: string) => {
   const [h, bk] = [byHome.get(k), badRequestKey(d)]
+  void (h?.blk.get(d)?.r === 'n' && h.blk.delete(d))
   if (h?.blk.delete(bk)) {
     const keep = (h.b400?.get(bk) ?? 0) > 0 && !h.c400?.has(bk)
     void (keep && ((h.c400 ??= new Set()).add(bk), (h.resBlk += 1)), syncHome(k, h))
   }
+}
+/** Usage Claude reported after a no-plan answer outdates it, so the next read asks again. */
+export const clearOutdatedNoPlanHolds = (k: string, reportedAt: number, h = byHome.get(k)) => {
+  h?.blk.forEach((b, d) => void (b.r === 'n' && b.at < reportedAt && h.blk.delete(d)))
+  void (h && syncHome(k, h))
 }
 export const decayClaudeRateLimitStrike = (k: string, seq: number, h = byHome.get(k)) =>
   void (h?.rate?.seq === seq && h.rate.n > 0 && ((h.rate.n -= 1), syncHome(k, h)))

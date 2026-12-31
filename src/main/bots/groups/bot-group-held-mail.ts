@@ -113,7 +113,7 @@ export function releaseVerifiedGroupMail(
       const bot = groups.runtime.parts.bots.records.list().find((bot) => bot.id === botId)
       held.delete(sessionId)
       if (bot && !bot.paused && !pausedBotChatHoldsMail(groups.runtime, sessionId)) {
-        groups.runtime.redriveVerifiedGroupMail(sessionId, handles)
+        groups.runtime.parts.bots.redriveVerifiedGroupMail(sessionId, handles)
       }
     } catch (error) {
       held.set(sessionId, new Set([...handles, ...(held.get(sessionId) ?? [])]))

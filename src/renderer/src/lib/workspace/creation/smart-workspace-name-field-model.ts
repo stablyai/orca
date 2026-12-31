@@ -27,7 +27,10 @@ export type SmartWorkspaceNameFieldProps = {
   value: string
   onValueChange: (value: string) => void
   pendingEmojiShortcodes: PendingWorkspaceEmojiShortcodes
-  onGitHubItemSelect: (item: GitHubWorkItem) => void
+  onGitHubItemSelect: (
+    item: GitHubWorkItem,
+    switchedTarget?: { repo: RepoOption; sourceContext: TaskSourceContext | null }
+  ) => void
   /** Optional; when omitted, GitLab paste-URL detection is silently skipped. */
   onGitLabItemSelect?: (item: GitLabWorkItem) => void
   onBranchSelect: (refName: string, localBranchName: string) => void
@@ -60,6 +63,8 @@ export type SmartWorkspaceNameFieldProps = {
   findsSources?: boolean
   /** Hides the other type, also while results of a broader search are still held. */
   githubItemType?: 'issue' | 'pr'
+  /** Limits the title search that runs when no item has the typed number. */
+  githubTitleType?: 'issue' | 'pr'
   textOnly?: boolean
   branchesEnabled?: boolean
   repoBackedSourcesDisabled?: boolean
@@ -116,6 +121,7 @@ export type WorkItemSourceSearchProps = Pick<
   | 'linearSourceContext'
   | 'jiraSourceContext'
   | 'githubItemType'
+  | 'githubTitleType'
 > & {
   sourceSelected?: boolean
   /** Smart mode lists branches before anything is typed. */

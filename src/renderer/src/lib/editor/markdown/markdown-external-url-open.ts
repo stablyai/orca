@@ -5,6 +5,7 @@ import {
 } from '@/lib/browser/navigation/http-link-routing'
 import { canOpenRemoteLinkInWorkspaceBrowser } from '@/lib/browser/workspace/workspace-browser-route-eligibility'
 import type { AppState } from '@/store/types'
+import { isMailtoHref, openMailtoLink } from './markdown-mailto-link'
 
 export function openMarkdownExternalUrl(
   url: string,
@@ -22,6 +23,10 @@ export function openMarkdownExternalUrl(
     modifierHeld?: boolean
   }
 ): void {
+  if (isMailtoHref(url)) {
+    openMailtoLink(url)
+    return
+  }
   if (sourceOwner.kind === 'unknown') {
     return
   }

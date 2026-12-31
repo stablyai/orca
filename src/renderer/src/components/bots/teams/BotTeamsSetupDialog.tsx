@@ -49,14 +49,14 @@ function TeamsHowItLooks({ bot }: { bot: Bot }): React.JSX.Element {
         <div className="min-w-0">
           <p className="truncate text-sm font-medium">{bot.name}</p>
           <p className="text-xs text-muted-foreground">
-            {t('bots.teams.prepare.seen', 'This is how people see it in Teams.')}
+            {t('bots.teams.prepare.seen', 'In Teams, people see this name, not this picture.')}
           </p>
         </div>
       </div>
       <p className="text-sm">
         {t(
           'bots.teams.prepare.check',
-          'Check the name and picture first. Changing them later needs your Teams admin again.'
+          'Check the name first. Changing it later needs your Teams admin again.'
         )}
       </p>
     </>
@@ -163,7 +163,7 @@ function TeamsSetupFlow({
     bot,
     company && teamsStateMoves(company),
     view.status === 'ready'
-      ? `${looks} ${view.companies.map((entry) => `${entry.companyId} ${entry.state}`).join()}`
+      ? `${looks} ${view.companies.map((entry) => `${entry.companyId} ${entry.state} ${entry.needsOwner}`).join()}`
       : null
   )
 
@@ -179,8 +179,16 @@ function TeamsSetupFlow({
       {t('bots.teams.setup.close', 'Close')}
     </Button>
   )
-  const microsoftButton = (label: string, switchAccount?: boolean): React.JSX.Element => (
-    <Button autoFocus onClick={() => signInAgain(switchAccount)}>
+  const microsoftButton = (
+    label: string,
+    switchAccount?: boolean,
+    variant: 'default' | 'outline' = 'default'
+  ): React.JSX.Element => (
+    <Button
+      variant={variant}
+      autoFocus={variant === 'default'}
+      onClick={() => signInAgain(switchAccount)}
+    >
       {label}
       <ExternalLink />
     </Button>
@@ -318,7 +326,7 @@ function TeamsSetupFlow({
         )
     }
   })()
-  const done = company?.state === 'installed'
+  const done = company?.state === 'installed' && !company.needsOwner
   return (
     <>
       <ConnectorSetupHeader

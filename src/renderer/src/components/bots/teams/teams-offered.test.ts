@@ -6,10 +6,18 @@ import type { Bot } from '#shared/bot-types'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { makeBot } from '../../automations/automations-page-fixtures'
-import { readTeamsOffer, refreshBotTeams, useTeamsOffer } from '@/lib/bot-teams-state'
+import {
+  nextTeamsQuestion,
+  noteTeamsRefusal,
+  readTeamsOffer,
+  refreshBotTeams,
+  useTeamsOffer
+} from '@/lib/bot-teams-state'
 import { useConnectorSetupOpen } from '@/lib/connector-setup-open'
+import { setConnectorTrip, tripOf } from '@/lib/connector-connect-store'
+import { connectorTripErrorMessage } from '../connectors/connector-trip-copy'
 import { useBotConnectorState } from '../connectors/bot-connectors'
-import { openTeamsItsMe, useTeamsItsMe } from './teams-its-me-open'
+import { closeAccountLink, openAccountLink, useAccountLink } from '../connectors/account-link-open'
 
 const host = vi.hoisted(() => {
   const asked: string[] = []
@@ -102,12 +110,12 @@ it('offers Teams only once the cloud lists it for this account', async () => {
   host.asked.length = 0
   vi.setSystemTime(Date.now() + 6 * 60_000)
 
-  // Whoever signs in counts as the owner in Teams, so a teammate can't add it.
-  const teammate = await offered('shared', {
-    shareViewer: { accountId: 'ada', ownerName: 'Ada', teammates: [] }
-  })
-  expect(teammate.listed).not.toContain('teams')
-  expect(teammate.teamsAsks).toEqual([])
+  // A teammate can add it only on a cloud that takes their setup.
+  const shared = { shareViewer: { accountId: 'bo', ownerName: 'Ada', teammates: [] } }
+  host.offered = { ok: true, value: { ownerSetsUp: true } }
+  expect((await offered('shared', shared)).listed).not.toContain('teams')
+  host.offered = { ok: true, value: {} }
+  expect((await offered('shared', shared)).addable).toContain('teams')
 
   // Switched off again: a saved company stays listed, to be disconnected.
   host.offered = { ok: false, error: 'teams_off' }
@@ -117,8 +125,8 @@ it('offers Teams only once the cloud lists it for this account', async () => {
 })
 
 it('shows a link from Teams only to an account that surely has Teams', async () => {
-  const { result } = renderHook(() => useTeamsItsMe())
-  const press = (pressed: string) => act(() => openTeamsItsMe(pressed))
+  const { result } = renderHook(() => useAccountLink())
+  const press = (pressed: string) => act(() => openAccountLink('teams', pressed))
   host.offered = { ok: false, error: 'teams_off' }
   await press('off')
   expect(result.current).toBeNull()
@@ -129,7 +137,7 @@ it('shows a link from Teams only to an account that surely has Teams', async () 
   expect(result.current).toBeNull()
   host.offered = { ok: true, value: undefined }
   await press('again')
-  expect(result.current).toBe('again')
+  expect(result.current).toMatchObject({ pressed: 'again' })
   // It was confirmed for this account only.
   const { orcaProfileAuthStatus: status } = useAppStore.getState()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the account's id is read.
@@ -149,6 +157,20 @@ it('shows a link from Teams only to an account that surely has Teams', async () 
   await act(async () => answer.resolve({ ok: true, value: undefined }))
   await pending
   expect(result.current).toBeNull()
+  // Of two links the one pressed last opens, whichever is answered first.
+  host.offered = { ok: true, value: undefined }
+  await act(() => readTeamsOffer('local'))
+  const slow = Promise.withResolvers<object>()
+  host.offered = slow.promise
+  vi.setSystemTime(Date.now() + 6 * 60_000)
+  const older = openAccountLink('teams', 'older')
+  host.state = Promise.resolve({ ok: true, value: { companies: [] } })
+  await act(() => refreshBotTeams({ hostId: 'local', id: 'newer' }))
+  await press('newer')
+  await act(async () => slow.resolve({ ok: true, value: undefined }))
+  await older
+  expect(result.current).toMatchObject({ pressed: 'newer' })
+  act(() => closeAccountLink())
   // Nothing waits behind an open setup.
   const setup = renderHook(() => useConnectorSetupOpen('teams', true))
   await press('behind')
@@ -156,7 +178,59 @@ it('shows a link from Teams only to an account that surely has Teams', async () 
   expect(result.current).toBeNull()
 })
 
+it('opens a link from Slack whatever else is open, unasked and signed out too', async () => {
+  const { orcaProfileAuthStatus: status } = useAppStore.getState()
+  const signIn = (userId: string | null) =>
+    act(async () =>
+      Reflect.apply(useAppStore.setState, null, [
+        { orcaProfileAuthStatus: { ...status, cloud: userId ? { userId } : undefined } }
+      ])
+    )
+  const { result } = renderHook(() => useAccountLink())
+  const setup = renderHook(() => useConnectorSetupOpen('github', true))
+  host.asked.length = 0
+  await signIn(null)
+  await act(() => openAccountLink('slack', 'mine'))
+  expect(result.current).toMatchObject({ pressed: 'mine', account: null })
+  expect(host.asked).toEqual([])
+  setup.unmount()
+  // It is for the first account that signs in, and for no other after it.
+  await signIn('maya')
+  expect(result.current).toMatchObject({ pressed: 'mine', account: 'maya' })
+  await signIn('ben')
+  expect(result.current).toBeNull()
+  await act(async () => useAppStore.setState({ orcaProfileAuthStatus: status }))
+})
+
+it('leaves a sign-in waiting in the browser alone, and a closed one closed', async () => {
+  const { result } = renderHook(() => useAccountLink())
+  const press = (pressed: string) => act(() => openAccountLink('teams', pressed))
+  const trip = tripOf('local', 'teams')
+  host.offered = { ok: true, value: undefined }
+  await press('mine')
+  act(() => setConnectorTrip(trip, { status: 'waiting' }))
+  await press('somebody else’s')
+  expect(result.current).toMatchObject({ pressed: 'mine' })
+  expect(trip.view.status).toBe('waiting')
+  // Once it failed, the new link it told them to get is taken.
+  act(() => setConnectorTrip(trip, { status: 'failed', error: 'expired' }))
+  await press('new')
+  expect(result.current).toMatchObject({ pressed: 'new' })
+
+  const answer = Promise.withResolvers<object>()
+  host.offered = answer.promise
+  vi.setSystemTime(Date.now() + 6 * 60_000)
+  const late = press('late')
+  act(() => closeAccountLink())
+  await act(async () => answer.resolve({ ok: true, value: undefined }))
+  await late
+  expect(result.current).toBeNull()
+  // A refused start is never explained with setup's words about a token.
+  expect(connectorTripErrorMessage('slack', 'invalid_request', null)).not.toMatch(/token|xoxe/)
+})
+
 it('lets the later question decide when two answers about Teams cross', async () => {
+  const signIn = nextTeamsQuestion()
   const on = { ok: true, value: undefined }
   const off = { ok: false, error: 'teams_off' }
   const ready = { ok: true, value: { companies: [] } }
@@ -169,6 +243,9 @@ it('lets the later question decide when two answers about Teams cross', async ()
     await readTeamsOffer('local')
   }
   await act(() => offer(on))
+  // A sign-in's refusal counts from its start.
+  act(() => noteTeamsRefusal('local', 'teams_off', signIn))
+  expect(result.current.status).toBe('on')
   // An older refusal lands after a newer yes, of either call.
   const older = held()
   host.state = older.promise

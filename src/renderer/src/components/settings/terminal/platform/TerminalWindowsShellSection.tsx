@@ -81,6 +81,7 @@ export function TerminalWindowsShellSection({
         <SettingsRow
           className="grid items-stretch @lg:flex @lg:items-center"
           label={t('auto.components.settings.TerminalPane.e9c84d0338', 'Default shell')}
+          setting="terminalWindowsShell"
           description={t(
             'auto.components.settings.TerminalPane.09bf02de9a',
             'Applies to new terminal panes.'
@@ -246,11 +247,11 @@ function WindowsCustomShellFields({
             'C:\\msys64\\usr\\bin\\zsh.exe'
           )}
           spellCheck={false}
-          onEdit={(path) => {
+          onInput={() => {
             pathValidationRequest.current++
             setPathValidation(null)
-            updateSettings({ terminalDefaultShell: path })
           }}
+          onEdit={(path) => updateSettings({ terminalDefaultShell: path })}
           onCommit={(path) => void validateCustomPath(path)}
           aria-invalid={pathError !== undefined}
           aria-describedby={pathError ? 'windows-custom-shell-error' : undefined}

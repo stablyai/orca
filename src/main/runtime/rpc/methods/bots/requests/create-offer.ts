@@ -219,7 +219,7 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
     if (!bot) {
       throw new InvalidArgumentError("Run this from a bot's chat.")
     }
-    if (runtime.lookAround.botOfLook(callerSessionId)) {
+    if (runtime.parts.bots.lookAround.botOfLook(callerSessionId)) {
       throw new InvalidArgumentError(LOOK_AROUND_REFUSAL)
     }
     const wanted = proposal.name.toLowerCase()

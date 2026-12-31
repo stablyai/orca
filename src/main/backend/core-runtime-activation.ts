@@ -1,4 +1,5 @@
-import { scheduleRebootRecovery } from '../startup/pty-startup/reboot-recovery'
+import { recoverRestoredTerminals } from '../startup/pty-startup/reboot-recovery'
+import { stopQuitService } from '../startup/quit/quit-service-stop'
 import type { BackendCoreHost } from './core-runtime'
 import type { OrcadHandle } from '../orcad/serve-startup/orcad-start-contract'
 import type { BackendCoreProfileShutdown } from './core-profile-shutdown'
@@ -49,6 +50,7 @@ import {
   startOrcadManagedRuntimeReleases,
   sweepOrcadWorktreeTrash
 } from '../orcad/host-runtime/orcad-runtime-attachments'
+import { startBackendRuntimeRpc } from './backend-runtime-rpc-startup'
 
 export async function activateBackendRuntime(
   host: BackendCoreHost,
@@ -70,7 +72,7 @@ export async function activateBackendRuntime(
   const { registerHeadlessPtyRuntime } = await import('../ipc/pty/register-headless-runtime')
   const { getLocalPtyProvider } = await import('../providers/pty/registry')
   const { installOrcadObservability } = await import('../orcad/diagnostics/orcad-observability')
-  setObservabilityCleanup(installOrcadObservability())
+  setObservabilityCleanup(installOrcadObservability(host.desktopProfile))
   const { ServeReadinessPublisher } = await import('../server/serve-readiness')
   const { servePublishMode } = await import('../server/serve-pairing-readiness')
   const { markProfileServedByOrcaServe } =
@@ -85,6 +87,12 @@ export async function activateBackendRuntime(
   const { collectOrcadHealth } = await import('../orcad/diagnostics/orcad-health')
   const { agentHookServer } = await import('../agent-hooks/server/agent-hook-server')
   await import('../agent-hooks/installation/managed-agent-hook-controls')
+  const { ensureAgentHookBirthProof } =
+    await import('../agent-hooks/installation/agent-hook-birth-proof')
+  const { applyHookSettings, hookServerSettings, syncHookServerSettingsOnChange } =
+    await import('../agent-hooks/installation/agent-hook-host-settings')
+  const { bindFirstCliLaunch } =
+    await import('../agent-hooks/installation/first-cli-launch-hook-notice')
   const { installHookStatusSessionTabsRepublish } =
     await import('../agent-hooks/runtime/hook-status-session-tabs-republish')
   const { startOrcadAgentHookServer, startOrcadManagedAgentHooks, stopOrcadAgentListeners } =
@@ -145,10 +153,15 @@ export async function activateBackendRuntime(
   )
   profileShutdown.store = profileStore
   setGiteaApiBaseUrlResolver(() => profileStore.getSettings().giteaApiBaseUrl)
-  await host.prepareFirstRunEducation?.(profileStore)
+  await host.prepareFirstRunEducation?.(profileStore, profileStateAuthority)
   installOrcadDaemonProviderRelayRoute(daemonStartup, profileStore)
   const { installOrcadUsageService } = await import('../orcad/host-runtime/orcad-usage-service')
-  const usageClients = installOrcadUsageService(profileStore, runtimeUserDataPath, registerCleanup)
+  const usageClients = installOrcadUsageService(
+    profileStore,
+    runtimeUserDataPath,
+    registerCleanup,
+    host.getUsageTelemetry?.()
+  )
   registerCleanup(() => worktreeRemovalLifetime.close())
   await timed('worktree-removals', () => prepareWorktreeRemovalsForStore(profileStore))
   const observedPaneIdentities = new AgentStatusObservedPaneIdentities()
@@ -156,11 +169,21 @@ export async function activateBackendRuntime(
   uninstallObservedStatusIdentity = observedStatusCapture.subscribe(agentHookServer)
   const { startOrcadStats } = await import('../orcad/host-runtime/orcad-stats')
   const stats = startOrcadStats(runtimeUserDataPath, agentHookServer, registerCleanup, profileStore)
+  let activeRuntime: Parameters<NonNullable<BackendCoreHost['exposeRuntime']>>[0] | null = null
+  const isDesktop = Boolean(host.desktopProfile)
+  // Start the new-profile check before hook server or startup installs can read or write hooks.
+  const birthProof = isDesktop ? ensureAgentHookBirthProof(profileStore) : null
+  if (birthProof) {
+    void birthProof.then(() => applyHookSettings(agentHookServer, profileStore.getSettings()))
+  }
+  const publishStatus = host.installDesktopAgentStatusPublisher?.(agentHookServer, registerCleanup)
   await startOrcadAgentHookServer(agentHookServer, {
+    ...(isDesktop
+      ? hookServerSettings(profileStore.getSettings(), () => activeRuntime)
+      : { statusHooksEnabled: isAgentStatusHooksEnabled(profileStore.getSettings()) }),
     env: host.agentHookEnv ?? 'production',
     userDataPath: runtimeUserDataPath,
     endpointNamespace: host.agentHookEndpointNamespace,
-    statusHooksEnabled: isAgentStatusHooksEnabled(profileStore.getSettings()),
     holdIngress: orcadCandidateUncommitted()
   })
 
@@ -168,8 +191,15 @@ export async function activateBackendRuntime(
   await timed('login-env-wait', () => loginEnvironment)
   const managedAgentHooks = startOrcadManagedAgentHooks(
     profileStore,
-    (enabled) => agentHookServer.setStatusHooksEnabled(enabled),
-    registerCleanup
+    isDesktop
+      ? (updates, settings) => syncHookServerSettingsOnChange(agentHookServer, updates, settings)
+      : (updates, settings) => {
+          if ('agentStatusHooksEnabled' in updates) {
+            agentHookServer.setStatusHooksEnabled(isAgentStatusHooksEnabled(settings))
+          }
+        },
+    registerCleanup,
+    { desktopProfile: isDesktop }
   )
 
   // Boots the chat writer during the daemon wait, after login env; restoration consumes this attempt.
@@ -180,6 +210,16 @@ export async function activateBackendRuntime(
 
   // Install the daemon provider before PTY handlers can route their first call.
   await daemonStartup
+  if (host.elevatedTerminalRestart && getDaemonProvider()) {
+    const { signal, confirm } = host.elevatedTerminalRestart
+    await timed('administrator-terminals', async () => {
+      const { restartLocalTerminalsAfterElevation } =
+        await import('../startup/quit/restart-local-terminals-after-elevation')
+      await restartLocalTerminalsAfterElevation(signal, confirm, () =>
+        host.onProgress?.('administrator-daemon-start')
+      )
+    }).catch((error) => console.warn('[daemon] Elevated terminal restart failed:', error))
+  }
 
   // Runtime constructor callbacks use this index only after it is installed.
   let sessionSearch: { apply(settings: AiVaultSearchSettings): void; dispose(): void } | null = null
@@ -197,14 +237,16 @@ export async function activateBackendRuntime(
     setClaudeStatusLineListener: (listener) =>
       agentHookServer.setClaudeStatusLineListener(listener),
     registerCleanup,
-    clientCodexHomes: codexAccountHomes
+    clientCodexHomes: codexAccountHomes,
+    statusBarVisibility: host.statusBarVisibility
   })
   const { loadAgentSessionClaimSigner } =
     await import('../runtime/agent-session/ownership/agent-session-claim-identity')
   const { createOrcadPairedEnvironmentOptions } =
     await import('../orcad/host-runtime/orcad-paired-environment-options')
   const pairedEnvironments = createOrcadPairedEnvironmentOptions(
-    host.desktopProfile ? null : { userDataPath: runtimeUserDataPath, store: profileStore }
+    host.desktopProfile ? null : { userDataPath: runtimeUserDataPath, store: profileStore },
+    host.desktopPairing?.onEnvironmentVerified
   )
   // A headless host runs its connectors and automations from startup.
   await (await import('../runtime/construction/bot-subsystems-slot')).loadBotSubsystems()
@@ -224,6 +266,7 @@ export async function activateBackendRuntime(
     pairedEnvironments: pairedEnvironments.runtimeOptions,
     desktopHost: host.desktopTerminal,
     skillTransactionRecovery: host.startSkillTransactionRecovery?.(),
+    // No onPtyStopped: a stopped terminal reports its exit here, which already clears its state.
     ptyHost: {
       canRecoverPersistentLocalPtys: () => getDaemonProvider() !== null,
       areFreshLocalPtysPersistent: () => daemonOwnsFreshPersistentPtys(),
@@ -236,6 +279,10 @@ export async function activateBackendRuntime(
       }
     }
   })
+  activeRuntime = runtime
+  if (isDesktop) {
+    bindFirstCliLaunch({ store: profileStore, sendToPty: runtime.parts.window.sendAgentHookNotice })
+  }
   bindOrcadStopTerminalAdmission(runtime.parts.ptyHost.terminalUpdateAdmission)
   profileShutdown.paneGrids = runtime.parts.views
   profileShutdown.browserMetadata = runtime.parts.browser
@@ -244,7 +291,8 @@ export async function activateBackendRuntime(
     chatJournal.maintenanceAfter,
     chatJournal.open
   )
-  const relay = await attachOrcadRuntimeServices({
+  const { relay, orcaAccount } = await attachOrcadRuntimeServices({
+    openBrowser: host.openBrowser,
     runtime,
     store: profileStore,
     userDataPath: runtimeUserDataPath,
@@ -254,7 +302,7 @@ export async function activateBackendRuntime(
   // Restore prior desktop-pushed account selection before automations or CLI launches.
   const { restoreOrcadHostAccountLaunchEnv } =
     await import('../orcad/account-launch/orcad-host-account-launch-env-store')
-  restoreOrcadHostAccountLaunchEnv(runtime, runtimeUserDataPath)
+  restoreOrcadHostAccountLaunchEnv(runtime.parts.host.accounts, runtimeUserDataPath)
   featureReadiness.open('accounts')
   sessionSearch = await startOrcadHostSearchAndModels(profileStore, runtimeUserDataPath)
   featureReadiness.open('sessionSearch')
@@ -266,7 +314,7 @@ export async function activateBackendRuntime(
     () => runtime.parts.tabs
   )
   registerCleanup(runtime.attachAgentStatusStore(agentHookServer))
-  host.installDesktopAgentStatusPublisher?.(runtime, agentHookServer, registerCleanup)
+  publishStatus?.(runtime)
 
   // Headless registration threads Store into persistence; account homes prefer client then host selection.
   // WSL has no host selection and keeps the desktop-prepared environment.
@@ -285,11 +333,17 @@ export async function activateBackendRuntime(
   // Recover browser/orchestration authority before clients attach to the runtime graph.
   attachSharedRuntimeHostPorts(runtime, {})
 
-  await restoreOrcadTerminalAuthority(runtime, timed, featureReadiness, getLocalPtyProvider)
+  await restoreOrcadTerminalAuthority(
+    runtime,
+    timed,
+    featureReadiness,
+    getLocalPtyProvider,
+    host.windowRestoresTerminals
+  )
 
   registerOrcadRuntimeShutdownSteps(runtime, profileStore, registerCleanup)
   returnFreePagesAtStop = () => maintainOrcadOrchestrationDbAtQuit(runtime)
-  // Recovery establishes terminal/dispatch identities before fencing observations; replay startup statuses into the resume recorder too.
+  // Replay startup statuses even when the window will restore terminal identities later.
   const hooks = bindSharedRuntimeAgentHooks(
     runtime,
     agentHookServer,
@@ -297,23 +351,34 @@ export async function activateBackendRuntime(
     observedStatusCapture
   )
   registerCleanup(hooks)
-  await publishOrcadRuntimeGraph(runtime, { permanentHeadless: !host.desktopTerminal })
+  await publishOrcadRuntimeGraph(runtime, {
+    permanentHeadless: !host.desktopTerminal,
+    windowRestoresTerminals: host.windowRestoresTerminals
+  })
 
   const connector = await installOrcadConnectorHost(
     runtime,
     profileStore,
     pairedEnvironments.sharedHosts,
-    registerCleanup
+    registerCleanup,
+    host.desktopProfile ? 'desktop' : 'serve'
   )
 
-  const bindHost = resolveOrcadBindHost(host.options.bind)
+  const bindHost = host.desktopProfile ? null : resolveOrcadBindHost(host.options.bind)
   const rpc = createOrcadRuntimeRpcServer(runtime, runtimeUserDataPath, host.options, bindHost)
   pairedEnvironments.bindRpc(rpc)
+  host.desktopPairing?.bindDesktopPairing(runtime, profileStore, rpc)
   runtime.parts.tabs.setAgentSenderPeerKey(() => rpc.getE2EEPublicKey())
   // Stop RPC before cleanup can tear down writers and runtime state.
   registerCleanup(() => rpc.stop())
   clearRuntimeMetadataAtStop(runtimeUserDataPath, runtime.parts.host.getRuntimeId())
-  await timed('rpc', () => rpc.start())
+  if (host.startDesktopSsh) {
+    await host.startDesktopSsh(runtime, profileStore)
+  }
+  if (host.hasSavedTabWindows) {
+    runtime.parts.window.windowOwnership.expectInitialRestore()
+  }
+  await timed('rpc', () => startBackendRuntimeRpc(rpc, host.onRuntimeRpcStartFailure))
   // Nothing below may reach a client until a candidate's supervisor has durably committed it.
   const collectHealth = await commitOrcadCandidateWithHealth(
     () =>
@@ -330,14 +395,25 @@ export async function activateBackendRuntime(
   )
   rpc.openCommittedAdmission()
   await agentHookServer.openHeldIngress()
-  void scheduleRebootRecovery(runtime, profileStore, agentHookServer, getDaemonProvider())
+  // After the held spool drained, so replayed rows of terminals lost with the old host retire too.
+  void recoverRestoredTerminals(runtime, profileStore, agentHookServer, getDaemonProvider()).catch(
+    (error) => console.warn('[agent-hooks] restored-status dead-terminal sweep failed:', error)
+  )
   worktreeRemovalLifetime.resume(() => runtime.parts.workspaces.finishInterruptedWorktreeRemovals())
   sweepOrcadWorktreeTrash(profileStore, worktreeRemovalLifetime.signal)
-  const { automations } = startOrcadSchedulers(runtime, profileStore, usageClients, registerCleanup)
+  const { automations } = startOrcadSchedulers(
+    runtime,
+    profileStore,
+    usageClients,
+    registerCleanup,
+    host.getAutomationTelemetryTick?.()
+  )
   connector.connect()
-  relay.start(rpc)
-  startOrcadDesktopPushService(runtime, rpc)
-  console.error(`[orcad] ${describeOrcadBindExposure(bindHost)}`)
+  relay.start(rpc, host.relayNetwork?.())
+  startOrcadDesktopPushService(runtime, rpc, host.desktopPairing?.executionHostPushCoverage)
+  if (bindHost !== null) {
+    console.error(`[orcad] ${describeOrcadBindExposure(bindHost)}`)
+  }
 
   const readiness = await buildOrcadServeReadiness({
     options: host.options,
@@ -366,8 +442,22 @@ export async function activateBackendRuntime(
       (await runtime.parts.browser.getEmulatorBridge()?.hasLiveManagedSessions()) ?? false,
     registerCleanup
   })
+  const { startOrcadUpdateSchedule } =
+    await import('../orcad/host-runtime/orcad-update-schedule-host')
+  startOrcadUpdateSchedule(runtime, profileStore, () => agentHookServer.getStatusSnapshot())
   const codexRuntimeHome = accountLaunch?.codexRuntimeHome ?? null
-  const extra = { stats, automations, getAdditionalCodexHomePaths }
-  host.exposeRuntime?.(runtime, profileStore, { ...extra, codexRuntimeHome })
+  const accountServices = accountLaunch?.services ?? null
+  const fenceCloudForRelaunch = (): void => {
+    stopQuitService('connector', connector.fence)
+    stopQuitService('phone relay', relay.stop)
+  }
+  const extra = {
+    orcaAccount,
+    stats,
+    automations,
+    getAdditionalCodexHomePaths,
+    fenceCloudForRelaunch
+  }
+  host.exposeRuntime?.(runtime, profileStore, { ...extra, codexRuntimeHome, accountServices })
   return { readiness }
 }

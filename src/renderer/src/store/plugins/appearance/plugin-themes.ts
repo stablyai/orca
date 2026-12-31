@@ -1,11 +1,11 @@
 import {
   isPluginThemeRegistration,
   type PluginThemeRegistration
-} from '../../../../../shared/plugins/artifacts/plugin-theme-artifact'
+} from '#shared/plugins/artifacts/plugin-theme-artifact'
 import {
   isPluginTerminalThemeRegistration,
   type PluginTerminalThemeRegistration
-} from '../../../../../shared/plugins/artifacts/plugin-terminal-theme-artifact'
+} from '#shared/plugins/artifacts/plugin-terminal-theme-artifact'
 import { useEffect } from 'react'
 import { createPluginContentListStore } from '../catalog/plugin-content-list-store'
 import { refreshedTerminalPluginPalettes } from '../../../lib/terminal/themes/terminal-plugin-palettes'
@@ -16,8 +16,8 @@ import {
 import { syncTitleBarOverlayColors } from '../../../app-shell/chrome/sync-title-bar-overlay-colors'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useSettingsDarkTheme } from '@/hooks/theme/use-document-dark-theme'
-import { pluginAppThemeSlotUpdate } from '../../../../../shared/plugins/appearance/plugin-theme-settings'
-import { isPluginContentSwitchedOff } from '../../../../../shared/plugins/plugin-system-settings'
+import { pluginAppThemeSlotUpdate } from '#shared/plugins/appearance/plugin-theme-settings'
+import { isPluginContentSwitchedOff } from '#shared/plugins/plugin-system-settings'
 import { appStoreActions } from '@/store/actions'
 
 const appThemes = createPluginContentListStore<PluginThemeRegistration>({

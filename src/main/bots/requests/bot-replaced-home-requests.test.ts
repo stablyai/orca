@@ -85,8 +85,8 @@ beforeEach(() => {
   })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow runtime for the replacement path.
   runtime = {
-    listAutomations: () => [],
     parts: {
+      commands: { automations: { list: () => [] } },
       bots: { records: { list: () => [bot] } },
       records: { getLiveTerminalPaneKey: () => null },
       orchestration: {

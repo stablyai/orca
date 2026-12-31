@@ -103,8 +103,6 @@ export type GlobalSettings = GlobalSettingsBase & {
   terminalFontWeight: number
   /** One-shot Windows move from the old 500 default to Regular; pending until its notice is closed. */
   terminalFontWeightWindowsRegular?: 'notice-pending' | 'done'
-  /** One-time notice for profiles that had the retired Terminal attention experiment on; pending until shown. */
-  terminalAttentionDeprecationNotice?: 'notice-pending' | 'done'
   terminalFontWeightBold: number
   terminalLineHeight: number
   terminalScrollSensitivity: number
@@ -248,6 +246,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   /** Escalate native-chat worker turn errors to the dispatching Run; absent means on. Renderer-only so workers cannot silence failures via CLI. */
   /** Close a finished worker's terminal or chat after a grace period; absent means on. The coordinator's runtime decides. */
   orchestrationWorkerAutoReleaseEnabled?: boolean
+  /** On a server with no window: install Orca updates by itself while nothing runs there. */
+  serverAutomaticUpdates?: boolean
   /** Coordinator agents may allow workers' permission prompts on this machine; absent means off. Not in any agent-writable settings RPC. */
   orchestrationCoordinatorApprovalsEnabled?: boolean
   /** Only toggles the sidebar shortcut; Artifacts stay reachable from Settings. */
@@ -339,6 +339,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   claudeAgentTeamsDefaultDisabledMigrated?: boolean
   /** Why: closing a terminal with child processes kills foreground work; keep this skip separate from other confirmations. */
   skipCloseTerminalWithRunningProcessConfirm: boolean
+  /** Why: deleting a thread closes its tabs and stops running tasks; keep this skip separate from other confirmations. */
+  skipDeleteThreadConfirm: boolean
   /** Why: deleting an automation also deletes its run history; keep this skip separate from worktree deletion. */
   skipDeleteAutomationConfirm: boolean
   /** Why: deleting an artifact breaks a public link others may already hold; keep this skip separate from local deletions. */
@@ -437,8 +439,6 @@ export type GlobalSettings = GlobalSettingsBase & {
   /** Legacy persisted key from before the sidekick -> pet rename; read only during migration, new writes use experimentalPet. */
   experimentalSidekick?: boolean
   threadRowDisplay?: Partial<ThreadRowDisplay>
-  /** Experimental: left-sidebar Agents view — threaded feed of agent completions, blocking/unread state, worktree creation. */
-  experimentalActivity: boolean
   /** Experimental: pop-out Kanban dashboard for monitoring and opening agent terminals across worktrees. */
   experimentalAgentDashboardPopout?: boolean
   /** Set the first time the Agent Dashboard is enabled, so its opt-in row stays findable after it is turned off. */
@@ -451,16 +451,10 @@ export type GlobalSettings = GlobalSettingsBase & {
   appRailAutoHide?: boolean
   /** Experimental: Activity Center inbox on the app rail for agents and bots needing attention; requires experimentalAppRail. */
   experimentalActivityCenter?: boolean
-  /** Set after the one-time legacy Agents tab introduction has been acknowledged. */
-  agentsSidebarIntroShown?: boolean
-  /** True when the profile previously opted into the legacy Agents view. */
-  agentsSidebarMigratedFromExperimental?: boolean
   /** How the Agent Dashboard opens: an in-window companion board or a separate pop-out window. Defaults to in-window. */
   experimentalAgentDashboardMode?: AgentDashboardMode
   /** Includes stale quiet agents as a fourth Agent Dashboard column. */
   experimentalAgentDashboardShowIdle?: boolean
-  /** One-shot migration guard for defaulting the Agents view off; later explicit opt-ins persist normally. */
-  experimentalActivityDefaultedOffForAllUsers?: boolean
   /** Experimental: automatically sleep completed, resumable background agent terminals. */
   experimentalAgentHibernation?: boolean
   /** Milliseconds a completed agent must stay idle before hibernation can be considered. */

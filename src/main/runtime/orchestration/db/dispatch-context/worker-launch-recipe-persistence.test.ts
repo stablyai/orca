@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { HeadlessEmulator } from '../../../../daemon/emulation/headless-emulator'
 import { SessionShellReadyBarrier } from '../../../../daemon/sessions/session-shell-ready-barrier'
 import { captureWorkerResumeSession } from '../../../rpc/methods/orchestration/worker/follow-up/worker-resume-session-capture'

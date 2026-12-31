@@ -7,7 +7,7 @@ import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '#shared/bot-types'
 
 /** `updated`: Teams shows today's name since it was last seen with an old one, until that was read. */
-export type TeamsNameShown = 'old' | 'updated' | null
+type TeamsNameShown = 'old' | 'updated' | null
 
 // Kept over restarts: an admin may take days.
 const wasOldKey = (bot: Bot, companyId: string): string =>
@@ -34,10 +34,12 @@ export function useTeamsName(
   const key = wasOldKey(bot, companyId)
   const [answer, setAnswer] = useState<{ of: string; shown: TeamsNameShown } | null>(null)
   const of = `${key} ${name}`
-  // The card stays mounted between its row and its page: opening either asks again.
-  const onPage = useContext(BotConnectorPageShown) === useContext(BotConnectorRowKey)
+  // The card stays mounted: each time its list or its own page opens it asks again, and never behind another's.
+  const page = useContext(BotConnectorPageShown)
+  const onPage = page === useContext(BotConnectorRowKey)
+  const seen = asking && (onPage || !page)
   useEffect(() => {
-    if (!asking) {
+    if (!seen) {
       return undefined
     }
     let gone = false
@@ -49,7 +51,7 @@ export function useTeamsName(
       }
     )
     return () => void (gone = true)
-  }, [asking, hostId, botId, companyId, key, of, onPage])
+  }, [seen, hostId, botId, companyId, key, of, onPage])
   return {
     shown: asking && answer?.of === of ? answer.shown : null,
     read: () => {

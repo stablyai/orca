@@ -1,7 +1,7 @@
 // `worker-start --item`: the start names the item as its origin, honored from any agent's own chat on this
 // computer (never a worker or background run), on an open item; the worker is the caller's own. The Dispatch then keeps
 // `bot-item:<uid>`, and the items host links it from orchestration's own record.
-import { isOpenBotItemStatus } from '../../../../../../shared/bots/items/bot-items'
+import { isOpenBotItemStatus } from '#shared/bots/items/bot-items'
 import { BotItemError } from '../../../../../bots/items/bot-item-error'
 import { assertBotItemLinkRoom } from '../../../../../bots/items/bot-items-input'
 import { lineageAncestors } from '../../../../../bots/items/bot-item-dispatch-facts'
@@ -37,7 +37,7 @@ export async function checkedWorkerOrigin(
   const sessionId = sessionCallerOf(context.orchestrationCaller)?.sessionId ?? undefined
   // The caller's session comes from its credentials, not its say-so.
   const writer = itemsWriter(sessionId, { runtime: context.runtime, pairedDeviceId: undefined })
-  const store = context.runtime.botItems.store()
+  const store = context.runtime.parts.bots.botItems.store()
   const item = await resolveItem(store, origin.slice(BOT_ITEM_ORIGIN_PREFIX.length))
   if (!isOpenBotItemStatus(item.status)) {
     const closed = item.status === 'done' ? 'done' : 'canceled'
@@ -71,7 +71,7 @@ export async function checkedWorkerOrigin(
     linkedItem: {
       number: item.number,
       title: item.title,
-      chatTitle: context.runtime.botItems.owningChat(item).title
+      chatTitle: context.runtime.parts.bots.botItems.owningChat(item).title
     }
   }
 }

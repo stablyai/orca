@@ -1,6 +1,7 @@
-import type { AgentSessionModelCatalogResult } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionModelCatalogResult } from '#shared/agent-session/agent-session-wire'
 import { optionCatalogAgent } from '#shared/agent-session/options/option-catalog-agent'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
+import { rememberAgentPickerAnswer, savedAgentPickerAnswer } from './agent-picker-saved-answers'
 import {
   agentPickerListsCliModels,
   readAgentPickerCliModelCatalog
@@ -9,8 +10,8 @@ import { structuredAgentSessionHostSupports } from '@/runtime/native-chat/host-c
 import {
   AGENT_SESSION_MODEL_CATALOG_RELIST_RUNTIME_CAPABILITY,
   AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY
-} from '../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
-import { usesModelSpecificAcpEfforts } from '../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+} from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import { usesModelSpecificAcpEfforts } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import {
   readModelMenuCatalog,
@@ -18,13 +19,14 @@ import {
 } from '@/runtime/native-chat/model-catalogs/model-menu-catalog-read'
 import {
   forgetHostModelCatalogSnapshots,
+  hostModelCatalogAgentGeneration,
   recordHostModelCatalogSnapshot
 } from '@/runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
 import { subscribeModelMenuInvalidation } from '@/runtime/native-chat/model-catalogs/model-menu-invalidation'
-import { parseStructuredLaunchSeedOptions } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
-import { isAgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { parseStructuredLaunchSeedOptions } from '#shared/native-chat/input/session-options/native-chat-session-option-defaults'
+import { isAgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 export function agentPickerModelCatalogReads(
   input: Omit<ModelMenuReadScope, 'agent' | 'target' | 'selectedModel'> & {
@@ -67,6 +69,7 @@ export function agentPickerModelCatalogReads(
       } else if (waitForListing) {
         trackedToken = pendingRelist.get(entry.agent)
       }
+      const generation = hostModelCatalogAgentGeneration(target, entry.agent)
       let result: AgentSessionModelCatalogResult | undefined
       try {
         result =
@@ -112,8 +115,19 @@ export function agentPickerModelCatalogReads(
           }
         }
       }
+      // An account change during the read makes this another account's answer.
+      if (
+        result &&
+        !signal.aborted &&
+        hostModelCatalogAgentGeneration(target, entry.agent) === generation
+      ) {
+        rememberAgentPickerAnswer(target, entry.agent, input.worktree, result)
+      }
       return result
     },
+    /** What the host last answered, for a list that must not empty while it is read again. */
+    saved: (row: Pick<AgentPickerEntry, 'agent'>) =>
+      target ? savedAgentPickerAnswer(target, row.agent, input.worktree) : undefined,
     canDiscoverEfforts,
     refreshOnInvalidation: (entry: Pick<AgentPickerEntry, 'agent'>) =>
       !!target &&

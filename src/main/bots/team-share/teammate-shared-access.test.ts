@@ -729,7 +729,7 @@ describe('teammate emulator stream', () => {
       call(deviceId, 'emulator.shutdown', { worktree, managedOnly: true, activeDevice: 'SIM-1' })
     /** The device's socket to the host closes (its app quit or lost the network). */
     const disconnect = (deviceId: string) =>
-      r.runtime.cleanupSubscriptionsForConnection(context(deviceId).connectionId)
+      r.runtime.parts.events.subscriptions.cleanupForConnection(context(deviceId).connectionId)
     return { call, open, forward, closePane, disconnect }
   }
 

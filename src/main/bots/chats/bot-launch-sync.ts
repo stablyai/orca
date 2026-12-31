@@ -1,16 +1,16 @@
 // Propagate updated bot launch settings to the bot's existing home-workspace chats and group seats.
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   isExternalStagedTarget,
   type AgentSessionChangeOrigin
-} from '../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
-import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
+} from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import { botHomeSwitchKey } from '#shared/bots/settings/bot-agent-setup'
-import { botHomes } from '../../../shared/bots/chats/bot-home-of'
-import { botLaunchSeedOptions } from '../../../shared/bots/chats/bot-launch'
-import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
-import { STRUCTURED_LAUNCH_SEED_OPTION_IDS } from '../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { botHomes } from '#shared/bots/chats/bot-home-of'
+import { botLaunchSeedOptions } from '#shared/bots/chats/bot-launch'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import { STRUCTURED_LAUNCH_SEED_OPTION_IDS } from '#shared/native-chat/input/session-options/native-chat-session-option-defaults'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { LaunchOptionsStageTarget } from '../../runtime/agent-session/records/agent-session-record-options'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -42,11 +42,13 @@ function excludedNonHomeRoots(
       .map((r) => (r && typeof r === 'object' ? Object.values(r)[0] : null))
       .filter((id): id is string => typeof id === 'string')
   )
-  const ownIds = runtime
-    .listAutomationsForScope()
+  const ownIds = runtime.parts.commands.automations
+    .listForScope()
     .automations.filter((a) => a.bot?.botId === botId && a.bot.runsIn === 'new' && a.bot.agentSetup)
     .map((a) => a.id)
-  for (const runs of ownIds.length ? runtime.listAutomationRunsByAutomation(ownIds).values() : []) {
+  for (const runs of ownIds.length
+    ? runtime.parts.commands.automations.listRunsByAutomation(ownIds).values()
+    : []) {
     for (const run of runs) {
       if (run.chatSessionId) {
         excluded.add(rootOf(run.chatSessionId))

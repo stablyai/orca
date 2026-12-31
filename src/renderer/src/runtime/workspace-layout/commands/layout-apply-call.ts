@@ -9,21 +9,26 @@ import {
 import {
   RUNTIME_ENVIRONMENT_ASLEEP_ERROR_CODE,
   RUNTIME_ENVIRONMENT_WAKING_ERROR_CODE
-} from '../../../../../shared/remote-runtime/recipe-vm-wake'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { LayoutApplyReply } from '../../../../../shared/workspace-layout/workspace-layout-command-types'
+} from '#shared/remote-runtime/recipe-vm-wake'
+import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { LayoutApplyReply } from '#shared/workspace-layout/workspace-layout-command-types'
 import type { LayoutApplyHandlers, WindowLayoutCommand } from './layout-apply-send'
 
-/** A VM wake refusal is raised before the host dials, so the intent was never applied: safe to resend. */
-function isRecipeVmWakeRefusal(error: unknown): boolean {
-  return (
-    error instanceof RuntimeRpcCallError &&
+/** Both refusals are raised before the host gets the intent, so it was never applied: safe to resend. */
+function unsentRefusal(error: unknown): 'vm-asleep' | 'idle-stopped' | null {
+  if (hasRuntimeRpcErrorCode(error, RUNTIME_IDLE_STOPPED_ERROR_CODE)) {
+    return 'idle-stopped'
+  }
+  return error instanceof RuntimeRpcCallError &&
     (error.code === RUNTIME_ENVIRONMENT_ASLEEP_ERROR_CODE ||
       error.code === RUNTIME_ENVIRONMENT_WAKING_ERROR_CODE)
-  )
+    ? 'vm-asleep'
+    : null
 }
 
-export function layoutCommandForWire(command: WindowLayoutCommand) {
+function layoutCommandForWire(command: WindowLayoutCommand) {
   return command.type === 'setGroupRatios' && command.ratios.some((intent) => intent.drawn)
     ? { ...command, type: 'setDrawnGroupRatios' as const }
     : command
@@ -38,13 +43,19 @@ export function callLayoutApply(
   replied?: () => void,
   call?: () => Promise<LayoutApplyReply>,
   positionKey?: string,
-  awaitVm?: LayoutApplyHandlers['awaitVm']
+  awaitHost?: LayoutApplyHandlers['awaitHost']
 ): void {
+  let runtimeId: string | undefined
   void (
     call?.() ??
-    callRuntimeRpc<RpcResultByMethod['layout.apply']>(target, 'layout.apply', {
-      command: { ...layoutCommandForWire(command), workspace: worktreeId }
-    })
+    callRuntimeRpc<RpcResultByMethod['layout.apply']>(
+      target,
+      'layout.apply',
+      { command: { ...layoutCommandForWire(command), workspace: worktreeId } },
+      ...(target.kind === 'environment'
+        ? [{ answeredBy: (answering: string) => void (runtimeId = answering) }]
+        : [])
+    )
   )
     .then(
       (reply) => {
@@ -52,7 +63,9 @@ export function callLayoutApply(
         afterLayoutFrame(
           reply.frameSeq,
           () => answer(reply),
-          positionKey ?? layoutFramePositionKey(target)
+          positionKey ?? layoutFramePositionKey(target),
+          undefined,
+          runtimeId
         )
       },
       (error: unknown) => {
@@ -61,7 +74,8 @@ export function callLayoutApply(
           console.warn(`[layout-owner] ${command.type} refused: call_failed`, errorMessage(error))
           answer(null)
         }
-        if (awaitVm && target.kind === 'environment' && isRecipeVmWakeRefusal(error)) {
+        const unsent = unsentRefusal(error)
+        if (awaitHost && target.kind === 'environment' && unsent) {
           const resend = (): void =>
             callLayoutApply(
               target,
@@ -71,9 +85,9 @@ export function callLayoutApply(
               replied,
               call,
               positionKey,
-              awaitVm
+              awaitHost
             )
-          awaitVm(target.environmentId, (up) => (up ? resend() : fail()))
+          awaitHost(target.environmentId, unsent, (up) => (up ? resend() : fail()))
           return
         }
         fail()

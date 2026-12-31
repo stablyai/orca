@@ -5,7 +5,7 @@ import { pluginFieldDoc, PLUGIN_PANEL_BRIDGE_SINCE } from '../manifest/plugin-sc
 
 export const PLUGIN_SETTING_LIMIT = 64
 export const PLUGIN_SETTING_ENUM_LIMIT = 64
-export const PLUGIN_SETTING_STRING_MAX_LENGTH = 10_000
+const PLUGIN_SETTING_STRING_MAX_LENGTH = 10_000
 
 const SINCE = PLUGIN_PANEL_BRIDGE_SINCE
 const scalar = lazyZodSchema(() =>

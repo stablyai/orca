@@ -9,7 +9,7 @@ import { translateGrokBuiltinModelDescription } from '../../../../shared/agent-s
 import { piModelProviderDetail } from './agent-launch-model-label'
 import { AgentDefaultContextMenu } from './agent-combobox-items'
 import { chatUnavailableLabel, entrySetupLabel } from './launch-menu/agent-menu-row-presentation'
-import { HighlightedText } from '@/components/worktree-jump/rows/worktree-jump-palette-row-content'
+import { HighlightedText } from '@/components/ui/highlighted-text'
 import {
   agentPickerSearchPattern,
   filterAgentPickerEntries,
@@ -40,6 +40,8 @@ export type AgentPickerChoice = {
   searchDetail?: string
   /** Too many to list: only a search shows it. */
   searchOnly?: boolean
+  /** A bot or group, and what a bot runs on; one without its own model follows the user's chat default. */
+  bot?: { runsOn?: string; usesChatDefault?: boolean }
   onSelect: () => void
 }
 
@@ -58,6 +60,8 @@ export type AgentLaunchSetupSearch = {
   modelsOnly?: boolean
   /** Rows under the card, which a search also lists. */
   choices?: readonly AgentPickerChoice[]
+  /** Popovers use the command list for choices because they have no dropdown menu. */
+  choicesInList?: boolean
   /** Choices a search lists ahead of those rows, shown elsewhere when not searching. */
   searchChoices?: readonly AgentPickerChoice[]
   /** The agents the results list, for the rail to mark. */
@@ -86,7 +90,15 @@ export function useAgentPickerSearch(search: AgentLaunchSetupSearch | undefined,
       setup.entry.agent === search?.current?.agent && setup.model.id === search.current.model
   )
   const startKey = !agentResults.length && resultStart ? setupRowKey(resultStart) : undefined
-  return { searching, results, agentResults, choices, choiceResults, startKey }
+  return {
+    searching,
+    results,
+    agentResults,
+    choices: search?.choicesInList ? [] : choices,
+    listChoices: search?.choicesInList ? choices : [],
+    choiceResults,
+    startKey
+  }
 }
 
 /** Tells the rail which agents the search lists, once per change of that set. */
@@ -224,12 +236,28 @@ export function AgentPickerSearchResults({
           </CommandItem>
         )
       })}
+      <AgentPickerCommandChoices choices={choices} disabled={disabled} />
+    </>
+  )
+}
+
+export function AgentPickerCommandChoices({
+  choices,
+  disabled
+}: {
+  choices: readonly AgentPickerChoice[]
+  disabled?: boolean
+}) {
+  return (
+    <>
       {choices.map((choice) => (
         <CommandItem
           key={`choice\u0000${choice.id}`}
           value={`choice\u0000${choice.id}`}
           selection="palette"
           disabled={disabled}
+          aria-current={choice.checked || undefined}
+          onMouseDown={(event) => event.preventDefault()}
           onSelect={choice.onSelect}
         >
           {choice.icon}

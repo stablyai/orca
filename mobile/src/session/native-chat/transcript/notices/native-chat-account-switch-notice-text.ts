@@ -1,4 +1,4 @@
-import { ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED } from '../../../../../../src/shared/agent-accounts/antigravity/antigravity-launch-messages'
+import { ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED } from '#shared/agent-accounts/antigravity/antigravity-launch-messages'
 import {
   AGENT_ACCOUNT_NOT_MOVED_COPY,
   AGENT_ACCOUNT_SWITCH_COPY,
@@ -7,7 +7,7 @@ import {
   agentAccountUnknownCopyUsable,
   type AgentAccountSwitchNotice,
   type AgentAccountUnknownCopy
-} from '../../../../../../src/shared/native-chat/transcript/notices/agent-account-switch-notice'
+} from '#shared/native-chat/transcript/notices/agent-account-switch-notice'
 import { mobileI18n, type Translate } from '../../../../i18n/mobile-i18n'
 
 const UNKNOWN_ACCOUNT_KEYS: Record<AgentAccountUnknownCopy, string> = {
