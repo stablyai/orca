@@ -3,8 +3,8 @@ import { Pressable, Text } from 'react-native'
 import {
   getPRCommentGroupId,
   type PRCommentGroup
-} from '../../../../../../src/shared/source-control/review-comments/pr-comment-groups'
-import { visibleWithOverflow } from '../../../../../../src/shared/list-overflow'
+} from '#shared/source-control/review-comments/pr-comment-groups'
+import { visibleWithOverflow } from '#shared/list-overflow'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { pressedStyle, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'

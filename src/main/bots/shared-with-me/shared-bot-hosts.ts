@@ -38,7 +38,7 @@ export type SharedBotHostsDeps = Partial<Pick<SharedBotReadPaceDeps, 'invites' |
   cloud: () => SharedBotsCloud | null
   /** The signed-in Orca account the cloud is read as; null signed out. */
   account: () => string | null
-  /** A server's: only shares kept for `account` are listed or reached, whatever the file holds. */
+  /** Only shares kept for `account` are listed or reached, whatever the file holds. */
   onlyAccount?: boolean
   /** Orca Cloud's connector origin, for this computer's phones; null without a cloud. */
   connectorOrigin?: () => string | null
@@ -52,6 +52,7 @@ export class SharedBotHosts {
   private readonly links = new Map<string, SharedBotHostLink>()
   // Null until the cloud first answers: every kept share is listed meanwhile, none dropped.
   protected shares: Map<string, MineShare> | null = null
+  private sharesAccount: string | null = null
   readonly held: SharedBotHeldSends
   private readonly reads = new SerialRerun((applied) => this.readMine(applied), SHARES_LIST_WAIT_MS)
   private readonly pace: SharedBotReadPace
@@ -59,6 +60,7 @@ export class SharedBotHosts {
   private readonly now: () => number
   private loaded: Promise<void> | null = null
   private stopped = false
+  private closingBatch = 0
   private readonly sharing = new CloudSharesSupport(() => this.deps.account())
   /** This computer's phones' keys to the shared agents. */
   readonly phones: SharedBotPhoneGrants
@@ -139,13 +141,14 @@ export class SharedBotHosts {
   }
 
   state(): SharedBotHostsState {
-    const requests = sharedBotRequests(this.store, this.shares)
+    const requests = sharedBotRequests(this.store, this.currentShares())
     return { hosts: this.views(), sharing: this.sharing.value, requests }
   }
 
   views(): SharedBotHostsState['hosts'] {
+    const shares = this.currentShares()
     return this.listed().map((entry) =>
-      sharedBotReachView(entry, this.shares?.get(entry.shareId), this.linkFor(entry), this)
+      sharedBotReachView(entry, shares?.get(entry.shareId), this.linkFor(entry), this)
     )
   }
 
@@ -159,14 +162,15 @@ export class SharedBotHosts {
 
   /** The kept shares, but for those the cloud's last answer no longer lists. */
   listed(among = this.store.list()): SharedBotHostEntry[] {
-    return this.store.readable(among).filter((entry) => this.shares?.has(entry.shareId) ?? true)
+    const shares = this.currentShares()
+    return this.store.readable(among).filter((entry) => shares?.has(entry.shareId) ?? true)
   }
 
   /** Reads the account's shares, follows each one's pairing, and schedules the next read. One read
    *  at a time: one asked for meanwhile runs once after it, so no older answer lands last. */
   refresh(): Promise<void> {
     // A sign-out or switch hides sharing now, not after a read still out for the last account.
-    this.sharing.forgetIfSwitched(() => this.publish())
+    this.sharing.forgetIfSwitched(this.onAccountSwitched)
     return this.reads.start()
   }
 
@@ -189,7 +193,7 @@ export class SharedBotHosts {
     const account = this.deps.account()
     const answer = this.stopped
       ? null
-      : await this.sharing.read(this.deps.cloud(), () => this.publish(), wait)
+      : await this.sharing.read(this.deps.cloud(), this.onAccountSwitched, wait)
     if (this.stopped) {
       applied()
       return
@@ -218,12 +222,13 @@ export class SharedBotHosts {
     params: unknown,
     send: (method: string, params: unknown) => Promise<RpcResponse>
   ): Promise<RuntimeRpcResponse<unknown> | null> {
-    const ended = await this.endedAnswer(environmentId, method)
-    if (ended || !this.entryFor(environmentId)) {
-      return ended
+    await this.ready()
+    const entry = this.entryFor(environmentId)
+    if (!entry) {
+      return this.store.wasRemoved(environmentId) ? sharedBotUnshared(method) : null
     }
     if (method === 'agentSession.send') {
-      this.dialHeldNow(environmentId)
+      this.linkFor(entry).dialHeldNow()
     }
     return SHARED_HOSTS_HOLD_WHILE_AWAY
       ? this.callHolding(environmentId, method, params, send)
@@ -264,14 +269,19 @@ export class SharedBotHosts {
   /** Applies the cloud's list: the kept shares it no longer lists are removed. */
   private applyMine(shares: readonly MineShare[], read: number, account: string | null): void {
     this.shares = this.offerWaits.applyMine(this.shares, shares)
+    this.sharesAccount = account
     const { store, held, closeLink } = this
     applySharedBotMine({ store, held, closeLink }, shares, read, account)
   }
 
   // Its host's connections go even where no link was made here (the window's calls open them too).
   private readonly closeLink = (shareId: string): void => {
-    this.links.get(shareId)?.close()
-    this.links.delete(shareId)
+    const link = this.links.get(shareId)
+    if (link) {
+      link.close()
+      this.links.delete(shareId)
+      return
+    }
     const environmentId = this.store.get(shareId)?.environmentId
     if (environmentId) {
       endSharedBotHostConnections(environmentId)
@@ -280,18 +290,44 @@ export class SharedBotHosts {
 
   /** Removes, without asking the cloud, what is kept for an account other than `account`; null, all. */
   async leaveOtherAccounts(account: string | null): Promise<void> {
+    this.shares = null
+    this.sharesAccount = null
     await this.ready()
     const others = this.store.keptForOthers(account)
-    others.forEach(this.closeLink)
-    this.store.remove(others)
+    if (others.size > 0) {
+      const environmentIds: string[] = []
+      // Detach all retiring links before closing any transport so close diagnostics do not fan out across them.
+      this.closingBatch += 1
+      try {
+        for (const entry of this.store.list()) {
+          const { shareId } = entry
+          if (others.has(shareId)) {
+            const link = this.links.get(shareId)
+            if (link) {
+              link.detach()
+              this.links.delete(shareId)
+            }
+            environmentIds.push(entry.environmentId)
+          }
+        }
+      } finally {
+        this.closingBatch -= 1
+      }
+      for (const environmentId of environmentIds) {
+        endSharedBotHostConnections(environmentId)
+      }
+      this.store.remove(others)
+    }
     this.offerWaits.clearBackoff()
     this.shares = null
+    this.sharesAccount = null
+    this.sharing.forgetIfSwitched(() => {})
   }
 
   /** Accept: keeps the share and runs its accept and pairing; false when it isn't offered now. */
   async accept(shareId: string): Promise<boolean> {
     await this.ready()
-    const share = this.shares?.get(shareId)
+    const share = this.currentShares()?.get(shareId)
     // Declined here, it stays declined: the cloud may list it until it hears, or never (an older cloud).
     // Another build's entry for it (or a file this build can't read) is that build's to answer.
     if (!share || !usableHere(this.store, shareId) || this.store.hasUnread(shareId)) {
@@ -309,7 +345,11 @@ export class SharedBotHosts {
   /** Decline: kept, so it is never offered again, and told to the cloud for the owner. */
   async decline(shareId: string): Promise<boolean> {
     await this.ready()
-    if (!this.shares?.has(shareId) || this.store.get(shareId) || this.store.hasUnread(shareId)) {
+    if (
+      !this.currentShares()?.has(shareId) ||
+      this.store.get(shareId) ||
+      this.store.hasUnread(shareId)
+    ) {
       return false
     }
     this.store.decline(shareId, this.now())
@@ -321,7 +361,7 @@ export class SharedBotHosts {
   /** Accepts; dials a fresh invite at once so it is spent before it expires, and an online host so
    *  its agent is listed live. */
   private async advance(entry: SharedBotHostEntry): Promise<void> {
-    const share = this.shares?.get(entry.shareId)
+    const share = this.currentShares()?.get(entry.shareId)
     if (!share) {
       return
     }
@@ -352,7 +392,7 @@ export class SharedBotHosts {
   /** The link once any dial this entry can make has settled. */
   private async reach(entry: SharedBotHostEntry) {
     const link = this.linkFor(entry)
-    const share = this.shares?.get(entry.shareId)
+    const share = this.currentShares()?.get(entry.shareId)
     const step = share ? this.offerWaits.nextStep(entry, share, this.now()) : null
     return step?.kind === 'connect' ? link.connect() : link.settled()
   }
@@ -363,7 +403,22 @@ export class SharedBotHosts {
   }
 
   private entryFor(environmentId: string): SharedBotHostEntry | undefined {
-    return this.store.list().find((entry) => entry.environmentId === environmentId)
+    return this.store.readableEntry(environmentId)
+  }
+
+  protected currentShares(): Map<string, MineShare> | null {
+    if (!this.shares) {
+      return null
+    }
+    return this.deps.onlyAccount && this.sharesAccount !== this.deps.account() ? null : this.shares
+  }
+
+  private readonly onAccountSwitched = (): void => {
+    if (this.deps.onlyAccount) {
+      this.shares = null
+      this.sharesAccount = null
+    }
+    this.publish()
   }
 
   private linkFor(entry: SharedBotHostEntry): SharedBotHostLink {
@@ -372,9 +427,16 @@ export class SharedBotHosts {
       link = sharedBotHostLink({
         environmentId: entry.environmentId,
         hasCredential: () => hasRelayCredential(this.store.get(entry.shareId), this.now()),
-        onHostFullChanged: () => this.publish(),
+        onHostFullChanged: () => {
+          if (this.closingBatch === 0) {
+            this.publish()
+          }
+        },
         // The host refused this device, or dropped it while live (a revoke closes it): the cloud says.
         onLinkChanged: (next, previous) => {
+          if (this.closingBatch > 0) {
+            return
+          }
           this.publish()
           if (next === 'unpaired' || (previous === 'live' && next === 'offline')) {
             void this.refresh()

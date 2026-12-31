@@ -11,7 +11,7 @@ import {
   AGENT_SESSION_ATTACHMENTS_DIR_NAME
 } from '#shared/agent-session/agent-session-attachments'
 import { isNativeChatVisualFileName } from '#shared/native-chat/visuals/native-chat-visual-directive'
-import { isLocalNativeChatVisualImagePath } from '#shared/native-chat/visuals/native-chat-visual-images'
+import { isLocalNativeChatVisualImagePath } from '#shared/native-chat/visuals/native-chat-visual-image-source'
 import { isENOENT } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import { readFileHandleBytes } from '../../../filesystem/local-file-io/local-regular-file-read'
 import {

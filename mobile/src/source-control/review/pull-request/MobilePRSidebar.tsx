@@ -50,7 +50,7 @@ import {
 } from './use-mobile-pr-tab'
 import { usePrTabMenuGroups } from './actions/use-pr-tab-menu'
 import { openExternalLink as openMobilePrUrl } from '../../../platform/external-links/external-link'
-import { NavBarButton } from '../../../components/nav-bar/NavBarButton'
+import { NavBarButton, NavBarButtonGroup } from '../../../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../../../components/nav-bar/PullDownMenu'
 import { useBackClaim } from '../../../navigation/use-back-claim'
 import { prTabStylesSheet } from './pr-tab-styles'
@@ -407,17 +407,19 @@ export function MobilePRSidebar({ onRetry, bottomInset = 0, ...input }: SidebarP
       ) : (
         <>
           <View style={styles.dockBar}>
-            <NavBarButton
-              ref={moreRef}
-              icon={MoreHorizontal}
-              onPress={() => setMenuOpen(true)}
-              active={menuOpen}
-              accessibilityLabel={
-                tab.provider === 'gitlab'
-                  ? t('pullRequest.tab.moreActionsMr', 'More merge request actions')
-                  : t('pullRequest.tab.moreActions', 'More pull request actions')
-              }
-            />
+            <NavBarButtonGroup>
+              <NavBarButton
+                ref={moreRef}
+                icon={MoreHorizontal}
+                onPress={() => setMenuOpen(true)}
+                active={menuOpen}
+                accessibilityLabel={
+                  tab.provider === 'gitlab'
+                    ? t('pullRequest.tab.moreActionsMr', 'More merge request actions')
+                    : t('pullRequest.tab.moreActions', 'More pull request actions')
+                }
+              />
+            </NavBarButtonGroup>
             <PullDownMenu
               visible={menuOpen}
               anchorRef={moreRef}

@@ -37,7 +37,7 @@ export type WslLivenessUnverifiableReason =
   | 'orcad-unanswered'
 
 /** What the classifier still needs before it can decide; the supervisor gathers it in order. */
-export type WslLivenessNextProbe = 'identity' | 'orcad-port' | null
+type WslLivenessNextProbe = 'identity' | 'orcad-port' | null
 
 export function nextWslLivenessProbe(evidence: WslLivenessEvidence): WslLivenessNextProbe {
   if (evidence.running.status !== 'confirmed' || !evidence.running.running) {

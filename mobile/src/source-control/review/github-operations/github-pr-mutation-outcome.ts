@@ -1,5 +1,6 @@
-import type { RpcMethodName } from '../../../../../src/shared/rpc-contract/rpc-params-catalog.generated'
+import type { RpcMethodName } from '#shared/rpc-contract/rpc-params-catalog.generated'
 import { translate } from '../../../i18n/mobile-i18n'
+import { lostWriteText } from '../../../query/offline-refusal'
 import { refusedRpcMessageOrFallback } from '../../../transport/rpc/rpc-refusal-message'
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
 import type { GitHubPrMutationStatus } from './github-pr-mutation-reply-schema'
@@ -49,7 +50,10 @@ export async function settleGithubPrMutation(
   try {
     reply = await send()
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : fallback }
+    return {
+      ok: false,
+      error: lostWriteText(error) ?? (error instanceof Error ? error.message : fallback)
+    }
   }
   let status: GitHubPrMutationStatus
   try {
@@ -63,7 +67,11 @@ export async function settleGithubPrMutation(
   if (status.ok === true) {
     return { ok: true, commentId: status.commentId, queued: status.queued }
   }
-  return { ok: false, error: extractMutationError(status.error, method) }
+  return {
+    ok: false,
+    error: extractMutationError(status.error, method),
+    bodyNotSent: status.bodyNotSent
+  }
 }
 
 // Boolean-confirmation methods retain the legacy fallback for empty transport/refusal messages.
@@ -77,7 +85,10 @@ export async function settleGithubPrConfirmation(
   try {
     reply = await send()
   } catch (error) {
-    return { ok: false, error: refusedRpcMessageOrFallback(error, fallback) }
+    return {
+      ok: false,
+      error: lostWriteText(error) ?? refusedRpcMessageOrFallback(error, fallback)
+    }
   }
   let confirmation: unknown
   try {

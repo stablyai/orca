@@ -3,7 +3,7 @@ import {
   type RemoteNameListingGitOptions
 } from '../../git/remotes/remote-name-listing'
 
-export function hasExplicitGhRepo(env: NodeJS.ProcessEnv = process.env): boolean {
+function hasExplicitGhRepo(env: NodeJS.ProcessEnv = process.env): boolean {
   const configured = env.GH_REPO
   return typeof configured === 'string' && configured.trim().length > 0
 }

@@ -1,7 +1,9 @@
 import * as z from 'zod'
+import { withoutPastedWindowsPathWrapping } from '../file-access/typed-wsl-host-path'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { isTuiAgent } from './catalog/tui-agent-config'
 import {
+  isPosixStartupShell,
   quoteStartupArg,
   resolveStartupShell,
   type AgentStartupShell
@@ -10,6 +12,7 @@ import {
   buildSleepingAgentLaunchConfig,
   type SleepingAgentLaunchConfig
 } from '../agent-session/lifecycle/resume/sleeping-agent-launch-config'
+import { splitKnownKeys } from '../validation/settings-object-guards'
 
 const CUSTOM_CLI_AGENT_ID_PATTERN = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/
 const CUSTOM_CLI_ICON_MAX_URL_LENGTH = 65_536
@@ -41,6 +44,8 @@ function isValidCustomCliIconUrl(value: string): boolean {
   }
 }
 
+/** Names the custom CLI agent a pane was opened for. */
+export const CUSTOM_CLI_AGENT_ID_ENV = 'ORCA_CUSTOM_CLI_AGENT_ID'
 export const MAX_CUSTOM_CLI_AGENTS = 32
 const MAX_CUSTOM_CLI_ARGS = 64
 const MAX_CUSTOM_CLI_ENV = 64
@@ -97,7 +102,7 @@ const SAFE_UNQUOTED_CMD_RE: Record<AgentStartupShell, RegExp> = {
 }
 
 export const customCliAgentConfigSchema = lazyZodSchema(() =>
-  z.object({
+  z.strictObject({
     id: z
       .string()
       .trim()
@@ -108,7 +113,9 @@ export const customCliAgentConfigSchema = lazyZodSchema(() =>
       .trim()
       .min(1)
       .max(1024)
-      .refine((value) => !/[\0\r\n]/.test(value), 'Command cannot contain newlines'),
+      .refine((value) => !/[\0\r\n]/.test(value), 'Command cannot contain newlines')
+      // The launch line quotes the command, so pasted "Copy as path" quotes would be doubled.
+      .transform((value) => withoutPastedWindowsPathWrapping(value).trim()),
     args: z.array(z.string().max(4096)).max(MAX_CUSTOM_CLI_ARGS).default([]),
     detectCmd: z
       .string()
@@ -151,7 +158,7 @@ export const customCliAgentsSchema = lazyZodSchema(() =>
 )
 
 /** Strips invalid, reserved, or duplicate entries so host settings remain safe across upgrades. */
-export function normalizeCustomCliAgents(raw: unknown): CustomCliAgentConfig[] {
+export function normalizeCustomCliAgents(raw: unknown, keep = true): CustomCliAgentConfig[] {
   if (!Array.isArray(raw)) {
     return []
   }
@@ -161,8 +168,9 @@ export function normalizeCustomCliAgents(raw: unknown): CustomCliAgentConfig[] {
     if (normalized.length >= MAX_CUSTOM_CLI_AGENTS) {
       break
     }
-    const parsed = customCliAgentConfigSchema.safeParse(item)
-    if (!parsed.success) {
+    const split = splitKnownKeys(item, customCliAgentConfigSchema.shape)
+    const parsed = split ? customCliAgentConfigSchema.safeParse(split.known) : null
+    if (!parsed?.success) {
       continue
     }
     const entry = parsed.data
@@ -171,6 +179,7 @@ export function normalizeCustomCliAgents(raw: unknown): CustomCliAgentConfig[] {
     }
     seen.add(entry.id)
     normalized.push({
+      ...(keep ? split!.extras : {}),
       id: entry.id,
       name: entry.name,
       command: entry.command,
@@ -206,10 +215,17 @@ type CustomCliStartupPlan = {
   agent: string
   launchCommand: string
   expectedProcess: string
-  env?: Record<string, string>
+  env: Record<string, string>
   launchConfig: SleepingAgentLaunchConfig
   pasteDraftAfterLaunch: string | null
   submitPastedPrompt: boolean
+}
+
+/** A leading `~/` stays outside the quotes, where the shell that runs the line reads it as home. */
+function quoteConfiguredToken(token: string, shell: AgentStartupShell): string {
+  return isPosixStartupShell(shell) && token.startsWith('~/')
+    ? `~/${quoteStartupArg(token.slice(2), shell)}`
+    : quoteStartupArg(token, shell)
 }
 
 export function buildCustomCliStartupPlan(
@@ -227,16 +243,16 @@ export function buildCustomCliStartupPlan(
   const hasPrompt = trimmedPrompt.length > 0
   const mode: CustomCliPromptInjectionMode = config.promptInjectionMode ?? 'stdin-after-start'
   const delivery = options.promptDelivery ?? 'auto-submit'
-  const argvTokens: string[] = [config.command, ...config.args, ...(options.extraArgs ?? [])]
+  const promptArgs: string[] = []
   let pasteDraftAfterLaunch: string | null = null
   let submitPastedPrompt = false
 
   const inlinePromptSupported = !(shell === 'cmd' && /[\r\n]/.test(trimmedPrompt))
   if (hasPrompt) {
     if (mode === 'argv' && delivery !== 'draft' && inlinePromptSupported) {
-      argvTokens.push(trimmedPrompt)
+      promptArgs.push(trimmedPrompt)
     } else if (mode === 'flag-prompt' && delivery !== 'draft' && inlinePromptSupported) {
-      argvTokens.push(config.promptFlag?.trim() || '-p', trimmedPrompt)
+      promptArgs.push(config.promptFlag?.trim() || '-p', trimmedPrompt)
     } else {
       pasteDraftAfterLaunch = trimmedPrompt
       submitPastedPrompt =
@@ -244,33 +260,36 @@ export function buildCustomCliStartupPlan(
     }
   }
 
-  const rawCommand = argvTokens[0] ?? ''
+  const rawCommand = config.command
   const commandHead = SAFE_UNQUOTED_CMD_RE[shell].test(rawCommand)
     ? rawCommand
     : shell === 'powershell'
       ? `& ${quoteStartupArg(rawCommand, shell)}`
-      : quoteStartupArg(rawCommand, shell)
-  const quotedArgs = argvTokens.slice(1).map((token) => quoteStartupArg(token, shell))
+      : quoteConfiguredToken(rawCommand, shell)
+  const quotedArgs = [
+    ...[...config.args, ...(options.extraArgs ?? [])].map((arg) =>
+      quoteConfiguredToken(arg, shell)
+    ),
+    ...promptArgs.map((arg) => quoteStartupArg(arg, shell))
+  ]
   const launchCommand = [commandHead, ...quotedArgs].join(' ')
   const expectedProcess = customCliExpectedProcess(config)
   const effectiveEnv: Record<string, string> = {
     ...config.env,
-    ...(config.hookPreset && config.hookPreset !== 'none'
-      ? { ORCA_CUSTOM_CLI_AGENT_ID: config.id }
-      : {})
+    // The host that starts the terminal reads this agent's settings by it.
+    [CUSTOM_CLI_AGENT_ID_ENV]: config.id
   }
-  const hasEnv = Object.keys(effectiveEnv).length > 0
   const launchConfig = buildSleepingAgentLaunchConfig({
     agentCommand: config.command,
     agentArgs: quotedArgs.join(' '),
-    agentEnv: config.env ?? {}
+    agentEnv: effectiveEnv
   })
 
   return {
     agent: config.id,
     launchCommand,
     expectedProcess,
-    ...(hasEnv ? { env: effectiveEnv } : {}),
+    env: effectiveEnv,
     launchConfig,
     pasteDraftAfterLaunch,
     submitPastedPrompt

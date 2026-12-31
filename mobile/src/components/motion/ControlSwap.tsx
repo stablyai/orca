@@ -11,12 +11,14 @@ const { ms, fromScale } = MOTION_ROLES.controlSwap
 export function SwapFace({
   shown,
   enters = false,
+  scales = true,
   touches,
   style,
   children
 }: {
   shown: boolean
   enters?: boolean
+  scales?: boolean
   touches?: 'none' | 'box-none'
   style?: StyleProp<ViewStyle>
   children: ReactNode
@@ -26,7 +28,7 @@ export function SwapFace({
   useLayoutEffect(() => setEntered(true), [])
   const on = shown && entered
   const motion = useMotionState(
-    { opacity: on ? 1 : 0, scale: on ? 1 : fromScale },
+    { opacity: on ? 1 : 0, scale: on || !scales ? 1 : fromScale },
     { duration: ms, curve: EASE_OUT }
   )
   return (
@@ -44,15 +46,18 @@ export function SwapFace({
 /**
  * Eases a control over when what it shows changes (Send, Stop, the mic's states, copy to check).
  * `icon` swaps sit inside a live Pressable: both faces ignore touches and the old one fades out on
- * top, so the press never moves off the control mid-hold.
+ * top, so the press never moves off the control mid-hold. `line` fades one line of words over
+ * another the same way, in place.
  */
 export function ControlSwap({
   swapKey,
   icon = false,
+  line = false,
   children
 }: {
   swapKey: string
   icon?: boolean
+  line?: boolean
   children: ReactNode
 }): React.JSX.Element {
   const [current, setCurrent] = useState(swapKey)
@@ -74,16 +79,23 @@ export function ControlSwap({
     const gone = setTimeout(() => setLeaving(null), ms)
     return () => clearTimeout(gone)
   }, [leaving])
-  const touches = icon ? 'none' : 'box-none'
+  const inPress = icon || line
+  const touches = inPress ? 'none' : 'box-none'
   return (
-    <View pointerEvents={touches} style={styles.slot}>
+    <View pointerEvents={touches} style={line ? styles.line : styles.slot}>
       {/* Keyed, so a face that comes back before it has gone turns round where it is. */}
       {[
-        <SwapFace key={swapKey} shown enters={leaving !== null} touches={touches}>
+        <SwapFace key={swapKey} shown enters={leaving !== null} scales={!line} touches={touches}>
           {children}
         </SwapFace>,
-        icon && leaving && leaving.key !== swapKey ? (
-          <SwapFace key={leaving.key} shown={false} touches="none" style={styles.leaving}>
+        inPress && leaving && leaving.key !== swapKey ? (
+          <SwapFace
+            key={leaving.key}
+            shown={false}
+            scales={!line}
+            touches="none"
+            style={line ? styles.leavingLine : styles.leaving}
+          >
             {leaving.node}
           </SwapFace>
         ) : null
@@ -94,5 +106,7 @@ export function ControlSwap({
 
 const styles = StyleSheet.create({
   slot: { alignItems: 'center', justifyContent: 'center' },
+  line: { flexShrink: 1, justifyContent: 'center' },
+  leavingLine: { ...StyleSheet.absoluteFill, justifyContent: 'center' },
   leaving: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' }
 })

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createNativeChatFileHref } from '../../../../../src/shared/native-chat/file-access/native-chat-href-routing'
-import { linkNativeChatFilePaths } from '../../../../../src/shared/native-chat/file-access/native-chat-file-link-tree'
+import { createNativeChatFileHref } from '#shared/native-chat/file-access/native-chat-href-routing'
+import { linkNativeChatFilePaths } from '#shared/native-chat/file-access/native-chat-file-link-tree'
 import { parseMobileMarkdownTree } from '../../../components/markdown/parsing/mobile-markdown-tree'
 import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidated-rpc-request-port'
 import { collectKnownWorkspaceRoots } from './known-workspace-roots'

@@ -8,7 +8,7 @@ import {
   type WriteSettlement
 } from '#shared/terminal/pty/lifecycle/pty-write-settlement'
 
-export type NotifySettlementRequest = {
+type NotifySettlementRequest = {
   socket: Socket
   message: unknown
   timeoutMs: number

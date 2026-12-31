@@ -4,8 +4,11 @@ import { expect, it, vi } from 'vitest'
 import type { HookSettingsChange } from '#shared/workspace-setup/orca-yaml-hook-types'
 import { useRepositoryHookSettingsDraft } from './use-repository-hook-settings-draft'
 
+let saveBeforeClose: () => Promise<boolean | void>
 vi.mock('@/app-shell/shutdown/use-save-before-window-close', () => ({
-  useSaveBeforeWindowClose: () => {}
+  useSaveBeforeWindowClose: (_draft: unknown, save: typeof saveBeforeClose) => {
+    saveBeforeClose = save
+  }
 }))
 
 it('sends a script again when an older save of the same text is confirmed after a newer one left', async () => {
@@ -39,4 +42,25 @@ it('sends a script again when an older save of the same text is confirmed after 
     { setupScript: 'second' },
     { setupScript: 'first' }
   ])
+})
+
+it('stops one window close when its save fails, and hands over the typed script', async () => {
+  const repo = {}
+  const onSaveFailed = vi.fn()
+  const onUpdateHookSettings = async (): Promise<boolean> => false
+  const { result } = renderHook(() =>
+    useRepositoryHookSettingsDraft({
+      repo,
+      repoHostIdentity: 'local',
+      onUpdateHookSettings,
+      onSaveFailed
+    })
+  )
+  const close = (): Promise<boolean | void> => act(async () => saveBeforeClose())
+
+  act(() => result.current.updateScriptDraft('archive', './teardown.sh'))
+  expect(await close()).toBe(false)
+  expect(onSaveFailed.mock.calls).toEqual([[{ archiveScript: './teardown.sh' }]])
+  // An unreachable host must not trap a quit.
+  expect(await close()).toBe(true)
 })
