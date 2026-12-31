@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
 import { PtyShellOwnershipMirror } from '../query/pty-shell-ownership-mirror'
 import { KittyPlaceholderImages } from '../output/kitty-placeholder-images'
@@ -18,13 +19,31 @@ const ROUNDED_BOX_DRAFT = `answer\r\n╭${'─'.repeat(98)}╮\r\n│ half typed
 const RAIL_EMPTY = capture('pi-1-6-zentui-0-33-composer-empty')
 const RAIL_DRAFT = capture('pi-1-6-zentui-0-33-composer-draft')
 
+const CURSOR_IDLE = capture('cursor-2026-12-10-composer-idle')
+const CURSOR_CHIP = CURSOR_IDLE + capture('cursor-2026-12-10-composer-held-paste')
+const CURSOR_DRAFT = CURSOR_CHIP.replace(
+  '\x1b[2m\x1b[36m[Pasted text #1 +60 lines]\x1b[39m\x1b[22m',
+  'do not deploy unless'
+)
+const CURSOR_BUSY = CURSOR_IDLE.replace(
+  `P\x1b[27m\x1b[2mlan, search, build anything\x1b[22m${' '.repeat(20)}`,
+  'A\x1b[27m\x1b[2mdd a follow-up\x1b[22m   \x1b[2mctrl+c to stop\x1b[22m'
+)
+// As NO_COLOR paints it.
+const withoutDim = (screen: string): string => screen.replaceAll('\x1b[2m', '')
+
 const TYPED_AT = 10_000
 const AFTER_CAP = TYPED_AT + 11 * 60_000
 
 beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }))
 afterEach(() => vi.useRealTimers())
 
-async function hold(screen: string, reportedDraft: boolean | undefined, now = TYPED_AT + 5_000) {
+async function hold(
+  screen: string,
+  reportedDraft: boolean | undefined,
+  now = TYPED_AT + 5_000,
+  agent: TerminalAgent = 'pi'
+) {
   const emulator = new HeadlessEmulator({ cols: 100, rows: 30 })
   await emulator.write(screen)
   const facts = new TerminalRunFactsRegister()
@@ -41,7 +60,7 @@ async function hold(screen: string, reportedDraft: boolean | undefined, now = TY
       ownership: new PtyShellOwnershipMirror(async () => false)
     },
     hydrationPending: false,
-    agent: 'pi',
+    agent,
     reportedDraft
   })
 }
@@ -69,5 +88,20 @@ it.each([OWN_BOX_EMPTY, ROUNDED_BOX_DRAFT])(
   'lets a stale draft report hold no longer than the cap',
   async (screen) => {
     expect(await hold(screen, true, AFTER_CAP)).toBe(null)
+  }
+)
+
+it.each([CURSOR_DRAFT, CURSOR_CHIP, withoutDim(CURSOR_DRAFT)])(
+  'holds mail for a draft left in Cursor, up to the cap',
+  async (screen) => {
+    expect(await hold(screen, undefined, undefined, 'cursor')).toBe('draft')
+    expect(await hold(screen, undefined, AFTER_CAP, 'cursor')).toBe(null)
+  }
+)
+
+it.each([CURSOR_IDLE, CURSOR_BUSY, withoutDim(CURSOR_IDLE), withoutDim(CURSOR_BUSY)])(
+  "delivers mail past Cursor's empty prompt",
+  async (screen) => {
+    expect(await hold(screen, undefined, undefined, 'cursor')).toBe(null)
   }
 )
