@@ -384,7 +384,7 @@ export function useHostWorktreeDelete(args: {
     const request = archiveTrustRequestRef.current?.checking ? null : takeArchiveTrustRequest()
     if (request) {
       const sameConnection = sameConnectionCheck(request.desktopClient)
-      const options = { force: request.waiver.force, runHooks: false }
+      const options = { ...request.waiver, runHooks: false }
       void removeWorktree(request.item, request, options, sameConnection)
     }
   }, [removeWorktree, takeArchiveTrustRequest])
