@@ -35234,7 +35234,12 @@
       "composioKeyMissingPermission": "Diesem Composio-Schlüssel fehlt eine Berechtigung, die Orca benötigt.",
       "itemsReadOnly": "Diese Orca-Version ist älter als die, mit der deine Elemente zuletzt geändert wurden. Aktualisiere Orca, um sie zu bearbeiten.",
       "agentDisabledWithAlternatives": "Der Bot-Agent „{{agent}}“ ist in den Agenten-Einstellungen auf diesem Host deaktiviert. Verfügbare Agenten auf diesem Host: {{agents}}.",
-      "agentDisabledNoAlternatives": "Der Bot-Agent „{{agent}}“ ist in den Agenten-Einstellungen auf diesem Host deaktiviert. Auf diesem Host sind derzeit keine ausführbaren Bot-Agenten verfügbar."
+      "agentDisabledNoAlternatives": "Der Bot-Agent „{{agent}}“ ist in den Agenten-Einstellungen auf diesem Host deaktiviert. Auf diesem Host sind derzeit keine ausführbaren Bot-Agenten verfügbar.",
+      "deleteChatsUnavailable": "Orca kann die Chats dieses Bots gerade nicht öffnen. Es wurde nichts gelöscht.",
+      "deleteWorkerRunning": "In seinem Ordner läuft noch ein Worker, den dieser Bot nicht gestartet hat. Stoppe den Worker und lösche dann den Bot.",
+      "deleteTrashFailed": "{{path}} konnte nicht in den Papierkorb verschoben werden. Der Bot und seine Chats sind noch da.",
+      "deleteRecycleBinFailed": "{{path}} konnte nicht in den Papierkorb verschoben werden. Der Bot und seine Chats sind noch da.",
+      "deleteUnfinished": "Einer der Chats dieses Bots konnte nicht gelöscht werden. Lösche den Bot noch einmal, um es abzuschließen."
     },
     "templateSkills": {
       "nameWithFolder": "{{name}} ({{folder}})",

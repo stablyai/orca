@@ -9702,7 +9702,12 @@
       "composioKeyNeedsPermission": "A esta clave de Composio le falta un permiso. Necesita {{permission}}.",
       "composioKeyMissingPermission": "A esta clave de Composio le falta un permiso que Orca necesita.",
       "agentDisabledWithAlternatives": "El agente del bot «{{agent}}» está desactivado en Ajustes → Agentes en este host. Agentes disponibles en este host: {{agents}}.",
-      "agentDisabledNoAlternatives": "El agente del bot «{{agent}}» está desactivado en Ajustes → Agentes en este host. No hay agentes de bot ejecutables disponibles actualmente en este host."
+      "agentDisabledNoAlternatives": "El agente del bot «{{agent}}» está desactivado en Ajustes → Agentes en este host. No hay agentes de bot ejecutables disponibles actualmente en este host.",
+      "deleteChatsUnavailable": "Orca no puede abrir los chats de este bot ahora mismo, así que no se eliminó nada.",
+      "deleteWorkerRunning": "En su carpeta sigue en ejecución un worker que este bot no inició. Detén el worker y luego elimina el bot.",
+      "deleteTrashFailed": "No se pudo mover {{path}} a la Papelera. El bot y sus chats siguen aquí.",
+      "deleteRecycleBinFailed": "No se pudo mover {{path}} a la Papelera de reciclaje. El bot y sus chats siguen aquí.",
+      "deleteUnfinished": "No se pudo eliminar uno de los chats de este bot. Elimina el bot otra vez para terminar."
     },
     "automations": {
       "couldNotFinish": "No pudo terminar",

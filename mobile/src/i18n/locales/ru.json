@@ -9526,7 +9526,12 @@
       "composioKeyCantCreateSessions": "Этот ключ Composio не может создавать сессии. Требуется разрешение {{permission}}.",
       "composioKeyNeedsPermission": "У этого ключа Composio нет нужного разрешения. Требуется {{permission}}.",
       "composioKeyMissingPermission": "У этого ключа Composio нет разрешения, которое нужно Orca.",
-      "googleAccountsChanged": "Его учётные записи Google изменились с тех пор, как вы их открыли. Проверьте их и сохраните снова."
+      "googleAccountsChanged": "Его учётные записи Google изменились с тех пор, как вы их открыли. Проверьте их и сохраните снова.",
+      "deleteChatsUnavailable": "Orca сейчас не может открыть чаты этого бота, поэтому ничего не удалено.",
+      "deleteWorkerRunning": "В его папке ещё работает воркер, которого запустил не этот бот. Остановите воркер, затем удалите бота.",
+      "deleteTrashFailed": "Не удалось переместить {{path}} в корзину. Бот и его чаты на месте.",
+      "deleteRecycleBinFailed": "Не удалось переместить {{path}} в корзину. Бот и его чаты на месте.",
+      "deleteUnfinished": "Не удалось удалить один из чатов этого бота. Удалите бота ещё раз, чтобы закончить."
     },
     "automations": {
       "paused": "Приостановлено",

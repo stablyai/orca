@@ -35419,7 +35419,12 @@
       "composioKeyMissingPermission": "この Composio のキーには、Orca が必要とする権限がありません。",
       "itemsReadOnly": "この Orca は、項目を最後に変更した Orca より古いバージョンです。編集するには Orca を更新してください。",
       "agentDisabledWithAlternatives": "ボットの Agent「{{agent}}」は、このホストの「設定 → Agent」でオフになっています。このホストで利用できる Agent: {{agents}}。",
-      "agentDisabledNoAlternatives": "ボットの Agent「{{agent}}」は、このホストの「設定 → Agent」でオフになっています。このホストで実行できるボットの Agent は現在ありません。"
+      "agentDisabledNoAlternatives": "ボットの Agent「{{agent}}」は、このホストの「設定 → Agent」でオフになっています。このホストで実行できるボットの Agent は現在ありません。",
+      "deleteChatsUnavailable": "現在このボットのチャットを開けないため、何も削除されませんでした。",
+      "deleteWorkerRunning": "このボットが開始していないワーカーが、フォルダー内でまだ実行中です。ワーカーを停止してからボットを削除してください。",
+      "deleteTrashFailed": "{{path}} をゴミ箱に移動できませんでした。ボットとチャットは残っています。",
+      "deleteRecycleBinFailed": "{{path}} をごみ箱に移動できませんでした。ボットとチャットは残っています。",
+      "deleteUnfinished": "このボットのチャットの 1 つを削除できませんでした。もう一度ボットを削除して完了してください。"
     },
     "templateSkills": {
       "nameWithFolder": "{{name}}（{{folder}}）",
