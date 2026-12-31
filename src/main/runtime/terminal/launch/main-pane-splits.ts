@@ -9,6 +9,7 @@ import { teammateTerminalStart } from '../../session-tabs/person/teammate-worksp
 import { runtimeSplitPlacement } from '../layout/runtime-terminal-spawn-placement'
 import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
 import { recordFreshLaunch } from './launch-evidence'
+import { readLiveTerminalFolder } from './live-terminal-folder'
 import { customCliAgentIdFromEnv } from '#shared/agent-launch/custom-cli-agents'
 import { awaitTerminalLaunchPaint } from '../input/terminal-command-paint-record'
 import { recordPtySurface } from '../surface/pty-recorded-surface-topology'
@@ -26,9 +27,6 @@ import type { LayoutApplyReply } from '#shared/workspace-layout/workspace-layout
 import type { TerminalStarts } from './terminal-starts'
 import type { RuntimeTerminalSplit } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
-
-// Allows a cold macOS lsof; past it the split starts in its fallback cwd.
-const SPLIT_CWD_LOOKUP_MS = 1000
 
 type SplitPaneSource = { worktreeId: string; tabId: string; leafId: string }
 
@@ -221,7 +219,7 @@ export class MainPaneSplits {
     throw error
   }
 
-  /** The source pane's live cwd; empty when unknown. Bounded so a slow lookup cannot hold the start. */
+  /** The source pane's live cwd; empty when unknown. */
   private async inheritedSplitCwd(
     source: SplitPaneSource,
     inherit: SplitPaneInMainOptions['inheritCwd']
@@ -236,17 +234,7 @@ export class MainPaneSplits {
     if (!ptyId) {
       return inherit.fallback
     }
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const live = await Promise.race([
-      this.host
-        .getPtyController()
-        ?.getCwd?.(ptyId)
-        .catch(() => null),
-      new Promise<null>((resolve) => {
-        timer = setTimeout(() => resolve(null), SPLIT_CWD_LOOKUP_MS)
-      })
-    ]).finally(() => clearTimeout(timer))
-    return live || inherit.fallback
+    return (await readLiveTerminalFolder(this.host.getPtyController(), ptyId)) || inherit.fallback
   }
 
   private holdsLeaf(worktreeId: string, leafId: string): boolean {
