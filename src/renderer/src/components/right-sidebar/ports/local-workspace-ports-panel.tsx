@@ -2,7 +2,7 @@ import React, { useCallback, useMemo, useState } from 'react'
 import { RefreshCw, Server } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useActiveWorktree } from '@/store/workspaces/selection/use-selected-worktree'
 import { cn } from '@/lib/class-names'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
@@ -38,11 +38,6 @@ import {
   portForwardRemoteHost
 } from '@/lib/workspace-ports/port-forward-remote-host'
 import { portForwardOwnerKey, type PortForwardOwner } from './port-forward-owner'
-import {
-  adjustPortRefreshBusy,
-  isScanRefreshBusy,
-  type PortRefreshBusy
-} from './port-panel-refresh-busy'
 import type { PortForwardEntry } from '#shared/remote-runtime/ssh/ssh-types'
 import { useRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/use-runtime-environment-capability'
 import { NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/workspace-ports-runtime-capabilities'
@@ -71,8 +66,6 @@ export function LocalWorkspacePortsPanel({
   const createBrowserTab = appStoreActions.createBrowserTab
   const setRemoteBrowserPageHandle = appStoreActions.setRemoteBrowserPageHandle
   const scansByKey = useAppStoreKey('workspacePortScansByKey')
-  // The store flag is shared with the status bar. This panel's button follows only its own host.
-  const [refreshBusy, setRefreshBusy] = useState<PortRefreshBusy>(() => new Map())
   const replaceWorkspacePortScans = appStoreActions.replaceWorkspacePortScans
   const setWorkspacePortScanRefreshing = appStoreActions.setWorkspacePortScanRefreshing
   const [detailsPort, setDetailsPort] = useState<WorkspacePort | null>(null)
@@ -117,10 +110,8 @@ export function LocalWorkspacePortsPanel({
   const sharedHost = useSharedBotHostOf(
     runtimeTarget ? getRuntimeTargetHostId(runtimeTarget) : 'local'
   )
-  // Copy into a string. The compiler treats the imported scan key as a value that could be mutated later.
-  const scanKey =
-    runtimeTarget && !sharedHost ? String(workspacePortScanKeyForTarget(runtimeTarget)) : null
-  const refreshing = isScanRefreshBusy(refreshBusy, scanKey)
+  const scanKey = runtimeTarget && !sharedHost ? workspacePortScanKeyForTarget(runtimeTarget) : null
+  const refreshing = useAppStoreEntry('workspacePortScanRefreshCountsByKey', scanKey) !== undefined
   const detailsScopeKey = `${activeWorktree?.id ?? ''}:${scanKey ?? ''}`
   const [detailsScope, setDetailsScope] = useState(detailsScopeKey)
   // Reset during render so returning to a workspace cannot reopen its old details.
@@ -133,8 +124,7 @@ export function LocalWorkspacePortsPanel({
     if (!activeRepoId || !runtimeTarget || !scanKey) {
       return
     }
-    setRefreshBusy((current) => adjustPortRefreshBusy(current, scanKey, 1))
-    setWorkspacePortScanRefreshing(true)
+    setWorkspacePortScanRefreshing(scanKey, true)
     void refreshWorkspacePortScanForTarget({
       runtimeTarget,
       fresh: true,
@@ -150,8 +140,7 @@ export function LocalWorkspacePortsPanel({
         )
       }
     }).finally(() => {
-      setRefreshBusy((current) => adjustPortRefreshBusy(current, scanKey, -1))
-      setWorkspacePortScanRefreshing(false)
+      setWorkspacePortScanRefreshing(scanKey, false)
     })
   }, [
     activeRepoId,
@@ -190,19 +179,11 @@ export function LocalWorkspacePortsPanel({
           { value0: port.port }
         )
       )
-      const refreshKey = scanKey
-      if (refreshKey) {
-        setRefreshBusy((current) => adjustPortRefreshBusy(current, refreshKey, 1))
-      }
       const refreshResult = await refreshWorkspacePortScanAfterStop({
         runtimeTarget,
         replaceWorkspacePortScans,
         getWorkspacePortScansByKey: () => useAppStore.getState().workspacePortScansByKey,
         setWorkspacePortScanRefreshing
-      }).finally(() => {
-        if (refreshKey) {
-          setRefreshBusy((current) => adjustPortRefreshBusy(current, refreshKey, -1))
-        }
       })
       if (!refreshResult.ok) {
         toast.error(
@@ -216,13 +197,7 @@ export function LocalWorkspacePortsPanel({
         )
       }
     },
-    [
-      activeRepoId,
-      runtimeTarget,
-      scanKey,
-      replaceWorkspacePortScans,
-      setWorkspacePortScanRefreshing
-    ]
+    [activeRepoId, runtimeTarget, replaceWorkspacePortScans, setWorkspacePortScanRefreshing]
   )
 
   const handleOpenPortInBrowser = useCallback(
