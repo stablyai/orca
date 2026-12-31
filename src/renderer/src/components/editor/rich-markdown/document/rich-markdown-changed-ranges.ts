@@ -1,5 +1,4 @@
 import { createDocument, type Editor } from '@tiptap/core'
-import { closeHistory } from '@tiptap/pm/history'
 import { Fragment, Slice, type Node as PmNode } from '@tiptap/pm/model'
 import type { EditorState, Transaction } from '@tiptap/pm/state'
 import { ReplaceAroundStep, ReplaceStep } from '@tiptap/pm/transform'
@@ -28,12 +27,10 @@ const MAX_STEPS = 100
 /**
  * Loads `markdown` by replacing only what differs, so undo steps and nodes elsewhere survive.
  * Returns where a position in the old document is in the new one.
- * `asUndoStep` makes the replacement one undo step of its own, for a change the user asked for.
  */
 export function replaceChangedRichMarkdown(
   editor: Editor,
-  markdown: string,
-  { asUndoStep = false }: { asUndoStep?: boolean } = {}
+  markdown: string
 ): (position: number) => number {
   const { state } = editor.view
   const { doc } = state
@@ -50,18 +47,16 @@ export function replaceChangedRichMarkdown(
   }
   const isTooMany = changes.ranges.length + changes.attributes.length > MAX_STEPS
   const transaction =
-    isTooMany || (!asUndoStep && wouldUndoTwice(state, changes))
+    isTooMany || wouldUndoTwice(state, changes)
       ? replaceDocument(state, loaded)
       : (changesTransaction(state, target, changes) ?? replaceDocument(state, loaded))
-  transaction.setMeta('preventUpdate', true).setMeta('preventAutolink', true)
-  if (asUndoStep) {
-    // History joins changes made within half a second, so close the step on both sides.
-    editor.view.dispatch(closeHistory(transaction))
-    editor.view.dispatch(closeHistory(editor.state.tr))
-  } else {
-    // Exclude other views’ edits/reloads from this view’s undo so it cannot revert or resurrect their text.
-    editor.view.dispatch(transaction.setMeta('addToHistory', false))
-  }
+  // Exclude other views’ edits/reloads from this view’s undo so it cannot revert or resurrect their text.
+  editor.view.dispatch(
+    transaction
+      .setMeta('addToHistory', false)
+      .setMeta('preventUpdate', true)
+      .setMeta('preventAutolink', true)
+  )
   return (position) => positionAfterChanges(position, changes)
 }
 

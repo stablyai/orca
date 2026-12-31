@@ -21,10 +21,6 @@ type LinearIssueTextDraftState = LinearIssueText & {
   descriptionEdit: LinearDescriptionEdit
   /** Refused text nobody edited since; it yields when the issue's own text changes. */
   refused: Partial<LinearIssueText>
-  /** Dropped for newer text; undo brings it back, and it was still typed over the older one. */
-  dropped?: { description: string; descriptionEdit: LinearDescriptionEdit }
-  /** Rises when undo may no longer bring `dropped` back: over what came since, it would remove newer text. */
-  expiredDrops: number
 }
 
 /** Refused text may only be sent again over the connection that refused it. */
@@ -97,13 +93,7 @@ export function createLinearIssueTextDraftState(
       }
     }
   }
-  return { draftKey, source, descriptionEdit, refused, expiredDrops: 0, ...source, ...refused }
-}
-
-function expireDropped(state: LinearIssueTextDraftState): LinearIssueTextDraftState {
-  return state.dropped
-    ? { ...state, dropped: undefined, expiredDrops: state.expiredDrops + 1 }
-    : state
+  return { draftKey, source, descriptionEdit, refused, ...source, ...refused }
 }
 
 export function resolveLinearIssueTextDraftState(
@@ -118,9 +108,7 @@ export function resolveLinearIssueTextDraftState(
   if (state.source.title === source.title && state.source.description === source.description) {
     return state
   }
-  const isNewDescription = state.source.description !== source.description
-  const current = isNewDescription ? expireDropped(state) : state
-  const next = { ...current, source, refused: { ...state.refused } }
+  const next = { ...state, source, refused: { ...state.refused } }
   for (const field of textFields) {
     if (source[field] === state.source[field]) {
       continue
@@ -140,21 +128,15 @@ export function editLinearDescription(
   state: LinearIssueTextDraftState,
   description: string
 ): LinearIssueTextDraftState {
-  const { draftKey, source, descriptionEdit, dropped } = state
-  if (dropped && description.trimEnd() === dropped.description.trimEnd()) {
-    return { ...state, description, descriptionEdit: dropped.descriptionEdit, dropped: undefined }
-  }
+  const { draftKey, source, descriptionEdit } = state
   const isBackToNewerText =
     source.description !== descriptionEdit.typedOver &&
     description.trimEnd() === source.description.trimEnd()
-  return isBackToNewerText
-    ? {
-        ...state,
-        description,
-        descriptionEdit: editOver(draftKey, source.description),
-        dropped: { description: state.description, descriptionEdit }
-      }
-    : { ...state, description }
+  return {
+    ...state,
+    description,
+    descriptionEdit: isBackToNewerText ? editOver(draftKey, source.description) : descriptionEdit
+  }
 }
 
 export function withSentLinearIssueText(
@@ -162,10 +144,7 @@ export function withSentLinearIssueText(
   save: LinearIssueTextSave
 ): LinearIssueTextDraftState {
   return state.draftKey === save.draftKey && save.field === 'description'
-    ? {
-        ...expireDropped(state),
-        descriptionEdit: { ...state.descriptionEdit, start: save.next }
-      }
+    ? { ...state, descriptionEdit: { ...state.descriptionEdit, start: save.next } }
     : state
 }
 

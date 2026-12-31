@@ -1,17 +1,10 @@
-import React, {
-  useEffect,
-  useImperativeHandle,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState
-} from 'react'
+import React, { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import 'katex/dist/katex.min.css'
 import '@/assets/rich-markdown-editor.css'
 import { useTranslation } from 'react-i18next'
 import { EditorContent, useEditor } from '@tiptap/react'
 import type { Editor } from '@tiptap/react'
-import { undoDepth } from '@tiptap/pm/history'
+import { EditorState } from '@tiptap/pm/state'
 import Placeholder from '@tiptap/extension-placeholder'
 import { LoaderCircle } from 'lucide-react'
 
@@ -26,10 +19,6 @@ import {
   createRichMarkdownEditorCodec,
   type RichMarkdownEditorCodec
 } from '@/components/editor/rich-markdown/document/rich-markdown-source-transport'
-import {
-  LinearDescriptionUndoFloor,
-  setLinearDescriptionUndoFloor
-} from '@/components/task-page/linear/issue-workspace/linear-description-undo-floor'
 import { LinearIssueMarkdownToolbar } from '@/components/task-page/linear/issue-workspace/LinearIssueMarkdownToolbar'
 import { RichMarkdownTableControls } from '@/components/editor/rich-markdown/tables/RichMarkdownTableControls'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
@@ -51,8 +40,6 @@ const MAX_RECONCILED_DESCRIPTION_LENGTH = 6_000
 type LinearIssueMarkdownDescriptionEditorProps = {
   value: string
   savedValue: string
-  /** Each rise ends undo at the last text discarded with Escape. */
-  expiredDrops: number
   imageUrls?: Record<string, string>
   onChange: (value: string) => void
   onSave: (value: string) => void
@@ -67,7 +54,6 @@ function createLinearIssueMarkdownExtensions(codec: RichMarkdownEditorCodec) {
   const extensions = createRichMarkdownExtensions({ codec })
   return [
     ...extensions,
-    LinearDescriptionUndoFloor,
     Placeholder.configure({
       placeholder: translate(
         'auto.components.LinearIssueMarkdownDescriptionEditor.4f2fddc2b7',
@@ -82,10 +68,28 @@ function readLoadedDescription(editor: Editor, value: string) {
   return { value, markdown: editor.getMarkdown() }
 }
 
+/** Linear may return a saved text in another Markdown style. */
+function isSameDescription(a: string, b: string): boolean {
+  const inEditorStyle = (text: string) => (getRichMarkdownRoundTripOutput(text) ?? text).trimEnd()
+  return a === b || inEditorStyle(a) === inEditorStyle(b)
+}
+
+function forgetUndoHistory(editor: Editor): void {
+  const { doc, selection, plugins } = editor.state
+  editor.view.updateState(EditorState.create({ doc, selection, plugins }))
+}
+
+function loadDescription(editor: Editor, value: string, codec: RichMarkdownEditorCodec) {
+  editor.commands.setContent(encodeLoadedMarkdownForRichEditor(value, codec), {
+    contentType: 'markdown',
+    emitUpdate: false
+  })
+  return readLoadedDescription(editor, value)
+}
+
 export function LinearIssueMarkdownDescriptionEditor({
   value,
   savedValue,
-  expiredDrops,
   imageUrls,
   onChange,
   onSave,
@@ -99,9 +103,10 @@ export function LinearIssueMarkdownDescriptionEditor({
   const language = i18n.resolvedLanguage ?? i18n.language
   const lastEditorMarkdownRef = useRef(value)
   const loadedRef = useRef({ value, markdown: value })
+  // Linear's text when the draft last matched it; a save on its way can still be refused.
+  const startedFromRef = useRef(savedValue)
   const editorScrollRef = useRef<HTMLDivElement | null>(null)
   const editorRef = useRef<Editor | null>(null)
-  const discardDepthRef = useRef(0)
   const mirroredMarkdownFocusRef = useRef(false)
   const richMarkdownSpellcheckEnabled = useAppStoreKey(
     'settings',
@@ -119,30 +124,18 @@ export function LinearIssueMarkdownDescriptionEditor({
   if (initialEncoded.codec !== codec) {
     setInitialEncoded({ codec, content: encodeLoadedMarkdownForRichEditor(value, codec) })
   }
-  // Why: the editor rewrites Markdown in its own style, so text it loaded must be reported as it was stored.
-  const toStoredMarkdown = (source: Editor): string => {
-    const markdown = source.getMarkdown()
-    const loaded = loadedRef.current
-    return markdown.trimEnd() === loaded.markdown.trimEnd() ? loaded.value : markdown
-  }
-
   const discardDraft = useLatestHandler(() => {
     const current = editorRef.current
     if (!current) {
       return
     }
-    if (toStoredMarkdown(current).trimEnd() === savedValue.trimEnd()) {
-      current.commands.blur()
-      return
+    // Blur saves the draft, so the saved description must be back before it.
+    loadedRef.current = loadDescription(current, savedValue, codec)
+    if (!isSameDescription(startedFromRef.current, savedValue)) {
+      // Undo would put the dropped text back over what others wrote since.
+      forgetUndoHistory(current)
     }
-    // Focus stays, so undo is at hand and what it brings back is saved on blur.
-    replaceChangedRichMarkdown(current, encodeLoadedMarkdownForRichEditor(savedValue, codec), {
-      asUndoStep: true
-    })
-    discardDepthRef.current = undoDepth(current.state)
-    loadedRef.current = readLoadedDescription(current, savedValue)
-    lastEditorMarkdownRef.current = savedValue
-    onChange(savedValue)
+    current.commands.blur()
   })
   const editorProps = useMemo(
     () => ({
@@ -183,6 +176,13 @@ export function LinearIssueMarkdownDescriptionEditor({
     () => recomputeOn([language], () => createLinearIssueMarkdownExtensions(codec)),
     [codec, language]
   )
+
+  // Why: the editor rewrites Markdown in its own style, so text it loaded must be reported as it was stored.
+  const toStoredMarkdown = (source: Editor): string => {
+    const markdown = source.getMarkdown()
+    const loaded = loadedRef.current
+    return markdown.trimEnd() === loaded.markdown.trimEnd() ? loaded.value : markdown
+  }
 
   const readTextToSave = (source: Editor): string => {
     const loaded = loadedRef.current
@@ -245,6 +245,12 @@ export function LinearIssueMarkdownDescriptionEditor({
   }, [editor])
 
   useEffect(() => {
+    if (!disabled && value.trimEnd() === savedValue.trimEnd()) {
+      startedFromRef.current = savedValue
+    }
+  }, [disabled, savedValue, value])
+
+  useEffect(() => {
     editor?.setEditable(!disabled, false)
   }, [disabled, editor])
 
@@ -265,13 +271,6 @@ export function LinearIssueMarkdownDescriptionEditor({
     loadedRef.current = readLoadedDescription(editor, value)
     lastEditorMarkdownRef.current = value
   }, [codec, editor, value])
-
-  // Before paint, so no key press can undo in between.
-  useLayoutEffect(() => {
-    if (editor && expiredDrops > 0) {
-      setLinearDescriptionUndoFloor(editor, discardDepthRef.current)
-    }
-  }, [editor, expiredDrops])
 
   return (
     <div
