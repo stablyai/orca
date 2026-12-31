@@ -4,7 +4,9 @@ import {
   confirmTemplateQualification,
   isRefusal,
   runGh,
-  waitForMacPublication
+  waitForAdhocDraft,
+  waitForMacPublication,
+  waitForTemplate
 } from './github-refusals.mjs'
 
 const START = Date.parse('2026-12-31T03:25:07Z')
@@ -97,6 +99,33 @@ it('never passes a build whose lanes are missing or unfinished', async () => {
     await expect(confirmTemplateQualification(s.tools, s.clock)).rejects.toThrow('Timed out')
     expect(s.outputs).toEqual({})
   }
+})
+
+it('keeps a builder waiting only for a reset that is near, else keeps its draft for a rerun', async () => {
+  const resetIn = (minutes) =>
+    refusal({
+      'x-ratelimit-remaining': '0',
+      'x-ratelimit-reset': String((START + minutes * MINUTE) / 1000)
+    })
+  const draft = [{ name: 'prepare-adhoc-mac-release', status: 'completed', conclusion: 'success' }]
+  const near = standIn([resetIn(9), draft])
+  await waitForAdhocDraft(near.tools, near.clock)
+  expect(near.pauses).toEqual([9 * MINUTE + 2000])
+  const far = standIn([resetIn(50)])
+  await expect(waitForTemplate(far.tools, far.clock)).rejects.toThrow('kept refusing')
+  expect(far.pauses).toEqual([])
+  expect(far.outputs).toEqual({ refused: 'true' })
+})
+
+it('never signs without a qualified draft or template', async () => {
+  const draft = [{ name: 'prepare-adhoc-mac-release', status: 'completed', conclusion: 'skipped' }]
+  const noDraft = standIn([refusal(), draft])
+  await expect(waitForAdhocDraft(noDraft.tools, noDraft.clock)).rejects.toThrow('did not succeed')
+  const unqualified = standIn([refusal(), [lane('failure')]])
+  await expect(waitForTemplate(unqualified.tools, unqualified.clock)).rejects.toThrow(
+    'Template qualification failed'
+  )
+  expect({ ...noDraft.outputs, ...unqualified.outputs }).toEqual({})
 })
 
 it('does not take a missing permission for a refusal', () => {
