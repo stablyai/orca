@@ -15,6 +15,7 @@ import {
   type SleepingAgentSessionRecord
 } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import { conversationAgentOf } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import type {
   AgentStatusClearIpcPayload,
   AgentStatusIpcPayload
@@ -52,7 +53,7 @@ export function matchesHookStatusClear(
     refused.expectedStatus &&
     status.updatedAt <= refused.expectedStatus.receivedAt &&
     status.stateStartedAt === refused.expectedStatus.stateStartedAt &&
-    status.agentType === refused.agent &&
+    conversationAgentOf(status.agentType) === refused.agent &&
     agentProviderSessionsEqual(status.agentType, status.providerSession, refused.providerSession)
   )
 }

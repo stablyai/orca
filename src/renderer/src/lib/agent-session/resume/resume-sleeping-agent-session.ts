@@ -5,6 +5,7 @@ import {
   isWorkspaceSleepRecord
 } from '#shared/workspace/lifecycle/workspace-sleep'
 import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import { conversationAgentOf } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { getProviderSessionClaimKey } from '#shared/agent-session/lifecycle/resume/sleeping-record-legacy-pane-key'
@@ -98,7 +99,7 @@ function activeOrQueuedResumeClaimsProviderSession(
     const tabId = getAgentStatusTabId(entry)
     const pane = parsePaneKey(entry.paneKey)
     if (
-      entry.agentType !== record.agent ||
+      conversationAgentOf(entry.agentType) !== record.agent ||
       !agentProviderSessionsEqual(record.agent, entry.providerSession, record.providerSession)
     ) {
       continue

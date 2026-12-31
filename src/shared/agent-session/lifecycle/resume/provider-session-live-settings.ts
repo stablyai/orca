@@ -82,12 +82,20 @@ function readClaudeLiveEffort(p: Record<string, unknown>, prev?: string) {
   return (e && 'level' in e ? readAgentEffortLevel(e.level) : undefined) ?? prev
 }
 
-/** Claude omits permission mode on SessionStart; clear on fresh start/resume and skip subagents. */
+/** The mode a conversation keeps while its new process has reported none: a stale bypass could grant
+ *  full access to a retyped resume, a stale prompts-on mode can only keep prompts on. */
+export function promptsOnMode(mode: string | undefined): string | undefined {
+  return mode === 'bypassPermissions' ? undefined : mode
+}
+
+/** Claude omits permission mode on SessionStart; a subagent's is its own. */
 function readClaudeLivePermissionMode(p: Record<string, unknown>, prev?: string) {
   if (isSubagent(p)) {
     return prev
   }
-  return readClaudePermissionMode(p.permission_mode) ?? (isFreshStart(p) ? undefined : prev)
+  return (
+    readClaudePermissionMode(p.permission_mode) ?? (isFreshStart(p) ? promptsOnMode(prev) : prev)
+  )
 }
 
 export function readHookLiveProviderSettings(
