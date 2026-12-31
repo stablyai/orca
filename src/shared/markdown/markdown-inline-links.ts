@@ -1,4 +1,5 @@
 // Inline Markdown link parsing; destinations follow CommonMark angle-bracket and balanced/escaped paren rules.
+import { isEscapedAt } from './markdown-plain-delimiters'
 import {
   isSpacedFileDestination,
   isWindowsRouteDestination,
@@ -70,10 +71,22 @@ function matchParens(text: string) {
   return { closes, routeSeparators, unmatchedOpen: opens[0] }
 }
 
-/** Finds the offset after `>` of a CommonMark `<...>` destination; scans each char at most once because `<` stops it. */
-function findAngleDestinationEnd(text: string, destStart: number): number | undefined {
+/** A later destination starts with an unescaped `<`, which always stops this scan. */
+function findAngleDestinationEnd(
+  text: string,
+  destStart: number,
+  preview = false
+): number | undefined {
   ANGLE_STOP_RE.lastIndex = destStart + 1
-  const match = ANGLE_STOP_RE.exec(text)
+  let match = ANGLE_STOP_RE.exec(text)
+  while (
+    preview &&
+    match &&
+    (match[0] === '<' || match[0] === '>') &&
+    isEscapedAt(text, match.index)
+  ) {
+    match = ANGLE_STOP_RE.exec(text)
+  }
   if (!match || match[0] !== '>' || match.index === destStart + 1) {
     return undefined
   }
@@ -101,14 +114,7 @@ function findSpacedFileDestinationClose(text: string, destStart: number): number
 
 function hasUnescapedBangBefore(text: string, index: number, minStart: number): boolean {
   const bang = index - 1
-  if (bang < minStart || text.charCodeAt(bang) !== 33) {
-    return false
-  }
-  let slashes = 0
-  for (let i = bang - 1; i >= 0 && text.charCodeAt(i) === 92; i -= 1) {
-    slashes += 1
-  }
-  return slashes % 2 === 0
+  return bang >= minStart && text.charCodeAt(bang) === 33 && !isEscapedAt(text, bang)
 }
 
 type InlineLinkOptions = {
@@ -141,7 +147,9 @@ function linkDestinationReader(
     }
     // Why: a malformed `<...>` falls back to bare parsing, as before, so local paths still unwrap.
     const angleEnd =
-      text.charCodeAt(destStart) === 60 ? findAngleDestinationEnd(text, destStart) : undefined
+      text.charCodeAt(destStart) === 60
+        ? findAngleDestinationEnd(text, destStart, options?.previewLabels)
+        : undefined
     if (angleEnd !== undefined) {
       let angleClose: number | undefined = angleEnd
       if (text[angleEnd] !== ')') {
