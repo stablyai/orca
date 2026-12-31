@@ -1,5 +1,5 @@
 import type { Node, Tree } from '@vscode/tree-sitter-wasm'
-import { stripScriptComments } from '#shared/text/script-comment-stripping'
+import { stripModuleCommentsAndTemplates } from '#shared/text/script-comment-stripping'
 import type { TreeSitterGrammarId } from './language-grammar-registry'
 import { isHoistedProgramVar } from './lexical-name-scope'
 import { NAMED_REEXPORT_PATTERN, parseNamedReexportItem } from './named-reexport-specifiers'
@@ -151,7 +151,7 @@ function scanReexportLinks(
   links: BarrelReexportLink[],
   addWildcard: (specifier: string) => void
 ): void {
-  const code = stripScriptComments(statementText, false)
+  const code = stripModuleCommentsAndTemplates(statementText)
   for (const [, body, specifier] of code.matchAll(NAMED_REEXPORT_PATTERN)) {
     for (const rawItem of body.split(',')) {
       const parsed = parseNamedReexportItem(rawItem)
@@ -241,7 +241,9 @@ export function readModuleExports(
     symbolName === 'default'
       ? DEFAULT_EXPORT_LINE_PATTERN.test(sourceText) || LOCAL_DEFAULT_ALIAS.test(sourceText)
       : hasSymbol
-  if (!mayDefineSymbol || isOversizedOrMinifiedSource(sourceText)) {
+  // A template expression can itself contain a template. Let the parser find its boundaries.
+  const mayNestTemplates = followStars && sourceText.includes('${')
+  if ((!mayDefineSymbol && !mayNestTemplates) || isOversizedOrMinifiedSource(sourceText)) {
     const links: BarrelReexportLink[] = []
     scanReexportLinks(
       sourceText,
