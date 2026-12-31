@@ -1,5 +1,11 @@
 import { expect, it } from 'vitest'
-import { csvInspectionRows, keepCsvRows, undoneCsvRowChange } from './csv-inspection'
+import {
+  csvInspectionRows,
+  keepCsvRows,
+  undoneCsvRowChange,
+  remapCsvInspectionSelection
+} from './csv-inspection'
+import { parseCsvTextDocument } from '@/lib/editor/csv/csv-text-document'
 
 it('sorts adjacent negative int64 values by their exact value', () => {
   const rows = [['amount'], ['-9223372036854775807'], ['-9223372036854775808'], ['0'], ['2']]
@@ -61,4 +67,22 @@ it('keeps edited and added rows under a filter through undo while other rows com
   const undoneAdd = keepCsvRows(undoneDelete, 6, undoneCsvRowChange(added))
   expect(shown(undoneDelete, withAdded)).toEqual([1, 2, 4, 5])
   expect(shown(undoneAdd, file)).toEqual([1, 2, 4])
+})
+
+it('keeps a record selected after another program changed the file, or nothing', () => {
+  const view = (source: string) => ({
+    document: parseCsvTextDocument(source, ','),
+    inspectionRows: null
+  })
+  const before = view('guest,paid\nMia,no\nNoah,no\n')
+  const cell = { row: 2, column: 1 }
+  const rowIn = (after: string) =>
+    remapCsvInspectionSelection({ anchor: cell, focus: cell }, before, view(after))?.focus.row
+
+  expect(rowIn('guest,paid\nMia,no\nNoah,no\nIda,no\n')).toBe(2)
+  expect(rowIn('guest,paid\nIda,no\nMia,no\nNoah,no\n')).toBe(3)
+  expect(rowIn('guest,paid\nMia,no\nNoah,yes\n')).toBeUndefined()
+  expect(rowIn('guest,paid\nNoah,no\nMia,no\nNoah,no\n')).toBeUndefined()
+  // The same cells under other headings are other fields.
+  expect(rowIn('paid,guest\nMia,no\nNoah,no\n')).toBeUndefined()
 })
