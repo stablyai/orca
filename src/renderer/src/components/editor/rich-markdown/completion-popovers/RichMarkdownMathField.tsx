@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Editor, EditorEvents } from '@tiptap/react'
+import { Mark, type Node } from '@tiptap/pm/model'
 import { NodeSelection, Selection } from '@tiptap/pm/state'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslate } from '@/i18n/use-translate'
@@ -10,23 +11,35 @@ import {
 } from '../schema/rich-markdown-inline-math'
 import { RichMarkdownCompletionPopover } from './RichMarkdownCompletionPopover'
 
-type MathTarget = { inline: boolean; latex: string; pos: number }
+/** `before` and `after` are the text that touches the formula in the saved file. */
+type MathTarget = { inline: boolean; latex: string; pos: number; before: string; after: string }
 
 function selectedMath(editor: Editor): MathTarget | null {
   const { selection } = editor.state
   if (!editor.isEditable || !(selection instanceof NodeSelection)) {
     return null
   }
-  const { attrs, type } = selection.node
-  return type.name === 'inlineMath' || type.name === 'blockMath'
-    ? { inline: type.name === 'inlineMath', latex: String(attrs.latex), pos: selection.from }
-    : null
+  const { attrs, marks, type } = selection.node
+  if (type.name !== 'inlineMath' && type.name !== 'blockMath') {
+    return null
+  }
+  const textOf = (node: Node | null): string =>
+    node?.text && Mark.sameSet(node.marks, marks) ? node.text : ''
+  return {
+    inline: type.name === 'inlineMath',
+    latex: String(attrs.latex),
+    pos: selection.from,
+    before: textOf(selection.$from.nodeBefore),
+    after: textOf(selection.$to.nodeAfter)
+  }
 }
 
 /** Whether the saved formula reads back as this formula. */
-function canSave({ inline, latex }: MathTarget): boolean {
+function canSave({ inline, latex, before, after }: MathTarget): boolean {
   return inline
-    ? tokenizeRichMarkdownInlineMath(`$${latex}$`, [])?.latex === latex
+    ? // A literal `$` before the formula is saved as an escape.
+      tokenizeRichMarkdownInlineMath(`$${latex}$${after}`, [{ type: 'escape', raw: before }])
+        ?.latex === latex
     : latex.trim() !== '' && !latex.includes('$')
 }
 
