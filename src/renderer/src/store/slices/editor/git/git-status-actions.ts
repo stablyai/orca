@@ -103,14 +103,15 @@ export function createGitStatusActions(
           s.trackedConflictPathsByWorktree[worktreeId]
         )
 
+        const ownerUnchanged = s.gitStatusHostByWorktree[worktreeId] === ownerHostId
+        const statusUnchanged = hadStatusEntry && areGitStatusEntriesEqual(prevEntries, nextEntries)
         const nextOpenFiles = reconcileOpenFilesForStatus(
           s.openFiles,
           worktreeId,
           nextEntries,
-          statusIsComplete
+          statusIsComplete,
+          statusUnchanged && ownerUnchanged ? null : ownerHostId
         )
-        const ownerUnchanged = s.gitStatusHostByWorktree[worktreeId] === ownerHostId
-        const statusUnchanged = hadStatusEntry && areGitStatusEntriesEqual(prevEntries, nextEntries)
         const trackedUnchanged = areTrackedConflictMapsEqual(
           s.trackedConflictPathsByWorktree[worktreeId] ?? {},
           nextTracked
