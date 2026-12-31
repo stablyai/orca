@@ -109,6 +109,7 @@ export type BackendBootstrap = {
   orcaRootTrace?: OrcaRootTrace
   windowRestore?: BackendWindowRestore
   desktopLaunchId?: string
+  heldBrowserServers?: { environmentId: string; viewHost?: string }[]
   browserHostClientId?: string
   restartElevatedTerminals?: boolean
   sshHolds?: unknown

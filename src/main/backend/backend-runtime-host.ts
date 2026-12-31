@@ -220,7 +220,8 @@ export async function startDesktopBackendRuntimeHost(args: {
   const hostedBrowser = createHostedBrowserSockets(
     config.paths.userData,
     control,
-    placementHost.closeHost
+    placementHost.closeHost,
+    config.heldBrowserServers
   )
   registerCleanup(hostedBrowser.dispose)
   const backendBrowser = prepareDesktopBackendBrowserHost(registerCleanup)

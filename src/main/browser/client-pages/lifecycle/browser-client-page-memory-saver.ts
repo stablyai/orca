@@ -51,8 +51,10 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
   private readonly lifetime = new AbortController()
   private wakeEpoch = new AbortController()
 
-  constructor(private readonly host: BrowserClientPageMemorySaverHost) {
-    this.freed = hostedPageMap(host.dependencies.onHostedPagesChanged)
+  constructor(
+    private readonly host: BrowserClientPageMemorySaverHost & { changed?: (page: string) => void }
+  ) {
+    this.freed = hostedPageMap(host.changed)
   }
 
   restoreAsFreed(event: BrowserClientHostCommandEvent, signal: AbortSignal): void {

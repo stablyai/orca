@@ -16,7 +16,10 @@ import {
 import { cutBrowserSession } from '../browser/sessions/requests/browser-session-request-gate'
 import { hostedBrowserAvailability, openHostedHandle } from './backend-hosted-browser-control'
 
-export function hostedLease({ environmentId, pairingRevision }: HostedServer) {
+export function hostedLease(
+  { environmentId, pairingRevision }: HostedServer,
+  pages?: { hostedPageIds(): string[]; hostsPage(id: string): boolean }
+) {
   const subscribe: PairedRuntimeTunnelSubscribe = async (...args) => {
     const [, params, timeoutMs, callbacks, options] = args
     // The first event can beat the open reply. Deliver it only after the lease installs sendRequest.
@@ -47,6 +50,7 @@ export function hostedLease({ environmentId, pairingRevision }: HostedServer) {
     try {
       const result = await handle.call<string | { code: string; message: string }>({
         op: 'lease',
+        heldPages: pages?.hostedPageIds() ?? [],
         environmentId,
         pairingRevision,
         params,
@@ -62,10 +66,19 @@ export function hostedLease({ environmentId, pairingRevision }: HostedServer) {
         sendBinary: () => false,
         activate: () => ready.resolve(),
         sendRequest: async (method, params, timeoutMs, idlePassive) => {
+          const page =
+            method === 'browser.clientHost.commandResult' &&
+            params &&
+            typeof params === 'object' &&
+            'browserPageId' in params
+              ? params.browserPageId
+              : undefined
           const reply = await handle.call<
             RuntimeRpcResponse<unknown> | { code: string; message: string }
           >({
             op: 'request',
+            membership:
+              typeof page === 'string' && pages ? { page, held: pages.hostsPage(page) } : undefined,
             method,
             params,
             timeoutMs,

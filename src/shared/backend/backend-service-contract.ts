@@ -101,6 +101,9 @@ export const BackendBootstrapSchema = lazyZodSchema(() =>
       sshHolds: z.unknown().optional(),
       windowRestore: BackendWindowRestoreSchema.optional(),
       desktopLaunchId: z.string().uuid().optional(),
+      heldBrowserServers: z
+        .array(z.object({ environmentId: z.string(), viewHost: z.string().optional() }))
+        .optional(),
       browserHostClientId: z.string().min(1).max(256).optional(),
       backendRestarted: z.boolean().optional(),
       restartElevatedTerminals: z.boolean().optional(),

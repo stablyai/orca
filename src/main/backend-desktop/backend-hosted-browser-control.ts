@@ -2,8 +2,6 @@ import { randomUUID } from 'node:crypto'
 import {
   HOSTED_BROWSER,
   type HostedCall,
-  type HostedPages,
-  type HostedPageChange,
   type HostedEvent
 } from '#shared/backend/backend-hosted-browser'
 import type { BackendPortRpc } from '#shared/backend/backend-port-rpc'
@@ -13,13 +11,42 @@ type Listener = { receive(event: HostedEvent): unknown; lost(): void }
 const listeners = new Map<string, Listener>()
 let current: BackendPortRpc | undefined
 
-const availabilityListeners = new Set<() => void>()
+const changes = new Set<() => void>()
 export const hostedBrowserAvailability = {
   ready: () => !!current,
   watch(listener: () => void) {
-    availabilityListeners.add(listener)
-    return () => availabilityListeners.delete(listener)
+    changes.add(listener)
+    return () => changes.delete(listener)
   }
+}
+
+const servers = new Map<string, string | undefined>()
+let booting: string[] = []
+export function hostedBrowserServers() {
+  booting = [...servers.keys()]
+  return Array.from(servers, ([environmentId, viewHost]) => ({ environmentId, viewHost }))
+}
+
+export function registerHostedServer(environmentId: string, viewHost?: string) {
+  servers.set(environmentId, viewHost)
+  return () => {
+    servers.delete(environmentId)
+    hostedBrowserChange(environmentId)
+  }
+}
+
+export function hostedBrowserChange(
+  environmentId: string,
+  page?: string,
+  held?: boolean,
+  refresh?: () => void
+) {
+  const control = current
+  void control?.call(HOSTED_BROWSER, { op: 'change', environmentId, page, held }).catch(() => {
+    if (control === current) {
+      refresh?.()
+    }
+  })
 }
 
 export function hostedBrowserDisconnected(control: BackendPortRpc): void {
@@ -27,11 +54,7 @@ export function hostedBrowserDisconnected(control: BackendPortRpc): void {
     return
   }
   current = undefined
-  sending = false
-  changes.clear()
-  clearTimeout(retry)
-  retry = undefined
-  availabilityListeners.forEach((wake) => wake())
+  changes.forEach((wake) => wake())
   const previous = [...listeners.values()]
   listeners.clear()
   for (const listener of previous) {
@@ -44,64 +67,13 @@ export function hostedBrowserReady(control: BackendPortRpc): void {
     hostedBrowserDisconnected(current)
   }
   current = control
-  availabilityListeners.forEach((wake) => wake())
-  full = true
-  if (readPages) {
-    publishPages()
-  }
-}
-
-let readPages: (() => HostedPages) | undefined
-let full = true
-let sending = false
-const changes = new Map<string, HostedPageChange>()
-let queued = false
-let retry: ReturnType<typeof setTimeout> | undefined
-export function hostedPagesChanged(read: () => HostedPages, change?: HostedPageChange): void {
-  readPages = read
-  if (!change) {
-    full = true
-  } else if (current && !full) {
-    changes.set(JSON.stringify([change[0], change[1]]), change)
-  }
-  if (!current || queued || sending) {
-    return
-  }
-  queued = true
-  queueMicrotask(() => {
-    queued = false
-    publishPages()
-  })
-}
-
-function publishPages() {
-  const control = current
-  if (!control || !readPages || sending || (!full && !changes.size)) {
-    return
-  }
-  clearTimeout(retry)
-  retry = undefined
-  const message = full
-    ? { op: 'pages', ...readPages() }
-    : { op: 'changes', changes: [...changes.values()] }
-  changes.clear()
-  full = false
-  sending = true
-  const sent = () => {
-    if (current === control) {
-      sending = false
-      publishPages()
+  for (const id of booting) {
+    if (!servers.has(id)) {
+      hostedBrowserChange(id)
     }
   }
-  void control.call(HOSTED_BROWSER, message).then(sent, () => {
-    // A saturated control port can refuse a publication even while the core stays up.
-    if (current === control && !retry) {
-      sending = false
-      full = true
-      retry = setTimeout(publishPages, 1000)
-      retry.unref?.()
-    }
-  })
+  booting = []
+  changes.forEach((wake) => wake())
 }
 
 export function hostedBrowserEvent(control: BackendPortRpc, params: unknown): unknown {

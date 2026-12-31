@@ -4,7 +4,7 @@ import {
   type BrowserCommandRequest,
   type BrowserCommandReply
 } from '../backend/backend-browser-commands'
-import { hostedPagesChanged } from './backend-hosted-browser-control'
+import { hostedBrowserChange, registerHostedServer } from './backend-hosted-browser-control'
 import { BrowserError } from '../browser/browser-error'
 import { assertTeamAllowsBrowserRpc } from '../browser/browser-team-policy'
 import { runWithRequestedPageUrl } from '../browser/cdp/input/browser-expected-page-url'
@@ -45,7 +45,8 @@ async function runBrowserService(request: BrowserServiceRequest, signal: AbortSi
         ...request.args[0],
         sockets: {
           ...sockets,
-          hostedPagesChanged,
+          hostedBrowserChange,
+          registerHostedServer,
           viewHost: request.args[1],
           viewer: request.args[2]
         }

@@ -1,3 +1,4 @@
+import { hostedBrowserServers } from './backend-hosted-browser-control'
 import { peekBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
 import {
   hasPendingElevatedTerminalRestart,
@@ -100,6 +101,7 @@ export function sendBackendBootstrap(
           ...(role === 'runtime'
             ? {
                 desktopLaunchId,
+                heldBrowserServers: hostedBrowserServers(),
                 browserHostClientId: peekBrowserClientHostId() ?? undefined,
                 ...(restartElevatedTerminals ? { restartElevatedTerminals } : {}),
                 desktopPid: process.pid,

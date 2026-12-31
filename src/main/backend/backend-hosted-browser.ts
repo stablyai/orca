@@ -1,8 +1,8 @@
+import { peekBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
 import {
   HOSTED_BROWSER_EVENT,
   type HostedCall,
-  type HostedPages,
-  type HostedPageChange,
+  type HostedPage,
   type HostedEvent,
   type HostedServer
 } from '#shared/backend/backend-hosted-browser'
@@ -41,24 +41,24 @@ type Handle = {
   route?: PairedRuntimeBrowserNetworkRoute
 }
 
-function applyPageChanges(pages: Map<string, Set<string>>, changes: HostedPageChange[]) {
-  for (const [environmentId, page, held] of changes) {
-    const ids = pages.get(environmentId)
-    if (held) {
-      ids?.add(page)
-    } else {
-      ids?.delete(page)
-    }
+function applyPage(ids: Set<string> | undefined, { page, held }: HostedPage) {
+  if (held) {
+    ids?.add(page)
+  } else {
+    ids?.delete(page)
   }
 }
 
 export function createHostedBrowserSockets(
   root: string,
   control: BackendPortRpc,
-  closeHost: PlacementHost['closeHost']
+  closeHost: PlacementHost['closeHost'],
+  servers: { environmentId: string; viewHost?: string }[] = []
 ) {
-  let pages = new Map<string, Set<string>>()
-  let clientId: string | null = null
+  const pages = new Map<string, Set<string>>()
+  for (const { environmentId } of servers) {
+    pages.set(environmentId, new Set())
+  }
   const handles = new Map<string, Handle>()
   async function close(id: string) {
     const handle = handles.get(id)
@@ -102,29 +102,12 @@ export function createHostedBrowserSockets(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the desktop control port sends these operations.
     const call = params as
       | HostedCall
-      | ({ op: 'pages' } & HostedPages)
-      | { op: 'changes'; changes: HostedPageChange[] }
-    if (call.op === 'changes') {
-      return applyPageChanges(pages, call.changes)
-    }
-    if (call.op === 'pages') {
-      const next = new Map<string, Set<string>>()
-      let added = false
-      for (const row of call.environments) {
-        const { environmentId, viewHost } = row
-        // A paired view's binding lives only in memory. Restore it before checking for removed servers.
-        if (!pages.has(environmentId)) {
-          added = true
-          if (viewHost && !pairedTeammateViewHost(environmentId) && teamSharingOn()) {
-            bindPairedTeammateView(teammateViewKeyOf(environmentId), viewHost)
-          }
-        }
-        next.set(environmentId, new Set(row.pages))
-      }
-      pages = next
-      clientId = call.clientId
-      if (added) {
-        reconcileHeldBrowserEnvironments()
+      | { op: 'change'; environmentId: string; page?: string; held: boolean }
+    if (call.op === 'change') {
+      if (call.page === undefined) {
+        pages.delete(call.environmentId)
+      } else {
+        applyPage(pages.get(call.environmentId), { page: call.page, held: call.held })
       }
       return
     }
@@ -139,6 +122,9 @@ export function createHostedBrowserSockets(
       case 'request':
         if (!current?.subscription?.sendRequest) {
           throw new Error('Browser lease closed')
+        }
+        if (call.membership) {
+          applyPage(pages.get(current.environmentId), call.membership)
         }
         return current.subscription
           .sendRequest(call.method, call.params, call.timeoutMs, call.idlePassive)
@@ -158,6 +144,9 @@ export function createHostedBrowserSockets(
       throw new Error('Duplicate browser handle')
     }
     const { environmentId } = call
+    if (call.op === 'lease') {
+      pages.set(call.environmentId, new Set(call.heldPages))
+    }
     const abort = new AbortController()
     const send = (event: HostedEvent) => control.call(HOSTED_BROWSER_EVENT, event, abort.signal)
     const notify = (event: HostedEvent) => {
@@ -271,10 +260,21 @@ export function createHostedBrowserSockets(
   }
   return {
     invoke,
+    restoreHeldServers() {
+      for (const { environmentId, viewHost } of servers) {
+        if (viewHost && !pairedTeammateViewHost(environmentId) && teamSharingOn()) {
+          bindPairedTeammateView(teammateViewKeyOf(environmentId), viewHost)
+        }
+      }
+      if (servers.length) {
+        reconcileHeldBrowserEnvironments()
+      }
+    },
     heldBrowserEnvironments: () => pages.keys(),
     hostsBrowserPage: (environmentId: string, page: string) =>
       pages.get(environmentId)?.has(page) ?? false,
-    browserHostClientId: (environmentId: string) => (pages.has(environmentId) ? clientId : null),
+    browserHostClientId: (environmentId: string) =>
+      pages.has(environmentId) ? peekBrowserClientHostId() : null,
     dispose: async () => {
       pages.clear()
       await Promise.allSettled([...handles.keys()].map(close))

@@ -34,6 +34,7 @@ export function createDesktopPairing(
         retireBrowserClientHost: host.retireBrowserClientHost,
         heldBrowserEnvironments: pages.heldBrowserEnvironments
       })
+      pages.restoreHeldServers()
       rpc.setMobileDesktopRelayHosts({
         ...createRuntimeEnvironmentMobileRelayHosts(
           () => store,
