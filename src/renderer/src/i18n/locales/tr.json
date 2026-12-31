@@ -10103,6 +10103,7 @@
           "copySubmenu": "Kopyala",
           "copyPathOption": "Yol",
           "copyNameOption": "Worktree Adı",
+          "copyBranchNameOption": "Dal Adı",
           "lineageSubmenu": "Üst ve Alt Öğeler",
           "projectGroupSubmenu": "Proje Grubu",
           "newChildWorktree": "Yeni Alt Worktree…",

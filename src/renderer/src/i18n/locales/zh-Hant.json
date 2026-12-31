@@ -10108,6 +10108,7 @@
           "copySubmenu": "複製",
           "copyPathOption": "路徑",
           "copyNameOption": "工作樹名稱",
+          "copyBranchNameOption": "分支名稱",
           "lineageSubmenu": "父層與子層",
           "projectGroupSubmenu": "專案群組",
           "muteNotifications": "將通知靜音",

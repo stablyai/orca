@@ -1,5 +1,6 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { ConfirmationDialogProvider } from '../../../dismiss/confirmation/confirmation-dialog'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import type { Repo } from '#shared/repository/repo-types'
 import type { Worktree } from '#shared/worktree/types'
 import type { ProjectGroup } from '#shared/project/groups/project-group-types'
@@ -47,12 +48,16 @@ const childWorktree: Worktree = {
 function menuFixture(
   fixtureRepo: Repo,
   fixtureWorktree: Worktree = worktree,
-  extra: { children?: Worktree[]; projectGroups?: ProjectGroup[] } = {}
+  extra: { children?: Worktree[]; projectGroups?: ProjectGroup[]; openSubmenu?: string } = {}
 ) {
   const children = extra.children ?? []
+  const submenuLabel = extra.openSubmenu ?? (extra.projectGroups ? 'Project Group' : undefined)
   return defineFixture({
-    width: extra.projectGroups ? 720 : 360,
+    width: extra.projectGroups ? 720 : submenuLabel ? 520 : 360,
     store: {
+      ...(submenuLabel
+        ? { settings: { ...getDefaultSettings('/preview'), uiLanguage: 'en' } }
+        : {}),
       repos: [fixtureRepo],
       projectGroups: extra.projectGroups ?? [],
       worktreesByRepo: { [fixtureRepo.id]: [fixtureWorktree, ...children] },
@@ -93,21 +98,47 @@ function menuFixture(
       while (!frame.ownerDocument.querySelector('[role="menu"]') && performance.now() < deadline) {
         await new Promise(requestAnimationFrame)
       }
-      if (extra.projectGroups) {
-        await new Promise(requestAnimationFrame)
-        const trigger = Array.from(
-          frame.ownerDocument.querySelectorAll<HTMLElement>(
-            '[data-slot="dropdown-menu-sub-trigger"]'
-          )
-        ).find((item) => item.textContent === 'Project Group')
+      if (submenuLabel) {
+        const triggerDeadline = performance.now() + 2000
+        let trigger: HTMLElement | undefined
+        while (!trigger && performance.now() < triggerDeadline) {
+          trigger = Array.from(
+            frame.ownerDocument.querySelectorAll<HTMLElement>(
+              '[data-slot="dropdown-menu-sub-trigger"]'
+            )
+          ).find((item) => item.textContent === submenuLabel)
+          if (!trigger) {
+            await new Promise(requestAnimationFrame)
+          }
+        }
         trigger?.focus()
         trigger?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+        const subDeadline = performance.now() + 2000
+        while (
+          frame.ownerDocument.querySelectorAll('[role="menu"]').length < 2 &&
+          performance.now() < subDeadline
+        ) {
+          await new Promise(requestAnimationFrame)
+        }
       }
     }
   })
 }
 
 export const open = menuFixture(repo)
+export const copySubmenu = menuFixture(
+  repo,
+  { ...worktree, branch: 'refs/heads/feat/copy-branch-name' },
+  { openSubmenu: 'Copy' }
+)
+export const copySubmenuDetached = menuFixture(
+  repo,
+  { ...worktree, branch: '', head: 'abc1234' },
+  { openSubmenu: 'Copy' }
+)
+export const copySubmenuFolder = menuFixture({ ...repo, kind: 'folder' }, worktree, {
+  openSubmenu: 'Copy'
+})
 export const primaryCheckout = menuFixture(repo, { ...worktree, isMainWorktree: true })
 export const primaryCheckoutDeleteTooltip = defineFixture({
   ...primaryCheckout,

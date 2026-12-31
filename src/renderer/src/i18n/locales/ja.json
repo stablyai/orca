@@ -8744,6 +8744,7 @@
           "copySubmenu": "コピー",
           "copyPathOption": "パス",
           "copyNameOption": "ワークツリー名",
+          "copyBranchNameOption": "ブランチ名",
           "lineageSubmenu": "親と子",
           "projectGroupSubmenu": "プロジェクトグループ",
           "muteNotifications": "通知をミュート",

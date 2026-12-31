@@ -8746,6 +8746,7 @@
           "copySubmenu": "복사",
           "copyPathOption": "경로",
           "copyNameOption": "워크트리 이름",
+          "copyBranchNameOption": "브랜치 이름",
           "lineageSubmenu": "상위 및 하위",
           "projectGroupSubmenu": "프로젝트 그룹",
           "muteNotifications": "알림 음소거",

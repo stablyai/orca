@@ -8956,6 +8956,7 @@
           "copySubmenu": "Copiar",
           "copyPathOption": "Ruta",
           "copyNameOption": "Nombre del worktree",
+          "copyBranchNameOption": "Nombre de la rama",
           "lineageSubmenu": "Padre e hijos",
           "projectGroupSubmenu": "Grupo de proyectos",
           "muteNotifications": "Silenciar notificaciones",

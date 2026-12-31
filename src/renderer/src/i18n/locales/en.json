@@ -10123,6 +10123,7 @@
           "copySubmenu": "Copy",
           "copyPathOption": "Path",
           "copyNameOption": "Worktree Name",
+          "copyBranchNameOption": "Branch Name",
           "lineageSubmenu": "Parent & Children",
           "projectGroupSubmenu": "Project Group",
           "muteNotifications": "Mute Notifications",

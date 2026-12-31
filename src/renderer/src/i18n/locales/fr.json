@@ -9763,6 +9763,7 @@
           "copySubmenu": "Copier",
           "copyPathOption": "Chemin",
           "copyNameOption": "Nom du worktree",
+          "copyBranchNameOption": "Nom de la branche",
           "lineageSubmenu": "Parent et enfants",
           "projectGroupSubmenu": "Groupe de projets",
           "muteNotifications": "Désactiver les notifications",

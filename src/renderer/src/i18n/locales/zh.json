@@ -8740,6 +8740,7 @@
           "copySubmenu": "复制",
           "copyPathOption": "路径",
           "copyNameOption": "工作树名称",
+          "copyBranchNameOption": "分支名称",
           "lineageSubmenu": "父级与子级",
           "projectGroupSubmenu": "分组",
           "newChildWorktree": "新建子工作树...",
