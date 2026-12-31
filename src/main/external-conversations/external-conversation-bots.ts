@@ -10,6 +10,7 @@ import type {
 } from '#shared/connectors/external-conversation-link'
 import { isNativeChatAgent } from '#shared/agent-launch/permissions/agent-chat-permission-support'
 import type { StructuredAgentSessionTargetSelection } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { directCommandOf } from './external-conversation-direct-command'
 import { linkedChat, type LinkableChat } from './external-conversation-chat-delivery'
 import { findLink, type ExternalConversationLinkStore } from './external-conversation-links'
 import { writeLinkFact } from './external-conversation-link-writes'
@@ -56,14 +57,19 @@ export async function botChatFor(
   store: ExternalConversationLinkStore,
   bots: ConversationBots | undefined,
   key: ConversationKey,
-  bot: ExternalConversationBot,
+  target: ExternalConversationBot,
   message: Pick<ConversationOpener, 'asker' | 'memorySource'> &
-    Pick<ConnectorMessage, 'choice'> & { deliveryId?: string },
+    Partial<ConnectorMessage> & { deliveryId?: string },
   signal?: AbortSignal
 ): Promise<LinkableChat | Delivery> {
   if (!bots) {
     return refused('bot_not_found')
   }
+  // A command acts on the direct message's own chat, never on the Chat an old link still names.
+  const bot =
+    target.kind === 'bot-chat' && directCommandOf(key, message)
+      ? { ...target, kind: 'bot' as const }
+      : target
   const refusal = bots.refusal(bot.botId)
   if (refusal) {
     return refused(refusal)

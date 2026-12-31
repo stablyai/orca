@@ -2,7 +2,7 @@ import { Bell, CheckCheck, Ellipsis, Trash2 } from 'lucide-react-native'
 import { useCallback, useMemo, useRef, useState, type ReactElement } from 'react'
 import { Animated, StyleSheet, View, type HostInstance } from 'react-native'
 import { RefreshControl } from '../../components/list/RefreshControl'
-import { botItemPaneKey } from '../../../../src/shared/bots/chats/bot-notification-pane-keys'
+import { botItemPaneKey } from '#shared/bots/chats/bot-notification-pane-keys'
 import {
   activityEntryNeedsYou,
   activityEntryUnread,
@@ -22,7 +22,7 @@ import {
   ACTIVITY_UNREAD_TOGGLE_HEIGHT,
   MobileActivityUnreadToggle
 } from '../../activity/MobileActivityUnreadToggle'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { AgentListRow } from '../../agents/agent-list-rows'
 import type { AgentListRowHandlers } from '../../agents/MobileAgentListRows'
 import { botPlaceClient, useOpenBotHome } from '../../bots/chats/use-open-bot-home'

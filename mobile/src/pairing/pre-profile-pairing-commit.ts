@@ -1,8 +1,8 @@
-import type { PairingOffer } from '../../../src/shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+import type { PairingOffer } from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import type {
   DeviceCredentialInstalled,
   MobileRelayEndpoint
-} from '../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
+} from '#shared/remote-runtime/relay/mobile-relay-credential-contract'
 import type { savePairedHost } from '../host-catalog/host-store'
 import type { activateHostDeviceKey } from '../host-credentials/host-device-key-store'
 import type { HostStatusReply } from '../transport/hosts/host-status-reply-schema'

@@ -16,7 +16,7 @@ import {
   type AiVaultSessionKind,
   type AiVaultSession,
   type AiVaultSort
-} from '../../../src/shared/ai-vault/contracts/ai-vault-types'
+} from '#shared/ai-vault/contracts/ai-vault-types'
 
 // Desktop History's defaults: this workspace, every agent, most recently updated first.
 export const AGENT_HISTORY_DEFAULT_SORT: AiVaultSort = 'updated'

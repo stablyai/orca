@@ -1,5 +1,5 @@
 import type { MobileSyntaxSegment } from './mobile-file-syntax'
-import { terminalDisplayWidth } from '../../../../src/shared/terminal/display-width/terminal-display-width'
+import { terminalDisplayWidth } from '#shared/terminal/display-width/terminal-display-width'
 
 // Cap initial rendered line length and visual columns so minified or tab-heavy lines never allocate million-pixel layout boxes.
 export const MAX_MOBILE_CODE_LINE_DISPLAY_CHARS = 4_000

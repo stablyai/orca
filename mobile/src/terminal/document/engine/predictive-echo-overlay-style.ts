@@ -1,4 +1,4 @@
-import type { PredictiveEchoStyle } from '../../../../../src/shared/terminal/predictive-echo/contracts'
+import type { PredictiveEchoStyle } from '#shared/terminal/predictive-echo/contracts'
 import type { TerminalDocumentTerminal } from '../document-terminal-shape'
 import { unzoomedBoxPx } from '../terminal-text-unzoom'
 
