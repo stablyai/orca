@@ -30,9 +30,10 @@ import { clearTsconfigPathsCache } from './tsconfig-paths-resolver'
 const openFile = vi.fn<EditorSlice['openFile']>(() => 'b')
 const store: Pick<
   EditorSlice,
-  'openFiles' | 'openFile' | 'pendingEditorReveal' | 'setPendingEditorReveal'
+  'openFiles' | 'openFile' | 'editorViewMode' | 'pendingEditorReveal' | 'setPendingEditorReveal'
 > = {
   openFiles: [],
+  editorViewMode: {},
   openFile,
   pendingEditorReveal: null,
   setPendingEditorReveal(reveal) {

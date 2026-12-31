@@ -362,12 +362,13 @@ export function navigateEditorHistory(
       return clearRestore()
     }
     if (target.mode === 'diff') {
-      const source = useAppStore.getState().openFiles.find((file) => file.id === fileId)
+      const { openFiles, editorViewMode } = useAppStore.getState()
+      const source = openFiles.find((file) => file.id === fileId)
       if (source && source.mode !== 'edit') {
         return clearRestore()
       }
-      // Another window may already have taken the file. Keep the visit identity for pending callbacks.
-      if (source) {
+      // Another window may have taken the file, and Changes view still reports a diff. Keep the visit identity.
+      if (source && editorViewMode[fileId] !== 'changes') {
         Object.assign(target, {
           filePath: source.filePath,
           relativePath: source.relativePath,
