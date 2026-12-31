@@ -4,7 +4,8 @@ import {
   pluginFieldDoc,
   PLUGIN_MANIFEST_V2_SINCE,
   PLUGIN_PANEL_BRIDGE_SINCE,
-  PLUGIN_SCHEMA_SINCE_V1
+  PLUGIN_SCHEMA_SINCE_V1,
+  PLUGIN_TOOL_OUTCOMES_SINCE
 } from '../manifest/plugin-schema-field-docs'
 import type { PluginCapabilityKind } from '../capabilities/plugin-capabilities'
 import { PLUGIN_EDITOR_TYPOGRAPHY_SINCE } from '../workers/plugin-host-api-editor-typography'
@@ -28,7 +29,7 @@ export const PLUGIN_EVENT_SINCE: Record<PluginEventName, string> = {
   'workspace.created': PLUGIN_MANIFEST_V2_SINCE,
   'workspace.removed': PLUGIN_MANIFEST_V2_SINCE,
   'agent.status.changed': PLUGIN_SCHEMA_SINCE_V1,
-  'agent.tool.completed': '1.4.329',
+  'agent.tool.completed': PLUGIN_TOOL_OUTCOMES_SINCE,
   'workspace.changed': PLUGIN_PANEL_BRIDGE_SINCE,
   'editor.typography.changed': PLUGIN_EDITOR_TYPOGRAPHY_SINCE
 }
@@ -53,7 +54,7 @@ export const PLUGIN_EVENT_CAPABILITY: Record<PluginEventName, PluginCapabilityKi
 /** Whether a plugin with these grants (null: not approved) may hear `event`. */
 export function pluginEventCapabilityGranted(
   event: PluginEventName,
-  granted: readonly PluginCapabilityKind[] | null | undefined
+  granted: readonly string[] | null | undefined
 ): boolean {
   const required = PLUGIN_EVENT_CAPABILITY[event]
   return Boolean(granted) && (required === null || granted?.includes(required) === true)
@@ -62,7 +63,10 @@ export function pluginEventCapabilityGranted(
 export const pluginEventContributionSchema = z
   .object({
     on: z.enum(PLUGIN_EVENT_NAMES).meta({
-      ...pluginFieldDoc('Event delivered to the plugin worker.', PLUGIN_SCHEMA_SINCE_V1),
+      ...pluginFieldDoc(
+        `Event delivered to the plugin worker. \`agent.tool.completed\` requires \`engines.orca\` \`>=${PLUGIN_TOOL_OUTCOMES_SINCE}\`.`,
+        PLUGIN_SCHEMA_SINCE_V1
+      ),
       [PLUGIN_ENUM_SINCE_KEY]: PLUGIN_EVENT_SINCE
     })
   })

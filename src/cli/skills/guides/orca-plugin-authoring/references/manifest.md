@@ -78,7 +78,7 @@ A command palette entry. Requires the `declarative` execution profile or higher.
 
 An event subscription. Requires `main`, the `trusted-worker` execution profile and `workspace:read` for workspace events, `agent:read` for agent status or `tool-outcomes:read` for chat tool outcomes. Editor events need no capability.
 
-- `on` ("workspace.created" | "workspace.removed" | "agent.status.changed" | "agent.tool.completed" | "workspace.changed" | "editor.typography.changed", required, since 1.4.160): Event delivered to the plugin worker.
+- `on` ("workspace.created" | "workspace.removed" | "agent.status.changed" | "agent.tool.completed" | "workspace.changed" | "editor.typography.changed", required, since 1.4.160): Event delivered to the plugin worker. `agent.tool.completed` requires `engines.orca` `>=1.4.329`.
 
 ## HookContribution
 
@@ -211,7 +211,7 @@ An MCP server Orca offers to the agents it launches, beside the user’s own.
 
 A host API the plugin may call once the user consents.
 
-- `kind` (one of workspace:read, workspace:write, agent:read, tool-outcomes:read, agent:launch, terminal:send, terminal:read, notifications:show, storage:own, secrets:own, settings:own, appearance:write, workspace:create, automation:read, automation:write, history:read, required, since 1.4.160): Capability granted on user consent.
+- `kind` (one of workspace:read, workspace:write, agent:read, tool-outcomes:read, agent:launch, terminal:send, terminal:read, notifications:show, storage:own, secrets:own, settings:own, appearance:write, workspace:create, automation:read, automation:write, history:read, required, since 1.4.160): Capability granted on user consent. `tool-outcomes:read` requires `engines.orca` `>=1.4.329`.
 
 ## Screenshot
 

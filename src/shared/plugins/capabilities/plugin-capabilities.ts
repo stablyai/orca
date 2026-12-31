@@ -7,7 +7,8 @@ import {
   pluginFieldDoc,
   PLUGIN_HOST_ACTIONS_SINCE,
   PLUGIN_MANIFEST_V2_SINCE,
-  PLUGIN_SCHEMA_SINCE_V1
+  PLUGIN_SCHEMA_SINCE_V1,
+  PLUGIN_TOOL_OUTCOMES_SINCE
 } from '../manifest/plugin-schema-field-docs'
 
 /** Closed v0 capabilities fail unknown kinds instead of silently granting nothing. Consent binds capabilities and worker trust;
@@ -39,7 +40,7 @@ export const PLUGIN_CAPABILITY_SINCE: Record<PluginCapabilityKind, string> = {
   'workspace:read': PLUGIN_SCHEMA_SINCE_V1,
   'workspace:write': PLUGIN_HOST_ACTIONS_SINCE,
   'agent:read': PLUGIN_MANIFEST_V2_SINCE,
-  'tool-outcomes:read': '1.4.329',
+  'tool-outcomes:read': PLUGIN_TOOL_OUTCOMES_SINCE,
   'agent:launch': PLUGIN_HOST_ACTIONS_SINCE,
   'terminal:send': PLUGIN_SCHEMA_SINCE_V1,
   'terminal:read': PLUGIN_HOST_ACTIONS_SINCE,
@@ -67,7 +68,10 @@ export const PLUGIN_V1_CAPABILITY_ALIASES: ReadonlyMap<string, readonly PluginCa
 export const pluginCapabilitySchema = z
   .object({
     kind: z.enum(PLUGIN_CAPABILITY_KINDS).meta({
-      ...pluginFieldDoc('Capability granted on user consent.', PLUGIN_SCHEMA_SINCE_V1),
+      ...pluginFieldDoc(
+        `Capability granted on user consent. \`tool-outcomes:read\` requires \`engines.orca\` \`>=${PLUGIN_TOOL_OUTCOMES_SINCE}\`.`,
+        PLUGIN_SCHEMA_SINCE_V1
+      ),
       [PLUGIN_ENUM_SINCE_KEY]: PLUGIN_CAPABILITY_SINCE
     })
   })

@@ -789,7 +789,7 @@
             "workspace.changed",
             "editor.typography.changed"
           ],
-          "description": "Event delivered to the plugin worker.",
+          "description": "Event delivered to the plugin worker. `agent.tool.completed` requires `engines.orca` `>=1.4.329`.",
           "x-orca-since": "1.4.160",
           "x-orca-enum-since": {
             "workspace.created": "1.4.245",
@@ -1717,7 +1717,7 @@
             "automation:write",
             "history:read"
           ],
-          "description": "Capability granted on user consent.",
+          "description": "Capability granted on user consent. `tool-outcomes:read` requires `engines.orca` `>=1.4.329`.",
           "x-orca-since": "1.4.160",
           "x-orca-enum-since": {
             "workspace:read": "1.4.160",
