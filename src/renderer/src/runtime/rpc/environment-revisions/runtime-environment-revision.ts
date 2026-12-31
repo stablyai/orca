@@ -3,7 +3,7 @@ import {
   type CatalogEnvironment
 } from '../../../store/slices/runtime-status/runtime-environment-peer-replacement'
 import { sharedBotHostFor } from '../../hosts/shared-bot-hosts/shared-bot-host-catalog'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 export type RuntimeEnvironmentRegistration = Readonly<{ revision: number }>
 

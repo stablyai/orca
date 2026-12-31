@@ -1,13 +1,13 @@
-import type { RuntimeMobileSessionTabGroup } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabGroup } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   Tab,
   TabGroup,
   TabGroupLayoutNode
-} from '../../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/workspace-layout/tab-groups/tab-types'
 import {
   structuredAgentSessionHostTabId,
   isReopenedChatTabId
-} from '../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
+} from '#shared/agent-session/view/structured-agent-session-host-tab-id'
 import {
   getActiveTabNavOrder,
   getGroupVisibleTabOrder,
@@ -15,7 +15,7 @@ import {
 } from '../../lib/workspace/tabs/order/group-tab-order'
 import type { MobileSessionWorktreeInputs } from './types'
 import { isEditorSurfaceTab } from './mobile-session-surfaces'
-import { pruneTabGroupLayout } from '@/runtime/web-session-tabs-sync/placement/tab-group-layout-tree'
+import { pruneTabGroupLayout } from '#shared/workspace-layout/tab-groups/tab-group-moves'
 
 export function getEditorUnifiedTabsForWorktree(
   inputs: Pick<MobileSessionWorktreeInputs, 'unifiedTabs'>

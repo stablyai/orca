@@ -3,7 +3,7 @@ import { shownRowCount, visibleWithOverflow } from '../../list-overflow'
 
 export const NEEDS_YOU_CAP = 5
 
-export type NeedsYouFold<Row> = {
+type NeedsYouFold<Row> = {
   /** Every row, approvals first, else in the order given. */
   ordered: Row[]
   /** Keys of the rows shown, in order. */

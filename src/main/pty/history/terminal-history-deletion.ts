@@ -17,7 +17,7 @@ import {
 } from '../../wsl/history/wsl-fish-history-cleanup'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { deferUntilWslDistroRunning } from '../../wsl/discovery/wsl-background-distro-gate'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 const pendingHistoryTreeRemovals = new Map<string, Promise<void>>()
 export const MAX_PENDING_HISTORY_TREE_REMOVALS = 64

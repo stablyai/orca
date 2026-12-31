@@ -1,3 +1,5 @@
+import { PLUGIN_CHAT_APPS_ENABLED } from '../plugins/contributions/plugin-chat-app-contribution'
+
 // Orca never reads inside an id. It only writes the separators differently, and `:`, which ends the
 // account in the id of a conversation.
 export const pluginIdPart = (id: string): string => id.replace(/[%/:]/g, encodeURIComponent)
@@ -19,7 +21,7 @@ export const pluginAccountsOf = ({ pluginKey, app }: { pluginKey: string; app: s
 
 /** `direct`: a chat of two, and its threads. In a group a `thread` of the app, or a chain of
  *  `reply`, named by the message that began it. */
-export type PluginConversationKind = 'direct' | 'thread' | 'reply'
+type PluginConversationKind = 'direct' | 'thread' | 'reply'
 
 export function pluginConversationId(conversation: {
   account: string
@@ -56,7 +58,11 @@ export const pluginWorkspaceRef = (account: string): string => `plugin:${account
 
 // "plugin:" also starts ordinary titles, so only what names an account counts.
 export const isPluginRef = (text: string): boolean =>
-  /^plugin:[^:/\s]+\/[^:/\s]+\/[^:/\s]*\/[^:/\s]+:/.test(text)
+  /^plugin:[^:/\s]+\/[^:/\s]+\/[^:/\s]*\/[^:/\s]+:/.test(text) ||
+  // An id with spaces needs the rest as well.
+  (PLUGIN_CHAT_APPS_ENABLED &&
+    /^plugin:[^:/\s]+\/[^:/\s]+\/[^:/]*\/[^:/]+:/.test(text) &&
+    (/^[^:]*:[^:]*:workspace$/.test(text) || parsePluginRef(text) !== null))
 
 export type PluginRef = {
   account: string

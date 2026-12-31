@@ -18,7 +18,7 @@ If you have the legacy Android app, install the new `dev.orca.app` separately; i
 
 ## What you can do from mobile
 
-- Use the **Agents** tab to see agents across connected desktops, mark them read, or clear them from the list. Activity status comes from each desktop.
+- Use the **Threads** tab to see agents across connected desktops, mark them read, or clear them from the list. Activity status comes from each desktop.
 - See every worktree, its agent, and its current status (working / done / waiting on input). Mobile lists worktrees from every host you're connected to (local desktops and remote Orca servers) in a single view, so switching between them doesn't need a device change. A workspace on an SSH host shows that host's health on its row badge — the same wording the desktop uses — so a machine that dropped is visible at a glance.
 - See desktop project groups in the workspace list.
 - Browse the workspace's full file tree from mobile — including deeply nested paths — so you can jump into any file without waiting for the desktop. Video and music files play in previews on the phone. On iPhone, iPad, and Android 10 or later, choose **Save video** from a workspace video's preview menu to copy it to Photos or the phone's gallery. WebM videos don't offer it on iPhone or iPad; use **Share** instead. Canceling can't stop a copy that has already started.
@@ -28,7 +28,7 @@ If you have the legacy Android app, install the new `dev.orca.app` separately; i
 - Use the terminal accessory row for keys that are awkward on a phone keyboard, including `Tab`, `Shift+Tab`, and Shift, Ctrl, and Alt latches. You can enable the Smart rail for agent actions, or switch to **Live** when each typed character should go straight to the active terminal.
 - Send a short reply (`continue`, `yes`, free-text) when an agent is waiting on input, attach a photo or file, or tap the microphone to dictate a response. In **Live** mode, dictated text is inserted into the active terminal without pressing Return for you. In Chat UI, attached images show as thumbnails on your message and can be sent with or without text.
 - Run **Quick Commands** in a workspace — saved terminal commands or agent prompts that sync with the desktop list.
-- Open the session sidebar to switch tabs, close finished tabs, or reach Source Control and Files; long-press a session tab for bulk close actions (**Close Other Tabs**, **Close Tabs to the Left**, **Close Tabs to the Right**). Unsaved markdown tabs and pinned tabs are skipped.
+- Open the session sidebar to switch tabs, close finished tabs, or reach Source Control and Files; long-press a session tab for the bulk close action (**Close other tabs**). Unsaved markdown tabs and pinned tabs are skipped.
 - Open a browser session in **Web** or **Mobile** view when you need to check a responsive page from your phone. A browser tab you open on the phone keeps loading while the desktop is minimized or in its screen saver.
 - Open Source Control for a worktree or folder workspace to review changed files, stage or unstage, and commit from your phone.
 - Switch your active agent account and see usage / rate-limit state on the go. When Codex has earned reset credits, spend one from the accounts screen.
@@ -43,7 +43,7 @@ If you have the legacy Android app, install the new `dev.orca.app` separately; i
 
 The mobile app is a companion to the desktop or server that owns your sessions. Some actions require a matching mobile build and an updated host.
 
-On Home, browse **Threads** and **Workspaces** across paired computers, search from **Feed**, and pin favorite tabs. Open **Activity** to review events and filter for unread items. By default, **Activity** is the fourth tab. Open **More** to see **Usage** or customize the tab bar. These Home and Activity features require an updated mobile app as well as an updated desktop.
+On Home, browse **Threads** and **Workspaces** across paired computers, search from **Feed**, and pin favorite tabs. Open **Activity** to review events and filter for unread items. By default, the bar shows **Feed**, **Bots**, **Threads**, **Workspaces**, and **More**. Open **More** for **Activity**, **Usage**, and tab customization. Your saved tab order is preserved. The computer-served Home requires a compatible mobile app and an updated desktop; the built-in Home on older mobile builds requires a mobile app update.
 
 ## Files and projects
 
@@ -84,7 +84,7 @@ The paired desktop can deliver mobile web UI and JavaScript independently of a m
 For supported agents, mobile can open the session in **Chat UI** instead of the raw terminal — the same idea as desktop's [Chat UI](/docs/agents/native-chat): a readable transcript, composer, permissions/questions, and image attachments.
 
 - **Device default** — on first launch, mobile asks how threads should open on this phone. Change it later under **Settings → Default agent view**. The default is terminal until you choose Chat UI.
-- **Per-session** — long-press a session tab and choose **Switch to chat view** or **Switch to terminal view**. That override sticks for that tab without changing the device default.
+- **Per-session** — long-press a session tab and choose **Switch to chat** or **Switch to terminal**. That override sticks for that tab without changing the device default.
 - **Composer** — type a reply, `@` mention workspace files or folders, use agent-aware `/` slash commands from the shared catalog (Claude vs Codex sets, with descriptions), attach a photo, or dictate. Attached images appear as removable thumbnails and ride along on send (including image-only sends and multi-image attachments).
 - **Model and session options** — the composer shows a pill row for the current model and session options. Tap it to pick a model or option (including direct Codex model selection and provider-aware **Fast mode** when the active model supports it) without dropping into the raw terminal.
 - **Desktop still owns the agent** — Chat UI is a view over the paired desktop session, not a separate cloud agent.
@@ -118,7 +118,7 @@ If the paired desktop is too old, the launcher is disabled until you update desk
 
 Tap the tab count in the session header to open the sidebar. It groups tabs by whether they need you, are working, or are idle; tap a tab to open it. The sidebar also provides **Source Control**, **Files**, **Checks**, and **New tab**.
 
-Tap the current tab title or long-press a sidebar tab for its actions, including **Close**, **Close Other Tabs**, **Close Tabs to the Left**, and **Close Tabs to the Right**. Bulk close skips dirty markdown tabs (mobile has no save prompt on close) and pinned tabs. For chat-capable agent tabs, the same sheet can switch between Chat UI and terminal; for a Pi terminal, choose **Resume in new chat** to carry the conversation into a chat, or **Open a copy in terminal** from a Pi chat. See [Chat UI](/docs/agents/native-chat) for more on moving conversations between views.
+Tap the current tab title or long-press a sidebar tab for its actions, including **Close tab** and **Close other tabs**. Bulk close skips dirty markdown tabs (mobile has no save prompt on close) and pinned tabs. For chat-capable agent tabs, the same sheet can switch between Chat UI and terminal; for a Pi terminal, choose **Resume in new chat** to carry the conversation into a chat, or **Open a copy in terminal** from a Pi chat. See [Chat UI](/docs/agents/native-chat) for more on moving conversations between views.
 
 ## Account switcher
 
@@ -136,7 +136,7 @@ To create a folder workspace over a folder-backed project group, choose the grou
 
 ## Edit a paired host
 
-On the hosts list, tap the host card's **⋯** button (or long-press the card) and choose **Edit host**.
+On the hosts list, tap the host card's **⋯** button (or long-press the card) and choose **Edit computer**.
 
 - **Name** — display name on this phone only. This overrides the desktop's machine name; clear it to use the desktop name again.
 - **Address** — IP, `host:port`, or `ws://` / `wss://`. Missing port keeps the current port (or defaults to `6768`). Address edits only change where this phone connects; they do **not** re-pair. Use this when the same desktop is reachable at a different path (for example home LAN vs Tailscale).

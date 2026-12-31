@@ -1,11 +1,11 @@
 import * as path from 'node:path'
-import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
-import { analyzeExactDiffTwins } from '../../../../shared/git/branches/git-branch-exact-commit-diffs'
+import { resolveWorktreeHostPath } from '#shared/git/metadata/git-metadata-path'
+import { analyzeExactDiffTwins } from '#shared/git/branches/git-branch-exact-commit-diffs'
 import type {
   DivergedUpstreamProbe,
   GitUpstreamDivergedProbeMode
-} from '../../../../shared/git/remotes/git-upstream-status'
-import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
+} from '#shared/git/remotes/git-upstream-status'
+import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { isMaxBufferOverflowError } from '../../command-runner/process-capture/max-buffer-overflow'
 import { routeLocalGitOptions } from '../../command-runner/host-routing/local-git-runtime-route'

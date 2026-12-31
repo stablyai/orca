@@ -1,4 +1,4 @@
-import { SHARE_BY_BOT } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
+import { SHARE_BY_BOT } from '#shared/bots/sharing/bot-share-rpc-methods'
 // `bots.composio.events*`: the card that sends a Composio trigger's events to one of the bot's
 // webhooks. The bot asks for it; only the owner's click sets it up.
 import {
@@ -6,11 +6,11 @@ import {
   ComposioEventsCard,
   ComposioEventsSetUp,
   ComposioEventsStatus
-} from '../../../../../../shared/rpc-contract/bots-composio-params'
-import { composioUserOfBot } from '../../../../../../shared/composio/composio-apps'
-import { automationWebhookTrigger } from '../../../../../../shared/automation-event-triggers'
-import type { Automation } from '../../../../../../shared/automations/automation-definition'
-import type { WebhookWhere } from '../../../../../../shared/connector-webhook-contract'
+} from '#shared/rpc-contract/bots-composio-params'
+import { composioUserOfBot } from '#shared/composio/composio-apps'
+import { automationWebhookTrigger } from '#shared/automation-event-triggers'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { WebhookWhere } from '#shared/connector-webhook-contract'
 import type { RuntimeCommandsPart } from '../../../../construction/runtime-commands-part'
 import { defineMethod, InvalidArgumentError } from '../../../core'
 import { composio, instanceOf, setupBot } from './bots-composio'
@@ -115,7 +115,7 @@ export const BOT_COMPOSIO_EVENTS_METHODS = [
  * bot's --on said, since every bot's events in the project reach one address. The clause added,
  * or undefined when it was there.
  */
-export async function keepToBotsOwnEvents(
+async function keepToBotsOwnEvents(
   runtime: { parts: { commands: Pick<RuntimeCommandsPart, 'automations'> } },
   automation: Automation,
   botId: string

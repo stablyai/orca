@@ -8,9 +8,9 @@ import { useAppStore } from '@/store/index'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { splitWorktreeIdForFilesystem } from '../../../../../shared/worktree/id'
-import type { PersistedOpenFile } from '../../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/execution-host/execution-host'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
+import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
 import { listUnsavedFileNames } from './unsaved-file-name-list'
 import { closedUnsavedFilesToastTitle } from './closed-unsaved-files-toast'
 

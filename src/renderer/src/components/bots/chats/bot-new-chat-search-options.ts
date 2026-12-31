@@ -1,9 +1,9 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import type { BotNewChatAgent } from '../../../../../shared/bots/settings/bot-agent-choices'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { BotNewChatAgent } from '#shared/bots/settings/bot-agent-choices'
 import { chatUnavailableLabel } from '../../agent/launch-menu/agent-menu-row-presentation'
 import {
   BOT_CHAT_OPTION_ID_PREFIX,

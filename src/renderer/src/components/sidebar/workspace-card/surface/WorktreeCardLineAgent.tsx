@@ -1,5 +1,5 @@
 import React from 'react'
-import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import { lastEnteredDoneAt } from '@/components/dashboard/rows/agent-finished-timestamp'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { AgentMarkIcon } from '../activity/AgentMarkIcon'

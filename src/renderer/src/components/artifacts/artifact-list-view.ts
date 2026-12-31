@@ -1,4 +1,4 @@
-import type { ArtifactListItem } from '../../../../shared/artifacts/artifacts'
+import type { ArtifactListItem } from '#shared/artifacts/artifacts'
 import type { RailPageSort } from '@/components/rail-page/RailPageSortHeader'
 import type { Translate } from '@/i18n/use-translate'
 import { artifactName, artifactTypeLabel } from './artifact-display-labels'

@@ -32,6 +32,7 @@ export type MainChunkGraphSets = {
   sttWorkerIds: Set<string>
   sessionScannerIds: Set<string>
   zodFreeWorkerIds: Set<string>
+  codexTrustWorkerIds: Set<string>
   zodLightWorkerIds: Set<string>
   zodIsolatedWorkerIds: Set<string>
   zodIsolatedStaticIds: Set<string>
@@ -78,6 +79,8 @@ export function classifyMainBuildModule(
   const normalizedId = normalizeModulePath(id)
   if (
     sets.workerCoreIds.has(id) ||
+    // The page metadata worker needs only this leaf; in worker-watchdog it loads the redaction code too.
+    normalizedId.endsWith('/src/shared/text/surrogate-safe-text-slice.ts') ||
     normalizedId.endsWith('/src/main/diagnostics/main-blocking-call-slot.ts') ||
     normalizedId.endsWith('/src/main/diagnostics/main-sync-calls.ts') ||
     normalizedId.endsWith('/src/shared/remote-runtime/wsl-hosts/wsl-host-internal-gate.ts')
@@ -127,8 +130,11 @@ export function classifyMainBuildModule(
       sets.zodLightWorkerIds.has(id) ||
       sets.zodIsolatedWorkerIds.has(id))
   ) {
-    // Keeps login-shell code out of the journal workers, which load worker-shared near their size limit.
-    return normalizedId.includes('/src/main/shell-environment/')
+    // Keeps login-shell and Windows PATH code out of workers that load worker-shared near their size limit.
+    return normalizedId.includes('/src/main/shell-environment/') ||
+      /\/src\/main\/pty\/environment\/windows-(environment-path|path-registry-(fallback|reader))\.ts$/.test(
+        normalizedId
+      )
       ? `${UNPACKED_CHUNK_PREFIX}worker-login-shell`
       : `${UNPACKED_CHUNK_PREFIX}worker-shared`
   }
@@ -158,7 +164,14 @@ export function classifyMainBuildModule(
     return `${UNPACKED_CHUNK_PREFIX}daemon-zodfree-shared`
   }
   if (sets.zodFreeWorkerIds.has(id) && (sets.cliIds.has(id) || sets.unpackedWorkerIds.has(id))) {
-    return `${UNPACKED_CHUNK_PREFIX}worker-zodfree`
+    // The Zod workers (journal, bots, SQLite reader) need few of these and would load the whole chunk for them.
+    if (sets.zodIsolatedWorkerIds.has(id) || sets.zodLightWorkerIds.has(id)) {
+      return `${UNPACKED_CHUNK_PREFIX}worker-zodfree-shared`
+    }
+    // Main and the Codex trust worker load worker-zodfree, so code neither needs (mostly orchestration reads) stays out.
+    return isMainStatic || sets.codexTrustWorkerIds.has(id)
+      ? `${UNPACKED_CHUNK_PREFIX}worker-zodfree`
+      : `${UNPACKED_CHUNK_PREFIX}worker-zodfree-lazy`
   }
   if (sets.cliIds.has(id) && sets.zodLightWorkerIds.has(id)) {
     return `${UNPACKED_CHUNK_PREFIX}cli-zod-light`

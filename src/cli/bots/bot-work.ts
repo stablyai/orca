@@ -1,5 +1,5 @@
-import { formatBotWorkList, type BotWorkListResult } from '../../shared/bots/work/bot-work-list'
-import { parseExecutionHostId } from '../../shared/execution-host/execution-host'
+import { formatBotWorkList, type BotWorkListResult } from '#shared/bots/work/bot-work-list'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getPresentStringFlag } from '../arguments/flags'
 import type { RuntimeClient } from '../runtime/client'

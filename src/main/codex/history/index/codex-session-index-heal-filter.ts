@@ -9,7 +9,7 @@ import { readCodexStateDbIndexedThreadsOffMain } from './codex-state-db-off-main
 const INTERNAL_SOURCE_CHECK_CONCURRENCY = 16
 const ROLLOUT_DATE_PREFIX = /^(\d{4})-(\d{2})-(\d{2})/
 
-export type PendingCodexHealCandidate = {
+type PendingCodexHealCandidate = {
   threadId: string
   rolloutPaths?: readonly string[]
 }
@@ -23,7 +23,7 @@ export type FilterPendingCodexHealOptions = {
   isInternalSourceRollout?: (filePath: string) => Promise<boolean>
 }
 
-export type FilterPendingCodexHealResult<T extends PendingCodexHealCandidate> =
+type FilterPendingCodexHealResult<T extends PendingCodexHealCandidate> =
   | { outcome: 'backfill-incomplete'; toHeal: []; skipped: [] }
   | { outcome: 'stopped'; toHeal: []; skipped: T[] }
   | { outcome: 'ready'; toHeal: T[]; skipped: T[] }

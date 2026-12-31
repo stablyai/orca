@@ -17,6 +17,7 @@ import {
   validateSkillPackagePath
 } from '#shared/skills/packages/skill-package-manifest'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { compareCodeUnits } from '#shared/text/compare-code-units'
 
 export const BOT_TRANSPORT_MANIFEST_PATH = 'dev.orca.bot-sharing/manifest.json'
 
@@ -31,7 +32,7 @@ const BotTransportFileSchema = lazyZodSchema(() =>
 
 // The bot's name and purpose appear on the public landing page: short, one line, nothing unsafe.
 export const BOT_DISPLAY_NAME_MAX = 80
-export const BOT_DESCRIPTION_MAX = 200
+const BOT_DESCRIPTION_MAX = 200
 
 /** Text as one landing line: unsafe characters become spaces, whitespace collapses, cut to `maximum`. */
 export function landingLine(text: string, maximum: number): string {
@@ -92,10 +93,6 @@ export function botPackageDigest(files: readonly BotTransportFile[]): string {
       )
     )
     .digest('hex')
-}
-
-export function compareCodeUnits(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0
 }
 
 /** Every rule the inventory must meet, on either side of the wire. */

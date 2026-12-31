@@ -31,6 +31,8 @@ export type ConnectorPluginAccount = {
   text?: string
   /** Who proved to be the owner with the pair code. */
   owner?: { id: string; name?: string }
+  /** Of the login, what is no secret. */
+  typed?: Record<string, string>
 }
 
 export type ConnectorPluginState = {
@@ -73,7 +75,7 @@ export type ConnectorPluginSignIn = {
   ask?: { id: string; fields: PluginChatAppField[] }
 }
 
-/** An account without an owner waits for `code` in a direct message. */
+/** An account without an owner waits for `code` in a direct message to `name`, as it is called there. */
 export type ConnectorPluginClaim =
-  | { status: 'pending'; accountId: string; code: string }
+  | { status: 'pending'; accountId: string; code: string; name?: string }
   | { status: 'claimed'; accountId: string; owner: { id: string; name?: string } }
