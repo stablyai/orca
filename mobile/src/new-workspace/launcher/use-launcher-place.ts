@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useState } from 'react'
 import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
+  HOST_LIST_POLL_MS,
   HOST_LIST_TARGET,
   hostServerWorkspacesInput,
   hostServerWorkspacesQuery
@@ -30,12 +31,18 @@ export function useLauncherRows(args: {
   const { enabled, desktopRows = NO_ROWS, repo, repoServer } = args
   const projectKey = repo ? `${getRepoExecutionHostId(repo)}\n${repo.id}` : ''
   const [picked, setPicked] = useState<{ projectKey: string; worktreeId: string } | null>(null)
+  const isServerRow = (row: Worktree) => row.hostId === repoServer
   const servers = useHostQuery(
     hostServerWorkspacesQuery,
     { hostId: args.hostId ?? '', client: args.desktopClient },
     HOST_LIST_TARGET,
     hostServerWorkspacesInput(args.hostCapabilities ?? null),
-    { enabled: enabled && !!args.hostId && !!repoServer }
+    {
+      enabled: enabled && !!args.hostId && !!repoServer,
+      // A server's failed read answers with no rows, which can't say that the picked one is gone.
+      refetchInterval: (data) =>
+        picked && !data?.worktrees.some(isServerRow) ? HOST_LIST_POLL_MS : false
+    }
   )
   const rows = useMemo(
     () =>
@@ -45,7 +52,7 @@ export function useLauncherRows(args: {
     [desktopRows, repoServer, servers.data?.worktrees]
   )
   const places = useMemo(() => (enabled ? launcherPlaces(rows, repo) : []), [enabled, repo, rows])
-  const loading = repoServer ? servers.isPending : args.desktopLoading
+  const loading = repoServer ? rows.length === 0 : args.desktopLoading
   return { rows, loading, places, projectKey, picked, setPicked, enabled, repoServer }
 }
 

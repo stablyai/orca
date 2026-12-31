@@ -25,7 +25,7 @@ import { LauncherMachineMenu } from './launcher/LauncherMachineMenu'
 import { LauncherMachineLabel } from './launcher/LauncherWhereRow'
 import { forgetRestoredSource } from './launcher/launcher-restored-source'
 import { moveLauncherDraft } from './launcher/move-launcher-draft'
-import { hasLauncherText, launcherDraftField } from './launcher/use-launcher-draft'
+import { launcherDraftField, useHasLauncherText } from './launcher/use-launcher-draft'
 import { useLauncherMachines } from './launcher/use-launcher-machines'
 import { useLauncherOpenHeight } from './launcher/use-launcher-text-lines'
 import { NewWorkspaceLauncher } from './NewWorkspacePageScreen'
@@ -57,6 +57,9 @@ export function NewWorkspaceOverlay({
   const { loaded, hosts, start, offline } = useLauncherMachines(offered, resume)
   const [picked, setPicked] = useState<string | null>(null)
   const hostId = picked ?? start
+  // Where each computer was to start, for coming back to it.
+  const places = useRef(new Map<string, string>())
+  const shownPlace = useRef('')
   const shownProject = useRef<string | null>(null)
   const [carried, setCarried] = useState<string | null>(null)
   const shownSource = useRef<ComposerSourceState | null>(null)
@@ -86,6 +89,7 @@ export function NewWorkspaceOverlay({
       }
       setSwitching(true)
       try {
+        places.current.set(hostId, shownPlace.current)
         const moved = await moveLauncherDraft(
           hostId,
           next,
@@ -93,7 +97,8 @@ export function NewWorkspaceOverlay({
             t('newWorkspace.launcher.filesStayed', 'The files are still on {{name}}.', {
               name: titleOf(hosts, id)
             }),
-          shownProject.current
+          shownProject.current,
+          places.current.get(next)
         )
         if (moved === false) {
           Alert.alert(
@@ -105,10 +110,6 @@ export function NewWorkspaceOverlay({
           return
         }
         forgetRestoredSource(launcherDraftField(hostId, '').key)
-        // The next opening has to find the text, even if this computer never answers.
-        if (await hasLauncherText(next)) {
-          saveLastLauncherHost(next)
-        }
         setCarried(moved.project)
         setCarriedSource(shownSource.current)
         setPicked(next)
@@ -164,9 +165,17 @@ export function NewWorkspaceOverlay({
     }),
     [carriedSource]
   )
+  const place = useMemo(
+    () => ({
+      onShown: (shown: string) => {
+        shownPlace.current = shown
+      }
+    }),
+    []
+  )
   const frame = useMemo<LauncherFrame>(
-    () => ({ position, machine, project, source }),
-    [machine, position, project, source]
+    () => ({ position, machine, project, source, place }),
+    [machine, place, position, project, source]
   )
   const selecting = !hostId || leavingSelection
   const pending = (
@@ -201,6 +210,7 @@ export function NewWorkspaceOverlay({
       <MobileDictationHostProvider>
         {/* One Modal for every computer: the sheet stays up as the launcher moves between them. */}
         <BottomDrawerModalHost visible>
+          {hostId ? <RememberUnsentText hostId={hostId} /> : null}
           {selecting ? (
             pending
           ) : (
@@ -261,7 +271,18 @@ export function NewWorkspaceOverlay({
   )
 }
 
-/** Only a computer the launcher works on is started on next time. */
+/** The next opening has to find the text, even if this computer never answers. */
+function RememberUnsentText({ hostId }: { hostId: string }) {
+  const unsent = useHasLauncherText(hostId)
+  useEffect(() => {
+    if (unsent) {
+      saveLastLauncherHost(hostId)
+    }
+  }, [hostId, unsent])
+  return null
+}
+
+/** Otherwise only a computer the launcher works on is started on next time. */
 function RememberHost({ hostId }: { hostId: string }) {
   const { statusReadable, statusRefreshed } = useHostProtocolGates()
   useEffect(() => {
