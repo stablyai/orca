@@ -18,8 +18,8 @@ export type NativeChatOlderHistoryAutoload = {
   loadFailed: boolean
   /** Manual load: clears a failure so auto-load resumes if it succeeds. */
   loadEarlierManually: () => void
-  /** Upward scroll intent at the top starts one fresh bounded fill batch (or loads once without an observer). */
-  onTopScrollIntent: () => void
+  /** Upward scroll intent at the top starts one fresh bounded fill batch (or loads once without an observer). Returns true when handled in short-page fill mode so the reader stays out of browsing. */
+  onTopScrollIntent: () => boolean
   /** The lane's load, recording a failure so any caller's (a history jump's) shows the error. */
   loadEarlier: () => Promise<NativeChatOlderPageResult>
 }
@@ -153,7 +153,13 @@ export function useNativeChatOlderHistoryAutoload({
     loadPage()
   }
 
-  const onTopScrollIntent = (): void => {
+  const onTopScrollIntent = (): boolean => {
+    const root = scrollRef.current
+    const isShortFill =
+      !autoLoad &&
+      root !== null &&
+      root.clientHeight > 0 &&
+      root.scrollHeight <= root.clientHeight + NATIVE_CHAT_FOLLOW_REARM_PX
     if (
       !isVisible ||
       !hasMore ||
@@ -162,7 +168,7 @@ export function useNativeChatOlderHistoryAutoload({
       catchUp !== null ||
       manualHistoryKey === historyKey
     ) {
-      return
+      return isShortFill && isVisible && hasMore
     }
     if (isFillStopped) {
       fillRef.current = { key: historyKey, pages: 0, counted: fillRef.current.counted }
@@ -170,11 +176,13 @@ export function useNativeChatOlderHistoryAutoload({
       if (!canObserve) {
         loadPage()
       }
-      return
+      return isShortFill
     }
     if (!isAutoLoadEnabled) {
       loadPage()
+      return isShortFill
     }
+    return isShortFill
   }
 
   // Paging resets must recheck range even if loading never toggled.

@@ -6,6 +6,7 @@ import type { NativeChatOlderPageResult } from '@/runtime/native-chat/session-re
 import { readerGestureDirection, type ReaderGesture } from '../scroll/native-chat-autoscroll'
 import { useNativeChatReaderScrollInput } from '../scroll/native-chat-reader-scroll-input'
 import type { NativeChatCatchUp } from './native-chat-catch-up'
+import { useNativeChatHistoryRetention } from './use-native-chat-history-retention'
 import { useNativeChatOlderHistoryAutoload } from './use-native-chat-older-history-autoload'
 
 class AlwaysInViewObserver {
@@ -19,7 +20,6 @@ class AlwaysInViewObserver {
 type PendingRead = (result: NativeChatOlderPageResult) => void
 
 type HarnessProps = {
-  autoLoad?: boolean
   pausesFill?: boolean
   catchUp?: NativeChatCatchUp
   hasMore?: boolean
@@ -88,15 +88,11 @@ function renderAutoloadHarness(initialProps: HarnessProps = {}) {
   const { root, sentinel, setScrollHeight } = createViewport()
   const pendingReads: PendingRead[] = []
   const loadCalls = vi.fn<() => Promise<NativeChatOlderPageResult>>()
+  const retainHistory = vi.fn<() => () => void>(() => vi.fn())
+  const trimHistory = vi.fn<() => void>()
 
   const hook = renderHook(
-    ({
-      autoLoad = false,
-      pausesFill = false,
-      catchUp = null,
-      hasMore = true,
-      isVisible = true
-    }: HarnessProps) => {
+    ({ pausesFill = false, catchUp = null, hasMore = true, isVisible = true }: HarnessProps) => {
       const scrollRef = useRef<HTMLDivElement | null>(root)
       const [loadingEarlier, setLoadingEarlier] = useState(false)
       const loadEarlier = useCallback(() => {
@@ -111,39 +107,53 @@ function renderAutoloadHarness(initialProps: HarnessProps = {}) {
         return loadCalls()
       }, [])
 
+      const retention = useNativeChatHistoryRetention({
+        root: scrollRef,
+        sourceKey: 'chat',
+        isVisible,
+        catchUp,
+        retainHistory,
+        trimHistory,
+        initialHistoryAutoLoad: false
+      })
       const olderHistory = useNativeChatOlderHistoryAutoload({
         scrollRef,
         historyKey: 'chat:0',
         isVisible,
         hasMore,
-        autoLoad,
-        pausesFill,
-        catchUp,
+        autoLoad: retention.autoLoadHistory,
+        pausesFill: pausesFill || retention.selecting,
+        catchUp: retention.autoLoadCatchUp,
+        onManualLoad: retention.leaveEnd,
         loadingEarlier,
         loadEarlier
       })
       const { sentinelRef, onTopScrollIntent } = olderHistory
+      const { askForOlder, leaveEnd } = retention
       useEffect(() => sentinelRef(sentinel), [sentinelRef])
 
       const onReaderScroll = useCallback(
         (gesture?: ReaderGesture) => {
-          if (
-            gesture &&
-            readerGestureDirection(gesture) === -1 &&
-            scrollRef.current &&
-            scrollRef.current.scrollTop <= 1
-          ) {
-            onTopScrollIntent()
+          if (!gesture) {
+            return false
           }
+          const direction = readerGestureDirection(gesture)
+          if (direction !== 1) {
+            askForOlder()
+          }
+          if (direction === -1 && scrollRef.current && scrollRef.current.scrollTop <= 1) {
+            return onTopScrollIntent()
+          }
+          return false
         },
-        [onTopScrollIntent]
+        [askForOlder, onTopScrollIntent]
       )
       const readerInput = useNativeChatReaderScrollInput(scrollRef, {
         onReaderScroll,
-        onLeaveEnd: () => {},
+        onLeaveEnd: leaveEnd,
         onScrollGesture: () => {}
       })
-      return { olderHistory, readerInput }
+      return { olderHistory, readerInput, retention }
     },
     { initialProps }
   )
@@ -163,9 +173,19 @@ function renderAutoloadHarness(initialProps: HarnessProps = {}) {
     }
     expect(loadCalls).toHaveBeenCalledTimes(4)
     expect(hook.result.current.olderHistory.isAutoLoadEnabled).toBe(false)
+    expect(hook.result.current.retention.autoLoadHistory).toBe(false)
   }
 
-  return { root, setScrollHeight, loadCalls, pendingReads, hook, resolveNextRead, latchFillCap }
+  return {
+    root,
+    setScrollHeight,
+    loadCalls,
+    pendingReads,
+    retainHistory,
+    hook,
+    resolveNextRead,
+    latchFillCap
+  }
 }
 
 describe('useNativeChatOlderHistoryAutoload top scroll intent', () => {
@@ -179,28 +199,71 @@ describe('useNativeChatOlderHistoryAutoload top scroll intent', () => {
     vi.unstubAllGlobals()
   })
 
-  it('starts one bounded 4-page batch on upward wheel and keys at scrollTop <= 1 after fill cap latches', async () => {
-    const { root, setScrollHeight, loadCalls, hook, resolveNextRead, latchFillCap } =
-      renderAutoloadHarness()
+  it.each([
+    { gesture: 'wheel', scrollHeight: 900, scrollTop: 0 },
+    { gesture: 'wheel', scrollHeight: 901, scrollTop: 1 },
+    { gesture: 'ArrowUp', scrollHeight: 900, scrollTop: 0 },
+    { gesture: 'ArrowUp', scrollHeight: 901, scrollTop: 1 }
+  ] as const)(
+    'keeps $gesture at scrollTop=$scrollTop bounded at 8 reads without entering browsing',
+    async ({ gesture, scrollHeight, scrollTop }) => {
+      const {
+        root,
+        setScrollHeight,
+        loadCalls,
+        pendingReads,
+        retainHistory,
+        hook,
+        resolveNextRead,
+        latchFillCap
+      } = renderAutoloadHarness()
+      setScrollHeight(scrollHeight)
+      root.scrollTop = scrollTop
+      await latchFillCap()
+
+      const triggerUp = () => {
+        if (gesture === 'wheel') {
+          hook.result.current.readerInput.scrollerProps.onWheel?.(wheelEvent(root, -40))
+        } else {
+          hook.result.current.readerInput.scrollerProps.onKeyDown?.(keyEvent(root, 'ArrowUp'))
+        }
+      }
+
+      act(triggerUp)
+      // A repeated upward input while the batch is in flight must also keep fill mode bounded.
+      act(triggerUp)
+
+      for (let page = 0; page < 4; page++) {
+        await resolveNextRead('applied')
+      }
+      expect(pendingReads).toHaveLength(0)
+      expect(loadCalls).toHaveBeenCalledTimes(8)
+      expect(hook.result.current.olderHistory.isAutoLoadEnabled).toBe(false)
+      expect(hook.result.current.retention.autoLoadHistory).toBe(false)
+      expect(hook.result.current.retention.reading).toBe(false)
+      expect(retainHistory).not.toHaveBeenCalled()
+    }
+  )
+
+  it('starts one bounded 4-page batch on PageUp, Home, and Shift+Space and stops early once full', async () => {
+    const {
+      root,
+      setScrollHeight,
+      loadCalls,
+      pendingReads,
+      retainHistory,
+      hook,
+      resolveNextRead,
+      latchFillCap
+    } = renderAutoloadHarness()
     await latchFillCap()
 
-    // Wheel up at scrollTop = 0 resets the latched batch and loads up to 4 more pages, then re-latches.
-    act(() => {
-      hook.result.current.readerInput.scrollerProps.onWheel?.(wheelEvent(root, -40))
-    })
-    for (let page = 0; page < 4; page++) {
-      await resolveNextRead('applied')
-    }
-    expect(loadCalls).toHaveBeenCalledTimes(8)
-    expect(hook.result.current.olderHistory.isAutoLoadEnabled).toBe(false)
-
-    // Each upward scroll key at scrollTop <= 1 also starts a fresh bounded batch.
-    for (const [key, shift, scrollTop] of [
-      ['PageUp', false, 0],
-      ['ArrowUp', false, 1],
-      ['Home', false, 0],
-      [' ', true, 0]
+    for (const [key, shift, scrollHeight, scrollTop] of [
+      ['PageUp', false, 900, 0],
+      ['Home', false, 901, 1],
+      [' ', true, 901, 1]
     ] as const) {
+      setScrollHeight(scrollHeight)
       root.scrollTop = scrollTop
       const before = loadCalls.mock.calls.length
       act(() => {
@@ -209,9 +272,12 @@ describe('useNativeChatOlderHistoryAutoload top scroll intent', () => {
       for (let page = 0; page < 4; page++) {
         await resolveNextRead('applied')
       }
+      expect(pendingReads).toHaveLength(0)
       expect(loadCalls).toHaveBeenCalledTimes(before + 4)
       expect(hook.result.current.olderHistory.isAutoLoadEnabled).toBe(false)
+      expect(hook.result.current.retention.autoLoadHistory).toBe(false)
     }
+    expect(retainHistory).not.toHaveBeenCalled()
 
     // Stops early inside the batch once a page fills the viewport past clientHeight + 4.
     const beforeFill = loadCalls.mock.calls.length
@@ -220,14 +286,16 @@ describe('useNativeChatOlderHistoryAutoload top scroll intent', () => {
     })
     setScrollHeight(1000)
     await resolveNextRead('applied')
+    expect(pendingReads).toHaveLength(0)
     expect(loadCalls).toHaveBeenCalledTimes(beforeFill + 1)
   })
 
-  it('ignores downward scroll and upward scroll when scrollTop > 1', async () => {
-    const { root, loadCalls, hook, latchFillCap } = renderAutoloadHarness()
+  it('ignores downward scroll on a capped page and preserves normal departure on scrollable transcripts', async () => {
+    const { root, setScrollHeight, loadCalls, retainHistory, hook, latchFillCap } =
+      renderAutoloadHarness()
     await latchFillCap()
 
-    // Downward wheel and keys at scrollTop = 0 do not resume loading.
+    // Downward wheel and keys at scrollTop = 0 do not resume loading or enter browsing.
     act(() => {
       hook.result.current.readerInput.scrollerProps.onWheel?.(wheelEvent(root, 40))
       hook.result.current.readerInput.scrollerProps.onKeyDown?.(keyEvent(root, 'PageDown'))
@@ -237,39 +305,61 @@ describe('useNativeChatOlderHistoryAutoload top scroll intent', () => {
     })
     expect(loadCalls).toHaveBeenCalledTimes(4)
     expect(hook.result.current.olderHistory.isAutoLoadEnabled).toBe(false)
+    expect(hook.result.current.retention.autoLoadHistory).toBe(false)
+    expect(retainHistory).not.toHaveBeenCalled()
 
-    // Upward wheel and keys with scrollTop > 1 do not trigger top scroll intent.
-    root.scrollTop = 2
+    // On a tall scrollable transcript (scrollTop > 1), upward scroll leaves the end normally.
+    setScrollHeight(1400)
+    root.scrollTop = 500
     act(() => {
       hook.result.current.readerInput.scrollerProps.onWheel?.(wheelEvent(root, -40))
-      hook.result.current.readerInput.scrollerProps.onKeyDown?.(keyEvent(root, 'PageUp'))
-      hook.result.current.readerInput.scrollerProps.onKeyDown?.(keyEvent(root, 'ArrowUp'))
-      hook.result.current.readerInput.scrollerProps.onKeyDown?.(keyEvent(root, 'Home'))
     })
-    expect(loadCalls).toHaveBeenCalledTimes(4)
-    expect(hook.result.current.olderHistory.isAutoLoadEnabled).toBe(false)
+    expect(hook.result.current.retention.autoLoadHistory).toBe(true)
+    expect(hook.result.current.retention.reading).toBe(true)
+    expect(retainHistory).toHaveBeenCalledTimes(1)
+  })
+
+  it('preserves normal departure at scrollTop = 1 when the transcript is already taller than the viewport', async () => {
+    const { root, setScrollHeight, retainHistory, hook, latchFillCap } = renderAutoloadHarness()
+    await latchFillCap()
+
+    setScrollHeight(1400)
+    root.scrollTop = 1
+    act(() => {
+      hook.result.current.readerInput.scrollerProps.onKeyDown?.(keyEvent(root, 'ArrowUp'))
+    })
+    expect(hook.result.current.retention.autoLoadHistory).toBe(true)
+    expect(hook.result.current.retention.reading).toBe(true)
+    expect(retainHistory).toHaveBeenCalledTimes(1)
   })
 
   it('does not auto-retry on upward scroll after a read error and still requires explicit retry', async () => {
-    const { root, setScrollHeight, loadCalls, hook, resolveNextRead } = renderAutoloadHarness()
+    const { root, setScrollHeight, loadCalls, retainHistory, hook, resolveNextRead } =
+      renderAutoloadHarness()
+    setScrollHeight(901)
+    root.scrollTop = 1
     await resolveNextRead('failed')
     expect(loadCalls).toHaveBeenCalledTimes(1)
     expect(hook.result.current.olderHistory.loadFailed).toBe(true)
     expect(hook.result.current.olderHistory.isAutoLoadEnabled).toBe(false)
 
-    // Repeated upward wheel and key gestures must not retry a failed read.
+    // Repeated upward wheel and key gestures must not retry a failed read or enter browsing.
     act(() => {
       hook.result.current.readerInput.scrollerProps.onWheel?.(wheelEvent(root, -40))
+      hook.result.current.readerInput.scrollerProps.onKeyDown?.(keyEvent(root, 'ArrowUp'))
       hook.result.current.readerInput.scrollerProps.onKeyDown?.(keyEvent(root, 'PageUp'))
     })
     expect(loadCalls).toHaveBeenCalledTimes(1)
     expect(hook.result.current.olderHistory.loadFailed).toBe(true)
+    expect(hook.result.current.retention.autoLoadHistory).toBe(false)
+    expect(retainHistory).not.toHaveBeenCalled()
 
-    // Explicit Retry clears the error and loads again.
+    // Explicit Retry clears the error, leaves end, and loads again.
     act(() => {
       hook.result.current.olderHistory.loadEarlierManually()
     })
     expect(loadCalls).toHaveBeenCalledTimes(2)
+    expect(hook.result.current.retention.autoLoadHistory).toBe(true)
     setScrollHeight(1000)
     await resolveNextRead('applied')
     expect(hook.result.current.olderHistory.loadFailed).toBe(false)
@@ -278,16 +368,20 @@ describe('useNativeChatOlderHistoryAutoload top scroll intent', () => {
 
   it('loads one page on upward scroll at top when IntersectionObserver is unavailable', async () => {
     vi.stubGlobal('IntersectionObserver', undefined)
-    const { root, loadCalls, hook, resolveNextRead } = renderAutoloadHarness()
+    const { root, setScrollHeight, loadCalls, retainHistory, hook, resolveNextRead } =
+      renderAutoloadHarness()
+    setScrollHeight(901)
+    root.scrollTop = 1
     expect(loadCalls).toHaveBeenCalledTimes(0)
     expect(hook.result.current.olderHistory.isAutoLoadEnabled).toBe(false)
 
-    // Paused fill does not load on upward scroll.
+    // Paused fill does not load on upward scroll or enter browsing.
     hook.rerender({ pausesFill: true })
     act(() => {
       hook.result.current.readerInput.scrollerProps.onWheel?.(wheelEvent(root, -40))
     })
     expect(loadCalls).toHaveBeenCalledTimes(0)
+    expect(hook.result.current.retention.autoLoadHistory).toBe(false)
 
     // Unpaused upward scroll loads one page and ignores duplicate scrolls while in flight.
     hook.rerender({ pausesFill: false })
@@ -300,5 +394,7 @@ describe('useNativeChatOlderHistoryAutoload top scroll intent', () => {
     expect(loadCalls).toHaveBeenCalledTimes(1)
     await resolveNextRead('applied')
     expect(loadCalls).toHaveBeenCalledTimes(1)
+    expect(hook.result.current.retention.autoLoadHistory).toBe(false)
+    expect(retainHistory).not.toHaveBeenCalled()
   })
 })
