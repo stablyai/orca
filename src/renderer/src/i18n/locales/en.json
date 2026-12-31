@@ -2561,6 +2561,7 @@
     },
     "bots": {
       "fileChangedOnDisk": "{{file}} changed on disk.",
+      "soulEditKept": "Your edit is kept. Open Soul again to save it.",
       "pictureCurrent": "Current picture",
       "agent": "Agent",
       "agentModelDescription": "Applies to bot chats and automations. Existing Home Chats and groups update on the next message.",

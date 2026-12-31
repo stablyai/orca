@@ -2793,6 +2793,7 @@
       "onlyForBot": "Nur für {{name}}",
       "permissionDefaultTooltipTeamDisabled": "Dein Team hat „{{configured}}“ deaktiviert. Der Bot startet deshalb im Modus „{{mode}}“.",
       "fileChangedOnDisk": "{{file}} wurde auf dem Datenträger geändert.",
+      "soulEditKept": "Deine Änderung bleibt erhalten. Öffne die Seele erneut, um sie zu speichern.",
       "pictureCurrent": "Aktuelles Bild",
       "agent": "Agent",
       "agentModelDescription": "Gilt für Bot-Chats und Automatisierungen. Bestehende Home-Chats und Gruppen werden mit der nächsten Nachricht aktualisiert.",

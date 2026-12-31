@@ -167,7 +167,7 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
         </MobileSessionColumnContext.Provider>
         <MobileSessionConnectionBanner controller={controller} connectionIssue={connectionIssue} />
       </View>
-      {canDockPanel && activePanel !== null && (
+      {canDockPanel && (
         <SessionDockColumn
           activePanel={activePanel}
           hostId={hostId}

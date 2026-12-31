@@ -1,9 +1,9 @@
 import { ChevronDown, ChevronRight } from 'lucide-react-native'
 import { Platform, Pressable, Text, View } from 'react-native'
-import { isRestartContinuationMessage } from '../../../src/shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
-import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-address'
-import { getAgentRowPrimaryText } from '../../../src/shared/agent-status/presentation/agent-row-primary-text'
-import { BOT_HOME_NAME } from '../../../src/shared/bots/chats/bot-home-of'
+import { isRestartContinuationMessage } from '#shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
+import { getAgentRowPrimaryText } from '#shared/agent-status/presentation/agent-row-primary-text'
+import { BOT_HOME_NAME } from '#shared/bots/chats/bot-home-of'
 import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
 import { hostBotsKey } from '../bots/core/host-bots-read'
@@ -135,7 +135,8 @@ export function MobileAgentSimpleRowContent(props: {
           ) : null}
           {lines.place ? (
             <Text style={styles.where} numberOfLines={1}>
-              {lines.detail ? ` · ${lines.place}` : lines.place}
+              {/* One line trims a plain leading space on the page. */}
+              {lines.detail ? `\u00A0· ${lines.place}` : lines.place}
             </Text>
           ) : null}
           {slot}

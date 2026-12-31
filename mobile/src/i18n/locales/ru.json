@@ -3428,6 +3428,12 @@
       "activity": "Активность",
       "sessions": "Обсуждения"
     },
+    "tabBar": {
+      "workspaces": "Области",
+      "activity": "Активность",
+      "automations": "Сценарии",
+      "artifacts": "Артефакты"
+    },
     "usage": {
       "active": "Активна",
       "connectDesktop": "Подключите {{desktop}}, чтобы видеть использование учётных записей агентов.",
@@ -4956,7 +4962,6 @@
     "quickCommandRow": {
       "copyCommand": "Скопировать «{{label}}»",
       "copyFailed": "Не удалось скопировать",
-      "deleteCommand": "Удалить «{{label}}»",
       "editCommand": "Изменить «{{label}}»",
       "nothingToCopy": "Копировать нечего",
       "runCommand": "Запустить «{{label}}»"
@@ -5049,8 +5054,8 @@
     "terminalActionSheetActions": {
       "clearTerminal": "Очистить терминал",
       "rename": "Переименовать",
-      "switchToDesktop": "Включить режим компьютера",
-      "switchToPhone": "Включить режим телефона"
+      "useDesktopWidth": "Использовать ширину компьютера",
+      "fitToPhone": "Подогнать под телефон"
     },
     "terminalLiveInputStatus": {
       "listening": "Прослушивание",
@@ -5385,10 +5390,8 @@
       "stopWorking": "{{title}} ещё работает. При закрытии вкладки работа остановится.",
       "stopConfirm": "Остановить и закрыть",
       "olderCount": "Более старых: {{count}}",
-      "closeFinished_few": "Закрыть {{count}} завершённые вкладки",
-      "closeFinished_many": "Закрыть {{count}} завершённых вкладок",
-      "closeFinished_one": "Закрыть {{count}} завершённую вкладку",
-      "closeFinished_other": "Закрыть {{count}} завершённой вкладки",
+      "closeFinished": "Закрыть завершённые",
+      "tabs": "Вкладки",
       "closeFinishedTitle_few": "Закрыть {{count}} завершённые вкладки?",
       "closeFinishedTitle_many": "Закрыть {{count}} завершённых вкладок?",
       "closeFinishedTitle_one": "Закрыть {{count}} завершённую вкладку?",
