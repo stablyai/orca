@@ -10,11 +10,7 @@ import {
   recordRemoteDispatchState
 } from '../../db/remote-owned/remote-dispatch-records'
 import { importRemoteOwnedItem } from '../../db/remote-owned/remote-owned-import'
-import {
-  recordRemoteStart,
-  reserveRemotePlacement,
-  settleRemoteAttemptHere
-} from '../../db/remote-owned/remote-placements'
+import { recordRemoteStart, reserveRemotePlacement } from '../../db/remote-owned/remote-placements'
 import { openRemoteRunLink, remoteServerPin } from '../../db/remote-owned/remote-run-links'
 import type { OrchestrationWorkerServer } from '../environment-transport'
 import { sendOwedRemoteStop } from './remote-owed-actions'
@@ -160,7 +156,7 @@ describe('sendOwedRemoteStop settled-state reconciliation (#59429)', () => {
     }
   })
 
-  it('cancels the Task on a stopped receipt and rejects non-terminal or mismatched stop proofs', async () => {
+  it('reconciles stopped receipts to blocked and rejects non-terminal or mismatched stop proofs', async () => {
     const fixture = createFixture({
       dispatchId: 'ctx_remote_001',
       state: 'ready',
@@ -207,80 +203,9 @@ describe('sendOwedRemoteStop settled-state reconciliation (#59429)', () => {
         last_failure: 'stopped',
         stop_owed: 0
       })
-      expect(fixture.db.tasks.getTask(fixture.taskId)).toMatchObject({
-        status: 'failed',
-        result: 'cancelled'
-      })
+      expect(fixture.db.tasks.getTask(fixture.taskId)?.status).toBe('blocked')
     } finally {
       fixture.db.close()
-    }
-  })
-
-  it.each(['its stop receipt', 'a blocked state from an older server'])(
-    'cancels a Task whose stop the server first left unanswered on %s',
-    async (proof) => {
-      const fixture = createFixture({
-        dispatchId: 'ctx_remote_001',
-        state: 'stopped',
-        alreadySettled: false,
-        processAction: 'closed_agent_terminal'
-      })
-      try {
-        const owed = oweRemoteDispatchStop(fixture.db, fixture.dispatchId, 'stop_key_4')!
-        settleRemoteAttemptHere(fixture.db, fixture.dispatchId, 'stopped')
-        expect(fixture.db.tasks.getTask(fixture.taskId)?.status).toBe('blocked')
-
-        if (proof === 'its stop receipt') {
-          await sendOwedRemoteStop(fixture.runtime, owed.record)
-        } else {
-          importRemoteOwnedItem(
-            fixture.db,
-            remoteServerPin(SERVER),
-            makeWorkerStateQueueItem(
-              fixture,
-              1,
-              { status: 'failed', workerState: 'stopped', lastFailure: 'stopped' },
-              { status: 'blocked', result: null }
-            )
-          )
-        }
-        expect(fixture.db.tasks.getTask(fixture.taskId)).toMatchObject({
-          status: 'failed',
-          result: 'cancelled'
-        })
-      } finally {
-        fixture.db.close()
-      }
-    }
-  )
-
-  it('keeps a decision opened after the stop when the server repeats the stopped state', async () => {
-    const fixture = createFixture({
-      dispatchId: 'ctx_remote_001',
-      state: 'stopped',
-      alreadySettled: false,
-      processAction: 'closed_agent_terminal'
-    })
-    const { db, taskId } = fixture
-    try {
-      const owed = oweRemoteDispatchStop(db, fixture.dispatchId, 'stop_key_5')!
-      await sendOwedRemoteStop(fixture.runtime, owed.record)
-      const gate = db.decisionGates.createGate({ taskId, question: 'Which one?' })
-      importRemoteOwnedItem(
-        db,
-        remoteServerPin(SERVER),
-        makeWorkerStateQueueItem(
-          fixture,
-          1,
-          { status: 'failed', workerState: 'stopped', lastFailure: 'stopped' },
-          { status: 'blocked', result: null }
-        )
-      )
-      expect(db.tasks.getTask(taskId)?.status).toBe('blocked')
-      db.decisionGates.resolveGate(gate.id, 'the first')
-      expect(db.tasks.getTask(taskId)?.status).toBe('ready')
-    } finally {
-      db.close()
     }
   })
 })

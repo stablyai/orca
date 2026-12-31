@@ -21,6 +21,7 @@ import { readAgentSessionRecordStore } from '../../runtime/orchestration/address
 import { sessionTabPlaceCheck } from '../../runtime/orchestration/mailbox/routing/structured-session-mail-address'
 import type { RpcContext } from '../../runtime/rpc/core'
 import { BOT_CHATS_CLOSE_METHOD } from '../../runtime/rpc/methods/bots/chats/chats-close'
+import { handOverBotChatToHome } from '../runs/bot-side-chat-handover'
 import { BotItemWriteRevisions } from '../items/bot-item-write-revisions'
 import { BotItemsStore } from '../items/bot-items-store'
 import type { TabPerson } from '../team-share/teammate-rules'
@@ -169,6 +170,7 @@ describe('orca bot chats close', () => {
     return {
       r,
       d,
+      runtime,
       store,
       bots,
       automations,
@@ -225,6 +227,33 @@ describe('orca bot chats close', () => {
       'already-closed'
     ])
     expect(place(TASK_CHAT)).toBe('closed')
+  })
+
+  it('closes a chat whose worker is proven stopped, and Home owns that worker from then on', async () => {
+    const { d, bots, runtime, close } = await setup()
+    const run = d.runs.createRun({
+      objective: 'signup page',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: TASK_CHAT
+    })
+    const { dispatch } = d.workerStarts.createStartingWorkerDispatch({
+      creator: { kind: 'system' },
+      maxDepth: 10,
+      taskId: d.tasks.createTask({ runId: run.id, spec: 'check the signup page' }).id,
+      startOptions: {}
+    })
+    d.db.exec("UPDATE worker_dispatches SET state = 'ready'")
+    d.workerStops.beginWorkerStop(dispatch.id, 'epoch')
+    expect(await close([TASK_CHAT])).toEqual([
+      'It has running workers, unread mail or an unanswered request.'
+    ])
+
+    d.workerStops.settleWorkerStop(dispatch.id)
+    expect(await close([TASK_CHAT])).toEqual(['closed'])
+    await handOverBotChatToHome(runtime, bots[0]!, { sessionIds: [TASK_CHAT], reason: 'closed' })
+    expect(d.runs.getRun(run.id)?.coordinator_orca_session_id).toBe(HOME)
+    expect(d.db.prepare('SELECT COUNT(*) AS n FROM messages').get()).toEqual({ n: 0 })
   })
 
   it('only closes the tab of a chat that answers another app, which still takes mail', async () => {

@@ -67,7 +67,7 @@ can still have live or unverifiable resources.
   never with a broad `terminal close`.
 - `worker-abandon` fences and settles the assignment while retaining
   possibly-live resources; it performs no process or filesystem action, refuses
-  a same-runtime in-flight stop, and cancels the Task.
+  a same-runtime in-flight stop, and can leave the Task blocked.
 - The settled-worker sweep releases only on a proven process exit; a live or
   unverifiable process keeps its terminal.
 

@@ -1,0 +1,100 @@
+import { afterEach, expect, it } from 'vitest'
+import { OrchestrationDb } from '../orchestration-db'
+import { activeRunIds } from './active-runs'
+
+let db: OrchestrationDb
+afterEach(() => db.close())
+
+function runWithTask(status: string, attempts: [worker: string, reason?: string][] = []) {
+  const run = db.runs.createRun({
+    objective: 'signup page',
+    coordinatorHandle: null,
+    coordinatorPaneKey: null
+  })
+  const task = db.tasks.createTask({ runId: run.id, spec: 'check the signup page' })
+  for (const [state, reason = null] of attempts) {
+    db.db.prepare("UPDATE tasks SET status = 'ready' WHERE id = ?").run(task.id)
+    const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
+      creator: { kind: 'system' },
+      maxDepth: 10,
+      taskId: task.id,
+      startOptions: {}
+    })
+    db.db
+      .prepare(
+        "UPDATE dispatch_contexts SET status = 'failed', termination_reason = ?, completed_at = ? WHERE id = ?"
+      )
+      .run(reason, '2026-01-02T03:04:05.000Z', dispatch.id)
+    db.db
+      .prepare('UPDATE worker_dispatches SET state = ? WHERE dispatch_id = ?')
+      .run(state, dispatch.id)
+  }
+  db.db.prepare('UPDATE tasks SET status = ? WHERE id = ?').run(status, task.id)
+  return { runId: run.id, taskId: task.id }
+}
+
+const isOpen = (runId: string) => activeRunIds(db, [runId], 'unfinished').length === 1
+
+it.each<[string, string, [string, string?][], boolean]>([
+  ['stopped', 'blocked', [['stopped']], false],
+  ['abandoned', 'blocked', [['abandoned']], false],
+  ['closed', 'ready', [['failed', 'operator_close']], false],
+  [
+    'crashed, then closed',
+    'ready',
+    [
+      ['failed', 'exited'],
+      ['failed', 'operator_close']
+    ],
+    false
+  ],
+  ['never started', 'ready', [], true],
+  ['blocked by hand', 'blocked', [], true],
+  ['stop asked for, not proven', 'blocked', [['stop_unknown']], true],
+  ['start not proven', 'blocked', [['start_unknown']], true],
+  ['crashed', 'ready', [['failed', 'exited']], true],
+  ['lost in a restart', 'ready', [['abandoned']], true],
+  ['stopped, then made ready again', 'ready', [['stopped']], true],
+  ['stopped, then crashed', 'ready', [['stopped'], ['failed', 'exited']], true]
+])('a Task whose worker was %s', (_name, status, attempts, open) => {
+  db = new OrchestrationDb(':memory:')
+  expect(isOpen(runWithTask(status, attempts).runId)).toBe(open)
+})
+
+it.each<[string, string, [string, string?]]>([
+  ['stopped', 'blocked', ['stopped']],
+  ['closed', 'ready', ['failed', 'operator_close']]
+])(
+  'stays open while a decision waits after its worker was %s, and once it is answered',
+  (_name, status, attempt) => {
+    db = new OrchestrationDb(':memory:')
+    const { runId, taskId } = runWithTask(status, [attempt])
+    const gate = db.decisionGates.createGate({ taskId, question: 'Which one?' })
+    expect(isOpen(runId)).toBe(true)
+    db.decisionGates.resolveGate(gate.id, 'the first')
+    expect(isOpen(runId)).toBe(true)
+  }
+)
+
+it.each<[string, string | null, number, boolean]>([
+  ['stopped there', 'stopped', 0, false],
+  ['abandoned here while it was away', 'ready', 2, false],
+  ['asked to stop while it was away', 'ready', 1, true],
+  ['not reported yet', null, 1, true]
+])('a Task on a paired computer whose worker was %s', (_name, state, settledHere, open) => {
+  db = new OrchestrationDb(':memory:')
+  const { runId, taskId } = runWithTask('blocked')
+  db.db
+    .prepare(
+      `INSERT INTO remote_placements (task_id, run_id, environment_id, conversation_id, state, request_key, prior_task_status, dispatch_id)
+       VALUES (?, ?, 'env', 'conversation', 'accepted', 'key', 'ready', 'ctx_there')`
+    )
+    .run(taskId, runId)
+  db.db
+    .prepare(
+      `INSERT INTO remote_dispatches (dispatch_id, conversation_id, run_id, environment_id, task_id, status, worker_state, task_settled_here)
+       VALUES ('ctx_there', 'conversation', ?, 'env', ?, ?, ?, ?)`
+    )
+    .run(runId, taskId, state === 'stopped' ? 'failed' : 'dispatched', state, settledHere)
+  expect(isOpen(runId)).toBe(open)
+})

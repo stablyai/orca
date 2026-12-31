@@ -1,4 +1,3 @@
-import { CANCELLED_TASK_RESULT } from '#shared/orchestration/orchestration-task-cancellation'
 import type { DispatchContextRow } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import { transitionLifecycleWithDb } from '../lifecycle-transition'
@@ -33,8 +32,7 @@ export function resumeTaskBlockedByUnknownStart(db: OrchestrationDb, taskId: str
 export function reconcileTaskAfterDispatchInterruption(
   db: OrchestrationDb,
   taskId: string,
-  dispatchId: string,
-  ended = false
+  dispatchId: string
 ): void {
   const task = db.tasks.getTask(taskId)
   if (!task || !['dispatched', 'blocked'].includes(task.status)) {
@@ -46,9 +44,7 @@ export function reconcileTaskAfterDispatchInterruption(
     )
     .get(taskId, dispatchId)
     ? 'dispatched'
-    : ended && !db.decisionGates.listGates({ taskId }).some((gate) => gate.status === 'pending')
-      ? 'failed'
-      : 'blocked'
+    : 'blocked'
   if (task.status === next) {
     return
   }
@@ -56,22 +52,9 @@ export function reconcileTaskAfterDispatchInterruption(
     entity: 'task',
     id: taskId,
     from: task.status,
-    to: next,
-    projection: next === 'failed' ? cancelledTask() : undefined
+    to: next
   })
 }
-
-/** Its worker is proven stopped, abandoned or closed: the Task ends too, unless it waits for a decision. */
-export const cancelTaskOfEndedWorker = (
-  db: OrchestrationDb,
-  taskId: string,
-  dispatchId: string
-): void => reconcileTaskAfterDispatchInterruption(db, taskId, dispatchId, true)
-
-export const cancelledTask = () => ({
-  result: CANCELLED_TASK_RESULT,
-  completed_at: new Date().toISOString()
-})
 
 /**
  * A worker that failed, or was lost with its runtime, leaves its Task ready for a fresh start, or

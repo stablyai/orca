@@ -10,10 +10,7 @@ import { isEquivalentPaneKey } from '../pane-key-match'
 import { refuseStopWhileKeptOpen } from '../worker-terminal/worker-terminal-user-keep'
 import type { StoppedAgentEnd } from './worker-stop-turn-proof'
 import { TURN_UNPROVEN_STAGE, isFencedByStop, isStopTurnUnproven } from './worker-stop-turn-proof'
-import {
-  cancelTaskOfEndedWorker,
-  reconcileTaskAfterDispatchInterruption
-} from '../dispatch-context/task-dispatch-reconciliation'
+import { reconcileTaskAfterDispatchInterruption } from '../dispatch-context/task-dispatch-reconciliation'
 import { markUnreadFollowUpMail } from '../dispatch-context/worker-follow-up-lineage'
 import { releaseExitedWorkerTerminalInTransaction } from '../worker-terminal/worker-terminal-release'
 import {
@@ -162,7 +159,7 @@ export class WorkerStopStore extends OrchestrationStore {
             projection: { completed_at: new Date().toISOString(), last_failure: 'stopped' }
           })
         }
-        cancelTaskOfEndedWorker(this.orchestration, dispatch.task_id, dispatchId)
+        reconcileTaskAfterDispatchInterruption(this.orchestration, dispatch.task_id, dispatchId)
         // Move helper mail received while the creator was stopping.
         this.orchestration.questions.closeQuestionsForDispatch(dispatchId)
         // Mail it never read stays for the next send, as a report would keep it.
@@ -231,7 +228,7 @@ export class WorkerStopStore extends OrchestrationStore {
           }
         })
       }
-      cancelTaskOfEndedWorker(this.orchestration, dispatch.task_id, dispatchId)
+      reconcileTaskAfterDispatchInterruption(this.orchestration, dispatch.task_id, dispatchId)
       this.orchestration.questions.closeQuestionsForDispatch(dispatchId)
       commitLifecycleWriteTransaction(this.db, transaction)
       return this.orchestration.workerDispatches.getWorkerDispatch(dispatchId)!

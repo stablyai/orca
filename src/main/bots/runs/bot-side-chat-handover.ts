@@ -193,10 +193,15 @@ export async function handOverBotChatToHome(
       const autos = autosOf()
       questions = readSideChatOpenQuestions(db, fromIds)
       const owesNothing =
-        !runs.runIds.length && !items.length && !questions.length && !autos.some((a) => a.enabled)
+        !runs.unfinished && !items.length && !questions.length && !autos.some((a) => a.enabled)
       if (owesNothing) {
         if (db && (isRep || !isHome)) {
           unbindFinishedRuns(db, runs.finished, fromIds)
+        }
+        // Home can still follow up on a worker that was stopped or closed; it needs no notice of it.
+        const home = runs.runIds.length ? toOrcaId(botHome(bot, resolveHomeOf())) : null
+        if (home && rootOf(home) !== chatId) {
+          move(home)
         }
         if (autos.length) {
           await retargetAutos(rt, autos, resolveHomeOf())
