@@ -562,7 +562,9 @@ export function joinShellLines(
             (readsSplitHeaders &&
               openSyntax[index] === 'case' &&
               line.endsWith(')') &&
-              CASE_HEADER_RE.test(line.replace(QUOTED_TEXT_RE, 'x'))) ||
+              CASE_HEADER_RE.test(line.replace(QUOTED_TEXT_RE, 'x')) &&
+              // Quotes nested in `$(...)` can leave quoted text that only looks like a header.
+              findOpenSyntax([line], undefined, readsQuotedDefaults)[0] === 'case') ||
             FUNCTION_BODY_ON_NEXT_LINE_RE.test(`${line}\n${lines[index + 1]}`)))
       return `${line}${rejectsSemicolon ? ' ' : '; '}`
     })

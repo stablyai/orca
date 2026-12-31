@@ -100,6 +100,12 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
     'case "$file" in *.js|*.ts) out=$(build); echo "$out"; ;; esac'
   ],
   [
+    'case header only in nested quoted text',
+    'linux',
+    ['case x in', 'x)', 'a=$(echo "$(echo "; case x in ")")', 'echo "$a"', ';;', 'esac'],
+    'case x in x) a=$(echo "$(echo "; case x in ")"); echo "$a"; ;; esac'
+  ],
+  [
     'case block',
     'linux',
     ['case $x in', 'a|b)', 'y=$(c)', '(d)', ';;', "')')", 'h', ';;', '*) e ;;', 'esac', '(f)', 'g'],
