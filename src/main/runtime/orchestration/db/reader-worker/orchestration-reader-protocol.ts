@@ -134,7 +134,7 @@ export type OrchestrationReads = {
     value: ReturnType<typeof readOrchestrationDailyOutcomes>
   }
   runningWorkerDispatchesForUsageCutoff: {
-    args: Record<string, never>
+    args: Record<never, never>
     value: RunningWorkerDispatchForCutoff[]
   }
   automationRunsDailyOutcomes: {
