@@ -1,37 +1,18 @@
 import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
+import { REMOTE_DISPATCH_SETTLED_SQL } from '../questions/question-states-read'
+import { ABANDONED_HERE } from '../remote-owned/remote-dispatch-records'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import { ORCHESTRATION_DELIVERY_BATCH_LIMIT } from '../messages/mailbox-routing-page'
-import { REMOTE_DISPATCH_SETTLED_SQL } from '../questions/question-states-read'
 
 // Both recovery and follow-up checks must see the same current mailboxes.
 // ?1 holds chat handles and ?3 their session IDs, including the /clear root.
-const CHAT_MAILBOXES = `WITH chat_runs AS (
-  SELECT r.id FROM json_each(?3) a
-  CROSS JOIN runs r ON r.legacy = 0 AND unlikely(r.coordinator_orca_session_id = +a.value)
-  WHERE r.coordinator_orca_session_id_generation = r.consumer_generation
-), boxes AS (
+const CHAT_MAILBOXES = `WITH boxes AS (
   SELECT value FROM json_each(?1)
   UNION ALL
-  SELECT 'run:' || id FROM chat_runs
+  SELECT 'run:' || r.id FROM json_each(?3) a
+  CROSS JOIN runs r ON r.legacy = 0 AND unlikely(r.coordinator_orca_session_id = +a.value)
+  WHERE r.coordinator_orca_session_id_generation = r.consumer_generation
 )`
-
-// Workers on paired servers, running or still starting. Abandoned ones (2), closed links and starts
-// that never left this Orca can never report an end, so they hold nothing open.
-const ACTIVE_REMOTE_WORK = `
-       UNION ALL
-       SELECT NULL, 'active', rd.dispatch_id, NULL, NULL, NULL
-       FROM remote_dispatches rd
-       CROSS JOIN remote_run_links l ON l.conversation_id = rd.conversation_id AND l.state = 'open'
-       WHERE (rd.creator_orca_session_id IN (SELECT value FROM json_each(?3))
-           OR rd.run_id IN (SELECT id FROM chat_runs))
-         AND rd.task_settled_here <> 2 AND ${REMOTE_DISPATCH_SETTLED_SQL} IS NOT TRUE
-       UNION ALL
-       SELECT NULL, 'active', p.dispatch_id, NULL, NULL, NULL
-       FROM remote_run_links l INDEXED BY idx_remote_run_links_open
-       CROSS JOIN remote_placements p ON p.conversation_id = l.conversation_id
-       WHERE l.state = 'open' AND p.state = 'reserved' AND p.never_sent_at IS NULL
-         AND (p.creator_orca_session_id IN (SELECT value FROM json_each(?3))
-           OR p.run_id IN (SELECT id FROM chat_runs))`
 
 const OLD_HANDOFF = `m.created_at < datetime('now', '-1 day')`
 
@@ -61,6 +42,34 @@ function readChatHandoffs(
                  WHERE p.message_id = m.id AND c.role = 'peer'))))`
     )
     .all(chat, botId, sessions)
+}
+
+// A remote start holds the chat before the server returns a Dispatch. A closed link
+// keeps its history, but no longer holds work here, nor does a start that never left
+// this Orca. Include inherited Runs as well.
+function remoteWorkPending(db: OrchestrationDbConnection, sessions: string): boolean {
+  return (
+    db.db
+      .prepare(
+        `WITH chat AS (SELECT value FROM json_each(?)),
+       owned AS (
+         SELECT r.id FROM chat a
+         CROSS JOIN runs r ON r.legacy = 0 AND unlikely(r.coordinator_orca_session_id = +a.value)
+         WHERE r.coordinator_orca_session_id_generation = r.consumer_generation
+       )
+       SELECT 1 FROM remote_dispatches rd
+       JOIN remote_run_links l ON l.conversation_id = rd.conversation_id AND l.state = 'open'
+       WHERE (rd.creator_orca_session_id IN chat OR rd.run_id IN owned)
+         AND rd.task_settled_here <> ${ABANDONED_HERE} AND ${REMOTE_DISPATCH_SETTLED_SQL} IS NOT TRUE
+       UNION ALL
+       SELECT 1 FROM remote_run_links l INDEXED BY idx_remote_run_links_open
+       CROSS JOIN remote_placements p ON p.conversation_id = l.conversation_id
+       WHERE l.state = 'open' AND p.state = 'reserved' AND p.never_sent_at IS NULL
+         AND (p.creator_orca_session_id IN chat OR p.run_id IN owned)
+       LIMIT 1`
+      )
+      .get(sessions) !== undefined
+  )
 }
 
 /** Another request or a person's turn can displace the handoff a worker was started on.
@@ -109,7 +118,7 @@ export function readWorkerHandoffs(
              AND origin.coordinator_orca_session_id IN chat)))`
       )
       .all(sessions, JSON.stringify(reports), botId, chat)
-  if (reported.length === 0) {
+  if (reported.length === 0 || (superseded && remoteWorkPending(db, sessions))) {
     return null
   }
 
@@ -152,7 +161,6 @@ export function readWorkerHandoffs(
        CROSS JOIN bot_requests c ON c.message_id = o.message_id AND c.from_bot_id = ?2
        CROSS JOIN messages child ON child.id = c.message_id
        WHERE c.purpose <> 'handoff' OR json_extract(c.record, '$.group') IS NULL
-       ${superseded ? ACTIVE_REMOTE_WORK : ''}
        LIMIT ?`
     )
     .all(chat, botId, sessions, ORCHESTRATION_DELIVERY_BATCH_LIMIT + 1)

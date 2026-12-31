@@ -17,12 +17,12 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { orchestrationReader } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-client'
 import { readWorkerHandoffs } from '../../runtime/orchestration/db/bot-requests/worker-handoff-reports'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
-import { recordRemoteDispatchState } from '../../runtime/orchestration/db/remote-owned/remote-dispatch-records'
-import {
-  recordRemoteStart,
-  reserveRemotePlacement
-} from '../../runtime/orchestration/db/remote-owned/remote-placements'
 import { openRemoteRunLink } from '../../runtime/orchestration/db/remote-owned/remote-run-links'
+import {
+  reserveRemotePlacement,
+  recordRemoteStart
+} from '../../runtime/orchestration/db/remote-owned/remote-placements'
+import { recordRemoteDispatchState } from '../../runtime/orchestration/db/remote-owned/remote-dispatch-records'
 import { StructuredSessionMail } from '../../runtime/orchestration/mailbox/routing/structured-session-mail'
 import { OrchestrationStructuredMailboxPointerDelivery } from '../../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-delivery'
 import {
@@ -523,6 +523,51 @@ it('recovers superseded handoffs only for Runs the chat still coordinates', asyn
   expect(askerTold()).toEqual([])
 })
 
+it.each(['creator', 'coordinator'])(
+  'defers superseded handoffs through a remote start and dispatch for the %s',
+  async (role) => {
+    const { finish } = limitedHandoff(['msg_open', 'msg_answered'])
+    db.botRequestOutcomes.recordBotAnswer('msg_answered')
+    const run = handoffRun(role === 'coordinator' ? OLD_HOME : NEW_HOME)
+    const link = openRemoteRunLink(db, run, {
+      environmentId: 'env_server',
+      name: 'Server',
+      peerFingerprint: 'fp_server',
+      homePeerFingerprint: 'fp_home',
+      pairingRevision: 1
+    })
+    const taskId = 'task_0123456789ab'
+    const requestKey = 'start'
+    const dispatchId = 'ctx_0123456789ab'
+    reserveRemotePlacement(db, {
+      link,
+      taskId,
+      requestKey,
+      create: { spec: 'work' },
+      creator: { kind: 'session', orcaSessionId: role === 'creator' ? OLD_HOME : NEW_HOME }
+    })
+    const stillOpen = async (turn: string) => {
+      await finish(turn)
+      expect(db.botRequestOutcomes.getBotRequestOutcome('msg_open')).toBeNull()
+      expect(db.botRequestOutcomes.getBotRequestOutcomeEnd('msg_answered')?.endedAt).toBeNull()
+    }
+    await stillOpen('reserved')
+    recordRemoteStart(db, { conversationId: link.conversation_id, taskId, requestKey, dispatchId })
+    await stillOpen('dispatched')
+    recordRemoteDispatchState(db, dispatchId, {
+      status: 'completed',
+      worker_state: 'succeeded',
+      last_failure: null,
+      agent: null
+    })
+    await finish('idle')
+    expect(db.botRequestOutcomes.getBotRequestOutcome('msg_open')).toBe('unanswered')
+    expect(db.botRequestOutcomes.getBotRequestOutcomeEnd('msg_answered')?.endedAt).toEqual(
+      expect.any(String)
+    )
+  }
+)
+
 it('ends an answered superseded handoff even when no sender needs a notice', async () => {
   const { finish } = limitedHandoff(['msg_answered'])
   db.botRequestOutcomes.recordBotAnswer('msg_answered')
@@ -532,47 +577,6 @@ it('ends an answered superseded handoff even when no sender needs a notice', asy
     endedAt: expect.any(String)
   })
   expect(askerTold()).toEqual([])
-})
-
-it('waits for a worker on a paired computer, from its start being sent until it settles', async () => {
-  const { finish } = limitedHandoff(['msg_open', 'msg_answered'])
-  db.botRequestOutcomes.recordBotAnswer('msg_answered')
-  const link = openRemoteRunLink(db, handoffRun(OLD_HOME), {
-    environmentId: 'env',
-    name: 'Paired computer',
-    peerFingerprint: 'peer'
-  })
-  const { task } = reserveRemotePlacement(db, {
-    link,
-    taskId: 'task_remote',
-    requestKey: 'start',
-    create: { spec: 'Tidy' },
-    creator: { kind: 'session', orcaSessionId: OLD_HOME }
-  })
-  const ends = () => [
-    db.botRequestOutcomes.getBotRequestOutcome('msg_open'),
-    db.botRequestOutcomes.getBotRequestOutcomeEnd('msg_answered')?.endedAt
-  ]
-  await finish('person')
-  expect(ends()).toEqual([null, null])
-
-  recordRemoteStart(db, {
-    conversationId: link.conversation_id,
-    taskId: task.id,
-    dispatchId: 'ctx_remote',
-    requestKey: 'start'
-  })
-  await finish('person')
-  expect(ends()).toEqual([null, null])
-
-  recordRemoteDispatchState(db, 'ctx_remote', {
-    status: 'completed',
-    worker_state: 'succeeded',
-    last_failure: null,
-    agent: null
-  })
-  await finish('person')
-  expect(ends()).toEqual(['unanswered', expect.any(String)])
 })
 
 it('closes a long-forgotten handoff without asking its sender to redo it', async () => {
