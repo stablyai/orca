@@ -47,6 +47,7 @@ type RemovalFlag =
   | 'allowFailedArchiveHook'
   | 'requireMissingCheckout'
   | 'keepCompanionChanges'
+  | 'keepUncommittedChanges'
 
 export function workspaceLifecycleKey(hostId: ExecutionHostId, worktreeId: string): string {
   return hostSleepKey(hostId, worktreeId)
@@ -281,7 +282,8 @@ export function queueWorkspaceDelete<T>(
     allowUnverifiedPtyStop: requested.allowUnverifiedPtyStop === true,
     allowFailedArchiveHook: requested.allowFailedArchiveHook === true,
     requireMissingCheckout: requested.requireMissingCheckout === true,
-    keepCompanionChanges: requested.keepCompanionChanges === true
+    keepCompanionChanges: requested.keepCompanionChanges === true,
+    keepUncommittedChanges: requested.keepUncommittedChanges === true
   }
   const options: LifecycleDeleteOptions = {
     // A reviewed nested delete must not share a plain delete's reply, which refuses the nesting.

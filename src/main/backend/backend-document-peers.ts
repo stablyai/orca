@@ -115,15 +115,15 @@ export class BackendDocumentPeers {
       transport,
       this.incarnation,
       async (method, params, signal, _connection, ports) => {
-        const speechStart =
+        const speechPort =
           runtime &&
           binding.trust === 'full' &&
           method === BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD &&
           typeof params === 'object' &&
           params !== null &&
           'channel' in params &&
-          params.channel === 'speech:startDictation'
-        if ((ports?.length ?? 0) !== (speechStart ? 1 : 0) || (speechStart && entry.retired)) {
+          (params.channel === 'speech:startDictation' || params.channel === 'speech:replaceAudio')
+        if ((ports?.length ?? 0) !== (speechPort ? 1 : 0) || (speechPort && entry.retired)) {
           throw new Error('Invalid document port transfer')
         }
         const run = async (): Promise<unknown> => {
