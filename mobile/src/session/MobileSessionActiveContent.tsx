@@ -164,15 +164,13 @@ export function MobileSessionActiveContent(props: {
   const agentInstall = useMobileAgentInstall(controller)
   const fileTabTakesNotes =
     activeFileTab?.diffSource === 'staged' || activeFileTab?.diffSource === 'unstaged'
-  useAnnounceShownToast(
-    toastContent,
-    !(showLoadingState || showEmptyState || showOfflineState || activePendingTerminalTab)
-  )
+  useAnnounceShownToast(toastContent, !(showLoadingState || showEmptyState || showOfflineState))
   const chatDock = useChatDockHeight()
   const toast = (
     <ChatToast
       message={toastContent}
-      bottomInset={0}
+      // No bar sits under an opening terminal, so the toast itself clears the system bar.
+      bottomInset={activePendingTerminalTab ? controller.screenLayout.insets.bottom : 0}
       dock={chatDock}
       floor={controller.screenLayout.insets.bottom}
       lift={keyboardLift}
@@ -443,11 +441,12 @@ export function MobileSessionActiveContent(props: {
             </MobileNativeChatDictationPreviewContext.Provider>
             {terminalLinks.terminalLinkSheet}
             {chatAccounts.sheet}
-            {toast}
           </ChatDockHeightContext>
         )}
       </View>
       {cover}
+      {/* One toast for both, so its live region is there before a refused close switches back. */}
+      {!covered || activePendingTerminalTab ? toast : null}
     </View>
   )
 }
