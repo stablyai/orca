@@ -15,7 +15,6 @@ import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type {
   GiteaMergeMethod,
-  GiteaPullRequestDetail,
   GiteaPullRequestUpdate,
   GiteaWorkItem
 } from '#shared/gitea/gitea-types'
@@ -62,7 +61,9 @@ function GiteaPullRequestWorkspaceContent({
 
   const {
     detail,
-    setDetail,
+    headSha,
+    reloadDetail,
+    markMerged,
     files,
     checks,
     comments,
@@ -76,7 +77,6 @@ function GiteaPullRequestWorkspaceContent({
   // Overlapping refreshes after back-to-back comments: only the newest read may replace a list.
   const commentReadRef = useRef(0)
   const reviewCommentReadRef = useRef(0)
-  const detailReadRef = useRef(0)
 
   const handleSubmitComment = useCallback(async (): Promise<void> => {
     if (!scope || !item || submitting) {
@@ -109,23 +109,16 @@ function GiteaPullRequestWorkspaceContent({
     if (!scope || !item) {
       return
     }
-    // Awaited so edit controls stay locked; a stale read never replaces a newer one or a merge.
-    const apply = newestReadOnly(detailReadRef, (next: GiteaPullRequestDetail | null) => {
-      if (next) {
-        setDetail((prev) => (prev?.state === 'merged' ? prev : next))
-      }
-    })
-    await giteaApiFor(scope)
-      .prDetail(scoped(scope, { number: item.number }))
-      .then(apply, () =>
-        toast.error(
-          translate(
-            'auto.components.GiteaPullRequestWorkspace.detailRefreshFailed',
-            'Saved. Refresh to see the change.'
-          )
+    // Awaited so edit controls stay locked.
+    if (!(await reloadDetail())) {
+      toast.error(
+        translate(
+          'auto.components.GiteaPullRequestWorkspace.detailRefreshFailed',
+          'Saved. Refresh to see the change.'
         )
       )
-  }, [item, scope, setDetail])
+    }
+  }, [item, scope, reloadDetail])
 
   const saveUpdate = useCallback(
     async (updates: GiteaPullRequestUpdate): Promise<boolean> => {
@@ -151,7 +144,7 @@ function GiteaPullRequestWorkspaceContent({
       }
       setMerging(true)
       const merged = await runGiteaMutation(
-        () => giteaApiFor(scope).prMerge(scoped(scope, { number: item.number, method })),
+        () => giteaApiFor(scope).prMerge(scoped(scope, { number: item.number, method, headSha })),
         translate('auto.components.GiteaPullRequestWorkspace.d93415a77d', 'Failed to merge.')
       )
       setMerging(false)
@@ -159,23 +152,24 @@ function GiteaPullRequestWorkspaceContent({
         toast.success(
           translate('auto.components.GiteaPullRequestWorkspace.22f9c29c9b', 'Pull request merged.')
         )
-        detailReadRef.current += 1
-        setDetail((prev) => (prev ? { ...prev, state: 'merged', merged: true } : prev))
+        markMerged()
+      } else {
+        await reloadDetail()
       }
     },
-    [item, merging, scope, setDetail]
+    [headSha, item, markMerged, merging, reloadDetail, scope]
   )
 
   const handleAddReviewComment = useCallback(
     async (path: string, line: number, body: string): Promise<boolean> => {
-      if (!scope || !item) {
+      if (!scope || !item || !headSha) {
         return false
       }
       // Once Gitea accepts the review, a failed refresh must not report it failed: a retry would post it twice.
       const added = await runGiteaMutation(
         () =>
           giteaApiFor(scope).prAddReviewComment(
-            scoped(scope, { number: item.number, path, line, body })
+            scoped(scope, { number: item.number, path, line, body, headSha })
           ),
         translate(
           'auto.components.GiteaPullRequestWorkspace.c7c84081fc',
@@ -194,7 +188,7 @@ function GiteaPullRequestWorkspaceContent({
       }
       return added
     },
-    [item, scope, setReviewComments]
+    [headSha, item, scope, setReviewComments]
   )
 
   const state = detail?.state ?? (item?.state === 'merged' ? 'merged' : item?.state) ?? 'open'
@@ -327,11 +321,13 @@ function GiteaPullRequestWorkspaceContent({
                     number={item.number}
                     detail={detail}
                     onChanged={refreshDetail}
+                    onReviewRefused={reloadDetail}
                   />
                   {state === 'open' ? (
                     <GiteaPrMergeButton
                       mergeable={detail?.mergeable}
                       merging={merging}
+                      disabled={!headSha}
                       onMerge={(method) => void handleMerge(method)}
                     />
                   ) : null}
@@ -351,7 +347,7 @@ function GiteaPullRequestWorkspaceContent({
                 checks={checks}
                 scope={scope}
                 baseSha={detail?.baseSha ?? ''}
-                headSha={detail?.headSha ?? ''}
+                headSha={headSha}
                 isDark={Boolean(isDark)}
                 sideBySide={sideBySide}
                 onToggleSideBySide={() => setSideBySide((value) => !value)}

@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalString, requiredString } from '../rpc-param-primitives'
+import { FullGitObjectId } from './git-core-params'
 
 // One schema per Gitea call, shared by the desktop IPC handlers and the runtime RPC methods.
 
@@ -96,9 +97,13 @@ export const GiteaPullRequestChecks = lazyZodSchema(() =>
   })
 )
 
+// The head commit the caller is looking at, so a write never lands on commits they have not seen.
+const ViewedHeadSha = lazyZodSchema(() => FullGitObjectId.transform((sha) => sha.toLowerCase()))
+
 export const GiteaMergePullRequest = lazyZodSchema(() =>
   GiteaRepoSelector.extend({
     number: IssueNumber,
+    headSha: ViewedHeadSha,
     method: z.enum(['merge', 'rebase', 'squash']).optional().default('merge')
   })
 )
@@ -106,6 +111,7 @@ export const GiteaMergePullRequest = lazyZodSchema(() =>
 export const GiteaAddPullRequestReviewComment = lazyZodSchema(() =>
   GiteaRepoSelector.extend({
     number: IssueNumber,
+    headSha: ViewedHeadSha,
     path: requiredString('File path is required.'),
     line: z.number().int().positive(),
     body: z
@@ -141,6 +147,7 @@ export const GiteaUpdatePullRequest = lazyZodSchema(() =>
 export const GiteaSubmitPullRequestReview = lazyZodSchema(() =>
   GiteaRepoSelector.extend({
     number: IssueNumber,
+    headSha: ViewedHeadSha,
     event: z.enum(['APPROVED', 'REQUEST_CHANGES', 'COMMENT']),
     body: z
       .string()

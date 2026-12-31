@@ -132,7 +132,10 @@ export class RuntimeGiteaCommands {
   }
 
   async mergeGiteaRepoPullRequest(params: z.infer<typeof GiteaMergePullRequest>) {
-    return mergeGiteaPullRequest(await this.target(params.repo), params.number, params.method)
+    return mergeGiteaPullRequest(await this.target(params.repo), params.number, {
+      method: params.method,
+      headSha: params.headSha
+    })
   }
 
   async updateGiteaRepoPullRequest(params: z.infer<typeof GiteaUpdatePullRequest>) {
@@ -140,12 +143,11 @@ export class RuntimeGiteaCommands {
   }
 
   async submitGiteaRepoPullRequestReview(params: z.infer<typeof GiteaSubmitPullRequestReview>) {
-    return submitGiteaPullRequestReview(
-      await this.target(params.repo),
-      params.number,
-      params.event,
-      params.body
-    )
+    return submitGiteaPullRequestReview(await this.target(params.repo), params.number, {
+      event: params.event,
+      body: params.body,
+      headSha: params.headSha
+    })
   }
 
   async listGiteaRepoPullRequestReviewComments(params: z.infer<typeof GiteaIssueByNumber>) {
@@ -158,7 +160,8 @@ export class RuntimeGiteaCommands {
     return addGiteaPullRequestReviewComment(await this.target(params.repo), params.number, {
       path: params.path,
       line: params.line,
-      body: params.body
+      body: params.body,
+      headSha: params.headSha
     })
   }
 

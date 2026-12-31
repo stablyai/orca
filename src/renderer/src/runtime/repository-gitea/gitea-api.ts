@@ -97,6 +97,7 @@ export type GiteaApi = {
     repoId?: string | null
     sourceContext?: TaskSourceContext | null
     number: number
+    headSha: string
     method?: GiteaMergeMethod
   }) => Promise<GiteaMutationResult>
   prUpdate: (args: {
@@ -111,6 +112,7 @@ export type GiteaApi = {
     repoId?: string | null
     sourceContext?: TaskSourceContext | null
     number: number
+    headSha: string
     event: GiteaReviewEvent
     body?: string
   }) => Promise<GiteaMutationResult>
@@ -144,6 +146,7 @@ export type GiteaApi = {
     repoId?: string | null
     sourceContext?: TaskSourceContext | null
     number: number
+    headSha: string
     path: string
     line: number
     body: string

@@ -4,25 +4,26 @@ import { giteaApiFor } from '@/runtime/repository-gitea/gitea-owner-api'
 import { translate } from '@/i18n/i18n'
 import type {
   GiteaComment,
-  GiteaPRCheck,
   GiteaPRFile,
   GiteaPRReviewComment,
   GiteaPullRequestDetail
 } from '#shared/gitea/gitea-types'
 import type { GiteaWorkspaceSelection } from './GiteaIssueWorkspace'
 import { scoped } from './gitea-pr-request-scope'
+import { useGiteaPrChecksRead } from './use-gitea-pr-checks-read'
 
 /** A PR list read that can fail on its own and be retried without reloading the sheet. */
 export type GiteaPrListRead = 'files' | 'comments' | 'reviewComments'
 
 export function useGiteaPrResources(selection: GiteaWorkspaceSelection | null) {
   const requestRef = useRef(0)
+  const detailReadRef = useRef(0)
   const item = selection?.item ?? null
   const scope = selection?.scope ?? null
   const [detail, setDetail] = useState<GiteaPullRequestDetail | null>(null)
   const [files, setFiles] = useState<GiteaPRFile[]>([])
-  // null until the checks read settles, so an empty list means "none reported", not "still loading".
-  const [checks, setChecks] = useState<GiteaPRCheck[] | null>(null)
+  const { checks, loadChecks, resetChecks } = useGiteaPrChecksRead(scope)
+  const headSha = detail?.headSha ?? ''
   const [comments, setCommentList] = useState<GiteaComment[]>([])
   const [reviewComments, setReviewCommentList] = useState<GiteaPRReviewComment[]>([])
   const [loading, setLoading] = useState(false)
@@ -66,14 +67,17 @@ export function useGiteaPrResources(selection: GiteaWorkspaceSelection | null) {
     const requestId = requestRef.current
     setDetail(null)
     setFiles([])
-    setChecks(null)
+    resetChecks()
     setCommentList([])
     setReviewCommentList([])
     setFailedReads(new Set())
     setLoading(true)
+    const detailRead = giteaApiFor(scope).prDetail(scoped(scope, { number: item.number }))
+    // Files follow the detail, so the head we send back is never newer than the files on screen.
+    const readFiles = () => giteaApiFor(scope).prFiles(scoped(scope, { number: item.number }))
     void Promise.allSettled([
-      giteaApiFor(scope).prDetail(scoped(scope, { number: item.number })),
-      giteaApiFor(scope).prFiles(scoped(scope, { number: item.number })),
+      detailRead,
+      detailRead.then(readFiles, readFiles),
       giteaApiFor(scope).issueComments(scoped(scope, { number: item.number })),
       giteaApiFor(scope).prReviewComments(scoped(scope, { number: item.number }))
     ])
@@ -111,29 +115,7 @@ export function useGiteaPrResources(selection: GiteaWorkspaceSelection | null) {
             translate('gitea.errors.loadPullRequest', 'Some pull request data could not be loaded.')
           )
         }
-        if (!prDetail?.headSha) {
-          setChecks([])
-        } else {
-          void giteaApiFor(scope)
-            .prChecks(scoped(scope, { headSha: prDetail.headSha }))
-            .then((result) => {
-              if (requestId === requestRef.current) {
-                setChecks(result)
-              }
-            })
-            .catch(() => {
-              // Why: keep checks state consistent and surface the failure.
-              if (requestId === requestRef.current) {
-                setChecks([])
-                toast.error(
-                  translate(
-                    'auto.components.GiteaPullRequestWorkspace.c2d3e4f5a6',
-                    'Failed to load PR checks.'
-                  )
-                )
-              }
-            })
-        }
+        loadChecks(prDetail?.headSha)
       })
       .finally(() => {
         if (requestId === requestRef.current) {
@@ -143,7 +125,48 @@ export function useGiteaPrResources(selection: GiteaWorkspaceSelection | null) {
     return () => {
       requestRef.current += 1
     }
-  }, [selection, item, scope])
+  }, [selection, item, scope, loadChecks, resetChecks])
+
+  /** Re-reads the PR, and its files and checks when the head moved. Resolves false if the read failed. */
+  const reloadDetail = useCallback(async (): Promise<boolean> => {
+    if (!item || !scope) {
+      return true
+    }
+    const selectionId = requestRef.current
+    const args = scoped(scope, { number: item.number })
+    detailReadRef.current += 1
+    const readId = detailReadRef.current
+    // A stale read never replaces a newer one or a merge.
+    const isCurrent = (): boolean =>
+      readId === detailReadRef.current && selectionId === requestRef.current
+    try {
+      const next = await giteaApiFor(scope).prDetail(args)
+      if (!next || !isCurrent()) {
+        return true
+      }
+      if (next.headSha !== headSha) {
+        // The new head is only shown, and so only approvable, together with its files.
+        const nextFiles = await giteaApiFor(scope)
+          .prFiles(args)
+          .catch(() => null)
+        if (!isCurrent()) {
+          return true
+        }
+        setFiles(nextFiles ?? [])
+        markRead('files', nextFiles === null)
+        loadChecks(next.headSha)
+      }
+      setDetail((prev) => (prev?.state === 'merged' ? prev : next))
+      return true
+    } catch {
+      return false
+    }
+  }, [headSha, item, loadChecks, markRead, scope])
+
+  const markMerged = useCallback((): void => {
+    detailReadRef.current += 1
+    setDetail((prev) => (prev ? { ...prev, state: 'merged', merged: true } : prev))
+  }, [])
 
   const retryRead = useCallback(
     (read: GiteaPrListRead): void => {
@@ -151,7 +174,11 @@ export function useGiteaPrResources(selection: GiteaWorkspaceSelection | null) {
         return
       }
       const requestId = requestRef.current
-      const isCurrent = (): boolean => requestId === requestRef.current
+      const detailReadId = detailReadRef.current
+      // A file list read before a newer head arrived must not land under that head.
+      const isCurrent = (): boolean =>
+        requestId === requestRef.current &&
+        (read !== 'files' || detailReadId === detailReadRef.current)
       const api = giteaApiFor(scope)
       const args = scoped(scope, { number: item.number })
       const reload =
@@ -170,7 +197,9 @@ export function useGiteaPrResources(selection: GiteaWorkspaceSelection | null) {
 
   return {
     detail,
-    setDetail,
+    headSha,
+    reloadDetail,
+    markMerged,
     files,
     checks,
     comments,

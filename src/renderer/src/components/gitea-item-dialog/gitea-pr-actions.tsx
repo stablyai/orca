@@ -28,13 +28,15 @@ type GiteaPrActionsProps = {
   number: number
   detail: GiteaPullRequestDetail | null
   onChanged: () => Promise<void>
+  onReviewRefused: () => Promise<boolean>
 }
 
 export function GiteaPrActions({
   scope,
   number,
   detail,
-  onChanged
+  onChanged,
+  onReviewRefused
 }: GiteaPrActionsProps): React.JSX.Element | null {
   const t = useTranslate()
   const [pending, setPending] = useState<string | null>(null)
@@ -62,7 +64,10 @@ export function GiteaPrActions({
   const review = async (event: GiteaReviewEvent): Promise<void> => {
     setPending(event)
     const ok = await runGiteaMutation(
-      () => giteaApiFor(scope).prSubmitReview(scoped(scope, { number, event, body: reviewBody })),
+      () =>
+        giteaApiFor(scope).prSubmitReview(
+          scoped(scope, { number, event, body: reviewBody, headSha: detail.headSha })
+        ),
       t('auto.components.gitea.pr.actions.reviewFailed', 'Failed to submit review.')
     )
     setPending(null)
@@ -70,6 +75,8 @@ export function GiteaPrActions({
       setReviewBody('')
       setReviewOpen(false)
       await onChanged()
+    } else {
+      await onReviewRefused()
     }
   }
 
@@ -117,7 +124,7 @@ export function GiteaPrActions({
                     key={event}
                     size="xs"
                     variant={event === 'APPROVED' ? 'default' : 'outline'}
-                    disabled={disabled || pending !== null}
+                    disabled={disabled || pending !== null || !detail.headSha}
                     onClick={() => void review(event)}
                   >
                     {pending === event ? <LoaderCircle className="size-3.5 animate-spin" /> : null}

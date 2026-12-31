@@ -16,6 +16,7 @@ import {
   giteaRepoWrite,
   readAllGiteaPages
 } from './requests/gitea-request'
+import { GITEA_HEAD_MOVED_ERROR } from './pull-request-mutations'
 import { mapGiteaPullRequestState, type RawGiteaPullRequest } from './pull-request-mappers'
 import { mapGiteaUser, type RawGiteaUser } from './issues/gitea-work-item-mappers'
 
@@ -183,7 +184,7 @@ export async function getGiteaPullRequestChecks(
 export async function mergeGiteaPullRequest(
   target: GiteaRepoTarget,
   prNumber: number,
-  method: GiteaMergeMethod
+  merge: { method: GiteaMergeMethod; headSha: string }
 ): Promise<GiteaMutationResult> {
   const repo = await resolveGiteaRepoTarget(target)
   if (!repo) {
@@ -192,8 +193,12 @@ export async function mergeGiteaPullRequest(
   const result = await giteaRepoWrite<unknown>(
     repo,
     `/repos/${encodedRepoPath(repo)}/pulls/${encodeURIComponent(String(prNumber))}/merge`,
-    { method: 'POST', body: { Do: method } }
+    { method: 'POST', body: { Do: merge.method, head_commit_id: merge.headSha } }
   )
+  // Gitea also answers 409 for conflicts and rejected pushes; only this text means the head moved.
+  if (!result.ok && result.status === 409 && /head out of date/i.test(result.error)) {
+    return { ok: false, error: GITEA_HEAD_MOVED_ERROR }
+  }
   return result.ok ? { ok: true } : { ok: false, error: result.error }
 }
 
@@ -251,7 +256,7 @@ export async function listGiteaPullRequestReviewComments(
 export async function addGiteaPullRequestReviewComment(
   target: GiteaRepoTarget,
   prNumber: number,
-  args: { path: string; line: number; body: string }
+  args: { path: string; line: number; body: string; headSha: string }
 ): Promise<GiteaMutationResult> {
   const repo = await resolveGiteaRepoTarget(target)
   if (!repo) {
@@ -265,6 +270,7 @@ export async function addGiteaPullRequestReviewComment(
       body: {
         event: 'COMMENT',
         body: '',
+        commit_id: args.headSha,
         comments: [{ path: args.path, body: args.body, new_position: args.line }]
       }
     }

@@ -63,6 +63,27 @@ describe('Gitea PR resource loading', () => {
     expect(mocks.error).toHaveBeenCalled()
   })
 
+  it('shows a moved head only together with its own files', async () => {
+    const api = installApi()
+    const { result } = renderHook(() => useGiteaPrResources(selection))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    api.prDetail.mockResolvedValue({ number: 7, body: 'Description', headSha: 'def' })
+    let deliverFiles: (files: { path: string; status: string }[]) => void = () => {}
+    api.prFiles.mockImplementationOnce(() => new Promise((resolve) => (deliverFiles = resolve)))
+    let reload: Promise<boolean> = Promise.resolve(false)
+    act(() => {
+      reload = result.current.reloadDetail()
+    })
+    await waitFor(() => expect(api.prFiles).toHaveBeenCalledTimes(2))
+    expect(result.current.detail?.headSha).toBe('abc')
+    await act(async () => {
+      deliverFiles([{ path: 'pushed.ts', status: 'added' }])
+      await reload
+    })
+    expect(result.current.detail?.headSha).toBe('def')
+    expect(result.current.files[0]?.path).toBe('pushed.ts')
+  })
+
   it('does not replace a new selection with an older response', async () => {
     const api = installApi()
     let complete: (comments: GiteaComment[]) => void = () => {}
