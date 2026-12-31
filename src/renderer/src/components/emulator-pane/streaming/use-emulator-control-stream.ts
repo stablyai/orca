@@ -87,8 +87,19 @@ export type EmulatorControlStream = {
 }
 
 /** Simulator hardware buttons and crown over the serve-sim socket; Android has none, so `available` is false. */
-function useServeSimHardwareInput(getOpenSocket: () => WebSocket | null, available: boolean) {
-  const heldButtonsRef = useRef<Map<string, ServeSimHardwareButtonFrame>>(new Map())
+function useServeSimHardwareInput(
+  getOpenSocket: () => WebSocket | null,
+  wsUrl: string | undefined,
+  available: boolean
+) {
+  // Tagged with its socket URL so a release only ever reaches the device that got the press.
+  const heldRef = useRef<{
+    wsUrl: string | undefined
+    buttons: Map<string, ServeSimHardwareButtonFrame>
+  }>({
+    wsUrl: undefined,
+    buttons: new Map()
+  })
 
   const send = useCallback(
     (frame: Uint8Array<ArrayBuffer>): boolean => {
@@ -111,14 +122,17 @@ function useServeSimHardwareInput(getOpenSocket: () => WebSocket | null, availab
       if (!send(encodeServeSimHardwareButtonFrame(button))) {
         return false
       }
+      if (heldRef.current.wsUrl !== wsUrl) {
+        heldRef.current = { wsUrl, buttons: new Map() }
+      }
       if (button.phase === 'down') {
-        heldButtonsRef.current.set(button.button, button)
+        heldRef.current.buttons.set(button.button, button)
       } else {
-        heldButtonsRef.current.delete(button.button)
+        heldRef.current.buttons.delete(button.button)
       }
       return true
     },
-    [send]
+    [send, wsUrl]
   )
 
   const sendDigitalCrown = useCallback(
@@ -126,18 +140,20 @@ function useServeSimHardwareInput(getOpenSocket: () => WebSocket | null, availab
     [send]
   )
 
-  /** A button held when the socket goes away would stay pressed in the guest, so release it first. */
+  /** serve-sim keeps a button pressed when its socket drops, so a release waits until one can be sent. */
   const releaseHeldButtons = useCallback((): void => {
-    for (const button of heldButtonsRef.current.values()) {
-      send(encodeServeSimHardwareButtonFrame({ ...button, phase: 'up' }))
+    const held = heldRef.current
+    if (held.wsUrl !== wsUrl) {
+      return
     }
-    heldButtonsRef.current.clear()
-  }, [send])
+    for (const [name, button] of held.buttons) {
+      if (send(encodeServeSimHardwareButtonFrame({ ...button, phase: 'up' }))) {
+        held.buttons.delete(name)
+      }
+    }
+  }, [send, wsUrl])
 
-  /** A closed socket leaves nothing to send the release on. */
-  const forgetHeldButtons = useCallback((): void => heldButtonsRef.current.clear(), [])
-
-  return { sendHardwareButton, sendDigitalCrown, releaseHeldButtons, forgetHeldButtons }
+  return { sendHardwareButton, sendDigitalCrown, releaseHeldButtons }
 }
 
 // Android has no serve-sim socket: its touches go to main, which owns the scrcpy control socket.
@@ -169,8 +185,11 @@ export function useEmulatorControlStream(
     const ws = wsRef.current
     return ws?.readyState === WebSocket.OPEN ? ws : null
   }, [])
-  const { sendHardwareButton, sendDigitalCrown, releaseHeldButtons, forgetHeldButtons } =
-    useServeSimHardwareInput(getOpenSocket, !scrcpyDeviceId)
+  const { sendHardwareButton, sendDigitalCrown, releaseHeldButtons } = useServeSimHardwareInput(
+    getOpenSocket,
+    wsUrl,
+    !scrcpyDeviceId
+  )
 
   const sendKeyboardFrameNow = useCallback(
     (frame: ServeSimKeyboardFrame): boolean => {
@@ -237,6 +256,7 @@ export function useEmulatorControlStream(
       ws.onopen = () => {
         if (!disposed && wsRef.current === ws) {
           releasePressedKeyboardUsages()
+          releaseHeldButtons()
           setConnected(true)
         }
       }
@@ -259,7 +279,6 @@ export function useEmulatorControlStream(
         }
         wsRef.current = null
         lastTouchRef.current = null
-        forgetHeldButtons()
         clearKeyboardTimers()
         setConnected(false)
         if (!disposed) {
@@ -294,7 +313,6 @@ export function useEmulatorControlStream(
     cancelKeyboardFrames,
     clearKeyboardTimers,
     enabled,
-    forgetHeldButtons,
     releaseHeldButtons,
     releasePressedKeyboardUsages,
     wsUrl

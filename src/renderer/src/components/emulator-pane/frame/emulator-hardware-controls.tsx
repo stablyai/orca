@@ -1,4 +1,10 @@
-import { useState, type KeyboardEvent, type PointerEvent, type WheelEventHandler } from 'react'
+import {
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+  type PointerEvent,
+  type WheelEventHandler
+} from 'react'
 import { cn } from '@/lib/class-names'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
@@ -63,7 +69,7 @@ function HardwareControl({
 }: HardwareControlProps) {
   const t = useTranslate()
   const [pressed, setPressed] = useState(false)
-  // A disabled button gets no pointer-up; the dropped socket already released the press.
+  // A disabled button gets no pointer-up; the control stream releases the press once its socket is back.
   if (disabled && pressed) {
     setPressed(false)
   }
@@ -111,6 +117,13 @@ function HardwareControl({
     } catch {}
     press()
   }
+  // Assistive tech can activate a button with a bare click (detail 0) and no pointer or key events.
+  const handleClick = (event: MouseEvent<HTMLButtonElement>): void => {
+    if (event.detail === 0 && !pressed && !disabled) {
+      onPress(control, 'down')
+      onPress(control, 'up')
+    }
+  }
   const handleKey = (event: KeyboardEvent<HTMLButtonElement>, down: boolean): void => {
     if (event.key !== ' ' && event.key !== 'Enter') {
       return
@@ -137,6 +150,7 @@ function HardwareControl({
             width: `${hitWidth}px`,
             height: `${height}px`
           }}
+          onClick={handleClick}
           onPointerDown={handlePointerDown}
           onPointerUp={release}
           onPointerCancel={release}

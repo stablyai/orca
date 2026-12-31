@@ -124,7 +124,8 @@ const TABLET: DeviceFrameProfile = { kind: 'tablet', controls: [] }
 /** First match wins, so add an exact model above its family. */
 const NAMED_PROFILES: readonly (readonly [RegExp, DeviceFrameProfile])[] = [
   [/apple watch ultra/i, ULTRA_WATCH],
-  [/apple watch se/i, SE_WATCH],
+  // `se\b`, or "Series" would match too.
+  [/apple watch se\b/i, SE_WATCH],
   [/apple watch/i, SERIES_WATCH],
   [/ipad/i, TABLET],
   [/iphone/i, PHONE]
@@ -135,12 +136,14 @@ export function resolveNamedDeviceProfile(
   deviceName: string | undefined,
   runtime?: string
 ): DeviceFrameProfile | null {
-  const named = deviceName ? NAMED_PROFILES.find(([pattern]) => pattern.test(deviceName)) : null
-  if (named) {
-    return named[1]
-  }
-  // A renamed watch still runs watchOS.
-  return runtime && /watchos/i.test(runtime) ? SERIES_WATCH : null
+  // A renamed watch still runs watchOS, so its name can only pick among watch bodies.
+  const watchOS = runtime !== undefined && /watchos/i.test(runtime)
+  const named = deviceName
+    ? NAMED_PROFILES.find(
+        ([pattern, profile]) => (!watchOS || profile.kind === 'watch') && pattern.test(deviceName)
+      )
+    : null
+  return named?.[1] ?? (watchOS ? SERIES_WATCH : null)
 }
 
 export function resolveDeviceFrameProfile(

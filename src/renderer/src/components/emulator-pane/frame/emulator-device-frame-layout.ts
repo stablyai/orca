@@ -47,6 +47,8 @@ export type VisualStreamGeometry = {
 const clamp = (value: number, min: number, max: number): number =>
   Math.min(max, Math.max(min, value))
 const FIT_MARGIN_PX = 0.5
+const MAX_FIT_PASSES = 32
+const FIT_SETTLED_PX = 0.01
 
 export function resolveVisualStreamGeometry(
   streamSize: StreamSize | null,
@@ -187,7 +189,8 @@ export function fitDeviceFrameToPane(
   }
 
   let screenSize = fitScreenToPane(paneSize, screenAspectRatio)
-  for (let index = 0; index < 4; index += 1) {
+  // Chrome that grows with the screen (a watch's is ~45% of it) needs more passes than a phone's to settle inside the pane.
+  for (let index = 0; index < MAX_FIT_PASSES; index += 1) {
     if (!screenSize) {
       return null
     }
@@ -198,13 +201,18 @@ export function fitDeviceFrameToPane(
       paneSize.width - chrome.hardwareOutset * 2 - chrome.bezel * 2 - FIT_MARGIN_PX
     )
     const availableHeight = Math.max(1, paneSize.height - chrome.bezel * 2 - FIT_MARGIN_PX)
-    screenSize = fitScreenToPane(
+    const next = fitScreenToPane(
       {
         width: availableWidth,
         height: availableHeight
       },
       screenAspectRatio
     )
+    const settled = next !== null && Math.abs(next.width - screenSize.width) < FIT_SETTLED_PX
+    screenSize = next
+    if (settled) {
+      break
+    }
   }
 
   if (!screenSize) {
