@@ -20,7 +20,6 @@ import {
 } from './claude-usage-result'
 import { CLAUDE_PROFILE_MISSING_MESSAGE } from '#shared/agent-accounts/claude/claude-profile-routing'
 import { CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE } from '#shared/agent-accounts/claude/claude-sign-in-link'
-import { claudeLoginEndRecorder } from '../../../claude-accounts/selection/claude-managed-login-end'
 import { requireRunningForReads } from '../../../claude-accounts/profiles/wsl/claude-profile-wsl-address'
 import { withUsageReadingAccount } from '../usage-reading-account'
 import { resolveLoginShellEnvironment } from '../../../shell-environment/login-shell-environment'
@@ -86,10 +85,6 @@ async function readActiveClaudeRateLimits(
       return claudeUsageUnavailable()
     }
   }
-  const recordLoginEnd = claudeLoginEndRecorder(
-    getClaudeProfileRouter(),
-    auth?.runtime === 'wsl' ? null : auth?.readingAccount?.accountId
-  )
   const credentials = await A.readClaudeCredentialsShared(
     JSON.stringify(credOpts ?? null),
     (s) => readClaudeOAuthCredentials(credOpts, s),
@@ -98,7 +93,6 @@ async function readActiveClaudeRateLimits(
   if (!credentials || options?.signal?.aborted) {
     return abortedClaudeRateLimitResult()
   }
-  await recordLoginEnd(credentials)
   const metadata = {
     credentialSource: credentials.source,
     authProvenance: options?.authPreparation?.provenance ?? 'system'

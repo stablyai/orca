@@ -131,9 +131,8 @@ export class ClaudeAccountService {
   readonly withSystemDefaultSignInStatus = async (
     state: ClaudeRateLimitAccountsState
   ): Promise<ClaudeRateLimitAccountsState> =>
-    withClaudeSystemDefaultSignInStatus(
-      await withEndedClaudeLogins(state, this.store.getSettings().claudeManagedAccounts),
-      () => this.runtimeAuth.router.systemDefaultHome()
+    withClaudeSystemDefaultSignInStatus(await withEndedClaudeLogins(state), () =>
+      this.runtimeAuth.router.systemDefaultHome()
     )
 
   addAccount(

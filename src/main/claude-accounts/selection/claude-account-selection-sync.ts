@@ -1,7 +1,6 @@
 import { readClaudeOAuthCredentials } from '../../rate-limits/providers/claude/claude-oauth-credentials'
 import { resolveLoginShellEnvironment } from '../../shell-environment/login-shell-environment'
 import type { ClaudeAccountRuntime, ClaudeAccountSettings } from './claude-account-selection'
-import { storedClaudeLoginEnd } from './claude-managed-login-end'
 import type { ClaudeAccountSelectionTarget } from './runtime-selection'
 
 type ClaudeSelectionPointer = Pick<
@@ -77,5 +76,11 @@ export async function accountHoldsNoLogin(home: string): Promise<boolean> {
     credentialsFileConfigDir: home,
     keychainConfigDir: home
   })
-  return !login.unavailable && (storedClaudeLoginEnd(login) ?? Infinity) <= Date.now()
+  const now = Date.now()
+  const accessExpired =
+    !login.token || (login.accessTokenExpiresAt !== undefined && login.accessTokenExpiresAt <= now)
+  const refreshExpired =
+    !login.hasRefreshableCredentials ||
+    (login.refreshTokenExpiresAt !== undefined && login.refreshTokenExpiresAt <= now)
+  return accessExpired && refreshExpired && !login.unavailable
 }

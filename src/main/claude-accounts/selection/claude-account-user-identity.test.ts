@@ -7,7 +7,6 @@ import {
   readFileSync,
   rmSync,
   symlinkSync,
-  utimesSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -33,7 +32,6 @@ import { ClaudeAccountService } from '../service'
 import type * as ClaudeAccountFolder from '../sign-in/claude-account-folder'
 import { claudeStateFile, isSameClaudeLogin } from '../sign-in/claude-account-folder'
 import type { ClaudeCommandConfig } from '../sign-in/claude-command-process'
-import { claudeLoginEndRecorder } from './claude-managed-login-end'
 
 vi.mock('../../macos-keychain/generic-password', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -213,7 +211,6 @@ function savedAccounts(rows: Partial<ClaudeManagedAccount>[], configDir?: string
   const login = vi.fn(async (_args: string[], _folder: ClaudeCommandConfig) => '')
   const router = new ClaudeProfileRouter({
     getSettings,
-    saveAccounts: (claudeManagedAccounts) => updateSettings({ claudeManagedAccounts }),
     dataRoot: root,
     userHome: root,
     env: { CLAUDE_CONFIG_DIR: configDir }
@@ -333,7 +330,7 @@ it('refuses to select a managed account whose access and refresh logins both exp
 })
 
 it('lists a fully expired login as signed out, but never a renewed or missing one', async () => {
-  vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
+  const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
   const { service, home } = savedAccounts([{}])
   // The second is the list a usage update pushes.
   const needsSignIn = async () => [
@@ -343,6 +340,11 @@ it('lists a fully expired login as signed out, but never a renewed or missing on
   writeExpiredLogin(home('0'), 'a@example.test')
   expect(await needsSignIn()).toEqual([true, true])
 
+  // On macOS an old file can sit beside a working Keychain login.
+  platform.mockReturnValue('darwin')
+  expect(await needsSignIn()).toEqual([undefined, undefined])
+  platform.mockReturnValue('linux')
+
   // Claude may keep the login elsewhere, so a missing file proves nothing.
   rmSync(join(home('0'), '.credentials.json'))
   expect(await needsSignIn()).toEqual([undefined, undefined])
@@ -351,52 +353,6 @@ it('lists a fully expired login as signed out, but never a renewed or missing on
   expect(await needsSignIn()).toEqual([true, true])
   writeLogin(home('0'), 'a@example.test')
   expect(await needsSignIn()).toEqual([undefined, undefined])
-})
-
-it('never calls a macOS login expired once Claude ran after the last check', async () => {
-  vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
-  const { service, home, router, settings, updateSettings } = savedAccounts([{}])
-  writeLogin(home('0'), 'a@example.test')
-  const minute = 60_000
-  const start = Date.now() + minute
-  const setNow = (at: number) => vi.useFakeTimers({ toFake: ['Date'], now: at })
-  cleanups.push(() => vi.useRealTimers())
-  const claudeRan = (at: number) =>
-    utimesSync(claudeStateFile(home('0')), new Date(at), new Date(at))
-  const login = {
-    token: 'access',
-    hasRefreshableCredentials: true,
-    accessTokenExpiresAt: start + 480 * minute,
-    refreshTokenExpiresAt: start + 960 * minute,
-    source: 'scoped-keychain'
-  } as const
-  const needsSignIn = async () => (await service.listAccountsAsync()).accounts[0]?.needsSignIn
-  setNow(start)
-  await claudeLoginEndRecorder(router, '0')(login)
-  expect(await needsSignIn()).toBeUndefined()
-  setNow(start + 1000 * minute)
-  expect(await needsSignIn()).toBe(true)
-
-  // Signed in again outside Orca long before a renewal was due.
-  claudeRan(start + 60 * minute)
-  expect(await needsSignIn()).toBeUndefined()
-
-  // Signed in outside Orca while a check was still reading the old login.
-  const slow = claudeLoginEndRecorder(router, '0')
-  claudeRan(start + 1001 * minute)
-  setNow(start + 1002 * minute)
-  await slow(login)
-  expect(await needsSignIn()).toBeUndefined()
-
-  await claudeLoginEndRecorder(router, '0')(login)
-  expect(await needsSignIn()).toBe(true)
-
-  // Signed in through Orca during a check.
-  const late = claudeLoginEndRecorder(router, '0')
-  const [{ loginEnds: _old, ...signedIn }] = settings().claudeManagedAccounts
-  updateSettings({ claudeManagedAccounts: [signedIn] })
-  await late(login)
-  expect(await needsSignIn()).toBeUndefined()
 })
 
 it('writes nothing on listing and never hands the user ID to a list or a window', () => {
