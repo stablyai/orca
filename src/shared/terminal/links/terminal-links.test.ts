@@ -69,7 +69,8 @@ describe('terminal path helpers', () => {
     ['Parse error near line 2 of query.sql: no such table: missing', 'query.sql', 2],
     ['Runtime error near line 3 of ./query.sql: integer overflow', './query.sql', 3],
     ['Error near line 3 of query.sql: integer overflow', 'query.sql', 3],
-    ['awk: syntax error at source line 3 source file src/report.awk', 'src/report.awk', 3]
+    ['awk: syntax error at source line 3 source file src/report.awk', 'src/report.awk', 3],
+    ['awk: syntax error at source line 3 in function foo source file ./f.awk', './f.awk', 3]
   ])('reads the line SQLite and macOS awk print before the path in %s', (text, pathText, line) => {
     expect(extractTerminalFileLinks(text)).toMatchObject([{ pathText, line, column: null }])
   })
