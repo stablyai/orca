@@ -7424,7 +7424,7 @@
           "TerminalSessionStateSaveFailureDialog": {
             "6bee0c8f17": "Speicheranalyse",
             "ae20d0ffc2": "Schließen",
-            "38c282a2c4": "Die Analyse lässt sich direkt hier öffnen. Sie kann auch später über das Werkzeugmenü unten links mit „Speicherplatzanalyse“ geöffnet werden."
+            "38c282a2c4": "Die Analyse lässt sich direkt hier öffnen. Sie kann auch später über die Statusleiste geöffnet werden: Ressourcenverwaltung > Bereinigung > Speicherplatz."
           },
           "zcode": {
             "missing": {
@@ -11204,7 +11204,7 @@
         "AppearancePane": {
           "b707773a0d": "Beim Schließen des Fensters läuft Orca im Infobereich weiter. Unter Linux minimiert Orca sich, wenn kein Infobereich erkannt wird.",
           "0cd9b8228f": "Erscheint im Dock und im Fensterwechsler.",
-          "61d842eca0": "Orca Mobile bleibt im Werkzeugkasten verfügbar, wenn es in der Seitenleiste ausgeblendet ist.",
+          "61d842eca0": "Orca Mobile bleibt unter Einstellungen > Mobilgeräte verfügbar, wenn es in der Seitenleiste ausgeblendet ist.",
           "dc29f3cc0d": "Seitenleiste",
           "ef89200c1f": "außerhalb eines Terminal-Bereichs.",
           "fd89b5487c": "Hell",
@@ -21488,7 +21488,7 @@
             "756bfc25c9": "Öffnen",
             "09a9489aa5": "Anzeigen",
             "2a4c4b8e1f": "Kopieren",
-            "fileUrlUnsupported": "Dieser Browser-Tab kann keine lokalen Dateien öffnen. Stattdessen bei der Datei „Vorschau seitlich öffnen“ verwenden.",
+            "fileUrlUnsupported": "Dieser Browser-Tab kann keine lokalen Dateien öffnen. Stattdessen bei der Datei „Im Orca-Browser öffnen“ verwenden.",
             "addToDictionary": "Zum Wörterbuch hinzufügen",
             "undo": "Rückgängig machen",
             "redo": "Wiederholen",
@@ -31207,14 +31207,14 @@
       "selfPairingCode": "Dieser Kopplungscode gehört zu dieser Orca-Instanz selbst. Den Code stattdessen auf dem anderen Computer erzeugen.",
       "managedDeployment": "Orca betreibt diesen Server für dich auf einem SSH-Host; seine Kopplung kann hier nicht ersetzt oder entfernt werden. Zur Stilllegung `orca environment stop --environment <name> --yes` ausführen oder Einstellungen > Orca auf SSH-Hosts verwenden; falls der Host nicht mehr vorhanden ist, `orca environment forget --environment <name> --yes` ausführen.",
       "wslHostDeployment": "Orca betreibt diesen Server für dich in einer WSL-Distribution; seine Kopplung kann hier nicht ersetzt oder entfernt werden. Den WSL-Host in Orca entfernen oder `orca environment forget --environment <name> --yes` ausführen, um ihn ohne Verbindung zu seiner Distribution zu entfernen.",
-      "sshAccessChangePending": "Die Änderung des SSH-Zugriffs für diesen Server wurde nicht abgeschlossen. Unter Einstellungen > Entfernte Orca-Server > SSH-Zugriff für gekoppelte Server erneut versuchen oder abbrechen, bevor die Kopplung ersetzt oder der Server entfernt wird.",
-      "sshAccessLinked": "Die Verknüpfung des SSH-Zugriffs für diesen Server unter Einstellungen > Entfernte Orca-Server > SSH-Zugriff für gekoppelte Server aufheben, bevor die Kopplung ersetzt oder der Server entfernt wird.",
+      "sshAccessChangePending": "Die Änderung des SSH-Zugriffs für diesen Server wurde nicht abgeschlossen. Unter Einstellungen > Entfernte Orca-Server erneut versuchen oder abbrechen, bevor die Kopplung ersetzt oder der Server entfernt wird.",
+      "sshAccessLinked": "Unter Einstellungen > Entfernte Orca-Server das Menü dieses Servers öffnen und „SSH-Route…“, dann „SSH-Nutzung beenden“ wählen, bevor die Kopplung ersetzt oder der Server entfernt wird.",
       "alreadyPairedCloudWorkspace": "Dieser Server ist bereits als „{{name}}“ gekoppelt. Er gehört zu einem Cloud-Arbeitsbereich, der ihn beim Fortsetzen erneut koppelt.",
       "alreadyPairedCloudIdentity": "Dieser Server ist bereits als „{{name}}“ gekoppelt. Der Server des Cloud-Arbeitsbereichs verwendet die Identität dieses Servers erneut und wurde daher nicht gespeichert.",
       "alreadyPairedWslHost": "Dieser Server ist bereits als „{{name}}“ gekoppelt. Orca verwaltet ihn als WSL-Host, daher kann seine Kopplung hier nicht ersetzt werden.",
       "alreadyPairedManagedDeployment": "Dieser Server ist bereits als „{{name}}“ gekoppelt. Orca betreibt diesen Server für dich auf einem SSH-Host; seine Kopplung kann hier nicht ersetzt oder entfernt werden. Zur Stilllegung `orca environment stop --environment <name> --yes` ausführen oder Einstellungen > Orca auf SSH-Hosts verwenden; falls der Host nicht mehr vorhanden ist, `orca environment forget --environment <name> --yes` ausführen.",
-      "alreadyPairedSshAccessChangePending": "Dieser Server ist bereits als „{{name}}“ gekoppelt. Die Änderung des SSH-Zugriffs für diesen Server wurde nicht abgeschlossen. Unter Einstellungen > Entfernte Orca-Server > SSH-Zugriff für gekoppelte Server erneut versuchen oder abbrechen, bevor die Kopplung ersetzt oder der Server entfernt wird.",
-      "alreadyPairedSshAccessLinked": "Dieser Server ist bereits als „{{name}}“ gekoppelt. Die Verknüpfung des SSH-Zugriffs für diesen Server unter Einstellungen > Entfernte Orca-Server > SSH-Zugriff für gekoppelte Server aufheben, bevor die Kopplung ersetzt oder der Server entfernt wird.",
+      "alreadyPairedSshAccessChangePending": "Dieser Server ist bereits als „{{name}}“ gekoppelt. Die Änderung des SSH-Zugriffs für diesen Server wurde nicht abgeschlossen. Unter Einstellungen > Entfernte Orca-Server erneut versuchen oder abbrechen, bevor die Kopplung ersetzt oder der Server entfernt wird.",
+      "alreadyPairedSshAccessLinked": "Dieser Server ist bereits als „{{name}}“ gekoppelt. Unter Einstellungen > Entfernte Orca-Server das Menü dieses Servers öffnen und „SSH-Route…“, dann „SSH-Nutzung beenden“ wählen, bevor die Kopplung ersetzt oder der Server entfernt wird.",
       "alreadyPairedAddAgain": "Dieser Server ist bereits als „{{name}}“ gekoppelt. Zum Aktualisieren seiner Verbindung unter Einstellungen > Remote-Hosts > Entfernte Orca-Server erneut hinzufügen.",
       "alreadyPairedUnreadable": "Dieser Server ist bereits als „{{name}}“ gekoppelt, dessen gespeicherte Einstellungen diese Orca-Version nicht lesen kann.",
       "nameTaken": "Ein Server namens „{{name}}“ ist bereits vorhanden.",

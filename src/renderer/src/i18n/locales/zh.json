@@ -6073,7 +6073,7 @@
           "TerminalSessionStateSaveFailureDialog": {
             "6bee0c8f17": "磁盘空间分析",
             "ae20d0ffc2": "关闭",
-            "38c282a2c4": "分析器直接从这里打开，你也可以稍后从左下角的工具箱菜单中选择“空间分析器”将其打开"
+            "38c282a2c4": "分析器直接从这里打开，你也可以稍后从状态栏的资源管理器 > 清理 > 空间打开"
           },
           "zcode": {
             "missing": {
@@ -9866,7 +9866,7 @@
         },
         "AppearancePane": {
           "0cd9b8228f": "显示在程序坞和窗口切换器中。",
-          "61d842eca0": "从侧边栏隐藏后，Orca Mobile 仍保留在工具箱中。",
+          "61d842eca0": "从侧边栏隐藏后，Orca Mobile 仍保留在设置 > 移动端中。",
           "dc29f3cc0d": "侧边栏",
           "ef89200c1f": "当不在终端窗格中时",
           "fd89b5487c": "浅色",
@@ -20166,7 +20166,7 @@
             "09a9489aa5": "显示",
             "2a4c4b8e1f": "复制",
             "b71dc3d930": "重新连接",
-            "fileUrlUnsupported": "此浏览器标签页无法打开本地文件，请改用文件的“在侧边打开预览”操作",
+            "fileUrlUnsupported": "此浏览器标签页无法打开本地文件，请改用文件的“在 Orca 浏览器中打开”操作",
             "addToDictionary": "添加到词典",
             "undo": "撤销",
             "redo": "重做",
@@ -30615,14 +30615,14 @@
       "selfPairingCode": "这是当前 Orca 的配对码。请改在另一台计算机上生成配对码",
       "managedDeployment": "Orca 为你在 SSH 主机上运行此服务器；无法在此替换或移除其配对。要停用它，请运行 `orca environment stop --environment <name> --yes`，或前往设置 > SSH 主机上的 Orca；如果主机已不存在，请运行 `orca environment forget --environment <name> --yes`",
       "wslHostDeployment": "Orca 会在 WSL 发行版中为你运行此服务器，无法在这里替换或移除它的配对。请在 Orca 中移除该 WSL 主机，或运行 `orca environment forget --environment <name> --yes` 在不联系其发行版的情况下移除它",
-      "sshAccessChangePending": "此服务器的 SSH 访问更改未完成。替换配对或移除此服务器之前，请在设置 > 远程 Orca 服务器 > 已配对服务器的 SSH 访问下重试或取消更改",
-      "sshAccessLinked": "替换配对或移除此服务器之前，请在设置 > 远程 Orca 服务器 > 已配对服务器的 SSH 访问下解除此服务器的 SSH 访问关联",
+      "sshAccessChangePending": "此服务器的 SSH 访问更改未完成。替换配对或移除此服务器之前，请在设置 > 远程 Orca 服务器下重试或取消更改",
+      "sshAccessLinked": "替换配对或移除此服务器之前，请在设置 > 远程 Orca 服务器下打开此服务器的菜单，选择“SSH 路由…”，然后选择“停止使用 SSH”",
       "alreadyPairedCloudWorkspace": "此服务器已作为“{{name}}”配对。它属于一个云工作区，该工作区恢复运行时会再次与其配对",
       "alreadyPairedCloudIdentity": "此服务器已作为“{{name}}”配对。云工作区的服务器复用了该服务器的身份，因此未保存",
       "alreadyPairedWslHost": "此服务器已作为“{{name}}”配对。Orca 将其作为 WSL 主机管理，因此无法在此替换其配对",
       "alreadyPairedManagedDeployment": "此服务器已作为“{{name}}”配对。Orca 为你在 SSH 主机上运行此服务器；无法在此替换或移除其配对。要停用它，请运行 `orca environment stop --environment <name> --yes`，或前往设置 > SSH 主机上的 Orca；如果主机已不存在，请运行 `orca environment forget --environment <name> --yes`",
-      "alreadyPairedSshAccessChangePending": "此服务器已作为“{{name}}”配对。此服务器的 SSH 访问更改未完成。替换配对或移除此服务器之前，请在设置 > 远程 Orca 服务器 > 已配对服务器的 SSH 访问下重试或取消更改",
-      "alreadyPairedSshAccessLinked": "此服务器已作为“{{name}}”配对。替换配对或移除此服务器之前，请在设置 > 远程 Orca 服务器 > 已配对服务器的 SSH 访问下解除此服务器的 SSH 访问关联",
+      "alreadyPairedSshAccessChangePending": "此服务器已作为“{{name}}”配对。此服务器的 SSH 访问更改未完成。替换配对或移除此服务器之前，请在设置 > 远程 Orca 服务器下重试或取消更改",
+      "alreadyPairedSshAccessLinked": "此服务器已作为“{{name}}”配对。替换配对或移除此服务器之前，请在设置 > 远程 Orca 服务器下打开此服务器的菜单，选择“SSH 路由…”，然后选择“停止使用 SSH”",
       "alreadyPairedAddAgain": "此服务器已作为“{{name}}”配对。要更新其连接，请在设置 > 远程 Orca 服务器下重新添加",
       "alreadyPairedUnreadable": "此服务器已作为“{{name}}”配对，但此版本的 Orca 无法读取其已保存的设置",
       "nameTaken": "名为“{{name}}”的服务器已存在",

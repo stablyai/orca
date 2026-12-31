@@ -6173,7 +6173,7 @@
           "TerminalSessionStateSaveFailureDialog": {
             "6bee0c8f17": "Analizador de espacio en disco",
             "ae20d0ffc2": "Descartar",
-            "38c282a2c4": "El analizador se abre directamente desde aquí. También puedes abrirlo más tarde desde el menú de herramientas inferior izquierdo eligiendo Space Analyzer."
+            "38c282a2c4": "El analizador se abre directamente desde aquí. También puedes abrirlo más tarde desde la barra de estado: Administrador de recursos > Limpieza > Espacio."
           },
           "zcode": {
             "missing": {
@@ -10094,7 +10094,7 @@
         },
         "AppearancePane": {
           "0cd9b8228f": "Aparece en el Dock y en el selector de ventanas.",
-          "61d842eca0": "Orca Mobile sigue en Toolbox al ocultarlo de la barra lateral.",
+          "61d842eca0": "Orca Mobile sigue en Ajustes > Móvil al ocultarlo de la barra lateral.",
           "dc29f3cc0d": "Barra lateral",
           "ef89200c1f": "cuando no está en un panel de terminal.",
           "fd89b5487c": "Claro",
@@ -20489,7 +20489,7 @@
             "09a9489aa5": "Mostrar",
             "2a4c4b8e1f": "Copiar",
             "b71dc3d930": "Reconectar",
-            "fileUrlUnsupported": "Esta pestaña del navegador no puede abrir archivos locales. Usa \"Abrir vista previa al lado\" en el archivo."
+            "fileUrlUnsupported": "Esta pestaña del navegador no puede abrir archivos locales. Usa \"Abrir en el navegador de Orca\" en el archivo."
           },
           "BrowserToolbarMenu": {
             "429ef481f9": "Cancelar",
@@ -31294,14 +31294,14 @@
       "selfPairingCode": "Este código de emparejamiento es para esta misma instancia de Orca. Genera el código en el otro equipo.",
       "managedDeployment": "Orca ejecuta este servidor en un host SSH por ti; su emparejamiento no se puede reemplazar ni eliminar aquí. Para retirarlo, ejecuta `orca environment stop --environment <name> --yes` o usa Ajustes > Orca en tus hosts SSH; si el host ya no existe, ejecuta `orca environment forget --environment <name> --yes`.",
       "wslHostDeployment": "Orca ejecuta este servidor en una distro WSL por ti; su emparejamiento no se puede reemplazar ni eliminar aquí. Quita el host WSL en Orca o ejecuta `orca environment forget --environment <name> --yes` para quitarlo sin contactar con su distro.",
-      "sshAccessChangePending": "El cambio de acceso SSH de este servidor no terminó. Reinténtalo o cancélalo en Ajustes > Servidores remotos de Orca > Acceso SSH para servidores emparejados antes de reemplazar su emparejamiento o eliminarlo.",
-      "sshAccessLinked": "Desvincula el acceso SSH de este servidor en Ajustes > Servidores remotos de Orca > Acceso SSH para servidores emparejados antes de reemplazar su emparejamiento o eliminarlo.",
+      "sshAccessChangePending": "El cambio de acceso SSH de este servidor no terminó. Reinténtalo o cancélalo en Ajustes > Servidores remotos de Orca antes de reemplazar su emparejamiento o eliminarlo.",
+      "sshAccessLinked": "En Ajustes > Servidores remotos de Orca, abre el menú de este servidor y elige \"Ruta SSH…\" y después \"Dejar de usar SSH\" antes de reemplazar su emparejamiento o eliminarlo.",
       "alreadyPairedCloudWorkspace": "Este servidor ya está emparejado como \"{{name}}\". Pertenece a un espacio de trabajo en la nube, que lo vuelve a emparejar al reanudarse.",
       "alreadyPairedCloudIdentity": "Este servidor ya está emparejado como \"{{name}}\". El servidor del espacio de trabajo en la nube reutiliza la identidad de ese servidor, por lo que no se guardó.",
       "alreadyPairedWslHost": "Este servidor ya está emparejado como \"{{name}}\". Orca lo gestiona como un host WSL, por lo que su emparejamiento no se puede reemplazar aquí.",
       "alreadyPairedManagedDeployment": "Este servidor ya está emparejado como \"{{name}}\". Orca ejecuta este servidor en un host SSH por ti; su emparejamiento no se puede reemplazar ni eliminar aquí. Para retirarlo, ejecuta `orca environment stop --environment <name> --yes` o usa Ajustes > Orca en tus hosts SSH; si el host ya no existe, ejecuta `orca environment forget --environment <name> --yes`.",
-      "alreadyPairedSshAccessChangePending": "Este servidor ya está emparejado como \"{{name}}\". El cambio de acceso SSH de este servidor no terminó. Reinténtalo o cancélalo en Ajustes > Servidores remotos de Orca > Acceso SSH para servidores emparejados antes de reemplazar su emparejamiento o eliminarlo.",
-      "alreadyPairedSshAccessLinked": "Este servidor ya está emparejado como \"{{name}}\". Desvincula el acceso SSH de este servidor en Ajustes > Servidores remotos de Orca > Acceso SSH para servidores emparejados antes de reemplazar su emparejamiento o eliminarlo.",
+      "alreadyPairedSshAccessChangePending": "Este servidor ya está emparejado como \"{{name}}\". El cambio de acceso SSH de este servidor no terminó. Reinténtalo o cancélalo en Ajustes > Servidores remotos de Orca antes de reemplazar su emparejamiento o eliminarlo.",
+      "alreadyPairedSshAccessLinked": "Este servidor ya está emparejado como \"{{name}}\". En Ajustes > Servidores remotos de Orca, abre el menú de este servidor y elige \"Ruta SSH…\" y después \"Dejar de usar SSH\" antes de reemplazar su emparejamiento o eliminarlo.",
       "alreadyPairedAddAgain": "Este servidor ya está emparejado como \"{{name}}\". Para actualizar su conexión, vuelve a añadirlo en Ajustes > Servidores remotos de Orca.",
       "alreadyPairedUnreadable": "Este servidor ya está emparejado como \"{{name}}\", pero esta versión de Orca no puede leer sus ajustes guardados.",
       "nameTaken": "Ya existe un servidor llamado \"{{name}}\".",

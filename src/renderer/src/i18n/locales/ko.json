@@ -6073,7 +6073,7 @@
           "TerminalSessionStateSaveFailureDialog": {
             "6bee0c8f17": "디스크 공간 분석기",
             "ae20d0ffc2": "닫기",
-            "38c282a2c4": "분석기는 여기에서 직접 열립니다. 나중에 왼쪽 아래 도구 상자 메뉴에서 저장 공간을 선택해 열 수도 있습니다."
+            "38c282a2c4": "분석기는 여기에서 직접 열립니다. 나중에 상태 표시줄의 리소스 관리자 > 정리 > 저장 공간에서 열 수도 있습니다."
           },
           "zcode": {
             "missing": {
@@ -9867,7 +9867,7 @@
         "AppearancePane": {
           "b707773a0d": "창을 닫아도 Orca는 트레이에서 계속 실행됩니다. Linux에서 트레이가 감지되지 않으면 최소화됩니다.",
           "0cd9b8228f": "Dock 및 창 전환기에 표시됩니다.",
-          "61d842eca0": "사이드바에서 숨겨도 Orca Mobile은 도구 상자에 유지됩니다.",
+          "61d842eca0": "사이드바에서 숨겨도 Orca Mobile은 설정 > 모바일에 유지됩니다.",
           "dc29f3cc0d": "사이드바",
           "ef89200c1f": "터미널 창에 없을 때.",
           "fd89b5487c": "라이트",
@@ -20165,7 +20165,7 @@
             "09a9489aa5": "표시",
             "2a4c4b8e1f": "복사",
             "b71dc3d930": "다시 연결",
-            "fileUrlUnsupported": "이 브라우저 탭은 로컬 파일을 열 수 없습니다. 대신 파일에서 미리보기를 나란히 여세요.",
+            "fileUrlUnsupported": "이 브라우저 탭은 로컬 파일을 열 수 없습니다. 대신 파일에서 \"Orca 브라우저에서 열기\"를 사용하세요.",
             "addToDictionary": "사전에 추가",
             "undo": "실행 취소",
             "redo": "다시 실행",
@@ -30718,14 +30718,14 @@
       "selfPairingCode": "이 페어링 코드는 현재 Orca 인스턴스용입니다. 다른 컴퓨터에서 코드를 생성하세요.",
       "managedDeployment": "Orca가 SSH 호스트에서 이 서버를 실행하므로 여기서는 페어링을 교체하거나 제거할 수 없습니다. 사용을 중단하려면 `orca environment stop --environment <name> --yes` 명령을 실행하거나 설정 > SSH 호스트의 Orca를 사용하세요. 호스트가 더 이상 존재하지 않으면 `orca environment forget --environment <name> --yes` 명령을 실행하세요.",
       "wslHostDeployment": "Orca가 WSL 배포판에서 이 서버를 실행하므로 여기서는 페어링을 교체하거나 제거할 수 없습니다. Orca에서 WSL 호스트를 제거하거나, 배포판에 연결하지 않고 제거하려면 `orca environment forget --environment <name> --yes` 명령을 실행하세요.",
-      "sshAccessChangePending": "이 서버의 SSH 액세스 변경이 완료되지 않았습니다. 페어링을 교체하거나 서버를 제거하기 전에 설정 > 원격 Orca 서버 > 페어링된 서버의 SSH 액세스에서 다시 시도하거나 취소하세요.",
-      "sshAccessLinked": "설정 > 원격 Orca 서버 > 페어링된 서버의 SSH 액세스에서 이 서버의 SSH 액세스 연결을 해제한 후 페어링을 교체하거나 서버를 제거하세요.",
+      "sshAccessChangePending": "이 서버의 SSH 액세스 변경이 완료되지 않았습니다. 페어링을 교체하거나 서버를 제거하기 전에 설정 > 원격 Orca 서버에서 다시 시도하거나 취소하세요.",
+      "sshAccessLinked": "설정 > 원격 Orca 서버에서 이 서버의 메뉴를 열고 \"SSH 경로…\", \"SSH 사용 중지\"를 차례로 선택한 후 페어링을 교체하거나 서버를 제거하세요.",
       "alreadyPairedCloudWorkspace": "이 서버는 이미 \"{{name}}\"(으)로 페어링되어 있습니다. 클라우드 워크스페이스에 속해 있으며 워크스페이스가 재개되면 다시 페어링됩니다.",
       "alreadyPairedCloudIdentity": "이 서버는 이미 \"{{name}}\"(으)로 페어링되어 있습니다. 클라우드 워크스페이스의 서버가 해당 서버의 ID를 재사용하므로 저장되지 않았습니다.",
       "alreadyPairedWslHost": "이 서버는 이미 \"{{name}}\"(으)로 페어링되어 있습니다. Orca가 WSL 호스트로 관리하므로 여기서는 페어링을 교체할 수 없습니다.",
       "alreadyPairedManagedDeployment": "이 서버는 이미 \"{{name}}\"(으)로 페어링되어 있습니다. Orca가 SSH 호스트에서 이 서버를 실행하므로 여기서는 페어링을 교체하거나 제거할 수 없습니다. 사용을 중단하려면 `orca environment stop --environment <name> --yes` 명령을 실행하거나 설정 > SSH 호스트의 Orca를 사용하세요. 호스트가 더 이상 존재하지 않으면 `orca environment forget --environment <name> --yes` 명령을 실행하세요.",
-      "alreadyPairedSshAccessChangePending": "이 서버는 이미 \"{{name}}\"(으)로 페어링되어 있습니다. 이 서버의 SSH 액세스 변경이 완료되지 않았습니다. 페어링을 교체하거나 서버를 제거하기 전에 설정 > 원격 Orca 서버 > 페어링된 서버의 SSH 액세스에서 다시 시도하거나 취소하세요.",
-      "alreadyPairedSshAccessLinked": "이 서버는 이미 \"{{name}}\"(으)로 페어링되어 있습니다. 설정 > 원격 Orca 서버 > 페어링된 서버의 SSH 액세스에서 이 서버의 SSH 액세스 연결을 해제한 후 페어링을 교체하거나 서버를 제거하세요.",
+      "alreadyPairedSshAccessChangePending": "이 서버는 이미 \"{{name}}\"(으)로 페어링되어 있습니다. 이 서버의 SSH 액세스 변경이 완료되지 않았습니다. 페어링을 교체하거나 서버를 제거하기 전에 설정 > 원격 Orca 서버에서 다시 시도하거나 취소하세요.",
+      "alreadyPairedSshAccessLinked": "이 서버는 이미 \"{{name}}\"(으)로 페어링되어 있습니다. 설정 > 원격 Orca 서버에서 이 서버의 메뉴를 열고 \"SSH 경로…\", \"SSH 사용 중지\"를 차례로 선택한 후 페어링을 교체하거나 서버를 제거하세요.",
       "alreadyPairedAddAgain": "이 서버는 이미 \"{{name}}\"(으)로 페어링되어 있습니다. 연결 정보를 업데이트하려면 설정 > 원격 Orca 서버에서 다시 추가하세요.",
       "alreadyPairedUnreadable": "이 서버는 이미 \"{{name}}\"(으)로 페어링되어 있지만 이 버전의 Orca에서는 저장된 설정을 읽을 수 없습니다.",
       "nameTaken": "\"{{name}}\" 이름의 서버가 이미 있습니다.",
