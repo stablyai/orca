@@ -20,6 +20,7 @@ import { openCodeVariantRetryPlan } from '#shared/source-control/ai/generation/o
 import { cursorUnsupportedTrustRetryPlan } from './failures/cursor-unsupported-trust-retry'
 import { copilotUnavailableModelRetryPlan } from './failures/copilot-unavailable-model-retry'
 import { codexUnavailableModelRetryPlan } from './failures/codex-unavailable-model-retry'
+import { codexUsesNonOpenAiProvider } from './execution/codex-custom-provider-default-model'
 import { withClaudeAccountOverrideReason } from './failures/claude-account-override-failure'
 import { mergeCommandEnvironment } from '#shared/shell/launch/command-environment'
 import { runLocalPlanForAgent } from './execution/source-control-local-generation'
@@ -128,7 +129,22 @@ export async function runGenerationRequest(input: {
     ...plan,
     args: plan.args.map(generationArgumentText)
   })
-  const plan = localPlan(planned)
+  let activePlanned = planned
+  if (
+    input.params.agentId === 'codex' &&
+    input.params.usesOrcaDefaultModel === true &&
+    (await codexUsesNonOpenAiProvider({
+      args: planned.localArgs,
+      planEnv: planned.plan.env,
+      target: input.target
+    }))
+  ) {
+    const replanned = planCommitMessageGeneration({ ...params, omitDefaultModel: true }, prompt)
+    if (replanned.ok) {
+      activePlanned = replanned
+    }
+  }
+  const plan = localPlan(activePlanned)
   const launch = (
     plan: CommitMessagePlan<GenerationArgument>
   ): Promise<InternalTextGenerationResult> =>
@@ -226,7 +242,7 @@ export async function runGenerationRequest(input: {
     if (retry) {
       const rerun = await execute(retry.plan)
       result =
-        rerun.success || rerun.canceled
+        rerun.success || rerun.canceled || !retry.confirmedModelRefusal
           ? rerun
           : {
               ...rerun,
