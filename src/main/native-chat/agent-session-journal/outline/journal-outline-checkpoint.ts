@@ -6,30 +6,39 @@ import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 import type { JournalDomainEventChanges } from '../database/journal-domain-schema'
 import type { JournalOutlineSource } from './journal-domain-outline-source'
 
-// Version 5 holds only finished questions; earlier versions held the whole outline at one position.
+// Version 5 holds finished questions apart from the rest; earlier versions held one whole outline.
 const OUTLINE_CACHE_VERSION = 5
 /** Never a real revision, so an older build cannot take a finished part for a whole outline. */
 const FINISHED_PART = -1
 const MIN_ROWS_BETWEEN_SAVES = 64
 
-type JournalOutlineRow = { sequence: number; ordinal: number; source: JournalOutlineSource }
 type JournalOutlineSend = { ordinal: number; submission: AgentJournalSubmission }
-export type JournalOutlineRows = { rows: JournalOutlineRow[]; sends: JournalOutlineSend[] }
+export type JournalOutlineRows = { rows: JournalOutlineSource[]; sends: JournalOutlineSend[] }
+type Entries = AgentSessionConversationOutlineEntry[]
 
-/** Every question placed at or before `sequence`, none of which can change without being forgotten. */
+/**
+ * The questions placed at or before `sequence`. They are finished when no row or send after them
+ * shares a name with them: a message, a turn, or an ID the provider gave. Later rows then cannot
+ * change them, and the triggers forget them when one of their own rows or sends changes.
+ */
 export type SavedJournalOutline = {
   sequence: number
-  rowOrdinal: number
   sendOrdinal: number
-  entries: AgentSessionConversationOutlineEntry[]
+  /** Sends up to `sendOrdinal` that no finished question owns, such as one a rewind removed. */
+  openSends: number[]
+  names: string[]
+  entries: Entries
+  /** What follows them while the chat stays at exactly this position. */
+  rest?: JournalOutlineHead & { entries: Entries }
 }
+type JournalOutlineHead = { head: number; revision: number }
 
-type JournalOutlineRead = {
-  read: JournalOutlineRows
-  entries: readonly AgentSessionConversationOutlineEntry[]
-  /** The finished part this read continues from; absent when it read the whole chat. */
-  base: SavedJournalOutline | undefined
-  saved: SavedJournalOutline | undefined
+export const NOTHING_FINISHED: SavedJournalOutline = {
+  sequence: -1,
+  sendOrdinal: -1,
+  openSends: [],
+  names: [],
+  entries: []
 }
 
 export type JournalOutlineCache = {
@@ -37,13 +46,12 @@ export type JournalOutlineCache = {
   epoch: string
   readSequence: number
   sequence: number
-  rowOrdinal: number
   json: string
 }
 
 export function readSavedJournalOutline(scope: JournalSqlScope): SavedJournalOutline | undefined {
   const row = scope.db
-    .prepare(`SELECT source_sequence,outline_json FROM journal_outline_cache
+    .prepare(`SELECT outline_json FROM journal_outline_cache
     WHERE session_id=? AND epoch=? AND source_revision=${FINISHED_PART}`)
     .get(...scope.prefix)
   if (!row) {
@@ -51,115 +59,127 @@ export function readSavedJournalOutline(scope: JournalSqlScope): SavedJournalOut
   }
   try {
     const { cacheVersion, ...saved } = scope.decode<
-      Omit<SavedJournalOutline, 'sequence'> & { cacheVersion?: number }
+      SavedJournalOutline & { cacheVersion?: number }
     >(row.outline_json)
-    return cacheVersion === OUTLINE_CACHE_VERSION
-      ? { ...saved, sequence: Number(row.source_sequence) }
-      : undefined
+    return cacheVersion === OUTLINE_CACHE_VERSION ? saved : undefined
   } catch {
     // A damaged row is rebuilt from the chat itself.
     return undefined
   }
 }
 
-function openedBy({ source: { item } }: JournalOutlineRow): string | undefined {
-  return item.body.kind === 'turn' ? item.body.userItemId : undefined
+const isAsked = ({ item: { body } }: JournalOutlineSource) =>
+  body.kind === 'message' && body.role === 'user'
+
+/** The message a turn says it answers, unless the turn started on its own. */
+const openedBy = ({ item: { body, itemId } }: JournalOutlineSource) =>
+  body.kind === 'turn' && body.userItemId !== itemId ? body.userItemId : undefined
+
+function namesIn({ rows, sends }: JournalOutlineRows): Set<string> {
+  const names = [
+    ...rows.flatMap((row) => [
+      isAsked(row) || row.item.body.kind === 'turn' ? row.item.itemId : undefined,
+      row.item.turnScope?.kind === 'turn' ? row.item.turnScope.turnItemId : undefined,
+      openedBy(row)
+    ]),
+    ...sends.flatMap(({ submission }) => [
+      agentJournalSubmissionKey(submission.clientMessageId),
+      submission.providerItemId,
+      submission.answeredInTurn?.turnItemId
+    ])
+  ]
+  return new Set(names.filter((name) => typeof name === 'string'))
 }
 
-const isAsked = ({ source: { item } }: JournalOutlineRow) =>
-  item.body.kind === 'message' && item.body.role === 'user'
+const recordsTurns = (rows: readonly JournalOutlineSource[]) =>
+  rows.some(({ item }) => item.turnScope !== undefined)
 
-/** A turn may name its message by the ID the provider gave it; the first send holding it counts. */
-const sentAs = (sends: readonly JournalOutlineSend[]) =>
-  new Map(
-    sends
-      .toReversed()
-      .map(({ submission }) => [
-        submission.providerItemId,
-        agentJournalSubmissionKey(submission.clientMessageId)
-      ])
-  )
-
-const recordsTurns = (rows: readonly JournalOutlineRow[]) =>
-  rows.some(({ source }) => source.item.turnScope !== undefined)
-
-/** Whether these rows depend on nothing older, so no saved question gains a reply or a steer. */
-export function journalOutlineRowsStandAlone({ rows, sends }: JournalOutlineRows): boolean {
-  const ids = new Set(rows.map((row) => row.source.item.itemId))
-  const aliases = sentAs(sends)
-  let asked = false
+/** Whether questions holding these names stay finished with these rows and sends after them. */
+export function journalOutlineStaysFinished(
+  finished: readonly string[],
+  later: JournalOutlineRows
+): boolean {
+  const names = namesIn(later)
+  const firstAsked = later.rows.findIndex(isAsked)
+  // A turn that names no message belongs to the nearest one before it.
+  const leansBack = ({ item: { body } }: JournalOutlineSource, index: number) =>
+    body.kind === 'turn' &&
+    body.userItemId === undefined &&
+    (firstAsked === -1 || index < firstAsked)
   return (
-    recordsTurns(rows) &&
-    rows.every((row) => {
-      const { body, turnScope } = row.source.item
-      asked ||= isAsked(row)
-      const opener = openedBy(row)
-      return (
-        (turnScope?.kind !== 'turn' || ids.has(turnScope.turnItemId)) &&
-        // A turn that names no message belongs to the nearest one before it.
-        (opener === undefined
-          ? asked || body.kind !== 'turn'
-          : ids.has(opener) || ids.has(aliases.get(opener) ?? ''))
-      )
-    })
+    recordsTurns(later.rows) &&
+    !later.rows.some(leansBack) &&
+    !finished.some((name) => names.has(name))
   )
 }
 
-/** Covers everything before the message that opened the newest turn, if nothing there is still open. */
-export function planJournalOutlineCache(
-  { sessionId, epoch }: JournalSqlScope,
-  readSequence: number,
-  { read, entries, base, saved }: JournalOutlineRead,
-  project: (read: JournalOutlineRows) => AgentSessionConversationOutlineEntry[]
-): JournalOutlineCache | undefined {
-  const { rows, sends } = read
-  const turn = rows.findLast((row) => ![undefined, row.source.item.itemId].includes(openedBy(row)))
-  const named = turn && openedBy(turn)!
-  const sent = named && sentAs(sends).get(named)
-  const opener = rows.findLast(({ source: { item } }) => [named, sent].includes(item.itemId))
-  if (!opener) {
+type ProjectRows = (read: JournalOutlineRows) => Entries
+
+/** Finishes everything before the message that opened the newest turn, if that part stands alone. */
+function finishMore(
+  { rows, sends }: JournalOutlineRows,
+  entries: Entries,
+  base: SavedJournalOutline,
+  minRows: number,
+  project: ProjectRows
+): { part: SavedJournalOutline; rest: Entries } | undefined {
+  const named = rows.flatMap((row) => openedBy(row) ?? []).at(-1)
+  const send = sends.find(({ submission }) => submission.providerItemId === named)?.submission
+  const sent = send && agentJournalSubmissionKey(send.clientMessageId)
+  const cut = rows.findLastIndex((row) => isAsked(row) && [named, sent].includes(row.item.itemId))
+  if (cut < minRows) {
     return undefined
   }
-  const sequence = opener.sequence - 1
-  const firstLaterRow = rows.findIndex((row) => row.sequence > sequence)
-  const finished = rows.slice(0, firstLaterRow)
-  const unsaved = saved ? finished.filter((row) => row.sequence > saved.sequence) : finished
-  if (unsaved.length < (saved ? MIN_ROWS_BETWEEN_SAVES : 1)) {
-    return undefined
-  }
-  const asked = new Set(finished.filter(isAsked).map((row) => row.source.item.itemId))
+  const sequence = rows[cut].item.sequence - 1
+  const finished = rows.slice(0, cut)
+  const asked = new Set(finished.filter(isAsked).map((row) => row.item.itemId))
   const isFinished = ({ submission }: JournalOutlineSend) =>
     asked.has(agentJournalSubmissionKey(submission.clientMessageId))
-  // A rewind keeps a removed message's send, so sends are covered only up to the first such one.
-  const uncovered = sends.find((send) => !isFinished(send))
-  const lastSend = sends.at(-1)?.ordinal ?? base?.sendOrdinal ?? -1
-  const sendOrdinal = uncovered ? uncovered.ordinal - 1 : lastSend
-  const rowOrdinal = finished.reduce(
-    (highest, { ordinal }) => Math.max(highest, ordinal),
-    base?.rowOrdinal ?? -1
-  )
-  const later = {
-    rows: rows.slice(firstLaterRow),
-    sends: sends.filter((send) => send.ordinal > sendOrdinal)
-  }
+  const finishedSends = sends.filter(isFinished)
+  const later = { rows: rows.slice(cut), sends: sends.filter((each) => !isFinished(each)) }
+  const names = [...new Set([...base.names, ...namesIn({ rows: finished, sends: finishedSends })])]
   const firstLater = entries.findIndex((entry) => entry.sequence > sequence)
   const split = firstLater === -1 ? entries.length : firstLater
+  const rest = entries.slice(split)
   if (
-    sends.some((send) => isFinished(send) && send.submission.dispatchState === 'pending') ||
-    later.rows.some((row) => row.ordinal <= rowOrdinal) ||
+    finished.at(-1)!.item.sequence > sequence ||
+    finishedSends.some(({ submission }) => submission.dispatchState === 'pending') ||
     !recordsTurns(finished) ||
-    !journalOutlineRowsStandAlone(later) ||
-    JSON.stringify(project(later)) !== JSON.stringify(entries.slice(split))
+    !journalOutlineStaysFinished(names, later) ||
+    JSON.stringify(project(later)) !== JSON.stringify(rest)
   ) {
     return undefined
   }
+  const sendOrdinal = Math.max(base.sendOrdinal, finishedSends.at(-1)?.ordinal ?? -1)
+  const openSends = later.sends.flatMap(({ ordinal }) => (ordinal < sendOrdinal ? [ordinal] : []))
+  const finishedEntries = [...base.entries, ...entries.slice(0, split)]
+  return { part: { sequence, sendOrdinal, openSends, names, entries: finishedEntries }, rest }
+}
+
+/** What to save after a read: a finished part that grew, and the rest too while nothing is running. */
+export function planJournalOutlineCache(
+  { sessionId, epoch }: JournalSqlScope,
+  { head, revision }: JournalOutlineHead,
+  read: JournalOutlineRows,
+  entries: Entries,
+  base: SavedJournalOutline | undefined,
+  project: ProjectRows
+): JournalOutlineCache | undefined {
+  const settled =
+    !read.rows.some(({ item: { body } }) => body.kind === 'turn' && body.state === 'running') &&
+    !read.sends.some(({ submission }) => submission.dispatchState === 'pending')
+  const minRows = base && !settled ? MIN_ROWS_BETWEEN_SAVES : 1
+  const more = finishMore(read, entries, base ?? NOTHING_FINISHED, minRows, project)
+  if (!more && !settled) {
+    return undefined
+  }
+  const { part, rest } = more ?? { part: base ?? NOTHING_FINISHED, rest: entries }
   const json = JSON.stringify({
-    cacheVersion: OUTLINE_CACHE_VERSION,
-    rowOrdinal,
-    sendOrdinal,
-    entries: [...(base?.entries ?? []), ...entries.slice(0, split)]
+    ...part,
+    rest: settled ? { head, revision, entries: rest } : undefined,
+    cacheVersion: OUTLINE_CACHE_VERSION
   })
-  return { sessionId, epoch, readSequence, sequence, rowOrdinal, json }
+  return { sessionId, epoch, readSequence: head, sequence: part.sequence, json }
 }
 
 /** Runs in the sole writer: refuses when a change since the read touched what would be saved. */
@@ -186,16 +206,14 @@ export function saveJournalDomainOutlineCache(
     ...items.map((item) => item.itemId),
     ...submissions.map(agentJournalSubmissionKey)
   ])
-  // A send answered late moves to a new place but keeps its row number, so both are compared.
+  // A message that moved out of the finished part is caught by its name on the next read.
   const touched =
     changes.some(({ removedItemIds }) => removedItemIds?.length) ||
     db
       .prepare(`SELECT 1 FROM json_each(?) changed CROSS JOIN journal_items item
       WHERE item.session_id=? AND item.epoch=? AND item.item_id=changed.value
-        AND (item.sequence<=? OR item.ordinal<=? OR EXISTS(SELECT 1 FROM journal_items owner
-          WHERE owner.session_id=item.session_id AND owner.epoch=item.epoch
-          AND owner.item_id IN (item.turn_item_id,item.opener_item_id) AND owner.sequence<=?)) LIMIT 1`)
-      .get(JSON.stringify(changed), ...prefix, cache.sequence, cache.rowOrdinal, cache.sequence)
+        AND item.sequence<=? LIMIT 1`)
+      .get(JSON.stringify(changed), ...prefix, cache.sequence)
   if (touched) {
     return false
   }
@@ -207,8 +225,8 @@ export function saveJournalDomainOutlineCache(
     VALUES(?,?,?,${FINISHED_PART},0,?)
     ON CONFLICT(session_id,epoch) DO UPDATE SET source_sequence=excluded.source_sequence,
     source_revision=excluded.source_revision,budget_bytes=excluded.budget_bytes,outline_json=excluded.outline_json
-    WHERE source_revision<>${FINISHED_PART} OR excluded.source_sequence>=source_sequence`)
-        .run(...prefix, cache.sequence, cache.json).changes
+    WHERE source_revision<>${FINISHED_PART} OR excluded.source_sequence>=source_sequence OR ?`)
+        .run(...prefix, cache.sequence, cache.json, Number(changes.length === 0)).changes
     ) > 0
   )
 }

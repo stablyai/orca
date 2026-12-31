@@ -1,6 +1,6 @@
 import {
   projectAgentSessionConversationOutline,
-  type AgentSessionConversationOutlineEntry
+  type AgentSessionConversationOutlineEntry as Entry
 } from '#shared/agent-session/view/messages/agent-session-conversation-outline'
 import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import { boundJournalConversationOutline } from './journal-outline-budget'
@@ -13,7 +13,8 @@ import { hasJournalLookupIndex } from '../database/journal-sql-index-presence'
 import { journalDomainContextHead } from '../continuation/journal-sql-continuation-context'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 import {
-  journalOutlineRowsStandAlone,
+  NOTHING_FINISHED,
+  journalOutlineStaysFinished,
   planJournalOutlineCache,
   readSavedJournalOutline,
   type JournalOutlineRows,
@@ -35,32 +36,32 @@ function outlineSourceIndex({ db, prefix }: JournalSqlScope, after: number): str
   return dense ? null : 'journal_items_send_place'
 }
 
-/** The chat's rows after its saved finished questions, or all of them. */
-function readOutlineRows(scope: JournalSqlScope, saved?: SavedJournalOutline): JournalOutlineRows {
+/** The chat's rows and sends that its finished questions do not cover. */
+function readOutlineRows(
+  scope: JournalSqlScope,
+  { sequence, sendOrdinal, openSends }: SavedJournalOutline
+): JournalOutlineRows {
   const { db, prefix } = scope
-  const after = saved?.sequence ?? -1
-  const sourceIndex = outlineSourceIndex(scope, after)
+  const sourceIndex = outlineSourceIndex(scope, sequence)
   const sourcesSql = sourceIndex
-    ? `SELECT outline_source_json,sequence,ordinal FROM journal_items
+    ? `SELECT outline_source_json FROM journal_items
     INDEXED BY ${sourceIndex} WHERE session_id=? AND epoch=? AND sequence>? AND ${OUTLINE_SOURCE_ROW_SQL}
     ORDER BY sequence,sequence_index,ordinal`
     : // Only root rows keep a source; walking every visible row reads each subagent row's payload.
-      `SELECT outline_source_json,sequence,ordinal FROM journal_items
+      `SELECT outline_source_json FROM journal_items
     INDEXED BY journal_items_root_position WHERE session_id=? AND epoch=? AND sequence>?
     AND hidden=0 AND root=1 AND outline_source_json IS NOT NULL ORDER BY sequence,sequence_index,ordinal`
+  const sendsSql = `SELECT outline_json,ordinal FROM journal_submission_attempts
+    INDEXED BY journal_submission_ordinal WHERE session_id=? AND epoch=? AND current=1`
   return {
     rows: db
       .prepare(sourcesSql)
-      .all(...prefix, after)
-      .map((row) => ({
-        sequence: Number(row.sequence),
-        ordinal: Number(row.ordinal),
-        source: scope.decode<JournalOutlineSource>(row.outline_source_json)
-      })),
+      .all(...prefix, sequence)
+      .map((row) => scope.decode<JournalOutlineSource>(row.outline_source_json)),
     sends: db
-      .prepare(`SELECT outline_json,ordinal FROM journal_submission_attempts
-    INDEXED BY journal_submission_ordinal WHERE session_id=? AND epoch=? AND ordinal>? AND current=1 ORDER BY ordinal`)
-      .all(...prefix, saved?.sendOrdinal ?? -1)
+      .prepare(`${sendsSql} AND ordinal IN (SELECT value FROM json_each(?))
+    UNION ALL ${sendsSql} AND ordinal>? ORDER BY ordinal`)
+      .all(...prefix, JSON.stringify(openSends), ...prefix, sendOrdinal)
       .map((row) => ({
         ordinal: Number(row.ordinal),
         submission: scope.decode<AgentJournalSubmission>(row.outline_json)
@@ -68,13 +69,10 @@ function readOutlineRows(scope: JournalSqlScope, saved?: SavedJournalOutline): J
   }
 }
 
-function projectOutlineRows({
-  rows,
-  sends
-}: JournalOutlineRows): AgentSessionConversationOutlineEntry[] {
-  const byId = new Map(rows.map(({ source }) => [source.item.itemId, source]))
+function projectOutlineRows({ rows, sends }: JournalOutlineRows): Entry[] {
+  const byId = new Map(rows.map((source) => [source.item.itemId, source]))
   return projectAgentSessionConversationOutline(
-    rows.map(({ source }) => source.item),
+    rows.map(({ item }) => item),
     sends.map(({ submission }) => submission),
     (messages, keys) => {
       const replies = new Map<string, string>()
@@ -98,31 +96,34 @@ function projectOutlineRows({
   )
 }
 
-/** Finished questions come from the saved part; only rows after it are read and grouped. */
+/** An unchanged chat is answered from its saved row; a changed one reads only what came after. */
 export function readJournalDomainOutline(scope: JournalSqlScope, budgetBytes: number) {
   const { db, prefix } = scope
-  const head = db
-    .prepare('SELECT last_sequence FROM journal_chat_state WHERE session_id=? AND epoch=?')
+  const state = db
+    .prepare(
+      'SELECT last_sequence,submissions_revision FROM journal_chat_state WHERE session_id=? AND epoch=?'
+    )
     .get(...prefix)!
+  const at = { head: Number(state.last_sequence), revision: Number(state.submissions_revision) }
+  const outline = (finished: readonly Entry[], rest: readonly Entry[]) =>
+    boundJournalConversationOutline(
+      { sessionId: scope.sessionId, cursor: journalDomainContextHead(db, scope) },
+      [...finished, ...rest],
+      budgetBytes
+    )
   const saved = readSavedJournalOutline(scope)
-  let base = saved
-  let read = readOutlineRows(scope, base)
-  if (base && !journalOutlineRowsStandAlone(read)) {
+  if (saved?.rest?.head === at.head && saved.rest.revision === at.revision) {
+    return { outline: outline(saved.entries, saved.rest.entries) }
+  }
+  let base = saved?.names.length ? saved : undefined
+  let read = readOutlineRows(scope, base ?? NOTHING_FINISHED)
+  if (base && !journalOutlineStaysFinished(base.names, read)) {
     base = undefined
-    read = readOutlineRows(scope)
+    read = readOutlineRows(scope, NOTHING_FINISHED)
   }
   const entries = projectOutlineRows(read)
   return {
-    outline: boundJournalConversationOutline(
-      { sessionId: scope.sessionId, cursor: journalDomainContextHead(db, scope) },
-      [...(base?.entries ?? []), ...entries],
-      budgetBytes
-    ),
-    cache: planJournalOutlineCache(
-      scope,
-      Number(head.last_sequence),
-      { read, entries, base, saved },
-      projectOutlineRows
-    )
+    outline: outline(base?.entries ?? [], entries),
+    cache: planJournalOutlineCache(scope, at, read, entries, base, projectOutlineRows)
   }
 }

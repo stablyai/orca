@@ -10,7 +10,7 @@ import { saveJournalDomainOutlineCache } from './journal-outline-checkpoint'
 
 const TARGET = { sessionId: 'chat', epoch: 'epoch' }
 
-/** A chat of three answered questions, q1 to q3. */
+/** A chat with one answered question. */
 function openChat() {
   const db = new Database(':memory:')
   migrateJournalDomainSchema(db)
@@ -45,15 +45,27 @@ function openChat() {
   }
   const say = (itemId: string, turn: number | null, role: 'user' | 'assistant', at?: number) =>
     write(itemId, turn, { kind: 'message', role, blocks: [{ type: 'text', text: itemId }] }, at)
+  const answer = (turn: number, userItemId: string) => {
+    write(`t${turn}`, turn, { kind: 'turn', turnId: `t${turn}`, state: 'completed', userItemId })
+    say(`a${turn}`, turn, 'assistant')
+  }
   const ask = (turn: number) => {
     say(`q${turn}`, null, 'user')
-    write(`t${turn}`, turn, {
-      kind: 'turn',
-      turnId: `t${turn}`,
-      state: 'completed',
-      userItemId: `q${turn}`
-    })
-    say(`a${turn}`, turn, 'assistant')
+    answer(turn, `q${turn}`)
+  }
+  /** A message sent from Orca, accepted under the ID the provider gave it. */
+  const send = (id: string, providerItemId: string) => {
+    say(`orca:${id}`, null, 'user')
+    db.prepare(`INSERT INTO journal_submission_attempts(session_id,epoch,message_id,attempt_sequence,
+      attempt_index,current,item_id,ordinal,submitted_at,fingerprint,dispatch_state,outline_json,payload_json)
+      VALUES('chat','epoch',?,?,0,1,?,?,1,?,'accepted',?,'{}')`).run(
+      id,
+      head,
+      `orca:${id}`,
+      head,
+      id,
+      JSON.stringify({ clientMessageId: id, dispatchState: 'accepted', providerItemId })
+    )
   }
   const remove = (...itemIds: string[]) => {
     head++
@@ -68,45 +80,61 @@ function openChat() {
     return { cache, replies: outline.entries.map((entry) => `${entry.preview}:${entry.reply}`) }
   }
   ask(1)
-  ask(2)
-  ask(3)
-  return { db, ask, say, remove, read }
+  return { db, answer, ask, say, send, remove, read }
 }
 
-it('never serves a saved question after its reply changed or a rewind removed it', () => {
-  const { db, ask, say, remove, read } = openChat()
+it('never serves a saved question that a later row, reply or rewind changed', () => {
+  const { db, answer, ask, say, send, remove, read } = openChat()
+  const save = () => expect(saveJournalDomainOutlineCache(db, read().cache!)).toBe(true)
   try {
-    expect(saveJournalDomainOutlineCache(db, read().cache!)).toBe(true)
-    // Placed inside the finished first turn, where no row after the saved part names it.
-    say('late', 1, 'assistant', 3)
+    // A turn names an ID nobody holds yet; the first message to get it owns every such reply.
+    answer(2, 'provider')
+    ask(3)
+    save()
+    send('one', 'provider')
+    expect(read().replies).toEqual(['q1:a1', 'q3:a3', 'orca:one:a2'])
     ask(4)
-    expect(read().replies).toEqual(['q1:late', 'q2:a2', 'q3:a3', 'q4:a4'])
+    save()
+    send('two', 'provider')
+    answer(5, 'provider')
+    const owned = ['q3:a3', 'orca:one:a5', 'q4:a4', 'orca:two:undefined']
+    expect(read().replies).toEqual(['q1:a1', ...owned])
 
-    expect(saveJournalDomainOutlineCache(db, read().cache!)).toBe(true)
-    remove('q3', 't3', 'a3', 'q4', 't4', 'a4')
-    ask(5)
-    expect(read().replies).toEqual(['q1:late', 'q2:a2', 'q5:a5'])
+    // Placed inside the finished first turn, where no later row names it.
+    say('late', 1, 'assistant', 3)
+    ask(6)
+    save()
+    ask(7)
+    expect(read().replies).toEqual(['q1:late', ...owned, 'q6:a6', 'q7:a7'])
+    save()
+    remove('q6', 't6', 'a6', 'q7', 't7', 'a7')
+    ask(8)
+    expect(read().replies).toEqual(['q1:late', ...owned, 'q8:a8'])
   } finally {
     db.close()
   }
 })
 
-it('refuses a save when what it covers changed after the read, and keeps the newer of two', () => {
+it('reads an unchanged chat once and refuses a save that changed or fell behind meanwhile', () => {
   const { db, ask, say, remove, read } = openChat()
   try {
+    expect(saveJournalDomainOutlineCache(db, read().cache!)).toBe(true)
+    expect(read()).toEqual({ cache: undefined, replies: ['q1:a1'] })
+
+    ask(2)
+    ask(3)
     const beforeReply = read().cache!
     say('late', 1, 'assistant', 3)
     expect(saveJournalDomainOutlineCache(db, beforeReply)).toBe(false)
 
-    ask(4)
     const older = read().cache!
-    ask(5)
+    ask(4)
     const newer = read().cache!
     expect(saveJournalDomainOutlineCache(db, newer)).toBe(true)
     expect(saveJournalDomainOutlineCache(db, older)).toBe(false)
-    expect(read().replies).toEqual(['q1:late', 'q2:a2', 'q3:a3', 'q4:a4', 'q5:a5'])
+    expect(read().replies).toEqual(['q1:late', 'q2:a2', 'q3:a3', 'q4:a4'])
 
-    remove('q4', 't4', 'a4', 'q5', 't5', 'a5')
+    remove('q3', 't3', 'a3', 'q4', 't4', 'a4')
     expect(saveJournalDomainOutlineCache(db, newer)).toBe(false)
   } finally {
     db.close()
