@@ -98,13 +98,11 @@ export function useMobileRefusedModel({
   const rowId = (goesOn ? null : waiting?.reasonRowId) ?? waiting?.rowId ?? null
   const chatId = goesOn ? sessionId : null
 
-  const own = useOwnModelCli(agent, true, modelCli)
+  const { own, hostRun, busy, answer, refused, confirmed, unread, onSeen } = useRefusedModelCli(
+    agent,
+    modelCli
+  )
   const { cli, client, runKey } = own
-  const host = useHostAgentCliUpdates(cli && runKey)
-  const hostRun = (cli && host.runs[cli]) || null
-  const busy = agentCliUpdateBusy({ run: hostRun })
-  const [seen, setSeen] = useState(false)
-  const { answer, refused, confirmed } = useModelCliAnswer(own, busy, useRouteShown() && seen)
   const state = waiting
     ? modelCliUpdateState(waiting.tooOld, {
         update: (refused && !busy ? null : answer?.offer) ?? null,
@@ -167,10 +165,7 @@ export function useMobileRefusedModel({
       })
   }, [client, chatId, messageId, rowId])
 
-  // The update landed; the version it left is still being read, or the host is about to go on.
-  const settling =
-    landing ||
-    (!hostRun && cli !== null && host.updated?.[cli] === true && !confirmed && own.online)
+  const settling = landing || unread
   const run = state?.run ?? null
   const view = useMemo(
     (): MobileRefusedModel | null =>
@@ -187,7 +182,7 @@ export function useMobileRefusedModel({
             ? { disabled: !own.online || resending === rowId, onPress: sendAgain }
             : null,
         goingOn,
-        onSeen: setSeen
+        onSeen
       },
     [
       waiting,
@@ -200,6 +195,7 @@ export function useMobileRefusedModel({
       offered,
       landing,
       goingOn,
+      onSeen,
       confirmed,
       start,
       backgroundWork,
@@ -210,6 +206,21 @@ export function useMobileRefusedModel({
     ]
   )
   return { refused: view, hiddenRows, settledTurns: shownTurns }
+}
+
+/** What the computer says of the refusing agent's CLI, asked only while the refusal is on screen. */
+function useRefusedModelCli(agent: string | null, modelCli: Parameters<typeof useOwnModelCli>[2]) {
+  const own = useOwnModelCli(agent, true, modelCli)
+  const { cli } = own
+  const host = useHostAgentCliUpdates(cli && own.runKey)
+  const hostRun = (cli && host.runs[cli]) || null
+  const busy = agentCliUpdateBusy({ run: hostRun })
+  const [seen, onSeen] = useState(false)
+  const reading = useModelCliAnswer(own, busy, useRouteShown() && seen)
+  // The update landed; the version it left is still being read.
+  const unread =
+    !hostRun && cli !== null && host.updated?.[cli] === true && !reading.confirmed && own.online
+  return { ...reading, own, hostRun, busy, unread, onSeen }
 }
 
 /** Whether the version the waiting refusal needs is installed, and the host is about to carry it on. */
