@@ -3,6 +3,7 @@ import type { ProjectOrderBy } from '../../ui-chrome/ui-chrome-types'
 import type { WorkspaceStatusDefinition, Worktree } from '../../worktree/types'
 import { getWorktreeHostIdentity } from '../../worktree/host-qualified-identity'
 import { getWorktreePathBasenameFromId } from '../../worktree/id'
+import { getRuntimePathBasename } from '../../file-access/cross-platform-path'
 import {
   getWorkspaceStatus,
   getWorkspaceStatusGroupKey
@@ -92,13 +93,8 @@ export function buildOrderedGroups(args: {
       items: naturalWorktrees,
       repoIdOf: (worktree) => worktree.repoId,
       orphanLabelOf: (worktree) =>
-        getWorktreePathBasenameFromId(worktree.id) ??
-        worktree.path
-          .trim()
-          .replace(/[\\/]+$/g, '')
-          .split(/[\\/]/)
-          .findLast(Boolean)
-          ?.trim() ??
+        getWorktreePathBasenameFromId(worktree.id) ||
+        getRuntimePathBasename(worktree.path.trim()).trim() ||
         'Unknown',
       displayRepoIdOf: (worktree) =>
         (displayRootByIdentity?.get(getWorktreeHostIdentity(worktree)) ?? worktree).repoId,
