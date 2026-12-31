@@ -24,7 +24,7 @@ const max = (rs, k) => Math.max(...rs.flatMap((r) => r.lines.map((l) => l[k])))
 export const judgeLoss = (fix, main, whole) => {
   const wrong = []
   for (const k of ['kept', 'unbroken']) {
-    if (min(fix, k) < min(main, k) - SCREEN) {
+    if (!(min(fix, k) >= min(main, k) - SCREEN)) {
       wrong.push(`${k} ${min(fix, k)} against ${min(main, k)}`)
     }
   }
