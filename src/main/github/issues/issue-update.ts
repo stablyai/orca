@@ -2,14 +2,14 @@ import type {
   GitHubIssueCloseReason,
   GitHubIssueUpdate,
   GitHubIssueUpdateResult
-} from '../../../shared/work-items/issue-mutation-types'
-import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
+} from '#shared/work-items/issue-mutation-types'
+import type { IssueSourcePreference } from '#shared/repository/repo-types'
 import type { LocalGitExecOptions } from '../repositories/github-repository-identity'
 import {
   resolveGitHubRepoExecution,
   resolveIssueGitHubApiRepositorySource
 } from '../repositories/github-api-repository'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
 import { acquire, release } from '../execution/github-operation-slots'
 import { classifyGhError } from '../api/gh-error-classification'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
@@ -18,9 +18,9 @@ import {
   classifiedFailure,
   codeHostFailure,
   combinedClassifiedFailure
-} from '../../../shared/source-control/code-host-failure-copy'
-import type { ClassifiedError } from '../../../shared/errors/classified-error'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/source-control/code-host-failure-copy'
+import type { ClassifiedError } from '#shared/errors/classified-error'
+import { errorMessage } from '#shared/errors/error-message'
 import { DESCRIPTION_NOT_SAVED, mergeDescriptionEdit } from '../work-items/description-merge'
 import { githubBodyImageUrls, githubBodyMediaHeaders } from '../attachments/body-image-urls'
 

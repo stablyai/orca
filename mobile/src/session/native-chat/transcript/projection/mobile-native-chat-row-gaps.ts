@@ -32,8 +32,8 @@ import {
 
 /** What a row draws at one of its edges: a one-line row, the agent's words, the Copy and ⋯ that close
  *  them, a card, your message, or a boundary in the conversation. */
-export type MobileNativeChatEdge = 'line' | 'prose' | 'actions' | 'card' | 'you' | 'boundary'
-export type MobileNativeChatEdges = { top: MobileNativeChatEdge; bottom: MobileNativeChatEdge }
+type MobileNativeChatEdge = 'line' | 'prose' | 'actions' | 'card' | 'you' | 'boundary'
+type MobileNativeChatEdges = { top: MobileNativeChatEdge; bottom: MobileNativeChatEdge }
 
 export const MOBILE_NATIVE_CHAT_GAP = {
   /** One-line rows stack on their 32 pt pitch. */
@@ -77,7 +77,7 @@ export function mobileNativeChatGap(
 
 /** A message row's two parts, as `MobileNativeChatMessage` draws them: what leads (words, a card, a
  *  notice, your bubble) and whether one-line rows follow it (shell runs, an ask, the tool run). */
-export type MobileNativeChatRowParts = { lead: MobileNativeChatEdge | null; lines: boolean }
+type MobileNativeChatRowParts = { lead: MobileNativeChatEdge | null; lines: boolean }
 
 export function mobileNativeChatRowParts(
   message: Chat.NativeChatMessage,
@@ -127,7 +127,7 @@ export function mobileNativeChatRowParts(
   }
 }
 
-export function mobileNativeChatPartsEdges(
+function mobileNativeChatPartsEdges(
   { lead, lines }: MobileNativeChatRowParts,
   actions: boolean
 ): MobileNativeChatEdges | null {
@@ -140,8 +140,9 @@ export function mobileNativeChatPartsEdges(
   return { top, bottom }
 }
 
-export type MobileNativeChatRowShape = {
+type MobileNativeChatRowShape = {
   message: Chat.NativeChatMessage
+  turnKey?: string
   /** Folded, joined into a run, quiet, or drawn as nothing. */
   hidden: boolean
   bar: MobileNativeChatTurnLineSide | undefined
@@ -185,7 +186,7 @@ function nativeChatBotNoteDrawsLines(note: BotItemNoteView, othersInReply: boole
 }
 
 /** What the row's own content draws first and last, without its turn bar or diff; null: nothing. */
-export function mobileNativeChatContentEdges(
+function mobileNativeChatContentEdges(
   row: Omit<MobileNativeChatRowShape, 'hidden' | 'bar' | 'diff'>
 ): MobileNativeChatEdges | null {
   const { message } = row
@@ -236,9 +237,7 @@ export function mobileNativeChatContentEdges(
 }
 
 /** The row's edges with its turn bar and diff; null when it draws nothing. */
-export function mobileNativeChatRowEdges(
-  row: MobileNativeChatRowShape
-): MobileNativeChatEdges | null {
+function mobileNativeChatRowEdges(row: MobileNativeChatRowShape): MobileNativeChatEdges | null {
   const content = row.hidden ? null : mobileNativeChatContentEdges(row)
   const top =
     row.bar === 'above' ? 'line' : (content?.top ?? (row.bar ? 'line' : row.diff ? 'card' : null))
@@ -268,6 +267,9 @@ export function mobileNativeChatRowGaps(
   const turnLine = new Map<number, number>()
   const bottoms = new Map<number, MobileNativeChatEdge>()
   let last: MobileNativeChatEdge | null = null
+  let lastDrawn = -1
+  let lastTurn: string | undefined
+  let replyEnded = false
   for (let index = 0; index < count; index++) {
     const shape = shapeAt(index)
     const edges =
@@ -277,6 +279,13 @@ export function mobileNativeChatRowGaps(
           ? null
           : mobileNativeChatRowEdges(shape)
     if (!edges) {
+      if (shape.turnKey === lastTurn && (last === 'prose' || last === 'actions')) {
+        replyEnded ||= isAgentSessionReplyBoundary(shape.message)
+        // The footer can own a live thought until it settles into a row.
+        if (replyEnded && index === count - 1) {
+          bottoms.set(lastDrawn, 'boundary')
+        }
+      }
       continue
     }
     const content = shape.bar && !shape.hidden ? mobileNativeChatContentEdges(shape) : null
@@ -288,12 +297,16 @@ export function mobileNativeChatRowGaps(
           : mobileNativeChatGap(shape.bar === 'within' ? content.top : content.bottom, 'line')
       )
     }
-    const gap = mobileNativeChatGap(last, edges.top, opensTurn(index))
+    const previous = replyEnded && shape.turnKey === lastTurn ? 'boundary' : last
+    const gap = mobileNativeChatGap(previous, edges.top, opensTurn(index))
     if (gap > 0) {
       above.set(index, gap)
     }
     bottoms.set(index, edges.bottom)
     last = edges.bottom
+    lastDrawn = index
+    lastTurn = shape.turnKey
+    replyEnded = false
   }
   return { above, turnLine, bottoms }
 }

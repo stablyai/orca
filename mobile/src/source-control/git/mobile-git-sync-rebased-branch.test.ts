@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { getEffectiveGitUpstreamStatus } from '../../../../src/shared/git/remotes/git-effective-upstream'
+import type { SendMobileGitRequest } from './mobile-git-request'
 import { runMobileGitSyncSteps } from './use-mobile-git-requests'
 
 const roots: string[] = []
@@ -43,8 +44,9 @@ function publishedBranch(): { root: string; repo: string } {
   return { root, repo }
 }
 
-function hostFor(repo: string) {
-  return async (method: string): Promise<unknown> => {
+function hostFor(repo: string): SendMobileGitRequest {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sync steps check each reply with their own schema
+  return (async (method: string): Promise<unknown> => {
     switch (method) {
       case 'git.fetch':
         return git(repo, 'fetch', '-q')
@@ -63,7 +65,7 @@ function hostFor(repo: string) {
       default:
         throw new Error(method)
     }
-  }
+  }) as SendMobileGitRequest
 }
 
 it('stops before pulling old copies of rebased commits, and still syncs with a teammate', async () => {

@@ -119,7 +119,7 @@ async function migrateOnce(
 }
 
 /** Resolves once main answered every open or close in flight for the file's tabs and its previews'. */
-function pendingTabsOfFileAnswered(worktreeId: string, fileId: string): Promise<void> {
+export function pendingTabsOfFileAnswered(worktreeId: string, fileId: string): Promise<void> {
   const entityIds = [
     fileId,
     ...useAppStore

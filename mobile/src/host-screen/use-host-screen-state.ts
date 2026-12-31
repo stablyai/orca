@@ -44,7 +44,14 @@ export function useHostScreenState(
   )
   const [error, setError] = useState('')
   // Keep action errors separate from identity errors so a failed action cannot replace the list and its recovery controls.
-  const [actionError, setActionError] = useState('')
+  const [otherActionError, setOtherActionError] = useState('')
+  // Kept apart so a new mute clears only its own error; both share one notice.
+  const [muteError, setMuteError] = useState('')
+  const actionError = muteError || otherActionError
+  const setActionError = useCallback((message: string) => {
+    setMuteError('')
+    setOtherActionError(message)
+  }, [])
   const [lastKnownWorktrees, setLastKnownWorktrees] = useState<Worktree[]>(initialCache ?? [])
   const [search, setSearch] = useState('')
   const [view, setView] = useState<MobileViewState>(
@@ -106,6 +113,7 @@ export function useHostScreenState(
     setConfirmRemoveHost,
     setHostProjectGroups,
     setActionError,
+    setMuteError,
     setError,
     setHostLabelById,
     setHostHealthById,

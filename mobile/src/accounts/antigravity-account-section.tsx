@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Text, View } from 'react-native'
 import {
   ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY,
@@ -28,10 +28,11 @@ import type {
   AntigravityAccountSectionView,
   PendingAntigravityMobileSwitch
 } from './antigravity-account-usage-view'
-import { ProviderUsageWindows } from './ProviderUsageWindows'
+import { EarlierUsageContext, ProviderUsageWindows } from './ProviderUsageWindows'
 import { UsageStatusNote } from './usage/UsageStatusNote'
+import { WaitSpinner } from '../components/feedback/WaitSpinner'
 
-export type ProviderAccountSwitch = {
+type ProviderAccountSwitch = {
   /** The host takes a phone's OpenCode, Devin and Antigravity switches. */
   supported: boolean
   /** Saved agy accounts on the host, or null where the phone can't switch them. */
@@ -39,7 +40,7 @@ export type ProviderAccountSwitch = {
   pendingSwitch: PendingAntigravityMobileSwitch | null
   replaceAntigravity: (next: AntigravityAccountState, priorStreamActiveId: string | null) => void
   clearPendingSwitch: () => void
-  reloadAntigravity: () => void
+  reloadAntigravity: (() => void) | null
 }
 
 export function useProviderAccountSwitch(
@@ -50,6 +51,7 @@ export function useProviderAccountSwitch(
   const [supported, setSupported] = useState(false)
   const [antigravity, setAntigravity] = useState<AntigravityAccountState | null>(null)
   const [pendingSwitch, setPendingSwitch] = useState<PendingAntigravityMobileSwitch | null>(null)
+  const [listing, setListing] = useState(false)
   const [antigravityReloadKey, setAntigravityReloadKey] = useState(0)
   // A select replaces the list. A list that started earlier must not write back over it.
   const generation = useRef(0)
@@ -74,10 +76,12 @@ export function useProviderAccountSwitch(
 
   useEffect(() => {
     if (!client || !live) {
+      setListing(false)
       setPendingSwitch(null)
       return
     }
     let cancelled = false
+    setListing(true)
     // Older hosts list these accounts but refuse a phone's switch, so they get no section.
     const stop = startRuntimeCapabilityProbe(client, (capabilities) => {
       if (cancelled) {
@@ -86,6 +90,7 @@ export function useProviderAccountSwitch(
       const switchable = capabilities.includes(PHONE_PROVIDER_ACCOUNT_SWITCH_RUNTIME_CAPABILITY)
       setSupported(switchable)
       if (!switchable || !capabilities.includes(ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY)) {
+        setListing(false)
         setAntigravity(null)
         setPendingSwitch(null)
         return
@@ -104,6 +109,11 @@ export function useProviderAccountSwitch(
         })
         // A failed read keeps the last list.
         .catch(() => {})
+        .finally(() => {
+          if (!cancelled) {
+            setListing(false)
+          }
+        })
     })
     return () => {
       cancelled = true
@@ -116,7 +126,7 @@ export function useProviderAccountSwitch(
     pendingSwitch,
     replaceAntigravity,
     clearPendingSwitch,
-    reloadAntigravity
+    reloadAntigravity: listing ? null : reloadAntigravity
   }
 }
 
@@ -140,19 +150,16 @@ export function AntigravityAccountSection({
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
+  const earlier = useContext(EarlierUsageContext)
   if (view.rows.length === 0) {
     return null
   }
   const renderUsageDetail = (usage: AntigravityAccountRowUsage) => {
-    if (usage.kind === 'none') {
+    if (usage.kind === 'none' || (usage.kind === 'fetching' && earlier)) {
       return undefined
     }
     if (usage.kind === 'fetching') {
-      return (
-        <View style={styles.fetchingDetail}>
-          <ActivityIndicator size="small" color={colors.textSecondary} />
-        </View>
-      )
+      return <WaitSpinner style={styles.fetchingDetail} />
     }
     if (usage.kind === 'cached') {
       return <ProviderUsageWindows limits={usage.limits} now={now} />

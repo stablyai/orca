@@ -61,7 +61,7 @@ On first launch Orca will:
 
 ## Updates
 
-Orca checks the **stable** channel for updates. Under **Settings → General → Updates**, choose **Check** to check without automatic installation, **Install** to download, install, and relaunch automatically, or **Off** to stop background checks. Check is the default for existing installs. With Off, you can still check manually unless a team policy disables it; required team updates can override the local setting. Automatic installation follows your check cadence, channel, and update delay. Orca waits if installation would terminate a live or launching in-process terminal, a WSL move is active, or window state cannot be saved. Agent CLI update checks have a separate switch under **Settings → Agents**.
+Orca checks the **stable** channel for updates. Under **Settings → General → Updates**, choose **Check** to check without automatic installation, **Install** to download updates in the background and then install them with **Restart to Update**, or **Off** to stop background checks. Check is the default for existing installs. With Off, you can still check manually unless a team policy disables it; required team updates can override the local setting. Automatic installation follows your check cadence, channel, and update delay. Orca waits if installation would terminate a live or launching in-process terminal, a WSL move is active, or window state cannot be saved. Agent CLI update checks have a separate switch under **Settings → Agents**.
 
 When agents need to resume or updates need attention, the status bar shows a pill. Open it to find agent resume actions and updates for Orca, servers, skills, and agent CLIs.
 
@@ -146,7 +146,7 @@ Which package manager appears depends on what your system actually has: `apt`, e
 On Linux the [Orca CLI](/docs/cli/reference) installs as **`orca-ide`**, not `orca`. GNOME Orca — the screen reader that ships by default on Ubuntu and other GNOME desktops — already owns `/usr/bin/orca`, and Orca will not shadow it. The `.deb` and `.rpm` packages are named `orca-ide` for the same reason.
 
 - The `.deb` and `.rpm` put `orca-ide` on your `PATH` at install time, as `/usr/bin/orca-ide`.
-- With the AppImage, register the CLI from [Settings → General → Orca CLI](/docs/settings). That installs `~/.local/bin/orca-ide`.
+- With the AppImage, register the CLI from [Settings → General → Command line](/docs/settings). That installs `~/.local/bin/orca-ide`.
 - Inside Orca's own terminals, bare `orca` works. Orca puts a shim on the `PATH` of the terminals it manages, so agents and scripts running there use the same command as on macOS and Windows.
 - On a headless host, a packaged `orca serve` writes a bare `orca` into `~/.local/bin` as it starts, unless a file it does not own already holds that name. It writes that _during_ startup, so it is never what starts the server — the first launch is always [`orca-ide serve`](/docs/remote-servers).
 

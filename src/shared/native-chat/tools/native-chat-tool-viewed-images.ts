@@ -57,19 +57,23 @@ export function nativeChatToolRunViewedImages(
     !blocks.some(
       (block) =>
         isToolCallBlock(block) &&
-        (Boolean(block.outputImagePaths?.length) || nativeChatToolImageReadPath(block) !== null)
+        (Boolean(block.outputImagePaths?.length || block.readImagePaths?.length) ||
+          nativeChatToolImageReadPath(block) !== null)
     )
   ) {
     return NO_IMAGES
   }
   const slots = new Map<string, string | undefined>()
+  const keepSaved = (path: string) => slots.set(path, slots.get(path))
   for (const { call, result } of pairToolBlocks(blocks)) {
     if (!call) {
       continue
     }
     const path = nativeChatToolImageReadPath(call)
     if (path === null) {
-      call.outputImagePaths?.forEach((stored) => slots.set(stored, slots.get(stored)))
+      // Older hosts filed Grok's target_file attachments as reads.
+      call.outputImagePaths?.forEach(keepSaved)
+      call.readImagePaths?.forEach(keepSaved)
     } else if (nativeChatToolLineLabel(call, result).verb === 'read') {
       // Rows saved before `readImagePaths` hold a read's copy in `outputImagePaths`.
       const saved = (call.readImagePaths ?? call.outputImagePaths)?.find(Boolean)

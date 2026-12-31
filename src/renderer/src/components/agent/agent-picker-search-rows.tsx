@@ -6,9 +6,10 @@ import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { translateClaudeBuiltinModelDescription } from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-claude-codex'
 import { translateGrokBuiltinModelDescription } from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-grok'
+import { piModelProviderDetail } from './agent-launch-model-label'
 import { AgentDefaultContextMenu } from './agent-combobox-items'
 import { chatUnavailableLabel, entrySetupLabel } from './launch-menu/agent-menu-row-presentation'
-import { HighlightedText } from '@/components/worktree-jump/rows/worktree-jump-palette-row-content'
+import { HighlightedText } from '@/components/ui/highlighted-text'
 import {
   agentPickerSearchPattern,
   filterAgentPickerEntries,
@@ -18,6 +19,9 @@ import {
 import type { MatchRange } from '../../../../shared/palette-match/normalized-text'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 import { agentMenuRowTooOld } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
+
+/** The choice the model list shows as a button beside its search. */
+export const AGENT_SETTINGS_CHOICE = 'agent-settings'
 
 /** A choice that is not an agent, such as "Blank Terminal" or "Use default agent". */
 export type AgentPickerChoice = {
@@ -32,6 +36,12 @@ export type AgentPickerChoice = {
   checked?: boolean
   /** First in a form's dropdown, over the agent rail, rather than under the card. */
   leading?: boolean
+  /** What it is, which search matches and shows beside it. */
+  searchDetail?: string
+  /** Too many to list: only a search shows it. */
+  searchOnly?: boolean
+  /** A bot or group, and what a bot runs on; one without its own model follows the user's chat default. */
+  bot?: { runsOn?: string; usesChatDefault?: boolean }
   onSelect: () => void
 }
 
@@ -50,6 +60,8 @@ export type AgentLaunchSetupSearch = {
   modelsOnly?: boolean
   /** Rows under the card, which a search also lists. */
   choices?: readonly AgentPickerChoice[]
+  /** Popovers use the command list for choices because they have no dropdown menu. */
+  choicesInList?: boolean
   /** Choices a search lists ahead of those rows, shown elsewhere when not searching. */
   searchChoices?: readonly AgentPickerChoice[]
   /** The agents the results list, for the rail to mark. */
@@ -78,7 +90,15 @@ export function useAgentPickerSearch(search: AgentLaunchSetupSearch | undefined,
       setup.entry.agent === search?.current?.agent && setup.model.id === search.current.model
   )
   const startKey = !agentResults.length && resultStart ? setupRowKey(resultStart) : undefined
-  return { searching, results, agentResults, choices, choiceResults, startKey }
+  return {
+    searching,
+    results,
+    agentResults,
+    choices: search?.choicesInList ? [] : choices,
+    listChoices: search?.choicesInList ? choices : [],
+    choiceResults,
+    startKey
+  }
 }
 
 /** Tells the rail which agents the search lists, once per change of that set. */
@@ -167,6 +187,7 @@ export function AgentPickerSearchResults({
           (choice) => choice.value === setup.choices.options?.effort
         )
         const label = [setup.model.label, effort?.label].filter(Boolean).join(' · ')
+        const provider = piModelProviderDetail(setup.entry, setup.model)
         const detail = details.get(setup)
         return (
           <CommandItem
@@ -180,10 +201,27 @@ export function AgentPickerSearchResults({
             onSelect={() => onPick(setup)}
           >
             <AgentVariantIcon agent={setup.entry.agent} size={14} className="size-3.5 shrink-0" />
-            <span className="min-w-0 flex-1 truncate" title={detail ? `${label} ${detail}` : label}>
-              {highlight(label)}
-              {detail ? <span className="ml-2 text-xs text-muted-foreground">{detail}</span> : null}
-            </span>
+            {provider ? (
+              <span className="flex min-w-0 flex-1 items-baseline" title={`${label} ${provider}`}>
+                <span className="min-w-0 truncate">{highlight(setup.model.label)}</span>
+                {effort ? (
+                  <span className="shrink-0 whitespace-pre">{highlight(` · ${effort.label}`)}</span>
+                ) : null}
+                <span className="ml-2 max-w-1/2 shrink-0 truncate text-xs text-muted-foreground">
+                  {provider}
+                </span>
+              </span>
+            ) : (
+              <span
+                className="min-w-0 flex-1 truncate"
+                title={detail ? `${label} ${detail}` : label}
+              >
+                {highlight(label)}
+                {detail ? (
+                  <span className="ml-2 text-xs text-muted-foreground">{detail}</span>
+                ) : null}
+              </span>
+            )}
             {showLegacyTag && setup.model.isLegacy ? (
               <span
                 data-legacy-tag=""
@@ -198,12 +236,28 @@ export function AgentPickerSearchResults({
           </CommandItem>
         )
       })}
+      <AgentPickerCommandChoices choices={choices} disabled={disabled} />
+    </>
+  )
+}
+
+export function AgentPickerCommandChoices({
+  choices,
+  disabled
+}: {
+  choices: readonly AgentPickerChoice[]
+  disabled?: boolean
+}) {
+  return (
+    <>
       {choices.map((choice) => (
         <CommandItem
           key={`choice\u0000${choice.id}`}
           value={`choice\u0000${choice.id}`}
           selection="palette"
           disabled={disabled}
+          aria-current={choice.checked || undefined}
+          onMouseDown={(event) => event.preventDefault()}
           onSelect={choice.onSelect}
         >
           {choice.icon}

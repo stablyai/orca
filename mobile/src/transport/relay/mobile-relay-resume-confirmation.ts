@@ -7,7 +7,7 @@ import type { RpcResponse } from '../rpc/rpc-wire-types'
 import type { ShowPass } from '../../account/computers/phone-pass'
 
 // Pipelines capability advertisement (counter 1) ahead of pairing.getEndpoints (counter 2) so post-auth RPCs observe capabilities in FIFO order.
-export async function confirmMobileRelayResume(args: {
+async function confirmMobileRelayResume(args: {
   relayHostId: string
   resumeConfirmReqId: string
   hostId?: string
@@ -53,6 +53,7 @@ export function createMobileRelayResumeConfirmationTracker(args: {
   onError: (error: Error) => void
 }) {
   let started = false
+  let completion: Promise<void> | null = null
   let confirmation: DeviceResumeConfirmed | null = null
   let resolvePromise: ((value: DeviceResumeConfirmed | null) => void) | null = null
   const promise = new Promise<DeviceResumeConfirmed | null>((resolve) => {
@@ -62,31 +63,36 @@ export function createMobileRelayResumeConfirmationTracker(args: {
     resolvePromise?.(value)
     resolvePromise = null
   }
-  const start = async (): Promise<void> => {
+  const start = (): Promise<void> => {
+    if (completion) {
+      return completion
+    }
     if (started || args.isClosed()) {
-      return
+      return Promise.resolve()
     }
     started = true
-    try {
-      if (args.showPass) {
-        await args.showPass(args.sendEarlyRpc)
+    completion = (async () => {
+      try {
+        if (args.showPass) {
+          await args.showPass(args.sendEarlyRpc)
+        }
+        const confirmed = await confirmMobileRelayResume(args)
+        if (!confirmed || args.isClosed()) {
+          return
+        }
+        confirmation = confirmed
+        args.onConfirmed(confirmed)
+        settle(confirmed)
+      } catch (error) {
+        args.onError(error instanceof Error ? error : new Error(String(error)))
       }
-      const confirmed = await confirmMobileRelayResume(args)
-      if (!confirmed || args.isClosed()) {
-        return
-      }
-      confirmation = confirmed
-      args.onConfirmed(confirmed)
-      settle(confirmed)
-    } catch (error) {
-      args.onError(error instanceof Error ? error : new Error(String(error)))
-    }
+    })()
+    return completion
   }
   return {
+    // Overlap showPass + capabilities + pairing.getEndpoints with e2ee_auth in strict FIFO order.
     startEarly: (): void => {
-      if (!args.showPass) {
-        void start()
-      }
+      void start()
     },
     startAuthenticated: (connected: () => void): void => {
       if (args.showPass) {
@@ -103,7 +109,7 @@ export function createMobileRelayResumeConfirmationTracker(args: {
   }
 }
 
-export type ResumeConfirmationWaitOutcome<T> =
+type ResumeConfirmationWaitOutcome<T> =
   | { status: 'confirmed'; value: T }
   | { status: 'failed' }
   | { status: 'released-early' }

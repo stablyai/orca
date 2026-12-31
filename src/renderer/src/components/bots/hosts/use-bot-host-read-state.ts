@@ -1,7 +1,7 @@
 // Whether a bot host read has landed, for the surfaces that show its loading and failure.
 import { useCallback, useSyncExternalStore } from 'react'
 import { botRefKey } from '@/lib/bot-hosts'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import type { BotHostRead, BotHostReadState } from './use-bot-host-read'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 

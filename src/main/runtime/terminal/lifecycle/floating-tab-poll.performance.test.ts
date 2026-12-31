@@ -43,7 +43,7 @@ it('polls floating tabs with one liveness check per terminal and no repo or proc
   })
   const hasPty = vi.fn((ptyId: string) => ptyId === PTY_ID)
   const listProcesses = vi.fn(async () => [])
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     getForegroundProcess: async () => null,
@@ -54,11 +54,11 @@ it('polls floating tabs with one liveness check per terminal and no repo or proc
 
   const selector = `id:${FLOATING_TERMINAL_WORKTREE_ID}`
   for (let poll = 0; poll < 2; poll++) {
-    await runtime.listMobileSessionTabs(selector)
-    await runtime.listTerminals(selector)
+    await runtime.parts.tabs.listMobileSessionTabs(selector)
+    await runtime.parts.queries.listTerminals(selector)
   }
 
-  expect((await runtime.listTerminals(selector)).terminals).toEqual([
+  expect((await runtime.parts.queries.listTerminals(selector)).terminals).toEqual([
     expect.objectContaining({ worktreeId: FLOATING_TERMINAL_WORKTREE_ID, connected: true })
   ])
   // 5 reads of one floating terminal.

@@ -6,13 +6,13 @@ import {
   botGroupTurnItems,
   isBotGroupMemberSession,
   type BotGroupMessage
-} from '../../../shared/bots/groups/bot-group'
-import { isQuietBotResult } from '../../../shared/bot-quiet-result'
+} from '#shared/bots/groups/bot-group'
+import { isQuietBotResult } from '#shared/bot-quiet-result'
 import { botWorkAllowed, botWorkAttempt } from '../../runtime/construction/bot-work-allowed'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { BotGroupReplyIntent } from '../../runtime/orchestration/db/bot-groups/bot-group-reply-intents-db'
 import { isHostShuttingDown } from '../../host/host-shutdown-state'
-import { botGroupAnsweredOperation } from '../../../shared/bots/groups/bot-group-turn-operations'
+import { botGroupAnsweredOperation } from '#shared/bots/groups/bot-group-turn-operations'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { requireStructuredHost } from '../chats/bot-chat-session'
 import { runtimeBotGroups, type BotGroupRuntime } from './bot-group-runtime'
@@ -116,9 +116,15 @@ export async function resumeBotGroupReplies(
       drain.retry = drain.lost = false
       try {
         if (lost) {
-          await noteLostGroupEnds(groups, () => current(groups))
+          await noteLostGroupEnds(
+            groups,
+            () => current(groups),
+            () => drainReplies(groups)
+          )
         }
-        drain.retry ||= await drainReplies(groups)
+        // Always drains: a save may have asked for a retry meanwhile.
+        const failed = await drainReplies(groups)
+        drain.retry ||= failed
       } catch (error) {
         if (!isGroupStorageBusy(error)) {
           throw error

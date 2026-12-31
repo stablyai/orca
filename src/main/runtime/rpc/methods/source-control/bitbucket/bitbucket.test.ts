@@ -6,6 +6,7 @@ import type { RpcDispatchStreamingOptions } from '../../../dispatch/dispatcher-s
 import { CLI_AGENT_CALLER_CLIENT_CAPABILITY } from '#shared/remote-runtime/cli-agent-caller-capability'
 import { BitbucketConnectParams } from '#shared/rpc-contract/source-control/bitbucket-params'
 import { BITBUCKET_METHODS } from './bitbucket'
+import { noClientBrowserPages } from '../../../testing/no-client-browser-pages.test-fixtures'
 
 const mocks = vi.hoisted(() => ({
   connect: vi.fn(),
@@ -31,7 +32,14 @@ describe('bitbucket credential RPCs', () => {
     mocks.connect.mockResolvedValue({ ok: true, account: 'dev' })
     const dispatcher = new RpcDispatcher({
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the dispatcher reads the runtime ID; the handlers use the credential store.
-      runtime: { getRuntimeId: () => 'runtime-test' } as OrcaRuntimeService,
+      runtime: {
+        parts: {
+          host: {
+            getRuntimeId: () => 'runtime-test'
+          },
+          browser: noClientBrowserPages
+        }
+      } as unknown as OrcaRuntimeService,
       methods: BITBUCKET_METHODS
     })
     const paired = {

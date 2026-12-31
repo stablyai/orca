@@ -10,7 +10,9 @@ const phone = vi.hoisted(() => ({
   remove: async (_hostId: string): Promise<void> => {},
   detach: () => {},
   storageWorks: true,
-  heard: new Array<string>()
+  heard: new Array<string>(),
+  page: 'host-1',
+  left: 0
 }))
 const nothing = vi.hoisted(() => () => ({}))
 
@@ -18,6 +20,11 @@ vi.mock('react-native', () => ({
   Platform: { OS: 'ios' },
   AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) }
 }))
+vi.mock('expo-router', () => ({
+  useRouter: () => ({ dismissTo: () => void (phone.left += 1) }),
+  useGlobalSearchParams: () => ({ hostId: phone.page })
+}))
+vi.mock('../sign-in-service-url', () => ({ computersServiceUrl: 'https://computers.example.com' }))
 vi.mock('./phone-computers', () => ({
   phoneComputers: {
     start: (remove: typeof phone.remove) => ((phone.remove = remove), () => {})
@@ -38,7 +45,7 @@ vi.mock('../../host-catalog/host-store', () => ({
   }
 }))
 vi.mock('../../storage/preferences', () => ({
-  loadPushNotificationsEnabled: async () => true,
+  readPushNotificationsPreference: async () => ({ loaded: true, value: true }),
   loadRemotePushHostRegistrations: async () => ({ registered: ['host-1'], pending: [] }),
   saveRemotePushHostRegistrations: async () => {}
 }))
@@ -86,7 +93,7 @@ vi.mock('../../host-descriptors/direct-pairing-installations', () => ({
 }))
 
 beforeEach(async () => {
-  Object.assign(phone, { storageWorks: true, heard: [] })
+  Object.assign(phone, { storageWorks: true, heard: [], left: 0 })
   const push = await import('../../notifications/push-registration')
   const client: Parameters<typeof attachPushRegistration>[1] = {
     sendRequest: async (method) => {
@@ -109,4 +116,11 @@ it('closes the connection even when the computer can’t be removed', async () =
   phone.storageWorks = false
   await expect(phone.remove('host-1')).rejects.toThrow('storage is full')
   expect(phone.heard).toContain('closed')
+})
+
+it('leaves the page of a computer that goes, and no other', async () => {
+  await phone.remove('host-2')
+  expect(phone.left).toBe(0)
+  await phone.remove('host-1')
+  expect(phone.left).toBe(1)
 })

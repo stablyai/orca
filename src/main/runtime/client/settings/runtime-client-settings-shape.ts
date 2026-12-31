@@ -1,84 +1,28 @@
 // What a paired client reads and may write of this host's settings.
 
 import type * as z from 'zod'
-import { isBotsEnabled } from '../../../../shared/bots-switch'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { ReportedHostOwnedSettings } from '../../../../shared/settings/host-owned-settings'
-import type { VoiceSettings } from '../../../../shared/speech/speech-types'
-import {
-  normalizeGlobalWindowsRuntimeDefault,
-  type GlobalWindowsRuntimeDefault
-} from '../../../../shared/execution-host/project-runtime-preference'
-import { hostNativeChatDefaults } from '../../../../shared/native-chat/settings/native-chat-providers'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import {
-  mergeWorkspaceCleanupRulesInput,
-  type WorkspaceCleanupRules
-} from '../../../../shared/workspace-cleanup/workspace-cleanup-policy'
-import { legacyLaunchTextUpdates } from '../../../../shared/agent-launch/choices/agent-launch-permission-updates'
-import { getDefaultNotificationSettings } from '../../../../shared/notifications/notification-settings-defaults'
-import type {
-  HostNotificationSettings,
-  NotificationSettings
-} from '../../../../shared/notifications/notification-settings-types'
-import type { SourceControlAiActionDefaults } from '../../../../shared/source-control/ai/recipes/source-control-ai-actions'
-import type { NativeChatDefaultSettings } from '../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
+import { isBotsEnabled } from '#shared/bots-switch'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { normalizeGlobalWindowsRuntimeDefault } from '#shared/execution-host/project-runtime-preference'
+import { hostNativeChatDefaults } from '#shared/native-chat/settings/native-chat-providers'
+import { mergeWorkspaceCleanupRulesInput } from '#shared/workspace-cleanup/workspace-cleanup-policy'
+import { legacyLaunchTextUpdates } from '#shared/agent-launch/choices/agent-launch-permission-updates'
+import { getDefaultNotificationSettings } from '#shared/notifications/notification-settings-defaults'
+import type { NotificationSettings } from '#shared/notifications/notification-settings-types'
 import {
   applyHostChatNamingUpdate,
-  projectHostChatNamingSettings,
-  type HostChatNamingSettings
-} from '../../../../shared/settings/host-chat-naming-settings'
-import type { SettingsUpdate } from '../../../../shared/rpc-contract/client-ui/client-settings-params'
-import {
-  withoutSettingsLeftOutOfUpdateReply,
-  type ClientReadableSettings,
-  type SettingLeftOutOfUpdateReply
-} from './client-readable-settings'
+  projectHostChatNamingSettings
+} from '#shared/settings/host-chat-naming-settings'
+import type { RuntimeClientSettings } from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
+import type { SettingsUpdate } from '#shared/rpc-contract/client-ui/client-settings-params'
+import type { SettingLeftOutOfUpdateReply } from '#shared/rpc-contract/client-ui/client-readable-setting-declarations'
+import { withoutSettingsLeftOutOfUpdateReply } from './client-readable-settings'
 
 /** Which Orca cloud services this host registered; hosts that predate them register none. */
 export type RuntimeSharingServicePresence = {
   artifacts(): boolean
   skills(): boolean
 }
-
-export type RuntimeClientSettings = Pick<
-  GlobalSettings,
-  | 'botsEnabled'
-  | 'defaultTuiAgent'
-  | 'defaultWorktreeHostId'
-  | 'newWorkspaceSetupOnly'
-  | 'disabledTuiAgents'
-  | 'agentCmdOverrides'
-  | 'agentDefaultArgs'
-  | 'agentDefaultEnv'
-  | 'worktreeVisibilityDefaults'
-  | 'machineName'
-  | 'nativeChatPermissionMode'
-  | 'botFollowUps'
-  | 'nativeChatQueueFollowUps'
-  | 'nativeChatCiResultLines'
-> & {
-  /** Present on hosts that accept paired edits to their artifact publishing setting. */
-  artifactSharingBlockedByTeam?: boolean
-  /** Always set; older hosts omit it, so clients must not write it to them (settings.update is strict). */
-  workspaceCleanupPolicy: WorkspaceCleanupRules
-  hostSettingOverrides: RuntimeHostDisplayLabelOverrides
-  sourceControlAi: RuntimeClientSourceControlAi
-  /** This host's Chat or CLI choice for new agents; null on a headless host nobody set one on. Absent on older hosts. */
-  nativeChatDefaults: NativeChatDefaultSettings | null
-  /** Windows host default for local projects without a saved runtime preference. Absent on older hosts. */
-  localWindowsRuntimeDefault: GlobalWindowsRuntimeDefault
-  /** Models directory and microphone stay host-private. */
-  voice: Pick<VoiceSettings, 'enabled' | 'sttModel'>
-  /** Not `notifications`: older paired browsers merge that key over their own switches. */
-  hostNotifications: HostNotificationSettings
-  /** This host's conversationName recipe, model override, and custom naming command. Projected only for paired desktop callers (#72122). */
-  chatNaming?: HostChatNamingSettings
-  /** Where a phone's Linear account setup goes (the "New projects open on" host); the phone reads it once
-   *  when setup starts so a later change cannot move the key. Absent on older hosts. */
-  trackerAccountHost: ExecutionHostId
-} & ReportedHostOwnedSettings &
-  ClientReadableSettings
 
 export function projectRuntimeClientSettingsDefaults(
   settings: Parameters<typeof hostNativeChatDefaults>[0] &
@@ -124,6 +68,7 @@ export type RuntimeClientSettingsUpdateReply = Omit<
   | 'chatNaming'
   | SettingLeftOutOfUpdateReply
   | 'localWindowsRuntimeDefault'
+  | 'newChatsStartIn'
 > &
   Partial<
     Pick<
@@ -132,16 +77,42 @@ export type RuntimeClientSettingsUpdateReply = Omit<
     >
   >
 
-/** Strip desktop-only chatNaming from settings replies sent to non-desktop callers (#72122). */
-export function omitChatNamingForNonDesktopCaller<T extends { chatNaming?: unknown }>(
-  settings: T
-): T {
-  if (!Object.hasOwn(settings, 'chatNaming')) {
-    return settings
+function omitCustomAgentEnvForNonDesktopCaller<T extends { env?: unknown }>(
+  agents: readonly T[] | undefined
+): readonly T[] | undefined {
+  if (!Array.isArray(agents)) {
+    return agents
   }
-  const { chatNaming: _chatNaming, ...rest } = settings
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: chatNaming is optional on T.
-  return rest as T
+  return agents.map((agent) => {
+    if (!Object.hasOwn(agent, 'env')) {
+      return agent
+    }
+    const { env: _env, ...rest } = agent
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: env is optional on CustomAcpAgentConfig / CustomCliAgentConfig.
+    return rest as T
+  })
+}
+
+/** Strip desktop-only chatNaming and custom-agent env secrets from settings replies sent to non-desktop callers (#72122). */
+export function omitChatNamingForNonDesktopCaller<
+  T extends {
+    chatNaming?: unknown
+    customAcpAgents?: readonly { env?: unknown }[]
+    customCliAgents?: readonly { env?: unknown }[]
+  }
+>(settings: T): T {
+  const { chatNaming: _chatNaming, ...withoutNaming } = settings
+  const next: Record<string, unknown> = Object.hasOwn(settings, 'chatNaming')
+    ? { ...withoutNaming }
+    : { ...settings }
+  if (Array.isArray(settings.customAcpAgents)) {
+    next.customAcpAgents = omitCustomAgentEnvForNonDesktopCaller(settings.customAcpAgents)
+  }
+  if (Array.isArray(settings.customCliAgents)) {
+    next.customCliAgents = omitCustomAgentEnvForNonDesktopCaller(settings.customCliAgents)
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only strips optional chatNaming and optional env keys from custom agent entries.
+  return next as T
 }
 
 export function projectRuntimeClientSettingsUpdateReply(
@@ -150,6 +121,7 @@ export function projectRuntimeClientSettingsUpdateReply(
 ): RuntimeClientSettingsUpdateReply {
   const {
     localWindowsRuntimeDefault: _localWindowsRuntimeDefault,
+    newChatsStartIn: _newChatsStartIn,
     botsEnabled,
     antigravityChatNaming,
     chatNaming,
@@ -168,18 +140,6 @@ export function projectRuntimeClientSettingsUpdateReply(
       : {})
   }
 }
-
-/** The Source Control AI switch and saved per-action launch recipes (agent, prompt template, agent args), already migrated. */
-export type RuntimeClientSourceControlAi = {
-  /** Absent on older hosts, which read as on. */
-  enabled: boolean
-  actions: SourceControlAiActionDefaults
-}
-
-/** Safe paired projection: host labels only; filesystem defaults stay host-private. */
-export type RuntimeHostDisplayLabelOverrides = Partial<
-  Record<ExecutionHostId, { displayLabel: string }>
->
 
 /** What `settings.update` accepts: its schema is the list. */
 export type RuntimeClientSettingsUpdate = z.output<typeof SettingsUpdate>

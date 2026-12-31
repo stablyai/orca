@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type {
-  NativeChatAnswerOperation,
-  NativeChatAnswerSendHooks,
-  NativeChatAnswerSource
+import {
+  nativeChatAnswerEditedAway,
+  type NativeChatAnswerOperation,
+  type NativeChatAnswerSendHooks,
+  type NativeChatAnswerSource
 } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-answer'
 import { createNativeChatAnswerGivenBackHook } from '../../../../../../src/shared/native-chat/input/questions/use-native-chat-answer-given-back'
 
@@ -27,7 +28,10 @@ export function useMobileNativeChatAskHold(source: NativeChatAnswerSource | unde
     queuedCards: source?.queuedCards,
     working: source?.working === true
   })
-  const held = operation !== null && !givenBack
+  const held =
+    operation !== null &&
+    !givenBack &&
+    !(source && nativeChatAnswerEditedAway(operation, source.queuedCards, source.submissions))
   const start = (): NativeChatAnswerOperation => {
     const current: NativeChatAnswerOperation = { inFlight: true }
     operationRef.current = current

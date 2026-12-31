@@ -67,7 +67,7 @@ describe('tui-idle on a launched ZCode (#70200)', () => {
       size: { cols: 200, rows: 50 },
       getAgentStatusSnapshotForPane: (paneKey) => hookRows.filter((r) => r.paneKey === paneKey)
     })
-    await runtime.listTerminals()
+    await runtime.parts.queries.listTerminals()
     const pty = runtime.parts.records.ptysById.get(PTY_ID)
     if (!pty) {
       throw new Error('the harness pane has no runtime record')

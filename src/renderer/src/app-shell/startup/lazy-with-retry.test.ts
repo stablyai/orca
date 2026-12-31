@@ -4,8 +4,8 @@ import { createRoot } from 'react-dom/client'
 import { jsx } from 'react/jsx-runtime'
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { ORCA_RENDERER_UNLOAD_PREVENTED_EVENT } from '../../../../shared/app-lifecycle/shutdown/renderer-shutdown-events'
-import { ORCA_APP_RESTART_ABORTED_EVENT } from '../../../../shared/updater/updater-renderer-events'
+import { ORCA_RENDERER_UNLOAD_PREVENTED_EVENT } from '#shared/app-lifecycle/shutdown/renderer-shutdown-events'
+import { ORCA_APP_RESTART_ABORTED_EVENT } from '#shared/updater/updater-renderer-events'
 import { lazyWithPreload, type LazyChunkLoadError, type loadLazyWithRetry } from './lazy-with-retry'
 
 const RELOAD_GUARD_KEY = `orca:lazy-chunk-reload-attempted:${ORCA_BUILD_COMMIT}`
@@ -187,6 +187,53 @@ class RetryBoundary extends Component<{ children: ReactNode }, { failed: boolean
       : this.props.children
   }
 }
+
+it('keeps a withdrawn recovery for the next live load and spends it once across shared mounts', async () => {
+  vi.resetModules()
+  const { lazyWithLocalRetry } = await import('./lazy-with-retry')
+  vi.useFakeTimers()
+  vi.stubGlobal('api', {
+    app: {
+      isInstalledBundleReplaced: async () => true,
+      restart: async () => {
+        throw new Error('checkpoint refused')
+      }
+    }
+  })
+  const Lazy = lazyWithLocalRetry<typeof LoadedView>(chunkFailure, { keepRecoveryOnUnmount: true })
+  const mount = () =>
+    render(
+      createElement(RetryBoundary, null, createElement(Lazy, { label: 'shared', fallback: null }))
+    )
+  const settle = async () => {
+    await act(async () => {
+      await vi.runAllTimersAsync()
+      await Lazy.getPending()
+    })
+  }
+
+  const key = 'orca:lazy-chunk-restart-attempted'
+  try {
+    const first = mount()
+    const second = mount()
+    first.unmount()
+    second.unmount()
+    await settle()
+    expect(sessionStorage.getItem(key)).toBeNull()
+
+    const remaining = mount()
+    mount().unmount()
+    await settle()
+    expect(sessionStorage.getItem(key)).toBe('1')
+    remaining.unmount()
+
+    mount()
+    await settle()
+    expect(sessionStorage.getItem(key)).toBe('1')
+  } finally {
+    sessionStorage.removeItem(key)
+  }
+})
 
 it('reveals WithFallback right after a short import resolves without a 300 ms Suspense hold', async () => {
   let resolveImport!: (mod: { default: typeof LoadedView }) => void

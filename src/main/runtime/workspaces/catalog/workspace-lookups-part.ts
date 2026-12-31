@@ -83,6 +83,7 @@ export class WorkspaceLookupsPart implements Lookups {
     selection: this.workspaceSelection,
     folderToWorktree: (folder) => this.folderWorkspaceToResolvedWorktree(folder),
     resolveGitWorktree: (...args) => this.resolveGitWorktreeSelector(...args),
+    savedLocalWorktree: (worktreeId) => this.worktreeCatalog.savedLocal(worktreeId),
     showWorktree: (selector, hostId) => this.showManagedWorktree(selector, hostId)
   })
   private readonly reviewCheckouts = new HostedReviewCheckouts({
@@ -327,8 +328,12 @@ export class WorkspaceLookupsPart implements Lookups {
     return this.agentEnvironment.detectionHostOf(worktreeId, repoId)
   }
 
-  detectProjectLaunchContext(repoSelector: string, onlyTuiAgent?: TuiAgent) {
-    return this.agentEnvironment.projectLaunch.detect(repoSelector, onlyTuiAgent)
+  detectProjectLaunchContext(
+    repoSelector: string,
+    onlyTuiAgent?: TuiAgent,
+    options?: { wakeWslDistro?: boolean }
+  ) {
+    return this.agentEnvironment.projectLaunch.detect(repoSelector, onlyTuiAgent, options)
   }
 
   // Files, references and hosted reviews of a workspace.

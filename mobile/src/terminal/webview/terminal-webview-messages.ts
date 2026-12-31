@@ -43,6 +43,7 @@ export type TerminalWebViewCommand =
       // Width-reflow replay contains the same rewrapped content; preserve reader position instead of jumping to bottom.
       preserveScroll?: boolean
       frame: TerminalFrame | null
+      onShown?: () => void
     } & Partial<TerminalHostSettings>)
   | { type: 'set-font-scale'; id?: number; fontScale: number }
   | { type: 'set-font-style'; id?: number; fontStyle: TerminalFontStyle; fontFaceCss?: string }
@@ -50,6 +51,7 @@ export type TerminalWebViewCommand =
   | { type: 'reflow'; id?: number; cols: number; rows: number; frame: TerminalFrame | null }
   | { type: 'clear'; id?: number }
   | { type: 'scroll-to-bottom'; id?: number }
+  | { type: 'stop-scroll'; id?: number }
   | { type: 'reset-zoom'; id?: number }
   | { type: 'cancel-select'; id?: number }
   | { type: 'do-select-all'; id?: number }

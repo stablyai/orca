@@ -31,7 +31,11 @@ export async function readWslBridgeDistroRegistrations(
   }
   // Docker Desktop's distros can't be hosts (the add path refuses them), so they get no card.
   const userDistros = new Set(filterUserWslDistros(registrations.map(({ distro }) => distro)))
-  return registrations
+  const listed = registrations
     .filter(({ distro }) => userDistros.has(distro))
-    .map(({ distro, version }) => ({ name: distro, version }))
+    .map(({ distro, version }): WslBridgeDistroRegistration => ({ name: distro, version }))
+  // Alone it would turn an empty list, read as unknown, into one that lists distros.
+  return registrations.hasUnnamed && listed.length > 0
+    ? [...listed, { name: '', version: null }]
+    : listed
 }

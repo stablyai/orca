@@ -32,12 +32,18 @@ export const BOT_COULD_NOT_FINISH_COPY = {
 export function runtimeBotOwnerNotice(runtime: OrcaRuntimeService): BotOwnerNoticeDeps {
   return {
     notify: (notice) => {
-      if (notice.worktreeId && runtime.isWorkspaceNotificationMuted(notice.worktreeId)) {
+      if (
+        notice.worktreeId &&
+        runtime.parts.catalog.isWorkspaceNotificationMuted(notice.worktreeId)
+      ) {
         return
       }
-      runtime.dispatchOwnerNotice(notice, runtime.requireStore().getSettings().notifications)
+      runtime.parts.events.mobileNotifications.dispatchOwnerNotice(
+        notice,
+        runtime.parts.host.requireStore().getSettings().notifications
+      )
     },
-    withdrawReplacedQuestion: (uid) => runtime.botItems.withdrawReplacedQuestion(uid),
+    withdrawReplacedQuestion: (uid) => runtime.parts.bots.botItems.withdrawReplacedQuestion(uid),
     isOwnerAutomation: (target) => isOwnerWork(workPersonOfAutomation(runtime, target))
   }
 }
@@ -121,11 +127,15 @@ export function alertBotCouldNotStart(
 export function runtimeBotRunRefusals(
   runtime: OrcaRuntimeService
 ): (automation: Pick<Automation, 'name' | 'bot'>, error: string) => void {
-  return botRunRefusalAlerts(runtimeBotOwnerNotice(runtime), () => runtime.bots.list())
+  return botRunRefusalAlerts(runtimeBotOwnerNotice(runtime), () =>
+    runtime.parts.bots.records.list()
+  )
 }
 
 export function runtimeBotRunsNotLaunched(
   runtime: OrcaRuntimeService
 ): (automation: Pick<Automation, 'name' | 'bot'>) => void {
-  return botRunNotLaunchedAlerts(runtimeBotOwnerNotice(runtime), () => runtime.bots.list())
+  return botRunNotLaunchedAlerts(runtimeBotOwnerNotice(runtime), () =>
+    runtime.parts.bots.records.list()
+  )
 }

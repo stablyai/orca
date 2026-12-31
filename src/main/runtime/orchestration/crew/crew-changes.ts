@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { CrewReadDependencies } from './crew-read-dependencies'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 
 /** `assignments`: scoped Dispatches' own rows changed (stage, liveness), not who a crew shows. */
 /** `identity`: the runtime's terminal records changed somewhere; a crew rebuilds only if what its

@@ -18,7 +18,7 @@ import { awaitingCurrentRequestsAuthority } from '../../../../../src/shared/agen
 
 type PromptIdentity = { itemId: string; expectedRevision: number }
 
-export async function requestMobileStructuredAgentSessionCancel(args: {
+async function requestMobileStructuredAgentSessionCancel(args: {
   client: RpcClient | null
   sessionId: string | null
   enabled: boolean
@@ -84,7 +84,7 @@ async function sendStop(input: {
   hostUpdate: string | undefined
 }): Promise<boolean> {
   const result: StructuredAgentSessionMutationCallResult<AgentSessionCancelResult> =
-    await requestStructuredAgentSessionMutation<AgentSessionCancelResult>({
+    await requestStructuredAgentSessionMutation({
       client: input.client,
       method: 'agentSession.cancel',
       fingerprintMethod: 'agentSession.cancel',

@@ -76,7 +76,7 @@ export const githubRepoSlugRead = bindDeferredRpcOperation(
   })
 )
 
-export const githubWorkItemByNumberRead = bindDeferredRpcOperation(
+const githubWorkItemByNumberRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'github.work-item-by-number',
     method: 'github.workItem',

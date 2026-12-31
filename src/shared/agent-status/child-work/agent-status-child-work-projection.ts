@@ -8,7 +8,7 @@ const LEGACY_PROVIDER_ID_MAX_LENGTH = 64
 const BACKGROUND_PROVIDER_ID_MAX_LENGTH = 512
 
 /** Project views and legacy background tasks through one shape; legacy task state remains optional for older hosts. */
-export type AgentChildWorkLegacyProjectionCandidate = Pick<
+type AgentChildWorkLegacyProjectionCandidate = Pick<
   AgentChildWorkView,
   'kind' | 'membership' | 'firstObservedAt' | 'stoppable'
 > &

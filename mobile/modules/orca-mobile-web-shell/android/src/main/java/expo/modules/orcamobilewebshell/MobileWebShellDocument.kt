@@ -46,6 +46,8 @@ internal interface MobileWebShellDocumentSink {
 @SuppressLint("SetJavaScriptEnabled")
 internal class MobileWebShellDocument(private val context: Context) {
   var sink: MobileWebShellDocumentSink? = null
+  /** One of the app's own screens, which leaves room for a page kept ready behind it. */
+  var isAppPage = false
   private var bridgeInstalled = false
   private val bridgeGate = MobileWebShellBridgeGate()
   // The page sends ready before native replies; volatile proxy state crosses interceptor/UI threads.

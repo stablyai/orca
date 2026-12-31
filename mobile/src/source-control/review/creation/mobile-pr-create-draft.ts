@@ -8,7 +8,10 @@ import {
   normalizeCreateReviewBaseSearchResults
 } from '../../../../../src/shared/source-control/hosted-review/hosted-review-refs'
 import { TEXT_GENERATION_CLIENT_TIMEOUT_MS } from '../../../../../src/shared/text-generation/text-generation-client-timeout'
-import type { HostedReviewProvider } from '../../../../../src/shared/source-control/hosted-review/hosted-review-contracts'
+import {
+  hostedReviewProviderSupportsDraft,
+  type HostedReviewProvider
+} from '../../../../../src/shared/source-control/hosted-review/hosted-review-contracts'
 import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../../git/git-status-reply-schema'
 import { fetchMobileGitHistory } from '../../history/mobile-git-history'
 import type {
@@ -16,6 +19,7 @@ import type {
   MobileGitHistoryResult
 } from '../../history/git-history-reply-schema'
 import { getMobilePrEligibilityReadiness } from './mobile-open-pr-prefill'
+import { readMobilePrCreationDefaults } from './mobile-pr-creation-defaults'
 import {
   mobileRepoSelectorFromWorktreeId,
   resolveMobileHostedReviewPrefill as resolveMobilePrPrefill
@@ -33,6 +37,7 @@ export type MobilePrCreateDraft = {
   title: string
   body: string
   base: string
+  draft: boolean
 }
 
 const HOSTED_PROVIDERS: readonly HostedReviewProvider[] = [
@@ -54,12 +59,15 @@ export async function loadMobilePrCreateDraft(
   const readHistory = () =>
     fetchMobileGitHistory(client, worktreeId, undefined, wakeWslDistro).catch(() => null)
   const historyRead = readHistory()
-  const prefill = await resolveMobilePrPrefill(client, worktreeId, {
+  const prefillRead = resolveMobilePrPrefill(client, worktreeId, {
     branch: input.branch,
     title: '',
     ...getMobilePrEligibilityReadiness(input.status),
-    wakeWslDistro
+    wakeWslDistro,
+    includeTemplate: true
   })
+  const defaultsRead = readMobilePrCreationDefaults(client, worktreeId, prefillRead)
+  const prefill = await prefillRead
   // A dropped connection fails both reads; the retry waits for the reconnect.
   // A failed history read still leaves the branch-name seed.
   const eligibilityFailed = prefill.canCreate === undefined
@@ -69,12 +77,13 @@ export async function loadMobilePrCreateDraft(
         .toReversed()
         .map((item) => ({ subject: item.subject ?? '', body: commitBody(item.message) }))
     : []
+  const defaults = await defaultsRead
   const seed = resolveCreateReviewSeedFromCommits({
     branch: input.branch,
     eligibility: {
       provider: HOSTED_PROVIDERS.find((value) => value === prefill.provider),
       title: prefill.title,
-      body: prefill.body
+      body: defaults.useTemplate ? prefill.body : ''
     },
     commits
   })
@@ -82,7 +91,8 @@ export async function loadMobilePrCreateDraft(
     prefill,
     title: seed.title,
     body: seed.body,
-    base: prefill.base
+    base: prefill.base,
+    draft: defaults.draft && hostedReviewProviderSupportsDraft(prefill.provider)
   }
 }
 
@@ -153,7 +163,7 @@ export async function searchMobilePrBaseRefs(
 }
 
 // The ahead count names the branch's own commits only in linear history; a merge in range means unknown.
-export function branchCommitsSinceBase(
+function branchCommitsSinceBase(
   result: MobileGitHistoryResult,
   commitsAhead: number | null | undefined
 ): MobileGitHistoryItem[] {

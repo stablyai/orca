@@ -1,3 +1,4 @@
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { describe, expect, it } from 'vitest'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { botRulesBlock, botRulesSections, botSessionPreamble } from '../turns/bot-preamble'
@@ -9,6 +10,7 @@ describe('per-bot chat app rules outside the shared preamble cache', () => {
   it('never leaks one bot’s connected chat apps through the shared rules cache', async () => {
     const slackBot = {
       id: 'b-slack',
+      choices: BOT_WORK_CHOICE_DEFAULTS,
       name: 'SlackBot',
       agent: 'claude' as const,
       folderWorkspaceId: 'home-slack',
@@ -17,6 +19,7 @@ describe('per-bot chat app rules outside the shared preamble cache', () => {
     }
     const plainBot = {
       id: 'b-plain',
+      choices: BOT_WORK_CHOICE_DEFAULTS,
       name: 'PlainBot',
       agent: 'claude' as const,
       folderWorkspaceId: 'home-plain',
@@ -41,5 +44,27 @@ describe('per-bot chat app rules outside the shared preamble cache', () => {
     expect(botRulesBlock('claude')).toBe(botRulesSections('claude').block)
     expect(botRulesBlock('claude', null, ['slack'])).toBe(botRulesSections('claude').block)
     expect(botRulesBlock('claude', null, [])).not.toContain('Slack is always you, the bot:')
+  })
+
+  it('tells an assistant how questions reach Slack and its other chats, when it has both', () => {
+    const slack = { slack: { appId: 'A1', teamId: 'T1' } }
+    const telegramBots = [{ telegramBotId: '900', botUsername: 'scout_bot' }]
+    const [inSlack, inChat] = [
+      'your own Slack thread/DM, `item set` says',
+      "Ask an item's decision with"
+    ]
+    const both = botRulesBlock('claude', {
+      name: 'Both',
+      choices: BOT_WORK_CHOICE_DEFAULTS,
+      ...slack,
+      telegramBots
+    })
+    expect([both.includes(inSlack), both.includes(inChat)]).toEqual([true, true])
+    const only = botRulesBlock('claude', {
+      name: 'Slack',
+      choices: BOT_WORK_CHOICE_DEFAULTS,
+      ...slack
+    })
+    expect([only.includes(inSlack), only.includes(inChat)]).toEqual([true, false])
   })
 })

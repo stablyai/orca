@@ -2,6 +2,7 @@
 import {
   CHAT_TREE_CAPS,
   botOwnChatTree,
+  isConnectorChatOrigin,
   type BotChatTreeChat,
   type BotChatTreeWorker
 } from './bot-chat-tree'
@@ -19,7 +20,7 @@ export type BotChatSearchHit = {
   olderRuns?: BotChatOlderRuns
 }
 
-export type BotChatOlderRuns = {
+type BotChatOlderRuns = {
   chats: BotChatTreeChat[]
   unread: boolean
 }
@@ -76,7 +77,7 @@ export const BOT_CHAT_TREE_FIRST_SHOWN: BotChatTreeShown = {
   finished: CHAT_TREE_CAPS.finishedShown
 }
 
-export type BotChatTreeSlice = {
+type BotChatTreeSlice = {
   running: BotChatTreeWorker[]
   finished: BotChatTreeWorker[]
   /** Running workers past the shown ones. */
@@ -308,7 +309,5 @@ export function botChatPlace(chat: BotChatTreeChat): string | null {
   if (chat.originLabel && !chat.title.startsWith(chat.originLabel)) {
     return chat.originLabel
   }
-  return chat.origin === 'slack' || chat.origin === 'linear' || chat.origin === 'github'
-    ? CONNECTOR_SOURCE_NAMES[chat.origin]
-    : null
+  return isConnectorChatOrigin(chat.origin) ? CONNECTOR_SOURCE_NAMES[chat.origin] : null
 }

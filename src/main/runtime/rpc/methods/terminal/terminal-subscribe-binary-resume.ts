@@ -14,7 +14,7 @@ export function tryPublishResumedOutput(
   resume: NonNullable<TerminalSubscribeParams['resume']>
 ): boolean {
   const { runtime, ptyId, emit } = args
-  const size = runtime.getTerminalSize(ptyId)
+  const size = runtime.parts.ptyHost.getTerminalSize(ptyId)
   // Spend the presented token first, so even a declined resume can never be replayed.
   const gap = claimTerminalStreamResume(
     resume.streamToken,
@@ -33,7 +33,7 @@ export function tryPublishResumedOutput(
   ) {
     return false
   }
-  state.displayMode = runtime.getMobileDisplayMode(ptyId)
+  state.displayMode = runtime.parts.views.getMobileDisplayMode(ptyId)
   emit({
     type: 'subscribed',
     streamId: state.streamId,
@@ -42,13 +42,13 @@ export function tryPublishResumedOutput(
     cols: size?.cols,
     rows: size?.rows,
     displayMode: state.displayMode,
-    seq: runtime.getLayout(ptyId)?.seq,
+    seq: runtime.parts.views.getLayout(ptyId)?.seq,
     outputAck: true,
     streamToken: streamToken.token,
     resumed: true
   })
   state.lastResizeCols = size?.cols
-  ledger.anchor(gap.seq)
+  ledger.anchor(gap.seq, gap.before, gap.continuation)
   state.buffering = false
   // Output buffered during this subscribe goes out as it would live; only older queries were answered elsewhere.
   const bufferedOutput = state.pendingOutput.splice(0)
@@ -57,7 +57,19 @@ export function tryPublishResumedOutput(
     typeof firstBuffered?.meta?.seq === 'number'
       ? firstBuffered.meta.seq - (firstBuffered.meta.rawLength ?? firstBuffered.data.length)
       : Number.POSITIVE_INFINITY
-  const missed = buildResumeGapChunk(gap.output.filter((chunk) => chunk.seq <= bufferedStartSeq))
+  if (gap.continuation) {
+    // These bytes were already filtered and counted through gap.seq on the previous stream.
+    state.outputBatcher.push(gap.continuation, {
+      seq: gap.seq,
+      rawLength: 0,
+      transformed: true,
+      filteredReplay: 'continuation'
+    })
+  }
+  const missed = buildResumeGapChunk(
+    gap.output.filter((chunk) => chunk.seq <= bufferedStartSeq),
+    gap.before
+  )
   if (missed) {
     state.outputBatcher.push(missed.data, missed.meta)
   }
@@ -73,7 +85,7 @@ export function tryPublishResumedOutput(
   console.log('[mobile-terminal-stream] resumed', {
     terminal: args.params.terminal,
     streamId: state.streamId,
-    missedUnits: missed?.data.length ?? 0,
+    missedUnits: (gap.continuation?.length ?? 0) + (missed?.data.length ?? 0),
     bufferedChunks: bufferedOutput.length
   })
   return true

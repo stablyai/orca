@@ -1,9 +1,10 @@
 import { useCallback, useLayoutEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { BrowserScreencastFrameMetadata } from '../screencast/browser-screencast-protocol'
+import { MOBILE_BROWSER_FRAME_MIN_INTERVAL_MS } from '../screencast/browser-screencast-request-parameters'
 import { shouldSurfaceBrowserError } from '../screencast/mobile-browser-frame-state'
 import { browserPointerMove, browserPointerWheel } from './mobile-browser-command-operations'
-import type { BrowserPageParams } from './use-mobile-browser-request'
+import type { BrowserPageParams, RefusesBrowserInput } from './use-mobile-browser-request'
 import {
   accumulateBrowserWheelDelta,
   computeBrowserFrameGeometry,
@@ -28,12 +29,19 @@ type BrowserWheelQueueArgs = {
   frameMetadataRef: { current: BrowserScreencastFrameMetadata | null }
   layoutRef: { current: BrowserTouchLayout | null }
   pageParams: () => BrowserPageParams | null
+  refusesInput: RefusesBrowserInput
   setError: Dispatch<SetStateAction<string | null>>
   zoomRef: { current: BrowserZoomState }
 }
 
 // Remember per host client whether browser.mouseWheel honors inline x/y coordinates (false on older hosts).
 const positionedWheelSupportByClient = new WeakMap<RpcClient, boolean>()
+// Keep a single anchored drag moving across a long round trip. Other inputs stay serialized.
+const MAX_IN_FLIGHT_WHEELS = 6
+
+export function notePositionedWheelSupport(client: RpcClient): void {
+  positionedWheelSupportByClient.set(client, true)
+}
 
 function sameTarget(a: WheelTarget, b: WheelTarget): boolean {
   return (
@@ -55,11 +63,30 @@ class WheelGeneration {
   currentPending: PendingWheelCommand | null = null
   active: PendingWheelCommand | null = null
   inFlightCount = 0
+  inFlightLimit = MAX_IN_FLIGHT_WHEELS
+  private sampledGesture: number | null = null
+  private bestRoundTripMs = Infinity
   directionX = 0
   directionY = 0
   lastMoved: PendingWheelCommand | null = null
   lastWarnedGestureId: number | null = null
   remainder: (WheelTarget & BrowserWheelDelta) | null = null
+
+  // Cover the link latency, then back off if serialized wheel events start queueing on the host.
+  noteReply(gestureId: number, elapsedMs: number): void {
+    if (this.sampledGesture !== gestureId) {
+      this.sampledGesture = gestureId
+      this.bestRoundTripMs = elapsedMs
+      this.inFlightLimit = MAX_IN_FLIGHT_WHEELS
+    }
+    this.bestRoundTripMs = Math.min(this.bestRoundTripMs, elapsedMs)
+    const interval = MOBILE_BROWSER_FRAME_MIN_INTERVAL_MS
+    const target = Math.ceil(this.bestRoundTripMs / interval) + 1
+    if (elapsedMs > this.bestRoundTripMs + 2 * interval) {
+      this.inFlightLimit--
+    }
+    this.inFlightLimit = Math.max(2, Math.min(this.inFlightLimit, target))
+  }
 
   enqueue(next: PendingWheelCommand): void {
     // Only two distinct targets can wait. A returning anchor keeps its own distance.
@@ -83,10 +110,11 @@ class WheelGeneration {
 }
 
 export function useMobileBrowserWheelQueue(args: BrowserWheelQueueArgs) {
-  const { client, frameMetadataRef, layoutRef, pageParams, setError, zoomRef } = args
+  const { client, frameMetadataRef, layoutRef, pageParams, refusesInput, setError, zoomRef } = args
   const commandGenerationRef = useRef(0)
   const commandsMountedRef = useRef(false)
   const wheelGenerationRef = useRef<WheelGeneration | null>(null)
+  const refusedGestureRef = useRef<number | null>(null)
   const retireWheels = useCallback(() => {
     wheelGenerationRef.current = null
   }, [])
@@ -102,7 +130,7 @@ export function useMobileBrowserWheelQueue(args: BrowserWheelQueueArgs) {
 
   const flushPendingWheelCommand = useCallback(() => {
     const queue = wheelGenerationRef.current
-    if (!queue || !client || queue.inFlightCount >= 2) {
+    if (!queue || !client || queue.inFlightCount >= queue.inFlightLimit) {
       return
     }
     const pending = queue.olderPending ?? queue.currentPending
@@ -128,7 +156,7 @@ export function useMobileBrowserWheelQueue(args: BrowserWheelQueueArgs) {
     } else {
       queue.currentPending = null
     }
-    // Pin both axes until all replies settle, even when the second reply arrives first.
+    // Pin both axes until all replies settle, even when they arrive out of order.
     queue.active ??= pending
     queue.directionX ||= dirX
     queue.directionY ||= dirY
@@ -151,6 +179,7 @@ export function useMobileBrowserWheelQueue(args: BrowserWheelQueueArgs) {
           browserPointerMove.interpret(moveReply)
           queue.lastMoved = pending
         }
+        const sentAt = performance.now()
         const wheelReply = await browserPointerWheel.request(client, {
           ...pending.base,
           x: pending.point.x,
@@ -162,6 +191,9 @@ export function useMobileBrowserWheelQueue(args: BrowserWheelQueueArgs) {
           return
         }
         const wheelResult: unknown = browserPointerWheel.interpret(wheelReply)
+        if (positioned && pending.singleTouch) {
+          queue.noteReply(pending.gestureId, performance.now() - sentAt)
+        }
         if (!positionedWheelSupportByClient.has(client)) {
           positionedWheelSupportByClient.set(
             client,
@@ -207,6 +239,10 @@ export function useMobileBrowserWheelQueue(args: BrowserWheelQueueArgs) {
       if (!commandsMountedRef.current || !client || !base) {
         return
       }
+      if (refusesInput({ quiet: refusedGestureRef.current === gestureId })) {
+        refusedGestureRef.current = gestureId
+        return
+      }
       const geometry = computeBrowserFrameGeometry(layoutRef.current, frameMetadataRef.current)
       const queue = (wheelGenerationRef.current ??= new WheelGeneration())
       const prev = queue.remainder
@@ -225,7 +261,7 @@ export function useMobileBrowserWheelQueue(args: BrowserWheelQueueArgs) {
       queue.enqueue({ ...target, scale, ...delta })
       flushPendingWheelCommand()
     },
-    [client, flushPendingWheelCommand, pageParams]
+    [client, flushPendingWheelCommand, pageParams, refusesInput]
   )
 
   return { commandGenerationRef, commandsMountedRef, sendWheel, retireWheels }

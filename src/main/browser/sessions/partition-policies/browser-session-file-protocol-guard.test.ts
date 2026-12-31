@@ -153,11 +153,13 @@ describe('browser-session-file-protocol-guard', () => {
   it('blocks dotfiles, data files, and symlinks to them in subframes/scripts while allowing web assets', async () => {
     tempRoot = await mkdtemp(join(tmpdir(), 'orca-file-guard-assets-'))
     const gitDir = join(tempRoot, '.git')
-    await mkdir(gitDir, { recursive: true })
+    const pnpmDir = join(tempRoot, 'node_modules', '.pnpm', 'pkg@1.0.0')
+    await Promise.all([mkdir(gitDir, { recursive: true }), mkdir(pnpmDir, { recursive: true })])
 
     const indexPath = join(tempRoot, 'index.html')
     const panelPath = join(tempRoot, 'panel.html')
     const scriptPath = join(tempRoot, 'app.js')
+    const pnpmScriptPath = join(pnpmDir, 'index.js')
     const envPath = join(tempRoot, '.env')
     const gitConfigPath = join(gitDir, 'config')
     const txtPath = join(tempRoot, 'notes.txt')
@@ -168,6 +170,7 @@ describe('browser-session-file-protocol-guard', () => {
       writeFile(indexPath, '<html></html>'),
       writeFile(panelPath, '<html></html>'),
       writeFile(scriptPath, 'console.log(1)'),
+      writeFile(pnpmScriptPath, 'console.log(2)'),
       writeFile(envPath, 'API_KEY="secret"'),
       writeFile(gitConfigPath, '[core]'),
       writeFile(txtPath, 'secret text'),
@@ -186,6 +189,13 @@ describe('browser-session-file-protocol-guard', () => {
     expect(
       await isAllowedBrowserFileRequest({
         url: pathToFileURL(scriptPath).href,
+        resourceType: 'script',
+        pageUrl
+      })
+    ).toBe(true)
+    expect(
+      await isAllowedBrowserFileRequest({
+        url: pathToFileURL(pnpmScriptPath).href,
         resourceType: 'script',
         pageUrl
       })

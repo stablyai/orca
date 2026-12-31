@@ -9,7 +9,7 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
-import { isTerminalSessionStorageCapacityFailure } from '../../../../../../shared/workspace-session/terminal-session-state-save-failure'
+import { isTerminalSessionStorageCapacityFailure } from '#shared/workspace-session/terminal-session-state-save-failure'
 
 export function TerminalSessionStateSaveFailureDialog({
   open,

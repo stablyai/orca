@@ -14,12 +14,14 @@ import {
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 
-export const DESKTOP_SOURCE_CONTROL_DEFAULTS: MobileSourceControlSettings = {
+const DESKTOP_SOURCE_CONTROL_DEFAULTS: MobileSourceControlSettings = {
   groupOrder: DEFAULT_SOURCE_CONTROL_GROUP_ORDER,
   compareAgainstUpstream: false,
   diffShowWhitespace: false,
   prAutoRefresh: 'default',
-  sourceControlAiEnabled: true
+  sourceControlAiEnabled: true,
+  prDraftByDefault: false,
+  prUsesTemplate: false
 }
 const DESKTOP_DEFAULTS = DESKTOP_SOURCE_CONTROL_DEFAULTS
 

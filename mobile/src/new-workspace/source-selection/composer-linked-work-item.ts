@@ -1,4 +1,6 @@
+import type { GitLabProjectRef } from '../../../../src/shared/gitlab/gitlab-types'
 import { getLinearIssueWorkspaceName } from '../../../../src/shared/workspace/naming/workspace-name'
+import type { JiraIssueKeyCasing } from '../../../../src/shared/ui-chrome/ui-chrome-types'
 import type { JiraIssue } from '../../../../src/shared/jira/jira-types'
 import {
   buildGitHubWorkspaceSource,
@@ -31,6 +33,7 @@ export function buildGitHubLinkedWorkItem(item: {
 
 export function buildGitLabLinkedWorkItem(item: {
   type: 'issue' | 'mr'
+  projectRef?: GitLabProjectRef
   number: number
   title: string
   url: string
@@ -76,8 +79,11 @@ export function buildJiraLinkedWorkItem(issue: JiraIssueSource): MobileLinkedWor
   return buildJiraWorkspaceSource(issue)
 }
 
-export function resolveJiraAutoName(issue: JiraIssueSource): string {
-  return getWorkspaceSourceName(buildJiraWorkspaceSource(issue)).seedName
+export function resolveJiraAutoName(
+  issue: JiraIssueSource,
+  jiraIssueKeyCasing: JiraIssueKeyCasing | undefined
+): string {
+  return getWorkspaceSourceName(buildJiraWorkspaceSource(issue), { jiraIssueKeyCasing }).seedName
 }
 
 export function buildSmartNameSelection(args: {
@@ -127,7 +133,7 @@ export function resolveComposerCreateSelection(args: {
   return branchName ? { kind: 'new-branch', branchName } : null
 }
 
-export type ComposerBranchPick = {
+type ComposerBranchPick = {
   base: { baseBranch: string; branchNameOverride?: string }
   reuseEligibleBranch: string | null
   reuseSelectedBranch: boolean

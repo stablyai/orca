@@ -2,6 +2,7 @@ import { rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { agentHookServer } from '../../../../agent-hooks/server/agent-hook-server'
 import {
   createBoundRun,
   createDatabase,
@@ -25,6 +26,7 @@ vi.mock('electron', () => ({
 afterEach(() => {
   vi.clearAllTimers()
   vi.useRealTimers()
+  vi.restoreAllMocks()
   for (const directory of temporaryDirectories.splice(0)) {
     rmSync(directory, { recursive: true, force: true })
   }
@@ -68,7 +70,7 @@ async function codexAskingWithMail() {
     setRow: (next: AgentStatusIpcPayload) => (row = next),
     sendMail: () => {
       insertDirectRunMessage(db, run.id, 'Worker finished')
-      runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+      runtime.parts.mail.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
     }
   }
 }
@@ -108,5 +110,144 @@ it.each([
     expect(pointerCount(codex.write)).toBe(1)
   } finally {
     codex.db.close()
+  }
+})
+
+// Rows as Codex 0.160 to 0.180 paint them.
+const CODEX_HEADER = '  >_ OpenAI Codex (v0.160.0)\n     ~/scratch\n\n'
+const CODEX_EMPTY_COMPOSER = `${CODEX_HEADER}› Ask Codex to do anything\n\n  GPT-6.1-Sol medium · ~/scratch\n  ? for shortcuts`
+const CODEX_SHORTCUT_HELP = CODEX_EMPTY_COMPOSER.replace('? for shortcuts', '? / esc close')
+const CODEX_PLAN_MENU = `${CODEX_HEADER}  Implement this plan?
+
+› 1. Yes, implement this plan          Switch to Default and start coding.
+  2. No, stay in Plan mode             Continue planning with the model.
+
+  enter select · esc back`
+const CODEX_APPROVAL = `  Would you like to run the following command?
+
+  $ touch approved.txt
+
+› 1. Yes, proceed (y)
+  2. No, and tell Codex what to do differently (esc)
+
+  Press enter to confirm or esc to cancel`
+const CODEX_QUESTION = `  Which color?
+
+› 1. Red
+  2. Blue
+
+  tab to add notes | enter to submit answer | esc to interrupt`
+const CODEX_TEXT_ENTRY = `  Custom review instructions
+▌ only the tests
+
+  Press enter to confirm or esc to go back`
+const CODEX_TRANSCRIPT = `/ T R A N S C R I P T / / /
+
+› Explain this codebase
+
+Browsing · ↑↓/jk scroll · ⌃t details · ↵ rewind · esc back`
+
+// Codex 0.180 splits a wide screen with a rule from top to bottom.
+const codexRule = (column: number) =>
+  Array.from({ length: 40 }, (_, row) => `\x1b[${row + 1};${column}H│`).join('')
+const codexBesideCommandCenter = (draft: string) =>
+  `\x1b[?1049h\x1b[H\x1b[2J${codexRule(37)}\x1b[1;3HCommand Center  by Project\x1b[6;3H› ○ 修复构建` +
+  `\x1b[38;41HGPT-6.1-Sol medium · ~/scratch\x1b[36;39H\x1b[1m›\x1b[22m ${draft}`
+const CODEX_COMMAND_CENTER = `${codexBesideCommandCenter('')}\x1b[36;39H›\x1b[40;3H? help · esc back\x1b[?25l`
+const CODEX_SIDE_CHAT =
+  `\x1b[?1049h${codexRule(80)}\x1b[36;1H›\x1b[38;3HGPT-6.1-Sol medium · ~/scratch` +
+  '\x1b[1;82HSide chat  ×                     +  ›\x1b[38;83HGPT-6.1-Sol medium · Agent' +
+  '\x1b[36;81H\x1b[1m›\x1b[22m \x1b[2mAsk a follow-up question\x1b[22m\x1b[36;83H'
+
+async function codexRestoredAsDone(shown: string) {
+  vi.useFakeTimers()
+  const screen = shown.replaceAll('\n', '\r\n')
+  const db = createDatabase('orca-codex-restored-done-mail-')
+  const size = { cols: 120, rows: 40 }
+  const savedRow = { ...codexRow(false, Date.now() - 60_000), state: 'done' as const }
+  const { runtime, write } = await createRuntime(db, {
+    foregroundProcess: 'codex',
+    size,
+    getAgentStatusSnapshotForPane: (paneKey) => (paneKey === PANE_KEY ? [savedRow] : [])
+  })
+  vi.spyOn(agentHookServer, 'readRestoredAgentStatus').mockResolvedValue({ state: 'done' })
+  await runtime.parts.queries.listTerminals()
+  insertDirectRunMessage(db, createBoundRun(db, 'Codex restored as done').id, 'Worker finished')
+  runtime.parts.screens.seedHeadlessTerminal(PTY_ID, screen, size)
+  runtime.parts.screens.seedTerminalRestoreTail(PTY_ID, { text: screen })
+  runtime.parts.records.startReattachedOutputClock(PTY_ID)
+  runtime.parts.agents.restoreReattachedAgentStatus(PTY_ID)
+  return { db, runtime, write }
+}
+
+it.each([
+  { shown: 'plan menu', screen: CODEX_PLAN_MENU },
+  { shown: 'command approval', screen: CODEX_APPROVAL },
+  { shown: 'question', screen: CODEX_QUESTION },
+  { shown: 'text entry', screen: CODEX_TEXT_ENTRY },
+  { shown: 'transcript', screen: CODEX_TRANSCRIPT },
+  { shown: 'Command Center', screen: CODEX_COMMAND_CENTER },
+  { shown: 'side chat', screen: CODEX_SIDE_CHAT }
+])(
+  'types no mail into the $shown of a Codex restored as done, and delivers once it closes',
+  async ({ screen }) => {
+    const { db, runtime, write } = await codexRestoredAsDone(screen)
+    try {
+      await vi.advanceTimersByTimeAsync(15 * 60_000)
+      expect(write).not.toHaveBeenCalled()
+
+      const composer = CODEX_EMPTY_COMPOSER.replaceAll('\n', '\r\n')
+      runtime.parts.ingestion.onPtyData(PTY_ID, `\x1b[H\x1b[2J${composer}`, 1)
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(pointerCount(write)).toBe(1)
+    } finally {
+      db.close()
+    }
+  }
+)
+
+it('never types mail into a draft left unsent beside the Command Center', async () => {
+  const { db, runtime, write } = await codexRestoredAsDone(
+    codexBesideCommandCenter('do not deploy unless ')
+  )
+  try {
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+    expect(write).not.toHaveBeenCalled()
+
+    runtime.parts.ingestion.onPtyData(PTY_ID, codexBesideCommandCenter(''), 1)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(pointerCount(write)).toBe(1)
+  } finally {
+    db.close()
+  }
+})
+
+it.each([
+  { shown: 'shortcut help under its composer', screen: CODEX_SHORTCUT_HELP },
+  {
+    shown: 'transcript browsing above its composer',
+    screen: CODEX_EMPTY_COMPOSER.replace(
+      '? for shortcuts',
+      'Browsing · ↑↓/jk scroll · ←→/hl prompts · ⌃t details · ↵ rewind · esc back'
+    )
+  },
+  {
+    shown: 'a focused activity row above its composer',
+    screen: CODEX_EMPTY_COMPOSER.replace(
+      '? for shortcuts',
+      '↑ previous · ↓ next · enter expand · esc back'
+    )
+  },
+  {
+    shown: 'a side pane with keys of its own',
+    screen: `${CODEX_EMPTY_COMPOSER.replace('? for shortcuts', '')}${' '.repeat(80)}│ enter open · esc back`
+  }
+])('delivers to a Codex restored as done that shows $shown', async ({ screen }) => {
+  const { db, write } = await codexRestoredAsDone(screen)
+  try {
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(pointerCount(write)).toBe(1)
+  } finally {
+    db.close()
   }
 })

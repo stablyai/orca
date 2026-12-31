@@ -12,7 +12,7 @@ export function mobileDictationFailureRetryable(
   return recording.complete && recording.bytes > 0 && (engine.kind === 'host' || engine.fallback)
 }
 
-// A computer that needs setup or an update refuses every Retry the same way; those keep today's path (words inserted, setup sheet or toast).
+// A new failure that needs setup or an update hands over the words and shows the guidance.
 function retryCanSucceed(err: unknown): boolean {
   const message = errorMessage(err)
   return !isDictationSetupRequiredError(message) && !isSpeechlessServerError(message)

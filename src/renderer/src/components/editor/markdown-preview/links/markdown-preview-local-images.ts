@@ -5,20 +5,20 @@ import { unified } from 'unified'
 import {
   isMarkdownCarouselLanguage,
   parseMarkdownImageCarousel
-} from '../../../../../../shared/markdown/markdown-carousel'
+} from '#shared/markdown/markdown-carousel'
 import { MARKDOWN_FRONT_MATTER_FORMATS } from '../../markdown/source-scanning/markdown-frontmatter'
 import { getLocalImageSrcCacheKey, loadLocalImageSrc } from '../../document-images/useLocalImageSrc'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { documentResourceAccess } from '@/lib/files/access/local-file-access'
 
-export const MARKDOWN_PREVIEW_LOCAL_IMAGE_PREWARM_LIMIT = 64
-export const MARKDOWN_PREVIEW_LOCAL_IMAGE_PREWARM_CONCURRENCY = 4
+const MARKDOWN_PREVIEW_LOCAL_IMAGE_PREWARM_LIMIT = 64
+const MARKDOWN_PREVIEW_LOCAL_IMAGE_PREWARM_CONCURRENCY = 4
 
 type MarkdownImageRuntimeContext = Omit<RuntimeFileOperationArgs, 'connectionId'> & {
   connectionId?: string | null
 }
 
-export type MarkdownPreviewLocalImageCandidate = {
+type MarkdownPreviewLocalImageCandidate = {
   cacheKey: string
   rawSrc: string
 }
@@ -44,7 +44,7 @@ type PrewarmMarkdownPreviewLocalImagesOptions = ExtractLocalImageCandidatesOptio
   loadImage?: (candidate: MarkdownPreviewLocalImageCandidate) => Promise<unknown>
 }
 
-export type MarkdownPreviewLocalImagePrewarm = {
+type MarkdownPreviewLocalImagePrewarm = {
   cancel: () => void
   done: Promise<void>
 }
@@ -75,7 +75,7 @@ const localImageParser = unified()
   .use(remarkFrontmatter, MARKDOWN_FRONT_MATTER_FORMATS)
   .freeze()
 
-export function extractMarkdownPreviewLocalImageCandidates(
+function extractMarkdownPreviewLocalImageCandidates(
   markdown: string,
   filePath: string,
   options: ExtractLocalImageCandidatesOptions = {}

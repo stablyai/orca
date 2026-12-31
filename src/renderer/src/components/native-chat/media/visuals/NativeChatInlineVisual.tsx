@@ -29,7 +29,8 @@ import {
   readNativeChatVisualFile
 } from './native-chat-visual-read-client'
 import { useNativeChatVisualDocument } from './use-native-chat-visual-document'
-import type { ArtifactWriteRequest } from '../../../../../../shared/artifacts/artifacts'
+import { isNativeChatVisualImageFileName } from '#shared/native-chat/visuals/native-chat-visual-directive'
+import type { ArtifactWriteRequest } from '#shared/artifacts/artifacts'
 import type { NativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 
 export function NativeChatVisualUnavailable(): React.JSX.Element {
@@ -76,13 +77,24 @@ async function readNativeChatVisualShareRequest(
   if (!outcome.ok) {
     throw new ArtifactPublishPreparationError('visual-unreadable')
   }
+  const name = basename(outcome.document.path)
+  const isImage = isNativeChatVisualImageFileName(name)
   const request: ArtifactWriteRequest = {
     sourceKey: nativeChatVisualShareKey(owner, outcome.document.path),
     content: outcome.document.html,
     contentType: 'text/html',
-    fileName: basename(outcome.document.path)
+    fileName: isImage ? `${name}.html` : name
   }
-  return withSharedVisualImages(request, { target, path: outcome.document.path, sessionId })
+  const prepared = await withSharedVisualImages(request, {
+    target,
+    path: outcome.document.path,
+    sessionId
+  })
+  // A missing sole image would publish only a placeholder.
+  if (isImage && ('notice' in prepared || prepared.content === request.content)) {
+    throw new ArtifactPublishPreparationError('visual-unreadable')
+  }
+  return prepared
 }
 
 /** Mount near the viewport, then keep the frame mounted so interactive state survives scrolling away. */
@@ -108,8 +120,6 @@ export function NativeChatInlineVisual({
       }) !== null
   )
   const [retired, setRetired] = useState(false)
-  // Share's popover is portalled, so hover and focus-within can't keep the toolbar shown.
-  const [shareOpen, setShareOpen] = useState(false)
   const isVisible = useNativeChatPaneVisible()
   const forwardGesture = useContext(NativeChatForwardedGestureContext)
   const state = useNativeChatVisualDocument(
@@ -146,20 +156,11 @@ export function NativeChatInlineVisual({
   const openLabel = t('components.native-chat.visualOpenInNewTab', 'Open in new tab')
 
   return (
-    <div
-      ref={boxRef}
-      className="group/visual my-3 overflow-hidden rounded-xl border border-border/70 bg-card/40 shadow-xs last:mb-0"
-    >
+    <div ref={boxRef} className="mt-1 mb-3 last:mb-0">
       {state.status === 'ready' && near && isVisible ? (
         <>
           {/* Above the frame, not over it: the page owns every pixel of its box. */}
-          <div
-            data-share-open={shareOpen}
-            className="flex h-9 items-center gap-2 border-b border-border/60 bg-muted/30 pr-1.5 pl-3"
-          >
-            <span className="min-w-0 flex-1 truncate text-xs font-medium text-muted-foreground">
-              {label}
-            </span>
+          <div className="-mr-1.5 mb-1 flex items-center justify-end gap-0.5">
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
@@ -180,31 +181,24 @@ export function NativeChatInlineVisual({
               size="icon-xs"
               sourceKey={nativeChatVisualShareKey(owner, state.document.path)}
               createRequest={() => readNativeChatVisualShareRequest(owner, file)}
-              open={shareOpen}
-              onOpenChange={setShareOpen}
             />
           </div>
-          {/* Pages carry no side padding; this keeps them off the border, in the page's own color. */}
-          <div className="bg-chat-canvas p-3">
-            <NativeChatVisualFrame
-              document={state.document}
-              key={stateKey}
-              initialState={savedState?.key === stateKey ? savedState.value : null}
-              onSaveState={(value) =>
-                setSavedState(value === null ? null : { key: stateKey, value })
-              }
-              title={label}
-              themeScope={boxRef}
-              onRetired={() => setRetired(true)}
-              onReaderGesture={forwardGesture ?? undefined}
-            />
-          </div>
+          <NativeChatVisualFrame
+            document={state.document}
+            key={stateKey}
+            initialState={savedState?.key === stateKey ? savedState.value : null}
+            onSaveState={(value) => setSavedState(value === null ? null : { key: stateKey, value })}
+            title={label}
+            themeScope={boxRef}
+            onRetired={() => setRetired(true)}
+            onReaderGesture={forwardGesture ?? undefined}
+          />
         </>
       ) : (
         <div
           role="status"
           aria-label={t('components.native-chat.visualLoading', 'Loading visualization')}
-          className="w-full animate-pulse bg-muted/30"
+          className="w-full animate-pulse rounded-lg bg-muted/30"
           style={{ height: NATIVE_CHAT_VISUAL_RESERVED_HEIGHT }}
         />
       )}

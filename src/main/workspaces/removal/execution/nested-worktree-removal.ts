@@ -1,9 +1,9 @@
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
-import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
-import { composeWorktreeId } from '../../../../shared/worktree/id'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
+import { composeWorktreeId } from '#shared/worktree/id'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
 import { getWorktreeRemovalGitOptions } from '../worktree-removal-git-options'
 import { resolveWorktreeRemovalHomeForHost } from '../worktree-removal-execution-host-route'
@@ -52,7 +52,7 @@ export async function removeApprovedNestedWorktrees(args: {
   }
   const plan = await previewNestedWorktreeRemoval(context, repo, worktreePath, hostId)
   assertNestedWorktreeRemovalApproval(plan, removalArgs.approvedNestedWorktrees)
-  context.runtime.assertNoLiveChildWorker(
+  context.runtime.parts.workspaces.assertNoLiveChildWorker(
     plan.map((entry) => composeWorktreeId(repo.id, entry.path)),
     hostId
   )

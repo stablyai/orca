@@ -1,23 +1,23 @@
 // Reads a paired host's Activity marks: everything on connect, then only what changed since the revision this
 // window holds, on each activityMarksChanged. Keys come back in the host's terms and are mapped to this client's.
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { isRemovedRuntimeEnvironmentId } from '@/store/host-catalog/removed-runtime-host-rows'
 import { useAppStore } from '@/store'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 import { getAgentPaneExecutionHost } from '@/store/slices/agent-status/pane-authority/agent-pane-execution-host'
-import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   ACTIVITY_MARK_FIELDS,
   type ActivityMarkPatch
-} from '../../../../shared/agent-status/activity-marks/activity-mark-patch'
+} from '#shared/agent-status/activity-marks/activity-mark-patch'
 import {
   AGENT_ACTIVITY_MARKS_METHOD,
   type AgentActivityMarksResult
-} from '../../../../shared/rpc-contract/agent-activity/agent-activity-marks-params'
+} from '#shared/rpc-contract/agent-activity/agent-activity-marks-params'
 import { toClientPaneKey } from './activity-mark-client-pane-key'
-import { activityMarkSeedKey } from '../../../../shared/agent-status/activity-marks/activity-mark-seeds'
-import { toHostSessionPaneKey } from '../../../../shared/workspace-layout/terminal-surface-id'
+import { activityMarkSeedKey } from '#shared/agent-status/activity-marks/activity-mark-seeds'
+import { toHostSessionPaneKey } from '#shared/workspace-layout/terminal-surface-id'
 import {
   applyReceivedActivityMarks,
   flushHeldActivityMarks,
@@ -25,7 +25,7 @@ import {
   hasQueuedActivityMark,
   hostSupportsActivityMarks
 } from './activity-mark-host-sync'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export { toClientPaneKey }
 
@@ -240,7 +240,7 @@ async function readHost(environmentId: string, read: HostRead, attempt: number):
       : {}
   let failed = false
   try {
-    const result = await callRuntimeRpc<AgentActivityMarksResult>(
+    const result = await callRuntimeRpc(
       { kind: 'environment', environmentId },
       AGENT_ACTIVITY_MARKS_METHOD,
       since,
@@ -256,7 +256,7 @@ async function readHost(environmentId: string, read: HostRead, attempt: number):
       applyResult(environmentId, read, result, generation)
     }
   } catch (error) {
-    if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_288)) {
       read.unsupportedAt = generation
     } else {
       failed = true

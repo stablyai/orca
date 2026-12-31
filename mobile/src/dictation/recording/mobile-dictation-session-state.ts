@@ -39,7 +39,8 @@ export type UseMobileDictationResult = {
   // Null until recording starts on an engine.
   engine: MobileDictationEngineShown | null
   // client: the starting session's client, when one hook serves several sessions.
-  start: (client?: RpcClient | null) => Promise<void>
+  // setupIfHost: ask for computer setup, before the mic opens, if the computer would transcribe.
+  start: (client?: RpcClient | null, setupIfHost?: boolean) => Promise<void>
   stop: () => Promise<void>
   retry: () => Promise<void>
   cancel: () => Promise<void>

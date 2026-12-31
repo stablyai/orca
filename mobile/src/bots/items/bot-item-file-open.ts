@@ -92,7 +92,7 @@ export function openBotItemFile(
   // `notes.md:12` opens notes.md at line 12; `file:///` URIs decode once while preserving encoded colons.
   const parsedPath = splitFilePathLineSuffix(path)
   const { path: filePath, line, column } = parsedPath
-  const displayPath = /^file:\//i.test(path) ? filePath : path
+  const displayPath = line === null || /^file:\//i.test(path) ? filePath : path
   const openInFolder = (folderWorktreeId: string, relativePath: string): void =>
     navigateToMobileFilePreview(
       router,
@@ -114,7 +114,7 @@ export function openBotItemFile(
   }
   if (allowHostFiles) {
     if (!client) {
-      toast(t('common.waitingForHost', 'Waiting for host…'))
+      toast(t('common.loadError.unreachable', "Couldn't reach your computer. Try again."))
       return
     }
     void resolveMobileMarkdownHostFileLink(
@@ -161,7 +161,7 @@ export function openBotItemFile(
     return
   }
   if (!client) {
-    toast(t('common.waitingForHost', 'Waiting for host…'))
+    toast(t('common.loadError.unreachable', "Couldn't reach your computer. Try again."))
     return
   }
   // As on the desktop, an absolute path opens inside this bot's folder or, for a reassigned item, another bot's on the host.

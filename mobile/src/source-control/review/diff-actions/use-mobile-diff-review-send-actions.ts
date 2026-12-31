@@ -23,6 +23,7 @@ import { interpretOrThrowRefusalMessage } from '../../../transport/rpc/rpc-refus
 import { healMobileNativeChatStaleInput } from '../../../session/native-chat/composer/delivery/mobile-native-chat-stale-input'
 import type { ReviewScreenState } from '../diff-state/mobile-diff-review-screen-model'
 import type { ReviewSheetIntents } from './mobile-diff-review-sheets'
+import { offlineRefusal } from '../../../query/offline-refusal'
 
 const NO_NOTES: readonly DiffComment[] = []
 
@@ -114,7 +115,7 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
       )
       try {
         if (!client || connState !== 'connected') {
-          throw new Error(translate('common.waitingForHost', 'Waiting for host…'))
+          throw new Error(offlineRefusal())
         }
         triggerSelection()
         setActionError(translate('session.useDiffReviewSendActions.sending', 'Sending…'))
@@ -179,7 +180,7 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
       // Report instead of throwing because the sheet drops the promise.
       if (!client || connState !== 'connected') {
         triggerError()
-        setActionError(translate('common.waitingForHost', 'Waiting for host…'))
+        setActionError(offlineRefusal())
         return
       }
       const comments = claimNotes(requested)
@@ -227,7 +228,7 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
 
   const openSendSheet = useCallback(async () => {
     if (!client || connState !== 'connected') {
-      setActionError(translate('common.waitingForHost', 'Waiting for host…'))
+      setActionError(offlineRefusal())
       return
     }
     openSheet({ kind: 'send', load: { kind: 'loading' } })
@@ -240,7 +241,7 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
         () => reviewTerminalListRead.interpret(response),
         translate(
           'session.useDiffReviewSendActions.loadSessionsFailed',
-          'Unable to load agent sessions'
+          'Unable to load agent threads'
         )
       )
       updateSendSheet({ kind: 'ready', terminals })
@@ -252,7 +253,7 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
             ? err.message
             : translate(
                 'session.useDiffReviewSendActions.loadSessionsFailed',
-                'Unable to load agent sessions'
+                'Unable to load agent threads'
               ),
         terminals: []
       })
@@ -261,7 +262,7 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
 
   const loadTerminals = useCallback(async () => {
     if (!client || connState !== 'connected') {
-      throw new Error(translate('common.waitingForHost', 'Waiting for host…'))
+      throw new Error(offlineRefusal())
     }
     const response = await reviewTerminalListRead.request(client, {
       worktree: `id:${worktreeId}`
@@ -270,7 +271,7 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
       () => reviewTerminalListRead.interpret(response),
       translate(
         'session.useDiffReviewSendActions.loadSessionsFailed',
-        'Unable to load agent sessions'
+        'Unable to load agent threads'
       )
     )
   }, [client, connState, worktreeId])
@@ -288,7 +289,7 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
             ? err.message
             : translate(
                 'session.useDiffReviewSendActions.loadSessionsFailed',
-                'Unable to load agent sessions'
+                'Unable to load agent threads'
               )
         )
         return

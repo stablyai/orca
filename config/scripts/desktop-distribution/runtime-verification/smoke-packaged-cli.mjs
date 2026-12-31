@@ -1,3 +1,4 @@
+import '../../test-runtime/environment/remove-live-orca-env.mjs'
 import { cpSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { execFile } from 'node:child_process'

@@ -1,19 +1,29 @@
 import { join } from 'node:path'
+import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
+import { WORKTREE_REMOVAL_PREFLIGHT_TIMEOUT_MS } from '../../git/worktrees/worktree-operation-options'
+import {
+  assertWorktreeAdminHasNoSubmodules,
+  resolveLinkedWorktreeAdminDir
+} from '../../git/worktrees/removal/missing-worktree-registration-removal'
 import { readAdminRefFile } from '#shared/git/worktrees/git-worktree-ref-reader'
 import { resolveGitDir } from '../../git/source-control/resolve-git-dir'
-import { readCheckedOutBranchRef } from '../../git/worktrees/catalog/worktree-list-reader'
+import {
+  readCheckedOutBranchRef,
+  readWorktreeAdminHead
+} from '../../git/worktrees/catalog/worktree-list-reader'
 import {
   assertAcceptedMarkerPresent,
   checkRegistrationBeforeTeardown,
   probeWorktreeLock,
   refreshRemovalRegistration
 } from './worktree-removal-lock'
-import type { OrcaHooks } from '../../../shared/workspace-setup/orca-yaml-hook-types'
-import type { ArchiveHookOverride } from '../../../shared/worktree/removal/archive-hook-removal-gate'
+import type { OrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
+import type { ArchiveHookOverride } from '#shared/worktree/removal/archive-hook-removal-gate'
 import type { ArchiveProjectStore } from '../../workspace-hooks/archive-project-env'
+import { readFinderCleanupRootId } from '../../filesystem/host-tree-removal'
 import { runHook } from '../../workspace-hooks/hooks'
 import { gateWorktreeRemovalOnArchiveHook } from './worktree-archive-hook-gate'
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   createLockedWorktreeRemovalError,
   differentCheckoutAtPathError,
@@ -21,8 +31,8 @@ import {
   PreflightWorktreeLockError,
   SUBMODULE_REMOVAL_REFUSAL,
   CheckoutIdentityRefusal
-} from '../../../shared/worktree/removal/removal'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
+} from '#shared/worktree/removal/removal'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import {
   assertRegisteredLocalWorktreePreflight,
   readRegisteredWorktreeForRemoval,
@@ -44,7 +54,9 @@ import { removeWorktreeLinkedPaths } from '../linked-paths/worktree-symlinks'
 import { CLIENT_REMOVAL_HOME } from './worktree-removal-home-guard'
 import {
   assertNoNestedRegisteredWorktree,
-  findRegisteredDeletableWorktree
+  assertRegisteredCheckoutUnchanged,
+  findRegisteredDeletableWorktree,
+  isWorktreePathMissing
 } from './worktree-removal-safety'
 import { formatWorktreeRemovalError } from '../paths/worktree-logic'
 import { staleExistingWorktreeGuidance } from './local-worktree-removal-recovery'
@@ -161,7 +173,8 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
 }): Promise<{
   refreshed: GitWorktreeInfo
   guard: AcceptedCheckoutGuard
-  verifyBeforeDelete: () => Promise<void>
+  checkoutRootId?: string
+  verifyBeforeDelete: (signal?: AbortSignal) => Promise<void>
   markerMissing: boolean
   verifyUnlocked: () => Promise<void>
   removeLinkedPaths: () => Promise<void>
@@ -170,6 +183,8 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   const discardSubmoduleWork = force && args.discardSubmoduleWork === true
   await args.verifyCompanions?.()
   const canonicalWorktreePath = registeredWorktree.path
+  const rootId =
+    process.platform === 'darwin' ? await readFinderCleanupRootId(canonicalWorktreePath) : undefined
   const { worktrees: refreshedWorktrees, ...reads } = await readRegisteredWorktreeForRemoval({
     repoPath: repo.path,
     worktreePath: canonicalWorktreePath,
@@ -242,12 +257,16 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   return {
     refreshed,
     guard,
+    checkoutRootId:
+      rootId && guard.gitdir && (await readFinderCleanupRootId(canonicalWorktreePath)) === rootId
+        ? rootId
+        : undefined,
     markerMissing,
     verifyUnlocked: async () => {
       const current = await checkRegistrationBeforeTeardown(repo, refreshed, guard, localOptions)
       assertPreflightUnlocked(current, force, args.canSkipLocked)
     },
-    verifyBeforeDelete: async () => {
+    verifyBeforeDelete: async (signal) => {
       await args.verifyCompanions?.()
       const recheck = () =>
         captureAcceptedCheckoutGuard(
@@ -261,9 +280,44 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
         await preflight()
         current = await recheck()
       }
-      // Git can remove the last copy of a commit even without force if the checkout disappeared.
       if (current.markerOptions.forbidAnyMarker) {
-        await preflight(current.markerOptions)
+        const options = { ...localOptions, signal, spawnOnWorkerThread: true }
+        const { adminDir } = await resolveLinkedWorktreeAdminDir(repo.path, refreshed.path, options)
+        if (adminDir) {
+          await assertWorktreeAdminHasNoSubmodules(adminDir, force && discardSubmoduleWork, signal)
+          // A moved checkout may still depend on this registration's index.
+          if (!(await isWorktreePathMissing(join(adminDir, 'index.lock')))) {
+            throw new CheckoutIdentityRefusal('The Git index is locked. Wait for Git and retry.')
+          }
+          if (!(await isWorktreePathMissing(join(adminDir, 'index')))) {
+            // Git reports an all-zero HEAD for an unborn branch. Compare its index to an empty tree.
+            const comparison = /^0+$/.test(refreshed.head)
+              ? ['diff', '--ita-visible-in-index']
+              : ['diff-index', 'HEAD']
+            const diff = [...comparison, '--cached', '--quiet', '--ignore-submodules=none']
+            await gitExecFileAsync(['--git-dir=.', ...diff, '--'], {
+              ...options,
+              cwd: adminDir,
+              timeout: WORKTREE_REMOVAL_PREFLIGHT_TIMEOUT_MS
+            }).catch((error: unknown) => {
+              signal?.throwIfAborted()
+              throw new CheckoutIdentityRefusal(
+                error instanceof Error && 'code' in error && error.code === 1
+                  ? `Git still has staged changes for ${canonicalWorktreePath}. If you moved it, run git worktree repair in the new folder. If you deleted it, recover your work from ${adminDir}, then run git worktree remove for the original path from the main checkout.`
+                  : `Orca could not check the Git index in ${adminDir}. Inspect the index and retry.`
+              )
+            })
+          }
+          const expected = refreshed.branch ? `ref: ${refreshed.branch}` : refreshed.head
+          const head = await readWorktreeAdminHead(adminDir, options).catch(() => {
+            signal?.throwIfAborted()
+            throw unconfirmedCheckoutAtPathError(canonicalWorktreePath)
+          })
+          if (head === expected) {
+            return assertNoNestedRegisteredWorktree(repo.path, canonicalWorktreePath, options)
+          }
+        }
+        return assertRegisteredCheckoutUnchanged(repo.path, refreshed, options)
       }
       await assertNoNestedRegisteredWorktree(repo.path, canonicalWorktreePath, localOptions)
       // Detaching during teardown leaves the marker intact but skips detached-commit preservation.

@@ -36,6 +36,7 @@ import {
   withoutUnansweredLaunch
 } from '../../../session/tabs/pending-session-selection'
 import { armCreatedSelection } from '../../../session/tabs/unlisted-created-tab'
+import { showPendingTerminal } from './pending-terminal-tab'
 import { clearPendingTerminalSelection } from '../streaming/mobile-terminal-stream-subscribe'
 import { releaseTerminalCreateLock } from './terminal-create-lock'
 import { hostViewModeForNewAgentTab } from '../../../storage/session-view-preferences'
@@ -90,8 +91,8 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
       showToast,
       options
     })
-    // A connected host without the fork method is too old: the shared update line names it.
-    if (client && sourceFork && !hostSupportsMobileChatFork(hostCapabilities)) {
+    // A connected host without fork support for this agent is too old: the shared update line names it.
+    if (client && sourceFork && !hostSupportsMobileChatFork(hostCapabilities, sourceFork.agent)) {
       reportFork(hostUpdate)
       return sourceOutcome('unavailable')
     }
@@ -111,6 +112,7 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
 
     setCreating(true)
     setCreateError('')
+    const endPendingTab = sourceFork ? null : showPendingTerminal(scope, clientMutationId, agent)
     triggerSelection()
 
     try {
@@ -310,6 +312,7 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
         )
         releaseTerminalCreateLock({ creatingTerminalRef, setCreating }, clientMutationId)
       }
+      endPendingTab?.()
     }
   }
 

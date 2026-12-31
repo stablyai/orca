@@ -1,3 +1,4 @@
+import type { SidebarChoiceContext } from './schemas/telemetry-worktree-card-event-schemas'
 import type { BrowserExtensionsBannerAssignment } from '../browser/extensions/browser-extensions-banner'
 import type { AgentDashboardSurface } from './schemas/telemetry-agent-dashboard-event-schemas'
 import type { MilestoneInstallCohort } from './schemas/telemetry-protected-milestone-schemas'
@@ -19,7 +20,7 @@ export function parseOnboardingAgentSurfaceCohort(
   return value === 'control' || value === 'treatment' ? value : undefined
 }
 
-export type ChatUiLaunchTipTargeting =
+type ChatUiLaunchTipTargeting =
   | { mode: 'all' }
   | { mode: 'eligible-harnesses'; eligible: boolean }
   | { mode: 'not-switched'; eligible: boolean }
@@ -62,6 +63,10 @@ export type TelemetrySettings = {
   chatMessageSentDays?: Partial<Record<'desktop' | 'mobile' | 'switch', number>>
   /** UTC day of the last reported long-running agent hook; caps reports at once every two days. */
   agentHookRanLongDay?: number
+  /** UTC day `claude_added_model_refused` was last reported; at most one a day. */
+  addedModelRefusedDay?: number
+  /** UTC day `managed_agent_update` last reported each agent, trigger and result. */
+  managedAgentUpdateDays?: Record<string, number>
   /** Picker accepts counted for one UTC day, sent as daily rows once that day ends. */
   pickerAccepts?: {
     day: number
@@ -80,6 +85,15 @@ export type TelemetrySettings = {
   }
   /** Last claimed UTC day index for daily orchestration outcomes; persisted before capture. */
   orchestrationOutcomesDay?: number
+  /** Only keep the initial preferences until the matching follow-up. */
+  sidebarChoices?: Partial<
+    Record<
+      SidebarChoiceContext['picker'],
+      { dueAt: number; context: SidebarChoiceContext } | 'done'
+    >
+  >
   /** Last claimed UTC day index for daily automation runs outcomes; persisted before capture. */
   automationRunsOutcomesDay?: number
+  /** Desktop launch id whose app_opened send already succeeded, so backend restarts do not repeat it. */
+  appOpenedLastLaunchId?: string
 }

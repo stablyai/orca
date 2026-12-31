@@ -1,3 +1,12 @@
+import {
+  backendUsageTransport,
+  documentIpcEnabled,
+  serverPreviewEnabled,
+  invokeDirect,
+  onStream,
+  sendStream,
+  unsubscribeStream
+} from '../../usage/backend-port-client'
 import type { RelayedWslHostMachine } from '../../../shared/remote-runtime/relay/relayed-wsl-host-view'
 import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
@@ -31,6 +40,9 @@ import {
   type WslOrcadAccountNotAppliedEvent
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-orcad-account-notice'
 import {
+  closeRuntimeEnvironmentSubscriptions,
+  type RuntimeEnvironmentSubscriptionEvent,
+  type RuntimeEnvironmentSubscriptionIpc,
   subscribeRuntimeEnvironmentFromPreload,
   cancelRuntimeEnvironmentSubscriptionFromPreload,
   type RuntimeEnvironmentSubscriptionHandle
@@ -40,7 +52,53 @@ import { managedOrcadApi } from './managed-orcad-api'
 import { runtimePortForwardsApi } from './runtime-port-forwards-api'
 import { getWslHostsApi } from '../wsl/wsl-hosts-api'
 
+let detach: (() => void) | undefined
+const direct: RuntimeEnvironmentSubscriptionIpc = {
+  invoke(channel, args) {
+    if (serverPreviewEnabled) {
+      if (channel === 'runtimeEnvironments:unsubscribe') {
+        return unsubscribeStream({ t: 'tp', c: 'terminalPreview:serverClose', p: args })
+      }
+      return channel === 'runtimeEnvironments:subscribe'
+        ? invokeDirect('terminalPreview:serverOpen', args)
+        : Promise.resolve(false)
+    }
+    return channel === 'runtimeEnvironments:unsubscribe'
+      ? unsubscribeStream({ t: 'server', c: channel, p: args })
+      : invokeDirect(channel, args)
+  },
+  send(channel, args) {
+    const sent = serverPreviewEnabled
+      ? sendStream({ t: 'tp', c: 'terminalPreview:serverFrame', p: args })
+      : sendStream({ t: 'server', c: channel, p: args })
+    if (!sent) {
+      throw new Error('Server stream disconnected.')
+    }
+  },
+  on(channel, listener) {
+    detach = onStream(serverPreviewEnabled ? 'terminalPreview:serverEvent' : channel, (event) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the saved server endpoint sends events on this port channel.
+      listener(undefined, event as RuntimeEnvironmentSubscriptionEvent)
+    )
+  },
+  removeListener() {
+    detach?.()
+    detach = undefined
+  }
+}
+
+if (documentIpcEnabled || serverPreviewEnabled) {
+  backendUsageTransport.onConnectionChanged((connected, state) => {
+    if (!connected && !state?.initial) {
+      closeRuntimeEnvironmentSubscriptions(direct)
+    }
+  })
+}
+
+const serverSubscriptionIpc = documentIpcEnabled || serverPreviewEnabled ? direct : ipcRenderer
+
 export const runtimeEnvironmentsApi = {
+  ...(serverPreviewEnabled ? { previewOnly: true as const } : {}),
   desktopCreatedChatIds: (): Promise<string[]> =>
     ipcRenderer.invoke('runtimeEnvironments:desktopCreatedChatIds'),
   getStatusSnapshots: (): Promise<RuntimeHostStatusSnapshot[]> =>
@@ -153,6 +211,7 @@ export const runtimeEnvironmentsApi = {
     params?: unknown
     timeoutMs?: number
     responseTimeoutMs?: number
+    chatImage?: boolean
     expectedEnvironmentPairingRevision?: number
     expectedEnvironmentRuntimeId?: string
     background?: boolean
@@ -162,7 +221,7 @@ export const runtimeEnvironmentsApi = {
     orchestrationRequestId?: string
   }): Promise<RuntimeRpcResponse<unknown>> => ipcRenderer.invoke('runtimeEnvironments:call', args),
   cancelSubscription: (args: { subscriptionId: string }): Promise<void> =>
-    cancelRuntimeEnvironmentSubscriptionFromPreload(ipcRenderer, args.subscriptionId),
+    cancelRuntimeEnvironmentSubscriptionFromPreload(serverSubscriptionIpc, args.subscriptionId),
   subscribe: async (
     args: {
       subscriptionId?: string
@@ -183,7 +242,7 @@ export const runtimeEnvironmentsApi = {
       onClose?: () => void
     }
   ): Promise<RuntimeEnvironmentSubscriptionHandle> =>
-    subscribeRuntimeEnvironmentFromPreload(ipcRenderer, args, callbacks),
+    subscribeRuntimeEnvironmentFromPreload(serverSubscriptionIpc, args, callbacks),
   managedOrcad: managedOrcadApi,
   portForwards: runtimePortForwardsApi,
   wslHosts: getWslHostsApi()

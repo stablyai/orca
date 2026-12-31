@@ -31,7 +31,7 @@ import type {
 import type { RemoteRuntimeSharedConnectionDiagnostics } from '../../../shared/remote-runtime/control/remote-runtime-shared-control-types'
 import type { WslOrcadAccountNotAppliedEvent } from '../../../shared/remote-runtime/wsl-hosts/wsl-orcad-account-notice'
 
-export type RuntimeEnvironmentSubscriptionHandle = {
+type RuntimeEnvironmentSubscriptionHandle = {
   unsubscribe: () => void
   sendBinary: (bytes: Uint8Array<ArrayBufferLike>) => void
   trySendBinary?: (bytes: Uint8Array<ArrayBufferLike>) => Promise<boolean>
@@ -105,6 +105,7 @@ export type RuntimeApi = {
     onMcpServersChanged?: (callback: () => void) => () => void
   }
   runtimeEnvironments: {
+    readonly previewOnly?: true
     desktopCreatedChatIds?: () => Promise<string[]>
     getStatusSnapshots: () => Promise<RuntimeHostStatusSnapshot[]>
     onStatusChanged: (callback: (snapshot: RuntimeHostStatusSnapshot) => void) => () => void
@@ -176,6 +177,8 @@ export type RuntimeApi = {
       timeoutMs?: number
       /** Reply budget once the host is reachable; timeoutMs still bounds connect and handshake. */
       responseTimeoutMs?: number
+      /** A chat picture: it waits in places of its own. */
+      chatImage?: boolean
       expectedEnvironmentPairingRevision?: number
       expectedEnvironmentRuntimeId?: string
       /** A poll: no use of an idle WSL host, and never wakes one Orca stopped idle. */

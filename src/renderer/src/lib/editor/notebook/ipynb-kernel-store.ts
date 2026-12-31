@@ -87,6 +87,18 @@ export const store = createStore<{
   sessions: Record<string, NotebookKernelSession & { binding: NotebookBinding }>
 }>(() => ({ environments: loadEnvironments(), sessions: {} }))
 
+// Another window saved a choice: read it, or this window's next save would drop it.
+window.addEventListener('storage', ({ key }) => {
+  if (key === ENVIRONMENTS_STORAGE_KEY) {
+    // A live kernel, or one waiting on ipykernel setup, still uses the Python chosen here.
+    const inUse = Object.entries(store.getState().environments).filter(([filePath]) => {
+      const { status, setup } = getSession(filePath)
+      return status !== 'off' || setup
+    })
+    store.setState({ environments: { ...loadEnvironments(), ...Object.fromEntries(inUse) } })
+  }
+})
+
 /** Every session's binding by kernel, so a kernel frame finds its notebook without a scan. */
 const bindingsByKernel = new Map<string, NotebookBinding>()
 
@@ -210,10 +222,18 @@ export function runningCellKey(session: NotebookKernelSession): string | null {
 /** Queues cells. One already waiting or executing keeps its place and reruns only with new code. */
 export function queueCells(session: NotebookKernelSession, cells: QueuedCell[]): QueuedCell[] {
   const running = runningCellKey(session)
-  const queue = session.queue.map((queued) => cells.find(({ key }) => key === queued.key) ?? queued)
-  const fresh = cells.filter(({ key }) => !queue.some((queued) => queued.key === key))
-  const edited = fresh.filter(({ key, code }) => key === running && code !== session.runs[key].code)
-  return [...edited, ...queue, ...fresh.filter(({ key }) => key !== running)]
+  const queue = new Map(session.queue.map((cell) => [cell.key, cell]))
+  for (const cell of cells) {
+    queue.set(cell.key, cell)
+  }
+  const rerun = running === null ? undefined : queue.get(running)
+  if (rerun) {
+    queue.delete(rerun.key)
+    if (rerun.code !== session.runs[rerun.key].code) {
+      return [rerun, ...queue.values()]
+    }
+  }
+  return [...queue.values()]
 }
 
 export function setEnvironment(filePath: string, environment: PythonEnvironment): void {
