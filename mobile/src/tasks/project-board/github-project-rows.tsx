@@ -57,7 +57,6 @@ export function GitHubProjectRows({
     pullingBoard,
     setActionItem,
     setCollapsedGitHubProjectGroups,
-    taskUiReady,
     visibleGitHubProjectRows,
     workspaceFor
   } = model
@@ -81,7 +80,7 @@ export function GitHubProjectRows({
   )
   const openTask = useCallback(
     (task: TaskItem) => {
-      if (taskUiReady && task.provider === 'github') {
+      if (task.provider === 'github') {
         setActionItem(task)
         const rowId = [...tasks].find(([, rowTask]) => rowTask === task)?.[0]
         if (rowId) {
@@ -89,7 +88,7 @@ export function GitHubProjectRows({
         }
       }
     },
-    [setActionItem, taskUiReady, tasks]
+    [setActionItem, tasks]
   )
   const readTaskAhead = useCallback(
     (task: TaskItem) => client && readTaskDetailAhead(client, task),

@@ -93,21 +93,23 @@ function restoreRow({ hostId, item }: Pick<RowClients, 'hostId'> & { item: Workt
   markRowDelete(hostId, item, 'failed')
 }
 
-// Delete Anyway's explicit waiver for a failed hook, carried through the trust prompt.
-type ArchiveHookWaiver = { allowFailedArchiveHook?: true }
+// What the user accepted, carried through the trust prompt: losing the changes the confirm named, and Delete Anyway's
+// explicit waiver for a failed hook.
+type DeleteWaiver = { force: boolean; allowFailedArchiveHook?: true }
 
 export type ArchiveHookTrustRequest = RowClients & {
   item: Worktree
   prompt: OrcaHookTrustPrompt
   trust: PersistedTrustedOrcaHooks
   repos: readonly { id: string }[] | null
-  waiver: ArchiveHookWaiver
+  waiver: DeleteWaiver
   /** Approved, while the script is read again. */
   checking?: true
 }
 
 export type ArchiveHookFailure = RowClients & {
   item: Worktree
+  force: boolean
   message: string
   /** The script content approved for this delete, so Delete Anyway doesn't ask again. */
   approvedArchiveHash?: string
@@ -169,14 +171,14 @@ export function useHostWorktreeDelete(args: {
     async (
       item: Worktree,
       clients: RowClients,
-      hooks: ArchiveHookWaiver & { runHooks: boolean },
+      options: DeleteWaiver & { runHooks: boolean },
       sameConnection: () => boolean,
       approvedArchiveHash?: string
     ) => {
       markRowDelete(clients.hostId, item, 'asked')
       try {
         const beforeSend = refuseUnless(sameConnection)
-        const result = await requestWorktreeRemove(clients.rowClient, item, hooks, beforeSend)
+        const result = await requestWorktreeRemove(clients.rowClient, item, options, beforeSend)
         if (result.accepted) {
           markRowDelete(clients.hostId, item, 'accepted')
           return
@@ -191,6 +193,7 @@ export function useHostWorktreeDelete(args: {
             rowClient: clients.rowClient,
             desktopClient: clients.desktopClient,
             item,
+            force: options.force,
             message: result.refusal.message,
             ...(approvedArchiveHash ? { approvedArchiveHash } : {})
           })
@@ -213,7 +216,7 @@ export function useHostWorktreeDelete(args: {
     async (
       item: Worktree,
       clients: RowClients,
-      waiver: ArchiveHookWaiver,
+      waiver: DeleteWaiver,
       approvedArchiveHash?: string
     ) => {
       const sameConnection = sameConnectionCheck(clients.desktopClient)
@@ -287,7 +290,7 @@ export function useHostWorktreeDelete(args: {
   )
 
   const handleDeleteWorktree = useCallback(
-    async (item: Worktree) => {
+    async (item: Worktree, force: boolean) => {
       const rowClient = clientForRow(item)
       if (!client || !hostId) {
         triggerError()
@@ -295,7 +298,7 @@ export function useHostWorktreeDelete(args: {
       } else if (!rowClient) {
         reportUnreachable(item, { desktopClient: client }, rowUnreachableError(client))
       } else {
-        await deleteWithArchiveTrust(item, { hostId, rowClient, desktopClient: client }, {})
+        await deleteWithArchiveTrust(item, { hostId, rowClient, desktopClient: client }, { force })
       }
     },
     [client, clientForRow, deleteWithArchiveTrust, hostId, reportUnreachable, setActionError]
@@ -381,7 +384,8 @@ export function useHostWorktreeDelete(args: {
     const request = archiveTrustRequestRef.current?.checking ? null : takeArchiveTrustRequest()
     if (request) {
       const sameConnection = sameConnectionCheck(request.desktopClient)
-      void removeWorktree(request.item, request, { runHooks: false }, sameConnection)
+      const options = { ...request.waiver, runHooks: false }
+      void removeWorktree(request.item, request, options, sameConnection)
     }
   }, [removeWorktree, takeArchiveTrustRequest])
 
@@ -400,7 +404,7 @@ export function useHostWorktreeDelete(args: {
       void deleteWithArchiveTrust(
         visibleFailure.item,
         visibleFailure,
-        { allowFailedArchiveHook: true },
+        { force: visibleFailure.force, allowFailedArchiveHook: true },
         visibleFailure.approvedArchiveHash
       )
     }
