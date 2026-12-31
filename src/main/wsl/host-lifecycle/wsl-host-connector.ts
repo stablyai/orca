@@ -292,7 +292,7 @@ export function createWslHostConnector(options: {
       const target = targetFor(distro)
       return stopWslHostServer({
         ...wslHostRuntimeStopSteps(options.runtime, environmentId),
-        refuseFirst: { unknownCount: stopOptions?.toRestart ?? false },
+        refuseFirstFor: stopOptions?.toRestart ? 'restart' : 'remove',
         closeBridge: () => liveness.stop(distro),
         decommission: decommissionWslHostOrcad(
           target,

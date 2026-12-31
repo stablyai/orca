@@ -11935,8 +11935,7 @@
           "682293cadf": "Die Orca Mobile-Schaltfläche oben in der linken Seitenleiste anzeigen.",
           "d4f2b65f30": "Die Orca-Mobile-Verknüpfung in der Seitenleiste anzeigen.",
           "49089c92b3": "Schaltfläche „Orca Mobile“ anzeigen",
-          "signInOutro": ", dann melde dich unten an oder kopple es.",
-          "accountAccessNote": "Smartphones, die bei deinem Konto angemeldet sind, können diesen Computer öffnen."
+          "signInAsOutro": ", dann melde dich als {{email}} an oder kopple es unten."
         },
         "NotificationsPane": {
           "2772d2f257": "Benachrichtigungen überspringen, wenn der auslösende Worktree bereits sichtbar ist.",
@@ -16503,7 +16502,6 @@
           "restartAsWslHost": {
             "button": "Als WSL-Host neu starten",
             "title": "Als WSL-Host neu starten?",
-            "description": "Beendet alle Terminals und Agenten auf {{host}}, auch die von einem SSH-Host geöffneten, und startet Orcas Server dann als WSL-Host neu.",
             "cancel": "Abbrechen",
             "action": "Terminals beenden und neu starten"
           },
@@ -19401,6 +19399,7 @@
           "androidHelp": {
             "guide": "Installationsanleitung"
           },
+          "openAppAndSignIn": "Orca Mobile öffnen und als <strong>{{email}}</strong> anmelden oder diesen Code scannen.",
           "scanWithApp": "Orca Mobile öffnen und diesen Code scannen."
         },
         "MobilePage": {
@@ -36435,7 +36434,8 @@
       "notItsOwn": "Sein Ordner bleibt, weil ihn vielleicht noch etwas anderes benutzt.",
       "changed": "Etwas hat sich geändert. {{name}} wurde noch nicht gelöscht.",
       "agentCopies_one": "{{agents}} behält eine eigene Kopie der Chats.",
-      "agentCopies_other": "{{agents}} behalten eigene Kopien der Chats."
+      "agentCopies_other": "{{agents}} behalten eigene Kopien der Chats.",
+      "copiesLeft": "Einige Chats sind möglicherweise noch in {{agents}}."
     }
   },
   "plugins": {
@@ -37637,6 +37637,7 @@
     "limited": "Begrenzt",
     "unconfirmed": "Unbestätigt",
     "newChat": "Neuer Chat",
+    "newChatIn": "Neuer Chat in {{project}}",
     "options": "Thread-Optionen",
     "optionsActiveFilters_one": "Thread-Optionen ({{count}} Filter aktiv)",
     "optionsActiveFilters_other": "Thread-Optionen ({{count}} Filter aktiv)",
