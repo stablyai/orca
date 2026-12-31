@@ -22,6 +22,8 @@ type TerminalFileUrlTargetOptions = {
   localHostname?: string | null
   /** Printed text only: Node puts an ES module's position after its query (`eslint.config.mjs?mtime=1:7:31`). */
   positionAfterQuery?: boolean
+  /** Printed stack frames only: Node puts the position after the module URL's fragment (`check.mjs#test:2:9`). */
+  positionAfterFragment?: boolean
 }
 
 // Why: taken whole or not at all, so `#L10n-guide` and `#L1/x` end at `#` as before.
@@ -83,11 +85,18 @@ export function resolveTerminalFileUrlTarget(
   if (hashTarget?.line != null) {
     return { filePath: pathTarget.filePath, ...hashTarget }
   }
-  const querySuffix =
-    options.positionAfterQuery && pathTarget.line === null
-      ? parseUrlPathLineSuffix(parsed.search)
+  const suffixSources = [
+    options.positionAfterQuery ? parsed.search : null,
+    options.positionAfterFragment ? parsed.hash : null
+  ]
+  const urlSuffix =
+    pathTarget.line === null
+      ? suffixSources
+          .filter((source): source is string => source !== null)
+          .map(parseUrlPathLineSuffix)
+          .find((candidate) => candidate !== null)
       : null
-  return querySuffix
-    ? { filePath: pathTarget.filePath, line: querySuffix.line, column: querySuffix.column }
+  return urlSuffix
+    ? { filePath: pathTarget.filePath, line: urlSuffix.line, column: urlSuffix.column }
     : pathTarget
 }
