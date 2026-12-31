@@ -1,12 +1,11 @@
-import { memo, useMemo } from 'react'
+import { memo } from 'react'
 import { useRepoById } from '@/store/repos/use-repository-catalog'
 import { useActiveWorktree } from '@/store/workspaces/selection/use-selected-worktree'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import { getRepoExecutionHostId, isRepoOnCatalogHost } from '#shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { isFolderRepo } from '#shared/repository/repo-kind'
-import { findProjectForRepo, getMainWorkspaceGitMembers } from '@/lib/workspace/project-git-members'
 import { useOriginalFolderProject } from '../../folder-workspaces/use-original-folder-project'
 import { OriginalFolderOverview } from '../../folder-workspaces/OriginalFolderOverview'
 import { SourceControlPanelReady } from './panel-ready'
@@ -54,30 +53,6 @@ function SourceControlActiveWorkspacePanel(): React.JSX.Element {
   const activeWorktree = useActiveWorktree()
   const activeRepo = useRepoById(activeWorktree?.repoId ?? null)
   const originalProject = useOriginalFolderProject(activeRepo, activeWorktree)
-  const projects = useAppStoreKey('projects')
-  const repositories = useAppStoreKey('repos')
-  const project = useMemo(
-    () => findProjectForRepo(projects, activeRepo?.id, activeWorktree?.projectId),
-    [activeRepo?.id, activeWorktree?.projectId, projects]
-  )
-  const mainWorkspaceMembers = useMemo(() => {
-    if (!activeRepo || !activeWorktree?.path) {
-      return null
-    }
-    if (activeWorktree.taskFolderRoot || !activeWorktree.isMainWorktree) {
-      return null
-    }
-    if (!isRepoOnCatalogHost(activeRepo) || isFolderRepo(activeRepo)) {
-      return null
-    }
-    return getMainWorkspaceGitMembers({
-      project,
-      repositories,
-      anchorRepo: activeRepo,
-      anchorPath: activeWorktree.path,
-      anchorHostId: getRepoExecutionHostId(activeRepo)
-    })
-  }, [activeRepo, activeWorktree, project, repositories])
   if (activeRepo && activeWorktree && originalProject) {
     return (
       <OriginalFolderOverview key={activeWorktree.id} repo={activeRepo} project={originalProject} />
@@ -90,7 +65,7 @@ function SourceControlActiveWorkspacePanel(): React.JSX.Element {
   }
   const members = activeWorktree.taskFolderRoot
     ? activeWorktree.taskFolderMembers?.filter((member) => member.kind === 'git')
-    : (mainWorkspaceMembers ?? undefined)
+    : undefined
   const anchorPath = isFolderRepo(activeRepo) ? null : activeWorktree.path
   if (!members?.length || (anchorPath && members.length === 1)) {
     return panel
