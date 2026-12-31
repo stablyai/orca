@@ -67,7 +67,7 @@ export function useSessionMediaAction(
   const share = useMobileFilePreviewShare(
     scope,
     controller.route.worktreeId,
-    displayNameFromPreviewPath(path),
+    path ? displayNameFromPreviewPath(path) : '',
     path
   )
   const current = useRef<string | null>(null)
@@ -88,12 +88,12 @@ export function useSessionMediaAction(
   if (act) {
     const save = imageViewerAction(t, 'save', act, (message) => isCurrent() && showToast(message))
     return {
-      share: null,
+      share,
       action: {
         ...save,
-        disabled: savingImage,
+        disabled: savingImage || share?.busy,
         onPress: () => {
-          if (!isCurrent() || saving.current) {
+          if (!isCurrent() || saving.current || share?.busy) {
             return
           }
           saving.current = true
