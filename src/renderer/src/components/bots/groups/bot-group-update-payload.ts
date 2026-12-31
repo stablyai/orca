@@ -1,6 +1,18 @@
 import type { BotGroup } from '#shared/bots/groups/bot-group'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 
+type BotGroupAnnouncementHostMode = 'checking' | 'editable' | 'unsupported'
+
+export function botGroupAnnouncementHostMode(
+  hostVerified: boolean,
+  hostTakesAnnouncement: boolean
+): BotGroupAnnouncementHostMode {
+  if (!hostVerified) {
+    return 'checking'
+  }
+  return hostTakesAnnouncement ? 'editable' : 'unsupported'
+}
+
 export function mergeBotGroupAnnouncement(
   current: string,
   previous: string | undefined,

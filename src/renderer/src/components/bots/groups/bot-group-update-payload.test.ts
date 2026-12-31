@@ -3,7 +3,11 @@ import {
   BOT_RUNTIME_CAPABILITIES,
   BOTS_GROUP_ANNOUNCEMENT_RUNTIME_CAPABILITY
 } from '#shared/bot-runtime-capabilities'
-import { botGroupUpdatePayload, mergeBotGroupAnnouncement } from './bot-group-update-payload'
+import {
+  botGroupAnnouncementHostMode,
+  botGroupUpdatePayload,
+  mergeBotGroupAnnouncement
+} from './bot-group-update-payload'
 
 const input = {
   group: { id: 'release', revision: 3 },
@@ -15,6 +19,15 @@ const input = {
 
 it('advertises support for group announcements', () => {
   expect(BOT_RUNTIME_CAPABILITIES).toContain(BOTS_GROUP_ANNOUNCEMENT_RUNTIME_CAPABILITY)
+})
+
+it.each([
+  ['an unverified host', false, false, 'checking'],
+  ['an unverified host with a cached capability', false, true, 'checking'],
+  ['a verified capable host', true, true, 'editable'],
+  ['a verified incapable host', true, false, 'unsupported']
+] as const)('classifies %s', (_name, verified, capable, expected) => {
+  expect(botGroupAnnouncementHostMode(verified, capable)).toBe(expected)
 })
 
 it('sends a trimmed announcement when the host supports it', () => {
