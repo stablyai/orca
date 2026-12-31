@@ -27,17 +27,29 @@ function invokeError(channel: string, error: unknown): Error {
   return new Error(`Error invoking remote method '${channel}': ${String(cause)}`)
 }
 
+// Exported for the speech bridge to transfer its audio port with the dictation start call.
+export function invokeDocument(
+  channel: string,
+  args: unknown[],
+  transfer?: MessagePort
+): Promise<unknown> {
+  return callDocument(
+    BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
+    { channel, args },
+    undefined,
+    transfer
+  ).catch((error: unknown) => {
+    throw invokeError(channel, error)
+  })
+}
+
 export const coreIpc: Pick<IpcRenderer, 'invoke' | 'send' | 'on'> = documentIpcEnabled
   ? {
       invoke(channel, ...args) {
         if (!isDocumentInvokeChannel(channel)) {
           return ipcRenderer.invoke(channel, ...args)
         }
-        return callDocument(BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD, { channel, args }).catch(
-          (error: unknown) => {
-            throw invokeError(channel, error)
-          }
-        )
+        return invokeDocument(channel, args)
       },
       send(channel, ...args) {
         if (!isDocumentNotifyChannel(channel)) {
