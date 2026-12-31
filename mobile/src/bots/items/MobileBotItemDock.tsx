@@ -5,8 +5,9 @@ import { View, type LayoutChangeEvent } from 'react-native'
 import { KeptFold, MovingRows, useDockRoom } from '../../components/list/moving-rows'
 import type { MobileNativeChatCollapsedPrompt } from '../../session/native-chat/input/prompts/MobileNativeChatPromptStrip'
 import { useThemedStyles } from '../../theme/themed-styles'
-import { MobileBotItemAskStrip } from './MobileBotItemAskCard'
+import { MobileBotItemAnsweredStrip, MobileBotItemAskStrip } from './MobileBotItemAskCard'
 import { mobileBotItemPageStyles } from './MobileBotItemPage.styles'
+import type { HeldAnswer } from './needs-you-held-answers'
 
 // The panel draws again for each height the dock reports, so it hears only the one it settles at.
 const SETTLED_MS = 60
@@ -15,6 +16,7 @@ export function MobileBotItemDock({
   asking,
   card,
   strip,
+  answered,
   stepRow,
   stepRowHeight,
   onHeight,
@@ -24,6 +26,8 @@ export function MobileBotItemDock({
   asking: boolean
   card: ReactNode
   strip: MobileNativeChatCollapsedPrompt | null
+  /** A ready answer the card just took. */
+  answered: HeldAnswer | null
   stepRow: ReactElement | null
   stepRowHeight: number
   onHeight: (height: number) => void
@@ -55,6 +59,7 @@ export function MobileBotItemDock({
         </View>
         <MovingRows taps>
           {strip ? <MobileBotItemAskStrip key="strip" prompt={strip} /> : null}
+          {answered ? <MobileBotItemAnsweredStrip key="answered" answer={answered} /> : null}
         </MovingRows>
         <KeptFold open={!asking}>{children}</KeptFold>
         {stepRow}

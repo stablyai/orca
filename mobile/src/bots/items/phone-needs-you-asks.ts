@@ -14,6 +14,7 @@ import {
   type BotItemGroups
 } from '../../../../src/shared/bots/bot-item-groups'
 import type { BotItem } from '../../../../src/shared/bots/items/bot-items'
+import { botItemHostWaitingAsk } from '#shared/bots/items/bot-item-question-answers'
 import type { PairedServerAskCard } from '../../../../src/shared/rpc-contract/paired-server-asks-params'
 import type { ConnectorPage } from '../connectors/connector-pages'
 import { botNeedsYouCount } from '../../../../src/shared/bots/needs-you/bot-now'
@@ -38,6 +39,7 @@ import { chatSessionId, useChatPrompts, type PhoneChatPrompt } from './use-phone
 import {
   afterNeedsYouAnswers,
   isNeedsYouAskHidden,
+  needsYouQuestionKey,
   useNeedsYouUnanswered,
   type NeedsYouWorkerTarget
 } from './needs-you-held-answers'
@@ -227,7 +229,7 @@ export const needsYouAskWorker = (ask: PhoneAsk): NeedsYouWorkerTarget | null =>
     : null
 
 export const needsYouItemKey = (item: BotItem): string =>
-  `item:${item.uid}@${item.question?.eventId ?? ''}`
+  needsYouQuestionKey(item.uid, botItemHostWaitingAsk(item) ?? item.question?.eventId ?? '')
 
 /** The groups less the items answered here, for a walk that starts now. */
 export function unansweredNow(groups: BotItemGroups): BotItemGroups {

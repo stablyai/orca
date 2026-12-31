@@ -108,6 +108,7 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.bgRaised,
     overflow: 'hidden'
   },
+  answers: { marginTop: spacing.sm },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -3,11 +3,8 @@
 // worker's approval answer (MobileBotWorkerApprovalAnswers).
 import { useRef } from 'react'
 import { Text } from 'react-native'
-import { isOpenBotItemStatus, type BotItem } from '../../../../src/shared/bots/items/bot-items'
-import {
-  BOTS_ITEM_COMMENT_QUESTION_ID_RUNTIME_CAPABILITY,
-  BOTS_ITEM_COMMENT_REQUEST_ID_RUNTIME_CAPABILITY
-} from '../../../../src/shared/bot-runtime-capabilities'
+import type { BotItem } from '../../../../src/shared/bots/items/bot-items'
+import { BOTS_ITEM_COMMENT_QUESTION_ID_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
 import { encodeAgentSessionQuestionAnswers } from '../../../../src/shared/agent-session/requests/prompts/agent-session-question-answer'
 import { structuredQuestionAnswers } from '../../../../src/shared/native-chat/input/questions/structured-agent-question-card'
 import { EMPTY_STRUCTURED_AGENT_SESSION } from '../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
@@ -44,16 +41,11 @@ import {
 } from '../../session/native-chat/input/prompts/mobile-structured-agent-prompts'
 import { useMobileStructuredPromptResponses } from '../../session/native-chat/input/prompts/use-mobile-structured-prompt-responses'
 import { mobileNativeChatApprovalSay } from '../../session/native-chat/input/prompts/mobile-native-chat-approval-say'
-import { commentOnBotItem, readBotItem } from './bot-item-operations'
 import { botItemOpenAsk } from './MobileBotItemAskCard'
-import { botItemWriteFailure } from './use-bot-item-moves'
+import { useBotItemAnswerSend } from './use-bot-item-answer'
+import { holdNeedsYouAnswer, type NeedsYouAnswer } from './needs-you-held-answers'
 import {
-  holdNeedsYouAnswer,
-  type NeedsYouAnswer,
-  type NeedsYouSend
-} from './needs-you-held-answers'
-import {
-  NeedsYouAnswerRows,
+  NeedsYouAnswerButtons,
   NeedsYouApprovalContext,
   NeedsYouDecisionButtons,
   sent,
@@ -161,54 +153,29 @@ export function useItemTakesAnswers(): (item: BotItem) => boolean {
 export function ItemAskAnswers({ item, hostName, client, disabled, answer, onOpen }: ItemProps) {
   const t = useMobileTranslation()
   const questionIds = useOptionalRouteCapability(BOTS_ITEM_COMMENT_QUESTION_ID_RUNTIME_CAPABILITY)
-  const requestIds = useOptionalRouteCapability(BOTS_ITEM_COMMENT_REQUEST_ID_RUNTIME_CAPABILITY)
+  const sendOf = useBotItemAnswerSend(client, hostName)
   const ask = botItemOpenAsk(item, [])
   if (!ask || !questionIds) {
     return null
   }
   const [only, ...more] = ask.shape.decisions
   const replies = only && more.length === 0 && !only.multi ? only.replies : []
-  const send =
-    (text: string, reply: number): NeedsYouSend =>
-    async () => {
-      if (!client) {
-        return t('bots.items.write.offline', '{{host}} is offline.', { host: hostName })
-      }
-      // Verify the item is still open on the same ask before posting, including on hosts released
-      // before server-side closed/ended questionId refusals.
-      const fresh = await readBotItem(client, item.uid, { newest: true })
-      if (fresh.kind === 'failed') {
-        return fresh.notFound
-          ? t('bots.needs.changed', 'It changed before your answer went. Check it again.')
-          : somethingWrong(t)
-      }
-      const openAsk = botItemOpenAsk(fresh.value.item, fresh.value.events)
-      if (!isOpenBotItemStatus(fresh.value.item.status) || openAsk?.askId !== ask.askId) {
-        return t('bots.needs.changed', 'It changed before your answer went. Check it again.')
-      }
-      const outcome = await commentOnBotItem(client, item.uid, text, {
-        questionId: ask.askId,
-        // The same reply to the same ask is one comment, however often a lost answer is sent again.
-        ...(requestIds ? { requestId: `needs-you:${ask.askId}:${reply}` } : {})
-      })
-      return outcome.kind === 'done'
-        ? null
-        : outcome.kind === 'refused' && outcome.code === 'item_changed'
-          ? outcome.message ||
-            t('bots.items.ask.replaced', 'The agent asked a new question. Read it, then reply.')
-          : botItemWriteFailure(outcome, hostName, t)
-    }
   const choices = replies.map(({ label, detail, recommended }, index) => ({
     key: `${ask.askId}:${index}`,
     label,
     ...(detail ? { detail } : {}),
     recommended,
-    onPress: () => answer(sent(t, label), send(label, index))
+    onPress: () =>
+      answer(
+        sent(t, label),
+        sendOf({ uid: item.uid, askId: ask.askId, text: label, reply: index }),
+        { text: label }
+      )
   }))
   return (
     // Keyed, so a question that took this one's place can't be answered by a tap meant for it.
     <RisenSheetRows key={ask.askId}>
-      <NeedsYouAnswerRows
+      <NeedsYouAnswerButtons
         choices={choices}
         onOpen={onOpen}
         title={item.title}
@@ -333,7 +300,7 @@ export function ChatAskAnswers({
           {resolved.line}
         </Text>
       ) : null}
-      <NeedsYouAnswerRows choices={choices} onOpen={onOpen} title={title} disabled={disabled} />
+      <NeedsYouAnswerButtons choices={choices} onOpen={onOpen} title={title} disabled={disabled} />
     </RisenSheetRows>
   )
 }

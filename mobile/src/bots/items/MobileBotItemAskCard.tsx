@@ -1,9 +1,10 @@
 // The item's waiting ask in chat's own answer card, docked where the comment box is: each open question
 // with its options (detail, Recommended, pick several where the agent asked so), Other… for your own
-// words, one question at a time when there are several. The answers post as one comment naming the ask,
-// so the agent wakes once; lines left unanswered close as skipped. Not now folds it to the chat's strip.
+// words, one question at a time when there are several. One question with one answer to pick takes it in a
+// tap, with Undo. Several post as one comment naming the ask, so the agent wakes once; lines left
+// unanswered close as skipped. Not now folds it to the chat's strip.
 import { useContext, useEffect, useState } from 'react'
-import { Alert, Keyboard, Pressable, Text } from 'react-native'
+import { Alert, Keyboard, Pressable, Text, View } from 'react-native'
 import { ChevronUp } from 'lucide-react-native'
 import {
   botItemQuestionLine,
@@ -31,6 +32,8 @@ import {
 import { useMobilePromptTypingDeferral } from '../../session/native-chat/input/prompts/use-mobile-prompt-typing-deferral'
 import { MobileDictationHostContext } from '../../dictation/mobile-dictation-host-context'
 import { BotItemCommentMicContext } from './bot-item-comment-mic'
+import { MobileBotAnsweredLine } from './MobileBotAnsweredLine'
+import type { HeldAnswer } from './needs-you-held-answers'
 import {
   botItemAnswerEditors,
   captureBotItemAnswer,
@@ -61,7 +64,7 @@ export function MobileBotItemAskStrip({
       accessibilityLabel={`${t('chat.promptStrip.expand', 'Expand')}: ${prompt.title}`}
       accessibilityState={{ expanded: false }}
       onPress={prompt.expand}
-      style={({ pressed }) => [styles.stripCard, pressed && pressedStyle]}
+      style={({ pressed }) => [styles.card, styles.strip, pressed && pressedStyle]}
     >
       <Text style={styles.stripTitle} numberOfLines={2} ellipsizeMode="tail">
         {prompt.title}
@@ -71,15 +74,31 @@ export function MobileBotItemAskStrip({
   )
 }
 
+/** A ready answer picked here, in the card's place until the item's activity shows it. */
+export function MobileBotItemAnsweredStrip({ answer }: { answer: HeldAnswer }): React.JSX.Element {
+  const styles = useThemedStyles(stripStylesSheet)
+  const t = useMobileTranslation()
+  return (
+    <View style={styles.card} accessibilityLiveRegion="polite">
+      <MobileBotAnsweredLine
+        says={t('bots.needs.sent', 'Sent “{{answer}}”', { answer: answer.text })}
+        undo={answer.undo}
+      />
+    </View>
+  )
+}
+
 const stripStylesSheet = themedStyleSheet((colors) => ({
-  stripCard: {
+  strip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
     minHeight: 44,
-    marginTop: spacing.sm,
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    paddingVertical: spacing.sm
+  },
+  card: {
+    marginTop: spacing.sm,
     borderRadius: radii.surface,
     borderWidth: 1,
     borderColor: colors.borderSubtle,
@@ -163,6 +182,7 @@ export function useMobileBotItemAskSlot({
   replying,
   host,
   send,
+  choose,
   commentScope,
   hasDraft = false
 }: {
@@ -178,6 +198,8 @@ export function useMobileBotItemAskSlot({
    *  until read. */
   host: { item: BotItem; events: readonly BotItemEvent[] } | null
   send: (text: string, answering: { askId: string; skipped: readonly number[] }) => void
+  /** The one tap: the answer's label, the comment it posts, and its place among the replies. */
+  choose: (label: string, text: string, reply: number) => void
   commentScope?: string | null
   hasDraft?: boolean
 }): {
@@ -265,6 +287,9 @@ export function useMobileBotItemAskSlot({
           onChange: (questions) => saveBotItemAskCardDraft(itemKey, ask.askId, questions, editor)
         }}
         answerPending={!online}
+        onChoose={(reply) =>
+          choose(first.replies[reply]!.label, answerOf(ask, [{ indices: [reply] }]).text, reply)
+        }
         onAnswer={async (selections) => {
           const { text, skipped } = answerOf(ask, selections)
           if (!text) {

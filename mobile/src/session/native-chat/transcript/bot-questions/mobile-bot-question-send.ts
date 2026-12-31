@@ -35,6 +35,7 @@ export async function sendMobileBotQuestionAnswer({
   skills,
   once,
   again = false,
+  now = false,
   requestIds,
   hostName,
   t
@@ -48,6 +49,8 @@ export async function sendMobileBotQuestionAnswer({
   once: string
   /** The same press went before and wasn't confirmed. */
   again?: boolean
+  /** The page may be about to close: the host checks the question, so it isn't read again first. */
+  now?: boolean
   requestIds: boolean
   hostName: string
   t: Translate
@@ -55,24 +58,27 @@ export async function sendMobileBotQuestionAnswer({
   if (!client) {
     return t('bots.items.write.offline', '{{host}} is offline.', { host: hostName })
   }
-  const fresh = await rereadMobileBotQuestion(client, hostKey, uid, [questionId])
-  if (!fresh || fresh === 'gone') {
-    return t('chat.question.notSent', 'Couldn’t send your answer. Try again.')
-  }
-  const now = mobileBotQuestionState(questionId, fresh)
   const requestId = mobileBotQuestionRequestId(questionId, once)
-  if (
-    again &&
-    now.kind === 'answered' &&
-    now.answers.some((answer) =>
-      requestIds ? answer.requestId === requestId : answer.text === text
-    )
-  ) {
-    // It did arrive; only its reply was lost.
-    return null
-  }
-  if (now.kind !== 'open') {
-    return t('chat.question.movedOn', 'This question was already answered.')
+  // A press sent before is one answer only where the host takes its id.
+  if (!now || (again && !requestIds)) {
+    const fresh = await rereadMobileBotQuestion(client, hostKey, uid, [questionId])
+    if (!fresh || fresh === 'gone') {
+      return t('chat.question.notSent', 'Couldn’t send your answer. Try again.')
+    }
+    const state = mobileBotQuestionState(questionId, fresh)
+    if (
+      again &&
+      state.kind === 'answered' &&
+      state.answers.some((answer) =>
+        requestIds ? answer.requestId === requestId : answer.text === text
+      )
+    ) {
+      // It did arrive; only its reply was lost.
+      return null
+    }
+    if (state.kind !== 'open') {
+      return t('chat.question.movedOn', 'This question was already answered.')
+    }
   }
   const outcome = await commentOnBotItem(client, uid, text, {
     questionId,

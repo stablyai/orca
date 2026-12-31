@@ -14,9 +14,11 @@ import {
 import { createListenerSet } from '../../../../src/shared/collections/listener-set'
 import { errorMessage } from '../../../../src/shared/errors/error-message'
 import type { BotItem } from '../../../../src/shared/bots/items/bot-items'
+import { useBackClaim } from '../../navigation/use-back-claim'
 
-/** What went wrong ('' when the send said so itself); null once the host took it. */
-export type NeedsYouSend = () => Promise<string | null>
+/** What went wrong ('' when the send said so itself); null once the host took it. `now`: the page may be
+ *  about to close, so a send whose host checks the question itself posts without reading it again. */
+export type NeedsYouSend = (now: boolean) => Promise<string | null>
 
 /** Identifies a specific worker approval so a second prompt at the same timestamp shows immediately. */
 type HeldWorkerApproval = {
@@ -27,7 +29,18 @@ type HeldWorkerApproval = {
 
 export type HoldNeedsYouAnswerOptions = {
   workerApproval?: HeldWorkerApproval
+  /** A question's answer, for the places that show the question itself. */
+  text?: string
+  /** Its question's card says why it didn't go, whenever that card is next on screen; no toast does. */
+  keepsFailure?: boolean
 }
+
+/** An answer given here, until the host's read shows it; `undo` is null once it has gone. */
+export type HeldAnswer = { text: string; undo: (() => boolean) | null }
+
+/** Names one item's question wherever it is asked: the Items list, its page and its chat. */
+export const needsYouQuestionKey = (uid: string, questionId: string): string =>
+  `item:${uid}@${questionId}`
 
 /** Holds one answer: what its line says, and the send that goes once its Undo has passed. */
 export type NeedsYouAnswer = (
@@ -54,6 +67,8 @@ type Entry = {
   timer?: ReturnType<typeof setTimeout>
   workerApproval?: HeldWorkerApproval
   line?: HeldNeedsYouLine
+  answer?: HeldAnswer
+  keepsFailure?: boolean
   close?: HeldItemClose & { hostKey: string; uids: readonly string[] }
 }
 
@@ -61,19 +76,26 @@ type HeldSnapshot = {
   direct: ReadonlySet<string>
   workerApprovals: ReadonlyMap<string, ReadonlySet<string>>
   lines: ReadonlyMap<string, readonly HeldNeedsYouLine[]>
+  answers: ReadonlyMap<string, HeldAnswer>
 }
 
 /** As long as a toast with an action shows. */
 export const NEEDS_YOU_HOLD_MS = 5_000
 // A taken answer changes the host's reads (the item moves on, the chat works) well within this.
 const SENT_HIDE_MS = 30_000
-const OPEN_WAIT_MS = 4_000
+const SEND_WAIT_MS = 4_000
 
 const EMPTY_STRING_SET: ReadonlySet<string> = new Set()
 const NO_CLOSES: HeldItemCloses = new Map()
 const entries = new Map<string, Entry>()
-let heldSnapshot: HeldSnapshot = { direct: new Set(), workerApprovals: new Map(), lines: new Map() }
+let heldSnapshot: HeldSnapshot = {
+  direct: new Set(),
+  workerApprovals: new Map(),
+  lines: new Map(),
+  answers: new Map()
+}
 let heldCloses: ReadonlyMap<string, HeldItemCloses> = new Map()
+const failures = new Map<string, string>()
 let held = 0
 let landings = 0
 // The closes that had landed as each item was asked for, noted while any is held.
@@ -92,9 +114,13 @@ function changed(): void {
   const direct = new Set<string>()
   const workerApprovals = new Map<string, Set<string>>()
   const lines = new Map<string, HeldNeedsYouLine[]>()
+  const answers = new Map<string, HeldAnswer>()
   const closes = new Map<string, Map<string, HeldItemClose>>()
   const coordinators = new Set<string>()
-  for (const { askKey, sent, line, workerApproval, close } of entries.values()) {
+  for (const { askKey, sent, line, answer, workerApproval, close } of entries.values()) {
+    if (answer) {
+      answers.set(askKey, answer)
+    }
     if (line && !sent) {
       lines.set(askKey, [...(lines.get(askKey) ?? []), line])
     }
@@ -116,7 +142,7 @@ function changed(): void {
       direct.add(askKey)
     }
   }
-  heldSnapshot = { direct, workerApprovals, lines }
+  heldSnapshot = { direct, workerApprovals, lines, answers }
   heldCloses = closes
   const nextCoordinators = [...coordinators]
   if (
@@ -138,15 +164,18 @@ function drop(entryKey: string, entry: Entry): boolean {
   return true
 }
 
-function commit(entryKey: string, entry: Entry): void {
+function commit(entryKey: string, entry: Entry, now = false): void {
   if (entry.sent) {
     return
   }
   clearTimeout(entry.timer)
   entry.sent = true
+  if (entry.answer) {
+    entry.answer = { ...entry.answer, undo: null }
+  }
   changed()
   const sending = entry
-    .send()
+    .send(now)
     .catch((error: unknown) => errorMessage(error))
     .then((failure) => {
       if (failure === null) {
@@ -155,6 +184,9 @@ function commit(entryKey: string, entry: Entry): void {
           changed()
         }
         entry.timer = setTimeout(() => drop(entryKey, entry), SENT_HIDE_MS)
+      } else if (entry.keepsFailure) {
+        failures.set(entry.askKey, failure)
+        drop(entryKey, entry)
       } else if (drop(entryKey, entry) && failure) {
         const show = owners.at(-1)
         if (show) {
@@ -175,9 +207,15 @@ function commit(entryKey: string, entry: Entry): void {
 }
 
 /** Sends every held answer now; resolves once every send in flight has settled. */
-export function flushNeedsYouAnswers(): Promise<void> {
-  entries.forEach((entry, entryKey) => commit(entryKey, entry))
+export function flushNeedsYouAnswers(now = false): Promise<void> {
+  entries.forEach((entry, entryKey) => commit(entryKey, entry, now))
   return Promise.all(inFlight).then(() => undefined)
+}
+
+/** Before a later write: an answer picked first reaches the host first. Waits at most a few seconds. */
+export function sendAnswersFirst(): Promise<void> {
+  const wait = new Promise<void>((resolve) => setTimeout(resolve, SEND_WAIT_MS))
+  return Promise.race([flushNeedsYouAnswers(true), wait])
 }
 
 /** Sends the close still held, so a later write to its items lands on top of it. */
@@ -190,7 +228,7 @@ function hold(entryKey: string, entry: Entry): void {
   // Inactive alone (a system sheet over the app) keeps the Undo.
   appState ??= AppState.addEventListener('change', (state) => {
     if (state === 'background') {
-      void flushNeedsYouAnswers()
+      void flushNeedsYouAnswers(true)
     }
   })
   clearTimeout(entries.get(entryKey)?.timer)
@@ -204,7 +242,7 @@ export function holdNeedsYouAnswer(
   key: string,
   says: string,
   send: NeedsYouSend,
-  { workerApproval }: HoldNeedsYouAnswerOptions = {}
+  { workerApproval, text, keepsFailure }: HoldNeedsYouAnswerOptions = {}
 ): HeldNeedsYouLine {
   const id = workerApproval ? `${key}#${workerApproval.approvalId}` : key
   const line = { id, says, undo: () => !entry.sent && drop(id, entry) }
@@ -213,8 +251,11 @@ export function holdNeedsYouAnswer(
     sent: false,
     send,
     line,
+    keepsFailure,
+    ...(text === undefined ? {} : { answer: { text, undo: line.undo } }),
     ...(workerApproval ? { workerApproval } : {})
   }
+  failures.delete(key)
   hold(id, entry)
   return line
 }
@@ -359,6 +400,24 @@ export function useHeldNeedsYouLines(): HeldSnapshot['lines'] {
   return useSyncExternalStore(listeners.subscribe, read, read)
 }
 
+/** The answer given here to the question `key` names, until its reads move on. */
+export function useHeldAnswer(key: string): HeldAnswer | null {
+  const read = () => heldSnapshot.answers.get(key) ?? null
+  return useSyncExternalStore(listeners.subscribe, read, read)
+}
+
+/** Why the last answer to the question `key` names didn't go; see `keepsFailure`. */
+export function useHeldAnswerFailure(key: string): string | null {
+  const read = () => failures.get(key) ?? null
+  return useSyncExternalStore(listeners.subscribe, read, read)
+}
+
+export function forgetHeldAnswerFailure(key: string): void {
+  if (failures.delete(key)) {
+    listeners.notify()
+  }
+}
+
 /** Approval ids currently held or recently sent for a worker row's ask key. */
 export function useHeldWorkerApprovalIds(askKey: string): ReadonlySet<string> {
   const read = () => heldSnapshot.workerApprovals.get(askKey) ?? EMPTY_STRING_SET
@@ -379,8 +438,7 @@ export function afterNeedsYouAnswers(open: () => void): void {
     return
   }
   pendingOpen = open
-  const wait = new Promise<void>((resolve) => setTimeout(resolve, OPEN_WAIT_MS))
-  void Promise.race([flushNeedsYouAnswers(), wait]).then(() => {
+  void sendAnswersFirst().then(() => {
     if (pendingOpen === open) {
       pendingOpen = null
       open()
@@ -409,7 +467,23 @@ export function useNeedsYouAnswersOwner(
         owners.splice(index, 1)
       }
       pendingOpen = null
-      void flushNeedsYouAnswers()
+      void flushNeedsYouAnswers(true)
     }
   }, [showing, showToast])
+  useSendHeldBeforeLeaving(showing)
+}
+
+/** Back from the page's first screen can close the page before an effect runs: what is held goes first. */
+export function useSendHeldBeforeLeaving(showing: boolean): void {
+  const read = () => heldSnapshot.lines.size > 0
+  const holding = useSyncExternalStore(listeners.subscribe, read, read)
+  useBackClaim(
+    showing && holding
+      ? () => {
+          void flushNeedsYouAnswers(true)
+          return false
+        }
+      : null,
+    'default-pop'
+  )
 }

@@ -8,6 +8,12 @@ import { sentBotItemCommentSkills } from '#shared/bots/items/bot-item-comment-sk
 import type { BotItemCommentSkill } from '#shared/bots/items/bot-items'
 import { MAX_SKILL_REFS } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import type { MobileNativeChatSendIntent } from '../../composer/delivery/mobile-native-chat-send'
+import {
+  flushNeedsYouAnswers,
+  forgetHeldAnswerFailure,
+  needsYouQuestionKey,
+  useSendHeldBeforeLeaving
+} from '../../../../bots/items/needs-you-held-answers'
 import { Presence } from '../../../../components/motion/AutoHeight'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { triggerError } from '../../../../platform/haptics/haptics'
@@ -108,6 +114,9 @@ export function useMobileBotQuestionAnswering(
     setHeld(null)
     setError(null)
   }
+  // Ready answers its cards hold go with the chat: the page can close before their Undo has passed.
+  useSendHeldBeforeLeaving(true)
+  useEffect(() => () => void flushNeedsYouAnswers(true), [scope])
   const answering = held?.scope === scope ? held : null
   const answeringKey = answering && draftOf(answering)
   // Its words and the chat's never share a draft, however answering ends.
@@ -193,6 +202,8 @@ export function useMobileBotQuestionAnswering(
       </Presence>
     ),
     send: async (text, intent) => {
+      // An answer still waiting out its Undo was given before these words.
+      void flushNeedsYouAnswers(true)
       const picked = draftKey === null ? [] : readMobileNativeChatPickedSkills(draftKey)
       if (goesToMobileChat(text, intent, agent, picked)) {
         return send(text, intent)
@@ -225,6 +236,7 @@ export function useMobileBotQuestionAnswering(
         return false
       }
       setError(null)
+      forgetHeldAnswerFailure(needsYouQuestionKey(answering.uid, answering.questionId))
       const destination = draftKey === null ? null : mobileNativeChatDraftDestination(draftKey)
       const last = attempt.current
       const again =
