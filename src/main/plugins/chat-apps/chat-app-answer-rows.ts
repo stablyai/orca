@@ -52,4 +52,6 @@ export type ChatAppSayOptions = {
   buttons?: ChatButton[]
   /** Right before each post goes; false keeps it. */
   before?: () => Promise<boolean>
+  /** Waits when the app has no time; true sends the same post once more. */
+  again?: (afterMs?: number) => Promise<boolean>
 }

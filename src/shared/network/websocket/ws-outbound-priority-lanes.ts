@@ -21,7 +21,7 @@ type LaneState<TFrame> = {
 
 const LANE_COMPACTION_HEAD_THRESHOLD = 64
 
-export type WsOutboundPriorityLanes<TFrame> = {
+type WsOutboundPriorityLanes<TFrame> = {
   highCount: () => number
   storageSlots: () => number
   push: (entry: WsOutboundLaneEntry<TFrame>) => void

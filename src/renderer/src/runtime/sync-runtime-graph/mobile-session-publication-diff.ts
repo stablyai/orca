@@ -3,7 +3,7 @@ import { graphState } from './graph-state'
 import type {
   RuntimeMobileSessionTabsPublication,
   RuntimeMobileSessionTabsSnapshot
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 
 export function partitionMobileSessionPublication(snapshots: RuntimeMobileSessionTabsSnapshot[]): {
   changed: RuntimeMobileSessionTabsPublication[]

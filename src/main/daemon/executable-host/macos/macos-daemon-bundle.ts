@@ -5,7 +5,7 @@ import { runProcess } from '@orca/process-host'
 import { DEFAULT_PROCESS_TIMEOUT_MS, type ProcessResult } from '@orca/process-host/process-spec'
 import { cloneMacTree } from '../../../filesystem/macos-tree-clone'
 import { rm } from '../../../filesystem/asar-transparent-fs'
-import { buildOrcaInternalChildArgs } from '../../../../shared/runtime/orcad-internal-child'
+import { buildOrcaInternalChildArgs } from '#shared/runtime/orcad-internal-child'
 import { DAEMON_V8_FLAGS } from '../../launch/daemon-launched-child-spawn'
 import { ensurePrivateDirAsync } from '../../endpoint/publication/daemon-private-file-modes'
 import {

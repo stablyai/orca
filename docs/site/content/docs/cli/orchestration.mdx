@@ -117,7 +117,7 @@ When a worker stops at a permission prompt, the escalation names the prompt. Onl
 orca orchestration deny --dispatch <dispatchId> --prompt <approvalId> --reason "<what to do instead>"
 ```
 
-If the user turns on **Let coordinators approve worker permission prompts** in Orca's orchestration settings, the coordinator may also allow it with a reason. The user still sees Allow and Deny, and the first answer wins. The machine running the worker applies its own setting:
+If the user turns on **Let coordinators approve worker permissions** in Orca's orchestration settings, the coordinator may also allow it with a reason. The user still sees Allow and Deny, and the first answer wins. The machine running the worker applies its own setting:
 
 ```bash
 orca orchestration approve --dispatch <dispatchId> --prompt <approvalId> --reason "<reason>"
@@ -163,7 +163,7 @@ orca orchestration dispatch --task <taskId> --to <workerHandle> --inject
 - Every group except `@worktree:<id>` means the live Dispatches of the sender's own Run, delivered to their Dispatch mailboxes (or child Run mailboxes for nested coordinators). A sender in no Run is refused; `--run` must match the audience and never grants membership.
 - Run groups exclude their owning coordinator. A worker raising a blocker sends to `run:<id>`. `@worktree:<id>` includes coordinators in that workspace.
 - Quote PowerShell group addresses: `--to "@all"`.
-- `send` wakes its recipient. For routine progress without a message or wake, an active worker can use `orca orchestration task-update --id <taskId> --note "..."` (up to 500 characters). The note appears in worker views; older runtimes may not support it.
+- For routine progress without a message or wake, an active worker can use `orca orchestration task-update --note "..."` (up to 500 characters). The note appears in worker views; older runtimes may not support it.
 
 ```bash
 orca orchestration send --to @all --subject "Heads up" --body "Pausing dispatches for a review."

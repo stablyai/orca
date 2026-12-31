@@ -6,7 +6,7 @@ import {
 
 // Blocklist (not allowlist) keeps novel dotfiles discoverable; entries here are tool-generated
 // caches/state, never hand-edited. Do NOT add user-authored dotdirs (.config, .ssh, .github) — users open files there.
-export const HIDDEN_DIR_BLOCKLIST: ReadonlySet<string> = new Set([
+const HIDDEN_DIR_BLOCKLIST: ReadonlySet<string> = new Set([
   '.git',
   '.jj',
   '.next',
@@ -135,7 +135,7 @@ function isParentRelativePath(relPath: string): boolean {
 }
 
 /** Directory-match globs prune traversal, unlike contents-only exclusions. */
-export function buildHiddenDirExcludeGlobs(): string[] {
+function buildHiddenDirExcludeGlobs(): string[] {
   const names = [NODE_MODULES, PYCACHE, ...HIDDEN_DIR_BLOCKLIST]
   const out: string[] = []
   for (const name of names) {
@@ -159,7 +159,7 @@ export function buildExcludePathPrefixGlobs(excludePathPrefixes: readonly string
   return out
 }
 
-export type RgArgsOptions = {
+type RgArgsOptions = {
   /** Symlink traversal is opt-in; opening discovered paths still requires authorization. */
   followSymlinks?: boolean
   searchRoot: string
@@ -169,7 +169,7 @@ export type RgArgsOptions = {
   forceSlashSeparator: boolean
 }
 
-export type RgArgs = {
+type RgArgs = {
   /** Main pass: all non-ignored files, hidden dotfiles included. */
   primary: string[]
   /** Broader pass: primary files plus gitignored files, hidden dotfiles included. */

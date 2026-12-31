@@ -1,5 +1,4 @@
 import { Pressable, ScrollView, Text, View } from 'react-native'
-import { Check, Copy } from 'lucide-react-native'
 import type {
   AgentCliUpdateAgent,
   AgentCliUpdateStopReason
@@ -16,6 +15,7 @@ import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { pressedStyle, radii, spacing, typography } from '../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
+import { CopyIcon } from '../../../components/code-presentation/CopyIcon'
 
 export type HostAgentCliUpdateFailure = {
   agent: AgentCliUpdateAgent
@@ -56,7 +56,6 @@ export function HostAgentCliUpdateFailureSheet(props: {
   const styles = useThemedStyles(stylesSheet)
   const { failure } = props
   const copied = props.copiedCommand === failure?.command
-  const CopyIcon = copied ? Check : Copy
   return (
     <BottomDrawer
       visible={failure !== null}
@@ -87,7 +86,7 @@ export function HostAgentCliUpdateFailureSheet(props: {
                 }
               >
                 <Text style={styles.commandText}>{failure.command}</Text>
-                <CopyIcon size={17} color={colors.textSecondary} />
+                <CopyIcon copied={copied} size={17} color={colors.textSecondary} />
               </Pressable>
             </ListGroup>
           ) : null}

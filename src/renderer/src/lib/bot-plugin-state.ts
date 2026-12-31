@@ -1,27 +1,34 @@
 // Each host's chat apps of plugins and their accounts, read on demand and shared across connector surfaces.
 import type { BotPluginAccount } from '#shared/bot-types'
-import type {
-  ConnectorPluginApp,
-  ConnectorPluginState
+import {
+  BOT_PLUGIN_OFF,
+  type ConnectorPluginApp,
+  type ConnectorPluginState
 } from '#shared/connector-bot-plugin-contract'
 import { pluginIdPart } from '#shared/connectors/plugin-chat-accounts'
 import { botPluginCalls } from './bot-connector-host-calls'
 import { createConnectorHostState } from './connector-host-state'
 
-/** `off`: switched off, or a host that does not know chat apps of plugins. */
+/** `failed`: asked again when the assistants change, as the host may be back. */
 export type BotPluginView =
-  | { status: 'loading' | 'off' }
+  | { status: 'loading' | 'off' | 'failed' }
   | ({ status: 'ready' } & ConnectorPluginState)
 
 const plugins = createConnectorHostState<BotPluginView>({
   loading: { status: 'loading' },
   ask: async (hostId) => {
-    const result = await botPluginCalls(hostId).state()
-    return result.ok ? { status: 'ready', ...result.value } : { status: 'off' }
+    try {
+      const result = await botPluginCalls(hostId).state()
+      return result.ok
+        ? { status: 'ready', ...result.value }
+        : { status: result.error === BOT_PLUGIN_OFF ? 'off' : 'failed' }
+    } catch {
+      return { status: 'failed' }
+    }
   },
   shape: (view) => (view.status === 'ready' ? JSON.stringify(view) : null),
   returnUrl: () => null,
-  followBotsSettings: (view) => view.status === 'ready'
+  followBotsSettings: ({ status }) => status === 'ready' || status === 'failed'
 })
 
 export const refreshBotPlugins = plugins.refresh

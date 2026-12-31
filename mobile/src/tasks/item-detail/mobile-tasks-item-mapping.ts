@@ -1,13 +1,19 @@
 import { translate, type Translate } from '../../i18n/mobile-i18n'
 
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../src/shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
 import type { GitHubProjectRow, LinearFilter } from '../mobile-tasks-view-state-types'
-import type { ActionableTaskItem, TaskItem } from '../mobile-tasks-project-workspace-types'
-import type { JiraIssue } from '../../../../src/shared/jira/jira-types'
 import type {
+  ActionableTaskItem,
+  HostedReviewItem,
+  TaskItem
+} from '../mobile-tasks-project-workspace-types'
+import type { JiraIssue } from '#shared/jira/jira-types'
+import type {
+  DetailPayload,
   GitHubWorkItem,
   GitLabTodo,
   GitLabWorkItem,
+  LinearIssueChild,
   RepoSummary
 } from '../mobile-tasks-provider-detail-types'
 import type { LinearMobileIssue as LinearIssue } from '../providers/linear/linear-mobile-issue-read'
@@ -158,6 +164,14 @@ export type HostedItemState = 'open' | 'closed' | 'merged'
 
 /** The open item as a change just left it, before any list has read it again. */
 export function withHostedItemState(
+  item: HostedReviewItem,
+  state: HostedItemState
+): HostedReviewItem
+export function withHostedItemState(
+  item: ActionableTaskItem,
+  state: HostedItemState
+): ActionableTaskItem
+export function withHostedItemState(
   item: ActionableTaskItem,
   state: HostedItemState
 ): ActionableTaskItem {
@@ -290,5 +304,81 @@ export function createLinearTask(issue: LinearIssue): Extract<TaskItem, { provid
     status: issue.state.name,
     updatedAt: issue.updatedAt,
     source: issue
+  }
+}
+
+/** A sub-issue as its parent lists it: no state, labels or owner until it is read. */
+export function createLinearSubIssueTask(
+  child: LinearIssueChild,
+  parent: Extract<TaskItem, { provider: 'linear' }>
+): Extract<TaskItem, { provider: 'linear' }> {
+  return createLinearTask({
+    ...child,
+    workspaceId: parent.source.workspaceId,
+    team: parent.source.team,
+    state: { name: '', type: '', color: '' },
+    labels: [],
+    priority: 0,
+    updatedAt: ''
+  })
+}
+
+export function linearDetail(issue: LinearIssue): Extract<DetailPayload, { provider: 'linear' }> {
+  return {
+    provider: 'linear',
+    description: issue.description ?? '',
+    comments: [],
+    labels: issue.labels,
+    assignee: issue.assignee?.displayName,
+    project: issue.project,
+    children: issue.subIssues ?? []
+  }
+}
+
+export function jiraDetail(issue: JiraIssue): Extract<DetailPayload, { provider: 'jira' }> {
+  return {
+    provider: 'jira',
+    description: issue.description ?? '',
+    comments: [],
+    labels: issue.labels ?? [],
+    assignee: issue.assignee?.displayName,
+    projectName: issue.project.name || issue.project.key,
+    issueTypeName: issue.issueType.name,
+    priorityName: issue.priority?.name
+  }
+}
+
+export function isReviewItem(item: ActionableTaskItem): boolean {
+  return (
+    (item.provider === 'github' && item.source.type === 'pr') ||
+    (item.provider === 'gitlab' && item.source.type === 'mr')
+  )
+}
+
+/** What an item's own row already says of its details, for its page before they are read. */
+export function rowDetail(item: ActionableTaskItem): DetailPayload {
+  switch (item.provider) {
+    case 'github':
+      return {
+        provider: 'github',
+        body: '',
+        comments: [],
+        labels: item.source.labels,
+        assignees: [],
+        checks: []
+      }
+    case 'gitlab':
+      return {
+        provider: 'gitlab',
+        body: '',
+        comments: [],
+        labels: item.source.labels,
+        assignees: [],
+        pipelineJobs: []
+      }
+    case 'linear':
+      return linearDetail(item.source)
+    case 'jira':
+      return jiraDetail(item.source)
   }
 }

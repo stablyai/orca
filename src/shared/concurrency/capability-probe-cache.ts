@@ -1,5 +1,5 @@
 /** Deduplicate optimistic probes; remember unsupported evidence for a bounded retry window and let concurrent callers await the same probe. */
-export type CapabilityProbeOutcome = 'supported' | 'unsupported' | 'unknown'
+type CapabilityProbeOutcome = 'supported' | 'unsupported' | 'unknown'
 
 export class CapabilityProbeCache<TCapability> {
   private readonly retryAfterByCapability = new Map<TCapability, number>()

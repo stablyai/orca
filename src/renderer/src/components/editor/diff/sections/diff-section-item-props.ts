@@ -5,7 +5,7 @@ import type { Dispatch, MutableRefObject, ReactNode, SetStateAction } from 'reac
 import type { editor as monacoEditor } from 'monaco-editor'
 import type { DecoratedDiffComment } from '../../../diff-comments/decorated-diff-comment'
 import type { DiffSection } from './diff-section-types'
-import type { EditorLineEnding } from '../../../../../../shared/editor/saving/editor-end-of-line'
+import type { EditorLineEnding } from '#shared/editor/saving/editor-end-of-line'
 
 export type DiffSectionItemProps = {
   section: DiffSection

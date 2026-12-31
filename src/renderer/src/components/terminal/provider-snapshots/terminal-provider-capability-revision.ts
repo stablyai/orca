@@ -1,5 +1,5 @@
 import { invalidateTerminalParkingPtyInputs } from '@/store/terminals/parking/terminal-parking-input-owner'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 let capabilityRevision = 0
 const capabilityRevisionListeners = createListenerSet()
 

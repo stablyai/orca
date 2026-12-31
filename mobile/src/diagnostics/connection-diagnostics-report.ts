@@ -1,5 +1,5 @@
-import { isTailscaleEndpoint } from '../../../src/shared/remote-runtime/remote-runtime-tailscale-hint'
-import { clampUtf8TextPrefix } from '../../../src/shared/text/utf8-byte-limits'
+import { isTailscaleEndpoint } from '#shared/remote-runtime/remote-runtime-tailscale-hint'
+import { clampUtf8TextPrefix } from '#shared/text/utf8-byte-limits'
 import type {
   ConnectionLogEntry,
   MobileConnectionDiagnosticPath

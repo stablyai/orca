@@ -229,6 +229,7 @@ export class ChatAppWorkingPosts {
         post.nextEditAt = Date.now() + EDIT_GAP_MS
         const edit = live.edit(at, { text, buttons: buttonsOf(post) ?? [] }).then((said) => {
           this.calls.delete(at)
+          post.text = said.kind === 'done' ? text : undefined
           if (said.kind === 'later') {
             post.nextEditAt = Date.now() + (said.afterMs ?? EDIT_GAP_MS)
           } else if (said.kind === 'never') {

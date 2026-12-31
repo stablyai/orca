@@ -84,10 +84,7 @@ export type WorkspacePortHostCopyCode = Extract<HostCopyCode, `workspacePort${st
 export type GitCommitOutcome = { success: boolean; error?: string; errorCode?: string }
 
 /** Orca's fixed status-row sentences, matched only on the rows that carry them. */
-export type HostCopyStatusRowCode = Extract<
-  HostCopyCode,
-  'claudeUnrenderableContent' | 'piDialogTooLarge'
->
+type HostCopyStatusRowCode = Extract<HostCopyCode, 'claudeUnrenderableContent' | 'piDialogTooLarge'>
 
 /** Which fixed sentence a status row shows: Claude's unrenderable-content fallback row (it keeps
  *  the provider frame) or Pi's cancelled-dialog warning. Any other row is shown as the host wrote it. */

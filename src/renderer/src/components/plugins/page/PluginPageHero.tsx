@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, ImageOff } from 'lucide-react'
-import type { PluginHostImages } from '../../../../../shared/plugins/images/plugin-image-url'
+import type { PluginHostImages } from '#shared/plugins/images/plugin-image-url'
 import { useTranslate } from '@/i18n/use-translate'
 import { PluginCardArt, type PluginArtPalette } from '../list/PluginCardArt'
 import type { PluginListEntry } from '../list/plugin-list-entries'
