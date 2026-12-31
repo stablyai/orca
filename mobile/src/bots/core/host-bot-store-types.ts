@@ -10,6 +10,7 @@ export type HostBotsEntry = {
   source?: number
   installationId?: string | null
   epoch?: string
+  incomplete?: true
   bots: readonly PhoneBot[]
   hideBotCreated: boolean
   /** The status the host list rolled up for each bot, which its header shows too. */

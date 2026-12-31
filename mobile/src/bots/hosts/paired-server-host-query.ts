@@ -52,6 +52,7 @@ export type HostTarget = CrossHostMentionSource<string> & {
   pairedHostId: string
   exec: ExecutionHostId
   rpcClient: RpcClient
+  restorableOffline: boolean
 }
 
 export const mobilePairedServerHostStore = hsStore.createPairedServerHostStore<
@@ -182,19 +183,23 @@ export function buildRelayedServerTargets(
   if (!relaysToServers(pairedClient, capabilities)) {
     return []
   }
+  const authFailed = pairedClient.getState() === 'auth-failed'
   const out: HostTarget[] = []
   for (const s of relayHosts) {
     const server = botMentionServer(s.hostId)
     if (server) {
+      const installationId = s.installationId?.trim() || null
       out.push({
         hostKey: hostBotsKey(pairedHostId, s.hostId),
         pairedHostId,
         exec: s.hostId,
         rpcClient: scopeRpcClientToExecutionHost(pairedClient, s.hostId),
-        installationId: s.installationId?.trim() || null,
+        installationId,
         server,
         hostLabel: s.label,
-        offline: !connected || s.relay !== 'ready'
+        offline: !connected || s.relay !== 'ready',
+        restorableOffline:
+          !authFailed && !s.stoppedOnDesktop && s.relay === 'unavailable' && Boolean(installationId)
       })
     }
   }
@@ -219,7 +224,8 @@ export function buildPairingTargets(
         exec: LOCAL_EXECUTION_HOST_ID,
         rpcClient: client,
         hostLabel: labelOf(hostId, catalogById.get(hostId)),
-        offline: !connected
+        offline: !connected,
+        restorableOffline: false
       })
     }
   }
@@ -318,6 +324,7 @@ export function resolveMobileCrossHostSources(p: {
       server: undefined,
       installationId: inst,
       client: inst,
+      restorableOffline: false,
       hostLabel:
         c.exec === LOCAL_EXECUTION_HOST_ID
           ? labelOf(c.pairedHostId, p.catalogById.get(c.pairedHostId), m)

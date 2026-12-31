@@ -1,4 +1,4 @@
-// Live-only mobile cross-host `@` mention discovery: 4-slot limiter, geometric batcher, per-host cache.
+// Mobile cross-host `@` mention discovery: 4-slot limiter, geometric batcher, per-host cache, and offline server restore.
 import { useEffect, useRef, useState } from 'react'
 import {
   LOCAL_EXECUTION_HOST_ID as L,
@@ -20,6 +20,12 @@ import {
 } from '../../worktree/execution-hosts/relay-hosts-feed'
 import { subscribeHostBots } from '../core/host-bot-store'
 import { botClientId } from '../core/host-bots-read'
+import { readKeptMentionBotListings } from './kept-mention-bot-listings'
+import {
+  keptBotsGeneration,
+  keptBotsRevoked,
+  subscribeKeptBotsFence
+} from './kept-server-bot-listings'
 import * as h from './mobile-cross-host-purposes'
 import { mergeCrossHostMentionSources, type HostTarget } from './paired-server-host-query'
 
@@ -62,6 +68,8 @@ export function useMobileCrossHostMentions(p: {
     const [env, dk] = [botMentionServer(exec), exec === L ? client : (inter ?? fb ?? null)]
     let [alive, seq, inFlight] = [true, 0, 0]
     const [busy, started, dirty] = [new Set<string>(), new Set<string>(), new Set<string>()]
+    const restoredChecked = new Map<string, string>()
+    let fenceGen = keptBotsGeneration(pairedHostId)
     const publish = () => {
       if (!alive) {
         return
@@ -133,10 +141,23 @@ export function useMobileCrossHostMentions(p: {
         : srcs
       st.byKey = new Map(next.map((s) => [s.hostKey, s]))
       st.staged.forEach((_v, k) => void (!st.byKey.has(k) && ((imm = true), st.staged.delete(k))))
+      const coldRestore: HostTarget[] = []
       for (const s of next) {
         const preserved = Boolean(incoming && !incoming.has(s.hostKey))
         const r = h.syncCachedHost(st.staged, s, feed, refs.current.t, preserved)
         imm = imm || r.changed
+        if (
+          !meta.partial &&
+          s.offline &&
+          s.restorableOffline &&
+          s.server &&
+          s.exec !== L &&
+          s.installationId &&
+          !st.staged.has(s.hostKey) &&
+          restoredChecked.get(s.hostKey) !== s.installationId
+        ) {
+          coldRestore.push(s)
+        }
         if (preserved || !r.fetch || started.has(r.jobId)) {
           continue
         }
@@ -150,6 +171,38 @@ export function useMobileCrossHostMentions(p: {
           const rep = dirty.delete(s.hostKey) && okS(s, feed)
           void ((o === 'flush' || rep) && publish())
           void (a ? c.noteArrival(inFlight, o === 'staged' ? 1 : 0) : !inFlight && c.drain())
+        })
+      }
+      if (coldRestore.length > 0 && dk?.getState() !== 'auth-failed') {
+        const reqs = coldRestore.map((s) => ({
+          exec: s.exec,
+          installationId: s.installationId!
+        }))
+        void readKeptMentionBotListings(pairedHostId, reqs).then((res) => {
+          if (!live() || res.status !== 'ok') {
+            return
+          }
+          let stagedAny = false
+          for (const s of coldRestore) {
+            const cur = st.byKey.get(s.hostKey)
+            if (
+              !cur ||
+              !cur.installationId ||
+              cur.installationId !== s.installationId ||
+              !cur.offline ||
+              !cur.restorableOffline
+            ) {
+              continue
+            }
+            restoredChecked.set(cur.hostKey, cur.installationId)
+            const kept = res.byExec.get(cur.exec)
+            if (kept?.length && h.stageRestoredHost(st.staged, cur, feed, kept, gT())) {
+              stagedAny = true
+            }
+          }
+          if (stagedAny) {
+            publish()
+          }
         })
       }
       void ((imm || (!meta.partial && inFlight === 0)) && publish())
@@ -208,10 +261,30 @@ export function useMobileCrossHostMentions(p: {
       const s = alive && key ? st.byKey.get(key) : undefined
       void (s && (busy.has(s.hostKey) ? dirty.add(s.hostKey) : okS(s) && publish()))
     }
+    const onFence = () => {
+      if (!alive) {
+        return
+      }
+      if (keptBotsRevoked(pairedHostId) || keptBotsGeneration(pairedHostId) !== fenceGen) {
+        fenceGen = keptBotsGeneration(pairedHostId)
+        restoredChecked.clear()
+        let dropped = false
+        st.staged.forEach((v, k) => {
+          if (v.restored) {
+            st.staged.delete(k)
+            dropped = true
+          }
+        })
+        if (dropped) {
+          publish()
+        }
+      }
+    }
     const unsubs = [
       ...(f0 && dk ? [h.watchRelayFeed(f0, trigger), dk.onStateChange(trigger)] : []),
       ...(rpcCtx ? [rpcCtx.subscribeAllHosts(trigger), subListRev(trigger)] : []),
       subscribeHostBots(onBots),
+      subscribeKeptBotsFence(onFence),
       () => ((reprojRef.current = null), ps.forEach((u) => u()), ps.clear())
     ]
     void (syncSubs(), runTopology())

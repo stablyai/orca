@@ -84,7 +84,8 @@ const macPairTarget = (rpcClient: RpcClient, offline = false): HostTarget => ({
   exec: LOCAL_EXECUTION_HOST_ID,
   rpcClient,
   hostLabel: 'Brennan Mac',
-  offline
+  offline,
+  restorableOffline: false
 })
 
 const macServerTarget = (
@@ -99,7 +100,8 @@ const macServerTarget = (
   installationId,
   server: 'env-mac',
   hostLabel: 'Brennan Mac',
-  offline
+  offline,
+  restorableOffline: offline && Boolean(installationId)
 })
 
 const snap = (
@@ -266,7 +268,8 @@ function makeHookRpcCtx(
     release: noop,
     releaseAndCloseIfUnused: noop,
     closeIfUnused: noop,
-    forceReconnect: null,
+    forceReconnect: async () => {},
+    redialsRefused: false,
     refreshHostClient: noop,
     forgetHostClient: noop,
     disconnectHostClient: noop,
