@@ -30,7 +30,7 @@ import type { QueueBatchControl } from '#shared/agent-session/view/structured-ag
 import type { MobileQueuedMessageEdit } from './use-mobile-structured-queued-message-controls'
 import type { MobileQueuedMessageInlineEditor } from './mobile-queued-message-edit-draft'
 import { MobileQueuedMessageCardRow, useQueuedCommandStopSheet } from './MobileQueuedMessageCardRow'
-import type { KeptChat } from '../../../../../../src/shared/agent-session/view/kept-chat-account-hooks'
+import type { KeptChat } from '#shared/agent-session/view/kept-chat-account-hooks'
 import { MobileKeptAccountLine } from './MobileKeptAccountLine'
 import { MobileNativeChatNoticeContext } from '../../transcript/notices/mobile-native-chat-notice-context'
 import { MobileQueuedCardHeader } from './MobileQueuedCardHeader'
