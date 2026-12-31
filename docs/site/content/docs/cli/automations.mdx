@@ -45,8 +45,6 @@ When a scheduled run happens in an existing workspace on an Orca server, Orca ty
 
 Use `--precheck <command>` to run a shell command only before scheduled runs. Exit code `0` continues; any other exit, error, or timeout skips the run. Set the time limit with `--precheck-timeout <seconds>` (default `60`). Skips appear in Orca run history and `orca automations runs --id <automationId> --json` with status `skipped_precheck`.
 
-This example starts a review only when an open pull request needs your review. An empty list still gives `gh pr list` an exit code of zero, so the filter uses `first//error` to return the first match or exit with an error when there is none.
-
 ```bash
 orca automations create \
   --name "PR review" \
@@ -159,8 +157,6 @@ After creating an automation, trigger it manually to check the prompt and target
 orca automations run <automationId> --json
 orca automations runs --id <automationId> --json
 ```
-
-In the JSON response, each entry in `result.runs` describes one run. A status of `completed` does not tell you whether a particular command in the prompt ran or passed. When present, `precheckResult.exitCode` belongs only to the precheck. If the next action depends on a version or output check, have the precheck validate it and exit zero only on success.
 
 If a run fails before it opens a workspace or reconnects to its target, open that run in Orca and click **Rerun** to retry that run. The retry keeps the original scheduled time, timezone and event, and tells the agent about them, so “yesterday” in a daily report still means the day before the failed run. A prompt that is a slash command, such as `/goal clear`, is sent as saved, without that note, unless the run has an event, including one replayed by **Run now**. In that case, the event details and the note follow the command. **Run now** and `orca automations run` always start a new run for the current time.
 
