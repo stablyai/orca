@@ -134,10 +134,16 @@ export async function finishBotHandoffs(
     for (let attempt = 0; attempt < 4; attempt++) {
       // Only the reader knows which reserved messages belong to unrelated work.
       const before = version(null)
+      const idle = !hasPendingFollowUpMail(db, sessionMailboxes(db, handles), own)
+      if (workerReports.length === 0 && !idle) {
+        return
+      }
       const result = await orchestrationReader().read(db, 'workerHandoffs', {
         botId,
         handles,
-        reports: workerReports
+        reports: workerReports,
+        idle,
+        own
       })
       if (!result) {
         return
@@ -145,12 +151,6 @@ export async function finishBotHandoffs(
       const ids = result.ids.filter((id) => !own.includes(id))
       const answered = result.answered?.filter((id) => !own.includes(id))
       if (ids.length === 0 && !answered?.length) {
-        return
-      }
-      if (
-        workerReports.length === 0 &&
-        hasPendingFollowUpMail(db, sessionMailboxes(db, handles), own)
-      ) {
         return
       }
       const exclude = JSON.stringify([...own, ...result.otherReports])
