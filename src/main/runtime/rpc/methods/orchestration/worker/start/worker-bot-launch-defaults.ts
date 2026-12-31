@@ -1,9 +1,5 @@
 import { checkAgentLaunchModelPreferences } from '#shared/agent-launch/choices/agent-launch-model-preferences'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
-import {
-  findCatalogModel,
-  getAgentSessionOptionLaunchCatalog
-} from '#shared/agent-session/options/agent-session-option-catalog'
 import { botLaunchSeedOptions } from '#shared/bots/chats/bot-launch'
 import { botOfHome } from '../../../../../../bots/workspaces/bot-home-membership'
 import { getStructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -17,30 +13,24 @@ import { agentCommandOverrideRefusal } from './launch/worker-launch-preferences'
 import { resolveLauncher } from './worker-retry-launch-defaults'
 import type { WorkerStartInput } from './worker-start-input'
 
-function isListedModel(agent: string, model: string | undefined): boolean {
-  const catalog = getAgentSessionOptionLaunchCatalog(agent)
-  return Boolean(catalog && model && findCatalogModel(catalog, model))
-}
-
-/** Another host may lack a model added on this one, and would fail only at its first turn. */
-export async function withoutBotModelUnlistedOffHost(
+/** Another host's agent may not take the chat's model or effort, and would fail only at its first turn. */
+export async function withoutBotLaunchChoicesOffHost(
   workers: Pick<AgentWorkersPart, 'startsOrchestrationAgentOnNativeHost'>,
   params: WorkerStartInput,
   resolveTarget: () => Promise<{ repo?: string; worktree?: string }>
 ): Promise<WorkerStartInput> {
-  const { agent, model, modelFromBotChat, inheritedLaunchPreferences } = params
+  const { agent, model, effort, modelFromBotChat, effortFromBotChat } = params
   if (
-    !modelFromBotChat ||
+    (!modelFromBotChat && !effortFromBotChat) ||
     !isTuiAgent(agent) ||
-    isListedModel(agent, model) ||
     (await workers.startsOrchestrationAgentOnNativeHost(agent, await resolveTarget()))
   ) {
     return params
   }
   return {
     ...params,
-    model: undefined,
-    effort: inheritedLaunchPreferences ? undefined : params.effort
+    model: modelFromBotChat ? undefined : model,
+    effort: effortFromBotChat ? undefined : effort
   }
 }
 
@@ -77,12 +67,14 @@ export function withBotWorkerLaunchDefaults(
       model,
       effort: params.effort ?? effort,
       ...(model ? { modelFromBotChat: true } : {}),
+      ...(effort && !params.effort ? { effortFromBotChat: true } : {}),
       // An effort the caller named is refused when it cannot apply, never dropped.
       ...(params.effort ? {} : { inheritedLaunchPreferences: true })
     }
   }
   // Nothing drops an effort the start cannot take once the caller named the model.
   const keepsEffort =
+    effort &&
     !params.effort &&
     params.model === model &&
     !(
@@ -96,5 +88,5 @@ export function withBotWorkerLaunchDefaults(
       })
     ) &&
     !agentCommandOverrideRefusal(parts.host, chat.agent, { model, effort })
-  return { ...params, agent, ...(keepsEffort ? { effort } : {}) }
+  return { ...params, agent, ...(keepsEffort ? { effort, effortFromBotChat: true } : {}) }
 }

@@ -279,21 +279,23 @@ it("adds no effort to a named model when the user's own command sets one", async
   expect(terminal?.launchPreferences?.effort).toBeUndefined()
 })
 
-it('sends a workspace on another host only a model Orca lists', async () => {
-  const unlisted = await startFromChat({
-    chat: { agent: 'claude', model: 'my-gateway-model', effort: 'high' },
-    chatSupported: false,
-    onNativeHost: false
-  })
-  expect(unlisted.terminal).toMatchObject({ startupAgent: 'claude' })
-  expect(unlisted.terminal).not.toHaveProperty('launchPreferences')
-
-  const listed = await startFromChat({
+it("leaves the chat's model and effort off a workspace on another host", async () => {
+  const inherited = await startFromChat({
     chat: OPUS_HIGH,
     chatSupported: false,
     onNativeHost: false
   })
-  expect(listed.terminal).toMatchObject({ launchPreferences: { model: 'opus', effort: 'high' } })
+  expect(inherited.terminal).toMatchObject({ startupAgent: 'claude' })
+  expect(inherited.terminal).not.toHaveProperty('launchPreferences')
+
+  const named = await startFromChat({
+    chat: OPUS_HIGH,
+    flags: { model: 'opus' },
+    chatSupported: false,
+    onNativeHost: false
+  })
+  expect(named.terminal).toMatchObject({ launchPreferences: { model: 'opus' } })
+  expect(named.terminal?.launchPreferences?.effort).toBeUndefined()
 })
 
 it('leaves a worker started outside a bot home on its own defaults', async () => {
