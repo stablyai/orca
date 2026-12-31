@@ -81,6 +81,7 @@ describe('redactLocalPaths', () => {
     const text = "`/home`, /home/, /home?tab=2. router.push('/home') 首页是 /home。 Open “/home”."
     expect(redactLocalPaths(text)).toBe(text)
     expect(redactLocalPaths('/home/ada, /home?next=/home/ada/x, file:///home')).toBe('~, x, home')
+    expect(redactLocalPaths('/home/#finance, /home/?finance')).toBe('~, ~')
   })
 
   it('is stable when applied again', () => {
