@@ -170,12 +170,16 @@ export async function runGh(
 ) {
   const start = now()
   for (let refusals = 1; ; refusals += 1) {
-    const result = run('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+    const result = run('gh', args, {
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+      timeout: Math.max(1, start + totalMs - now())
+    })
     process.stderr.write(result.stderr ?? '')
     if (result.status === 0) {
       return { status: 0, stdout: result.stdout, refused: false }
     }
-    const refused = GH_REFUSAL.test(result.stderr ?? '')
+    const refused = result.error?.code === 'ETIMEDOUT' || GH_REFUSAL.test(result.stderr ?? '')
     const pause = pauseAfter(null, refusals, now())
     if (!refused || now() + pause >= start + totalMs) {
       return { status: result.status || 1, stdout: '', refused }

@@ -734,10 +734,11 @@ jobs:
           (cancelled() || needs.build-adhoc-mac-arch.result != 'success' ||
           !(contains(steps.*.outputs.refused, 'true') || steps.app_token.outcome == 'failure' ||
           steps.scripts.outcome == 'failure' || steps.manifests.outcome == 'failure' ||
-          steps.fresh_token.outcome == 'failure'))
+          (steps.fresh_token.outcome == 'failure' && steps.merge.outcome != 'failure' &&
+          steps.qualification.outcome != 'failure')))
         shell: bash
         env:
-          GH_TOKEN: ${{ steps.fresh_token.outputs.token }}
+          GH_TOKEN: ${{ steps.fresh_token.outputs.token || steps.app_token.outputs.token }}
           TAG: ${{ needs.prepare-adhoc-mac-release.outputs.tag }}
         run: |
           set -uo pipefail

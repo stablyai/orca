@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 import { expect, it } from 'vitest'
 import {
   confirmTemplateQualification,
@@ -141,5 +142,14 @@ it('repeats a refused gh command and reports only refusals as such', async () =>
   expect(await runGh([], { run: answers(missing, ok), sleep })).toMatchObject({
     status: 1,
     refused: false
+  })
+})
+
+it('stops a stalled gh command and keeps the signed draft', async () => {
+  const stalled = (_command, _args, options) =>
+    spawnSync(process.execPath, ['-e', 'setTimeout(() => {}, 20_000)'], options)
+  expect(await runGh([], { run: stalled, totalMs: 200 })).toMatchObject({
+    status: 1,
+    refused: true
   })
 })
