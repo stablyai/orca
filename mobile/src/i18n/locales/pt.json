@@ -6541,43 +6541,17 @@
       "viewNumber": "Visualização #{{number}}",
       "viewOrder": "Ordem da visualização"
     },
-    "projectComments": {
-      "comments_many": "{{count}} comentários",
-      "comments_one": "{{count}} comentário",
-      "comments_other": "{{count}} comentários",
-      "discussion": "Discussão",
-      "noComments": "Nenhum comentário.",
-      "resolvedCommentBy": "Comentário de {{author}} resolvido",
-      "resolvedThreadBy": "Thread de {{author}} resolvida",
-      "show": "Mostrar"
-    },
     "projectDetailDrawer": {
       "addRepositoryFromDesktop": "{{repository}} não foi adicionado ao Orca. Adicione este repositório pelo app desktop e depois atualize Tarefas no celular.",
-      "closeItem": "Fechar item",
-      "copyGitHubLink": "Copiar link do GitHub",
       "copyRepository": "Copiar repositório",
-      "createWorkspace": "Criar Espaço de Trabalho",
       "draftIssue": "Rascunho de issue",
       "issue": "Issue",
-      "mergePullRequest": "Fazer merge do pull request",
-      "mergeRepositoryRequirement": "Para fazer merge, este repositório precisa estar no Orca.",
       "openInGitHub": "Abrir no GitHub",
-      "projectItem": "Item do projeto",
-      "projectSubtitle": "Projeto do GitHub · {{repository}}{{itemNumber}}",
       "pullRequest": "Pull request",
-      "reopenItem": "Reabrir item",
       "repositoryNotInOrca": "Repositório não está no Orca",
-      "status": "Status",
-      "type": "Tipo",
-      "workspaceCreationRequirement": "Espaços de trabalho só podem ser criados a partir de issues e pull requests do GitHub.",
       "notInOrca": "Não está no Orca",
       "cloneTo": "Clonar em {{host}}",
       "chooseItsFolder": "Escolher a pasta…"
-    },
-    "projectMetadataEditors": {
-      "description": "Descrição",
-      "noDescription": "Sem descrição.",
-      "title": "Título"
     },
     "providerPickers": {
       "allRepositories": "Todos os repositórios",

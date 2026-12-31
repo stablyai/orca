@@ -6411,42 +6411,17 @@
       "viewNumber": "檢視 #{{number}}",
       "viewOrder": "檢視順序"
     },
-    "projectComments": {
-      "comments_one": "{{count}} 則留言",
-      "comments_other": "{{count}} 則留言",
-      "discussion": "討論",
-      "noComments": "沒有留言。",
-      "resolvedCommentBy": "{{author}} 的留言（已解決）",
-      "resolvedThreadBy": "{{author}} 的討論串（已解決）",
-      "show": "顯示"
-    },
     "projectDetailDrawer": {
       "addRepositoryFromDesktop": "{{repository}} 尚未新增至 Orca。請先從桌面版應用程式新增此存放庫，再重新整理行動版的「任務」頁面。",
-      "closeItem": "關閉項目",
-      "copyGitHubLink": "複製 GitHub 連結",
       "copyRepository": "複製存放庫名稱",
-      "createWorkspace": "建立工作區",
       "draftIssue": "草稿議題",
       "issue": "議題",
-      "mergePullRequest": "合併 PR",
-      "mergeRepositoryRequirement": "必須先將此存放庫新增至 Orca，才能合併。",
       "openInGitHub": "在 GitHub 中開啟",
-      "projectItem": "專案項目",
-      "projectSubtitle": "GitHub 專案 · {{repository}}{{itemNumber}}",
       "pullRequest": "PR",
-      "reopenItem": "重新開啟項目",
       "repositoryNotInOrca": "存放庫不在 Orca 中",
-      "status": "狀態",
-      "type": "類型",
-      "workspaceCreationRequirement": "僅能從 GitHub 議題和 PR 建立工作區。",
       "notInOrca": "不在 Orca 中",
       "cloneTo": "複製到 {{host}}",
       "chooseItsFolder": "選擇其資料夾…"
-    },
-    "projectMetadataEditors": {
-      "description": "描述",
-      "noDescription": "沒有描述。",
-      "title": "標題"
     },
     "providerPickers": {
       "allRepositories": "所有存放庫",

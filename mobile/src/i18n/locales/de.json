@@ -6487,42 +6487,17 @@
       "viewNumber": "Ansicht #{{number}}",
       "viewOrder": "Reihenfolge der Ansicht"
     },
-    "projectComments": {
-      "comments_one": "{{count}} Kommentar",
-      "comments_other": "{{count}} Kommentare",
-      "discussion": "Diskussion",
-      "noComments": "Keine Kommentare.",
-      "resolvedCommentBy": "Erledigter Kommentar von {{author}}",
-      "resolvedThreadBy": "Erledigter Thread von {{author}}",
-      "show": "Anzeigen"
-    },
     "projectDetailDrawer": {
       "addRepositoryFromDesktop": "{{repository}} wurde Orca noch nicht hinzugefügt. Das Repository in der Desktop-App hinzufügen und anschließend die Aufgaben in der mobilen App aktualisieren.",
-      "closeItem": "Eintrag schließen",
-      "copyGitHubLink": "GitHub-Link kopieren",
       "copyRepository": "Repository kopieren",
-      "createWorkspace": "Arbeitsbereich erstellen",
       "draftIssue": "Issue-Entwurf",
       "issue": "Issue",
-      "mergePullRequest": "Pull Request mergen",
-      "mergeRepositoryRequirement": "Für den Merge muss dieses Repository in Orca vorhanden sein.",
       "openInGitHub": "In GitHub öffnen",
-      "projectItem": "Projekteintrag",
-      "projectSubtitle": "GitHub-Projekt · {{repository}}{{itemNumber}}",
       "pullRequest": "Pull Request",
-      "reopenItem": "Eintrag erneut öffnen",
       "repositoryNotInOrca": "Repository nicht in Orca",
-      "status": "Status",
-      "type": "Typ",
-      "workspaceCreationRequirement": "Arbeitsbereiche können nur aus GitHub-Issues und Pull Requests erstellt werden.",
       "notInOrca": "Nicht in Orca",
       "cloneTo": "Nach {{host}} klonen",
       "chooseItsFolder": "Ordner auswählen…"
-    },
-    "projectMetadataEditors": {
-      "description": "Beschreibung",
-      "noDescription": "Keine Beschreibung.",
-      "title": "Titel"
     },
     "providerPickers": {
       "allRepositories": "Alle Repositorys",

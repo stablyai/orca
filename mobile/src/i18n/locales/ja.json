@@ -6480,42 +6480,17 @@
       "viewNumber": "ビュー #{{number}}",
       "viewOrder": "ビューの並び順"
     },
-    "projectComments": {
-      "comments_one": "{{count}} 件のコメント",
-      "comments_other": "{{count}} 件のコメント",
-      "discussion": "ディスカッション",
-      "noComments": "コメントはありません。",
-      "resolvedCommentBy": "{{author}} のコメント（解決済み）",
-      "resolvedThreadBy": "{{author}} のスレッド（解決済み）",
-      "show": "表示"
-    },
     "projectDetailDrawer": {
       "addRepositoryFromDesktop": "{{repository}} は Orca に追加されていません。デスクトップアプリからこのリポジトリを追加し、モバイルの「タスク」を更新してください。",
-      "closeItem": "項目をクローズ",
-      "copyGitHubLink": "GitHub リンクをコピーする",
       "copyRepository": "リポジトリ名をコピー",
-      "createWorkspace": "ワークスペースを作成",
       "draftIssue": "下書きの Issue",
       "issue": "Issue",
-      "mergePullRequest": "PR をマージ",
-      "mergeRepositoryRequirement": "マージするには、このリポジトリを Orca に追加する必要があります。",
       "openInGitHub": "GitHub で開く",
-      "projectItem": "プロジェクト項目",
-      "projectSubtitle": "GitHub プロジェクト · {{repository}}{{itemNumber}}",
       "pullRequest": "PR",
-      "reopenItem": "項目を再オープン",
       "repositoryNotInOrca": "このリポジトリは Orca に登録されていません",
-      "status": "状態",
-      "type": "種類",
-      "workspaceCreationRequirement": "ワークスペースは GitHub の Issue と PR からのみ作成できます。",
       "notInOrca": "Orca にありません",
       "cloneTo": "{{host}} にクローン",
       "chooseItsFolder": "フォルダーを選択…"
-    },
-    "projectMetadataEditors": {
-      "description": "説明",
-      "noDescription": "説明はありません。",
-      "title": "タイトル"
     },
     "providerPickers": {
       "allRepositories": "すべてのリポジトリ",
