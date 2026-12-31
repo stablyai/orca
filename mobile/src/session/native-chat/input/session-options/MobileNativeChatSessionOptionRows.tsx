@@ -87,7 +87,12 @@ export function ModelPill({
       {leadingElement ? (
         <>
           {warning && !Icon ? (
-            <ShieldAlert size={15} color={colors.statusAmber} strokeWidth={2.2} />
+            <ShieldAlert
+              size={15}
+              color={colors.statusAmber}
+              strokeWidth={2.2}
+              style={styles.pillIcon}
+            />
           ) : null}
           {leadingElement}
         </>
@@ -96,6 +101,7 @@ export function ModelPill({
           size={15}
           color={warning ? colors.statusAmber : disabled ? colors.textMuted : colors.textSecondary}
           strokeWidth={2.2}
+          style={styles.pillIcon}
         />
       ) : null}
       {!Icon ? (
@@ -107,7 +113,7 @@ export function ModelPill({
           {primary}
         </Text>
       ) : null}
-      <ChevronDown size={14} color={colors.textMuted} strokeWidth={2.2} />
+      <ChevronDown size={14} color={colors.textMuted} strokeWidth={2.2} style={styles.pillIcon} />
     </Pressable>
   )
 }
@@ -370,6 +376,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderRadius: radii.pill,
     backgroundColor: colors.composerControl
   },
+  // A web page would shrink these with the label, down to a dot.
+  pillIcon: { flexShrink: 0 },
   pillText: {
     flexShrink: 1,
     minWidth: 0,
