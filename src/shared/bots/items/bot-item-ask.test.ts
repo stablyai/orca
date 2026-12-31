@@ -17,6 +17,7 @@ describe('botItemQuestionLine', () => {
     expect(botItemQuestionLine('> - Ship it?')).toBe('- Ship it?')
     expect(botItemQuestionLine('- > Ship it?')).toBe('> Ship it?')
     expect(botItemQuestionLine('> - Remove `__init__`?')).toBe('- Remove __init__?')
+    expect(botItemQuestionLine('> [!IMPORTANT]\n> Ship it?')).toBe('[!IMPORTANT]')
   })
 })
 

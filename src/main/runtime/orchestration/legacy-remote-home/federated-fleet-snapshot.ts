@@ -1,12 +1,12 @@
 import { groupFederatedDispatches } from './federated-fleet-host-groups'
-import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
-import { ORCHESTRATION_FEDERATION_FLEET_SNAPSHOT_RUNTIME_CAPABILITY } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { ORCHESTRATION_FEDERATION_FLEET_SNAPSHOT_RUNTIME_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
 import {
   refreshOrchestrationFleetLivenessAttention,
   type FleetDurableWorker,
   type OrchestrationFleetPage
-} from '../../../../shared/orchestration/fleet/orchestration-fleet-projection'
-import { projectFleetNextAction } from '../../../../shared/orchestration/fleet/orchestration-fleet-worker-projection'
+} from '#shared/orchestration/fleet/orchestration-fleet-projection'
+import { projectFleetNextAction } from '#shared/orchestration/fleet/orchestration-fleet-worker-projection'
 import { getOrchestrationPeerCapabilityCache } from '../federation/orchestration-peer-capability-cache'
 import { liveFederatedHomeAutoReleaseAt } from '../terminal-authority/release/worker-terminal-ownership'
 import type { FederatedDispatchObservationFence } from '../legacy-remote/federated-dispatch-observation-fence'

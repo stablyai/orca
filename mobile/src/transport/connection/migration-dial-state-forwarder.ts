@@ -4,7 +4,7 @@ import type { ConnectionState } from './connection-state'
 // Forward replacement dial states before binding; connected stays with migration so UI cannot advertise a session still rejecting requests.
 const DIAL_PHASES: ConnectionState[] = ['connecting', 'handshaking', 'reconnecting']
 
-export type MigrationDialStateForwarder = {
+type MigrationDialStateForwarder = {
   forwarded: () => boolean
   stop: () => void
 }

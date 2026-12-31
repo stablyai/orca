@@ -5,7 +5,7 @@ import {
   parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { resolveEditorExternalWatchTargetRows } from './editor-external-watch-target-rows'
 import type { EditorExternalWatchTargetState } from './editor-external-watch-targets'
 

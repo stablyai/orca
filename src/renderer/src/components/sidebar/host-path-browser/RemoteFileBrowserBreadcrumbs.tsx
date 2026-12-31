@@ -6,8 +6,8 @@ import {
   driveBreadcrumbPath,
   isUncBrowsePath,
   splitBrowsePath
-} from '../../../../../shared/file-access/host-browse-paths'
-import type { FilesystemPathFlavor } from '../../../../../shared/file-access/filesystem-path-flavor'
+} from '#shared/file-access/host-browse-paths'
+import type { FilesystemPathFlavor } from '#shared/file-access/filesystem-path-flavor'
 
 type RemoteFileBrowserBreadcrumbsProps = {
   resolvedPath: string

@@ -1,27 +1,27 @@
 // Main's group level beside the workspace level: who draws each tab of a split workspace, and whose PTYs follow.
 
 import { ownerWindowOf } from './moved-folder-window-owner'
-import { isStructuredAgentSessionHostTabId } from '../../../shared/agent-session/view/structured-agent-session-host-tab-id'
+import { isStructuredAgentSessionHostTabId } from '#shared/agent-session/view/structured-agent-session-host-tab-id'
 import {
   filterWindowClaims,
   type WindowClaimMutationResult
-} from '../../../shared/window-ownership/window-claim-mutations'
+} from '#shared/window-ownership/window-claim-mutations'
 import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf,
   type WindowClaims,
   type WorkspaceIdentity,
   type WorkspaceSplitWindow
-} from '../../../shared/window-ownership/window-claims'
+} from '#shared/window-ownership/window-claims'
 import {
   ownerOfGroup,
   workspaceShareOf,
   type OwnershipLevels,
   type WorkspaceShare
-} from '../../../shared/window-ownership/window-group-claims'
-import { leafIdsOf } from '../../../shared/workspace-layout/commands/workspace-layout-command-steps'
-import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
-import { groupOfTab } from '../../../shared/workspace-layout/client-views/workspace-layout-cross-owner-moves'
+} from '#shared/window-ownership/window-group-claims'
+import { leafIdsOf } from '#shared/workspace-layout/commands/workspace-layout-command-steps'
+import type { WorkspaceLayout } from '#shared/workspace-layout/workspace-layout-model'
+import { groupOfTab } from '#shared/workspace-layout/client-views/workspace-layout-cross-owner-moves'
 
 export { groupOfTab }
 import type { WindowOwnershipState } from './window-ownership-state'

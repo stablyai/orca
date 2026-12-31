@@ -45,7 +45,7 @@ type ScanStore = {
  * The window the scan runs in. Window visibility+focus is read from the real document (the
  * characterization fixture stubs it), so marking and the scan share one window check.
  */
-export type OnScreenAttentionEnvironment = {
+type OnScreenAttentionEnvironment = {
   /** Null where there is no native idle query (browsers): the window gate stands alone. */
   readDesktopAway: (() => Promise<boolean | undefined>) | null
   subscribeStructuredViews: (onView: (view: StructuredSubjectRead) => void) => () => void

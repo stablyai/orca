@@ -3,16 +3,16 @@ import { shouldHideMergedImplicitReview } from '../../../source-control/branch-r
 import type {
   GitHubRepositoryIdentity as GitHubOwnerRepo,
   GitHubRepositoryIdentity as OwnerRepo
-} from '../../../../shared/github/repositories/repository-identity'
+} from '#shared/github/repositories/repository-identity'
 import type {
   GitHubPRMergeMethodSettings,
   GitHubPRStack,
   PRMergeableState,
   PRReviewDecision
-} from '../../../../shared/github/pull-requests/pull-request-types'
+} from '#shared/github/pull-requests/pull-request-types'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 
-import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
+import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'
 import type { HostedReviewExecutionOptions } from '../../../source-control/hosted-review-git-options'
 import { mapPRState } from '../../api/github-read-response'
 import type { MergedReviewCommitMembership as MergedPRCommitMembership } from '../../../source-control/merged-review-membership-memo'

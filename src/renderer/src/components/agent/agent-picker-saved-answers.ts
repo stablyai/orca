@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { isValidCustomAcpAgentId } from '#shared/acp/custom-acp-agent-id'
 import { joinHostModelListingWait } from '#shared/agent-session/options/model-catalog/host-model-listing-waits'
 import { optionCatalogAgent } from '#shared/agent-session/options/option-catalog-agent'
 import type { AgentSessionModelCatalogResult } from '#shared/agent-session/agent-session-wire'
@@ -13,10 +14,9 @@ import {
   hostModelCatalogAgentGeneration,
   readHostModelCatalogSnapshot,
   recordHostModelCatalogSnapshot,
-  subscribeHostModelCatalogForgotten
+  subscribeHostModelCatalogForgotten,
+  subscribeHostModelCatalogListed
 } from '@/runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
-
-type Agent = AgentPickerEntry['agent']
 
 // Model lists live in the host snapshots; only why an agent listed none is kept here.
 const unavailable = new Map<string, AgentSessionModelCatalogResult>()
@@ -38,6 +38,10 @@ subscribeHostModelCatalogForgotten((hostKey, agents) => {
     }
   }
 })
+// A chat's listed answer for the same workspace is newer than any failure the picker kept.
+subscribeHostModelCatalogListed((hostKey, agent, worktree) => {
+  unavailable.delete(`${hostPrefix(hostKey, agent)}${worktree}`)
+})
 
 const answerKey = (target: RuntimeClientTarget, agent: string, worktree?: string): string =>
   `${hostPrefix(structuredAgentSessionHostKey(target), agent)}${worktree ?? ''}`
@@ -45,7 +49,7 @@ const answerKey = (target: RuntimeClientTarget, agent: string, worktree?: string
 /** Keeps a settled answer, so the next opening starts from it. */
 export function rememberAgentPickerAnswer(
   target: RuntimeClientTarget,
-  agent: Agent,
+  agent: string,
   worktree: string | undefined,
   answer: AgentSessionModelCatalogResult
 ): void {
@@ -67,7 +71,7 @@ export function rememberAgentPickerAnswer(
 /** What this host last answered for a new chat there; undefined before it has. */
 export function savedAgentPickerAnswer(
   target: RuntimeClientTarget,
-  agent: Agent,
+  agent: string,
   worktree: string | undefined
 ): AgentSessionModelCatalogResult | undefined {
   const listed = optionCatalogAgent(agent)
@@ -102,7 +106,7 @@ export function withSavedAgentPickerAnswers(
 export function prefetchSavedAgentPickerAnswers(
   target: RuntimeClientTarget,
   worktree: string | undefined,
-  agents: readonly Agent[]
+  agents: readonly string[]
 ): void {
   for (const agent of new Set(agents.map(optionCatalogAgent))) {
     const key = answerKey(target, agent, worktree)
@@ -145,20 +149,33 @@ export function useSavedAgentPickerAnswers(
   enabled: boolean,
   executionHostId: string | undefined,
   worktree: string | undefined,
-  agents: readonly Agent[]
+  agents: readonly string[],
+  generation = '',
+  listed?: string
 ): void {
   const wanted = agents.join(' ')
+  // Switching tabs lists that agent. It needn't re-read every other host miss.
+  const listing = useEffectEvent(() => listed)
   useEffect(() => {
     const target = enabled && wanted ? structuredAgentSessionTargetForHost(executionHostId) : null
     if (target) {
-      prefetchSavedAgentPickerAnswers(target, worktree, wanted.split(' ').filter(isTuiAgent))
+      const skip = listing()
+      prefetchSavedAgentPickerAnswers(
+        target,
+        worktree,
+        wanted
+          .split(' ')
+          .filter(
+            (agent) => agent !== skip && (isTuiAgent(agent) || isValidCustomAcpAgentId(agent))
+          )
+      )
     }
-  }, [enabled, executionHostId, worktree, wanted])
+  }, [enabled, executionHostId, worktree, wanted, generation])
 }
 
 /** Has the host list one agent's models while its menu is closed, and again once that list is dropped. */
 export function useListedAgentPickerAnswer(
-  agent: Agent | undefined,
+  agent: string | undefined,
   executionHostId: string | undefined,
   worktree: string | undefined
 ): void {

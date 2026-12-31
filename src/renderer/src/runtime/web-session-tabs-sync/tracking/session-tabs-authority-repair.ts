@@ -13,9 +13,9 @@ type RepairState = {
   timer: ReturnType<typeof setTimeout> | null
 }
 
-export type RetiredEpochRepairRunner = (expectedGeneration: number) => Promise<unknown>
+type RetiredEpochRepairRunner = (expectedGeneration: number) => Promise<unknown>
 
-export type SessionTabsAuthorityRepairLane = {
+type SessionTabsAuthorityRepairLane = {
   /** Schedules the census for a dropped snapshot, coalescing repeat drops for one key. */
   schedule(key: string, publicationEpoch: string, runRepair: RetiredEpochRepairRunner): void
   /** Drops state for keys that no longer exist, so deleted worktrees do not leak entries. */

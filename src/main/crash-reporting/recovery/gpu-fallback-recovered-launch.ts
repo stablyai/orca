@@ -1,9 +1,9 @@
 import { dialog, type BrowserWindow, type MessageBoxOptions } from 'electron'
 import { translateMain } from '../../i18n/main-i18n'
 
-export type GpuFallbackRecoveredLaunchDecision = 'keep-safe' | 'retry-hardware'
+type GpuFallbackRecoveredLaunchDecision = 'keep-safe' | 'retry-hardware'
 
-export function gpuFallbackRecoveredLaunchOptions(): MessageBoxOptions {
+function gpuFallbackRecoveredLaunchOptions(): MessageBoxOptions {
   return {
     type: 'info',
     buttons: [
@@ -34,7 +34,7 @@ export async function promptForGpuFallbackRecoveredLaunch(
   return response === 1 ? 'retry-hardware' : 'keep-safe'
 }
 
-export type GpuFallbackRecoveredLaunchHandlers = {
+type GpuFallbackRecoveredLaunchHandlers = {
   isQuitting: () => boolean
   prompt: () => Promise<GpuFallbackRecoveredLaunchDecision>
   confirmSafeGraphics: () => void

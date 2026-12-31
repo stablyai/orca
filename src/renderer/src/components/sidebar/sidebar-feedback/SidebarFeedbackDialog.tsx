@@ -14,14 +14,14 @@ import {
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { GitHubViewer } from '../../../../../shared/github/pull-requests/pull-request-types'
+import type { GitHubViewer } from '#shared/github/pull-requests/pull-request-types'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   extractImageFilesFromDataTransfer,
   hasAttachableFeedbackImage
 } from '@/components/sidebar/sidebar-feedback/feedback-image-attachments'
-import { stripClientEnvironmentFooter } from '../../../../../shared/feedback/client-environment-info'
-import { FEEDBACK_PAYLOAD_TOO_LARGE_STATUS } from '../../../../../shared/feedback/feedback-image-limits'
+import { stripClientEnvironmentFooter } from '#shared/feedback/client-environment-info'
+import { FEEDBACK_PAYLOAD_TOO_LARGE_STATUS } from '#shared/feedback/feedback-image-limits'
 import { clipboardEventHasRealText } from '@/lib/clipboard/clipboard-real-text'
 import { SidebarFeedbackImageAttachments } from './SidebarFeedbackImageAttachments'
 import { useSidebarFeedbackEnvironmentPrefill } from './use-sidebar-feedback-environment-prefill'

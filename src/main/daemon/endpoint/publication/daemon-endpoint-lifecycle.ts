@@ -10,6 +10,7 @@ import {
   type DaemonSocketIdentity
 } from './daemon-endpoint-ownership'
 import { probeSocketConnect } from './daemon-endpoint-probe'
+import { recordUnixSocketBindRefusal } from './unix-socket-bind-fallback'
 import { unlinkOwnedDaemonPidFile, unlinkOwnedDaemonTokenFile } from '../../launch/daemon-spawner'
 
 type DaemonEndpointLifecycleOptions = {
@@ -49,7 +50,7 @@ export class DaemonEndpointLifecycle {
   }
 
   rebindTarget(params: { socketPath: string; tokenPath: string; pidPath?: string }): {
-    cleanupOldArtifacts: () => void
+    cleanupOldArtifacts: () => Promise<void>
     restorePrevious: () => void
   } {
     const prev = {
@@ -72,13 +73,17 @@ export class DaemonEndpointLifecycle {
     this.ownershipLost = false
     this.ownershipLossStreak = 0
     return {
-      cleanupOldArtifacts: () => {
-        if (prev.tokenPath !== this.options.tokenPath) {
-          void rm(prev.tokenPath, { force: true }).catch(() => {})
-        }
-        if (prev.pidPath && prev.pidPath !== this.options.pidPath) {
-          void rm(prev.pidPath, { force: true }).catch(() => {})
-        }
+      // Finished before the rebind is answered: a successor may publish its own files there next.
+      cleanupOldArtifacts: async () => {
+        const old = [
+          prev.tokenPath === this.options.tokenPath ? null : prev.tokenPath,
+          prev.pidPath === this.options.pidPath ? null : prev.pidPath
+        ]
+        await Promise.all(
+          old
+            .filter((path) => path !== null)
+            .map((path) => rm(path, { force: true }).catch(() => {}))
+        )
       },
       restorePrevious: () => {
         this.options.socketPath = prev.socketPath
@@ -97,6 +102,10 @@ export class DaemonEndpointLifecycle {
     return process.platform === 'win32'
       ? this.options.socketPath
       : getDaemonSocketBindPath(this.options.socketPath)
+  }
+
+  recordBindError(error: unknown): Promise<void> {
+    return recordUnixSocketBindRefusal(this.options.socketPath, error)
   }
 
   secureBindPath(bindPath: string): void {

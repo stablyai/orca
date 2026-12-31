@@ -3,7 +3,7 @@ import { retireMobileNativeChatAskFiles } from './use-mobile-native-chat-ask-att
 import type { MobileNativeChatController } from '../../mobile-native-chat-controller-contract'
 import { mobileChatQuestionKey } from './mobile-native-chat-question'
 import type { MobileNativeChatCollapsedPrompt } from './MobileNativeChatPromptStrip'
-import { approvalHoldsComposer } from '../../../../../../src/shared/native-chat/input/native-chat-interactive-prompt'
+import { approvalHoldsComposer } from '#shared/native-chat/input/native-chat-interactive-prompt'
 import type { useMobileStructuredAgentSession } from '../../agent-session/use-mobile-structured-agent-session'
 import { useNativeChatAcceptedAction } from './use-native-chat-action-outcomes'
 import { useMobileNativeChatPromptPresentation } from './use-mobile-native-chat-prompt-presentation'
@@ -11,7 +11,7 @@ import { useOptionalRouteCapability } from '../../../../worktree/execution-hosts
 import {
   AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUESTION_ANSWER_ATTACHMENTS_RUNTIME_CAPABILITY
-} from '../../../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
+} from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
 
 export function useMobileNativeChatPromptCards({
   terminal,
@@ -49,9 +49,10 @@ export function useMobileNativeChatPromptCards({
     AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY
   )
   const respond = useNativeChatAcceptedAction(
-    structured?.respondPermission ?? terminal.respondPermission,
+    structured?.respondPermission ?? (async () => false),
     onSendResolved
   )
+  const respondInTerminal = useNativeChatAcceptedAction(terminal.respondPermission, onSendResolved)
   const cancel = useNativeChatAcceptedAction(
     structured?.cancelPrompt ?? (async () => false),
     onSendResolved
@@ -89,7 +90,7 @@ export function useMobileNativeChatPromptCards({
   )
   const presentation = useMobileNativeChatPromptPresentation({
     ...terminal,
-    respondPermission: respond
+    respondPermission: respondInTerminal
   })
   return {
     nativeChatPermission: structured ? structured.permission : presentation.permission,
