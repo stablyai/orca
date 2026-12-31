@@ -12,5 +12,8 @@ and one update from 1.4.324 through the app's own updater.
 FOLLOW-UPS, not started, asked for by the coordinator to be kept here.
 F1 Missing notice: while the current service is frozen, an unreachable older service isn't mentioned in the question or the result of Restart (#94528 says so only when the current one answers).
 F2 The 10 s age limit: a silent service younger than 10 s without a record isn't asked about, which protects one that is just starting. It could be skipped only for a service proven to have moved aside.
-F3 First start after an update with a chat: no terminal service answers for about 8 to 13 s on an Intel CI Mac (4.7 s once on arm64), because the old one gives up its address before the new
-   version's helper is copied and checked. Not from #93937 or #94528 (RULE.txt WAIT). Preparing the copy before the old service gives up its address would probably remove most of it; not tried.
+F3 First start after an update with a chat: no terminal takes typing for 8.5 to 12.9 s on an Intel CI Mac (4.7 s once on arm64), 7 to 9 s of it codesign checking the new Node helper.
+   Not from #93937 or #94528 (RULE.txt WAIT).
+   CORRECTED: the first note said that preparing the copy before the old service gives up its address would remove most of it. From the code it would not: the app installs its terminal
+   provider only when the whole launch has returned, whichever address the old service has. Typing worked about 1 s after the new service started in all 10 rounds.
+   The lab swaps the app without the updater, so nothing was prepared before the restart. Through the updater, installs with the Bun switch on get their helper checked beforehand; Node ones do not.
