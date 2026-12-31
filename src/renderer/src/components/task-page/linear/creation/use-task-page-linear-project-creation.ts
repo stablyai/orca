@@ -31,7 +31,6 @@ export function useTaskPageLinearProjectCreation(
   const {
     source,
     sourceKey,
-    newLinearProjectOpen,
     setNewLinearProjectOpen,
     newLinearProjectName,
     setNewLinearProjectName,
@@ -51,39 +50,35 @@ export function useTaskPageLinearProjectCreation(
     setNewLinearProjectStartDate,
     newLinearProjectTargetDate,
     setNewLinearProjectTargetDate,
+    newLinearProjectSubmitting,
     setNewLinearProjectSubmitting,
     newLinearProjectTargetTeam,
     discardNewLinearProjectDraft
   } = groups.newLinearProject
-  const formKey = JSON.stringify([
-    providerRuntimeContextKey,
-    sourceKey,
-    selectedLinearWorkspaceId,
-    newLinearProjectTargetTeam?.workspaceId,
-    newLinearProjectTargetTeam?.id
-  ])
-  const begin = useLinearProjectFormLifetime(
-    formKey,
-    newLinearProjectOpen,
-    setNewLinearProjectSubmitting
-  )
+  const viewKey = JSON.stringify([providerRuntimeContextKey, sourceKey, selectedLinearWorkspaceId])
+  const viewKeyRef = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    viewKeyRef.current = viewKey
+    return () => {
+      viewKeyRef.current = null
+    }
+  }, [viewKey])
   const handleCreateNewLinearProject = useCallback(async (): Promise<void> => {
     if (!newLinearProjectTargetTeam) {
       return
     }
     const name = newLinearProjectName.trim()
+    if (!name || newLinearProjectSubmitting) {
+      return
+    }
     const scope = getLinearSourceScope(source)
     if (
-      !name ||
       scope.contextKey !== sourceKey ||
       providerRuntimeContextKeyRef.current !== providerRuntimeContextKey
     ) {
       return
     }
-    const attempt = begin(formKey)
-    if (!attempt) {
-      return
-    }
+    setNewLinearProjectSubmitting(true)
     try {
       const result = await linearCreateProject(source, {
         name,
@@ -119,13 +114,6 @@ export function useTaskPageLinearProjectCreation(
             : undefined
         }
       )
-      if (
-        !attempt.isCurrent() ||
-        !scope.isCurrentRuntime() ||
-        providerRuntimeContextKeyRef.current !== providerRuntimeContextKey
-      ) {
-        return
-      }
       discardNewLinearProjectDraft()
       setNewLinearProjectOpen(false)
       setNewLinearProjectName('')
@@ -137,6 +125,10 @@ export function useTaskPageLinearProjectCreation(
       setNewLinearProjectPriority(0)
       setNewLinearProjectStartDate('')
       setNewLinearProjectTargetDate('')
+      setLinearRefreshNonce((n) => n + 1)
+      if (viewKeyRef.current !== viewKey || !scope.isCurrentRuntime()) {
+        return
+      }
       setAppliedLinearProjectSearch('')
       setLinearProjectSearchInput('')
       setLinearProjectsResult((current) => ({
@@ -145,7 +137,6 @@ export function useTaskPageLinearProjectCreation(
       }))
       setSelectedLinearProjectDetail(result.project)
       openLinearProjectContext(result.project)
-      setLinearRefreshNonce((n) => n + 1)
     } catch (error) {
       toast.error(
         error instanceof Error
@@ -153,7 +144,7 @@ export function useTaskPageLinearProjectCreation(
           : translate('auto.components.TaskPage.3ca9b424a3', 'Failed to create project.')
       )
     } finally {
-      attempt.finish()
+      setNewLinearProjectSubmitting(false)
     }
   }, [
     newLinearProjectContent,
@@ -164,12 +155,12 @@ export function useTaskPageLinearProjectCreation(
     newLinearProjectName,
     newLinearProjectPriority,
     newLinearProjectStartDate,
+    newLinearProjectSubmitting,
     newLinearProjectTargetDate,
     newLinearProjectTargetTeam,
     openLinearProjectContext,
     source,
-    begin,
-    formKey,
+    viewKey,
     sourceKey,
     providerRuntimeContextKey,
     providerRuntimeContextKeyRef,
@@ -188,49 +179,8 @@ export function useTaskPageLinearProjectCreation(
     setNewLinearProjectLabelIds,
     setNewLinearProjectLeadId,
     setNewLinearProjectName,
+    setNewLinearProjectSubmitting,
     setAppliedLinearProjectSearch
   ])
   return { handleCreateNewLinearProject }
-}
-
-function useLinearProjectFormLifetime(
-  formKey: string,
-  open: boolean,
-  setSubmitting: (submitting: boolean) => void
-) {
-  const activeKey = useRef<string | null>(null)
-  const pending = useRef<object | null>(null)
-  useLayoutEffect(() => {
-    if (!open) {
-      return
-    }
-    activeKey.current = formKey
-    return () => {
-      activeKey.current = null
-      if (pending.current) {
-        pending.current = null
-        setSubmitting(false)
-      }
-    }
-  }, [formKey, open, setSubmitting])
-  return useCallback(
-    (key: string) => {
-      if (key !== activeKey.current || pending.current) {
-        return null
-      }
-      const token = {}
-      pending.current = token
-      setSubmitting(true)
-      return {
-        isCurrent: () => pending.current === token,
-        finish: () => {
-          if (pending.current === token) {
-            pending.current = null
-            setSubmitting(false)
-          }
-        }
-      }
-    },
-    [setSubmitting]
-  )
 }

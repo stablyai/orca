@@ -35,7 +35,12 @@ export function useNewLinearIssueProjects({
     let cancelled = false
     const publish = (items: LinearProjectSummary[], failed: boolean) => {
       if (!cancelled) {
-        setResult({ key, items, failed })
+        // A failed re-read of the same list keeps the projects already shown.
+        setResult((previous) => ({
+          key,
+          items: failed && items.length === 0 && previous?.key === key ? previous.items : items,
+          failed
+        }))
       }
     }
     void linearListProjects(source, undefined, 100, workspaceId)
