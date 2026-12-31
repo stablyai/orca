@@ -20,7 +20,8 @@ export function usePublishedArtifactLink({
   status: PublishedLinkLookup['status'] | undefined
   shareUrl: string | null
   retry: () => void
-  recordPublished: (shareUrl: string) => void
+  /** What a write just left: its link, or null once it was taken down. */
+  recordPublished: (shareUrl: string | null) => void
 } {
   const [lookupRevision, setLookupRevision] = useState(0)
   const [linkLookup, setLinkLookup] = useState<PublishedLinkLookup | null>(null)
