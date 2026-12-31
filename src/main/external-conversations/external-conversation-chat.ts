@@ -47,6 +47,7 @@ export type ConversationChat = StructuredAgentTurnHost &
     | 'currentWork'
     | 'publishedWork'
     | 'conversation'
+    | 'observeJournalPublications'
     | 'conversationCommand'
     | 'hasChildWorkOpen'
   > & {
@@ -63,6 +64,7 @@ export type ConversationChat = StructuredAgentTurnHost &
         } | null
         getRecord?(sessionId: string): ConversationSwitchRecord | null
       }
+      agents?: Pick<StructuredAgentSessionHost['deps']['agents'], 'capabilities'>
       journalDatabase?: Pick<
         StructuredAgentSessionHost['deps']['journalDatabase'],
         'isClosed' | 'readers'
