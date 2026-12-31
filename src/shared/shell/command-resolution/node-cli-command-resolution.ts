@@ -271,10 +271,24 @@ export function expandHomeArgs(args: readonly string[], homePath?: string): stri
   return args.map((token) => expandHomePrefix(token, homePath))
 }
 
-/** Environment values typed in settings get the `~/` a shell would expand in `NAME=~/dir`. */
-export function expandHomeEnv(env: Readonly<Record<string, string>>): Record<string, string> {
+/** Environment values typed in settings get the `~/` a shell would expand in `NAME=~/dir`;
+ *  `ORCA_` values carry prompts and commands, not paths, so they stay as typed. */
+export function expandHomeEnvValue(
+  name: string,
+  value: string,
+  platform: NodeJS.Platform = process.platform
+): string {
+  return (platform === 'win32' ? name.toUpperCase() : name).startsWith('ORCA_')
+    ? value
+    : expandHomePrefix(value)
+}
+
+export function expandHomeEnv(
+  env: Readonly<Record<string, string>>,
+  platform: NodeJS.Platform = process.platform
+): Record<string, string> {
   return Object.fromEntries(
-    Object.entries(env).map(([name, value]) => [name, expandHomePrefix(value)])
+    Object.entries(env).map(([name, value]) => [name, expandHomeEnvValue(name, value, platform)])
   )
 }
 

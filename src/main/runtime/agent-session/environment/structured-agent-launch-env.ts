@@ -33,7 +33,8 @@ export function structuredAgentLaunchEnv(
 ): Record<string, string> {
   const agentEnv = isTuiAgent(agent)
     ? expandHomeEnv(
-        withoutFullAccessEnv(agent, resolveTuiAgentLaunchEnv(agent, settings), platform)
+        withoutFullAccessEnv(agent, resolveTuiAgentLaunchEnv(agent, settings), platform),
+        platform
       )
     : {}
   const scopedAccountEnv = scopeHostAccountLaunchEnv(agent, accountEnv)

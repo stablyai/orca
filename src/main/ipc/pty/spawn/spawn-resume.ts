@@ -2,6 +2,7 @@ import {
   buildConfiguredProxyEnv,
   buildLaunchProxyEnv
 } from '../../../../shared/network/network-proxy'
+import { expandHomeEnv } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import type { PtySpawnOperationState, PtySpawnExecutionFacts } from './spawn-operation-state'
 import {
   captureSavedResumeCleanup,
@@ -72,7 +73,13 @@ export async function prepareSavedPtyResume(
     if (resumeSpawnRefusal(ctx.resumeAdmission)) {
       // The daemon's host env already mirrors agent proxy overrides into both spellings.
       if (ctx.isDaemonHostSpawn) {
-        const overrides = buildLaunchProxyEnv(undefined, facts.launchConfig?.agentEnv)
+        const agentEnv = facts.launchConfig?.agentEnv
+        const overrides = buildLaunchProxyEnv(
+          undefined,
+          agentEnv && !args.connectionId && ctx.expectedWslDistro === null
+            ? expandHomeEnv(agentEnv)
+            : agentEnv
+        )
         const defaults = buildConfiguredProxyEnv(ctx.deps.getSettings?.())
         const env = ctx.spawnOptions.env
         for (const [key, value] of Object.entries(overrides)) {

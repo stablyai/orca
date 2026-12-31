@@ -3,7 +3,7 @@ import { delimiter, join } from 'node:path'
 import { CLAUDE_HOOK_PLUGIN_DIR_ENV } from '#shared/agent-hook-listener/providers/claude/claude-hook-plugin'
 import { CUSTOM_CLI_AGENT_ID_ENV } from '#shared/agent-launch/custom-cli-agents'
 import { getCustomCliAgentConfig } from '#shared/agent-status/process/custom-cli-process-registry'
-import { expandHomePrefix } from '#shared/shell/command-resolution/node-cli-command-resolution'
+import { expandHomeEnvValue } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import { getClaudeHookPluginDir } from '../../claude/hooks/claude-hook-plugin'
 import { piTitlebarExtensionService } from '../../pi/managed-extensions/titlebar-extension-service'
 import { exposePiManagedExtensionEnv } from './pi-agent'
@@ -30,7 +30,7 @@ export function expandCustomCliHomeEnv(baseEnv: Record<string, string>, isWsl?: 
   // A WSL terminal has another home folder than this process.
   for (const name of isWsl ? [] : Object.keys(typed ?? {})) {
     if (baseEnv[name]) {
-      baseEnv[name] = expandHomePrefix(baseEnv[name])
+      baseEnv[name] = expandHomeEnvValue(name, baseEnv[name])
     }
   }
 }
