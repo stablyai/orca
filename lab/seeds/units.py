@@ -2,7 +2,7 @@
 import json
 import sys
 
-LABS = {"qp": 0.045, "x": 0.02, "q": 0.06, "v3": 0.09, "chain2": 0.014, "clip": 0.05, "clips": 0.05, "win": 0.03, "short": 0.012, "shortm": 0.012, "edge": 0.05, "name": 60, "escape": 100}
+LABS = {"qp": 0.045, "x": 0.02, "q": 0.06, "v3": 0.09, "chain2": 0.014, "clip": 0.05, "clips": 0.05, "win": 0.03, "short": 0.012, "shortm": 0.012, "edge": 0.05, "name": 60, "escape": 60}
 units = []
 
 
@@ -62,7 +62,7 @@ if which in ("name", "merged"):
     for tree in ("main", "ours", "newapp", "oldapp"):
         old = {"OLDAPP": "1"} if tree == "oldapp" else {}
         add(tree, f"name-{tree}", "name", 1, 1, SETTLE="1", **old)
-        for shard in range(1, 15):
+        for shard in range(1, 29):
             add(tree, f"escape{shard}-{tree}", "escape", 1, 1, SETTLE="1", SHARD=str(shard), **old)
 if which in ("name", "try"):
     pass

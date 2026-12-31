@@ -164,7 +164,7 @@ it('escape', async () => {
     const cuts = Array.from({ length: escape.length }, (_, i) => i + 1).filter((i) => i < 9 || i > escape.length - 5)
     for (const at of cuts) {
       // Every case leaves memory behind, and all in one process took more than a CI machine has.
-      if (process.env.SHARD && (Object.keys(ESCAPES).indexOf(kind) * 5 + at) % 14 !== Number(process.env.SHARD) - 1) continue
+      if (process.env.SHARD && (Object.keys(ESCAPES).indexOf(kind) * 11 + at) % 28 !== Number(process.env.SHARD) - 1) continue
       const from = begin + at
       const rest = text.slice(from)
       const left = escape.length - at
