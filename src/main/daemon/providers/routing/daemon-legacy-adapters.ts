@@ -22,7 +22,7 @@ import type { CrossProtocolHandoverOptions } from '../../launch/daemon-live-hand
 import { tryCrossProtocolDaemonHandover } from '../../launch/daemon-live-handover'
 import { isFileMissing } from '#shared/errors/errno-code'
 
-export type DiscoveredLegacyDaemonEndpoint = {
+type DiscoveredLegacyDaemonEndpoint = {
   protocolVersion: number
   socketPath: string
   tokenPath: string

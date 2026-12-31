@@ -8,7 +8,7 @@ export type WslLinkedWorktreeRoutingFileSystem = {
 }
 
 /** known: false includes half-written or unclassifiable .git files. */
-export type WslLinkedWorktreeGitRouteProbeResult = {
+type WslLinkedWorktreeGitRouteProbeResult = {
   usesHostGit: boolean
   known: boolean
 }
