@@ -108,16 +108,21 @@ export class OpenCodeHookService {
 
   remember(id: string, source: string | undefined, home: string) {
     const path = source ? this.getSourceOverlayDir(source) : home
-    hooks.rememberPlugin(id, this === openCode2HookService ? 'opencode2' : 'opencode', path, () => {
+    const agent = this === openCode2HookService ? 'opencode2' : 'opencode'
+    hooks.rememberPlugin(id, agent, path, this.homeWriter(path, source))
+  }
+
+  homeWriter(path: string, source?: string) {
+    return () => {
+      if (!existsSync(source || path)) {
+        return 'missing' as const
+      }
       if (!source) {
         return this.writePlugin(path, 'canonical', true)
       }
-      if (!existsSync(source)) {
-        return 'missing'
-      }
       this.installIntoSourceOverlay(path, source, this, true)
       return undefined
-    })
+    }
   }
 
   buildPtyEnv(
@@ -321,7 +326,10 @@ export class OpenCodeHookService {
       getSource: () => this.config.pluginSource(),
       installsTuiPlugin: this.config.installsTuiPlugin === true,
       tuiOnlyDirectory: this.config.tuiOnlyDirectory,
-      managed: managed ? { read: this.readPlugin, marker: OPENCODE_MARKER } : undefined
+      managed:
+        managed || (ownership === 'canonical' && this.config.installsTuiPlugin)
+          ? { read: this.readPlugin, marker: OPENCODE_MARKER }
+          : undefined
     })
   }
 }
