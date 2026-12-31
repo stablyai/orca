@@ -1,10 +1,19 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode
+} from 'react'
 import { ScrollView, View, type HostInstance, type ScrollViewInstance } from 'react-native'
 import {
   MobileNativeChatLowerRegionContext,
   MobileNativeChatLowerGeometryContext,
   MobileNativeChatComposerPresenceContext
 } from './mobile-native-chat-lower-region-context'
+import { ChatDockHeightContext } from './chat-dock-height'
 import { connectMobileNativeChatLowerScroll } from './mobile-native-chat-lower-scroll'
 
 export function MobileNativeChatLowerRegion({
@@ -65,6 +74,11 @@ export function MobileNativeChatLowerRegion({
     }
   }, [getViewport, getContent, scopeKey])
   useLayoutEffect(layoutChanged)
+  const dock = useContext(ChatDockHeightContext)
+  const { viewportHeight } = geometry
+  useLayoutEffect(() => dock?.report(viewportHeight), [dock, viewportHeight])
+  // Also as the chat is hidden behind its terminal.
+  useLayoutEffect(() => () => dock?.report(0), [dock])
   return (
     <MobileNativeChatLowerRegionContext value={value}>
       <MobileNativeChatLowerGeometryContext value={geometry}>
