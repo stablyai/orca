@@ -1,11 +1,8 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import type {
-  DiscoveredSkill,
-  SkillDiscoverySource
-} from '../../../../../../src/shared/skills/discovery/skills'
-import type { NativeChatSkillDiscoverySnapshot } from '../../../../../../src/shared/native-chat/input/composer/native-chat-picker-items'
-import { nativeChatSkillsForAgent } from '../../../../../../src/shared/native-chat/input/commands/native-chat-skill-visibility'
+import type { DiscoveredSkill, SkillDiscoverySource } from '#shared/skills/discovery/skills'
+import type { NativeChatSkillDiscoverySnapshot } from '#shared/native-chat/input/composer/native-chat-picker-items'
+import { nativeChatSkillsForAgent } from '#shared/native-chat/input/commands/native-chat-skill-visibility'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { defineHostQuery, useHostQuery } from '../../../../query/host-query'
 import { hostQueryKey } from '../../../../query/host-query-key'

@@ -1,8 +1,8 @@
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../../../shared/execution-host/execution-host'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+} from '#shared/execution-host/execution-host'
+import type { Worktree } from '#shared/worktree/types'
 import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
 import { selectWorktreesByRepo } from '../../../workspaces/catalog/workspace-record-fields'
 import { worktreeListingRefusal } from './detected-worktree-refresh-admission'

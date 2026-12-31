@@ -30,4 +30,24 @@ describe('connectorDeliveryUnits', () => {
       )
     ).toEqual([['a'], 'r', ['b']])
   })
+
+  // Joined to a turn, `!new` would be read as chat, or its followers told as answered with it.
+  it('runs `!new` in a direct message alone, and the message after it as its own turn', () => {
+    const asker = (text: string, kind = 'direct_message') => ({
+      text,
+      asker: { userId: 'U1', role: 'owner', place: { kind, id: 'D1' }, text, context: [] }
+    })
+    const shape = (kind: string, command = ' !NEW ') =>
+      connectorDeliveryUnits(
+        [
+          send('a', 1, asker('hello', kind)),
+          send('n', 2, asker(command, kind)),
+          send('b', 3, asker('fix the login', kind))
+        ],
+        () => false
+      ).map((unit) => ('batch' in unit ? unit.batch.length : 'alone'))
+    expect(shape('direct_message')).toEqual([1, 'alone', 1])
+    expect(shape('channel')).toEqual([3])
+    expect(shape('channel', '!compact')).toEqual([1, 'alone', 1])
+  })
 })

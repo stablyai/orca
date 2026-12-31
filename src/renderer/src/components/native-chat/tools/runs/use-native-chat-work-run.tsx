@@ -1,24 +1,21 @@
 import { createContext, useContext, useMemo } from 'react'
-import type {
-  NativeChatBlock,
-  NativeChatMessage
-} from '../../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatBlock, NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   nativeChatPauses,
   nativeChatWorkRunEditKey,
   nativeChatWorkRunEntries
-} from '../../../../../../shared/native-chat/transcript/folding/native-chat-work-run'
+} from '#shared/native-chat/transcript/folding/native-chat-work-run'
 import {
   NativeChatShownPausesContext,
   nativeChatSharesPause
 } from '../../conversation/turns/NativeChatLiveClock'
 import { NativeChatReasoningRow } from '../../messages/reasoning/NativeChatReasoningRow'
-import { stageBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
-import { positionsRevisedFrom } from '../../../../../../shared/agent-session/view/revised-in-place-lists'
+import { stageBesideStreamedText } from '#shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import { positionsRevisedFrom } from '#shared/agent-session/view/revised-in-place-lists'
 import type { NativeChatToolRunAsides } from './NativeChatToolRun'
-import type { NativeChatDiffReveal } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
+import type { NativeChatDiffReveal } from '#shared/native-chat/tools/native-chat-turn-diffs'
 
-export type NativeChatWorkRun = {
+type NativeChatWorkRun = {
   /** Every member's tool blocks, in order: the run's one block list. */
   blocks: NativeChatBlock[]
   /** The thoughts, among the calls they came between. */

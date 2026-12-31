@@ -16,5 +16,4 @@ export type MobileSessionCloseActionsScope = Pick<
   | 'terminalList'
   | 'tabApplication'
   | 'tabReconciliation'
-  | 'tabSwitching'
 >

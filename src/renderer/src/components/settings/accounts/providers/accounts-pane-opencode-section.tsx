@@ -45,11 +45,12 @@ export function renderOpenCodeAccountsSection(
         keywords={getAccountsOpencodeSearchEntries()[0]?.keywords}
         className="space-y-2 py-3"
       >
-        <Label>
+        <Label htmlFor="opencode-go-session-cookie">
           {t('auto.components.settings.AccountsPane.67e3c33670', 'OpenCode Go session cookie')}
         </Label>
         <div className="flex gap-2">
           <DebouncedSettingsTextInput
+            id="opencode-go-session-cookie"
             type="password"
             value={settings.opencodeSessionCookie}
             onEdit={() => recordOpenCodeSettingEdit('cookie')}
@@ -99,11 +100,12 @@ export function renderOpenCodeAccountsSection(
         keywords={getAccountsOpencodeSearchEntries()[1]?.keywords}
         className="space-y-2 py-3"
       >
-        <Label>
+        <Label htmlFor="opencode-go-workspace-id">
           {t('auto.components.settings.AccountsPane.dbdb0b0bd8', 'Workspace ID override')}
         </Label>
         <div className="flex gap-2">
           <DebouncedSettingsTextInput
+            id="opencode-go-workspace-id"
             type="text"
             value={settings.opencodeWorkspaceId}
             onEdit={() => recordOpenCodeSettingEdit('workspaceId')}

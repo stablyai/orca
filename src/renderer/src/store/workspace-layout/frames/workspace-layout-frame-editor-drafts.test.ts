@@ -1,24 +1,24 @@
 // Proves layout-frame draft hydration invariants across window ownership moves (REVIEW-55988).
 
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { getDefaultWorkspaceSession } from '../../../../../shared/orca-profiles/constants'
-import { loadWorkspaceLayoutWithoutReport } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load'
-import { nameBasedLoadContext } from '../../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
+import { LAYOUT_CACHE_ORACLE_ENV } from '#shared/workspace-layout/layout-cache-oracle-diff'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import { loadWorkspaceLayoutWithoutReport } from '#shared/workspace-layout/persistence/workspace-layout-load'
+import { nameBasedLoadContext } from '#shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import {
   publishWorkspaceLayout,
   type PublishedWorkspaceLayout
-} from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+} from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import {
   applyWorkspaceLayoutRecordChange,
   diffPublishedLayouts,
   indexPublishedLayout
-} from '../../../../../shared/workspace-layout/published-layout/workspace-layout-records'
+} from '#shared/workspace-layout/published-layout/workspace-layout-records'
 import type {
   PersistedOpenFile,
   WorkspaceSessionState
-} from '../../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 import { assertEditorBufferInvariant } from '../../slices/editor/buffers/editor-buffer-record-lifecycle'
 import { applyOpenFileToState } from '../../slices/editor/opening/open-file-apply'
 import { NO_HELD_TABS } from './workspace-layout-frame-held-tabs'
@@ -37,7 +37,7 @@ import {
   noteUnsavedTextShown
 } from '../../slices/editor/hydration/moved-project-edits'
 import { createTestStore } from '../../testing/app-store-test-fixture'
-import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import * as ownership from '@/lib/workspace/ownership/window-ownership-identity'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { layoutFrameSourceHolds } from '@/runtime/workspace-layout/frames/layout-frame-source-holds'

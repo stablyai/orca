@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button'
 import type {
   NativeChatMessage,
   NativeChatSubagentEntry
-} from '../../../../../shared/native-chat/native-chat-types'
+} from '#shared/native-chat/native-chat-types'
 import {
   NATIVE_CHAT_APPEARANCE_ROOT_CLASS,
   nativeChatAppearanceStyle

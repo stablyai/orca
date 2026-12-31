@@ -1,8 +1,8 @@
 import { workspaceEditorFiles } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { linkRecordWrite } from '../../record-transitions/keyed-record-transitions'
 import type { AppState } from '../../types'
-import { toVisibleTabType } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { WorkspaceVisibleTabType } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { toVisibleTabType } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { WorkspaceVisibleTabType } from '#shared/workspace-layout/tab-groups/tab-types'
 import { isEditorTabContentType } from '../editor/tabs/editor-tab-content-type'
 import type { OpenFile } from '../editor/types/open-file'
 

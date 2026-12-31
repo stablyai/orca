@@ -1,13 +1,9 @@
-import {
-  isNativeChatEditDraft,
-  records
-} from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
+import { records } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
+import { isUnsentChatMessageDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-removal'
 import { currentDraftScope } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
 import {
-  draftScopeOfReplyTarget,
   nativeChatDraftScopeTabId,
   pendingCreationId,
-  promptDraftSessionIdOfDraftScope,
   structuredAgentSessionIdOfDraftScope
 } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import type { WorkspaceChatDraftKeys } from './removed-worktree-chat-drafts'
@@ -27,12 +23,7 @@ export function countWorkspaceChatDrafts(keys: WorkspaceChatDraftKeys): number {
   }
   let count = 0
   for (const [scope, draft] of records) {
-    if (
-      isNativeChatEditDraft(scope) ||
-      promptDraftSessionIdOfDraftScope(scope) !== null ||
-      draftScopeOfReplyTarget(scope) !== null ||
-      (!draft.text.trim() && draft.images.length === 0)
-    ) {
+    if (!isUnsentChatMessageDraft(scope, draft)) {
       continue
     }
     const isPending = pendingCreationId(scope) !== undefined

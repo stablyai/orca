@@ -11,7 +11,7 @@ import {
   chatPaneKeySessionId
 } from '../../agent-session/view/structured-agent-session-projection'
 
-export type AgentStatusPaneIdentity = { tabId: string; paneId: string }
+type AgentStatusPaneIdentity = { tabId: string; paneId: string }
 
 export function parseAgentStatusPaneIdentity(
   paneKey: string | undefined,

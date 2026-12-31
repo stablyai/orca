@@ -1,4 +1,4 @@
-import { mainSessionFetch } from '../../network/main-session-fetch'
+import { cloudSessionFetch } from '../../network/main-session-fetch'
 import type {
   AccountDeletionBlockerReason,
   AccountDeletionPreview
@@ -63,7 +63,7 @@ async function readAccountDeletionError(
 export async function fetchOrcaAccountDeletionPreview(
   config: Pick<OrcaCloudAuthConfig, 'apiBaseUrl'>,
   session: Pick<OrcaCloudSession, 'accessToken'>,
-  fetchImpl: typeof fetch = mainSessionFetch
+  fetchImpl: typeof fetch = cloudSessionFetch
 ): Promise<AccountDeletionPreview> {
   const response = await fetchImpl(accountDeletionUrl(config), {
     method: 'GET',
@@ -85,7 +85,7 @@ export async function startOrcaAccountDeletion(
   config: Pick<OrcaCloudAuthConfig, 'apiBaseUrl'>,
   session: Pick<OrcaCloudSession, 'accessToken' | 'refreshToken'>,
   email: string,
-  fetchImpl: typeof fetch = mainSessionFetch
+  fetchImpl: typeof fetch = cloudSessionFetch
 ): Promise<AccountDeletionStartResponse> {
   const response = await fetchImpl(accountDeletionUrl(config), {
     method: 'POST',
@@ -93,7 +93,7 @@ export async function startOrcaAccountDeletion(
       'content-type': 'application/json',
       authorization: `Bearer ${session.accessToken}`
     },
-    // Refresh token stays in the main process to prove this sign-in without exposing it to renderer.
+    // Prove this sign-in without exposing the refresh token to the renderer.
     body: JSON.stringify({
       email: email.trim(),
       refreshToken: session.refreshToken

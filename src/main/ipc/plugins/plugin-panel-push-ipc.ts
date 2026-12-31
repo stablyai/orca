@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { panelSessionTokenSchema } from '../../../shared/plugins/frames/plugin-frame-bridge'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { panelSessionTokenSchema } from '#shared/plugins/frames/plugin-frame-bridge'
 import type { PluginService } from '../../plugins/plugin-service'
 import { addFanoutListener } from '../../runtime/events/event-listener-fanout'
 import type { IpcHandleRegistrar } from '../lazy-ipc-group'

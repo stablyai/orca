@@ -12,7 +12,7 @@ import { activateWorkspaceTabPaletteResult } from '@/lib/workspace/search/tabs/w
 import { useAppStore } from '@/store/index'
 import type { OpenTabSearchResult } from './open-tab-search'
 
-export type OpenTabSelectionOutcome =
+type OpenTabSelectionOutcome =
   | { status: 'activated'; focus: (() => void) | null }
   | { status: 'blocked' }
   | { status: 'failed'; message: string }

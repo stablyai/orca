@@ -20,7 +20,7 @@ export const COMMIT_ID_SET_RETENTION: RetentionPolicy<ReadonlySet<string>> = {
   ttl: () => 6 * 60 * 60_000
 }
 
-export class MergedReviewMembershipUnavailableError extends Error {
+class MergedReviewMembershipUnavailableError extends Error {
   constructor() {
     super('Could not verify merged review commit membership')
   }

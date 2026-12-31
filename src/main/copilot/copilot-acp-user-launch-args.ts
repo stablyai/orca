@@ -1,6 +1,6 @@
 import { homedir } from 'node:os'
 import { posix, win32 } from 'node:path'
-import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import { StructuredAgentArgumentsError } from '../native-chat/agent-launch/structured-agent-arguments-error'
 
 // Explicit allowlist of `copilot --acp`-safe user flags. Permission-widening flags (--yolo,

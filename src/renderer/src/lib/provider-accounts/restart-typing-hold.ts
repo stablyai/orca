@@ -3,7 +3,7 @@ import { useAppStore } from '@/store/index'
 import { readKeyedTerminalInputAt } from '@/store/keyed-subscriptions/terminal-input-activity-store'
 import type { PairedHostNotice } from './account-switch-toasts'
 import type { AgentHeldForUnsentTextEvent } from '#shared/agent-accounts/usage-limited-switch'
-import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 
 const promptsReadAtByPtyId = new Map<string, number>()
 

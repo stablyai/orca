@@ -6,22 +6,22 @@ import os from 'node:os'
 import path from 'node:path'
 import type { Page } from '@stablyai/playwright-test'
 import { TEST_REPO_PATH_FILE } from './global-setup'
-import { closeElectronAppForE2E } from './helpers/electron-process-shutdown'
-import { expect, test } from './helpers/orca-app'
-import { attachRepoAndOpenTerminal, createRestartSession } from './helpers/orca-restart'
+import { closeElectronAppForE2E } from './electron-app/electron-process-shutdown'
+import { expect, test } from './electron-app/orca-app'
+import { attachRepoAndOpenTerminal, createRestartSession } from './electron-app/orca-restart'
 import {
   launchPackagedDesktopOnProfile,
   packagedExecutable,
   packagedExecutableMissing,
   PACKAGED_EXECUTABLE_ENV
-} from './helpers/packaged-old-orca'
-import { createDesktopMobilePairingOffer } from './helpers/paired-electron-client'
+} from './released-orca/packaged-old-orca'
+import { createDesktopMobilePairingOffer } from './paired-clients/paired-electron-client'
 import { pairMobileClient } from '../e2e/remote/mobile-mirror/paired-mobile-client'
 import { readPersistedProfileState } from '../e2e/desktop/electron-fixtures/persisted-profile-state'
 import { waitForActiveWorktree, waitForSessionReady } from '../e2e/desktop/renderer-probes/store'
-import { waitForActiveTerminalManager } from './helpers/terminal'
-import type { RuntimeMobileSessionTabsResult } from '../../src/shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { TabGroupLayoutNode } from '../../src/shared/workspace-layout/tab-groups/tab-types'
+import { waitForActiveTerminalManager } from './terminals/terminal'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
 
 type WindowGroups = { groups: { id: string; tabs: number }[]; active: string | null }
 
