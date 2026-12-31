@@ -86,15 +86,16 @@ In the workspace name field you can type Slack-style shortcodes (`:rocket:`) and
 
 ## Naming the branch
 
-By default Orca derives the new worktree's branch name from the workspace name you type, or from the linked GitHub PR, Linear/Jira issue, or GitLab MR when the workspace is created from one of those. To set an explicit branch name instead, expand the **Advanced** drawer in the Create Worktree dialog and type into the **Branch name** field (placeholder `feature/my-branch`).
+For a Git project, you can give a workspace and its new branch different names before you create them. For example, you might want the workspace `cart-retry` on the branch `fix/cart-retry`.
 
-A workspace name you type is used for the branch even when **Automatically rename branches and worktrees** is on; automatic renaming replaces only names Orca generated.
+- On the **start page**, open the workspace menu below the prompt. Click the sliders button (**New workspace options**) on the right of the **New workspace** row. Enter `cart-retry` in **Name** and `fix/cart-retry` in **Branch**. **Start from** selects the base for the new branch.
+- In the **Create worktree** dialog, type `cart-retry` in **Create From**, then expand **Advanced** and enter `fix/cart-retry` in **Branch**.
 
-You can also create a child worktree from an existing worktree's context menu. The same drawer's **Nest under** field lets you choose an active worktree from the same repository for the new workspace. This only nests the workspaces in Orca's sidebar; it does not change Git history or branches. Orca excludes archived workspaces and choices that would create a cycle.
+Leave **Branch** empty (**Auto**) to derive the branch name from the workspace name you type. **Automatically rename branches and worktrees** replaces only names Orca generated.
 
-When you create from a **Linear issue**, Orca uses Linear's own branch name for that issue (when Linear provides one) as the branch override — the same name Linear would suggest in its UI — instead of only slugifying the issue title.
+If you create from a linked GitHub PR, GitLab MR, or issue, Orca can hide **Branch** and take the name from that item. For a **Linear issue**, Orca uses Linear's suggested branch name when available.
 
-The Branch name field is only offered when you're creating from a typed workspace name or a base branch. When the workspace is tied to a tracked work item, the branch is derived from that item — a linked GitHub PR or GitLab MR even re-resolves the branch at submit — so Orca hides the field to avoid a silently-ignored override.
+To nest the workspace in the sidebar, open **Advanced → More options → Nest under** in the dialog and choose an active worktree from the list. You can also create a child worktree from an existing worktree's context menu. Nesting leaves Git history and branches unchanged. Orca excludes archived workspaces and choices that would create a cycle.
 
 ## Sidebar layout
 
