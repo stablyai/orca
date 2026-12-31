@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { isFileMissing } from '#shared/errors/errno-code'
 import { resolveWorktreeHostPath } from '#shared/git/metadata/git-metadata-path'
 import { DIRTY_WORKTREE_REMOVAL_DETAIL } from '#shared/worktree/removal/removal'
 import { lstat, readdirWithFileTypes } from '../../../filesystem/asar-transparent-fs'
@@ -9,6 +10,7 @@ import {
   gitExecOptions,
   type GitWorktreeExecOptions
 } from '../worktree-operation-options'
+import { isHiddenTrackedFile } from './hidden-tracked-edits'
 import { REMOVAL_STAT_ARGS, WorktreeStatusRefusal } from './worktree-removal-preflight'
 
 async function pathChangedSince(
@@ -49,8 +51,34 @@ export async function assertCheckoutUneditedSince(
     throw error
   }
   const paths: string[] = []
-  let carry = ''
-  await gitStreamStdout(
+  const collect = async (args: string[], pathOf: (entry: string) => string | undefined) => {
+    let carry = ''
+    const { stoppedEarly } = await gitStreamStdout(args, {
+      ...gitExecOptions(worktreePath, options),
+      timeoutMs: options.timeout ?? WORKTREE_REMOVAL_PREFLIGHT_TIMEOUT_MS,
+      maxBuffer: Number.MAX_SAFE_INTEGER,
+      onStdout: (chunk) => {
+        const entries = (carry + chunk).split('\0')
+        carry = entries.pop() ?? ''
+        for (const entry of entries) {
+          const path = pathOf(entry)
+          if (path === undefined) {
+            continue
+          }
+          // A truncated or undecodable name cannot establish that its file is absent.
+          if (!path || path.includes('\uFFFD')) {
+            return true
+          }
+          paths.push(path)
+        }
+        return false
+      }
+    })
+    if (stoppedEarly || carry) {
+      throw new WorktreeStatusRefusal(DIRTY_WORKTREE_REMOVAL_DETAIL)
+    }
+  }
+  await collect(
     [
       ...REMOVAL_STAT_ARGS,
       'status',
@@ -60,21 +88,11 @@ export async function assertCheckoutUneditedSince(
       '--untracked-files=all',
       '--ignore-submodules=none'
     ],
-    {
-      ...gitExecOptions(worktreePath, options),
-      timeoutMs: options.timeout ?? WORKTREE_REMOVAL_PREFLIGHT_TIMEOUT_MS,
-      // A half-deleted checkout lists every missing file; only the ones still there are kept.
-      maxBuffer: Number.MAX_SAFE_INTEGER,
-      onStdout: (chunk) => {
-        const entries = (carry + chunk).split('\0')
-        carry = entries.pop() ?? ''
-        for (const entry of entries) {
-          if (!entry.startsWith(' D ')) {
-            paths.push(entry.slice(3))
-          }
-        }
-      }
-    }
+    (entry) => (entry.startsWith(' D ') ? undefined : entry.slice(3))
+  )
+  // Status omits assume-unchanged and skip-worktree edits. Missing sparse paths are harmless.
+  await collect(['ls-files', '-v', '--stage', '-z'], (entry) =>
+    isHiddenTrackedFile(entry) ? entry.slice(entry.indexOf('\t') + 1) : undefined
   )
   for (const path of paths) {
     options.signal?.throwIfAborted()
@@ -92,7 +110,14 @@ export async function leftoverChangedSince(
 ): Promise<boolean> {
   const folders = [root]
   for (let folder = folders.pop(); folder !== undefined; folder = folders.pop()) {
-    for (const entry of await readdirWithFileTypes(folder)) {
+    const entries = await readdirWithFileTypes(folder).catch((error: unknown) => {
+      // Partial cleanup can remove an empty folder after we list its parent.
+      if (isFileMissing(error)) {
+        return []
+      }
+      throw error
+    })
+    for (const entry of entries) {
       signal?.throwIfAborted()
       const path = join(folder, entry.name)
       if (entry.isDirectory()) {

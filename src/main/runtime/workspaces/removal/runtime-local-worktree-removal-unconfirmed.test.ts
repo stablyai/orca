@@ -1,6 +1,6 @@
 // Interrupted removal must preserve changed checkouts and unconfirmed host records.
 import { execFile } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
 import {
   lstat,
   mkdir,
@@ -204,6 +204,93 @@ it('finishes an interrupted forced removal on startup, but keeps an edit made si
   expect(edited.purged()).toBe(false)
   await edited.run('retry')
   expect(existsSync(edited.worktreePath)).toBe(false)
+})
+
+it.each(['--assume-unchanged', '--skip-worktree'])(
+  'keeps newer edits hidden by Git %s',
+  async (flag) => {
+    const { assertCheckoutUneditedSince } =
+      await import('../../../git/worktrees/removal/changes-since-removal-request')
+    await initRepo(scratchDir)
+    await git(['update-index', flag, 'seed.txt'], scratchDir)
+    const file = join(scratchDir, 'seed.txt')
+    await writeFile(file, 'edited\n')
+    const { ctimeMs, mtimeMs } = await lstat(file)
+    const requestedAt = Math.max(ctimeMs, mtimeMs)
+    await assertCheckoutUneditedSince(scratchDir, requestedAt, {})
+    const later = new Date(requestedAt + 60_000)
+    await utimes(file, later, later)
+    await expect(assertCheckoutUneditedSince(scratchDir, requestedAt, {})).rejects.toThrow(
+      'uncommitted or untracked changes'
+    )
+    await unlink(file)
+    await assertCheckoutUneditedSince(scratchDir, requestedAt, {})
+  }
+)
+
+it('keeps a companion edited while the primary checkout is removed', async () => {
+  const repoPath = join(scratchDir, 'repo')
+  const taskFolderRoot = join(scratchDir, 'task')
+  const worktreePath = join(taskFolderRoot, 'primary')
+  const checkoutPath = join(taskFolderRoot, 'companion')
+  await initRepo(repoPath)
+  await git(['worktree', 'add', '-q', '-b', 'feature', worktreePath], repoPath)
+  await git(['worktree', 'add', '-q', '-b', 'companion', checkoutPath], repoPath)
+  const { stdout } = await execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: worktreePath })
+  const { dev, ino } = await lstat(join(checkoutPath, '.git'))
+  const file = join(checkoutPath, 'seed.txt')
+  const { host, purged } = removalHost(repoPath)
+  Object.assign(host.store, {
+    getWorktreeMetaForHost: () => ({
+      taskFolderRoot,
+      taskFolderMembers: [
+        {
+          memberId: 'companion',
+          displayName: 'companion',
+          kind: 'git',
+          sourcePath: repoPath,
+          checkoutPath,
+          relativePath: 'companion',
+          gitMarkerInode: `${dev}:${ino}`,
+          gitMarkerIdentityOrigin: 'creation'
+        }
+      ]
+    })
+  })
+  host.preservedBranchCleanup.preserveHead = (value) => {
+    writeFileSync(file, 'late edit\n')
+    return value ?? {}
+  }
+  const job = interruptedLocalWorktreeRemovalJob(
+    {
+      worktreeId: 'feature',
+      repoId: 'repo',
+      repoPath,
+      worktreePath,
+      gitdir: await readCheckoutMarkerIdentity(worktreePath),
+      branch: 'feature',
+      head: stdout.trim(),
+      force: true,
+      deleteBranch: false,
+      requestedAt: FIXED_TIMESTAMP
+    },
+    host,
+    'startup'
+  )
+  await expect(job.run(new AbortController().signal)).rejects.toThrow(
+    'uncommitted or untracked changes'
+  )
+  expect(existsSync(worktreePath)).toBe(false)
+  expect(await readFile(file, 'utf8')).toBe('late edit\n')
+  expect(purged()).toBe(false)
+})
+
+it('tolerates a vanished folder during traversal', async () => {
+  const { leftoverChangedSince } =
+    await import('../../../git/worktrees/removal/changes-since-removal-request')
+  expect(await leftoverChangedSince(join(scratchDir, 'gone'), FIXED_TIMESTAMP, undefined)).toBe(
+    false
+  )
 })
 
 it.skipIf(process.platform === 'win32')(

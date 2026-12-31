@@ -189,6 +189,14 @@ async function finishInterruptedLocalWorktreeRemoval(
     localOptions,
     force: record.force,
     keepCompanionChanges: record.keepCompanionChanges,
+    // A companion can change while Git is busy removing the primary or an earlier member.
+    beforeCompanionDelete: mustKeepNewEdits(args)
+      ? async (path) => {
+          const { assertCheckoutUneditedSince } =
+            await import('../../../git/worktrees/removal/changes-since-removal-request')
+          await assertCheckoutUneditedSince(path, record.requestedAt, { signal: args.stopSignal })
+        }
+      : undefined,
     allowUnverifiedPtyStop: args.discardSubmoduleWork,
     backgroundBranchProof,
     deleteBranch: record.deleteBranch,
