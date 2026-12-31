@@ -14,12 +14,12 @@ const MAX_SLEEP_MS = 12 * 60 * 60_000
 export function noteCodexPlannedSleep(
   session: Pick<CodexSession, 'threadId' | 'sleepingUntil' | 'connection'>,
   event: Extract<CodexStructuredSessionEvent, { type: 'notification' }>,
-  now = Date.now()
+  now = event.observedAt ?? Date.now()
 ): void {
   if (event.threadId !== session.threadId) {
     return
   }
-  if (event.method === 'turn/started') {
+  if (event.method === 'turn/started' || event.method === 'turn/completed') {
     session.sleepingUntil = undefined
     return
   }
