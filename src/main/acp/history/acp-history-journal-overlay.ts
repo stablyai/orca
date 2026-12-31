@@ -1,4 +1,7 @@
-import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalProducerLinkage,
+  AgentJournalRenderItem
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import { parseAgentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   journalLifecycleItemMutation,
@@ -83,16 +86,25 @@ export class AcpHistoryJournalOverlay {
     }
     const previous = this.staged.get(itemId)
     const turnScope = previous?.item.turnScope ?? mutation.turnScope
+    const linkage = mutation.linkage
+    type CompleteLinkage = {
+      [K in keyof Required<AgentJournalProducerLinkage>]: AgentJournalProducerLinkage[K]
+    }
+    const item: AgentJournalRenderItem & CompleteLinkage = {
+      agentId: linkage?.agentId,
+      parentAgentId: linkage?.parentAgentId,
+      providerParentRef: linkage?.providerParentRef,
+      producerKind: linkage?.producerKind,
+      attempt: linkage?.attempt,
+      itemId,
+      body: mutation.body,
+      turnScope,
+      revision: (previous?.item.revision ?? 0) + 1,
+      sequence: previous?.item.sequence ?? this.staged.size + 1,
+      observedAt: 0
+    }
     this.staged.set(itemId, {
-      item: {
-        ...mutation.linkage,
-        itemId,
-        body: mutation.body,
-        turnScope,
-        revision: (previous?.item.revision ?? 0) + 1,
-        sequence: previous?.item.sequence ?? this.staged.size + 1,
-        observedAt: 0
-      },
+      item,
       mutation: {
         ...(previous?.mutation ?? mutation),
         identity,

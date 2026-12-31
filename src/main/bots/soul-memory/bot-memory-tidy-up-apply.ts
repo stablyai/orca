@@ -103,9 +103,19 @@ export async function applyTidyUpOps(
     failed && botFailureEnglish(botFailure('tidyUpMovedOnly', { detail: realSkips[0] ?? failed }))
   const plan = joinedPlans(run.migration, failed ? null : (checked?.plan ?? null))
   const applied = await applyTidyUpPlan(deps, run, plan, run.migration)
-  return 'error' in applied
-    ? applied
-    : { ...applied, skipped: checked?.skipped ?? [], ...(opsFailed ? { opsFailed } : {}) }
+  if ('error' in applied) {
+    return applied
+  }
+  return {
+    learned: applied.learned,
+    replaced: applied.replaced,
+    filed: applied.filed,
+    moved: applied.moved,
+    merged: applied.merged,
+    skipped: checked?.skipped ?? [],
+    opsFailed: opsFailed || undefined,
+    moreToAdd: applied.moreToAdd
+  }
 }
 
 function joinedPlans(first: TidyUpPlan | null, then: TidyUpPlan | null): TidyUpPlan {
@@ -117,7 +127,12 @@ function joinedPlans(first: TidyUpPlan | null, then: TidyUpPlan | null): TidyUpP
     topics.set(name, [...(topics.get(name) ?? []), ...lines])
   }
   return {
-    ...then,
+    kept: then.kept,
+    moreToAdd: then.moreToAdd,
+    merged: then.merged,
+    retired: then.retired,
+    learned: then.learned,
+    merges: then.merges,
     change: {
       added: [...first.change.added, ...then.change.added],
       removed: [...first.change.removed, ...then.change.removed]

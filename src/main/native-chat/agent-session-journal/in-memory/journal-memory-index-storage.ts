@@ -3,6 +3,16 @@ import { memoryJournalInputIndexStorage } from './journal-memory-input-index-sto
 import { memoryJournalStateQueries } from './journal-memory-state-queries'
 
 export const memoryJournalIndexStorage: JournalIndexStorageFactory = {
-  ...memoryJournalInputIndexStorage,
+  map: memoryJournalInputIndexStorage.map,
+  set: memoryJournalInputIndexStorage.set,
+  orderFacts: memoryJournalInputIndexStorage.orderFacts,
+  cardFacts: memoryJournalInputIndexStorage.cardFacts,
+  observationFacts: memoryJournalInputIndexStorage.observationFacts,
+  evidenceFacts: memoryJournalInputIndexStorage.evidenceFacts,
+  linkFacts: memoryJournalInputIndexStorage.linkFacts,
+  place: memoryJournalInputIndexStorage.place,
+  queuedRows: memoryJournalInputIndexStorage.queuedRows,
+  submissions: memoryJournalInputIndexStorage.submissions,
+  newestTurn: memoryJournalInputIndexStorage.newestTurn,
   stateQueries: () => memoryJournalStateQueries
 }

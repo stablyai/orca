@@ -297,6 +297,19 @@ export function applyManagedStatusLine(
   return { ...config, statusLine: { type: 'command', command } }
 }
 
+function setOwnHookProperty<T>(target: Record<string, T>, key: string, value: T): void {
+  if (key === '__proto__') {
+    Object.defineProperty(target, key, {
+      value,
+      enumerable: true,
+      writable: true,
+      configurable: true
+    })
+  } else {
+    target[key] = value
+  }
+}
+
 export function removeManagedStatusLine(
   config: HooksConfig,
   scriptFileName = getStatusLineScriptFileName()
@@ -304,8 +317,14 @@ export function removeManagedStatusLine(
   if (getStatusLineSlotState(config, scriptFileName) !== 'managed') {
     return { config, changed: false }
   }
-  const next = { ...config }
-  delete next.statusLine
+  const next: HooksConfig = {}
+  const keys = Object.keys(config)
+  for (let i = 0; i < keys.length; i += 1) {
+    const key = keys[i]!
+    if (key !== 'statusLine') {
+      setOwnHookProperty(next, key, config[key])
+    }
+  }
   return { config: next, changed: true }
 }
 
@@ -316,22 +335,27 @@ export function removeManagedHooks(
   config: HooksConfig
   changed: boolean
 } {
-  const nextHooks = { ...config.hooks }
+  const existingHooks = config.hooks
+  const nextHooks: NonNullable<HooksConfig['hooks']> = {}
   const isManagedCommand = createManagedCommandMatcher(scriptFileName)
   let changed = false
 
-  for (const [eventName, definitions] of Object.entries(nextHooks)) {
-    if (!Array.isArray(definitions)) {
-      continue
-    }
-    const cleaned = removeManagedCommands(definitions, isManagedCommand)
-    if (JSON.stringify(cleaned) !== JSON.stringify(definitions)) {
-      changed = true
-    }
-    if (cleaned.length === 0) {
-      delete nextHooks[eventName]
-    } else {
-      nextHooks[eventName] = cleaned
+  if (existingHooks) {
+    const eventNames = Object.keys(existingHooks)
+    for (let i = 0; i < eventNames.length; i += 1) {
+      const eventName = eventNames[i]!
+      const definitions = existingHooks[eventName]
+      if (!Array.isArray(definitions)) {
+        setOwnHookProperty(nextHooks, eventName, definitions)
+        continue
+      }
+      const cleaned = removeManagedCommands(definitions, isManagedCommand)
+      if (JSON.stringify(cleaned) !== JSON.stringify(definitions)) {
+        changed = true
+      }
+      if (cleaned.length > 0) {
+        setOwnHookProperty(nextHooks, eventName, cleaned)
+      }
     }
   }
 

@@ -133,6 +133,7 @@ export class ProviderRelayHost {
       return unavailable()
     }
     const relayId = `r-${process.pid}-${randomUUID()}`
+    const processOptions = providerRelayProcessOptions(this.platform)
     const managed = spawn(
       { command: spec.command, args: spec.args, cwd: spec.cwd, env: spec.env },
       {
@@ -142,11 +143,13 @@ export class ProviderRelayHost {
         inheritedEnv: {},
         ownerExecutable: spec.ownerExecutable,
         useOwnerScope,
-        ...providerRelayProcessOptions(this.platform),
-        ...(job ? { spawnImpl: job.spawn } : {})
+        policy: processOptions.policy,
+        acceptClose: processOptions.acceptClose,
+        spawnImpl: job ? job.spawn : undefined
       }
     )
     const finishSpawn = observeProviderRelaySpawn(managed, () => this.windowsJobs.owns(relayId))
+    const adoptedWindows = this.windowsJobs.adopt(relayId, job, managed, this.options.log)
     const relay = new ProviderRelay({
       relayId,
       chatKey,
@@ -159,7 +162,9 @@ export class ProviderRelayHost {
         supervised: managed.supervised,
         windowsRootExit: managed.exitPromise,
         captureBeforeEof: agent === 'codex-app-server',
-        ...this.windowsJobs.adopt(relayId, job, managed, this.options.log),
+        windowsRootIdentity: adoptedWindows.windowsRootIdentity,
+        windowsRootHandleReleasedAtMs: adoptedWindows.windowsRootHandleReleasedAtMs,
+        windowsJob: adoptedWindows.windowsJob,
         log: (event, details) => this.options.log(event, { relayId, ...details })
       }),
       spoolPath: join(directory, `${relayId}.ndjson`),

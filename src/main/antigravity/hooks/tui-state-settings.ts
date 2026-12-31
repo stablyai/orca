@@ -78,12 +78,29 @@ export function applyManagedAntigravityTuiState(
 }
 
 export function removeManagedAntigravityTuiState(config: Record<string, unknown>) {
-  const keys = (['title', 'statusLine'] as const).filter((k) => isManagedSlot(config[k]))
-  if (keys.length === 0) {
+  const removeTitle = isManagedSlot(config.title)
+  const removeStatusLine = isManagedSlot(config.statusLine)
+  if (!removeTitle && !removeStatusLine) {
     return { config, changed: false }
   }
-  const next = { ...config }
-  keys.forEach((key) => delete next[key])
+  const next: Record<string, unknown> = {}
+  const keys = Object.keys(config)
+  for (let i = 0; i < keys.length; i += 1) {
+    const key = keys[i]!
+    if ((removeTitle && key === 'title') || (removeStatusLine && key === 'statusLine')) {
+      continue
+    }
+    if (key === '__proto__') {
+      Object.defineProperty(next, key, {
+        value: config[key],
+        enumerable: true,
+        writable: true,
+        configurable: true
+      })
+    } else {
+      next[key] = config[key]
+    }
+  }
   return { config: next, changed: true }
 }
 

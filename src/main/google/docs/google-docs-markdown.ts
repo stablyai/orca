@@ -217,7 +217,13 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
     const shown = raw ? line : inline(line, start, spans)
     out.push(shown.replaceAll('\n', ' '))
     length = start + shown.length
-    paragraphs.push({ start, end: length, ...style })
+    paragraphs.push({
+      start,
+      end: length,
+      heading: style.heading,
+      list: style.list,
+      indentLevel: style.indentLevel
+    })
     if (raw) {
       spans.push({ start, end: length, code: true })
     }

@@ -235,7 +235,15 @@ export class WindowOwnershipService {
 
   finishRestore = async (registeredWindowKeys?: ReadonlySet<string>): Promise<boolean> => {
     await this.readyPromise
-    return this.enqueueMutation(() => runFinishRestore({ ...this.baseCtx(), registeredWindowKeys }))
+    return this.enqueueMutation(() =>
+      runFinishRestore({
+        state: this.state,
+        ports: this.ports,
+        quiesceTimeoutMs: this.quiesceTimeoutMs,
+        groups: this.groups,
+        registeredWindowKeys
+      })
+    )
   }
 
   private resumeOwnerSettlement = (): void => {
@@ -257,13 +265,33 @@ export class WindowOwnershipService {
   }
 
   claim = (item: WindowClaim, target: ClaimTarget, opts: ClaimOptions): Promise<ClaimResult> =>
-    executeWindowClaim({ ...this.claimCtx(), item, target, opts })
+    executeWindowClaim({
+      state: this.state,
+      ports: this.ports,
+      quiesceTimeoutMs: this.quiesceTimeoutMs,
+      groups: this.groups,
+      targetReadyTimeoutMs: this.targetReadyTimeoutMs,
+      initialRowsWaitTimeoutMs: this.initialRowsWaitTimeoutMs,
+      item,
+      target,
+      opts
+    })
 
   claimBatch = (
     items: readonly WindowClaim[],
     target: ClaimTarget,
     opts: ClaimOptions
-  ): Promise<ClaimResult> => executeWindowClaimBatch({ ...this.claimCtx(), items, target, opts })
+  ): Promise<ClaimResult> =>
+    executeWindowClaimBatch({
+      state: this.state,
+      ports: this.ports,
+      quiesceTimeoutMs: this.quiesceTimeoutMs,
+      targetReadyTimeoutMs: this.targetReadyTimeoutMs,
+      initialRowsWaitTimeoutMs: this.initialRowsWaitTimeoutMs,
+      items,
+      target,
+      opts
+    })
 
   release = (
     windowKey: string,
@@ -271,15 +299,36 @@ export class WindowOwnershipService {
     options?: ReleaseOptions
   ): Promise<ClaimResult> =>
     this.enqueueMutation(() =>
-      runReleaseWindowClaims({ ...this.claimCtx(), windowKey, item, options })
+      runReleaseWindowClaims({
+        state: this.state,
+        ports: this.ports,
+        quiesceTimeoutMs: this.quiesceTimeoutMs,
+        groups: this.groups,
+        targetReadyTimeoutMs: this.targetReadyTimeoutMs,
+        windowKey,
+        item,
+        options
+      })
     )
 
   releaseItems = (items: readonly WindowClaim[], options?: ReleaseOptions): Promise<ClaimResult> =>
-    this.enqueueMutation(() => runReleaseWindowClaimItems({ ...this.claimCtx(), items, options }))
+    this.enqueueMutation(() =>
+      runReleaseWindowClaimItems({
+        state: this.state,
+        ports: this.ports,
+        quiesceTimeoutMs: this.quiesceTimeoutMs,
+        targetReadyTimeoutMs: this.targetReadyTimeoutMs,
+        items,
+        options
+      })
+    )
 
   handleWindowClosing = (windowKey: string, bounds: WindowBoundsRect | null): Promise<boolean> =>
     runGuardedWindowClosing({
-      ...this.baseCtx(),
+      state: this.state,
+      ports: this.ports,
+      quiesceTimeoutMs: this.quiesceTimeoutMs,
+      groups: this.groups,
       windowKey,
       bounds,
       enqueueMutation: (task) => this.enqueueMutation(task)
@@ -292,9 +341,15 @@ export class WindowOwnershipService {
     windowKey === MAIN_WINDOW_KEY || this.state.frozenForQuit
       ? Promise.resolve()
       : this.enqueueMutation(() =>
-          runWindowClosedTransfer({ ...this.baseCtx(), windowKey, bounds, skipQuiesce: true }).then(
-            () => {}
-          )
+          runWindowClosedTransfer({
+            state: this.state,
+            ports: this.ports,
+            quiesceTimeoutMs: this.quiesceTimeoutMs,
+            groups: this.groups,
+            windowKey,
+            bounds,
+            skipQuiesce: true
+          }).then(() => {})
         )
 
   handleWindowRendererGone = (
@@ -305,7 +360,11 @@ export class WindowOwnershipService {
       ? Promise.resolve()
       : this.enqueueMutation(() =>
           runReleaseDeadSecondaryWindow({
-            ...this.claimCtx(),
+            state: this.state,
+            ports: this.ports,
+            quiesceTimeoutMs: this.quiesceTimeoutMs,
+            groups: this.groups,
+            targetReadyTimeoutMs: this.targetReadyTimeoutMs,
             windowKey,
             expectedRendererId:
               expectedRendererId ?? this.ports.windows.getRendererId?.(windowKey) ?? null
@@ -314,7 +373,14 @@ export class WindowOwnershipService {
 
   itemGone = (item: ItemGoneEvent): void => {
     if (this.state.claimsByWindow.size > 0) {
-      void this.enqueueMutation(() => runItemGoneMutation({ ...this.baseCtx(), item }))
+      void this.enqueueMutation(() =>
+        runItemGoneMutation({
+          state: this.state,
+          ports: this.ports,
+          quiesceTimeoutMs: this.quiesceTimeoutMs,
+          item
+        })
+      )
     }
   }
 
@@ -359,11 +425,6 @@ export class WindowOwnershipService {
     ports: this.ports,
     quiesceTimeoutMs: this.quiesceTimeoutMs,
     groups: this.groups
-  })
-  private claimCtx = () => ({
-    ...this.baseCtx(),
-    targetReadyTimeoutMs: this.targetReadyTimeoutMs,
-    initialRowsWaitTimeoutMs: this.initialRowsWaitTimeoutMs
   })
   private enqueueMutation<T>(task: () => Promise<T>): Promise<T> {
     const next = this.mutationQueue.then(task, task)

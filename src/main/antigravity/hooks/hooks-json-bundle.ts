@@ -228,19 +228,33 @@ export function buildInstalledConfig(
   config[ANTIGRAVITY_HOOK_BUNDLE_NAME] = bundle
 }
 
-export function removeInstalledConfig(config: HooksConfig, raw?: string | null): boolean {
+export function removeInstalledConfig(
+  config: HooksConfig,
+  raw?: string | null
+): { config: HooksConfig; removed: boolean } {
   const { bundle, removed } = removeManagedCommandsFromBundle(
     getBundle(config),
     createAntigravityManagedCommandMatcher(),
     indexRawAntigravityBundleFields(raw)
   )
   if (!removed) {
-    return false
+    return { config, removed: false }
   }
-  if (Object.keys(bundle).length === 0) {
-    delete config[ANTIGRAVITY_HOOK_BUNDLE_NAME]
-  } else {
-    config[ANTIGRAVITY_HOOK_BUNDLE_NAME] = bundle
+  const hasRemainingBundle = Object.keys(bundle).length > 0
+  const nextConfig: HooksConfig = {}
+  const keys = Object.keys(config)
+  for (let i = 0; i < keys.length; i += 1) {
+    const key = keys[i]!
+    if (key === ANTIGRAVITY_HOOK_BUNDLE_NAME) {
+      if (hasRemainingBundle) {
+        setOwnDataProperty(nextConfig, key, bundle)
+      }
+      continue
+    }
+    setOwnDataProperty(nextConfig, key, config[key])
   }
-  return true
+  if (hasRemainingBundle && !Object.hasOwn(nextConfig, ANTIGRAVITY_HOOK_BUNDLE_NAME)) {
+    setOwnDataProperty(nextConfig, ANTIGRAVITY_HOOK_BUNDLE_NAME, bundle)
+  }
+  return { config: nextConfig, removed: true }
 }

@@ -28,8 +28,8 @@ export function antigravityChatHooksJson(
   if (!isPlainRecord(config)) {
     throw new Error('hooks.json is not an object')
   }
-  removeInstalledConfig(config, raw) // chats report status over ACP
-  return JSON.stringify(config, (key, value: unknown) =>
+  const { config: cleaned } = removeInstalledConfig(config, raw) // chats report status over ACP
+  return JSON.stringify(cleaned, (key, value: unknown) =>
     key.toLowerCase() === 'command' && typeof value === 'string' && value
       ? inUserFolder(value, folder, platform)
       : value

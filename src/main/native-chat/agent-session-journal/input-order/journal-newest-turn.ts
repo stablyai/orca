@@ -126,7 +126,13 @@ export class JournalNewestTurn {
         ) {
           continue
         }
-        const retained = { ...kept, failedAt: at, witnessedThrough: next.storage.boundary }
+        const retained: TurnSource = {
+          item: kept.item,
+          failedAt: at,
+          witnessedThrough: next.storage.boundary,
+          ordinary: kept.ordinary,
+          relevant: kept.relevant
+        }
         next.storage.sources.set(kept.item.itemId, retained)
       }
     }

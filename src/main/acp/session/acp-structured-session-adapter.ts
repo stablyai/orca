@@ -55,7 +55,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   constructor(private readonly deps: adapterDeps.AcpStructuredSessionAdapterDeps) {
     this.atRestCommands = deps.atRestCommands
     const { reconcileAtRestHistory, forgetAtRestHistory } = deps.spec
-    Object.assign(this, reconcileAtRestHistory && { reconcileAtRestHistory, forgetAtRestHistory })
+    this.reconcileAtRestHistory = reconcileAtRestHistory
+    this.forgetAtRestHistory = reconcileAtRestHistory ? forgetAtRestHistory : undefined
     this.children = new AcpStructuredChildren(deps)
     this.copies = new AcpConversationCopies(deps)
     this.textTasks = new AcpTextTasks(deps)

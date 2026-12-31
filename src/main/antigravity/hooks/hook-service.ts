@@ -295,11 +295,15 @@ export class AntigravityHookService {
         if (!snapshot.config) {
           return hooksJsonErrorStatus('antigravity', configPath, PARSE_ERROR, snapshot.unparsable)
         }
-        if (snapshot.raw === null || !removeInstalledConfig(snapshot.config, snapshot.raw)) {
+        if (snapshot.raw === null) {
+          return this.getStatus()
+        }
+        const removal = removeInstalledConfig(snapshot.config, snapshot.raw)
+        if (!removal.removed) {
           return this.getStatus()
         }
         try {
-          await writeHooksJsonAsync(configPath, snapshot.config, { expectedRaw: snapshot.raw })
+          await writeHooksJsonAsync(configPath, removal.config, { expectedRaw: snapshot.raw })
           return this.getStatus()
         } catch (error) {
           if (error instanceof ConcurrentFileEditError) {

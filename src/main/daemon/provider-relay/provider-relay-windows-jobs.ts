@@ -98,7 +98,11 @@ export class ProviderRelayWindowsJobs {
     log: (event: string, details?: Record<string, unknown>) => void
   ): AdoptedWindowsRelay {
     if (!job) {
-      return { windowsJob: this.closeJob(relayId) }
+      return {
+        windowsRootIdentity: undefined,
+        windowsRootHandleReleasedAtMs: undefined,
+        windowsJob: this.closeJob(relayId)
+      }
     }
     // One subscription per agent, however often a refused client asks again.
     void managed.exitPromise.then(() => {

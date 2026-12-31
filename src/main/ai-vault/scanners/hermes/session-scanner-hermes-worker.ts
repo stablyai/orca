@@ -14,18 +14,37 @@ import {
 
 export const listHermesSqliteSessionsViaWorker = (
   args: SqliteListArgs
-): Promise<SessionFileCandidate[]> => listForHost({ ...args, agent: 'hermes' })
+): Promise<SessionFileCandidate[]> =>
+  listForHost({
+    dbPaths: args.dbPaths,
+    limit: args.limit,
+    issues: args.issues,
+    agent: 'hermes',
+    scopePaths: args.scopePaths,
+    signal: args.signal
+  })
 
 export const parseHermesSqliteSessionViaWorker = (
   args: SqliteParseArgs
-): Promise<AiVaultSession | null> => parseForHost({ ...args, agent: 'hermes' })
+): Promise<AiVaultSession | null> =>
+  parseForHost({
+    fullFirstUserPrompt: args.fullFirstUserPrompt,
+    dbPath: args.dbPath,
+    sessionId: args.sessionId,
+    platform: args.platform,
+    agent: 'hermes',
+    signal: args.signal
+  })
 
 /** A Hermes conversation as chat history, for a chat that takes the conversation over. */
 export async function readHermesChatTranscriptViaWorker(
   args: { dbPath: string; sessionId: string },
   signal?: AbortSignal
 ): Promise<NativeChatMessage[] | null> {
-  const value = await readNativeChatForHost({ ...args, kind: 'hermes-history' }, signal)
+  const value = await readNativeChatForHost(
+    { kind: 'hermes-history', dbPath: args.dbPath, sessionId: args.sessionId },
+    signal
+  )
   if (value !== null && !Array.isArray(value)) {
     throw new Error('Invalid Hermes transcript')
   }
@@ -38,7 +57,14 @@ export async function readHermesChatTranscriptWithAliasesViaWorker(
   signal?: AbortSignal
 ): Promise<HermesChatTranscriptPage | null> {
   const value = await readNativeChatForHost(
-    { ...args, kind: 'hermes-history', includeAliases: true },
+    {
+      kind: 'hermes-history',
+      dbPath: args.dbPath,
+      sessionId: args.sessionId,
+      limit: args.limit,
+      olderThan: args.olderThan,
+      includeAliases: true
+    },
     signal
   )
   if (value !== null && !('aliasIdsByMessageId' in value)) {
@@ -52,7 +78,11 @@ export async function hasHermesSessionViaWorker(args: {
   dbPath: string
   sessionId: string
 }): Promise<boolean> {
-  const value = await readNativeChatForHost({ ...args, kind: 'hermes-exists' })
+  const value = await readNativeChatForHost({
+    kind: 'hermes-exists',
+    dbPath: args.dbPath,
+    sessionId: args.sessionId
+  })
   if (value === null || !('exists' in value)) {
     throw new Error('Invalid Hermes session check')
   }

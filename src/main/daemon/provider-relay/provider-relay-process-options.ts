@@ -12,6 +12,7 @@ export function providerRelayProcessOptions(platform: NodeJS.Platform) {
     }
   }
   return {
+    policy: undefined,
     acceptClose: (result: { root: string; tree: string | null }) =>
       result.root === 'exited' && result.tree === 'exited'
   }

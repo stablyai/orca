@@ -191,7 +191,14 @@ export function createDraftPasteReadyScanner(
   }
   const scanner = STRUCTURAL_SCANNERS[readySignal]()
   return {
-    observe: (data) => ({ ...scanner.observe(data), armQuietTimer: false })
+    observe: (data) => {
+      const result = scanner.observe(data)
+      return {
+        ready: result.ready,
+        readyAfterMs: result.readyAfterMs,
+        armQuietTimer: false
+      }
+    }
   }
 }
 
@@ -210,9 +217,10 @@ export function createSingleSignalMarkerAnchors(
   return signalMarker === null
     ? []
     : (markerAnchors ?? []).map((variant) => ({
-        ...variant,
+        enter: variant.enter,
+        exit: variant.exit,
         marker: signalMarker,
-        ...(rejectedMarker ? { rejectedMarker } : {}),
+        rejectedMarker,
         carryChars: Math.max(variant.enter.length, variant.exit.length) - 1,
         sawMarkerAnchor: false,
         postAnchorRecent: ''

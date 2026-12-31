@@ -154,9 +154,13 @@ export function tokenizeWindowsStartupCommand(
   let quote: Quote | null = null
   const finishToken = (end: number): void => {
     if (token) {
-      const { text, ...span } = token
-      tokens.push(text)
-      spans.push({ ...span, end })
+      tokens.push(token.text)
+      spans.push({
+        start: token.start,
+        end,
+        divergesFromShell: token.divergesFromShell,
+        shellExpands: token.shellExpands
+      })
       token = null
     }
   }

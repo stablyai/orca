@@ -166,8 +166,8 @@ export function createHostEnvironmentDoctorDeps(
           },
           'tail'
         )
-        return toResult({
-          ...result,
+        return {
+          code: result.code,
           stdout: decodeShellOutputTail(
             result.stdoutBytes ?? Buffer.alloc(0),
             result.stdoutTruncated === true
@@ -175,8 +175,9 @@ export function createHostEnvironmentDoctorDeps(
           stderr: decodeShellOutputTail(
             result.stderrBytes ?? Buffer.alloc(0),
             result.stderrTruncated === true
-          )
-        })
+          ),
+          timedOut: result.timedOut
+        }
       } finally {
         await rm(dir, { recursive: true, force: true })
       }
