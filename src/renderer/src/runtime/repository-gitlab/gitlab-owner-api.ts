@@ -1,5 +1,5 @@
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import type { RuntimeCapability } from '../../../../shared/remote-runtime/protocol/protocol-version'
+import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
 import {
   createRuntimeGitLabApi,
   RuntimeCapabilityMissingError,

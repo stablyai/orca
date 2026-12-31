@@ -2,9 +2,9 @@ import {
   CLIPBOARD_TEXT_WRITE_MAX_BYTES,
   assertClipboardTextWithinLimit,
   assertClipboardTextWriteWithinLimit
-} from '../../../../../../../shared/clipboard/clipboard-text'
+} from '#shared/clipboard/clipboard-text'
 import { CSV_MAX_COLUMNS, CSV_RECORD_BYTES } from '@/lib/editor/csv/csv-byte-index'
-import { measureUtf8ByteLength } from '../../../../../../../shared/text/utf8-byte-limits'
+import { measureUtf8ByteLength } from '#shared/text/utf8-byte-limits'
 import { parseCsv } from '@/lib/editor/csv/csv-parse'
 import { serializeCsvCell } from '@/lib/editor/csv/csv-serialization'
 import { csvSelectionBounds, type CsvCellSelection } from '../../grid/csv-cell-selection'

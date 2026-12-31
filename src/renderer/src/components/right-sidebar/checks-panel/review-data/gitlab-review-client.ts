@@ -1,11 +1,11 @@
-import type { PRComment } from '../../../../../../shared/github/comments/comment-types'
+import type { PRComment } from '#shared/github/comments/comment-types'
 import type {
   GitLabDiscussionResolveResult,
   GitLabProjectRef,
   GitLabWorkItemDetails
-} from '../../../../../../shared/gitlab/gitlab-types'
+} from '#shared/gitlab/gitlab-types'
 import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
-import type { HostedReviewInfo as ChecksPanelReview } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { HostedReviewInfo as ChecksPanelReview } from '#shared/source-control/hosted-review/hosted-review-contracts'
 
 export function isGitLabChecksPanelReview(
   review: ChecksPanelReview | null

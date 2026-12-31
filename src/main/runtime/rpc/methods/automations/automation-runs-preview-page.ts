@@ -5,7 +5,7 @@ import type {
 import { automationRunCursor } from '#shared/automations/history/automation-run-cursor'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
-export const AUTOMATION_RUN_OUTPUT_PREVIEW_CHARS = 8_000
+const AUTOMATION_RUN_OUTPUT_PREVIEW_CHARS = 8_000
 
 function previewAutomationRun(run: ReadonlyAutomationRun): ReadonlyAutomationRun {
   const snapshot = run.outputSnapshot

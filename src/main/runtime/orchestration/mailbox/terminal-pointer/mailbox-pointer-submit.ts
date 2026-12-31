@@ -1,4 +1,3 @@
-import { AGENT_PROMPT_SUBMIT } from '#shared/agent-launch/startup/agent-prompt-injection'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
   MAILBOX_POINTER_ENTER_ATTEMPTED,
@@ -40,16 +39,15 @@ type PointerSubmitDependencies = {
   getDb: () => OrchestrationDb | null
   resolveSubmitTarget: (ptyId: string) => OrchestrationMailboxPointerSubmitTarget | null
   isLeafPtyProvenAbsent: (ptyId: string) => Promise<boolean>
-  isPtyAwaitingUserInput: (ptyId: string) => boolean
-  preparePtyScreenBeforeEnter?: (ptyId: string, options?: { deferred?: boolean }) => Promise<void>
-  confirmForegroundBeforeEnter?: (ptyId: string) => Promise<LaunchedAgentForeground>
-  isPtyBlockedBeforeEnter?: (ptyId: string) => boolean
-  canResumeDeferredEnter?: (ptyId: string) => boolean
-  readTypedInputRevision?: (ptyId: string) => number
-  verifyDeferredPointerInComposer?: (ptyId: string, pointer: string) => DeferredPointerComposerState
-  armDeliveryRecheck?: (ptyId: string) => void
+  preparePtyScreenBeforeEnter: (ptyId: string, options?: { deferred?: boolean }) => Promise<void>
+  confirmForegroundBeforeEnter: (ptyId: string) => Promise<LaunchedAgentForeground>
+  isPtyBlockedBeforeEnter: (ptyId: string) => boolean
+  canResumeDeferredEnter: (ptyId: string) => boolean
+  readTypedInputRevision: (ptyId: string) => number
+  verifyDeferredPointerInComposer: (ptyId: string, pointer: string) => DeferredPointerComposerState
+  armDeliveryRecheck: (ptyId: string) => void
   writePty: (ptyId: string, data: string) => WriteSettlement | Promise<WriteSettlement>
-  readSubmitInput?: (ptyId: string) => Promise<string>
+  readSubmitInput: (ptyId: string) => Promise<string>
   settle: (
     ptyId: string,
     flight: OrchestrationMailboxDeliveryFlight,
@@ -102,17 +100,15 @@ export function submitOrchestrationMailboxPointer(
         finalizeReservation = false
         return
       }
-      if (deps.preparePtyScreenBeforeEnter) {
-        await deps.preparePtyScreenBeforeEnter(input.ptyId, {
-          deferred: input.resumedFromDeferral === true
-        })
-        if (!deps.state.isCurrentFlight(input.ptyId, input.flight)) {
-          finalizeReservation = false
-          return
-        }
+      await deps.preparePtyScreenBeforeEnter(input.ptyId, {
+        deferred: input.resumedFromDeferral === true
+      })
+      if (!deps.state.isCurrentFlight(input.ptyId, input.flight)) {
+        finalizeReservation = false
+        return
       }
-      const submitInput = (await deps.readSubmitInput?.(input.ptyId)) ?? AGENT_PROMPT_SUBMIT
-      const foreground = (await deps.confirmForegroundBeforeEnter?.(input.ptyId)) ?? 'agent'
+      const submitInput = await deps.readSubmitInput(input.ptyId)
+      const foreground = await deps.confirmForegroundBeforeEnter(input.ptyId)
       if (!deps.state.isCurrentFlight(input.ptyId, input.flight)) {
         finalizeReservation = false
         return
@@ -128,16 +124,12 @@ export function submitOrchestrationMailboxPointer(
       const queueSafe = !!terminal && isMailboxTerminalTakingInput(terminal)
       const typedSinceWrite =
         !input.resumedFromDeferral &&
-        deps.readTypedInputRevision !== undefined &&
-        input.flight.typedInputRevisionAtWrite !== undefined &&
         deps.readTypedInputRevision(input.ptyId) !== input.flight.typedInputRevisionAtWrite
       const blockedBeforeEnter =
         typedSinceWrite ||
-        (input.resumedFromDeferral && deps.canResumeDeferredEnter
+        (input.resumedFromDeferral
           ? !deps.canResumeDeferredEnter(input.ptyId)
-          : deps.isPtyBlockedBeforeEnter
-            ? deps.isPtyBlockedBeforeEnter(input.ptyId)
-            : deps.isPtyAwaitingUserInput(input.ptyId))
+          : deps.isPtyBlockedBeforeEnter(input.ptyId))
       const deferEnter = (unreadableResumes = input.unreadableResumes ?? 0): void => {
         deps.state.deferFlightUntilIdle(input.ptyId)
         input.flight.submitEnter = () =>
@@ -147,7 +139,7 @@ export function submitOrchestrationMailboxPointer(
             unreadableResumes
           })
         deferredUntilIdle = true
-        deps.armDeliveryRecheck?.(input.ptyId)
+        deps.armDeliveryRecheck(input.ptyId)
       }
       const deferUnreadable = (): void => {
         const nextUnreadableResumes = (input.unreadableResumes ?? 0) + 1
@@ -177,7 +169,7 @@ export function submitOrchestrationMailboxPointer(
       } else if (!queueSafe) {
         releaseWithoutRedrive = true
       } else {
-        if (input.resumedFromDeferral && deps.verifyDeferredPointerInComposer) {
+        if (input.resumedFromDeferral) {
           const composerState = deps.verifyDeferredPointerInComposer(input.ptyId, input.pointer)
           if (composerState === 'unreadable') {
             deferUnreadable()

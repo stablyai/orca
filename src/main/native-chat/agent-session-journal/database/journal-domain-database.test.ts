@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import {
   existsSync,
+  linkSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -10,8 +11,9 @@ import {
   symlinkSync,
   writeFileSync
 } from 'node:fs'
+import type * as NodeFs from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import Database from '../../../sqlite/sync-database'
 import {
@@ -30,13 +32,45 @@ import {
   openJournalDomainDatabase
 } from './journal-domain-database'
 import { readMailWithdrawal } from '../writing/mail-withdrawal-receipts'
-import { structuredAgentSessionPayloadFingerprint } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+import { structuredAgentSessionPayloadFingerprint } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { migrateJournalDomainSchema } from './journal-domain-schema'
 import { JOURNAL_DOMAIN_SCHEMA_001 } from './journal-domain-schema-001'
+
+// Termux under proot --link2symlink: a link's backing file stays in its source's folder and both names point at it.
+const fsFaults = vi.hoisted(() => {
+  const linkSources: string[] = []
+  return { prootLinks: false, linkError: '', linkSources }
+})
+vi.mock('node:fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof NodeFs>()
+  const path = await import('node:path')
+  return {
+    ...actual,
+    linkSync: (existing: NodeFs.PathLike, target: NodeFs.PathLike) => {
+      fsFaults.linkSources.push(String(existing))
+      if (fsFaults.linkError) {
+        throw Object.assign(new Error(`${fsFaults.linkError}: injected`), {
+          code: fsFaults.linkError
+        })
+      }
+      if (!fsFaults.prootLinks) {
+        return actual.linkSync(existing, target)
+      }
+      const backing = path.join(
+        path.dirname(String(existing)),
+        `.l2s.${path.basename(String(existing))}`
+      )
+      actual.renameSync(existing, backing)
+      actual.symlinkSync(backing, existing)
+      actual.symlinkSync(backing, target)
+    }
+  }
+})
 
 const cleanup: (() => void)[] = []
 afterEach(() => {
   vi.restoreAllMocks()
+  Object.assign(fsFaults, { prootLinks: false, linkError: '', linkSources: [] })
   for (const close of cleanup.splice(0).toReversed()) {
     close()
   }
@@ -138,6 +172,87 @@ it.runIf(process.platform !== 'win32')(
     })
   }
 )
+
+function stagedNames(stateDirectory: string): string[] {
+  return readdirSync(stateDirectory).filter((name) => name.startsWith('.journal-domain-staged-'))
+}
+
+it.runIf(process.platform !== 'win32')(
+  'publishes from a source beside the destination, so a link backing file survives temp cleanup and the database reopens with its data',
+  async () => {
+    const stateDirectory = directory()
+    fsFaults.prootLinks = true
+    const filename = await initializeJournalDomainDatabase(stateDirectory)
+    expect(fsFaults.linkSources.map((source) => dirname(source))).toEqual([stateDirectory])
+    const seeded = openJournalDomainDatabase(filename).db
+    seeded.exec(`INSERT INTO agent_session_records VALUES('saved','{"title":"saved chat"}')`)
+    seeded.close()
+
+    const reopened = open(await initializeJournalDomainDatabase(stateDirectory))
+    expect(reopened.prepare('SELECT record_json FROM agent_session_records').get()).toEqual({
+      record_json: '{"title":"saved chat"}'
+    })
+  }
+)
+
+it('removes the staged name after a successful link, a lost race and a failed link', async () => {
+  const published = directory()
+  await initializeJournalDomainDatabase(published)
+  expect(stagedNames(published)).toEqual([])
+
+  const lostRace = directory()
+  fsFaults.linkError = 'EEXIST'
+  await expect(initializeJournalDomainDatabase(lostRace)).resolves.toBe(
+    journalDomainDatabasePath(lostRace)
+  )
+  expect(stagedNames(lostRace)).toEqual([])
+
+  const failed = directory()
+  fsFaults.linkError = 'EIO'
+  await expect(initializeJournalDomainDatabase(failed)).rejects.toThrow('injected')
+  fsFaults.linkError = ''
+  expect(stagedNames(failed)).toEqual([])
+  expect(readdirSync(failed).filter((name) => name.startsWith('.journal-domain-import-'))).toEqual(
+    []
+  )
+  open(await initializeJournalDomainDatabase(failed))
+})
+
+it.runIf(process.platform !== 'win32')(
+  'unlinks only the name of a staged database left by a dead process, never its contents',
+  async () => {
+    const stateDirectory = directory()
+    const filename = await initializeJournalDomainDatabase(stateDirectory)
+    const seeded = openJournalDomainDatabase(filename).db
+    seeded.exec(`INSERT INTO agent_session_records VALUES('saved','{"title":"saved chat"}')`)
+    seeded.close()
+    linkSync(
+      filename,
+      join(stateDirectory, '.journal-domain-staged-999999-00000000-0000-4000-8000-000000000000.db')
+    )
+
+    await initializeJournalDomainDatabase(stateDirectory)
+    expect(stagedNames(stateDirectory)).toEqual([])
+    const reopened = open(filename)
+    expect(reopened.prepare('SELECT record_json FROM agent_session_records').get()).toEqual({
+      record_json: '{"title":"saved chat"}'
+    })
+  }
+)
+
+it('keeps a native hard link as the published database, with the staged name removed', async () => {
+  const stateDirectory = directory()
+  const filename = await initializeJournalDomainDatabase(stateDirectory)
+  expect(fsFaults.linkSources.map((source) => dirname(source))).toEqual([stateDirectory])
+  expect(stagedNames(stateDirectory)).toEqual([])
+  const seeded = openJournalDomainDatabase(filename).db
+  seeded.exec(`INSERT INTO agent_session_records VALUES('saved','{"title":"saved chat"}')`)
+  seeded.close()
+  const reopened = open(await initializeJournalDomainDatabase(stateDirectory))
+  expect(reopened.prepare('SELECT record_json FROM agent_session_records').get()).toEqual({
+    record_json: '{"title":"saved chat"}'
+  })
+})
 
 it('copies opaque profile metadata in source order from the committed WAL, without copying transcripts or changing the original', async () => {
   const stateDirectory = directory()

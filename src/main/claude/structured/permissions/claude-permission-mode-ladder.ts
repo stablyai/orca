@@ -16,8 +16,8 @@ import {
   claudeOwesFullAccessFallback,
   type ClaudeBypassFacts
 } from './claude-full-access-refusal'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { errorMessage } from '#shared/errors/error-message'
 
 function causeField(error: unknown, field: string): unknown {
   const cause: unknown = error instanceof Error ? error.cause : undefined

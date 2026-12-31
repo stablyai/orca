@@ -10,7 +10,6 @@ import {
 } from '../../../../../../src/shared/native-chat/native-chat-types'
 import type { NativeChatLiveLine } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-live-line'
 import { nativeChatReasoningDisclosureKey } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-reasoning-row'
-import type { MobileNativeChatLiveLinePlacement } from './mobile-native-chat-live-line-placement'
 import { deriveNativeChatRowContent } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-row-content'
 import { isSettledBackgroundTaskState } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-background-task-row'
 
@@ -18,13 +17,15 @@ export type LiveLineExtras = {
   reasoningExpanded: boolean
   /** Nothing has answered the person's newest message yet: the line names the agent. */
   awaitsAgent: boolean
-  /** Only the bare fallback, which the turn line already says: drawn empty, its live region kept mounted. */
-  hidden: boolean
+  /** A question, ask or permission is open: the line says so instead of counting up. */
+  waitingOnYou: boolean
+  /** The live run above already names the step, so the line says only its clock. */
+  repeatsRun: boolean
   /** The agent has answered and only its background work runs: the line says what it waits on. */
   waitingOnTasks: MobileNativeChatWaitingOnTasks | null
 }
 
-export type MobileNativeChatWaitingOnTasks = { count: number; commands: boolean }
+type MobileNativeChatWaitingOnTasks = { count: number; commands: boolean }
 
 /** The line draws while the host holds the opening send, before its turn record (as desktop). */
 export function mobileLiveLineGate(
@@ -50,7 +51,7 @@ export function mobileLiveLineGate(
 
 /** When the agent's last words close the list and only background work still runs, the bare
  *  "Working…" would be wrong: the agent waits on that work. Null otherwise. */
-export function mobileNativeChatWaitingOnTasks(
+function mobileNativeChatWaitingOnTasks(
   line: NativeChatLiveLine | null,
   awaitsAgent: boolean,
   rows: readonly NativeChatMessage[],
@@ -99,7 +100,8 @@ export function mobileNativeChatLiveLineView(
   line: NativeChatLiveLine | null,
   facts: {
     awaitsAgent: boolean
-    placement: MobileNativeChatLiveLinePlacement
+    waitingOnYou: boolean
+    repeatsRun: boolean
     expandedReasoning: ReadonlySet<string>
     rows: readonly NativeChatMessage[]
     listMessages: readonly NativeChatMessage[]
@@ -108,21 +110,14 @@ export function mobileNativeChatLiveLineView(
   if (!line) {
     return null
   }
-  const waitingOnTasks = mobileNativeChatWaitingOnTasks(
-    line,
-    facts.awaitsAgent,
-    facts.rows,
-    facts.listMessages
-  )
   return {
     ...line,
     awaitsAgent: facts.awaitsAgent,
-    waitingOnTasks,
-    // A bare "Working…" or "Waiting for <agent>…" right under the turn line repeats it, so the turn
-    // line breathes in its place; a step the live run's header names repeats that run. Either way the
-    // line stays mounted, empty, so TalkBack hears its next step.
-    hidden:
-      waitingOnTasks === null && (facts.placement === 'merged' || facts.placement === 'repeats'),
+    waitingOnYou: facts.waitingOnYou,
+    repeatsRun: facts.repeatsRun,
+    waitingOnTasks: facts.waitingOnYou
+      ? null
+      : mobileNativeChatWaitingOnTasks(line, facts.awaitsAgent, facts.rows, facts.listMessages),
     reasoningExpanded:
       line.reasoning !== null &&
       facts.expandedReasoning.has(nativeChatReasoningDisclosureKey(line.reasoning.message.id))

@@ -21,7 +21,7 @@ import { botItemCountsForClient, botItemsForClient } from './waiting-compat'
 import { parseCursor } from './write-support'
 
 /** Each row as the panel shows it: a teammates' item names them. */
-export async function ownerViews(
+async function ownerViews(
   context: RpcContext,
   botId: string,
   records: readonly BotItemRecord[],
@@ -48,7 +48,7 @@ export async function ownerViews(
 }
 
 /** Every open item of the bot (or its chats, or one person's), however many, read a page at a time. */
-export async function allOpenItems(
+async function allOpenItems(
   store: BotItemsRemote,
   botId: string,
   chat: Pick<BotItemListQuery, 'chatIds' | 'viaHandoff' | 'actsForAccounts'>,

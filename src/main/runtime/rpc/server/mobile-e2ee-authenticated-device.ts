@@ -1,6 +1,6 @@
 import type { DevicePrincipal } from './pairing/device-principal'
 import type { BotShareGrant } from './pairing/bot-share-device-store'
-import type { TeammateViewAuth } from '../../../../shared/remote-runtime/pairing/teammate-view-auth'
+import type { TeammateViewAuth } from '#shared/remote-runtime/pairing/teammate-view-auth'
 import type { DeviceEntry } from './pairing/device-entry'
 
 export type E2EEAuthenticatedDevice = DevicePrincipal & {

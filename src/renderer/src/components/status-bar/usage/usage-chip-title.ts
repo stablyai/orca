@@ -1,14 +1,11 @@
 import type {
   ProviderApiSpend,
   ProviderRateLimits
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import {
-  formatApiSpend,
-  type ApiSpendDisplay
-} from '../../../../../shared/agent-usage/display/api-spend-format'
-import { formatContextTokenCount } from '../../../../../shared/native-chat/native-chat-context-usage-summary'
-import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { formatApiSpend, type ApiSpendDisplay } from '#shared/agent-usage/display/api-spend-format'
+import { formatContextTokenCount } from '#shared/native-chat/native-chat-context-usage-summary'
+import type { UsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
+import { getProviderDisplayName } from '#shared/agent-usage/display/usage-provider-windows'
 import type { Translate } from '@/i18n/use-translate'
 import type { StatusBarUsageSection } from '../composition/status-bar-usage-sections'
 import {

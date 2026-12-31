@@ -4,11 +4,11 @@ import {
   encodeMobileE2EEV2Transcript,
   validateMobileE2EEV2Handshake,
   type MobileE2EEV2Ready
-} from '../../../../src/shared/remote-runtime/e2ee/mobile-e2ee-v2-contract'
+} from '#shared/remote-runtime/e2ee/mobile-e2ee-v2-contract'
 import {
   openMobileE2EEV2Frame,
   sealMobileE2EEV2Frame
-} from '../../../../src/shared/remote-runtime/e2ee/mobile-e2ee-v2-framing'
+} from '#shared/remote-runtime/e2ee/mobile-e2ee-v2-framing'
 
 vi.mock('expo-crypto', () => ({
   getRandomBytes: (length: number) => new Uint8Array(length).fill(9),
@@ -16,14 +16,14 @@ vi.mock('expo-crypto', () => ({
 }))
 
 import { deriveSharedKey } from './e2ee'
-import { PairedE2EEV2ClientSession } from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-v2-client-session'
+import { PairedE2EEV2ClientSession } from '#shared/remote-runtime/e2ee/paired-e2ee-v2-client-session'
 import { MOBILE_PAIRED_E2EE_PRIMITIVES } from './mobile-paired-e2ee-primitives'
-import { createPairedE2EEClientHandshake } from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
+import { createPairedE2EEClientHandshake } from '#shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
 import {
   PairedE2EEAuthenticationError,
   PairedE2EEV2PhysicalChannel
-} from '../../../../src/shared/remote-runtime/relay/client/paired-e2ee-v2-physical-channel'
-import { derivePairedE2EEV2KeySchedule as deriveMobileE2EEV2KeySchedule } from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-v2-key-schedule'
+} from '#shared/remote-runtime/relay/client/paired-e2ee-v2-physical-channel'
+import { derivePairedE2EEV2KeySchedule as deriveMobileE2EEV2KeySchedule } from '#shared/remote-runtime/e2ee/paired-e2ee-v2-key-schedule'
 import { websocketPayloadToUint8SyncOrAsync } from './websocket-payload-bytes'
 
 const desktop = nacl.box.keyPair.fromSecretKey(new Uint8Array(32).fill(1))

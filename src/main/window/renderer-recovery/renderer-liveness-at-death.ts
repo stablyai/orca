@@ -24,7 +24,7 @@ export type RendererLivenessAtDeath = {
 }
 
 // Window/WebContents listeners die with their owners; no separate disposal.
-export type RendererLivenessTracker = {
+type RendererLivenessTracker = {
   hasLoadedDocument: () => boolean
   /** Snapshot death and clear hung state so replacement responsiveness is not attributed to the dead renderer. */
   takeAtRendererGone: () => RendererLivenessAtDeath

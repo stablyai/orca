@@ -14,15 +14,15 @@ import {
   type GitHubWorkItemProjectOrigin
 } from '@/components/github/github-work-item-identity'
 import { notifyWorkItemDetailsMutation } from '@/components/github/github-work-item-comment-mutations'
-import { githubProjectHost } from '../../../../shared/github/projects/project-identity'
-import type { TaskSourceContext } from '../../../../shared/work-items/task-source-context'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../shared/github/repositories/repository-identity'
+import { githubProjectHost } from '#shared/github/projects/project-identity'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
 import type {
   GitHubDescriptionEdit,
   GitHubDescriptionNotSaved,
   GitHubDescriptionSaved
-} from '../../../../shared/work-items/issue-mutation-types'
-import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
+} from '#shared/work-items/issue-mutation-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 
 /** A failed save whose description never left for GitHub. */

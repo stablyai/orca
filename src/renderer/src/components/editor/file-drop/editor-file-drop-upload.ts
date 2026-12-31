@@ -1,9 +1,9 @@
 import { getWindowsPathAccess } from '@/lib/files/os-open/windows-path-access'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { getRelativePathInsideWorktree } from '@/runtime/files/runtime-file-routing'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { WindowsPathAccess } from '../../../../../shared/file-access/windows-path-access'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import type { WindowsPathAccess } from '#shared/file-access/windows-path-access'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 export function shouldUploadRemoteEditorFileDrop(
   target: RuntimeClientTarget,

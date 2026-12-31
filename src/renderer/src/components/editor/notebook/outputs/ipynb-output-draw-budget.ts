@@ -1,4 +1,4 @@
-import { NOTEBOOK_RAW_TEXT_MAX_CHARS } from '../../../../../../shared/editor/notebooks/notebook-size-limits'
+import { NOTEBOOK_RAW_TEXT_MAX_CHARS } from '#shared/editor/notebooks/notebook-size-limits'
 import type { IpynbCell, IpynbOutput } from '@/lib/editor/notebook/ipynb-parse'
 import { ipynbOutputItemText, isRenderableMime } from './ipynb-mime-value'
 

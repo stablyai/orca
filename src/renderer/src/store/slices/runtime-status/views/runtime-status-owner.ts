@@ -1,4 +1,4 @@
-import type { RuntimeEnvironmentStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import { useAppStore } from '../../../index'
 import type { AppState } from '../../../types'
 import type { AppStateView } from '../../../retained-views/app-state-view'

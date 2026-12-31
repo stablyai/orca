@@ -261,7 +261,7 @@ export class EdgeHarness {
   }
 }
 
-export class EdgeHost {
+class EdgeHost {
   constructor(
     private readonly origin: string,
     readonly fingerprint: string,

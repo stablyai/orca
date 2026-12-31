@@ -2,7 +2,7 @@ import type { ActiveAgentNotesSendResult } from '../../messaging/terminal/active
 import type { StructuredPromptDeliveryResult } from '../structured-agent-session-launch-callers'
 
 /** Delivered releases notes once host/composer owns the text; failure is omitted when the chat already reports startup/cancellation. */
-export type NewAgentPromptOutcome = { delivered: boolean; failure?: ActiveAgentNotesSendResult }
+type NewAgentPromptOutcome = { delivered: boolean; failure?: ActiveAgentNotesSendResult }
 
 function notesFailure(
   result: Pick<StructuredPromptDeliveryResult, 'busy'>

@@ -22,7 +22,7 @@ import { groupDefinitions, type ShortcutGroup } from './shortcut-groups'
 import { hiddenKeybindingActionIds } from '../../../../../shared/keybindings/hidden-actions'
 import { inactiveFloatingWorkspaceActionIds } from '../../../../../shared/settings/floating-workspace-cohort'
 
-export type ShortcutDefinitionCatalog = {
+type ShortcutDefinitionCatalog = {
   groups: ShortcutGroup[]
   definitions: KeybindingDefinition[]
   definitionsByAction: Map<KeybindingActionId, KeybindingDefinition>

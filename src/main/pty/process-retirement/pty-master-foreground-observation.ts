@@ -1,18 +1,18 @@
-import type { PtyForegroundGroupReader } from '../../../shared/terminal/pty/ingress/pty-startup-ingress-contract'
+import type { PtyForegroundGroupReader } from '#shared/terminal/pty/ingress/pty-startup-ingress-contract'
 import {
   getCommandTokenPathBasename,
   getFirstCommandToken
-} from '../../../shared/shell/command-resolution/command-token-scanner'
-import { recognizeAgentProcessFromCommandLine } from '../../../shared/agent-status/process/agent-process-recognition'
-import { selectForegroundProcessCandidate } from '../../../shared/agent-status/process/foreground-process-selection'
-import { resolveOuterWrapperForegroundProcess } from '../../../shared/agent-status/process/foreground-wrapper-agent'
+} from '#shared/shell/command-resolution/command-token-scanner'
+import { recognizeAgentProcessFromCommandLine } from '#shared/agent-status/process/agent-process-recognition'
+import { selectForegroundProcessCandidate } from '#shared/agent-status/process/foreground-process-selection'
+import { resolveOuterWrapperForegroundProcess } from '#shared/agent-status/process/foreground-wrapper-agent'
 import {
   unreadableArgvName,
   type ProcessTableRow
-} from '../../../shared/process-observation/tables/process-table-snapshot'
-import { isShellProcess } from '../../../shared/agent-status/process/shell-process-detection'
-import type { TerminalForegroundSample } from '../../../shared/terminal/pty/lifecycle/terminal-foreground-observation'
-import { listChildProcessIds } from '../../../shared/terminal/pty/native-process/shell-process-readiness'
+} from '#shared/process-observation/tables/process-table-snapshot'
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
+import type { TerminalForegroundSample } from '#shared/terminal/pty/lifecycle/terminal-foreground-observation'
+import { listChildProcessIds } from '#shared/terminal/pty/native-process/shell-process-readiness'
 import { isRetiredPtyMaster } from './node-pty-master-fd-retirement'
 import { readPtsName } from './node-pty-pts-name'
 import {

@@ -17,13 +17,13 @@ export function firedWaits(
   },
   automations: readonly Automation[]
 ): string[] {
-  const waits = automations.filter((automation) => automation.once).map(({ id }) => id)
+  const waits = automations.filter((automation) => automation.once)
   if (waits.length === 0) {
     return []
   }
   try {
-    const runs = runtime.parts.commands.automations.listRunsByAutomation(waits)
-    return waits.filter((id) => onceClaimed(runs.get(id) ?? []))
+    const runs = runtime.parts.commands.automations.listRunsByAutomation(waits.map(({ id }) => id))
+    return waits.filter((wait) => onceClaimed(wait, runs.get(wait.id) ?? [])).map(({ id }) => id)
   } catch {
     // Unreadable run history must not fail the list; its waits read as before.
     return []

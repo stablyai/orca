@@ -6,7 +6,7 @@ import { ADD_PROJECT_MENU_ATTRIBUTE } from '@/components/sidebar/project-admissi
 import { AddProjectMenu } from '@/components/sidebar/project-admission/menu/AddProjectMenu'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { COMBOBOX_MENU_ROW } from '../type-ahead/type-ahead-combobox-styles'
 
 export type ProjectComboboxAddProjectMenu = {
@@ -110,7 +110,7 @@ export function ProjectComboboxAddProjectOption({
             ref={addRowRef}
             role="option"
             id={optionId}
-            aria-selected={armed}
+            aria-selected={false}
             aria-haspopup="menu"
             data-armed={armed || undefined}
             onPointerDown={(event) => event.preventDefault()}
@@ -156,7 +156,7 @@ export function ProjectComboboxAddProjectOption({
         <div
           role="option"
           id={optionId}
-          aria-selected={armed}
+          aria-selected={false}
           data-armed={armed || undefined}
           onMouseDown={(event) => event.preventDefault()}
           onMouseMove={onArm}
@@ -176,7 +176,7 @@ export function ProjectComboboxAddProjectOption({
       <div
         role="option"
         id={manageOptionId}
-        aria-selected={manageArmed}
+        aria-selected={false}
         data-armed={manageArmed || undefined}
         onMouseDown={(event) => event.preventDefault()}
         onMouseMove={onArmManage}
