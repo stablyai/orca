@@ -41,10 +41,12 @@ export function watchDaemonConnection(parts: ConnectionWatchParts): {
   const { client, closure, sessions, producers, focusTracker } = parts
   const { respawn, recovery, hostLoss, audit, retirement } = parts
   trackDaemonConnectionOrdinal(client)
+  const reset = (): void => {
+    parts.releaseHeldEvents()
+    focusTracker.reset()
+  }
   const stops = [
     meterDaemonBusyReply(client),
-    client.onConnectionClosed(parts.releaseHeldEvents),
-    parts.releaseHeldEvents,
     client.connectedListeners.add(() => {
       const identity = client.getDaemonIdentity()
       if (identity) {
@@ -59,8 +61,8 @@ export function watchDaemonConnection(parts: ConnectionWatchParts): {
       producers.owePausedResumes()
       audit.observeAuditFailure('transport_closed')
     }),
-    client.onConnectionClosed(() => focusTracker.reset()),
-    () => focusTracker.reset()
+    client.onConnectionClosed(reset),
+    reset
   ]
   const stopWatchingRetirement = client.connectedListeners.add(() =>
     retirement.reconcileRetiredAdmission()

@@ -34,6 +34,7 @@ export class MainDaemonAttachments {
   forget(ptyId: string): void {
     this.attached.delete(ptyId)
     this.attaching.delete(ptyId)
+    this.deps.forgetAttachScreen(ptyId)
     this.endpointLosses.delete(ptyId)
     this.reattachStartedAt.delete(ptyId)
   }

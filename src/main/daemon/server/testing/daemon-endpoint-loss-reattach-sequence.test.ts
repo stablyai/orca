@@ -199,7 +199,10 @@ describe.skipIf(process.platform === 'win32')(
       rmSync(dir, { recursive: true, force: true })
     })
 
-    async function restartDuringOutput(reject = false) {
+    async function restartDuringOutput(
+      reject = false,
+      [initial, before, during] = ['draft\r\n\x1b[3;', '1Hone\x1b[6n', 'two\x1b[6n']
+    ) {
       const options = {
         socketPath: getDaemonSocketPath(dir),
         tokenPath: join(dir, 'daemon.token'),
@@ -209,7 +212,7 @@ describe.skipIf(process.platform === 'win32')(
       adapter.dispose()
       adapter = new DaemonPtyAdapter(options)
       await adapter.spawn({ sessionId: ptyId, cols: 80, rows: 24 })
-      sub.emitOutput('draft\r\n\x1b[3;')
+      sub.emitOutput(initial)
       await adapter.disconnectOnly()
       adapter = new DaemonPtyAdapter(options)
       const chunks: PublishedChunk[] = []
@@ -238,13 +241,13 @@ describe.skipIf(process.platform === 'win32')(
       vi.spyOn(client, 'request').mockImplementation(async (...args) => {
         if (args[0] === 'takePendingOutput' && duringOverlay) {
           duringOverlay = false
-          await print('two\x1b[6n')
+          await print(during)
         }
         const reply = await request(...args)
         if (args[0] === 'createOrAttach' && beforeReply) {
           beforeReply = false
           duringOverlay = true
-          await print('1Hone\x1b[6n')
+          await print(before)
           if (reject) {
             throw new Error('attach refused')
           }
@@ -262,6 +265,7 @@ describe.skipIf(process.platform === 'win32')(
         0
       )
       seedAttachedRuntimeTerminal(runtime, result, undefined)
+      return result
     }
 
     it.each([false, true])(
@@ -288,6 +292,32 @@ describe.skipIf(process.platform === 'win32')(
             .map((line) => line.trimEnd())
         ).toEqual(['draft', '', 'onetwo'])
         expect(replies).toEqual(['\x1b[3;4R', '\x1b[3;7R'])
+        expect(screens.terminalScreens.caughtUpModel(ptyId)).toBe(model)
+      }
+    )
+
+    it.each([false, true])(
+      'keeps the attach frame with its parser tail (delayed output %s)',
+      async (delayed) => {
+        await restartDuringOutput(false, ['Keep draft\r\n\x1b[2', 'K\r', '\x1b[H\x1b[6n'])
+        const replies: string[] = []
+        vi.spyOn(runtime.parts.views, 'shouldAnswerQueriesForLiveChunk').mockReturnValue(true)
+        vi.spyOn(runtime.parts.ptyHost.ptyController!, 'write').mockImplementation((_, data) => {
+          replies.push(data)
+          return true
+        })
+        if (delayed) {
+          heldOutput = []
+        }
+        const result = await attachMain()
+        heldOutput?.forEach(({ release }) => release())
+        const { screens } = runtime.parts
+        const model = screens.headlessTerminals.get(ptyId)!
+        await model.writeChain
+        expect(model.emulator.getVisibleLines()[0].trimEnd()).toBe('Keep draft')
+        expect(replies).toEqual(['\x1b[1;1R'])
+        expect(result.providerSequence).toMatchObject({ value: 15, snapshotValue: 24 })
+        expect(model.outputSequence).toBe(24)
         expect(screens.terminalScreens.caughtUpModel(ptyId)).toBe(model)
       }
     )

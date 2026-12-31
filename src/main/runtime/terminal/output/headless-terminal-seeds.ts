@@ -39,9 +39,8 @@ export class HeadlessTerminalSeeds {
 
   // A later history overlay can include the very bytes we are about to write.
   startFromAttachScreen(ptyId: string): void {
-    const screen = this.attachScreens.get(ptyId)
-    if (screen) {
-      this.seed(ptyId, screen.data, screen, screen)
+    if (this.attachScreens.has(ptyId)) {
+      this.seed(ptyId, '')
     }
   }
 
@@ -145,8 +144,12 @@ export class HeadlessTerminalSeeds {
     metadata: HeadlessSeedMetadata = {}
   ): void {
     const attached = this.attachScreens.get(ptyId)
-    this.attachScreens.delete(ptyId)
-    if (!data && !attached) {
+    if (attached) {
+      this.attachScreens.delete(ptyId)
+      data = attached.data
+      size = attached
+      metadata = attached
+    } else if (!data) {
       return
     }
     const existing = this.models.live.get(ptyId)
@@ -167,6 +170,11 @@ export class HeadlessTerminalSeeds {
     }
     this.models.live.set(ptyId, state)
     this.host.recordOutput(ptyId, data)
+    const finish = (): void => {
+      if (attached && this.models.live.get(ptyId) === state) {
+        this.host.hydration.set(ptyId, 'done')
+      }
+    }
     state.writeChain = state.writeChain
       .then(async () => {
         if (this.models.live.get(ptyId) !== state) {
@@ -208,14 +216,7 @@ export class HeadlessTerminalSeeds {
         })
         this.host.providerPreferred.delete(ptyId)
       })
-      .catch(() => {
-        // Seeding is best-effort; live data will continue to populate the
-        // emulator even if the snapshot replay fails.
-      })
-      .finally(() => {
-        if (attached && this.models.live.get(ptyId) === state) {
-          this.host.hydration.set(ptyId, 'done')
-        }
-      })
+      // Live writes continue even if snapshot replay failed.
+      .then(finish, finish)
   }
 }

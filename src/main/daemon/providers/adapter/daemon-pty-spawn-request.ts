@@ -155,7 +155,13 @@ export class DaemonPtySpawnRequest {
         context.sessionId,
         opts.isNewSession || context.minted
           ? request
-          : () => this.parts.routing.screenFirst(context.sessionId, answeringConnection, request)
+          : () =>
+              this.parts.routing.screenFirst(
+                context.sessionId,
+                answeringConnection,
+                request,
+                !!opts.agentSessionEnsure
+              )
       )
       return { ...created, answeringConnection }
     }

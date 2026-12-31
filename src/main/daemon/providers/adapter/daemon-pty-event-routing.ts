@@ -1,4 +1,6 @@
 import type { DaemonCreateOrAttachResult } from '../../protocol/daemon-create-or-attach-result'
+import { STREAM_INGEST_TURN_BYTES } from '../../transport/framing/daemon-stream-ingest-turn-bound'
+import { STREAM_ENTRY_OVERHEAD_BYTES } from '../../transport/stream/daemon-stream-entry-accounting'
 import { daemonAttachScreen } from './daemon-spawn-result-identity'
 import { isProvenProcessExit } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { supportsMode2031UnsubscribeFact } from '../../protocol/daemon-protocol-version'
@@ -27,7 +29,7 @@ type EventRoutingParts = {
 
 /** Hands each event on the daemon's stream to whoever owns it. */
 export class DaemonPtyEventRouting {
-  private readonly held = new Map<string, DaemonEvent[]>()
+  private readonly held = new Map<string, { events: DaemonEvent[]; bytes: number }>()
 
   constructor(private readonly parts: EventRoutingParts) {}
 
@@ -35,35 +37,46 @@ export class DaemonPtyEventRouting {
   async screenFirst(
     id: string,
     connection: number | undefined,
-    request: () => Promise<DaemonCreateOrAttachResult>
+    request: () => Promise<DaemonCreateOrAttachResult>,
+    claimRequested: boolean
   ): Promise<DaemonCreateOrAttachResult> {
     if (this.parts.sessions.incarnations.has(id) || this.held.has(id)) {
       return request()
     }
-    const queue: DaemonEvent[] = []
+    const queue = { events: new Array<DaemonEvent>(), bytes: 0 }
     this.held.set(id, queue)
     try {
       const reply = await request()
-      const screen = daemonAttachScreen(id, reply, connection)
+      const screen = daemonAttachScreen(id, reply, connection, claimRequested)
       if (screen && this.held.get(id) === queue) {
-        this.parts.events.emitBackgroundStreamEvent({ kind: 'attachScreen', id, screen })
+        try {
+          this.parts.events.emitBackgroundStreamEvent({ kind: 'attachScreen', id, screen })
+        } catch (error) {
+          console.warn('[daemon] Attach screen listener failed:', id, error)
+        }
       }
       return reply
     } finally {
       if (this.held.get(id) === queue) {
-        this.release(id)
+        this.release(id, queue.events)
       }
     }
   }
 
   releaseAll(): void {
-    this.held.forEach((_, id) => this.release(id))
+    this.held.forEach((queue, id) => this.release(id, queue.events))
   }
 
-  private release(id: string): void {
-    const queue = this.held.get(id)
+  private release(id: string, events: DaemonEvent[]): void {
     this.held.delete(id)
-    queue?.forEach((event) => this.dispatch(event))
+    for (const event of events) {
+      try {
+        this.dispatch(event)
+      } catch (error) {
+        console.warn('[daemon] Held terminal event failed:', id, error)
+      }
+    }
+    events.length = 0
   }
 
   handle(raw: unknown): void {
@@ -72,13 +85,15 @@ export class DaemonPtyEventRouting {
       return
     }
 
-    const queue = 'sessionId' in event && this.held.get(event.sessionId)
+    const queue = this.held.get(event.sessionId)
     if (queue) {
-      queue.push(event)
-      if (event.event === 'exit') {
-        this.release(event.sessionId)
+      const data = event.event === 'data' ? event.payload.data : JSON.stringify(event.payload)
+      queue.bytes += STREAM_ENTRY_OVERHEAD_BYTES + Buffer.byteLength(data)
+      if (event.event !== 'exit' && queue.bytes < STREAM_INGEST_TURN_BYTES) {
+        queue.events.push(event)
+        return
       }
-      return
+      this.release(event.sessionId, queue.events)
     }
     this.dispatch(event)
   }

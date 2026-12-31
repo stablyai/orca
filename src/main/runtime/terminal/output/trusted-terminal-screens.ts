@@ -40,7 +40,7 @@ export class TrustedTerminalScreens {
   /** Bounded async catch-up of the trusted screen before sending a sensitive keystroke like Enter.
    *  Never uses readVisible's primary-screen empty fallback on provider-preferred PTYs. */
   async catchUp(ptyId: string): Promise<void> {
-    const pending = this.host.pendingAttach(ptyId)
+    const pending = !this.host.getModel(ptyId) && this.host.pendingAttach(ptyId)
     let budget = TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS
     if (pending) {
       const start = performance.now()
