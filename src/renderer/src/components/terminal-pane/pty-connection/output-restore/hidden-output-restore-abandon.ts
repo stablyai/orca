@@ -1,5 +1,6 @@
 import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
 
+import { passStatusPart } from './hidden-output-restore-drain'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type {
   HiddenOutputRestore,
@@ -123,7 +124,7 @@ export function bindAbandonHiddenOutputRestore(session: HiddenOutputRestoreAband
         replayingSnapshot.paintsContent
       )
       for (const chunk of pendingChunks) {
-        if (typeof chunk.seq === 'number') {
+        if (chunk.data && typeof chunk.seq === 'number') {
           session.restoredSnapshot.advanceTo(chunk.seq)
         }
       }
@@ -131,6 +132,10 @@ export function bindAbandonHiddenOutputRestore(session: HiddenOutputRestoreAband
     // One coalesced write; each admission advances the stream position past the chunk before it.
     let pendingData = ''
     for (const { data, chunk } of pendingWrites) {
+      if (!chunk.data) {
+        pendingData += passStatusPart(session, chunk)
+        continue
+      }
       if (data) {
         // A reset above moved xterm off the stream; resume only where xterm is or at a proven boundary (#33766).
         // The abandon already disclosed the loss or deferred to the post-flood repaint.

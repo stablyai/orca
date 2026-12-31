@@ -208,6 +208,33 @@ it('asks the program for lost inline images once, after the last snapshot', asyn
   expect(writes).toEqual(['snapshot:frame', 'snapshot:frame', 'snapshot:frame', 'ask-redraw'])
 })
 
+it.each(['drained after the repaint', 'written at the deadline'])(
+  'keeps the text behind a block that was only part of a status record, %s',
+  async (way) => {
+    const { getMainBufferSnapshot, answer } = createSnapshotRequests()
+    const { session, writes } = createRevealedPane(getMainBufferSnapshot)
+    const record = session.writePtyOutputToXterm
+    bindWritePtyOutputToXterm(session)
+    session.writePtyOutputToXterm = record
+    session.skippedQueryCarry = null
+    session.streamPosition.anchor(LOCAL_PTY, 100, '')
+    session.markHiddenOutputRestoreNeeded()
+    // The record is cut out of the stream: 30 characters alone, then its last 8 before the text.
+    session.queueLiveChunkDuringRestore('', { seq: 130, rawLength: 30 })
+    session.queueLiveChunkDuringRestore('text', { seq: 142, rawLength: 12, midEscape: true })
+    if (way === 'drained after the repaint') {
+      answer(0)
+      await vi.advanceTimersByTimeAsync(100)
+    } else {
+      session.abandonHiddenOutputRestoreAndDrainPendingForeground(LOCAL_PTY, {
+        quiet: true,
+        preserveReplayState: true
+      })
+    }
+    expect(writes.at(-1)).toBe('text')
+  }
+)
+
 it('never writes output an image the host pushed later already shows over that image', async () => {
   const { session, writes } = createRemotePane(async () => null)
   session.replayDataCallback('image at 100', { snapshotSeq: 100 })
