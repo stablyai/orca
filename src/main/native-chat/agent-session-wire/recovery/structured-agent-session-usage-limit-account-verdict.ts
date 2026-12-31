@@ -135,7 +135,7 @@ function staleRefusalAt(
 }
 
 function recoveredGroup(
-  { resetsAt, turnEndedAt = resetsAt }: UsageLimitHoldCut,
+  { window, resetsAt, turnEndedAt = resetsAt }: UsageLimitHoldCut,
   reading: ProviderRateLimits | null | undefined,
   demand: demandEval.AccountQuotaDemand | undefined,
   scope: UsageLimitAccountScope | undefined,
@@ -152,7 +152,7 @@ function recoveredGroup(
       reading,
       withoutResetWindows(reading, now),
       demand,
-      resetsAt - turnEndedAt > SESSION_WINDOW_MS ? 10_080 : 300,
+      window === 'weekly' || resetsAt - turnEndedAt > SESSION_WINDOW_MS ? 10_080 : 300,
       RECOVERED_MAX_USED_PERCENT
     ) &&
     (!next || next.scope === 'unknown' || demandEval.demandReadingShowsRoom(reading, next, now))
@@ -268,7 +268,10 @@ export function accountHoldVerdict({
   const unnamedTry =
     cut.turnEndedAt !== undefined && cut.chain === 0 && cut.turnEndedAt > unnamedAfter
   const recovered = Boolean(
-    currentReading && stoppingWindowRecovered({ ...cut, window }, currentReading, unnamedTry)
+    currentReading &&
+    // Its account-wide windows mix the model groups; recoveredGroup reads the one that stopped.
+    currentReading.provider !== 'antigravity' &&
+    stoppingWindowRecovered({ ...cut, window }, currentReading, unnamedTry)
   )
   const namedRoom = Boolean(window && recovered)
   const agyRecovered = recoveredGroup(cut, reading, demand, scope, unnamedTry, now)

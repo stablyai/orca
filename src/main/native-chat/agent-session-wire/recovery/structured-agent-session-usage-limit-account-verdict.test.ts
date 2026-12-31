@@ -131,6 +131,7 @@ type EarlyCase = {
   weekly: number | null
   continues: boolean
   chain?: number
+  window?: 'weekly'
   readAfter?: number
   checkedAfter?: number
   reading?: Partial<ProviderRateLimits>
@@ -149,6 +150,22 @@ it.each<EarlyCase>([
   { name: 'only a week at 40', wait: 2 * HOUR, fiveHour: null, weekly: 40, continues: true },
   { name: 'only a week at 60', wait: 2 * HOUR, fiveHour: null, weekly: 60, continues: false },
   { ...longStop, name: 'long stop, no weekly meter', weekly: null },
+  {
+    name: 'named week at 60, 2 hours left',
+    window: 'weekly',
+    wait: 2 * HOUR,
+    fiveHour: 0,
+    weekly: 60,
+    continues: false
+  },
+  {
+    name: 'named week at 40, 2 hours left',
+    window: 'weekly',
+    wait: 2 * HOUR,
+    fiveHour: 60,
+    weekly: 40,
+    continues: true
+  },
   { ...longStop, name: 'refused once', chain: 1 },
   { ...longStop, name: 'reading at the stop', readAfter: 0 },
   { ...longStop, name: 'reading over a day old', checkedAfter: 25 * HOUR },
@@ -185,7 +202,8 @@ it.each<EarlyCase>([
         turnItemId: 'turn',
         turnEndedAt: STOPPED_AT,
         resetsAt: STOPPED_AT + row.wait,
-        chain: row.chain ?? 0
+        chain: row.chain ?? 0,
+        window: row.window
       },
       movedCut: false,
       awaitingRoom: false,
@@ -200,11 +218,12 @@ it.each<EarlyCase>([
     }).early
   }
   const expected = row.continues ? 'unnamed' : undefined
+  const named = row.continues && row.window ? 'named' : expected
   expect({
     claude: early('claude'),
     codex: early('codex'),
     antigravity: early('antigravity')
-  }).toEqual({ claude: expected, codex: expected, antigravity: expected })
+  }).toEqual({ claude: named, codex: named, antigravity: expected })
 })
 
 it.each([
