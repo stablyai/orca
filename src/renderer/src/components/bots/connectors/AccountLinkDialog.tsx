@@ -7,7 +7,10 @@ import { TeamsIcon } from '@/components/icons/TeamsIcon'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
-import { cancelConnectorConnect, useConnectorConnect } from '@/lib/connector-connect-state'
+import {
+  cancelConnectorConnect,
+  useConnectorConnect
+} from '@/lib/bots/connectors/connector-connect-state'
 import { refreshBotHost } from '@/lib/bot-host-refresh'
 import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
 import { useConnectorSetupOpen } from '@/lib/connector-setup-open'
