@@ -117,6 +117,20 @@ export function tabActivationPatch(
   }
 }
 
+function tabsWithoutServerMark(
+  { unifiedTabsByWorktree }: Pick<AppState, 'unifiedTabsByWorktree'>,
+  worktreeId: string,
+  tabId: string
+): AppState['unifiedTabsByWorktree'] {
+  const tabs = unifiedTabsByWorktree[worktreeId] ?? []
+  return replaceTabBuckets(unifiedTabsByWorktree, [
+    [
+      worktreeId,
+      tabs.map((tab) => (tab.id === tabId ? omitStoredFields(tab, ['serverEntityId']) : tab))
+    ]
+  ])
+}
+
 export function createTabsFocusActions(
   _set: AppStoreSet,
   get: AppStoreGet
@@ -154,16 +168,7 @@ export function createTabsFocusActions(
       ),
 
     keepReopenedTab: (tabId, worktreeId) =>
-      set((s) => ({
-        unifiedTabsByWorktree: replaceTabBuckets(s.unifiedTabsByWorktree, [
-          [
-            worktreeId,
-            (s.unifiedTabsByWorktree[worktreeId] ?? []).map((tab) =>
-              tab.id === tabId ? omitStoredFields(tab, ['serverEntityId']) : tab
-            )
-          ]
-        ])
-      })),
+      set((s) => ({ unifiedTabsByWorktree: tabsWithoutServerMark(s, worktreeId, tabId) })),
 
     activateTab: (tabId, opts) => {
       const promoted: Tab[] = []
@@ -213,8 +218,11 @@ export function createTabsFocusActions(
           lastFocusRecorded?.worktreeId === worktreeId &&
           lastFocusRecorded.tabId === tab.id &&
           lastFocusRecorded.stampedAt === tab.lastFocusedAt
+        const kept = opts?.keepHere
+          ? { unifiedTabsByWorktree: tabsWithoutServerMark(state, worktreeId, tabId) }
+          : undefined
         const patch = tabActivationPatch(
-          state,
+          kept ? { ...state, ...kept } : state,
           tab,
           worktreeId,
           opts,
@@ -223,13 +231,14 @@ export function createTabsFocusActions(
           stampFocus
         )
         if (
+          !kept &&
           patch.unifiedTabsByWorktree === undefined &&
           patch.groupsByWorktree === state.groupsByWorktree &&
           patch.activeGroupIdByWorktree === state.activeGroupIdByWorktree
         ) {
           return state
         }
-        return patch
+        return kept ? { ...kept, ...patch } : patch
       })
 
       // Picking a tab under the start page goes there, the one already in front included.

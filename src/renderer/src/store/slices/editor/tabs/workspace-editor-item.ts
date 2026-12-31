@@ -18,11 +18,8 @@ import {
 } from './editor-tab-open-through-layout-owner'
 
 /** As an edit does: the next server frame must not close what was opened again while it was away. */
-function keepReopenedTabHere(state: AppState, tab: Tab, worktreeId: string): void {
-  if (tab.serverEntityId && endsPreviewHere(state, worktreeId)) {
-    state.keepReopenedTab(tab.id, worktreeId)
-  }
-}
+const keepsReopenedTabHere = (state: AppState, tab: Tab, worktreeId: string): boolean =>
+  tab.serverEntityId !== undefined && endsPreviewHere(state, worktreeId)
 
 export function openWorkspaceEditorItem(
   state: AppState,
@@ -51,8 +48,8 @@ export function openWorkspaceEditorItem(
       )
     : undefined
   if (singletonTab) {
-    keepReopenedTabHere(state, singletonTab, worktreeId)
-    state.activateTab?.(singletonTab.id, { worktreeId })
+    const keepHere = keepsReopenedTabHere(state, singletonTab, worktreeId)
+    state.activateTab?.(singletonTab.id, { worktreeId, ...(keepHere ? { keepHere } : {}) })
     return singletonTab.id
   }
   const fixedTabId =
@@ -66,7 +63,7 @@ export function openWorkspaceEditorItem(
       contentType
     )
     if (existing) {
-      keepReopenedTabHere(state, existing, worktreeId)
+      const keepHere = keepsReopenedTabHere(state, existing, worktreeId)
       // An open that rewrote the tab's file record or view reaches main.
 
       sendReusedEditorTabToLayoutOwner(state, existing)
@@ -75,8 +72,11 @@ export function openWorkspaceEditorItem(
         // Why: sidebar preview reopens focus the tab without promoting it; explicit activation still promotes previews by default.
         state.activateTab?.(existing.id, {
           preservePreview: isPreview,
-          ...(selection === 'background' ? { recordFocus: false } : {})
+          ...(selection === 'background' ? { recordFocus: false } : {}),
+          ...(keepHere ? { keepHere, worktreeId } : {})
         })
+      } else if (keepHere) {
+        state.keepReopenedTab(existing.id, worktreeId)
       }
       return existing.id
     }
