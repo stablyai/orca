@@ -31,6 +31,7 @@ import {
 } from '#shared/backend/desktop-secrets-contract'
 import {
   BACKEND_BROWSER_COMMAND,
+  BACKEND_BROWSER_GRAB,
   BACKEND_BROWSER_STREAM,
   BACKEND_BROWSER_ANSWER,
   BACKEND_HEAVY_WORKER_METHOD,
@@ -127,6 +128,7 @@ export function createBackendDesktopCapabilities(
     if (
       onRuntimeControl &&
       (method === BACKEND_BROWSER_STREAM ||
+        method === BACKEND_BROWSER_GRAB ||
         method === BACKEND_BROWSER_COMMAND ||
         method === BACKEND_BROWSER_ANSWER)
     ) {

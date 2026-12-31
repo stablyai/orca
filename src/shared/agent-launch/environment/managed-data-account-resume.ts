@@ -43,6 +43,21 @@ export const MANAGED_DATA_ACCOUNT_RESUME_ENV = 'ORCA_DATA_ACCOUNT_ID'
 export const SYSTEM_DATA_ACCOUNT_RESUME_ID = 'system'
 export const VIBE_RESUME_FILE_ENV = 'ORCA_VIBE_RESUME_FILE'
 
+export function managedDataProviderOf(agent?: string): ManagedDataAccountProvider | undefined {
+  if (
+    agent === 'mistral-vibe' ||
+    agent === 'vibe' ||
+    agent === 'vibe-acp' ||
+    agent === 'vibe-app-server'
+  ) {
+    return 'mistral-vibe'
+  }
+  if (agent === 'opencode2') {
+    return 'opencode'
+  }
+  return agent === 'opencode' || agent === 'devin' || agent === 'muse' ? agent : undefined
+}
+
 const OPENCODE_ACCOUNT_STORE =
   /[\\/]managed-data-accounts[\\/]opencode[\\/]([0-9a-f-]{36})[\\/]data[\\/]opencode[\\/]/i
 

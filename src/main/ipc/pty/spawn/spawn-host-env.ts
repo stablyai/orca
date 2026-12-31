@@ -1,12 +1,10 @@
+import { pinManagedDataAccount } from '../../../managed-data-accounts/launch-environment'
 import {
   VIBE_WORKTREE_MODEL_ENV,
   verifyVibeWorktreeSpawn
 } from '../../../runtime/terminal/launch/mistral-vibe/vibe-worktree-startup'
 import {
   managedDataProviderOf,
-  pinManagedDataAccount
-} from '../../../managed-data-accounts/launch-environment'
-import {
   MANAGED_DATA_ACCOUNT_RESUME_ENV,
   SYSTEM_DATA_ACCOUNT_RESUME_ID,
   VIBE_RESUME_FILE_ENV
