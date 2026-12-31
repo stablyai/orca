@@ -100,6 +100,7 @@ function parseEntry(entry: unknown, pane: boolean): JournalEntry[] {
           destinationOwner: parsed.owner,
           addition: {
             ...parseLaunchAddition(addition),
+            stagedAudio: parsed.stagedAudio,
             text: parsed.text,
             images: parsed.images,
             targetSelection: parsed.targetSelection,

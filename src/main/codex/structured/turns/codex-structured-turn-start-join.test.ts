@@ -278,3 +278,41 @@ describe('a turn/start written while a turn runs', () => {
     expect(codexEchoVia(echoes, 's', identity('turn-1'))).toBe('steer')
   })
 })
+
+it('leaves no turn settings or echo behind after declining an oversized audio batch', async () => {
+  for (const active of [null, 'live']) {
+    running.turnId = active
+    const dispatchEchoes = createCodexDispatchEchoes()
+    const writes: string[] = []
+    const host = {
+      threadId: 'thread',
+      options: new Map([['model', 'previous']]),
+      appliedTurnOptions: { model: 'audio' },
+      dispatchEchoes,
+      turnOpenWaits: { wait: async () => {} },
+      connection: {
+        request: async (method: string) => {
+          writes.push(method)
+          return { turn: { id: 'live' } }
+        }
+      }
+    }
+    const block = { type: 'text' as const, text: '@/a.wav', audioPath: '/a.wav' }
+    const send = {
+      clientMessageId: 'batch',
+      turnOptions: { model: 'audio' },
+      body: { ...body, blocks: [block, block] },
+      audio: { paths: new Map([['/a.wav', 26 * 1024 * 1024]]), models: new Set(['audio']) }
+    }
+    await expect(startCodexTurn(host, send)).rejects.toMatchObject({
+      outcome: { state: 'rejected' }
+    })
+    expect(writes).toEqual([])
+    expect(dispatchEchoes.settle('batch')).toBe(false)
+    expect(host.options.get('model')).toBe('previous')
+    expect(host.appliedTurnOptions).toEqual({ model: 'audio' })
+    await startCodexTurn(host, { ...send, body: { ...body, blocks: [block] } })
+    expect(writes).toEqual([active ? 'turn/steer' : 'turn/start'])
+  }
+  running.turnId = null
+})

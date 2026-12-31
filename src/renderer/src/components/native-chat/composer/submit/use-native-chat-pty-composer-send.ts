@@ -1,7 +1,7 @@
 import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { recoverUnsentSlashDraft } from './recover-unsent-slash-draft'
 import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
-import { serializeNativeChatAgentReferences } from '../pickers/native-chat-agent-reference-send'
+import { serializeNativeChatAgentReferences } from '@/store/native-chat/drafts/native-chat-agent-reference-send'
 import {
   nativeChatReplyCustody,
   readNativeChatReplyTarget,
@@ -15,7 +15,7 @@ import {
 import {
   admitNativeChatPastedText,
   resolveNativeChatPastedText
-} from '../../paste/native-chat-composer-pasted-text-references'
+} from '@/store/native-chat/drafts/native-chat-composer-pasted-text-references'
 import { useCallback, type Dispatch, type SetStateAction } from 'react'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { ReadTerminalDraft } from '@/components/terminal-pane/chat/terminal-composer-draft-read'

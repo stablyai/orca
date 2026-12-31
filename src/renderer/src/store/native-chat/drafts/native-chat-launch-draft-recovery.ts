@@ -14,7 +14,11 @@ import {
   snapshotNativeChatComposerDraftJournal,
   type NativeChatComposerDraftJournalSnapshot
 } from './native-chat-composer-draft-journal'
-import { noteRestoredNativeChatDraft } from './native-chat-draft-attachment-staging'
+import {
+  mergedDraftAudio,
+  restoreDraftAttachments,
+  withDraftAudio
+} from './native-chat-audio-references'
 import {
   launchTransferId,
   pendingCreationId,
@@ -60,13 +64,19 @@ export function preparePendingLaunchDraftMove(
   return target
 }
 
-function merge(destination: Draft | null, source: Draft, target: LaunchMoveTarget): Draft {
+function merge(
+  from: string,
+  destination: Draft | null,
+  source: Draft,
+  target: LaunchMoveTarget
+): Draft {
   const { launchMoveTarget: _, ...merged } = joinPaneDrafts(destination, {
     ...source,
     launchMoveTarget: target
   })
   return {
     ...merged,
+    stagedAudio: mergedDraftAudio(from, source, target.destinationScope, destination),
     savedAt: memory.nextSavedAt(merged.savedAt),
     targetSelection: destination?.targetSelection ?? source.targetSelection,
     owner: destination?.owner ?? target.owner
@@ -102,10 +112,10 @@ async function commit(from: string, target: LaunchMoveTarget, journal?: Draft): 
     owner,
     save(changes) {
       const edit = memory.records.get(to) ?? null
-      const merged = contribution && merge(edit, contribution, target)
+      const merged = contribution && merge(from, edit, contribution, target)
       const draft = merged ? { ...merged, launchReceipt: transferId } : edit
       changes.set(to, {
-        draft: draft && savedForm(draft),
+        draft: draft && savedForm(withDraftAudio(to, draft)),
         at: draft?.savedAt ?? memory.nextSavedAt()
       })
     }
@@ -136,9 +146,9 @@ async function commit(from: string, target: LaunchMoveTarget, journal?: Draft): 
           if (!contribution) {
             return
           }
-          result = merge(latest, contribution, target)
+          result = merge(from, latest, contribution, target)
         }
-        return result ? savedForm(result) : null
+        return result ? savedForm(withDraftAudio(to, result)) : null
       },
       [from],
       [transferId]
@@ -159,7 +169,7 @@ async function commit(from: string, target: LaunchMoveTarget, journal?: Draft): 
       memory.dirtyScopes.delete(to)
     } else {
       const pending = memory.hasLocalChange(to) && contribution
-      result = pending ? merge(current ?? null, pending, target) : (current ?? null)
+      result = pending ? merge(from, current ?? null, pending, target) : (current ?? null)
     }
     if (!durable) {
       // The read proved ownership. Keep the unsaved merge visible and the source recoverable.
@@ -167,7 +177,7 @@ async function commit(from: string, target: LaunchMoveTarget, journal?: Draft): 
       memory.dirtyScopes.add(to)
     } else if (memory.records.get(from) === source) {
       memory.installNativeChatDraftRecord(from)
-      noteRestoredNativeChatDraft(from)
+      restoreDraftAttachments(from)
       memory.reconcileRestoredImageChecks(from, [])
       if (source) {
         prune(from, source.savedAt)
@@ -178,7 +188,7 @@ async function commit(from: string, target: LaunchMoveTarget, journal?: Draft): 
     if (durable && journal) {
       prune(to, journal.savedAt, [transferId])
     }
-    noteRestoredNativeChatDraft(to, result ?? undefined)
+    restoreDraftAttachments(to, result)
     memory.reconcileRestoredImageChecks(to, result?.images ?? [], current?.images ?? [])
     memory.installNativeChatDraftRecord(to, result ?? undefined)
     if (current && contribution && result?.text !== current.text) {

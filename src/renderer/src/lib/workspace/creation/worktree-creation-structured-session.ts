@@ -1,5 +1,6 @@
 import { botMentionsAt } from '#shared/bots/turns/bot-mention-context'
 import { isPendingCreationInFront } from '@/lib/workspace/creation/worktree-creation-surface'
+import type { StructuredLaunchPromptOptions } from '@/lib/agent-session/launch/structured-agent-session-staged-prompt'
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
@@ -98,6 +99,7 @@ export async function launchStructuredWorktreeSession(
   )
   const queued = capturePendingCreationQueuedChatMessages(sourceScope, queuedSource)
   const promptAttachments = queued.heldAttachments
+  const audio = handoff?.heldChatAudio ?? pending?.heldChatAudio ?? []
   const promptInput = {
     text: request.launchDraftPrompt ?? request.quickPrompt,
     attachments: promptAttachments
@@ -106,7 +108,7 @@ export async function launchStructuredWorktreeSession(
     // Replace the individual file holds so settling the batch releases them all.
     holdNativeChatStagedInput(sourceScope, promptInput)
   }
-  const prepareInput = captureNativeChatStagedInput(sourceScope, promptInput)
+  const prepareInput = captureNativeChatStagedInput(sourceScope, promptInput, audio)
   const pairedServerId = runtimeEnvironmentIdOrLocalUnlessTwin(
     useAppStore.getState(),
     args.worktreeId
@@ -114,7 +116,9 @@ export async function launchStructuredWorktreeSession(
   // A paired server's text keeps its quotes until upload, so a returned message still names its files.
   const agentText = (text: string): string =>
     pairedServerId ? text : prepareInput.localInput({ text }).text
-  const launchInput = { ...promptInput, text: agentText(promptInput.text) }
+  const launchInput = pairedServerId
+    ? { ...promptInput, pickedAudio: audio }
+    : prepareInput.localInput(promptInput)
   const needsChat = (): boolean =>
     Boolean(
       botMentionsAt(launchInput.text).length > 0 ||
@@ -140,6 +144,20 @@ export async function launchStructuredWorktreeSession(
     return { ...settled, retainedInput: true, activation, primaryTabId }
   }
   // Reuse composer-fixed route/delivery through retries; later host changes must not re-resolve this create.
+  const preparePrompt: NonNullable<StructuredLaunchPromptOptions['preparePrompt']> = async (
+    sessionId,
+    target
+  ) =>
+    prepareInput.prepare(
+      { ...promptInput, skills: promptSkills },
+      {
+        sessionId,
+        runtimeEnvironmentId: target.kind === 'environment' ? target.environmentId : null
+      },
+      { codexAudio: agent === 'codex' }
+    )
+  preparePrompt.committedAudio = prepareInput.committedAudio
+  preparePrompt.pickedAudio = launchInput.pickedAudio
   const plan = adoptAgentSessionLaunchVerdict({
     route: args.agentLaunchRoute,
     requestedSurface: request.requestedSurface ?? (needsChat() ? 'chat' : undefined),
@@ -154,21 +172,7 @@ export async function launchStructuredWorktreeSession(
     prompt: launchInput.text,
     promptAttachments,
     promptSkills,
-    ...(hasNativeChatStagedFiles(sourceScope)
-      ? {
-          preparePrompt: async (sessionId, target) =>
-            prepareInput.prepare(
-              {
-                ...launchInput,
-                skills: promptSkills
-              },
-              {
-                sessionId,
-                runtimeEnvironmentId: target.kind === 'environment' ? target.environmentId : null
-              }
-            )
-        }
-      : {}),
+    ...(hasNativeChatStagedFiles(sourceScope) ? { preparePrompt } : {}),
     ...(request.promptDelivery ? { promptDelivery: request.promptDelivery } : {})
   })
   let layoutRefused = false

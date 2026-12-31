@@ -2,7 +2,7 @@
 
 import { restoreSavedNativeChatReplies } from '@/store/native-chat/replies/native-chat-reply-target'
 import { draftScopeOfReplyTarget } from './native-chat-draft-scope'
-import { noteRestoredNativeChatDraft } from './native-chat-draft-attachment-staging'
+import { restoreDraftAttachments } from './native-chat-audio-references'
 import { recoverLoadedLaunchDrafts } from './native-chat-launch-draft-recovery'
 import { joinPaneDrafts } from './native-chat-pane-draft-rebase'
 import {
@@ -198,7 +198,7 @@ function applyLoaded(
       continue
     }
     noteSavedPaneDraft(scopeKey, draft.owner, stored.savedAt)
-    noteRestoredNativeChatDraft(scopeKey, draft)
+    restoreDraftAttachments(scopeKey, draft)
     reconcileRestoredImageChecks(scopeKey, draft.images, records.get(scopeKey)?.images ?? [])
     installNativeChatDraftRecord(
       scopeKey,
@@ -260,7 +260,7 @@ export function installMovedPaneDraft(
   })
   dirtyScopes.add(from)
   dirtyScopes.add(to)
-  noteRestoredNativeChatDraft(to, merged)
+  restoreDraftAttachments(to, merged)
   reconcileRestoredImageChecks(to, merged.images, current?.images ?? [])
   installNativeChatDraftRecord(to, merged)
   notifyScope(to)

@@ -5,7 +5,7 @@ import {
   hasUnsavedNativeChatComposerDraftChange
 } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import { useNativeChatPromptOpeningState } from './use-native-chat-prompt-opening-state'
-import { resolveNativeChatPastedText } from '../../paste/native-chat-composer-pasted-text-references'
+import { resolveNativeChatPastedText } from '@/store/native-chat/drafts/native-chat-composer-pasted-text-references'
 import { NativeChatPastedTextScopeProvider } from './native-chat-pasted-text-state'
 import {
   readNativeChatDraftSnapshot,

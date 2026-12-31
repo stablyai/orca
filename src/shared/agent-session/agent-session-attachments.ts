@@ -204,3 +204,5 @@ export function agentSessionPastedImageName(
 export function agentSessionPastedTextName(now: number, unique: string): string {
   return `orca-paste-${now}-${unique}.txt`
 }
+
+export const CODEX_AUDIO_FILE = /\.(?:mp3|wav|ogg|webm|m4a)$/i

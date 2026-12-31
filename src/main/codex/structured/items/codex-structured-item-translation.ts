@@ -1,3 +1,4 @@
+import { formatNativeChatFileReference } from '#shared/native-chat/input/composer/agent-image-paste'
 import {
   codexCommandOutput,
   codexDynamicToolOutput,
@@ -47,13 +48,16 @@ export function codexMessageBlocks(item: CodexThreadItem): NativeChatBlock[] {
     if (typeof part !== 'object' || part === null) {
       continue
     }
-    const partText = readString(part as Record<string, unknown>, 'text')
+    const record = part as Record<string, unknown>
+    const partText = readString(record, 'text')
     if (partText !== null) {
       blocks.push({ type: 'text', text: partText })
-      continue
-    }
-    const record = part as Record<string, unknown>
-    if (record.type === 'image') {
+    } else if (record.type === 'localAudio' && typeof record.path === 'string') {
+      const audioPath = record.path
+      blocks.push({ type: 'text', text: formatNativeChatFileReference(audioPath), audioPath })
+    } else if (record.type === 'audio' || record.type === 'input_audio') {
+      blocks.push({ type: 'text', text: '[Audio]' })
+    } else if (record.type === 'image') {
       // Codex can name an image only by a file ID, which Orca cannot load; keep a bare marker.
       blocks.push(
         typeof record.url === 'string' && record.url.trim()

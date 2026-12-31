@@ -81,7 +81,7 @@ export function useNativeChatResolvedPathAttachments({
   }, [disabled])
 
   const insertFileReferences = useCallback(
-    (paths: string[], staged = false) => {
+    (paths: string[], staged: readonly boolean[]) => {
       if (paths.length === 0) {
         return
       }
@@ -90,7 +90,8 @@ export function useNativeChatResolvedPathAttachments({
         input.insertFileReferences(paths, staged)
         return
       }
-      const format = staged ? quoteNativeChatFileReference : formatNativeChatFileReference
+      const format = (path: string, index: number) =>
+        staged[index] ? quoteNativeChatFileReference(path) : formatNativeChatFileReference(path)
       const references = paths.map(format).join(' ')
       const caretAtInsert = input?.selectionStart ?? caret
       setDraft((prev) => {
@@ -158,14 +159,14 @@ export function useNativeChatResolvedPathAttachments({
           }
           const filePaths: string[] = []
           const placements: AttachmentInsertion[] = []
-          let staged = false
+          const staged: boolean[] = []
           if (batch.operation) {
             const collect = (
               paths: string[],
               points: AttachmentInsertion[] = [],
               pathsStaged = false
             ): void => {
-              staged ||= pathsStaged
+              staged.push(...paths.map(() => pathsStaged))
               filePaths.push(...paths)
               placements.push(...points)
             }

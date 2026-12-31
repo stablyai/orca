@@ -6,7 +6,10 @@ import {
 } from '@/lib/files/drop/browser-attachment-files'
 import { basename } from '@/lib/path'
 import { userNamedFileAccess } from '@/lib/files/access/local-file-access'
-import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../../../../shared/agent-session/agent-session-attachments'
+import {
+  CODEX_AUDIO_FILE,
+  AGENT_SESSION_ATTACHMENT_MAX_BYTES
+} from '../../../../../../shared/agent-session/agent-session-attachments'
 import {
   addIntakeRefusals,
   type IntakeRefusalInput
@@ -432,17 +435,17 @@ export async function attachNativeChatLocalAttachmentPaths(args: LocalIntake): P
                 : owner.kind === 'runtime-session'
                   ? (draftScopeKey ?? structuredAgentSessionDraftScopeKey(owner.sessionId))
                   : undefined
-            const completion = {
-              focus: false,
-              insertReferences,
-              staged: Boolean(stagingScope)
-            }
             const stagedPaths = new Map<string, string[]>()
             for (const { path, chipId, hostPath } of readable) {
+              const scopeKey =
+                stagingScope ??
+                (owner.kind === 'local' && owner.structuredSessionId && CODEX_AUDIO_FILE.test(path)
+                  ? (draftScopeKey ??
+                    structuredAgentSessionDraftScopeKey(owner.structuredSessionId))
+                  : undefined)
               const scope =
-                !hostPath && stagingScope
-                  ? nativeChatPendingAttachmentScope(stagingScope, chipId)
-                  : null
+                !hostPath && scopeKey ? nativeChatPendingAttachmentScope(scopeKey, chipId) : null
+              const completion = { focus: false, insertReferences, staged: Boolean(scope) }
               const retained =
                 !hostPath && (botDraft || isAgentInlineImagePath(path))
                   ? chips.resolve(chipId, path, undefined, completion)

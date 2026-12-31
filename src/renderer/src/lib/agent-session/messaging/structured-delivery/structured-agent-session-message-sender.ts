@@ -133,12 +133,13 @@ function createSendReservation(
     }
   }
   const failHeld = (notice: string | null, reason?: 'dismiss' | 'stop'): void => {
+    if (reason) {
+      reservations.get(entry.clientMessageId)?.cancel?.(reason)
+    }
+    // Cancelling an upload can replace the held body with already committed files.
     const current = held()
     if (!current) {
       return
-    }
-    if (reason) {
-      reservations.get(entry.clientMessageId)?.cancel?.(reason)
     }
     clearTimeout(deadline)
     handBack(current, null)

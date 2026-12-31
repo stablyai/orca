@@ -10,6 +10,7 @@ import {
 } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { pendingLaunchReceipts } from '@/store/native-chat/drafts/native-chat-launch-draft-checkpoint'
 import { preparePendingLaunchDraftMove } from '@/store/native-chat/drafts/native-chat-launch-draft-recovery'
+import { mergedDraftAudio, withDraftAudio } from './native-chat-audio-references'
 import {
   terminalLeafMovePaneKeys,
   type TerminalLeafMoveRequest
@@ -284,6 +285,14 @@ export function moveNativeChatComposerDraft(
     owner ??= resolveNativeChatComposerDraftOwner(destinationScope) ?? source.owner
   }
   const checkpoint = launch && preparePendingLaunchDraftMove(sourceScope, destinationScope, owner)
+  const addition = checkpoint
+    ? {
+        ...withDraftAudio(sourceScope, source),
+        owner,
+        launchSource: sourceScope,
+        transferId: checkpoint.transferId
+      }
+    : source
   const moving = nonempty && records.get(sourceScope)
   if (moving) {
     // Saved first, so storage holds exactly the revision that moves.
@@ -303,14 +312,7 @@ export function moveNativeChatComposerDraft(
       const reconciler = chatMoveReconciler(destinationScope, source.text)
       notePendingChatDraftMove(sourceScope, destinationScope, reconciler)
     }
-    const durable = appendToNativeChatComposerDraft(
-      destinationScope,
-      checkpoint
-        ? { ...source, owner, launchSource: sourceScope, transferId: checkpoint.transferId }
-        : source,
-      owner,
-      position
-    )
+    const durable = appendToNativeChatComposerDraft(destinationScope, addition, owner, position)
     const destination = records.get(destinationScope)
     const waitForStorage = checkpoint
       ? !isNativeChatMemoryOnlyDraft(sourceScope) &&
@@ -410,7 +412,8 @@ function chatMoveReconciler(to: string, added: string): R {
     const targetSelection = clean.targetSelection ?? stored.targetSelection
     const owner = stored.owner ?? clean.owner
     const savedAt = Math.max(draft.savedAt, stored.savedAt + 1)
-    return savedForm({ ...stored, ...add, targetSelection, owner, savedAt }) ?? null
+    const stagedAudio = mergedDraftAudio(to, clean, to, stored)
+    return savedForm({ ...stored, ...add, stagedAudio, targetSelection, owner, savedAt }) ?? null
   }
   const baseFor = (s: Saved) =>
     committed !== undefined && (committed ? stillHolds(s, committed) : s === null) ? base : s

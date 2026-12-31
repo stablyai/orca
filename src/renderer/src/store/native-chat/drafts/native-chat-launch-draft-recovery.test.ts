@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest'
+import { FILE_REFERENCE_NODE } from './native-chat-prompt-document-text'
+import { pickedAudioFiles } from './native-chat-audio-references'
 import { hydrateNativeChatComposerDrafts } from './native-chat-composer-draft-load'
 import {
   captureNativeChatComposerSubmission,
@@ -23,7 +25,16 @@ import {
   updateNativeChatComposerDraft as edit
 } from './native-chat-composer-draft-store'
 import { clearNativeChatComposerDraftsForTests } from '@/store/native-chat/drafts/native-chat-draft-reset'
-import { recoverLoadedLaunchDrafts } from './native-chat-launch-draft-recovery'
+import {
+  detachNativeChatStagedFiles,
+  isNativeChatStagedFileInScope,
+  stageNativeChatDraftFile
+} from './native-chat-draft-attachment-staging'
+import {
+  preparePendingLaunchDraftMove,
+  recoverLoadedLaunchDrafts
+} from './native-chat-launch-draft-recovery'
+import { clearRestoredNativeChatPaths, restoredDraftPaths } from './native-chat-staged-upload-queue'
 
 const settled = persistence.nativeChatComposerDraftWritesSettled
 const from = 'pending-worktree-creation:11111111-1111-4111-8111-111111111111'
@@ -37,6 +48,13 @@ const image = { id: 'shot', path: '/images/diagram.png' }
 const selection = { agent: 'codex', options: { model: 'small' } } as const
 const launch = { text: 'Launch', images: [image], targetSelection: selection }
 const source = { ...launch, text: 'Note 1: move the arrow', savedAt: 1, launchMoveTarget }
+const path = '/client/clip.wav'
+const token = '@/client/clip.wav'
+const pill = { type: FILE_REFERENCE_NODE, attrs: { path, token, pickedFile: true } }
+const clip = {
+  text: token,
+  document: { type: 'doc', content: [{ type: 'paragraph', content: [pill] }] }
+}
 type Storage = ReturnType<typeof memory>
 
 async function start(storage: Storage, live: Owner | null = owner): Promise<void> {
@@ -48,6 +66,8 @@ async function start(storage: Storage, live: Owner | null = owner): Promise<void
 }
 
 afterEach(() => {
+  detachNativeChatStagedFiles(to)
+  clearRestoredNativeChatPaths(to)
   clearNativeChatComposerDraftsForTests()
   localStorage.clear()
 })
@@ -122,6 +142,84 @@ it('recovers a source checkpoint only when its exact host and chat return', asyn
   expect(disk.drafts.get(to)).toMatchObject({ ...launch, text: 'Note 1: move the arrow', owner })
 })
 
+it('keeps a second window’s audio pick when the first window already moved the chat', async () => {
+  const disk = memory()
+  const old = 'agent-session:old'
+  disk.drafts.set(old, { text: 'Later edit', images: [], savedAt: 1 })
+  await start(disk)
+  // The first window moved an earlier revision with the same path typed as text.
+  await disk.write(
+    to,
+    { text: token, images: [], savedAt: 2, owner },
+    persistence.chatMoveDraftReceipt(old, to)
+  )
+  stageNativeChatDraftFile(to, path)
+  edit(to, clip, 'deferred')
+  moveNativeChatComposerDraft(old, to, owner)
+  await settled()
+
+  detachNativeChatStagedFiles(to)
+  clearRestoredNativeChatPaths(to)
+  await start(disk)
+  const draft = read(to)
+  expect(read(old).text).toBe('Later edit')
+  expect(draft.text).toBe('@/client/clip.wav\n\n@/client/clip.wav')
+  expect(pickedAudioFiles(draft.document, draft.text).picked.map((p) => p.start)).toEqual([19])
+  expect(isNativeChatStagedFileInScope(to, path)).toBe(true)
+})
+
+it('keeps the destination audio pick when a launch appends the same path as text', async () => {
+  const disk = memory()
+  disk.drafts.set(from, { ...source, text: token })
+  await start(disk, null)
+  disk.drafts.set(to, {
+    ...clip,
+    owner,
+    images: [],
+    savedAt: 2,
+    stagedAudio: { scope: to, paths: [path] }
+  })
+  setNativeChatComposerDraftOwnerResolver((key) => (key === to ? owner : undefined))
+  await recoverLoadedLaunchDrafts()
+  const draft = read(to)
+  expect(draft.text).toBe('@/client/clip.wav\n\n@/client/clip.wav')
+  expect(pickedAudioFiles(draft.document, draft.text).picked.map((p) => p.start)).toEqual([0])
+  expect(isNativeChatStagedFileInScope(to, path)).toBe(true)
+  expect(restoredDraftPaths.get(to)).toEqual(new Set([image.path, path]))
+})
+
+it.each(['checkpoint', 'journal'])(
+  'recovers a pending audio pick beside an identical typed path from the launch %s',
+  async (recovery) => {
+    const disk = memory()
+    await start(disk)
+    edit(to, { text: token }, 'immediate')
+    await settled()
+    stageNativeChatDraftFile(from, path)
+    edit(from, clip, 'deferred')
+    if (recovery === 'checkpoint') {
+      preparePendingLaunchDraftMove(from, to, owner)
+      await settled()
+    } else {
+      disk.refuseWrites = true
+      moveNativeChatComposerDraft(from, to, owner)
+      const pending = priorRun()
+      await settled()
+      disk.refuseWrites = false
+      localStorage.setItem(journal, pending)
+    }
+    detachNativeChatStagedFiles(from)
+    detachNativeChatStagedFiles(to)
+    await start(disk)
+    const draft = read(to)
+    expect(draft.text).toBe('@/client/clip.wav\n\n@/client/clip.wav')
+    expect(pickedAudioFiles(draft.document, draft.text).picked.map((p) => p.start)).toEqual([19])
+    expect(isNativeChatStagedFileInScope(to, path)).toBe(true)
+    expect(isNativeChatStagedFileInScope(from, path)).toBe(false)
+    expect(disk.drafts.get(to)?.stagedAudio).toEqual({ scope: to, paths: [path] })
+  }
+)
+
 it('keeps the source through a refused move without restoring a message sent before retry', async () => {
   const storage = memory()
   storage.drafts.set(from, source)
@@ -140,24 +238,35 @@ it('keeps the source through a refused move without restoring a message sent bef
   expect(read(to)).toMatchObject({ text: '', images: [] })
 })
 
-it('holds writes made after the transaction read until the merged draft is durable', async () => {
-  const storage = memory()
-  storage.drafts.set(from, source)
-  const update = storage.update
-  storage.update = async (...args) => {
-    await update(...args)
-    edit(to, { text: 'Typed' }, 'immediate')
-    window.dispatchEvent(new Event('pagehide'))
-    storage.refuseWrites = true
+it.each([
+  { picked: false, input: { text: 'Typed' }, expected: 'Typed\n\nNote 1: move the arrow' },
+  { picked: true, input: clip, expected: '@/client/clip.wav\n\nNote 1: move the arrow' }
+])(
+  'holds writes made after the transaction read until durable (audio pick: $picked)',
+  async ({ picked, input, expected }) => {
+    const storage = memory()
+    storage.drafts.set(from, source)
+    const update = storage.update
+    storage.update = async (...args) => {
+      await update(...args)
+      if (picked) {
+        stageNativeChatDraftFile(to, path)
+      }
+      edit(to, input, 'immediate')
+      window.dispatchEvent(new Event('pagehide'))
+      storage.refuseWrites = true
+    }
+    await start(storage)
+    expect(storage.drafts.get(to)?.text).toBe('Note 1: move the arrow')
+    expect(read(to).text).toBe(expected)
+    storage.refuseWrites = false
+    detachNativeChatStagedFiles(to)
+    localStorage.setItem(journal, priorRun())
+    await start(storage)
+    expect(storage.drafts.get(to)?.text).toBe(expected)
+    expect(isNativeChatStagedFileInScope(to, path)).toBe(picked)
   }
-  await start(storage)
-  expect(storage.drafts.get(to)?.text).toBe('Note 1: move the arrow')
-  expect(read(to).text).toBe('Typed\n\nNote 1: move the arrow')
-  storage.refuseWrites = false
-  localStorage.setItem(journal, priorRun())
-  await start(storage)
-  expect(storage.drafts.get(to)?.text).toBe('Typed\n\nNote 1: move the arrow')
-})
+)
 
 it('does not delete a launch source whose targetSelection changed at the same savedAt', async () => {
   const cases = [

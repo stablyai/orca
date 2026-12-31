@@ -1,5 +1,6 @@
 // Persist whole memory records, journal unconfirmed changes on unload, and adopt other windows’ confirmed writes.
 
+import { withDraftAudio, restoreDraftAttachments } from './native-chat-audio-references'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import {
   STRUCTURED_AGENT_SESSION_DRAFT_SCOPE_PREFIX,
@@ -75,6 +76,7 @@ export const isChatDraftMoveSettled = (from: string, to: string): boolean =>
 export const notePendingChatDraftMove = (from: string, to: string, fn: ChatMoveReconciler) =>
   chatMoveDraftReceipt(from, to) ? pendingMoves.set(chatMoveDraftReceipt(from, to)!, fn) : undefined
 const adoptRecord = (scopeKey: string, draft: DraftRecord | undefined): void => (
+  restoreDraftAttachments(scopeKey, draft),
   reconcileRestoredImageChecks(scopeKey, draft?.images ?? [], records.get(scopeKey)?.images ?? []),
   installNativeChatDraftRecord(scopeKey, draft),
   notifyScope(scopeKey),
@@ -168,7 +170,7 @@ export function stillHolds(stored: unknown, moved?: DraftRecord): boolean {
 function persist(scopeKey: string): void {
   // A refused deliberate setup removal retries only null, even beside new live input.
   const record = isNativeChatSetupDraft(scopeKey) ? undefined : records.get(scopeKey)
-  const draft = record ? savedForm(record) : null
+  const draft = record ? savedForm(withDraftAudio(scopeKey, record)) : null
   const replay = paneEdits.replayedPaneEdits.get(scopeKey)
   const moved = draft ? undefined : movedRevisions.get(scopeKey)
   const at = draft?.savedAt ?? (replay?.cleared ? replay.at : (moved?.savedAt ?? nextSavedAt()))
@@ -335,10 +337,8 @@ function appendBeforeLoad(scopeKey: string, append: DraftAppend): void {
   load.appendsBeforeLoad.set(scopeKey, [...(load.appendsBeforeLoad.get(scopeKey) ?? []), entry])
   const merge = (stored: unknown) => {
     const base = parseStoredNativeChatComposerDraft(stored)
-    return savedForm({
-      ...entry.append(base ?? { text: '', images: [], savedAt: 0 }),
-      savedAt: nextSavedAt()
-    })
+    const next = entry.append(base ?? { text: '', images: [], savedAt: 0 })
+    return savedForm(withDraftAudio(scopeKey, { ...next, savedAt: nextSavedAt() }))
   }
   const written = nativeChatComposerDraftStorage()
     .update(scopeKey, merge, [], launchReceipt ? [launchReceipt] : [])

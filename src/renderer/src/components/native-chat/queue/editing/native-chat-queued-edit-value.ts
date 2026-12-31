@@ -7,7 +7,7 @@ import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-c
 import { nativeChatPendingAttachmentSnapshot } from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
 import { promptTextContent } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 import { nativeChatPastedTextToken } from '@/store/native-chat/drafts/native-chat-pasted-text-reference'
-import { resolveNativeChatPastedText } from '../../paste/native-chat-composer-pasted-text-references'
+import { resolveNativeChatPastedText } from '@/store/native-chat/drafts/native-chat-composer-pasted-text-references'
 
 export function sameQueuedEditImage(
   left: NativeChatComposerDraftImage,

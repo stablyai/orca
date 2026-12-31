@@ -8,7 +8,8 @@ import { basename } from '@/lib/path'
 import type {
   NativeChatComposerDraft,
   NativeChatComposerDraftImage,
-  NativeChatComposerDraftOwner
+  NativeChatComposerDraftOwner,
+  StoredNativeChatComposerDraft
 } from './native-chat-composer-draft-storage'
 
 import {
@@ -32,6 +33,7 @@ export type NativeChatComposerDraftAddition = {
   readonly owner?: NativeChatComposerDraftOwner
   readonly launchMoveTarget?: LaunchMoveTarget
   readonly launchSource?: string
+  readonly stagedAudio?: StoredNativeChatComposerDraft['stagedAudio']
   readonly transferId?: string
   readonly targetSelection?: NativeChatComposerDraft['targetSelection']
   readonly text?: string

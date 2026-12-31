@@ -1,4 +1,12 @@
 import {
+  checkDraftAudio,
+  captureComposerFiles,
+  pickedAudioFiles
+} from '@/store/native-chat/drafts/native-chat-audio-references'
+import { nativeChatLaunchPromptDraftOwner } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
+import { START_PAGE_DRAFT_SCOPE_PREFIX } from '#shared/native-chat/input/drafts/draft-namespace'
+import type { JSONContent } from '@tiptap/react'
+import {
   agentSessionInteractionCommand,
   parseAgentSessionInteractionCommand,
   type AgentSessionInteractionCommand
@@ -13,6 +21,7 @@ import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-ty
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import {
+  MAX_BLOCKS,
   MAX_SKILL_REFS,
   structuredAgentSessionBlocksTooLarge
 } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
@@ -86,6 +95,35 @@ export function nativeChatStructuredSendFailureNotice(
   )
 }
 
+export function stageComposerInput(
+  scope: string,
+  document: JSONContent | undefined,
+  text: string,
+  attachments: readonly NativeChatComposerImageAttachment[],
+  transport: NativeChatStructuredComposerTransport,
+  codexAudio: boolean
+) {
+  // Launch cards and start pages handle their own files before a chat session exists.
+  if (scope.startsWith(START_PAGE_DRAFT_SCOPE_PREFIX) || nativeChatLaunchPromptDraftOwner(scope)) {
+    return
+  }
+  const input = { text: nativeChatStructuredPrompt(text, attachments), attachments }
+  const audio = pickedAudioFiles(document, input.text, transport.sessionId)
+  return {
+    stagedInput:
+      transport.attachmentStagingScope && !transport.sessionPending
+        ? undefined
+        : captureComposerFiles(scope, document, input, transport, codexAudio, audio),
+    audioRefs: codexAudio
+      ? [...audio.picked, ...audio.restored].sort((a, b) => a.start - b.start)
+      : [],
+    check: () =>
+      codexAudio || transport.runtimeEnvironmentId
+        ? checkDraftAudio(transport.attachmentStagingScope ?? scope, audio.picked)
+        : undefined
+  }
+}
+
 export async function dispatchNativeChatStructuredComposerText(
   transport: NativeChatStructuredComposerTransport,
   draftText: string,
@@ -94,11 +132,15 @@ export async function dispatchNativeChatStructuredComposerText(
   intent: Pick<
     StructuredAgentSessionSendRequest,
     'alternate' | 'prepareAttachments' | 'onSettled' | 'replyCustody' | 'targetSelection'
-  > & { interactionModeCommand?: string; onLaunchAbandoned?: () => void } = {},
+  > & {
+    interactionModeCommand?: string
+    onLaunchAbandoned?: () => void
+    files?: ReturnType<typeof stageComposerInput>
+  } = {},
   onPending?: () => void
 ): Promise<Omit<StructuredAgentSessionCommandOutcome, 'handled'> & { revealsTranscript: boolean }> {
   const prompt = nativeChatStructuredPrompt(draftText, attachments)
-  const { interactionModeCommand, ...sendIntent } = intent
+  const { interactionModeCommand, files, ...sendIntent } = intent
   if (!interactionModeCommand) {
     const pickedModeSkill =
       agentSessionInteractionCommand('codex', prompt) !== null &&
@@ -116,12 +158,28 @@ export async function dispatchNativeChatStructuredComposerText(
   const body = structuredAgentSessionSendBody(
     prompt,
     attachments.map(({ path }) => ({ path, previewUri: '' })),
-    skills
+    skills,
+    files?.audioRefs
   )
+  if (body.blocks.length > MAX_BLOCKS) {
+    return {
+      accepted: false,
+      error: agentSessionWriteNoticeText(['notDoneSend', 'shortenMessage']),
+      revealsTranscript: false
+    }
+  }
   if (structuredAgentSessionBlocksTooLarge(body.blocks)) {
     return {
       accepted: false,
       error: agentSessionWriteNoticeText([...AGENT_SESSION_MESSAGE_TOO_LARGE_PARTS]),
+      revealsTranscript: false
+    }
+  }
+  const check = files?.check()
+  if (check && !(await check)) {
+    return {
+      accepted: false,
+      error: agentSessionWriteNoticeText(['attachmentExpired', 'reattachFile']),
       revealsTranscript: false
     }
   }

@@ -169,7 +169,8 @@ function returnToComposer(
         replyCustody: entry.replyCustody?.(),
         // Each unissued chat send has its own slot, even when the words match.
         independent: entry.returnOnPageHide === true && !entry.issued
-      }
+      },
+      entry.pickedAudio
     )
   } catch (error) {
     console.error('[native-chat-send] a message could not be put back in the composer', error)

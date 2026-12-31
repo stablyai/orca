@@ -3,6 +3,7 @@ import { createNonSecureContextUuid as createUuidV4 } from '#shared/identifiers/
 import type { AgentSessionAttachmentUploadProgressEvent } from '#shared/agent-session/agent-session-attachments'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import type { NativeChatRuntimeSessionAttachmentOwner } from '@/store/native-chat/attachments/native-chat-attachment-owner'
+import type { StagedInput, StagedUploadPrepareControls } from './native-chat-staged-upload-queue'
 import {
   abortStagedUploadRequests,
   runWithUploadSlot,
@@ -193,7 +194,7 @@ async function startUploadsForOwner(
       stagedUploadTelemetry.failed(currentReq, isRetry, next, 'transfer_failed')
     })
   }
-  return { ok: true as const, key, uploads }
+  return { ok: true as const, key, uploads, audio: prepared.audio }
 }
 
 const failPaths = (
@@ -229,17 +230,12 @@ export async function runStagedUploadsForOwner(
   }
 }
 
-export type StagedUploadPrepareControls = { onProgress?: () => void; signal?: AbortSignal }
+export type { StagedUploadPrepareControls }
 
 const abortError = (reason: unknown): Error =>
   new Error(reason === 'stalled' ? 'Upload stalled.' : 'Upload cancelled.')
 
-export async function prepareStagedInputUploads<
-  T extends {
-    text: string
-    attachments?: readonly { path: string; connectionId?: string | null }[]
-  }
->(
+export async function prepareStagedInputUploads<T extends StagedInput>(
   current: () => StagedUploadStore,
   input: T,
   paths: readonly string[],
@@ -323,7 +319,12 @@ export async function prepareStagedInputUploads<
     ).catch((err) => {
       throw failure.enrichPrepareFailure(err, uploadStates, current().scope, owner, paths)
     })
-    return failure.rewriteUploadedStagedInput(input, new Map(entries))
+    return failure.rewriteUploadedStagedInput(
+      input,
+      new Map(entries),
+      controls?.pickedAudio,
+      controls?.codexAudio && started.audio
+    )
   } finally {
     ended = true
     unsubscribe()

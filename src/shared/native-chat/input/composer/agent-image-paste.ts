@@ -49,6 +49,12 @@ export function quoteNativeChatFileReference(filePath: string): string {
   return `@"${escaped}"`
 }
 
+export function matchesNativeChatFileReference(token: unknown, path: string): boolean {
+  return (
+    token === formatNativeChatFileReference(path) || token === quoteNativeChatFileReference(path)
+  )
+}
+
 export function formatAgentImagePath(agent: string | null | undefined, filePath: string): string {
   if (
     agent === 'omp' &&

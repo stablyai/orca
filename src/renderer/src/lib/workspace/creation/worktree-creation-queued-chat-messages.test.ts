@@ -1,3 +1,4 @@
+import { pickedAudioFiles } from '@/store/native-chat/drafts/native-chat-audio-references'
 import type * as RuntimeRpcCallModule from '@/runtime/rpc/calls/runtime-rpc-call'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
@@ -9,6 +10,9 @@ import {
 import { layoutApplyTestTransport } from '@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture'
 import {
   holdNativeChatStagedInput,
+  moveNativeChatStagedFiles,
+  releaseNativeChatStagedFiles,
+  isNativeChatStagedFileInScope,
   reconcileNativeChatStagedDraft,
   stageNativeChatDraftFile
 } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
@@ -33,6 +37,7 @@ import {
   capturePendingCreationQueuedChatMessages
 } from './worktree-creation-queued-chat-messages'
 import { retryBackgroundWorktreeCreation } from './worktree-creation-flow'
+import { makeVisiblePendingWorktreeCreation } from './pending-worktree-creation.test-fixture'
 
 // The host refuses to open the chat, as a layout refusal does.
 vi.mock('@/lib/agent-session/structured-agent-session-provisional-tab', () => ({
@@ -73,6 +78,74 @@ afterEach(() => {
 })
 
 describe('messages queued while a worktree is created', () => {
+  it('returns unsent picked audio to the new draft when the opening message fails', async () => {
+    const sessionId = 'queued-audio'
+    const source = pendingCreationChatDraftScopeKey('creation-audio')
+    const destination = structuredAgentSessionDraftScopeKey(sessionId)
+    const path = '/client/a.wav'
+    const token = '@/client/a.wav'
+    const text = '@/client/a.wav @/client/a.wav'
+    const pickedAudio = [{ path, token, start: 15, end: 29 }]
+    stageNativeChatDraftFile(source, path)
+    holdNativeChatStagedInput(source, { text }, { keepEarlier: true })
+    reconcileNativeChatStagedDraft(source, { text: '', images: [] })
+    const queued = capturePendingCreationQueuedChatMessages(source, {
+      request: { agent: 'codex' },
+      queuedChatMessages: [{ id: 'q', text, pickedAudio }]
+    })
+    moveNativeChatStagedFiles(source, destination)
+    try {
+      await queued.deliver({
+        sessionId,
+        target: { kind: 'environment', environmentId: 'paired' },
+        joinsTurn: true,
+        isLive: () => true,
+        firstMessage: Promise.resolve(false)
+      })
+      const draft = readNativeChatComposerDraft(destination)
+      expect(draft.text).toBe(text)
+      expect(pickedAudioFiles(draft.document, draft.text).picked).toEqual(pickedAudio)
+      expect(isNativeChatStagedFileInScope(destination, path)).toBe(true)
+    } finally {
+      releaseNativeChatStagedFiles(destination)
+    }
+  })
+  it('keeps separate picks of the same recording through launch and a failed opening', async () => {
+    const source = pendingCreationChatDraftScopeKey('repeated')
+    const sessionId = 'repeated-queued-audio'
+    const destination = structuredAgentSessionDraftScopeKey(sessionId)
+    const text = '@/a.wav'
+    const pickedAudio = [{ path: '/a.wav', token: text, start: 0, end: 7 }]
+    const pending = batchPendingChatMessages({
+      ...makeVisiblePendingWorktreeCreation('repeated'),
+      heldChatMessage: 'listen',
+      queuedChatMessages: [
+        { id: 'one', text, pickedAudio },
+        { id: 'two', text, pickedAudio }
+      ]
+    })
+    expect(pending?.heldChatMessage).toBe('listen')
+    stageNativeChatDraftFile(source, '/a.wav')
+    const queued = capturePendingCreationQueuedChatMessages(source, pending)
+    moveNativeChatStagedFiles(source, destination)
+    try {
+      await queued.deliver({
+        sessionId,
+        target: { kind: 'local' },
+        joinsTurn: true,
+        isLive: () => true,
+        firstMessage: Promise.resolve(false)
+      })
+      const draft = readNativeChatComposerDraft(destination)
+      expect(draft.text).toBe('@/a.wav\n\n@/a.wav')
+      expect(pickedAudioFiles(draft.document, draft.text).picked.map((span) => span.start)).toEqual(
+        [0, 9]
+      )
+    } finally {
+      releaseNativeChatStagedFiles(destination)
+    }
+  })
+
   it('keep their files through a refused chat open and Retry, until the creation is dismissed', async () => {
     const creationId = 'creation-retry'
     const scope = pendingCreationChatDraftScopeKey(creationId)
@@ -135,8 +208,10 @@ describe('messages queued while a worktree is created', () => {
     expect(readNativeChatComposerDraft(removed).text).toBe('')
   })
 
-  it('keep each picture reference on its own picture when joined into one message', () => {
+  it('keep picture numbers and the selected audio occurrence when joined into one message', () => {
     const image = (id: string) => ({ id, path: `/tmp/${id}.png` })
+    const clip = { path: '/client/a.wav', token: '@/client/a.wav' }
+    const last = '@/client/a.wav [Image #6] @/client/a.wav'
     const pending: PendingWorktreeCreation = {
       creationId: 'creation-pictures',
       phase: 'creating',
@@ -148,7 +223,13 @@ describe('messages queued while a worktree is created', () => {
       heldChatAttachments: [image('a')],
       queuedChatMessages: [
         { id: 'q1', text: 'B [Image #2] [Image #1]', attachments: [image('b'), image('c')] },
-        { id: 'q2', text: 'D [Image #1]', attachments: [image('d')] }
+        { id: 'q2', text: 'D [Image #1]', attachments: [image('d')] },
+        {
+          id: 'q3',
+          text: last,
+          attachments: ['e', 'f', 'g', 'h', 'i', 'j'].map(image),
+          pickedAudio: [{ ...clip, start: last.lastIndexOf(clip.token), end: last.length }]
+        }
       ],
       request: {
         repoId: 'repo-1',
@@ -163,8 +244,14 @@ describe('messages queued while a worktree is created', () => {
       }
     }
     const batched = batchPendingChatMessages(pending)
-    expect(batched?.heldChatMessage).toBe('A [Image #1]\n\nB [Image #3] [Image #2]\n\nD [Image #4]')
-    expect(batched?.heldChatAttachments?.map(({ id }) => id)).toEqual(['a', 'b', 'c', 'd'])
+    const expected =
+      'A [Image #1]\n\nB [Image #3] [Image #2]\n\nD [Image #4]\n\n' +
+      '@/client/a.wav [Image #10] @/client/a.wav'
+    expect(batched?.heldChatMessage).toBe(expected)
+    expect(batched?.heldChatAttachments?.map(({ id }) => id)).toEqual('abcdefghij'.split(''))
+    expect(batched?.heldChatAudio).toEqual([
+      { ...clip, start: expected.lastIndexOf(clip.token), end: expected.length }
+    ])
 
     const typedLast = {
       ...pending,

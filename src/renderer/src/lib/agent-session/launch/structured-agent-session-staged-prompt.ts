@@ -1,3 +1,5 @@
+import { nativeChatAttachmentSpans } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
+import { CODEX_AUDIO_FILE } from '#shared/agent-session/agent-session-attachments'
 import { structuredAgentSessionSendBody } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { StructuredAgentSessionFirstMessage } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import { handBackStructuredAgentSessionMessage } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-hand-back'
@@ -10,10 +12,16 @@ import {
 import { publishStructuredAgentSessionSends } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 import { agentSessionWriteNoticeText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { StructuredAgentSessionSendInput } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-send-slot'
+import type {
+  StructuredAgentSessionAttachmentPreparation,
+  StructuredAgentSessionSendInput
+} from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-send-slot'
 import type { StructuredPromptDeliveryResult } from './structured-agent-session-launch-callers'
 
-type LaunchMessage = Pick<StructuredAgentSessionSendInput, 'text' | 'attachments' | 'skills'>
+type LaunchMessage = Pick<
+  StructuredAgentSessionSendInput,
+  'text' | 'attachments' | 'skills' | 'audioRefs'
+>
 
 export type StagedDelivery = Omit<
   StructuredPromptDeliveryResult,
@@ -29,15 +37,16 @@ export type StructuredLaunchPromptOptions = {
   onPromptDelivered?: () => void
   promptAttachments?: StructuredAgentSessionSendInput['attachments']
   promptSkills?: StructuredAgentSessionSendInput['skills']
-  preparePrompt?: (sessionId: string, target: RuntimeClientTarget) => Promise<LaunchMessage>
+  preparePrompt?: {
+    committedAudio?: StructuredAgentSessionAttachmentPreparation['committedAudio']
+    pickedAudio?: StructuredAgentSessionSendInput['pickedAudio']
+    (sessionId: string, target: RuntimeClientTarget): Promise<LaunchMessage>
+  }
 }
 
 /** Share one staged-text send across launch callers; reserve the chat send slot at click so typed messages cannot overtake it before create. */
-export type StagedStructuredLaunchPrompt = {
+export type StagedStructuredLaunchPrompt = LaunchMessage & {
   sessionId: string
-  text: string
-  attachments?: LaunchMessage['attachments']
-  skills?: LaunchMessage['skills']
   prepare?: StructuredLaunchPromptOptions['preparePrompt']
   slot: StructuredAgentSessionReservedSend | null
   /** Its sender keeps the text if it comes back (notes), instead of the chat's composer. */
@@ -82,7 +91,12 @@ export function stageStructuredLaunchPrompt(
   const prompt: StagedStructuredLaunchPrompt = {
     sessionId,
     text,
-    slot: reserveStructuredAgentSessionSend({ sessionId, text, ...options }),
+    slot: reserveStructuredAgentSessionSend({
+      sessionId,
+      text,
+      ...options,
+      pickedAudio: options.prepare?.pickedAudio
+    }),
     ...promptOptions,
     whenDiscarded,
     discard,
@@ -166,7 +180,11 @@ export function prepareStructuredLaunchPromptForCreate(
   if (!prompt) {
     return {}
   }
-  if (prompt.prepare && target.kind === 'environment') {
+  if (
+    prompt.prepare &&
+    (target.kind === 'environment' ||
+      nativeChatAttachmentSpans(prompt.text, (path) => CODEX_AUDIO_FILE.test(path)).length)
+  ) {
     prompt.slot?.legacy()
     return { deferred: true }
   }
@@ -210,10 +228,23 @@ export function handBackStagedLaunchPrompt(prompt: StagedStructuredLaunchPrompt)
     return false
   }
   try {
+    const message = prompt.prepare?.committedAudio?.(prompt.sessionId) ?? {
+      ...prompt,
+      pickedAudio: prompt.prepare?.pickedAudio
+    }
     return handBackStructuredAgentSessionMessage(
       prompt.sessionId,
       `launch-${prompt.sessionId}`,
-      structuredAgentSessionSendBody(prompt.text, prompt.attachments ?? [], prompt.skills)
+      structuredAgentSessionSendBody(
+        message.text,
+        prompt.attachments ?? [],
+        prompt.skills,
+        message.audioRefs
+      ),
+      undefined,
+      undefined,
+      undefined,
+      message.pickedAudio
     )
   } catch (error) {
     console.error(

@@ -123,7 +123,7 @@ export function createNativeChatPromptInput({
             runs.push(run)
           }
           run.last = at
-          run.nodes.push(editor.schema.nodeFromJSON(fileReferenceContent(path, staged)))
+          run.nodes.push(editor.schema.nodeFromJSON(fileReferenceContent(path, staged?.[i])))
         }
         // Insert right to left so every point still addresses the original document.
         runs.reverse()
@@ -305,8 +305,8 @@ export function createNativeChatPromptInput({
         return
       }
       const { tr } = editor.state
-      const nodes = paths.map((path) =>
-        editor.schema.nodeFromJSON(fileReferenceContent(path, staged))
+      const nodes = paths.map((path, i) =>
+        editor.schema.nodeFromJSON(fileReferenceContent(path, staged?.[i]))
       )
       insertPromptPills(tr, inlinePosition(tr.selection.from), nodes, true)
       editor.view.dispatch(tr)

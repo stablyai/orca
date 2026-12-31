@@ -1,4 +1,5 @@
 import type { StartPageDraftLink } from '@/store/slices/ui/start-page-state'
+import type { ChatAttachmentSpan } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
 import type { LaunchAgentStartupPromptPlan } from '@/lib/agent-session/launch/prompt/launch-agent-startup-prompt-plan'
 import type { agentPickerLaunchInputs } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -185,6 +186,7 @@ export type PendingQueuedChatMessage = {
   id: string
   text: string
   attachments?: readonly NativeChatComposerDraftImage[]
+  pickedAudio?: readonly ChatAttachmentSpan[]
   skills?: readonly AgentJournalSkillRef[]
 }
 
@@ -218,6 +220,7 @@ export type PendingWorktreeCreation = {
   /** Chat message sent before the worktree existed; the chat launch delivers it as its first message. */
   heldChatMessage?: string
   heldChatAttachments?: readonly NativeChatComposerDraftImage[]
+  heldChatAudio?: readonly ChatAttachmentSpan[]
   heldChatSkills?: readonly AgentJournalSkillRef[]
   /** Messages sent after the first while still pending; the opened chat takes them in order. */
   queuedChatMessages?: readonly PendingQueuedChatMessage[]

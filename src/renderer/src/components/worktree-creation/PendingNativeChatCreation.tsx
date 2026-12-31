@@ -1,3 +1,5 @@
+import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { pickedAudioFiles } from '@/store/native-chat/drafts/native-chat-audio-references'
 import React from 'react'
 import { Loader2 } from 'lucide-react'
 import { useAppStore } from '@/store/index'
@@ -152,6 +154,7 @@ export default function PendingNativeChatCreation({
           ...(connectionId ? { connectionId } : {})
         }))
         const scope = pendingCreationChatDraftScopeKey(creationId)
+        const { picked } = pickedAudioFiles(readNativeChatComposerDraft(scope).document, text)
         // The first message opens the chat; later ones wait here and join its first turn once it opens.
         if (pendingCreationHeldChatMessage(current) !== null) {
           holdNativeChatStagedInput(scope, { text, attachments }, { keepEarlier: true })
@@ -160,6 +163,7 @@ export default function PendingNativeChatCreation({
               ...(current.queuedChatMessages ?? []),
               {
                 id: createNonSecureContextUuid(),
+                ...(picked.length ? { pickedAudio: picked } : {}),
                 text,
                 ...(images.length ? { attachments: images } : {}),
                 ...(request?.skills?.length ? { skills: request.skills } : {})
@@ -171,6 +175,7 @@ export default function PendingNativeChatCreation({
         holdNativeChatStagedInput(scope, { text, attachments })
         store.updatePendingWorktreeCreation(creationId, {
           heldChatMessage: text,
+          heldChatAudio: picked,
           heldChatAttachments: images,
           heldChatSkills: request?.skills
         })

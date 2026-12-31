@@ -198,17 +198,26 @@ export function stripSentImagePromptMarkers(text: string, imageCount: number): s
   )
 }
 
-/** This send's markers numbered after `offset` earlier images, for a message carrying several sends' images. */
+/** Number this send's images after earlier ones. Report width changes in original text order. */
 export function offsetSentImagePromptMarkers(
   text: string,
   imageCount: number,
-  offset: number
+  offset: number,
+  onResize?: (start: number, delta: number) => void
 ): string {
-  return offset === 0
-    ? text
-    : replaceSentImagePromptMarkers(text, (number, marker) =>
-        number >= 1 && number <= imageCount ? `[Image #${number + offset}]` : marker
-      )
+  if (offset === 0) {
+    return text
+  }
+  return replaceSentImagePromptMarkers(text, (number, marker, start) => {
+    if (number < 1 || number > imageCount) {
+      return marker
+    }
+    const numbered = `[Image #${number + offset}]`
+    if (numbered.length !== marker.length) {
+      onResize?.(start, numbered.length - marker.length)
+    }
+    return numbered
+  })
 }
 
 /** Keep references correct when delivered images omit an expired upload. */
