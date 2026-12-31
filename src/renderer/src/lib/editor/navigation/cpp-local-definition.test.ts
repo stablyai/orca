@@ -50,7 +50,13 @@ it('opens the C or C++ parameter or local variable a name means, not a same-name
     'struct A { int opts; A(int ^opts) { this->opts = |opts; } };',
     'struct A { int opts; int get() { return |opts; } };',
     'auto run(int ^opts) -> decltype(|opts) { return 1; }',
-    'class API A { int opts; int get() { return |opts; } };'
+    'class API A { int opts; int get() { return |opts; } };',
+    'struct ^opts {}; void run() { int opts; ::opts x; x.~|opts(); }',
+    'void run(int ^opts) { { int opts[|opts]; } }',
+    'void run() { int |^opts[9]; }',
+    'void run(int opts) { { using ^opts = int; |opts x; } }',
+    'void run(int opts) { auto f = []<int ^opts>() { return |opts; }; }',
+    'void run(int ^opts) { auto f = [x = |opts]<int opts>() {}; }'
   ]
   const positionOf = (text: string, mark: string) => {
     const lines = text.slice(0, text.indexOf(mark)).split('\n')

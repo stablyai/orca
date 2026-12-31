@@ -54,11 +54,13 @@ function isPlainName(user: Node): boolean {
   const outer = /^template_(?:function|type)$/.test(user.parent?.type ?? '') ? user.parent : user
   const parentType = outer?.parent?.type ?? ''
   if (user.type === 'type_identifier') {
-    return !/^(?:qualified_identifier|(?:struct|class|union|enum)_specifier)$/.test(parentType)
+    return !/^(?:qualified_identifier|alias_declaration|(?:struct|class|union|enum)_specifier)$/.test(
+      parentType
+    )
   }
   return (
     user.type === 'identifier' &&
-    !/^(?:qualified_identifier|attribute|preproc_\w+)$/.test(parentType)
+    !/^(?:qualified_identifier|destructor_name|attribute|preproc_\w+)$/.test(parentType)
   )
 }
 
@@ -100,10 +102,15 @@ function findVisibleName(parent: Node, from: Node, user: Node, inFunction: boole
     case 'catch_clause':
       return isFrom('body') ? findParameter(parent.childForFieldName('parameters'), name) : null
     case 'lambda_expression':
-      return isFrom('body')
-        ? (findParameter(findParameterList(parent.childForFieldName('declarator')), name) ??
+      if (isFrom('captures')) {
+        return null
+      }
+      return (
+        (isFrom('body')
+          ? (findParameter(findParameterList(parent.childForFieldName('declarator')), name) ??
             findInitializedCapture(parent.childForFieldName('captures'), name))
-        : null
+          : null) ?? findParameter(parent.childForFieldName('template_parameters'), name)
+      )
     case 'lambda_capture_initializer':
       return isFrom('left') ? user : null
     case 'function_definition':
@@ -155,6 +162,12 @@ function isTransparent(statement: Node | null): boolean {
   )
 }
 
+/** `int opts[opts]` reads an outer `opts` in the brackets. */
+function isVisibleAt(name: Node, user: Node): boolean {
+  const declarator = name.parent?.type === 'array_declarator' ? name.parent : name
+  return name.id === user.id || declarator.endIndex <= user.startIndex
+}
+
 /** A name is visible from its declarator on, so `T *p = malloc(sizeof *p)` reads the new `p`. */
 function findInDeclaration(
   statement: Node | null | undefined,
@@ -162,20 +175,24 @@ function findInDeclaration(
   user?: Node
 ): Node | null {
   const declaration = statement?.type === 'init_statement' ? statement.firstNamedChild : statement
+  if (declaration?.type === 'alias_declaration') {
+    const alias = declaration.childForFieldName('name')
+    return alias?.text === name ? alias : null
+  }
   if (declaration?.type !== 'declaration') {
     return null
   }
   const names = declaration
     .childrenForFieldName('declarator')
     .map((declarator) => findDeclaredName(declarator, name))
-  return names.findLast((node) => node && (!user || node.startIndex <= user.startIndex)) ?? null
+  return names.findLast((node) => node && (!user || isVisibleAt(node, user))) ?? null
 }
 
 function findParameter(list: Node | null, name: string, user?: Node): Node | null {
   const names = (list?.namedChildren ?? []).map((parameter) =>
     findDeclaredName(parameter?.childForFieldName('declarator') ?? null, name, true)
   )
-  return names.find((node) => node && (!user || node.startIndex <= user.startIndex)) ?? null
+  return names.find((node) => node && (!user || isVisibleAt(node, user))) ?? null
 }
 
 /** `int *(*make(int size))[2]` nests the parameters of `make` inside other declarators. */
