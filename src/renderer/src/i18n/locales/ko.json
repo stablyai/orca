@@ -24762,6 +24762,17 @@
         "text": "이 프로젝트가 {{distro}} 호스트로 이동했으므로 새 채팅은 그곳에서 시작됩니다.",
         "open": "그곳에서 새 채팅"
       },
+      "move": {
+        "continuesOn": "{{computer}}에서 계속됩니다",
+        "connect": "연결",
+        "tryAgain": "다시 시도",
+        "keepHere": "여기에 유지",
+        "notThere": "채팅이 {{computer}}에 없습니다.",
+        "cannotReach": "{{computer}}에 연결할 수 없습니다. 채팅이 이미 그곳에 있을 수 있습니다.",
+        "movingTo": "{{computer}}(으)로 이동하는 중…",
+        "unpaired": "이 채팅은 더 이상 페어링되지 않은 {{computer}}에 있습니다.",
+        "deleted": "이 채팅은 {{computer}}에서 삭제되었습니다."
+      },
       "piGoal": {
         "label": "목표",
         "statusLabel": "상태",
