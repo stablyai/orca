@@ -14,6 +14,8 @@ export type HelloMessage = {
   windowsProviderRelay?: true
 }
 
+type DaemonRuntime = 'bun' | 'node'
+
 export type DaemonEndpointIdentity = {
   pid: number
   startedAtMs: number
@@ -21,6 +23,7 @@ export type DaemonEndpointIdentity = {
   /** Optional launch metadata. Absent from daemons that predate it; readers must fall back. */
   entryPath?: string
   appVersion?: string
+  runtime?: DaemonRuntime
   spawnerExecPath?: string
   providerSpawn?: true
   /** Serves the relay RPCs (v63+); absent on Windows until agents can be tied to the daemon. */
