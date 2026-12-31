@@ -3834,7 +3834,7 @@
               }
             }
           },
-          "createdWithoutParentNesting": "Créé sans imbrication sous \"{{value0}}\"",
+          "createdWithoutParentNesting": "Créé sans imbrication sous « {{value0}} »",
           "createdWithoutParentNestingUnnamed": "Créé sans imbrication sous le parent sélectionné",
           "createdWithoutParentNestingDetail": "L'espace de travail parent n'était plus disponible. Vous pouvez le définir à partir du menu de l'espace de travail.",
           "localBaseRefRefreshDisable": "Désactiver",
@@ -5338,7 +5338,7 @@
         "6ca6ff404e": "ORCA",
         "520304a067": "Logo Orca",
         "c1cf168479": "Masquer",
-        "00cee697c1": "Exécutez \"gh auth login\" dans un terminal pour connecter votre compte GitHub.",
+        "00cee697c1": "Exécutez « gh auth login » dans un terminal pour connecter votre compte GitHub.",
         "9f96d018b7": "GitHub CLI n'est pas authentifiée",
         "73e1ad4282": "Orca utilise la GitHub CLI (gh) pour afficher les pull requests, les tickets et les vérifications.",
         "5beaef5f9e": "GitHub CLI n'est pas installée",
@@ -12139,7 +12139,7 @@
           "linearDescription": "Fonctionnement de Linear dans Orca, checklist de configuration, skill d'agent et exemples de prompts.",
           "tasksDescription": "Connectez des fournisseurs, installez le skill Linear et choisissez ce qui apparaît dans Tâches.",
           "remoteServersDescription": "Travaillez sur une autre machine depuis ici.",
-          "noSettingsFoundForQuery": "Aucun paramètre trouvé pour \"{{value0}}\"",
+          "noSettingsFoundForQuery": "Aucun paramètre trouvé pour « {{value0}} »",
           "045db77e21": "Hôtes SSH",
           "c0900fa64a": "Sources de tâches",
           "129ae9859c": "Émulateur mobile",
@@ -12418,8 +12418,8 @@
           "870377082f": "Désactivé",
           "84bd22f2cd": "Activé",
           "bc9ff84d61": "Auto",
-          "4b1f29598e": "Auto - désactivées pour \"{{value0}}\".",
-          "400e950ca5": "Auto - activées pour \"{{value0}}\".",
+          "4b1f29598e": "Auto - désactivées pour « {{value0}} ».",
+          "400e950ca5": "Auto - activées pour « {{value0}} ».",
           "04569feb07": "Toujours désactivées, même pour les polices qui en proposent.",
           "7234abcd08": "Toujours activées. Les polices sans ligatures s'affichent simplement telles quelles.",
           "855a76343a": "Importer depuis Ghostty",
@@ -21264,7 +21264,7 @@
             "756bfc25c9": "Ouvrir",
             "09a9489aa5": "Afficher",
             "2a4c4b8e1f": "Copier",
-            "fileUrlUnsupported": "Cet onglet du navigateur ne peut pas ouvrir les fichiers locaux. Utilisez plutôt \"Ouvrir dans le navigateur Orca\" sur le fichier."
+            "fileUrlUnsupported": "Cet onglet du navigateur ne peut pas ouvrir les fichiers locaux. Utilisez plutôt « Ouvrir dans le navigateur Orca » sur le fichier."
           },
           "BrowserToolbarMenu": {
             "429ef481f9": "Annuler",
