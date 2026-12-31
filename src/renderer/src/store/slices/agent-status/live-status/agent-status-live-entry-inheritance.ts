@@ -1,6 +1,5 @@
 import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import type { AgentProviderSessionMetadata } from '#shared/agent-session/lifecycle/agent-session-resume'
-import { agentStatusAuthorityObservedAt } from '#shared/agent-status/contracts/agent-status-freshness'
 import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import { sameAgentStatusSessionOwner } from '#shared/agent-status/identity/agent-status-terminal-owner'
 import { workingPromptId } from '#shared/notifications/thread-snooze'
@@ -18,14 +17,14 @@ import type { AgentStatusLiveEntryArgs } from './agent-status-live-entry-contrac
 type AgentType = AgentStatusEntry['agentType']
 
 /** Which mirrored host row this client write replaces, kept until the host's next row is adopted. */
-export function replacedHostObservation(
+export function replacedHostRow(
   existing: AgentStatusEntry | undefined
-): Pick<AgentStatusEntry, 'replacedHostObservedAt'> {
-  const replacedHostObservedAt =
+): Pick<AgentStatusEntry, 'replacedHostUpdatedAt'> {
+  const replacedHostUpdatedAt =
     existing?.mirroredEvidenceReceivedAt !== undefined
-      ? agentStatusAuthorityObservedAt(existing)
-      : existing?.replacedHostObservedAt
-  return replacedHostObservedAt !== undefined ? { replacedHostObservedAt } : {}
+      ? existing.updatedAt
+      : existing?.replacedHostUpdatedAt
+  return replacedHostUpdatedAt !== undefined ? { replacedHostUpdatedAt } : {}
 }
 
 export function inheritedWorkingPrompt(
