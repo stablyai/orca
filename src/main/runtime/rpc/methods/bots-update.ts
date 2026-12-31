@@ -9,7 +9,7 @@ import { createBotUpdateSwitchTracker } from '../../../telemetry/bot-outcomes'
 import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
 import { changedBotAnswer } from '../../../bots/team-share/bot-share-scoped-view'
 import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
-import { stopPausedBot } from '../../../bots/chats/bot-pause-stop'
+import { botPauseStopped, resumeBotSeats, stopPausedBot } from '../../../bots/chats/bot-pause-stop'
 import { releaseHeldBotMail } from '../../../bots/chats/bot-paused-mail'
 import { InvalidArgumentError, type RpcContext } from '../core'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
@@ -106,6 +106,9 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   const hasNonSetupFields = Object.keys(persistedUpdates).some(
     (key) => key !== 'agent' && key !== 'launch'
   )
+  if (u.paused === false) {
+    await botPauseStopped(params.botId)
+  }
   let projectChanged = false
   const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }
   const updatePromise = context.runtime.parts.bots.records.update(params.botId, (current) => {
@@ -174,6 +177,9 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   } else if (params.updates.paused === false && !bot.paused) {
     // Every resume, not only a seen transition: a pause still being saved reads as unpaused here.
     releaseHeldBotMail(context.runtime, bot)
+    resumeBotSeats(context.runtime, bot.id).catch((error: unknown) =>
+      console.warn('[bots] could not resume waiting group posts', error)
+    )
   }
   const { removeMember, removeMembers = [], addMembers = [] } = params.updates
   // Who can ask decides who may make this host run commands, so the device that changed it is kept on record.

@@ -118,11 +118,12 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     agentLabel
   )
   const home = ownerWorktreeId ? { worktreeId: ownerWorktreeId, target: props.target } : null
+  const pausedReason = usePausedBotSendHold(home, props.sessionId)
   const hostSendGate = useNativeChatHostSendGate(
     props.target,
     activeAgent,
     hostOutage,
-    usePausedBotSendHold(home, props.sessionId)
+    pausedReason
   )
   const hostHeld = hostSendGate.sendBlockedReason !== null
   const submits = useSubmitReveal(
@@ -417,6 +418,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                     agentName: agentLabel,
                     statedFailures: startFailures,
                     steerHeld: bot.stopControls.stopping || hostHeld,
+                    botPaused: pausedReason !== null,
                     hideSwitchBadge: hidePreWorkSwitchUi,
                     retrySwitches: switchesAgent,
                     focusComposer,

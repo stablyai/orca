@@ -44,7 +44,7 @@ export function NativeChatQueueHeader({
   listId: string
   onToggle: () => void
   onClearAll: () => void
-  /** The chat takes no turn now, as while its bot is paused. */
+  /** The chat's bot is paused, so it takes no turn. */
   resumeHeld: boolean
   onResume: () => void
   sendAll?: { block: AgentSessionQueueBatchBlock | undefined; onPress: () => void }

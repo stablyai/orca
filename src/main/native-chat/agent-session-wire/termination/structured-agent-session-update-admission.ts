@@ -33,11 +33,11 @@ export function updateAllowsSend(
   )
 }
 
-/** Every way a turn starts asks this: a paused bot's chat takes none, and an update may hold them. */
-export function assertChatTakesSend(
-  context: SendHost & { deps: Pick<StructuredAgentSessionHostDeps, 'chatPaused'> },
+type PausableHost = { deps: Pick<StructuredAgentSessionHostDeps, 'chatPaused'> }
+
+export function assertChatNotPaused(
+  context: PausableHost,
   sessionId: string,
-  switchesAgent: boolean,
   founding?: AgentSessionConversationView
 ): void {
   if (context.deps.chatPaused?.(sessionId, founding)) {
@@ -47,6 +47,16 @@ export function assertChatTakesSend(
       'This bot is paused.'
     )
   }
+}
+
+/** Every way a turn starts asks this: a paused bot's chat takes none, and an update may hold them. */
+export function assertChatTakesSend(
+  context: SendHost & PausableHost,
+  sessionId: string,
+  switchesAgent: boolean,
+  founding?: AgentSessionConversationView
+): void {
+  assertChatNotPaused(context, sessionId, founding)
   if (!updateAllowsSend(context, sessionId, switchesAgent)) {
     throw new AgentSessionRefusalError(
       refuseUnclassified('execution_owner_reconciling', TERMINAL_UPDATE_ADMISSION_CLOSED_MESSAGE)
