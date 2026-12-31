@@ -64,6 +64,8 @@ it('keeps a reused child tool ID after compaction without duplicating the copied
     result.run('before')
     call.run('second')
     poll()
+    // The child temporarily disappears before the result reaches the observer.
+    roster.reconcileMissing(new Set())
     result.run('after')
     poll()
 
