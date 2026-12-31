@@ -42,6 +42,13 @@ const REPEATED_CHECK_DELAY_MS = 10 * MINUTE_MS
 /** These would fail the same way after every download of the version. */
 const PERMANENT_FAILURES: ReadonlySet<string> = new Set(['self_check_failed', 'signature_invalid'])
 
+let deliverNow: (() => Promise<void>) | null = null
+
+/** Fetches this version's file without the quiet delay, for a restart the user is about to make. */
+export async function deliverDaemonJitNow(): Promise<void> {
+  await deliverNow?.()
+}
+
 let prestage: ((nextVersion: string) => Promise<void>) | null = null
 
 export async function prestageDaemonJitRuntime(nextVersion: string): Promise<void> {
@@ -250,6 +257,13 @@ export function startDaemonJitDelivery(): void {
     unrefTimer(timer)
   }
 
+  deliverNow = async () => {
+    if (isWanted(current)) {
+      await installOnce(current)
+      // Only a failed Bun start needs it, so the restart does not wait.
+      void prepareFallback()
+    }
+  }
   schedule()
   onStagedBunAotPolicyFetched(schedule)
   onMacDaemonJitUsable(schedule)
@@ -278,5 +292,6 @@ export function startDaemonJitDelivery(): void {
     onStagedBunAotPolicyFetched(null)
     onMacDaemonJitUsable(null)
     prestage = null
+    deliverNow = null
   })
 }

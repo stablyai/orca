@@ -171,6 +171,10 @@ export function BunAotRuntimeExperimentalSetting({
     }
     setRelaunching(true)
     try {
+      if (effectiveEnabled) {
+        // Resolves once the terminal daemon's runtime is here too, so this restart applies all of it.
+        await runtimeApi.install().catch(() => null)
+      }
       await window.api.app.relaunch()
     } catch {
       setRelaunching(false)

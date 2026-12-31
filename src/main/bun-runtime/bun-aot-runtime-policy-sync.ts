@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises'
 import type { BunAotRolloutPolicy } from '#shared/runtime/bun-aot-rollout-policy'
 import type { BunAotRuntimeStatus } from '#shared/runtime/bun-aot-runtime-contract'
 import { unrefTimer } from '#shared/timers/unref-timer'
@@ -17,6 +18,7 @@ import {
 import type { createBunAotRuntimeLifecycleController } from './bun-aot-runtime-lifecycle'
 import type { BunAotRuntimeManager } from './bun-aot-runtime-manager'
 import { reportStagedBunAotHelperTrips } from './bun-aot-staged-rollout'
+import { deliverDaemonJitNow } from './daemon-jit-delivery'
 
 type LifecycleController = ReturnType<typeof createBunAotRuntimeLifecycleController>
 
@@ -216,6 +218,7 @@ export function bindBunAotSettingsAndManagerSync(options: {
   policyChannel: ReleaseAssetPolicyChannel | undefined
   isEnabled: () => boolean
   isExplicitOptOut: () => boolean
+  onOptedIn: () => Promise<void>
   hydrateCachedPolicy: () => Promise<void>
   syncMarker: (knownBinaryPresent?: boolean) => Promise<void>
 }): () => void {
@@ -231,6 +234,7 @@ export function bindBunAotSettingsAndManagerSync(options: {
         void Promise.allSettled([clearPromise, options.hydrateCachedPolicy()]).finally(() => {
           void options.syncMarker()
           manager.notifyRolloutStateChanged()
+          void options.onOptedIn()
         })
         return
       }
@@ -258,6 +262,9 @@ export function bindBunAotSettingsAndManagerSync(options: {
     unsubscribeManager()
   }
 }
+
+/** Past this a restart goes ahead, and the terminal daemon changes runtime at a later one. */
+const DAEMON_JIT_WAIT_MS = 45_000
 
 export function createBunAotIpcActions(options: {
   state: EarlyBunAotSafetyState & {
@@ -296,7 +303,16 @@ export function createBunAotIpcActions(options: {
       ) {
         return manager.getStatus()
       }
-      return manager.install({ clearCircuitBreaker: true })
+      const status = await manager.install({ clearCircuitBreaker: true })
+      if (status.state === 'ready') {
+        const waited = new AbortController()
+        await Promise.race([
+          deliverDaemonJitNow(),
+          delay(DAEMON_JIT_WAIT_MS, undefined, { signal: waited.signal }).catch(() => {})
+        ])
+        waited.abort()
+      }
+      return status
     },
     cancel: () => {
       state.installCancelEpoch += 1

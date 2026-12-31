@@ -14,6 +14,7 @@ import { parseDaemonPidFile } from '../../endpoint/identity/daemon-pid-file-pars
 import { getPsProcessIdentityAsync } from '../../endpoint/identity/daemon-process-identity-query'
 import { inspectProcessLiveness } from '../../endpoint/identity/daemon-process-inspection'
 import { sendDaemonHello } from '../../transport/client/daemon-client-hello-handshake'
+import { getDaemonPidPath } from '../../launch/daemon-spawner'
 import { removeBunDaemonRun } from '../../launch/bun-daemon-run-record'
 import { waitForTargetProcessExit } from '../../launch/daemon-process-exit-probe'
 import { releaseMacDaemonJob } from './macos-daemon-job-state'
@@ -189,6 +190,14 @@ export type MacRecoveryApproval = {
   exactStart?: boolean
 }
 
+/** It gave its address to a successor but still hosts chats, so it may lose its slot and never its life. */
+async function hostsChatsAside(runtimeDir: string, job: RetiredMacDaemonJob): Promise<boolean> {
+  const aside = await readFile(getDaemonPidPath(runtimeDir, job.protocolVersion - 1), 'utf8').catch(
+    () => ''
+  )
+  return parseDaemonPidFile(aside)?.launchNonce === job.launchNonce
+}
+
 async function recoverJob(
   job: RetiredMacDaemonJob,
   userDataPath: string,
@@ -201,6 +210,7 @@ async function recoverJob(
     owner.launchNonce !== job.launchNonce ||
     !Number.isFinite(owner.startedAtMs) ||
     owner.startedAtMs <= 0 ||
+    (await hostsChatsAside(runtimeDir, job)) ||
     !(await isRetiredMacDaemonEndpointRetired(job))
   ) {
     return false
