@@ -62,6 +62,10 @@ export function explicitGhRepoHostname(args: readonly string[]): string | undefi
       value = args[i + 1]
     } else if (args[i].startsWith('--repo=')) {
       value = args[i].slice('--repo='.length)
+    } else if (args[i].startsWith('-R=')) {
+      value = args[i].slice('-R='.length)
+    } else if (args[i].startsWith('-R') && args[i].length > 2 && !args[i].startsWith('-R-')) {
+      value = args[i].slice(2)
     }
     const parts = value?.trim().split('/')
     if (parts?.length === 3 && parts.every(Boolean)) {
