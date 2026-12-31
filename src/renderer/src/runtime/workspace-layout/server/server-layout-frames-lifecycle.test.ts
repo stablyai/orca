@@ -533,53 +533,53 @@ describe('paired server layout frames lifecycle', () => {
     const s = (l: typeof layouts) => senderSnapshot(sender, l, ++seq)
     const send = (...fs: ReturnType<typeof senderSnapshot>[]) =>
       fs.reduce((p, f) => p.then(() => (mocks.streams!.send(st, f), settle())), Promise.resolve())
-    await send(s(layouts))
-    expect(mocks.refresh).toHaveBeenCalledTimes(0)
+    const calls = () => mocks.refresh.mock.calls.length
+    expect((await send(s(layouts)), calls())).toBe(0)
     mocks.refresh.mockRejectedValueOnce(new Error('t'))
     const key = sessionTabsFreshnessKey(ENV, WT)
     const snap = { publicationEpoch: 'e', snapshotVersion: 4 }
     latestSessionTabsSnapshotByWorktree.set(key, snap)
     const redraw = () => (redrawServerLayoutWorkspace(ENV, WT), settle())
-    await redraw()
-    expect(replayableSessionTabsSnapshotByWorktree.get(key)).toEqual(snap)
+    expect((await redraw(), replayableSessionTabsSnapshotByWorktree.get(key))).toEqual(snap)
     const draft = (d: string) => ({ ...layout, editorDrafts: { f: { dirtyDraftContent: d } } })
     await send(sender.records(WT, draft('a'), ++seq), sender.records(WT, draft('b'), ++seq))
-    expect(mocks.refresh).toHaveBeenCalledTimes(1)
-    await send(s(layouts), s(layouts))
+    expect(calls()).toBe(1)
     const call = [ENV, WT, { background: true, errorMode: 'throw' }]
-    expect(mocks.refresh.mock.calls).toEqual([call, call])
+    expect((await send(s(layouts), s(layouts)), mocks.refresh.mock.calls)).toEqual([call, call])
     const pend = async (...fs: ReturnType<typeof senderSnapshot>[]) => {
       const p = Promise.withResolvers<void>()
       return (mocks.refresh.mockReturnValueOnce(p.promise), await send(s({}), s(layouts), ...fs), p)
     }
     const check = async (want: number, next: () => ReturnType<typeof senderSnapshot>[]) => {
-      const p = await pend(...next())
-      const after = mocks.refresh.mock.calls.length
+      const [p, after] = [await pend(...next()), calls()]
       await (p.reject(new Error('stale')), settle()).then(() => send(s(layouts)))
-      expect([after, mocks.refresh.mock.calls.length]).toEqual([want, want])
+      expect([after, calls()]).toEqual([want, want])
     }
     const wsFrame = () => ({ type: 'workspace' as const, key: WT, layout, seq: ++seq })
     await check(4, () => [s({}), s(layouts)])
     await check(6, () => [{ type: 'removed', key: WT, seq: ++seq }, wsFrame()])
     for (const inv of [wsFrame, () => s(layouts)]) {
-      const [n0, p] = [mocks.refresh.mock.calls.length, await pend(inv())]
+      const [n0, p] = [calls(), await pend(inv())]
       await (p.reject(new Error('fail')), settle()).then(redraw).then(redraw)
-      expect(mocks.refresh.mock.calls.length).toBe(n0 + 2)
+      expect(calls()).toBe(n0 + 2)
     }
-    const [n1, tab2] = [
-      mocks.refresh.mock.calls.length,
-      { ...serverTerminalTab('b2', LEAF_ID, 'p2'), kind: 'browser' as const }
-    ]
+    const tab2 = { ...serverTerminalTab('b2', LEAF_ID, 'p2'), kind: 'browser' as const }
     const layoutB: PublishedWorkspaceLayout = {
       ...serverLayout([tab, tab2]),
       browserTabs: [bt, { ...bt, id: 'b2', pageIds: ['page-2'] }]
     }
-    await send(s(layouts))
-    const afterDupA = mocks.refresh.mock.calls.length
-    await send({ type: 'workspace', key: WT, layout: layoutB, seq: ++seq })
-    const afterNewB = mocks.refresh.mock.calls.length
-    await send(s({ [WT]: layoutB }))
-    expect([afterDupA, afterNewB, mocks.refresh.mock.calls.length]).toEqual([n1, n1 + 1, n1 + 1])
+    const lB = { [WT]: layoutB }
+    const wsB = () => ({ type: 'workspace' as const, key: WT, layout: layoutB, seq: ++seq })
+    const [n1, a1] = [calls(), (await send(s(layouts)), calls())]
+    const [a2, a3] = [(await send(wsB()), calls()), (await send(s(lB)), calls())]
+    expect([a1, a2, a3]).toEqual([n1, n1 + 1, n1 + 1])
+    const [n2, pB] = [calls(), await pend(wsB())]
+    const [mid, done] = [calls(), (await (pB.resolve(), settle()), calls())]
+    expect([mid, done, (await send(s(lB)), calls())]).toEqual([n2 + 1, n2 + 2, n2 + 2])
+    const [n3, pR] = [calls(), await pend(wsB(), { type: 'removed', key: WT, seq: ++seq })]
+    const [n4, pH] = [(await (pR.resolve(), settle()), calls()), await pend(wsB())]
+    const afterH = (st.onStatus({ state: 'refused' }), pH.resolve(), await settle(), calls())
+    expect([n4, afterH]).toEqual([n3 + 1, n4 + 1])
     const a = { remotePageId: 'a', environmentId: 'a' }
     Object.defineProperty(a, 'environmentId', { enumerable: true, get: () => (reads++, 'a') })
     const [hA, hAB] = [{ a }, { a, e: { environmentId: 'e', remotePageId: 'e' } }]

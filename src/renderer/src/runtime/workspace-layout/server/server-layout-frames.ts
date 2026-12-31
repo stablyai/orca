@@ -65,15 +65,12 @@ const needsClientHostedPlacementRefresh = (s: AppState, e: string, w: string, sk
     }
   }
   const pages = rows.map(([id, c]) => `${id}:${c ? 1 : 0}`).join('\0')
-  if (skip === pages) {
-    return null
-  }
-  const ids = rows.flatMap(([id, c]) => {
+  const miss = ([id, c]: [string, boolean]) => {
     const h = s.remoteBrowserPageHandlesByPageId[id]
     const ok = (!h || h.environmentId === e) && (c || (h && isClientHostedBrowserPageHandle(h)))
     return ok && (!h?.placement || h.restoredFromSession === true) ? [id] : []
-  })
-  return [ids.sort().join('\0'), pages] as const
+  }
+  return skip === pages ? null : ([rows.flatMap(miss).sort().join('\0'), pages] as const)
 }
 
 /** Every workspace this window mirrors from this server, visited or not: its frames are the only source of its tabs. */
@@ -161,7 +158,10 @@ function openServerFrames(
   }
   // Bound once the sync exists: a stream refused while opening hands back before then.
   let releaseShown = (): void => {}
-  let replayed = new Map<string, { sig: string; pages: string; rev: number; dirty: boolean }>()
+  let replayed = new Map<
+    string,
+    { sig: string; pages: string; rev: number; dirty: boolean; done: boolean; queued: boolean }
+  >()
   const checkedRev = new Map<string, number>()
   const handBack = (notifyMainUnfreeze = false): void => {
     live = false
@@ -207,13 +207,11 @@ function openServerFrames(
         replayed.forEach((e, k) => (liveKeys.has(k) ? (e.dirty = true) : replayed.delete(k)))
         checkedRev.clear()
       } else {
-        const ws =
-          translated.type === 'records'
-            ? translated.workspaces
-            : [{ key: translated.key, change: translated.type, tabs: true, browserTabs: true }]
+        const t = translated
+        const ws = t.type === 'records' ? t.workspaces : [{ key: t.key, change: t.type }]
         for (const c of ws) {
           const e = c.change === 'removed' ? (replayed.delete(c.key), null) : replayed.get(c.key)
-          const hit = c.change !== 'records' || c.tabs || c.browserTabs
+          const hit = c.change !== 'records' || ('tabs' in c && (c.tabs || c.browserTabs))
           void (hit && (e && (e.dirty = true), checkedRev.delete(c.key)))
         }
       }
@@ -241,31 +239,39 @@ function openServerFrames(
       orphanPruner.prune(keys)
       translator.markHydrated(keys)
       awaited.noteDrawn(keys)
-      const [state, envRev] = [store.getState(), readBrowserPageHandlesEnvRevision(environmentId)]
       const opts = { background: true, errorMode: 'throw' as const }
-      for (const key of keys) {
+      const check = (key: string): void => {
+        const [s, rev] = [store.getState(), readBrowserPageHandlesEnvRevision(environmentId)]
         const fKey = sessionTabsFreshnessKey(environmentId, key)
-        if (checkedRev.get(key) === envRev || !latestSessionTabsSnapshotByWorktree.has(fKey)) {
-          continue
+        if (checkedRev.get(key) === rev || !latestSessionTabsSnapshotByWorktree.has(fKey)) {
+          return
         }
-        const prev = replayed.get(key)
-        const skip = prev?.rev === envRev ? prev.pages : undefined
-        const res = needsClientHostedPlacementRefresh(state, environmentId, key, skip)
-        if (!res || !res[0] || prev?.sig === res[0]) {
-          void (res && !res[0] && (replayed.delete(key), checkedRev.set(key, envRev)))
-          void (res?.[0] && prev && ((prev.rev = envRev), (prev.pages = res[1])))
-          continue
+        const [p, active] = (checkedRev.set(key, rev), [replayed.get(key), replayed])
+        const skip = p?.rev === rev ? p.pages : undefined
+        const res = needsClientHostedPlacementRefresh(s, environmentId, key, skip)
+        const [sig, pages] = res ?? ['', '']
+        if (!res || !sig || (p && (!p.done || p.sig === sig))) {
+          if (res && p && !p.done) {
+            void (sig ? (p.queued ||= p.sig !== sig) : ((p.sig = ''), (p.queued = false)))
+          } else if (res) {
+            void (p && sig ? ((p.rev = rev), (p.pages = pages)) : replayed.delete(key))
+          }
+          return
         }
-        const entry = { sig: res[0], pages: res[1], rev: envRev, dirty: false }
-        const active = replayed
-        void (active.set(key, entry), checkedRev.delete(key))
-        acceptReplayedWebSessionTabsSnapshot(environmentId, key)
-        const req = refreshWebRuntimeSessionTabsSnapshot(environmentId, key, opts)
-        void Promise.resolve(req).catch(() => {
-          const same = replayed === active && active.get(key) === entry
-          void (same && (active.delete(key), !entry.dirty && checkedRev.set(key, envRev)))
-        })
+        const entry = { sig, pages, rev, dirty: false, done: false, queued: false }
+        void (active.set(key, entry), acceptReplayedWebSessionTabsSnapshot(environmentId, key))
+        const settle = (ok: boolean): void => {
+          if (replayed === active && active.get(key) === entry) {
+            const run = () => (checkedRev.delete(key), entry.queued && check(key))
+            void (ok
+              ? ((entry.done = true), entry.queued ? run() : !entry.sig && active.delete(key))
+              : (active.delete(key), (entry.dirty || entry.queued) && run()))
+          }
+        }
+        const req = Promise.resolve(refreshWebRuntimeSessionTabsSnapshot(environmentId, key, opts))
+        void req.then(settle.bind(null, true), settle.bind(null, false))
       }
+      keys.forEach(check)
     },
     arrivingFiles: translator.arrivingFiles,
     onStatus: (status) => {
