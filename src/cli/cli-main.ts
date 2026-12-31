@@ -123,6 +123,11 @@ export async function runCliMain(
     printHelp(COMMAND_SPECS, parsed.commandPath)
     return
   }
+  // Resolve before routing so client selection, error hints and timeout probes agree on --on.
+  const workerHost = defaultWorkerHost(parsed.commandPath, parsed.flags)
+  if (workerHost) {
+    parsed.flags.set('on', workerHost)
+  }
   const json = parsed.flags.has('json')
   let environmentId: string | undefined
   const localOnly = ignoresRemoteSelection(parsed.commandPath, parsed.flags)
@@ -131,6 +136,12 @@ export async function runCliMain(
   try {
     // Report invalid commands before runtime lookup can mask them with connection errors.
     validateCommandAndFlags(COMMAND_SPECS, parsed)
+    if (workerHost && parsed.flags.has('retry-request')) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'The worker host default may have changed. Retry with the original --on <server> or --environment local. Nothing was sent.'
+      )
+    }
     if (isInertAntigravityMcpConnect(parsed.commandPath, parsed.flags, process.env)) {
       const { serveNoTools } = await import('../main/mcp-servers/agent-files/mcp-connect-bridge.js')
       await serveNoTools(readOrcaCliVersion() ?? '0.0.0')
@@ -222,7 +233,8 @@ export async function runCliMain(
           remotePairingCode,
           remoteEnvironment,
           resolveOrchestrationCliExecutable(),
-          argv,
+          // A suggested retry must still reach this worker host after the shell default changes.
+          workerHost ? [...argv, `--on=${workerHost}`] : argv,
           storeEnvironment !== null
         )
         return client
@@ -281,6 +293,27 @@ export function runCliExecutable(argv: string[], cwd: string): Promise<void> {
 }
 
 const ON_CALLERS_ORCA_COMMANDS: ReadonlySet<string> = new Set(['send', 'reply', 'worker-start'])
+
+/** A worker-only default must never redirect a command already aimed at another Run home. */
+function defaultWorkerHost(
+  commandPath: readonly string[],
+  flags: ReadonlyMap<string, string | boolean>
+): string | undefined {
+  if (
+    commandPath[0] !== 'orchestration' ||
+    commandPath[1] !== 'worker-start' ||
+    flags.has('on') ||
+    flags.has('environment') ||
+    flags.has('pairing-code') ||
+    process.env.ORCA_ENVIRONMENT?.trim() ||
+    process.env.ORCA_PAIRING_CODE?.trim() ||
+    process.env.ORCA_REMOTE_PAIRING?.trim()
+  ) {
+    return undefined
+  }
+  const server = process.env.ORCA_WORKER_HOST?.trim()
+  return server && !isLocalEnvironmentSelector(server) ? server : undefined
+}
 
 function runsOnCallersOrca(
   commandPath: readonly string[],
