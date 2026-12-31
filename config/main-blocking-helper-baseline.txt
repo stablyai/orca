@@ -86,7 +86,6 @@
 2 src/main/bots/chats/bot-chat-session.ts
 4 src/main/bots/chats/bot-finished-chat-close.ts
 4 src/main/bots/chats/bot-finished-chat-sweeps.ts
-1 src/main/bots/chats/bot-launch-sync.ts
 1 src/main/bots/chats/bot-mail-chat.ts
 1 src/main/bots/chats/bot-own-chat-panes.ts
 1 src/main/bots/chats/bot-recent-chats.ts
@@ -1292,7 +1291,7 @@
 2 src/main/runtime/rpc/dispatcher.ts
 2 src/main/runtime/rpc/methods/accounts/accounts.ts
 3 src/main/runtime/rpc/methods/accounts/usage-credentials.ts
-2 src/main/runtime/rpc/methods/bots-update.ts
+1 src/main/runtime/rpc/methods/bots-update.ts
 2 src/main/runtime/rpc/methods/bots.ts
 1 src/main/runtime/rpc/methods/bots/access/write-turn.ts
 2 src/main/runtime/rpc/methods/bots/chats/chat-tree.ts

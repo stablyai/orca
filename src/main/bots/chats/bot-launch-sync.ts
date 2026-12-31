@@ -16,7 +16,6 @@ import type { LaunchOptionsStageTarget } from '../../runtime/agent-session/recor
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { workspaceConversationKeys } from '../../runtime/agent-session/records/agent-session-conversation-key-index'
 import { structuredWorkerIdentities } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-identity'
-import { readBotGroupPermissionSessions } from '../groups/bot-group-permission-sessions'
 import { botHomeRootOf } from '../workspaces/bot-home-chat-name'
 import { botDefaultTarget } from './bot-provider-switch-sync'
 import { botEffectiveLaunchOptions } from './bot-start-options'
@@ -26,33 +25,37 @@ const SEAT_BATCH = 200
 type BotLaunchSyncStatus = 'synced' | 'host_unavailable' | 'superseded' | 'failed'
 const launchSyncQueues = new Map<string, Promise<void>>()
 
-function excludedNonHomeRoots(
+function stillCurrent(runtime: OrcaRuntimeService, bot: Bot): boolean {
+  const current = runtime.parts.bots.records.list().find((entry) => entry.id === bot.id)
+  return current?.agent === bot.agent && current.launchRevision === bot.launchRevision
+}
+
+async function botLaunchTargets(
   runtime: OrcaRuntimeService,
   botId: string,
   nonHomeRoots: readonly string[],
   rootOf: (sessionId: string) => string
-): Set<string> {
-  const rows = runtime.parts.orchestration
-    .getOrchestrationDb()
-    .db.prepare(
-      'SELECT DISTINCT assignee_orca_session_id FROM dispatch_contexts WHERE assignee_orca_session_id IN (SELECT value FROM json_each(?))'
-    )
-    .all(JSON.stringify(nonHomeRoots))
-  const excluded = new Set(
-    rows
-      .map((r) => (r && typeof r === 'object' ? Object.values(r)[0] : null))
-      .filter((id): id is string => typeof id === 'string')
-  )
+) {
+  const ownIds = nonHomeRoots.length
+    ? runtime.parts.commands.automations
+        .listForScope()
+        .automations.filter(
+          (a) => a.bot?.botId === botId && a.bot.runsIn === 'new' && a.bot.agentSetup
+        )
+        .map((a) => a.id)
+    : []
+  const { excluded, seats } =
+    await runtime.parts.orchestration.orchestrationDatabase.botLaunchTargets({
+      botId,
+      roots: nonHomeRoots,
+      automationIds: ownIds
+    })
   // A worker already has its own launch when its chat opens, before the dispatch records its session.
   for (const root of nonHomeRoots) {
     if (structuredWorkerIdentities.getBySessionId(root)) {
       excluded.add(root)
     }
   }
-  const ownIds = runtime.parts.commands.automations
-    .listForScope()
-    .automations.filter((a) => a.bot?.botId === botId && a.bot.runsIn === 'new' && a.bot.agentSetup)
-    .map((a) => a.id)
   for (const runs of ownIds.length
     ? runtime.parts.commands.automations.listRunsByAutomation(ownIds).values()
     : []) {
@@ -62,18 +65,7 @@ function excludedNonHomeRoots(
       }
     }
   }
-  const own = new Set(ownIds)
-  const recorded = own.size
-    ? runtime.parts.orchestration
-        .getOrchestrationDb()
-        .botConversationActsFor.listBotConversationActsFor(nonHomeRoots)
-    : []
-  for (const [root, { automationId }] of recorded) {
-    if (automationId && own.has(automationId)) {
-      excluded.add(root)
-    }
-  }
-  return excluded
+  return { excluded, seats }
 }
 
 /** Room and thread seats take each key the save edited over a value picked in the room; a model edit brings the whole launch. */
@@ -83,7 +75,8 @@ async function syncGroupSeats(
   botId: string,
   committed: Pick<Bot, 'agent' | 'launch'>,
   previousSetup: Pick<Bot, 'agent' | 'launch'> | undefined,
-  changedBy: AgentSessionChangeOrigin | undefined
+  changedBy: AgentSessionChangeOrigin | undefined,
+  seatIds: readonly string[]
 ): Promise<void> {
   const next = botLaunchSeedOptions(committed.launch)
   const previous = botLaunchSeedOptions(previousSetup?.launch)
@@ -94,7 +87,6 @@ async function syncGroupSeats(
   if (editedKeys.length === 0) {
     return
   }
-  const seatIds = readBotGroupPermissionSessions(runtime).byBotId.get(botId) ?? []
   const options = botEffectiveLaunchOptions(
     runtime.parts.host.requireStore().getSettings(),
     committed
@@ -140,7 +132,14 @@ export function syncBotGroupSeats(
       if (!host || bot?.agent !== committed.agent) {
         return
       }
-      await syncGroupSeats(runtime, host, botId, committed, previousSetup, changedBy)
+      const { seats } = await runtime.parts.orchestration.orchestrationDatabase.botLaunchTargets({
+        botId,
+        roots: [],
+        automationIds: []
+      })
+      if (stillCurrent(runtime, bot)) {
+        await syncGroupSeats(runtime, host, botId, committed, previousSetup, changedBy, seats)
+      }
     } catch (error: unknown) {
       console.warn("[bots] could not propagate a Home pick to bot's group seats", botId, error)
     }
@@ -225,12 +224,17 @@ export function syncBotLaunchOptions(
           ? [{ sessionId, expectedHomeKey, targetSelection: null }]
           : []
       })
-      const excluded =
-        nonHomeRootSet.size > 0
-          ? excludedNonHomeRoots(runtime, bot.id, [...nonHomeRootSet], rootOf)
-          : null
+      const { excluded, seats } = await botLaunchTargets(
+        runtime,
+        bot.id,
+        [...nonHomeRootSet],
+        rootOf
+      )
+      if (!stillCurrent(runtime, bot)) {
+        return 'superseded'
+      }
       const targetIds = candidates
-        .filter((c) => homeRoots.has(c.root) || !excluded?.has(c.root))
+        .filter((c) => homeRoots.has(c.root) || !excluded.has(c.root))
         .map((c) => c.sessionId)
       await host.mutations.applyLaunchOptionsBatch(targetIds, {
         provider: bot.agent,
@@ -239,7 +243,7 @@ export function syncBotLaunchOptions(
         ...(changedBy ? { changedBy } : {}),
         ...(stageTargets.length > 0 ? { stageTargets } : {})
       })
-      await syncGroupSeats(runtime, host, bot.id, committed, previousSetup, changedBy)
+      await syncGroupSeats(runtime, host, bot.id, committed, previousSetup, changedBy, seats)
       return 'synced'
     } catch (error: unknown) {
       console.warn("[bots] could not propagate updated launch options to bot's chats", botId, error)

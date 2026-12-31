@@ -1,6 +1,7 @@
 // The orchestration reader thread: read-only queries over the orchestration database, off the runtime's
 // thread. One request at a time (the client serializes them); each read's snapshot begins when it
 // arrives, so it sees every commit main finished before sending it.
+import { readBotLaunchTargets } from './bot-launch-targets'
 import { parentPort } from 'node:worker_threads'
 import Database from '../../../../sqlite/sync-database'
 import { SqliteIdleShrinkTimer } from '../../../../sqlite/row-cache/sqlite-idle-shrink-timer'
@@ -103,6 +104,8 @@ function runRead(
   request: OrchestrationReaderRequest
 ): unknown {
   switch (request.read) {
+    case 'botLaunchTargets':
+      return readBotLaunchTargets(connection, request.args)
     case 'peerWorkerReportPage':
       return readPeerWorkerReportPage(connection, request.args)
     case 'consumedWorkerReports':

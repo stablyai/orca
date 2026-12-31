@@ -1,4 +1,5 @@
 // Electron-free: shared by the orchestration reader thread and its client.
+import type { readBotLaunchTargets } from './bot-launch-targets'
 import type { ConnectorWorkerCandidates } from '../connector-workers/connector-worker-candidates'
 import type {
   WorkerTerminalListPageReadArgs,
@@ -38,6 +39,10 @@ import type {
 
 /** Each read the thread runs, by name, with its arguments and answer. */
 export type OrchestrationReads = {
+  botLaunchTargets: {
+    args: Parameters<typeof readBotLaunchTargets>[1]
+    value: ReturnType<typeof readBotLaunchTargets>
+  }
   peerWorkerReportPage: {
     args: Parameters<typeof readPeerWorkerReportPage>[1]
     value: ReturnType<typeof readPeerWorkerReportPage>

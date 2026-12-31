@@ -1,6 +1,7 @@
 import { onTestFinished } from 'vitest'
 import type { BotGroup } from '#shared/bots/groups/bot-group'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { readBotLaunchTargets } from '../../runtime/orchestration/db/reader-worker/bot-launch-targets'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { runtimeBotGroups } from './bot-group-runtime'
 
@@ -37,6 +38,10 @@ export function setup({
         ...bots
       },
       orchestration: {
+        orchestrationDatabase: {
+          botLaunchTargets: async (args: Parameters<typeof readBotLaunchTargets>[1]) =>
+            readBotLaunchTargets(db, args)
+        },
         getOrchestrationDb: () => db,
         getExistingOrchestrationDbForReceipts: () => db
       },
