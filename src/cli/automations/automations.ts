@@ -119,12 +119,18 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     })
     if (options) {
       const scheduleHealth = await readScheduleHealth(client, result.result.automation, options)
-      const { state, completed, noWork } = scheduleHealth
+      const { state, completed, noWork, slots } = scheduleHealth
       printAutomationResult(
         { ...result, result: { ...result.result, scheduleHealth } },
         json,
         (value) =>
-          `${formatAutomationShow(value)}\nschedule health: ${state} (${options.slots} slots, ${completed} completed, ${noWork} no work)`
+          [
+            formatAutomationShow(value),
+            `schedule health: ${state} (${slots.length}/${options.slots} slots, ${completed} completed, ${noWork} no work)`,
+            ...slots.map(
+              (slot) => `  ${new Date(slot.scheduledFor).toISOString()}  ${slot.outcome}`
+            )
+          ].join('\n')
       )
       return
     }
