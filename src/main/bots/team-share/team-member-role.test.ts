@@ -269,6 +269,23 @@ describe('a team Member', () => {
     )
   })
 
+  it('gives somebody whose connection only chats none of those settings', async () => {
+    const r = await rig()
+    const mate = await matesComputer(r, { worksInWorkspaces: false })
+    const { botId } = TEAMMATE
+    const { records } = r.runtime.parts.bots
+    await records.update(botId, { permissionMode: 'ask', lookAround: { on: false } })
+    const updates = { permissionMode: 'full-access' }
+    expect(await mate.call('bots.update', { botId, updates })).toMatchObject({ ok: false })
+    expect(records.list().find(({ id }) => id === botId)?.permissionMode).toBe('ask')
+    // What they could change before stays, and its answer shows no more than the list.
+    const renamed = await mate.call('bots.update', { botId, updates: { name: 'Two' } })
+    expect(renamed).toMatchObject({ ok: true })
+    for (const seen of [renamed, await mate.call('bots.list')]) {
+      expect(JSON.stringify(seen)).not.toMatch(/permissionMode|lookAround|agentPermission/)
+    }
+  })
+
   it('renames, deletes and rewinds only their own chats, and rewinds no files', async () => {
     const r = await rig()
     await saveTeam(r, team('member'))

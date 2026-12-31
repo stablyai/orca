@@ -128,7 +128,7 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
 
       const teammate: RpcContext = {
         ...owner,
-        callerScope: { kind: 'bot-share', botId: 'bot-1', accountId: 'acct-2' }
+        callerScope: { kind: 'bot-share', workspaceTier: true, botId: 'bot-1', accountId: 'acct-2' }
       }
       await updateBot({ botId: 'bot-1', updates: { permissionMode: 'full-access' } }, teammate)
       expect(mode()).toBe('full-access')

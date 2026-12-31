@@ -6,6 +6,7 @@ import { ownerOnly } from './bots/access/caller-gates'
 import { withoutOlderAppPeople } from './bots/connectors/older-app-disconnect'
 import { prepareBotAgentSetupUpdate } from '../../../bots/settings/bot-agent-setup-validation'
 import { createBotUpdateSwitchTracker } from '../../../telemetry/bot-outcomes'
+import { teammateHasSettings } from '../callers/rpc-caller-scope'
 import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
 import { changedBotAnswer } from '../../../bots/team-share/bot-share-scoped-view'
 import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
@@ -60,7 +61,8 @@ const changesAny = (updates: BotUpdateParams['updates'], fields: readonly BotUpd
 
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   const u = params.updates
-  const isTeammate = Boolean(botShareScopeOf(context))
+  const share = botShareScopeOf(context)
+  const isTeammate = share !== null
   if (u.slackMirror !== undefined) {
     const refusal = 'Only the owner can change what posts to Slack'
     ownerOnly(context, refusal)
@@ -80,6 +82,11 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   }
   if (changesAny(u, [...WHO_CAN_ASK, ...PROJECTS, 'permissionMode'])) {
     ownerOnly(context, 'Only your owner changes your Who can ask or permissions, in Orca.')
+  }
+  if (share && u.permissionMode !== undefined && !teammateHasSettings(share)) {
+    throw new InvalidArgumentError(
+      'Only somebody with full access changes this, on their computer.'
+    )
   }
   if (isTeammate) {
     // What stays the owner's for somebody with full access too.
