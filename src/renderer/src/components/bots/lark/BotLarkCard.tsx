@@ -182,7 +182,7 @@ export function BotLarkCard(p: {
     : requireTopicMention
       ? t(
           'bots.lark.connection.howToAskTopicMentionRequired',
-          'Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group. Quote its reply in main chat, or mention <code>@{{name}}</code> again for each follow-up in a group topic.',
+          'Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group. Quote its reply in the main group chat, or mention <code>@{{name}}</code> again for each follow-up in a group topic.',
           { name: appName, ...HOW_TO_ASK_ESCAPED }
         )
       : t(

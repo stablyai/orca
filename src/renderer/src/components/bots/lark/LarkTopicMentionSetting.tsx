@@ -32,7 +32,7 @@ export function LarkTopicMentionSetting({
   const title = t('bots.lark.connection.requireTopicMentionTitle', 'Require @mention in topics')
   const detail = t(
     'bots.lark.connection.requireTopicMentionDetail',
-    'Keep reading group messages, but only respond in group topics when a message mentions @{{name}}. Direct messages and main-chat quote replies are unchanged.',
+    'Keep reading group messages, but only respond in group topics when a message mentions @{{name}}. Applies to group topic replies only; direct messages and main group chat replies keep existing behavior.',
     { name: appName }
   )
 

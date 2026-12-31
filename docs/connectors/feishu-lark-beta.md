@@ -40,7 +40,7 @@ Open **Connectors → Add → Feishu / Lark** and choose your region. Feishu set
 1. **Direct message:** Send `Summarize today's deploy` to your newly created app (for example `Scout`). Verify the `👀` reaction, live-updating status card with **Stop**, and final answer card.
 2. **Group `@mention`:** Add the app to a test group and send `@Scout check staging logs`. Confirm the answer is a normal message that quotes yours, then quote that answer without a mention to follow up. A quick question leaves only the answer; after 20 seconds a status card with **Stop** appears. Before that, quoting your question with `stop` stops it.
 3. **Threads:** Mention the app inside a thread, then send an unmentioned follow-up there. The follow-up shows only the reaction until its first step or question, then the status card; a follow-up the assistant stays silent on leaves nothing if it took no step, and a short `Done` line if it did.
-   - **Require `@mention` in topics (optional):** Under **Settings → Bots → Connectors → Feishu / Lark → Group topics**, the bot owner can turn on **Require `@mention` in topics** (off by default). This keeps `im:message.group_msg` read access intact while ignoring any group-topic follow-up that does not include a structured `@mention` of the current bot (unmentioned replies, `@other`, `@all`, or plain-text `@BotName` are ignored before calling the model). Direct messages, main-chat quote replies, and `Stop` are unchanged.
+   - **Require `@mention` in topics (optional):** Under **Settings → Bots → Connectors → Feishu / Lark → Group topics**, the bot owner can turn on **Require `@mention` in topics** (off by default). This keeps `im:message.group_msg` read access intact while ignoring any group-topic follow-up that does not include a structured `@mention` of the current bot (unmentioned replies, `@other`, `@all`, or plain-text `@BotName` are ignored before calling the model). Applies to group topic replies only (no exemption for group owners or admins); direct messages, main group chat quote replies, and `Stop` keep existing behavior.
 4. **Interactive cards:** Trigger an approval or question prompt and click a button on both desktop and mobile. Confirm the card resolves within 3 seconds, invited **Who can ask** members can answer or approve prompts, and uninvited people are refused.
 5. **Who can ask:** Have an uninvited teammate `@mention` the app (expect one plain-text decline per hour). Add them under **Who can ask** in Orca and confirm their next mention succeeds.
 6. **Long replies:** Trigger a response larger than 24 KB and confirm Orca posts a summary card plus a `reply.md` file attachment.
@@ -83,7 +83,7 @@ Secrets (`App Secret`, tokens), message contents, usernames, and chat/org names 
 
 - 保留读取群消息权限（`im:message.group_msg`），下次 `@` 机器人在话题中追问时仍可读取话题上下文。
 - 开启后，群话题（含已跟进话题）中的每条追问在调用模型前都必须包含指向当前机器人的结构化 `@mention`；未 `@`、只 `@` 他人、`@all` 或仅文本同名均会被静默忽略。
-- 私聊、普通群主聊天引用回复、权限校验和 Stop 行为不受影响。
+- 仅影响群内话题回复（无群主或管理员免 @ 豁免）；私聊、群聊主会话（群里的主聊天区）引用回复、权限校验和 Stop 行为仍按原有规则处理。
 
 ### 反馈问题与导出脱敏诊断信息
 
