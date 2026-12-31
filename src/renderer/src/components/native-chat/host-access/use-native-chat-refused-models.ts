@@ -59,13 +59,15 @@ export function useNativeChatRefusedModels({
   sessionId,
   journalItems,
   submissions,
-  backgroundWork
+  backgroundWork,
+  isWorking
 }: {
   target: RuntimeClientTarget
   sessionId: string
   journalItems: readonly AgentJournalRenderItem[]
   submissions: readonly AgentJournalSubmission[]
   backgroundWork: boolean
+  isWorking: boolean
 }): NativeChatRefusedModels | null {
   const remoteGoesOn = useRuntimeHostStatusViewSelector(
     target.kind === 'environment' ? target.environmentId : null,
@@ -103,6 +105,8 @@ export function useNativeChatRefusedModels({
   }, [settling])
 
   const retryMessageId = waiting?.clientMessageId
+  // Beside a working agent, Send again would read as if the message already went.
+  const sendsAgain = retryMessageId !== undefined && !backgroundWork && !isWorking
   return useMemo(() => {
     if (!refused) {
       return null
@@ -135,7 +139,7 @@ export function useNativeChatRefusedModels({
         goingOn,
         shows: landing ? 'landing' : updated ? 'updated' : 'offer',
         sendAgain:
-          retryMessageId && !backgroundWork
+          retryMessageId && sendsAgain
             ? { run: () => sendAgain(retryMessageId), busy: resendingThis }
             : null
       },
@@ -150,7 +154,7 @@ export function useNativeChatRefusedModels({
     updated,
     landing,
     goingOn,
-    backgroundWork,
+    sendsAgain,
     resendingThis,
     target,
     sessionId

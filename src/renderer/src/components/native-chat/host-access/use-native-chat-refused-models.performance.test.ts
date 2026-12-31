@@ -4,7 +4,11 @@ import { renderHook } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
-import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalSubmission
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import { noteRevisedInPlace } from '#shared/agent-session/view/revised-in-place-lists'
 import { AGENT_SESSION_UPDATE_CONTINUATION_NOTE } from '#shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
 import { selectStructuredAgentTurnBars } from '#shared/agent-session/view/structured-agent-session-turn-timing'
@@ -12,6 +16,9 @@ import { createNativeChatQuietSettledTurnsReader } from '#shared/native-chat/tra
 import { useNativeChatRefusedModels } from './use-native-chat-refused-models'
 
 const TARGET = { kind: 'local' } as const
+const TOO_OLD = agentSessionFailureFact('modelUnavailable', {
+  cliTooOld: { model: 'Opus 5.5', agent: 'claude', minVersion: '2.1.280' }
+})
 
 function row(itemId: string, body: AgentJournalRenderItem['body']): AgentJournalRenderItem {
   return { itemId, body, revision: 1, sequence: 1, observedAt: 1 }
@@ -20,12 +27,7 @@ function row(itemId: string, body: AgentJournalRenderItem['body']): AgentJournal
 const refusal = (itemId: string) =>
   row(itemId, {
     kind: 'status',
-    ...agentSessionFailureWords(
-      agentSessionFailureFact('modelUnavailable', {
-        cliTooOld: { model: 'Opus 5.5', agent: 'claude', minVersion: '2.1.280' }
-      }),
-      { surface: 'row' }
-    )
+    ...agentSessionFailureWords(TOO_OLD, { surface: 'row' })
   })
 
 const person = (itemId: string) =>
@@ -40,7 +42,8 @@ it.each([300, 3_000])('keeps one answer across %i unrelated row changes', (updat
         sessionId: 'chat',
         journalItems,
         submissions: [],
-        backgroundWork: false
+        backgroundWork: false,
+        isWorking: false
       }),
     { initialProps: { journalItems: refused } }
   )
@@ -98,7 +101,8 @@ it.each([300, 3_000])('reads no history for a status that changes %i times', (up
         sessionId: 'chat',
         journalItems,
         submissions,
-        backgroundWork: false
+        backgroundWork: false,
+        isWorking: false
       })
       const journal = { items: journalItems, submissions }
       return { models, turns: readTurns(settled, journal, [...(models?.quietTurns ?? [])]) }
@@ -149,7 +153,8 @@ it('holds the wait for Claude until the chat says it was asked to continue', () 
         sessionId: 'chat',
         journalItems,
         submissions: [],
-        backgroundWork: false
+        backgroundWork: false,
+        isWorking: false
       })?.waiting,
     { initialProps: { journalItems: refused } }
   )
@@ -163,6 +168,43 @@ it('holds the wait for Claude until the chat says it was asked to continue', () 
   // A person's own message is waited on at once.
   rerender({ journalItems: [...refused, person('mine')] })
   expect(result.current).toBeNull()
+})
+
+// Else "Send again" stands right above "Waiting for Claude…", as if the message already went.
+it('offers Send again only once the agent stops working, keeping one answer without it', () => {
+  const unsent = person(agentJournalSubmissionKey('unsent'))
+  const submissions: AgentJournalSubmission[] = [
+    {
+      clientMessageId: 'unsent',
+      fence: 1,
+      payloadFingerprint: 'f',
+      providerItemId: null,
+      submittedAt: 1,
+      resolvedAt: 1,
+      dispatchState: 'rejected',
+      ...agentSessionFailureWords(TOO_OLD, { surface: 'rejection' })
+    }
+  ]
+  const { result, rerender } = renderHook(
+    (props: {
+      journalItems: AgentJournalRenderItem[]
+      isWorking: boolean
+      backgroundWork: boolean
+    }) => useNativeChatRefusedModels({ target: TARGET, sessionId: 'chat', submissions, ...props }),
+    { initialProps: { journalItems: [unsent], isWorking: false, backgroundWork: true } }
+  )
+  const journalItems = [unsent]
+  expect(result.current?.waiting).toMatchObject({ goesOn: 'unsent', sendAgain: null })
+  rerender({ journalItems, isWorking: true, backgroundWork: false })
+  expect(result.current?.waiting).toMatchObject({ goesOn: 'unsent', sendAgain: null })
+  rerender({ journalItems, isWorking: false, backgroundWork: false })
+  expect(result.current?.waiting?.sendAgain).toMatchObject({ busy: false })
+
+  const passed = [unsent, person('next')]
+  rerender({ journalItems: passed, isWorking: false, backgroundWork: false })
+  const idle = result.current
+  rerender({ journalItems: passed, isWorking: true, backgroundWork: false })
+  expect(result.current).toBe(idle)
 })
 
 it.each([300, 3_000])(

@@ -220,7 +220,8 @@ export function useNativeChatStructuredPaneNotices({
     ...props,
     journalItems: controller.journalItems,
     submissions: controller.submissions,
-    backgroundWork
+    backgroundWork,
+    isWorking: controller.isWorking
   })
   const rowSetup = useMemo(
     () => ({ ...setup, signInInComposer, backgroundWork, refusedModels }),
