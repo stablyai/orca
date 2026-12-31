@@ -180,6 +180,7 @@ export class AutomaticPaneMover {
         current.incarnationId === incarnationId && current.launchToken === launchToken
       const canMoveNow = () =>
         enabled() &&
+        !terminal.keepsAccount?.() &&
         terminal.resumes &&
         sameAccount() &&
         options?.isCurrent?.() !== false &&

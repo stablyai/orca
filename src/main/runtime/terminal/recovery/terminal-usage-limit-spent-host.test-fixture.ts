@@ -41,7 +41,7 @@ const LIMIT_FN = {
 } as const
 
 export function spentHostTerminal(input: {
-  o: PaneRestartOptions
+  o: PaneRestartOptions & { keepsAccount?: () => boolean }
   now: () => number
   root: string
   order: readonly string[]
@@ -176,6 +176,7 @@ export function spentHostTerminal(input: {
     switch: switchSpy,
     terminal: {
       agents: [provider],
+      keepsAccount: o.keepsAccount,
       resumes: o.resumes ?? true,
       limit: LIMIT_FN[provider],
       panes: async () => panes,

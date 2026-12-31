@@ -9,6 +9,7 @@ import type { GlobalSettings } from '../../../../shared/settings/global-settings
 import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
 import { isAgyAccountCoolingDown } from '../../../antigravity/accounts/agy-quota-group'
 import { agyTerminalIsForeign } from '../../../antigravity/credentials/agy-terminal-authority'
+import { manualAccountMovesEnabled } from '../../../providers/accounts/manual-account-moves'
 import { normalizeClaudeRuntimeSelection } from '../../../claude-accounts/selection/runtime-selection'
 import {
   detectAntigravityTerminalUsageLimit,
@@ -137,6 +138,14 @@ export function createClaudeAutomaticTerminalAdapter(
   }
   return {
     agents: ['claude'],
+    keepsAccount: () => {
+      if (!manualAccountMovesEnabled('claude')) {
+        return false
+      }
+      const settings = rt.store()?.getSettings()
+      const pick = settings && normalizeClaudeRuntimeSelection(settings).hostPick
+      return pick?.by === 'person' && pick.keep === true
+    },
     resumes: true,
     limit: detectClaudeTerminalUsageLimit,
     noteOffHostLimit: offHostLimitRecorder(rt.store, 'claude', hasRecoveredAfter),

@@ -254,6 +254,9 @@ export async function moveLimitedTerminalPane(args: {
 }): Promise<TerminalMoveOutcome> {
   const { adapter, pane, account, limit, mover, deps, deadline, isCurrent } = args
   const terminal = adapter.terminal!
+  if (terminal.keepsAccount?.()) {
+    return { outcome: 'unmoved', reason: 'superseded' }
+  }
   const target = terminal.hostAccount()
   const now = deps.now()
   const cooldowns = deps.readCooldowns(adapter.provider, now)

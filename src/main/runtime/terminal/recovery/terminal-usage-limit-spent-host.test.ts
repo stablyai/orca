@@ -63,6 +63,7 @@ afterEach(() => {
 
 async function setup(
   o: PaneRestartOptions & {
+    keepsAccount?: () => boolean
     agyReadings?: Record<string, Parameters<typeof agyFixture.storedAccount>[2]>
     extraFb?: Record<string, number>
     startedAt?: readonly number[]
@@ -309,6 +310,27 @@ it.each([
     expect(h.noteOffHostLimit).toHaveBeenCalled()
     const marks = h.settings().accountCooldowns?.[provider] ?? {}
     expect('v1:m:a:all' in marks).toBe(stop === 'newer')
+  }
+)
+
+it.each(['before joining', 'during the last pane check'])(
+  'never stops a kept Claude terminal when Keep is chosen %s',
+  async (when) => {
+    let kept = when === 'before joining'
+    let stops = 0
+    const h = await setup({
+      provider: 'claude',
+      spent: kept ? ['b'] : [],
+      keepsAccount: () => kept,
+      onMoveCheck: () => {
+        kept = true
+      },
+      afterStop: () => {
+        stops++
+      }
+    })
+    await h.stop()
+    expect([kept, stops, h.paneAccount(), h.hostAccount()]).toEqual([true, 0, 'a', 'b'])
   }
 )
 
