@@ -28,35 +28,60 @@ import {
 import { readInstalledBundleChange } from './quit/installed-bundle-replacement'
 import { installedBundleRestart, isQuittingOrUpdating } from './quit/installed-bundle-restart'
 
-export async function initializeDesktopProfile(
+function reconcileManagedWslCli(canonicalUserDataPath: string): Promise<void> {
+  return import('../cli/wsl/wsl-cli-registration-reconciliation')
+    .then(async ({ logWslCliReconciliationResults, reconcileManagedWslCliRegistrations }) => {
+      const results = await reconcileManagedWslCliRegistrations({
+        isPackaged: app.isPackaged,
+        userDataPath: canonicalUserDataPath,
+        appVersion: app.getVersion()
+      })
+      logWslCliReconciliationResults(results)
+      state.managedWslCliReconciliationStatus = 'settled'
+    })
+    .catch((error) => {
+      state.managedWslCliReconciliationStatus = 'failed'
+      console.warn(
+        '[wsl-cli] Managed registration reconciliation discovery failed:',
+        errorMessage(error)
+      )
+    })
+}
+
+/** Loads the repair once `startAfter` settles; both waits are published up front so Git cannot pass them early. */
+function reconcileManagedWslCliAfter(
+  startAfter: Promise<void>,
   canonicalUserDataPath: string
+): void {
+  state.managedWslCliReconciliationReady = startAfter.then(() =>
+    reconcileManagedWslCli(canonicalUserDataPath)
+  )
+  state.managedWslCliStartupBarrierReady = startAfter
+    .then(() => import('./wsl-startup/wsl-cli-reconciliation-startup-barrier'))
+    .then(
+      ({ createWslCliReconciliationStartupBarrier }) =>
+        createWslCliReconciliationStartupBarrier(state.managedWslCliReconciliationReady),
+      (error) => console.warn('[wsl-cli] Could not load the startup barrier:', errorMessage(error))
+    )
+}
+
+export async function initializeDesktopProfile(
+  canonicalUserDataPath: string,
+  reconcileWslCliAfter?: Promise<void>
 ): Promise<ActiveOrcaProfileState> {
   // Managed WSL launchers live outside the bundle; reconcile launcher/bridge compatibility after app updates.
   if (process.platform === 'win32' && app.isPackaged) {
     state.managedWslCliReconciliationStatus = 'pending'
-    state.managedWslCliReconciliationReady =
-      import('../cli/wsl/wsl-cli-registration-reconciliation')
-        .then(async ({ logWslCliReconciliationResults, reconcileManagedWslCliRegistrations }) => {
-          const results = await reconcileManagedWslCliRegistrations({
-            isPackaged: app.isPackaged,
-            userDataPath: canonicalUserDataPath,
-            appVersion: app.getVersion()
-          })
-          logWslCliReconciliationResults(results)
-          state.managedWslCliReconciliationStatus = 'settled'
-        })
-        .catch((error) => {
-          state.managedWslCliReconciliationStatus = 'failed'
-          console.warn(
-            '[wsl-cli] Managed registration reconciliation discovery failed:',
-            errorMessage(error)
-          )
-        })
-    const { createWslCliReconciliationStartupBarrier } =
-      await import('./wsl-startup/wsl-cli-reconciliation-startup-barrier')
-    state.managedWslCliStartupBarrierReady = createWslCliReconciliationStartupBarrier(
-      state.managedWslCliReconciliationReady
-    )
+    if (reconcileWslCliAfter) {
+      reconcileManagedWslCliAfter(reconcileWslCliAfter, canonicalUserDataPath)
+    } else {
+      state.managedWslCliReconciliationReady = reconcileManagedWslCli(canonicalUserDataPath)
+      const { createWslCliReconciliationStartupBarrier } =
+        await import('./wsl-startup/wsl-cli-reconciliation-startup-barrier')
+      state.managedWslCliStartupBarrierReady = createWslCliReconciliationStartupBarrier(
+        state.managedWslCliReconciliationReady
+      )
+    }
   } else {
     state.managedWslCliReconciliationStatus = 'settled'
     state.managedWslCliReconciliationReady = Promise.resolve()
@@ -168,9 +193,10 @@ export async function prepareDesktopAppImageCopy(): Promise<void> {
 }
 
 export async function startBackendDesktop(
-  canonicalUserDataPath: string
+  canonicalUserDataPath: string,
+  firstWindowOpenSettled: Promise<void>
 ): Promise<ActiveOrcaProfileState> {
-  const profile = await initializeDesktopProfile(canonicalUserDataPath)
+  const profile = await initializeDesktopProfile(canonicalUserDataPath, firstWindowOpenSettled)
   scheduleDesktopSecretReport(profile.dataFile)
   startDesktopCrashObservers()
   startInstalledBundleReplacedWatch()
