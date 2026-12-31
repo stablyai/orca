@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { hashKey, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
@@ -11,10 +11,12 @@ import {
 import { shouldIgnoreTrimWhitespace } from '#shared/source-control/diff/diff-whitespace'
 import { useMobileSourceControlSettings } from '../../settings/mobile-source-control-settings'
 import { defineHostQuery, prefetchHostQuery, useHostQuery } from '../../../query/host-query'
-import type { HostQueryTarget } from '../../../query/host-query-key'
+import { hostQueryAskedBefore } from '../../../query/host-query-ask-order'
+import { hostQueryKey, type HostQueryTarget } from '../../../query/host-query-key'
 import { noteUserOpen, takeUserOpen } from '../../../query/user-open-intent'
 import { reviewDiffOpenKey } from './mobile-diff-review-open-intent'
 import { useKeptByKey } from '../../../hooks/use-kept-by-key'
+import { gitStatusQuery } from '../../changes/mobile-git-status-query'
 import type { MobileDiffReviewQueueItem } from '../diff-state/mobile-diff-review-queue'
 import { moveMobileDiffReviewSelection } from '../diff-state/mobile-diff-review-selection'
 import type {
@@ -138,16 +140,15 @@ type DiffLoadingInput = {
   currentIndex: number
   /** What the screen draws, or null before anything is known. */
   review: ReviewReadyState | null
-  /** When the newest status read landed, and when it was asked for. */
+  /** When the newest status read landed. */
   statusReadAt: number
-  statusAskedAt: RefObject<number>
 }
 
 // Seen files reopen from the document's cache; a loaded diff stays through transport blips.
 export function useMobileDiffReviewDiffLoading(input: DiffLoadingInput): ReviewDiffState {
   const t = useMobileTranslation()
   const { hostId, client, connState, target, currentItem, filteredQueue, currentIndex } = input
-  const { review, statusReadAt, statusAskedAt } = input
+  const { review, statusReadAt } = input
   const { diffShowWhitespace } = useMobileSourceControlSettings(hostId, client, connState).settings
   const queryClient = useQueryClient()
   // useHostQuery keys by value, so a viewed tick that rebuilds the item reuses the same diff.
@@ -173,18 +174,18 @@ export function useMobileDiffReviewDiffLoading(input: DiffLoadingInput): ReviewD
   const answered = connected && diff.isFetched && !diff.isFetching
   const refused = answered && (diff.error !== null || diff.data?.kind === 'deleted')
   const { refetch } = diff
-  // An edit can leave the file's counts as they were, so a newer status reads its diff again behind the shown lines.
-  const readFor = useRef(statusReadAt)
+  // An edit can leave the file's counts as they were, so a diff asked for before the newest status is read again
+  // behind the shown lines.
   const movesWithStatus = diffInput !== null && diffInput.contentId !== null
-  const diffReadAt = diff.dataUpdatedAt
+  const diffHash = hashKey(
+    hostQueryKey(hostId, worktreeDiffQuery.family, target, diffInput ?? NO_DIFF)
+  )
+  const statusHash = hashKey(hostQueryKey(hostId, gitStatusQuery.family, target, {}))
   useEffect(() => {
-    if (movesWithStatus && answered && readFor.current !== statusReadAt) {
-      readFor.current = statusReadAt
-      if (diffReadAt < statusAskedAt.current) {
-        void refetch()
-      }
+    if (movesWithStatus && answered && hostQueryAskedBefore(queryClient, diffHash, statusHash)) {
+      void refetch()
     }
-  }, [answered, diffReadAt, movesWithStatus, refetch, statusAskedAt, statusReadAt])
+  }, [answered, diffHash, movesWithStatus, queryClient, refetch, statusHash, statusReadAt])
   // Runs after the query's own effect, whose read takes a pick. A pick still noted here was shown from cache, or
   // joined a prefetch; if the host refused that one, read again as the user's act.
   useEffect(() => {

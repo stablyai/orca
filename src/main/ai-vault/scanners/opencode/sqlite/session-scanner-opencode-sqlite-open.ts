@@ -17,7 +17,7 @@ import { errorMessage } from '#shared/errors/error-message'
 const OPENCODE_SQLITE_BUSY_TIMEOUT_MS = 1_500
 
 /** WSL-share locks fail even when idle; waiting wastes the worker deadline and can exceed the requested timeout. */
-export function openCodeBusyTimeoutMs(dbPath: string): number {
+function openCodeBusyTimeoutMs(dbPath: string): number {
   return isWslUncPath(dbPath) ? 0 : OPENCODE_SQLITE_BUSY_TIMEOUT_MS
 }
 
