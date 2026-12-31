@@ -1,11 +1,11 @@
-import { storageCapacityErrorCode } from '../../../../shared/errors/storage-capacity-error'
+import { storageCapacityErrorCode } from '#shared/errors/storage-capacity-error'
 import { isSqliteStorageFailure } from '../../../sqlite/sqlite-read-failure'
 
 const REOPEN_LOG_INTERVAL_MS = 10 * 60_000
 const MAX_REOPEN_BACKOFF_MS = 60_000
 
 /** Which open failed; a `reopen` always follows a writer that opened in this session. */
-export type ProfileStateOpenAttempt = 'first-start' | 'reopen' | 'sync-fallback'
+type ProfileStateOpenAttempt = 'first-start' | 'reopen' | 'sync-fallback'
 
 /** Counts idle-writer reopens and spaces out retries after a failed one, so saving never wedges. */
 export class ProfileStateWriterReopenPolicy {

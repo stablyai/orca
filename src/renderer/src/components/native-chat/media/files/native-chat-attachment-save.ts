@@ -1,5 +1,5 @@
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { attachmentTextBytes } from '../../../../../../shared/attachment-text/attachment-text-source'
+import { attachmentTextBytes } from '#shared/attachment-text/attachment-text-source'
 
 /** Save dialog on desktop, a download in the web client; chunks are bytes or base64 that decodes alone.
  *  `assertCurrent` throws once the preview closed. */

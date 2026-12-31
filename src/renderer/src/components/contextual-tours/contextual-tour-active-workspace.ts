@@ -2,9 +2,9 @@ import { useAppStore } from '@/store/index'
 import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
 import { repoOwnsWorktreeHost } from '@/store/repos/repo-host-identity'
 import { selectKnownWorktreeById } from '@/store/workspaces/selection/known-worktree-selection'
-import { projectGroupIdFromRepoId } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
+import { projectGroupIdFromRepoId } from '#shared/folder-workspaces/folder-workspace-worktree'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
 
 export function isTourWorkspaceFolder(
   element: Element,

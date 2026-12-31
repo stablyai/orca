@@ -1,7 +1,7 @@
 import { copyFile, stat, utimes } from 'node:fs/promises'
 import { join } from 'node:path'
 import { readOperationInGitDir } from '../../git/source-control/mutations/git-conflict-operation'
-import { requireMove, withMoveGit, type MoveGit } from './move-git'
+import { MoveGitError, requireMove, withMoveGit, type MoveGit } from './move-git'
 
 /** `intent` lists files added with `git add -N`, which a tree can't hold. */
 export type MoveState = {
@@ -68,7 +68,7 @@ async function checkIndexEntries(git: MoveGit, index: string) {
   await git.records(
     ['ls-files', '-v', '--stage', '-z'],
     (record) => {
-      requireMove(!/^[a-zS] /.test(record))
+      requireMove(!/^[a-zS] /.test(record), 'files')
       hasSubmodule ||= record.startsWith('H 160000 ')
     },
     { index }
@@ -89,13 +89,21 @@ async function checkIndexEntries(git: MoveGit, index: string) {
   }
 }
 
-export async function snapshot(git: MoveGit): Promise<MoveState> {
+/** Refuses what no pack could take, before anything is read. */
+export async function readMoveHead(git: MoveGit) {
   const dir = await git.run(['rev-parse', '--absolute-git-dir'])
   requireMove((await git.run(['rev-parse', '--show-prefix'])) === '')
   const operation = await readOperationInGitDir(dir, 'throw')
   requireMove(!operation, operation === 'rebase' ? 'rebase' : 'merge')
-  const branch = await git.run(['symbolic-ref', 'HEAD'])
+  const branch = await git.run(['rev-parse', '--symbolic-full-name', 'HEAD'])
+  requireMove(branch !== 'HEAD', 'detached')
   requireMove(branch.startsWith('refs/heads/'))
+  return { dir, branch }
+}
+
+/** A trial reads beside a working agent, so files changing meanwhile are no reason to refuse. */
+export async function snapshot(git: MoveGit, trial = false): Promise<MoveState> {
+  const { dir, branch } = await readMoveHead(git)
   const head = await git.run(['rev-parse', 'HEAD'])
   const source = join(dir, 'index')
   const index = join(git.root, 'index')
@@ -117,15 +125,19 @@ export async function snapshot(git: MoveGit): Promise<MoveState> {
   await checkChanges(git, index, head, staged, true)
   // Keep Git's racy-clean check even when copyFile or write-tree advanced the timestamp.
   await utimes(index, before.atime, Math.floor(before.mtimeMs / 1000))
-  await git.run(['add', '-A'], { index })
+  await git.run(['add', '-A'], { index }).catch((error) => {
+    const known = error instanceof MoveGitError && error.reason !== 'invalid'
+    throw known ? error : new MoveGitError('files', { cause: error })
+  })
   const files = await git.run(['write-tree'], { index })
   await checkChanges(git, index, staged, files, false)
   const after = await stat(source)
   requireMove(
-    before.ino === after.ino &&
-      before.mtimeMs === after.mtimeMs &&
-      head === (await git.run(['rev-parse', 'HEAD'])) &&
-      branch === (await git.run(['symbolic-ref', 'HEAD'])),
+    trial ||
+      (before.ino === after.ino &&
+        before.mtimeMs === after.mtimeMs &&
+        head === (await git.run(['rev-parse', 'HEAD'])) &&
+        branch === (await git.run(['rev-parse', '--symbolic-full-name', 'HEAD']))),
     'changed'
   )
   return { head, branch: branch.slice('refs/heads/'.length), index: staged, files, intent }

@@ -14,7 +14,7 @@ import type {
 import { journalChatEpoch } from '../sql-reader/journal-sql-read-transaction'
 import { JournalSqlScope } from './journal-sql-scope'
 
-export type JournalSqlBotPeerRead = Extract<
+type JournalSqlBotPeerRead = Extract<
   JournalSqlDatabaseRead,
   { kind: 'turn-overlaps' | 'turns-ran-since' | 'bot-memory-sources-batch' }
 >
@@ -49,7 +49,7 @@ export function readJournalSqlBotPeer(
 }
 
 /** Multi-session `turnRanSince` in one WAL snapshot; stops once `limit` matching sessions are found. */
-export function readJournalSqlTurnsRanSince(
+function readJournalSqlTurnsRanSince(
   db: Database.Database,
   sessionIds: readonly string[],
   openedAt: number | null,
@@ -85,7 +85,7 @@ export function readJournalSqlTurnsRanSince(
 }
 
 /** Multi-session `botMemorySources` merged in one WAL snapshot, bounded by `gatherBotMemorySources`. */
-export function readJournalSqlBotMemorySourcesBatch(
+function readJournalSqlBotMemorySourcesBatch(
   db: Database.Database,
   sessions: readonly { sessionId: string; after: BotMemoryAfter }[]
 ): { sources: BotMemorySources; unconverted: string[] } {

@@ -14,7 +14,7 @@ import { createUncToLinuxPathRewriter } from '../manifest-scope/wsl-move-path-re
 import { wslMoveScopeRootPaths } from '../manifest-scope/wsl-move-scope-roots'
 
 // One hung store would stall every serialized pass.
-export const WSL_MOVE_REWRITE_STORE_TIMEOUT_MS = 30_000
+const WSL_MOVE_REWRITE_STORE_TIMEOUT_MS = 30_000
 
 let keepSavedText: (cutover: WslMoveCutover) => void = () => {}
 

@@ -1,13 +1,14 @@
+import { isDataAccountRefusal } from '#shared/agent-launch/environment/managed-data-account-resume'
 import { applyTerminalLaunchResult } from '../startup/terminal-launch-result-policy'
 import { armPaneOwnerRetry, isPaneOwnerRefusal } from '../host-ownership/pane-owner-recovery'
-import type { SpawnDeferralReason } from '../../../../../../shared/terminal/pty/admission/spawn-admission-contract'
-import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import type { SpawnDeferralReason } from '#shared/terminal/pty/admission/spawn-admission-contract'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { useAppStore } from '@/store/index'
 import { hasPtySerializer } from '../../snapshots/pty-buffer-serializer'
 import { writeTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 
 import { isStartRetryable, settleSpawnThatLeftPaneUnbound } from './unbound-pane-spawn-recovery'
-import { STARTUP_CWD_FALLBACK_NOTICE } from '../../../../../../shared/shell/launch/startup-cwd-fallback'
+import { STARTUP_CWD_FALLBACK_NOTICE } from '#shared/shell/launch/startup-cwd-fallback'
 import { isPlainStartRefusedOffline, startOnceBridgeIsOnline } from './offline-refused-start'
 import { unaskedFreshStartOptions } from './wsl-distro-stopped-hold-pane'
 import { pendingSpawnByPaneKey, pendingSpawnGenerationByPaneKey } from './pending-pane-spawn'
@@ -25,8 +26,8 @@ import { findTerminalTabForPane } from '../terminal-tab-id'
 import * as starts from './deferred-spawn-release'
 import { mainRunsPaneStart } from './main-starts-pane'
 import { preSignalPaneSerializer } from './pane-serializer-pre-signal'
-import { isClosedPaneRefusal } from '../../../../../../shared/workspace-layout/closed-pane-spawn-refusal'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import { isClosedPaneRefusal } from '#shared/workspace-layout/closed-pane-spawn-refusal'
+import { errorMessage } from '#shared/errors/error-message'
 import * as codexRestart from '@/lib/agent-session/accounts/windows-codex-restart-refusal'
 import { settleKeptCodexRestartPty } from './kept-codex-restart-settle'
 import { retireSleepRecordInMain } from '@/lib/agent-session/resume/sleep-record-retirement'
@@ -81,6 +82,9 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
         paneClosed ||= isClosedPaneRefusal(message)
         if (isClosedPaneRefusal(message) || options.onPassiveWslHold?.(message)) {
           return
+        }
+        if (sweptRecord && isDataAccountRefusal(message)) {
+          session.keepUnrunResumeHandle(startupOverride)
         }
         ownerRefused ||= isPaneOwnerRefusal(message)
         if (isPlainStartRefusedOffline(session, message, activeStartup)) {
@@ -227,6 +231,9 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
         if (!resolvedPtyId) {
           cleanupUnbound()
           return null
+        }
+        if (connectResult?.exitedBeforeAttach) {
+          session.deps.onPaneStartedRef?.current?.(session.pane.id)
         }
         // Not after a reattach above: it ran no launch command, so it proves no resume.
         if (sweptRecord && connectResult?.agentResumeRefused !== 'unverifiable') {

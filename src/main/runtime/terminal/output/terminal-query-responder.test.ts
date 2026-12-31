@@ -4,7 +4,7 @@ import { OrcaRuntimeService } from '../../orca-runtime'
 import {
   _resetHiddenRendererPtyDeliveryGateForTest,
   markHiddenRendererPty
-} from '../../../ipc/pty/delivery/pty-hidden-delivery-gate'
+} from '../../../pty/delivery/pty-hidden-delivery-gate'
 import { _resetTerminalModelQueryAuthorityForTest } from './terminal-model-query-authority'
 import {
   _resetTerminalViewAttributesForTest,
@@ -13,9 +13,9 @@ import {
 import type {
   TerminalViewAttributes,
   TerminalViewRgb
-} from '../../../../shared/terminal/protocol/queries/terminal-view-attributes'
+} from '#shared/terminal/protocol/queries/terminal-view-attributes'
 import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
-import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
+import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-kind'
 
 const QUERY_BATCH = '\x1b[c\x1b]11;?\x07\x1b[?996n'
 

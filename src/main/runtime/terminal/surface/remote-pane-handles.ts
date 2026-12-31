@@ -4,20 +4,20 @@ import {
   diffJsonValues,
   formatOracleMismatch,
   LayoutCacheOracleError
-} from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
+} from '#shared/workspace-layout/layout-cache-oracle-diff'
 import { projectLayoutGroups } from '#shared/workspace-layout/client-views/workspace-layout-group-projection'
-import { sameJson } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
+import { sameJson } from '#shared/workspace-layout/persistence/workspace-layout-load-report'
 import type {
   PublishedPane,
   PublishedTab,
   PublishedWorkspaceLayout
-} from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+} from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import {
   diffPublishedLayouts,
   indexPublishedLayout,
   type IndexedLayoutRecords,
   type WorkspaceLayoutRecordChange
-} from '../../../../shared/workspace-layout/published-layout/workspace-layout-records'
+} from '#shared/workspace-layout/published-layout/workspace-layout-records'
 
 export type RemoteGroupIds = (key: string) => ReadonlySet<string> | undefined
 

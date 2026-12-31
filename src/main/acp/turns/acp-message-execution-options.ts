@@ -3,13 +3,13 @@ import {
   agentSessionFailureFact,
   providerDiagnostic,
   withProviderDiagnostic
-} from '../../../shared/agent-session/failures/agent-session-failure'
-import type { AgentSessionExecutionOptions } from '../../../shared/agent-session/options/protocol/agent-session-execution-options'
+} from '#shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionExecutionOptions } from '#shared/agent-session/options/protocol/agent-session-execution-options'
 import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
 import { StructuredAgentSessionInputNotAdmitted } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
-import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-version'
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import { confirmsListedEffortAtSend } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { confirmsListedEffortAtSend } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { AcpAgentError } from '../transport/acp-errors'
 import { AcpModelCommandRefusedError } from './acp-model-command'
 import {

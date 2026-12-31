@@ -1,5 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises'
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { resolveCodexCommand } from '../../../codex-cli/command'
 import type { CodexBackfillRecoveryChild } from './codex-state-db-backfill-recovery-process'
 import {

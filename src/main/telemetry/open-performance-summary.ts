@@ -1,11 +1,11 @@
-import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 import {
   isSlowWorkspaceOpenBand,
   openPerformanceCountSchema,
   type OpenPerformanceCountInput,
   type OpenPerformanceCountKey,
   type OpenWorkspaceCountBucket
-} from '../../shared/telemetry/schemas/telemetry-open-performance-schemas'
+} from '#shared/telemetry/schemas/telemetry-open-performance-schemas'
 import type { Store } from '../persistence/loading-store/store'
 import { HEALTH_SAMPLE_RATE, isHealthSampled } from './event-sampling'
 

@@ -4,11 +4,11 @@ import {
   type NotificationDispatchRequest,
   type NotificationDispatchResult,
   type NotificationSettings
-} from '../../../shared/notifications/notification-settings-types'
+} from '#shared/notifications/notification-settings-types'
 import {
   scopeSharedFolderWorkspaceKey,
   shareIdOfSharedHostId
-} from '../../../shared/workspace/identity/shared-folder-workspace-id'
+} from '#shared/workspace/identity/shared-folder-workspace-id'
 import type { buildNotificationOptions } from '../../notifications/notification-options'
 import { macosNotificationIdentity } from './macos-notification-center'
 import {

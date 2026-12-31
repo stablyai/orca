@@ -1,7 +1,7 @@
 /** How catalog plugins update. A union, not a boolean, so later policies (e.g. official only)
  *  can be added without migrating the setting. */
-export const PLUGIN_UPDATE_POLICIES = ['auto', 'manual'] as const
-export type PluginUpdatePolicy = (typeof PLUGIN_UPDATE_POLICIES)[number]
+const PLUGIN_UPDATE_POLICIES = ['auto', 'manual'] as const
+type PluginUpdatePolicy = (typeof PLUGIN_UPDATE_POLICIES)[number]
 
 export type PluginUpdatePolicySettings = {
   /** Absent means `auto`: updates that ask for nothing new install on their own. */
