@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { CodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
+import { CodexAppliedSettings } from '../catalog/codex-structured-applied-settings'
 import { openCodexThread } from '../threads/codex-structured-thread-open'
 import { openCodexStructuredSession } from './codex-structured-session-start'
 
@@ -95,7 +96,7 @@ function context(
     attempt: {
       acquisitionGeneration: 'g7',
       exitError: null,
-      window: { appliedSettings: { observe: vi.fn() }, prompts: {}, drain: () => [] }
+      window: { appliedSettings: new CodexAppliedSettings(), prompts: {}, drain: () => [] }
     },
     connection,
     translator: null,
