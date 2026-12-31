@@ -408,6 +408,7 @@ SILENT 4 Added before any run, asked for by the coordinator. #93937 now also ask
           5 s later and logs names. Added, stricter: the shell itself tells its PID in the older app and again after Restart, and both must be the same.
           Run 52974373871, Intel, full job: every row passed but U (known, alike): A 6 of 6, one question, 10.6 to 15.8 s; B 6 of 6, one question, 9.0 to 9.1 s Node, 21.9 to 22.9 s Bun,
           always 3 processes counted and 3 alive.
+          Control, job 164017337450: FAILED 6 of 6, as it must, on "calls the reachable service an unreachable older one" at the healthy Restart (question and result), and on nothing else.
           "It answers after all" beside an older service isn't a row here; the PR's own test holds it, with real services: asked again, nothing ended.
 
 PANES   Added before any run. The same PR in a signed full build of it (FIX=1), on Node only, next to published v1.4.327 (no pass or fail: what it does today, and Retry after
