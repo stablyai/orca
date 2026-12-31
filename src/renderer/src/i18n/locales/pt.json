@@ -38597,10 +38597,20 @@
     "description": "Escolha um espaço de trabalho do mesmo host."
   },
   "pullRequestSidebar": {
+    "changes": "Alterações",
     "checksPassed": "Aprovadas: {{count}}",
+    "couldNotLoadChanges": "Não foi possível carregar os arquivos alterados",
     "couldNotLoadChecks": "Não foi possível carregar as verificações",
+    "loadingChangedFiles": "Carregando arquivos alterados",
     "loadingChecks": "Carregando verificações",
+    "noChangedFiles": "Nenhum arquivo alterado",
     "noChecksYet": "Nenhuma verificação ainda",
-    "openOnProvider": "Abrir no {{provider}}"
+    "openOnProvider": "Abrir no {{provider}}",
+    "retry": "Tentar novamente",
+    "statusChangeFailed": "Não foi possível alterar o status",
+    "statusRefreshFailed": "Não foi possível atualizar o status",
+    "writePermissionDenied": "Você não tem permissão para alterar este {{review}}.",
+    "writeUnreachable": "Não é possível acessar {{host}}.",
+    "writeFailureDetails": "Detalhes"
   }
 }

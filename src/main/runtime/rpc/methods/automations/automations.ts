@@ -41,6 +41,7 @@ import { isAgentCommand } from '../../callers/agent-command'
 import { refuseStartInStoppedDistro } from '../workspaces/agent-start-stopped-distro'
 import { rememberClientWrite } from '../client-writes/client-write-answers'
 import { firedWaits, hearingNotes, triggerOmissions } from './automation-trigger-omissions'
+import { pausedBotAutomationIds } from './automation-paused-bot-ids'
 import { withLiveBotChatTitle } from './live-bot-chat-title'
 import { getAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
 import {
@@ -110,6 +111,7 @@ export const AUTOMATION_METHODS = [
       return {
         ...listed,
         ...(await triggerOmissions(context, listed.automations, fired)),
+        ...pausedBotAutomationIds(context, listed.automations),
         automations: listed.automations.map((entry) =>
           automationForClient(withLiveBotChatTitle(entry, context.runtime), context)
         ),
@@ -139,6 +141,7 @@ export const AUTOMATION_METHODS = [
         ...(owner
           ? ({ owner } satisfies AddedReplyField<RpcResultByMethod['automation.show'], 'owner'>)
           : {}),
+        ...pausedBotAutomationIds(context, [automation]),
         ...(await triggerOmissions(context, [automation]))
       }
     }
