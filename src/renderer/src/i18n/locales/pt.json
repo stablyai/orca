@@ -34499,7 +34499,10 @@
       "reachTelegram": "Publicar no Telegram como {{name}}",
       "reachLark": "Publicar no Feishu / Lark como {{name}}",
       "reachChatApp": "Publicar neste app de chat como {{name}}",
-      "reachTeams": "Publicar no Microsoft Teams como {{name}}"
+      "reachTeams": "Publicar no Microsoft Teams como {{name}}",
+      "controlBriefOwnName": "Eles podem fazer {{name}} trabalhar no {{service}}, com o próprio nome dele.",
+      "controlBriefIfAddedOwnName": "Qualquer pessoa que você adicionar pode fazer {{name}} trabalhar no {{service}}, com o próprio nome dele.",
+      "reachOwnName": "Trabalhar no {{service}} como {{name}}"
     },
     "automations": {
       "failed": "Falhou",
@@ -36037,6 +36040,14 @@
         "title": "Sair de {{workspace}}?",
         "one": "{{bots}} responde lá agora. Ele para até você entrar neste workspace de novo.",
         "many": "{{bots}} respondem lá agora. Eles param até você entrar neste workspace de novo."
+      },
+      "worksAs": {
+        "account": "Trabalha como {{name}}, seu login do Linear neste computador.",
+        "accountOnHost": "Trabalha como {{name}}, seu login do Linear em {{host}}.",
+        "stopped": "O login de {{name}} parou de funcionar. {{bot}} não trabalha no Linear até que ele seja reconectado.",
+        "bot": "Trabalha como {{bot}} (via Orca).",
+        "stoppedConnect": "O login de {{name}} parou de funcionar. {{bot}} não trabalha no Linear até que ele seja reconectado. <action>Conectar novamente</action>",
+        "botSignIn": "Trabalha como {{bot}} (via Orca). <action>Entre no Linear</action> para que ele trabalhe como você."
       }
     },
     "whoCanAsk": {

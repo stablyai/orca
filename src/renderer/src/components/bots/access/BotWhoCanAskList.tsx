@@ -57,6 +57,8 @@ export type BotWhoCanAskService = {
   /** Its picture there, when the connector sent one. */
   ownerAvatarUrl?: string | null
   kind: BotAccessConnector
+  /** The service, e.g. "Linear", while the bot works there under its own name, not as the owner. */
+  ownNameIn?: string
   /** Named in the access confirmation, e.g. "Slack" and its workspace. */
   connector: string
   workspace: string | null
@@ -267,6 +269,7 @@ export function BotWhoCanAskList({
           others={others}
           brief
           outsiders={service.outsiders}
+          ownNameIn={service.ownNameIn}
           className="mt-2 text-xs leading-5 text-muted-foreground"
         />
       )}
@@ -292,6 +295,7 @@ export function BotWhoCanAskList({
           others={listed.length}
           connector={service.kind}
           approvers={approvers}
+          ownNameIn={service.ownNameIn}
         />
       ) : null}
       {canChange ? <NotYetReachable service={service} compact={compact} /> : null}

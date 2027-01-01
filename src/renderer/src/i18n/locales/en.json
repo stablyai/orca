@@ -33192,7 +33192,10 @@
       "thisServer": "this server",
       "there": "there",
       "executionComputer": "the computer this agent runs on",
-      "yourComputer": "your computer"
+      "yourComputer": "your computer",
+      "controlBriefOwnName": "They can have {{name}} work in {{service}}, under its own name.",
+      "controlBriefIfAddedOwnName": "Anyone you add can have {{name}} work in {{service}}, under its own name.",
+      "reachOwnName": "Work in {{service}} as {{name}}"
     },
     "accessRequest": {
       "toast": "{{person}} asked for access to {{name}}",

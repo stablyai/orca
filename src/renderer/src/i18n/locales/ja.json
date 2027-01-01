@@ -32523,6 +32523,14 @@
         "title": "{{workspace}} からサインアウトしますか？",
         "one": "現在、{{bots}} がそこで応答しています。このワークスペースにもう一度サインインするまで停止します。",
         "many": "現在、{{bots}} がそこで応答しています。このワークスペースにもう一度サインインするまで停止します。"
+      },
+      "worksAs": {
+        "account": "このコンピューターの Linear サインインである {{name}} として作業します。",
+        "accountOnHost": "{{host}} の Linear サインインである {{name}} として作業します。",
+        "stopped": "{{name}} のサインインが機能しなくなりました。再接続するまで {{bot}} は Linear で作業しません。",
+        "bot": "{{bot}} (via Orca) として作業します。",
+        "stoppedConnect": "{{name}} のサインインが機能しなくなりました。再接続するまで {{bot}} は Linear で作業しません。<action>再接続</action>",
+        "botSignIn": "{{bot}} (via Orca) として作業します。あなたとして作業させるには <action>Linear にサインイン</action> してください。"
       }
     },
     "github": {
@@ -34556,7 +34564,10 @@
       "reachTelegram": "{{name}} として Telegram に投稿",
       "reachLark": "{{name}} として Feishu / Lark に投稿",
       "reachChatApp": "このチャットアプリに {{name}} として投稿",
-      "reachTeams": "{{name}} として Microsoft Teams に投稿"
+      "reachTeams": "{{name}} として Microsoft Teams に投稿",
+      "controlBriefOwnName": "アクセスを許可した人は {{service}} で {{name}} に作業を依頼できます。作業は {{name}} の名前で行われます。",
+      "controlBriefIfAddedOwnName": "追加した人は誰でも {{service}} で {{name}} に作業を依頼できます。作業は {{name}} の名前で行われます。",
+      "reachOwnName": "{{service}} で {{name}} として作業する"
     },
     "accessRequest": {
       "toast": "{{person}} が {{name}} へのアクセスをリクエストしました",

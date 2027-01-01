@@ -33113,6 +33113,14 @@
         "title": "¿Cerrar sesión en {{workspace}}?",
         "one": "{{bots}} responde allí ahora. Se detiene hasta que vuelvas a iniciar sesión en este espacio de trabajo.",
         "many": "{{bots}} responden allí ahora. Se detienen hasta que vuelvas a iniciar sesión en este espacio de trabajo."
+      },
+      "worksAs": {
+        "account": "Trabaja como {{name}}, tu sesión de Linear en este ordenador.",
+        "accountOnHost": "Trabaja como {{name}}, tu sesión de Linear en {{host}}.",
+        "stopped": "La sesión de {{name}} dejó de funcionar. {{bot}} no trabaja en Linear hasta que se vuelva a conectar.",
+        "bot": "Trabaja como {{bot}} (via Orca).",
+        "stoppedConnect": "La sesión de {{name}} dejó de funcionar. {{bot}} no trabaja en Linear hasta que se vuelva a conectar. <action>Conectar de nuevo</action>",
+        "botSignIn": "Trabaja como {{bot}} (via Orca). <action>Inicia sesión en Linear</action> para que trabaje como tú."
       }
     },
     "github": {
@@ -35171,7 +35179,10 @@
       "reachTelegram": "Publicar en Telegram como {{name}}",
       "reachLark": "Publicar en Feishu / Lark como {{name}}",
       "reachChatApp": "Publicar en esta app de chat como {{name}}",
-      "reachTeams": "Publicar en Microsoft Teams como {{name}}"
+      "reachTeams": "Publicar en Microsoft Teams como {{name}}",
+      "controlBriefOwnName": "Pueden hacer que {{name}} trabaje en {{service}}, con su propio nombre.",
+      "controlBriefIfAddedOwnName": "Cualquier persona que añadas puede hacer que {{name}} trabaje en {{service}}, con su propio nombre.",
+      "reachOwnName": "Trabajar en {{service}} como {{name}}"
     },
     "accessRequest": {
       "toast": "{{person}} ha pedido acceso a {{name}}",

@@ -166,7 +166,12 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
     const confirmed = await confirmAccess(
       {
         botName: bot.name,
-        details: { bot, connector: service.kind, workspaceId: service.stamp.workspaceId },
+        details: {
+          bot,
+          connector: service.kind,
+          workspaceId: service.stamp.workspaceId,
+          ownNameIn: service.ownNameIn
+        },
         people: picked.map((member) => ({
           id: member.id,
           name: member.name || member.id,

@@ -6,7 +6,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { readBots, setBotConnection, updateBot } from '@/lib/bot-catalog'
 import { useMaySetBotConnection } from '@/lib/bot-host-status'
 import { isSameBot } from '@/lib/bot-hosts'
-import { type BotLinearView, useBotLinear } from '@/lib/bot-linear-state'
+import { type BotLinearView, botLinearWorksAs, useBotLinear } from '@/lib/bot-linear-state'
 import { botLinearWorkspaces, botMemberSource, type Bot, type BotLinear } from '#shared/bot-types'
 import { connectorAddAccessLabel } from '../connectors/bot-connectors'
 import { useConnectorSetup } from '../connectors/ConnectorSetupDialogs'
@@ -51,12 +51,7 @@ export function BotLinearCard({
   const { view, face, people } = useLinearCard(bot, linear)
   const mayRemove = useMaySetBotConnection(bot)
   const [setupOpen, setSetupOpen] = useState(false)
-  const worksAs =
-    view.status === 'ready' && face.linked
-      ? view.linear.worksAs?.find(
-          (entry) => entry.botId === bot.id && entry.workspaceId === linear.workspaceId
-        )?.as
-      : undefined
+  const worksAs = face.linked ? botLinearWorksAs(view, bot.id, linear.workspaceId) : undefined
   // Another workspace, through the same setup as Add connector.
   const addAccess = useConnectorSetup(bot)
 

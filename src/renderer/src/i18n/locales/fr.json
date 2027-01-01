@@ -34691,7 +34691,10 @@
       "reachTelegram": "Publier sur Telegram en tant que {{name}}",
       "reachLark": "Publier sur Feishu / Lark en tant que {{name}}",
       "reachChatApp": "Publier dans cette app de discussion en tant que {{name}}",
-      "reachTeams": "Publier dans Microsoft Teams en tant que {{name}}"
+      "reachTeams": "Publier dans Microsoft Teams en tant que {{name}}",
+      "controlBriefOwnName": "Ces personnes peuvent faire travailler {{name}} dans {{service}}, sous son propre nom.",
+      "controlBriefIfAddedOwnName": "Toute personne que vous ajoutez peut faire travailler {{name}} dans {{service}}, sous son propre nom.",
+      "reachOwnName": "Travailler dans {{service}} en tant que {{name}}"
     },
     "accessRequest": {
       "toast": "{{person}} a demandé l’accès à {{name}}",
@@ -35898,6 +35901,14 @@
         "title": "Se déconnecter de {{workspace}} ?",
         "one": "{{bots}} y répond actuellement. Il s’arrête tant que vous ne vous reconnectez pas à cet espace de travail.",
         "many": "{{bots}} y répondent actuellement. Ils s’arrêtent tant que vous ne vous reconnectez pas à cet espace de travail."
+      },
+      "worksAs": {
+        "account": "Travaille en tant que {{name}}, votre connexion Linear sur cet ordinateur.",
+        "accountOnHost": "Travaille en tant que {{name}}, votre connexion Linear sur {{host}}.",
+        "stopped": "La connexion de {{name}} ne fonctionne plus. {{bot}} ne travaille pas dans Linear tant qu’elle n’est pas rétablie.",
+        "bot": "Travaille en tant que {{bot}} (via Orca).",
+        "stoppedConnect": "La connexion de {{name}} ne fonctionne plus. {{bot}} ne travaille pas dans Linear tant qu’elle n’est pas rétablie. <action>Reconnecter</action>",
+        "botSignIn": "Travaille en tant que {{bot}} (via Orca). <action>Connectez-vous à Linear</action> pour qu’il travaille en votre nom."
       }
     },
     "github": {

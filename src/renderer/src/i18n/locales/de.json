@@ -32330,6 +32330,14 @@
         "title": "Von {{workspace}} abmelden?",
         "one": "{{bots}} antwortet dort jetzt. Der Bot stoppt, bis du dich wieder in diesem Arbeitsbereich anmeldest.",
         "many": "{{bots}} antworten dort jetzt. Sie stoppen, bis du dich wieder in diesem Arbeitsbereich anmeldest."
+      },
+      "worksAs": {
+        "account": "Arbeitet als {{name}}, deine Linear-Anmeldung auf diesem Computer.",
+        "accountOnHost": "Arbeitet als {{name}}, deine Linear-Anmeldung auf {{host}}.",
+        "stopped": "Die Anmeldung von {{name}} funktioniert nicht mehr. {{bot}} arbeitet nicht in Linear, bis sie wieder verbunden ist.",
+        "bot": "Arbeitet als {{bot}} (via Orca).",
+        "stoppedConnect": "Die Anmeldung von {{name}} funktioniert nicht mehr. {{bot}} arbeitet nicht in Linear, bis sie wieder verbunden ist. <action>Erneut verbinden</action>",
+        "botSignIn": "Arbeitet als {{bot}} (via Orca). <action>Bei Linear anmelden</action>, um als du selbst zu arbeiten."
       }
     },
     "github": {
@@ -34269,7 +34277,10 @@
       "reachTelegram": "Als {{name}} in Telegram posten",
       "reachLark": "Als {{name}} in Feishu / Lark posten",
       "reachChatApp": "In dieser Chat-App als {{name}} posten",
-      "reachTeams": "Als {{name}} in Microsoft Teams posten"
+      "reachTeams": "Als {{name}} in Microsoft Teams posten",
+      "controlBriefOwnName": "Sie können {{name}} in {{service}} arbeiten lassen, unter seinem eigenen Namen.",
+      "controlBriefIfAddedOwnName": "Alle, die du hinzufügst, können {{name}} in {{service}} arbeiten lassen, unter seinem eigenen Namen.",
+      "reachOwnName": "Als {{name}} in {{service}} arbeiten"
     },
     "accessRequest": {
       "toast": "{{person}} hat um Zugriff auf {{name}} gebeten",

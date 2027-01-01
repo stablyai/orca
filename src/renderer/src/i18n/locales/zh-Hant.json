@@ -32372,6 +32372,14 @@
         "title": "要登出 {{workspace}} 嗎？",
         "one": "{{bots}} 目前會在此工作區回覆。重新登入此工作區前，將暫停在這裡回覆。",
         "many": "{{bots}} 目前會在此工作區回覆。重新登入此工作區前，將暫停在這裡回覆。"
+      },
+      "worksAs": {
+        "account": "以 {{name}} 的身分工作，也就是你在這台電腦上登入的 Linear 帳戶。",
+        "accountOnHost": "以 {{name}} 的身分工作，也就是你在 {{host}} 上登入的 Linear 帳戶。",
+        "stopped": "{{name}} 的登入已失效。重新連線之前，{{bot}} 不會在 Linear 中工作。",
+        "bot": "以 {{bot}} (via Orca) 的身分工作。",
+        "stoppedConnect": "{{name}} 的登入已失效。重新連線之前，{{bot}} 不會在 Linear 中工作。<action>重新連線</action>",
+        "botSignIn": "以 {{bot}} (via Orca) 的身分工作。<action>登入 Linear</action>，即可讓它以你的身分工作。"
       }
     },
     "github": {
@@ -34273,7 +34281,10 @@
       "confirmGroupScopeMany": "{{groups}} 中的所有人都可以在這些群組中 @ 提及 {{name}} 來提問，但無法透過私訊提問。",
       "onlyYouApprove": "如果它請求核准，只有你可以核准。",
       "peopleOrOwnerApprove": "如果它請求核准，只有你和受邀人員可以核准。",
-      "reachTeams": "以 {{name}} 的身分在 Microsoft Teams 中發文"
+      "reachTeams": "以 {{name}} 的身分在 Microsoft Teams 中發文",
+      "controlBriefOwnName": "對方可以讓 {{name}} 在 {{service}} 中以它自己的名義工作。",
+      "controlBriefIfAddedOwnName": "你新增的任何人都可以讓 {{name}} 在 {{service}} 中以它自己的名義工作。",
+      "reachOwnName": "以 {{name}} 身分在 {{service}} 工作"
     },
     "accessRequest": {
       "toast": "{{person}} 申請存取 {{name}}",
