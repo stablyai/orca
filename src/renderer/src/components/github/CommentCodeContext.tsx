@@ -18,7 +18,10 @@ import {
   CommentCodeContextRange
 } from '@/components/github/CommentCodeContextToolbar'
 import { PlainCodeExcerpt } from '@/components/github/PlainCodeExcerpt'
-import { getPrCommentCodeContext } from '@/components/github/pr-comment-code-context'
+import {
+  getOutdatedPrCommentCodeContext,
+  getPrCommentCodeContext
+} from '@/components/github/pr-comment-code-context'
 import { getPRFileContentsRenderLimit } from '@/components/github/pr-file-diff-mapping'
 import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import type { PRComment } from '#shared/github/comments/comment-types'
@@ -93,6 +96,7 @@ export function CommentCodeContext({
   )
   const line = comment.line
   const startLine = comment.startLine ?? line
+  const isOutdated = comment.isOutdated === true
 
   useEffect(() => {
     setContents(null)
@@ -100,7 +104,7 @@ export function CommentCodeContext({
     setWslRefusal(null)
     const wakeWslDistro = wakeOnNextLoad.current
     wakeOnNextLoad.current = false
-    if (!repoPath || !file || !headSha || !baseSha || !line || file.isBinary) {
+    if (isOutdated || !repoPath || !file || !headSha || !baseSha || !line || file.isBinary) {
       return
     }
     let cancelled = false
@@ -137,6 +141,7 @@ export function CommentCodeContext({
     baseSha,
     file,
     headSha,
+    isOutdated,
     line,
     loadPRFileContents,
     prNumber,
@@ -178,7 +183,12 @@ export function CommentCodeContext({
     [comment.id]
   )
 
-  if (wslRefusal) {
+  const historicalContext = isOutdated ? getOutdatedPrCommentCodeContext(comment) : null
+  if (isOutdated && !historicalContext) {
+    return null
+  }
+
+  if (!isOutdated && wslRefusal) {
     return (
       <div className="mb-3 flex items-center gap-2 rounded-md border border-border/40 bg-muted/20 px-3 py-2 text-[12px] text-muted-foreground">
         <span className="min-w-0 flex-1">{wslRefusal}</span>
@@ -196,11 +206,11 @@ export function CommentCodeContext({
     )
   }
 
-  if (!comment.path || !line || !file || file.isBinary || error) {
+  if (!comment.path || !line || (!isOutdated && (!file || file.isBinary || error))) {
     return null
   }
 
-  if (!contents) {
+  if (!isOutdated && !contents) {
     return (
       <CommentCodeContextSkeleton
         line={line}
@@ -211,22 +221,21 @@ export function CommentCodeContext({
     )
   }
 
-  if (getPRFileContentsRenderLimit(contents).limited) {
-    return null
-  }
-
   // Why: LEFT threads count lines of the removed (original) text.
-  const source =
-    comment.side === 'LEFT' ? contents.original : contents.modified || contents.original
-  const codeContext = getPrCommentCodeContext({
-    source,
-    line,
-    startLine,
-    contextBefore,
-    contextAfter,
-    fallbackLines: CODE_CONTEXT_FALLBACK_LINES,
-    maxBlockLines: CODE_CONTEXT_MAX_BLOCK_LINES
-  })
+  const currentContext =
+    !isOutdated && contents && !getPRFileContentsRenderLimit(contents).limited
+      ? getPrCommentCodeContext({
+          source:
+            comment.side === 'LEFT' ? contents.original : contents.modified || contents.original,
+          line,
+          startLine,
+          contextBefore,
+          contextAfter,
+          fallbackLines: CODE_CONTEXT_FALLBACK_LINES,
+          maxBlockLines: CODE_CONTEXT_MAX_BLOCK_LINES
+        })
+      : null
+  const codeContext = historicalContext ?? currentContext
   if (!codeContext) {
     return null
   }
@@ -237,12 +246,14 @@ export function CommentCodeContext({
     <div className="mb-3 overflow-hidden rounded-md border border-border/50 bg-muted/20">
       <div className="flex flex-wrap items-center gap-2 border-b border-border/40 px-3 py-1.5 text-[11px] text-muted-foreground">
         <CommentCodeContextRange path={comment.path} context={codeContext} />
-        <CommentCodeContextControls
-          context={codeContext}
-          expanded={contextBefore > 0 || contextAfter > 0}
-          setContextBefore={setContextBefore}
-          setContextAfter={setContextAfter}
-        />
+        {currentContext && (
+          <CommentCodeContextControls
+            context={currentContext}
+            expanded={contextBefore > 0 || contextAfter > 0}
+            setContextBefore={setContextBefore}
+            setContextAfter={setContextAfter}
+          />
+        )}
       </div>
       <Suspense
         fallback={
