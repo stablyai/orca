@@ -46,11 +46,6 @@ export function useWorkspaceKanbanColumnResize(
     }
   }, [nextCommittedWidth])
 
-  const resetDocumentStyles = useCallback(() => {
-    document.body.style.cursor = ''
-    document.body.style.userSelect = ''
-  }, [])
-
   const publishDraftWidth = useCallback((width: number) => {
     const nextWidth = clampWorkspaceBoardColumnWidth(width)
     if (nextWidth === draftWidthRef.current) {
@@ -76,19 +71,12 @@ export function useWorkspaceKanbanColumnResize(
   }, [])
 
   const stopResize = useCallback(() => {
-    if (!dragRef.current) {
+    if (!endResizeDrag(dragRef, frameRef)) {
       return
     }
-    dragRef.current.abort()
-    dragRef.current = null
     setIsResizingColumn(false)
-    if (frameRef.current !== null) {
-      cancelAnimationFrame(frameRef.current)
-      frameRef.current = null
-    }
-    resetDocumentStyles()
     commitDraftWidth()
-  }, [commitDraftWidth, resetDocumentStyles])
+  }, [commitDraftWidth])
 
   const handlePointerMove = useCallback(
     (event: PointerEvent) => {
@@ -102,18 +90,9 @@ export function useWorkspaceKanbanColumnResize(
 
   useEffect(() => {
     return () => {
-      if (!dragRef.current) {
-        return
-      }
-      dragRef.current.abort()
-      dragRef.current = null
-      if (frameRef.current !== null) {
-        cancelAnimationFrame(frameRef.current)
-        frameRef.current = null
-      }
-      resetDocumentStyles()
+      endResizeDrag(dragRef, frameRef)
     }
-  }, [resetDocumentStyles])
+  }, [])
 
   const onColumnResizeStart = useCallback(
     (event: React.PointerEvent<HTMLElement>) => {
@@ -149,10 +128,7 @@ export function useWorkspaceKanbanColumnResize(
       const direction = event.key === 'ArrowRight' ? 1 : -1
       const step = WORKSPACE_BOARD_COLUMN_WIDTH_STEP * (event.shiftKey ? 2 : 1)
       publishDraftWidth(draftWidthRef.current + direction * step)
-      if (frameRef.current !== null) {
-        cancelAnimationFrame(frameRef.current)
-        frameRef.current = null
-      }
+      cancelDraftFrame(frameRef)
       commitDraftWidth()
     },
     [commitDraftWidth, publishDraftWidth]
@@ -163,5 +139,28 @@ export function useWorkspaceKanbanColumnResize(
     isResizingColumn,
     onColumnResizeStart,
     onColumnResizeKeyDown
+  }
+}
+
+/** Stops following the pointer and shows the normal cursor again; false when no resize was running. */
+function endResizeDrag(
+  dragRef: React.RefObject<AbortController | null>,
+  frameRef: React.RefObject<number | null>
+): boolean {
+  if (!dragRef.current) {
+    return false
+  }
+  dragRef.current.abort()
+  dragRef.current = null
+  cancelDraftFrame(frameRef)
+  document.body.style.cursor = ''
+  document.body.style.userSelect = ''
+  return true
+}
+
+function cancelDraftFrame(frameRef: React.RefObject<number | null>): void {
+  if (frameRef.current !== null) {
+    cancelAnimationFrame(frameRef.current)
+    frameRef.current = null
   }
 }
