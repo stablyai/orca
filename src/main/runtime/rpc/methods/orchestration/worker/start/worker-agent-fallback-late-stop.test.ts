@@ -81,6 +81,7 @@ describe('a stop that arrives while a worker moves to a fallback agent', () => {
         expect(escalation).toBeUndefined()
       } else {
         expect(state).not.toBe('stopped')
+        expect(fixture.db.workerStops.isWorkerStopRequested(replacement)).toBe(true)
         expect(escalation?.body).toContain(`Dispatch ${replacement} may still be running`)
       }
     }
