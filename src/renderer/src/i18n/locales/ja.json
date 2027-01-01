@@ -34565,8 +34565,8 @@
       "reachLark": "{{name}} として Feishu / Lark に投稿",
       "reachChatApp": "このチャットアプリに {{name}} として投稿",
       "reachTeams": "{{name}} として Microsoft Teams に投稿",
-      "controlBriefOwnName": "アクセスを許可した人は {{service}} で {{name}} に作業を依頼できます。作業は {{name}} の名前で行われます。",
-      "controlBriefIfAddedOwnName": "追加した人は誰でも {{service}} で {{name}} に作業を依頼できます。作業は {{name}} の名前で行われます。",
+      "controlBriefOwnName": "アクセスを許可した人は {{service}} で {{name}} に、ボット自身の名前で作業させることができます。",
+      "controlBriefIfAddedOwnName": "追加した人は誰でも {{service}} で {{name}} に、ボット自身の名前で作業させることができます。",
       "reachOwnName": "{{service}} で {{name}} として作業する"
     },
     "accessRequest": {

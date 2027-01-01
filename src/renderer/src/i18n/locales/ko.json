@@ -34524,8 +34524,8 @@
       "reachLark": "{{name}} 이름으로 Feishu / Lark에 게시",
       "reachChatApp": "이 채팅 앱에 {{name}} 이름으로 게시",
       "reachTeams": "{{name}}(으)로 Microsoft Teams에 게시",
-      "controlBriefOwnName": "이들은 {{service}}에서 {{name}}에게 작업을 맡길 수 있습니다. 작업은 {{name}}의 이름으로 이루어집니다.",
-      "controlBriefIfAddedOwnName": "추가하는 사람은 누구나 {{service}}에서 {{name}}에게 작업을 맡길 수 있습니다. 작업은 {{name}}의 이름으로 이루어집니다.",
+      "controlBriefOwnName": "이들은 {{service}}에서 {{name}}에게 봇 자신의 이름으로 작업을 맡길 수 있습니다.",
+      "controlBriefIfAddedOwnName": "추가하는 사람은 누구나 {{service}}에서 {{name}}에게 봇 자신의 이름으로 작업을 맡길 수 있습니다.",
       "reachOwnName": "{{service}}에서 {{name}}(으)로 작업"
     },
     "accessRequest": {
