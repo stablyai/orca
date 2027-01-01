@@ -460,6 +460,7 @@ export class SharedBotHosts {
   }
 
   private readonly onAccountSwitched = (): void => {
+    this.ownersLeft.clear()
     if (this.deps.onlyAccount) {
       this.shares = null
       this.sharesAccount = null

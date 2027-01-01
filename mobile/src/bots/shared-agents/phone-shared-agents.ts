@@ -351,9 +351,6 @@ export class PhoneSharedAgents {
           const current = this.store.get(entry.shareId)
           const computer = this.computers.get(entry.pairedHostId)
           // The host dropped the live link (a revoke closes it): the computer's list says whether.
-          if (previous === 'live') {
-            this.leaving.delete(entry.environmentId)
-          }
           if (previous === 'live' && next === 'offline' && computer) {
             void this.syncComputer(entry.pairedHostId, computer)
           }

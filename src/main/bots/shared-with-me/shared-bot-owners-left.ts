@@ -58,10 +58,12 @@ export class SharedBotOwnersLeft {
       .some((entry) => entry.environmentId === environmentId && isTeamShareId(entry.shareId))
   }
 
-  /** The host is out of reach: unless the end was due, it may change its word unheard. */
+  /** The host is out of reach: unless the end was due, it may change its word unheard, so it has to say
+   *  it again to be the reason. It closes links each minute meanwhile, so what is shown stays. */
   linkDropped(environmentId: string): void {
-    if (!this.endedForIt(environmentId)) {
-      this.heard.delete(environmentId)
+    const heard = this.heard.get(environmentId)
+    if (heard && !this.endedForIt(environmentId)) {
+      heard.endsAt = Infinity
     }
   }
 

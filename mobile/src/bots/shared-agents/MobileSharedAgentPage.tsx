@@ -32,6 +32,7 @@ import {
 } from './MobileSharedAgentChrome'
 import { MobileNativeChatDeliveryNotice } from '../../session/native-chat/transcript/notices/MobileNativeChatDeliveryNotice'
 import { sharedAgentChatHeld, sharedAgentChats } from './shared-agent-chat-held'
+import { sharedAgentOwnerLeavingText } from './phone-shared-agent-failures'
 import { useSharedAgentPage } from './use-shared-agent-page'
 import type { BotChatSearchAsk } from '#shared/bots/chats/use-bot-chat-search'
 
@@ -116,7 +117,9 @@ export function MobileSharedAgentPage() {
     asked.current = mine
     setStarting(what)
     const opened = await ask().catch((error: unknown) => ({
-      refusal: missingMethodText(error, t) ?? t('bots.chatStartFailed', 'Couldn’t start the chat')
+      refusal: agent?.view.ownerLeaving
+        ? sharedAgentOwnerLeavingText(t, agent.view.ownerLeaving)
+        : (missingMethodText(error, t) ?? t('bots.chatStartFailed', 'Couldn’t start the chat'))
     }))
     if (asked.current !== mine) {
       return
