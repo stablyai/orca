@@ -10,6 +10,7 @@ import type * as ClaudeVersions from '../../../claude/cli-capabilities/claude-ho
 import { RateLimitService } from '../../service/rate-limit-service'
 import { fetchActiveClaudeRateLimits } from './claude-active-usage-fetch'
 import { readClaudePlan } from './claude-oauth-profile-plan'
+import { parseClaudeOAuthCredentialsJson } from './claude-oauth-credentials'
 import { clearClaudeUsageAdmissionForTests } from './claude-usage-admission'
 
 vi.mock('./claude-oauth-credentials', async (importOriginal) => ({
@@ -106,15 +107,41 @@ it('fails closed without calling the app-wide route when the settings proxy is d
   }
 })
 
-it('shows a saved plan only to the sign-in it was read for', async () => {
-  const answer = (response: () => Response) =>
-    setMainHttpClient({ fetch: async () => response(), proxySession: () => null })
+const claudeMax = () => Response.json({ organization: { organization_type: 'claude_max' } })
+
+it('asks once an hour and shows a saved plan only to the sign-in it was read for', async () => {
+  let asked = 0
+  let answer = claudeMax
+  setMainHttpClient({ fetch: async () => ((asked += 1), answer()), proxySession: () => null })
   const read = (login: string) => readClaudePlan(undefined, login, 'token', undefined)
-  answer(() => Response.json({ organization: { organization_type: 'claude_max' } }))
-  await expect(read('alice/org/pro')).resolves.toBe('max')
-  answer(() => new Response('{}', { status: 500 }))
-  await expect(read('alice/org/pro')).resolves.toBe('max')
-  await expect(read('bob/org/pro')).resolves.toBeUndefined()
+  // The second read arrives while the first one's question is still out.
+  await expect(Promise.all([read('alice'), read('alice')])).resolves.toEqual(['max', 'max'])
+  await expect(read('alice')).resolves.toBe('max')
+  expect(asked).toBe(1)
+  answer = () => new Response('{}', { status: 500 })
+  await expect(read('bob')).resolves.toBeUndefined()
+})
+
+it('keeps the saved plans of two Claude folders apart', async () => {
+  let asked = 0
+  setMainHttpClient({
+    fetch: async () => ((asked += 1), claudeMax()),
+    proxySession: () => null
+  })
+  for (const folder of ['one', 'two', 'one', 'two']) {
+    const account = { configDir: join(configDir, folder) }
+    await readClaudePlan(undefined, folder, 'token', account)
+  }
+  expect(asked).toBe(2)
+})
+
+it('tells two sign-ins without account ids apart', () => {
+  const signedInAs = (refreshToken: string) =>
+    parseClaudeOAuthCredentialsJson(
+      JSON.stringify({ claudeAiOauth: { accessToken: 'a', refreshToken } }),
+      'credentials-file'
+    )?.signedInAs
+  expect(signedInAs('first')).not.toBe(signedInAs('second'))
 })
 
 const refusedPlan = () =>

@@ -16,6 +16,7 @@ const KNOWN_PLAN = /^(pro|team|enterprise|free|max(_\d+x)?)$/i
 let store: UsageReadingsStore | null = null
 // Used only where no readings file is configured.
 const unsaved: Record<string, SavedAccountPlan> = {}
+const asking = new WeakMap<SavedAccountPlan, Promise<void>>()
 
 export function setClaudePlanStore(next: UsageReadingsStore): void {
   store = next
@@ -39,14 +40,14 @@ async function askPlan(
   store?.savePlans()
 }
 
-/** Claude's answer about an account's plan, asked at most once an hour. A new sign-in drops it and asks at once. */
+/** Claude's answer about an account's plan, asked at most once an hour. Another sign-in or stored plan name drops it and asks at once. */
 export async function readClaudePlan(
   who: UsageReadingAccount | undefined,
   login: string,
   token: string,
   account: ClaudeUsageAccount | undefined
 ): Promise<string | undefined> {
-  const key = `${readingsAccountKey('local', 'claude', who?.accountId ?? null)}|${who?.runtime}:${who?.wslDistro}`
+  const key = `${readingsAccountKey('local', 'claude', who?.accountId ?? null)}|${who ? `${who.runtime}:${who.wslDistro}` : account?.configDir}`
   const plans = store ? await store.plans() : unsaved
   let entry = plans[key]
   if (entry?.login !== login || Math.abs(Date.now() - entry.askedAt) >= ASK_EVERY_MS) {
@@ -54,10 +55,12 @@ export async function readClaudePlan(
     entry = { login, plan: entry?.login === login ? entry.plan : undefined, askedAt: Date.now() }
     plans[key] = entry
     store?.savePlans()
-    await withTimeoutResult(
-      askPlan(entry, token, account).catch(() => {}),
-      ANSWER_WAIT_MS
+    asking.set(
+      entry,
+      askPlan(entry, token, account).catch(() => {})
     )
   }
+  // A read that arrives while the question is out waits for the same answer.
+  await withTimeoutResult(Promise.resolve(asking.get(entry)), ANSWER_WAIT_MS)
   return entry.plan
 }

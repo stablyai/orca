@@ -205,7 +205,7 @@ async function readActiveClaudeRateLimits(
   }
   const savedPlan = await readClaudePlan(
     auth?.readingAccount,
-    `${credentials.signedInAs}/${credentials.planType}`,
+    `${credentials.signedInAs ?? dig}/${credentials.planType}`,
     tok,
     proxy
   )

@@ -37,7 +37,7 @@ export type ClaudeOAuthCredentialReadResult = {
   refreshTokenExpiresAt?: number
   /** Last plan Claude Code wrote beside this token, e.g. "pro" or "max_20x"; not live billing. */
   planType?: string
-  /** Account and organization ids of the sign-in, when Claude Code records them. */
+  /** Which sign-in this is: its account and organization ids, else the refresh token's hash. */
   signedInAs?: string
   mcpOAuthServers?: readonly ClaudeMcpOAuthEntry[]
   source: ClaudeOAuthCredentialSource
@@ -129,7 +129,9 @@ export function parseClaudeOAuthCredentialsJson(
         ? { refreshTokenExpiresAt: oauth.refreshTokenExpiresAt }
         : {}),
       ...(planType ? { planType } : {}),
-      signedInAs: `${oauth?.accountUuid ?? ''}/${oauth?.organizationUuid ?? ''}`,
+      signedInAs: oauth?.accountUuid
+        ? `${oauth.accountUuid}/${oauth.organizationUuid}`
+        : refreshTokenHash,
       ...(mcpOAuthServers ? { mcpOAuthServers } : {}),
       source
     }
