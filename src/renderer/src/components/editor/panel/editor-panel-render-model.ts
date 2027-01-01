@@ -106,6 +106,14 @@ const canRenderInlineMarkdown = (file: OpenFile, content: FileContent | undefine
   file.conflict?.kind !== 'conflict-placeholder' &&
   file.conflict?.conflictStatus !== 'unresolved'
 
+/** Conflict markers break every rich view, so these tabs show the colored source until the conflict ends. */
+const showsConflictSource = (file: OpenFile, language: string): boolean =>
+  file.mode === 'edit' &&
+  file.conflict?.conflictStatus === 'unresolved' &&
+  (language === 'markdown' ||
+    file.conflict.conflictKind === 'both_modified' ||
+    file.conflict.conflictKind === 'both_added')
+
 function readInlineMarkdownRenderState(
   content: string,
   viewMode: MarkdownViewMode,
@@ -211,17 +219,23 @@ export function getEditorPanelRenderModel({
     mode: activeFile.mode,
     diffSource: activeFile.diffSource
   }
+  const sourceOnly = !notebookOverTextLimit && showsConflictSource(activeFile, viewerLanguage)
   const markdownViewModes = getMarkdownViewModes(viewTarget)
   const hasViewModeToggle = markdownViewModes.length > 0
-  const defaultMarkdownViewMode = getDefaultMarkdownViewMode(viewTarget, markdownDefaultViewMode)
-  const storedMarkdownViewMode = notebookOverTextLimit ? undefined : markdownViewMode[activeFile.id]
+  const defaultMarkdownViewMode = sourceOnly
+    ? 'source'
+    : getDefaultMarkdownViewMode(viewTarget, markdownDefaultViewMode)
+  const storedMarkdownViewMode =
+    notebookOverTextLimit || sourceOnly ? undefined : markdownViewMode[activeFile.id]
   const mdViewMode: MarkdownViewMode =
     hasViewModeToggle &&
     storedMarkdownViewMode !== undefined &&
     markdownViewModes.includes(storedMarkdownViewMode)
       ? storedMarkdownViewMode
       : defaultMarkdownViewMode
-  const editorToggleModes = getEditorToggleModes(viewTarget)
+  const editorToggleModes = getEditorToggleModes(viewTarget).filter(
+    (mode) => !sourceOnly || mode !== 'rich'
+  )
   const isBinaryEditSurface =
     activeFile.mode === 'edit' && fileContents[activeFile.id]?.isBinary === true
   const availableEditorToggleModes =
