@@ -35,7 +35,7 @@ import {
   noteWslMovesRead,
   noteWslMoveStateLost,
   noteWslMoveStopped
-} from '../../wsl/host-lifecycle/wsl-host-setup-failures'
+} from '../../wsl/host-lifecycle/setup-failures/wsl-host-setup-failures'
 
 /** Null for what the user chose, and for what still goes on by itself. */
 export function wslMoveStoppedReason(
