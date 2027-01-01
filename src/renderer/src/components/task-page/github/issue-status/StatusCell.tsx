@@ -25,11 +25,10 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { gitHubSlugApiForTarget } from '@/runtime/repository-github/github-slug-owner-api'
 import { githubProjectHost } from '#shared/github/projects/project-identity'
 import { TaskPageGitHubWorkItemStateBadge } from '@/components/task-page/github/listing/task-page-github-work-item-status-badge'
-import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { cn } from '@/lib/class-names'
-import { CircleDot, ChevronDown, Copy, CheckCircle2, Ban, ChevronRight } from 'lucide-react'
+import { CircleDot, ChevronDown, CheckCircle2 } from 'lucide-react'
 import type { TaskPageGitHubWorkItemMutationRunner } from '../mutations/task-page-github-work-item-mutation-types'
-import { TaskPageGitHubDuplicatePicker } from './DuplicatePicker'
+import { GitHubIssueStateMenu } from './IssueStateMenu'
 
 function changesCloseReason(item: GitHubWorkItem, action?: TaskPageGitHubCloseAction): boolean {
   if (!action) {
@@ -54,9 +53,7 @@ export function GHStatusCell({
   const [statusStateDraft, setStatusStateDraft] = useState(() =>
     createTaskPageGitHubStatusStateDraft(item)
   )
-  const [open, setOpen] = useState(false)
   const [statusUpdating, setStatusUpdating] = useState(false)
-  const [duplicatePickerOpen, setDuplicatePickerOpen] = useState(false)
   const ownerTarget = useAppStore(
     useShallow((s) => getGitHubRepoRoutingTarget(s, repo?.id ?? null, sourceContext))
   )
@@ -70,7 +67,6 @@ export function GHStatusCell({
     setStatusStateDraft(resolvedStatusStateDraft)
   }
   const localState = resolvedStatusStateDraft.localState
-  const closeReason = getClosedIssueReason({ ...item, state: localState })
   const stateMutationPending = workItemMutation.isIntentPending({
     item,
     intent: {
@@ -183,18 +179,20 @@ export function GHStatusCell({
       workItemMutation
     ]
   )
-  const handlePopoverOpenChange = useCallback((nextOpen: boolean) => {
-    setOpen(nextOpen)
-    if (!nextOpen) {
-      setDuplicatePickerOpen(false)
-    }
-  }, [])
   if (item.type !== 'issue' || (!repo && !parsedIssueLink?.slug)) {
     return <TaskPageGitHubWorkItemStateBadge item={item} />
   }
   return (
-    <Popover open={open} onOpenChange={handlePopoverOpenChange}>
-      <PopoverTrigger asChild>
+    <GitHubIssueStateMenu
+      item={item}
+      localState={localState}
+      openLabel={t('auto.components.TaskPage.606a85c774', 'Open')}
+      CompletedIcon={CheckCircle2}
+      ClosedIssueIcon={CheckCircle2}
+      insideClickableRow
+      duplicatePickerTitle={duplicatePickerTitle}
+      onStateChange={handleStateChange}
+      trigger={
         <button
           type="button"
           disabled={statusUpdating || stateMutationPending}
@@ -215,89 +213,7 @@ export function GHStatusCell({
           </span>
           <ChevronDown className="size-2.5 opacity-50" />
         </button>
-      </PopoverTrigger>
-      <PopoverContent
-        className={cn(duplicatePickerOpen ? 'w-[360px]' : 'w-56', 'p-1')}
-        align="start"
-        onClick={(e) => e.stopPropagation()}
-        onKeyDown={(e) => e.stopPropagation()}
-      >
-        {duplicatePickerOpen ? (
-          <TaskPageGitHubDuplicatePicker
-            item={item}
-            title={duplicatePickerTitle}
-            ClosedIssueIcon={CheckCircle2}
-            onPick={(duplicateOf) => {
-              handleStateChange('closed', { stateReason: 'duplicate', duplicateOf })
-              handlePopoverOpenChange(false)
-            }}
-            onBack={() => setDuplicatePickerOpen(false)}
-          />
-        ) : (
-          <>
-            <button
-              type="button"
-              onClick={() => {
-                handleStateChange('open')
-                setOpen(false)
-              }}
-              className={cn(
-                'flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-[12px] hover:bg-accent',
-                localState === 'open' && 'bg-accent/50'
-              )}
-            >
-              <CircleDot className="size-4 text-muted-foreground" />
-              {t('auto.components.TaskPage.606a85c774', 'Open')}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                handleStateChange('closed', {
-                  stateReason: 'completed'
-                })
-                setOpen(false)
-              }}
-              className={cn(
-                'flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[12px] hover:bg-accent',
-                closeReason === 'completed' && 'bg-accent/50'
-              )}
-            >
-              <CheckCircle2 className="size-4 text-muted-foreground" />
-              {t('auto.components.TaskPage.closeAsCompleted', 'Close as completed')}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                handleStateChange('closed', {
-                  stateReason: 'not_planned'
-                })
-                setOpen(false)
-              }}
-              className={cn(
-                'flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[12px] hover:bg-accent',
-                closeReason === 'not_planned' && 'bg-accent/50'
-              )}
-            >
-              <Ban className="size-4 text-muted-foreground" />
-              {t('auto.components.TaskPage.closeAsNotPlanned', 'Close as not planned')}
-            </button>
-            <button
-              type="button"
-              onClick={() => setDuplicatePickerOpen(true)}
-              className={cn(
-                'flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[12px] hover:bg-accent',
-                closeReason === 'duplicate' && 'bg-accent/50'
-              )}
-            >
-              <Copy className="size-4 text-muted-foreground" />
-              <span className="min-w-0 flex-1 truncate">
-                {t('auto.components.TaskPage.closeAsDuplicate', 'Close as duplicate')}
-              </span>
-              <ChevronRight className="size-3.5 text-muted-foreground" />
-            </button>
-          </>
-        )}
-      </PopoverContent>
-    </Popover>
+      }
+    />
   )
 }
