@@ -2,11 +2,11 @@ import type {
   AgentStatusClearIpcPayload,
   AgentStatusIpcPayload,
   MigrationUnsupportedPtyEntry
-} from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { AgentInterruptInferenceRequest } from '../../../shared/agent-status/lifecycle/agent-interrupt-intent'
-import type { AgentQuestionAnsweredInferenceRequest } from '../../../shared/agent-status/lifecycle/agent-question-answered-intent'
-import type { ComputerAwakeStatus } from '../../../shared/app-lifecycle/computer-awake-mode'
-import type { AgentListVerdictUpdate } from '../../../shared/agent-status/presentation/agent-list-status'
+} from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentInterruptInferenceRequest } from '#shared/agent-status/lifecycle/agent-interrupt-intent'
+import type { AgentQuestionAnsweredInferenceRequest } from '#shared/agent-status/lifecycle/agent-question-answered-intent'
+import type { ComputerAwakeStatus } from '#shared/app-lifecycle/computer-awake-mode'
+import type { AgentListVerdictUpdate } from '#shared/agent-status/presentation/agent-list-status'
 
 export type AgentStatusApi = {
   /** Listen for agent status updates forwarded from native hook receivers. */

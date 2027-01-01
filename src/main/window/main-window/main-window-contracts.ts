@@ -1,7 +1,8 @@
-import type { KeybindingOverrides } from '../../../shared/keybindings/types'
+import type { KeybindingOverrides } from '#shared/keybindings/types'
 import type { LowCommitOomVerdict } from '../../crash-reporting/recovery/low-commit-oom-recovery-gate'
 import type {
   RecoveryExhaustionCause,
+  RecoveryPromptSubject,
   RecoveryReloadMilestone,
   RecoveryReloadTrigger
 } from '../renderer-recovery/renderer-recovery-reload-watchdog'
@@ -18,11 +19,22 @@ export type MainWindowOpenOptions = Pick<
   'revealOnDidFinishLoad' | 'revealInBackground'
 > & { loadObserver?: MainWindowLoadObserver }
 
+export type RendererRecoveryExhaustion = RecoveryPromptSubject & {
+  webContentsId: number
+  cause?: RecoveryExhaustionCause
+  /** Set with cause 'low-commit': the Windows commit reading that stopped the auto-reload. */
+  lowCommit?: LowCommitOomVerdict
+  /** Watch manual retries too so a second stall can raise the prompt again. */
+  retry?: () => void
+  dismiss: () => void
+}
+
 export type CreateMainWindowOptions = {
   /** Returns true when a manual app.quit() (Cmd+Q) is in progress, so the renderer skips the running-process confirm dialog. */
   getIsQuitting?: () => boolean
   /** Clear the quit latch if renderer beforeunload vetoes app.quit. */
   onQuitAborted?: () => void
+  onSystemSessionEnding?: () => void
   /** Freeze ownership state on Windows session-end alongside window-list persistence. */
   onSessionEnd?: () => void
   onRendererProcessGone?: (
@@ -40,16 +52,7 @@ export type CreateMainWindowOptions = {
   /** Lets an owner that vetoed recovery via shouldRecoverRenderer hand it back later. */
   subscribeRendererRecoveryResume?: (resume: () => void) => () => void
   /** Surface breaker exhaustion or a recovery load that produced no document. */
-  onRendererRecoveryExhausted?: (info: {
-    details: Electron.RenderProcessGoneDetails
-    webContentsId: number
-    recentRecoveryCount: number
-    cause?: RecoveryExhaustionCause
-    /** Set with cause 'low-commit': the Windows commit reading that stopped the auto-reload. */
-    lowCommit?: LowCommitOomVerdict
-    /** Watch manual retries too so a second stall can raise the prompt again. */
-    retry?: () => void
-  }) => void
+  onRendererRecoveryExhausted?: (info: RendererRecoveryExhaustion) => void
   /** Defer renderer load until IPC handlers are registered, or eager renderer calls race into missing channels. */
   deferLoad?: boolean
   /** Reveal after load instead of first paint when startup must show the shell before slower renderer work. */

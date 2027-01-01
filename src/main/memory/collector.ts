@@ -1,12 +1,15 @@
-import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import os from 'node:os'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type {
   MemorySnapshot,
   SessionMemory,
   UsageValues,
   WorktreeMemory
-} from '../../shared/diagnostics/process-stats-types'
-import { ORPHAN_WORKTREE_ID } from '../../shared/terminal/pty/orphan-worktree-id'
+} from '#shared/diagnostics/process-stats-types'
+import { ORPHAN_WORKTREE_ID } from '#shared/terminal/pty/orphan-worktree-id'
 import { countPtysWithoutPid, partitionRegisteredPtys, type PtyRegistration } from './pty-registry'
+import { applyLinuxProcessCpu } from './linux-process-cpu-collector'
+import { getLocalDaemonPid } from './local-daemon-pid'
 import { TeammateUsage } from './teammate-resource-usage'
 import { collectHostMemory } from './host-memory'
 import { readElectronAppMetrics } from './electron-app-metrics'
@@ -84,28 +87,43 @@ function addUsage(target: RowTotals, usage: UsageValues): void {
 async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> {
   const projectGroupName = createProjectGroupNameLookup(store)
   const agentMark = agentRegistrationMark()
-  const [processIndex, host] = await Promise.all([
+  const env = getAppEnvironment()
+  const [processIndex, host, desktop] = await Promise.all([
     enumerateHostProcesses({ withStartTimes: hasAgentProcessRegistrations() }),
-    collectHostMemory()
+    collectHostMemory(),
+    env.readDesktopMetrics?.()
   ])
   // Orca itself is always running, so an empty process table means the ps/CIM sweep failed.
   if (processIndex.byPid.size === 0) {
     throw new Error('memory_snapshot_unavailable: host process list unavailable')
   }
   const { hasPrivateMemory } = processIndex
+  const agentRoots = listAgentProcessRoots(agentMark)
+  const registered = partitionRegisteredPtys()
+  const mainPid = desktop?.mainPid ?? process.pid
+  const daemonPid = getLocalDaemonPid()
+  if (desktop && !processIndex.byPid.has(mainPid)) {
+    throw new Error('memory_snapshot_unavailable: desktop process missing')
+  }
+  if (os.platform() === 'linux') {
+    // Before any row is read: procps reports CPU averaged over each process's whole life.
+    await applyLinuxProcessCpu(
+      processIndex,
+      [...registered.owner, ...registered.teammates, ...agentRoots].map(({ pid }) => pid),
+      [process.pid, daemonPid]
+    )
+  }
   const {
     app: appBuckets,
     browser: browserProcesses,
-    hasBrowserProcesses
-  } = readElectronAppMetrics(getAppEnvironment(), processIndex)
-  // Orca started from one of its own terminals is already counted as the app.
-  const claimed = new Set<number>([process.pid])
-  const registered = partitionRegisteredPtys()
+    hasBrowserProcesses,
+    claimed
+  } = readElectronAppMetrics(env, processIndex, desktop, daemonPid)
   // Registered PTYs whose process already exited are dropped from rows and intentionally not counted as unmeasured.
   const measured = ({ pty, rows }: { pty: PtyRegistration; rows: ProcRow[] }): boolean =>
     rows.length > 0 || (pty.pid !== null && claimed.has(pty.pid))
   const ptyTrees = claimPtyProcessTrees(processIndex, registered.owner, claimed).filter(measured)
-  const agentTrees = listAgentProcessRoots(agentMark).map((root) => ({
+  const agentTrees = agentRoots.map((root) => ({
     ...root,
     // An agent's tree outlives its starting process, so a reused parent PID is ruled out by start order.
     rows: claimProcessTree(processIndex, root.pid, claimed, true)

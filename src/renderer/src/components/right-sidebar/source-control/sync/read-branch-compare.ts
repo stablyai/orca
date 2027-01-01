@@ -1,4 +1,4 @@
-import type { GitBranchCompareResult } from '../../../../../../shared/git/diff/git-diff-compare-types'
+import type { GitBranchCompareResult } from '#shared/git/diff/git-diff-compare-types'
 import { getRuntimeGitBranchCompareNotingWslRefusal } from './wsl-status-refusals'
 
 /** The review's base while it replaces a saved or default base, which stands in until the ref exists locally. */

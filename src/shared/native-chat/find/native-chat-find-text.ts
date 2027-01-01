@@ -8,9 +8,10 @@ import { nativeChatMessageCopyText } from '../transcript/messages/native-chat-me
 import { isNoiseMessage } from '../transcript/messages/native-chat-noise'
 import { nativeChatBotMessageCardOf } from '../bot-cards/native-chat-bot-card-kind'
 import {
-  chatMarkdownRemarkPlugins,
-  commentMarkdownRehypePlugins
+  chatMarkdownRehypePlugins,
+  chatMarkdownRemarkPlugins
 } from '../../markdown/chat-markdown-pipeline'
+import { replaceChatEmojiShortcodes } from '../../markdown/chat-emoji-shortcodes'
 import { NATIVE_CHAT_FIND_SEGMENT_BREAK } from './native-chat-find-match-count'
 import { plainMarkdownParagraphText } from '../../markdown/plain-markdown-paragraph'
 import { boundUnclosedHtmlComments } from '../../markdown/markdown-html-comment-guard'
@@ -21,6 +22,7 @@ import {
 } from '../../markdown/claude-insight-quotes'
 import { agentMessageDisplayText } from '../../agent-session/view/messages/agent-message-display-text'
 import { stripNativeChatAttachmentTokens } from '../attachments/native-chat-text-attachment-references'
+import { nativeChatReplyQuoteOf } from '../input/quotes/native-chat-reply-quote'
 import { showSlackCodeEscapes } from '../../connectors/slack-message-markup'
 
 const MATH_CLASS_NAMES = new Set(['language-math', 'math-inline', 'math-display'])
@@ -45,7 +47,7 @@ function createProcessor() {
     .use(chatMarkdownRemarkPlugins)
     .use(remarkInsightTitles)
     .use(remarkRehype, { allowDangerousHtml: true })
-    .use(commentMarkdownRehypePlugins)
+    .use(chatMarkdownRehypePlugins)
 }
 
 /** The markdown a stored message draws in the transcript as prose, or null for rows drawn otherwise. */
@@ -60,11 +62,16 @@ export function nativeChatFindSource(message: NativeChatMessage): string | null 
   ) {
     return null
   }
-  const raw =
+  let text =
     message.drawnMarkdown ??
     agentMessageDisplayText(message.blocks, message.from, message.shortened) ??
     nativeChatMessageCopyText(message)
-  const text = message.role === 'user' && !message.from ? stripNativeChatAttachmentTokens(raw) : raw
+  if (message.role === 'user' && !message.from) {
+    if (!message.asker && message.drawnMarkdown === undefined) {
+      text = nativeChatReplyQuoteOf(text)?.rest ?? text
+    }
+    text = stripNativeChatAttachmentTokens(text)
+  }
   return text.trim() ? text : null
 }
 
@@ -118,7 +125,7 @@ function plainFindText(markdown: string): string | null {
 export function nativeChatFindText(markdown: string, slackMessage: boolean): string {
   const plain = plainFindText(markdown)
   if (plain !== null) {
-    return plain
+    return replaceChatEmojiShortcodes(plain)
   }
   processor ??= createProcessor()
   const source = boundUnclosedHtmlComments(quoteClaudeInsights(markdown, false))

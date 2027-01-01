@@ -71,7 +71,7 @@ export function applyExpandedLayoutTo(
   const snapshots = state.expandedStyleSnapshotRef.current
   let current: HTMLElement | null = targetPane.container
   while (current && current !== root) {
-    const parent = current.parentElement
+    const parent: HTMLElement | null = current.parentElement
     if (!parent) {
       break
     }
@@ -129,7 +129,7 @@ function requestPaneSizeRefreshFrame(
   }
 }
 
-export function createExpandCollapseActions(state: ExpandCollapseState) {
+function createExpandCollapseActions(state: ExpandCollapseState) {
   const setExpandedPane = (paneId: number | null): void => {
     state.expandedPaneIdRef.current = paneId
     state.setExpandedPaneId(paneId)

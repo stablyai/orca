@@ -1,30 +1,10 @@
-import { useCallback, useMemo, useState } from 'react'
-import { useAppStore } from '@/store'
-import { appStoreActions } from '@/store/actions'
+import { useMemo } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import {
-  getImportedWorktreesKeepHiddenError,
-  keepImportedWorktreesHiddenCard,
-  showImportedWorktreesCard,
-  type ImportedWorktreeCardActionState
-} from './imported-worktrees-card-actions'
-import {
-  buildImportedWorktreesCardCandidates,
-  getExternalWorktreeNoticeFilterRepoIds
-} from './imported-worktrees-card-candidates'
-import { getHiddenExternalWorktrees as getHiddenImportedWorktrees } from '../../../../../../shared/worktree/visibility/external-worktree-inbox'
-import {
-  suppressNewExternalWorktreeInbox,
-  type NewExternalWorktreesInboxActionState
-} from './new-external-worktrees-inbox-actions'
-import { buildNewExternalWorktreesInboxCandidates } from './new-external-worktrees-inbox-candidates'
-import { selectDetectedWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-
-const EMPTY_IMPORTED_ACTION_STATE = new Map<string, ImportedWorktreeCardActionState>()
-const EMPTY_INBOX_ACTION_STATE = new Map<string, NewExternalWorktreesInboxActionState>()
-const EMPTY_FORCE_VISIBLE_REPO_IDS = new Set<string>()
+import type { Repo } from '#shared/repository/repo-types'
+import { getExternalWorktreeNoticeFilterRepoIds } from './imported-worktrees-card-candidates'
+import { useImportedWorktreesCard } from './use-imported-worktrees-card'
+import { useNewExternalWorktreesInbox } from './use-new-external-worktrees-inbox'
 
 export function useSidebarExternalWorktreeCards(args: {
   repos: readonly Repo[]
@@ -37,7 +17,6 @@ export function useSidebarExternalWorktreeCards(args: {
     () => getExternalWorktreeNoticeFilterRepoIds(args.filterRepoIds, repos),
     [args.filterRepoIds, repos]
   )
-  const { updateRepo, fetchWorktrees } = appStoreActions
   const worktreeVisibilityDefaults = useAppStoreKey(
     'settings',
     (settings) => settings?.worktreeVisibilityDefaults
@@ -47,185 +26,16 @@ export function useSidebarExternalWorktreeCards(args: {
     [worktreeVisibilityDefaults]
   )
   const visibilityDefaultsByHost = useAppStoreKey('worktreeVisibilityDefaultsByHost')
-  const [importedWorktreeCardActionState, setImportedWorktreeCardActionState] = useState<
-    Map<string, ImportedWorktreeCardActionState>
-  >(EMPTY_IMPORTED_ACTION_STATE)
-  const [newExternalWorktreeInboxActionState, setNewExternalWorktreeInboxActionState] =
-    useState<Map<string, NewExternalWorktreesInboxActionState>>(EMPTY_INBOX_ACTION_STATE)
-  const [suppressExternalWorktreeInboxRepoId, setSuppressExternalWorktreeInboxRepoId] = useState<
-    string | null
-  >(null)
-
-  const importedWorktreesByRepo = useMemo(() => {
-    let forceVisibleRepoIds = EMPTY_FORCE_VISIBLE_REPO_IDS
-    if (importedWorktreeCardActionState.size > 0) {
-      let nextSet: Set<string> | undefined
-      for (const [repoId, state] of importedWorktreeCardActionState) {
-        if (state.forceVisible) {
-          if (!nextSet) {
-            nextSet = new Set()
-          }
-          nextSet.add(repoId)
-        }
-      }
-      if (nextSet) {
-        forceVisibleRepoIds = nextSet
-      }
-    }
-    return buildImportedWorktreesCardCandidates({
-      repos: visibleReposForRows,
-      detectedWorktreesByRepo,
-      filterRepoIds,
-      forceVisibleRepoIds,
-      settings: visibilitySettings,
-      visibilityDefaultsByHost
-    })
-  }, [
+  const inputs = {
+    repos,
+    visibleReposForRows,
     detectedWorktreesByRepo,
     filterRepoIds,
-    importedWorktreeCardActionState,
     visibilitySettings,
-    visibilityDefaultsByHost,
-    visibleReposForRows
-  ])
-  const newExternalWorktreesInboxByRepo = useMemo(
-    () =>
-      buildNewExternalWorktreesInboxCandidates({
-        repos: visibleReposForRows,
-        detectedWorktreesByRepo,
-        filterRepoIds,
-        settings: visibilitySettings,
-        visibilityDefaultsByHost
-      }),
-    [
-      detectedWorktreesByRepo,
-      filterRepoIds,
-      visibilitySettings,
-      visibilityDefaultsByHost,
-      visibleReposForRows
-    ]
-  )
-
-  const setImportedWorktreeCardState = useCallback(
-    (projectId: string, state: ImportedWorktreeCardActionState | null) => {
-      setImportedWorktreeCardActionState((previous) => {
-        const next = new Map(previous)
-        if (state) {
-          next.set(projectId, state)
-        } else {
-          next.delete(projectId)
-        }
-        return next
-      })
-    },
-    []
-  )
-
-  const handleShowImportedWorktrees = useCallback(
-    async (projectId: string) => {
-      await showImportedWorktreesCard({
-        projectId,
-        forceVisible: importedWorktreeCardActionState.get(projectId)?.forceVisible === true,
-        updateRepo,
-        fetchWorktrees,
-        setCardState: setImportedWorktreeCardState
-      })
-    },
-    [fetchWorktrees, importedWorktreeCardActionState, setImportedWorktreeCardState, updateRepo]
-  )
-
-  const handleKeepImportedWorktreesHidden = useCallback(
-    async (projectId: string) => {
-      const repo = repos.find((candidate) => candidate.id === projectId)
-      let detected = detectedWorktreesByRepo[projectId]
-      // Why: baseline seeding needs authoritative hidden paths, so don't dismiss on a stale snapshot.
-      if (detected?.authoritative !== true) {
-        const refreshed = await fetchWorktrees(projectId, { requireAuthoritative: true })
-        if (!refreshed) {
-          setImportedWorktreeCardState(projectId, {
-            pending: false,
-            error: getImportedWorktreesKeepHiddenError()
-          })
-          return
-        }
-        detected = selectDetectedWorktreesByRepo(useAppStore.getState())[projectId]
-      }
-      if (detected?.authoritative !== true) {
-        setImportedWorktreeCardState(projectId, {
-          pending: false,
-          error: getImportedWorktreesKeepHiddenError()
-        })
-        return
-      }
-      await keepImportedWorktreesHiddenCard({
-        projectId,
-        updateRepo,
-        setCardState: setImportedWorktreeCardState,
-        hiddenWorktreePaths: getHiddenImportedWorktrees(detected).map((worktree) => worktree.path),
-        existingBaselinePaths: repo?.externalWorktreeInboxBaselinePaths
-      })
-    },
-    [detectedWorktreesByRepo, fetchWorktrees, repos, setImportedWorktreeCardState, updateRepo]
-  )
-
-  const setNewExternalWorktreeInboxState = useCallback(
-    (projectId: string, state: NewExternalWorktreesInboxActionState | null) => {
-      setNewExternalWorktreeInboxActionState((previous) => {
-        const next = new Map(previous)
-        if (state) {
-          next.set(projectId, state)
-        } else {
-          next.delete(projectId)
-        }
-        return next
-      })
-    },
-    []
-  )
-
-  const handleOpenSuppressExternalWorktreeInbox = useCallback((projectId: string) => {
-    setSuppressExternalWorktreeInboxRepoId(projectId)
-  }, [])
-
-  const handleConfirmSuppressExternalWorktreeInbox = useCallback(async () => {
-    if (!suppressExternalWorktreeInboxRepoId) {
-      return
-    }
-    const projectId = suppressExternalWorktreeInboxRepoId
-    const repo = repos.find((candidate) => candidate.id === projectId)
-    if (!repo) {
-      setSuppressExternalWorktreeInboxRepoId(null)
-      return
-    }
-    const inboxWorktrees = newExternalWorktreesInboxByRepo.get(projectId)?.inboxWorktrees ?? []
-    const suppressed = await suppressNewExternalWorktreeInbox({
-      projectId,
-      repo,
-      worktreePaths: inboxWorktrees.map((worktree) => worktree.path),
-      updateRepo,
-      setInboxState: setNewExternalWorktreeInboxState
-    })
-    if (suppressed) {
-      setSuppressExternalWorktreeInboxRepoId(null)
-    }
-  }, [
-    newExternalWorktreesInboxByRepo,
-    repos,
-    setNewExternalWorktreeInboxState,
-    suppressExternalWorktreeInboxRepoId,
-    updateRepo
-  ])
-
-  return {
-    importedWorktreeCardActionState,
-    newExternalWorktreeInboxActionState,
-    importedWorktreesByRepo,
-    newExternalWorktreesInboxByRepo,
-    suppressExternalWorktreeInboxRepoId,
-    setSuppressExternalWorktreeInboxRepoId,
-    handleShowImportedWorktrees,
-    handleKeepImportedWorktreesHidden,
-    handleOpenSuppressExternalWorktreeInbox,
-    handleConfirmSuppressExternalWorktreeInbox
+    visibilityDefaultsByHost
   }
+  const importedCard = useImportedWorktreesCard(inputs)
+  const inbox = useNewExternalWorktreesInbox(inputs)
+
+  return { ...importedCard, ...inbox }
 }

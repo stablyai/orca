@@ -1,4 +1,7 @@
-import type { AutomationRun } from '../../shared/automations/history/automation-run'
+import {
+  getAutomationRunListedAt,
+  type AutomationRun
+} from '../../shared/automations/history/automation-run'
 import { terminalSafeLine } from '../../shared/terminal/output/terminal-safe-text'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { formatAutomationRunWaiting } from './automation-run-waiting-format'
@@ -36,14 +39,14 @@ export function formatAutomationRunPrecheck(run: AutomationRun): string {
   return output ? `${outcome}; ${output}` : outcome
 }
 
-export function formatAutomationRuns(result: { runs: AutomationRun[] }): string {
+export function formatAutomationRuns(result: { runs: readonly AutomationRun[] }): string {
   if (result.runs.length === 0) {
     return 'No automation runs found.'
   }
   return result.runs
     .map((run) =>
       [
-        `${run.id}  ${run.automationId}  ${run.status}  ${run.trigger}  ${new Date(run.scheduledFor).toISOString()}`,
+        `${run.id}  ${run.automationId}  ${run.status}  ${run.trigger}  ${new Date(getAutomationRunListedAt(run)).toISOString()}`,
         columnField(run.title),
         ...(run.waiting ? [formatAutomationRunWaiting(run.status, run.waiting)] : []),
         ...formatAutomationRunTimestamps(run),
@@ -55,7 +58,7 @@ export function formatAutomationRuns(result: { runs: AutomationRun[] }): string 
 }
 
 export function formatAutomationRunsPage(
-  result: { runs: AutomationRun[]; nextCursor: string | null },
+  result: { runs: readonly AutomationRun[]; nextCursor: string | null },
   active: { automationId?: string; limit?: number } = {}
 ): string {
   const runs = formatAutomationRuns(result)

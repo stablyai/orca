@@ -1,7 +1,7 @@
 import {
   overlayEnvironmentVariables,
   readEnvironmentVariable
-} from '../../../../shared/shell/launch/environment-overlay'
+} from '#shared/shell/launch/environment-overlay'
 
 function deleteEnvName(
   env: Record<string, string>,

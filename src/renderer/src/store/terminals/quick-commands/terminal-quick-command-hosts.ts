@@ -1,17 +1,14 @@
 import type { StateCreator } from 'zustand'
 import { toast } from 'sonner'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
-import type { TerminalQuickCommand } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-types'
+import type { TerminalQuickCommand } from '#shared/terminal/quick-commands/terminal-quick-command-types'
 import {
   applyTerminalQuickCommandMutation,
   parseNormalizedTerminalQuickCommands,
   type TerminalQuickCommandMutation
-} from '../../../../../shared/terminal/quick-commands/terminal-quick-commands'
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { TERMINAL_QUICK_COMMANDS_RUNTIME_CAPABILITY } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-capabilities'
+} from '#shared/terminal/quick-commands/terminal-quick-commands'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { TERMINAL_QUICK_COMMANDS_RUNTIME_CAPABILITY } from '#shared/terminal/quick-commands/terminal-quick-command-capabilities'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { translate } from '@/i18n/i18n'
@@ -106,13 +103,14 @@ async function mutateRemoteCommands(
   const request = previous.then(async () => {
     const connectionGeneration = getRuntimeEnvironmentConnectionGeneration(environmentId)
     try {
-      const result = await callRuntimeRpc<{ terminalQuickCommands: unknown }>(
+      const result = await callRuntimeRpc(
         { kind: 'environment', environmentId },
         'settings.updateTerminalQuickCommands',
         { mutation },
         { timeoutMs: 15_000 }
       )
       const commands = readCommands(result)
+      succeeded = true
       if (getRuntimeEnvironmentConnectionGeneration(environmentId) !== connectionGeneration) {
         return
       }
@@ -125,11 +123,7 @@ async function mutateRemoteCommands(
         ready: true,
         supported: true
       }))
-      succeeded = true
     } catch (error) {
-      if (getRuntimeEnvironmentConnectionGeneration(environmentId) !== connectionGeneration) {
-        return
-      }
       const message =
         error instanceof Error
           ? error.message
@@ -137,14 +131,16 @@ async function mutateRemoteCommands(
               'auto.store.slices.terminalQuickCommandHosts.saveFailed',
               'Failed to save quick command.'
             )
-      updateEntry(set, environmentId, (current) => ({
-        commands: current?.commands ?? [],
-        connectionGeneration,
-        error: message,
-        loading: false,
-        ready: current?.ready ?? false,
-        supported: current?.supported ?? null
-      }))
+      if (getRuntimeEnvironmentConnectionGeneration(environmentId) === connectionGeneration) {
+        updateEntry(set, environmentId, (current) => ({
+          commands: current?.commands ?? [],
+          connectionGeneration,
+          error: message,
+          loading: false,
+          ready: current?.ready ?? false,
+          supported: current?.supported ?? null
+        }))
+      }
       toast.error(
         translate(
           'auto.store.slices.terminal.quick.command.hosts.5b7d781d67',
@@ -222,7 +218,7 @@ export const createTerminalQuickCommandHostsSlice: StateCreator<
         }
         await (mutationChains.get(trimmed) ?? Promise.resolve())
         const mutationRevision = mutationRevisions.get(trimmed) ?? 0
-        const result = await callRuntimeRpc<{ terminalQuickCommands: unknown }>(
+        const result = await callRuntimeRpc(
           { kind: 'environment', environmentId: trimmed },
           'settings.getTerminalQuickCommands',
           undefined,

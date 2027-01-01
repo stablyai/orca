@@ -6,7 +6,7 @@
 import { ITerminal } from 'browser/Types';
 import { CellColorResolver } from './CellColorResolver';
 import { acquireTextureAtlas, removeTerminalFromCache, retireTerminalAtlas } from './CharAtlasCache';
-import { CursorBlinkStateManager } from './CursorBlinkStateManager';
+import { CursorBlinkStateManager } from 'browser/renderer/shared/CursorBlinkStateManager';
 import { observeDevicePixelDimensions } from './DevicePixelObserver';
 import { IRenderDimensions, IRenderer, IRequestRedrawEvent } from 'browser/renderer/shared/Types';
 import { ICharSizeService, ICharacterJoinerService, ICoreBrowserService, IThemeService } from 'browser/services/Services';
@@ -32,9 +32,18 @@ const enum Constants {
   MERGE_RETRY_LIMIT = 32
 }
 
+// Orca: a phrase is one Indic word with its punctuation and the space after it. Symbols such as | keep their cells.
+const PHRASE_PUNCTUATION = /^[\p{P} ]/u;
+// Orca: blinking and concealed text get their own phrase, as a hidden glyph has no width to fit.
+const PHRASE_BLINK = 0x4000000;
+const PHRASE_CONCEALED = 0x10000000;
+// Orca: a default color means the theme background, or the theme foreground when inverse.
+const PHRASE_INVERSE = 0x8000000;
+const PHRASE_COLOR_MASK = Attributes.CM_MASK | Attributes.RGB_MASK;
+
 export class WebglRenderer extends Disposable implements IRenderer {
   private _renderLayers: IRenderLayer[];
-  private _cursorBlinkStateManager: MutableDisposable<CursorBlinkStateManager> = this._register(new MutableDisposable());
+  private _cursorBlinkStateManager: CursorBlinkStateManager;
   private _textBlinkStateManager: TextBlinkStateManager;
   private _charAtlasDisposable = this._register(new MutableDisposable());
   private _charAtlas: ITextureAtlas | undefined;
@@ -111,7 +120,13 @@ export class WebglRenderer extends Disposable implements IRenderer {
     this.dimensions = createRenderDimensions();
     this._devicePixelRatio = this._coreBrowserService.dpr;
     this._updateDimensions();
-    this._updateCursorBlink();
+    this._cursorBlinkStateManager = this._register(new CursorBlinkStateManager(
+      () => this._requestRedrawCursor(),
+      600,
+      this._coreBrowserService,
+      this._coreService,
+      this._terminal.element!
+    ));
     this._register(_optionsService.onOptionChange(() => this._handleOptionsChanged()));
     this._textBlinkStateManager = this._register(new TextBlinkStateManager(
       () => this._requestRedrawViewport(),
@@ -156,8 +171,6 @@ export class WebglRenderer extends Disposable implements IRenderer {
     this._register(this._coreBrowserService.onWindowChange(w => {
       this._observerDisposable.value = observeDevicePixelDimensions(this._canvas, w, (w, h) => this._setCanvasDevicePixelDimensions(w, h));
     }));
-
-    this._register(addDisposableListener(this._coreBrowserService.mainDocument, 'mousedown', () => this._cursorBlinkStateManager.value?.restartBlinkAnimation()));
 
     this._core.screenElement!.appendChild(this._canvas);
 
@@ -248,7 +261,7 @@ export class WebglRenderer extends Disposable implements IRenderer {
     for (const l of this._renderLayers) {
       l.handleBlur(this._terminal);
     }
-    this._cursorBlinkStateManager.value?.pause();
+    this._cursorBlinkStateManager.setFocused(false);
     // Request a redraw for active/inactive selection background
     this._requestRedrawViewport();
   }
@@ -257,12 +270,13 @@ export class WebglRenderer extends Disposable implements IRenderer {
     for (const l of this._renderLayers) {
       l.handleFocus(this._terminal);
     }
-    this._cursorBlinkStateManager.value?.resume();
+    this._cursorBlinkStateManager.setFocused(true);
     // Request a redraw for active/inactive selection background
     this._requestRedrawViewport();
   }
 
   public handleViewportVisibilityChange(isVisible: boolean): void {
+    this._cursorBlinkStateManager.setViewportVisible(isVisible);
     this._textBlinkStateManager.setViewportVisible(isVisible);
   }
 
@@ -278,13 +292,13 @@ export class WebglRenderer extends Disposable implements IRenderer {
     for (const l of this._renderLayers) {
       l.handleCursorMove(this._terminal);
     }
-    this._cursorBlinkStateManager.value?.restartBlinkAnimation();
+    this._cursorBlinkStateManager.restartBlinkAnimation();
   }
 
   private _handleOptionsChanged(): void {
     this._updateDimensions();
     this._refreshCharAtlas();
-    this._updateCursorBlink();
+    this._requestRedrawCursor();
   }
 
   /**
@@ -361,8 +375,8 @@ export class WebglRenderer extends Disposable implements IRenderer {
     this._resetBlinkingRowState();
     this._textBlinkStateManager.setNeedsBlinkInViewport(false);
 
-    this._cursorBlinkStateManager.value?.restartBlinkAnimation();
-    this._updateCursorBlink();
+    this._cursorBlinkStateManager.setBlinking(false);
+    this._requestRedrawCursor();
   }
 
   public renderRows(start: number, end: number): void {
@@ -430,22 +444,9 @@ export class WebglRenderer extends Disposable implements IRenderer {
     }
     this._rectangleRenderer.value.renderBackgrounds(hasBottomImageLayer);
     this._glyphRenderer.value.render(this._model);
-    if (!this._cursorBlinkStateManager.value || this._cursorBlinkStateManager.value.isCursorVisible) {
+    if (this._cursorBlinkStateManager.isCursorVisible) {
       this._rectangleRenderer.value.renderCursor();
     }
-  }
-
-  private _updateCursorBlink(): void {
-    if (this._coreService.decPrivateModes.cursorBlink ?? this._terminal.options.cursorBlink) {
-      this._cursorBlinkStateManager.value = new CursorBlinkStateManager(() => {
-        this._requestRedrawCursor();
-      }, this._coreBrowserService);
-    } else {
-      this._cursorBlinkStateManager.clear();
-    }
-    // Request a refresh from the terminal as management of rendering is being
-    // moved back to the terminal
-    this._requestRedrawCursor();
   }
 
   private _updateModel(start: number, end: number): void {
@@ -464,6 +465,11 @@ export class WebglRenderer extends Disposable implements IRenderer {
     let lastCharX: number;
     let range: [number, number];
     let isCursorRow: boolean;
+    let firstCharCode: number;
+    let isIndic: boolean;
+    let inPhrase = false;
+    let isPhraseSpace = false;
+    let phraseBg = 0;
     let chars: string;
     let code: number;
     let width: number;
@@ -479,10 +485,12 @@ export class WebglRenderer extends Disposable implements IRenderer {
     // in case cursor.x == cols adjust visual cursor to cols - 1
     const cursorX = Math.min(this._terminal.buffer.active.cursorX, terminal.cols - 1);
     let lastCursorX = -1;
-    const isCursorVisible =
-      this._coreService.isCursorInitialized &&
-      !this._coreService.isCursorHidden &&
-      (!this._cursorBlinkStateManager.value || this._cursorBlinkStateManager.value.isCursorVisible);
+    const showCursor = this._coreService.isCursorInitialized && !this._coreService.isCursorHidden;
+    this._cursorBlinkStateManager.setBlinking(
+      showCursor && viewportRelativeCursorY >= 0 && viewportRelativeCursorY < terminal.rows &&
+      (this._coreService.decPrivateModes.cursorBlink ?? this._optionsService.rawOptions.cursorBlink)
+    );
+    const isCursorVisible = showCursor && this._cursorBlinkStateManager.isCursorVisible;
     this._model.cursor = undefined;
     let firstChangedRow = end + 1;
     let lastChangedRow = -1;
@@ -606,8 +614,30 @@ export class WebglRenderer extends Disposable implements IRenderer {
           lineLength = x + 1;
         }
 
+        // Orca: an Indic phrase is placed cell by cell and then fitted to its cells as a whole. It ends
+        // after a space, so words stay on the cells that clicks and selections use. Other text, a new
+        // background (also from a selection or search match), blinking or concealed text and the cursor
+        // end it too.
+        firstCharCode = chars.charCodeAt(0);
+        isIndic = firstCharCode >= 0x0900 && firstCharCode < 0x0E00;
+        if (isIndic || inPhrase && cell.getWidth() > 0) {
+          // The resolved colors include highlights. The painted background is the foreground color when inverse.
+          const { fg: paintedFg, bg: paintedBg } = this._cellColorResolver.result;
+          const color = paintedFg & FgFlags.INVERSE ? (paintedFg & PHRASE_COLOR_MASK) | PHRASE_INVERSE : paintedBg & PHRASE_COLOR_MASK;
+          const bg = showCursor && isCursorRow && x === cursorX ? NaN :
+            color | (cell.isBlink() ? PHRASE_BLINK : 0) | (cell.isInvisible() ? PHRASE_CONCEALED : 0);
+          if (inPhrase && (bg !== phraseBg || isPhraseSpace || !isIndic && !PHRASE_PUNCTUATION.test(chars))) {
+            this._glyphRenderer.value!.fitPhrase();
+            inPhrase = false;
+          }
+          inPhrase ||= isIndic;
+          isPhraseSpace = chars === ' ';
+          phraseBg = bg;
+        }
+
         // Nothing has changed, no updates needed
-        if (this._model.cells[i] === code &&
+        if (!inPhrase &&
+            this._model.cells[i] === code &&
             this._model.cells[i + RenderModelConstants.BG_OFFSET] === this._cellColorResolver.result.bg &&
             this._model.cells[i + RenderModelConstants.FG_OFFSET] === this._cellColorResolver.result.fg &&
             this._model.cells[i + RenderModelConstants.EXT_OFFSET] === this._cellColorResolver.result.ext) {
@@ -621,14 +651,17 @@ export class WebglRenderer extends Disposable implements IRenderer {
           code |= COMBINED_CHAR_BIT_MASK;
         }
 
-        // Cache the results in the model
-        this._model.cells[i] = code;
+        // Cache the results in the model. Orca: the bit mask keeps a moved glyph from being reused.
+        this._model.cells[i] = inPhrase ? code | COMBINED_CHAR_BIT_MASK : code;
         this._model.cells[i + RenderModelConstants.BG_OFFSET] = this._cellColorResolver.result.bg;
         this._model.cells[i + RenderModelConstants.FG_OFFSET] = this._cellColorResolver.result.fg;
         this._model.cells[i + RenderModelConstants.EXT_OFFSET] = this._cellColorResolver.result.ext;
 
         width = cell.getWidth();
         this._glyphRenderer.value!.updateCell(x, y, code, this._cellColorResolver.result.bg, this._cellColorResolver.result.fg, this._cellColorResolver.result.ext, chars, width, lastBg);
+        if (inPhrase && width > 0) {
+          this._glyphRenderer.value!.addToPhrase(x, y, width, isPhraseSpace);
+        }
 
         if (isJoined) {
           // Restore work cell
@@ -643,6 +676,10 @@ export class WebglRenderer extends Disposable implements IRenderer {
           }
           x--; // Go back to the previous update cell for next iteration
         }
+      }
+      if (inPhrase) {
+        this._glyphRenderer.value!.fitPhrase();
+        inPhrase = false;
       }
       if (rowUpdated) {
         // A change in packed row lengths can move an otherwise untouched interval.
@@ -785,8 +822,11 @@ export class WebglRenderer extends Disposable implements IRenderer {
   }
 
   private _requestRedrawCursor(): void {
-    const cursorY = this._terminal.buffer.active.cursorY;
-    this._onRequestRedraw.fire({ start: cursorY, end: cursorY });
+    const buffer = this._terminal.buffer.active;
+    const cursorY = buffer.baseY + buffer.cursorY - buffer.viewportY;
+    if (cursorY >= 0 && cursorY < this._terminal.rows) {
+      this._onRequestRedraw.fire({ start: cursorY, end: cursorY });
+    }
   }
 }
 

@@ -1,28 +1,30 @@
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../shared/concurrency/abort-signal-reason'
-import { mapSettledWithConcurrency } from '../../shared/concurrency/map-with-concurrency'
-import { parsePtySessionId } from '../../shared/terminal/pty/lifecycle/pty-session-id-format'
-import { parsePaneKey } from '../../shared/workspace-layout/stable-pane-id'
-import { isFolderRepo } from '../../shared/repository/repo-kind'
-import type { Repo } from '../../shared/repository/repo-types'
-import { composeWorktreeId, splitWorktreeId, worktreeIdentityKey } from '../../shared/worktree/id'
+} from '#shared/concurrency/abort-signal-reason'
+import { mapSettledWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { workspaceOfPtyId } from '#shared/terminal/pty/lifecycle/moved-pty-workspace'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
+import { composeWorktreeId, splitWorktreeId, worktreeIdentityKey } from '#shared/worktree/id'
 import {
   homeOfPersonWorkspace,
   isPersonWorkspaceKey
-} from '../../shared/workspace/identity/person-workspace-key'
+} from '#shared/workspace/identity/person-workspace-key'
 import { getDaemonProvider } from '../daemon/providers/lifecycle/daemon-provider-state'
 import {
   getAllDaemonAdapters,
+  inventoriesCurrentDaemon,
   type DaemonProvider
 } from '../daemon/providers/lifecycle/daemon-provider-routing'
 import type { SessionInfo } from '../daemon/protocol/daemon-session-info'
-import { isFolderWorkspaceIdForRepo } from '../ipc/worktrees/folder-workspace-model'
+import { isFolderWorkspaceIdForRepo } from '../workspaces/catalog/folder-workspace-model'
 import type { Store } from '../persistence/loading-store/store'
 import { readAllWorktreeMetaForHost } from '../persistence/host-qualified-worktree-meta'
 import { getLocalProjectWorktreeGitOptions } from '../workspaces/execution-host/project-runtime-git-options'
@@ -31,7 +33,7 @@ import { listWslMovedProjectWorktreePaths } from '../workspaces/catalog/wsl-move
 import { isWslMoveRepoHostOwned } from '../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { listRegisteredPtys, registerPty } from './pty-registry'
 import { getVerifiedLocalFolderWorkspaceKeys } from './verified-local-folder-workspaces'
-import { errorMessage } from '../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 type HydrationStore = Store
 
@@ -116,7 +118,7 @@ async function hydrateLocalPtyRegistry(
       if (alreadyRegistered.has(info.sessionId)) {
         continue
       }
-      const parsed = splitWorktreeId(parsePtySessionId(info.sessionId).worktreeId ?? '')
+      const parsed = splitWorktreeId(workspaceOfPtyId(info.sessionId) ?? '')
       if (!parsed || resolvedRepoIds.has(parsed.repoId)) {
         continue
       }
@@ -152,6 +154,7 @@ async function hydrateLocalPtyRegistry(
         const worktrees = await waitForPromiseWithSignal(
           listLocalRepoWorktreeGraphStrict(repo, {
             ...getLocalProjectWorktreeGitOptions(store, repo),
+            keepDistrosStopped: true,
             signal
           }),
           signal
@@ -173,7 +176,7 @@ async function hydrateLocalPtyRegistry(
       }
       const { repo, paths } = result.value
       for (const path of paths) {
-        const worktreeId = `${repo.id}::${path}`
+        const worktreeId = composeWorktreeId(repo.id, path)
         const key = worktreeIdentityKey(worktreeId)
         const existing = liveGitWorktreeIdsByKey.get(key)
         liveGitWorktreeIdsByKey.set(
@@ -199,7 +202,7 @@ async function hydrateLocalPtyRegistry(
     if (alreadyRegistered.has(info.sessionId)) {
       continue
     }
-    const { worktreeId } = parsePtySessionId(info.sessionId)
+    const worktreeId = workspaceOfPtyId(info.sessionId)
     if (!worktreeId || !isVerifiedLocalWorktree(worktreeId)) {
       continue
     }
@@ -306,7 +309,22 @@ async function collectSessionInfos(
     }
   }
   return {
-    complete: results.length > 0 && results.every((result) => result.complete),
+    complete:
+      inventoriesCurrentDaemon(provider) &&
+      results.length > 0 &&
+      results.every((result) => result.complete),
     sessions
   }
+}
+
+export function hydrateDesktopPtyRegistry(
+  store: Store,
+  runtime: OrcaRuntimeService
+): Promise<void> {
+  return hydrateLocalPtyRegistryAtBoot(store, (ptyId, worktreeId) =>
+    runtime.parts.window.windowOwnership.bindPty(
+      ptyId,
+      runtime.parts.catalog.resolveWorkspaceIdentity(worktreeId, LOCAL_EXECUTION_HOST_ID)
+    )
+  )
 }

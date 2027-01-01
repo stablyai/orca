@@ -1,5 +1,5 @@
 import { type JSX, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { Image as ImageIcon, RotateCcw, Search, ZoomIn, ZoomOut } from 'lucide-react'
+import { Image as ImageIcon, MoveHorizontal, Search, ZoomIn, ZoomOut } from 'lucide-react'
 import * as pdfjsLib from 'pdfjs-dist'
 import type {
   EventBus,
@@ -91,7 +91,7 @@ function PdfDocumentViewer({
     reset: resetFormEditing
   } = usePdfFormEditing(editFileId, rootRef, loaderRef)
   const [pdfError, setPdfError] = useState<string | null>(null)
-  const [findOpen, setFindOpen] = useState(false)
+  const [findFocusRequest, setFindFocusRequest] = useState<number | null>(null)
   const [scale, setScale] = useState(1)
   const keybindings = useAppStoreKey('keybindings')
   const findShortcutLabel = useShortcutLabel('editor.find')
@@ -153,7 +153,7 @@ function PdfDocumentViewer({
               setEventBus(null)
               findControllerRef.current = null
               pdfViewerRef.current = null
-              setFindOpen(false)
+              setFindFocusRequest(null)
             }
           )
           return formDraft?.detach()
@@ -183,7 +183,8 @@ function PdfDocumentViewer({
 
   const closeFindBar = useCallback(() => {
     eventBus?.dispatch('findbarclose', { source: null })
-    setFindOpen(false)
+    setFindFocusRequest(null)
+    containerRef.current?.focus({ preventScroll: true })
   }, [eventBus])
 
   const stepZoom = useCallback(
@@ -193,8 +194,11 @@ function PdfDocumentViewer({
         return
       }
       const next = stepPdfScalePreference(viewer.currentScale, direction, SCALE_BOUNDS)
-      viewer.currentScale = next.scale
-      recordScalePreference(next.preference)
+      if (next === null) {
+        return
+      }
+      viewer.currentScale = next
+      recordScalePreference(next)
     },
     [recordScalePreference]
   )
@@ -221,7 +225,7 @@ function PdfDocumentViewer({
     )
   }, [isCommandOwner, stepZoom, zoomReset])
 
-  const openFind = useCallback(() => setFindOpen(true), [])
+  const openFind = useCallback(() => setFindFocusRequest((request) => (request ?? 0) + 1), [])
   usePdfViewerFindShortcut({ rootRef, ownsCommands: isCommandOwner, keybindings, openFind })
 
   const zoomPercent = Math.round(scale * 100)
@@ -229,11 +233,12 @@ function PdfDocumentViewer({
   return (
     <div ref={rootRef} className="flex h-full min-h-0 flex-col">
       <div className="relative flex flex-1 flex-col overflow-hidden">
-        <PdfFind isOpen={findOpen} onClose={closeFindBar} eventBus={eventBus} />
+        <PdfFind focusRequest={findFocusRequest} onClose={closeFindBar} eventBus={eventBus} />
         {/* PDFViewer needs absolute positioning; isolate pdf.js DOM from Preflight with all:revert, then apply layout on the inner container. */}
         <div style={{ all: 'revert' }}>
           <div
             ref={containerRef}
+            data-pdf-viewport={focusPane ? '' : undefined}
             // Why: explicit so an open can focus it for PageUp/PageDown; 0 keeps Chromium's scroller Tab stop.
             tabIndex={0}
             style={{
@@ -242,9 +247,10 @@ function PdfDocumentViewer({
               overflow: 'auto',
               background: 'var(--pdf-viewer-bg, #e4e4e7)'
             }}
-            className="scrollbar-editor outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid dark:[--pdf-viewer-bg:#18181b]"
+            className="isolate scrollbar-editor outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid dark:[--pdf-viewer-bg:#18181b]"
           >
-            <div ref={viewerDivRef} className="pdfViewer" />
+            {/* Below the container's focus outline, which the pages would cover. */}
+            <div ref={viewerDivRef} className="pdfViewer relative -z-10" />
           </div>
         </div>
         {pdfError ? (
@@ -275,7 +281,7 @@ function PdfDocumentViewer({
             onClick={zoomReset}
             title={t('auto.components.editor.PdfViewer.c0119616d6', 'Fit to width')}
           >
-            <RotateCcw size={14} />
+            <MoveHorizontal size={14} />
           </button>
           <button
             type="button"
@@ -291,7 +297,7 @@ function PdfDocumentViewer({
         <button
           type="button"
           className="rounded p-1 hover:bg-accent hover:text-foreground"
-          onClick={() => setFindOpen(true)}
+          onClick={openFind}
           title={t('auto.components.editor.PdfViewer.069ff59932', 'Find in PDF ({{value0}})', {
             value0: findShortcutLabel
           })}

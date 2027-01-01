@@ -17,24 +17,25 @@ import {
   filterPRCommentsByAudience,
   getPRCommentAudienceCounts,
   type PRCommentAudienceFilter
-} from '../../../../../shared/source-control/review-comments/pr-comment-audience'
-import { groupPRComments } from '../../../../../shared/source-control/review-comments/pr-comment-groups'
+} from '#shared/source-control/review-comments/pr-comment-audience'
+import { groupPRComments } from '#shared/source-control/review-comments/pr-comment-groups'
 import { resolveCommentReplyTarget } from '@/components/github/comment-reply-target-state'
 import { runWorkItemBodyUpdate } from '@/components/github/github-work-item-edit-mutations'
 import { resolvePullRequestRepo } from '@/components/github/github-work-item-identity'
-import { parseGitHubItemRepository as parseOwnerRepoFromItemUrl } from '../../../../../shared/github/work-items/work-item-target'
+import { parseGitHubItemRepository as parseOwnerRepoFromItemUrl } from '#shared/github/work-items/work-item-target'
 import { useGitHubDescriptionEdit } from '@/components/github/use-github-description-edit'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
+import type { GitHubDescriptionSaved } from '#shared/work-items/issue-mutation-types'
 import type {
   GitHubAssignableUser,
   GitHubPRFile
-} from '../../../../../shared/github/pull-requests/pull-request-types'
+} from '#shared/github/pull-requests/pull-request-types'
 import type {
   GitHubWorkItem,
   GitHubWorkItemDetails
-} from '../../../../../shared/github/work-items/work-item-types'
-import type { PRCheckDetail } from '../../../../../shared/github/checks/check-types'
-import type { PRComment } from '../../../../../shared/github/comments/comment-types'
+} from '#shared/github/work-items/work-item-types'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import type { PRComment } from '#shared/github/comments/comment-types'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -58,6 +59,7 @@ export function ConversationTab({
   bodyUnavailable = false,
   bodyImageUrls,
   comments,
+  commentsUnavailable = false,
   files,
   headSha,
   baseSha,
@@ -80,6 +82,7 @@ export function ConversationTab({
   bodyUnavailable?: boolean
   bodyImageUrls?: Record<string, string>
   comments: PRComment[]
+  commentsUnavailable?: boolean
   files: GitHubPRFile[]
   headSha: string | undefined
   baseSha: string | undefined
@@ -89,8 +92,8 @@ export function ConversationTab({
   participants: GitHubAssignableUser[]
   projectOrigin: PullRequestPageProjectOrigin | undefined
   onMutated: () => void
-  onChecksUpdated: (checks: PRCheckDetail[]) => void
-  onBodyUpdated: (body: string, representation?: { bodyImageUrls?: Record<string, string> }) => void
+  onChecksUpdated: (checks: PRCheckDetail[], refreshedOwner?: GitHubWorkItem) => void
+  onBodyUpdated: (body: string, representation?: GitHubDescriptionSaved) => void
   onCommentAdded: (comment: PRComment) => void
   onReviewersRequested: (reviewRequests: GitHubAssignableUser[]) => void
 }): React.JSX.Element {
@@ -151,13 +154,14 @@ export function ConversationTab({
 
   const handleSaveBody = async (): Promise<void> => {
     try {
-      await descriptionEdit.save(async (draft) => {
+      await descriptionEdit.save(async (draft, edit) => {
         const representation = await runWorkItemBodyUpdate({
           item,
           repoPath,
           sourceContext,
           projectOrigin,
           body: draft,
+          edit,
           parsedSlug: bodySlug
         })
         onBodyUpdated(draft, representation)
@@ -225,7 +229,7 @@ export function ConversationTab({
       className={cn(
         'grid min-w-0 gap-5 px-6 py-4',
         // Why: on narrow windows the drawer is near full-width, so keep PR controls beside the conversation, not below long threads.
-        item.type === 'pr' && 'grid-cols-[minmax(0,1fr)_300px]'
+        item.type === 'pr' && 'grid-cols-[minmax(0,1fr)_clamp(240px,38%,300px)]'
       )}
     >
       <div className="flex min-w-0 flex-col gap-4">
@@ -280,6 +284,7 @@ export function ConversationTab({
             itemType={item.type}
             comments={comments}
             loadingSkeleton={detailsPending}
+            commentsUnavailable={commentsUnavailable}
             visibleComments={visibleComments}
             visibleCommentGroups={visibleCommentGroups}
             commentFilter={commentFilter}
@@ -298,6 +303,9 @@ export function ConversationTab({
             onFilterChange={setCommentFilter}
             onToggleReply={(commentId) =>
               setReplyingTo((current) => (current === commentId ? null : commentId))
+            }
+            onCancelReply={(commentId) =>
+              setReplyingTo((current) => (current === commentId ? null : current))
             }
             onSubmitReply={handleReply}
           />

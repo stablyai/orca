@@ -7,7 +7,7 @@ export type MobileAgentLaunchAvailability =
   | 'update-required'
   | 'unverified'
 
-export type MobileAgentLaunchHostStatus = {
+type MobileAgentLaunchHostStatus = {
   hostCapabilities: readonly string[]
   statusPending: boolean
   statusReadable: boolean
@@ -24,4 +24,22 @@ export function resolveMobileAgentLaunchAvailability(
   }
   // Only a host that answered without the capability is too old to update.
   return host.statusReadable ? 'update-required' : 'unverified'
+}
+
+/** Whether a launch's notice has anything to draw. */
+export function saysAgentLaunch(notice: {
+  availability: MobileAgentLaunchAvailability
+  success: string | null
+  error: string | null
+  warning: string | null
+  hostUpdate?: boolean
+}): boolean {
+  return Boolean(
+    notice.availability === 'update-required' ||
+    notice.availability === 'unverified' ||
+    notice.hostUpdate ||
+    notice.error ||
+    notice.warning ||
+    notice.success
+  )
 }

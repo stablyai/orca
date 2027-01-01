@@ -12,12 +12,12 @@ import {
   type AgentPluginManifestV1,
   type SkillBundleEntry,
   type SkillBundleManifestV1
-} from '../../../shared/skills/packages/skill-bundle-manifest'
+} from '#shared/skills/packages/skill-bundle-manifest'
 import {
   computeSkillPackageDigest,
   validateSkillPackageName
-} from '../../../shared/skills/packages/skill-package-manifest'
-import { summarizeSkillMarkdown } from '../../../shared/skills/discovery/skill-metadata'
+} from '#shared/skills/packages/skill-package-manifest'
+import { summarizeSkillMarkdown } from '#shared/skills/discovery/skill-metadata'
 import { extractSkillBundleArchive } from './skill-bundle-extraction'
 import {
   observedSkillPackagesMatch,
@@ -26,10 +26,10 @@ import {
 } from '../package-archive/skill-package-identity'
 import { writeSkillTarGzip, type SkillTarWriteEntry } from '../package-archive/skill-package-tar'
 import { startSkillPhaseOperation } from '../observability/skill-operation-observability'
-import { copyPath } from '../../../shared/copy-path'
+import { copyPath } from '#shared/copy-path'
 import { renameWithWindowsRetry } from '../../filesystem/windows-rename-retry'
 
-export type SkillBundleSource = {
+type SkillBundleSource = {
   id?: string
   sourceDirectory: string
   executablePaths?: ReadonlySet<string>
@@ -43,7 +43,7 @@ export type CreatedSkillBundle = {
   compressedBytes: number
 }
 
-export type SkillBundleCreationDependencies = { afterSourcesObserved?: () => Promise<void> }
+type SkillBundleCreationDependencies = { afterSourcesObserved?: () => Promise<void> }
 
 const SOURCE_OBSERVATION_CONCURRENCY = 4
 

@@ -8,7 +8,7 @@ import {
 const AS_BOT =
   "Run it from a bot's chat or one of its automation runs; it acts as that bot's own Telegram bot locally on this host."
 const PLACE =
-  'A place or message is `owner`, an exact @username/name/id, or a ref from `orca telegram find` or `post` (telegram:<botId>:<chatId>[:<threadId>][:<messageId>]).'
+  'A place or message is `owner`, a person by exact @username/name/id, or a ref from `orca telegram find`, `post` or `attach` (telegram:<botId>:<chatId>[:<threadId>][:<messageId>]). A group takes its ref or id, not its name.'
 
 export const TELEGRAM_COMMAND_SPECS: CommandSpec[] = buildChatAppCommandSpecs({
   source: 'telegram',
@@ -19,7 +19,7 @@ export const TELEGRAM_COMMAND_SPECS: CommandSpec[] = buildChatAppCommandSpecs({
       usage: 'orca telegram find [<name|@username|id>] [--workspace <ref>] [--json]',
       notes: [
         AS_BOT,
-        'Lists only the owner and seen people or groups on Who can ask. Telegram does not let bots message anyone who has not messaged the bot first.',
+        'Lists only the owner, seen people on Who can ask, and groups it is in with its owner or that are on Who can ask, once it has seen a message there. Telegram does not let bots message anyone who has not messaged the bot first.',
         'Pass --workspace with a ref from `orca bot connectors` when the bot has more than one Telegram bot.'
       ]
     },
@@ -35,7 +35,8 @@ export const TELEGRAM_COMMAND_SPECS: CommandSpec[] = buildChatAppCommandSpecs({
       ]
     },
     post: {
-      summary: 'Post a message in Telegram to the owner or an allowed person or group as this bot',
+      summary:
+        'Post a message in Telegram to the owner, an allowed person or a group you are both in as this bot',
       usage: 'orca telegram post <place|owner|@person> (<text> | --text-file <path|->) [--json]',
       notes: [
         AS_BOT,
@@ -44,6 +45,17 @@ export const TELEGRAM_COMMAND_SPECS: CommandSpec[] = buildChatAppCommandSpecs({
         'Prints the message ref so you can reply under your post.',
         'Text is Markdown, up to 4096 characters.',
         CHAT_TEXT_FILE_NOTE
+      ]
+    },
+    attach: {
+      summary:
+        'Attach a file in Telegram for the owner, an allowed person or a group you are both in as this bot, with an optional comment',
+      usage:
+        'orca telegram attach <place|owner|@person> --file <path> [--text <comment> | --text-file <path|->] [--json]',
+      notes: [
+        AS_BOT,
+        PLACE,
+        'Files up to 50 MB. PNG, JPEG and WebP pictures up to 10 MB show inline; a picture Telegram refuses goes as a file. A GIF is sent as a file, which Telegram plays. A comment of up to 1,024 characters goes with the file; a longer one goes first, as its own message. To attach in the chat that woke you, use `orca bot reply --file`; an attach there is refused.'
       ]
     }
   }

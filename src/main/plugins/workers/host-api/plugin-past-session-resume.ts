@@ -1,20 +1,17 @@
 import { join, resolve } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import {
-  aiVaultHistoryAgents,
-  isAiVaultAgent
-} from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { aiVaultHistoryAgents, isAiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   aiVaultSessionAfterResumePreparation,
   aiVaultTerminalResumeRequest,
   aiVaultTerminalResumeResult,
   type AiVaultPrepareSessionResumeArgs,
   type AiVaultPrepareSessionResumeResult
-} from '../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { ProviderSession } from '../../../../shared/rpc-contract/terminal/agent-session-params'
-import { codexDatedRolloutRelativePath } from '../../../codex/history/resume/codex-session-resume-home'
+} from '#shared/ai-vault/resume/ai-vault-resume-preparation'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { ProviderSession } from '#shared/rpc-contract/terminal/agent-session-params'
+import { codexHomeRolloutRelativePath } from '../../../codex/history/resume/codex-rollout-layout'
 import type { PluginHostMethodContext } from './plugin-host-method-bind'
 import { PluginHostCallError } from './plugin-host-call-scope'
 import { pluginHostEffect as effect } from './plugin-host-runtime-call'
@@ -42,7 +39,7 @@ export function resumableTranscript(path: string | undefined): string | undefine
  * the recorded transcript: for `useRealCodexHome` the launch moves a legacy session into the
  * system home itself, wherever that home is configured.
  */
-export function preparedResumeTranscript(
+function preparedResumeTranscript(
   session: Pick<PluginHistorySession, 'filePath' | 'codexHome'>,
   result: AiVaultPrepareSessionResumeResult
 ): string {
@@ -50,11 +47,8 @@ export function preparedResumeTranscript(
   if (!session.codexHome || !prepared.codexHome || prepared.codexHome === session.codexHome) {
     return session.filePath
   }
-  const rollout = codexDatedRolloutRelativePath(
-    join(session.codexHome, 'sessions'),
-    resolve(session.filePath)
-  )
-  return rollout ? join(prepared.codexHome, 'sessions', rollout) : session.filePath
+  const rollout = codexHomeRolloutRelativePath(session.codexHome, resolve(session.filePath))
+  return rollout ? join(prepared.codexHome, rollout) : session.filePath
 }
 
 async function findPastSession(

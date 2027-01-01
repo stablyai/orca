@@ -8,7 +8,7 @@ import {
   WORKSPACE_FILE_PATHS_MIME,
   writeWorkspaceFileDragSource
 } from './workspace-file-drag'
-import { shellEscapePath } from '../../../../../shared/shell/launch/shell-path-quoting'
+import { shellEscapePath } from '#shared/shell/launch/shell-path-quoting'
 
 function createFakeDataTransfer(): Pick<DataTransfer, 'getData' | 'setData' | 'types'> {
   const store = new Map<string, string>()
@@ -91,5 +91,17 @@ describe('workspace file drag authentication boundary', () => {
     expect(shellEscapePath('C:\\repo\\a" && calc.exe', 'windows')).toBe(
       '"C:\\repo\\a"" && calc.exe"'
     )
+  })
+
+  it.each([
+    ['powershell', 'C:\\r\\a b.txt', '"C:\\r\\a b.txt"'],
+    ['powershell', "C:\\r\\it's $(calc).txt", "'C:\\r\\it''s $(calc).txt'"],
+    ['powershell', 'C:\\r\\Q&A 100%.pdf', '"C:\\r\\Q&A 100%.pdf"'],
+    ['cmd', 'C:\\r\\a%PATH%.txt', '"C:\\r\\a"^%"PATH"^%".txt"'],
+    ['git-bash', 'C:\\r\\a.txt', '"C:\\r\\a.txt"'],
+    ['git-bash', 'C:\\r\\$(calc) `id`.txt', "'C:\\r\\$(calc) `id`.txt'"],
+    ['git-bash', '\\\\nas\\a.txt', "'\\\\nas\\a.txt'"]
+  ] as const)('keeps a Windows path literal in %s: %s', (shell, path, quoted) => {
+    expect(shellEscapePath(path, shell)).toBe(quoted)
   })
 })

@@ -21,11 +21,15 @@ import {
   type JournalDomainQueueRow
 } from '../journal-domain-queue-rows'
 import { readJournalDomainQueuePauseContext } from '../queued-messages/journal-domain-queue-pauses'
-import { queuePauseHoldingInContext } from '../queued-messages/queued-message-pause'
+import {
+  queuePauseHoldingInContext,
+  queuedBefore,
+  type QueuePauseContext
+} from '../queued-messages/queued-message-pause'
 import { assertQueuedCardConsumable } from '../queued-messages/journal-queue-mail-eligibility'
 import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { QueuedMessageNotOwedError } from '../queued-messages/queued-message-consume-error'
-import type { QueuedMessageRow } from '../queued-messages/queued-message-table'
+import { queuedForSavedAgent, type QueuedMessageRow } from '../queued-messages/queued-message-table'
 
 type Submission = Extract<JournalWriterOperation, { kind: 'submission' }>
 
@@ -37,6 +41,7 @@ type JournalDomainQueueSelection = {
   activeTurnItemId?: string
   /** Manual sends pass edit holds; automatic delivery waits behind them. */
   automatic: boolean
+  queueBehindFailure?: true
   releasedMailTurn?: string
   mail?: JournalMailCustody
   /** Only other agents' mail may join a turn that has not taken in earlier mail yet. */
@@ -44,16 +49,23 @@ type JournalDomainQueueSelection = {
   /** False keeps mail out of a running turn, as for a person's card queued without steering. */
   mailJoinsTurn?: boolean | 'urgent'
   /** Model-step queue boundary while background work keeps the prompt open: `'drain'` drains
-   *  a person's queued non-command follow-ups and turn-sharing automation runs in order;
+   *  a person's queued non-command follow-ups, Tasks and turn-sharing automation runs in order;
    *  `'hold'` keeps later mail behind them. */
   queueBoundary?: 'drain' | 'hold'
+  /** Whether the running turn takes this card on its settings; one it can't take holds no mail. */
+  cardJoinsTurn?: (card: QueuedMessageRow) => boolean
   /** Switching is released: the chat's agent, and whether it owes work, asked only once a card
    *  picked for another agent comes up. While it owes work that card waits unclaimed, and only
-   *  other agents' cards, which that work may need, go past it. */
+   *  other agents' cards, which that work may need, go past it; any card goes past waiting mail. */
   picks?: JournalQueuePicks
 }
 
-export type JournalQueuePicks = { owner: string; owes?: boolean }
+export type JournalQueuePicks = {
+  owner: string
+  /** A room seat's saved agent while it differs: its cards without a pick go there. */
+  saved?: string
+  owes?: boolean
+}
 
 // Read only while picks wait. Guarded like the journal's other payload filters, and the same terms
 // as the journal_queue_agent_cards index, so later pages visit only agent cards: a malformed
@@ -61,7 +73,12 @@ export type JournalQueuePicks = { owner: string; owes?: boolean }
 const FROM_KIND = QUEUE_CARD_SENDER_KIND_SQL
 
 export type JournalDomainQueuePick =
-  | { kind: 'selected'; card: QueuedMessageRow | null; owed?: QueuedMessageOwed }
+  | {
+      kind: 'selected'
+      card: QueuedMessageRow | null
+      owed?: QueuedMessageOwed
+      failureHeld?: true
+    }
   | { kind: 'needs-custody'; source: AgentMessageSource }
   /** A card picked for another agent comes next: the host says whether the chat owes work. */
   | { kind: 'needs-owed-work' }
@@ -73,6 +90,45 @@ export function journalQueuePickAnswer(pick: JournalDomainQueuePick): JournalQue
   return pick.kind === 'needs-custody'
     ? { card: null, custody: pick.source }
     : { card: pick.kind === 'selected' ? pick.card : null }
+}
+
+type CardPauseDisposition = 'ready' | 'held' | 'needs-owed-work'
+
+function cardPauseDisposition(
+  context: QueuePauseContext,
+  card: QueuedMessageRow,
+  picks: JournalQueuePicks | undefined,
+  pick: JournalQueuePicks | undefined,
+  pastHeldCard: boolean,
+  isMail: boolean
+): CardPauseDisposition {
+  if (pastHeldCard) {
+    return queuePauseHoldingInContext(context, card, false) ? 'held' : 'ready'
+  }
+  if (pick) {
+    return queuePauseHoldingInContext(context, card, true) ? 'held' : 'ready'
+  }
+  if (!queuePauseHoldingInContext(context, card, false)) {
+    return 'ready'
+  }
+  const savedSwitch = picks?.saved !== undefined && picks.saved !== picks.owner ? picks : undefined
+  // Orchestration mail without a pick also moves to the room's saved agent once the old agent
+  // owes no work. Not under a personal Stop: the switch then leaves the usage-limit pause standing.
+  const canPassFailure =
+    isMail &&
+    savedSwitch !== undefined &&
+    !card.targetSelection &&
+    !card.body.command &&
+    card.recovers === undefined &&
+    !queuePauseHoldingInContext(context, card, true) &&
+    !context.pauses.some((pause) => pause.reason === 'stopped')
+  if (!canPassFailure) {
+    return 'held'
+  }
+  if (savedSwitch.owes === undefined) {
+    return 'needs-owed-work'
+  }
+  return savedSwitch.owes ? 'held' : 'ready'
 }
 
 /** Current ordered cards and exact edit holds are selected on one snapshot, a bounded page at a time. */
@@ -153,23 +209,33 @@ export function nextJournalDomainQueueCard(
       if (card.state !== 'waiting' || card.holdReason !== null) {
         continue
       }
+      const mail = orchestrationMailNotice(card.body.from)
       const picks = selection.picks
-      const pick =
-        picks && card.targetSelection && card.targetSelection.agent !== picks.owner
-          ? picks
-          : undefined
+      const picked =
+        card.targetSelection?.agent ?? (queuedForSavedAgent(card) ? picks?.saved : undefined)
+      const pick = picked !== undefined && picked !== picks?.owner ? picks : undefined
       // A failed turn holds only its own agent's work, and a held card keeps every pick behind it.
-      if (queuePauseHoldingInContext(context, card, pick !== undefined && !pastHeldCard)) {
+      const pause = cardPauseDisposition(context, card, picks, pick, pastHeldCard, mail !== null)
+      if (pause === 'needs-owed-work') {
+        return { kind: 'needs-owed-work' }
+      }
+      if (pause === 'held') {
+        if (
+          selection.queueBehindFailure &&
+          context.pauses.some((p) => p.reason === 'failed' && queuedBefore(p, card))
+        ) {
+          return { kind: 'selected', card: null, failureHeld: true }
+        }
         pastHeldCard = true
         continue
       }
-      const mail = orchestrationMailNotice(card.body.from)
       if (pick) {
         if (pick.owes === undefined) {
           return { kind: 'needs-owed-work' }
         }
         if (pick.owes) {
-          pastWaitingPick = true
+          // Mail only inherits the chat's staged agent; nobody chose to put later messages behind it.
+          pastWaitingPick ||= !mail
           continue
         }
       }
@@ -182,17 +248,20 @@ export function nextJournalDomainQueueCard(
         pastQueueBarrier = true
         continue
       }
-      // Tasks, other unattended turns and runs whose result posts elsewhere wait for turn end.
+      // An owed Task is its assignee's only open Dispatch, so the turn it joins owes no other report.
+      const task = isOrchestrationMessage(card.body.from) && !mail
+      // Other unattended turns and runs whose result posts elsewhere wait for turn end.
       const boundaryEligible =
         (card.body.origin === 'automation-run'
           ? card.body.automationRun?.sharesTurn === true && card.body.from === undefined
-          : journalDomainAdmittedPersonal(card)) &&
+          : task || journalDomainAdmittedPersonal(card)) &&
         !selection.mailOnly &&
         !card.body.command &&
         !pastQueueBarrier &&
         !pastHeldCard &&
         !pastUnavailableMail &&
-        !pick
+        !pick &&
+        selection.cardJoinsTurn?.(card) !== false
       const joinsByBoundary = boundaryEligible && selection.queueBoundary === 'drain'
       const joins =
         card.deliveryMode === 'steer' ||
@@ -203,7 +272,8 @@ export function nextJournalDomainQueueCard(
         joinsByBoundary
       if (steer && (card.body.command || !joins)) {
         pastQueueBarrier = true
-        if (boundaryEligible && selection.queueBoundary !== undefined) {
+        // Mail may answer what the running turn waits for, so a Task holds none back.
+        if (boundaryEligible && !task && selection.queueBoundary !== undefined) {
           pastBoundaryQueuedCard = true
         }
         continue

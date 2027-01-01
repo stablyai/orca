@@ -9,7 +9,7 @@ export function isRenderableProjectViewLayout(layout: string): boolean {
 export type GitHubProjectOwnerType = 'organization' | 'user'
 
 // Unknown data types render empty, never throw; string & {} preserves unknown wire values while retaining known discriminants.
-export type GitHubProjectFieldDataType =
+type GitHubProjectFieldDataType =
   | 'TITLE'
   | 'ASSIGNEES'
   | 'LABELS'
@@ -101,7 +101,7 @@ export type GitHubProjectLabel = {
   color: string
 }
 
-export type GitHubProjectParentIssue = {
+type GitHubProjectParentIssue = {
   number: number
   title: string
   url: string

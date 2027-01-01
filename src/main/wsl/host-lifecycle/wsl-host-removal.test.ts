@@ -1,11 +1,15 @@
+import { spawn } from 'node:child_process'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { removeTempDirs } from '../../../shared/testing/remove-temp-dirs.test-support'
-import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
+import { removeTempDirs } from '#shared/testing/remove-temp-dirs.test-support'
+import type { WslHostDeploymentRecord } from '#shared/remote-runtime/host-store/wsl-host-deployment-store'
 import type { WslHostConnector } from './wsl-host-connector-contract'
 import { pinnedWslHostLinuxUser, pinWslHostLinuxUsers } from '../orcad/wsl-orcad-host-user'
+import { createWslOrcadHostTransport } from '../orcad/wsl-orcad-host-transport'
+import { decommissionWslHostOrcad, stopWslHostServer } from './wsl-host-server-stop'
+import { WslDistroReplacedError } from '../orcad/wsl-orcad-replaced-distro'
 import { OrcadManagedIdentityError } from '../../managed-server/lifecycle/orcad-managed-tunnel-identity'
 
 const store = vi.hoisted((): { removed: string[]; pending: string[] } => ({
@@ -13,7 +17,7 @@ const store = vi.hoisted((): { removed: string[]; pending: string[] } => ({
   pending: []
 }))
 // Only the store worker is faked; the removal decision runs for real.
-vi.mock('../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store', () => ({
+vi.mock('#shared/remote-runtime/host-store/runtime-environment-wsl-host-store', () => ({
   removeWslHostEnvironment: async (_path: string, id: string) => void store.removed.push(id),
   setWslHostPendingStop: async (_path: string, id: string) => void store.pending.push(id)
 }))
@@ -123,6 +127,95 @@ describe('removing a WSL host whose server Orca cannot reach', () => {
       reasonCode: 'serverIdentityReset'
     })
     expect(store).toEqual({ removed: [record.environmentId], pending: [] })
+  })
+
+  it('removes it on the first Remove once its distro was replaced', async () => {
+    const connector = unreachableConnector()
+    connector.stopServer = async () => {
+      throw new WslDistroReplacedError(record.distro)
+    }
+    const removal = await removeWslHostServer(userDataPath, connector, record)
+    expect(removal).toEqual({ removed: true, serverStop: { stopped: true } })
+    expect(store).toEqual({ removed: [record.environmentId], pending: [] })
+  })
+
+  it('sends no second command when the first one fails: it could start a distro stopped since', async () => {
+    const target = {
+      kind: 'wsl',
+      id: record.environmentId,
+      distro: record.distro,
+      label: record.distro
+    } as const
+    let started = 0
+    const transport = createWslOrcadHostTransport({
+      target,
+      user: null,
+      commandLoops: false,
+      spawn: () => {
+        started += 1
+        return spawn(process.execPath, ['-e', 'process.exit(1)'], { stdio: 'pipe' })
+      }
+    })
+    const census = { liveSessions: 0, startedSinceActivation: 0, daemonProtocolVersion: null }
+    await expect(decommissionWslHostOrcad(target, transport)(census, 'runtime')).rejects.toThrow(
+      'Could not detect the remote platform'
+    )
+    expect(started).toBe(1)
+    transport.dispose()
+  })
+
+  it.each([
+    {
+      name: 'a kept chat',
+      refuseFirstFor: 'remove' as const,
+      counts: [{ liveSessions: 2, liveRelays: 1 }]
+    },
+    {
+      name: 'a kept chat that later counts miss',
+      refuseFirstFor: 'remove' as const,
+      counts: [{ liveSessions: 2, liveRelays: 1 }, { liveSessions: null }]
+    },
+    {
+      name: 'a kept chat found after a failed count',
+      refuseFirstFor: 'remove' as const,
+      counts: [
+        { liveSessions: null, answered: true as const },
+        { liveSessions: 2, liveRelays: 1, answered: true as const }
+      ]
+    },
+    {
+      name: 'an unanswered count before a restart',
+      refuseFirstFor: 'restart' as const,
+      counts: [{ liveSessions: null }]
+    }
+  ])('ends no terminal when $name keeps the server from stopping', async (stopCase) => {
+    const { name, refuseFirstFor, counts } = stopCase
+    const ended: string[] = []
+    let reads = 0
+    const stop = await stopWslHostServer({
+      peerDesktops: async () => ({ kind: 'none' }),
+      endTerminals: async () => {
+        ended.push(name)
+        return []
+      },
+      census: async () => ({
+        ...counts[Math.min(reads++, counts.length - 1)],
+        startedSinceActivation: 0,
+        daemonProtocolVersion: null
+      }),
+      refuseFirstFor,
+      sleep: async () => {},
+      servingRuntimeId: async () => 'runtime',
+      closeBridge: async () => {},
+      decommission: async () => ({
+        outcome: 'refused',
+        verdict: 'live',
+        code: 'orcad_decommission_terminals_running',
+        reason: 'refused'
+      })
+    })
+    expect(stop.stopped).toBe(false)
+    expect(ended).toEqual([])
   })
 
   it('forgets it without contacting the distro', async () => {

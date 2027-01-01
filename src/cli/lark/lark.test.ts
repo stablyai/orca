@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../shared/agent-session/agent-session-attachments'
+import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '#shared/agent-session/agent-session-attachments'
 import { LARK_HANDLERS } from './lark'
 
 const UPLOAD_UUID = '0b0f1c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d'
@@ -54,6 +54,24 @@ describe('orca lark CLI registration', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+
+  it('sends no file from a paired computer, as the host would open its own at that path', async () => {
+    vi.stubEnv('ORCA_AGENT_SESSION_ID', 'session-1')
+    const call = vi.fn()
+    await expect(
+      LARK_HANDLERS['lark attach']({
+        flags: new Map([
+          ['ref', 'lark:cli_1:oc_1'],
+          ['file', __filename]
+        ]),
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only call and isRemote are accessed.
+        client: { call, isRemote: true } as never,
+        cwd: __dirname,
+        json: false
+      })
+    ).rejects.toMatchObject({ code: 'invalid_environment' })
+    expect(call).not.toHaveBeenCalled()
   })
 
   it.skipIf(process.platform === 'win32')(

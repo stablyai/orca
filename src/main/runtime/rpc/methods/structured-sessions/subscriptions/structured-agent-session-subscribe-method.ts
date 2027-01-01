@@ -1,6 +1,6 @@
-import { SHARE_BY_SESSION } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
+import { SHARE_BY_SESSION } from '#shared/bots/sharing/bot-share-rpc-methods'
 import { defineStreamingMethod } from '../../../core'
-import { sendingTextAppends } from '../../../../../../shared/agent-session/view/live-read/agent-session-text-append'
+import { sendingTextAppends } from '#shared/agent-session/view/live-read/agent-session-text-append'
 import { recordMobileViewOpened } from '../../../../../telemetry/mobile-client-telemetry'
 import { clientRequestsCommands } from '../structured-agent-session-policy'
 import { clientReadsCurrentRequests } from '../conversation/structured-agent-session-current-requests'
@@ -13,18 +13,20 @@ import { projectTurnItemEvent } from '../history/structured-agent-session-turn-i
 import { requireInstalledStructuredHost as requireInstalledHost } from '../creation/structured-agent-session-gate'
 import { bindStructuredAgentSessionStream } from './structured-agent-session-status-stream'
 import { structuredAgentSessionSubscriptionId as subscriptionIdFor } from './structured-agent-session-subscription-id'
-import { SubscribeParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-subscribe-params'
+import { SubscribeParams } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-subscribe-params'
 import * as queuedImages from '../attachments/structured-agent-session-queued-image-capability'
 import { projectReceiptDeviceEvent } from './structured-agent-session-receipt-devices'
 import {
   liveTextViewerKey,
   registerLiveTextViewer
 } from './structured-agent-session-live-text-viewers'
+import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 
 export const STRUCTURED_AGENT_SESSION_SUBSCRIBE_METHOD = defineStreamingMethod({
   name: 'agentSession.subscribe',
   permission: 'workspace',
   share: SHARE_BY_SESSION,
+  callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
   params: SubscribeParams,
   handler: async (params, ctx, emitFrame) => {
     const { capabilities } = params
@@ -64,7 +66,7 @@ export const STRUCTURED_AGENT_SESSION_SUBSCRIBE_METHOD = defineStreamingMethod({
             projectTurnItemEvent(
               projectBackgroundTaskEvent(event, ctx),
               ctx,
-              host.sessionAgent(params.sessionId)
+              host.reads.sessionAgent(params.sessionId)
             ),
             ctx
           )
@@ -114,7 +116,7 @@ export const STRUCTURED_AGENT_SESSION_SUBSCRIBE_METHOD = defineStreamingMethod({
     recordMobileViewOpened(ctx, {
       surface: 'chat',
       viewKey: `agentSession:${params.sessionId}`,
-      agent: () => host.sessionAgent(params.sessionId)
+      agent: () => host.reads.sessionAgent(params.sessionId)
     })
   }
 })

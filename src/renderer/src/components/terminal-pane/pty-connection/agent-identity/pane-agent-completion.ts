@@ -3,7 +3,7 @@ import {
   confirmRuntimeTerminalForegroundProcess,
   inspectRuntimeTerminalProcess
 } from '@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection'
-import { isFreshNonDoneAgentStatus } from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
+import { isFreshNonDoneAgentStatus } from '#shared/agent-status/contracts/agent-status-freshness'
 import { createAgentCompletionCoordinator } from '../../agent-completion/agent-completion-coordinator'
 import { dispatchAgentHookTerminalLifecycle } from '../../agent-completion/agent-hook-terminal-lifecycle'
 import { subscribePaneAgentStatus } from '@/components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
@@ -11,14 +11,10 @@ import {
   hookLaneOwnsAgentTurnEnds,
   hookLaneTitleTurnEndEvidence
 } from '@/components/terminal-pane/agent-completion/hook-lane/agent-hook-turn-end-ownership'
-import {
-  absorbBurstBellForHookOwnedIdle,
-  type BurstBellSession
-} from '../notifications/agent-task-complete-notify'
-import { resolveCompatibleAgentTypeForOwner } from '../../../../../../shared/agent-status/title/agent-title-owner'
+import { resolveCompatibleAgentTypeForOwner } from '#shared/agent-status/title/agent-title-owner'
 import { isAgentTaskCompleteTrackingEnabled } from '../notifications/agent-task-complete-settings'
 import { isAgentProcessInspectionCostly } from '../../agent-completion/process-inspection/agent-process-inspection-cost'
-import { isRemoteExecutionHostPtyId } from '../../../../../../shared/execution-host/remote-execution-host-pty-id'
+import { isRemoteExecutionHostPtyId } from '#shared/execution-host/remote-execution-host-pty-id'
 import {
   retireLiveAgentRowOnConfirmedProcessExit,
   type ConfirmedProcessExitRowRetireSession
@@ -31,15 +27,11 @@ export type PaneAgentCompletion = {
   agentCompletionCoordinator: AgentCompletionCoordinator
 }
 
-type PaneAgentCompletionSession = ConfirmedProcessExitRowRetireSession &
+export type PaneAgentCompletionSession = ConfirmedProcessExitRowRetireSession &
   PaneAgentTurn &
-  BurstBellSession &
   Pick<
     ConnectPanePtySession,
-    | 'remotePtyIncarnationId'
-    | 'mainSideEffectAuthority'
-    | 'paneForegroundAgentTracker'
-    | 'scheduleAgentTaskCompleteNotification'
+    'remotePtyIncarnationId' | 'mainSideEffectAuthority' | 'paneForegroundAgentTracker'
   >
 
 export function installPaneAgentCompletion(session: PaneAgentCompletionSession): void {
@@ -61,7 +53,7 @@ export function installPaneAgentCompletion(session: PaneAgentCompletionSession):
         title,
         foregroundAgent
       ),
-    onHookOwnedTitleIdle: () => absorbBurstBellForHookOwnedIdle(session),
+    onHookOwnedTitleIdle: () => session.bellCompletionArbitration.absorbBellForHookOwnedIdle(),
     shouldSuppressProcessReplacementCompletion: (exited, replacement) => {
       // Why: the hook lane owns this pane's turn ends and its last turn ended, so quitting ends none.
       if (hookLaneOwnsAgentTurnEnds(session.cacheKey, session.transport.getPtyId(), exited.agent)) {
@@ -116,14 +108,14 @@ export function installPaneAgentCompletion(session: PaneAgentCompletionSession):
         }
         session.queueAgentIdleTerminalModeReset()
       }
-      session.scheduleAgentTaskCompleteNotification(title, {
+      session.bellCompletionArbitration.scheduleCompletion(title, {
         allowDoneDetailAfterGrace: meta?.quietedHookDone,
         ...(meta?.source === 'process-exit' ? { agentCompletionSource: meta.source } : {}),
         ...(meta?.agentStatus ? { agentStatusSnapshot: meta.agentStatus } : {})
       })
     },
     dispatchAttention: (title, meta) =>
-      session.scheduleAgentTaskCompleteNotification(title, {
+      session.bellCompletionArbitration.scheduleCompletion(title, {
         agentStatusSnapshot: meta.agentStatus
       }),
     readCurrentAgentStatus: () => useAppStore.getState().agentStatusByPaneKey.get(session.cacheKey),

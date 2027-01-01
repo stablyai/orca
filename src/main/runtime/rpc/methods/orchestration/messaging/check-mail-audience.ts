@@ -38,7 +38,7 @@ import {
 
 export { resolveCheckMailAudience, type CheckMailAudience }
 
-export type RunMailboxAudienceReader = {
+type RunMailboxAudienceReader = {
   audience: CheckMailAudience
   filterMessages: (messages: readonly MessageRow[]) => MessageRow[]
   selectDeliveryIds: (limit: number, wakeTypes?: MessageType[]) => AudienceDeliverySelection
@@ -62,7 +62,7 @@ export function resolveRunMailboxAudienceReader(args: {
   const mailboxHandle = `run:${args.runId}`
   const generationKey = `${sessionId}:${args.consumerGeneration}`
   const provenanceCache: StructuredMailProvenanceCache = new Map()
-  const senderSnapshot = args.runtime.orchestrationSenderNames.snapshotReader()
+  const senderSnapshot = args.runtime.parts.mail.orchestrationSenderNames.snapshotReader()
   const wantConversation = audience === 'conversation'
   const getCache = (): RunMailboxAudienceCache =>
     getRunMailboxAudienceCache(args.db, mailboxHandle, generationKey)
@@ -125,11 +125,11 @@ export function resolveRunMailboxAudienceReader(args: {
     type?: MessageType
   ): boolean => {
     const stmt = args.db.db.prepare(
-      `SELECT ${AUDIENCE_META_COLUMNS} FROM messages INDEXED BY idx_messages_unread_priority
+      `SELECT ${AUDIENCE_META_COLUMNS} FROM messages INDEXED BY ${type ? 'idx_messages_unread_typed_priority' : 'idx_messages_unread_priority'}
        WHERE run_id = ? AND to_handle = ? AND read = 0
          AND delivery_contract = 'current_delivery'
          AND ${MAIL_PRIORITY_RANK_SQL} = ? AND sequence > ?
-         ${type ? 'AND type = ?' : ''}
+         ${type ? "AND type = ? AND priority IN ('urgent', 'high')" : ''}
        ORDER BY sequence ASC LIMIT ?`
     )
     const { entries } = cache[audience]

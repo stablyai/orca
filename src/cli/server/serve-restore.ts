@@ -5,7 +5,7 @@ import type {
   AutomaticWorkResumeResult,
   AutomaticWorkStatus,
   LegacyRestoreRecord
-} from '../../shared/terminal/pty/admission/spawn-admission-contract'
+} from '#shared/terminal/pty/admission/spawn-admission-contract'
 
 type AutomaticWorkResumeResponse = {
   automaticWork: AutomaticWorkResumeResult | null
@@ -48,7 +48,7 @@ function formatLegacyRestores(records: readonly LegacyRestoreRecord[] | undefine
   ].join('\n')
 }
 
-export function formatAutomaticWorkResume(result: AutomaticWorkResumeResponse): string {
+function formatAutomaticWorkResume(result: AutomaticWorkResumeResponse): string {
   const message = formatAutomaticWorkResumeMessage(result)
   return `${message}${formatLegacyRestores(result.automaticWork?.legacyRestores)}`
 }
@@ -94,7 +94,7 @@ export const SERVE_RESTORE_HANDLERS: Record<string, CommandHandler> = {
     printResult({ ...response, result: { automaticWork } }, json, formatAutomaticWorkStatus)
   },
   'serve restore resume': async ({ client, json }) => {
-    const response = await client.call<AutomaticWorkResumeResponse>('runtime.automaticWork.resume')
+    const response = await client.call('runtime.automaticWork.resume')
     printResult(response, json, formatAutomaticWorkResume)
   }
 }

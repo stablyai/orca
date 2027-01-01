@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { launchedAgentSessionAccount, withMovedAccountHome } from './agent-session-owner-proof'
-import { isOptionalAgentSessionLaunchedAccount } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { isOptionalAgentSessionLaunchedAccount } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 
 const agyHome = { variable: 'GEMINI_HOME', path: '/home/u/.gemini' }
 const orcaHome = { variable: 'GEMINI_HOME', path: '/data/antigravity-agy-chat' }

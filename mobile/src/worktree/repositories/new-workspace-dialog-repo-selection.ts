@@ -3,8 +3,8 @@ import {
   getRepoExecutionHostId,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
-import { isRepoHiddenFromProjects } from '../../../../src/shared/project/catalog/hidden-projects'
+} from '#shared/execution-host/execution-host'
+import { isRepoHiddenFromProjects } from '#shared/project/catalog/hidden-projects'
 
 type MobileNewWorkspaceDialogRepo = {
   id: string

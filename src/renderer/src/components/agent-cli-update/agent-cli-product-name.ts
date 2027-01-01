@@ -1,10 +1,10 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { AgentCliUpdateAgent } from '../../../../shared/agent-launch/installation/agent-cli-update'
+import type { AgentCliUpdateAgent } from '#shared/agent-launch/installation/agent-cli-update'
 import {
   AGENT_CLI_COPILOT_SHORT_PRODUCT_NAME,
   AGENT_CLI_PRODUCT_NAMES as NAMES
-} from '../../../../shared/agent-launch/installation/agent-cli-product-names'
+} from '#shared/agent-launch/installation/agent-cli-product-names'
 
 /** The product the user installed, as its own docs name it; `short` fits a list row. */
 export function agentCliProductName(

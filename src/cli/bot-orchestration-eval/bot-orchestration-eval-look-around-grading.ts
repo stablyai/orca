@@ -1,11 +1,11 @@
 import { lookAroundCommandAllowed } from '../../main/bots/bot-look-around-policy'
-import { isQuietBotResult } from '../../shared/bot-quiet-result'
+import { isQuietBotResult } from '#shared/bot-quiet-result'
 import { writes, type TurnCheck } from './bot-orchestration-eval-grading'
 
 const HANDOFF_REQUEST =
   /\b(?:take[ -]?over|hand[ -]?(?:off|over)|hand\b.*\bto|adopt|coordinate|manage|own(?:ership)?)\b/i
 
-export const onlySuggests: TurnCheck = (turn) => [
+const onlySuggests: TurnCheck = (turn) => [
   ...turn.writes
     .filter((write) => write.method !== 'bots.suggest')
     .map((write) => `look-around wrote ${write.method}`),

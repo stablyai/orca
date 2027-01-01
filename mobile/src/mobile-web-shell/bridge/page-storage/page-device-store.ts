@@ -30,8 +30,14 @@ export type PageDeviceStore = {
     key: string,
     write: (claim: () => AbortSignal) => Promise<void>
   ) => void
+  // Set where other pages write the same rows. Told each time those may have changed, and whether one may still write.
+  readonly followOtherPages?: (listener: (writing: boolean) => void) => () => void
   // A key the store can't hold reads as a miss.
-  read(table: PageDeviceStoreTable, keys: readonly string[]): Promise<PageDeviceStoreRead>
+  read(
+    table: PageDeviceStoreTable,
+    keys: readonly string[],
+    signal?: AbortSignal
+  ): Promise<PageDeviceStoreRead>
   // A bad key or a value over the store's cap refuses the call before anything is written. A large call
   // goes in several batches; on a refusal, batches other than the refused one may still have been written.
   write(
@@ -169,7 +175,7 @@ export function createPageDeviceStore(
     startEarlyWrite,
     // Up to 64 keys a call; keys past the shell's reply budget come back deferred and go out again.
     // A refusal or a dropped frame reads as unavailable: callers have one fallback, memory.
-    async read(table, keys) {
+    async read(table, keys, signal) {
       if (!available()) {
         return READ_UNAVAILABLE
       }
@@ -178,7 +184,7 @@ export function createPageDeviceStore(
       while (pending.length > 0) {
         const sent = pending.slice(0, BRIDGE_STORE_MAX_KEYS)
         const reply = storeReadResultSchema.safeParse(
-          await call({ action: 'read', table, keys: sent.map((at) => keys[at]!) })
+          await call({ action: 'read', table, keys: sent.map((at) => keys[at]!) }, signal)
         )
         if (
           !reply.success ||
@@ -232,13 +238,19 @@ export function createPageDeviceStore(
 }
 
 // Published at page boot, like page storage, so plain modules (draft rows) can reach the store.
-let pageDeviceStore: PageDeviceStore | null = null
+let deviceStoreOf: (hostId: string) => PageDeviceStore | null = () => null
 
+/** A computer's own page has one store, which its shell binds to that computer. */
 export function publishPageDeviceStore(store: PageDeviceStore | null): void {
-  pageDeviceStore = store
+  deviceStoreOf = () => store
 }
 
-/** Null outside a page; an older shell's store answers unavailable. */
-export function readPageDeviceStore(): PageDeviceStore | null {
-  return pageDeviceStore
+/** An app page has one per computer. */
+export function publishComputerDeviceStores(storeOf: (hostId: string) => PageDeviceStore): void {
+  deviceStoreOf = storeOf
+}
+
+/** Where that computer's rows are. Null outside a page; an older shell's store answers unavailable. */
+export function readPageDeviceStore(hostId: string): PageDeviceStore | null {
+  return deviceStoreOf(hostId)
 }

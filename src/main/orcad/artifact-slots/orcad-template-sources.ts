@@ -6,13 +6,13 @@ import {
   orcadTemplateCommonFilenames,
   orcadTemplatePackagedRipgrep,
   orcadTemplateTargetFilenames
-} from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+} from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import {
   orcadStandaloneArtifactFilenames,
   orcadStandaloneTemplateCommonFilenames,
   orcadStandaloneTemplateTargetFilenames
-} from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-artifacts'
-import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
+} from '#shared/remote-runtime/orcad-distribution/orcad-standalone-artifacts'
+import type { NodeRuntimeTarget } from '#shared/node-runtime/node-runtime-pin'
 import type { ArtifactSource, ExpectedSha256 } from './orcad-artifact-source-verification'
 import {
   isStandaloneBunTemplateManifest,

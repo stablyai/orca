@@ -1,6 +1,11 @@
 import { ChevronRight, Heading1, Heading2, Heading3, Heading4, Heading5 } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
-import { icon, insertToggle, type SlashCommand } from './rich-markdown-slash-command-primitives'
+import {
+  icon,
+  insertToggle,
+  isRichMarkdownBlockInsertDisabled,
+  type SlashCommand
+} from './rich-markdown-slash-command-primitives'
 
 export const headingSlashCommands: SlashCommand[] = [
   {
@@ -22,6 +27,9 @@ export const headingSlashCommands: SlashCommand[] = [
       )
     },
     run: (editor) => {
+      if (isRichMarkdownBlockInsertDisabled(editor, 'heading-1')) {
+        return
+      }
       // setHeading keeps repeated slash commands idempotent.
       editor.chain().focus().setHeading({ level: 1 }).run()
     }
@@ -45,6 +53,9 @@ export const headingSlashCommands: SlashCommand[] = [
       )
     },
     run: (editor) => {
+      if (isRichMarkdownBlockInsertDisabled(editor, 'heading-2')) {
+        return
+      }
       editor.chain().focus().setHeading({ level: 2 }).run()
     }
   },
@@ -67,6 +78,9 @@ export const headingSlashCommands: SlashCommand[] = [
       )
     },
     run: (editor) => {
+      if (isRichMarkdownBlockInsertDisabled(editor, 'heading-3')) {
+        return
+      }
       editor.chain().focus().setHeading({ level: 3 }).run()
     }
   },
@@ -89,6 +103,9 @@ export const headingSlashCommands: SlashCommand[] = [
       )
     },
     run: (editor) => {
+      if (isRichMarkdownBlockInsertDisabled(editor, 'heading-4')) {
+        return
+      }
       editor.chain().focus().setHeading({ level: 4 }).run()
     }
   },
@@ -111,6 +128,9 @@ export const headingSlashCommands: SlashCommand[] = [
       )
     },
     run: (editor) => {
+      if (isRichMarkdownBlockInsertDisabled(editor, 'heading-5')) {
+        return
+      }
       editor.chain().focus().setHeading({ level: 5 }).run()
     }
   },

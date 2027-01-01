@@ -21,6 +21,8 @@ import { ORCA_STRUCTURED_SESSION_ENV } from '../../../../shared/agent-launch/env
 import { withCliRuntimeOnPath } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { withCliRuntimeOnPathAsync } from '../../../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
+import { inheritsAgyDefault } from '../../../antigravity/credentials/native-credential-slot'
+import { envValue } from '../../../antigravity/chat/antigravity-chat-credential'
 import { isValidEnvironmentVariableName } from '../../../../shared/shell/launch/environment-overlay'
 import { withSelectedCodexHomeForOtherAgent } from './structured-chat-codex-home-env'
 import { prependOrcaCliDirToChildPath } from '../../../cli/launchers/orca-cli-child-path'
@@ -75,7 +77,7 @@ export function sealStructuredSessionChild(input: {
 }
 
 /** Async counterpart to sealStructuredSessionChild, keeping runtime PATH pairing off the main thread. */
-export async function sealStructuredSessionChildAsync(input: {
+async function sealStructuredSessionChildAsync(input: {
   sessionId: string
   spawnToken: string
   env: Record<string, string>
@@ -182,13 +184,22 @@ export function mergeSessionEnvironment(
   sessionEnv: Readonly<Record<string, string>> | null,
   agentEnv: Record<string, string>,
   inheritedEnvToDelete: readonly string[],
-  platform: NodeJS.Platform = process.platform
+  platform: NodeJS.Platform = process.platform,
+  explicitLaunchEnv: Readonly<Record<string, string>> = {}
 ): { env: Record<string, string>; inheritedEnvToDelete: readonly string[] } {
   if (!sessionEnv || Object.keys(sessionEnv).length === 0) {
     return { env: agentEnv, inheritedEnvToDelete }
   }
   const caseInsensitive = platform === 'win32'
   const normalize = (key: string): string => (caseInsensitive ? key.toUpperCase() : key)
+  if (
+    inheritsAgyDefault(agentEnv) &&
+    envValue(sessionEnv, 'AGY_UNIFIED_LOGIN', platform) &&
+    envValue(explicitLaunchEnv, 'AGY_UNIFIED_LOGIN', platform) === undefined
+  ) {
+    agentEnv = { ...agentEnv }
+    delete agentEnv.AGY_UNIFIED_LOGIN
+  }
   const shadowed = new Set(Object.keys(agentEnv).map(normalize))
   const blocked = new Set(inheritedEnvToDelete.map(normalize))
   const filtered: Record<string, string> = {}
@@ -227,7 +238,8 @@ export async function sealStructuredLaunchChildAsync(input: {
   logger?: Pick<StructuredAgentSessionLogger, 'warn'>
 }): Promise<SealedStructuredSessionChild> {
   // Enforce scrubbed keys and Windows case precedence when project env merges after part().
-  const merged = mergeSessionEnvironment(input.sessionEnv, input.env, input.inheritedEnvToDelete)
+  const { sessionEnv, env, inheritedEnvToDelete: deleted, explicitLaunchEnv: explicit } = input
+  const merged = mergeSessionEnvironment(sessionEnv, env, deleted, process.platform, explicit)
   const withCodexHome = await withSelectedCodexHomeForOtherAgent({
     agent: input.agent,
     env: merged.env,

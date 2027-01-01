@@ -6,9 +6,9 @@ import {
   paneStartOwner,
   whenPaneStartOwnerSettles
 } from '@/store/terminals/tabs/creation/pane-start-owner'
-import type { PaneAttachReply } from '../../../../../../shared/terminal/pty/lifecycle/pane-attach-reply'
-import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import type { PaneAttachReply } from '#shared/terminal/pty/lifecycle/pane-attach-reply'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { errorMessage } from '#shared/errors/error-message'
 import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import { toProcessExitStartup } from '../startup/process-exit-startup'
 import { onPaneAttachMiss, type MainPaneAttachMissSession } from './main-pane-attach-miss'
@@ -18,6 +18,12 @@ import {
 } from '@/hooks/ipc-events/agent-status/agent-status-startup-snapshot'
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
 import { showPaneStartFailure } from '../spawn/main-pane-start-wait'
+import {
+  CODEX_WINDOWS_RESTART_UNAVAILABLE,
+  notifyConfirmedCodexRestartRecovery,
+  handleWindowsCodexRestartError,
+  settleKeptWindowsCodexRestartPty
+} from '@/lib/agent-session/accounts/windows-codex-restart-refusal'
 import { reattachRoutedPaneAfterStart } from './routed-pane-restart-reattach'
 import { writeStartupCwdFallbackNotice } from '../startup/startup-cwd-fallback-notice'
 import { armPaneOwnerRetry, isPaneOwnerRefusal } from '../host-ownership/pane-owner-recovery'
@@ -25,7 +31,9 @@ import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PaneAttachAttempt, PaneSessionBase } from '../pane-session-field-groups'
 
 export type MainPaneAttach = {
-  mainStartAttach?: object | null
+  mainStartAttach?: { keepsOutput?: boolean } | null
+  /** Agent Sleep saved this pane's text; the wake's paint shows it once. */
+  wokenFromSleep?: boolean
   paneStartOwnerWait?: (() => void) | null
 }
 
@@ -81,6 +89,7 @@ export type MainPaneAttachSession = PaneAttachAttempt &
     ConnectPanePtySession,
     | 'claimPendingReplacedPtyId'
     | 'resetFreshSpawnFollowOutput'
+    | 'terminalRecoveryGeneration'
     | 'pendingSpawnDeferral'
     | 'enterSpawnDeferredSleep'
     | 'mergeStartupEnvWithPaneIdentity'
@@ -94,14 +103,17 @@ export function attachMainStartedPane(session: MainPaneAttachSession): void {
 }
 
 /** Resolves true once the pane is bound to main's terminal. */
-export function reattachMainStartedPane(session: MainPaneAttachSession): Promise<boolean> {
+export function reattachMainStartedPane(
+  session: MainPaneAttachSession,
+  restarted = false
+): Promise<boolean> {
   const generation = session.transportStreamGeneration
   return (async () => {
     if (!isAgentStatusStartupSnapshotReady()) {
       await awaitAgentStatusStartupSnapshot()
     }
     return !session.disposed && generation === session.transportStreamGeneration
-      ? connectMainStartedPane(session)
+      ? connectMainStartedPane(session, restarted)
       : false
   })().catch((error: unknown) => {
     if (!session.disposed) {
@@ -125,6 +137,7 @@ export function restartMainStartedPane(
     session.claimPendingReplacedPtyId() ??
     session.deps.restoredPtyIdByLeafId?.[session.pane.leafId] ??
     null
+  const attemptGeneration = session.transportStreamGeneration
   // One Restart sends one restartPane; a later connect of this session attaches.
   session.deps.restartsPane = undefined
   session.userRestart = false
@@ -158,7 +171,7 @@ export function restartMainStartedPane(
         ...(launchAgent ? { launchAgent } : {})
       },
       {
-        apply: (_result, origin) => {
+        apply: (result, origin) => {
           if (session.disposed) {
             return
           }
@@ -166,10 +179,23 @@ export function restartMainStartedPane(
             reattachRoutedPaneAfterStart(session, replaced)
             return
           }
-          attachMainStartedPane(session)
+          void reattachMainStartedPane(session, true).then((attached) => {
+            if (attached && result.keptOldAccount && result.ptyId && !session.disposed) {
+              notifyConfirmedCodexRestartRecovery(result.ptyId, replaced)
+            }
+          })
         },
         asToday: today,
-        refused: (code) => showPaneStartFailure(session, code)
+        refused: (code) => {
+          if (!code.startsWith(CODEX_WINDOWS_RESTART_UNAVAILABLE)) {
+            return showPaneStartFailure(session, code)
+          }
+          session.deps.releaseResumeInPlace?.()
+          const attach = () => attachMainStartedPane(session)
+          handleWindowsCodexRestartError(code, replaced, session, (id) =>
+            settleKeptWindowsCodexRestartPty(id, session, attemptGeneration, null, attach)
+          )
+        }
       }
     )
   if (!sent) {
@@ -177,9 +203,11 @@ export function restartMainStartedPane(
   }
 }
 
-async function connectMainStartedPane(session: MainPaneAttachSession): Promise<boolean> {
+async function connectMainStartedPane(
+  session: MainPaneAttachSession,
+  restarted: boolean
+): Promise<boolean> {
   recordPtyConnectDiagnostic(`pane=${session.pane.id} -> ATTACH MAIN-STARTED PANE`)
-  session.allowInitialIdleCacheSeed = true
   // Main judged this terminal at its start: the reattach result never asks main to start it again.
   const mainStartAttach = {}
   session.mainStartAttach = mainStartAttach
@@ -199,14 +227,14 @@ async function connectMainStartedPane(session: MainPaneAttachSession): Promise<b
     toProcessExitStartup(session.paneStartup),
     null
   )
-  session.beginReattachLiveDataDeferral(outputCallbacks.generation)
+  session.reattachDeferral.begin(outputCallbacks.generation)
   session.transportConnectInFlightSince = Date.now()
   const isCurrent = (): boolean =>
     !session.disposed &&
     session.deps.paneTransportsRef.current.get(session.pane.id) === session.transport &&
     outputCallbacks.generation === session.transportStreamGeneration
   const abandon = async (): Promise<void> => {
-    session.finishReattachLiveDataDeferral(false, outputCallbacks.generation)
+    session.reattachDeferral.finish(false, outputCallbacks.generation)
     const gen = await preSignalPromise
     if (typeof gen === 'number') {
       void window.api.pty.clearPendingPaneSerializer(session.cacheKey, gen).catch(() => {})
@@ -237,10 +265,10 @@ async function connectMainStartedPane(session: MainPaneAttachSession): Promise<b
     if (!result || !answer || answer.state !== 'attached') {
       await abandon()
       if (answer && answer.state !== 'attached') {
-        onPaneAttachMiss(session, answer, () => reattachMainStartedPane(session))
+        onPaneAttachMiss(session, answer, () => reattachMainStartedPane(session, restarted))
       } else if (paneOwnerRefusal) {
         armPaneOwnerRetry(session, outputCallbacks.generation, () =>
-          reattachMainStartedPane(session)
+          reattachMainStartedPane(session, restarted)
         )
       }
       return false
@@ -251,7 +279,9 @@ async function connectMainStartedPane(session: MainPaneAttachSession): Promise<b
     if (ptyId && claimFreshPaneStart(session.cacheKey)) {
       // The start this window asked for, as its own spawn would be: an untouched exit keeps the tab.
       session.spawnedFreshPtyId = ptyId
+      restarted = true
     }
+    session.transport.earlyPaste?.shellStarted(ptyId, restarted)
     const accepted = await session.handleReattachResult(
       result,
       ptyId,
@@ -267,7 +297,7 @@ async function connectMainStartedPane(session: MainPaneAttachSession): Promise<b
         session.applyInitialAgentStatus()
       }
     }
-    session.finishReattachLiveDataDeferral(accepted, outputCallbacks.generation)
+    session.reattachDeferral.finish(accepted, outputCallbacks.generation)
     const gen = await preSignalPromise
     if (typeof gen === 'number') {
       if (!accepted) {
@@ -287,7 +317,9 @@ async function connectMainStartedPane(session: MainPaneAttachSession): Promise<b
     const message = errorMessage(error)
     if (isCurrent() && isPaneOwnerRefusal(message)) {
       session.reportError(message)
-      armPaneOwnerRetry(session, outputCallbacks.generation, () => reattachMainStartedPane(session))
+      armPaneOwnerRetry(session, outputCallbacks.generation, () =>
+        reattachMainStartedPane(session, restarted)
+      )
       return false
     }
     throw error

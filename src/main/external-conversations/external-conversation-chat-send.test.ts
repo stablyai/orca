@@ -1,12 +1,18 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { agentSessionFailureFact } from '../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../shared/agent-session/failures/agent-session-failure-words'
-import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import type { ConnectorAsker } from '#shared/connectors/connector-cloud-contract'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { AgentSessionAttachmentExpiredError } from '../native-chat/agent-session-attachments/agent-session-attachment-claims'
 import {
   createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER,
   type QueuedMessageTestRig
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
-import { HOST_TEST_SESSION as SESSION } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import {
+  HOST_TEST_SESSION as SESSION,
+  hostTestOperationId
+} from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { ChatDeliveries, type LinkableChat } from './external-conversation-chat-delivery'
 import type { ConversationChat, ConversationChatHost } from './external-conversation-chat'
@@ -49,9 +55,15 @@ async function journal() {
 }
 
 /** A delivery its agent's launch refused as signed out: a returned card. */
-async function failedStart(deliveries: ChatDeliveries, text: string): Promise<string> {
+async function failedStart(
+  deliveries: ChatDeliveries,
+  text: string,
+  asker?: ConnectorAsker
+): Promise<string> {
   const sent = await deliveries.deliver(chatHost(rig!.host), KEY, CHAT, {
     text,
+    ...(asker ? { asker } : {}),
+    reply: { account: 'a' },
     deliveryId: `d-${text}`,
     signal: new AbortController().signal
   })
@@ -104,6 +116,74 @@ it('carries the failed message into the next one through send admission, once', 
     consumedAs: next.id
   })
   expect(await (await journal()).queuedMessages.returned()).toEqual([])
+})
+
+it.each([
+  ['the same person', 'U_DANA', 0],
+  ['another person', 'U_MAYA', 1]
+])('a failed message waits for its own asker: %s', async (_, userId, waiting) => {
+  rig = await createQueuedMessageTestRig({ starting: true })
+  const deliveries = new ChatDeliveries(vi.fn())
+  const asker = (id: string, text: string): ConnectorAsker => ({
+    userId: id,
+    name: id,
+    role: 'member',
+    text,
+    place: { kind: 'public_channel', id: 'C1' },
+    context: []
+  })
+  await failedStart(deliveries, 'root', asker('U_DANA', 'root'))
+  await deliveries.deliver(chatHost(rig.host), KEY, CHAT, {
+    text: 'next',
+    asker: asker(userId, 'next'),
+    deliveryId: 'd-next',
+    signal: new AbortController().signal
+  })
+  expect((await lastSent()).body.carriedCards ?? []).toHaveLength(1 - waiting)
+  expect(await (await journal()).queuedMessages.returned()).toHaveLength(waiting)
+})
+
+/** Someone rewords a waiting message from another device. */
+async function reword(messageId: string, text: string) {
+  const edit = {
+    messageId,
+    expectedBodyFingerprint: (await (await journal()).queuedMessages.get(messageId))!.fingerprint,
+    text
+  }
+  return rig!.host.queued.queuedMessageUpdate(QUEUED_RIG_CALLER, {
+    ...edit,
+    typedBy: { by: 'device', deviceId: 'phone' },
+    envelope: rig!.envelope(edit, 'agentSession.queuedMessageUpdate', hostTestOperationId())
+  })
+}
+
+it('a waiting message stays its asker’s until a reworded one is saved', async () => {
+  rig = await createQueuedMessageTestRig({ starting: true })
+  const deliveries = new ChatDeliveries(vi.fn())
+  const id = await failedStart(deliveries, 'asked')
+  const names = () => {
+    deliveries.admit(SESSION, 'd-asked')
+    const named = deliveries.started(SESSION, AFTER_EVERY_SEND)
+    deliveries.origin(SESSION, AFTER_EVERY_SEND)
+    return named
+  }
+  const { queuedMessages } = await journal()
+  vi.spyOn(queuedMessages, 'update').mockRejectedValueOnce(
+    new AgentSessionAttachmentExpiredError([])
+  )
+  expect(await reword(id, 'other words')).toMatchObject({ ok: false })
+  expect(names()).toBe('d-asked')
+  expect(await reword(id, 'other words')).toMatchObject({ value: { status: 'updated' } })
+  expect(names()).toBeUndefined()
+})
+
+it('a message reworded after its start failed reads as the words that were sent', async () => {
+  rig = await createQueuedMessageTestRig({ starting: true })
+  const id = await failedStart(new ChatDeliveries(vi.fn()), 'before')
+  await reword(id, 'after')
+  expect(await rig.sendNow(id)).toMatchObject({ ok: true })
+  const body = await (await journal()).reads.submissionBody(id, { family: true })
+  expect(body?.typedBy).toMatchObject({ by: 'device' })
 })
 
 it('a Retry racing the send leaves the delivery its own turn, not the Retry’s', async () => {

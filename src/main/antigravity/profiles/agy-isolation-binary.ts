@@ -1,9 +1,9 @@
 import { open, realpath, stat } from 'node:fs/promises'
 import { basename, delimiter, dirname, isAbsolute, join } from 'node:path'
-import { resolveExecutableCommandAsync } from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
-import { normalizePathEntry } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
+import { resolveExecutableCommandAsync } from '#shared/shell/command-resolution/node-cli-command-async-resolution'
+import { normalizePathEntry } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import { readLocalFilePrefix } from '../../filesystem/local-file-io/local-regular-file-read'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 const SHIM_DIR = /[\\/](?:shims|(?:\.?volta|\.proto|aquaproj-aqua|\.hermit)[\\/]bin)[\\/]/i
 const SHIM_MANAGER_BASENAME =

@@ -2,8 +2,8 @@ import type {
   RuntimeOrchestrationEnvelope,
   RuntimeRequestSelection,
   RuntimeRpcFailure
-} from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { redactOrchestrationCompatibilitySecrets } from '../../../shared/orchestration/orchestration-compatibility-evidence'
+} from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { redactOrchestrationCompatibilitySecrets } from '#shared/orchestration/orchestration-compatibility-evidence'
 
 export type OrchestrationContractProbe = {
   capabilities: readonly string[]
@@ -38,6 +38,9 @@ export class RuntimeClientError extends Error {
 
 /** The dial failed before the host answered the handshake, so the request was never sent. */
 export class RuntimeNeverConnectedError extends RuntimeClientError {}
+
+/** The connection dropped before the reply, so the host may still run the request or have finished it. */
+export class RuntimeConnectionLostError extends RuntimeClientError {}
 
 export class RuntimeRpcFailureError extends RuntimeClientError {
   readonly response: RuntimeRpcFailure

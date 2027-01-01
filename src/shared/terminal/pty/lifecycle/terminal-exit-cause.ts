@@ -16,7 +16,7 @@ export type TerminalExitCause =
   /** Nothing here is provable. Never narrow this by guessing. */
   | { kind: 'unknown'; reason: TerminalExitUnknownReason }
 
-export type TerminalExitUnknownReason =
+type TerminalExitUnknownReason =
   /** A stop was issued and no exit was ever observed, so the process may still be alive. */
   | 'stop_unverified'
   /** Its terminal host or session went away with no stop asked for; nothing saw the process end. */

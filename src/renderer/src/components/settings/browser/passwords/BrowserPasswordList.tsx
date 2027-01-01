@@ -9,10 +9,10 @@ import {
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
-import type { BrowserPasswordEntrySummary } from '../../../../../../shared/browser/passwords/browser-passwords-types'
+import type { BrowserPasswordEntrySummary } from '#shared/browser/passwords/browser-passwords-types'
 import { browserPasswordHostOf } from './browser-passwords-copy'
 
-export type BrowserPasswordRowActions = {
+type BrowserPasswordRowActions = {
   onCopy: (entry: BrowserPasswordEntrySummary) => void
   onEdit: (entry: BrowserPasswordEntrySummary) => void
   onDelete: (entry: BrowserPasswordEntrySummary) => void
@@ -93,7 +93,7 @@ function PasswordRow({
     entry.lastUsedAt === null
       ? null
       : t('settings.browser.passwords.lastUsed', 'Used {{when}}', {
-          when: formatUiRelativeTime(entry.lastUsedAt - now, intlLocale)
+          when: formatUiRelativeTime(entry.lastUsedAt - now, intlLocale, now)
         })
   return (
     <div className="group/pw flex items-center gap-3 rounded-md px-2 py-2 transition-colors hover:bg-accent/60 focus-within:bg-accent/60">

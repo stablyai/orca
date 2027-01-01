@@ -1,6 +1,6 @@
-import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionTurnActivity } from '../../../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionContextUsage } from '../../../../../shared/agent-session/conversation-context/agent-session-context-usage'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionTurnActivity } from '#shared/agent-session/agent-session-wire'
+import type { AgentSessionContextUsage } from '#shared/agent-session/conversation-context/agent-session-context-usage'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/store/journal-sql-store'
 import type { SubscriberDeliveryPort } from './agent-session-subscriber-catch-up'
 import {
@@ -21,7 +21,7 @@ export type SubscriberCatchUp = {
   activity?: AgentSessionTurnActivity | null
 }
 
-export type SubscriberLiveText = {
+type SubscriberLiveText = {
   journal: AgentSessionJournal
   fence: number
   items: readonly AgentJournalRenderItem[]

@@ -1,4 +1,4 @@
-import { sidebarPreviewActive } from '../../../../../shared/settings/sidebar-sections-intro'
+import { sidebarPreviewActive } from '#shared/settings/sidebar-sections-intro'
 import { Suspense, useState } from 'react'
 import { toast } from 'sonner'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
@@ -6,7 +6,13 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  sidebarSectionsIntroBlocked,
+  SIDEBAR_SECTIONS_INTRO_BLOCKERS,
+  sidebarSectionsIntroDue
+} from './sidebar-sections-intro-due'
 import { openSidebarSectionsSettings, useSidebarSectionControls } from '../sidebar-section-controls'
+import { isSidebarSectionOffered } from '../sidebar-section-visibility'
 
 const SidebarSectionsIntroCard = lazy(() =>
   import('./SidebarSectionsIntroCard').then((module) => ({
@@ -56,21 +62,8 @@ export function SidebarSectionsIntroHost(): React.JSX.Element | null {
   const preview = sidebarPreviewActive(settings?.sidebarSectionsIntro)
   const [saving, setSaving] = useState(false)
   const blocked = useAppStoreFields(
-    [
-      'activeView',
-      'activeContextualTourId',
-      'activeModal',
-      'appRailIntroStage',
-      'worktreeCardsIntroChoice',
-      'worktreeCardsMinimalDisplayIntroOpen'
-    ],
-    (s) =>
-      s.activeView !== 'terminal' ||
-      s.activeContextualTourId !== null ||
-      s.activeModal !== 'none' ||
-      s.appRailIntroStage !== null ||
-      s.worktreeCardsIntroChoice !== null ||
-      s.worktreeCardsMinimalDisplayIntroOpen
+    SIDEBAR_SECTIONS_INTRO_BLOCKERS,
+    (s) => s.activeView !== 'terminal' || sidebarSectionsIntroBlocked(s)
   )
   function save(patch: IntroPatch, done?: () => void): void {
     if (!saving) {
@@ -81,28 +74,30 @@ export function SidebarSectionsIntroHost(): React.JSX.Element | null {
   const controls = useSidebarSectionControls(settings, (patch) => {
     save({ ...patch, sidebarSectionsIntro: 'preview' })
   })
-  const offered =
-    settings?.sidebarSectionsIntro === 'ready' &&
-    settings.showProjectsSection === undefined &&
-    settings.showBotsSection === undefined &&
-    settings.showThreadsSection === undefined
-  if (blocked || (!preview && !offered)) {
+  const unifiedView =
+    settings?.experimentalUnifiedSidebar === true ? (settings.unifiedSidebarView ?? {}) : null
+  if (blocked || !sidebarSectionsIntroDue(settings)) {
     return null
   }
 
+  const threadsOffered = isSidebarSectionOffered(settings, 'threads')
   const { projects, bots, threads } = controls
   const rows = [
     { id: 'projects', ...projects },
     // A description means Bots are turned off, so there is nothing to choose.
     ...(bots.description ? [] : [{ id: 'bots', ...bots }]),
-    { id: 'threads', ...threads }
+    ...(threadsOffered ? [{ id: 'threads', ...threads }] : [])
   ]
+  if (!preview && rows.length < 2) {
+    return null
+  }
 
   return (
     <Suspense fallback={null}>
       <SidebarSectionsIntroCard
         stage={preview ? 'preview' : 'intro'}
         rows={rows}
+        threadsOffered={threadsOffered}
         saving={saving}
         onDismiss={() => save({ sidebarSectionsIntro: 'dismissed' }, showLaterToast)}
         onPreview={() => {
@@ -113,7 +108,13 @@ export function SidebarSectionsIntroHost(): React.JSX.Element | null {
         }}
         onGoBack={() =>
           save(
-            { sidebarSectionsIntro: bots.description ? 'restore-without-bots' : 'restore' },
+            {
+              sidebarSectionsIntro: bots.description ? 'restore-without-bots' : 'restore',
+              // The undo record holds today's choices only.
+              ...(unifiedView && {
+                unifiedSidebarView: { ...unifiedView, showProjectsSection: undefined }
+              })
+            },
             showLaterToast
           )
         }

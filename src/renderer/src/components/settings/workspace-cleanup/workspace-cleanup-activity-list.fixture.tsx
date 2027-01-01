@@ -1,11 +1,11 @@
 import { defineFixture, type ComponentFixture } from '../../../component-fixtures/component-fixture'
 import { i18n } from '@/i18n/i18n'
-import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import type {
   WorkspaceCleanupReport,
   WorkspaceCleanupRun,
   WorkspaceCleanupRunRow
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup-run'
+} from '#shared/workspace-cleanup/workspace-cleanup-run'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { WorkspaceCleanupActivityList } from './workspace-cleanup-activity-list'
 import { WorkspaceCleanupAutomaticSection } from './workspace-cleanup-automatic-section'
@@ -93,6 +93,7 @@ const RUNS: WorkspaceCleanupRun[] = [
         keepCause: 'waiting',
         waiting: { elapsedDays: 2, afterDays: 30 }
       }),
+      row('workspace-in-stopped-distro', { outcome: 'kept', keepCause: 'wsl-stopped' }),
       row('workspace-4', { outcome: 'kept', keepCause: 'unsaved-editor-changes' }),
       row('workspace-5', { outcome: 'kept', keepCause: 'terminal-running' }),
       row('workspace-6', { outcome: 'kept', keepCause: 'uncommitted-changes' }),

@@ -2,6 +2,7 @@
 // label and status. The desktop and the phone draw the same row from these.
 import type { AutomationEventSource } from '../automation-event-triggers'
 import type { AutomationOnce, WaitEnding } from '../automation-once'
+import type { AutomationResultNote } from '../bots/automations/bot-automation-result-note'
 import type { BotAutomationFacts } from '../bots/automations/bot-automation-rows'
 import type { AutomationRunMessage } from './automation-run-message'
 import type { AutomationRunWording, SayAutomationRun } from './automation-run-row-words'
@@ -11,6 +12,10 @@ export type AutomationRowMark =
   | 'github'
   | 'slack'
   | 'linear'
+  | 'lark'
+  | 'telegram'
+  | 'teams'
+  | 'imessage'
   | 'google'
   | 'webhook'
   | 'schedule'
@@ -23,6 +28,9 @@ const SOURCE_MARKS = {
   github: 'github',
   slack: 'slack',
   linear: 'linear',
+  lark: 'lark',
+  telegram: 'telegram',
+  teams: 'teams',
   gmail: 'google',
   calendar: 'google',
   webhook: 'webhook'
@@ -37,6 +45,18 @@ export function automationRowMark(
     return SOURCE_MARKS[source]
   }
   return automation.once ? 'deadline' : 'schedule'
+}
+
+const APP_MARKS = ['slack', 'telegram', 'lark', 'imessage'] as const
+export type SentPostMark = (typeof APP_MARKS)[number]
+
+/** The app a post sent here went through; undefined for an automation's result. */
+export const sentPostMark = (note: AutomationResultNote): SentPostMark | undefined =>
+  APP_MARKS.find((mark) => note.outcome === 'sentHere' && mark === note.automationId)
+
+/** A result note's mark where its automation isn't known; a post sent here has its app's. */
+export function automationResultMark(note: AutomationResultNote): AutomationRowMark {
+  return sentPostMark(note) ?? (note.trigger === 'schedule' ? 'schedule' : 'event')
 }
 
 /** A run's mark: its automation's, read from the event when an older host saved no rules. */
@@ -152,7 +172,9 @@ const REPLY_EVENTS = new Set([
   'github.comment',
   'github.review_comment',
   'github.review',
-  'linear.mentioned'
+  'linear.mentioned',
+  'lark.message',
+  'telegram.message'
 ])
 
 // A reminder: a deadline and no event, so nothing can come before it.

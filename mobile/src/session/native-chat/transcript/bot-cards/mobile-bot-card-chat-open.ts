@@ -1,12 +1,12 @@
 // Open its chat from a bot card: the named chat once the host has it ready (a group member's as its room),
 // else the bot's Home. A newer tap, or the owner leaving this chat, supersedes an open still waiting on the
 // host, Home's included.
-import type { StructuredSessionOpenResult } from '../../../../../../src/shared/agent-session/view/open-structured-agent-session'
+import type { StructuredSessionOpenResult } from '#shared/agent-session/view/open-structured-agent-session'
 import type { MobileGroupRoomTarget } from '../../agent-session/mobile-group-member-room'
 
 export type BotCardChatBot = { id: string; name: string; folderWorkspaceId: string }
 
-export type BotCardChatOpener = {
+type BotCardChatOpener = {
   open: (bot: BotCardChatBot, chatId: string) => void
   /** Opens the bot's Home once its host has the Home chat ready. */
   home: (bot: BotCardChatBot) => void

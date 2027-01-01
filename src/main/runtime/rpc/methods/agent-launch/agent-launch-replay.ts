@@ -1,6 +1,7 @@
 /** Admit before live selector/lease checks so replay returns the recorded answer despite changed preconditions.
  * At-most-once admission refuses unknown outcomes; recovering stranded surfaces is a separate responsibility. */
 
+import type { TerminalRecordsPart } from '../../../terminal/records/terminal-records-part'
 import { deriveAgentLaunchChildOperationId } from '../../../../../shared/agent-launch/contracts/agent-launch-operation'
 import {
   AGENT_LAUNCH_PROMPT_UNCONFIRMED_RUNTIME_CAPABILITY,
@@ -16,7 +17,10 @@ import type {
   AgentSessionOperationRefusalCode
 } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
 import { resolveAgentSessionReplayOutcome } from '../../../../native-chat/agent-session-wire/operations/structured-agent-session-replay-outcome'
-import type { TerminalSpawnDispatch } from '../../../../agent-launch/agent-launch-not-started'
+import type {
+  TerminalSpawnDispatch,
+  WorktreeCreateRefusal
+} from '../../../../agent-launch/agent-launch-not-started'
 import type { RpcContext } from '../../core'
 import { rpcCallerOperationKey } from '../../callers/rpc-caller-identity'
 import { agentLaunchFailureMessage } from './agent-launch-failure-code'
@@ -38,11 +42,12 @@ export type ReplaySafeLaunch = {
   attachOperationId: string
   callerKey: string
   terminalSpawn: TerminalSpawnDispatch
+  worktreeCreate: WorktreeCreateRefusal
   /** Queue provisional surface/prompt recording without awaiting it; ordered ledger transactions keep final settlement after it. */
   recordSurface: (provisional: AgentLaunchResult) => void
 }
 
-export type AgentLaunchAdmission =
+type AgentLaunchAdmission =
   /** This caller owns the operation. It alone runs the effect, and it must settle the row. */
   | {
       decision: 'execute'
@@ -119,13 +124,13 @@ function readsUnconfirmedLaunchPrompt(
  * Keep the recorded handle for an unknown pane: shipped clients require one, and an exited terminal is truthful. */
 function withLiveTerminalHandle(
   recorded: AgentLaunchResult,
-  runtime: Pick<RpcContext['runtime'], 'getTerminalHandleForPaneKey'>
+  runtime: { parts: { records: Pick<TerminalRecordsPart, 'getTerminalHandleForPaneKey'> } }
 ): AgentLaunchResult {
   const { outcome } = recorded
   if (outcome.kind !== 'terminal' || !outcome.paneKey) {
     return recorded
   }
-  const handle = runtime.getTerminalHandleForPaneKey(outcome.paneKey)
+  const handle = runtime.parts.records.getTerminalHandleForPaneKey(outcome.paneKey)
   return handle && handle !== outcome.handle
     ? { ...recorded, outcome: { ...outcome, handle } }
     : recorded
@@ -176,7 +181,7 @@ export async function admitAgentLaunchOperation(
   }
   const callerKey = agentLaunchOperationCallerKey(context)
   // The ledger alone: admitting a terminal launch has no use for the chat host.
-  const store = await context.runtime.openAgentSessionRecordStore()
+  const store = await context.runtime.parts.host.openAgentSessionRecordStore()
   const { decision: admitted, claim } = await store.admitAndClaimOperation({
     callerKey,
     operationId,

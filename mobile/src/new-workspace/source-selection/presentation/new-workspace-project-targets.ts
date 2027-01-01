@@ -1,15 +1,15 @@
-import type { Repo } from '../../../../../src/shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   canonicalExecutionHostId,
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   getProjectIdentityKey,
   getProjectProviderIdentity
-} from '../../../../../src/shared/project/host-setup/project-host-setup-projection'
-import { getRepoHostIdentity } from '../../../../../src/shared/repository/repo-host-identity'
+} from '#shared/project/host-setup/project-host-setup-projection'
+import { getRepoHostIdentity } from '#shared/repository/repo-host-identity'
 import { translate, type Translate } from '../../../i18n/mobile-i18n'
 import { isSameMobileWorkspaceRepo } from '../../../worktree/repositories/new-workspace-dialog-repo-selection'
 import { getTranslatedHostContextLabel } from '../../../worktree/row-presentation/worktree-host-context-labels'
@@ -84,11 +84,18 @@ export function buildNewWorkspaceProjectOptions<TRepo extends WorkspaceRepo>(
       })
     }
   }
+  const whereItIs = (repo: TRepo): string => {
+    const target = getNewWorkspaceRunTarget(repo, t, null, hostLabelById)
+    const isLocal = target.hostId === LOCAL_EXECUTION_HOST_ID
+    return isLocal ? target.detail : `${target.label} · ${target.detail}`
+  }
+  const uses = new Map<string, number>()
+  for (const { label } of options.values()) {
+    uses.set(label, (uses.get(label) ?? 0) + 1)
+  }
   return [...options.values()].map((option) => {
     if (checkoutOptionIds.has(option.id)) {
-      const target = getNewWorkspaceRunTarget(option.repo, t, null, hostLabelById)
-      const isLocal = target.hostId === LOCAL_EXECUTION_HOST_ID
-      return { ...option, detail: isLocal ? target.detail : `${target.label} · ${target.detail}` }
+      return { ...option, detail: whereItIs(option.repo) }
     }
     const providerIdentity = getProjectProviderIdentity(option.repo)
     const providerDetail = providerIdentity
@@ -101,7 +108,9 @@ export function buildNewWorkspaceProjectOptions<TRepo extends WorkspaceRepo>(
         ? t('newWorkspace.projectTargets.hostsConfigured', '{{count}} hosts configured', {
             count: hostCount
           })
-        : '')
+        : (uses.get(option.label) ?? 0) > 1
+          ? whereItIs(option.repo)
+          : '')
     return detail ? { ...option, detail } : option
   })
 }

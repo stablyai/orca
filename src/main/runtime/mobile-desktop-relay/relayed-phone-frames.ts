@@ -21,6 +21,7 @@ const STRIPPED_ENVELOPE_FIELDS = new Set([
   'deviceToken',
   'executionHost',
   'expectedPeerFingerprint',
+  'skipBrowserHost',
   'personAsked'
 ])
 
@@ -149,7 +150,7 @@ export function relayedSourceControlGenerationOperation(
 // Desktop's own Source Control sends its settings to a server, so the phone through it gets the same agent.
 // Antigravity frames stamped here are capability-checked before MobileDesktopRelay forwards them.
 // Model discovery is left alone: the phone uses it for chats, which launch with the server's commands.
-export function withRelayedSourceControlAiSettings(
+function withRelayedSourceControlAiSettings(
   frame: string,
   method: string,
   environmentId: string,
@@ -172,7 +173,7 @@ export function withRelayedSourceControlAiSettings(
 }
 
 // The phone's own pairing with this desktop decides whether its server pairing may use Relay.
-export function withRelayedPhoneConnectionMode(
+function withRelayedPhoneConnectionMode(
   frame: string,
   method: string,
   connectionMode: () => MobilePairingConnectionMode

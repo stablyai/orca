@@ -32,10 +32,17 @@ export const TERMINAL_PATH_IN_PLACE_FILES_RUNTIME_CAPABILITY =
   'files.resolve-terminal-path.in-place-files.v1' as const
 
 /**
- * The largest file opened in place through a grant. Hosts cap grant reads and saves at 512 KB and a save
+ * The largest file a grant opens with room to edit. Hosts cap grant reads and saves at 512 KB and a save
  * must fit one request frame; half that leaves room to edit before a save outgrows the grant.
  */
 export const TERMINAL_ARTIFACT_IN_PLACE_MAX_BYTES = 256 * 1024
+
+/**
+ * The largest file a host reads to tell text from binary when it grants it. Past this a grant carries
+ * `binary` only for a known binary extension, so a missing flag is no proof of text. Fixed by the
+ * hosts already paired: a host that reads further must say so with a capability.
+ */
+export const TERMINAL_ARTIFACT_CLASSIFIED_MAX_BYTES = 10 * 1024 * 1024
 
 /** SSH workspaces on a server grant no file outside them; the one refusal that means "open it where it lives". */
 export const SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE =

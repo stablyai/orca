@@ -183,7 +183,7 @@ export const PLUGIN_DECLARATIVE_COMPONENT_PROPS = {
   ]
 } as const satisfies Record<string, readonly string[]>
 
-export type PluginDeclarativeComponentTag = keyof typeof PLUGIN_DECLARATIVE_COMPONENT_PROPS
+type PluginDeclarativeComponentTag = keyof typeof PLUGIN_DECLARATIVE_COMPONENT_PROPS
 
 /**
  * Controls whose value Orca owns while the person edits, by the prop holding the value and the

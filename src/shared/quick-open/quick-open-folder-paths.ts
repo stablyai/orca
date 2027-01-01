@@ -7,7 +7,7 @@ const MIN_FOLDER_LIMIT = 256
 // Past this many, walking every folder is itself the cost to avoid.
 const FULL_WALK_FACTOR = 4
 
-export function folderPathLimit(fileCount: number): number {
+function folderPathLimit(fileCount: number): number {
   return Math.max(MIN_FOLDER_LIMIT, Math.ceil(fileCount / FILES_PER_FOLDER))
 }
 

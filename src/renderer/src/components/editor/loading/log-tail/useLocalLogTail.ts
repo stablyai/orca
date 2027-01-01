@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
-import type { LocalLogTailChangedPayload } from '../../../../../../shared/file-content/local-log-tail-types'
+import type { LocalLogTailChangedPayload } from '#shared/file-content/local-log-tail-types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { FileContent } from '../editor-panel-content-types'
 import { LocalLogTailDecoder } from './local-log-tail-decoder'
@@ -99,7 +99,8 @@ export function useLocalLogTail({
             const result = await window.api.fs.readLocalLogTail({
               filePath: session.filePath,
               fromByteOffset: session.decoder.nextByteOffset,
-              expectedIdentity: session.decoder.expectedIdentity
+              expectedIdentity: session.decoder.expectedIdentity,
+              expectedTail: session.decoder.expectedTail
             })
             if (session.closed) {
               return
@@ -168,7 +169,7 @@ export function useLocalLogTail({
         void drain(session)
       }
     )
-    const unsubscribeBackendReady = window.api?.agentStatus?.onBackendReady?.(() => {
+    const restoreWatches = (): void => {
       for (const session of sessionsRef.current.values()) {
         if (session.closed || session.limited) {
           continue
@@ -191,8 +192,11 @@ export function useLocalLogTail({
             }
           })
       }
-    })
+    }
+    const unsubscribeBackendReady = window.api?.agentStatus?.onBackendReady?.(restoreWatches)
+    const unsubscribePort = window.api?.fs?.onPortReplaced?.(restoreWatches)
     return () => {
+      unsubscribePort?.()
       unsubscribe()
       unsubscribeBackendReady?.()
     }

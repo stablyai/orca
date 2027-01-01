@@ -1,3 +1,4 @@
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { closeTestStores, createStore, testState } from '../persistence/persistence-test-harness'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -6,10 +7,10 @@ import { tmpdir } from 'node:os'
 import { AutomationService } from './automation-service'
 import type { AutomationServiceOptions } from './automation-service-options'
 import { createBotAutomationDispatcher, type BotAutomationSessions } from './bot-automation-launch'
-import type { AutomationBotTarget } from '../../shared/automations/automation-definition'
+import type { AutomationBotTarget } from '#shared/automations/automation-definition'
 import type { BotRunSend, BotTurnEnd } from '../bots/runs/bot-run-turn-watch'
 import { makeTestBot } from '../bots/core/bot.test-fixture'
-import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import { STRUCTURED_AGENT_SESSION_START_WAIT_MS } from '../native-chat/agent-session-wire/delivery/structured-agent-session-send-settlement'
 // Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
 import './run-history/automation-run-cancel'
@@ -141,7 +142,12 @@ async function botAutomationService(
     couldNotStart: vi.fn()
   }
   const service = new AutomationService(store, {
-    botDispatcher: createBotAutomationDispatcher(sessions, results),
+    botDispatcher: createBotAutomationDispatcher(
+      sessions,
+      results,
+      undefined,
+      () => BOT_WORK_CHOICE_DEFAULTS
+    ),
     ...(opts.onRunNotLaunched ? { onRunNotLaunched: opts.onRunNotLaunched } : {})
   })
   return { store, automation, service, opens, sent, withdrawn, results, release }

@@ -1,15 +1,15 @@
-import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git-diff-compare-types'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
+import type { GitBranchChangeEntry } from '#shared/git/diff/git-diff-compare-types'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
 import {
   getDiscardAllPaths,
   getUnstageAllPaths,
   isStageableStatusEntry
-} from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
+} from '#shared/source-control/listing/source-control-discard-all-sequence'
 import {
   collectSourceControlTreeFileEntries,
   type SourceControlTreeNode
-} from '../../../../../../shared/source-control/listing/source-control-tree'
-import type { SourceControlSectionArea } from '../../../../../../shared/source-control/listing/source-control-section-order'
+} from '#shared/source-control/listing/source-control-tree'
+import type { SourceControlSectionArea } from '#shared/source-control/listing/source-control-section-order'
 
 export type GitStatusSourceControlTreeNode = SourceControlTreeNode<
   GitStatusEntry,
@@ -19,7 +19,7 @@ export type SourceControlTreeDirectoryNode = Extract<
   GitStatusSourceControlTreeNode,
   { type: 'directory' }
 >
-export type BranchSourceControlTreeNode = SourceControlTreeNode<GitBranchChangeEntry, 'branch'>
+type BranchSourceControlTreeNode = SourceControlTreeNode<GitBranchChangeEntry, 'branch'>
 export type BranchSourceControlTreeDirectoryNode = Extract<
   BranchSourceControlTreeNode,
   { type: 'directory' }

@@ -1,9 +1,9 @@
 import { screen } from 'electron'
-import type { WindowChromeUIState } from '../../../shared/ui-chrome/window-chrome-ui-state'
+import type { WindowChromeUIState } from '#shared/ui-chrome/window-chrome-ui-state'
 import type {
   WindowBoundsRect,
   WindowDropPoint
-} from '../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-ownership-contracts'
 import type { MinimumWindowSize, SecondaryAppWindowKind } from '../window-list/window-list-types'
 
 export const SECONDARY_WINDOW_CASCADE_OFFSET_PX = 28

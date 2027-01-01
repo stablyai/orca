@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { BoundedMap } from '../../../shared/collections/bounded-map'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import type { AcpItemOwnership } from './acp-item-ownership'
 import type { SessionNotification, SessionUpdate } from '../generated/acp-protocol.generated'
 import type { ProviderTimelineTextChannel } from '../../native-chat/agent-session-timeline/provider-timeline-event'
@@ -18,7 +18,7 @@ const messageOwnerKey = (messageId: string): string =>
 
 type MessagePosition = { ordinal: number; channel?: string }
 
-export type AcpMessageOwner = { turn?: string; settled?: boolean }
+type AcpMessageOwner = { turn?: string; settled?: boolean }
 
 export type AcpTextDrop = {
   reason: 'turn-settled' | 'stream-mismatch'

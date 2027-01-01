@@ -1,19 +1,19 @@
-import { AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY as QUEUED_MESSAGES } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
-import { pendingStructuredSessionPrompts } from '../../../../../shared/agent-session/view/structured-agent-session-message-projection'
-import { structuredAgentSessionQueueEnabled } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
-import { botQueueFollowUps } from '../../../../../shared/bots/settings/bot-follow-up-behavior'
+import { AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY as QUEUED_MESSAGES } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { pendingStructuredSessionPrompts } from '#shared/agent-session/view/structured-agent-session-message-projection'
+import { structuredAgentSessionQueueEnabled } from '#shared/agent-session/view/structured-agent-session-queued-cards'
+import { botQueueFollowUps } from '#shared/bots/settings/bot-follow-up-behavior'
 import {
   resolveTabSourceHostId,
   resolveWorkspaceAgent,
   workspaceMayHaveAgent
-} from '../../../../../shared/bots/work/workspace-agent-resolution'
-import { nativeChatQueueFollowUps } from '../../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/bots/work/workspace-agent-resolution'
+import { nativeChatQueueFollowUps } from '#shared/native-chat/input/composer/native-chat-follow-up-behavior'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   isRuntimeHostContactRevoked,
   lastVerifiedRuntimeStatus
-} from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/remote-runtime/host-status/runtime-host-status'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { findStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-registry'
 import { readBots, readBotsEnabled, refreshBotHost } from '@/lib/bot-catalog'
 import {
@@ -46,7 +46,7 @@ import {
 import { structuredAgentSessionLaunchHasRetainedInput } from '../launch/structured-agent-session-launch-input'
 import { getStructuredAgentSessionLaunchLifecycle } from '../launch/structured-agent-session-launch-registry'
 
-export type ResolvedStructuredMessageDelivery =
+type ResolvedStructuredMessageDelivery =
   | { kind: 'resolved'; delivery: 'queue-if-active' | undefined; runtime: RuntimeClientTarget }
   | { kind: 'not-ready' }
   | { kind: 'not-writable' }

@@ -1,12 +1,13 @@
 import { chmod, mkdir, writeFile } from 'node:fs/promises'
-import { dirname } from 'node:path'
-import { shouldWaitForSetupBeforeAgentStartup } from '../../shared/agent-launch/startup/setup-agent-startup-policy'
+import { dirname, win32 } from 'node:path'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
+import { shouldWaitForSetupBeforeAgentStartup } from '#shared/workspace-setup/setup-agent-startup-policy'
 import {
   nativeWindowsPathToPosixShellPath,
   type SetupRunnerShell
-} from '../../shared/agent-launch/startup/setup-runner-command'
-import { scriptDeclaresPosixShell } from '../../shared/workspace-setup/setup-script-shebang'
-import { resolveWindowsShellStartupFamily } from '../../shared/shell/launch/windows-terminal-shell'
+} from '#shared/agent-launch/startup/setup-runner-command'
+import { scriptDeclaresPosixShell } from '#shared/workspace-setup/setup-script-shebang'
+import { resolveWindowsShellStartupFamily } from '#shared/shell/launch/windows-terminal-shell'
 import {
   resolveWindowsGitBashShellPathAsync,
   type SetupGitBashProbe
@@ -16,25 +17,29 @@ import { withRepositoryGitCause } from '../git/repository-git-cause'
 import { isLocalGitRuntimeRouterInstalled } from '../git/command-runner/host-routing/local-git-runtime-route'
 import { readWorktreeGitPath } from '../git/worktrees/catalog/worktree-git-path'
 import { resolveWslWorktreeGitPath } from '../git/worktrees/catalog/wsl-worktree-git-path'
-import { knownWslAutomountRoots } from '../wsl/filesystem/wsl-automount-root'
+import {
+  knownWslAutomountRoots,
+  wslDrivePathUnderRoots
+} from '../wsl/filesystem/wsl-automount-root'
 import { isWslPath } from '../wsl/filesystem/unc-path-access'
 import { windowsFsPath } from '../wsl/filesystem/wsl-unc-drive-fs-path'
-import { toWindowsWslPath, toLinuxPath } from '../../shared/file-access/wsl-paths'
+import { toWindowsWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   getHookRuntimeTarget,
   getHookWslContext,
+  type HookWslContext,
   type HookRuntimeTarget
 } from './hook-runtime-target'
 import { getSetupRunnerEnvVars, type HookWorkspaceIdentity } from './setup-hook-env-vars'
 import { ignoreFolderSetupRunners, newFolderSetupRunnerPath } from './folder-setup-runner-files'
-import { isFolderRepo } from '../../shared/repository/repo-kind'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import { devcontainerSetup } from './devcontainer-setup'
 import { buildPosixRunnerScript, buildWindowsRunnerScript } from './setup-runner-script-text'
 
-import type { WorkspaceHookOwner } from '../../shared/workspace-setup/hooks/workspace-hook-owner'
-import type { WorktreeSetupLaunch } from '../../shared/worktree/creation/launch-types'
-import type { SetupAgentStartupPolicy } from '../../shared/workspace-setup/orca-yaml-hook-types'
-import type { ProjectExecutionRuntimeResolution } from '../../shared/execution-host/project-execution-runtime'
+import type { WorkspaceHookOwner } from '#shared/workspace-setup/hooks/workspace-hook-owner'
+import type { WorktreeSetupLaunch } from '#shared/worktree/creation/launch-types'
+import type { SetupAgentStartupPolicy } from '#shared/workspace-setup/orca-yaml-hook-types'
+import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
 
 type SetupRunnerShellSettings = Record<string, unknown> | undefined
 
@@ -62,13 +67,12 @@ export type SetupScriptRunner = {
 
 /** The shell that runs a setup script starting with `script` in this worktree. */
 export function resolveSetupScriptRunner(
-  worktreePath: string,
   script: string,
-  projectRuntime?: ProjectExecutionRuntimeResolution | HookRuntimeTarget,
+  wsl: HookWslContext | null,
   setupShell?: SetupRunnerShell
 ): SetupScriptRunner {
-  if (isWslPath(worktreePath) || getHookRuntimeTarget(projectRuntime)?.wslDistro) {
-    return { family: 'posix', toShellPath: toLinuxPath }
+  if (wsl) {
+    return { family: 'posix', toShellPath: wsl.toShellPath }
   }
   if (process.platform !== 'win32') {
     return { family: 'posix', toShellPath: (hostPath) => hostPath }
@@ -83,7 +87,7 @@ export async function createSetupRunnerScript(
   repo: WorkspaceHookOwner,
   worktreePath: string,
   script: string,
-  projectRuntime?: ProjectExecutionRuntimeResolution | HookRuntimeTarget,
+  projectRuntime?: ProjectExecutionRuntimeResolution | HookRuntimeTarget | HookWslContext,
   setupShell?: SetupRunnerShell,
   projectStartupPolicy?: SetupAgentStartupPolicy,
   identity?: HookWorkspaceIdentity
@@ -94,7 +98,13 @@ export async function createSetupRunnerScript(
     worktreePath,
     script,
     runnerBaseName: 'setup-runner',
-    runtimeTarget: getHookRuntimeTarget(projectRuntime),
+    wsl:
+      projectRuntime && 'toShellPath' in projectRuntime
+        ? projectRuntime
+        : await getHookWslContext(worktreePath, getHookRuntimeTarget(projectRuntime), [
+            repo.path,
+            identity?.workspacePath ?? worktreePath
+          ]),
     waitForAgentStartup: shouldWaitForSetupBeforeAgentStartup(
       repo.hookSettings?.setupAgentStartupPolicy,
       projectStartupPolicy
@@ -108,7 +118,7 @@ async function createWorktreeRunnerScript(args: {
   worktreePath: string
   script: string
   runnerBaseName: 'setup-runner'
-  runtimeTarget?: HookRuntimeTarget
+  wsl: HookWslContext | null
   waitForAgentStartup?: boolean
   setupShell?: SetupRunnerShell
   identity?: HookWorkspaceIdentity
@@ -118,18 +128,17 @@ async function createWorktreeRunnerScript(args: {
     worktreePath,
     script,
     runnerBaseName,
-    runtimeTarget,
+    wsl,
     waitForAgentStartup,
     setupShell,
     identity
   } = args
-  const wslWorktree = isWslPath(worktreePath) || Boolean(runtimeTarget?.wslDistro)
-  const nativeWindowsWorktree = process.platform === 'win32' && !wslWorktree
-  const runner = resolveSetupScriptRunner(worktreePath, script, runtimeTarget, setupShell)
+  const nativeWindowsWorktree = process.platform === 'win32' && !wsl
+  const runner = resolveSetupScriptRunner(script, wsl, setupShell)
   // Report the typing shell, not the runner format: cmd /c typed through Git Bash triggers MSYS path rewriting.
   const launchShell: SetupRunnerShell | undefined = nativeWindowsWorktree
     ? (setupShell ?? { family: 'cmd' })
-    : process.platform === 'win32' && wslWorktree
+    : process.platform === 'win32' && wsl
       ? { family: 'posix', executable: 'wsl.exe' }
       : undefined
   const runnerExtension = runner.family === 'cmd' ? 'cmd' : 'sh'
@@ -139,9 +148,9 @@ async function createWorktreeRunnerScript(args: {
         requireFolderIdentity(identity).worktreeId,
         runnerExtension
       )
-    : await resolveGitRunnerScriptPath(worktreePath, runnerBaseName, runnerExtension, runtimeTarget)
+    : await resolveGitRunnerScriptPath(worktreePath, runnerBaseName, runnerExtension, wsl)
 
-  // Write through the drive path when WSL refuses its drive mounts over UNC; launch keeps the UNC spelling.
+  // Keep the Windows path for writing. Only the shell receives the guest spelling.
   const runnerFsPath = windowsFsPath(runnerScriptPath)
   await mkdir(dirname(runnerFsPath), { recursive: true })
   if (isFolderRepo(repo)) {
@@ -159,9 +168,8 @@ async function createWorktreeRunnerScript(args: {
   }
 
   return {
-    runnerScriptPath,
+    runnerScriptPath: wsl ? wsl.toShellPath(runnerScriptPath) : runnerScriptPath,
     envVars: getSetupRunnerEnvVars(repo, worktreePath, identity, runner.toShellPath),
-    // Preserve the typing shell so launch can translate WSL paths and quote for the native terminal.
     ...(launchShell ? { shell: launchShell } : {}),
     ...(waitForAgentStartup === true ? { waitForAgentStartup: true } : {})
   }
@@ -178,9 +186,8 @@ async function resolveGitRunnerScriptPath(
   worktreePath: string,
   runnerBaseName: 'setup-runner',
   runnerExtension: 'sh' | 'cmd',
-  runtimeTarget: HookRuntimeTarget | undefined
+  wsl: HookWslContext | null
 ): Promise<string> {
-  const wslWorktree = isWslPath(worktreePath) || Boolean(runtimeTarget?.wslDistro)
   // Linked worktrees have .git files; resolve the per-worktree gitdir through Git.
   const gitRelPath = `orca/${runnerBaseName}.${runnerExtension}`
   // Read the link with the project-runtime Git router (if WSL Git made the worktree, host Git can't). A worktree
@@ -188,18 +195,23 @@ async function resolveGitRunnerScriptPath(
   const fromLink = isWslPath(worktreePath)
     ? await resolveWslWorktreeGitPath(worktreePath, gitRelPath)
     : isLocalGitRuntimeRouterInstalled()
-      ? await readWorktreeGitPath(worktreePath, gitRelPath, knownWslAutomountRoots())
+      ? await readWorktreeGitPath(
+          worktreePath,
+          gitRelPath,
+          wsl ? [wsl.root] : knownWslAutomountRoots()
+        )
       : null
-  let runnerScriptPath = fromLink ?? (await getGitPath(worktreePath, gitRelPath))
-
-  // Convert WSL Git's Linux path to a path Windows filesystem calls can reach.
-  if (wslWorktree && !fromLink) {
-    const wslInfo = getHookWslContext(worktreePath, runtimeTarget)
-    if (wslInfo?.distro) {
-      runnerScriptPath = toWindowsWslPath(runnerScriptPath.trim(), wslInfo.distro)
-    }
+  if (fromLink) {
+    return fromLink
   }
-  return runnerScriptPath
+  const gitPath = await getGitPath(worktreePath, gitRelPath)
+  if (!wsl || isWindowsAbsolutePathLike(gitPath)) {
+    return gitPath
+  }
+  if (!gitPath.startsWith('/')) {
+    return win32.join(worktreePath, gitPath)
+  }
+  return wslDrivePathUnderRoots(gitPath, [wsl.root]) ?? toWindowsWslUncPath(gitPath, wsl.distro)
 }
 
 export async function resolveSetupRunnerShellAsync(

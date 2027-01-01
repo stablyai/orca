@@ -1,12 +1,15 @@
+import { isSuccessor, type PtyIncarnationId } from '#shared/terminal/pty/lifecycle/pty-incarnation'
 import type { TerminalIdentitySource } from '../identity/terminal-identity-source'
 import type { PtyLivenessVerdict } from '#shared/terminal/pty/lifecycle/pty-liveness-verdict'
 
-export type TrackedPtyLiveness = { verdict: PtyLivenessVerdict; observedAt: number }
+type TrackedPtyLiveness = { verdict: PtyLivenessVerdict; observedAt: number }
 
-export type PtyLivenessHost = {
+type PtyLivenessHost = {
   hasPane(ptyId: string): boolean
   /** Contact is back: ask again whether the agent a hook reported still runs. */
   recheckAgentPresence(ptyId: string): Promise<unknown>
+  /** Called while the exit verdict still stands: a new process now runs under this id. */
+  exitedPtyReplaced(ptyId: string): void
   /** The verdict changed kind, such as live to unverifiable. */
   statusChanged(ptyId: string): void
 }
@@ -38,9 +41,12 @@ export class PtyLiveness {
     return this.verdicts.get(ptyId)?.verdict ?? null
   }
 
-  /** Lost host contact never proves exit; detached relay PTYs outlive their provider. */
-  markUnverifiable(ptyId: string, reason: string): void {
-    this.remember(ptyId, { status: 'unverifiable', reason })
+  /** Lost host contact never proves exit, nor revokes a certified one unless a successor lost it. */
+  markUnverifiable(ptyId: string, reason: string, incarnationId?: PtyIncarnationId | null): void {
+    const current = this.verdict(ptyId)
+    const exitStands =
+      current?.status === 'exited' && !isSuccessor(current.incarnationId, incarnationId)
+    this.remember(ptyId, exitStands ? current : { status: 'unverifiable', reason })
   }
 
   /** Fence positive host observations by sequence so slow inventory cannot overwrite newer lost-contact evidence. */
@@ -51,6 +57,9 @@ export class PtyLiveness {
     }
     if (tracked?.verdict.status === 'unverifiable') {
       void this.host.recheckAgentPresence(ptyId)
+    }
+    if (tracked?.verdict.status === 'exited') {
+      this.host.exitedPtyReplaced(ptyId)
     }
     this.remember(ptyId, { status: 'live', ptyIds: [ptyId] })
   }
@@ -108,6 +117,9 @@ export class PtyLiveness {
 
   /** A new process under this id: what was known of the last one says nothing about it. */
   forget(ptyId: string): void {
+    if (this.verdict(ptyId)?.status === 'exited') {
+      this.host.exitedPtyReplaced(ptyId)
+    }
     if (this.verdicts.delete(ptyId)) {
       this.identity.handleTouches.touchPty(ptyId)
     }

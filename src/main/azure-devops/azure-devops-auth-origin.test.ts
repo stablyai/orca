@@ -1,5 +1,24 @@
-import { describe, expect, it } from 'vitest'
-import { azureDevOpsAuthHeadersForUrl } from './azure-devops-api-request'
+import { afterEach, assert, describe, expect, it, vi } from 'vitest'
+import {
+  azureDevOpsAuthHeadersForUrl,
+  resolveAzureDevOpsGitApiBaseUrl
+} from './azure-devops-api-request'
+import { parseAzureDevOpsRepoRef } from './repository-ref'
+
+describe('resolveAzureDevOpsGitApiBaseUrl', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it('preserves the remote project on sibling overrides without disturbing proxy paths', () => {
+    const repo = parseAzureDevOpsRepoRef('https://tfs.example/DefaultCollection/Beta/_git/web')
+    assert(repo)
+    vi.stubEnv('ORCA_AZURE_DEVOPS_API_BASE_URL', 'https://tfs.example/DefaultCollection/Alpha')
+    expect(resolveAzureDevOpsGitApiBaseUrl(repo)).toBe('https://tfs.example/DefaultCollection/Beta')
+    vi.stubEnv('ORCA_AZURE_DEVOPS_API_BASE_URL', 'https://tfs.example/gateway/ado/_apis/')
+    expect(resolveAzureDevOpsGitApiBaseUrl(repo)).toBe('https://tfs.example/gateway/ado')
+  })
+})
 
 describe('azureDevOpsAuthHeadersForUrl', () => {
   const cloudConfig = {

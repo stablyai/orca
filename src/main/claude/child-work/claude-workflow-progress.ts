@@ -5,13 +5,15 @@ import {
   AGENT_CHILD_WORK_WORKFLOW_ENTRY_MAX,
   AGENT_CHILD_WORK_WORKFLOW_ERROR_MAX_LENGTH,
   AGENT_CHILD_WORK_WORKFLOW_TEXT_MAX_LENGTH,
+  isWorkflowAgentStoppedWithRun,
   type AgentChildWorkWorkflow,
   type AgentChildWorkWorkflowAgent,
   type AgentChildWorkWorkflowAgentState,
   type AgentChildWorkWorkflowCounts,
   type AgentChildWorkWorkflowPhase
-} from '../../../shared/agent-status/child-work/agent-status-child-work-workflow'
-import { normalizeChildWorkText } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
+} from '#shared/agent-status/child-work/agent-status-child-work-workflow'
+import { normalizeChildWorkText } from '#shared/agent-status/child-work/agent-status-child-work-value-guards'
+import { isClaudeUsageLimitError } from '../structured/journal/claude-limit-line'
 import { claudeRecord } from '../structured/journal/claude-structured-item-translation'
 
 function entryIndex(value: unknown): number | undefined {
@@ -139,6 +141,9 @@ export function claudeWorkflowProgress(value: unknown): AgentChildWorkWorkflow |
     counts.done += agent.state === 'done' ? 1 : 0
     counts.failed += agent.state === 'failed' ? 1 : 0
     counts.queued += agent.state === 'queued' ? 1 : 0
+    if (isWorkflowAgentStoppedWithRun(agent)) {
+      counts.stopped = (counts.stopped ?? 0) + 1
+    }
   }
   return {
     phases: [...keptPhases.values()],
@@ -148,4 +153,19 @@ export function claudeWorkflowProgress(value: unknown): AgentChildWorkWorkflow |
       .sort((a, b) => a.index - b.index),
     ...(unphased.total > 0 ? { unphased } : {})
   }
+}
+
+/** Agents a usage limit stopped. Undefined means this frame carried no snapshot, so the last count stands. */
+export function usageLimitedWorkflowAgents(value: unknown): number | undefined {
+  return Array.isArray(value)
+    ? value.filter((item) => {
+        const entry = claudeRecord(item)
+        return (
+          entry?.type === 'workflow_agent' &&
+          entry.state === 'error' &&
+          typeof entry.error === 'string' &&
+          isClaudeUsageLimitError(entry.error)
+        )
+      }).length
+    : undefined
 }

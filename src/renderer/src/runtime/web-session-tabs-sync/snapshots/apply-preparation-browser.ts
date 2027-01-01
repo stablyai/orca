@@ -1,3 +1,4 @@
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { browserInitializationReceiptStale } from '../tab-projection/browser-initialization-presentation'
 import { buildWebSessionExistingTabIndex } from '../placement/web-session-existing-tab-index'
 import { resolveWebSessionVisibleTabId } from '../navigation/web-session-focus-intent'
@@ -20,10 +21,10 @@ import {
   hostSnapshotAffirmsAgentSessions,
   hostSnapshotAffirmsClientHostedPages,
   hostSnapshotAffirmsWorktreeContents
-} from '../../../../../shared/remote-runtime/session-graph/host-session-snapshot-authority'
+} from '#shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import type { prepareWebSessionTabsSnapshotBase } from './apply-preparation-base'
 import type { OpenFile } from '../../../store/slices/editor/types/open-file'
-import { holdsMovedEdit } from '../../../store/slices/editor/hydration/moved-project-edits'
+import { holdsUnsavedEdit } from '../../../store/slices/editor/hydration/moved-project-edits'
 import {
   advanceWebSessionOpenFilesIndex,
   sameOpenFiles,
@@ -196,18 +197,20 @@ export function prepareWebSessionTabsSnapshotBrowser(
   // A host that has not published this worktree yet proves nothing about its editor tabs.
   const reconcilesEditorFiles =
     reconcilesNonAgentTabs && hostSnapshotAffirmsWorktreeContents(snapshot)
+  // Only host-mirrored files; locally opened tabs have no host counterpart to list them.
+  const unlistedEditorFiles = (reconcilesEditorFiles ? worktreeOpenFiles : []).filter(
+    (file) =>
+      file.runtimeEnvironmentId === environmentId &&
+      (file.mode === 'edit' || file.mode === 'markdown-preview' || file.mode === 'diff') &&
+      file.mirroredFromRuntimeSession === true &&
+      !mirroredEditorFileIds.has(file.id)
+  )
+  // The host's close must not drop text typed here: the tab stays as this client's own.
+  const releasedEditorFiles = new Set(
+    unlistedEditorFiles.filter((file) => holdsUnsavedEdit(file, state.editorDrafts))
+  )
   const removedEditorFileIds = new Set(
-    (reconcilesEditorFiles ? worktreeOpenFiles : [])
-      .filter(
-        (file) =>
-          file.runtimeEnvironmentId === environmentId &&
-          (file.mode === 'edit' || file.mode === 'markdown-preview' || file.mode === 'diff') &&
-          // Cull only host-mirrored files; locally opened tabs have no host counterpart to list them.
-          file.mirroredFromRuntimeSession === true &&
-          !mirroredEditorFileIds.has(file.id) &&
-          !holdsMovedEdit(file, state.editorDrafts)
-      )
-      .map((file) => file.id)
+    unlistedEditorFiles.filter((file) => !releasedEditorFiles.has(file)).map((file) => file.id)
   )
   const isReplacedOpenFile = (file: OpenFile): boolean =>
     mirroredFileRecords.has(file) ||
@@ -220,18 +223,45 @@ export function prepareWebSessionTabsSnapshotBrowser(
     ...mirroredEditorFileIds
   ])
   const nextOpenFiles = (() => {
-    // No drops or mirrors means identical output; skip the global rebuild equality would discard.
-    if (replacedOpenFileCount === 0 && mirroredOpenFiles.length === 0) {
+    // No drops, releases or mirrors means identical output; skip the global rebuild equality would discard.
+    if (
+      replacedOpenFileCount === 0 &&
+      mirroredOpenFiles.length === 0 &&
+      releasedEditorFiles.size === 0
+    ) {
       return state.openFiles
     }
-    const retained = state.openFiles.filter(
-      (file) => !(file.worktreeId === worktreeId && isReplacedOpenFile(file))
-    )
+    const retained = state.openFiles
+      .filter((file) => !(file.worktreeId === worktreeId && isReplacedOpenFile(file)))
+      .map((file) =>
+        releasedEditorFiles.has(file) ? { ...file, mirroredFromRuntimeSession: undefined } : file
+      )
     const next = [...retained, ...mirroredOpenFiles]
     return sameOpenFiles(state.openFiles, next) ? state.openFiles : next
   })()
   advanceWebSessionOpenFilesIndex(batchContext, nextOpenFiles, worktreeId)
-  const retainedUnifiedTabs = currentUnifiedTabs.filter((tab) => {
+  // A host rename keeps its tab id for the new path; unsaved text of the old path moves to its own id.
+  const displacedEditorTabIds = new Map<string, string>()
+  for (const tab of currentUnifiedTabs) {
+    if (
+      (tab.contentType === 'editor' || tab.contentType === 'diff') &&
+      mirroredEditorHostTabIds.has(tab.id) &&
+      !mirroredEditorFileIds.has(tab.entityId) &&
+      worktreeOpenFiles.some(
+        (file) => file.id === tab.entityId && holdsUnsavedEdit(file, state.editorDrafts)
+      )
+    ) {
+      displacedEditorTabIds.set(tab.id, createNonSecureContextUuid())
+    }
+  }
+  const rekeyedUnifiedTabs =
+    displacedEditorTabIds.size === 0
+      ? currentUnifiedTabs
+      : currentUnifiedTabs.map((tab) => {
+          const id = displacedEditorTabIds.get(tab.id)
+          return id ? { ...tab, id } : tab
+        })
+  const retainedUnifiedTabs = rekeyedUnifiedTabs.filter((tab) => {
     if (tab.contentType === 'agent-session') {
       if (
         !claimedAgentSessionIds.has(tab.entityId) &&
@@ -281,8 +311,12 @@ export function prepareWebSessionTabsSnapshotBrowser(
     directlyOpenedWithIncomingGroup,
     framePublishesDirectChat,
     hostGroupIdByTabId,
-    currentUnifiedTabs,
-    existingTabIndex,
+    currentUnifiedTabs: rekeyedUnifiedTabs,
+    displacedEditorTabIds,
+    existingTabIndex:
+      displacedEditorTabIds.size === 0
+        ? existingTabIndex
+        : buildWebSessionExistingTabIndex({ unifiedTabs: rekeyedUnifiedTabs }),
     readyBrowserTabs,
     nextRemoteBrowserPageIds,
     mirroredBrowserTabs,

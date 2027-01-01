@@ -5,11 +5,10 @@ import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibilit
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useAppStore } from '@/store'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { GOOGLE_BOT_ACCOUNTS_RUNTIME_CAPABILITY } from '../../../../../shared/google/google-connect-types'
-import { googleEmailKey } from '../../../../../shared/google/google-bot-accounts'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { GOOGLE_BOT_ACCOUNTS_RUNTIME_CAPABILITY } from '#shared/google/google-connect-types'
+import { googleEmailKey } from '#shared/google/google-bot-accounts'
+import type { Bot } from '#shared/bot-types'
 import { botConnectorRowKey, forgetBotConnectorPage } from '@/lib/bots/settings/bot-connector-page'
 import { refreshGoogle } from './google-connect-client'
 
@@ -53,7 +52,7 @@ async function hostKeepsAccountLists(target: RuntimeClientTarget): Promise<boole
   if (!isPairedWebClientWindow()) {
     return true
   }
-  const status = await callRuntimeRpc<RuntimeStatus>(target, 'status.get')
+  const status = await callRuntimeRpc(target, 'status.get')
   return status.capabilities?.includes(GOOGLE_BOT_ACCOUNTS_RUNTIME_CAPABILITY) === true
 }
 

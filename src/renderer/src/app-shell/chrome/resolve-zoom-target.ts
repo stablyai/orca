@@ -1,5 +1,5 @@
-import type { TopLevelView } from '../../../../shared/ui-chrome/ui-chrome-types'
-import type { WorkspaceVisibleTabType } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { TopLevelView } from '#shared/ui-chrome/ui-chrome-types'
+import type { WorkspaceVisibleTabType } from '#shared/workspace-layout/tab-groups/tab-types'
 
 function closestFocusedElement(element: unknown, selector: string): unknown {
   if (
@@ -41,8 +41,9 @@ export function resolveZoomTarget(args: {
   activeView: TopLevelView
   activeTabType: WorkspaceVisibleTabType
   activeElement: unknown
+  startPageShown?: boolean
 }): 'terminal' | 'editor' | 'simulator' | 'chat' | 'browser' | 'ui' {
-  const { activeView, activeTabType, activeElement } = args
+  const { activeView, activeTabType, activeElement, startPageShown = false } = args
   const terminalInputFocused =
     typeof activeElement === 'object' &&
     activeElement !== null &&
@@ -64,7 +65,10 @@ export function resolveZoomTarget(args: {
   if (focusedBrowserPageId(activeElement)) {
     return 'browser'
   }
-  if (activeView !== 'terminal') {
+  if (startPageShown && terminalInputFocused) {
+    return 'terminal'
+  }
+  if (activeView !== 'terminal' || startPageShown) {
     return 'ui'
   }
   if (activeTabType === 'simulator') {

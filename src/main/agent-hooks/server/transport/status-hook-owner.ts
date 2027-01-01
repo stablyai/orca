@@ -9,6 +9,8 @@ import type { LaunchAuthority } from '../panes/launch-authority'
 import type { PaneKeyAliases } from '../panes/pane-key-aliases'
 import type { RestoredStatus } from '../persistence/restored-status'
 import type { StatusPersistence } from '../persistence/status-persistence'
+import { ListenerSet } from '../rows/listener-set'
+import type { OpenDialogRenewals } from '../rows/open-dialog-renewals'
 import type { ClaudeHelperKills } from '../turns/claude-helper-kills'
 import type { TerminalModelWaits } from '../turns/terminal-model-waits'
 import type { HookServerRun } from './hook-server-run'
@@ -17,6 +19,7 @@ import type { HookServerRuntimeEnv } from './hook-server-runtime-env'
 /** Restores what an earlier run saved, and replays the hooks it missed, before the first live hook
  *  is taken; loaded once per server, however often its hooks are switched. */
 export class StatusHookOwner {
+  readonly hydrated = new ListenerSet<void>('hydrated')
   private loaded = false
   private loading: Promise<void> | null = null
   private restoredOwnersChecked: Promise<void> = Promise.resolve()
@@ -29,6 +32,7 @@ export class StatusHookOwner {
       persistence: Pick<StatusPersistence, 'filePath'>
       restored: Pick<RestoredStatus, 'hydrate'>
       modelWaits: Pick<TerminalModelWaits, 'resumeRestoredTurns'>
+      openDialogs: Pick<OpenDialogRenewals, 'arm'>
       launchAuthority: Pick<LaunchAuthority, 'captureRestored' | 'tokenHashes'>
       runtimeEnv: Pick<HookServerRuntimeEnv, 'endpointDir'>
       aliases: Pick<PaneKeyAliases, 'resolve'>
@@ -85,7 +89,9 @@ export class StatusHookOwner {
       // Hydrate before binding so the first live hook sees restored ownership.
       if (this.parts.persistence.filePath) {
         this.parts.restored.hydrate()
+        this.hydrated.emit()
         this.parts.modelWaits.resumeRestoredTurns()
+        this.parts.openDialogs.arm()
       }
       this.parts.launchAuthority.captureRestored()
       // Held, the offline spool stays unread: draining consumes it, and no undo puts it back.

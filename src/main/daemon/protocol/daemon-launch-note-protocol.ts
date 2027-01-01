@@ -2,7 +2,16 @@ import type { SleepingAgentLaunchConfig } from '../../../shared/agent-session/li
 import { isRecord } from '#shared/validation/record'
 
 /** The Orca launch running in a session, kept by the daemon so it outlives a main restart. */
-export type DaemonLaunchNote = { launchToken: string; launchConfig: SleepingAgentLaunchConfig }
+export type DaemonLaunchNote = {
+  launchToken: string
+  launchConfig: SleepingAgentLaunchConfig
+  /** Job observed by this daemon before user input. Older attach replies omit it. */
+  launchPgid?: number
+  /** Set when the launched agent was seen running in the noted group; else that may be a setup step. */
+  launchPgidProven?: true
+  /** The launch's foreground group, set only by a handover; main must find it in front again. */
+  handoverPgid?: number
+}
 
 /** Main arms the launch it admits and retires it by token, so a stale retire cannot clear a newer launch. */
 export type DaemonLaunchNoteChange = { arm: DaemonLaunchNote } | { retire: string }

@@ -10,7 +10,7 @@ const REMOTE_MESSAGE_LINE_PATTERN = /^remote:[ \t]*[^\s=].*/m
 // Why: matches the renderer's case-sensitive `error:`/`fatal:` prefixes so both strip them alike.
 const REMOTE_GIT_ERROR_PREFIX_PATTERN = /^remote:[ \t]*(?=(?:error|fatal):)/
 
-export type RemoteRejection = {
+type RemoteRejection = {
   refStatus: string
   reason: string
 }

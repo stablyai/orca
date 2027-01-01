@@ -1,12 +1,12 @@
 import { useSourceControlScope } from '../panel/worktree-scope'
-import type { SelectedSourceControlActionRecipe } from '../../../../../../shared/source-control/ai/recipes/source-control-action-selection'
+import type { SelectedSourceControlActionRecipe } from '#shared/source-control/ai/recipes/source-control-action-selection'
 import { useCallback, useMemo, useState } from 'react'
-import type { SourceControlLaunchActionId } from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
+import type { SourceControlLaunchActionId } from '#shared/source-control/ai/recipes/source-control-ai-actions'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
 import {
   buildFixCommitFailurePrompt,
   summarizeCommitFailure
-} from '../../../../../../shared/source-control/recovery/source-control-commit-failure'
+} from '#shared/source-control/recovery/source-control-commit-failure'
 
 import {
   getDefaultSourceControlRecoveryLaunchCopy,
@@ -149,11 +149,15 @@ export function useSourceControlRecoveryAi({
   )
 
   return {
-    isLaunchingCommitFailureAgent,
-    isLaunchingPushFailureAgent,
-    commitFailureRecoveryPrompt,
-    pushFailureRecoveryPrompt: pushRecoveryPrompt,
-    handleFixCommitFailureWithAI,
-    handleFixPushFailureWithAI
+    commitFailureFix: {
+      prompt: commitFailureRecoveryPrompt,
+      isLaunching: isLaunchingCommitFailureAgent,
+      launch: handleFixCommitFailureWithAI
+    },
+    pushFailureFix: {
+      prompt: pushRecoveryPrompt,
+      isLaunching: isLaunchingPushFailureAgent,
+      launch: handleFixPushFailureWithAI
+    }
   }
 }

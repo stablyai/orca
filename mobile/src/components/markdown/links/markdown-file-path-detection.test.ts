@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { linkNativeChatFilePaths } from '#shared/native-chat/file-access/native-chat-file-link-tree'
 import { parseMobileMarkdownTree } from '../parsing/mobile-markdown-tree'
 import { routeMarkdownHref } from './markdown-href-routing'
 import {
@@ -193,5 +194,48 @@ describe('isFilePathCodeSpan', () => {
       { path: '/tmp/name:123', line: 12, column: null },
       { path: '/tmp/name:123', line: 12, column: 4 }
     ])
+  })
+})
+
+it('preserves line-like Markdown heading fragments in relative links and file URIs', () => {
+  // Why: `#l2-cache` was read as line 2, so the link opened the wrong place instead of the heading.
+  expect(
+    ['cpu.md#l2-cache', 'file:///repo/docs/cpu.md#l2-cache'].map((href) => {
+      const route = routeMarkdownHref(href)
+      if (route.kind !== 'file') {
+        throw new Error(`Expected file route for ${href}`)
+      }
+      return {
+        pathText: route.pathText,
+        anchor: route.anchor,
+        ...splitFilePathLineSuffix(route.pathText)
+      }
+    })
+  ).toEqual([
+    { pathText: 'cpu.md', path: 'cpu.md', anchor: 'l2-cache', line: null, column: null },
+    {
+      pathText: 'file:///repo/docs/cpu.md#l2-cache',
+      path: '/repo/docs/cpu.md',
+      anchor: 'l2-cache',
+      line: null,
+      column: null
+    }
+  ])
+})
+
+it('preserves a literal citation filename through streaming repair and file location parsing', () => {
+  const tree = parseMobileMarkdownTree(
+    ':codex-file-citation{path="/tmp/研究/report[Q1.pdf:12" purpose="source"} **Ready',
+    true,
+    true
+  )
+  linkNativeChatFilePaths(tree, () => false)
+  const paragraph = tree.children[0]
+  const link = paragraph?.type === 'paragraph' ? paragraph.children[0] : null
+  const route = link?.type === 'link' ? routeMarkdownHref(link.url, true) : null
+  expect(route?.kind === 'file' && splitFilePathLineSuffix(route.pathText)).toEqual({
+    path: '/tmp/研究/report[Q1.pdf:12',
+    line: null,
+    column: null
   })
 })

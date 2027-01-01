@@ -2,13 +2,13 @@ import type Database from '../../../sqlite/sync-database'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
 import { writeJournalDomainCurrentItem } from '../items/journal-domain-current-item'
 import type { JournalDomainSubmissionTarget } from '../submissions/journal-domain-submission-records'
 import { readJournalStoredItem } from '../items/journal-stored-output-rows'
 
-export type JournalDomainDispatchItem = {
+type JournalDomainDispatchItem = {
   item: AgentJournalRenderItem
   ordinal: number
   hidden: boolean

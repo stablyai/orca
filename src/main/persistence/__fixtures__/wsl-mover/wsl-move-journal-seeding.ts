@@ -1,8 +1,5 @@
 /** Advance journal phases in order, starting after any persisted phase. */
-import {
-  WSL_MOVE_CUTOVER_PHASES,
-  type WslMoveCutover
-} from '../../../../shared/wsl-move/wsl-move-cutover'
+import { WSL_MOVE_CUTOVER_PHASES, type WslMoveCutover } from '#shared/wsl-move/wsl-move-cutover'
 import {
   listWslMoveCutovers,
   writeWslMoveCutover

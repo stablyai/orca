@@ -1,13 +1,12 @@
 import { useEffect, useState } from 'react'
 import { createBot } from '@/lib/bot-catalog'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotProposal } from '../../../../../shared/bots/create/bot-proposal'
+import type { Bot } from '#shared/bot-types'
+import type { BotProposal } from '#shared/bots/create/bot-proposal'
 import {
-  LOCAL_EXECUTION_HOST_ID,
   UNRESOLVED_OWNER_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { BotCreateParams } from '../../../../../shared/rpc-contract/bots-params'
+} from '#shared/execution-host/execution-host'
+import type { BotCreateParams } from '#shared/rpc-contract/bots-params'
 import { useBotCreateHost, type BotCreateHost } from '../create/bot-create-hosts'
 import { openRemoteOfferBot, type BotOfferRoute } from './bot-offer-acceptance'
 
@@ -44,7 +43,8 @@ export function useBotOfferHostChoice(
   const routeOf = (hostId: ExecutionHostId) =>
     offer?.routes.find((route) => route.hostId === hostId)
   const route = routeOf(raw.host.hostId)
-  const here = raw.host.hostId === (offer?.sourceHostId ?? offerHostId ?? LOCAL_EXECUTION_HOST_ID)
+  const from = offer?.sourceHostId ?? offerHostId
+  const here = from ? raw.host.hostId === from : raw.host.own === true
   const worktrees = proposal?.worktrees
   const omitted = offer && !here ? worktrees : undefined
   const choice = {

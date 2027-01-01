@@ -47,7 +47,8 @@ export function acpChildRelayOpenWork(
       ...(translator.agentTurnCalls()?.ids() ?? [])
     ],
     wakeTasks: [...wakePinned],
-    subagents: translator.subagents.openIds
+    subagents: translator.subagents.openIds,
+    nonStoppableSubagents: translator.subagents.openNonStoppableIds
   })
   const droidUnknown =
     session.spec.agent === 'droid' &&
@@ -101,8 +102,10 @@ export function acpChildConfirmIdle(
   ) {
     return Promise.resolve('busy')
   }
-  // Unverifiable calls from a failed turn hold eviction without resetting idle activity.
-  return translator?.ownership.tools.backgrounded.hasUnverified(now)
+  // Unverifiable calls from a failed turn, and work whose end the agent never reports, hold
+  // eviction without resetting idle activity.
+  return translator?.ownership.tools.backgrounded.hasUnverified(now) ||
+    translator?.idleWork.holdsUnreported(now)
     ? Promise.resolve('unknown')
     : undefined
 }
