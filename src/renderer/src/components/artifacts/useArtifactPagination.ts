@@ -44,6 +44,8 @@ export function useArtifactPagination(
   loading: boolean
   loadingMore: boolean
   nextCursor?: string
+  /** When the last full load succeeded, so date filters can move past midnight on Refresh. */
+  refreshedAtMs: number
   loadArtifacts: () => Promise<void>
   loadMoreArtifacts: () => Promise<void>
   /** Asks again for the page that failed. */
@@ -55,7 +57,8 @@ export function useArtifactPagination(
   const [artifactState, setArtifactState] = useState<{
     identity: string | null
     page: ArtifactListPage
-  }>({ identity: null, page: { artifacts: [] } })
+    refreshedAtMs: number
+  }>({ identity: null, page: { artifacts: [] }, refreshedAtMs: 0 })
   const [loading, setLoading] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -71,7 +74,7 @@ export function useArtifactPagination(
     setLoadingMore(false)
     setLoadMoreError(null)
     if (!accountIdentity) {
-      setArtifactState({ identity: null, page: { artifacts: [] } })
+      setArtifactState({ identity: null, page: { artifacts: [] }, refreshedAtMs: 0 })
       setError(null)
       setLoading(false)
       return
@@ -84,7 +87,11 @@ export function useArtifactPagination(
         return
       }
       if (result.status === 'ok') {
-        setArtifactState({ identity: accountIdentity, page: result.value })
+        setArtifactState({
+          identity: accountIdentity,
+          page: result.value,
+          refreshedAtMs: Date.now()
+        })
       } else {
         await refreshAuth()
         if (!artifactRequestIsCurrent(sequence, loadSequence.current, accountIdentity)) {
@@ -151,6 +158,7 @@ export function useArtifactPagination(
         current.identity === accountIdentity
           ? {
               identity: current.identity,
+              refreshedAtMs: current.refreshedAtMs,
               page: {
                 artifacts: appendArtifactPage(current.page.artifacts, result.value.artifacts),
                 ...(result.value.nextCursor && result.value.nextCursor !== cursor
@@ -205,6 +213,7 @@ export function useArtifactPagination(
     loading,
     loadingMore,
     nextCursor: currentPage?.nextCursor,
+    refreshedAtMs: artifactState.refreshedAtMs,
     loadArtifacts,
     loadMoreArtifacts,
     retryLoad: error === null && loadMoreError !== null ? loadMoreArtifacts : loadArtifacts,

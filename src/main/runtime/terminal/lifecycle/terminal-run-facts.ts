@@ -202,6 +202,27 @@ export class TerminalRunFactsRegister {
     return this.personTypingByPtyId.has(ptyId)
   }
 
+  /** Puts back what the last quit saved of `isPersonTyping`, for a process that outlived it. It is no
+   *  driving input of this run, so mail still waits until that process's screen is restored. */
+  restorePersonTyping(ptyId: string, incarnationId: string): void {
+    const run = this.runsByPtyId.get(ptyId) ?? {
+      incarnationId,
+      spawnOrigin: 'reattach',
+      processStartedAt: null,
+      firstUserInputAt: null,
+      firstClientInputAt: null
+    }
+    if (run.incarnationId !== incarnationId || this.lastTextInputAtByPtyId.has(ptyId)) {
+      return
+    }
+    // The run names the process, so a commit for another one drops these.
+    this.runsByPtyId.set(ptyId, run)
+    // Older than any input this run sees.
+    this.lastTextInputAtByPtyId.set(ptyId, 0)
+    this.lastTypedInputAtByPtyId.set(ptyId, 0)
+    this.personTypingByPtyId.add(ptyId)
+  }
+
   /** Attaches the launch options to the run main just committed for this incarnation. */
   noteLaunchSessionOptions(
     ptyId: string,

@@ -159,4 +159,30 @@ describe('discardChanges symlink safety', () => {
     )
     await expect(readFile(nestedFile, 'utf8')).resolves.toBe('uncommitted')
   })
+
+  it('never discards another Orca project inside the checkout, only the files beside it', async () => {
+    const { repo } = await createRepoWithOutsideDirectory()
+    const project = path.join(repo, 'tools/inner')
+    const clone = path.join(repo, 'tools/clone')
+    for (const nested of [project, clone]) {
+      execFileSync('git', ['init', '-q', nested])
+      await writeFile(path.join(nested, 'work.txt'), 'only here')
+    }
+
+    await expect(
+      bulkDiscardChanges(repo, ['tools/clone/', 'tools/inner/'], {}, [project])
+    ).resolves.toEqual({
+      refused: [
+        {
+          path: 'tools/inner/',
+          reason: expect.not.stringContaining('Remove that worktree')
+        }
+      ]
+    })
+    await expect(access(clone)).rejects.toThrow()
+    await expect(discardChanges(repo, 'tools/', {}, [project])).rejects.toThrow(
+      'a Git worktree is checked out at'
+    )
+    await expect(readFile(path.join(project, 'work.txt'), 'utf8')).resolves.toBe('only here')
+  })
 })
