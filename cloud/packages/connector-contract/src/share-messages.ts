@@ -54,7 +54,10 @@ export const AgentCardSchema = z
     mascot: CardId.optional(),
     color: CardId.optional(),
     outfit: CardId.optional(),
-    services: z.array(CardId).max(CONNECTOR_LIMITS.maxAgentCardServices).optional()
+    services: z.array(CardId).max(CONNECTOR_LIMITS.maxAgentCardServices).optional(),
+    // Shared with a whole team too, by a host that shows its Members their own chats alone; the invite
+    // says so. Absent from any other host: everyone it is shared with sees them all.
+    membersSeeOwnChats: z.literal(true).optional().catch(undefined)
   })
   .optional()
   .catch(undefined)

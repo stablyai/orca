@@ -166,6 +166,7 @@ import {
 } from './agent-conversation-params'
 import { AgentLaunch, AgentLaunchReplay } from './agent-launch/agent-launch-params'
 import { AgentLaunchSettingsMutation } from './agent-launch/agent-launch-settings-params'
+import { CustomAcpAgentLaunch } from './agent-launch/custom-acp-agent-launch-params'
 import { CustomCliAgentLaunch } from './agent-launch/custom-cli-agent-launch-params'
 import {
   AiVaultDeleteSessionParams,
@@ -228,6 +229,7 @@ import {
   BotDiscordPeople,
   BotDiscordUnlink,
   BotGitHubDefaultBot,
+  BotGitHubSignInParams,
   BotGitHubUnlink,
   BotGitHubUsers,
   BotIMessageSetup,
@@ -300,6 +302,7 @@ import {
   BotCreate,
   BotCreateOfferRequest,
   BotDelete,
+  BotDeletePlanRead,
   BotSkillProjectsScan,
   BotUpdate,
   WorktreeReleaseBotHome
@@ -347,6 +350,7 @@ import {
 } from './bots-share-params'
 import {
   BotTeamSharesAdd,
+  BotTeamSharesEveryone,
   BotTeamSharesRemove,
   BotTeamSharesResend
 } from './bots-team-shares-params'
@@ -363,6 +367,13 @@ import {
   BotToolsList,
   BotToolsSetHostMcpServers
 } from './bots-tools-params'
+import {
+  BotWishesAsk,
+  BotWishesDecide,
+  BotWishesList,
+  BotWishesSay,
+  BotWishesShow
+} from './bots-wishes-params'
 import { BotWorkForget, BotWorkList } from './bots-work-params'
 import {
   AudioMuted,
@@ -1622,6 +1633,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.create': BotCreate,
   'bots.createOffer': BotCreateOfferRequest,
   'bots.delete': BotDelete,
+  'bots.deletePlan': BotDeletePlanRead,
   'bots.discord.disconnect': BotDiscordGuild,
   'bots.discord.guilds': null,
   'bots.discord.install': null,
@@ -1631,6 +1643,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.discord.state': null,
   'bots.discord.unlink': BotDiscordUnlink,
   'bots.github.setDefaultBot': BotGitHubDefaultBot,
+  'bots.github.signIn': BotGitHubSignInParams,
   'bots.github.state': null,
   'bots.github.unlink': BotGitHubUnlink,
   'bots.github.users': BotGitHubUsers,
@@ -1739,6 +1752,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.suggestions.start': BotSuggestionAct,
   'bots.takeOver': BotTakeOverParams,
   'bots.teamShares.add': BotTeamSharesAdd,
+  'bots.teamShares.everyone': BotTeamSharesEveryone,
   'bots.teamShares.remove': BotTeamSharesRemove,
   'bots.teamShares.resend': BotTeamSharesResend,
   'bots.teams.cancel': BotTeamsBot,
@@ -1787,6 +1801,12 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.upNext.seen': BotUpNextSeen,
   'bots.upNext.unseen': null,
   'bots.update': BotUpdate,
+  'bots.wishes.ask': BotWishesAsk,
+  'bots.wishes.decide': BotWishesDecide,
+  'bots.wishes.list': BotWishesList,
+  'bots.wishes.say': BotWishesSay,
+  'bots.wishes.show': BotWishesShow,
+  'bots.wishes.soulHistory': BotWishesList,
   'bots.work.forget': BotWorkForget,
   'bots.work.list': BotWorkList,
   'browser.addWordToDictionary': PageMenuWord,
@@ -1959,6 +1979,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'connector.slackMirror.set': ConnectorSlackMirrorSet,
   'connector.slackMirror.status': ConnectorSlackMirrorStatus,
   'connector.wakeReplyPlace': ConnectorWakeReplyPlace,
+  'customAcpAgent.launch': CustomAcpAgentLaunch,
   'customCliAgent.launch': CustomCliAgentLaunch,
   'desktop.openMobilePairing': DesktopOpenMobilePairingParamsSchema,
   'desktop.openWindowInBackground': null,

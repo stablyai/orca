@@ -207,3 +207,39 @@ describe('Windows Claude-compatible hook ownership', () => {
     }
   )
 })
+
+describe('malformed Claude hook settings', () => {
+  const expectedHook: HookCommandConfig = {
+    type: 'command',
+    command: '/bin/sh "/home/dev/.orca/agent-hooks/claude-hook.sh"',
+    timeout: 10
+  }
+  const formsFor = (): HookCommandConfig[] => [expectedHook]
+  const parseConfig = (value: unknown): HooksConfig => JSON.parse(JSON.stringify(value))
+
+  it('ignores null and malformed hook entries when finding managed hook forms', () => {
+    for (const malformed of [
+      { hooks: { PreToolUse: [null, 'bad', { hooks: 'bad' }, { hooks: [null, 42] }] } },
+      { hooks: { PreToolUse: [{ hooks: [null, 42] }] } },
+      { hooks: null },
+      { hooks: [] }
+    ]) {
+      expect(findManagedEventHookForms(parseConfig(malformed), ['PreToolUse'], formsFor)).toEqual({
+        missing: ['PreToolUse'],
+        matchedForms: []
+      })
+    }
+
+    expect(
+      findManagedEventHookForms(
+        parseConfig({
+          hooks: {
+            PreToolUse: [null, { hooks: 'bad' }, { hooks: [null, expectedHook] }]
+          }
+        }),
+        ['PreToolUse'],
+        formsFor
+      )
+    ).toEqual({ missing: [], matchedForms: [0] })
+  })
+})
