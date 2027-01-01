@@ -2,7 +2,6 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { sayNativeChatApprovalEnglish } from '#shared/native-chat/input/native-chat-interactive-prompt'
 import { structuredAgentSessionAwaitedPrompt } from '#shared/agent-session/view/structured-agent-session-awaited-prompt'
 import {
   agentSessionPendingQuestionFields,
@@ -95,21 +94,21 @@ it('clears a permission wait when the person approves it', async () => {
   expect(row()?.state).toBe('done')
 })
 
-// The row keeps only the start of a plan's JSON, so its title must survive the cut.
+// The row clips the tool input, so the title must come from the plan itself.
 it('names a waiting plan by its title', async () => {
-  const plan = `# Rename "old" to C:\\new\n\n## Context\n\n${'Step. '.repeat(400)}`
+  const allowedPrompts = [{ tool: 'Bash', prompt: 'run the tests '.repeat(40) }]
+  const plan = '```sh\n# install packages\n```\n\n# Rename "old"\tto C:\\new\n\n## Context\n'
   await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'plan it' })
   await hook({
     hook_event_name: 'PermissionRequest',
     tool_name: 'ExitPlanMode',
-    tool_input: { plan }
+    tool_input: { allowedPrompts, plan }
   })
   expect(agentTurnNotificationFields(row(), 'waiting', null).agentPendingPrompt).toEqual({
-    plan: 'Rename "old" to C:\\new'
+    question: 'Rename "old"\tto C:\\new'
   })
 })
 
-// The chat's status and its notification know a plan only by a shared name.
 it('names a plan a chat waits on by its title', () => {
   const resolution = {
     state: 'pending',
@@ -130,14 +129,15 @@ it('names a plan a chat waits on by its title', () => {
       { type: 'prompt', prompt: { promptId: 'i' } }
     )
   })
-  expect(text).toMatch(/Add a toggle$/)
+  expect(text).toBe('Add a toggle')
 })
 
 it('does not name the first plan in the alert for a later request', () => {
   const awaitsApproval = {
-    tool: sayNativeChatApprovalEnglish('planReviewTitle'),
-    input: 'Add a toggle'
-  }
+    tool: 'Review proposed plan',
+    input: 'Add a toggle',
+    inputIsPlanTitle: true
+  } as const
   expect(
     agentSessionPendingQuestionFields(
       { awaitsApproval, pendingPromptIds: ['plan', 'command'] },

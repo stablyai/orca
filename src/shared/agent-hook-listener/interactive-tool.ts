@@ -4,6 +4,11 @@ import { parseAgentHookJson } from './request-body'
 import { readString, toolUpdate } from './tool-input-preview'
 import { normalizeHookEventName } from './provider-event-names'
 import { ellipsizeCodeUnits } from '../text/surrogate-safe-text-slice'
+import { firstMarkdownHeading } from '../markdown/first-markdown-heading'
+import {
+  AGENT_STATUS_TOOL_INPUT_MAX_LENGTH,
+  normalizeOptionalField
+} from '../agent-status/contracts/agent-status-field-normalization'
 
 /** Clear failed-tool metadata so compact rows show the error instead of an in-flight tool. */
 export function clearActiveToolFieldsUpdate(): ToolSnapshot {
@@ -36,6 +41,23 @@ export function summarizeApprovalInput(toolInput: unknown): string {
   }
 }
 
+// Read before the summary clips the plan.
+function approvalPlanTitle(toolName: string, toolInput: unknown): string | undefined {
+  if (
+    toolName !== 'ExitPlanMode' ||
+    typeof toolInput !== 'object' ||
+    toolInput === null ||
+    !('plan' in toolInput) ||
+    typeof toolInput.plan !== 'string'
+  ) {
+    return undefined
+  }
+  return normalizeOptionalField(
+    firstMarkdownHeading(toolInput.plan),
+    AGENT_STATUS_TOOL_INPUT_MAX_LENGTH
+  )
+}
+
 /** Keep legacy AskUserQuestion {questions} shape; PermissionRequest approvals use {approval}, other events return undefined. */
 export function deriveInteractivePrompt(
   toolName: string | undefined,
@@ -62,8 +84,14 @@ export function deriveInteractivePrompt(
   }
   if (eventName === 'PermissionRequest' && typeof toolName === 'string' && toolName.length > 0) {
     try {
+      const planTitle = approvalPlanTitle(toolName, toolInput)
       return JSON.stringify({
-        approval: { tool: toolName, summary: summarizeApprovalInput(toolInput), ...approvalFacts }
+        approval: {
+          tool: toolName,
+          summary: summarizeApprovalInput(toolInput),
+          ...(planTitle ? { planTitle } : {}),
+          ...approvalFacts
+        }
       })
     } catch {
       return undefined

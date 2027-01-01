@@ -1,9 +1,11 @@
 import { nativeChatApprovalAcceptKey } from '../../native-chat-agent-support'
 
-/** The facts in a status row's `{ approval: { tool, summary, noAlways } }` envelope; callers own labels. */
+/** The facts in a status row's `{ approval: { tool, summary, planTitle, noAlways } }` envelope; callers own labels. */
 type NativeChatApprovalEnvelope = {
   tool: string
   summary?: string
+  /** The heading of the plan to approve; absent without one and from older hosts. */
+  planTitle?: string
   /** Option 2 of the prompt is not "don't ask again"; absent from hosts that predate the marker. */
   noAlways?: true
   /** Keys that answer the agent's default TUI approval prompt. */
@@ -48,9 +50,11 @@ export function parseNativeChatApprovalEnvelope(
     return null
   }
   const summary = 'summary' in approval ? approval.summary : undefined
+  const planTitle = 'planTitle' in approval ? approval.planTitle : undefined
   return {
     tool,
     ...(typeof summary === 'string' && summary.length > 0 ? { summary } : {}),
+    ...(typeof planTitle === 'string' && planTitle.length > 0 ? { planTitle } : {}),
     ...('noAlways' in approval && approval.noAlways === true ? { noAlways: true } : {}),
     allowSend: nativeChatApprovalAcceptKey(agent),
     denySend: ESCAPE

@@ -27330,9 +27330,6 @@
       "using": "{{tool}} を使用中",
       "input": "ツール入力: {{input}}"
     },
-    "agentPlan": {
-      "ready": "プランの確認待ち"
-    },
     "taskComplete": {
       "title": "{{worktree}} のタスクが完了しました",
       "body": "コーディング Agent が作業を終えました。"

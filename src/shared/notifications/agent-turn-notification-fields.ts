@@ -9,7 +9,6 @@ import {
 } from '../agent-status/lifecycle/agent-main-agent-verdict'
 import { parseAskFromStatus } from '../native-chat/input/native-chat-ask'
 import { parseNativeChatApprovalEnvelope } from '../native-chat/input/approvals/native-chat-approval-envelope'
-import { sayNativeChatApprovalEnglish } from '../native-chat/input/native-chat-interactive-prompt'
 import type { AgentSessionStatusSummary } from '../agent-session/agent-session-wire'
 import type { NotificationDispatchRequest } from './notification-settings-types'
 
@@ -93,12 +92,8 @@ function agentPendingPrompt(row: AgentTurnRow): NotificationDispatchRequest['age
   if (!approval || approval.tool !== row.toolName) {
     return undefined
   }
-  if (approval.tool === 'ExitPlanMode') {
-    // The summary is the tool input as JSON cut short, so it can't be parsed; the first heading is near its start.
-    const heading = /(?:"plan":"|\\n)#{1,6} +((?:[^"\\]|\\["\\])+)/.exec(
-      approval.summary ?? ''
-    )?.[1]
-    return { plan: heading?.replace(/\\(.)/g, '$1') ?? '' }
+  if (approval.planTitle) {
+    return { question: approval.planTitle }
   }
   return row.toolInput ? { approval: true } : undefined
 }
@@ -118,7 +113,7 @@ export function agentSessionPendingQuestionFields(
     return {}
   }
   const approval = summary?.awaitsApproval
-  return approval?.tool === sayNativeChatApprovalEnglish('planReviewTitle')
-    ? { agentPendingPrompt: { plan: approval.input ?? '' } }
+  return approval?.inputIsPlanTitle && approval.input
+    ? { agentPendingPrompt: { question: approval.input } }
     : {}
 }

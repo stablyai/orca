@@ -28500,9 +28500,6 @@
       "using": "正在使用 {{tool}}",
       "input": "工具輸入：{{input}}"
     },
-    "agentPlan": {
-      "ready": "計畫等待你審查"
-    },
     "taskComplete": {
       "title": "{{worktree}} 中的任務已完成",
       "body": "程式開發代理程式已完成工作。"

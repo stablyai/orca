@@ -28503,9 +28503,6 @@
       "using": "Verwendet {{tool}}",
       "input": "Tool-Eingabe: {{input}}"
     },
-    "agentPlan": {
-      "ready": "Plan wartet auf deine Prüfung"
-    },
     "taskComplete": {
       "title": "Aufgabe in {{worktree}} abgeschlossen",
       "body": "Ein Programmieragent hat seine Arbeit abgeschlossen."
