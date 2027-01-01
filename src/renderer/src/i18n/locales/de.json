@@ -31369,6 +31369,7 @@
         "createFailed": "Erstellen in Linear fehlgeschlagen",
         "createdButUnavailable": "Das Issue wurde erstellt, konnte aber nicht abgerufen werden.",
         "noApiKey": "Kein API-Schlüssel gespeichert.",
+        "changedWhileTested": "Diese Linear-Verbindung wurde während des Tests geändert.",
         "notConnected": "Nicht mit Linear verbunden",
         "projectCreateFailed": "Erstellen des Linear-Projekts fehlgeschlagen",
         "projectIdRequired": "Eine Projekt-ID ist erforderlich.",
