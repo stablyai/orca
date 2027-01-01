@@ -244,10 +244,17 @@ function canJoinCellParagraph(paragraph: NonNullable<Element['paragraph']>): boo
   )
 }
 
-function collectDocumentTexts(doc: GoogleDocument, joinBodyParagraphs: boolean): DocText[] {
+function collectDocumentTexts(
+  doc: GoogleDocument,
+  joinBodyParagraphs: boolean,
+  onlyTabId?: string
+): DocText[] {
   const texts: DocText[] = []
   for (const tab of flatTabs(doc)) {
     const tabId = tab.tabProperties?.tabId
+    if (onlyTabId && tabId !== onlyTabId) {
+      continue
+    }
     const segments = [
       { content: tab.documentTab?.body?.content ?? [], body: true },
       ...[tab.documentTab?.headers, tab.documentTab?.footers, tab.documentTab?.footnotes].flatMap(
@@ -315,13 +322,13 @@ function collectDocumentTexts(doc: GoogleDocument, joinBodyParagraphs: boolean):
 }
 
 /** The exact text of every body, header, footer and footnote, as Google matches against it. */
-export function documentTexts(doc: GoogleDocument): DocText[] {
-  return collectDocumentTexts(doc, false)
+export function documentTexts(doc: GoogleDocument, tabId?: string): DocText[] {
+  return collectDocumentTexts(doc, false, tabId)
 }
 
 /** Body text runs for comment anchoring, joining paragraphs as `docs read` displays them. */
-export function bodyCommentTexts(doc: GoogleDocument): DocText[] {
-  return collectDocumentTexts(doc, true)
+export function bodyCommentTexts(doc: GoogleDocument, tabId?: string): DocText[] {
+  return collectDocumentTexts(doc, true, tabId)
 }
 
 /** Where `needle` occurs in the doc's paragraphs, without overlaps. */

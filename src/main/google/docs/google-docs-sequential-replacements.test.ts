@@ -243,3 +243,75 @@ it('bounds the combined preview before expanding multiple document paragraphs', 
   ).rejects.toThrow('Nothing changed.')
   expect(document.saved()).toBe(original.join(''))
 })
+
+it('scopes replace preview and replaceAllText requests to the tab named in the link', async () => {
+  const sent: unknown[] = []
+  const unexpected = () => Promise.reject(new Error('Unexpected Google call'))
+  const api: GoogleApi = {
+    email: 'writer@example.com',
+    get: unexpected,
+    bytes: unexpected,
+    find: async (_service, _url, read) =>
+      read({
+        documentId: 'document-123456789012345',
+        revisionId: 'rev-1',
+        tabs: [
+          {
+            tabProperties: { tabId: 't.tab1', title: 'First' },
+            documentTab: {
+              body: {
+                content: [
+                  {
+                    paragraph: {
+                      elements: [{ startIndex: 1, textRun: { content: 'shared value\n' } }]
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            tabProperties: { tabId: 't.tab2', title: 'Second' },
+            documentTab: {
+              body: {
+                content: [
+                  {
+                    paragraph: {
+                      elements: [{ startIndex: 1, textRun: { content: 'shared value\n' } }]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }),
+    send: async (_service, request, read) => {
+      sent.push(request.json)
+      return read({ replies: [{ replaceAllText: { occurrencesChanged: 1 } }] })!
+    }
+  }
+  const tabUrl = 'https://docs.google.com/document/d/document-123456789012345/edit?tab=t.tab2'
+  await replaceInDoc(api, { ref: tabUrl, pairs: [{ old: 'shared value', new: 'updated' }] })
+  expect(sent).toEqual([
+    {
+      requests: [
+        {
+          replaceAllText: {
+            containsText: { text: 'shared value', matchCase: false },
+            replaceText: 'updated',
+            tabsCriteria: { tabIds: ['t.tab2'] }
+          }
+        }
+      ],
+      writeControl: { requiredRevisionId: 'rev-1' }
+    }
+  ])
+
+  const missingTabUrl =
+    'https://docs.google.com/document/d/document-123456789012345/edit?tab=t.missing'
+  await expect(
+    replaceInDoc(api, { ref: missingTabUrl, pairs: [{ old: 'shared value', new: 'updated' }] })
+  ).rejects.toThrow('No tab t.missing in this doc.')
+  expect(sent).toHaveLength(1)
+})
