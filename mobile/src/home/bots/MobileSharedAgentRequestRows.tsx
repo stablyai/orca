@@ -77,9 +77,17 @@ function inviteFacts(
           'You get your own chats, terminals and browser tabs on {{owner}}’s computer, using {{owner}}’s accounts.',
           { owner }
         ),
-    t('bots.share.invite.everyoneSeesChats', 'Everyone with access sees all of {{name}}’s chats.', {
-      name: agent
-    }),
+    isTeamShareId(shareId)
+      ? t(
+          'bots.share.invite.membersSeeOwnChats',
+          'People who can change {{name}} see all of its chats. Others see only their own.',
+          { name: agent }
+        )
+      : t(
+          'bots.share.invite.everyoneSeesChats',
+          'Everyone with access sees all of {{name}}’s chats.',
+          { name: agent }
+        ),
     t('bots.share.invite.pausesThere', 'It pauses while that computer is off.')
   ]
 }

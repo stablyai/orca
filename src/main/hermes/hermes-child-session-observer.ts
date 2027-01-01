@@ -107,7 +107,7 @@ class HermesChildSessionObserver implements AcpChildSessionObserver {
     this.readSubagents = options.readSubagents ?? readHermesSubagentsLazy
     this.timing = { ...DEFAULT_TIMING, ...options }
     this.attachedAtSec = input.now() / 1000
-    this.roster = new HermesChildRoster(input.providerSessionId, (payload) => this.enqueue(payload))
+    this.roster = new HermesChildRoster(input, (payload) => this.enqueue(payload))
     if (this.needsSeed) {
       this.seedPromise = this.seed()
     }

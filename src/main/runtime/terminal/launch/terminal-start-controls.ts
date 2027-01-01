@@ -95,6 +95,11 @@ export function createTerminalStartControls(
       handleForPaneSpawn: (paneKey) =>
         resume().sleptAgents.handleForSpawn(paneKey) ?? records.terminalHandles.create(),
       getWindowNotifier: (worktreeId) => window.windowNotifierFor(worktreeId),
+      isTabWindowStarting: (worktreeId, tabId) =>
+        window.windowOwnership.isTabWindowStarting(
+          catalog.resolveWorkspaceIdentity(worktreeId),
+          tabId
+        ),
       createInWindow: (opts, presentation) =>
         createDesktopTerminal(
           {

@@ -330,15 +330,20 @@ export function SkillInstallManagementDialog({
         })
       )
       // One rejection must not unlock the dialog while other removals still run.
-      await Promise.allSettled(removals)
-      const operations = await Promise.all(removals)
-      const unsupported = operations.find((operation) => operation.status !== 'ok')
-      if (unsupported?.status === 'unsupported') {
-        setError(unsupported.message)
-        return
+      const settled = await Promise.allSettled(removals)
+      const operations = settled.flatMap((operation) =>
+        operation.status === 'fulfilled' ? [operation.value] : []
+      )
+      const rejected = settled.filter((operation) => operation.status === 'rejected')
+      for (const { reason } of rejected) {
+        console.warn('[skills] managed removal failed:', reason)
       }
+      const failed = rejected.length > 0
+      const unsupported = operations.find((operation) => operation.status === 'unsupported')
       const summary = summarizeManagedSkillRemoval(operations, selected.installs.length)
-      setResult(summary.lastResult)
+      const complete = summary.complete && !failed && !unsupported
+      const hideRemoved = (failed || unsupported) && summary.lastResult?.status === 'removed'
+      setResult(hideRemoved ? null : summary.lastResult)
       setNotice(summary.notice)
       // A partial removal also deletes the receipt, but the summary only counts `removed`.
       const receiptsChanged = operations.some(
@@ -350,15 +355,25 @@ export function SkillInstallManagementDialog({
         notifyInstalledAgentSkillsChanged()
       }
       const kept = operations.find((operation) => operation.status === 'kept-for-host')
-      if (summary.complete || kept || receiptsChanged) {
+      if (complete || kept || receiptsChanged) {
         await load()
       }
       // load() clears the notice; only a mixed removal still needs it.
-      if (!summary.complete && !kept) {
+      if (!complete && !kept) {
         setNotice(summary.notice)
       }
       if (kept?.status === 'kept-for-host') {
         setError(managedRemovalKeptForHost(kept, t))
+      }
+      if (failed) {
+        setError(
+          t(
+            'auto.components.skills.install.removeFailed',
+            'Orca could not safely remove this skill.'
+          )
+        )
+      } else if (unsupported) {
+        setError(unsupported.message)
       }
     } catch (cause) {
       console.warn('[skills] managed removal failed:', cause)

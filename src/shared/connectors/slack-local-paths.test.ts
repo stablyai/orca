@@ -272,6 +272,22 @@ describe('redactLocalPaths before Chinese and Japanese text', () => {
       '改了 a.ts、b.ts、c.ts 三个文件'
     ],
     ['代码在 /Users/ada/app，登录/注册没过', '代码在 app，登录/注册没过'],
+    [
+      '代码在 /Users/ada/app，测试没有通过，不要部署；登录/注册页面还在用旧的index.html',
+      '代码在 app，测试没有通过，不要部署；登录/注册页面还在用旧的index.html'
+    ],
+    [
+      '/Users/ada/app：修改了src/a.ts、src/b.ts和src/c.ts',
+      'app：修改了src/a.ts、src/b.ts和src/c.ts'
+    ],
+    [
+      '脚本在 /Users/ada/app，先执行../setup.sh，再执行./run.sh',
+      '脚本在 app，先执行../setup.sh，再执行./run.sh'
+    ],
+    [
+      '项目在 /Users/ada/app，打开127.0.0.1:3000/index.html',
+      '项目在 app，打开127.0.0.1:3000/index.html'
+    ],
     ['レポートは（/tmp/run/report.md）承認/却下', 'レポートは（report.md）承認/却下'],
     ['请看/Users/ada/out/a.ts:12里的登录/注册', '请看a.ts:12里的登录/注册'],
     [String.raw`C:\Users\ada\a.md、\\wsl$\Ubuntu\home\ada\b.md，登录/注册`, 'a.md、b.md，登录/注册']
@@ -287,6 +303,8 @@ describe('redactLocalPaths before Chinese and Japanese text', () => {
     [String.raw`\\wsl$\Ubuntu\tmp\a.md，/home/Ada Lovelace/x.md`, 'x.md'],
     [String.raw`\\wsl$\Ubuntu\tmp\a.md，/home/Ada (Lovelace)/x.md`, 'x.md'],
     ['/Users/ada/报告（终稿）/x.md', 'x.md'],
+    ['见 /Users/ada/客户，机密/计划。旧/x.md，登录/注册没过', '见 x.md，登录/注册没过'],
+    [String.raw`D:\客户、机密\x.md、/tmp/报告：终稿/y.md`, 'x.md、y.md'],
     ['`/Users/ada/v1.0，终稿/x.md`', '`x.md`'],
     ['`cat /Users/ada/客户，机密/计划/x.md`', '`cat x.md`'],
     ['"/Users/ada/a.md、/Users/ada/客户，机密/x.md"', '"a.md、x.md"'],

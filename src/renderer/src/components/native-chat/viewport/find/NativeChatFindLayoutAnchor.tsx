@@ -1,4 +1,4 @@
-import { Component, useCallback, useEffect, useRef, type ReactNode } from 'react'
+import { Component, useCallback, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
 import { botUpdateMemberIds } from '../../conversation/slots/native-chat-bot-chat-folds'
 import {
@@ -35,7 +35,7 @@ export function useNativeChatRestoreFindAnchor({
   virtualizer,
   alignToViewportTop,
   alignIndex,
-  heldAlign,
+  latestJump,
   restoreScrollOffset
 }: {
   slots: readonly NativeChatTranscriptSlot[]
@@ -47,13 +47,14 @@ export function useNativeChatRestoreFindAnchor({
   alignToViewportTop: (row: HTMLElement, edge?: NativeChatAlignEdge, inset?: number) => void
   alignIndex: (index: number, edge: NativeChatAlignEdge, drawnAbove: number) => void
   /** Changes once the reader scrolls on from the restored place, or another jump takes the view. */
-  heldAlign: () => object | null
+  latestJump: () => object | null
   restoreScrollOffset: (offset: number) => void
 }): (messageId: string, offset: number, settles?: boolean, refocuses?: boolean) => void {
   const cancelSettling = useRef<(() => void) | undefined>(undefined)
   useEffect(() => () => cancelSettling.current?.(), [])
-  return useCallback(
-    (messageId, offset, settles = false, refocuses = false) => {
+  const regrouped = useRef<(() => void) | undefined>(undefined)
+  const restore = useCallback(
+    (messageId: string, offset: number, settles: boolean, refocuses: boolean) => {
       cancelSettling.current?.()
       const index = nativeChatSlotIndexOf(slots, messageId)
       if (index < 0) {
@@ -82,9 +83,19 @@ export function useNativeChatRestoreFindAnchor({
         // A result closed to less than the reader had scrolled past shows whole instead of a sliver.
         return offset >= height ? 0 : withinHeight(offset, height)
       }
+      // A row lands by the list's start as a whole number, which would drift up to 1 px per choice.
+      const marginRounding = (target: HTMLElement): number => {
+        const rows = settles && root && target.dataset.index ? target.parentElement : null
+        return rows && root
+          ? rows.getBoundingClientRect().top -
+              root.getBoundingClientRect().top +
+              root.scrollTop -
+              virtualizer.options.scrollMargin
+          : 0
+      }
       const alignTo = (target: HTMLElement): void => {
-        alignToViewportTop(target, 'start', insetIn(target))
-        ownAlign = heldAlign()
+        alignToViewportTop(target, 'start', insetIn(target) + marginRounding(target))
+        ownAlign = latestJump()
         // Moving in or out of a fold remounts the result, so the box just clicked loses focus.
         if (refocuses && document.activeElement === document.body) {
           target.querySelector<HTMLElement>('[role="checkbox"]')?.focus({ preventScroll: true })
@@ -113,7 +124,7 @@ export function useNativeChatRestoreFindAnchor({
           const memberTop = undrawnMemberTop(members, Math.max(0, at), updates.length)
           const inset = memberTop - row.getBoundingClientRect().top + Math.min(0, offset)
           alignToViewportTop(row, 'start', inset)
-          ownAlign = heldAlign()
+          ownAlign = latestJump()
           return false
         }
         // A message refolded behind a collapsed summary keeps the reader on that summary, not past it.
@@ -126,7 +137,7 @@ export function useNativeChatRestoreFindAnchor({
         cancelSettling.current = settleFoldLanding(
           root,
           () => {
-            if (!ownAlign || heldAlign() !== ownAlign) {
+            if (!ownAlign || latestJump() !== ownAlign) {
               return null
             }
             if (!landed) {
@@ -148,7 +159,7 @@ export function useNativeChatRestoreFindAnchor({
         const height = virtualizer.options.estimateSize(index)
         virtualizer.resizeItem(index, height)
         alignIndex(index, 'start', offset < height ? -offset : 0)
-        ownAlign = heldAlign()
+        ownAlign = latestJump()
         return
       }
       // The row's own start: an index offset would subtract scroll padding a prior inset jump left behind.
@@ -157,7 +168,23 @@ export function useNativeChatRestoreFindAnchor({
         restoreScrollOffset(item.start + withinHeight(offset, item.size))
       }
     },
-    [alignIndex, alignToViewportTop, heldAlign, slots, restoreScrollOffset, scrollRef, virtualizer]
+    [alignIndex, alignToViewportTop, latestJump, slots, restoreScrollOffset, scrollRef, virtualizer]
+  )
+  // After the virtualizer's own landing in this commit, which would overwrite an earlier one.
+  useLayoutEffect(() => {
+    const land = regrouped.current
+    regrouped.current = undefined
+    land?.()
+  })
+  return useCallback(
+    (messageId, offset, settles = false, refocuses = false) => {
+      if (settles) {
+        regrouped.current = () => restore(messageId, offset, settles, refocuses)
+      } else {
+        restore(messageId, offset, settles, refocuses)
+      }
+    },
+    [restore]
   )
 }
 
