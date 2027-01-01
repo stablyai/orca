@@ -4,7 +4,7 @@ import { FIXTURE_REPO, seedWorkspaces } from '@/components/sidebar/worktree-card
 import { Toaster } from '@/components/ui/sonner'
 import { cn } from '@/lib/class-names'
 import { rememberRepoSlug, repoSlugCacheKey } from '@/lib/workspace/catalog/repo-slug-cache'
-import { NativeChatMarkdownImageOwnerContext } from '../../media/images/native-chat-markdown-image-owner'
+import { NativeChatMarkdownImageOwnerContext } from '@/components/native-chat/media/images/native-chat-markdown-image-owner'
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
 import {
   NativeChatLinkPeekContext,
