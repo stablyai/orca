@@ -7,7 +7,7 @@ import type { TidyUpChat } from './bot-memory-tidy-up'
 /** The home files a Tidy-up run reads and writes; the pilot marker is found by `statFile`. */
 export type TidyUpFiles = Pick<
   BotHomeFilesystem,
-  'readText' | 'writeText' | 'replaceText' | 'makeDirectory' | 'statFile'
+  'readText' | 'writeText' | 'replaceText' | 'makeDirectory' | 'statFile' | 'fileMissing'
 >
 
 /** A bot's Tidy-up runs on ops only while this file is in its home (the pilot). */

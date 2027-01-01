@@ -18,6 +18,7 @@ async function tidy(
   const all = new Map([[memoryPath, live], ...topics])
   const fs = {
     readText: async (path: string) => all.get(path) ?? null,
+    fileMissing: async (path: string) => !all.has(path),
     writeText: async (path: string, text: string) => {
       all.set(path, text)
       return true
@@ -173,7 +174,8 @@ describe('lines with the same words, which are one fact', () => {
     ['kept and filed', index(`[L1]\n[L2]\n[L3]\n${pointer}`) + topic(other)],
     ['one kept, one left out', index('[L1]\n[L3]\n')]
   ])('all stay as they are, with no pointer to a file never made: %s', async (_case, reply) => {
-    const { file, files } = await tidy(a + b + other, '', reply)
+    const { outcome, file, files } = await tidy(a + b + other, '', reply)
+    expect(outcome).toMatchObject({ learned: [], filed: [], moved: 0 })
     expect(file).toBe(a + b + other)
     expect(files.size).toBe(0)
   })

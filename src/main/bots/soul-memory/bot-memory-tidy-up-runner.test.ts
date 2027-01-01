@@ -27,7 +27,8 @@ function files(readText: TidyUpFiles['readText']): TidyUpFiles {
     statFile: async () => null,
     writeText: unused,
     replaceText: unused,
-    makeDirectory: unused
+    makeDirectory: unused,
+    fileMissing: unused
   }
 }
 
@@ -212,7 +213,8 @@ it('bounds stalled apply runs, fences late writers, preserves same-bot ownership
         memoryText.set(path, after)
         return true
       },
-      makeDirectory: async () => {}
+      makeDirectory: async () => {},
+      fileMissing: async () => false
     }
     deps.fs = fs
     deps.memory = createBotMemoryRecord(fs)
@@ -296,7 +298,8 @@ it('defers turning off Tidy-up while a timed-out apply is still in flight and sk
             resolve(true)
           }
         }),
-      makeDirectory: async () => {}
+      makeDirectory: async () => {},
+      fileMissing: async () => false
     }
     deps.fs = fs
     deps.memory = createBotMemoryRecord(fs)
@@ -352,7 +355,8 @@ it('reads the same chats again after a draft over the nightly limit, so facts it
     const fs: TidyUpFiles = {
       ...files(async (path) => (path.endsWith('MEMORY.md') ? memory : null)),
       replaceText: async (_path, _before, after) => ((memory = after), true),
-      makeDirectory: async () => {}
+      makeDirectory: async () => {},
+      fileMissing: async () => false
     }
     deps.fs = fs
     deps.memory = createBotMemoryRecord(fs)

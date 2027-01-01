@@ -32,7 +32,10 @@ const looksSecret = ({ line, after }: BotMemoryLine): boolean =>
 
 type ApplyDeps = {
   memory: Pick<BotMemoryRecord, 'change'>
-  fs: Pick<BotHomeFilesystem, 'readText' | 'writeText' | 'replaceText' | 'makeDirectory'>
+  fs: Pick<
+    BotHomeFilesystem,
+    'readText' | 'writeText' | 'replaceText' | 'makeDirectory' | 'fileMissing'
+  >
   /** Told which lines the status move took, once they are in the journal. */
   salvage?: Pick<BotSalvageStore, 'recordMoved'>
 }
@@ -78,14 +81,14 @@ export async function applyTidyUpDraft(
 /** Without the topics that get no line and have no file yet, and the new pointers to only those: a fact
  *  stated twice stays in MEMORY.md, each line with its source, so it can leave its new topic empty. */
 async function withoutEmptyTopics(
-  fs: Pick<BotHomeFilesystem, 'readText'>,
+  fs: Pick<BotHomeFilesystem, 'fileMissing'>,
   folder: string,
   plan: TidyUpPlan
 ): Promise<TidyUpPlan> {
   const topics = new Map(plan.topics)
   for (const [name, lines] of plan.topics) {
     const filed = lines.some((line) => !line.startsWith('# '))
-    if (!filed && (await fs.readText(join(folder, `${name}.md`))) === null) {
+    if (!filed && (await fs.fileMissing(join(folder, `${name}.md`)))) {
       topics.delete(name)
     }
   }
