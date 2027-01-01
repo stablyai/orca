@@ -20,6 +20,11 @@ function operation<
     | 'bots.linear.unlink'
     | 'bots.github.setDefaultBot'
     | 'bots.github.unlink'
+    | 'bots.github.connectAccount'
+    | 'bots.github.connectState'
+    | 'bots.github.useAccount'
+    | 'bots.github.cancelConnect'
+    | 'bots.github.disconnectAccount'
     | 'google.bot.set'
     | 'bots.googleSetup.start'
     | 'google.client.import'
@@ -80,6 +85,36 @@ export const gitHubSetDefaultBot = operation(
   result(z.unknown().optional())
 )
 export const gitHubUnlink = operation('bots.github.unlink', result(z.unknown().optional()))
+
+/** Connecting an account to one bot: a code for GitHub's page, then who signed in there. */
+export const gitHubConnectAccount = operation(
+  'bots.github.connectAccount',
+  z.looseObject({
+    connectId: z.string(),
+    userCode: z.string(),
+    page: z.string(),
+    intervalMs: z.number(),
+    expiresAt: z.number()
+  })
+)
+export const gitHubConnectState = operation(
+  'bots.github.connectState',
+  z.discriminatedUnion('kind', [
+    z.looseObject({ kind: z.literal('waiting') }),
+    z.looseObject({ kind: z.literal('signed-in'), login: z.string() }),
+    z.looseObject({
+      kind: z.literal('ended'),
+      reason: z.enum(['expired', 'denied', 'failed']).catch('failed')
+    })
+  ])
+)
+export const gitHubUseAccount = operation(
+  'bots.github.useAccount',
+  z.looseObject({ connected: z.boolean() })
+)
+export const gitHubCancelConnect = operation('bots.github.cancelConnect', z.unknown())
+export const gitHubDisconnectAccount = operation('bots.github.disconnectAccount', z.unknown())
+
 export const linearUnlink = operation('bots.linear.unlink', result(z.unknown().optional()))
 
 export const googleBotSet = operation('google.bot.set', z.unknown())

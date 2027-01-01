@@ -8234,7 +8234,28 @@
       "worksAs": {
         "account": "{{host}}의 gh에 로그인된 @{{name}} 계정으로 작업합니다.",
         "app": "orca-bots 계정으로 작업합니다. 내 계정으로 작업하게 하려면 {{host}}에서 gh auth login을 실행하세요.",
-        "appNoGh": "orca-bots 계정으로 작업합니다. 풀 리퀘스트를 열려면 {{host}}에 gh가 필요합니다."
+        "appNoGh": "orca-bots 계정으로 작업합니다. 풀 리퀘스트를 열려면 {{host}}에 gh가 필요합니다.",
+        "connected": "@{{name}} 계정으로 작업합니다.",
+        "stopped": "@{{name}}의 로그인이 더 이상 작동하지 않습니다. 다시 연결할 때까지 {{bot}}은(는) GitHub에서 작업하지 않습니다."
+      },
+      "connectAccount": {
+        "title": "GitHub 계정 연결",
+        "note": "{{bot}}이(가) 사용할 계정으로 GitHub에 로그인한 다음 이 코드를 입력하세요. 어떤 브라우저든 괜찮습니다.",
+        "starting": "코드를 받는 중…",
+        "expired": "코드가 만료되었습니다.",
+        "denied": "GitHub에서 로그인이 취소되었습니다.",
+        "failed": "GitHub에 연결할 수 없습니다.",
+        "newCode": "새 코드 받기",
+        "useTitle": "@{{login}} 계정으로 로그인했습니다",
+        "useNote": "이 계정을 {{bot}}에 사용할까요?",
+        "someoneElse": "다른 계정으로 로그인",
+        "use": "@{{login}} 사용",
+        "menu": "계정 연결…",
+        "again": "다시 연결",
+        "disconnectMenu": "@{{login}} 연결 해제…",
+        "disconnectTitle": "@{{login}} 연결을 해제할까요?",
+        "disconnectNote": "{{bot}}은(는) 더 이상 GitHub에서 @{{login}} 계정으로 작업하지 않습니다.",
+        "disconnect": "연결 해제"
       }
     },
     "connect": {

@@ -9459,7 +9459,28 @@
       "worksAs": {
         "account": "Works as @{{name}}, from gh on {{host}}.",
         "app": "Works as orca-bots. Run gh auth login on {{host}} to work as yourself.",
-        "appNoGh": "Works as orca-bots. It needs gh on {{host}} to open pull requests."
+        "appNoGh": "Works as orca-bots. It needs gh on {{host}} to open pull requests.",
+        "stopped": "The sign-in of @{{name}} stopped working. {{bot}} does no GitHub work until it is connected again.",
+        "connected": "Works as @{{name}}."
+      },
+      "connectAccount": {
+        "again": "Connect again",
+        "menu": "Connect an account…",
+        "disconnectMenu": "Disconnect @{{login}}…",
+        "useTitle": "Signed in as @{{login}}",
+        "title": "Connect a GitHub account",
+        "useNote": "Use this account for {{bot}}?",
+        "use": "Use @{{login}}",
+        "someoneElse": "Sign in as someone else",
+        "note": "Sign in on GitHub as the account {{bot}} should use, then enter this code. Any browser works.",
+        "starting": "Getting a code…",
+        "expired": "The code expired.",
+        "denied": "The sign-in was cancelled on GitHub.",
+        "failed": "GitHub couldn’t be reached.",
+        "newCode": "Get a new code",
+        "disconnectTitle": "Disconnect @{{login}}?",
+        "disconnectNote": "{{bot}} no longer works on GitHub as @{{login}}.",
+        "disconnect": "Disconnect"
       }
     },
     "connect": {

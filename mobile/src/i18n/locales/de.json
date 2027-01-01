@@ -10360,7 +10360,28 @@
       "worksAs": {
         "account": "Arbeitet als @{{name}}, über gh auf {{host}}.",
         "app": "Arbeitet als orca-bots. Führe gh auth login auf {{host}} aus, um als du selbst zu arbeiten.",
-        "appNoGh": "Arbeitet als orca-bots. Um Pull Requests zu öffnen, wird gh auf {{host}} benötigt."
+        "appNoGh": "Arbeitet als orca-bots. Um Pull Requests zu öffnen, wird gh auf {{host}} benötigt.",
+        "connected": "Arbeitet als @{{name}}.",
+        "stopped": "Die Anmeldung von @{{name}} funktioniert nicht mehr. {{bot}} arbeitet nicht in GitHub, bis sie wieder verbunden ist."
+      },
+      "connectAccount": {
+        "title": "GitHub-Konto verbinden",
+        "note": "Melde dich auf GitHub mit dem Konto an, das {{bot}} verwenden soll, und gib dann diesen Code ein. Jeder Browser funktioniert.",
+        "starting": "Code wird angefordert…",
+        "expired": "Der Code ist abgelaufen.",
+        "denied": "Die Anmeldung wurde auf GitHub abgebrochen.",
+        "failed": "GitHub war nicht erreichbar.",
+        "newCode": "Neuen Code anfordern",
+        "useTitle": "Angemeldet als @{{login}}",
+        "useNote": "Dieses Konto für {{bot}} verwenden?",
+        "someoneElse": "Mit einem anderen Konto anmelden",
+        "use": "@{{login}} verwenden",
+        "menu": "Konto verbinden…",
+        "again": "Erneut verbinden",
+        "disconnectMenu": "@{{login}} trennen…",
+        "disconnectTitle": "@{{login}} trennen?",
+        "disconnectNote": "{{bot}} arbeitet auf GitHub nicht mehr als @{{login}}.",
+        "disconnect": "Trennen"
       }
     },
     "connect": {

@@ -169,6 +169,19 @@ export function gitHubWorksAsOf(
   return state?.worksAs?.find((entry) => entry.botId === botId)?.as
 }
 
+/** Whether the bot has an account of its own there, working or not. */
+export function hasConnectedGitHubAccount(worksAs: ConnectorWorksAs | undefined): boolean {
+  return worksAs?.kind === 'stopped' || (worksAs?.kind === 'account' && worksAs.connected === true)
+}
+
+/** Whether an account can be connected to the bot on its host. */
+export function mayConnectGitHubAccount(
+  state: ConnectorGitHubState | null,
+  botId: string
+): boolean {
+  return state?.worksAs?.some((entry) => entry.botId === botId && entry.mayConnect) === true
+}
+
 /** The account the bot works as on GitHub, as it is written there; undefined where its host doesn't say. */
 export function gitHubAccountWorkedAs(
   state: ConnectorGitHubState | null,
