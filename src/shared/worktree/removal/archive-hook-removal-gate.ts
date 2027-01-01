@@ -1,5 +1,3 @@
-// A successful archive hook is a precondition for stop/delete mutations (#19334).
-
 /** Clients must wait beyond this deadline; otherwise they report failure while the host can still finish the hook and delete (#19334). */
 export const ARCHIVE_HOOK_TIMEOUT_MS = 120_000
 
@@ -18,10 +16,10 @@ export const ARCHIVE_HOOK_FAILED_REMOVAL_PREFIX = 'Archive hook failed for workt
 const ARCHIVE_HOOK_OVERRIDE_HINT =
   'Nothing was stopped, deleted or deregistered. Fix the hook and retry, or delete anyway with an explicit waiver — "Delete Anyway" in the app, or --allow-failed-archive-hook on the CLI.'
 
-/** exited requires an observed nonzero exit. Spawn failure, timeout or lost host contact is unverifiable; both block removal. Use the UnstoppedPtyVerdict vocabulary (docs/agents-md-refs/ssh-execution-boundary.md). */
+/** exited requires an observed nonzero exit. Spawn failure, timeout or lost host contact is unverifiable. Use the UnstoppedPtyVerdict vocabulary (docs/agents-md-refs/ssh-execution-boundary.md). */
 type ArchiveHookOutcome = 'exited' | 'unverifiable'
 
-type ArchiveHookFailure = {
+export type ArchiveHookFailure = {
   worktreePath: string
   outcome: ArchiveHookOutcome
   /** Only ever set for `exited` — an absent code is not a zero code. */
@@ -34,7 +32,14 @@ export type ArchiveHookOverride = ArchiveHookFailure & { overridden: true }
 
 /** Why a configured archive hook was not attempted before deletion finished. `checkout-only`: the
  *  project root, which removal reads, has no orca.yaml; the deleted checkout's named the script. */
-type ArchiveHookSkipReason = 'skipped' | 'checkout-missing' | 'not-attempted' | 'checkout-only'
+type ArchiveHookSkipReason =
+  | 'skipped'
+  | 'checkout-missing'
+  | 'not-attempted'
+  | 'checkout-only'
+  | 'not-approved'
+  | 'changed-since-approval'
+  | 'unreadable'
 
 export type ArchiveHookSkipped = {
   reason: ArchiveHookSkipReason
@@ -64,6 +69,10 @@ export function formatArchiveHookFailure(failure: ArchiveHookFailure): string {
     ARCHIVE_HOOK_OVERRIDE_HINT,
     ...(output ? [output] : [])
   ].join(' ')
+}
+
+export function formatArchiveHookNonBlockingFailure(failure: ArchiveHookFailure): string {
+  return `Archive hook failed for worktree: ${failure.worktreePath} — ${describeArchiveHookVerdict(failure)}. Removal continues. Run cleanup manually if needed. ${failure.output}`
 }
 
 /** The waived case did remove the checkout; never reuse the refusal’s "Nothing was stopped, deleted or deregistered" message. */

@@ -1,3 +1,10 @@
+import { createHash } from 'node:crypto'
+import { getDefaultUIState } from '#shared/orca-profiles/constants'
+import { getDefaultRepoHookSettings } from '#shared/workspace-setup/repo-hook-settings-defaults'
+import {
+  withOrcaHookRepoAlwaysTrusted,
+  withOrcaHookScriptConfirmed
+} from '#shared/workspace-setup/hooks/orca-hook-trust-entries'
 import {
   mkdir,
   mkdtemp,
@@ -586,6 +593,134 @@ it('asks beforePtyStop last, right before the first PTY stop, and keeps the chec
   } finally {
     pendingWorktreeRemovals.clear()
     failedWorktreeRemovals.clear()
+    await closeWorktreeRemovalRecords()
+    await removeTree(scratch)
+  }
+})
+
+it.each([
+  ['approved', 'ran'],
+  ['always', 'ran'],
+  ['local-only', 'ran'],
+  ['unapproved', 'not-approved'],
+  ['run-both', 'not-approved'],
+  ['changed', 'changed-since-approval'],
+  ['unreadable', 'unreadable'],
+  ['revoked', 'not-approved'],
+  ['failure', 'failed']
+])('automatic Git archive with %s trust or script', async (mode, outcome) => {
+  const { scratch, repoPath, path, canonicalPath, repo } = await initReplacementFixture()
+  const records = join(scratch, 'records')
+  await mkdir(records)
+  await loadWorktreeRemovalRecords(records)
+  try {
+    const script = mode === 'failure' ? 'echo db-down >&2\nexit 7' : 'echo shared >> ../marker'
+    const yaml = `scripts:\n  archive: ${JSON.stringify(script)}\n`
+    await writeFile(
+      join(repoPath, 'orca.yaml'),
+      ['local-only', 'unreadable'].includes(mode) ? `${yaml}bad: [\n` : yaml
+    )
+    const project: Repo = { ...repo }
+    if (mode === 'local-only' || mode === 'run-both' || mode === 'unreadable') {
+      project.hookSettings = {
+        ...getDefaultRepoHookSettings(),
+        commandSourcePolicy: mode === 'local-only' ? 'local-only' : 'run-both',
+        scripts: { setup: '', archive: 'echo local >> ../marker' }
+      }
+    }
+    const hash = createHash('sha256')
+      .update(mode === 'changed' ? 'echo old' : script)
+      .digest('hex')
+    const trust =
+      mode === 'always'
+        ? withOrcaHookRepoAlwaysTrusted({}, repo.id, 1)
+        : ['unapproved', 'run-both'].includes(mode)
+          ? {}
+          : withOrcaHookScriptConfirmed({}, repo.id, 'archive', hash, 1)
+    let revoked = false
+    const store = partialRuntimeStore({
+      getUI: () => ({ ...getDefaultUIState(), trustedOrcaHooks: revoked ? {} : trust }),
+      getProjectGroups: () => [],
+      getProjects: () => [],
+      getProjectHostSetups: () => {
+        // The runner resolves the project environment between selection and the checkout check.
+        revoked = mode === 'revoked'
+        return []
+      },
+      getRepos: () => [project],
+      getRepo: () => project,
+      removeWorktreeMeta: () => {},
+      setWorktreeMeta: (_target, meta) => mergeWorktreeMetaForWrite(undefined, meta)
+    })
+    const runtime = new OrcaRuntimeService(store)
+    vi.spyOn(runtime.parts.queries, 'listTerminals').mockResolvedValue({
+      terminals: [],
+      totalCount: 0,
+      truncated: false
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: No terminal is running in this synthetic checkout.
+    const provider = { listProcesses: async () => [] } as unknown as IPtyProvider
+    vi.spyOn(runtime.parts.host, 'getLocalProvider').mockReturnValue(provider)
+    const rpc = new RpcDispatcher({ runtime, methods: WORKTREE_METHODS })
+    const remove = (flags: Record<string, unknown>) =>
+      rpc.dispatch({
+        id: 'rm',
+        authToken: 'test',
+        method: 'worktree.rm',
+        params: {
+          worktree: `path:${canonicalPath}`,
+          force: true,
+          allowUnverifiedPtyStop: true,
+          waitForBackgroundRemoval: true,
+          ...flags
+        }
+      })
+    if (mode === 'failure') {
+      expect(await remove({ runHooks: true })).toMatchObject({
+        ok: false,
+        error: { code: 'worktree_archive_hook_failed' }
+      })
+      expect(await readFile(join(path, '.git'), 'utf8')).toContain('gitdir:')
+    }
+    if (mode === 'unapproved') {
+      for (const mixed of [
+        { runHooks: true },
+        { allowFailedArchiveHook: true },
+        { approvedArchiveHash: hash }
+      ]) {
+        expect(await remove({ autoArchive: true, ...mixed })).toMatchObject({ ok: false })
+      }
+    }
+    const reply = await remove({ autoArchive: true })
+    expect(reply, reply.ok ? undefined : reply.error.message).toMatchObject({
+      ok: true,
+      result: { removed: true }
+    })
+    expect((await listWorktreesStrict(repoPath)).map((w) => w.path)).not.toContain(canonicalPath)
+    const marker = readFile(join(scratch, 'marker'), 'utf8')
+    if (outcome === 'ran') {
+      await expect(marker).resolves.toMatch(mode === 'local-only' ? /^local\s*$/ : /^shared\s*$/)
+      expect(reply).toMatchObject({ result: { archiveHookRan: true } })
+    } else {
+      await expect(marker).rejects.toMatchObject({ code: 'ENOENT' })
+      expect(reply).toMatchObject({
+        result:
+          outcome === 'failed'
+            ? {
+                archiveHookFailed: {
+                  outcome: 'exited',
+                  exitCode: 7,
+                  output: expect.stringContaining('db-down')
+                }
+              }
+            : { archiveHookSkipped: { reason: outcome } }
+      })
+      if (reply.ok) {
+        expect(reply.result).not.toHaveProperty('archiveHookRan')
+        expect(reply.result).not.toHaveProperty('archiveHookOverride')
+      }
+    }
+  } finally {
     await closeWorktreeRemovalRecords()
     await removeTree(scratch)
   }

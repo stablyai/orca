@@ -1,3 +1,4 @@
+import { getDefaultUIState } from '#shared/orca-profiles/constants'
 import { describe, expect, it } from 'vitest'
 import type { WorkspaceHookOwner } from '../../shared/workspace-setup/hooks/workspace-hook-owner'
 import { getDefaultRepoHookSettings } from '../../shared/workspace-setup/repo-hook-settings-defaults'
@@ -8,6 +9,7 @@ import {
 import {
   checkCreatedWorktreeSetupTrust,
   hashOrcaHookTrustContent,
+  resolveUnattendedArchiveHook,
   sharedSetupLacksApproval
 } from './created-worktree-setup-trust'
 import {
@@ -174,4 +176,38 @@ describe('sharedSetupLacksApproval', () => {
       })
     ).toBe(false)
   })
+})
+
+it('requires a matching archive hash across hosts and skips both commands on unsafe shared text', () => {
+  const repo = makeRepo({
+    commandSourcePolicy: 'run-both',
+    scripts: { setup: '', archive: 'echo local' }
+  })
+  const row = { ...repo, addedAt: 1, badgeColor: '' }
+  const file = { hooks: { scripts: { archive: 'echo shared' } } }
+  let trustedOrcaHooks = withOrcaHookRepoAlwaysTrusted({}, repo.id, 1)
+  const store = {
+    getRepos: () => [row, { ...row, connectionId: 'remote' }],
+    getUI: () => ({ ...getDefaultUIState(), trustedOrcaHooks })
+  }
+  expect(resolveUnattendedArchiveHook(repo, file, store)).toBe('not-approved')
+  expect(resolveUnattendedArchiveHook(repo, { hooks: null, unreadable: true }, store)).toBe(
+    'unreadable'
+  )
+  expect(resolveUnattendedArchiveHook(repo, { hooks: null }, store)).toBeUndefined()
+  trustedOrcaHooks = withOrcaHookScriptConfirmed(
+    trustedOrcaHooks,
+    repo.id,
+    'archive',
+    hashOrcaHookTrustContent('echo shared'),
+    1
+  )
+  trustedOrcaHooks = withOrcaHookScriptConfirmed(
+    trustedOrcaHooks,
+    repo.id,
+    'archive',
+    hashOrcaHookTrustContent('echo another'),
+    2
+  )
+  expect(resolveUnattendedArchiveHook(repo, file, store)).toBeUndefined()
 })

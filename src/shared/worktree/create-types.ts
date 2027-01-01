@@ -1,7 +1,11 @@
 import type { StaleWorktreeBase } from './base-refs/stale-worktree-base'
 import type { WorktreeCatalogVersion } from './catalog/catalog-version'
 import type { ExecutionHostId } from '../execution-host/execution-host'
-import type { ArchiveHookOverride, ArchiveHookSkipped } from './removal/archive-hook-removal-gate'
+import type {
+  ArchiveHookFailure,
+  ArchiveHookOverride,
+  ArchiveHookSkipped
+} from './removal/archive-hook-removal-gate'
 import type { WorkspaceSource } from '../workspace/creation/workspace-source'
 import type { TaskSourceContext } from '../work-items/task-source-context'
 import type { WorkspaceKey } from '../workspace/identity/workspace-scope'
@@ -275,6 +279,7 @@ export type RemoveWorktreeResult = {
   preservedBranchRefOnly?: true
   nestedPreservedBranches?: (PreservedWorktreeBranch & { worktreeId: string })[]
   nestedBranchRecoveries?: (WorktreeBranchRecovery & { worktreeId: string })[]
+  archiveHookFailed?: ArchiveHookFailure
   /** Present only when an explicit waiver allowed removal despite an archive-hook failure (#19334). */
   archiveHookOverride?: ArchiveHookOverride
   /** Present when a configured archive script ran and succeeded before deletion. */

@@ -20,6 +20,9 @@ type WorktreeRemovalRequest = {
   hostId: string
   force: boolean
   deleteBranch?: boolean
+  worktreeInstanceId?: string
+  shownCheckoutId?: string
+  autoArchive?: true
   runHooks: boolean
   allowFailedArchiveHook: boolean
   /** The caller's own terminal or session belongs to the target; the host must answer before stopping it. */
@@ -43,7 +46,7 @@ export async function requestWorktreeRemoval(
   }
   try {
     return await client.call<RpcResultByMethod['worktree.rm']>('worktree.rm', legacy, {
-      timeoutMs: worktreeRemovalReplyTimeoutMs(request.runHooks),
+      timeoutMs: worktreeRemovalReplyTimeoutMs(request.runHooks || !!request.autoArchive),
       requestSelection: {
         paramsForStatus: (raw) => {
           const capabilities = parseBranchPolicyCapabilities(raw)

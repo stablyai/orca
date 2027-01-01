@@ -16,7 +16,12 @@ afterEach(() => {
 const WORKTREE_ID = 'repo-1::/work/probe'
 
 /** Runs `worktree rm` from a terminal inside the target against a host advertising `capabilities`. */
-async function runRmFromOwnTerminal(selector: string, capabilities: string[]) {
+async function runRmFromOwnTerminal(
+  selector: string,
+  capabilities: string[],
+  flags: string[] = [],
+  fields: object = {}
+) {
   vi.stubEnv('ORCA_TERMINAL_HANDLE', 'term_self')
   vi.stubEnv('ORCA_PANE_KEY', '')
   vi.stubEnv('ORCA_AGENT_SESSION_ID', '')
@@ -28,9 +33,13 @@ async function runRmFromOwnTerminal(selector: string, capabilities: string[]) {
   vi.stubEnv('ORCA_RUNTIME_SOURCE_ID', '')
   vi.stubEnv('ORCA_RUNTIME_SOURCE_INCARNATION', '')
   vi.stubEnv('ORCA_RUNTIME_SOURCE_PROFILE_PATH', '')
-  const sent: { method: string; params: unknown }[] = []
+  const sent: { method: string; params: unknown; timeoutMs?: number }[] = []
   vi.spyOn(RuntimeClient.prototype, 'call').mockImplementation(
-    async (method, params, options?: { requestSelection?: RuntimeRequestSelection }) => {
+    async (
+      method,
+      params,
+      options?: { timeoutMs?: number; requestSelection?: RuntimeRequestSelection }
+    ) => {
       let result: unknown
       if (method === 'worktree.show') {
         result = { worktree: { id: WORKTREE_ID, path: '/work/probe', hostId: 'local' } }
@@ -46,8 +55,8 @@ async function runRmFromOwnTerminal(selector: string, capabilities: string[]) {
       } else if (method === 'worktree.rm') {
         // The transport asks for params once the host status arrives; a refusal stops the send.
         const selected = options?.requestSelection?.paramsForStatus({ capabilities }) ?? params
-        sent.push({ method, params: selected })
-        result = { removed: false, removing: true, stopsCaller: true }
+        sent.push({ method, params: selected, timeoutMs: options?.timeoutMs })
+        result = { ...fields, removed: false, removing: true, stopsCaller: true }
       } else if (method === 'folderWorkspace.delete') {
         sent.push({ method, params })
         result = { deleted: false, removing: true, stopsCaller: true }
@@ -59,7 +68,7 @@ async function runRmFromOwnTerminal(selector: string, capabilities: string[]) {
   )
   vi.spyOn(console, 'log').mockImplementation(() => {})
   vi.spyOn(console, 'error').mockImplementation(() => {})
-  await runCliMain(['worktree', 'rm', '--worktree', selector], process.cwd())
+  await runCliMain(['worktree', 'rm', '--worktree', selector, ...flags], process.cwd())
   return sent
 }
 
@@ -90,3 +99,44 @@ it('asks a capable host to answer before stopping the calling terminal, for work
     expect(process.exitCode).toBeUndefined()
   }
 })
+
+const capableHost = [WORKTREE_REMOVE_REPLY_BEFORE_CALLER_STOP_RUNTIME_CAPABILITY]
+it('requests automatic archive with the full deadline and prints one safe failure line', async () => {
+  const [request] = await runRmFromOwnTerminal('name:probe', capableHost, [], {
+    archiveHookFailed: {
+      worktreePath: '/work/probe',
+      outcome: 'exited',
+      exitCode: 7,
+      output: 'db\n\x1b]52;c;secret\x07down'
+    }
+  })
+  expect(request).toMatchObject({
+    params: { autoArchive: true, runHooks: false, worktree: 'id:repo-1::/work/probe' },
+    timeoutMs: 300000
+  })
+  expect(console.error).toHaveBeenCalledWith(
+    expect.stringMatching(/^warning: .*exited 7.*db down$/)
+  )
+})
+
+it('silently skips on older hosts and preserves unrelated recovery warnings', async () => {
+  const [request] = await runRmFromOwnTerminal(`id:${WORKTREE_ID}`, capableHost, ['--no-hooks'], {
+    archiveHookSkipped: { reason: 'skipped' },
+    warning:
+      'orca.yaml archive hook skipped for /work/probe; pass --run-hooks to run it. Recover branch.'
+  })
+  expect(request).toMatchObject({ params: { runHooks: false }, timeoutMs: 180000 })
+  expect(request.params).not.toHaveProperty('autoArchive')
+  expect(console.error).toHaveBeenCalledWith('warning: Recover branch.')
+})
+
+it.each(['--run-hooks', '--allow-failed-archive-hook'])(
+  'refuses --no-hooks combined with %s before removal',
+  async (flag) => {
+    expect(
+      await runRmFromOwnTerminal(`id:${WORKTREE_ID}`, capableHost, ['--no-hooks', flag])
+    ).toEqual([])
+    expect(process.exitCode).toBe(1)
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('--no-hooks conflicts'))
+  }
+)

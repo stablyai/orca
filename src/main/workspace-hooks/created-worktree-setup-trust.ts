@@ -1,3 +1,5 @@
+import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
+import { getCommittedStoreTrustedOrcaHooks } from '../runtime/client/mutate-trusted-orca-hooks'
 import { createHash } from 'node:crypto'
 import { resolveHookCommandSourcePolicy } from '#shared/workspace-setup/hooks/hook-command-source-policy'
 import { getSetupTrustContent } from '#shared/workspace-setup/hooks/orca-hook-setup-config'
@@ -86,6 +88,36 @@ export function sharedSetupLacksApproval(
     }
   }
   return true
+}
+
+export function resolveUnattendedArchiveHook(
+  repo: WorkspaceHookOwner,
+  file: { hooks: OrcaHooks | null; unreadable?: true },
+  store: Pick<RuntimeStore, 'getUI' | 'getRepos'>
+) {
+  const policy = resolveHookCommandSourcePolicy(repo.hookSettings?.commandSourcePolicy, {
+    hasLocalScript: Boolean(repo.hookSettings?.scripts.archive?.trim())
+  })
+  if (policy === 'local-only') {
+    return
+  }
+  const script = file.hooks?.scripts.archive?.trim()
+  if (file.unreadable || !script) {
+    return file.unreadable ? 'unreadable' : undefined
+  }
+  try {
+    const trust = getCommittedStoreTrustedOrcaHooks(store)
+    if (canUseRepoWideTrust(trust, store.getRepos(), repo.id)) {
+      return
+    }
+    const hashes = approvedOrcaHookContentHashes(trust, repo.id, 'archive')
+    if (hashes.includes(hashOrcaHookTrustContent(script))) {
+      return
+    }
+    return hashes.length ? 'changed-since-approval' : 'not-approved'
+  } catch {
+    return 'not-approved'
+  }
 }
 
 /** Throws when the shared archive script about to run is not the one approved; no hash means no client compared it. */

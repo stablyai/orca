@@ -42,6 +42,7 @@ import type { WorkspaceLifecycleQueue } from './workspace-lifecycle-queue'
 
 type RemovalFlag =
   | 'force'
+  | 'autoArchive'
   | 'runHooks'
   | 'allowUnverifiedPtyStop'
   | 'allowFailedArchiveHook'
@@ -284,6 +285,7 @@ export function queueWorkspaceDelete<T>(
     approvedArchiveHash: requested.approvedArchiveHash,
     shownCheckoutId: requested.shownCheckoutId,
     force: requested.force === true,
+    autoArchive: requested.autoArchive === true,
     runHooks: requested.runHooks === true,
     allowUnverifiedPtyStop: requested.allowUnverifiedPtyStop === true,
     allowFailedArchiveHook: requested.allowFailedArchiveHook === true,

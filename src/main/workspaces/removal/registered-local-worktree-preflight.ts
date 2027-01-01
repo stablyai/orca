@@ -104,6 +104,9 @@ export async function runRegisteredArchiveHook(args: {
   hooks: OrcaHooks
   projectStore: ArchiveProjectStore
   allowFailure: boolean
+  onNonBlockingFailure?: Parameters<
+    typeof gateWorktreeRemovalOnArchiveHook
+  >[0]['onNonBlockingFailure']
   checkoutGuard?: Pick<AcceptedCheckoutGuard, 'gitdir'>
   verifyInstance?: () => void
 }): Promise<ArchiveHookOverride | undefined> {
@@ -151,6 +154,7 @@ export async function runRegisteredArchiveHook(args: {
   return gateWorktreeRemovalOnArchiveHook({
     worktreePath: path,
     result,
+    onNonBlockingFailure: args.onNonBlockingFailure,
     allowFailure: args.allowFailure
   })
 }

@@ -215,7 +215,8 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
       '--force                Remove anyway: discards uncommitted and untracked files and unpushed submodule work, deletes a folder Git no longer tracks, and continues even if Orca cannot prove that stopped terminals and agent sessions exited; does not force branch deletion',
     'delete-branch':
       '--delete-branch        Also delete the local branch, only when Orca proves it is merged',
-    'run-hooks': "--run-hooks            Run the repo's orca.yaml archive hook before removing",
+    'no-hooks': '--no-hooks             Skip the archive script without a warning',
+    'run-hooks': '--run-hooks            Run the archive script explicitly and stop on failure',
     'allow-failed-archive-hook':
       '--allow-failed-archive-hook Remove anyway after the archive hook failed (requires --run-hooks)'
   },

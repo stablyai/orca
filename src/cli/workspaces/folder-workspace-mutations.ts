@@ -163,12 +163,6 @@ async function removeFolderWorkspace(
   refuseFolderFlags(flags, [['delete-branch', 'does not apply: a folder workspace has no branch.']])
   const runHooks = flags.get('run-hooks') === true
   const allowFailedArchiveHook = flags.get('allow-failed-archive-hook') === true
-  if (allowFailedArchiveHook && !runHooks) {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      '--allow-failed-archive-hook requires --run-hooks.'
-    )
-  }
   const status = await assertUniqueIdMutationSupported(client)
   if (runHooks && !status.capabilities?.includes(PROJECT_GROUP_FOLDER_ARCHIVE_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError(
@@ -207,7 +201,7 @@ async function removeFolderWorkspace(
       ...(removal.result.archiveHookOverride
         ? { archiveHookOverride: removal.result.archiveHookOverride }
         : {}),
-      ...(removal.result.archiveHookSkipped
+      ...(flags.get('no-hooks') !== true && removal.result.archiveHookSkipped
         ? { archiveHookSkipped: removal.result.archiveHookSkipped }
         : {})
     }
