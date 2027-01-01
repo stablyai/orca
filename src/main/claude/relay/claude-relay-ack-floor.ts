@@ -14,11 +14,6 @@ function contentIds(frame: ClaudeRelayFrame, type: string, key: string): string[
   )
 }
 
-/**
- * A streamed Claude message is matched to its final frame in memory, and a tool call to its result,
- * so a later attach must replay from the `message_start`: acks stop just before the oldest message
- * whose final hasn't landed or whose tool calls haven't returned.
- */
 const TYPE_PREFIX = '{"type":"'
 /** What a line of each type must contain to matter; null parses it, a type not listed is skipped. */
 const NEEDLES: Readonly<Record<string, string | null>> = {
@@ -31,6 +26,21 @@ const NEEDLES: Readonly<Record<string, string | null>> = {
 /** A line that doesn't start with its type (no CLI writes one) is checked the slow way. */
 const UNORDERED_NEEDLES = ['"message_st', '"assistant"', '"result"', '"tool_result"', '"task_']
 
+/** Whether a line is worth parsing, for one prefix read and at most one scan: the CLI writes `type`
+ *  first. Only stream starts and stops, tool calls, tool results, task ends and results matter. */
+function mayMoveFloor(line: string): boolean {
+  if (!line.startsWith(TYPE_PREFIX)) {
+    return UNORDERED_NEEDLES.some((key) => line.includes(key))
+  }
+  const needle = NEEDLES[line.slice(TYPE_PREFIX.length, line.indexOf('"', TYPE_PREFIX.length))]
+  return needle === null || (needle !== undefined && line.includes(needle))
+}
+
+/**
+ * A streamed Claude message is matched to its final frame in memory, and a tool call to its result,
+ * so a later attach must replay from the `message_start`: acks stop just before the oldest message
+ * whose final hasn't landed or whose tool calls haven't returned.
+ */
 export function claudeRelayAckFloor(): ProviderRelayAckFloor & {
   floor: (through?: number) => number | null
 } {
@@ -175,19 +185,7 @@ export function claudeRelayAckFloor(): ProviderRelayAckFloor & {
       return took
     },
     observe: (seq, line) => {
-      // One prefix read and at most one scan per line: the CLI writes `type` first. Only stream
-      // starts and stops, tool calls, tool results, task ends and results matter.
-      const type = line.startsWith(TYPE_PREFIX)
-        ? line.slice(TYPE_PREFIX.length, line.indexOf('"', TYPE_PREFIX.length))
-        : null
-      const needle = type === null ? null : NEEDLES[type]
-      if (needle === undefined || (needle !== null && !line.includes(needle))) {
-        return
-      }
-      if (type === null && !UNORDERED_NEEDLES.some((key) => line.includes(key))) {
-        return
-      }
-      const frame = parseClaudeRelayFrame(line)
+      const frame = mayMoveFloor(line) ? parseClaudeRelayFrame(line) : null
       if (!frame) {
         return
       }
