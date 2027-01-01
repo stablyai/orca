@@ -2,6 +2,7 @@
 // orchestration, workspaces from the runtime's worktrees.
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { WorkerGui } from '#shared/orchestration/workers/worker-gui'
+import type { WorkerGuiKnown } from '../../runtime/orchestration/mailbox/senders/worker-gui-name'
 import { splitWorktreeId } from '#shared/worktree/id'
 import {
   findLink,
@@ -56,7 +57,12 @@ export type BotWorkRuntime = ChatHostRuntime & {
     >
     agents: Pick<PaneAgentsPart, 'checkTerminalAgentPresence'>
     /** Late: mail is built after the bots; test stubs that predate the GUI label omit it. */
-    mail?: { orchestrationSenderNames?: { workerGui?(dispatchId: string): WorkerGui } }
+    mail?: {
+      orchestrationSenderNames?: {
+        workerGui?(dispatchId: string): WorkerGui
+        workerGuiMany?(entries: readonly WorkerGuiKnown[]): Map<string, WorkerGui>
+      }
+    }
   }
   showManagedTerminalWorkspace: BotWorkWorkspaceShow
   linkStore: () => BotWorkLinkStore | null

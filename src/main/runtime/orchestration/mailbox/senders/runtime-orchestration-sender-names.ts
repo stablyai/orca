@@ -31,8 +31,13 @@ import {
   readAgentSessionRecordStore
 } from '../../addressing/session-lineage/structured-session-lineage'
 import { createChatOrcaSessionIdResolver } from '../../addressing/session-lineage/canonical-orca-session-id'
-import { workerGuiOf } from './worker-gui-name'
-import type { WorkerGui } from '../../../../../shared/orchestration/workers/worker-gui'
+import {
+  workerGuiOf,
+  workerGuisOf,
+  type WorkerGuiKnown,
+  type WorkerGuiLookup
+} from './worker-gui-name'
+import type { WorkerGui } from '#shared/orchestration/workers/worker-gui'
 import { terminalHostConnectionMatches } from '../../workers/transcripts/worker-provider-session'
 import type { RuntimeWorktreeAgentSource } from '../../../workspaces/process-listing/runtime-worktree-agent-source'
 import type { CrewNamingAssignment } from '../../crew/crew-read-dependencies'
@@ -117,11 +122,22 @@ export class RuntimeOrchestrationSenderNames {
 
   /** What the Orca GUI shows for a worker now: its tab/chat label and the target the GUI opens. */
   workerGui(dispatchId: string): WorkerGui {
-    return workerGuiOf(dispatchId, {
+    return workerGuiOf(dispatchId, this.workerGuiLookup())
+  }
+
+  /** GUI labels for workers whose Dispatch rows were already read, sharing one naming snapshot. */
+  workerGuiMany(entries: readonly WorkerGuiKnown[]): Map<string, WorkerGui> {
+    return workerGuisOf(entries, this.workerGuiLookup())
+  }
+
+  /** One naming snapshot per read; terminal tabs are cached across the workers it names. */
+  private workerGuiLookup(): WorkerGuiLookup {
+    let sources: SenderNamingSources | null = null
+    return {
       deps: this.deps,
-      sources: () => this.namingSources(),
+      sources: () => (sources ??= this.namingSources()),
       terminalNaming: (handle) => this.terminalNaming(handle)
-    })
+    }
   }
 
   private namingSources(

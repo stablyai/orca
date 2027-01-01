@@ -1,4 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { agentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import {
+  agentSessionLeaseFixture,
+  agentSessionRecordFixture
+} from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { formatOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
+import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import type { MirroredTabs } from './orchestration-sender-name'
 import { RuntimeOrchestrationSenderNames } from './runtime-orchestration-sender-names'
@@ -8,6 +17,8 @@ const HANDLE = 'term_worker'
 const TAB = 'tab_worker'
 const PANE = 'tab_worker:leaf_worker'
 const INCARNATION = 'rt_1:term_worker:1'
+const CHAT_SESSION = testOrcaSessionId('7e3b9d15-2c4a-4f86-a0b1-5c9e2d7f3b64')
+const CHAT_WORKSPACE = 'workspace-1'
 
 let db: OrchestrationDb
 let runId: string
@@ -22,6 +33,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  setStructuredAgentSessionHost(null)
   db.close()
 })
 
@@ -56,6 +68,62 @@ function startWorker(
   })
   db.workerDispatches.markWorkerDispatchReady(dispatch.id)
   return dispatch.id
+}
+
+function startChatWorker(): string {
+  const task = db.tasks.createTask({ runId, spec: 'Fix the login button in chat' })
+  const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
+    creator: { kind: 'system' },
+    maxDepth: 10,
+    taskId: task.id,
+    startOptions: { agent: 'claude' }
+  })
+  db.workerAuthority.prepareStartingWorkerAuthority({
+    dispatchId: dispatch.id,
+    handle: formatOrcaSessionAddress(CHAT_SESSION),
+    paneKey: null,
+    processIncarnation: null,
+    worktreeId: CHAT_WORKSPACE,
+    effects: [],
+    setupState: 'not_applicable'
+  })
+  db.workerDispatches.markWorkerDispatchReady(dispatch.id)
+  return dispatch.id
+}
+
+/** A chat's durable record plus its tab visibility, as the structured host serves it. */
+function installChatHost(state: { retired?: boolean; background?: boolean }): void {
+  const record = agentSessionConversationView(
+    agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: CHAT_SESSION }))
+  )
+  const host = {
+    deps: {
+      store: {
+        getConversation: (id: string) => (id === CHAT_SESSION ? record : null),
+        listConversations: () => [record],
+        getVisibleSessionTabIndex: () => ({ present: true, sessionIds: [] }),
+        isSessionTabRetired: () => state.retired === true,
+        isSessionInBackground: () => state.background === true
+      }
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture implements the record reads sender naming uses.
+  setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
+}
+
+function chatSession(): MirroredTabs {
+  return {
+    unifiedTabs: {
+      [CHAT_WORKSPACE]: [
+        {
+          contentType: 'agent-session',
+          entityId: CHAT_SESSION,
+          customLabel: 'Fix login',
+          label: 'Claude'
+        }
+      ]
+    }
+  }
 }
 
 function mirroredSession(
@@ -94,7 +162,8 @@ function senderNames(
     getHostScope: () => null,
     getProcessIncarnation: (candidate) => (candidate === handle ? liveIncarnation : null),
     getTerminalPaneKey: (candidate) => (candidate === handle ? PANE : null),
-    getWorkspaceSession: (worktreeId) => (worktreeId === WORKTREE ? session() : null),
+    getWorkspaceSession: (worktreeId) =>
+      worktreeId === WORKTREE || worktreeId === CHAT_WORKSPACE ? session() : null,
     getStore: () => ({ getSettings: () => ({ tabAutoGenerateTitle: false }), getBots: () => [] }),
     getAgentStatusSnapshotForPane: (paneKey) =>
       paneKey === PANE
@@ -230,5 +299,42 @@ describe('RuntimeOrchestrationSenderNames.workerGui', () => {
       'rt_1:term_worker:9'
     )
     expect(replaced.workerGui('ctx_attached')).toEqual({ label: null, target: null })
+  })
+
+  it('names a local chat and answers explicit nulls once its tab is closed', () => {
+    const id = startChatWorker()
+    const state = { retired: false, background: false }
+    installChatHost(state)
+    const names = senderNames(chatSession)
+    expect(names.workerGui(id)).toEqual({
+      label: 'Fix login',
+      target: { kind: 'chat', sessionId: CHAT_SESSION, worktreeId: CHAT_WORKSPACE }
+    })
+    // Sent to the background: no tab, but the chat is still open and navigable.
+    state.background = true
+    expect(names.workerGui(id)).toEqual({
+      label: 'Fix login',
+      target: { kind: 'chat', sessionId: CHAT_SESSION, worktreeId: CHAT_WORKSPACE }
+    })
+    // Closed by the person: its durable record stays, the GUI has no tab or target for it.
+    state.retired = true
+    state.background = false
+    expect(names.workerGui(id)).toEqual({ label: null, target: null })
+  })
+
+  it('reads many workers from rows the caller already read', () => {
+    const id = startWorker()
+    const dispatch = db.dispatches.getDispatchContextById(id)!
+    const names = senderNames(() =>
+      mirroredSession({ title: 'Terminal 1', customTitle: 'Fix login' })
+    )
+    expect(names.workerGuiMany([{ dispatch, federated: false }]).get(id)).toEqual({
+      label: 'Fix login',
+      target: { kind: 'terminal', handle: HANDLE }
+    })
+    expect(names.workerGuiMany([{ dispatch, federated: true }]).get(id)).toEqual({
+      label: null,
+      target: null
+    })
   })
 })

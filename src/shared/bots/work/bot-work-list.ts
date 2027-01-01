@@ -5,6 +5,7 @@ import type { BotWorkPullRequest } from './bot-work-pull-request'
 import type { OrchestrationSessionWorkerState } from '../../orchestration-session-workers'
 import { progressNoteText } from '../../orchestration/progress-note-age'
 import type { WorkerGuiTarget } from '../../orchestration/workers/worker-gui'
+import { escapeTerminalControlCharacters } from '../../terminal/output/terminal-control-character-escape'
 
 export type BotWorkerSummary = {
   /** The work record row. */
@@ -81,7 +82,9 @@ export function formatBotWorkerSummary(item: BotWorkerSummary, now: number): str
     ...(item.state === 'working' && item.progressNote
       ? [progressNoteText({ note: item.progressNote, updatedAt: item.progressUpdatedAt, now })]
       : []),
-    `guiLabel:${item.guiLabel ?? 'none'}`,
+    `guiLabel:${
+      item.guiLabel == null ? 'none' : escapeTerminalControlCharacters(item.guiLabel, true)
+    }`,
     ...(where ? [where] : []),
     ...(item.pr ? [prWords(item.pr)] : []),
     ...(item.startedAt !== null ? [age(item.startedAt, now)] : []),

@@ -22,7 +22,7 @@ import type {
 } from '../../../../../orchestration/db/orchestration-records'
 import { exposeDispatchContext, readDispatchSuccessor } from './dispatch-context-exposure'
 import { resolvePinnedFederatedServer } from '../../../../../orchestration/legacy-remote-home/pinned-federated-server'
-import type { WorkerGui } from '../../../../../../../shared/orchestration/workers/worker-gui'
+import type { WorkerGui } from '#shared/orchestration/workers/worker-gui'
 
 /** The live GUI label and navigation target of a worker's tab or chat; explicit null when unknown. */
 export function workerGuiFields(

@@ -1,4 +1,5 @@
 import { workerSettings } from '../../../shared/orchestration/workers/worker-settings'
+import { escapeTerminalControlCharacters } from '#shared/terminal/output/terminal-control-character-escape'
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
 import {
@@ -38,8 +39,13 @@ export const ORCHESTRATION_WORKER_OBSERVATION_HANDLERS: Record<string, CommandHa
       if (progress) {
         lines.push(`Progress: ${progress}`)
       }
-      // The label the GUI shows for the worker's tab or chat now, not its task title.
-      lines.push(`GUI label: ${value.guiLabel ?? 'none'}`)
+      // The label the GUI shows for the worker's tab or chat now, not its task title; a renamed tab
+      // can carry terminal control sequences, so escape them before writing one line.
+      lines.push(
+        `GUI label: ${
+          value.guiLabel == null ? 'none' : escapeTerminalControlCharacters(value.guiLabel, true)
+        }`
+      )
       if (value.guiTarget) {
         lines.push(
           value.guiTarget.kind === 'terminal'

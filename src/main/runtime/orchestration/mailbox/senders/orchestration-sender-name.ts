@@ -23,7 +23,7 @@ import type {
   TerminalTab
 } from '#shared/workspace-layout/terminal-tab-types'
 import type { OrchestrationDb } from '../../db/orchestration-db'
-import type { DispatchContextRow } from '../../db/orchestration-records'
+import type { DispatchContextRow, FederatedDispatchRow } from '../../db/orchestration-records'
 import type { RemoteDispatchRow } from '../../db/remote-owned/remote-dispatch-records'
 import { reportedDispatch, reportedRemoteDispatch } from './sender-reported-dispatch'
 import {
@@ -195,16 +195,31 @@ export type SenderObservation = {
   remoteDispatch: RemoteDispatchRow | null
 }
 
+/** Dispatch rows the caller already read for a `dispatch:` address; null means it has none. */
+export type SenderObservationPreload = {
+  role: DispatchContextRow | null
+  remote: FederatedDispatchRow | null
+}
+
 /** Resolve nullable sources once; a missing observation is shared by both projections. */
 export function observeOrchestrationSender(
   party: Party,
   sources: SenderNamingSources,
-  reportedDispatchId?: string
+  reportedDispatchId?: string,
+  preloaded?: SenderObservationPreload
 ): SenderObservation {
   const db = sources.db
   const dispatchId = party.address.startsWith('dispatch:') ? party.address.slice(9) : undefined
-  const role = dispatchId ? db?.dispatches.getDispatchContextById(dispatchId) : undefined
-  const remote = dispatchId ? db?.federatedDispatches.getFederatedDispatch(dispatchId) : undefined
+  const role = preloaded
+    ? (preloaded.role ?? undefined)
+    : dispatchId
+      ? db?.dispatches.getDispatchContextById(dispatchId)
+      : undefined
+  const remote = preloaded
+    ? (preloaded.remote ?? undefined)
+    : dispatchId
+      ? db?.federatedDispatches.getFederatedDispatch(dispatchId)
+      : undefined
   const scope = readWorkerTerminalHostScope(role?.host_scope)
   const local = !remote && scope.kind !== 'remote' && scope.kind !== 'unreadable'
   const sessionId = !local ? null : (role?.assignee_orca_session_id ?? party.orcaSessionId)
@@ -219,7 +234,7 @@ export function observeOrchestrationSender(
       ? candidate
       : null
     : candidate
-  let dispatch: DispatchContextRow | null | undefined = role
+  let dispatch: DispatchContextRow | null | undefined = preloaded ? preloaded.role : role
   let remoteDispatch: RemoteDispatchRow | null | undefined
   return {
     chat,

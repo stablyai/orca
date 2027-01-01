@@ -184,7 +184,8 @@ export class BotWorkRecord {
       items.push({
         id: row.rowId,
         title: cleanBotWorkText(worker?.title ?? `dispatch:${row.dispatchId}`),
-        guiLabel: worker?.guiLabel ? cleanBotWorkText(worker.guiLabel) : null,
+        // Kept as the tab shows it; text output escapes control characters, JSON carries it raw.
+        guiLabel: worker?.guiLabel ?? null,
         guiTarget: worker?.guiTarget ?? null,
         agent: worker?.agent ?? null,
         state: worker?.state ?? null,

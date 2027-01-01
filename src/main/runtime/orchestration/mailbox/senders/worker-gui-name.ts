@@ -1,12 +1,11 @@
-import { getAgentRowConversationName } from '../../../../../shared/agent-status/presentation/agent-row-conversation-name'
-import type { WorkerGui } from '../../../../../shared/orchestration/workers/worker-gui'
+import { getAgentRowConversationName } from '#shared/agent-status/presentation/agent-row-conversation-name'
+import type { WorkerGui } from '#shared/orchestration/workers/worker-gui'
 import { resolveLineageRunningSession } from '../../addressing/session-lineage/structured-session-lineage'
-import type { OrchestrationDb } from '../../db/orchestration-db'
 import type {
   DispatchContextRow,
   RemoteDispatchAttachmentRow
 } from '../../db/orchestration-records'
-import { senderParty } from './agent-message-sender'
+import { sessionTabClosedCheck } from '../routing/structured-session-mail-address'
 import {
   observeOrchestrationSender,
   readGeneratedTitlesEnabled,
@@ -22,6 +21,13 @@ export type WorkerGuiLookup = {
   terminalNaming: (handle: string) => TerminalSenderNaming | null
 }
 
+/** One worker whose Dispatch row and federation flag the caller already read. */
+export type WorkerGuiKnown = {
+  dispatch: DispatchContextRow
+  /** Its Dispatch is paired out to another server, which owns its GUI. */
+  federated: boolean
+}
+
 /** What the Orca GUI shows for a worker now: its tab/chat label and the target the GUI opens.
  *  Explicitly empty when this Orca has no live tab or chat for it (paired server, closed, identity changed). */
 export function workerGuiOf(dispatchId: string, lookup: WorkerGuiLookup): WorkerGui {
@@ -34,26 +40,51 @@ export function workerGuiOf(dispatchId: string, lookup: WorkerGuiLookup): Worker
     // A paired server's worker has no tab or chat in this Orca's GUI.
     return db.federatedDispatches.getFederatedDispatch(dispatchId)
       ? { label: null, target: null }
-      : localWorkerGui(db, dispatch, lookup)
+      : localWorkerGui(dispatch, lookup)
   }
   // A worker this Orca runs for another Orca's home has no Dispatch context here, only its attachment.
   const attachment = db.remoteAttachments.getRemoteDispatchAttachment(dispatchId)
   return attachment ? attachedWorkerGui(attachment, lookup) : { label: null, target: null }
 }
 
-function localWorkerGui(
-  db: OrchestrationDb,
-  dispatch: DispatchContextRow,
+/** GUI labels for workers whose Dispatch rows the caller already read, sharing one naming snapshot. */
+export function workerGuisOf(
+  entries: readonly WorkerGuiKnown[],
   lookup: WorkerGuiLookup
-): WorkerGui {
+): Map<string, WorkerGui> {
+  const guis = new Map<string, WorkerGui>()
+  for (const entry of entries) {
+    guis.set(
+      entry.dispatch.id,
+      entry.federated ? { label: null, target: null } : localWorkerGui(entry.dispatch, lookup)
+    )
+  }
+  return guis
+}
+
+function localWorkerGui(dispatch: DispatchContextRow, lookup: WorkerGuiLookup): WorkerGui {
   const sources = lookup.sources()
   const observation = observeOrchestrationSender(
-    senderParty(`dispatch:${dispatch.id}`, db),
-    sources
+    {
+      address: `dispatch:${dispatch.id}`,
+      terminalHandle: null,
+      orcaSessionId: dispatch.assignee_orca_session_id
+    },
+    sources,
+    undefined,
+    { role: dispatch, remote: null }
   )
   if (observation.chat) {
     const sessionId = dispatch.assignee_orca_session_id
     const running = sessionId ? resolveLineageRunningSession(sources.records, sessionId) : null
+    // A closed chat keeps its durable record, but the GUI shows no tab or target for it any more.
+    if (
+      running?.kind === 'here' &&
+      sources.records &&
+      sessionTabClosedCheck(sources.records)(running.sessionId)
+    ) {
+      return { label: null, target: null }
+    }
     return {
       label: observation.chat.ownName || observation.chat.fallback,
       target:

@@ -5,6 +5,7 @@ import { sessionWorkerIsWorking } from '#shared/orchestration-session-workers'
 import { readServerOwnedWorkers } from './bot-work-server-owned-worker'
 import type { BotWorkRuntime } from './bot-work-runtime'
 import type { BotWorkWorker } from './bot-work-types'
+import type { WorkerGuiKnown } from '../../runtime/orchestration/mailbox/senders/worker-gui-name'
 import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 import { structuredWorkerIdentities } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 
@@ -64,6 +65,18 @@ export async function readWorkers(
     return read.paneKey && !isStructuredWorkerHandle(read.address) ? read.dispatchId : undefined
   }
   const reads = new Map(workerReads.map((entry) => [entry.dispatchId, entry]))
+  // GUI labels share one naming snapshot and reuse the prefetched Dispatch rows: no point reads per worker.
+  const guiEntries = new Map<string, WorkerGuiKnown>()
+  for (const latest of latestOf.values()) {
+    if (latest && !guiEntries.has(latest.id)) {
+      guiEntries.set(latest.id, {
+        dispatch: latest,
+        federated: prefetched.federatedDispatches.has(latest.id)
+      })
+    }
+  }
+  const names = runtime.parts.mail?.orchestrationSenderNames
+  const guis = names?.workerGuiMany?.([...guiEntries.values()]) ?? null
   const workers = new Map<string, BotWorkWorker | null>()
   const remoteCandidateIds: string[] = []
   for (const [dispatchId, latest] of latestOf) {
@@ -83,7 +96,7 @@ export async function readWorkers(
     const waitsOnBackground = resting && Boolean(read.backgroundWait) && !read.pendingQuestion
     const phaseKey = linkedPhaseKey(read)
     // Runtimes and test stubs that predate the GUI label answer none.
-    const gui = runtime.parts.mail?.orchestrationSenderNames?.workerGui?.(latest.id)
+    const gui = guis ? guis.get(latest.id) : names?.workerGui?.(latest.id)
     workers.set(dispatchId, {
       dispatchId: latest.id,
       taskId: latest.task_id,

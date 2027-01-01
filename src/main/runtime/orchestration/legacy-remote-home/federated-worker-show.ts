@@ -135,8 +135,8 @@ export async function showFederatedWorker(args: {
     terminal: observationProjected ? remote.terminal : null,
     observation,
     autoReleaseAt,
-    // The label the execution host's GUI shows; navigation stays on that host.
-    guiLabel: remote.guiLabel ?? null,
+    // The label the execution host's GUI shows; navigation stays on that host. A rejected observation is stale.
+    guiLabel: observationProjected ? (remote.guiLabel ?? null) : null,
     guiTarget: null
   }
 }

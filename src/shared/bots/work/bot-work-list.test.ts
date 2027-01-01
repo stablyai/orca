@@ -63,4 +63,24 @@ describe('bot work list progress note', () => {
       ' · guiLabel:none · '
     )
   })
+
+  it('keeps the raw label in the item and escapes terminal control characters in text output', () => {
+    const item: BotWorkerSummary = {
+      id: 'row_1',
+      title: 'Fix the dock',
+      guiLabel: 'Fix \u001b[2J login\nnext',
+      agent: 'claude',
+      state: 'working',
+      dispatchId: 'ctx_1',
+      workspace: null,
+      server: null,
+      pr: null,
+      startedAt: null,
+      source: { source: 'app', title: null }
+    }
+    expect(item.guiLabel).toBe('Fix \u001b[2J login\nnext')
+    const line = formatBotWorkerSummary(item, now)
+    expect(line).toContain(' · guiLabel:Fix \\x1b[2J login\\x0anext · ')
+    expect(line).not.toContain('\u001b')
+  })
 })
