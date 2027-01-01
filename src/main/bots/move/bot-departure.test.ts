@@ -12,8 +12,8 @@ import { initOrcaProfilePaths } from '../../orca-profiles/profile-storage-paths'
 import { Store } from '../../persistence/loading-store/store'
 import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { StructuredSessionStartup } from '../../runtime/session-tabs/chat/structured-session-startup'
 import { listedBotHomePaths } from '../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
-import { resolveItem } from '../../runtime/rpc/methods/bots/items/write-support'
 import { BotController } from '../core/bot-controller'
 import { closeBotsDbStores } from '../db-worker/bots-db-worker-entry'
 import { runBotsDbWorkerInProcess } from '../work/bot-work-worker.test-fixture'
@@ -43,8 +43,6 @@ function fakeCloud() {
     account: string | null
     /** Of the next step. An `error` of null is a cloud from before moves. */
     refusal?: { status: number; error: string | null } | undefined
-    /** Before it does a step. */
-    heard?: () => void
   } = { state: 'none', away: false, account: 'ada' }
   const call = async (
     _path: string,
@@ -52,9 +50,6 @@ function fakeCloud() {
   ): Promise<ConnectorResult<unknown>> => {
     if (cloud.away) {
       return { ok: false, status: null, error: null, retryAfterMs: null }
-    }
-    if (body?.step) {
-      cloud.heard?.()
     }
     if (cloud.refusal) {
       return { ok: false, retryAfterMs: null, ...cloud.refusal }
@@ -148,42 +143,45 @@ async function locked(cloud = fakeCloud()) {
   return { ...here, id, cloud, held }
 }
 
-/** Its last copy is made: nobody can change it any more. */
-async function hidden(cloud = fakeCloud()) {
+/** With the other computer's copy whole: it may take the bot. */
+async function opened(cloud = fakeCloud()) {
   const first = await locked(cloud)
-  await first.departures.hide(first.id)
+  expect(await first.departures.open(first.id)).toBe('open')
   return first
 }
-const hiddenIds = (store: Store) => store.parts.bots.getHiddenBots().map(({ id }) => id)
 
 // Two computers working as one bot, or a bot that none of them has.
 describe('a bot that moves away', () => {
-  it('leaves the list for the last comparison and comes back whole when the move is called off', async () => {
-    const { departures, id, held, ended, here, store } = await locked()
-    const before = store.getBots()
-    expect([held(), here(), [...departures.leaving()]]).toEqual([true, [id], [id]])
-    // What can still be changed here is never opened.
-    expect(await departures.open(id)).toBeNull()
-    await departures.hide(id)
-    expect([held(), here(), store.listAutomations(), hiddenIds(store)]).toEqual([
-      true,
-      [],
-      [],
-      [id]
-    ])
-    // Its home and its name stay its own.
-    expect(store.getBotsIncludingPending().map(({ name }) => name)).toEqual(['Scout'])
-    await expect(departures.hide(id)).rejects.toThrow('bot_move_changed')
+  it('stays whole in the list, at rest, until the other computer has it', async () => {
+    const { departures, id, cloud, held, ended, here, store, bots } = await locked()
+    const rests = () => [held(), here(), bots.restingHere(), [...departures.leaving()]]
+    expect(rests()).toEqual([true, [id], [], [id]])
+    // What a person changes meanwhile is theirs, also when the move is called off.
+    await bots.update(id, () => ({ name: 'Scout II' }))
+    expect(await departures.open(id)).toBe('open')
+    expect(rests()).toEqual([true, [id], [], [id]])
     expect(await departures.callOff(id)).toBe('here')
-    expect([held(), ended, store.getBots()]).toEqual([false, ['cancelled'], before])
-    expect([store.listAutomations().length, hiddenIds(store)]).toEqual([1, []])
+    expect([held(), ended, cloud.state]).toEqual([false, ['cancelled'], 'cancelled'])
+    expect(store.getBots().map(({ name }) => name)).toEqual(['Scout II'])
+    expect([bots.restingHere().length, store.listAutomations().length]).toEqual([1, 1])
   })
 
-  // At a bot's first move the cloud deletes it with its Slack app when a list leaves it out.
+  it('keeps the record it had when it went', async () => {
+    const { id, cloud, here, store, bots } = await opened()
+    cloud.state = 'taken'
+    // Saved while its going waits for its turn.
+    const renamed = bots.update(id, () => ({ name: 'Scout II' }))
+    expect(await bots.departures.hear(id)).toBe('gone')
+    await renamed
+    expect([here(), store.listAutomations()]).toEqual([[], []])
+    expect(store.getBotsWithHome().map(({ name }) => name)).toEqual(['Scout II'])
+  })
+
+  // A list that leaves it out too early deletes it at the cloud, with its Slack app.
   it('is named to the cloud, with its rules, until the other computer has it', async () => {
     vi.stubEnv('ORCA_CLOUD_API_URL', 'http://127.0.0.1:9')
     vi.stubEnv('ORCA_CLOUD_CLIENT_ID', 'test')
-    const { departures, id, cloud, here, store } = await locked()
+    const { departures, id, cloud, store } = await locked()
     const rule = { id: 'rule', source: 'github', event: 'pr_opened' } as const
     store.updateAutomation(store.listAutomations()[0]!.id, { on: [rule] })
     const connector = createConnectorCloud({
@@ -212,9 +210,6 @@ describe('a bot that moves away', () => {
     ]
     const whole = [[id], [id]]
     expect(named()).toEqual(whole)
-    cloud.heard = () => expect([here(), named()]).toEqual([[], whole])
-    await departures.hide(id)
-    expect([here(), named()]).toEqual([[], whole])
     expect(await departures.open(id)).toBe('open')
     store.parts.bots.saveBotOfferRow('botMark', id, { account: 'ada', mark: 'first' })
     expect([named(), machine.botMarks?.said('ada')]).toEqual([whole, { marks: { [id]: 'first' } }])
@@ -224,7 +219,7 @@ describe('a bot that moves away', () => {
   })
 
   // A clean-up of what deleted bots left would take its files and its workspace.
-  it('keeps its home while it is out of the list, and after the other computer has it', async () => {
+  it('keeps its home after the other computer has it', async () => {
     const { departures, id, cloud, store } = await locked()
     const { folderWorkspaceId } = store.getBots()[0]!
     const runtime = new OrcaRuntimeService(store)
@@ -236,57 +231,62 @@ describe('a bot that moves away', () => {
       await expect(runtime.deleteFolderWorkspace(folderWorkspaceId)).rejects.toThrow('bot home')
       expect(store.getFolderWorkspaces()).toHaveLength(1)
     }
-    await departures.hide(id)
-    await isKept()
     await departures.open(id)
+    await isKept()
     cloud.state = 'taken'
     expect(await departures.hear(id)).toBe('gone')
     await isKept()
   })
 
-  // Its items were packed: a change would stay behind, and be lost.
-  it('has no item that can be changed while it is out of the list', async () => {
-    const { departures, id, store } = await locked()
+  // Its items are the other computer's now: a change here would never get there.
+  it('has no item that can be changed once it is gone', async () => {
+    const { departures, id, cloud, store, bots } = await locked()
+    const other = await bots.create({ name: 'Robin', agent: 'claude' })
     runBotsDbWorkerInProcess()
-    const { botItems } = new OrcaRuntimeService(store).parts.bots
-    const source = { kind: 'home' as const, title: null }
-    const { uid } = await botItems.store().add(
-      {
-        ownerBotId: id,
-        chatId: 'chat-one',
-        source,
-        actsForAccounts: [],
-        title: 'Look',
-        status: 'working',
-        links: []
-      },
-      { kind: 'bot', botId: id, chatId: 'chat-one' }
-    )
-    expect((await resolveItem(botItems.store(), uid)).uid).toBe(uid)
-    await departures.hide(id)
-    await expect(resolveItem(botItems.store(), uid)).rejects.toThrow('being moved')
-    await departures.callOff(id)
-    expect((await resolveItem(botItems.store(), uid)).uid).toBe(uid)
+    const items = new OrcaRuntimeService(store).parts.bots.botItems.store()
+    const made = async (botId: string) =>
+      items.add(
+        {
+          ownerBotId: botId,
+          chatId: 'chat-one',
+          source: { kind: 'home', title: null },
+          actsForAccounts: [],
+          title: 'Look',
+          status: 'working',
+          links: []
+        },
+        { kind: 'bot', botId, chatId: 'chat-one' }
+      )
+    const [its, others] = [await made(id), await made(other.id)]
+    const close = (...uids: string[]) => items.ownerStatus({ uids, to: 'done' }, { kind: 'owner' })
+    await departures.open(id)
+    await items.ownerComment(its.uid, 'Hurry', { kind: 'owner' })
+    cloud.state = 'taken'
+    expect(await departures.hear(id)).toBe('gone')
+    await expect(close(its.uid)).rejects.toThrow('another computer')
+    await expect(close(others.uid, its.uid)).rejects.toThrow('another computer')
+    expect((await items.get(its.uid))?.status).toBe('working')
+    await close(others.uid)
+    expect((await items.get(others.uid))?.status).toBe('done')
   })
 
   it('is where it was when a step does not reach the disk', async () => {
-    const { departures, id, here, store, again } = await locked()
+    const { departures, id, cloud, here, store, again } = await opened()
+    cloud.state = 'taken'
     const failing = () =>
       vi.spyOn(store, 'flushPendingOrThrowAsync').mockRejectedValueOnce(new Error('disk full'))
-    const [bot] = store.getBots()
     failing()
-    await expect(departures.hide(id)).rejects.toThrow('disk full')
-    expect([here(), hiddenIds(store), store.listAutomations().length]).toEqual([[id], [], 1])
-    await departures.hide(id)
-    await departures.open(id)
+    await expect(departures.hear(id)).rejects.toThrow('disk full')
+    expect([here(), [...departures.leaving()], store.listAutomations().length]).toEqual([
+      [id],
+      [id],
+      1
+    ])
     failing()
-    // Called off at the cloud, and not yet saved here: it asks again.
     const off = departures.callOff(id)
     await vi.waitFor(() => expect(again).toHaveLength(1))
-    expect([here(), hiddenIds(store), store.listAutomations()]).toEqual([[], [id], []])
     again.shift()!()
-    expect(await off).toBe('here')
-    expect(store.getBots()).toEqual([bot])
+    expect([await off, here()]).toEqual(['gone', []])
   })
 
   // A restart finds one of these, and the bot must end on exactly one computer.
@@ -302,7 +302,7 @@ describe('a bot that moves away', () => {
     { left: 'open', opens: true, lost: false, taken: false, ends: 'here' },
     { left: 'taken, and nobody here heard so', opens: true, lost: false, taken: true, ends: 'gone' }
   ])('ends on one computer when Orca restarts $left', async ({ opens, lost, taken, ends }) => {
-    const first = await hidden()
+    const first = await locked()
     first.cloud.away = lost
     if (opens) {
       expect(await first.departures.open(first.id)).toBe(lost ? null : 'open')
@@ -313,26 +313,50 @@ describe('a bot that moves away', () => {
     await closeTestStores()
     const second = start(first.cloud)
     first.cloud.away = false
-    expect([second.here(), hiddenIds(second.store)]).toEqual([[], [first.id]])
+    expect([second.here(), second.bots.restingHere()]).toEqual([[first.id], []])
+    expect(second.store.parts.bots.hasCutMove()).toBe(true)
     second.departures.resume()
-    expect(await second.departures.callOff(first.id)).toBe(ends)
+    await vi.waitFor(() => expect(second.departures.leaving().size).toBe(0))
     const isHere = ends === 'here'
-    expect([second.here(), second.store.listAutomations().length, hiddenIds(second.store)]).toEqual(
-      [isHere ? [first.id] : [], isHere ? 1 : 0, []]
+    expect([second.here(), second.store.listAutomations().length]).toEqual(
+      isHere ? [[first.id], 1] : [[], 0]
     )
+    expect(second.store.parts.bots.hasCutMove()).toBe(false)
     await closeTestStores()
     const third = start(first.cloud)
     expect(third.here()).toEqual(isHere ? [first.id] : [])
     expect(third.store.getBotsWithHome().map(({ name }) => name)).toEqual(['Scout'])
   })
 
-  it('stays out of the list until the cloud itself says that the move is off', async () => {
-    const { departures, id, cloud, ended, here, again } = await hidden()
+  // The chat host calls a cut move off, and starts by itself only where a chat was saved.
+  it.each([true, false])(
+    'is called off after a restart without any chat (cut move: %s)',
+    async (cut) => {
+      const { store, id, departures } = await locked()
+      if (!cut) {
+        await departures.callOff(id)
+      }
+      const ensureSessionHost = vi.fn(async () => {})
+      const startup = new StructuredSessionStartup({
+        ensureSessionHost,
+        refreshPtyRecords: async () => {},
+        continueAfterRestoration: (restoration) => restoration,
+        restoreTabs: async () => {},
+        hasCutBotMove: () => store.parts.bots.hasCutMove()
+      })
+      startup.useOpen({ legacySessionTabIds: [], opened: Promise.resolve(false) })
+      await startup.prepare()
+      expect(ensureSessionHost).toHaveBeenCalledTimes(cut ? 1 : 0)
+    }
+  )
+
+  it('stays at rest until the cloud itself says that the move is off', async () => {
+    const { departures, id, cloud, ended, here, again, bots } = await locked()
     await departures.open(id)
     const off = departures.callOff(id)
     const asked = async () => {
       await vi.waitFor(() => expect(again).toHaveLength(1))
-      expect([here(), ended, cloud.state]).toEqual([[], [], 'open'])
+      expect([bots.restingHere(), ended, cloud.state]).toEqual([[], [], 'open'])
     }
     cloud.away = true
     await asked()
@@ -352,7 +376,6 @@ describe('a bot that moves away', () => {
     // One that can't open it at all never will: the bot isn't away for good.
     cloud.state = 'none'
     await departures.lock({ ...moveOf(id), moveId: '0d5f1c52-0f6c-4b53-9d55-0a7be8a4cf02' })
-    await departures.hide(id)
     cloud.refusal = { status: 404, error: 'unknown_move' }
     expect(await departures.open(id)).toEqual({ refused: 'unknown_move' })
     expect(await departures.callOff(id)).toBe('here')
@@ -370,7 +393,6 @@ describe('a bot that moves away', () => {
     await expect(here.departures.lock(moveOf(id))).rejects.toThrow('bot_move_unreachable')
     cloud.account = 'ada'
     await here.departures.lock(moveOf(id))
-    await here.departures.hide(id)
     cloud.account = null
     // Signed out since: not opened, so calling it off needs no cloud.
     expect(await here.departures.open(id)).toBeNull()
@@ -379,7 +401,7 @@ describe('a bot that moves away', () => {
   })
 
   it('ends the locks of the chats at a later start when the first try failed', async () => {
-    const first = await hidden()
+    const first = await locked()
     await first.departures.open(first.id)
     first.cloud.state = 'taken'
     first.chats.away = true
@@ -393,7 +415,7 @@ describe('a bot that moves away', () => {
     expect(second.ended).toEqual(['arrived'])
   })
   it('forgets a move for good when the bot comes back while its chats are being ended', async () => {
-    const here = await hidden()
+    const here = await locked()
     await here.departures.open(here.id)
     here.cloud.state = 'taken'
     here.chats.meanwhile = () =>

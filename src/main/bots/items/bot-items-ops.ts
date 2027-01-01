@@ -116,8 +116,6 @@ type BotItemsRemoteMethod<K extends BotItemsOp> = K extends 'ownerShowRows'
 export type BotItemsRemote = {
   [K in BotItemsOp]: BotItemsRemoteMethod<K>
 } & {
-  /** Its bot is out of the list while a move is decided: a change now would be lost. */
-  isBotHidden?: (botId: string) => boolean
   // One-argument adapters lack the projection. Callers must distinguish absent from null.
   get(
     uid: string,

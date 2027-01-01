@@ -40,7 +40,8 @@ import { BotItemWaitingCheckBacks } from './bot-item-waiting-check-back'
 import { sendOwedBotItemMailOnce } from './bot-item-owed-mail'
 import { localItemCards } from './bot-item-local-cards'
 import type { BotItemSlackDrain } from './bot-item-slack-drain'
-import { BotItemWriteRevisions } from './bot-item-write-revisions'
+import { BotItemError } from './bot-item-error'
+import { BotItemWriteRevisions, itemsWrittenBy } from './bot-item-write-revisions'
 
 export type BotItemsHostDeps = {
   workRuntime: BotWorkRuntime
@@ -59,7 +60,8 @@ export type BotItemsHostDeps = {
   threadChats: () => readonly { sessionId: string; title: string | null }[]
   /** Whether an automation's run started the chat (by its /clear root). */
   automationRunChat: (chatId: string) => boolean
-  isBotHidden?: (botId: string) => boolean
+  /** Bots another computer has now: what is changed in their items here, it would never see. */
+  goneBots?: () => ReadonlySet<string>
   notify: (scope: BotChangeScope) => void
   /** Stores a write's mail for its items' chat; true once nothing is owed. */
   sendMail: (mail: BotItemMail) => Promise<boolean>
@@ -72,6 +74,22 @@ function isHomeChat(
 ): boolean {
   const home = bot?.chatSessionId
   return home ? root(home) === chatId : false
+}
+
+async function refuseItemsOf(
+  bots: ReadonlySet<string>,
+  store: Pick<BotItemsRemote, 'get'>,
+  uids: readonly string[]
+): Promise<void> {
+  for (const uid of uids) {
+    const item = await store.get(uid)
+    if (item && bots.has(item.ownerBotId)) {
+      throw new BotItemError(
+        'not_found',
+        'The bot this item belongs to is on another computer now.'
+      )
+    }
+  }
 }
 
 export class BotItemsHost {
@@ -123,8 +141,19 @@ export class BotItemsHost {
     const path = botItemsStoreFile(getProfileUserDataPath())
     let store = this.stores.get(path)
     if (!store) {
-      store = trackDispatchLinks((around) => this.deps.db.items(path, around), this.itemWrites)
-      store.remote.isBotHidden = this.deps.isBotHidden
+      const opened = trackDispatchLinks(
+        (around) =>
+          this.deps.db.items(path, async (op, run, args) => {
+            const written = itemsWrittenBy(op, args)
+            const gone = written.length > 0 ? this.deps.goneBots?.() : undefined
+            if (gone?.size) {
+              await refuseItemsOf(gone, opened.remote, written)
+            }
+            return around(op, run, args)
+          }),
+        this.itemWrites
+      )
+      store = opened
       this.stores.set(path, store)
     }
     if (startUsageLimitWaits) {

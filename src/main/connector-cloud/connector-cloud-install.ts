@@ -1,9 +1,4 @@
-import {
-  botMarksHeard,
-  botMarksSaid,
-  botsForCloud,
-  type BotMarkStore
-} from '../bots/move/bot-move-server'
+import { botMarksHeard, botMarksSaid, type BotMarkStore } from '../bots/move/bot-move-server'
 import { ConnectorBotPurposes } from './connector-bot-purposes'
 import { withTeamOffers } from '../bots/team-share/team-offers'
 import { onTeamSharingSwitched, teamSharingOn } from '../bots/team-share/team-sharing-switch'
@@ -18,7 +13,6 @@ import { runtimeConversationHost } from '../external-conversations/external-conv
 import { takesSharePhones } from './connector-share-phones'
 import { getOrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import type { StorePartsPick } from '../persistence/loading-store/store-parts'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { ConnectorCloud } from './connector-cloud'
 import { resolveConnectorOrigin } from './connector-origin'
@@ -60,8 +54,7 @@ export type ConnectorCloudStore = ConnectorPlacesStore &
     | 'flushPendingOrThrowAsync'
     | 'listAutomations'
     | 'listAutomationRuns'
-  > &
-  StorePartsPick<{ automations: 'listAutomationsWithHidden' }>
+  >
 
 export type ConnectorCloudHost = {
   runtime: OrcaRuntimeService
@@ -99,10 +92,7 @@ export function createConnectorCloud({
   const environment = getAppEnvironment()
   // With the people of a bot's team who have not answered yet: the cloud offers it to them.
   const sharedBots = () =>
-    withTeamOffers(botsForCloud(store), (id) =>
-      runtime.parts.bots.records.shareRoles.offeringTeam(id)
-    )
-  const listedAutomations = () => store.parts.automations.listAutomationsWithHidden()
+    withTeamOffers(store.getBots(), (id) => runtime.parts.bots.records.shareRoles.offeringTeam(id))
   const purposes = new ConnectorBotPurposes({ bots: sharedBots })
   // A share or a bot's edit is a bot write; a SOUL.md edit alone is read on the next one.
   runtime.parts.bots.onBotsWritten(() => void purposes.refresh())
@@ -232,7 +222,8 @@ export function createConnectorCloud({
         ])
       },
       sharesSaved: () => runtime.parts.bots.records.sharesSaved(),
-      triggers: () => connectorTriggers(listedAutomations(), (hookId) => webhooks.pausing(hookId)),
+      triggers: () =>
+        connectorTriggers(store.listAutomations(), (hookId) => webhooks.pausing(hookId)),
       runTrigger: (delivery) =>
         runTriggerDelivery(
           {
@@ -317,7 +308,7 @@ export function createConnectorCloud({
       wantsConnection: () =>
         hostNeedsConnector(
           sharedBots(),
-          connectorTriggers(listedAutomations(), (hookId) => webhooks.pausing(hookId))
+          connectorTriggers(store.listAutomations(), (hookId) => webhooks.pausing(hookId))
         ),
       onHelloInputsChanged: (listener) => {
         // One hello per write, once Google's read has what it changed.

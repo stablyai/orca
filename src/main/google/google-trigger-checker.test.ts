@@ -90,28 +90,6 @@ describe('Calendar timers follow their rule', () => {
     checker.stop()
   })
 
-  // Forgotten, the mail that comes meanwhile would start nothing once the bot is back.
-  it('keeps what its rules saw while their bot is out of the list for a move', async () => {
-    const seen: GoogleTriggerState = { accounts: { 'a@x.com': { historyId: '7' } }, listeners: {} }
-    const writeState = vi.fn()
-    const checker = new GoogleTriggerChecker({
-      automations: () => [],
-      bots: () => [],
-      waits: () => true,
-      accounts: () => ['a@x.com'],
-      defaultAccount: async () => ({ email: 'a@x.com' }),
-      api: calendarApi,
-      runForEvent: async () => undefined,
-      readState: () => structuredClone(seen),
-      writeState,
-      now: () => NOW,
-      tickMs: 120_000
-    })
-    await checker.tick()
-    checker.stop()
-    expect(writeState).not.toHaveBeenCalled()
-  })
-
   it("starts a timer's run only while its account is still on the bot", async () => {
     let bot: { id: string; google: boolean; googleAccounts?: string[] } = {
       id: 'b1',

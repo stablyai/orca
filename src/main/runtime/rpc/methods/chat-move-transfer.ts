@@ -24,7 +24,6 @@ import {
   movedRecordStores,
   readMovingRecords
 } from '../../../bots/move/bot-move-records'
-import { botsForCloud } from '../../../bots/move/bot-move-server'
 import { botHomeFolder } from '../../../bots/workspaces/bot-home'
 import { getDefaultBaseRefAsync } from '../../../git/refs/resolution/repo-default-base-ref'
 import { hasLocalWorktreeBaseRef } from '../../../git/worktrees/creation/worktree-base-ref-probe'
@@ -142,10 +141,11 @@ async function packBot(
   { botId, sessionIds, moveId, copy, since }: Extract<Step, { action: 'pack-bot' }>,
   files: Set<string>
 ): Promise<ChatMoveTransferReply> {
+  const { records } = ctx.runtime.parts.bots
   const stores = movedRecordStores(ctx.runtime)
-  const bot = botsForCloud(stores.store).find((each) => each.id === botId)
+  const bot = records.list().find((each) => each.id === botId)
   requireMove(bot, 'changed')
-  await assertNoComposioEvents(stores.store.parts.automations.listAutomationsWithHidden(), botId)
+  await assertNoComposioEvents(stores.store.listAutomations(), botId)
   const id = randomUUID()
   files.add(id)
   const path = chatMovePath(root, { id }, 'out')

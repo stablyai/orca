@@ -1,13 +1,8 @@
-// A bot on its way to another computer, on the one it leaves. Its last copy is made while nothing starts in
-// it. Then it leaves the list, so nobody can change it, and what changed until then is sent. Once the move is
-// open at the cloud, only the cloud knows who has the bot, so it comes back into the list only when the cloud
-// has said that the move is called off. Every state is on disk before anything follows from it.
-import type { Bot } from '#shared/bot-types'
-import {
-  isHiddenDeparture,
-  type BotDeparture,
-  type BotMoveIdentity
-} from '#shared/bots/move/bot-move'
+// A bot on its way to another computer, on the one it leaves. It stays in the list, where nothing starts in it
+// by itself, until the other computer has it. Once the move is open at the cloud, only the cloud knows who has
+// the bot, so it works here again only when the cloud has said that the move is called off. Every state is on
+// disk before anything follows from it.
+import type { BotDeparture, BotMoveIdentity } from '#shared/bots/move/bot-move'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import type { BotControllerDependencies } from '../core/bot-controller'
 import { persistBotStore, requireBotStore, type BotStore } from '../core/bot-controller-store'
@@ -41,27 +36,22 @@ export function botDepartures(
       ) {
         return
       }
-      const shown = saved.getBots().find(({ id }) => id === botId)
-      const isGone = row?.state === 'gone'
-      const leaves = isGone || isHiddenDeparture(row) ? shown : undefined
-      const returns = !row && !shown && isHiddenDeparture(before) ? before?.bot : undefined
-      const put = (departure: BotDeparture | undefined, out?: Bot, back?: Bot) => {
-        saved.parts.bots.saveBotOfferRow('botDeparture', botId, departure)
-        if (out) {
-          saved.removeBot(out)
-        }
-        if (back) {
-          saved.saveBot(back)
-        }
-      }
+      const bot = row?.state === 'gone' ? saved.getBots().find(({ id }) => id === botId) : undefined
       try {
-        put(row, leaves, returns)
+        // Its record stays beside the bots, where no list and no older Orca finds it.
+        saved.parts.bots.saveBotOfferRow('botDeparture', botId, bot ? { ...row!, bot } : row)
+        if (bot) {
+          saved.removeBot(bot)
+        }
         await persistBotStore(saved)
       } catch (error) {
-        put(before, returns, leaves)
+        saved.parts.bots.saveBotOfferRow('botDeparture', botId, before)
+        if (bot) {
+          saved.saveBot(bot)
+        }
         throw error
       }
-      if (leaves || returns || (isGone && before?.state !== 'gone')) {
+      if (bot) {
         deps().notifyBotsWritten(true)
       }
     })
@@ -85,9 +75,8 @@ export function botDepartures(
     endChats(botId).catch((error: unknown) =>
       console.warn('[bots] could not end the chats of a bot that moved away', error)
     )
-  const leave = async (botId: string, { move, bot }: BotDeparture): Promise<Ended> => {
-    // Its record stays beside the bots, where no list and no older Orca finds it.
-    await save(botId, { move, state: 'gone', bot })
+  const leave = async (botId: string, { move }: BotDeparture): Promise<Ended> => {
+    await save(botId, { move, state: 'gone' })
     await endedChats(botId)
     return 'gone'
   }
@@ -101,9 +90,9 @@ export function botDepartures(
       }
       const cloud = deps().connectorCloud?.()
       const account = cloud?.signedInAccount() ?? undefined
-      if (row.state !== 'open') {
-        // The cloud never heard of it. What can still be changed here is never opened.
-        if (step !== 'open' || row.state === 'locked' || !account) {
+      if (row.state === 'locked') {
+        // The cloud never heard of it.
+        if (step !== 'open' || !account) {
           return step === 'cancel' ? await stay(botId, row) : null
         }
         // Before the cloud hears of it, whose answer can get lost.
@@ -127,7 +116,7 @@ export function botDepartures(
       return answer.state === 'open' ? 'open' : await stay(botId, row)
     })
 
-  /** Ends with the bot back in the list, or with the other computer: whoever was first at the cloud. */
+  /** Ends with the bot at work here, or with the other computer: whoever was first at the cloud. */
   const callOff = (botId: string): Promise<Ended> => {
     const running = calledOff.get(botId)
     if (running) {
@@ -164,18 +153,6 @@ export function botDepartures(
           throw new Error('bot_move_unreachable')
         }
         await save(move.botId, { move, state: 'locked' })
-      }),
-    /** Takes the bot out of the list. What a person changed since the last copy is sent after that. */
-    hide: (botId: string) =>
-      inLane(botId, async () => {
-        const row = rowOf(botId)
-        const bot = store()
-          .getBots()
-          .find(({ id }) => id === botId)
-        if (row?.state !== 'locked' || !bot) {
-          throw new Error('bot_move_changed')
-        }
-        await save(botId, { ...row, state: 'hidden', bot })
       }),
     /** Says that the other computer may take it, and later how that stands. */
     open: (botId: string) => ask(botId, 'open'),

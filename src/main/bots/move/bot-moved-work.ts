@@ -45,17 +45,13 @@ type MovedWork = z.infer<typeof MovedWork>
 export type WorkStores = {
   store: Pick<
     RuntimeStore,
-    | 'getBots'
     | 'getFolderWorkspaces'
     | 'updateFolderWorkspace'
     | 'listAutomations'
     | 'deleteAutomation'
     | 'getAutomationRunsSnapshot'
   > &
-    StorePartsPick<{
-      automations: 'putMovedAutomations' | 'listAutomationsWithHidden'
-      bots: 'getHiddenBots'
-    }>
+    StorePartsPick<{ automations: 'putMovedAutomations' }>
   actsFor: Pick<
     BotConversationActsForStore,
     'listBotConversationActsFor' | 'recordBotConversationActsFor'
@@ -75,9 +71,7 @@ export function movingWork(
 ): MovedWork {
   const home = store.getFolderWorkspaces().find(({ id }) => id === bot.folderWorkspaceId)
   const known = new Set(Object.entries(chats).flat())
-  const automations = store.parts.automations
-    .listAutomationsWithHidden()
-    .filter((each) => each.bot?.botId === bot.id)
+  const automations = store.listAutomations().filter((each) => each.bot?.botId === bot.id)
   const ids = new Set(automations.map(({ id }) => id))
   return {
     workspace: bot.folderWorkspaceId,

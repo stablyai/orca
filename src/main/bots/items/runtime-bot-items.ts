@@ -61,11 +61,12 @@ export function runtimeBotItems(runtime: {
     workRuntime: runtime.workRuntime,
     db: runtime.db,
     bots: runtime.bots,
-    isBotHidden: (id) =>
-      runtime
-        .store()
-        ?.parts.bots.getHiddenBots()
-        .some((bot) => bot.id === id) ?? false,
+    goneBots: () =>
+      new Set(
+        (runtime.store()?.parts.bots.getBotDepartures() ?? []).flatMap(([id, { state }]) =>
+          state === 'gone' ? [id] : []
+        )
+      ),
     githubCache: () => runtime.store()?.getGitHubCache() ?? { pr: {}, issue: {} },
     automations: () => runtime.store()?.listAutomations() ?? [],
     chatTitle: (chatId) =>

@@ -119,12 +119,6 @@ export async function resolveItem(
         : `Item ${trimmed} was never made: a request named it, but making it failed. ${lostItem()}`
     )
   }
-  if (store.isBotHidden?.(item.ownerBotId)) {
-    throw new BotItemError(
-      'not_found',
-      'The bot this item belongs to is being moved to another computer.'
-    )
-  }
   return item
 }
 

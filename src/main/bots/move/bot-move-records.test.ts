@@ -477,8 +477,6 @@ it('brings what lies in files of its own, and runs the calls its webhooks took',
   }
   await old.stores.shareRoles.saveTeams(new Map([['scout', team]]))
 
-  // Out of the list there, as at the last comparison.
-  old.coming.add('scout')
   const file = join(root, 'records.json')
   const sent = await readMovingRecords(old.stores, scout, root, ['old-chat'], old.uploads)
   writeFileSync(file, JSON.stringify(sent))

@@ -45,8 +45,6 @@ export type GoogleTriggerCheckerDeps = GoogleRuleSources & {
   writeState(state: GoogleTriggerState): void
   now(): number
   tickMs: number
-  /** A bot is out of the list while its move is decided: a check now would forget what its rules saw. */
-  waits?(): boolean
   setTimer?(run: () => void | Promise<void>, ms: number): Timer
   clearTimer?(timer: Timer): void
 }
@@ -100,9 +98,6 @@ export class GoogleTriggerChecker {
 
   private async check(): Promise<void> {
     const { fallback, targets } = await currentGoogleRuleTargets(this.deps)
-    if (this.deps.waits?.()) {
-      return
-    }
     // Once per stretch, not every tick: rules without an account wait for a readable default.
     const paused = accountlessRulesPausedBy(fallback, this.deps.automations(), this.deps.bots())
     if (paused && !this.warnedUnreadableDefault) {

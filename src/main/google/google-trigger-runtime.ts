@@ -5,7 +5,6 @@ import type { AutomationService } from '../automations/automation-service'
 import type { Store } from '../persistence/loading-store/store'
 import type { RuntimeAutomationCommands } from '../runtime/integrations/automations/runtime-automation-commands'
 import type { GoogleTriggerChecker } from './google-trigger-checker'
-import type { StorePartsPick } from '../persistence/loading-store/store-parts'
 import { googleTriggerStatePath } from './google-trigger-state-path'
 
 const TICK_MS = 60_000
@@ -26,7 +25,7 @@ function hasEnabledGoogleRule(store: Pick<Store, 'listAutomations' | 'getBots'>)
 
 export function bindGoogleTriggersToAutomations(
   service: Pick<AutomationService, 'onTick' | 'stop'>,
-  store: Pick<Store, 'listAutomations' | 'getBots'> & StorePartsPick<{ bots: 'getHiddenBots' }>,
+  store: Pick<Store, 'listAutomations' | 'getBots'>,
   runtime: { parts: { commands: { automations: Pick<RuntimeAutomationCommands, 'runForEvent'> } } }
 ): void {
   let checker: GoogleTriggerChecker | null = null
@@ -54,7 +53,6 @@ export function bindGoogleTriggersToAutomations(
             const instance = new GoogleTriggerChecker({
               automations: () => store.listAutomations(),
               bots: () => store.getBots(),
-              waits: () => store.parts.bots.getHiddenBots().length > 0,
               accounts: async () =>
                 (await listGoogleAccounts()).flatMap((entry) =>
                   'record' in entry && entry.record.status === 'connected'

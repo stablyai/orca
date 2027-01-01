@@ -15,12 +15,7 @@ import type { StoreRuntimeState } from '../store-runtime-state'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
 import { revokeAgentSessionPublicationFences } from '../../../runtime/agent-session/agent-session-publication-fence'
 import type { BotOfferRows } from '../../../../shared/rpc-contract/bot-remote-offer-params'
-import {
-  isHiddenDeparture,
-  type BotArrivalState,
-  type BotDeparture,
-  type BotMark
-} from '#shared/bots/move/bot-move'
+import type { BotArrivalState, BotDeparture, BotMark } from '#shared/bots/move/bot-move'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 type BotRuntime = Pick<StoreRuntimeState, 'state'>
@@ -113,10 +108,10 @@ export class BotPersistence {
     )
   }
 
-  /** Those of them that are out of the list. */
-  getHiddenBots(): Bot[] {
-    return this.getBotDepartures().flatMap(([, row]) =>
-      row.bot && isHiddenDeparture(row) ? [row.bot] : []
+  /** Something of a move is left to do at the next start. */
+  hasCutMove(): boolean {
+    return (
+      this.getLeavingBots().size > 0 || this.getBotArrivals().some(({ path }) => path !== undefined)
     )
   }
 
@@ -162,7 +157,7 @@ export class BotPersistence {
   }
 
   getBotsIncludingPending(): Bot[] {
-    const bots = this.getBots().concat(this.getHiddenBots())
+    const bots = this.getBots()
     const drafts = this.runtime.state.botOfferDrafts
     return drafts ? bots.concat(Object.values(drafts)) : bots
   }
