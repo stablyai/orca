@@ -27,9 +27,18 @@ export function withoutPastedUrlWrapping(typed: string): string {
   return wrapped ? inner : typed
 }
 
+// A scheme, or a dotted or ported host with something after it: https://a, a.com/b, localhost:3000/c.
+const ADDRESS_START = /^[^\s/?#.:]*[.:][^\s/?#]*[/?#]/
+
 /** Joins an address that was broken over lines where it was copied: the breaks go, with the indent around
- *  them. Text with other spaces is words, so there each break becomes one space, as in Chrome. */
+ *  them. In any other text, like words or a list of URLs, each break becomes one space. */
 export function withoutLineBreaks(pasted: string): string {
-  const lines = pasted.trim().split(/\s*[\r\n]\s*/)
-  return lines.join(lines.some((line) => /\s/.test(line)) ? ' ' : '')
+  const lines = pasted
+    .split(/[\r\n]+/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+  const isOneAddress =
+    ADDRESS_START.test(lines[0] ?? '') &&
+    !lines.some((line, index) => /\s/.test(line) || (index > 0 && /^https?:\/\//i.test(line)))
+  return lines.join(isOneAddress ? '' : ' ')
 }
