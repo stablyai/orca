@@ -232,7 +232,7 @@ export function interruptedAcknowledgedCheck(
 }
 
 /** Remote Run rows are local mirrors; mail stored there reaches nobody (#32292). */
-export function rejectRemotelyHomedRun(db: OrchestrationDb, runId: string): void {
+function rejectRemotelyHomedRun(db: OrchestrationDb, runId: string): void {
   if (db.runs.getRun(runId)?.home_database === 'remote') {
     throw remoteRunHomeUnreachable(db, runId)
   }

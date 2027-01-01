@@ -28,6 +28,7 @@ import {
   trackBunAotRuntimeAutoDisabled,
   writeBunAotDisabledAfterFailureMarker
 } from './bun-aot-runtime-boot'
+import { clearUnprovenStart, hasUnprovenStart, recordUnprovenStart } from './bun-aot-slow-start'
 import { findReadyDaemonJitRuntime } from './daemon-jit-store'
 import { resolveAvailableBunAotBinary } from './bun-aot-runtime-download'
 import {
@@ -61,6 +62,9 @@ const breakers = new Map<BunAotStagedHelper, BunAotCircuitBreaker>()
 let daemonJitPath: string | null = null
 let selectDaemonJit: (() => DaemonJitSelection) | null = null
 let hasJustOptedIn = false
+/** Bun missed a daemon start in this session; the next app start may try it again. */
+let isDaemonJitHeld = false
+let isDaemonJitUnproven = false
 let onPolicyFetched: (() => void) | null = null
 let activePolicy: BunAotStagedHelperPolicy | null = null
 let onPolicyAdopted: (() => void) | null = null
@@ -196,6 +200,10 @@ export async function prepareStagedBunAotHelpers(options: {
         }
         return writeBunAotDisabledAfterFailureMarker(userDataPath, version, reason, helper)
       }
+      if (role === 'jit_daemon') {
+        isDaemonJitHeld = false
+        isDaemonJitUnproven = await hasUnprovenStart(userDataPath, appVersion, helper)
+      }
       const recordFailure = async (
         fallbackReason: string,
         match?: DaemonAdoptedAppVersionMatch,
@@ -208,8 +216,30 @@ export async function prepareStagedBunAotHelpers(options: {
       }
       setBunAotStagedRoleHealth(role, {
         enrollment,
-        onReady: () => breaker.recordSuccess(role),
-        onFallback: (fallbackReason) => void recordFailure(fallbackReason)
+        onReady: () => {
+          breaker.recordSuccess(role)
+          if (role !== 'jit_daemon' || !isDaemonJitUnproven) {
+            return false
+          }
+          isDaemonJitUnproven = false
+          void clearUnprovenStart(userDataPath, appVersion, helper)
+          return true
+        },
+        onFallback: (fallbackReason, missedStart) => {
+          if (role === 'jit_daemon' && missedStart) {
+            isDaemonJitHeld = true
+            if (missedStart === 'not_started') {
+              return 'no'
+            }
+            if (!isDaemonJitUnproven) {
+              isDaemonJitUnproven = true
+              void recordUnprovenStart(userDataPath, appVersion, helper)
+              return 'first'
+            }
+          }
+          void recordFailure(fallbackReason)
+          return breaker.isTripped() ? 'off' : 'first'
+        }
       })
       if (role === 'jit_daemon') {
         setBunDaemonFailureHandler(async (reason, launchedBy, endedByRestart) => {
@@ -255,6 +285,9 @@ export async function prepareStagedBunAotHelpers(options: {
       setBunAotHelperSwitch(role, helper, 'breaker')
       return null
     }
+    if (isDaemonJitHeld && helper === jitHelper) {
+      return null
+    }
     if (isAllKilled()) {
       setBunAotHelperSwitch(role, helper, 'all_killed')
       return null
@@ -291,10 +324,15 @@ export async function clearStagedBunAotHelperFailures(
   userDataPath: string,
   appVersion: string
 ): Promise<void> {
+  isDaemonJitHeld = false
+  isDaemonJitUnproven = false
   await Promise.all(
-    stagedRolesForPlatform().map(({ helper }) => {
+    stagedRolesForPlatform().flatMap(({ helper }) => {
       breakers.get(helper)?.reset()
-      return clearBunAotDisabledAfterFailureMarker(userDataPath, appVersion, helper)
+      return [
+        clearBunAotDisabledAfterFailureMarker(userDataPath, appVersion, helper),
+        clearUnprovenStart(userDataPath, appVersion, helper)
+      ]
     })
   )
 }

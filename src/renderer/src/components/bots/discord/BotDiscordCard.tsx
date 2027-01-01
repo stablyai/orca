@@ -10,7 +10,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { readBots, setBotConnection, updateBot, useBots } from '@/lib/bot-catalog'
 import { isSameBot } from '@/lib/bot-hosts'
 import { botDiscordCalls } from '@/lib/bot-connector-host-calls'
-import { refreshBotDiscord, useBotDiscord } from '@/lib/bot-discord-state'
+import { refreshBotDiscord, useBotDiscord } from '@/lib/bots/connectors/bot-discord-state'
 import { useMaySetBotConnection } from '@/lib/bot-host-status'
 import {
   botDiscordServers,

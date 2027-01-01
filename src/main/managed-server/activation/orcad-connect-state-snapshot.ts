@@ -20,7 +20,7 @@ import {
   isSshExecTimeout,
   isUnconfirmedSshCommandTermination
 } from '../../ssh/remote-exec/remote-exec-command'
-import { probeInstallLockExistsCommand } from '../install/remote-install-lock-commands'
+import { probeInstallLockExistsCommand } from '../install/install-lock/remote-install-lock-commands'
 import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import type { OrcadHostTransport } from '../install/orcad-host-transport'
 import {

@@ -166,6 +166,7 @@
     },
     "loadingActivity": "Loading activity…",
     "loadingBots": "Loading bots…",
+    "loadingThreads": "Loading threads…",
     "startupWorktreeRefresh": {
       "loading": "Loading workspaces…"
     },
@@ -1555,9 +1556,9 @@
         "hostTarget": "Host",
         "launchCommand": "Command",
         "checksumLabel": "SHA-256",
-        "checksumSidecar": "Verified from .sha256 sidecar",
+        "checksumSidecar": "Verified from .sha256 file or GitHub release",
         "pinnedPackage": "Package",
-        "checksumSidecarNotice": "This publisher does not list an inline SHA-256 in the registry. Orca will check for a .sha256 sidecar before adding and cancel if none is published.",
+        "checksumSidecarNotice": "This publisher does not list an inline SHA-256 in the registry. Orca will check for a .sha256 file or a GitHub release digest before adding and cancel if neither is published.",
         "managedPackageTrustNotice": "Installs an isolated managed {{runner}} package on {{host}} pinned to v{{version}}. Only add packages from publishers you trust.",
         "envHint": "Optional KEY=value pairs passed on launch. Leave empty if the agent uses its own sign-in.",
         "adding": "Adding…",
@@ -4135,6 +4136,9 @@
     "waitForSettings": "Wait again for settings",
     "waitAgain": "Wait again",
     "taskSearchLoading": "Searching tasks…",
+    "taskAndChatSearchLoading": "Searching tasks and chats…",
+    "chatSearchLoading": "Searching chats…",
+    "messageSearchSlow": "Searching messages…",
     "taskSearchFailed": "Some task sources could not be searched",
     "taskSearchRetry": "Retry",
     "noMatches": "No matches",
@@ -16336,6 +16340,9 @@
           "updating": "Updating Orca on {{host}}…",
           "starting": "Starting Orca on {{host}}…",
           "notServing": "Orca couldn’t confirm that its server on {{host}} is answering.",
+          "programMissing": "Orca’s server isn’t running on {{host}} because its files there are missing or can’t be read. Connect to install them again.",
+          "hostDiskFull": "Orca’s server isn’t running on {{host}} because the disk there is full. Free up space on it, then connect again.",
+          "hostNoWrite": "Orca’s server isn’t running on {{host}} because Orca can’t write to its folder there. Give your account write access to it. If the server doesn’t start by itself, connect again.",
           "hostNewer": "Runs a newer version of Orca’s server than this app; it keeps that version.",
           "failureDetails": "Details",
           "cause": {
@@ -33063,7 +33070,10 @@
         "stoppedStatus": "Sign-in stopped working",
         "stoppedConnect": "The sign-in of @{{name}} stopped working. {{bot}} does no GitHub work until it is connected again. <action>Connect again</action>",
         "stopped": "The sign-in of @{{name}} stopped working. {{bot}} does no GitHub work until it is connected again.",
-        "connected": "Works as @{{name}}."
+        "connected": "Works as @{{name}}.",
+        "appTeam": "Works as orca-bots.",
+        "appConnect": "Works as orca-bots. <action>Connect an account</action>",
+        "none": "{{bot}} can’t work on GitHub on {{host}} yet."
       },
       "connectAccount": {
         "disconnectMenu": "Disconnect @{{login}}…",
@@ -33644,6 +33654,7 @@
       "needsTwoBots": "A group needs at least two bots."
     },
     "google": {
+      "cleanupUnconfirmed": "Bot deleted. Some Google setup details may still be saved on the host.",
       "turnOn": {
         "title": "Turn on Google for {{name}}?",
         "confirm": "Turn on"
@@ -36719,6 +36730,13 @@
       "wordsGo": "{{name}}’s “{{words}}” goes away.",
       "today": "Today’s line",
       "declines": "{{name}}’s wish is declined."
+    },
+    "chatShare": {
+      "sharedWithEveryone": "Shared with everyone who has {{name}}",
+      "everyone": "Everyone who has {{name}}",
+      "note": "They can read all of it and write in it.",
+      "share": "Share chat",
+      "failed": "Couldn't change who this chat is shared with"
     }
   },
   "plugins": {

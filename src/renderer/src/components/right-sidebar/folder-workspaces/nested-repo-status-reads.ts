@@ -18,7 +18,7 @@ const DISCOVERY_DEPTH = 2
 const MAX_NEW_ROOTS = 64
 
 /** What the next read must cover. */
-export type NestedRepoReads = {
+type NestedRepoReads = {
   /** The whole folder; `automatic` leaves out repositories over the status limit. */
   folder: 'automatic' | 'all' | null
   /** Known repositories, and folders that may have become one. */

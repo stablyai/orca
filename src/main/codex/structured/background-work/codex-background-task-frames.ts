@@ -5,7 +5,7 @@ import { readRecord } from '../../app-server/codex-item-field-readers'
 import { readCodexThreadItem } from '../items/codex-thread-item-identity'
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
 
-export type CodexAnnouncedChild = {
+type CodexAnnouncedChild = {
   agentThreadId: string
   label: string | null
   /** Set only by spawn announcements, whose reporting thread is the spawner. */

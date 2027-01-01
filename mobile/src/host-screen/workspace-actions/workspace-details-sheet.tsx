@@ -153,16 +153,18 @@ function LinkIcon({ item }: { item: WorkspaceDetailLink }) {
   return <CircleDot size={ICON_SIZE} color={colors.textSecondary} />
 }
 
+function reviewStatus(item: WorkspaceDetailLink, t: Translate) {
+  // As the desktop's tone rule: checks only speak for a review that is still open.
+  const checks = item.state === 'open' && item.checks ? checkLabels(t)[item.checks] : null
+  return [item.state ? stateLabels(t)[item.state] : null, checks]
+}
+
 function linkMeta(item: WorkspaceDetailLink, t: Translate): string {
   const reference = item.title ? item.label : null
   if (item.type === 'issue') {
     return [reference, PROVIDER_LABELS[item.provider]].filter(Boolean).join(' · ')
   }
-  // As the desktop's tone rule: checks only speak for a review that is still open.
-  const checks = item.state === 'open' && item.checks ? checkLabels(t)[item.checks] : null
-  return [reference, item.state ? stateLabels(t)[item.state] : null, checks]
-    .filter(Boolean)
-    .join(' · ')
+  return [reference, ...reviewStatus(item, t)].filter(Boolean).join(' · ')
 }
 
 function LinkRow({ item, onOpen }: { item: WorkspaceDetailLink; onOpen: (url: string) => void }) {
@@ -170,6 +172,12 @@ function LinkRow({ item, onOpen }: { item: WorkspaceDetailLink; onOpen: (url: st
   const t = useMobileTranslation()
   const url = item.url
   const meta = linkMeta(item, t)
+  const open = item.title
+    ? t('hostScreen.workspaceDetailsSheet.openLinkWithTitle', 'Open {{label}}, {{title}}', {
+        label: item.label,
+        title: item.title
+      })
+    : t('hostScreen.workspaceDetailsSheet.openLink', 'Open {{label}}', { label: item.label })
   return (
     <ListRow
       title={item.title ?? item.label}
@@ -178,17 +186,9 @@ function LinkRow({ item, onOpen }: { item: WorkspaceDetailLink; onOpen: (url: st
       accessory={url ? <ExternalLink size={14} color={colors.textMuted} /> : undefined}
       onPress={url ? () => onOpen(url) : undefined}
       accessibilityRole={url ? 'link' : undefined}
+      // The label replaces the second line, so it repeats the status shown there.
       accessibilityLabel={
-        !url
-          ? undefined
-          : item.title
-            ? t('hostScreen.workspaceDetailsSheet.openLinkWithTitle', 'Open {{label}}, {{title}}', {
-                label: item.label,
-                title: item.title
-              })
-            : t('hostScreen.workspaceDetailsSheet.openLink', 'Open {{label}}', {
-                label: item.label
-              })
+        url ? [open, ...reviewStatus(item, t)].filter(Boolean).join(', ') : undefined
       }
     />
   )
