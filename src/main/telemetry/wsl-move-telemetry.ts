@@ -16,7 +16,11 @@ import type {
   WslMoveRefusalCode,
   WslMoveResult
 } from '#shared/wsl-move/wsl-move-driver-types'
-import type { WslMoveDropStep, WslMoveHostDrop } from '#shared/wsl-move/wsl-move-host-drop'
+import type {
+  WslMoveConnectWait,
+  WslMoveDropStep,
+  WslMoveHostDrop
+} from '#shared/wsl-move/wsl-move-host-drop'
 import { errorMessage } from '#shared/errors/error-message'
 import type { WslMoveCutoverPhase, WslMoveInitiator } from '#shared/wsl-move/wsl-move-cutover'
 import type { WslMoveDriverDeps } from '../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
@@ -26,7 +30,7 @@ import {
   wslMovePathConflictsWith,
   wslMoveUnverifiableReasons
 } from '#shared/wsl-move/wsl-move-unverifiable-reason'
-import { wslMoveHostDrop } from '../persistence/moving-wsl-projects/execution/wsl-move-host-drop'
+import { wslMoveHostDropDetails } from '../persistence/moving-wsl-projects/execution/wsl-move-host-drop'
 import { wslMoveResetReason } from './wsl-move-reset-reason'
 import { observeWslMoveSleeps } from './wsl-move-sleep-telemetry'
 
@@ -173,10 +177,16 @@ const DROP_STEP: Record<WslMoveProgressStep, WslMoveDropStep> = {
 /** Why and where the host dropped a call; nothing for any other failure. */
 export function wslMoveHostDropProps(
   reason: Props['reset_reason'],
-  drop: WslMoveHostDrop | undefined,
+  { hostDrop, connectWait }: { hostDrop?: WslMoveHostDrop; connectWait?: WslMoveConnectWait },
   step: WslMoveDropStep
-): Pick<Props, 'host_drop' | 'drop_step'> {
-  return reason === 'host_call_dropped' ? { host_drop: drop ?? 'other', drop_step: step } : {}
+): Pick<Props, 'host_drop' | 'drop_step' | 'connect_wait'> {
+  return reason === 'host_call_dropped'
+    ? {
+        host_drop: hostDrop ?? 'other',
+        drop_step: step,
+        ...(connectWait ? { connect_wait: connectWait } : {})
+      }
+    : {}
 }
 
 export function wslMoveOutcomeProps(
@@ -295,7 +305,7 @@ export async function runTrackedWslMove(
       reset_reason: reason,
       ...wslMoveHostDropProps(
         reason,
-        wslMoveHostDrop(observed.distro, error),
+        wslMoveHostDropDetails(observed.distro, error),
         DROP_STEP[observed.step]
       ),
       duration_bucket: durationBucket(Math.max(0, deps.now().getTime() - startedAt)),
@@ -313,7 +323,7 @@ export async function runTrackedWslMove(
     ...props,
     ...wslMoveHostDropProps(
       props.reset_reason,
-      'hostDrop' in result ? result.hostDrop : undefined,
+      'hostDrop' in result ? result : {},
       DROP_STEP[observed.step]
     ),
     ...sleeps.props(),

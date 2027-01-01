@@ -58,7 +58,7 @@ export async function activateBackendRuntime(
   host: BackendCoreHost,
   registerCleanup: (cleanup: BackendServiceCleanup) => void,
   profileShutdown: BackendCoreProfileShutdown,
-  onObservabilityReady: (close: () => Promise<void>) => void | Promise<void>
+  setObservabilityCleanup: (close: () => Promise<void>) => void
 ): Promise<Pick<OrcadHandle, 'readiness'>> {
   const { time: timed, report } = createOrcadStartupTimingForHost(host.onProgress)
   // Overlap login-shell probing with imports and store startup.
@@ -79,7 +79,7 @@ export async function activateBackendRuntime(
   const { registerHeadlessPtyRuntime } = await import('../ipc/pty/register-headless-runtime')
   const { getLocalPtyProvider } = await import('../providers/pty/registry')
   const { installOrcadObservability } = await import('../orcad/diagnostics/orcad-observability')
-  await onObservabilityReady(installOrcadObservability(host.desktopProfile))
+  setObservabilityCleanup(installOrcadObservability(host.desktopProfile))
   const { ServeReadinessPublisher } = await import('../server/serve-readiness')
   const { servePublishMode } = await import('../server/serve-pairing-readiness')
   const { markProfileServedByOrcaServe } =
@@ -144,6 +144,8 @@ export async function activateBackendRuntime(
   const { startOrcadDesktopPushService } = await import('../orcad/host-runtime/orcad-desktop-push')
 
   const runtimeUserDataPath = getAppEnvironment().getPath('userData')
+  const { startEventLoopDelayProbe } = await import('../diagnostics/event-loop-delay-probe')
+  startEventLoopDelayProbe('orcad', runtimeUserDataPath)
   await timed('cli-launcher', () => host.prepareCliLauncher()).catch((error: unknown) => {
     console.warn('[orcad] Could not prepare the profile CLI launcher', error)
   })
@@ -294,7 +296,13 @@ export async function activateBackendRuntime(
   await (await import('../runtime/construction/bot-subsystems-slot')).loadBotSubsystems()
   const getAdditionalCodexHomePaths = (): readonly string[] =>
     codexAccountHomes.listSessionHomes().concat(accountLaunch?.listCodexSessionHomes() ?? [])
+  const vmServices = isDesktop
+    ? await (
+        await import('./backend-ephemeral-vm-ipc-registration')
+      ).prepareDesktopWorkspaceVms(profileStore, () => runtimeUserDataPath)
+    : undefined
   const { runtime } = createSharedOrcaRuntime({
+    workspaceSleepPlatform: vmServices?.workspaceSleepPlatform,
     store: profileStore,
     stats,
     agentSessionClaimSigner: loadAgentSessionClaimSigner(runtimeUserDataPath, runtimeUserDataPath),
@@ -323,6 +331,7 @@ export async function activateBackendRuntime(
   })
   activeRuntime = runtime
   if (isDesktop) {
+    await vmServices?.wire(runtime)
     profileShutdown.finishDesktopRuntime = () => finishDesktopRuntime(runtime)
     bindFirstCliLaunch({ store: profileStore, sendToPty: runtime.parts.window.sendAgentHookNotice })
   }
@@ -335,7 +344,7 @@ export async function activateBackendRuntime(
     chatJournal.open
   )
   const { relay, orcaAccount } = await attachOrcadRuntimeServices({
-    openBrowser: host.openBrowser,
+    host,
     runtime,
     store: profileStore,
     userDataPath: runtimeUserDataPath,
@@ -480,7 +489,7 @@ export async function activateBackendRuntime(
     profileStore,
     usageClients,
     registerCleanup,
-    host.getAutomationTelemetryTick?.()
+    host
   )
   connector.connect()
   relay.start(rpc, host.relayNetwork?.(), host.publishRelayStatus)
@@ -519,24 +528,18 @@ export async function activateBackendRuntime(
   const { startOrcadUpdateSchedule } =
     await import('../orcad/host-runtime/orcad-update-schedule-host')
   startOrcadUpdateSchedule(runtime, profileStore, () => agentHookServer.getStatusSnapshot())
-  const codexRuntimeHome = accountLaunch?.codexRuntimeHome ?? null
-  const accountServices = accountLaunch?.services ?? null
-  const fenceCloudForRelaunch = (): void => {
-    stopQuitService('connector', connector.fence)
-    stopQuitService('phone relay', relay.stop)
-  }
-  const extra = {
+  host.exposeRuntime?.(runtime, profileStore, {
     orcaAccount,
     stats,
     automations,
     getAdditionalCodexHomePaths,
-    fenceCloudForRelaunch
-  }
-  host.exposeRuntime?.(runtime, profileStore, {
-    ...extra,
+    fenceCloudForRelaunch: () => {
+      stopQuitService('connector', connector.fence)
+      stopQuitService('phone relay', relay.stop)
+    },
     plugins,
-    codexRuntimeHome,
-    accountServices,
+    codexRuntimeHome: accountLaunch?.codexRuntimeHome ?? null,
+    accountServices: accountLaunch?.services ?? null,
     rpc
   })
   return { readiness }

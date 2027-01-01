@@ -10,7 +10,6 @@ it('waits for late suspend events before publishing a gap or attributing it to a
     0,
     {
       ...options,
-      immediateReportGapMs: 2_000,
       power: {
         suspendCount: () => Number(lastSuspendAtMs !== null),
         timestamps: () => ({ lastSuspendAtMs, lastResumeAtMs: null })
@@ -25,11 +24,6 @@ it('waits for late suspend events before publishing a gap or attributing it to a
   summary.tick(3_500)
   expect(reports[0]).toMatchObject({ maxGapSleepOverlap: true, suspendsSinceLastTick: 1 })
   expect(summary.overlap(0, 3_500)).toEqual({})
-
-  lastSuspendAtMs = null
-  summary.tick(6_500)
-  summary.flush(6_549)
-  expect(reports[1].maxGapSleepOverlap).toBe('unknown')
 })
 
 it('uses the same idle deadline and elapsed sleep cutoff after resume', () => {

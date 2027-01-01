@@ -26,7 +26,10 @@ import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/termin
 import { withSpawnTerminalMcpServers } from '../../../mcp-servers/terminal/terminal-mcp-spawn-step'
 import { applyFullAccessRuleToSpawn } from './spawn-full-access-rule'
 import { planClaudeRootLaunch } from '../../../../shared/agent-launch/permissions/claude-root-bypass-launch'
-import { injectTerminalProjectEnv, resolveTerminalProjectEnv } from './terminal-project-env'
+import {
+  injectTerminalProjectEnv,
+  resolveTerminalProjectEnv
+} from '../../../pty/host-env/terminal-project-env'
 import { keepClaudePluginUpdates } from './claude-plugin-update-env'
 import { withClaudeForkResumeFallback } from './claude-fork-resume-fallback'
 import { withClaudeNeverPromptedFreshStart } from './claude-never-prompted-resume'
