@@ -50,7 +50,6 @@ import {
 } from './managed-runtime-install-stream'
 import { noteManagedReleasesRead, provideManagedAgentDetection } from './managed-copy-detection'
 import { hasExplicitTuiLaunchCommand } from '#shared/agent-launch/startup/tui-agent-launch-command-override'
-import { agentSessionInstallCommand } from '#shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
@@ -101,14 +100,8 @@ function selectedInstallation(
   return installationOf(agent, selected, runtime)
 }
 
-// An older client may still offer Install for agy, which Orca no longer downloads.
 function noRuntimeError(agent: string): Error {
-  const command = agent === 'antigravity' && agentSessionInstallCommand(agent, process.platform)
-  return new Error(
-    command
-      ? `Orca no longer installs agy. Install it with: ${command}`
-      : `Orca installs no runtime for ${agent}.`
-  )
+  return new Error(`Orca installs no runtime for ${agent}.`)
 }
 
 function managedRuntimeUpdatePolicy(

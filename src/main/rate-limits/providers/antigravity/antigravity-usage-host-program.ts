@@ -7,7 +7,7 @@ import {
   installedManagedAgentCommand,
   isManagedAgentCommand
 } from '../../../managed-agent-cli/managed-agent-cli-registry'
-import { captureLoginShellEnvironment } from '../../../shell-environment/login-shell-environment'
+import { isFallbackLoginShellEnvironment } from '../../../shell-environment/login-shell-environment'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import { hasReachedAppVersion } from '#shared/app-lifecycle/identity/app-version'
@@ -188,6 +188,18 @@ export type AntigravityVersionCheck =
   | { supported: true; version: string }
   | { supported: false; version: string | null }
 
+/** Return the cached host `agy` version if `program`'s stat fingerprint is unchanged; never spawns. */
+export async function cachedHostAntigravityVersion(
+  program: string,
+  platform: NodeJS.Platform = process.platform,
+  runCommand: typeof runProcess = platform === 'win32' ? runWindowsAntigravityProbe : runProcess
+): Promise<string | null> {
+  const fingerprint = await hostBinaryFingerprint(program)
+  return fingerprint !== null
+    ? (verifiedHostVersionsByRunner.get(runCommand)?.get(fingerprint) ?? null)
+    : null
+}
+
 /** Skip repeat `agy --version` spawns while the host binary stat fingerprint is unchanged. */
 export async function verifyHostAntigravityVersion(
   program: string,
@@ -263,6 +275,8 @@ export async function prepareHostAntigravityRunner(
   if (!program) {
     return null
   }
+  const mayMarkPrivateLoginReady =
+    !isManagedAgentCommand('antigravity', program) || !isFallbackLoginShellEnvironment(shellEnv)
   const runCommand =
     options.runCommand ?? (platform === 'win32' ? runWindowsAntigravityProbe : runProcess)
   // Keep agy out of Electron's install/working directory on Windows while bounding setup waits (#41089).
@@ -338,10 +352,7 @@ export async function prepareHostAntigravityRunner(
     const check = await verifyHostAntigravityVersion(program, runCommand, () =>
       runWithEnv(ANTIGRAVITY_VERSION_ARGS, ANTIGRAVITY_VERSION_TIMEOUT_MS, env)
     )
-    if (
-      !isManagedAgentCommand('antigravity', program) ||
-      (await captureLoginShellEnvironment({ cachedOnly: true })).status !== 'fallback'
-    ) {
+    if (mayMarkPrivateLoginReady) {
       noteStockAgyVersion(check.version)
     }
     return check

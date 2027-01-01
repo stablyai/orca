@@ -134,6 +134,8 @@ export type AcpLaunchInvocationDeps = {
 export type AcpLaunchInvocation = StructuredAgentCommand & {
   /** The managed release's version, when the launch runs one. */
   version?: string
+  /** Whether this launch's chosen agy may write the private-login readiness mark. */
+  mayMarkPrivateLoginReady?: boolean
   kept?: AcpKeptLaunch
   env: Record<string, string>
   envToDelete: string[]

@@ -42,9 +42,12 @@ import {
   type WslAntigravityRunner
 } from './antigravity-usage-credential-gate'
 import {
+  cachedHostAntigravityVersion,
   prepareHostAntigravityRunner,
   type HostAntigravityRunner
 } from './antigravity-usage-host-program'
+import { installedManagedAgentCommand } from '../../../managed-agent-cli/managed-agent-cli-registry'
+import { hostShellEnvironmentRevision } from '../../../runtime/agent-session/environment/structured-agent-shell-environment'
 import { prepareWslAntigravityRunner } from './antigravity-usage-wsl-program'
 import {
   parseAntigravityUsageStdout,
@@ -63,6 +66,13 @@ import type { AntigravityUsageProxySettings } from './antigravity-usage-proxy-en
 
 // Unsupported /usage spends quota; latch per runtime, program and version so a newer copy is not blocked.
 const unsupportedUsageRuntimes = new Set<string>()
+type LatchedHostUsageVerdict = {
+  program: string
+  version: string
+  managedCommand: string | null
+  shellEnvRevision: number
+}
+const latchedHostUsageVerdicts = new Map<string, LatchedHostUsageVerdict>()
 const unsupportedUsageKey = (runtimeKey: string, program?: string, version?: string | null) =>
   program || version ? `${runtimeKey}\0${program ?? ''}\0${version ?? ''}` : runtimeKey
 
@@ -78,6 +88,14 @@ export const markAntigravityUsageRuntimeUnsupported = (
   version?: string | null
 ): void => {
   unsupportedUsageRuntimes.add(unsupportedUsageKey(runtimeKey, program, version))
+  if (program && version) {
+    latchedHostUsageVerdicts.set(runtimeKey, {
+      program,
+      version,
+      managedCommand: installedManagedAgentCommand('antigravity'),
+      shellEnvRevision: hostShellEnvironmentRevision()
+    })
+  }
 }
 
 export type AntigravityUsageDependencies = {
@@ -146,6 +164,25 @@ async function readAntigravityUsage(
   const wsl = target.runtime === 'wsl' ? target : null
   const runtimeKey = localAccountRuntimeTargetKey(target)
   const now = options.now ?? Date.now
+  if (wsl && unsupportedUsageRuntimes.has(runtimeKey)) {
+    return unavailable(ANTIGRAVITY_UNSUPPORTED_USAGE_COMMAND_REASON, 'usage-unavailable', now())
+  }
+  if (!wsl) {
+    const latched = latchedHostUsageVerdicts.get(runtimeKey)
+    if (
+      latched &&
+      installedManagedAgentCommand('antigravity') === latched.managedCommand &&
+      hostShellEnvironmentRevision() === latched.shellEnvRevision &&
+      (await cachedHostAntigravityVersion(
+        latched.program,
+        options.platform,
+        options.runCommand
+      )) === latched.version &&
+      isAntigravityUsageRuntimeUnsupported(runtimeKey, latched.program, latched.version)
+    ) {
+      return unavailable(ANTIGRAVITY_UNSUPPORTED_USAGE_COMMAND_REASON, 'usage-unavailable', now())
+    }
+  }
   if (options.signal?.aborted) {
     return cancelled(now())
   }
@@ -214,6 +251,15 @@ async function readAntigravityUsage(
     }
     if (!hostRunner) {
       return notFound()
+    }
+    const cachedVersion = hostRunner.program
+      ? await cachedHostAntigravityVersion(hostRunner.program, options.platform, options.runCommand)
+      : null
+    if (
+      cachedVersion &&
+      isAntigravityUsageRuntimeUnsupported(runtimeKey, hostRunner.program, cachedVersion)
+    ) {
+      return unavailable(ANTIGRAVITY_UNSUPPORTED_USAGE_COMMAND_REASON, 'usage-unavailable', now())
     }
     const hostBlocked = await checkHostAntigravityUsageCredentials({
       homePath: hostRunner.homePath,
@@ -297,7 +343,11 @@ async function readAntigravityUsage(
   const reading = parseAntigravityUsageStdout(result.stdout)
   // Check valid reading before model-turn evidence (even on timeout/abort) so a billed turn latches unsupported immediately.
   if (!reading && (result.sawModelTurn || stdoutShowsModelTurn(result.stdout))) {
-    markAntigravityUsageRuntimeUnsupported(runtimeKey, hostProgram, versionGate.version)
+    markAntigravityUsageRuntimeUnsupported(
+      runtimeKey,
+      wsl ? undefined : hostProgram,
+      wsl ? undefined : versionGate.version
+    )
     return unavailable(ANTIGRAVITY_UNSUPPORTED_USAGE_COMMAND_REASON, 'usage-unavailable', now())
   }
   if (options.signal?.aborted) {

@@ -13,6 +13,7 @@ import {
 } from '../../../pty/environment/windows-app-path'
 import {
   captureLoginShellEnvironment,
+  inheritLoginShellCaptureStatus,
   loginShellEnvironmentRevision,
   resolveLoginShellEnvironment
 } from '../../../shell-environment/login-shell-environment'
@@ -91,6 +92,7 @@ export function structuredAgentBaseEnvironment(input: {
   // The user's per-agent overlay, applied later, owns any deliberate session values.
   stripInheritedAgentSessionEnv(base, { platform })
   inheritWindowsDiscoveryPath(input.shellEnv, base, platform)
+  inheritLoginShellCaptureStatus(input.shellEnv, base)
   if (
     !input.policy.inheritAll &&
     readWindowsDiscoveryPath(base, platform) === base[resolvePathEnvKey(base, platform, {})]
@@ -133,6 +135,7 @@ export async function hostShellEnvironment(
     return env
   }
   const withSavedPath = createWindowsAppPathSnapshot(env)
+  inheritLoginShellCaptureStatus(env, withSavedPath)
   if (cachedOnly) {
     mergeWindowsPathSegments(
       withSavedPath,
@@ -321,6 +324,7 @@ export function createStructuredAgentEnvironmentResolvers(
       if (!overridesPath) {
         inheritWindowsDiscoveryPath(base, overlaid)
       }
+      inheritLoginShellCaptureStatus(base, overlaid)
       return overlaid
     }
   }

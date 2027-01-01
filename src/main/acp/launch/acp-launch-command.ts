@@ -9,8 +9,10 @@ import { hasExplicitTuiLaunchCommand } from '#shared/agent-launch/startup/tui-ag
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   installedManagedAgentCommand,
-  isManagedAgentCli
+  isManagedAgentCli,
+  isManagedAgentCommand
 } from '../../managed-agent-cli/managed-agent-cli-registry'
+import { isFallbackLoginShellEnvironment } from '../../shell-environment/login-shell-environment'
 import {
   resolveStructuredAgentCommandAsync,
   type StructuredAgentCommand,
@@ -67,7 +69,7 @@ export async function resolveAcpLaunchCommand(
     dataDirectory: string | null
     operation?: { signal?: AbortSignal }
   }
-): Promise<StructuredAgentCommand & { version?: string }> {
+): Promise<StructuredAgentCommand & { version?: string; mayMarkPrivateLoginReady?: boolean }> {
   const homePath = env.HOME ?? env.USERPROFILE ?? options.homePath ?? homedir()
   const pathEnv = acpSearchPath(spec, env, homePath)
   const settings = spec.ignoreAgentCommandSetting ? {} : (options.commandSettings ?? {})
@@ -100,7 +102,14 @@ export async function resolveAcpLaunchCommand(
     }
     const found = await resolve(pathEnv)
     await assertNotAntigravityIde(found.command, pathEnv)
-    return found
+    return spec.agent === 'antigravity'
+      ? {
+          ...found,
+          mayMarkPrivateLoginReady:
+            !isManagedAgentCommand('antigravity', found.command) ||
+            !isFallbackLoginShellEnvironment(env)
+        }
+      : found
   }
   const pin = managedRuntime.pin()
   const root = options.dataDirectory && managedRuntime.root(options.dataDirectory)

@@ -2,7 +2,7 @@ import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { noteAgyVersion } from '../../antigravity/accounts/agy-account-selection'
 import { isManagedAgentCommand } from '../../managed-agent-cli/managed-agent-cli-registry'
-import { captureLoginShellEnvironment } from '../../shell-environment/login-shell-environment'
+import { isFallbackLoginShellEnvironment } from '../../shell-environment/login-shell-environment'
 import { AgentCliInstallationError } from '../../native-chat/agent-launch/agent-cli-installation-error'
 import type { StructuredAgentResolutionOperation } from '../../native-chat/agent-launch/structured-agent-command-resolution'
 import {
@@ -32,6 +32,7 @@ export async function checkAcpLaunchVersion(
     operation?: StructuredAgentResolutionOperation
     /** The chat launching; one whose agent the terminal host kept starts no program to check. */
     chat?: string
+    mayMarkPrivateLoginReady?: boolean
   },
   wantVersion: boolean,
   read?: AgentCliVersionReader
@@ -64,12 +65,12 @@ export async function checkAcpLaunchVersion(
     read
   )
   noteAcpForkVersion(spec.agent, result.version)
-  // On Orca's copy, mark private logins ready only when the login-shell PATH was genuinely read.
-  if (
-    spec.agent === 'antigravity' &&
+  // On Orca's copy, mark private logins ready only when the reading that chose it captured the login shell.
+  const mayMark =
+    launch.mayMarkPrivateLoginReady ??
     (!isManagedAgentCommand('antigravity', launch.command) ||
-      (await captureLoginShellEnvironment({ cachedOnly: true })).status !== 'fallback')
-  ) {
+      !isFallbackLoginShellEnvironment(launch.env))
+  if (spec.agent === 'antigravity' && mayMark) {
     noteAgyVersion(result.version)
   }
   return result
@@ -80,7 +81,7 @@ export async function resolveAcpVersionedSpec(
   invocation: Pick<
     AcpStructuredLaunch,
     'spec' | 'command' | 'prefixArgs' | 'env' | 'version' | 'kept'
-  >,
+  > & { mayMarkPrivateLoginReady?: boolean },
   basis: {
     permissionMode?: AgentChatPermissionChoice
     readOnly: unknown
@@ -104,7 +105,8 @@ export async function resolveAcpVersionedSpec(
             prefixArgs: invocation.prefixArgs,
             cwd: context.cwd,
             env: invocation.env,
-            chat: context.chat
+            chat: context.chat,
+            mayMarkPrivateLoginReady: invocation.mayMarkPrivateLoginReady
           },
           context.wantVersion || spec.permissionModeConfig?.minimumVersion !== undefined,
           read

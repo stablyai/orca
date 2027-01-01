@@ -100,7 +100,7 @@ export function readLegacyTerminalScrollbackSettings(
     : {}
 }
 
-// Orca's own agy and its retired ACP server lived here; users install agy themselves now.
+// Orca's retired agy folders (replaced by agent-runtimes/antigravity-cli).
 const RETIRED_AGY_COPY = /[\\/]agent-runtimes[\\/](?:agy|antigravity)[\\/]/i
 
 /** Whether the program `command` runs (never an argument) is in Orca's retired agy folders. */

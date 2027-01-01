@@ -30,6 +30,7 @@ import {
   structuredAgentBaseEnvironment
 } from '../environment/structured-agent-shell-environment'
 import { inheritWindowsDiscoveryPath } from '../../../pty/environment/windows-app-path'
+import { inheritLoginShellCaptureStatus } from '../../../shell-environment/login-shell-environment'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { StructuredChatHost } from '../../session-tabs/chat/structured-chat-host-contract'
 import { nativeChatShellEnvironmentPolicy } from '../../../../shared/native-chat/settings/native-chat-shell-environment'
@@ -190,6 +191,7 @@ export async function resolveHostStructuredAgentLaunchEnvironment(
     process.platform
   )
   inheritWindowsDiscoveryPath(base, overlaid)
+  inheritLoginShellCaptureStatus(base, overlaid)
   return overlaid
 }
 

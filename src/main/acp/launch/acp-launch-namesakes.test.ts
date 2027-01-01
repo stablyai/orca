@@ -187,36 +187,71 @@ describe.skipIf(process.platform === 'win32')(
       ).toBe(customBin)
     })
 
-    it('skips private-login readiness mark on Orca copy when login-shell capture fell back', async () => {
+    it('hands login-shell capture status with the launch choice so fallback never marks private logins ready', async () => {
       rememberManagedAgentRelease('antigravity', managedFolder)
       const note = vi.spyOn(agySelection, 'noteAgyVersion').mockImplementation(() => {})
-      const capture = vi.spyOn(loginShellEnv, 'captureLoginShellEnvironment')
+      const emptyDir = await mkdtemp(join(root, 'mark-empty-bin-'))
+      const emptyHome = await mkdtemp(join(root, 'mark-empty-home-'))
       const read = async () => ({ version: '1.6.7' })
 
-      capture.mockResolvedValueOnce({ status: 'fallback', env: {} })
+      // Fallback login-shell reading chooses Orca's copy with mayMarkPrivateLoginReady: false.
+      const fallbackCapture = await loginShellEnv.captureLoginShellEnvironment({
+        shellOverride: null,
+        env: { PATH: emptyDir, HOME: emptyHome }
+      })
+      expect(fallbackCapture.status).toBe('fallback')
+      const fallbackEnv: Record<string, string> = { PATH: emptyDir, HOME: emptyHome }
+      loginShellEnv.inheritLoginShellCaptureStatus(fallbackCapture.env, fallbackEnv)
+      const fallbackChoice = await resolveAcpLaunchCommand(ANTIGRAVITY_LAUNCH_SPEC, fallbackEnv, {
+        dataDirectory: root
+      })
+      expect(fallbackChoice.command).toBe(managedBin)
+      expect(fallbackChoice.mayMarkPrivateLoginReady).toBe(false)
       await checkAcpLaunchVersion(
         ANTIGRAVITY_LAUNCH_SPEC,
-        { command: managedBin, prefixArgs: [], cwd: root, env: {} },
+        {
+          command: fallbackChoice.command,
+          prefixArgs: [],
+          cwd: root,
+          env: fallbackEnv,
+          mayMarkPrivateLoginReady: fallbackChoice.mayMarkPrivateLoginReady
+        },
         true,
         read
       )
       expect(note).not.toHaveBeenCalled()
 
-      capture.mockResolvedValueOnce({ status: 'captured', env: {} })
+      // Captured login-shell reading allows Orca's copy to mark private logins ready.
+      const capturedChoice = await resolveAcpLaunchCommand(
+        ANTIGRAVITY_LAUNCH_SPEC,
+        { PATH: emptyDir, HOME: emptyHome },
+        { dataDirectory: root }
+      )
+      expect(capturedChoice.mayMarkPrivateLoginReady).toBe(true)
       await checkAcpLaunchVersion(
         ANTIGRAVITY_LAUNCH_SPEC,
-        { command: managedBin, prefixArgs: [], cwd: root, env: {} },
+        {
+          command: capturedChoice.command,
+          prefixArgs: [],
+          cwd: root,
+          env: { PATH: emptyDir, HOME: emptyHome },
+          mayMarkPrivateLoginReady: capturedChoice.mayMarkPrivateLoginReady
+        },
         true,
         read
       )
       expect(note).toHaveBeenCalledWith('1.6.7')
 
-      // Own agy still notes its version regardless of login-shell fallback.
+      // Own agy still marks ready even on a fallback login-shell reading.
       note.mockClear()
-      capture.mockResolvedValueOnce({ status: 'fallback', env: {} })
       await checkAcpLaunchVersion(
         ANTIGRAVITY_LAUNCH_SPEC,
-        { command: '/opt/own/agy', prefixArgs: [], cwd: root, env: {} },
+        {
+          command: '/opt/own/agy',
+          prefixArgs: [],
+          cwd: root,
+          env: fallbackEnv
+        },
         true,
         read
       )

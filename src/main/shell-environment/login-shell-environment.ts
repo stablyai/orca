@@ -307,22 +307,43 @@ export type ResolveLoginShellEnvironmentOptions = {
 }
 
 /** Capture terminal-shell environment or process fallback; cache by shell/environment and let newest-started completed runs win. */
+const fallbackLoginShellEnvs = new WeakSet<NodeJS.ProcessEnv>()
+
+/** Whether `env` came from a failed or unavailable login-shell capture. */
+export function isFallbackLoginShellEnvironment(env: NodeJS.ProcessEnv): boolean {
+  return fallbackLoginShellEnvs.has(env)
+}
+
+/** Preserve fallback capture status when an env snapshot is cloned or overlaid. */
+export function inheritLoginShellCaptureStatus(
+  source: NodeJS.ProcessEnv,
+  target: NodeJS.ProcessEnv
+): void {
+  if (fallbackLoginShellEnvs.has(source)) {
+    fallbackLoginShellEnvs.add(target)
+  }
+}
+
 export function captureLoginShellEnvironment(
   options: ResolveLoginShellEnvironmentOptions = {}
 ): Promise<LoginShellEnvironmentCapture> {
   const configured = options.shellOverride === undefined && !options.spawner
   const configuring = configured && !options.cachedOnly && pendingShellConfiguration()
   if (configuring) {
-    return configuring.then<LoginShellEnvironmentCapture>((ok) =>
-      ok
-        ? captureLoginShellEnvironment(options)
-        : { status: 'fallback', env: processEnvironment(options.env) }
-    )
+    return configuring.then<LoginShellEnvironmentCapture>((ok) => {
+      if (ok) {
+        return captureLoginShellEnvironment(options)
+      }
+      const fallbackEnv = processEnvironment(options.env)
+      fallbackLoginShellEnvs.add(fallbackEnv)
+      return { status: 'fallback', env: fallbackEnv }
+    })
   }
   const shell =
     options.shellOverride !== undefined ? options.shellOverride : resolveProfileLoadingShell()
   const fallback = options.shellOverride === undefined ? resolveProfileLoadingFallbackShell() : null
   const env = processEnvironment(options.env)
+  fallbackLoginShellEnvs.add(env)
   const fellBack: LoginShellEnvironmentCapture = { status: 'fallback', env }
   // process.env PATH already holds the profile's entries (hydrateShellPath); rerunning rc files on it doubles them.
   const fromLaunchPath = options.env === undefined && process.platform !== 'win32'
