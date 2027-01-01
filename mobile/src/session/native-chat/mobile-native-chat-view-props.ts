@@ -111,6 +111,8 @@ export type MobileNativeChatViewProps = MobileNativeChatSendProps &
     promptKey?: string | null
     /** Setup while the agent is missing from the chat's computer; sending waits for it. */
     agentInstall?: MobileAgentInstall | null
+    /** The failed start the composer says until the agent runs again. */
+    startFailure?: NativeChatMessage | null
     onOpenFile?: (relativePath: string) => void
     keyboardInset?: number
   }

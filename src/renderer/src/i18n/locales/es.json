@@ -25402,7 +25402,6 @@
       "noContext": "No hay contexto de sesión disponible para continuar en una sesión nueva.",
       "agentDisabled": "{{agent}} está deshabilitado en la configuración de agentes.",
       "agentUnavailable": "No se detectó {{agent}} en el host de este espacio de trabajo.",
-      "sent": "El contexto de la sesión se envió a {{agent}} en una sesión nueva.",
       "deliveryFailed": "La nueva sesión de {{agent}} se inició, pero no se pudo enviar su contexto.",
       "launchFailed": "No se pudo iniciar una sesión nueva de {{agent}}.",
       "deliveryUnconfirmed": "Orca no pudo confirmar que {{agent}} recibió el contexto de la sesión. Revisa la nueva sesión y pégalo tú mismo si su entrada está vacía.",
@@ -25413,7 +25412,10 @@
       "modeLatestStatus": "Último estado (recomendado)",
       "modeFullTranscript": "Transcripción completa",
       "modeFullCost": "Más lento y consume más de tu plan o créditos de API.",
-      "startSessionSentence": "Iniciar sesión nueva"
+      "startSessionSentence": "Iniciar sesión nueva",
+      "sentShort": "Contexto enviado a {{agent}}",
+      "openWorkspaceNamed": "Abrir {{workspace}}",
+      "openWorkspace": "Abrir"
     },
     "terminalPane": {
       "TerminalContextMenu": {
@@ -29819,6 +29821,11 @@
       "empty": "No hay cambios en el submódulo",
       "loadFailed": "No se pudieron cargar los cambios del submódulo"
     },
+    "detachedHead": {
+      "sidebarLabel": "HEAD desacoplado @ {{head}}",
+      "label": "HEAD desacoplado · {{head}}",
+      "tooltip": "HEAD desacoplado en {{head}}"
+    },
     "branchPicker": {
       "switch": "Cambiar de rama: {{branch}}",
       "search": "Buscar ramas",
@@ -30508,6 +30515,12 @@
     "attachments": {
       "updateRuntime": "Actualiza el entorno de ejecución remoto para cambiar los enlaces del espacio de trabajo",
       "updateRuntimeSafely": "Actualiza el entorno de ejecución remoto para cambiar de forma segura los enlaces del espacio de trabajo"
+    },
+    "githubNumberChoice": {
+      "unchecked": "No se pudo comprobar #{{number}} en {{repos}}.",
+      "more": "{{count}} más",
+      "pickOne": "#{{number}} existe en {{repos}}. Elige uno.",
+      "pickFound": "Elige el resultado encontrado para usarlo."
     },
     "activity": {
       "active": "Activo",
@@ -36129,7 +36142,7 @@
       "deleteWorkerRunning": "En su carpeta sigue en ejecución un worker que no inició. Detenlo y luego elimina el bot.",
       "deleteSharedWorkspace": "Otro bot usa el espacio de trabajo de este bot, así que no se puede eliminar.",
       "deleteTrashFailed": "No se pudieron mover sus archivos a la Papelera, así que no se eliminó nada.",
-      "deleteRecycleBinFailed": "No se pudieron mover sus archivos a la Papelera de reciclaje, así que no se eliminó nada.",
+      "deleteRecycleBinFailed": "Puede que un programa aún tenga abierto uno de sus archivos, así que no se eliminó nada. Ciérralo e inténtalo de nuevo.",
       "deleteUnfinished": "No se pudo eliminar uno de los chats de este bot. Elimina el bot otra vez para terminar."
     },
     "templateSkills": {
@@ -37293,6 +37306,42 @@
       "agentCopies_other": "{{agents}} guardan sus propias copias de los chats.",
       "agentCopies_many": "{{agents}} guardan sus propias copias de los chats.",
       "copiesLeft": "Es posible que algunos chats sigan en {{agents}}."
+    },
+    "wish": {
+      "you": "ti",
+      "working": "{{name}} está trabajando en ello",
+      "saving": "Orca aún no puede saber si esto se guardó",
+      "approvedBy": "Aprobado por {{name}}",
+      "declinedBy": "Rechazado por {{name}}",
+      "both": "Ambas, {{bot}} las combina",
+      "unchangedLines": "Mostrar líneas sin cambios: {{count}}",
+      "soul": "Alma",
+      "memory": "Memoria",
+      "listConflict": "Conflicto en {{file}}: {{title}}",
+      "list": "{{file}}: {{title}}",
+      "askSeveral": "¿Hacer este cambio?",
+      "askChange": "¿Cambiar esta línea?",
+      "askRemember": "¿Recordar esto?",
+      "askForget": "¿Olvidar esto?",
+      "askAdd": "¿Agregar esta línea?",
+      "askRemove": "¿Quitar esta línea?",
+      "somebody": "alguien",
+      "approve": "Aprobar",
+      "decline": "Rechazar",
+      "wantedBy": "Solicitado por {{name}}",
+      "there": "Esto ya está guardado.",
+      "close": "Cerrar",
+      "unread": "{{file}} no se puede leer ahora.",
+      "lineGone": "Desde entonces, esta línea se ha modificado o eliminado.",
+      "askGone": "¿Qué se debe hacer?",
+      "todayFor": "{{file}} hoy, aprobado para {{name}}",
+      "conflict": "La sugerencia de {{name}} entra en conflicto con el cambio más reciente de {{other}}.",
+      "original": "Línea original",
+      "askConflict": "¿Cuál debe quedar?",
+      "theirs": "La versión de {{name}}",
+      "wordsGo": "Se quita «{{words}}» de {{name}}.",
+      "today": "La línea de hoy",
+      "declines": "Se rechaza la petición de {{name}}."
     }
   },
   "plugins": {
@@ -37524,6 +37573,15 @@
     "loading": "Cargando…",
     "choose": "Elegir…",
     "automaticHelp": "Actualiza entre sesiones las CLI compatibles",
+    "automaticDefaultHelp": "Actualiza Claude Code. Selecciona de nuevo para añadir más.",
+    "autoHelpLabel": "Acerca de las actualizaciones automáticas de las CLI de agentes",
+    "autoHelpTitle": "Qué abarca «Actualización automática»",
+    "autoHelpScope": "Se ejecuta entre sesiones en macOS y Linux, incluidos los servidores emparejados.",
+    "autoHelpDefaultLabel": "De forma predeterminada",
+    "autoHelpDefaultBody": "Instalaciones nativas de Claude Code.",
+    "autoHelpExplicitLabel": "Después de seleccionar «Actualización automática»",
+    "autoHelpExplicitBody": "También incluye instalaciones verificadas de OpenCode 2, paquetes de app de Claude Code en macOS, así como Codex instalado con npm en ~/.local en equipos Mac con chip de Apple.",
+    "autoHelpManualNote": "Las demás CLI, las demás instalaciones con gestores de paquetes y las instalaciones en Windows se actualizan manualmente.",
     "automaticOnceChosen": "Vuelve a seleccionar «{{mode}}» en Ajustes para actualizar automáticamente: {{clis}}",
     "veto": "Actualización automática no disponible en {{host}}",
     "saved": "Guardado",

@@ -8,6 +8,7 @@ import { inlineUntrusted, quotedFor } from '#shared/quoted-text-fence'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { BotWriteTurn } from '../access/bot-owner-writes'
 import { hostOwnerName } from '../team-share/bot-share-scoped-view'
+import { decidersForBot, nameForBot } from '../team-share/name-for-bot'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { botOfSession } from '../chats/bot-session-tabs'
 import { botSessionAgent } from './bot-preamble'
@@ -128,22 +129,19 @@ export function createBotWriterLines(runtime: OrcaRuntimeService): BotWriterLine
         return null
       }
       const provider = readAgentSessionRecordStore()?.getRecord(sessionId)?.provider
-      // An email some account has for a name never goes into a bot's words.
-      const quoted = (names: readonly (string | null)[]) =>
-        names.flatMap((name) =>
-          name?.trim() && !name.includes('@')
-            ? [quotedFor(botSessionAgent(bot.agent, provider), inlineUntrusted(name, 80))]
-            : []
-        )
+      const quote = (name: string) =>
+        quotedFor(botSessionAgent(bot.agent, provider), inlineUntrusted(name, 80))
+      const who = writers.people.flatMap(([, name]) => nameForBot(name) ?? []).map(quote)
       // Outside Orca the bot may repeat it to anyone, so it names nobody else.
       const outside = turns.some((turn) => turn.inConversation)
-      const owner = outside ? null : hostOwnerName()
-      const admins = outside ? [] : quoted(records.shareRoles.adminNames(bot.id, owner))
+      const [owner = 'your owner', ...admins] = outside
+        ? []
+        : decidersForBot(records.shareRoles.teamOf(bot.id), hostOwnerName(), quote)
       return {
         text: writerText(writers.kind, {
-          who: quoted(writers.people.map(([, name]) => name)).join(' and ') || 'whoever wrote this',
-          owner: quoted([owner])[0] ?? 'your owner',
-          admins: admins.join(' or ') || 'your owner or an Admin',
+          who: who.join(' and ') || 'whoever wrote this',
+          owner,
+          admins: outside ? 'your owner or an Admin' : [owner, ...admins].join(' or '),
           now: turns.every(({ turn }) => actsForOwner(turn.wrote ?? []))
             ? 'your owner'
             : 'somebody else'
