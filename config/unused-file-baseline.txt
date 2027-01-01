@@ -62,7 +62,11 @@
 1 src/renderer/src/components/right-sidebar/checks-panel/presentation/checks-pane-details.tsx # pull request sidebar Checks tab list, pending wiring in PR #69606
 1 src/renderer/src/components/right-sidebar/checks-panel/presentation/checks-pane-row.tsx # pull request sidebar Checks tab list, pending wiring in PR #69606
 1 src/renderer/src/components/right-sidebar/checks-panel/presentation/checks-pane.tsx # pull request sidebar Checks tab list, pending wiring in PR #69606
+1 src/renderer/src/components/right-sidebar/checks-panel/presentation/pull-request-branch-line.tsx # pull request sidebar header, pending wiring after PR #73515
+1 src/renderer/src/components/right-sidebar/checks-panel/presentation/pull-request-header-menu.tsx # pull request sidebar header, pending wiring after PR #73515
+1 src/renderer/src/components/right-sidebar/checks-panel/presentation/pull-request-header-title.tsx # pull request sidebar header, pending wiring after PR #73515
 1 src/renderer/src/components/right-sidebar/checks-panel/presentation/pull-request-inline-diff-body.tsx # pull request Changes tab inline diffs, pending wiring in PR #69606
+1 src/renderer/src/components/right-sidebar/checks-panel/presentation/pull-request-sidebar-header.tsx # pull request sidebar header, pending wiring after PR #73515
 1 src/renderer/src/components/right-sidebar/checks-panel/pull-request-sidebar-telemetry.ts # pull request sidebar telemetry, pending wiring in PRs #69606 and #89683
 1 src/renderer/src/components/right-sidebar/checks-panel/review-actions/load-changed-file-diff.ts # pull request Changes tab inline diffs, pending wiring in PR #69606
 1 src/renderer/src/components/right-sidebar/checks-panel/review-actions/load-inline-diff-highlighter.ts # pull request Changes tab inline diffs, pending wiring in PR #69606

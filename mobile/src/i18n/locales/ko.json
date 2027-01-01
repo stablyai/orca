@@ -4162,8 +4162,7 @@
       "removeReviewer": "{{login}} 제거",
       "requested": "요청됨",
       "reviewed": "리뷰 완료",
-      "title": "리뷰어",
-      "loadFailed": "리뷰어를 불러오지 못했습니다. 새로고침을 눌러 다시 시도하세요."
+      "title": "리뷰어"
     },
     "tab": {
       "updated": "{{time}} 업데이트됨",
