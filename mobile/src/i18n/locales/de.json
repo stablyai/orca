@@ -3695,6 +3695,8 @@
       "removeHost": "Host entfernen",
       "removeHostMessage": "„{{name}}“ entfernen? Eine erneute Kopplung ist später möglich.",
       "deleteFailed": "„{{name}}“ konnte nicht gelöscht werden",
+      "archiveScriptFailed": "Das Archivierungsskript ist fehlgeschlagen.",
+      "archiveScriptUnconfirmed": "Es konnte nicht bestätigt werden, dass das Archivierungsskript abgeschlossen wurde.",
       "sleep": "In Ruhezustand versetzen",
       "unpin": "Anheftung aufheben",
       "rename": "Umbenennen",
@@ -7279,7 +7281,9 @@
       "letBotReactHelp": "Jedes Ergebnis startet einen Durchgang, damit {{name}} darauf reagieren kann.",
       "time": "Uhrzeit",
       "minute": "Minute",
-      "runs": "Ausführung"
+      "runs": "Ausführung",
+      "changedSinceTyped": "Der gespeicherte Text wurde geändert, seit du das eingegeben hast. Beim Speichern wird er ersetzt.",
+      "useStoredText": "Gespeicherten Text verwenden"
     },
     "botEvents": {
       "label": "Ereignisse",
@@ -9832,6 +9836,7 @@
         "invitedYou": "{{owner}} hat dich eingeladen",
         "view": "Einladung ansehen",
         "sharedWithYou": "{{owner}} hat ihn mit dir geteilt",
+        "ownChats": "Du bekommst eigene Chats auf dem Computer von {{owner}} und nutzt die Konten von {{owner}}.",
         "ownWorkspace": "Du bekommst eigene Chats, Terminals und Browser-Tabs auf dem Computer von {{owner}} und nutzt die Konten von {{owner}}.",
         "everyoneSeesChats": "Alle mit Zugriff sehen alle Chats von {{name}}.",
         "pausesThere": "Er pausiert, solange dieser Computer aus ist.",

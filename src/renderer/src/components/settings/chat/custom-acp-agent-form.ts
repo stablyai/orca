@@ -2,16 +2,14 @@ import {
   customAcpAgentConfigSchema,
   formatCustomAcpArgsText,
   formatCustomAcpEnvText,
-  isReservedCustomAcpAgentId,
-  isValidCustomAcpAgentId,
   parseCustomAcpArgsText,
-  parseCustomAcpEnvText,
   type CustomAcpAgentConfig,
   type CustomAcpAgentPermissionModes
 } from '#shared/acp/custom-acp-agents'
 import { isValidCustomAcpHttpsUrl } from '#shared/acp/custom-acp-agent-icon'
 import { withoutPastedWindowsPathWrapping } from '#shared/file-access/typed-wsl-host-path'
 import type { Translate } from '@/i18n/use-translate'
+import { checkCustomAgentCoreFields } from './custom-agent-core-fields-check'
 
 export type CustomAcpAgentFormState = {
   name: string
@@ -129,65 +127,11 @@ export function parseCustomAcpAgentForm(
   const id = derivedId
   // Compared with the saved command below, so read it the way the schema saves it.
   const command = withoutPastedWindowsPathWrapping(form.command).trim()
-  if (!name) {
-    return {
-      ok: false,
-      error: t('settings.chat.customAcp.errorName', 'Enter a display name for this agent.')
-    }
+  const core = checkCustomAgentCoreFields({ name, id, command, envText: form.envText }, otherIds, t)
+  if (!core.ok) {
+    return core
   }
-  if (!id) {
-    return {
-      ok: false,
-      error: t('settings.chat.customAcp.errorIdRequired', 'Enter an identifier for this agent.')
-    }
-  }
-  if (isReservedCustomAcpAgentId(id)) {
-    return {
-      ok: false,
-      error: t(
-        'settings.chat.customAcp.errorIdReserved',
-        '“{{id}}” is reserved for a built-in agent. Choose another id.',
-        { id }
-      )
-    }
-  }
-  if (!isValidCustomAcpAgentId(id)) {
-    return {
-      ok: false,
-      error: t(
-        'settings.chat.customAcp.errorIdFormat',
-        'Id must start with a letter and use only letters, digits, hyphens, or underscores.'
-      )
-    }
-  }
-  if (otherIds.includes(id)) {
-    return {
-      ok: false,
-      error: t(
-        'settings.chat.customAcp.errorIdDuplicate',
-        'An agent with id “{{id}}” already exists.',
-        { id }
-      )
-    }
-  }
-  if (!command) {
-    return {
-      ok: false,
-      error: t('settings.chat.customAcp.errorCommand', 'Enter the executable or path to launch.')
-    }
-  }
-
-  const { env, invalidLines } = parseCustomAcpEnvText(form.envText)
-  if (invalidLines.length > 0) {
-    return {
-      ok: false,
-      error: t(
-        'settings.chat.customAcp.errorEnv',
-        'Invalid environment variable line: {{line}}. Use KEY=value.',
-        { line: invalidLines[0] }
-      )
-    }
-  }
+  const { env } = core
 
   const parsedModes = parseCustomAcpPermissionModes(form, t)
   if (!parsedModes.ok) {
