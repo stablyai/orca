@@ -283,3 +283,25 @@ it('opens the chats after a restart before it asks what a Member may do in one',
     ).not.toMatchObject(refusedAsMember)
   }
 })
+
+it('tells a Member nothing of a chat they don’t see by how it refuses a message', async () => {
+  const r = await rig()
+  await saveTeam(r, team('member'))
+  const mate = await matesComputer(r)
+  const answers: unknown[] = []
+  for (const [chatId, agent] of [
+    [O, 'claude'],
+    [O, 'codex'],
+    ['no-such-chat', 'claude']
+  ] as const) {
+    const answer = await mate.call('agentSession.send', {
+      envelope: envelope(chatId, `op-${agent}`),
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Hi' }] },
+      targetSelection: { agent }
+    })
+    answers.push(answer.ok ? 'sent' : answer.error)
+  }
+  expect(['claude', 'codex']).toContain(r.host.deps.store.getRecord(O)!.provider)
+  expect(answers[0]).toMatchObject({ code: 'forbidden' })
+  expect(answers).toEqual([answers[0], answers[0], answers[0]])
+})

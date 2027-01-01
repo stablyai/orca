@@ -286,13 +286,19 @@ const MemberParams = lazyZodSchema(() =>
   })
 )
 
-/** Whether a message's pick is what its chat is set to anyway: every send names an agent. */
+/** Whether a message's pick is what its chat is set to anyway: every send names an agent. Never for a
+ *  chat they don't see, so the answer tells nothing of it. */
 function picksWhatChatHas(
+  context: RpcContext,
+  scope: BotShareCallerScope,
   pick: { agent?: unknown; options?: Record<string, string> },
   chats: readonly string[]
 ): boolean {
   const store = getStructuredAgentSessionHost()?.deps.store
   return chats.every((sessionId) => {
+    if (!botShareReachesSession(context.runtime, scope, sessionId)) {
+      return false
+    }
     const record = store?.getRecord(sessionId)
     const has = record?.stagedTargetSelection ?? { agent: record?.provider, options: undefined }
     return (
@@ -331,7 +337,8 @@ function onlyAnAdminMay(
   ) {
     return true
   }
-  const changesPick = pick && !(name === 'agentSession.send' && picksWhatChatHas(pick, chats))
+  const changesPick =
+    pick && !(name === 'agentSession.send' && picksWhatChatHas(context, scope, pick, chats))
   return (MEMBERS_OWN_CHAT.has(name) || Boolean(changesPick)) && !ownsChats(context, scope, chats)
 }
 
