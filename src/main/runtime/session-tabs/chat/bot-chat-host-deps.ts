@@ -3,7 +3,8 @@ import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-s
 import type { botStructuredSessionWiring } from '../../../bots/chats/bot-structured-session-wiring'
 import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
 import { knownBotOwnNames } from '../../../bots/access/bot-own-names'
-import { botGitHubOf, NO_ACCOUNT, noGitHubEnv } from '../../../bots/github/bot-github-runtime'
+import { botGitHubOf, noGitHubEnv } from '../../../bots/github/bot-github-runtime'
+import { NO_ACCOUNT, noteStartedAccount } from '../../../bots/github/started-github-account'
 import { gitHubIsHandledOutside } from '../../../bots/github/bot-github-sign-in'
 import { sharesToolProcess } from '../../../agent-acp/acp-launch-registry'
 import {
@@ -75,16 +76,16 @@ export function botChatHostDeps(
       const db = orchestration.getExistingOrchestrationDbForReceipts()
       const isWithout = db !== null && chatStartsWithoutGitHub(db, record.sessionId)
       noteChatStart(record.sessionId, isWithout)
-      gitHub.noteStart(record.sessionId, null)
+      noteStartedAccount(record.sessionId, null)
       if (isWithout) {
         return noGitHubEnv(env)
       }
       if (wired.readOnlySession(record.sessionId)) {
         return {}
       }
-      const isApart = !sharesToolProcess(record.provider) && !gitHubIsHandledOutside(env)
       if (!(await gitHub.mayChangeChats())) {
-        gitHub.noteStart(record.sessionId, isApart ? NO_ACCOUNT : null)
+        const isApart = !sharesToolProcess(record.provider) && !gitHubIsHandledOutside(env)
+        noteStartedAccount(record.sessionId, isApart ? NO_ACCOUNT : null)
         return {}
       }
       const { botOfWorkerChat } = await import('../../../bots/github/bot-of-worker-chat')
@@ -92,9 +93,6 @@ export function botChatHostDeps(
       const bot =
         botOfHomeWorkspace(bots.records.list(), record.location.workspaceId) ??
         (worker?.working ? worker.bot : null)
-      if (bot && isApart && (await gitHub.isNeverItsPerson(bot))) {
-        noteChatStart(record.sessionId, true)
-      }
       return gitHub.launchEnv(record.sessionId, bot, record.provider, env)
     },
     assertQueuedMessageAllowed: (

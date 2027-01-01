@@ -99,7 +99,6 @@ export function createClaudeCodeProcessSpawn(
     prefixArgs?: readonly string[]
     /** The chat whose agent should run under the terminal daemon, so it outlives a restart. */
     relayChatKey?: string
-    env?: Record<string, string>
     /** Its MCP servers and per-task stop declaration, noted on the relay so a reattach knows them. */
     options?: {
       mcpServers?: Readonly<Record<string, McpServerConfig>>
@@ -157,9 +156,7 @@ export function createClaudeCodeProcessSpawn(
               markers: CLAUDE_RELAY_WORK_MARKERS,
               keep: claudeRelayKeepFor(
                 args,
-                await claudeLaunchToolsKey(launch?.options?.mcpServers, launch?.env).catch(
-                  () => ''
-                ),
+                await claudeLaunchToolsKey(launch?.options?.mcpServers).catch(() => ''),
                 launch?.options?.perTaskStopAffordance
               ),
               inheritedEnv,

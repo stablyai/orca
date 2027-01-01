@@ -1,18 +1,6 @@
 /** Orca's folder for bots' git and gh: `bin/gh` (the stand-in), `gh` (gh's own), git settings files. */
 export const BOT_GITHUB_DIR_ENV = 'ORCA_BOT_GITHUB_DIR'
 
-/** The GitHub id of the account a chat's agent was started with; only where its bot has one. */
-export const BOT_GITHUB_ACCOUNT_ENV = 'ORCA_BOT_GITHUB_ACCOUNT'
-
-/** What a kept agent is compared by, so that one started with another account isn't kept. */
-export function withGitHubAccount(
-  toolsKey: string,
-  env: Readonly<Record<string, string | undefined>> | undefined
-): string {
-  const account = env?.[BOT_GITHUB_ACCOUNT_ENV]
-  return toolsKey && account ? `${toolsKey}+${account}` : toolsKey
-}
-
 /** The raw commands of Orca's CLI that the stand-in and git run. */
 export const BOT_GH_COMMAND = 'bot-gh'
 export const BOT_GIT_CREDENTIAL_COMMAND = 'bot-git-credential'

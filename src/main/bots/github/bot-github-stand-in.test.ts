@@ -13,6 +13,7 @@ import {
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { _resetSecretStoreForTests, setSecretStore } from '#shared/secure-storage/secret-store'
 import { CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE } from '#shared/connectors/connector-works-as'
+import { readAccountNote, withAccountNote } from './started-github-account'
 import { botGitHubOf } from './bot-github-runtime'
 import { BotGitHubSignIns } from './bot-github-sign-in'
 import { prepareBotGitHubStandIn } from './bot-github-stand-in'
@@ -339,6 +340,13 @@ it("knows an open chat that started with another account than its bot's", async 
       await start()
       expect(await isOld()).toBe(false)
     }
+    // An agent that outlived Orca keeps what it was started with, whatever its chat's new start says.
+    await connect('2')
+    const note = withAccountNote({ note: 'tools=a' }, await start())?.note
+    expect(readAccountNote('chat', note)).toBe('tools=a')
+    expect(await isOld()).toBe(false)
+    expect(readAccountNote('chat', 'tools=a')).toBe('tools=a')
+    expect(await isOld()).toBe(true)
     // Signing in again as the same account reaches the chat at its next command.
     await connect('2')
     await start()
