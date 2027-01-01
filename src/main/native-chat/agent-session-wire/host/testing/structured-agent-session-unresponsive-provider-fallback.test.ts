@@ -422,8 +422,12 @@ it.each([
   expect(store.getRecord(SESSION)?.provider).toBe('claude')
 })
 
-it('never moves a bot chat whose refused send was a person’s queued pick that Orca drained', async () => {
-  const { store, journal, events, fence, host } = await botChat()
+/** A message a person queued during a turn, drained by Orca after it and refused as the agent could not start. */
+async function refusedQueuedSend(
+  { journal, fence, host }: Awaited<ReturnType<typeof botChat>>,
+  text: string,
+  options: Parameters<QueuedMessageTestRig['send']>[2] = {}
+): Promise<string> {
   const workingTurn = (state: 'running' | 'completed') =>
     journal.appendItem(
       { provider: 'codex', threadId: 'thread-1', turnId: 'working-turn', ordinal: 0 },
@@ -438,15 +442,13 @@ it('never moves a bot chat whose refused send was a person’s queued pick that 
     )
   await rig!.settleAccepted(await rig!.workingSend(), 'user-item-1')
   await workingTurn('running')
-  const queued = await rig!.send('use the bigger model', 'queue-if-active', {
-    targetSelection: { agent: 'claude', options: { model: 'claude-opus-4-1' } }
-  }).result
+  const queued = await rig!.send(text, 'queue-if-active', options).result
   if (!queued.ok || !('queued' in queued.value)) {
-    throw new Error(`expected the pick to queue, got ${JSON.stringify(queued)}`)
+    throw new Error(`expected the message to queue, got ${JSON.stringify(queued)}`)
   }
   await workingTurn('completed')
   const { messageId } = queued.value.queued
-  // The queue drains the pick after the turn ends, on its own schedule.
+  // The queue drains it after the turn ends, on its own schedule.
   let handed = ''
   await eventually(async () => {
     handed = await rig!.handoffId(messageId)
@@ -461,12 +463,33 @@ it('never moves a bot chat whose refused send was a person’s queued pick that 
       { surface: 'rejection' }
     )
   })
+  return handed
+}
+
+it('never moves a bot chat whose refused send was a person’s queued pick that Orca drained', async () => {
+  const chat = await botChat()
+  const id = await refusedQueuedSend(chat, 'use the bigger model', {
+    targetSelection: { agent: 'claude', options: { model: 'claude-opus-4-1' } }
+  })
 
   expect(
-    await host.usageLimitContinue.fallback.moveUnresponsive(SESSION, { refusedSend: handed })
+    await chat.host.usageLimitContinue.fallback.moveUnresponsive(SESSION, { refusedSend: id })
   ).toBe('none')
-  expect(events).toEqual([])
-  expect(store.getRecord(SESSION)?.provider).toBe('claude')
+  expect(chat.events).toEqual([])
+  expect(chat.store.getRecord(SESSION)?.provider).toBe('claude')
+})
+
+it('carries a refused message that Orca had drained from the queue', async () => {
+  const chat = await botChat()
+  const id = await refusedQueuedSend(chat, 'the queued work')
+
+  expect(
+    await chat.host.usageLimitContinue.fallback.moveUnresponsive(SESSION, { refusedSend: id })
+  ).toBe('sent')
+  expect((await pendingBody(chat.journal))?.blocks).toContainEqual({
+    type: 'text',
+    text: 'the queued work'
+  })
 })
 
 it('moves a bot chat whose turn Orca stopped as hung, and only that turn', async () => {

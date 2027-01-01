@@ -361,7 +361,9 @@ describe('the model-wait notice', () => {
     const agentFallback = vi.fn(() => true)
     const watch = new ChatWorkerModelWait(
       { getDb: () => db, notify: () => {}, isWaitingForMail: () => false, agentFallback },
-      journal
+      journal,
+      undefined,
+      Date.now
     )
     watch.observe(SESSION, 'working')
     for (let minute = 0; minute < 30; minute += 5) {

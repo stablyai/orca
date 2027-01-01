@@ -61,7 +61,9 @@ function chatWorker() {
       isWaitingForMail: () => false,
       isWaitingForQuestion: () => false
     },
-    journal
+    journal,
+    undefined,
+    Date.now
   )
   const taskId = db.tasks.createTask({ spec: 'work', runId: run.id }).id
   const dispatchId = createRootDispatch(db, taskId, formatOrcaSessionAddress(SESSION)).id

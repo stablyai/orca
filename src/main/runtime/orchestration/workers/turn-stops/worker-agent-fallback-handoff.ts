@@ -8,6 +8,7 @@ import {
   type WorkerFallbackEntry,
   type WorkerFallbackTrigger
 } from '#shared/orchestration/workers/worker-agent-fallback'
+import { watchReplacedWorkerStops } from '../../../rpc/methods/orchestration/worker/stop/replaced-worker-stop-watch'
 import { parseRecordedWorkerLaunchOptions } from '../../../rpc/methods/orchestration/worker/start/launch/recorded-worker-launch-options'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { OrchestrationDb } from '../../db/orchestration-db'
@@ -162,7 +163,12 @@ const sameStop = (a: HandedStop, b: HandedStop): boolean =>
 export class WorkerAgentFallbackHandoffs {
   private readonly handoffs = new Map<string, Handoff>()
 
-  constructor(private readonly move: (move: WorkerAgentFallbackMove) => Promise<void>) {}
+  constructor(
+    private readonly move: (move: WorkerAgentFallbackMove) => Promise<void>,
+    /** Watches for someone stopping the worker from its hand-off on, until the returned call. */
+    private readonly watchStops: (dispatchId: string, movedFrom?: string) => () => void = () =>
+      () => {}
+  ) {}
 
   handOff(
     db: OrchestrationDb,
@@ -196,6 +202,7 @@ export class WorkerAgentFallbackHandoffs {
       return false
     }
     const entry: Handoff = { running: true, first: handed }
+    const unwatch = this.watchStops(id, plan.movedFrom)
     this.handoffs.set(id, entry)
     const deliver = this.delivery(entry)
     let delivered = false
@@ -218,6 +225,7 @@ export class WorkerAgentFallbackHandoffs {
           }
         })
         .finally(() => {
+          unwatch()
           entry.running = false
           this.settle(entry)
         })
@@ -345,11 +353,14 @@ export function workerAgentFallbackHandOff(
 ): WorkerAgentFallbackHandOff {
   let entry = runtimeHandoffs.get(runtime)
   if (!entry) {
-    const handoffs = new WorkerAgentFallbackHandoffs(async (move) => {
-      const { moveWorkerToFallbackAgent } =
-        await import('../../../rpc/methods/orchestration/worker/start/worker-agent-fallback-move')
-      return moveWorkerToFallbackAgent(runtime, move)
-    })
+    const handoffs = new WorkerAgentFallbackHandoffs(
+      async (move) => {
+        const { moveWorkerToFallbackAgent } =
+          await import('../../../rpc/methods/orchestration/worker/start/worker-agent-fallback-move')
+        return moveWorkerToFallbackAgent(runtime, move)
+      },
+      (dispatchId, movedFrom) => watchReplacedWorkerStops(runtime, dispatchId, movedFrom).done
+    )
     entry = { handoffs, handOff: handoffs.handOff.bind(handoffs) }
     runtimeHandoffs.set(runtime, entry)
   }

@@ -22,7 +22,8 @@ export function watchReplacedWorkerStops(
   replacements.set(runtime, all)
   const open = all.open.get(dispatchId) ?? new Set<Replacement>()
   all.open.set(dispatchId, open)
-  const replacement: Replacement = { cancelled: false }
+  // A stop between the hand-off and its move cancels the move too.
+  const replacement: Replacement = { cancelled: [...open].some((other) => other.cancelled) }
   open.add(replacement)
   const cancelled = () =>
     replacement.cancelled || (movedFrom !== undefined && all.cancelled.has(movedFrom))

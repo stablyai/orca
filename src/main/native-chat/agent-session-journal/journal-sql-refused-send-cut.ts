@@ -128,7 +128,8 @@ function refusedCarry(
     }
   }
   const target = { sessionId: state.scope.sessionId, epoch: state.scope.epoch }
-  const cardId = submission.keptAsQueuedMessageId ?? submission.clientMessageId
+  const cardId =
+    submission.keptAsQueuedMessageId ?? submission.queuedMessageId ?? submission.clientMessageId
   const row = journalDomainQueueRow(state.scope.db, target, cardId)
   if (row?.card.state === 'returned') {
     const { card } = row

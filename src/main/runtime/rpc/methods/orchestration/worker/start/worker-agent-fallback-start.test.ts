@@ -7,6 +7,7 @@ import {
 import { reportNeverReadyWorkerStart } from '../../../../../orchestration/workers/turn-stops/awaiting-worker-start-report'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import { moveWorkerToFallbackAgent } from './worker-agent-fallback-move'
+import { stopWorkerAndHelpers } from '../worker-stop'
 import { failWorkerStartWithReceipt } from './worker-start-receipt'
 import { listedFallbackWorker, movedTo } from './worker-agent-fallback-move.test-fixture'
 
@@ -60,6 +61,28 @@ describe('worker fallback agents when the agent cannot start', () => {
       agentFallback: { trigger: 'start-failed' }
     })
     expect(fixture.db.dispatches.getDispatchContext(screened.taskId)?.id).toBe(screened.dispatchId)
+  })
+
+  it('starts nothing for an ended worker someone stops before its move begins', async () => {
+    const { fixture, start } = listedWorker()
+    const first = await start()
+    fixture.db.db
+      .prepare(`UPDATE worker_dispatches SET state='starting' WHERE dispatch_id=?`)
+      .run(first.dispatchId)
+    const failed = fixture.db.workerDispatches.failWorkerStart(
+      first.dispatchId,
+      'agent_readiness',
+      'not ready in time'
+    )
+    const handOff = workerAgentFallbackHandOff(fixture.runtime)
+    reportNeverReadyWorkerStart(fixture.db, failed, 'screen', () => {}, handOff)
+    await stopWorkerAndHelpers(fixture.runtime, first.dispatchId, undefined)
+
+    // Mail of the stop or of a move: either ends the hand-off.
+    await vi.waitFor(() =>
+      expect(fixture.db.db.prepare('SELECT id FROM messages').all()).toHaveLength(1)
+    )
+    expect(fixture.db.dispatches.getDispatchContext(first.taskId)?.id).toBe(first.dispatchId)
   })
 
   it('starts the next agent when the agent exits during the start’s own readiness wait', async () => {
