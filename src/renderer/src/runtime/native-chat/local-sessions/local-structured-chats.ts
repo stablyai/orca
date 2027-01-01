@@ -41,7 +41,7 @@ function subscribe(listener: () => void): () => void {
 }
 
 /** Asks this machine's runtime whether it holds a structured chat. */
-export async function readLocalStructuredAgentSessionsHeld(): Promise<boolean> {
+async function readLocalStructuredAgentSessionsHeld(): Promise<boolean> {
   if (isWebClientLocation()) {
     return false
   }
@@ -59,7 +59,7 @@ export async function readLocalStructuredAgentSessionsHeld(): Promise<boolean> {
 }
 
 /** This machine's runtime holds a structured chat. */
-export function useLocalStructuredAgentSessionsHeld(): boolean {
+function useLocalStructuredAgentSessionsHeld(): boolean {
   return useSyncExternalStore(
     subscribe,
     () => held,

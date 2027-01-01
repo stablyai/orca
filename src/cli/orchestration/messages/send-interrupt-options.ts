@@ -10,7 +10,7 @@ import { getOptionalStringFlag } from '../../arguments/flags'
 import type { RuntimeClient } from '../../runtime/client'
 import { RuntimeClientError, type RuntimeCallOptions } from '../../runtime/connection/types'
 
-export type SendDeliveryMode = 'queue' | 'immediate'
+type SendDeliveryMode = 'queue' | 'immediate'
 
 function assertImmediateDeliveryCapability(capabilities: readonly unknown[]): void {
   if (!capabilities.includes(ORCHESTRATION_SEND_DELIVERY_MODE_RUNTIME_CAPABILITY)) {

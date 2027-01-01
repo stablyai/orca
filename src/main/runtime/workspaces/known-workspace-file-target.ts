@@ -17,7 +17,7 @@ export type FileTargetRequest =
   | { workspaceId: string; relativePath: string }
   | { absolutePath: string; executionHostId: ExecutionHostId; alias?: string }
 
-export type RuntimeWorkspaceFileTargetHost = {
+type RuntimeWorkspaceFileTargetHost = {
   getStore(): RuntimeStore | null
   listResolvedWorktrees(): Promise<ResolvedWorktree[]>
   peekResolvedWorktrees(): readonly ResolvedWorktree[] | undefined

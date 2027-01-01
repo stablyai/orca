@@ -1,3 +1,4 @@
+import { markdownPreviewLine } from '../../components/markdown/parsing/markdown-preview-line'
 import { agentStatusGroup, type AgentListRow } from '../agent-list-rows'
 import type { RowThread, ThreadAddress } from './row-thread'
 
@@ -8,7 +9,6 @@ export type ThreadSubject = Readonly<{
   /** What keeps it from being marked done is the user's answer. */
   waiting: boolean
   title: string
-  workspaceName: string
 }>
 
 export function rowThreadSubject(row: AgentListRow): ThreadSubject | null {
@@ -18,8 +18,7 @@ export function rowThreadSubject(row: AgentListRow): ThreadSubject | null {
         address: { hostId: row.hostId, executionHost: entry.executionHost?.id, id: thread.id },
         thread,
         waiting: agentStatusGroup(row.dotState) === 'needs-you',
-        title: row.title,
-        workspaceName: entry.workspaceName
+        title: markdownPreviewLine(row.title) || row.title
       }
     : null
 }

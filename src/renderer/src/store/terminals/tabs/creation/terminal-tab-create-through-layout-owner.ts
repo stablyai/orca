@@ -58,7 +58,7 @@ export function withMainTerminalFacts(tab: TerminalTab): TerminalTab {
 }
 
 /** Creation facts carried by drawn-ahead `createTerminalTab` commands. */
-export function terminalCreationFields(tab: TerminalTab) {
+function terminalCreationFields(tab: TerminalTab) {
   return {
     defaultTitle: tab.defaultTitle ?? tab.title,
     ...mainFirstTerminalCreationFields(tab)

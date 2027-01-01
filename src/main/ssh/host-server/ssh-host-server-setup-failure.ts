@@ -2,7 +2,7 @@ import type { SshManagedServerNodeDownloadBlocked } from '#shared/remote-runtime
 import { errorMessage } from '#shared/errors/error-message'
 import { isSftpSessionClosedError } from '../file-transfer/ssh-file-transfer-abort'
 import { OrcadLaunchReadinessError } from '../../managed-server/activation/orcad-active-readiness'
-import { nodeDownloadBlockedMirror } from '../../managed-server/install/node-download-blocked'
+import { nodeDownloadBlockedMirror } from '../../managed-server/install/node-runtime/node-download-blocked'
 
 // Bounds a failure's detail; the host log tail inside it is already capped.
 const MAX_FAILURE_DETAIL_CHARS = 16_000

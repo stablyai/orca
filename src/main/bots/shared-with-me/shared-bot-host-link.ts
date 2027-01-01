@@ -41,6 +41,8 @@ export type SharedBotHostLink = {
   /** The dial in flight, or how the link stands now. */
   settled: () => Promise<Settled>
   request: (method: string, params: unknown) => Promise<RuntimeRpcResponse<unknown>>
+  /** Unsubscribes diagnostics, marks closed, and settles any pending dial without closing the transport yet. */
+  detach: () => void
   close: () => void
 }
 
@@ -211,6 +213,12 @@ export function sharedBotHostLink(deps: {
       }
     }
   }
+  const detach = (): void => {
+    stopListening()
+    setLink('unpaired')
+    closed = true
+    settleDial('unpaired')
+  }
   return {
     current: () => link,
     hostFull: () => hostFull && deps.hasCredential(),
@@ -244,11 +252,9 @@ export function sharedBotHostLink(deps: {
           )
         : Promise.reject(new Error('shared host not connected'))
     },
+    detach,
     close: () => {
-      stopListening()
-      setLink('unpaired')
-      closed = true
-      settleDial('unpaired')
+      detach()
       endSharedBotHostConnections(environmentId)
     }
   }

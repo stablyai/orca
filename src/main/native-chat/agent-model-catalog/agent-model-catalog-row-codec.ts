@@ -214,6 +214,26 @@ export function parseCatalogEntry(
     unavailable,
     verifiedAt
   )
+  const retention = asPlainRecord(row.hermesRetention)
+  if (
+    entry?.agent === 'hermes' &&
+    discovered &&
+    !inputStamp &&
+    verifiedAt === undefined &&
+    typeof retention?.stamp === 'string' &&
+    typeof retention.at === 'number' &&
+    Number.isFinite(retention.at) &&
+    retention.at <= entry.fetchedAt
+  ) {
+    entry.hermesRetention = {
+      stamp: retention.stamp,
+      at: retention.at,
+      restored: true,
+      ...(retention.recovery === true && { recovery: true }),
+      ...(Array.isArray(retention.added) &&
+        retention.added.every((id) => typeof id === 'string') && { added: retention.added })
+    }
+  }
   const fallback = asPlainRecord(row.startupFallback)
   if (
     entry?.agent === 'dsh' &&
@@ -241,6 +261,7 @@ function persistedEntry(entry: AgentModelCatalogEntry): unknown {
     ...(entry.configured ? { configured: entry.configured } : {}),
     ...(entry.inputStamp !== undefined ? { inputStamp: entry.inputStamp } : {}),
     ...(entry.verifiedAt !== undefined ? { verifiedAt: entry.verifiedAt } : {}),
+    ...(entry.hermesRetention && { hermesRetention: entry.hermesRetention }),
     ...(entry.startupFallback &&
       entry.verifiedAt === undefined && { startupFallback: entry.startupFallback }),
     ...(entry.unavailable ? { unavailable: true } : {})

@@ -3,6 +3,7 @@
 // opens its page where that host's own pages open, and the host finishes on its own.
 import { useEffect, useSyncExternalStore } from 'react'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { hostAccountSignInFailureText } from '@/runtime/provider-accounts/sign-in/host-account-sign-in-failure-text'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type {
   OrcaAccountApprovalPrompt,
@@ -23,16 +24,16 @@ import {
   MAX_SIGN_IN_FOLLOW_MS,
   resolveWaitingSignInPrompt,
   waitBotHostSignInStep
-} from './bot-host-orca-account-browser'
+} from './bots/hosts/bot-host-orca-account-browser'
 import { refreshBotHost } from './bot-host-refresh'
-import { onBotHostSignInMayHaveChanged } from './bot-host-sign-in-changes'
+import { onBotHostSignInMayHaveChanged } from './bots/hosts/bot-host-sign-in-changes'
 import { botHostGeneration, onBotHostCameBack } from './bot-host-link-read'
 import {
   IDLE,
   newBotHostAccountEntry,
   type BotHostAccountEntry,
   type BotHostSignInView
-} from './bot-host-orca-account-entry'
+} from './bots/hosts/bot-host-orca-account-entry'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export type { BotHostSignInView }
@@ -287,7 +288,9 @@ async function follow(
       entry.flowId = null
       setSignIn(
         hostId,
-        flow.phase === 'failed' ? { phase: 'failed', error: flow.error ?? '' } : IDLE
+        flow.phase === 'failed'
+          ? { phase: 'failed', error: hostAccountSignInFailureText(flow) }
+          : IDLE
       )
       void refreshBotHostOrcaAccount(hostId)
       return

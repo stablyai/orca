@@ -19,7 +19,7 @@ type WorkerTranscriptActivityBlock = Extract<
   { type: 'text' | 'subagent-group' | 'subagent' | 'background-task' }
 >
 
-export type WorkerTranscriptActivityBlockBounders = {
+type WorkerTranscriptActivityBlockBounders = {
   clipMetadata: (value: string) => string
   clipText: (value: string) => string
   boundEntryId: (value: string) => string

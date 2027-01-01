@@ -43,7 +43,7 @@ import {
 import { translate } from '@/i18n/i18n'
 
 /** Title snapshots use one restart-stable authority; revisions are comparable only within it, never across authorities. */
-export const TITLE_DERIVED_AGENT_ROW_AUTHORITY_ID = 'renderer-title-projection'
+const TITLE_DERIVED_AGENT_ROW_AUTHORITY_ID = 'renderer-title-projection'
 
 const EMPTY_RUNTIME_TITLES: Record<string, Record<number, string>> = {}
 const EMPTY_LIVE_PTY_IDS: Record<string, string[]> = {}

@@ -21,7 +21,7 @@ import {
 import { canCommandCodeOutputOwnPane } from '../../agent-completion/command-code/command-code-output-ownership'
 import { isRemoteExecutionHostPtyId } from '#shared/execution-host/remote-execution-host-pty-id'
 
-export type ParkedTerminalCommandStatusPolicy = {
+type ParkedTerminalCommandStatusPolicy = {
   onCommandFinished: (bestEffortExitCode: number | null) => void
   onCommandCodeWorking: (prompt: string) => void
   onCommandCodeDone: (prompt: string) => void
@@ -197,7 +197,7 @@ export function createParkedTerminalCommandStatusPolicy(options: {
         return
       }
       // Commands can change HEAD/index; nudge git UI immediately rather than wait for polling.
-      dispatchTerminalCommandFinishedEvent(worktreeId, bestEffortExitCode)
+      dispatchTerminalCommandFinishedEvent(worktreeId, bestEffortExitCode, paneKey)
       void retireForegroundAgentUnlessConfirmed()
       // Mirror SSH’s unprobed same-turn drop; local PTYs require mounted foreground confirmation against nested-shell 133;D.
       if (parseAppSshPtyId(ptyId) === null) {

@@ -56,7 +56,7 @@ export type PlannedRestoreWindow<Kind extends FullAppWindowKind = FullAppWindowK
 export type PlannedPrimaryRestoreWindow = PlannedRestoreWindow<'main'>
 export type PlannedSecondaryRestoreWindow = PlannedRestoreWindow<SecondaryAppWindowKind>
 
-export type WindowRestoreFilterResult =
+type WindowRestoreFilterResult =
   | {
       readonly restorable: true
       readonly payload?: unknown

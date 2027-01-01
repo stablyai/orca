@@ -18,6 +18,7 @@ import { endStackDrag, runStackMotion } from './host-stack-motion.web'
 import { useHostStackBackSwipe } from './use-host-stack-back-swipe.web'
 import { readReduceMotion } from '../platform/accessibility/use-reduced-motion.web'
 import { useShellOpenTarget } from './use-shell-open-target.web'
+import { useNextScreenPreload } from './next-screen-preload.web'
 import { useReportedPageLocation } from './use-reported-page-location.web'
 import { trailOf } from './restore/route-trail'
 import { HostSidebarShownContext } from '../layout/host-sidebar-reveal'
@@ -25,6 +26,7 @@ import {
   BackClaimScopeContext,
   RouteBackActiveContext,
   RouteBesideHostListContext,
+  RouteLeftContext,
   RouteShownContext
 } from './route-shown'
 import {
@@ -140,6 +142,8 @@ function HostStackView({ animation }: { animation: HostStackAnimation }) {
     idle: transition === null && animation !== 'none',
     onFollowUnder: setSwipeUnderKey
   })
+  const atRest = released && transition === null && swipeUnderKey === null
+  useNextScreenPreload(atRest ? routes.at(-1)?.name : undefined)
   const underKey = transition?.kind === 'push' ? transition.underKey : swipeUnderKey
   // Keep one keyed sibling list so moving the leaving screen to the end preserves its mount.
   const slots = transition?.kind === 'pop' ? [...routes, transition.leaving] : routes
@@ -182,6 +186,7 @@ function HostStackView({ animation }: { animation: HostStackAnimation }) {
             routeKey={route.key}
             nodes={nodes.current}
             visible={route.key === topKey || leaving || route.key === underKey}
+            leaving={leaving}
             onPainted={released ? null : release}
           >
             <RouteBackActiveContext value={route.key === topKey}>
@@ -203,17 +208,24 @@ function StackScreen({
   routeKey,
   nodes,
   visible,
+  leaving,
   onPainted,
   children
 }: {
   routeKey: string
   nodes: Map<string, HTMLElement>
   visible: boolean
+  leaving: boolean
   onPainted: (() => void) | null
   children: ReactNode
 }) {
   const styles = useThemedStyles(stylesSheet)
   const transparent = isOverlayPageRoute(usePathname())
+  const leavingRef = useRef(leaving)
+  useLayoutEffect(() => {
+    leavingRef.current = leaving
+  })
+  const left = useCallback(() => leavingRef.current, [])
   const reportToDocument = useRouteScreenPaintReporter()
   // Pass the screen's paint on to the document's one report, and learn it here too while the stack waits for it.
   const report = useCallback(() => {
@@ -240,7 +252,9 @@ function StackScreen({
     >
       <RouteScreenPaintProvider report={report}>
         <BackClaimScopeContext value={routeKey}>
-          <RouteShownContext value={visible}>{children}</RouteShownContext>
+          <RouteLeftContext value={left}>
+            <RouteShownContext value={visible}>{children}</RouteShownContext>
+          </RouteLeftContext>
         </BackClaimScopeContext>
       </RouteScreenPaintProvider>
     </View>

@@ -94,7 +94,7 @@ export function computeWorkspaceOwnerFact(
   }
 }
 
-export function sameWorkspaceOwnerFact(
+function sameWorkspaceOwnerFact(
   left: WorkspaceOwnerFact | undefined,
   right: WorkspaceOwnerFact
 ): boolean {

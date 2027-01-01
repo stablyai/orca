@@ -35,6 +35,7 @@ import { captureOrcadActivationSnapshot } from './orcad-activation-snapshot-capt
 import { joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
 import { computeLocalOrcadBuildHash } from '../install/orcad-local-build-hash'
 import { preflightOrcadCandidate } from './orcad-candidate-preflight'
+import { asQuotedError } from './orcad-quoted-error'
 import type { OrcadActivationLockControl } from './orcad-activation-lock'
 import type { OrcadActivateTransaction } from './orcad-activation-transaction'
 import {
@@ -120,7 +121,10 @@ export async function activateInstalledOrcad(
     asksCandidate
   )
   if ('failure' in preflight) {
-    return notActivated(preflight.code, preflight.failure, { startCheckFailed: true })
+    return notActivated(preflight.code, preflight.failure, {
+      startCheckFailed: true,
+      ...asQuotedError(preflight.quotedError)
+    })
   }
   const { hostDaemonProtocols } = preflight
   plan = planFor(census, hostDaemonProtocols)
@@ -331,6 +335,8 @@ export async function activateInstalledOrcad(
     }
     return notActivated(code, explained, {
       startCheckFailed: true,
+      // The server's own last words stay in view.
+      ...(explained === located ? asQuotedError(launchError) : {}),
       ...(launchError instanceof OrcadLaunchBlockedError && !incumbent
         ? { launchBlocked: launchError }
         : {})

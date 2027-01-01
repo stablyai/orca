@@ -19,7 +19,7 @@ function readWindowScale(window: BrowserWindow): number {
     ? ratio / window.webContents.getZoomFactor()
     : screen.getDisplayMatching(window.getBounds()).scaleFactor
 }
-export function readScreencastHostDeviceScaleFactor(guest: WebContents): number {
+function readScreencastHostDeviceScaleFactor(guest: WebContents): number {
   // Server windows use offscreen:true, whose compositor defaults to 1 regardless of the display.
   if (guest.isOffscreen()) {
     return 1

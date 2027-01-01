@@ -19,7 +19,7 @@ import { isFileMissing } from '#shared/errors/errno-code'
 import { errorMessage } from '#shared/errors/error-message'
 
 export const HOST_INSTANCE_FILENAME = 'orca-host-instance.json'
-export const ORCA_INSTANCE_ID_ENV = 'ORCA_INSTANCE_ID'
+const ORCA_INSTANCE_ID_ENV = 'ORCA_INSTANCE_ID'
 const MAX_HOST_INSTANCE_FILE_BYTES = 4 * 1024
 const IDENTITY_FILENAMES = [
   E2EE_KEYPAIR_FILENAME,
@@ -29,7 +29,7 @@ const IDENTITY_FILENAMES = [
 ] as const
 const STAGED_SUFFIX = '.next'
 /** Replaced identity files are moved here so an unwanted rotation can be undone by hand. */
-export const IDENTITY_BACKUPS_DIRNAME = 'orca-identity-backups'
+const IDENTITY_BACKUPS_DIRNAME = 'orca-identity-backups'
 const MAX_IDENTITY_BACKUPS = 5
 const BACKUP_NAME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z-[0-9a-f]{6}$/
 

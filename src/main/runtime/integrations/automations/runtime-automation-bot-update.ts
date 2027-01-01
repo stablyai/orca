@@ -20,6 +20,7 @@ import type {
 } from './runtime-automation-run-context'
 import type { Bot } from '#shared/bot-types'
 import {
+  assertBotAutomationAgentExists,
   assertBotHearsEventTriggers,
   assertNoBotOwnedSettings,
   botAutomationAgent,
@@ -107,6 +108,9 @@ export async function patchBotAutomationUpdate(
     : patch.bot
       ? botAutomationAgent(patch.bot, bot)
       : botAutomationSetup(current.bot, bot).agent
+  if (patch.bot) {
+    assertBotAutomationAgentExists(store, patch.bot, current.bot)
+  }
   assertNoBotOwnedSettings(updates, agent)
   patch.bot &&= await withCheckedBotChat(
     withSavedHome(patch.bot, current.bot),

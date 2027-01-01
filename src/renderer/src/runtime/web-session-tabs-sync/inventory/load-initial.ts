@@ -29,7 +29,7 @@ import { applyWebSessionTabsStorePatch } from '../snapshots/store-patch'
 import { applyReceivedAgentSenderPublications } from '../tracking/received-agent-sender-publications'
 import { isHostMirroredWorktree } from '../identity/host-mirrored-worktree'
 
-export type InitialSessionTabsLoadArgs = {
+type InitialSessionTabsLoadArgs = {
   environmentId: string
   expectedEnvironmentConnectionGeneration: number
   expectedEnvironmentPairingRevision: number | undefined

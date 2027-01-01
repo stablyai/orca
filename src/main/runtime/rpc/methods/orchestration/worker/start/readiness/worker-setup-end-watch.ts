@@ -11,7 +11,7 @@ import {
 } from '../../../../../../terminal/wait/launched-agent-composer-readiness'
 import type { WorkerReadinessWaitArgs } from './worker-start-background-readiness'
 
-export type SetupEnd = { at: number; failed: boolean }
+type SetupEnd = { at: number; failed: boolean }
 
 /** When a wait-for-setup pane's wrapper printed that Setup ended, watched from the agent's launch so
  *  later agent output can't push the line out of the pane's recent bytes. */

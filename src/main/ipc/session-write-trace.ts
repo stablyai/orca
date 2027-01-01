@@ -227,10 +227,14 @@ export function registerSessionReadAndFlushHandlers(
       ) {
         const sender = resolveSender(event)
         if (!sender) {
+          if (partitions.overlay.inDesktopRun && patch.draftsSet) {
+            throw new Error('No window for server edits')
+          }
           return
         }
         await partitions.ready()
         applyRemoteDesktopOverlayPatch(remoteServerLayouts, environmentId, sender.windowKey, patch)
+        return partitions.overlay.afterPatch()
       }
     }
   )

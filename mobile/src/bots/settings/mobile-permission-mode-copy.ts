@@ -1,6 +1,6 @@
 // A chat permission mode's name and what it does, in the phone's language. The keys and English match
 // the desktop composer's (native-chat-permission-mode-labels.ts), so both catalogs share translations.
-import type { AgentChatPermissionMode } from '../../../../src/shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentChatPermissionMode } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { Translate } from '../../i18n/mobile-i18n'
 
 export function mobilePermissionModeLabel(mode: AgentChatPermissionMode, t: Translate): string {

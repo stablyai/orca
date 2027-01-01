@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
 import type { Store } from '../../persistence/loading-store/store'
 import type { Repo } from '#shared/repository/repo-types'
-import { isFolderRepo } from '#shared/repository/repo-kind'
+import { getRepoKind, isFolderRepo } from '#shared/repository/repo-kind'
 import { DEFAULT_REPO_BADGE_COLOR } from '#shared/repository/appearance/repo-badge-color'
 import { getGitCloneFailureMessage } from '#shared/git/remotes/git-clone-failure-message'
 import { gitSpawnAfterWindowsEnvironmentReady } from '../../git/command-runner/git-spawn'
@@ -25,7 +25,7 @@ import {
 import {
   type ClaimedCloneTarget,
   cleanupClaimedCloneTarget,
-  cloneUrlFromForgePage,
+  cloneUrlFromPaste,
   deriveValidatedClonePath,
   getClonePathComparisonKey,
   getSavedProjectPathKeys
@@ -39,15 +39,22 @@ import { errorMessage } from '#shared/errors/error-message'
 import { detectRepoLocalMetadata } from '../../repository-icons/repo-icon-autodetect'
 import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/worktree-root-preparation'
 import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
+import {
+  endProjectAdd,
+  keepProjectRow,
+  startProjectAdd
+} from '../../persistence/tracking-repos/project-add-claims'
 import { emitRepoAdded } from './repo-added-telemetry'
 import { notifyReposChanged } from '../../runtime/events/repos-changed-notification'
 import { runWithResolvedClonePathLock } from '../../git/repositories/cloning/clone-path-lock'
+import { isHostShuttingDown, onHostShutdown } from '../../host/host-shutdown-state'
 import { emitCloneProgressFromText } from './repo-clone-progress'
 import { resolveClonedFolderConversion } from '../../workspaces/catalog/folder-repo-git-conversion'
 import { findExtraFolderWorkspaceIds } from '../../workspaces/catalog/folder-workspace-meta-presence'
 import type { RepositoryMetadataOwner } from '../../workspaces/catalog/imported-folder-project-link'
 import {
   abortActiveDesktopClones,
+  abortDesktopClonesForShutdown,
   addPendingDesktopCloneController,
   cleanupOwnedDesktopCloneTarget,
   clearActiveDesktopClone,
@@ -68,18 +75,23 @@ export function registerRepoCloneHandlers(
   ipc.handle('repos:cloneAbort', async () => {
     abortActiveDesktopClones()
   })
+  if (process.platform !== 'win32') {
+    onHostShutdown(abortDesktopClonesForShutdown)
+  }
 
   // Remote projects can share this path string without belonging to this clone host.
-  const findLocalSaved = (pathKeys: string[]): Repo | undefined =>
+  const findLocalSaved = (pathKeys: string[], kind?: 'git'): Repo | undefined =>
     store
       .getRepos()
       .find(
         (r) =>
+          (!kind || getRepoKind(r) === kind) &&
           pathKeys.includes(getClonePathComparisonKey(r.path)) &&
           getRepoExecutionHostId(r) === LOCAL_EXECUTION_HOST_ID
       )
 
-  const finalizeClonedRepo = async (repo: Repo, reused: boolean): Promise<Repo> => {
+  const finalizeClonedRepo = async (found: Repo, reused: boolean): Promise<Repo> => {
+    const repo = keepProjectRow(store, found)
     await prepareLocalWorktreeRootForRepo(store, repo)
     invalidateAuthorizedRootsCache()
     notifyReposChanged(mainWindow)
@@ -92,23 +104,30 @@ export function registerRepoCloneHandlers(
   )
 
   ipc.handle('repos:clone', async (event, requested: RepoCloneArgs): Promise<Repo> => {
-    const args = { ...requested, url: cloneUrlFromForgePage(requested.url) }
-    const { clonePath, saved } = await admitClonePath(
-      store,
-      deriveValidatedClonePath(args),
-      args.url
-    )
-    if (saved) {
-      emitRepoAdded('clone_url', true, true)
-      return saved
-    }
-    // Register before canonicalization and lock wait so Cancel can abort at any pre-spawn point.
+    // Register before the first await so Cancel can abort at any pre-spawn point.
     const pendingController = new AbortController()
     addPendingDesktopCloneController(pendingController)
+    // This handler loads on first use, so its shutdown listener may have run already.
+    if (process.platform !== 'win32' && isHostShuttingDown()) {
+      pendingController.abort()
+    }
     let savedPathKeys: string[] = []
-    const findSaved = (): Repo | undefined => findLocalSaved(savedPathKeys)
+    const add = startProjectAdd()
+    const findSaved = (kind?: 'git'): Repo | undefined => findLocalSaved(savedPathKeys, kind)
     let repo: Repo
     try {
+      const url = await cloneUrlFromPaste(requested.url, requested.destination)
+      const args = { ...requested, url }
+      const { clonePath, saved } = await admitClonePath(
+        store,
+        deriveValidatedClonePath(args),
+        args.url
+      )
+      throwIfSignalAborted(pendingController.signal)
+      if (saved) {
+        emitRepoAdded('clone_url', true, true)
+        return saved
+      }
       repo = await runWithResolvedClonePathLock(
         clonePath,
         async ({ lockKey, resolvedClonePath, resolvedDestination }) => {
@@ -130,7 +149,7 @@ export function registerRepoCloneHandlers(
               )
               if (reused) {
                 emitRepoAdded('clone_url', true, true)
-                return reused
+                return keepProjectRow(store, reused)
               }
               throwIfSignalAborted(pendingController.signal)
               await ensureDirectory(resolvedDestination)
@@ -157,6 +176,8 @@ export function registerRepoCloneHandlers(
                     // Suppress Windows Git Credential Manager OAuth windows during noninteractive cloning (#7652).
                     env: promptGuardGitEnv(),
                     signal: pendingController.signal,
+                    // Cancel must also reach Git's transport children, which hold stderr open.
+                    detached: process.platform !== 'win32',
                     stdio: ['ignore', 'ignore', 'pipe']
                   }
                 )
@@ -195,7 +216,7 @@ export function registerRepoCloneHandlers(
                   return
                 }
                 settled = true
-                clearActiveDesktopClone(proc)
+                clearActiveDesktopClone(metadata)
 
                 const cloneSucceeded = !err && code === 0 && !signal
                 if (!cloneSucceeded) {
@@ -271,6 +292,11 @@ export function registerRepoCloneHandlers(
               kind: 'git',
               executionHostId: LOCAL_EXECUTION_HOST_ID
             })
+            // Another add of the same project can finish during detection.
+            const lateWinner = findSaved('git')
+            if (lateWinner) {
+              return await finalizeClonedRepo(lateWinner, true)
+            }
             const repo: Repo = {
               id: randomUUID(),
               path: repoPath,
@@ -296,6 +322,7 @@ export function registerRepoCloneHandlers(
       )
     } finally {
       deletePendingDesktopCloneController(pendingController)
+      endProjectAdd(add)
     }
     enqueueMetadata([repo])
     return repo

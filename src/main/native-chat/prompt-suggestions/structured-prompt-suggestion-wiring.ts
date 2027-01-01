@@ -44,7 +44,7 @@ export type StructuredPromptSuggestionControllerDeps = {
   maxConcurrent?: number
 }
 
-export type CommittedRootTurnEdge =
+type CommittedRootTurnEdge =
   | { kind: 'none' }
   | { kind: 'running' }
   | {

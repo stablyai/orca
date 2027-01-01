@@ -9,7 +9,7 @@ import type {
 } from './renderer-reply-source'
 import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 
-export function requestSleepingPaneWake(
+function requestSleepingPaneWake(
   window: RendererRelayWindow,
   payload: SleepingAgentWakeRequest,
   replySource: RendererReplySource

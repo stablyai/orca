@@ -7,6 +7,7 @@ import type {
   TargetUsageReadProvider
 } from '../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { CodexAccountService } from '../codex-accounts/service'
+import type { ShownCodexResetOffer } from '#shared/agent-accounts/codex/codex-reset-credit-scope'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import { getSelectedClaudeAccountIdForTarget } from '../claude-accounts/selection/runtime-selection'
 import { getSelectedCodexAccountIdForTarget } from '../codex-accounts/account-management/runtime-selection'
@@ -46,8 +47,8 @@ export function registerRateLimitHandlers(
     rateLimits.refreshCodexForUser(target)
   )
   // Why: managed desktop resets must share the mobile mutation queue and durable ledger.
-  ipc.handle('rateLimits:consumeCodexResetCredit', () =>
-    codexAccounts.consumeCurrentRateLimitResetCredit()
+  ipc.handle('rateLimits:consumeCodexResetCredit', (_event, shown?: ShownCodexResetOffer | null) =>
+    codexAccounts.consumeShownRateLimitResetCredit(shown ?? null)
   )
   ipc.handle('rateLimits:refreshClaudeForTarget', (_event, target: RateLimitRuntimeTarget) =>
     rateLimits.refreshClaudeForTarget(target, true)

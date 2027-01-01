@@ -163,7 +163,7 @@ class AgentSessionListingOrder {
 /** Lookup keys of the loaded chats, mapped to the chats that answer to them: built once per store
  *  authority, then kept by committed record writes, so a keyed question never walks the history.
  *  Derived only; nothing is saved. */
-export class AgentSessionConversationKeyIndex {
+class AgentSessionConversationKeyIndex {
   /** Keys are not stored per chat: a commit re-derives the old ones from the chat's prior view. */
   private readonly sessionsByKey = new Map<string, Set<string>>()
 

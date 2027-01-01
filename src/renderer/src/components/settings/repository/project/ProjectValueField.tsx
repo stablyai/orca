@@ -67,6 +67,9 @@ export function ProjectValueField({
       inputRef.current?.focus()
     },
     onKeyDown: (event: React.KeyboardEvent) => {
+      if (event.nativeEvent.isComposing) {
+        return
+      }
       if (multiline ? isScreenSubmitShortcut(event) : event.key === 'Enter') {
         event.preventDefault()
         onSubmit()

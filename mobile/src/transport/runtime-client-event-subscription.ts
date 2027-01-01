@@ -1,4 +1,4 @@
-import type { RuntimeClientEventStreamMessage } from '../../../src/shared/remote-runtime/session-graph/runtime-client-events'
+import type { RuntimeClientEventStreamMessage } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import {
   subscribeSharedClientEvents,
   type SharedClientEventsClient

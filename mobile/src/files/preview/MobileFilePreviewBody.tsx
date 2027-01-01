@@ -14,10 +14,10 @@ import { MobileHtmlPreview } from './documents/MobileHtmlPreview'
 import { MobileSvgPreview } from './documents/MobileSvgPreview'
 import {
   MobileLoadErrorState,
-  MobileOfflineState,
   MobileStateView,
   type MobileStateAction
 } from '../../components/feedback/MobileStateView'
+import { MobileOfflineState } from '../../components/host-connection/MobileOfflineState'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { useWorkspaceRouteHandoff } from '../../navigation/workspace-route-handoff'
@@ -83,7 +83,7 @@ export function MobileFilePreviewBody({
     return <MobileStateView loading title={preview.message} />
   }
   if (preview.status === 'waiting') {
-    return <MobileOfflineState onReconnect={options.onRetry} />
+    return <MobileOfflineState />
   }
   if (preview.status === 'error') {
     return (

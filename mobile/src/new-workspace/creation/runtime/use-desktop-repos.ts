@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { cachedHostRepos } from '../../../host-screen/catalog/host-list-queries'
 import { listHostRepos } from '../../../worktree/repositories/server-repos'
+import { useClientState } from '../../../query/host-mutation'
 import type { MobileWorkspaceRepo } from '../forms/new-worktree-modal-types'
 
 /** The paired computer's own projects: its cached rows at once, then its answer. */
@@ -24,9 +25,11 @@ export function useDesktopRepos({
   // Null until a read fails; an empty string is a refusal with no reason to show.
   const [loadError, setLoadError] = useState<string | null>(null)
   const [loadAttempt, setLoadAttempt] = useState(0)
+  // Read again after an outage: a read caught by it fails, and nobody would ask a second time.
+  const online = useClientState(client) === 'connected'
 
   useEffect(() => {
-    if (!visible || !client) {
+    if (!visible || !client || !online) {
       return
     }
     let stale = false
@@ -57,7 +60,7 @@ export function useDesktopRepos({
     return () => {
       stale = true
     }
-  }, [visible, client, hostId, loadAttempt])
+  }, [visible, client, hostId, loadAttempt, online])
 
   return {
     repos,

@@ -12,7 +12,7 @@ import {
   runtimeVisibleProjectCatalog
 } from '../../workspaces/catalog/runtime-visible-catalog'
 
-export type SidebarProjectCatalogStore = Pick<
+type SidebarProjectCatalogStore = Pick<
   RuntimeStore,
   | 'getRepos'
   | 'getProjects'

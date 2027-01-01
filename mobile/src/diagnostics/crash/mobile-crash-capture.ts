@@ -19,7 +19,7 @@ import {
   type MobileCrashReport
 } from './mobile-crash-report'
 import { createMobileCrashStore, MAX_MOBILE_CRASH_REPORTS } from './mobile-crash-store'
-import { isRecord } from '../../../../src/shared/validation/record'
+import { isRecord } from '#shared/validation/record'
 
 function environment(): MobileCrashEnvironment {
   const platform = Platform.OS === 'ios' ? 'ios' : 'android'
@@ -216,8 +216,7 @@ function isSavedJsFatal(entry: Record<string, unknown>, build: string | undefine
     mobileCrashStore.takeNativeEcho({
       from: entry.from - IOS_ECHO_LEAD_MS,
       to: entry.to + IOS_ECHO_LAG_MS,
-      // The build number alone: MetricKit's version string is not known to match the app's own.
-      ...(build ? { build: build.slice(build.indexOf(' ') + 1) } : {})
+      ...(build ? { build } : {})
     })
   )
 }

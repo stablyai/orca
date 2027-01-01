@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import * as z from 'zod'
-import { REMOTE_SERVER_UPDATE_MOBILE_CAPABILITY } from '../../../../../src/shared/remote-runtime/host-catalog/remote-server-update'
-import type { RemoteServerUpdateSupport } from '../../../../../src/shared/remote-runtime/host-catalog/remote-server-update'
+import { REMOTE_SERVER_UPDATE_MOBILE_CAPABILITY } from '#shared/remote-runtime/host-catalog/remote-server-update'
+import type { RemoteServerUpdateSupport } from '#shared/remote-runtime/host-catalog/remote-server-update'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { subscribeSharedClientEvents } from '../../../transport/connection/shared-client-events'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../../transport/rpc/rpc-operation-result-reader'
 import { SwitchRow } from '../../workspace-options/workspace-option-rows'
+import { failToast } from '../../../components/feedback/fail-toast'
 
 const SettingsSchema = z.looseObject({
   settings: z.looseObject({ serverAutomaticUpdates: z.boolean().optional().catch(undefined) })
@@ -95,7 +96,7 @@ export function useServerAutomaticUpdates(props: {
         // Another device may have changed it while this was on its way.
         void read(client)
       } catch {
-        showToast(t('host.updates.automaticNotSaved', 'Couldn’t save the setting'))
+        failToast(showToast, t('host.updates.automaticNotSaved', 'Couldn’t save the setting'))
         // A lost reply may have saved it all the same.
         await read(client)
       }

@@ -116,7 +116,7 @@ export function registerSessionWriteBaselineRunner(runner: BaselineRunner | null
   sessionWriteBaselineRunner = runner
 }
 
-export function runWithSessionWriteHydrationBaseline(apply: () => void): void {
+function runWithSessionWriteHydrationBaseline(apply: () => void): void {
   if (sessionWriteBaselineRunner) {
     sessionWriteBaselineRunner.runHydration(apply)
   } else {

@@ -32,7 +32,7 @@ import {
   type AgentSessionRecordCommand
 } from './agent-session-record-command'
 
-export type AgentSessionOperationMutation =
+type AgentSessionOperationMutation =
   | (AgentSessionOperationAcceptance & { outcome: AgentSessionOperationOutcome })
   | Parameters<typeof settleAgentSessionOperationInto>[1]
 
@@ -187,6 +187,9 @@ export function applyAgentSessionStoreMutation(
     }
     case 'clear':
       commitConversationClearRecord(state, mutation.clear)
+      if (facts.continueCut) {
+        cancelContinue(state, mutation.clear.sessionId, facts.continueCut)
+      }
       settleAgentSessionOperationInto(state, {
         ...mutation.operation,
         outcome: {

@@ -10,7 +10,7 @@ import { selectFolderWorkspaces } from '../../workspaces/catalog/workspace-recor
 import { resolveUnifiedTabCreatePlacement } from './tabs-create-placement'
 import type { TabSplitTarget } from './tabs-slice-contract'
 
-export type ContentTabOpenPlacement = {
+type ContentTabOpenPlacement = {
   groupId: string
   afterTabId?: string
   split?: NewGroupSplit

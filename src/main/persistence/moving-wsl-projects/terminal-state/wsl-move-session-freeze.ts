@@ -37,7 +37,7 @@ import {
 
 const CHAT_TAB_FIELDS = ['unifiedTabs', 'tabGroups', 'tabGroupLayouts'] as const
 
-export function keepWslMoveFrozenSessions(
+function keepWslMoveFrozenSessions(
   next: WorkspaceSessionState,
   prior: WorkspaceSessionState | undefined,
   isFrozen: (workspaceId: string) => boolean,

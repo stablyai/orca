@@ -4,8 +4,8 @@ import {
   recordDraft,
   replaceRecordEntries
 } from '@/store/record-transitions/keyed-record-transitions'
-export const RECENTLY_CLOSED_AGENT_STATUS_TAB_IDS_MAX = 1024
-export const RECENTLY_RETIRED_AGENT_STATUS_PANE_KEYS_MAX = 1024
+const RECENTLY_CLOSED_AGENT_STATUS_TAB_IDS_MAX = 1024
+const RECENTLY_RETIRED_AGENT_STATUS_PANE_KEYS_MAX = 1024
 
 // delete-then-set for LRU recency, then evict oldest keys past the cap (Record iterates
 // insertion order); safe because a status for a tab closed >MAX tabs ago cannot still arrive.

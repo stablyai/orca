@@ -1,7 +1,7 @@
 import {
   DeviceCredentialInstalledSchema,
   PairingGetEndpointsResultSchema
-} from '../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
+} from '#shared/remote-runtime/relay/mobile-relay-credential-contract'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
 

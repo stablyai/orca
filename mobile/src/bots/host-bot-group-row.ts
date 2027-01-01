@@ -1,14 +1,11 @@
-import type { BotGroup } from '../../../src/shared/bots/groups/bot-group'
-import {
-  botPreviewFacts,
-  botPreviewSignal
-} from '../../../src/shared/bots/sidebar/bot-collapsed-preview'
-import { botGroupStatusOf } from '../../../src/shared/bots/groups/bot-group-status'
-import type { BotSidebarEntryActivity } from '../../../src/shared/bots/sidebar/bot-sidebar-view'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
+import { botPreviewFacts, botPreviewSignal } from '#shared/bots/sidebar/bot-collapsed-preview'
+import { botGroupStatusOf } from '#shared/bots/groups/bot-group-status'
+import type { BotSidebarEntryActivity } from '#shared/bots/sidebar/bot-sidebar-view'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { getWorktreeDotStatus } from '../worktree/workspace-list/workspace-list-ordering'
 import type { WorkspaceListItem, Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { mobileBotGroupFaces } from './host-bot-row-facts'

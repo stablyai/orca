@@ -37,7 +37,7 @@ export function isBrowserPageDefinitivelyGone(error: unknown): boolean {
 
 const replayingEnvironmentIds = new Set<string>()
 
-export type ClientHostedBrowserCloseIntentReplayStore = {
+type ClientHostedBrowserCloseIntentReplayStore = {
   clientHostedBrowserCloseIntentsByEnvironment: ClientHostedBrowserCloseIntentsByEnvironment
   clearClientHostedBrowserCloseIntents: (
     environmentId: string,

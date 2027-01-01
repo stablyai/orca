@@ -3,21 +3,21 @@ import { useMobileAgentMessageBotAvatar } from './mobile-agent-message-bot-avata
 import { memo, useContext, useMemo, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { Bot, ChevronRight, Terminal } from 'lucide-react-native'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import type {
   AgentMessageSender,
   AgentMessageSource
-} from '../../../../../../src/shared/agent-session/journal/agent-session-message-source'
+} from '#shared/agent-session/journal/agent-session-message-source'
 import {
   agentMessageCanCopy,
   agentMessageSenderCanOpen
-} from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
+} from '#shared/agent-session/view/messages/agent-message-presentation'
 import {
   foldedMailSenderLabel,
   isSelfNamedScriptSender,
   type FoldedMailCardModel,
   type FoldedMailItem
-} from '../../../../../../src/shared/agent-session/view/messages/folded-mail-card'
+} from '#shared/agent-session/view/messages/folded-mail-card'
 import { mobileNativeChatDisplayCopyText } from '../messages/mobile-native-chat-display-copy'
 import { MobileNativeChatMarkdown } from '../message-content/MobileNativeChatMarkdown'
 import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'

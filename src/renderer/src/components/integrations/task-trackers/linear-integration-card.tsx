@@ -1,4 +1,7 @@
-import { taskProviderErrorMessage } from '@/lib/work-items/task-provider-error-copy'
+import {
+  taskProviderErrorMessage,
+  taskProviderErrorText
+} from '@/lib/work-items/task-provider-error-copy'
 import { UnsealedCredentialNotice } from '../../provider-accounts/UnsealedCredentialNotice'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -136,6 +139,9 @@ function LinearIntegrationCardView({
   }, [hostKey])
 
   const workspaces = linearStatus.workspaces ?? []
+  const works =
+    connected &&
+    (!linearStatus.credentialError || workspaces.some((workspace) => !workspace.credentialError))
   const subordinateRowClass = useIntegrationSubordinateRowClass(
     'flex flex-wrap items-center gap-x-3 gap-y-2'
   )
@@ -207,6 +213,9 @@ function LinearIntegrationCardView({
                   {workspaces.map((workspace) => {
                     const testResult = testResultByWorkspace[workspace.id]
                     const testing = testingWorkspaceId === workspace.id
+                    const accessError = workspace.credentialError
+                      ? taskProviderErrorText(workspace.credentialError, undefined, t)
+                      : null
                     return (
                       <div key={workspace.id} className={subordinateRowClass}>
                         <div className="min-w-0 grow basis-48">
@@ -217,10 +226,13 @@ function LinearIntegrationCardView({
                             {workspace.displayName}
                             {workspace.email ? ` · ${workspace.email}` : ''}
                           </p>
+                          {accessError ? (
+                            <p className="wrap-anywhere text-xs text-destructive">{accessError}</p>
+                          ) : null}
                         </div>
                         <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-3">
                           {' '}
-                          {testResult?.state === 'ok' ? (
+                          {testResult?.state === 'ok' && !accessError ? (
                             <span className="flex shrink-0 items-center gap-1 text-xs text-status-success">
                               <CheckCircle2 className="size-3.5" />
                               {t(
@@ -229,7 +241,7 @@ function LinearIntegrationCardView({
                               )}
                             </span>
                           ) : null}
-                          {testResult?.state === 'error' ? (
+                          {testResult?.state === 'error' && testResult.error !== accessError ? (
                             <span className="flex min-w-0 max-w-[220px] shrink items-center gap-1 truncate text-xs text-destructive">
                               <AlertCircle className="size-3.5 shrink-0" />
                               <span className="truncate">{testResult.error}</span>
@@ -300,7 +312,7 @@ function LinearIntegrationCardView({
       icon={<LinearIcon className="size-5" />}
       name="Linear"
       description={
-        connected
+        works
           ? t(
               workspaces.length === 1
                 ? 'auto.components.settings.task.tracker.integration.cards.connectedWorkspaceSingular'
@@ -323,9 +335,9 @@ function LinearIntegrationCardView({
                 )
       }
       checking={checking}
-      statusTone={connected ? 'connected' : 'attention'}
+      statusTone={works ? 'connected' : 'attention'}
       statusLabel={
-        connected
+        works
           ? t(
               'auto.components.settings.task.tracker.integration.cards.statusConnected',
               'Connected'
@@ -342,12 +354,12 @@ function LinearIntegrationCardView({
           <RecheckButton onClick={connection.canRecheck === false ? null : connection.recheck} />
         ) : !checking ? (
           <Button
-            variant={connected ? 'outline' : 'default'}
+            variant={works ? 'outline' : 'default'}
             size="sm"
             disabled={writeBlockedNote !== null}
             onClick={() => setDialogOpen(true)}
           >
-            {connected
+            {works
               ? t(
                   'auto.components.settings.task.tracker.integration.cards.622c224082',
                   'Add workspace access'

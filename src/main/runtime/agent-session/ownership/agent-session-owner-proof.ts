@@ -111,7 +111,7 @@ export function launchedAgentSessionAccount(
   }
 }
 
-export type AgentSessionOwnerProofArgs = {
+type AgentSessionOwnerProofArgs = {
   sessionId: string
   fence: number
   link?: AgentSessionProviderHandleLink

@@ -1,4 +1,4 @@
-import type { MobileWebBundleErrorCode } from '../../../../src/shared/mobile-web-bundle/bundle-rpc-contract'
+import type { MobileWebBundleErrorCode } from '#shared/mobile-web-bundle/bundle-rpc-contract'
 import {
   isMobileWebBundleTransportFailure,
   readMobileWebBundleErrorCode

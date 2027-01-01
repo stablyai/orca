@@ -38,7 +38,7 @@ const groupMinBytes = (group: readonly JournalDomainHistoryHeader[], bounded: bo
   group.reduce((sum, header) => sum + minJournalDomainHistoryItemBytes(header, bounded), 0)
 
 /** Form only positional candidates through the first exact non-fitting sequence group. */
-export function formJournalDomainHistoryGroups(
+function formJournalDomainHistoryGroups(
   db: Database.Database,
   head: JournalDomainHistoryHead,
   groups: readonly JournalDomainHistoryHeader[][],

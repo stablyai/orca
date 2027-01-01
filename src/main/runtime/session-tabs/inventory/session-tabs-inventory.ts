@@ -11,7 +11,7 @@ function assertRequestActive(signal?: AbortSignal): void {
   }
 }
 
-export type SessionTabsInventoryReaderHost = {
+type SessionTabsInventoryReaderHost = {
   getKnownWorktreeIds(): Iterable<string>
   hydrateRows(worktreeId?: string, options?: HeadlessTabHydrationOptions): void
   refreshPtyRecords(): Promise<PtyControllerInventory | null>

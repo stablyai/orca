@@ -3,6 +3,22 @@ import type { Translate } from '@/i18n/use-translate'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type { Worktree } from '#shared/worktree/types'
 
+type AutomationRunDisplayWorktree = Pick<Worktree, 'displayName'>
+
+// Why shared: memoized run rows compare by identity. Rows show the run's recorded name, never this one.
+const PAIRED_OWNER_WORKTREE: AutomationRunDisplayWorktree = { displayName: '' }
+
+/** The worktree a run's table row shows, including a named one only its paired owner can open yet. */
+export function getAutomationRunDisplayWorktree(
+  run: Pick<AutomationRun, 'workspaceDisplayName'>,
+  target: { worktree: Worktree | null; viewState: { canOpen: boolean } }
+): AutomationRunDisplayWorktree | null {
+  if (target.worktree) {
+    return target.worktree
+  }
+  return target.viewState.canOpen && run.workspaceDisplayName?.trim() ? PAIRED_OWNER_WORKTREE : null
+}
+
 type AutomationRunWorkspaceDisplay = {
   rowLabel: string
   detailLabel: string

@@ -223,7 +223,7 @@ async function stoppedIncumbent(
 const LAUNCH_FAILURE_SUMMARY_MAX_CHARS = 240
 
 /** The deferral reason reaches the UI; keep the first line, never the appended orcad.log tail. */
-export function launchFailureSummary(error: unknown): string {
+function launchFailureSummary(error: unknown): string {
   const first = errorMessage(error).split(/\r?\n/u)[0]?.trim() ?? ''
   return first.length > LAUNCH_FAILURE_SUMMARY_MAX_CHARS
     ? `${sliceAtCodeUnitLimit(first, LAUNCH_FAILURE_SUMMARY_MAX_CHARS - 1)}…`

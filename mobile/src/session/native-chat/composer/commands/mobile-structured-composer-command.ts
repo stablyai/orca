@@ -1,8 +1,8 @@
-import { selectAgentSessionCurrentRequests } from '../../../../../../src/shared/agent-session/requests/agent-session-current-requests'
-import { pendingPromptsAllUnanswerableHere } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-subject'
-import type { StructuredAgentSessionState } from '../../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
-import { runningStructuredAgentSessionTurnId } from '../../../../../../src/shared/agent-session/view/structured-agent-session-live-turn'
-import { structuredSessionBackgroundTasksView } from '../../../../../../src/shared/agent-session/view/structured-session-background-tasks-view'
+import { selectAgentSessionCurrentRequests } from '#shared/agent-session/requests/agent-session-current-requests'
+import { pendingPromptsAllUnanswerableHere } from '#shared/agent-session/requests/prompts/agent-session-approval-subject'
+import type { StructuredAgentSessionState } from '#shared/agent-session/view/live-read/structured-agent-session-reducer'
+import { runningStructuredAgentSessionTurnId } from '#shared/agent-session/view/structured-agent-session-live-turn'
+import { structuredSessionBackgroundTasksView } from '#shared/agent-session/view/structured-session-background-tasks-view'
 import { mobileStructuredAgentSessionWorking } from '../../agent-session/mobile-structured-agent-session-working'
 import {
   actionableStructuredApproval,
@@ -11,19 +11,19 @@ import {
 import {
   agentSessionConversationCommandFields,
   type AgentSessionConversationCommand
-} from '../../../../../../src/shared/agent-session/conversation-context/agent-session-conversation-command'
-import type { AgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/conversation-context/agent-session-conversation-command'
+import type { AgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import {
   dispatchStructuredAgentSessionComposerCommand,
   isStructuredAgentSessionHostCommand,
   type StructuredAgentSessionCommandRefusalCause,
   type StructuredAgentSessionComposerOptions
-} from '../../../../../../src/shared/agent-session/view/structured-agent-session-composer'
+} from '#shared/agent-session/view/structured-agent-session-composer'
 import {
   conversationCommandReply,
   heldConversationCommandParts,
   structuredConversationCommandHold
-} from '../../../../../../src/shared/native-chat/input/commands/structured-conversation-command-hold'
+} from '#shared/native-chat/input/commands/structured-conversation-command-hold'
 import { mobileAgentSessionWriteNoticeText } from '../../agent-session/agent-session-write-notice-copy'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { translate } from '../../../../i18n/mobile-i18n'
@@ -31,7 +31,7 @@ import { sayMobileAgentSessionFailure } from '../../agent-session/agent-session-
 import { hostCopyMessageText } from '../../host-copy-text'
 import type { MobileNativeChatSendOutcome } from '../delivery/mobile-native-chat-send'
 import { requestStructuredAgentSessionMutation } from '../../agent-session/mobile-structured-agent-session-rpc'
-import { structuredAgentSessionCommandWriteRefusalCause } from '../../../../../../src/shared/agent-session/failures/structured-agent-session-command-refusal-cause'
+import { structuredAgentSessionCommandWriteRefusalCause } from '#shared/agent-session/failures/structured-agent-session-command-refusal-cause'
 import type { MobileNativeChatSendErrorReporter } from '../delivery/use-mobile-native-chat-send-error'
 
 /** What the phone shows at keypress that holds a command; `background` also counts the strip mid-turn. */

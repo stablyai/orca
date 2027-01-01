@@ -38,6 +38,8 @@ export type CheckpointGitTarget = {
   privateIndexOnly?: boolean
   /** Settle only once each Git child has exited, so stopping also frees the folder on Windows. */
   terminationBarrier?: boolean
+  /** Observes child exit without blocking settlement; lets capture retry scratch removal after exit. */
+  onChildTermination?: (ended: Promise<void>) => void
 }
 
 export type CheckpointGitResult = {
@@ -75,6 +77,7 @@ export async function runCheckpointGit(
     allowNonZeroExit?: boolean
     maxBuffer?: number
     terminationBarrier?: boolean
+    terminationGraceMs?: number
   } = {}
 ): Promise<CheckpointGitResult> {
   const wslDistro = checkpointWslDistro(target.cwd, target.wslDistro)
@@ -93,9 +96,19 @@ export async function runCheckpointGit(
       ...(options.terminationBarrier
         ? { terminationBarrier: process.platform === 'win32' ? true : 'wait-for-posix-group' }
         : {}),
+      ...(options.terminationGraceMs !== undefined
+        ? { terminationGraceMs: options.terminationGraceMs }
+        : {}),
       // Observed rather than passed on as a barrier, which would start Git on the main thread.
-      ...(target.terminationBarrier
-        ? { observeChildTermination: (ended) => (childEnded = ended) }
+      ...(target.terminationBarrier || target.onChildTermination
+        ? {
+            observeChildTermination: (ended) => {
+              if (target.terminationBarrier) {
+                childEnded = ended
+              }
+              target.onChildTermination?.(ended)
+            }
+          }
         : {}),
       admissionTier: target.admissionTier ?? 'interactive'
     })

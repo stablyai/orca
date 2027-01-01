@@ -2,7 +2,7 @@ import * as z from 'zod'
 import {
   MOBILE_WEB_BUNDLE_MAX_GRANTED_ROUTE_GRANTS,
   MobileWebBundleGrantNameSchema
-} from '../../../../../src/shared/mobile-web-bundle/manifest-contract'
+} from '#shared/mobile-web-bundle/manifest-contract'
 import { BRIDGE_MAX_PAGE_ROUTES, BRIDGE_MAX_ROUTE_PATHNAME_CHARS } from './bridge-caps'
 
 // Carry each route’s manifest grants, using the manifest grammar. Pattern membership alone cannot authorize a local hop under the opener’s narrower grants.

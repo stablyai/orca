@@ -18,7 +18,7 @@ import {
 import { isIdentifierAtPosition } from './navigation-worker-client'
 import { ellipsizeCodeUnits } from '#shared/text/surrogate-safe-text-slice'
 
-export type SymbolHoverPreview = {
+type SymbolHoverPreview = {
   /** Declaration signature snippet (without body). */
   signature: string
   /** Optional preceding doc comment / JSDoc / docstring lines. */
@@ -337,7 +337,9 @@ export async function resolveSymbolHoverPreview(
   }
 
   return {
-    signature: snippet.signature,
+    signature: primary.javaEnumOwner
+      ? ellipsizeCodeUnits(`${primary.javaEnumOwner}.${request.symbolName}`, MAX_SIGNATURE_CHARS)
+      : snippet.signature,
     docComment: snippet.docComment,
     locationLabel: `${primary.relativePath}:${primary.line}`,
     fenceLanguage: detectFenceLanguage(primary.relativePath)

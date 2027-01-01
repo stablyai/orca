@@ -3,7 +3,7 @@ import { translate } from '../../i18n/mobile-i18n'
 import {
   textGenerationFailureCodeFields,
   type TextGenerationFailureFields
-} from '../../../../src/shared/text-generation/text-generation-failure-copy'
+} from '#shared/text-generation/text-generation-failure-copy'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 
@@ -69,6 +69,36 @@ export const gitBulkStageRun = bindDeferredRpcOperation(
     acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
     read: rpcResultVariant('stage-accepted', unreadPayload)
+  })
+)
+
+export const gitStageRun = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'git.stage-file',
+    method: 'git.stage',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('stage-accepted', unreadPayload)
+  })
+)
+
+export const gitUnstageRun = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'git.unstage-file',
+    method: 'git.unstage',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('unstage-accepted', unreadPayload)
+  })
+)
+
+export const gitBulkUnstageRun = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'git.bulk-unstage',
+    method: 'git.bulkUnstage',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('unstage-accepted', unreadPayload)
   })
 )
 

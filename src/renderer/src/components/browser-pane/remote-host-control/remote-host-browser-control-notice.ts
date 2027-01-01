@@ -30,7 +30,7 @@ export function showRemoteHostBrowserControlNotice(
     toast.success(
       translate(
         'remoteHostBrowserControl.disallowed',
-        '{{host}} can no longer control browser tabs. Turn it back on in Settings > SSH.',
+        '{{host}} can no longer control browser tabs. Turn it back on in Settings > Remote hosts > SSH Hosts.',
         { host }
       )
     )
@@ -39,7 +39,7 @@ export function showRemoteHostBrowserControlNotice(
     toast.error(
       translate(
         'remoteHostBrowserControl.failed',
-        'Couldn’t stop {{host}}. Turn off its browser control in Settings > SSH.',
+        'Couldn’t stop {{host}}. Turn off its browser control in Settings > Remote hosts > SSH Hosts.',
         { host }
       )
     )
@@ -50,7 +50,7 @@ export function showRemoteHostBrowserControlNotice(
       id: remoteHostBrowserControlNoticeId(notice.targetId),
       description: translate(
         'remoteHostBrowserControl.description',
-        'Agents on this SSH host can open and use Orca browser tabs in its workspaces. Tabs it controls show its name. You can change this in Settings > SSH.'
+        'Agents on this SSH host can open and use Orca browser tabs in its workspaces. Tabs it controls show its name. You can change this in Settings > Remote hosts > SSH Hosts.'
       ),
       duration: Number.POSITIVE_INFINITY,
       action: {

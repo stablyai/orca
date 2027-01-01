@@ -1,5 +1,5 @@
-import { errorMessage } from '../../../../src/shared/errors/error-message'
-import { decodeBase64Bytes } from '../encryption/base64-byte-codec'
+import { errorMessage } from '#shared/errors/error-message'
+import { decodeBase64Bytes } from '#shared/text/base64-bytes'
 import { pairedE2EENativeCodec } from '../encryption/paired-e2ee-native-codec'
 import {
   mobileWebBundleBrotliRangeRead,

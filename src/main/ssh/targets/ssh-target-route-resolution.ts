@@ -25,7 +25,7 @@ import {
   isOpenSshConfigBackedTarget
 } from '../system-transport/system-ssh-args'
 
-export type SshConfigResolver = (
+type SshConfigResolver = (
   alias: string,
   options: { username?: string }
 ) => Promise<SshResolvedConfig | null>

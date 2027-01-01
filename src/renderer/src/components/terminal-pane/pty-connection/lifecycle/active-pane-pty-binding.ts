@@ -181,6 +181,7 @@ export function installActivePanePtyBinding(session: ActivePanePtyBindingSession
   session.onPtySpawn = (ptyId: string): void => {
     // Track actual fresh spawns so unused shell-startup failures remain visible; reattach/cold restore must retain ordinary exit semantics.
     session.spawnedFreshPtyId = ptyId
+    session.transport.earlyPaste?.shellStarted(ptyId, true)
     // Seed Command Code working state once bound; it has no prompt-start hook, and later hooks refine it.
     const bound = session.bindActivePanePty(ptyId, { seedInitialAgentStatus: true })
     if (!bound) {

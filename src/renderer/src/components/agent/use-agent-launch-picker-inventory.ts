@@ -43,19 +43,20 @@ import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/sessi
 import { readHostStructuredAgentsForRuntime } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 import { resolveWorktreeModelDiscoveryRuntime } from '../native-chat/session/options/catalog/native-chat-session-option-discovery'
-import { agentPickerListsCliModels } from './agent-launch-picker-cli-model-catalog'
+import { agentPickerListsCliModels } from './picker-catalog/agent-launch-picker-cli-model-catalog'
 import {
   agentPickerModelCatalogReads,
   readAgentPickerLaunchSupport
-} from './agent-launch-picker-host-reads'
+} from './picker-catalog/agent-launch-picker-host-reads'
 import { AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { hostReadsSavedModelCatalogsOnly } from '#shared/agent-session/options/model-catalog/host-model-catalog-snapshot-rules'
-import { withSavedAgentPickerAnswers } from './agent-picker-saved-answers'
+import { withSavedAgentPickerAnswers } from './picker-catalog/agent-picker-saved-answers'
+import { useCustomChatModels } from './picker-catalog/custom-chat-picker'
 import {
   useClosedAgentPickerInventory,
   type ClosedAgentPickerReads
-} from './use-closed-agent-picker-inventory'
+} from './picker-catalog/use-closed-agent-picker-inventory'
 import {
   currentAgentPickerAcquisition,
   observeAgentPickerAcquisition,
@@ -83,14 +84,44 @@ export function useAgentLaunchPickerInventory(
     useAgentLaunchPickerInventorySource(worktreeId, model, open, selected, seedSource, closedReads)
   )
 }
+export function useChatAgentPickerInventory(
+  worktreeId: string | undefined,
+  model: NewTabAgentMenuModel,
+  open: boolean,
+  selected: string,
+  customAgents: readonly string[],
+  pane?: AgentPickerEntry['agent']
+) {
+  const scope = usePickerScope(
+    worktreeId,
+    model,
+    open,
+    pane ?? (isTuiAgent(selected) ? selected : undefined)
+  )
+  const entries = useAgentPickerInventoryEntries(scope.source)
+  const customModels = useCustomChatModels(scope, customAgents, selected)
+  return { entries, customModels }
+}
+
 export function useAgentLaunchPickerInventorySource(
+  worktreeId: string | undefined,
+  model: NewTabAgentMenuModel,
+  open: boolean,
+  selected?: AgentPickerEntry['agent'],
+  seedSource?: 'configured' | 'chat',
+  closedReads?: ClosedAgentPickerReads
+): AgentPickerInventorySource {
+  return usePickerScope(worktreeId, model, open, selected, seedSource, closedReads).source
+}
+
+function usePickerScope(
   worktreeId: string | undefined,
   model: NewTabAgentMenuModel,
   open: boolean,
   selected?: AgentPickerEntry['agent'],
   seedSource: 'configured' | 'chat' = 'configured',
   closedReads: ClosedAgentPickerReads = false
-): AgentPickerInventorySource {
+) {
   const store = useAppStateView()
   const viewActive = useAppStateViewActive()
   const localCapabilities = useAppViewExternalStore(
@@ -355,5 +386,11 @@ export function useAgentLaunchPickerInventorySource(
     )
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- Only semantic inputs and visibility own observation; selected priority publishes independently after commit.
   }, [key, open, source, viewActive])
-  return source
+  return {
+    source,
+    executionHostId,
+    worktree: selector,
+    active: viewActive && open,
+    savedOnly: hostReadsSavedModelCatalogsOnly(hostCapabilities)
+  }
 }

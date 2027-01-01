@@ -1,3 +1,4 @@
+import { EPHEMERAL_VM_IPC_CHANNELS } from '#shared/backend/backend-ephemeral-vm-ipc-channels'
 import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
@@ -8,23 +9,6 @@ import { registerLazyIpcGroup, type IpcHandleRegistrar } from '../lazy-ipc-group
 const EPHEMERAL_VM_STORE_FILES = [
   'orca-ephemeral-vm-runtimes.json',
   'orca-ephemeral-vm-runtimes-write-ahead.json'
-] as const
-
-export const EPHEMERAL_VM_IPC_CHANNELS = [
-  'ephemeralVm:listRecipes',
-  'ephemeralVm:listRecipeCatalog',
-  'ephemeralVm:doctor',
-  'ephemeralVm:provision',
-  'ephemeralVm:cancelProvision',
-  'ephemeralVm:publishPendingCheckouts',
-  'ephemeralVm:listPendingCheckouts',
-  'ephemeralVm:listCredentialEnvNames',
-  'ephemeralVm:listRuntimes',
-  'ephemeralVm:attachWorkspace',
-  'ephemeralVm:cleanup',
-  'ephemeralVm:stopCleanup',
-  'ephemeralVm:forgetRuntime',
-  'ephemeralVm:getCleanupCommand'
 ] as const
 
 async function hasPersistedEphemeralVmState(userDataPath: string): Promise<boolean> {

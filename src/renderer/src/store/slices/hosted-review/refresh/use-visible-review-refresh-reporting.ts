@@ -35,7 +35,7 @@ function visibleReviewWorkspacesForState(state: AppState) {
   )
 }
 
-export function visibleReviewWorktreeIdsForState(state: AppState): string[] {
+function visibleReviewWorktreeIdsForState(state: AppState): string[] {
   // Main's coordinator polls these rows itself, so bridge rows leave the report while inactive.
   const workspaces = dropBridgeWhileInactive(visibleReviewWorkspacesForState(state))
   return [...new Set(workspaces.map(({ worktree }) => worktree.id))]
@@ -103,7 +103,7 @@ type ReviewReportInputs = Pick<AppState, (typeof REPORT_INPUT_KEYS)[number]> & {
   cards: readonly string[]
 }
 
-export function createVisibleReviewReportIdentitySelector(): (state: AppState) => string {
+function createVisibleReviewReportIdentitySelector(): (state: AppState) => string {
   let previous: ReviewReportInputs | null = null
   let identity = ''
   return (state) => {
@@ -143,7 +143,7 @@ export function createVisibleReviewReportIdentitySelector(): (state: AppState) =
   }
 }
 
-export function refreshForegroundVisibleReview(state: AppState): void {
+function refreshForegroundVisibleReview(state: AppState): void {
   const id = state.activeWorktreeId
   if (!id || !rightSidebarShowsPullRequestData(state)) {
     return

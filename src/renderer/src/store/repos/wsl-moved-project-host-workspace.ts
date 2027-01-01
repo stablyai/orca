@@ -15,12 +15,12 @@ import {
 } from '../workspaces/catalog/workspace-record-fields'
 import { wslMovedPathInDistro, wslMovedProjectHostEnvironment } from './wsl-moved-project-host-row'
 
-export type WslMovedHostCatalog = Pick<
+type WslMovedHostCatalog = Pick<
   AppState,
   'repos' | 'worktreesByRepo' | 'folderWorkspaces' | 'projectGroups' | 'runtimeEnvironments'
 >
 
-export type WslMovedHostWorkspace = {
+type WslMovedHostWorkspace = {
   environmentId: string
   /** Asked about the old folder's files; null while the host lists no workspace of the project. */
   workspace: { key: string; path: string } | null

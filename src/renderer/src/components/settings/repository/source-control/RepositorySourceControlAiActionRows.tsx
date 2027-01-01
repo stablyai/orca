@@ -64,7 +64,7 @@ export function RepositorySourceControlAiActionRows(
 
 const SelectedRepositoryActionRows = memo(
   function SelectedRepositoryActionRows({
-    repoId,
+    repo,
     repoAi,
     actionTextDrafts,
     source,
@@ -182,7 +182,7 @@ const SelectedRepositoryActionRows = memo(
           const agentSupportText = getSourceControlActionAgentSupportText(actionId, t)
           const actionDirty = actionDirtyById[actionId]
           const isSavingAction = savingActionIds[actionId] === true
-          const sectionId = getRepositorySourceControlAiActionRecipeSectionId(repoId, actionId)
+          const sectionId = getRepositorySourceControlAiActionRecipeSectionId(repo.id, actionId)
           return (
             <div
               key={actionId}
@@ -279,7 +279,7 @@ const SelectedRepositoryActionRows = memo(
                       actionId={actionId}
                       agent={effectiveAgent ?? null}
                       source={source}
-                      repoId={repoId}
+                      repo={repo}
                       repoAi={repoAi}
                       draft={{
                         ...readActionRecipeTextDraft(repoAi, actionId),

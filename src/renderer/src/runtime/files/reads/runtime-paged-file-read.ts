@@ -1,4 +1,5 @@
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
+import { decodeBase64Bytes } from '#shared/text/base64-bytes'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { BINARY_PROBE_BYTES } from '#shared/file-preview/binary-buffer'
 import {
@@ -44,7 +45,7 @@ export type RendererRuntimeFilePreviewResult = RuntimeFilePreviewResult & {
   binaryBytes?: Uint8Array<ArrayBuffer>
 }
 
-export type PagedRemoteFileRead =
+type PagedRemoteFileRead =
   | { kind: 'ok'; bytes: Uint8Array<ArrayBuffer> }
   // An older host without files.stat/files.readChunk: the caller keeps its one-reply error.
   | { kind: 'unsupported' }
@@ -97,7 +98,7 @@ export function assertStillWanted(isWanted: (() => boolean) | undefined): void {
 }
 
 /** Host calls for one file; a paired web client binds them to its own session. */
-export type ChunkedFileReader = {
+type ChunkedFileReader = {
   stat: () => Promise<RuntimeFileSnapshot>
   readChunk: (offset: number, length: number) => Promise<RuntimeFileReadChunkResult>
 }
@@ -324,11 +325,7 @@ function decodeChunk(contentBase64: unknown, bytesRead: unknown): Uint8Array {
   ) {
     throw new Error('Remote file read returned an invalid chunk')
   }
-  const binary = atob(contentBase64)
-  const bytes = new Uint8Array(binary.length)
-  for (let index = 0; index < binary.length; index += 1) {
-    bytes[index] = binary.charCodeAt(index)
-  }
+  const bytes = decodeBase64Bytes(contentBase64)
   if (bytes.length !== bytesRead) {
     throw new Error('Remote file read returned an invalid chunk')
   }

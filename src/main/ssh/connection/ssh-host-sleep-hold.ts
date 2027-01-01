@@ -22,7 +22,7 @@ export function isSshHostHeldAsleep(targetId: string): boolean {
   }
 }
 
-export const SSH_HOST_ASLEEP_ERROR_CODE = 'ssh_host_asleep'
+const SSH_HOST_ASLEEP_ERROR_CODE = 'ssh_host_asleep'
 
 /** Not an auth or transient failure: callers neither ask for a sign-in nor retry it. */
 export function createSshHostAsleepError(label: string): Error {

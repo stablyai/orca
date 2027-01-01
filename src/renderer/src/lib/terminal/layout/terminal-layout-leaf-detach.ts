@@ -3,7 +3,7 @@ import { removeLayoutLeaf } from '#shared/workspace-layout/terminal-topology/ter
 import { normalizeTerminalLayoutSnapshot } from './terminal-layout-normalization'
 import { resolveTerminalLayoutActiveLeafId } from './terminal-layout-active-leaf'
 
-export type DetachedTerminalLayoutLeaf = {
+type DetachedTerminalLayoutLeaf = {
   sourceLayout: TerminalLayoutSnapshot
   detachedLayout: TerminalLayoutSnapshot
   ptyId: string | null

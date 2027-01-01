@@ -1,9 +1,10 @@
-import type { PRCheckDetail } from '../../../../../../src/shared/github/checks/check-types'
-import type { PRState } from '../../../../../../src/shared/github/pull-requests/pull-request-types'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import type { PRState } from '#shared/github/pull-requests/pull-request-types'
 import {
   getProviderChecksOutcome,
   summarizeProviderChecks
-} from '../../../../../../src/shared/source-control/checks/provider-check-summary'
+} from '#shared/source-control/checks/provider-check-summary'
+import { getWorkflowJobIdentity } from '#shared/source-control/checks/workflow-job-identity'
 import { prStateToken } from '../../status/pr-state-token'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 
@@ -124,7 +125,7 @@ export function prCheckKey(check: PRCheckDetail): string {
     return `run:${check.checkRunId}`
   }
   if (typeof check.workflowRunId === 'number') {
-    return `wf:${check.workflowRunId}`
+    return getWorkflowJobIdentity(check)
   }
   return `name:${check.name}`
 }

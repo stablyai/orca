@@ -30,7 +30,7 @@ import { buildPairedServerActivityFacts } from '#shared/sidebar-list/feed-facts/
 import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { keyWorkspaceActivityByRow } from '#shared/sidebar-list/feed-facts/workspace-activity-facts'
 
-export type SidebarInputsFeedSources = {
+type SidebarInputsFeedSources = {
   facts: SidebarFacts
   pairedServerRows: PairedServerRowsProducer
   workspaceLifecycle: WorkspaceLifecycleQueue

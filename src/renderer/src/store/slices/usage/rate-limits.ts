@@ -1,4 +1,5 @@
 import type { StateCreator } from 'zustand'
+import type { ShownCodexResetOffer } from '#shared/agent-accounts/codex/codex-reset-credit-scope'
 import type {
   CodexRateLimitResetOutcome,
   ProviderRateLimits,
@@ -23,7 +24,9 @@ export type RateLimitSlice = {
   refreshDeepSeekRateLimits: () => Promise<void>
   refreshClaudeRateLimitsForTarget: (target: RateLimitRuntimeTarget) => Promise<void>
   refreshCodexRateLimitsForTarget: (target: RateLimitRuntimeTarget) => Promise<void>
-  consumeCodexRateLimitResetCredit: () => Promise<CodexRateLimitResetOutcome>
+  consumeCodexRateLimitResetCredit: (
+    shown: ShownCodexResetOffer | null
+  ) => Promise<CodexRateLimitResetOutcome | null>
   fetchInactiveClaudeAccountUsage: (nativeChatPreview?: boolean, force?: boolean) => Promise<void>
   fetchInactiveCodexAccountUsage: (force?: boolean) => Promise<void>
   fetchInactiveAntigravityAccountUsage: (force?: boolean) => Promise<void>
@@ -208,9 +211,9 @@ export const createRateLimitSlice: StateCreator<AppState, [], [], RateLimitSlice
     }
   },
 
-  consumeCodexRateLimitResetCredit: async () => {
+  consumeCodexRateLimitResetCredit: async (shown) => {
     try {
-      const result = await window.api.rateLimits.consumeCodexResetCredit()
+      const result = await window.api.rateLimits.consumeCodexResetCredit(shown)
       set({ rateLimits: result.state })
       return result.outcome
     } catch (error) {

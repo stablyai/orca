@@ -19,9 +19,9 @@ export function ThreadPutAsideToast() {
   const notice = useLatestThreadPutAside()
   const pathname = usePathname()
   // The session is still in front as the notice comes; the screen it goes back to shows it.
-  const [came, setCame] = useState<{ at: number; pathname: string } | null>(null)
-  if (notice && came?.at !== notice.at) {
-    setCame({ at: notice.at, pathname })
+  const [came, setCame] = useState<{ expect: string; pathname: string } | null>(null)
+  if (notice && came?.expect !== notice.expect) {
+    setCame({ expect: notice.expect, pathname })
   }
   const { message, action, showActionToast } = useTransientToast()
   const [hostId, setHostId] = useState<string>()

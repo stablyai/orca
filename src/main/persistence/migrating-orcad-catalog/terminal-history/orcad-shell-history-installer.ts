@@ -24,7 +24,7 @@ import {
   writeFileDurableSync
 } from '../../../filesystem/durable-file-write'
 import { resolveUnixPaneShellPath } from '../../../daemon/shell-readiness/shell-ready'
-import { resolveUnixShellPath } from '../../../providers/local-pty/local-pty-executable-spawn'
+import { resolveUnixShell } from '../../../providers/local-pty/local-pty-executable-spawn'
 import { readHistoryMeta, resolveShellKind } from '../../../pty/history/terminal-history'
 import {
   getOrcadMigrationReceivedBlobPath,
@@ -61,7 +61,7 @@ export function assertOrcadMigrationShellHistoryValid(
   }
 }
 
-export type OrcadShellHistoryInstall = {
+type OrcadShellHistoryInstall = {
   migration: OrcadMigrationRequestIdentity
   root: string
   /** This host's getHistoryRoot(). */
@@ -205,7 +205,7 @@ function paneHistoryShell(paneShellPath: () => string): OrcadMigrationShellHisto
 /** Resolve like pane spawn: host setting, SHELL, then executable fallback. */
 export function resolveNewPaneShellPath(defaultShell: string | undefined): string {
   try {
-    return resolveUnixShellPath(resolveUnixPaneShellPath({}, undefined, defaultShell))
+    return resolveUnixShell(resolveUnixPaneShellPath({}, undefined, defaultShell)).path
   } catch {
     return ''
   }

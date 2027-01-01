@@ -13,12 +13,14 @@ export function announceThreadPutAside(notice: Omit<PutAsideHere, 'at'>): true {
   return true
 }
 
-/** It has been shown, so no other screen shows it. */
-export function takeThreadPutAside(notice: ThreadPutAsideNotice): void {
-  if (latest?.at === notice.at) {
-    latest = null
-    listeners.forEach((listener) => listener())
+/** For the one screen that shows it; false when it was shown already. `expect` names one change of a thread. */
+export function takeThreadPutAside({ expect }: Pick<ThreadPutAsideNotice, 'expect'>): boolean {
+  if (latest?.expect !== expect) {
+    return false
   }
+  latest = null
+  listeners.forEach((listener) => listener())
+  return true
 }
 
 export const latestThreadPutAside = (): PutAsideHere | null => latest

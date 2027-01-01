@@ -17,7 +17,7 @@ import {
   type PasswordFieldDescriptor
 } from './browser-password-field-rules'
 
-export type PasswordFormDescriptor<F extends PasswordFieldDescriptor> = {
+type PasswordFormDescriptor<F extends PasswordFieldDescriptor> = {
   /** Every `<input>` of the form, in document order. */
   fields: readonly F[]
   /** Lowercase text of the form; for a formless group, the text of its buttons only. */

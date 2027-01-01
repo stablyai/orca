@@ -5,7 +5,7 @@ import { UsageBar } from './usage/UsageBar'
 import { getUsageBarState, getWindowResetLabel } from './usage/usage-selectors'
 import { resolveUsageWindowRows } from './usage/usage-window-rows'
 import type { ProviderRateLimits } from './accounts-snapshot'
-import { usageAfterReset } from '../../../src/shared/agent-usage/display/usage-after-reset'
+import { usageAfterReset } from '#shared/agent-usage/display/usage-after-reset'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
@@ -47,7 +47,7 @@ export function ProviderUsageWindows({
             unavailable={bar.unavailable}
             loading={bar.loading}
             earlier={earlier}
-            resetText={getWindowResetLabel(row.window, now)}
+            resetText={getWindowResetLabel(row.window, now, t)}
             wideLabel={row.wide}
             style={row.wide ? styles.wideWindow : styles.window}
           />

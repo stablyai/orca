@@ -2,9 +2,9 @@ import {
   AGENT_LIST_STATUS_RANK,
   agentListStatusNeedsYou,
   type AgentListVerdict
-} from '../../../src/shared/agent-status/presentation/agent-list-status'
-import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
-import type { RuntimeWorktreeAgentRow } from '../../../src/shared/worktree/catalog/runtime-worktree-contracts'
+} from '#shared/agent-status/presentation/agent-list-status'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { RuntimeWorktreeAgentRow } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import {
   agentDotState,
@@ -204,7 +204,9 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
     // A reopened thread keeps the name it had until something is said, or it is renamed.
     const kept =
       agent.thread?.title?.trim() && (agent.conversationName?.trim() || agent.thread.title)
-    const title = kept?.trim() || verdict?.title.trim() || agentListTitle(agent)
+    // Unchecked wire data: a faulty computer may leave the title out.
+    const listed = typeof verdict?.title === 'string' ? verdict.title.trim() : ''
+    const title = kept?.trim() || listed || agentListTitle(agent)
     const timeAt = verdict?.sortAt ?? agentRowTimeAt(agent)
     return {
       key,
@@ -397,6 +399,10 @@ export const byStatusThenRecent = (a: AgentListRow, b: AgentListRow): number =>
 export const byLastMessage = (a: AgentListRow, b: AgentListRow): number =>
   b.placedAt - a.placedAt || compareText(a.hostId, b.hostId) || compareText(a.key, b.key)
 
+/** A named group's order: what needs the user first, each part by last message. */
+export const byNeedsYouThenLastMessage = (a: AgentListRow, b: AgentListRow): number =>
+  Number(rowNeedsYou(b)) - Number(rowNeedsYou(a)) || byLastMessage(a, b)
+
 const placedOrReturnedAt = ({ placedAt, thread }: AgentListRow): number =>
   Math.max(placedAt, thread?.returnedAt ?? 0)
 
@@ -425,27 +431,32 @@ export function rowNeedsYou(row: AgentListRow): boolean {
   return row.place === 'open' && !row.stale && agentStatusGroup(row.dotState) === 'needs-you'
 }
 
-/** Working now, or when a computer still reconnecting was last read: a kept row that was waiting then
- *  has no claim to either heading until its computer answers. */
-export function rowWorks(row: AgentListRow, now: number): boolean {
-  const state = row.stale
-    ? (listedAgentVerdict(row.entry.agent)?.status ?? agentDotState(row.entry.agent, now))
-    : row.dotState
-  return agentStatusGroup(state) === 'working'
+/** The row's group, for a kept copy as of `readAt`. */
+function lastReadGroup(row: AgentListRow, readAt: number): AgentStatusGroup {
+  const { agent } = row.entry
+  return agentStatusGroup(
+    row.stale ? (listedAgentVerdict(agent)?.status ?? agentDotState(agent, readAt)) : row.dotState
+  )
 }
 
-/** Live agents that need the user, workers included: Feed's rows and both badge counts. */
-export function selectAgentsNeedingYou(input: AgentListInput): AgentListRow[] {
+/** When its computer was last read: an old computer's agents fade by the clock, which says nothing once it is away. */
+const lastReadAt = ({ worktreeInfo, now }: AgentListInput, row: AgentListRow): number =>
+  worktreeInfo[row.hostId]?.countsProvenAt ?? now
+
+/** Working now, or when its computer was last read. */
+export function rowWorks(row: AgentListRow, now: number): boolean {
+  return lastReadGroup(row, now) === 'working'
+}
+
+/** Agents that need the user, workers included, and those that did when their computer was last read. */
+export function selectWaitingAgents(input: AgentListInput): AgentListRow[] {
   return input.hosts
     .flatMap((host) => everyRow(hostAgents(input, host.id).roots))
-    .filter(rowNeedsYou)
+    .filter(
+      (row) => row.place === 'open' && lastReadGroup(row, lastReadAt(input, row)) === 'needs-you'
+    )
     .map(asTopLevel)
     .sort(byStatusThenRecent)
-}
-
-const isActiveGroup = (row: AgentListRow, state: AgentDotState): boolean => {
-  const group = agentStatusGroup(state)
-  return row.place === 'open' && (group === 'needs-you' || group === 'working')
 }
 
 /**
@@ -458,15 +469,14 @@ export function selectActiveAgents(
 ): AgentListRow[] {
   return input.hosts
     .flatMap((host) => everyRow(hostAgents(input, host.id).roots))
-    .filter((row) =>
-      row.stale
-        ? reaching(row.hostId) &&
-          isActiveGroup(
-            row,
-            listedAgentVerdict(row.entry.agent)?.status ?? agentDotState(row.entry.agent, input.now)
-          )
-        : isActiveGroup(row, row.dotState)
-    )
+    .filter((row) => {
+      const group = lastReadGroup(row, lastReadAt(input, row))
+      return (
+        row.place === 'open' &&
+        (group === 'needs-you' || group === 'working') &&
+        (!row.stale || reaching(row.hostId))
+      )
+    })
     .map(asTopLevel)
     .sort(byStatusThenRecent)
 }

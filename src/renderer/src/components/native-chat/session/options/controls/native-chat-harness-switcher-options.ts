@@ -10,6 +10,7 @@ import {
   independentAgentModelCatalog,
   usesModelSpecificAcpEfforts
 } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { codexModelProviderKey } from '#shared/agent-session/options/model-catalog/codex-provider-model'
 import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredAgentSessionTargetSelection } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import type {
@@ -89,7 +90,7 @@ export function harnessSwitcherValue(
 }
 
 /** Unset only until the session answers; an agent-chosen (Auto) or signed-out row never settles. */
-const modelRowStillLoading = (row: SessionOptionDescriptor): boolean =>
+export const modelRowStillLoading = (row: SessionOptionDescriptor): boolean =>
   row.kind.type === 'select' &&
   !row.kind.placeholder &&
   (row.disabledReason === 'available-after-session-start' ||
@@ -144,11 +145,13 @@ export function liveHarnessPick(
     })
 }
 
-function mergeLiveActiveCatalog(
-  entry: AgentPickerEntry,
+export function mergeLiveActiveCatalog<
+  T extends { agent: string; catalog: AgentPickerEntry['catalog'] }
+>(
+  entry: T,
   liveModel?: SessionOptionDescriptor,
   liveOptions?: readonly SessionOptionDescriptor[]
-): AgentPickerEntry {
+): T {
   if (liveModel?.kind.type !== 'select' || liveModel.kind.choices.length === 0) {
     return entry
   }
@@ -225,6 +228,28 @@ function mergeLiveActiveCatalog(
   }
 }
 
+/** The listing covers every provider; a started Codex chat can only use those its own menu has. */
+function withSwitchableCodexModels(
+  entry: AgentPickerEntry,
+  liveModel: SessionOptionDescriptor | undefined
+): AgentPickerEntry {
+  if (entry.agent !== 'codex' || entry.catalog.origin === 'unknown') {
+    return entry
+  }
+  const choices = liveModel?.kind.type === 'select' ? liveModel.kind.choices : []
+  const providers = new Set(choices.map(({ value }) => codexModelProviderKey(value)))
+  return {
+    ...entry,
+    catalog: {
+      ...entry.catalog,
+      models: entry.catalog.models.filter(({ id }) => {
+        const provider = codexModelProviderKey(id)
+        return providers.size === 0 ? !provider : providers.has(provider)
+      })
+    }
+  }
+}
+
 export function buildHarnessSwitcherChatEntries(
   entries: AgentPickerEntry[],
   activeAgent: string,
@@ -259,9 +284,12 @@ export function buildHarnessSwitcherChatEntries(
   // A Default level can't be set on a running session, so its level stands in as the default.
   return listed.map((entry) => {
     if (entry.agent !== activeAgent) {
-      return entry.defaultSurface === 'chat' ? entry : { ...entry, defaultSurface: 'chat' }
+      return { ...entry, defaultSurface: 'chat', ownProviders: true }
     }
-    const catalog = mergeLiveActiveCatalog(entry, liveModel, liveOptions)
+    const catalog = withSwitchableCodexModels(
+      mergeLiveActiveCatalog(entry, liveModel, liveOptions),
+      liveModel
+    )
     const merged =
       entry.agent === 'pi' && liveOptions
         ? withPiSessionEfforts(
@@ -284,6 +312,7 @@ export function buildHarnessSwitcherChatEntries(
     return {
       ...merged,
       defaultSurface: 'chat',
+      ownProviders: true,
       surfaces: entry.surfaces.includes('chat') ? entry.surfaces : ['chat', ...entry.surfaces],
       ...(useLive ? { structuredDefaultsPending: false, structuredDefaultsUnread: true } : {}),
       structured: options ? { ...structured, options } : structured

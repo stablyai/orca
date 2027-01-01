@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process'
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, assert, expect, it } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { partialRuntimeStore } from '../construction/test-context/runtime-store-partial-fixture'
 import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
@@ -23,6 +23,36 @@ let base: string
 
 afterEach(async () => {
   await rm(base, { recursive: true, force: true })
+})
+
+it('refuses to join chat image ranges across a same-size replacement', async () => {
+  base = await realpath(await mkdtemp(join(tmpdir(), 'orca-chat-image-')))
+  installFakeAppEnvironment({ getPath: (name) => join(base, name) })
+  const store = partialRuntimeStore({
+    getSettings: () => ({ floatingTerminalCwd: base, floatingTerminalTrustedCwds: [base] })
+  })
+  const reads = new RuntimeFileReads({
+    requireStore: () => store,
+    resolveRuntimeFileTarget: async () => ({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: chat image reads use only the execution host.
+      worktree: { id: 'wt', path: base } as ResolvedRuntimeFileWorktree,
+      executionHostId: LOCAL_EXECUTION_HOST_ID
+    })
+  })
+  const path = join(base, 'image.png')
+  await writeFile(path, 'abc123')
+  const first = await reads.readChatImagePreview('id:wt', path, 512, { offset: 0, length: 3 })
+  expect(first).toMatchObject({ contentBase64: 'YWJj', eof: false })
+  assert('snapshot' in first)
+  await writeFile(join(base, 'new.png'), 'def456')
+  await rename(join(base, 'new.png'), path)
+  await expect(
+    reads.readChatImagePreview('id:wt', path, 512, {
+      offset: 3,
+      length: 3,
+      expectedSnapshot: first.snapshot
+    })
+  ).rejects.toThrow('Attachment changed')
 })
 
 it.skipIf(process.platform === 'win32')('rejects a FIFO without waiting for a writer', async () => {

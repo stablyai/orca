@@ -120,7 +120,7 @@ export function getReachableRuntimeEnvironmentIds(
   return ids
 }
 
-export function canSkipRuntimeEnvironmentStoreSync(
+function canSkipRuntimeEnvironmentStoreSync(
   state: RuntimeEnvironmentStoreSyncState,
   previousState: RuntimeEnvironmentStoreSyncState
 ): boolean {

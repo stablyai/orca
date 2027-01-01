@@ -1,5 +1,5 @@
-import { GITHUB_WORK_ITEMS_BATCH_MAX } from '../../../../src/shared/github/work-items/work-item-types'
-import { GITHUB_SEARCH_RESULT_WINDOW } from '../../../../src/shared/work-items/work-item-pagination'
+import { GITHUB_WORK_ITEMS_BATCH_MAX } from '#shared/github/work-items/work-item-types'
+import { GITHUB_SEARCH_RESULT_WINDOW } from '#shared/work-items/work-item-pagination'
 import { translate } from '../../i18n/mobile-i18n'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import type { GitHubRepoSources, RepoSummary } from '../mobile-tasks-provider-detail-types'

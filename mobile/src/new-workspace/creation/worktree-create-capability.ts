@@ -1,4 +1,4 @@
-import { hostReadsSavedModelCatalogsOnly } from '../../../../src/shared/agent-session/options/model-catalog/host-model-catalog-snapshot-rules'
+import { hostReadsSavedModelCatalogsOnly } from '#shared/agent-session/options/model-catalog/host-model-catalog-snapshot-rules'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   readAgentLaunchSupport,
@@ -13,7 +13,7 @@ import {
   WORKTREE_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY,
   WORKTREE_OPEN_EXISTING_BRANCH_V2_RUNTIME_CAPABILITY,
   WORKTREE_OPEN_EXISTING_BRANCH_V2_REQUEST_RUNTIME_CAPABILITY
-} from '../../../../src/shared/remote-runtime/protocol/worktree-runtime-capabilities'
+} from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import {
   WORKTREE_CREATE_DEDUPE_TTL_LEGACY_HOST_MS,
   resolveWorktreeCreateIdempotencySupport,

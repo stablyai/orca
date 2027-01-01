@@ -42,7 +42,7 @@ type PartitionSession = {
   views?: PartitionHeldLayout
 }
 
-export type CrossPartitionTabMove = {
+type CrossPartitionTabMove = {
   value: LayoutApplyOutcome
   /** Null means no session changes. */
   sessions: { from: WorkspaceSessionState; to: WorkspaceSessionState } | null

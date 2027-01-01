@@ -15,7 +15,7 @@ import {
 
 export type BotProjectRuntimeEnvStore = Partial<ProjectRuntimeContextStore>
 
-export type ResolvedBotProjectRuntimeEnv = {
+type ResolvedBotProjectRuntimeEnv = {
   env: Record<string, string>
   effectiveSkillRepoIds: string[]
 }

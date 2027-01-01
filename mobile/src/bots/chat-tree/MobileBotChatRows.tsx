@@ -3,14 +3,14 @@
 import { memo } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ChevronDown, ChevronRight } from 'lucide-react-native'
-import { pressFoldableRow } from '../../../../src/shared/bots/sidebar/bot-row-press'
+import { pressFoldableRow } from '#shared/bots/sidebar/bot-row-press'
 import {
   BOT_WORKSPACE_LINE_LOGO,
   groupBotLineAgents
-} from '../../../../src/shared/bots/sidebar/bot-sidebar-workspaces'
-import { chatFoldSummary } from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
-import { botSidebarWorkerPagingLabel } from '../../../../src/shared/bots/sidebar/bot-sidebar-tree'
-import type { WorktreeStatus } from '../../../../src/shared/worktree/row-display/worktree-status-rollup'
+} from '#shared/bots/sidebar/bot-sidebar-workspaces'
+import { chatFoldSummary } from '#shared/bots/chat-tree/bot-chat-tree'
+import { botSidebarWorkerPagingLabel } from '#shared/bots/sidebar/bot-sidebar-tree'
+import type { WorktreeStatus } from '#shared/worktree/row-display/worktree-status-rollup'
 import { AgentSpinner } from '../../agents/presentation/AgentSpinner'
 import { BotLineAgentLogos } from '../../worktree/row-presentation/BotLineAgentLogos'
 import { BotLineAgentMore } from '../../worktree/row-presentation/BotLineAgentMore'
@@ -36,7 +36,7 @@ import type {
 import { ChatBadgedIcon, useMobileBotChatLabel } from './MobileBotChatLeading'
 import { BOT_LANE } from '../avatars/BotFace'
 import { MobileBotTextButton } from '../core/MobileBotTextButton'
-import { chatPaneKey } from '../../../../src/shared/agent-session/view/chat-pane-address'
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
 
 // The chat's icon sits centred under the bot's face and its title starts where the bot's
 // does; a worker's status under the chat's title, each child one step further in.

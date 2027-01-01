@@ -68,7 +68,7 @@ export function followAgentDefaultSurface({
   })
 }
 
-export function saveNativeChatProviderChoice({
+function saveNativeChatProviderChoice({
   agent,
   on,
   fallbackSettings,

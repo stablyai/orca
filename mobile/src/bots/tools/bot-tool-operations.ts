@@ -5,7 +5,7 @@ import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rp
 import { NODE_PLATFORM_NAMES } from '../../transport/connection/mobile-runtime-host-platform'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { BOTS_TOOLS_OWNED_SIGN_IN_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
+import { BOTS_TOOLS_OWNED_SIGN_IN_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 
 export const SignInStatusSchema = z.looseObject({
   // A state or problem a newer host adds reads as not signed in, never as an unreadable list.

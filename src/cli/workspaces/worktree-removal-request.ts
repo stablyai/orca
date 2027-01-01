@@ -15,7 +15,7 @@ import {
 } from './worktree-removal-caller-in-target'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
-export type WorktreeRemovalRequest = {
+type WorktreeRemovalRequest = {
   worktree: string
   hostId: string
   force: boolean

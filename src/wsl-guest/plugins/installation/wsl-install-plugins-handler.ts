@@ -13,7 +13,7 @@ import {
 import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 import { isPlainRecord } from '#shared/validation/plain-record'
 
-export type InstallPluginsResult = {
+type InstallPluginsResult = {
   installed: {
     opencodeStartupPrompt?: boolean
     opencode: boolean
@@ -98,7 +98,7 @@ function isGuestClaudeSideloadRefused(env: NodeJS.ProcessEnv): boolean {
   return configDir ? readGuestPolicyValue(join(configDir, 'remote-settings.json')) === true : false
 }
 
-export type InstallPluginsHandler = (params: Record<string, unknown>) => InstallPluginsResult
+type InstallPluginsHandler = (params: Record<string, unknown>) => InstallPluginsResult
 
 // OpenCode replaces its default config root when OPENCODE_CONFIG_DIR is set,
 // so mirror the default root into the guest overlay as well as explicit paths.

@@ -1,5 +1,9 @@
 import { flattenRetainedSlice } from '../../../../../shared/text/flatten-retained-slice'
 import { isTerminalResourceLimitError } from '../../../../../shared/terminal/pty/lifecycle/terminal-spawn-resource-error'
+import {
+  findDataAccountRefusal,
+  type DataAccountRefusal
+} from '#shared/agent-launch/environment/managed-data-account-resume'
 import { withoutTerminalHostCapCounts } from '../../../../../shared/terminal/pty/lifecycle/terminal-host-cap-refusal'
 import {
   isSshReconnectOwnedTerminalError,
@@ -19,6 +23,8 @@ function containsWholeLineRun(accumulated: string, message: string): boolean {
 
 type PaneTerminalError = {
   message: string
+  /** Belongs to one start attempt: whatever the terminal does next replaces it. */
+  accountRefusal?: DataAccountRefusal
   resourceLimit: boolean
   code?: TerminalPaneErrorCode
 }
@@ -27,12 +33,13 @@ type TerminalErrorSurface = {
   error: string
   resourceLimit: boolean
   sshReconnectOwned: boolean
+  accountRefusal: DataAccountRefusal | null
 }
 const MAX_TERMINAL_ERRORS_PER_PANE = 8
 const MAX_TERMINAL_ERROR_LINES = 24
 const MAX_TERMINAL_ERROR_CHARS = 4_000
 
-export function boundTerminalErrorSurface(
+function boundTerminalErrorSurface(
   surface: string,
   maxLines: number = MAX_TERMINAL_ERROR_LINES,
   maxChars: number = MAX_TERMINAL_ERROR_CHARS
@@ -58,7 +65,9 @@ export function appendPaneTerminalError(
   const code = options?.code
   // Refusals differing only in the cap's counts are one error.
   const boundedMessage = boundTerminalErrorSurface(withoutTerminalHostCapCounts(message))
-  const current = errorsByPaneId[paneId] ?? []
+  const accountRefusal = findDataAccountRefusal(message)
+  const settled = clearPaneAccountRefusal(errorsByPaneId, paneId)
+  const current = settled[paneId] ?? []
   if (
     current.some(
       (entry) =>
@@ -68,15 +77,41 @@ export function appendPaneTerminalError(
           (!boundedMessage.includes('\n') && containsWholeLineRun(entry.message, boundedMessage)))
     )
   ) {
+    return settled
+  }
+  // A refusal is always the last entry, so the same one again changes nothing.
+  if (accountRefusal && errorsByPaneId[paneId]?.at(-1)?.message === boundedMessage) {
     return errorsByPaneId
   }
   return {
-    ...errorsByPaneId,
+    ...settled,
     [paneId]: [
       ...current.slice(-(MAX_TERMINAL_ERRORS_PER_PANE - 1)),
-      { message: boundedMessage, resourceLimit, ...(code ? { code } : {}) }
+      {
+        message: boundedMessage,
+        resourceLimit,
+        ...(code ? { code } : {}),
+        ...(accountRefusal ? { accountRefusal } : {})
+      }
     ]
   }
+}
+
+/** The terminal started, or something newer happened to it; its other errors stay. */
+export function clearPaneAccountRefusal(
+  errorsByPaneId: TerminalErrorsByPaneId,
+  paneId: number
+): TerminalErrorsByPaneId {
+  const current = errorsByPaneId[paneId]
+  const kept = current?.filter((entry) => !entry.accountRefusal)
+  if (!current || !kept || kept.length === current.length) {
+    return errorsByPaneId
+  }
+  const next = { ...errorsByPaneId, [paneId]: kept }
+  if (kept.length === 0) {
+    delete next[paneId]
+  }
+  return next
 }
 
 export function clearPaneTerminalError(
@@ -163,7 +198,8 @@ export function terminalErrorForPane(
       ? appendTerminalErrorMessage(tabError, paneError)
       : boundTerminalErrorSurface(paneError)
     : tabError
-  return error ? { error, resourceLimit, sshReconnectOwned } : null
+  const accountRefusal = messages?.at(-1)?.accountRefusal ?? null
+  return error ? { error, resourceLimit, sshReconnectOwned, accountRefusal } : null
 }
 
 function appendTerminalErrorMessage(accumulated: string | null, message: string): string {

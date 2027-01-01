@@ -2,7 +2,9 @@
 import { unwrapLocalLinks } from '#shared/markdown/unwrap-local-links'
 import { larkCardText, type LarkCardText } from './lark-card-words'
 import { buildResolvedPromptCard, larkPlainWords } from './lark-cards'
+import { isLarkStreamConversation } from './lark-group-stream'
 import { parseLarkConversationExternalId } from './lark-message-text'
+import type { LarkStateStore } from './lark-state-store'
 import type { LarkCardActionResponse } from './lark-ws-events'
 
 export const larkToast = (
@@ -21,14 +23,20 @@ export const staleLarkCard = (
 
 /** A question still open though its card is from before a restart. */
 export function openLarkQuestionCard(
+  stateStore: LarkStateStore,
   externalId: string,
   question: { header?: string; text: string }
 ): LarkCardActionResponse {
   // A reply outside the topic reaches another chat of the assistant.
   const inTopic = parseLarkConversationExternalId(externalId)?.containerId.startsWith('omt_')
+  const way = inTopic
+    ? 'replyInTopic'
+    : isLarkStreamConversation(stateStore, externalId)
+      ? 'answerByReply'
+      : 'replyInChat'
   return staleLarkCard(
     question.header ?? larkCardText((words) => words.question),
-    larkCardText((words) => (inTopic ? words.replyInTopic : words.replyInChat)),
+    larkCardText((words) => words[way]),
     larkPlainWords(unwrapLocalLinks(question.text))
   )
 }

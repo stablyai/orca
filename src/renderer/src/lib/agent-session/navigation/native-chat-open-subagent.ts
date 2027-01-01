@@ -40,7 +40,7 @@ export type NativeChatSubagentSheetControls = {
 }
 
 /** The open subagent and, once its view has read its spawn chain, its parent (null: the main agent). */
-export type NativeChatOpenSubagent = { agentId: string; parentId: string | null }
+type NativeChatOpenSubagent = { agentId: string; parentId: string | null }
 
 const openByPane = new Map<string, NativeChatOpenSubagent>()
 // What had focus when the sheet opened, to hand it back on close; 'prompt': the pane's waiting prompt. Held weakly:
@@ -133,7 +133,7 @@ export function noteNativeChatSubagentParent(
 }
 
 /** Back from a subagent: to the subagent that spawned it, else to the main agent. */
-export function backFromNativeChatSubagent(paneKey: string): void {
+function backFromNativeChatSubagent(paneKey: string): void {
   openNativeChatSubagent(paneKey, openByPane.get(paneKey)?.parentId ?? null)
 }
 

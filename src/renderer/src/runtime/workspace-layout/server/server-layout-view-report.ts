@@ -61,7 +61,7 @@ function partition<Value>(
 }
 
 /** A desktop tab id under the server's id; null when the server's frames do not list it. */
-export type ServerTabIdOf = (key: string, desktopTabId: string) => string | null
+type ServerTabIdOf = (key: string, desktopTabId: string) => string | null
 
 export function createServerViewReport(
   environmentId: string,

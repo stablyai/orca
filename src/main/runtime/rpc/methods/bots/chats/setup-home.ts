@@ -19,16 +19,16 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { RuntimeBotsPart } from '../../../../agent-session/runtime-bots-part'
 import { InvalidArgumentError, type RpcContext } from '../../../core'
 
-export type SetupKind = 'google' | 'composio'
+type SetupKind = 'google' | 'composio'
 
-export const SETUP_HOME_UNKNOWN =
+const SETUP_HOME_UNKNOWN =
   'Orca doesn’t know whose chat this setup is in. Start it again from Connectors.'
 export const OUTSIDE_AGENT_CHAT = "Run this from the agent's chat."
 export const SETUP_HOME_NOT_YOURS =
   'This agent’s setup is running in someone else’s Home. Start it again once it’s done.'
 
 /** The Home the setup was stamped with; null until someone starts it. */
-export function setupHomeOf(kind: SetupKind, botId: string): BotHomeOf | null {
+function setupHomeOf(kind: SetupKind, botId: string): BotHomeOf | null {
   return kind === 'google'
     ? (googleSetupRuns().get(botId)?.home ?? null)
     : composioSetupHomes().get(botId)

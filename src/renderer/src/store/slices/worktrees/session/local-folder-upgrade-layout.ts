@@ -9,7 +9,7 @@ export function pickActiveId(
   return prev && retainedIds.has(prev) ? prev : fallbackId
 }
 
-export function partitionGroup(
+function partitionGroup(
   group: TabGroup,
   keep: (id: string) => boolean,
   targetWorktreeId: string
@@ -52,7 +52,7 @@ export function pruneAndRemapLayoutForGroups(
   return first ?? second
 }
 
-export function mintUniqueGroupId(baseId: string, usedIds: Set<string>): string {
+function mintUniqueGroupId(baseId: string, usedIds: Set<string>): string {
   let candidate = `${baseId}:local`
   let suffix = 2
   while (usedIds.has(candidate)) {

@@ -11,6 +11,7 @@ import {
   buildCustomCliStartupPlan,
   type CustomCliAgentConfig
 } from '#shared/agent-launch/custom-cli-agents'
+import { customAcpAgentIcon } from '#shared/acp/custom-acp-agent-icon'
 import { parseCustomAcpArgsText } from '#shared/acp/custom-acp-agents'
 import { useAppStore } from '@/store/index'
 import { customCliAgentStayedRunning } from './custom-cli-agent-start'
@@ -34,7 +35,7 @@ export function tryLaunchCustomCliAgentInNewTab(
 }
 
 /** Opens a terminal tab running a user-configured custom CLI agent. */
-export function launchCustomCliAgentInNewTab(
+function launchCustomCliAgentInNewTab(
   store: ReturnType<typeof agentTabLaunchStore>,
   args: LaunchAgentInNewTabArgs,
   config: CustomCliAgentConfig,
@@ -71,8 +72,13 @@ export function launchCustomCliAgentInNewTab(
     pendingStartup: {
       ...(args.trustWorktreeId ? { trustWorktreeId: args.trustWorktreeId } : {}),
       command: plan.launchCommand,
-      ...(plan.env ? { env: plan.env } : {}),
-      launchConfig: plan.launchConfig
+      env: plan.env,
+      launchConfig: plan.launchConfig,
+      customCliAgent: {
+        agent: config.id,
+        displayName: config.name,
+        icon: customAcpAgentIcon(config)
+      }
     }
   })
   let promptDeliveryResult: Promise<{ delivered: boolean; failureNotified: boolean }> | undefined

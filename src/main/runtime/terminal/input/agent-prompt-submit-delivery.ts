@@ -15,7 +15,7 @@ import type { AgentPromptActivity } from './agent-prompt-submission-verification
 const MAX_ANTIGRAVITY_EMPTY_COMPOSER_REPASTES = 1
 const ANTIGRAVITY_EMPTY_COMPOSER_MIN_SETTLE_MS = 1500
 
-export type AgentPromptSubmitGuardResult = {
+type AgentPromptSubmitGuardResult = {
   held: RuntimeTerminalPromptSubmitHold | null
   checkNow: ((current: AgentPromptActivity) => RuntimeTerminalPromptSubmitHold | null) | null
   screen: RuntimeVisibleTerminalState | null

@@ -66,10 +66,7 @@ export const PLUGIN_PROTECTED_CORE_LANGUAGES: ReadonlySet<string> = new Set([
 const PLUGIN_OVERRIDABLE_STOPGAP_EXTENSIONS = ['.jsp', '.jspf']
 
 /** Whether a plugin syntax that claims this file may replace Orca's own language for it. */
-export function canPluginSyntaxReplaceCoreLanguage(
-  filePath: string,
-  coreLanguage: string
-): boolean {
+function canPluginSyntaxReplaceCoreLanguage(filePath: string, coreLanguage: string): boolean {
   if (!PLUGIN_PROTECTED_CORE_LANGUAGES.has(coreLanguage)) {
     return true
   }

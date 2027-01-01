@@ -65,11 +65,13 @@ export function MobileBotToolValuePage(props: {
         title={props.title}
         leading={{
           label: t('common.cancel', 'Cancel'),
+          symbol: 'close',
           onPress: props.onCancel,
           disabled: props.busy
         }}
         trailing={{
           label: t('common.done', 'Done'),
+          symbol: 'check',
           onPress: done,
           disabled: !ready,
           busy: props.busy

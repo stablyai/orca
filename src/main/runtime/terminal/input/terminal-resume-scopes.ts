@@ -3,7 +3,7 @@ import { getPtyExecutionHost } from '#shared/terminal/pty/lifecycle/terminal-exe
 import { assertLegacyAiVaultResumeCommandAllowed } from '../../../ai-vault/structured-sessions/structured-session-ownership'
 import type { ResumeCommandScope } from '../../../ai-vault/structured-sessions/structured-session-ownership'
 
-export type TerminalResumeScopesHost = {
+type TerminalResumeScopesHost = {
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   getWslDistro(ptyId: string): string | undefined
   /** The PTY a handle names right now, read without resolving or refusing the handle. */

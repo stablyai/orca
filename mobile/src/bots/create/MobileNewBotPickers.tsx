@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, Pressable, View } from 'react-native'
+import { Pressable, View } from 'react-native'
 import { Shuffle } from 'lucide-react-native'
 import type { BotAgent } from '../../../../src/shared/bot-types'
 import { ActionSheetModal } from '../../components/sheets/ActionSheetModal'
@@ -27,6 +27,7 @@ import {
   readSignedInEmail,
   type NewBotAgentChoices
 } from './new-bot-host-reads'
+import { WaitSpinner } from '../../components/feedback/WaitSpinner'
 
 /** New bot's picture, with Another picture's shuffle on its corner. */
 export function NewBotPicture(props: {
@@ -150,9 +151,7 @@ export function NewBotAgentRow(props: {
         props.loading ? undefined : agent ? botAgentLabel(agent) : t('bots.new.noAgent', 'None')
       }
       {...(agent ? { valueIcon: <MobileAgentIcon agentId={agent} size={14} /> } : {})}
-      accessory={
-        props.loading ? <ActivityIndicator size="small" color={colors.textMuted} /> : undefined
-      }
+      accessory={props.loading ? <WaitSpinner color={colors.textMuted} /> : undefined}
       picker={agent !== null}
       busy={props.loading || props.busy}
       {...(agent ? { onPress: props.onPick } : {})}

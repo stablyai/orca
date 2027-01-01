@@ -61,7 +61,7 @@ import {
 import type { WindowRect } from './presentation/window-bounds-validation'
 import { trackSecondaryWindowUnresponsive } from './renderer-recovery/unresponsive-transition-trace'
 
-export type OpenAppWindowOptions = {
+type OpenAppWindowOptions = {
   kind: AppWindowKind
   windowKey?: string
   html: string
@@ -166,7 +166,7 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
         ? [
             formatWindowKeyArgument(resolvedWindowKey),
             formatWindowKindArgument(kind),
-            ...sharedPreloadWindowArguments()
+            ...sharedPreloadWindowArguments(false, kind === 'dashboard')
           ]
         : fullWindowPreloadArguments(
             resolvedWindowKey,

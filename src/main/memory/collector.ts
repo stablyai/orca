@@ -87,9 +87,11 @@ function addUsage(target: RowTotals, usage: UsageValues): void {
 async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> {
   const projectGroupName = createProjectGroupNameLookup(store)
   const agentMark = agentRegistrationMark()
-  const [processIndex, host] = await Promise.all([
+  const env = getAppEnvironment()
+  const [processIndex, host, desktop] = await Promise.all([
     enumerateHostProcesses({ withStartTimes: hasAgentProcessRegistrations() }),
-    collectHostMemory()
+    collectHostMemory(),
+    env.readDesktopMetrics?.()
   ])
   // Orca itself is always running, so an empty process table means the ps/CIM sweep failed.
   if (processIndex.byPid.size === 0) {
@@ -98,21 +100,25 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
   const { hasPrivateMemory } = processIndex
   const agentRoots = listAgentProcessRoots(agentMark)
   const registered = partitionRegisteredPtys()
+  const mainPid = desktop?.mainPid ?? process.pid
+  const daemonPid = getLocalDaemonPid()
+  if (desktop && !processIndex.byPid.has(mainPid)) {
+    throw new Error('memory_snapshot_unavailable: desktop process missing')
+  }
   if (os.platform() === 'linux') {
     // Before any row is read: procps reports CPU averaged over each process's whole life.
     await applyLinuxProcessCpu(
       processIndex,
       [...registered.owner, ...registered.teammates, ...agentRoots].map(({ pid }) => pid),
-      [process.pid, getLocalDaemonPid()]
+      [process.pid, daemonPid]
     )
   }
   const {
     app: appBuckets,
     browser: browserProcesses,
-    hasBrowserProcesses
-  } = readElectronAppMetrics(getAppEnvironment(), processIndex)
-  // Orca started from one of its own terminals is already counted as the app.
-  const claimed = new Set<number>([process.pid])
+    hasBrowserProcesses,
+    claimed
+  } = readElectronAppMetrics(env, processIndex, desktop, daemonPid)
   // Registered PTYs whose process already exited are dropped from rows and intentionally not counted as unmeasured.
   const measured = ({ pty, rows }: { pty: PtyRegistration; rows: ProcRow[] }): boolean =>
     rows.length > 0 || (pty.pid !== null && claimed.has(pty.pid))

@@ -4,7 +4,7 @@ import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-
 import { buildByIdIndex } from '#shared/collections/first-row-by-id-index'
 import { buildWorktreeByIdIndex } from './workspace-terminal-worktree-index'
 
-export type WorkspaceTerminalReconnectPlan = {
+type WorkspaceTerminalReconnectPlan = {
   pendingReconnectPtyIdByTabId: Record<string, string>
   pendingReconnectTabByWorktree: Record<string, string[]>
   pendingReconnectWorktreeIds: string[]

@@ -1,8 +1,6 @@
 import { useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
-import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import {
   getHostSettingUpdateFailedMessage,
@@ -11,13 +9,10 @@ import {
 } from '../host-scope/use-host-setting'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { getAutomaticUpdatesSearchEntry } from './updates-search'
+import { useServerUpdatesItself } from './use-server-updates-itself'
 
 const NO_LOCAL_SETTINGS = {}
 const ignoreLocalUpdate = (): void => {}
-const updatesItself = (entry: RuntimeEnvironmentStatus | undefined): boolean => {
-  const support = entry?.status?.remoteUpdateSupport
-  return support?.automatic === true && support.installMode === 'supervised-headless-serve'
-}
 
 /** Only for the picked server, and only while it is one that can restart itself onto an update. */
 export function ServerAutomaticUpdatesSetting({
@@ -30,10 +25,7 @@ export function ServerAutomaticUpdatesSetting({
   const t = useTranslate()
   const { target, available } = hostScope
   const host = useSettingsHostLabel(target)
-  const canUpdateItself = useRuntimeHostStatusSelector(
-    target.kind === 'environment' ? target.environmentId : null,
-    updatesItself
-  )
+  const canUpdateItself = useServerUpdatesItself(target)
   const { setting, readOnly, update } = useHostSetting({
     owner: target,
     available,

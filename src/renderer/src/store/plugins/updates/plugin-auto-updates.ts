@@ -12,7 +12,7 @@ export const usePluginAutoUpdatesStore = create<PluginAutoUpdateState>(() => ({
 }))
 
 /** At most one toast per pass, however many plugins it updated. */
-export function announcePluginAutoUpdates(updated: PluginAutoUpdateEvent['updated']): void {
+function announcePluginAutoUpdates(updated: PluginAutoUpdateEvent['updated']): void {
   if (updated.length === 0) {
     return
   }

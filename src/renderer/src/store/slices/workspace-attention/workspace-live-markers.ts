@@ -11,7 +11,7 @@ import {
 
 type MarkerRecord = Readonly<Record<string, StoredAgentAttentionUnread>>
 
-export type LiveMarkerSources = {
+type LiveMarkerSources = {
   tabsByWorktree?: Readonly<Record<string, readonly Pick<TerminalTab, 'id'>[]>>
   /** `entityId` names a chat's current session; without it a chat's completions match by tab id. */
   unifiedTabsByWorktree?: Readonly<

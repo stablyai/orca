@@ -1,6 +1,7 @@
 // Fixed-chunk LRU range reader with reader-wide concurrency cap and signal-scoped deduplication.
 
-import type { Mp4RangeReader } from '../../../../src/shared/file-preview/mp4/mp4-boxes'
+import { sharedPromiseSettlementWaiters } from '#shared/concurrency/promise-settlement-waiters'
+import type { Mp4RangeReader } from '#shared/file-preview/mp4/mp4-boxes'
 
 const MAX_CACHED_CHUNKS = 8
 const MAX_CONCURRENT_CHUNKS = 2
@@ -12,22 +13,10 @@ export type ProgressiveChunkRead = (
 ) => Promise<Uint8Array>
 
 function raceWithAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
-  if (signal.aborted) {
-    return Promise.reject(new Error('Media stream aborted.'))
-  }
-  return new Promise<T>((resolve, reject) => {
-    const onAbort = (): void => reject(new Error('Media stream aborted.'))
-    signal.addEventListener('abort', onAbort, { once: true })
-    promise.then(
-      (value) => {
-        signal.removeEventListener('abort', onAbort)
-        resolve(value)
-      },
-      (error: unknown) => {
-        signal.removeEventListener('abort', onAbort)
-        reject(error)
-      }
-    )
+  return sharedPromiseSettlementWaiters(promise).wait({
+    signal,
+    deferSettled: true,
+    createAbortError: () => new Error('Media stream aborted.')
   })
 }
 
