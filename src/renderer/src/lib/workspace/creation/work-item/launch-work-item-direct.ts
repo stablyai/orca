@@ -40,6 +40,7 @@ import { planAgentSessionLaunch } from '@/lib/agent-session/launch/routing/agent
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import { assignUnassignedGitHubIssueOnStart } from '@/lib/assign-unassigned-github-issue-on-start'
 /** Create/activate a workspace and deliver work-item context to its agent. Setup decisions, unresolved repos or unavailable agents fall back to the modal; paste failures retain the usable workspace and surface a notice. */
 export async function launchWorkItemDirect(
   args: LaunchWorkItemDirectArgs
@@ -56,6 +57,8 @@ export async function launchWorkItemDirect(
       return 'cancelled'
     }
     const store = useAppStore.getState()
+    const assignUnassignedGitHubIssueOnStartEnabled =
+      store.settings?.assignUnassignedGitHubIssuesOnStart === true
     const context = prepareDirectLaunchContext(store, args)
     if (!context) {
       return false
@@ -194,6 +197,13 @@ export async function launchWorkItemDirect(
     const otherOwner = resolveCreatedWorkspaceOtherOwner(result, context.executionHostId, {
       repoId
     })
+    // Why: assignment is best-effort and can wait on gh; do not delay reveal.
+    void assignUnassignedGitHubIssueOnStart({
+      enabled: assignUnassignedGitHubIssueOnStartEnabled,
+      item: { ...item, type: itemType, number: itemNumber },
+      repoId,
+      sourceContext: args.sourceContext
+    }).catch(() => undefined)
 
     const launchPreparation = await prepareDirectWorkItemAgentLaunch({
       worktreeId,

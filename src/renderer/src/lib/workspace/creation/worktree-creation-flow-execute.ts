@@ -41,6 +41,7 @@ import { dispatchWorktreeCreationInOwnerWindow } from '@/lib/workspace/creation/
 import { whenOrcaIsHere } from '@/runtime/orca-away/orca-away-status'
 import { launchCreatedWorktreeInWindow } from '@/lib/workspace/creation/worktree-creation-flow-launch'
 import type { UISlice } from '@/store/slices/ui/ui-slice-contract'
+import { assignUnassignedGitHubIssueOnStart } from '@/lib/assign-unassigned-github-issue-on-start'
 
 export async function executeWorktreeCreation(
   creationId: string,
@@ -164,6 +165,18 @@ export async function executeWorktreeCreation(
   }
   // The VM's checkout is now this workspace (or its project), so the sidebar may list it.
   releaseVmCreateCheckout(creationId)
+  // Why: assignment is best-effort and can wait on gh; do not delay reveal.
+  void assignUnassignedGitHubIssueOnStart({
+    enabled: preparedRequest.githubStartAssignmentEnabled === true,
+    item: preparedRequest.linkedWorkItem
+      ? {
+          ...preparedRequest.linkedWorkItem,
+          assignees: preparedRequest.githubStartAssignees
+        }
+      : preparedRequest.linkedWorkItem,
+    repoId: preparedRequest.repoId,
+    sourceContext: preparedRequest.taskSourceContext
+  }).catch(() => undefined)
   await attachEphemeralVmRuntimeToWorkspace(preparedRequest, worktree.id)
 
   // Remote/paired-server creates bypass local IPC claiming; claim into this workspace window before checking owner.
