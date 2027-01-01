@@ -4,6 +4,7 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeRpcTargetForAuthorityKey } from '@/runtime/rpc/targets/runtime-client-target'
 import type { CreatedWorktreeResult } from '@/store/slices/worktrees/create/worktree-create-payload'
 import { useAppStore } from '@/store/index'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import { hasWorktreeTeardownStarted } from '@/store/slices/worktrees/teardown/worktree-delete-state-types'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
@@ -73,18 +74,25 @@ async function waitForDeleteToSettle(
   worktreeId: string,
   hostId: ExecutionHostId
 ): Promise<void> {
-  const isSettled = (state = useAppStore.getState()): boolean =>
-    !state.pendingWorktreeCreations[creationId] ||
-    !hasWorktreeTeardownStarted(state.deleteStateByWorktreeId, worktreeId, hostId)
+  const isSettled = (): boolean => {
+    const state = useAppStore.getState()
+    return (
+      !state.pendingWorktreeCreations[creationId] ||
+      !hasWorktreeTeardownStarted(state.deleteStateByWorktreeId, worktreeId, hostId)
+    )
+  }
   if (isSettled()) {
     return
   }
   await new Promise<void>((resolve) => {
-    const unsubscribe = useAppStore.subscribe((state) => {
-      if (isSettled(state)) {
-        unsubscribe()
-        resolve()
+    const unsubscribe = subscribeAppStoreKeys(
+      ['pendingWorktreeCreations', 'deleteStateByWorktreeId'],
+      () => {
+        if (isSettled()) {
+          unsubscribe()
+          resolve()
+        }
       }
-    })
+    )
   })
 }
