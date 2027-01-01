@@ -4,6 +4,7 @@ import type { AppState } from '@/store/types'
 import { useSourceControlScope } from '../panel/worktree-scope'
 import { useMemo } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { sourceControlRouting } from './source-control-file-open-actions'
 
 const commands = {
@@ -73,8 +74,15 @@ const commands = {
 
 /** Read fixed-identity actions via getState; key section wrappers on primitive routing so store writes never rebuild them. */
 export function useSourceControlStoreActions() {
-  const { executionHostId, placementWorkspaceId, runtimeEnvironmentId } =
-    sourceControlRouting(useSourceControlScope())
+  const scope = useSourceControlScope()
+  const {
+    executionHostId: scopedHostId,
+    placementWorkspaceId,
+    runtimeEnvironmentId
+  } = sourceControlRouting(scope)
+  // A folder section names its host; only the active panel falls back to the selected copy.
+  const selectedHostId = useAppStoreKey('activeWorkspaceExecutionHostId')
+  const executionHostId = scopedHostId ?? selectedHostId ?? undefined
 
   return useMemo(() => {
     const options = { placementWorkspaceId, executionHostId, runtimeEnvironmentId }
