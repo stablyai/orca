@@ -35,6 +35,7 @@ import {
   resolveCachedConversationLogs,
   resolveCachedSlotBrain,
   resolveCachedSlotConversation,
+  resolveDirentConversationLogs,
   type CachedSlotBrain,
   type SlotDirFs
 } from './antigravity-slot-layout-cache'
@@ -53,8 +54,72 @@ type BrainWalkContext = {
     filePath: string,
     dirVerifiedUnchanged: boolean
   ) => Promise<{ file: FileWithMtime; reused: boolean } | null>
+  standaloneBrain: boolean
   statCache?: SessionDiscoveryStatCache
   signal?: AbortSignal
+}
+
+async function resolveConversationForWalk(
+  ctx: BrainWalkContext,
+  brain: CachedSlotBrain,
+  brainDir: string,
+  convId: string
+): Promise<{
+  convDir: string
+  artifactFileName: string | null
+  logs: {
+    logsDir: string
+    fileNames: readonly string[]
+    hasChunksOnly: boolean
+    logsMtimeMs: number | null
+    reusedCache: boolean
+  } | null
+} | null> {
+  if (ctx.standaloneBrain && brain.brainDev === 0) {
+    const resolved = await resolveDirentConversationLogs(brainDir, convId, ctx.dirFs)
+    if (!resolved) {
+      return null
+    }
+    return {
+      convDir: resolved.convDir,
+      artifactFileName: resolved.artifactFileName,
+      logs: resolved.logs ? { ...resolved.logs, logsMtimeMs: null, reusedCache: false } : null
+    }
+  }
+  const resolvedConv = await resolveCachedSlotConversation(
+    brain,
+    brainDir,
+    convId,
+    ctx.dirFs,
+    ctx.statCache
+  )
+  if (!resolvedConv) {
+    return null
+  }
+  const { convDir, conversation } = resolvedConv
+  if (!conversation.hasSystemDir) {
+    return { convDir, artifactFileName: conversation.artifactFileName, logs: null }
+  }
+  const resolvedLogs = await resolveCachedConversationLogs(
+    brain,
+    brainDir,
+    convId,
+    ctx.dirFs,
+    ctx.statCache
+  )
+  return {
+    convDir,
+    artifactFileName: conversation.artifactFileName,
+    logs: resolvedLogs
+      ? {
+          logsDir: resolvedLogs.logsDir,
+          fileNames: resolvedLogs.logs.fileNames,
+          hasChunksOnly: resolvedLogs.logs.hasChunksOnly,
+          logsMtimeMs: resolvedLogs.logsMtimeMs,
+          reusedCache: resolvedLogs.reusedCache
+        }
+      : null
+  }
 }
 
 async function observeConversationInBrain(
@@ -66,55 +131,40 @@ async function observeConversationInBrain(
   onObserved?: () => void
 ): Promise<void> {
   throwIfAiVaultScanCancelled(ctx.signal)
-  const resolvedConv = await resolveCachedSlotConversation(
-    brain,
-    brainDir,
-    convId,
-    ctx.dirFs,
-    ctx.statCache
-  )
-  if (!resolvedConv) {
+  const resolved = await resolveConversationForWalk(ctx, brain, brainDir, convId)
+  if (!resolved) {
     return
   }
-  if (resolvedConv.conversation.artifactFileName !== null) {
+  if (resolved.artifactFileName !== null) {
     ctx.antigravityArtifactPaths.set(
-      resolvedConv.convDir,
-      join(resolvedConv.convDir, resolvedConv.conversation.artifactFileName)
+      resolved.convDir,
+      join(resolved.convDir, resolved.artifactFileName)
     )
   }
-  if (!resolvedConv.conversation.hasSystemDir) {
+  if (!resolved.logs) {
     return
   }
-  const resolvedLogs = await resolveCachedConversationLogs(
-    brain,
-    brainDir,
-    convId,
-    ctx.dirFs,
-    ctx.statCache
-  )
-  if (!resolvedLogs) {
+  const { logsDir, fileNames, hasChunksOnly, logsMtimeMs, reusedCache } = resolved.logs
+  if (!hasChunksOnly && fileNames.length === 0) {
     return
   }
-  const { logsDir, logs, reusedCache } = resolvedLogs
-  if (!logs.hasChunksOnly && logs.fileNames.length === 0) {
-    return
-  }
-  if (logs.hasChunksOnly) {
+  if (hasChunksOnly) {
     onChunkOnlyLogsDir(logsDir)
     return
   }
+  ctx.statCache?.observeDirectory(logsDir, logsMtimeMs)
   const observedPair: FileWithMtime[] = []
-  for (const fileName of logs.fileNames) {
+  for (const fileName of fileNames) {
     const observed = await ctx.observeTranscript(join(logsDir, fileName), reusedCache)
     if (observed) {
       observedPair.push(observed.file)
-      // On a verified-unchanged reuse pass, a quiet committed non-empty full transcript outranks
-      // its unindexed compact sibling, so skip statting the fallback copy.
+      // On verified reuse, a quiet committed full transcript outranks its compact sibling.
       if (
         fileName === ANTIGRAVITY_FULL_TRANSCRIPT_FILE &&
         observed.reused &&
         (observed.file.sizeBytes ?? 0) > 0
       ) {
+        // Skipping the compact sibling ranks by full mtime (only >24h-quiet indexer reuse passes).
         break
       }
     }
@@ -246,9 +296,9 @@ export async function discoverAntigravitySessionSlotRoot(args: {
     filePath: string,
     dirVerifiedUnchanged: boolean
   ): Promise<{ file: FileWithMtime; reused: boolean } | null> => {
-    const reused = dirVerifiedUnchanged
-      ? statCache?.reusableInVerifiedDirectory(filePath, true)
-      : undefined
+    const cached = dirVerifiedUnchanged ? statCache?.reusable(filePath, true) : undefined
+    // Committed zero-byte transcripts always stat fresh so in-place appends are observed.
+    const reused = cached && (cached.file.sizeBytes ?? 0) > 0 ? cached : undefined
     const observation =
       reused ?? (await gate(() => observeSessionFile(filePath, undefined, signal)))
     throwIfAiVaultScanCancelled(signal)
@@ -282,6 +332,7 @@ export async function discoverAntigravitySessionSlotRoot(args: {
     pairedSiblings,
     antigravityArtifactPaths,
     observeTranscript,
+    standaloneBrain: args.standaloneBrain === true,
     statCache,
     signal
   }

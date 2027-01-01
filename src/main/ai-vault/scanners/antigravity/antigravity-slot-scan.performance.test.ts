@@ -1,9 +1,9 @@
-// Perf contract for STA-28387 (regression introduced in #68826):
-// Scanning isolated Antigravity slots under `<userData>/agy-sessions` must not serially walk
-// all 5 directory levels per slot or re-query every slot's `conversation_summaries.db` on warm
-// uncached scans and active journal-backed slots.
+// Perf contract for STA-28387 (regression introduced in #68826) and #102291:
+// Scanning isolated Antigravity slots under `<userData>/agy-sessions` and standalone brain roots
+// must reuse verified layout/stat caches without serial walks, redundant summary SQLite queries,
+// or per-conversation lstat probes on dev=0 (WSL 9P) standalone roots.
 
-import { mkdir, mkdtemp, rm, stat, utimes } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -14,10 +14,12 @@ import type * as OrcaJournalWorker from '../orca-journal/session-scanner-orca-jo
 const counts = vi.hoisted(() => ({
   slotReaddirs: 0,
   transcriptStats: 0,
+  convLstats: 0,
   summaryWorkspaceQueries: 0,
   summaryTitleQueries: 0,
   slotsRootPrefix: '',
-  transcriptStatPrefix: ''
+  transcriptStatPrefix: '',
+  zeroDevPrefix: ''
 }))
 
 vi.mock('../../../native-chat/transcript-filesystem/wsl-transcript-fs-access', async (orig) => {
@@ -28,7 +30,13 @@ vi.mock('../../../native-chat/transcript-filesystem/wsl-transcript-fs-access', a
     }
     return actual.wslGatedReaddir(path, ...rest)
   }
-  const wslGatedStat: typeof actual.wslGatedStat = (path, ...rest) => {
+  const wslGatedLstat: typeof actual.wslGatedLstat = (path, ...rest) => {
+    if (counts.zeroDevPrefix && path.startsWith(counts.zeroDevPrefix)) {
+      counts.convLstats += 1
+    }
+    return actual.wslGatedLstat(path, ...rest)
+  }
+  const wslGatedStat: typeof actual.wslGatedStat = async (path, ...rest) => {
     if (
       counts.transcriptStatPrefix &&
       path.startsWith(counts.transcriptStatPrefix) &&
@@ -36,9 +44,21 @@ vi.mock('../../../native-chat/transcript-filesystem/wsl-transcript-fs-access', a
     ) {
       counts.transcriptStats += 1
     }
-    return actual.wslGatedStat(path, ...rest)
+    const stats = await actual.wslGatedStat(path, ...rest)
+    if (counts.zeroDevPrefix && path.startsWith(counts.zeroDevPrefix)) {
+      return new Proxy(stats, {
+        get(target, prop) {
+          if (prop === 'dev') {
+            return 0
+          }
+          const value = Reflect.get(target, prop, target)
+          return typeof value === 'function' ? value.bind(target) : value
+        }
+      })
+    }
+    return stats
   }
-  return { ...actual, wslGatedReaddir, wslGatedStat }
+  return { ...actual, wslGatedLstat, wslGatedReaddir, wslGatedStat }
 })
 
 vi.mock('../orca-journal/session-scanner-orca-journal-worker', async (importOriginal) => {
@@ -104,13 +124,15 @@ const BASE_TIME = 1_750_000_000_000
 const NEW_CONV_TIME = 1_750_010_000_000
 const QUIET_CUTOFF_TIME = BASE_TIME + 86_400_000
 
-function resetCounts(prefix: string, transcriptPrefix = ''): void {
+function resetCounts(prefix: string, transcriptPrefix = '', zeroDevPrefix = ''): void {
   counts.slotReaddirs = 0
   counts.transcriptStats = 0
+  counts.convLstats = 0
   counts.summaryWorkspaceQueries = 0
   counts.summaryTitleQueries = 0
   counts.slotsRootPrefix = prefix
   counts.transcriptStatPrefix = transcriptPrefix
+  counts.zeroDevPrefix = zeroDevPrefix
 }
 
 function writeSummaryDb(dbPath: string, rows: { id: string; cwd: string; title: string }[]): void {
@@ -171,6 +193,7 @@ describe('isolated Antigravity slot scan perf contract (STA-28387)', () => {
   })
 
   afterEach(async () => {
+    resetCounts('')
     closeCachedAntigravitySummaryDb()
     resetSessionParseCacheForTests()
     await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
@@ -372,7 +395,7 @@ describe('isolated Antigravity slot scan perf contract (STA-28387)', () => {
       })
     }
     const statCache = new SessionDiscoveryStatCache((path) => committed.get(path))
-    const runDiscover = () =>
+    const runDiscover = (cache = statCache) =>
       Promise.all(
         antigravityDiscoveries(
           {
@@ -380,7 +403,7 @@ describe('isolated Antigravity slot scan perf contract (STA-28387)', () => {
             antigravityBrainDir: brainRoot,
             antigravitySessionSlotsDirs: [slotsRoot],
             includeAntigravityIdeSessions: false,
-            statCache
+            statCache: cache
           },
           [],
           50,
@@ -407,6 +430,22 @@ describe('isolated Antigravity slot scan perf contract (STA-28387)', () => {
       [slotFull0, slotFull1].sort()
     )
 
+    // Per-instance isolation: a fresh statCache must observe each logs dir before reusing stats.
+    const freshStatCache = new SessionDiscoveryStatCache((path) => committed.get(path))
+    resetCounts(root, root)
+    freshStatCache.beginPass(QUIET_CUTOFF_TIME, true)
+    await runDiscover(freshStatCache)
+    freshStatCache.endPass()
+    expect(counts.slotReaddirs).toBe(1)
+    expect(counts.transcriptStats).toBe(8)
+
+    resetCounts(root, root)
+    freshStatCache.beginPass(QUIET_CUTOFF_TIME, true)
+    await runDiscover(freshStatCache)
+    freshStatCache.endPass()
+    expect(counts.slotReaddirs).toBe(1)
+    expect(counts.transcriptStats).toBe(0)
+
     // Live mutation: a new conversation added under standalone brainRoot invalidates its cache.
     const addedFull = join(
       brainRoot,
@@ -427,5 +466,153 @@ describe('isolated Antigravity slot scan perf contract (STA-28387)', () => {
     const [afterAdd] = await runDiscover()
     statCache.endPass()
     expect(afterAdd?.files.some((file) => file.path === addedFull)).toBe(true)
+  })
+
+  it('restats committed zero-byte transcripts fresh even when logs directory mtime is unchanged', async () => {
+    const brainRoot = join(root, 'empty-full-brain')
+    const convDir = join(brainRoot, 'empty-conv')
+    const systemDir = join(convDir, '.system_generated')
+    const logsDir = join(systemDir, 'logs')
+    const fullPath = join(logsDir, 'transcript_full.jsonl')
+    const compactPath = join(logsDir, 'transcript.jsonl')
+    const quietDate = new Date(BASE_TIME)
+
+    await mkdir(logsDir, { recursive: true })
+    await writeFile(fullPath, '')
+    await writeJsonlFile(compactPath, [
+      {
+        source: 'USER_EXPLICIT',
+        type: 'USER_INPUT',
+        created_at: quietDate.toISOString(),
+        content: '<USER_REQUEST>compact fallback</USER_REQUEST>'
+      }
+    ])
+    for (const target of [fullPath, compactPath, logsDir, systemDir, convDir, brainRoot]) {
+      await utimes(target, quietDate, quietDate)
+    }
+
+    const emptyInfo = await stat(fullPath)
+    const committed = new Map([
+      [
+        fullPath,
+        {
+          mtimeMs: emptyInfo.mtimeMs,
+          sizeBytes: 0,
+          identity: { dev: emptyInfo.dev, ino: emptyInfo.ino }
+        }
+      ]
+    ])
+    const statCache = new SessionDiscoveryStatCache((path) => committed.get(path))
+    const runDiscover = () =>
+      Promise.all(
+        antigravityDiscoveries(
+          {
+            antigravityAppHome: root,
+            antigravityBrainDir: brainRoot,
+            includeAntigravityIdeSessions: false,
+            statCache
+          },
+          [],
+          50,
+          []
+        )
+      )
+
+    statCache.beginPass(QUIET_CUTOFF_TIME, false)
+    await runDiscover()
+    statCache.endPass()
+
+    // In-place append to the previously empty file without changing logsDir mtime.
+    const appended = '{"type":"x"}\n'
+    await writeFile(fullPath, appended)
+    await utimes(logsDir, quietDate, quietDate)
+
+    resetCounts(brainRoot, brainRoot)
+    statCache.beginPass(QUIET_CUTOFF_TIME, true)
+    const [afterAppend] = await runDiscover()
+    statCache.endPass()
+    expect(counts.transcriptStats).toBeGreaterThanOrEqual(1)
+    expect(afterAppend?.files.find((file) => file.path === fullPath)?.sizeBytes).toBe(
+      Buffer.byteLength(appended)
+    )
+  })
+
+  it('avoids per-conversation lstat probes on dev=0 standalone brain roots while rejecting symlinks', async () => {
+    const wslBrainRoot = join(root, 'wsl-zero-dev-brain')
+    const conv0Full = await writeAntigravityTranscript(wslBrainRoot, 'wsl-conv-0', [
+      {
+        source: 'USER_EXPLICIT',
+        type: 'USER_INPUT',
+        created_at: new Date(BASE_TIME).toISOString(),
+        content: '<USER_REQUEST>wsl conv 0</USER_REQUEST>'
+      }
+    ])
+    const conv1Full = await writeAntigravityTranscript(wslBrainRoot, 'wsl-conv-1', [
+      {
+        source: 'USER_EXPLICIT',
+        type: 'USER_INPUT',
+        created_at: new Date(BASE_TIME + 1_000).toISOString(),
+        content: '<USER_REQUEST>wsl conv 1</USER_REQUEST>'
+      }
+    ])
+    const artifactPath = join(wslBrainRoot, 'wsl-conv-0', 'plan.md')
+    await writeFile(artifactPath, '# plan\n')
+
+    const runWslDiscover = () =>
+      Promise.all(
+        antigravityDiscoveries(
+          {
+            antigravityAppHome: root,
+            antigravityBrainDir: wslBrainRoot,
+            includeAntigravityIdeSessions: false
+          },
+          [],
+          50,
+          []
+        )
+      )
+
+    resetCounts(wslBrainRoot, wslBrainRoot, wslBrainRoot)
+    const [first] = await runWslDiscover()
+    expect(counts.convLstats).toBe(0)
+    expect(counts.slotReaddirs).toBe(7) // 1 root + 2 * (conv + .system_generated + logs)
+    expect(first?.files.map((file) => file.path).sort()).toEqual([conv0Full, conv1Full].sort())
+    expect(first?.antigravityArtifactPaths?.get(join(wslBrainRoot, 'wsl-conv-0'))).toBe(
+      artifactPath
+    )
+
+    if (process.platform !== 'win32') {
+      const outsideRoot = join(root, 'outside-wsl-target')
+      const outsideConv = join(outsideRoot, 'conv')
+      const outsideLogs = join(outsideRoot, 'logs')
+      await writeAntigravityTranscript(outsideRoot, 'conv', [
+        {
+          source: 'USER_EXPLICIT',
+          type: 'USER_INPUT',
+          created_at: new Date(NEW_CONV_TIME).toISOString(),
+          content: '<USER_REQUEST>escaped conv</USER_REQUEST>'
+        }
+      ])
+      await mkdir(outsideLogs, { recursive: true })
+      await writeJsonlFile(join(outsideLogs, 'transcript_full.jsonl'), [
+        {
+          source: 'USER_EXPLICIT',
+          type: 'USER_INPUT',
+          created_at: new Date(NEW_CONV_TIME).toISOString(),
+          content: '<USER_REQUEST>escaped logs</USER_REQUEST>'
+        }
+      ])
+      await symlink(outsideConv, join(wslBrainRoot, 'escaped-conv'))
+      const symLogsSystem = join(wslBrainRoot, 'escaped-logs-conv', '.system_generated')
+      await mkdir(symLogsSystem, { recursive: true })
+      await symlink(outsideLogs, join(symLogsSystem, 'logs'))
+
+      resetCounts(wslBrainRoot, wslBrainRoot, wslBrainRoot)
+      const [withSymlinks] = await runWslDiscover()
+      expect(counts.convLstats).toBe(0)
+      expect(withSymlinks?.files.map((file) => file.path).sort()).toEqual(
+        [conv0Full, conv1Full].sort()
+      )
+    }
   })
 })
