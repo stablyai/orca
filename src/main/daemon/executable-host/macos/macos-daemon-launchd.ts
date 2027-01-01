@@ -190,7 +190,8 @@ export async function launchMacDaemonJob(
     }
     macBundle.releaseMacDaemonCopy(bundle.directory)
     // A late job without its program would hold the label; with it, it sees the taken endpoint and exits.
-    if (!isBootstrapTimedOut) {
+    // After a missed deadline the next app start may try this Bun copy again.
+    if (!isBootstrapTimedOut && !(isBun && reason === 'deadline')) {
       void bundleRetire.retireUnusedMacDaemonCopy(bundle.directory)
     }
     return fallBack(reason, error)
