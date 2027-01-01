@@ -124,7 +124,7 @@ type PressedDelete = RowClients & {
   waitedIn?: object
 }
 
-export type ArchiveHookTrustRequest = PressedDelete & {
+type ArchiveHookTrustRequest = PressedDelete & {
   prompt: OrcaHookTrustPrompt
   trust: PersistedTrustedOrcaHooks
   repos: readonly { id: string }[] | null

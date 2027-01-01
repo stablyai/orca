@@ -244,6 +244,32 @@
   opacity: 0.4 !important;
 }
 
+.pane-preview-rim,
+.pane-preview-flash::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--terminal-pane-locate) 60%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pane-preview-flash::after {
+    animation: pane-preview-fade 1s ease-out forwards;
+  }
+}
+
+@keyframes pane-preview-fade {
+  0%,
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
 .pane-focus-rim-flash::before {
   content: '';
   position: absolute;
@@ -782,7 +808,7 @@
   opacity: 0;
 }
 
-button > .pane-expansion-icon[data-expanded='true'] {
+button:not(.tab-pane-restore) > .pane-expansion-icon[data-expanded='true'] {
   color: var(--tab-active-foreground, var(--foreground));
   background-color: color-mix(in srgb, currentColor 16%, transparent);
 }

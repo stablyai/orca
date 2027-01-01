@@ -35,8 +35,13 @@ export async function dispatchSafely(
   {
     clientMessageId,
     liveTurnId,
-    sentNow
-  }: Pick<StructuredAgentSessionDispatchInput, 'clientMessageId' | 'liveTurnId' | 'sentNow'>,
+    sentNow,
+    automaticRelease,
+    unwatched
+  }: Pick<
+    StructuredAgentSessionDispatchInput,
+    'clientMessageId' | 'liveTurnId' | 'sentNow' | 'automaticRelease' | 'unwatched'
+  >,
   body: AgentJournalMessageItem,
   own: AgentJournalMessageItem,
   requestedAt: number,
@@ -51,6 +56,8 @@ export async function dispatchSafely(
       sessionId: ctx.sessionId,
       clientMessageId,
       ...(liveTurnId !== undefined ? { liveTurnId } : {}),
+      ...(automaticRelease ? { automaticRelease } : {}),
+      ...(unwatched ? { unwatched } : {}),
       ...(sentNow ? { sentNow } : {}),
       ...dispatchedBody(own, body),
       ...(executionOptions ? { executionOptions } : {}),

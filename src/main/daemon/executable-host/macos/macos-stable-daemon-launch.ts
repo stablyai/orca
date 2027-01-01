@@ -12,6 +12,7 @@ import { claimReadyMacDaemonJitCopy, findReadyMacDaemonJitCopy } from './macos-d
 import { markMacDaemonJitUsable } from './macos-daemon-jit-usability'
 import { LOCAL_PTY_STARTUP_FAIL_OPEN_TIMEOUT_MS } from '../../launch/local-pty-startup-timeout'
 import { DAEMON_CHILD_STARTUP_TIMEOUT_MS } from '../../launch/daemon-launched-child-spawn'
+import { msSinceWakeSignal } from '../../../power/wake-signal-clock'
 import type { DaemonRuntime } from '../../protocol/daemon-hello-protocol'
 import type { DaemonLaunchPolicy } from '../../launch/daemon-spawner-types'
 import { setLastMacDaemonForkReason } from './macos-daemon-fork-reason'
@@ -80,10 +81,22 @@ export async function launchMacDaemonFromStableBundle(
     }
     const standbyCopy = await standby.settled()
     signal?.throwIfAborted()
-    // The other reasons fail before Bun runs, so they say nothing about it.
+    // The other reasons fail before Bun runs, so they say nothing about it. Running out of time may not either.
     if (result.reason === 'exited-before-ready' || result.reason === 'deadline') {
+      const elapsedMs = performance.now() - startedAt
+      const sinceWakeMs = msSinceWakeSignal('resume', Date.now())
       recordBunAotFallback('jit_daemon', `launchd_${result.reason}`, {
-        elapsedMs: performance.now() - startedAt
+        elapsedMs,
+        ...(result.reason === 'deadline'
+          ? {
+              missedStart:
+                result.bunLaunch?.launch_step === 'before_bootstrap' ? 'not_started' : 'no_answer'
+            }
+          : {}),
+        daemonLaunch: {
+          ...result.bunLaunch,
+          launch_slept: sinceWakeMs !== null && sinceWakeMs <= elapsedMs
+        }
       })
     }
     if (trace) {

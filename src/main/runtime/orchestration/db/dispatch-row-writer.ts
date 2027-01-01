@@ -76,7 +76,7 @@ function creatorStampArgs(params: {
   ]
 }
 
-export const DISPATCH_CONTEXT_CLAIM_SQL = `INSERT INTO dispatch_contexts (
+const DISPATCH_CONTEXT_CLAIM_SQL = `INSERT INTO dispatch_contexts (
   id, run_id, task_id, contract_version, launch_token_hash,
   assignee_handle, assignee_pane_key, assignee_orca_session_id, process_incarnation,
   creator_dispatch_id, creator_handle, creator_pane_key, creator_orca_session_id,

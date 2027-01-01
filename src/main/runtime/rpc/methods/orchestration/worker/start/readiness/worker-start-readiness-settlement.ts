@@ -67,8 +67,9 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   bindReusedTerminal?: () => void
   /** The slept agent this start resumed in the caller's `terminalHandle`. */
   wokenAgent?: string | null
-  /** True when the Windows brief pointer rode the fresh terminal's launch command line (no PTY paste). */
+  /** True when the brief pointer rode the launch command line (no PTY paste). */
   startupPromptCarried?: boolean
+  briefOnResume?: boolean
   /** Spawn-registered (or already-observed) delivery receipt for a carried launch. */
   carriedPromptDelivery?: RuntimeTerminalPromptDelivery
   setupReceipt: WorkerSetupReceipt
@@ -86,12 +87,13 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   const { runtime, db, run, task, structuredSession, terminalHandle, effects } = args
 
   args.onStage('dispatch_input')
-  // Recorded, so a start a restart cuts from here on is known to have handed its brief over. A reused
-  // terminal's bind records it instead, right before the brief is typed.
-  db.workerStages.recordWorkerStage({
-    dispatchId: args.dispatchId,
-    stage: args.reusedProcess ? WORKER_AWAITING_AGENT_STAGE : 'dispatch_input'
-  })
+  // Resume bound the pointer before waiting. Recording it again can overwrite an intervening abandonment.
+  if (!args.briefOnResume) {
+    db.workerStages.recordWorkerStage({
+      dispatchId: args.dispatchId,
+      stage: args.reusedProcess ? WORKER_AWAITING_AGENT_STAGE : 'dispatch_input'
+    })
+  }
   const deliveryStartedAt = Date.now()
   const delivery = args.startupPromptCarried
     ? {
@@ -145,6 +147,10 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
         Math.max(0, ORCHESTRATION_WORKER_START_CLIENT_GRACE_MS - (Date.now() - deliveryStartedAt))
       )
     }))
+  if (args.briefOnResume && turnStart.verdict === 'unsupported') {
+    turnStart.verdict = 'unobserved'
+    turnStart.reason = "Orca hasn't confirmed that CodeBuddy read the brief. Don't resend the task."
+  }
   const deliveredPrompt = turnStart.prompt ?? promptDelivery
   monitorWorkerSetup({
     runtime,

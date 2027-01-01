@@ -82,6 +82,8 @@ const GH_MISSING_OWN_NAME =
 export const GH_MISSING = 'Install the GitHub CLI (gh) on this computer, then run `gh auth login`.'
 export const GH_UNREAD =
   "Orca couldn't read gh's sign-in on this computer; `gh auth status` shows it."
+const gitHubStopped = (account?: string): string =>
+  `${account ? `The sign-in of ${account}` : 'Its sign-in'} stopped working. Your owner has to connect it again on your GitHub page, under Connectors.`
 const LINEAR_STOPPED =
   'Its sign-in stopped working. Your owner has to sign in to Linear again in Settings › Integrations.'
 export const LINEAR_NO_KEY =
@@ -206,16 +208,25 @@ function gitHubService(
   bot: Pick<Bot, 'github'>,
   { gh, ownNames, ownerGitHubLogins = [], server }: LocalSignIns
 ): BotConnectorService {
-  const own = ownNames?.github === 'bot'
-  const signedIn = gh === 'signed-in' || (own && gh === 'signed-out')
+  const as = ownNames?.github
+  const connected = typeof as === 'object' ? as : undefined
+  const shownAs = as === 'bot' ? 'orca-bots' : connected?.account
+  const isStopped = as === 'stopped' || connected?.stopped === true
+  const signedIn =
+    as === 'bot'
+      ? gh !== 'missing'
+      : connected
+        ? !isStopped && gh !== 'missing'
+        : !isStopped && as !== 'none' && gh === 'signed-in'
   const signedOutGap = gh === 'signed-out' ? ghSignedOutGap(server ?? null) : GH_UNREAD
+  const missingGap = shownAs ? GH_MISSING_OWN_NAME : GH_MISSING
   return {
     source: 'github',
     tool: 'gh',
-    actsAs: own ? 'bot' : 'owner',
-    ...(own ? { shownAs: 'orca-bots' } : {}),
-    ...(ownNames && !ownNames.github ? { accountUnknown: true as const } : {}),
-    ...(own && ownerGitHubLogins.length > 0
+    actsAs: shownAs ? 'bot' : 'owner',
+    ...(shownAs ? { shownAs } : {}),
+    ...(ownNames && !shownAs && as !== 'owner' ? { accountUnknown: true as const } : {}),
+    ...(shownAs && ownerGitHubLogins.length > 0
       ? {
           detail: `Your owner is ${ownerGitHubLogins.map((login) => `@${login}`).join(' or ')} there.`
         }
@@ -223,7 +234,16 @@ function gitHubService(
     signedIn,
     ...(signedIn
       ? {}
-      : { gap: gh === 'missing' ? (own ? GH_MISSING_OWN_NAME : GH_MISSING) : signedOutGap }),
+      : {
+          gap:
+            as === 'none'
+              ? "This bot can't work on GitHub on this computer yet."
+              : isStopped
+                ? gitHubStopped(connected?.account)
+                : gh === 'missing'
+                  ? missingGap
+                  : signedOutGap
+        }),
     wakes: bot.github !== null
   }
 }

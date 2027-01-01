@@ -12,6 +12,7 @@ import {
   type NativeChatNoticeTone
 } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
 import type { NativeChatBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
+import { parseAgentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { readWholeAgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
 import { isAgentSessionSetupFailureKind } from '../../../../../../src/shared/agent-session/failures/agent-session-visible-failures'
 import { agentSessionFailureDetails } from '../../../../../../src/shared/agent-session/failures/agent-session-start-problem-words'
@@ -36,6 +37,7 @@ import {
   mobileNativeChatDividerStylesSheet
 } from '../MobileNativeChatDivider'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
+import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
 import type { MobilePalette } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../../../../theme/themed-styles'
@@ -349,10 +351,13 @@ export function MobileNativeChatNoticeRow({
     case 'line': {
       const session = mobileNativeChatSessionContinuation(failure?.kind)
       if (session) {
+        const writer = cardId ? parseAgentJournalItemKey(cardId) : null
         return (
           <MobileNativeChatSessionDivider
             kind={session}
-            agentName={names.agentName}
+            agentName={
+              writer?.provider === 'legacy' ? mobileTuiAgentLabel(writer.agent) : names.agentName
+            }
             sentence={lineText}
             timestamp={timestamp}
             fontScale={fontScale}

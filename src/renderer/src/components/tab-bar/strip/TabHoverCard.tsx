@@ -1,4 +1,11 @@
-import { useLayoutEffect, useId, useState, type ReactNode, type SyntheticEvent } from 'react'
+import {
+  useLayoutEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+  type SyntheticEvent
+} from 'react'
 import { flushSync } from 'react-dom'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTabPreviewSelection } from './TabStripTooltipProvider'
@@ -15,7 +22,9 @@ export function TabHoverCard({
   icon,
   programName,
   description,
+  panes,
   alert,
+  singleLine = false,
   programNameIsProse = false
 }: {
   children: ReactNode
@@ -24,12 +33,16 @@ export function TabHoverCard({
   programName: string
   /** A function is read only while the card is open. */
   description?: string | (() => string)
-  /** Controls below the program row; the card then stays open under the pointer. */
+  singleLine?: boolean
+  panes?: (dismiss: () => void) => ReactNode
+  /** Interactive content below the program row keeps the card open under the pointer. */
   alert?: ReactNode | ((dismiss: () => void) => ReactNode)
   /** The program row is a sentence or name list, so it wraps at words instead of anywhere. */
   programNameIsProse?: boolean
 }): React.JSX.Element {
   const id = useId()
+  const trigger = useRef<HTMLButtonElement>(null)
+  const content = useRef<HTMLDivElement>(null)
   const [selected, select] = useTabPreviewSelection()
   const open = selected === id
   const setOpen = (next: boolean) =>
@@ -58,8 +71,12 @@ export function TabHoverCard({
     }
   }, [gap, select])
   // Remove the portal before navigation can start rendering a slower destination.
-  const dismiss = () => flushSync(() => setOpen(false))
-  const interactive = alert !== undefined && alert !== null
+  const dismiss = () =>
+    flushSync(() => {
+      setGap(null)
+      setOpen(false)
+    })
+  const interactive = panes != null || alert != null
 
   return (
     <Tooltip
@@ -70,6 +87,19 @@ export function TabHoverCard({
       <TooltipTrigger
         asChild
         data-tab-preview-id={id}
+        ref={trigger}
+        onBlur={(event) => {
+          if (panes && content.current?.contains(event.relatedTarget)) {
+            event.preventDefault()
+          }
+        }}
+        onKeyDown={(event) => {
+          if (panes && open && event.target === event.currentTarget && event.key === 'ArrowDown') {
+            event.preventDefault()
+            event.stopPropagation()
+            content.current?.querySelector<HTMLElement>('[data-tab-pane-id]')?.focus()
+          }
+        }}
         onPointerOut={(event) => {
           // Leaving an open child hint for its own tab does not re-enter the tab trigger.
           if (
@@ -109,7 +139,30 @@ export function TabHoverCard({
         align="start"
         sideOffset={4}
         data-tab-hover-card="true"
-        onEscapeKeyDown={() => setGap(null)}
+        aria-label={interactive ? title : undefined}
+        ref={content}
+        onBlur={(event) => {
+          if (panes && !event.currentTarget.contains(event.relatedTarget)) {
+            setGap(null)
+            setOpen(false)
+          }
+        }}
+        onKeyDown={(event) => {
+          if (!panes) {
+            return
+          }
+          if (event.key === 'Escape') {
+            event.preventDefault()
+            trigger.current?.focus()
+            dismiss()
+          }
+        }}
+        onEscapeKeyDown={() => {
+          if (panes && content.current?.contains(document.activeElement)) {
+            trigger.current?.focus()
+          }
+          setGap(null)
+        }}
         // Why: React bubbles portal events to the tab strip, whose handlers would act on the tab.
         onContextMenu={stopTabStripEvent}
         onPointerDown={stopTabStripEvent}
@@ -119,22 +172,31 @@ export function TabHoverCard({
       >
         <div className="space-y-2 text-left">
           <div className="space-y-1">
-            <div className="break-words font-medium" data-tab-hover-card-title>
+            <div
+              className={singleLine ? 'truncate font-medium' : 'break-words font-medium'}
+              data-tab-hover-card-title
+            >
               {title}
             </div>
             <TabHoverCardDescription description={description} />
           </div>
           <div
-            className="flex items-center gap-2 text-muted-foreground"
+            className="flex items-start gap-1.5 text-muted-foreground leading-4"
             data-tab-hover-card-program
           >
-            <span className="flex h-4 min-w-4 shrink-0 items-center justify-center" aria-hidden>
+            <span
+              className="inline-flex h-4 min-w-4 shrink-0 items-center justify-center [&>*]:mr-0!"
+              aria-hidden
+            >
               {icon}
             </span>
-            <span className={`min-w-0 ${programNameIsProse ? 'break-words' : 'break-all'}`}>
+            <span
+              className={`min-w-0 ${singleLine ? 'truncate' : programNameIsProse ? 'break-words' : 'break-all'}`}
+            >
               {programName}
             </span>
           </div>
+          {panes?.(dismiss)}
           {typeof alert === 'function' ? alert(dismiss) : alert}
         </div>
       </TooltipContent>
