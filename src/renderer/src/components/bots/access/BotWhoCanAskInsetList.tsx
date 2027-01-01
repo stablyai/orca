@@ -68,7 +68,12 @@ export function BotWhoCanAskInsetList({
                   {requestLine(request)}
                 </span>
                 <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                  <Button size="xs" variant="outline" onClick={() => list.review(request)}>
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    disabled={service.loading}
+                    onClick={() => list.review(request)}
+                  >
                     {t('bots.accessRequest.reviewButton', BOT_ACCESS_COPY.review)}
                   </Button>
                   <Button size="xs" variant="ghost" onClick={() => list.decline(request)}>

@@ -33418,7 +33418,10 @@
       "reachTelegram": "Telegram'da {{name}} olarak paylaşım yap",
       "reachLark": "Feishu / Lark üzerinde {{name}} olarak paylaşım yap",
       "reachChatApp": "Bu sohbet uygulamasında {{name}} olarak paylaşım yap",
-      "reachTeams": "Microsoft Teams’te {{name}} olarak gönder"
+      "reachTeams": "Microsoft Teams’te {{name}} olarak gönder",
+      "controlBriefOwnName": "{{name}} botunu {{service}} içinde kendi adıyla çalıştırabilirler.",
+      "controlBriefIfAddedOwnName": "Eklediğiniz herkes {{name}} botunu {{service}} içinde kendi adıyla çalıştırabilir.",
+      "reachOwnName": "{{service}} içinde {{name}} olarak çalışma"
     },
     "automations": {
       "failed": "Başarısız",
@@ -35026,6 +35029,14 @@
         "title": "{{workspace}} çalışma alanındaki oturum kapatılsın mı?",
         "one": "{{bots}} şu anda orada yanıt veriyor. Bu çalışma alanında yeniden oturum açana kadar yanıt vermeyecek.",
         "many": "{{bots}} şu anda orada yanıt veriyor. Bu çalışma alanında yeniden oturum açana kadar yanıt vermeyecekler."
+      },
+      "worksAs": {
+        "account": "Bu bilgisayardaki Linear oturumunuz olan {{name}} olarak çalışır.",
+        "accountOnHost": "{{host}} üzerindeki Linear oturumunuz olan {{name}} olarak çalışır.",
+        "stopped": "{{name}} oturumu artık çalışmıyor. Yeniden bağlanana kadar {{bot}} Linear'da çalışmaz.",
+        "bot": "{{bot}} (via Orca) olarak çalışır.",
+        "stoppedConnect": "{{name}} oturumu artık çalışmıyor. Yeniden bağlanana kadar {{bot}} Linear'da çalışmaz. <action>Yeniden bağlan</action>",
+        "botSignIn": "{{bot}} (via Orca) olarak çalışır. Sizin adınıza çalışması için <action>Linear'da oturum açın</action>."
       }
     },
     "github": {

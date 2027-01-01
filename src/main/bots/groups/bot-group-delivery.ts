@@ -28,7 +28,7 @@ import { botGroupRoomTitle } from './bot-group-member-chat-names'
 import { sendGroupTurnInMode } from './bot-group-follow-up-delivery'
 import { deliverRemoteAsks } from './bot-group-remote'
 import { placeRemoteAnswers, presentPageAnswers } from './bot-group-remote-answers'
-import { remoteAsksFor } from './bot-group-remote-question'
+import { remoteAsksFor, type RemoteAskBody } from './bot-group-remote-question'
 import { presentBotGroupPageMessage } from './bot-group-turn-rows'
 
 export type SendBotGroupMessageOptions = {
@@ -42,7 +42,7 @@ export async function sendBotGroupMessage(
   options: SendBotGroupMessageOptions = {}
 ): Promise<BotGroupMessage> {
   // The remote questions of a post stored by this call; a replayed send dispatches none.
-  let remoteBodies: Map<string, string> | null = null
+  let remoteBodies: Map<string, RemoteAskBody> | null = null
   const message = await runKeyedSerializedOperation(groups.queues, input.groupId, async () => {
     const existing = groups.store.message(input.messageId)
     if (existing) {

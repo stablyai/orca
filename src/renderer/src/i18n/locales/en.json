@@ -32918,6 +32918,14 @@
         "title": "Sign out of {{workspace}}?",
         "one": "{{bots}} answers there now. It stops until you sign in to this workspace again.",
         "many": "{{bots}} answer there now. They stop until you sign in to this workspace again."
+      },
+      "worksAs": {
+        "account": "Works as {{name}}, your Linear sign-in on this computer.",
+        "accountOnHost": "Works as {{name}}, your Linear sign-in on {{host}}.",
+        "stopped": "The sign-in of {{name}} stopped working. {{bot}} does no Linear work until it is connected again.",
+        "bot": "Works as {{bot}} (via Orca).",
+        "stoppedConnect": "The sign-in of {{name}} stopped working. {{bot}} does no Linear work until it is connected again. <action>Connect again</action>",
+        "botSignIn": "Works as {{bot}} (via Orca). <action>Sign in to Linear</action> to work as yourself."
       }
     },
     "github": {
@@ -33195,7 +33203,10 @@
       "thisServer": "this server",
       "there": "there",
       "executionComputer": "the computer this agent runs on",
-      "yourComputer": "your computer"
+      "yourComputer": "your computer",
+      "controlBriefOwnName": "They can have {{name}} work in {{service}}, under its own name.",
+      "controlBriefIfAddedOwnName": "Anyone you add can have {{name}} work in {{service}}, under its own name.",
+      "reachOwnName": "Work in {{service}} as {{name}}"
     },
     "accessRequest": {
       "toast": "{{person}} asked for access to {{name}}",

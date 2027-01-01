@@ -34959,7 +34959,10 @@
       "reachTelegram": "以 {{name}} 的身份在 Telegram 中发送消息",
       "reachLark": "以 {{name}} 的身份在飞书 / Lark 中发送消息",
       "reachChatApp": "以 {{name}} 的身份在此聊天应用中发送消息",
-      "reachTeams": "以 {{name}} 的身份在 Microsoft Teams 中发帖"
+      "reachTeams": "以 {{name}} 的身份在 Microsoft Teams 中发帖",
+      "controlBriefOwnName": "他们可以让 {{name}} 在 {{service}} 中以它自己的名义工作。",
+      "controlBriefIfAddedOwnName": "你添加的人可以让 {{name}} 在 {{service}} 中以它自己的名义工作。",
+      "reachOwnName": "以 {{name}} 的身份在 {{service}} 中工作"
     },
     "import": {
       "nudgeOne": "在 {{app}} 中发现了一个 bot",
@@ -35258,6 +35261,14 @@
         "title": "要从 {{workspace}} 退出登录吗？",
         "one": "{{bots}} 目前在该工作区响应请求。在你重新登录此工作区之前，它将停止响应",
         "many": "{{bots}} 目前在该工作区响应请求。在你重新登录此工作区之前，它们将停止响应"
+      },
+      "worksAs": {
+        "account": "以 {{name}} 的身份工作，即你在这台电脑上登录的 Linear 账户。",
+        "accountOnHost": "以 {{name}} 的身份工作，即你在 {{host}} 上登录的 Linear 账户。",
+        "stopped": "{{name}} 的登录已失效。重新连接之前，{{bot}} 不会在 Linear 中工作。",
+        "bot": "以 {{bot}} (via Orca) 的身份工作。",
+        "stoppedConnect": "{{name}} 的登录已失效。重新连接之前，{{bot}} 不会在 Linear 中工作。<action>重新连接</action>",
+        "botSignIn": "以 {{bot}} (via Orca) 的身份工作。<action>登录 Linear</action>，即可让它以你的身份工作。"
       }
     },
     "whoCanAsk": {
