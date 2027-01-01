@@ -9001,7 +9001,7 @@
       "original": "Línea original",
       "askConflict": "¿Cuál debe quedar?",
       "theirs": "La versión de {{name}}",
-      "wordsGo": "Se quitará «{{words}}» de {{name}}.",
+      "wordsGo": "Se quita «{{words}}» de {{name}}.",
       "today": "La línea de hoy",
       "declines": "Se rechaza la petición de {{name}}.",
       "working": "{{name}} está trabajando en ello",
