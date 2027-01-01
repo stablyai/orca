@@ -27,6 +27,7 @@ const verified = {
   }
 } satisfies RuntimeHostStatusResponse
 
+// #102096: failed dials moved the key, so an open menu kept reading again and froze the window.
 it.each(['ready before verified', 'verified before ready'] as const)(
   'keeps the open menu acquisition stable during failed dials with %s',
   async (order) => {
@@ -43,6 +44,7 @@ it.each(['ready before verified', 'verified before ready'] as const)(
           (previous?.hostContactEpoch ?? 0) + (previous?.status === null && entry.status ? 1 : 0)
         previous = entry
         const facts = readAgentMenuLaunchFacts(
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a floating workspace names its host, so no app state is read.
           {} as AppState,
           new Map([[environmentId, entry]]),
           workspace
