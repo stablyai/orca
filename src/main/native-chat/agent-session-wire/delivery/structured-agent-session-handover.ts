@@ -14,6 +14,7 @@ import {
 } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   liveInputNotDelivered,
+  MAX_INPUT_PREPARATION_PASSES,
   refuseLiveInput
 } from '../providers/structured-agent-session-dispatch-input'
 import {
@@ -270,7 +271,7 @@ export async function beginSubmissionHandover(
       try {
         let outcome: AgentSessionDispatchOutcome | null
         try {
-          for (;;) {
+          for (let pass = 1; ; pass++) {
             try {
               markStructuredAgentSessionInputUnadmitted(
                 ctx.journal,
@@ -314,6 +315,11 @@ export async function beginSubmissionHandover(
               if (error.outcome || liveTurnId !== undefined) {
                 unwritten = true
                 outcome = error.outcome ?? liveInputNotDelivered()
+                break
+              }
+              if (pass === MAX_INPUT_PREPARATION_PASSES) {
+                unwritten = true
+                outcome = { ...liveInputNotDelivered(), returnCard: true }
                 break
               }
               if (!ctx.continueInput) {

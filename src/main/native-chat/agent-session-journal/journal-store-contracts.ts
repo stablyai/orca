@@ -174,6 +174,8 @@ export type JournalLifecycleBatchInput = {
   /** Atomically reject queued sends before the batch; skip the batch when none remain. */
   rejectsQueued?: AgentJournalDispatchRejection
   keepFailedStart?: boolean
+  /** Preparation exhausted without writing, even if the handover was already saved. */
+  returnCard?: true
 }
 
 export type JournalSubmissionInput = {

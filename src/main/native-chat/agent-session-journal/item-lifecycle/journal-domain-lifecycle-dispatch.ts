@@ -72,9 +72,13 @@ export function applyJournalDomainLifecycleDispatches(
   for (let dispatch of dispatches) {
     if (dispatch.state === 'rejected' && dispatch.rejection?.kind !== 'cancelled') {
       const attempt = readJournalDomainSubmissionAttempt(db, target, dispatch.clientMessageId)
+      const returnCard = input.returnCard && attempt?.submission.dispatchState === 'pending'
+      if (returnCard && attempt.submission.queuedMessageId && !attempt.admission.batchMessageIds) {
+        dispatch = { ...dispatch, keptAsQueuedMessageId: attempt.submission.queuedMessageId }
+      }
       const body =
         attempt?.admission.familyId === null &&
-        keepRejectedSend(attempt, dispatch, input.keepFailedStart)
+        (returnCard || keepRejectedSend(attempt, dispatch, input.keepFailedStart))
           ? readJournalDomainSubmissionBody(db, target, dispatch.clientMessageId)
           : null
       if (

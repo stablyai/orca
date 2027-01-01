@@ -72,7 +72,7 @@ export function rejectedCardTransition(
     (card.returnedReason != null || card.returnedRejection != null) &&
     queuedByPersonInOrca(card) &&
     !card.body.command
-  if (outcome === 'waiting' && !retry) {
+  if (outcome === 'waiting' && !retry && rejected.keptAsQueuedMessageId !== card.messageId) {
     return {
       ...card,
       state: 'waiting',
