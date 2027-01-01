@@ -82,7 +82,7 @@ function BotConnectorFoldRow(props: BotConnectorRowFrameProps): React.JSX.Elemen
           </span>
         )}
         {/* The status drops below only when the name would get under 88px and less than its own width. */}
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 [&>span]:max-w-full [&>span]:break-keep [&>span]:wrap-anywhere [&>span]:whitespace-normal">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
           <div
             className={cn(
               'min-w-0 wrap-anywhere',
@@ -107,9 +107,16 @@ function BotConnectorFoldRow(props: BotConnectorRowFrameProps): React.JSX.Elemen
               {props.description}
             </p>
           </div>
-          {props.notice}
-          <RowFixOrStatus props={props} onOpen={() => setOpen(true)} fallbackFocusRef={rowButton} />
-          {props.trailing}
+          {/* One group, so a status never stays above while the button that fixes it drops below. */}
+          <div className="flex max-w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-1 empty:hidden [&>span]:max-w-full [&>span]:break-keep [&>span]:wrap-anywhere [&>span]:whitespace-normal">
+            {props.notice}
+            <RowFixOrStatus
+              props={props}
+              onOpen={() => setOpen(true)}
+              fallbackFocusRef={rowButton}
+            />
+            {props.trailing}
+          </div>
         </div>
         {actions ? (
           <BotConnectorMenu

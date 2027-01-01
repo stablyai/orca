@@ -89,7 +89,7 @@ function OwnToolRow(props: {
         onChoose={signIn.action.run}
         size="xs"
         // In the narrowest panel the label wraps, so the button grows with it.
-        className="relative h-auto min-h-6 w-auto shrink whitespace-normal [&>button]:h-auto [&>button]:min-h-6"
+        className="relative h-auto min-h-6 w-auto shrink whitespace-normal [&>button]:h-auto [&>button]:min-h-6 [&>button]:py-[3px]"
         disabled={busy || signIn.action.busy}
       />
     ) : null
