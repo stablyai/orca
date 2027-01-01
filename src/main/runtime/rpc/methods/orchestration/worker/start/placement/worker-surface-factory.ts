@@ -101,8 +101,7 @@ export function workerSurfaceFactory(
         args.launch = settled.launch
         dropped = settled.warning
       }
-      const ranged = await unranged?.fit(args.launch)
-      args.launch = ranged?.launch ?? args.launch
+      args.launch = (await unranged?.fit(args.launch)) ?? args.launch
       const terminal = await createExistingWorktreeWorkerTerminal({
         runtime: args.runtime,
         worktreeId,
@@ -115,7 +114,7 @@ export function workerSurfaceFactory(
         person: workerTabPerson(args.runtime.parts.bots.records.list(), dispatch, worktreeId)
       })
       onTerminalCreation(terminal)
-      const warning = joinWorkerStartWarnings(dropped, ranged?.warning, terminal.warning)
+      const warning = joinWorkerStartWarnings(dropped, terminal.warning)
       return {
         handle: terminal.handle,
         terminalCreation: terminal,

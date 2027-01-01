@@ -34,6 +34,7 @@ import type { StructuredChatHostPart } from '../../../../../../session-tabs/chat
 import { supportedStructuredSeedOptions } from '../../../../../../agent-session/installation/structured-agent-runtime-metadata'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import {
+  agentCommandOverrideRefusal,
   formatDroppedInheritedLaunchWarning,
   joinWorkerStartWarnings,
   withOwnerEffort
@@ -51,7 +52,7 @@ type WorkerLaunch = Awaited<ReturnType<typeof preflightWorkerLaunchMode>>['launc
 type FittedLaunch = { launch: WorkerLaunch; warning?: string }
 export type RangedWorkerLaunch = WorkerLaunch & {
   /** For a chat that falls back to a terminal, which can take less: the launch before the range moved it, and the range. */
-  unranged?: { launch: WorkerLaunch; fit: (launch: WorkerLaunch) => Promise<FittedLaunch> }
+  unranged?: { launch: WorkerLaunch; fit: (launch: WorkerLaunch) => Promise<WorkerLaunch> }
 }
 type RangedStart = {
   runtime: CatalogRuntime & { parts: { host: Pick<RuntimeHostPart, 'requireStore'> } }
@@ -93,13 +94,11 @@ export function holdEffortForRange(
   caller: OrchestrationEntryCaller | undefined
 ): WorkerStartInput {
   const { agentEffortRange, model, effort, inheritedLaunchPreferences: inherited } = params
-  return effort &&
-    !model &&
-    !params.on &&
-    startsWorkerProcess(params, followUp) &&
-    workerStartEffortRange(runtime, { agentEffortRange }, caller)
-    ? { ...params, effort: undefined, heldEffort: { effort, inherited } }
-    : params
+  if (!effort || model || params.on || !startsWorkerProcess(params, followUp)) {
+    return params
+  }
+  const range = workerStartEffortRange(runtime, { agentEffortRange }, caller)
+  return range ? { ...params, effort: undefined, heldEffort: { effort, inherited, range } } : params
 }
 
 /** A reused terminal or reopened chat keeps the effort it runs; only a new agent process takes one. */
@@ -111,7 +110,8 @@ export function startsWorkerProcess(
   return !params.terminal && !followUp?.retainedChat && !reopensChat
 }
 
-/** A start's launch, kept in the range the start is under, if any. */
+/** A start's launch, kept in the range the start is under, if any. `warning` is the last fit's, so read
+ *  it once the worker is placed. */
 export async function workerLaunchInRange({
   runtime,
   params,
@@ -130,23 +130,25 @@ export async function workerLaunchInRange({
 }): Promise<{ launch: RangedWorkerLaunch; warning?: string }> {
   const { heldEffort: held, ownerEffort, effortFromBotChat } = params
   // An inherited effort dropped by now is no longer the owner's to keep outside the range.
-  const kept = held ? undefined : (launch.receipt.requested.effort ?? undefined)
-  const range = workerStartEffortRange(runtime, { ...params, effort: kept }, caller)
+  const kept = launch.receipt.requested.effort ?? undefined
+  // The owner can clear the range while the start is checked, which would lose the held effort.
+  const range = held?.range ?? workerStartEffortRange(runtime, { ...params, effort: kept }, caller)
   if (!startsProcess || !range || !agent) {
     return { launch }
   }
   const start = { runtime, agent, range, reopens, held, ownerEffort, effortFromBotChat }
   const fitted = await withWorkerEffortInRange({ ...start, surface, launch })
-  const fit = async (unranged: WorkerLaunch): Promise<FittedLaunch> => {
-    const again = await withWorkerEffortInRange({ ...start, surface: 'terminal', launch: unranged })
-    return {
-      launch: { ...again.launch, receipt: withOwnerEffort(again.launch.receipt, ownerEffort) },
-      warning: again.warning === fitted.warning ? undefined : again.warning
-    }
+  if (surface !== 'structured') {
+    return fitted
   }
-  return surface === 'structured'
-    ? { ...fitted, launch: { ...fitted.launch, unranged: { launch, fit } } }
-    : fitted
+  const fit = async (unranged: WorkerLaunch): Promise<WorkerLaunch> => {
+    ranged.warning = undefined
+    const again = await withWorkerEffortInRange({ ...start, surface: 'terminal', launch: unranged })
+    ranged.warning = again.warning
+    return { ...again.launch, receipt: withOwnerEffort(again.launch.receipt, ownerEffort) }
+  }
+  const ranged = { ...fitted, launch: { ...fitted.launch, unranged: { launch, fit } } }
+  return ranged
 }
 
 /** `launch` at an effort in `range`. A model that offers none launches as it would without a range. */
@@ -170,16 +172,28 @@ async function withWorkerEffortInRange(args: RangedStart): Promise<FittedLaunch>
       ? offered.levels.find((level) => level === owners)
       : effortWithinRange(offered.levels, startingEffort(seed.effort, offered), range))
   const model = seed.model ?? `${agent}'s default model`
+  // Startup refuses an effort next to such a command, and a range must never fail a start.
+  const commandConflicts = (preferences: { model?: string; effort?: string } = {}) =>
+    surface === 'terminal' &&
+    agentCommandOverrideRefusal(args.runtime.parts.host, agent, preferences) !== undefined
+  const commandRefuses =
+    effort &&
+    commandConflicts({ model: asked.model, effort }) &&
+    `the command for ${agent} in Settings already sets a model or effort, or can't be read`
   if (
     owners &&
-    !(effort && launchTakesEffort(agent, surface, asked.model, effort, offered.levels))
+    (!effort ||
+      commandRefuses ||
+      !launchTakesEffort(agent, surface, asked.model, effort, offered.levels))
   ) {
     const refusal =
       offered && !effort
         ? `Without --model this worker runs ${model}, which has no effort ${owners}.`
-        : `Orca can't set effort ${owners} for this ${agent} ${surface === 'structured' ? 'chat' : 'terminal'} without --model.`
+        : commandRefuses
+          ? `Orca can't set effort ${owners}: ${commandRefuses}.`
+          : `Orca can't set effort ${owners} for this ${agent} ${surface === 'structured' ? 'chat' : 'terminal'} without --model.`
     if (!held?.inherited) {
-      throw ownerEffortNeedsModel(refusal)
+      throw ownerEffortRefused(refusal)
     }
     const ranged = await withWorkerEffortInRange({ ...args, held: undefined })
     const dropped = formatDroppedInheritedLaunchWarning({ effort: owners }, refusal)
@@ -191,6 +205,10 @@ async function withWorkerEffortInRange(args: RangedStart): Promise<FittedLaunch>
   })
   if (!effort) {
     return notApplied(`Orca knows no effort in it for ${model}`)
+  }
+  if (commandRefuses) {
+    // The start's own model or effort is refused at startup, as it is without a range.
+    return commandConflicts(launch.preferences) ? { launch } : notApplied(commandRefuses)
   }
   const takesEffort = (named: string | undefined) =>
     launchTakesEffort(agent, surface, named, effort, offered.levels)
@@ -245,7 +263,7 @@ export function withEffortForOlderServer<
     !params.inheritedLaunchPreferences &&
     workerStartEffortRange(runtime, { agentEffortRange }, caller)
   ) {
-    throw ownerEffortNeedsModel(
+    throw ownerEffortRefused(
       `${serverName} runs an older Orca that takes effort ${asked} only with --model.`
     )
   }
@@ -280,7 +298,7 @@ export function withEffortForOlderServer<
     : { params: { ...params, effort }, warning: movedEffortWarning(asked!, effort, range) }
 }
 
-const ownerEffortNeedsModel = (why: string): OrchestrationError =>
+const ownerEffortRefused = (why: string): OrchestrationError =>
   new OrchestrationError('capability_unsupported', why, { effectsApplied: false })
 
 const withRequestedEffort = (launch: WorkerLaunch, effort: string): WorkerLaunch => ({

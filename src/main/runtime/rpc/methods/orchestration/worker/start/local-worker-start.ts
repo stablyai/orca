@@ -131,7 +131,6 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
     reopens: followUp?.reopensTerminal,
     launch: preflight.launch
   })
-  const launchWarning = joinWorkerStartWarnings(preflight.warning, ranged.warning)
   if (followUp?.retainedChat) {
     await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   }
@@ -178,7 +177,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
       setup: placed?.setupReceipt ?? EXISTING_WORKTREE_SETUP,
       launch: placed?.launch ?? launch.receipt,
       mode,
-      warning: joinWorkerStartWarnings(launchWarning, placed?.warning)
+      warning: joinWorkerStartWarnings(preflight.warning, ranged.warning, placed?.warning)
     })
   const recordOutcome = (outcome: unknown): void => {
     closeFailedSetupOnceRetryReady(runtime, db, params.retryOf, outcome)
@@ -255,7 +254,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
       readiness.reusesTerminal && !workerChat
         ? runtime.parts.input.getTerminalPromptRequestBinding(handle)
         : undefined
-    const warning = joinWorkerStartWarnings(launchWarning, placement.warning)
+    const warning = joinWorkerStartWarnings(preflight.warning, ranged.warning, placement.warning)
     const awaitingReceipt = { runId: run.id, taskId: task.id, launch: placed.launch, mode, warning }
     const bindTerminal = createWorkerTerminalBinder({
       runtime,
