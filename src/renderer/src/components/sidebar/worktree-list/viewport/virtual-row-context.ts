@@ -98,6 +98,7 @@ export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtual
       dragOverStatus: runtime.dragOverStatus,
       pinDragOver: runtime.pinDragOver,
       headerDrag,
+      getRowStart: args.virtualization.getRowStart,
       projectHeaderHostContexts: args.projectHeaderHostContexts,
       getCachedFolderWorkspacePathStatus: args.getCachedFolderWorkspacePathStatus,
       toggleGroupWithScrollAnchor: args.toggleGroupWithScrollAnchor,

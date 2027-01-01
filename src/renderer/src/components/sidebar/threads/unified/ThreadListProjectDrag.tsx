@@ -98,7 +98,6 @@ function HeadingDragProvider({
   const headerDrag = useWorktreeSidebarHeaderDrag({
     rows: headers,
     renderRows: NO_CARD_ROWS,
-    firstHeaderIndex: 0,
     allRepoIds: useMemo(() => repos.map((repo) => repo.id), [repos]),
     repoMap,
     projectGroups,

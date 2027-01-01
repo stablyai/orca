@@ -8,11 +8,17 @@ export const GROUP_HEADER_ROW_HEIGHT = 28
 // Why: HostSectionHeader wraps its h-8 (32px) card in pt-1 (4px), so the row is 36px.
 export const HOST_HEADER_ROW_HEIGHT = 36
 export const WORKTREE_SIDEBAR_VIRTUAL_ROW_GAP = 0
+/** Space below a sidebar row. */
+export const ROW_GAP = 6
+export const COMPACT_ROW_GAP = 2
 const SECONDARY_GROUP_HEADER_TOP_MARGIN = 4
 const IMPORTED_WORKTREES_LINE_ROW_HEIGHT = 36
 const PENDING_CREATION_ROW_HEIGHT = 36
 const FOLDER_WORKSPACE_ROW_HEIGHT = 64
 const PROJECT_WINDOW_MARKER_ROW_HEIGHT = 36
+const CARD_ESTIMATED_HEIGHT = 116
+// A title-only card; one that also lists agents grows when it is measured.
+const COMPACT_CARD_ESTIMATED_HEIGHT = 30
 
 export function shouldUseHeaderTopSpacing(args: {
   rows: readonly RenderRow[]
@@ -31,13 +37,15 @@ export function estimateRenderRowSize(
   rows: readonly RenderRow[],
   index: number,
   firstHeaderIndex: number,
-  _activeStickyHeaderIndex: number | null
+  _activeStickyHeaderIndex: number | null,
+  compactCards = false
 ): number {
   const row = rows[index]
+  const rowGap = compactCards ? COMPACT_ROW_GAP : ROW_GAP
   if (row?.type === 'host-header') {
     return (
       HOST_HEADER_ROW_HEIGHT +
-      6 +
+      rowGap +
       (shouldUseHeaderTopSpacing({
         rows,
         index,
@@ -50,7 +58,8 @@ export function estimateRenderRowSize(
   if (row?.type === 'header') {
     return (
       GROUP_HEADER_ROW_HEIGHT +
-      6 +
+      // The header's own 28px box already spaces it from the row below.
+      (compactCards ? 0 : ROW_GAP) +
       (shouldUseHeaderTopSpacing({
         rows,
         index,
@@ -61,10 +70,10 @@ export function estimateRenderRowSize(
     )
   }
   if (row?.type === 'imported-worktrees-card' || row?.type === 'new-external-worktrees-inbox') {
-    return IMPORTED_WORKTREES_LINE_ROW_HEIGHT + 6
+    return IMPORTED_WORKTREES_LINE_ROW_HEIGHT + rowGap
   }
   if (row?.type === 'pending-creation') {
-    return PENDING_CREATION_ROW_HEIGHT + 6
+    return PENDING_CREATION_ROW_HEIGHT + rowGap
   }
   if (row?.type === 'folder-workspace') {
     return FOLDER_WORKSPACE_ROW_HEIGHT
@@ -72,7 +81,7 @@ export function estimateRenderRowSize(
   if (row?.type === 'project-window-marker') {
     return PROJECT_WINDOW_MARKER_ROW_HEIGHT
   }
-  return 116
+  return compactCards ? COMPACT_CARD_ESTIMATED_HEIGHT : CARD_ESTIMATED_HEIGHT
 }
 
 export function getVirtualRowTransform(start: number): string {

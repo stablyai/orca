@@ -8,7 +8,9 @@ import {
 } from '../../../../../../shared/worktree/host-qualified-identity'
 import { isPinnedWorktreeRow, workspaceRowIdentity } from './renderable-rows'
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
+import { COMPACT_ROW_GAP, ROW_GAP } from '../viewport/virtual-rows'
 import {
+  COMPACT_GROUPED_CARD_EXTRA_INDENT,
   getFolderWorkspaceRowGeometry,
   getWorktreeCardContentIndentDirect,
   getWorktreeCardSurfaceInsetDirect,
@@ -65,12 +67,18 @@ export function buildLineageRowProjection(
   statusLane = newCardStyle,
   // Compact lines (as under a bot) stack in normal flow, spaced by their own list.
   // `v2`: Minimal (v2) cards, which have no leading status lane and wider inner padding.
-  { compactLine = false, v2 = false }: { compactLine?: boolean; v2?: boolean } = {}
+  // `compactCards`: the Compact card layout, which packs rows closer together.
+  {
+    compactLine = false,
+    v2 = false,
+    compactCards = false
+  }: { compactLine?: boolean; v2?: boolean; compactCards?: boolean } = {}
 ) {
-  const rowGap = compactLine ? 0 : 6
+  const rowGap = compactLine ? 0 : compactCards ? COMPACT_ROW_GAP : ROW_GAP
   const frames: LineageRowFrame[] = []
   const stack: number[] = []
   const isGrouped = groupBy !== 'none'
+  const compactIndent = compactCards && isGrouped ? COMPACT_GROUPED_CARD_EXTRA_INDENT : 0
   let hasNestedLineage = false
   let hasCollapsedLineage = false
   for (let index = 0; index < rows.length; index += 1) {
@@ -115,25 +123,30 @@ export function buildLineageRowProjection(
         const firstChildGap = !newCardStyle ? 6 : v2 ? 4 : 0
         before = parent === index - 1 ? firstChildGap : 4
       } else if (row.type === 'folder-workspace') {
+        const isFolderBackedWorkspaceChild =
+          !isPinnedWorktreeRow(row) &&
+          groupBy === 'repo' &&
+          row.projectGroup.createdFrom === 'folder-scan'
         const geometry = getFolderWorkspaceRowGeometry({
           experimentalNewWorktreeCardStyle: newCardStyle,
-          isFolderBackedWorkspaceChild:
-            !isPinnedWorktreeRow(row) &&
-            groupBy === 'repo' &&
-            row.projectGroup.createdFrom === 'folder-scan',
+          isFolderBackedWorkspaceChild,
           isGrouped,
           groupDepth: row.groupDepth,
           lineageDepth: row.depth
         })
         left = geometry.surfaceInset
-        contentIndent = Math.max(0, geometry.cardContentIndent)
+        // Why: a scanned folder's workspace is a sibling of the project headers in its group.
+        contentIndent =
+          Math.max(0, geometry.cardContentIndent) +
+          (isFolderBackedWorkspaceChild ? 0 : compactIndent)
       } else {
         const surfaceInset = getWorktreeCardSurfaceInsetDirect(isGrouped, row.groupDepth)
         left = surfaceInset
-        contentIndent = Math.max(
-          0,
-          getWorktreeCardContentIndentDirect(isGrouped, row.groupDepth, row.depth) - surfaceInset
-        )
+        contentIndent =
+          Math.max(
+            0,
+            getWorktreeCardContentIndentDirect(isGrouped, row.groupDepth, row.depth) - surfaceInset
+          ) + compactIndent
       }
     }
     frames.push({
@@ -204,6 +217,7 @@ export function buildLineageRowProjection(
   const hasAnyLineageFamily = hasNestedLineage || hasCollapsedLineage
   return {
     frames,
+    compactCards,
     hasAnyLineageFamily,
     get occurrencesByIdentity(): Map<string, number[]> {
       if (!cachedOccurrencesByIdentity) {
@@ -312,10 +326,17 @@ export function useLineageRowProjection({
   const statusLane = useAppStoreKey('worktreeCardProperties', (worktreeCardProperties) =>
     newCardStyle && !newCardStyleV2 ? worktreeCardProperties.includes('status') : false
   )
+  const compactCards = useAppStoreKey(
+    'settings',
+    (settings) => !newCardStyle && settings?.compactWorktreeCards === true
+  )
   const projection = useMemo(
     () =>
-      buildLineageRowProjection(rows, groupBy, newCardStyle, statusLane, { v2: newCardStyleV2 }),
-    [rows, groupBy, newCardStyle, statusLane, newCardStyleV2]
+      buildLineageRowProjection(rows, groupBy, newCardStyle, statusLane, {
+        v2: newCardStyleV2,
+        compactCards
+      }),
+    [rows, groupBy, newCardStyle, statusLane, newCardStyleV2, compactCards]
   )
   const firstHeaderIndex = useMemo(
     () => rows.findIndex((row) => row.type === 'header' || row.type === 'host-header'),

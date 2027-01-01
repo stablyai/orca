@@ -177,7 +177,9 @@ function CardSurface({ card }: CardSurfaceProps): React.JSX.Element {
             ? 'py-px'
             : card.tab?.minimalList === false
               ? 'pt-1.25 pb-1.5'
-              : 'py-2'
+              : card.compactCards
+                ? 'py-1'
+                : 'py-2'
           : newCardStyleV2
             ? 'py-1.5'
             : 'pt-1.25 pb-1.5',
@@ -205,7 +207,9 @@ function CardSurface({ card }: CardSurfaceProps): React.JSX.Element {
       data-worktree-card-marker={isWindowMarker ? 'true' : undefined}
       data-worktree-owner-window={windowMarkerOwnerKey ?? undefined}
       data-worktree-card-v2={newCardStyleV2 ? '' : undefined}
-      data-worktree-card-single-line={titleOnlyCard || undefined}
+      data-worktree-card-single-line={
+        titleOnlyCard ? (card.compactCards ? 'compact' : 'true') : undefined
+      }
       data-worktree-card-active={
         !isWindowMarker && isActiveSurface && !isLineageDropTarget
           ? activeSurfaceVariant
