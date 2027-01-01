@@ -7,6 +7,7 @@ export type SessionTabsStreamWorkspace = { environmentId: string; worktreeId: st
 export type SessionTabsStreamFrame = SessionTabsStreamWorkspace & { tabIds: string[] }
 
 const refusalListeners = new Set<(refused: SessionTabsStreamWorkspace) => void>()
+const failureListeners = new Set<(failed: SessionTabsStreamWorkspace) => void>()
 const frameListeners = new Set<(frame: SessionTabsStreamFrame) => void>()
 
 // What an admission refusal is coded as over a socket; any other error may be gone on the next try.
@@ -28,6 +29,20 @@ export function onSessionTabsStreamRefused(
 export function noteSessionTabsStreamRefused(refused: SessionTabsStreamWorkspace): void {
   for (const listener of refusalListeners) {
     listener(refused)
+  }
+}
+
+/** The list could not be read this time; a later try may still bring a frame. */
+export function onSessionTabsStreamFailed(
+  listener: (failed: SessionTabsStreamWorkspace) => void
+): () => void {
+  failureListeners.add(listener)
+  return () => failureListeners.delete(listener)
+}
+
+export function noteSessionTabsStreamFailed(failed: SessionTabsStreamWorkspace): void {
+  for (const listener of failureListeners) {
+    listener(failed)
   }
 }
 

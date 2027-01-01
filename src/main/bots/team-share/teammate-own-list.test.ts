@@ -16,7 +16,7 @@ import {
   C,
   O,
   sessions,
-  type Tabs
+  Tabs
 } from './teammate-tabs.test-support'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -40,6 +40,12 @@ import {
   CLIENT_NAVIGATION_PUBLICATION_EPOCH_SUFFIX,
   UNPUBLISHED_WORKTREE_PUBLICATION_EPOCH
 } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import {
+  answerTeammateViewCall,
+  setTeammateViewHost
+} from '../../runtime/environments/teammate-view/teammate-view-channel'
+import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
+import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc-method-registry'
 import { withTeamSharingOn } from './team-sharing-switch.test-fixture'
 import { setRuntimeBrowserCommandsFactory } from '../../runtime/browser/installation/runtime-browser-commands-factory'
 import {
@@ -357,6 +363,58 @@ describe('teammate home first', () => {
     expect(hostSnapshotAffirmsWorktreeContents(frame)).toBe(true)
     expect(r.homeOf()).toBeNull()
     expect(await r.ownerView()).toBe(ownerBefore)
+  })
+})
+
+describe('someone else’s view of a teammate’s workspace', () => {
+  // Looking at a teammate's workspace shows their Home Chat and never writes their saved tabs.
+  withTeamSharingOn()
+
+  afterEach(async () => {
+    setTeammateViewHost(null)
+    await settleTeammateRig()
+  })
+
+  it('shows a Home Chat none of their tabs holds, and leaves their saved tabs as they were', async () => {
+    const r = await rig({ firstOpen: true })
+    const K = r.listOf()
+    setTeammateViewHost({
+      runtime: r.runtime,
+      dispatcher: new RpcDispatcher({ runtime: r.runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
+    })
+    const view = async (method: string, params: object = {}) => {
+      const answer = await answerTeammateViewCall(
+        { selector: `teammate-view:${K}`, method, params: { worktree: `id:${K}`, ...params } },
+        true
+      )
+      expect(answer, JSON.stringify(answer)).toMatchObject({ ok: true })
+      return answer.ok ? answer.result : undefined
+    }
+    const saved = () => JSON.stringify(r.profile.getWorkspaceSession(TEAM))
+
+    // Never opened: an empty list the viewer may trust, and no Home made by looking.
+    const unopened = Tabs.parse(await view('session.tabs.list'))
+    expect(unopened.tabs).toEqual([])
+    expect(hostSnapshotAffirmsWorktreeContents(unopened)).toBe(true)
+    expect(r.homeOf()).toBeNull()
+
+    await r.list('mate-desk')
+    const home = r.homeOf()
+    await r.call('mate-desk', 'session.tabs.close', {
+      worktree: `id:${r.home}`,
+      tabId: `agent-session:${home}`,
+      reason: 'user'
+    })
+    await chatTabCommandsSettled()
+    const before = saved()
+    expect(r.mineSaved()).toEqual([])
+
+    expect(sessions(Tabs.parse(await view('session.tabs.list')))).toEqual([home])
+    await view('session.tabs.activate', { tabId: `agent-session:${home}` })
+    await chatTabCommandsSettled()
+
+    expect(saved()).toBe(before)
+    expect(r.mine().chats).toEqual([])
   })
 })
 
