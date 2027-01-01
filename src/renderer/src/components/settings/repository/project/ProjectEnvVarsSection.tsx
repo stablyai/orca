@@ -77,12 +77,12 @@ export function ProjectEnvVarsSection({
     const listed = lines.slice(0, MAX_LISTED_SKIPPED_LINES).join(', ')
     return t(
       'settings.project.env.skippedLines',
-      'Skipped {{count}} lines ({{lines}}). Use KEY=VALUE. Names use A–Z, a–z, 0–9 and _, and can’t start with a number.',
+      'Skipped {{count}} lines ({{lines}}). Use KEY=VALUE. Names use A–Z, a–z, 0–9 and _, and can’t start with a number. Names are limited to 128 characters and can’t be __proto__.',
       {
         count: lines.length,
         lines: lines.length > MAX_LISTED_SKIPPED_LINES ? `${listed}, …` : listed,
         defaultValue_one:
-          'Skipped line {{lines}}. Use KEY=VALUE. Names use A–Z, a–z, 0–9 and _, and can’t start with a number.'
+          'Skipped line {{lines}}. Use KEY=VALUE. Names use A–Z, a–z, 0–9 and _, and can’t start with a number. Names are limited to 128 characters and can’t be __proto__.'
       }
     )
   }
