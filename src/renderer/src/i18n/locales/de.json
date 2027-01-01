@@ -30460,6 +30460,7 @@
         "hostUpdate": "Der Host benötigt zunächst ein Update",
         "attemptsExhausted": "Der Vorgang wurde nach mehreren Versuchen nicht abgeschlossen"
       },
+      "openAtLastTry": "Beim letzten Versuch waren diese Terminals in den Ordnern der Projekte geöffnet: {{names}}. Schließe alle, die noch geöffnet sind, und versuche es dann erneut.",
       "finishPending": "Ein früherer Verschiebevorgang auf den {{distro}}-Host wurde dort abgeschlossen. Orca schließt ihn hier beim Neustart oder sofort über „Erneut prüfen“ ab.",
       "pathConflict": "Das Verschieben von Projekten auf den {{distro}}-Host ist pausiert: {{path}} ist bereits als anderes Projekt auf dem Host vorhanden. Entferne eines davon und wähle dann „Erneut prüfen“.",
       "pathConflictUnnamed": "Das Verschieben von Projekten auf den {{distro}}-Host ist pausiert: Ein Projekt ist bereits als anderes Projekt auf dem Host vorhanden. Entferne eines davon und wähle dann „Erneut prüfen“.",
@@ -38167,6 +38168,16 @@
     "statusRefreshFailed": "Status konnte nicht aktualisiert werden",
     "writePermissionDenied": "Du hast keine Berechtigung, diesen {{review}} zu ändern.",
     "writeUnreachable": "{{host}} ist nicht erreichbar.",
-    "writeFailureDetails": "Details"
+    "writeFailureDetails": "Details",
+    "branchNotCheckedOut": "Dieser Branch ist hier nicht ausgecheckt.",
+    "convertToDraft": "In Entwurf umwandeln",
+    "fixChecks": "Checks beheben",
+    "inMergeQueue": "In der Merge-Warteschlange",
+    "leaveQueue": "Warteschlange verlassen",
+    "moreConflictingFiles": "+{{count}} weitere",
+    "queued": "In der Warteschlange",
+    "readyForReview": "Für das Review freigeben",
+    "resolveComments": "Kommentare auflösen",
+    "resolveConflicts": "Konflikte lösen"
   }
 }
