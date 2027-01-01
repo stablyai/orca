@@ -41,6 +41,8 @@ export type MovedChatSource = {
   assets: IncomingAssets
   /** What its bot's items are called here. */
   items?: MovedItemIds
+  /** The move of its bot, if it comes with one. */
+  botMove?: string
 }
 export type MovedChatRow = JournalReplacementItem & { submission?: AgentJournalSubmission }
 /** Where a stage page takes its rows from. */

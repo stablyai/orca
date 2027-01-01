@@ -9,7 +9,10 @@ import type { ReceivedChat } from './chat-move-file-check'
 import type { JournalForkInstall, JournalForkStageBegin } from './journal-fork-stages'
 import type { MovedChatSource } from './chat-move-rows'
 
-export type MovedChat = Pick<MovedChatSource, 'file' | 'movedFrom' | 'localCopy' | 'items'>
+export type MovedChat = Pick<
+  MovedChatSource,
+  'file' | 'movedFrom' | 'localCopy' | 'items' | 'botMove'
+>
 
 const directory = (root: string) => join(root, 'chat-moves')
 export function chatMovePath(root: string, file: Pick<ChatMoveFile, 'id'>, side: 'in' | 'out') {

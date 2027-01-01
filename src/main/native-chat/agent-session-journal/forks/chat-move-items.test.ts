@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import Database from '../../../sqlite/sync-database'
+import { movedUploadIds } from './chat-move-paths'
 import { ChatMoveReader, ChatMoveWriter } from './chat-move-rows'
 
 const folders: string[] = []
@@ -13,10 +14,12 @@ const folder = async () => {
   return path
 }
 
-// Else a link in the chat opens another bot's item, and an answer goes to another question.
+// Else an answer goes to another question, and a comment's picture is looked for on the old computer.
 it("reads a moved chat with its bot's items as they are called here", async () => {
   const path = join(await folder(), 'in')
   const text = 'See [Plan](item:3) and [PR](item:9), item 3'
+  const upload = '10000000-0000-0000-0000-000000000001'
+  const ids = movedUploadIds('move', [upload])
   const note = {
     kind: 'bot-item-note',
     noteId: 'e7',
@@ -29,6 +32,9 @@ it("reads a moved chat with its bot's items as they are called here", async () =
         status: 'working',
         event: 'commented',
         text,
+        images: [
+          { path: `/old/agent-session-attachments/${upload}/a.png`, name: 'a.png', bytes: 1 }
+        ],
         question: { id: 'e7', text: '[PR](item:9)?' }
       }
     ]
@@ -47,7 +53,7 @@ it("reads a moved chat with its bot's items as they are called here", async () =
   ]
   const bytes = Buffer.from(lines.map((line) => `${JSON.stringify(line)}\n`).join(''))
   await writeFile(path, bytes)
-  const names = new Map<string, string[]>()
+  const names = new Map([[upload, ['a.png']]])
   const reader = new ChatMoveReader(
     {
       path,
@@ -56,7 +62,7 @@ it("reads a moved chat with its bot's items as they are called here", async () =
       assets: {
         rowBytes: bytes.length,
         files: [],
-        paths: { root: '/old', windows: false, names }
+        paths: { root: '/old/agent-session-attachments', windows: false, names, ids }
       },
       items: { ids: { 'old-chat': 'new-chat' }, numbers: { 3: 5 }, events: 100 }
     },
@@ -68,14 +74,14 @@ it("reads a moved chat with its bot's items as they are called here", async () =
       reader.acceptRow()
       return body
     })
-    const here = 'See [Plan](item:5) and PR (item 9), item 3'
-    const question = { id: 'e107', text: 'PR (item 9)?' }
+    const question = { id: 'e107', text: '[PR](item:9)?' }
+    const images = [{ path: `/here/${ids.get(upload)}/a.png`, name: 'a.png', bytes: 1 }]
     expect(read).toEqual([
-      message(here),
+      message(text),
       {
         ...note,
         by: { ...note.by, chatId: 'new-chat' },
-        entries: [{ ...note.entries[0], number: 5, text: here, question }]
+        entries: [{ ...note.entries[0], number: 5, images, question }]
       }
     ])
   } finally {

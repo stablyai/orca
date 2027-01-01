@@ -1,6 +1,7 @@
 // A moving bot's items as rows: read on the old computer, written in one transaction on the new one. Uids
-// stay. Numbers and event ids are counted per computer: an item that is new here gets the next number, and
-// every event id goes up by one fixed amount.
+// stay. Numbers and event ids are counted per computer: an item keeps its number where it is above all here,
+// or else gets another, and every event id goes up by one fixed amount. What people and agents wrote stays as
+// it is: item_old_numbers says what its numbers named (BotItemsTables.byNumber).
 import { botItemEventId, parseBotItemEventId } from '#shared/bots/items/bot-items'
 import { relativePathInsideRoot } from '#shared/file-access/cross-platform-path'
 import type SyncDatabase from '../../sqlite/sync-database'
@@ -8,15 +9,11 @@ import { reconcileSlackIntents } from './bot-item-slack-intents'
 import { hasKeptWaitingAsks } from './bot-item-waiting-ask-keep'
 import { BOT_ITEMS_MIGRATIONS } from './bot-items-schema'
 import {
+  movedUploadIds,
   moveText,
   type MoveStore
 } from '../../native-chat/agent-session-journal/forks/chat-move-paths'
-import {
-  MovedItemIds,
-  moveItemLinks,
-  type MovedItemRow as Row,
-  type MovedItems
-} from './bot-moved-items'
+import { MovedItemIds, type MovedItemRow as Row, type MovedItems } from './bot-moved-items'
 
 type Table = keyof MovedItems['rows']
 const OF_ITEMS = 'item_uid IN (SELECT uid FROM items WHERE owner_bot_id = ?)'
@@ -38,13 +35,11 @@ const TABLES: Record<Table, { of: string; json: string[]; events: string[] }> = 
 const NAMES = Object.keys(TABLES) as Table[]
 /** What names a chat or the computer, as a column and in the JSON; no other text is ever changed for one. */
 const IDS = 'chat_id root_chat_id chatId rootChatId hostId sessionId askedInConversation'.split(' ')
-/** What people and agents write, where links to items are; never a file's name, which may look like one. */
-const PROSE =
-  'description done_means doneMeans close_note note text answeredText context prompt label detail from to'.split(
-    ' '
-  )
 /** Numbers in the JSON that name an event; `ask` is a card's question. */
 const JSON_EVENTS = ['ownerEventId', 'scannedEventId', 'ask']
+
+const hasTable = (db: SyncDatabase, name: string) =>
+  Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name))
 
 /** `homes`: the paths of its home. A link to a file in it is kept as one from the home, wherever that is. */
 export function readMovingItems(db: SyncDatabase, botId: string, homes: string[]): MovedItems {
@@ -64,7 +59,18 @@ export function readMovingItems(db: SyncDatabase, botId: string, homes: string[]
       item_links: read('item_links').map(inHome),
       bot_pr_watches: read('bot_pr_watches'),
       item_slack_intents: read('item_slack_intents')
-    }
+    },
+    oldNumbers: [
+      // Also of those it gave away, which stay here.
+      ...db
+        .prepare(
+          "SELECT number, uid FROM items WHERE ? IN (owner_bot_id, json_extract(made_by, '$.botId'))"
+        )
+        .all(botId),
+      ...(hasTable(db, 'item_old_numbers')
+        ? db.prepare('SELECT number, uid FROM item_old_numbers WHERE bot_id = ?').all(botId)
+        : [])
+    ].map(({ number, uid }) => ({ number: Number(number), uid: String(uid) }))
   }
 }
 
@@ -88,10 +94,9 @@ export type MovedUploads = {
 
 /** What an earlier write of this move called them here. */
 export function movedItemIds(db: SyncDatabase, moveId: string): MovedItemIds | null {
-  db.exec(
-    'CREATE TABLE IF NOT EXISTS item_moves (move_id TEXT PRIMARY KEY, ids TEXT NOT NULL) WITHOUT ROWID'
-  )
-  const row = db.prepare('SELECT ids FROM item_moves WHERE move_id = ?').get(moveId)
+  const row = hasTable(db, 'item_moves')
+    ? db.prepare('SELECT ids FROM item_moves WHERE move_id = ?').get(moveId)
+    : undefined
   return row ? MovedItemIds.parse(JSON.parse(String(row.ids))) : null
 }
 
@@ -100,7 +105,7 @@ export function movedItemIds(db: SyncDatabase, moveId: string): MovedItemIds | n
 export function writeMovedItems(
   db: SyncDatabase,
   { moveId, botId }: { moveId: string; botId: string },
-  { rows }: MovedItems,
+  { rows, oldNumbers }: MovedItems,
   ids: Readonly<Record<string, string>>,
   uploads?: MovedUploads
 ): number {
@@ -114,14 +119,18 @@ export function writeMovedItems(
   const left = db.prepare('SELECT uid FROM items WHERE owner_bot_id = ?').all(botId)
   const uids = JSON.stringify([...rows.items, ...left].map(({ uid }) => uid))
   const among = 'IN (SELECT value FROM json_each(?))'
-  // An item that was here before keeps the number that links here name it by.
+  // One that was here before has its number from then, if its own is taken.
   const before = db.prepare(`SELECT uid, number FROM items WHERE uid ${among}`).all(uids)
   const known = new Map(before.map(({ uid, number }) => [uid, Number(number)]))
-  let next = newest()
+  const top = newest()
+  let next = rows.items.reduce((most, { number }) => Math.max(most, Number(number)), top)
   const numbers = Object.fromEntries(
     rows.items
       .toSorted((a, b) => Number(a.number) - Number(b.number))
-      .map(({ uid, number }) => [String(number), known.get(uid!) ?? ++next])
+      .map(({ uid, number }) => [
+        String(number),
+        Number(number) > top ? Number(number) : (known.get(uid!) ?? ++next)
+      ])
   )
   const derived = hasKeptWaitingAsks(db) ? ['item_waiting_asks'] : []
   for (const table of [...NAMES.filter((name) => name !== 'items'), ...derived, 'items']) {
@@ -134,18 +143,15 @@ export function writeMovedItems(
   const events = Number(last?.seq ?? 0)
   // 0 and null name no event.
   const eventHere = (id: number) => (id > 0 ? id + events : id)
-  const files = uploads && { ...uploads.from, names: new Map(Object.entries(uploads.from.names)) }
-  const filesHere = (text: string, raw = false) =>
-    files ? moveText(text, files, uploads.to, raw) : text
+  const names = new Map(Object.entries(uploads?.from.names ?? {}))
+  const files = uploads && { ...uploads.from, names, ids: movedUploadIds(moveId, names.keys()) }
   const textHere = (key: string, text: string) => {
     if (IDS.includes(key)) {
       return Object.hasOwn(ids, text) ? ids[text]! : text
     }
-    if (PROSE.includes(key)) {
-      return filesHere(moveItemLinks(text, numbers))
-    }
-    if (key === 'path') {
-      return filesHere(text, true)
+    // A comment's words and its pictures.
+    if (files && (key === 'text' || key === 'path')) {
+      return moveText(text, files, uploads.to, key === 'path')
     }
     const event = key === 'answers' ? parseBotItemEventId(text) : null
     return event === null ? text : botItemEventId(eventHere(event))
@@ -190,6 +196,15 @@ export function writeMovedItems(
     `UPDATE item_slack_intents SET desired_event = (SELECT COALESCE(MAX(id), 0) FROM item_events)
      WHERE item_uid = '' AND cycle = 0`
   ).run()
+  db.exec(`CREATE TABLE IF NOT EXISTS item_old_numbers (bot_id TEXT, number INTEGER, uid TEXT NOT NULL,
+    PRIMARY KEY (bot_id, number)) WITHOUT ROWID`)
+  db.prepare('DELETE FROM item_old_numbers WHERE bot_id = ?').run(botId)
+  for (const { number, uid } of oldNumbers) {
+    db.prepare('INSERT OR IGNORE INTO item_old_numbers VALUES (?, ?, ?)').run(botId, number, uid)
+  }
+  db.exec(
+    'CREATE TABLE IF NOT EXISTS item_moves (move_id TEXT PRIMARY KEY, ids TEXT NOT NULL) WITHOUT ROWID'
+  )
   const moved: MovedItemIds = { ids, numbers, events }
   db.prepare('INSERT INTO item_moves VALUES (?, ?)').run(moveId, JSON.stringify(moved))
   return newest()

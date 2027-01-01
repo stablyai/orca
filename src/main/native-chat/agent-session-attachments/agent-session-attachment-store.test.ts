@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto'
 import {
   collectMoveReferences,
   moveBody,
+  movedUploadIds,
   moveText
 } from '../agent-session-journal/forks/chat-move-paths'
 import {
@@ -365,6 +366,11 @@ it('puts a changed upload beside the one here and refuses one that escapes its f
   } finally {
     db.close()
   }
+  // A bot's items and each of its chats find the same place for it, without asking one another.
+  const ofBot = await receiveAssets(state, 'target', move, { ...file, id }, 'move-1')
+  expect(ofBot.paths.ids).toEqual(movedUploadIds('move-1', [id]))
+  expect(await readFile(ofBot.files[0].path, 'utf8')).toBe('pixels')
+  await rm(dirname(ofBot.files[0].path), { recursive: true })
   await rm(dirname(arrived), { recursive: true })
   const bytes = await readFile(move)
   bytes.write('../escape', bytes.lastIndexOf('image.png'))

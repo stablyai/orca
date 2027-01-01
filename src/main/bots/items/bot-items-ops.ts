@@ -44,6 +44,7 @@ const BOT_ITEMS_READ_OPS = [
   'owedCommentAttachmentUploads',
   'commentAttachmentUploads',
   'botCommentUploads',
+  'movedItemIds',
   'prWatchByPr',
   'takesMovedItems'
 ] as const
@@ -76,7 +77,6 @@ const BOT_ITEMS_WRITE_OPS = [
   'forgetBot',
   'readMovingItems',
   'writeMovedItems',
-  'movedItemIds',
   'openMovedCards'
 ] as const
 

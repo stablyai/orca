@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { resolveBotItemRuntimeHostId } from '../items/bot-item-answer-format'
+import { isAgentSessionAttachmentPartFile } from '../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { MovedItems } from '../items/bot-moved-items'
 import type { BotMoveIdentity } from '#shared/bots/move/bot-move'
 import type { RuntimeBotsPart } from '../../runtime/agent-session/runtime-bots-part'
@@ -53,7 +54,11 @@ export async function readMovingRecords(
   const names: Record<string, string[]> = {}
   for (const id of (await store?.botCommentUploads(botId, root)) ?? []) {
     // One that is gone is named, and nowhere.
-    names[id] = await readdir(join(root, id)).catch(() => [])
+    const files = await readdir(join(root, id)).catch(() => [])
+    // The longest first, as one name may begin like another.
+    names[id] = files
+      .filter((name) => !isAgentSessionAttachmentPartFile(name))
+      .toSorted((a, b) => b.length - a.length)
   }
   return {
     items: store ? await store.readMovingItems(botId, [home, await realpath(home)]) : null,

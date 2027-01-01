@@ -165,7 +165,7 @@ async function admitBotRequestMail(
   }
   // Kept by uid: an item's number reads as a different item on a paired computer.
   const item = params.item
-    ? await resolveItem(runtime.parts.bots.botItems.store(), params.item)
+    ? await resolveItem(runtime.parts.bots.botItems.store(), params.item, acting.bot?.id)
     : null
   const record: BotRequestRecord = {
     ...(groupScope

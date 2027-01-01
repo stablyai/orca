@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { initOrcaProfilePaths } from '../../orca-profiles/profile-storage-paths'
+import { movedUploadIds } from '../../native-chat/agent-session-journal/forks/chat-move-paths'
 import { BotItemsStore } from '../items/bot-items-store'
 import { openMovedCards, readMovingRecords, writeMovedRecords } from './bot-move-records'
 
@@ -51,11 +52,15 @@ it('leads the pictures in item comments to where they lie here', async () => {
   const upload = '10000000-0000-0000-0000-000000000001'
   mkdirSync(join(old.uploads, upload), { recursive: true })
   const path = join(old.uploads, upload, 'a b.png')
-  writeFileSync(path, 'pixels')
+  // One name begins like the other, and a third is half written.
+  for (const name of ['a b.png', 'a', '.upload.part']) {
+    writeFileSync(join(old.uploads, upload, name), 'pixels')
+  }
   const by = { kind: 'bot', botId: 'scout', chatId: 'chat' } as const
   const item = { ownerBotId: 'scout', chatId: 'chat', title: 'Look', status: 'working' } as const
   const { uid } = old.store.add({ ...item, source: { kind: 'chat', title: null }, links: [] }, by)
-  old.store.ownerComment(uid, 'This one', { kind: 'owner' }, [{ path, name: 'a b.png', bytes: 6 }])
+  const images = [{ path, name: 'a b.png', bytes: 6 }]
+  old.store.ownerComment(uid, `See "${path}"`, { kind: 'owner' }, images)
   const records = await readMovingRecords(old.botItems, 'scout', root, ['chat'], old.uploads)
   const file = join(root, 'records.json')
   writeFileSync(file, JSON.stringify(records))
@@ -67,6 +72,7 @@ it('leads the pictures in item comments to where they lie here', async () => {
   }
   await writeMovedRecords(here.botItems, move, file, { chat: 'new-chat' }, here.uploads)
   const comment = here.store.events(uid, 0, 50).find(({ kind }) => kind === 'commented')!
-  const there = join(here.uploads, upload, 'a b.png')
-  expect(comment.data.images).toMatchObject([{ path: there }])
+  const there = join(here.uploads, movedUploadIds('move', [upload]).get(upload)!, 'a b.png')
+  expect(comment.data).toMatchObject({ text: `See "${there}"`, images: [{ path: there }] })
+  expect(records.uploads.names).toEqual({ [upload]: ['a b.png', 'a'] })
 })

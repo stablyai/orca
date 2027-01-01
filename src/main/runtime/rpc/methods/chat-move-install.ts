@@ -111,7 +111,7 @@ export async function installChat(
     userConversationName: name
   })
   const movedFrom = { installationId, sessionId, label, cut, copy }
-  prepared.attachParams.move = { file, localCopy, movedFrom, items }
+  prepared.attachParams.move = { file, localCopy, movedFrom, items, botMove }
   return commitStructuredAgentSessionCreate({
     runtime,
     caller,
