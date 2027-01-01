@@ -326,6 +326,8 @@ Bot commands run against the host selected by the current runtime. See [Bots qui
 ```bash
 orca bot list --json
 orca bot set --bot <name> --model <provider/model-id> --effort high --json
+orca bot set --bot <name> --service-tier inherit
+orca bot set --bot-ids <id1>,<id2> --service-tier priority --dry-run --json
 orca bot chats --bot <name> --json
 orca bot chats close <chat-id>... --bot <name> --json # history stays
 orca bot chats open <chat-id> --bot <name> --json     # opens a closed chat again
@@ -345,7 +347,11 @@ Check `result.bot` for the selected bot's name. In `result.chats`, look for the 
 
 Use this for routing only. A child process can inherit the same session context. Neither the selected bot nor a matching row proves who invoked the CLI. If the lookup fails, the match is missing or ambiguous, or an older host omits `homeOf`, treat the caller's role as unknown. For an owner-only action, require independent authorization or decline the action.
 
-`orca bot set` changes an existing bot's model, reasoning effort, or both. Omit a flag to keep its current value; pass `--model`, `--effort`, or both. On hosts that sync bot settings to open chats, chats using the bot's defaults pick up the change on their next turn.
+`orca bot set` changes saved launch defaults. Codex bots accept `--service-tier priority` for Fast, `default` for Standard, and `inherit` to remove the bot's speed override. Fast can consume your usage allowance more quickly. You can combine this flag with `--model` and `--effort`.
+
+For a group of Codex bots on one host, pass their exact IDs from `orca bot list --json` to `--bot-ids`, separated by commas. Include `--service-tier`. Use `--dry-run` to see the current defaults and your requested changes. Remove it to save. The command resolves all targets first, then checks permissions and model support for each save. If a save fails, check that bot before retrying. Earlier saves remain in effect and later bots are untouched. The output describes saved defaults. It does not confirm a running session's speed.
+
+On hosts that sync bot settings to open chats, chats using the bot's defaults pick up the change on their next turn.
 
 ## Chats
 
