@@ -122,7 +122,6 @@ export function BotBatchContextMenuContent({
       return
     }
     const botsToDelete = [...deletableBots]
-    onClearSelection?.()
     void (async () => {
       // A bot whose computer can't be reached was named by its toast, and stays.
       let asked = (await Promise.all(botsToDelete.map(readBotToDelete))).filter(
@@ -149,6 +148,7 @@ export function BotBatchContextMenuContent({
           break
         }
         tried = true
+        onClearSelection?.()
         const changedBots: BotToDelete[] = []
         for (const entry of asked) {
           const { deleted, unclear, changed } = await deleteConfirmedBot(entry)
@@ -245,6 +245,7 @@ export function BotBatchContextMenuContent({
 
       <ContextMenuItem
         variant="destructive"
+        data-asks-about-selection
         disabled={deletableBots.length === 0}
         onSelect={handleDeleteAll}
       >

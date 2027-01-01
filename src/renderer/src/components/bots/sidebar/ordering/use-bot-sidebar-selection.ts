@@ -27,6 +27,11 @@ const getBotEntryKey = (entry: BotSidebarSelectionEntry): string => entry.id
 
 const getBotSidebarScope = (): Element | null => document.querySelector('[data-bot-sidebar-list]')
 
+/** Cancel in the question about the selected rows leaves them selected. */
+const isInDeleteQuestion = (target: Element): boolean =>
+  target.closest('[data-asks-about-selection], [role="dialog"], [data-slot="dialog-overlay"]') !==
+  null
+
 /** Multi-selection state for the Bots sidebar, scoped independently from Projects. */
 export function useBotSidebarSelection(args: {
   readonly entries: readonly BotSidebarSelectionEntry[]
@@ -47,7 +52,8 @@ export function useBotSidebarSelection(args: {
   const selection = useListMultiSelection({
     items: entries,
     getKey: getBotEntryKey,
-    getScope: getBotSidebarScope
+    getScope: getBotSidebarScope,
+    keepsSelection: isInDeleteQuestion
   })
 
   const {

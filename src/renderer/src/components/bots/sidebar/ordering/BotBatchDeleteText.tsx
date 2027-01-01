@@ -127,12 +127,15 @@ export function BotBatchDeleteText({
   soFar: BotDeleteOutcomes | null
 }): React.JSX.Element {
   const t = useTranslate()
+  const names = asked.map(({ bot }) => bot.name)
   const agents = [...new Set(asked.flatMap(({ plan }) => plan?.agentsKeepingCopies ?? []))].sort()
   const copies = asked.length > 1 ? agentCopiesText(t, agents, botAgentNames) : ''
   return (
     <DialogDescription asChild>
       <div className="space-y-2">
-        {soFar ? <p>{deletedSoFarText(t, soFar)}</p> : null}
+        {soFar || asked.length > 1 ? (
+          <p className="break-words">{soFar ? deletedSoFarText(t, soFar) : namesText(t, names)}</p>
+        ) : null}
         <p>{joinSentences([questionText(t, asked), copies])}</p>
       </div>
     </DialogDescription>
