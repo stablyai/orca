@@ -1,3 +1,4 @@
+import { isOpenCodeAgent } from '#shared/program-status/opencode-program-status'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { AgentDedicatedChoices } from '#shared/agent-launch/choices/agent-launch-choices'
@@ -86,7 +87,13 @@ export function harnessSwitcherValue(
   if (!isTuiAgent(agent)) {
     return undefined
   }
-  return { agent, surface: 'chat', choices: { ...(model ? { model } : {}), options } }
+  return {
+    agent,
+    surface: 'chat',
+    choices: { ...(model ? { model } : {}), options },
+    // Keep the launch picker from checking its own default while the chat's model is unknown.
+    ...(!picked && !model && isOpenCodeAgent(agent) ? { delegated: ['model'] } : {})
+  }
 }
 
 /** Unset only until the session answers; an agent-chosen (Auto) or signed-out row never settles. */
