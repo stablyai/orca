@@ -9,26 +9,29 @@ import { cn } from '@/lib/class-names'
 import { useNowSnapshot } from '@/lib/window-activity/use-now'
 import { useBotUsageLimitStopIndex } from '../core/use-bot-usage-limit-stops'
 import { UsageLimitStopMark } from '../core/BotUsageLimitMark'
-import { usageLimitStopText } from '../../../../../shared/bots/core/bot-usage-limit-stop'
-import type { Bot } from '../../../../../shared/bot-types'
+import { usageLimitStopText } from '#shared/bots/core/bot-usage-limit-stop'
+import type { Bot } from '#shared/bot-types'
+import {
+  botChatStoppedWorkers,
+  botChatTreeWorkerHostKey
+} from '#shared/bots/chat-tree/bot-chat-live'
 import {
   CHAT_TREE_CAPS,
-  botChatTreeWorkerIsWorking,
   chatFoldCounts,
   chatFoldSummary,
   chatRunningCount,
   chatWaitingCount,
   isConnectorChatOrigin,
   type BotChatTreeChat
-} from '../../../../../shared/bots/chat-tree/bot-chat-tree'
+} from '#shared/bots/chat-tree/bot-chat-tree'
 import {
   CHATS_TAB_FIRST_WORKERS,
   botChatPlace,
   chatsTabWorkers
-} from '../../../../../shared/bots/chat-tree/bot-chat-tree-view'
-import { shownRowCount } from '../../../../../shared/list-overflow'
-import { CONNECTOR_SOURCE_NAMES } from '../../../../../shared/connectors/external-conversation-link'
-import { BotChatStatusSlot, useBotChatLabel } from '../chats/BotChatOriginIcon'
+} from '#shared/bots/chat-tree/bot-chat-tree-view'
+import { shownRowCount } from '#shared/list-overflow'
+import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
+import { BotChatStatusSlot, resolveChatStop, useBotChatLabel } from '../chats/BotChatOriginIcon'
 import { BotChatPaging, BotChatRowEnd } from './BotChatRowControls'
 import { BotChatTreeWorkerRow } from './BotChatTreeWorkerRow'
 import { BotChatContextMenu, BotChatMoreButton, botChatHasMenu } from './BotChatRowMenu'
@@ -57,24 +60,13 @@ export function BotChatLine({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const stop = useBotUsageLimitStopIndex().bySession.get(chat.chatId)
+  const stopIndex = useBotUsageLimitStopIndex()
+  const { chatStop, effective } = resolveChatStop(chat, stopIndex)
   if (liveAtEnd) {
     return <BotChatPreview bot={bot} chat={chat} hidePerson={hidePerson} />
   }
-  if (chat.live === 'replying') {
-    return <>{replyStatus(t, chat)}</>
-  }
   const place = botChatPlace(chat)
-  if (stop && chat.live === 'idle') {
-    return (
-      <>
-        {[place, usageLimitStopText(t, stop, withLocalClock(intlLocale))]
-          .filter(Boolean)
-          .join(' · ')}
-      </>
-    )
-  }
-  if (chat.live === 'needs-you') {
+  if (effective === 'needs-you') {
     return (
       <>
         {place ? `${place} · ` : null}
@@ -82,9 +74,21 @@ export function BotChatLine({
       </>
     )
   }
-  const counts = folded ? chatFoldCounts(chat) : null
+  if (chat.live === 'replying') {
+    return <>{replyStatus(t, chat)}</>
+  }
+  const counts = folded ? chatFoldCounts(chat, stopIndex.byWorkspace, stopIndex.hostId) : null
   if (counts) {
     return <>{chatFoldSummary(t, counts)}</>
+  }
+  if (effective === 'stopped' && chatStop) {
+    return (
+      <>
+        {[place, usageLimitStopText(t, chatStop, withLocalClock(intlLocale))]
+          .filter(Boolean)
+          .join(' · ')}
+      </>
+    )
   }
   return <BotChatPreview bot={bot} chat={chat} hidePerson={hidePerson} />
 }
@@ -147,18 +151,15 @@ const META = 'flex shrink-0 items-center gap-1.5 text-2xs text-muted-foreground 
 function ChatRowWork({ chat }: { chat: BotChatTreeChat }): React.JSX.Element | null {
   const t = useTranslate()
   const waiting = chatWaitingCount(chat)
-  const { byWorkspace } = useBotUsageLimitStopIndex()
+  const { byWorkspace, hostId } = useBotUsageLimitStopIndex()
   // A worker stopped on its limit counts as stopped, not running; one asking the owner still waits.
-  const stoppedWorkers = [...chat.running, ...chat.finished].filter(
-    (worker) =>
-      worker.state !== 'needs-you' && worker.worktreeId && byWorkspace.has(worker.worktreeId)
-  )
-  const stopped = stoppedWorkers.map((worker) => byWorkspace.get(worker.worktreeId!)!)
-  const running =
-    chatRunningCount(chat) -
-    stoppedWorkers.filter(
-      (worker) => botChatTreeWorkerIsWorking(worker) && chat.running.includes(worker)
-    ).length
+  const stoppedWorkers = botChatStoppedWorkers(chat, byWorkspace, hostId)
+  const stopped = stoppedWorkers.flatMap((worker) => {
+    const key = botChatTreeWorkerHostKey(worker, hostId)
+    const entry = key ? byWorkspace.get(key) : undefined
+    return entry ? [entry] : []
+  })
+  const running = chatRunningCount(chat, byWorkspace, hostId)
   if (waiting + running + stopped.length > 0) {
     const waitingLabel = t('bots.chats.needsYouCount', '{{count}} needs you', { count: waiting })
     const runningLabel = t('bots.chats.runningCount', '{{count}} running', { count: running })
@@ -232,13 +233,13 @@ export function BotChatTreeGroup({
     chat.lastActiveAt > 0 ? formatUiShortTimeAgo(chat.lastActiveAt, intlLocale, now) : null
   )
   const stopIndex = useBotUsageLimitStopIndex()
-  const stop = stopIndex.bySession.get(chat.chatId)
+  const { chatStop: stop, effective } = resolveChatStop(chat, stopIndex)
   const status =
-    chat.live === 'replying' ? (
-      replyStatus(t, chat)
-    ) : chat.live === 'needs-you' ? (
+    effective === 'needs-you' ? (
       <span className="text-agent-question-text">{t('bots.chats.waiting', 'Waiting for you')}</span>
-    ) : stop ? (
+    ) : chat.live === 'replying' ? (
+      replyStatus(t, chat)
+    ) : effective === 'stopped' && stop ? (
       <span className="text-status-warning-text">
         {usageLimitStopText(t, stop, withLocalClock(intlLocale))}
       </span>
@@ -345,7 +346,13 @@ export function BotChatTreeGroup({
       {open ? (
         <div className="mb-1 ml-6 flex flex-col @max-[240px]:ml-3.5">
           {workers.map((worker) => (
-            <BotChatTreeWorkerRow key={worker.key} bot={bot} worker={worker} chat={chatName} />
+            <BotChatTreeWorkerRow
+              key={worker.key}
+              bot={bot}
+              worker={worker}
+              chat={chatName}
+              settled={chat.finished.includes(worker)}
+            />
           ))}
           <BotChatPaging
             more={

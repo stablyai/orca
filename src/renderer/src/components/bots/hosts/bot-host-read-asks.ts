@@ -85,4 +85,8 @@ export type BotHostReadOptions<T> = {
   compactForKeep?: (value: T) => T
   /** Max compact overflow summaries kept past `keepLast` (defaults to 64). */
   compactKeepLimit?: number
+  /** Called with the post-`reuseEqualJson` retained value and receipt wall-clock ms when a default read lands. */
+  onRetained?: (value: T, receivedAt: number) => void
+  /** Whether a change notice should refresh this read in the background without waking an idle host. */
+  isBackgroundNotice?: (scope: BotChangeScope | undefined) => boolean
 }

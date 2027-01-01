@@ -146,6 +146,12 @@ export function botChatTreeForViewer(
       ? { workspaceChatsByHost: projectWorkspaces(tree.workspaceChatsByHost) }
       : {}),
     ...(tree.workspaceTasks ? { workspaceTasks: tree.workspaceTasks } : {}),
-    ...(tree.chatsUnread ? { chatsUnread: tree.chatsUnread } : {})
+    ...(tree.chatsUnread ? { chatsUnread: tree.chatsUnread } : {}),
+    ...(!page && tree.itemNeedsYouWakeAt !== undefined
+      ? { itemNeedsYouWakeAt: tree.itemNeedsYouWakeAt }
+      : {}),
+    ...(!page && tree.itemNeedsYouWakeInMs !== undefined
+      ? { itemNeedsYouWakeInMs: tree.itemNeedsYouWakeInMs }
+      : {})
   }
 }

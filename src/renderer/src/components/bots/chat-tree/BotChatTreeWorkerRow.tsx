@@ -8,13 +8,17 @@ import { useNow } from '@/lib/window-activity/use-now'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { botTarget } from '@/lib/bot-hosts'
 import { openOrchestrationWorker, revealWorkerPane } from '@/lib/open-orchestration-worker'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotChatTreeWorker } from '../../../../../shared/bots/chat-tree/bot-chat-tree'
-import { formatNativeChatDuration } from '../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
+import type { Bot } from '#shared/bot-types'
+import {
+  botChatTreeWorkerHostKey,
+  botChatTreeWorkerIsStopped
+} from '#shared/bots/chat-tree/bot-chat-live'
+import type { BotChatTreeWorker } from '#shared/bots/chat-tree/bot-chat-tree'
+import { formatNativeChatDuration } from '#shared/native-chat/transcript/turns/native-chat-turn-status'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { openBotAutomation } from '../automations/bot-automation-open'
 import { botMemberReason, botOpensAgentAt } from '@/lib/workspace/ownership/bot-member-limit'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
@@ -165,6 +169,7 @@ export function BotChatTreeWorkerRow({
   worker,
   chat,
   showChat = false,
+  settled = false,
   onAfterOpen
 }: {
   bot: Bot
@@ -173,6 +178,8 @@ export function BotChatTreeWorkerRow({
   chat: string
   /** Listed apart from its chat, so a second line names it. */
   showChat?: boolean
+  /** True when rendered from `chat.finished`, preventing workspace usage-limit stops from applying. */
+  settled?: boolean
   onAfterOpen?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -193,9 +200,13 @@ export function BotChatTreeWorkerRow({
     .filter(Boolean)
     .join(' · ')
   const { dispatchId, worktreeId } = worker
-  // Stopped on its usage limit, it reads stopped, never running; a question for the owner still wins.
-  const found = useBotUsageLimitStopIndex().byWorkspace.get(worktreeId ?? '')
-  const stop = found && worker.state !== 'needs-you' ? found : null
+  // Stopped on its usage limit, it reads stopped, never running; settled rows and non-running states never inherit stops.
+  const stopIndex = useBotUsageLimitStopIndex()
+  const workerStopKey =
+    !settled && botChatTreeWorkerIsStopped(worker, stopIndex.byWorkspace, stopIndex.hostId)
+      ? botChatTreeWorkerHostKey(worker, stopIndex.hostId)
+      : null
+  const stop = workerStopKey ? (stopIndex.byWorkspace.get(workerStopKey) ?? null) : null
   const openWorker = botChatTreeWorkerOpen(bot, worker)
   const onOpen =
     openWorker && onAfterOpen

@@ -1,5 +1,6 @@
 // Indexed item reads by chat so handover and finished-chat close never scan unrelated chats.
 import type SyncDatabase from '../../sqlite/sync-database'
+import { peopleScope, type BotItemListQuery } from './bot-items-list-read'
 import { itemColumns, itemRecordOf, optionalInteger, text } from './bot-items-rows'
 import type { BotItemRecord } from './bot-items-schema'
 
@@ -113,4 +114,52 @@ export function readChatsHoldingItems(
       .map((row) => text(row, 'chat_id')),
     lastClosedAt
   }
+}
+
+/** Chats of `botId` holding an open, unsnoozed `needs_you` item, plus earliest future snooze expiry and remaining ms. */
+export function readNeedsYouChatState(
+  db: SyncDatabase,
+  botId: string,
+  now: number,
+  people?: Pick<BotItemListQuery, 'actsForAccounts'>
+): {
+  chatIds: string[]
+  snoozedByChat?: { chatId: string; wakeAt: number }[]
+  nextWakeAt?: number
+  nextWakeInMs?: number
+} {
+  const person = peopleScope(people ?? {})
+  const chatIds = db
+    .prepare(
+      `SELECT DISTINCT chat_id FROM items
+       WHERE status = 'needs_you' AND owner_bot_id = ?
+         AND (snoozed_until IS NULL OR snoozed_until <= ?)${person.sql}`
+    )
+    .all(botId, now, ...person.args)
+    .map((row) => text(row, 'chat_id'))
+  const snoozedByChat = db
+    .prepare(
+      `SELECT chat_id, MIN(snoozed_until) AS at FROM items
+       WHERE status = 'needs_you' AND owner_bot_id = ? AND snoozed_until > ?${person.sql}
+       GROUP BY chat_id`
+    )
+    .all(botId, now, ...person.args)
+    .flatMap((row) => {
+      const wakeAt = optionalInteger(row, 'at')
+      return wakeAt !== null ? [{ chatId: text(row, 'chat_id'), wakeAt }] : []
+    })
+  let nextWakeAt: number | undefined
+  for (const entry of snoozedByChat) {
+    if (nextWakeAt === undefined || entry.wakeAt < nextWakeAt) {
+      nextWakeAt = entry.wakeAt
+    }
+  }
+  return nextWakeAt !== undefined
+    ? {
+        chatIds,
+        snoozedByChat,
+        nextWakeAt,
+        nextWakeInMs: Math.max(0, nextWakeAt - now)
+      }
+    : { chatIds }
 }

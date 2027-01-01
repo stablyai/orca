@@ -49,14 +49,17 @@ export async function callBotRpcWithAuthority<Method extends TypedReplyMethod>(
   bot: BotOnHost,
   method: Method,
   params: RpcSendParams<Method>,
-  background = false
+  options: boolean | { readonly background?: boolean; readonly wake?: boolean } = false
 ): Promise<{ result: RpcResultByMethod[Method]; authority: BotReadAuthority }> {
   const authority = captureBotReadAuthority(botTarget(bot))
+  const background = typeof options === 'boolean' ? options : Boolean(options.background)
+  const wake = typeof options === 'boolean' ? undefined : options.wake
   const result = await callBotRpc(bot, method, params, {
     ...(authority.kind === 'environment'
       ? { expectedEnvironmentPairingRevision: authority.pairingRevision }
       : {}),
-    ...(background ? { background: true } : {})
+    ...(background ? { background: true } : {}),
+    ...(wake !== undefined ? { wake } : {})
   })
   return { result, authority }
 }
