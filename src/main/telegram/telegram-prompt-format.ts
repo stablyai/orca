@@ -194,6 +194,9 @@ export async function putTelegramItemCard(
           console.warn('[telegram] item card not kept in its thread', error)
         )
     }
+    await stateStore
+      .clearSilentPosts(target.telegramBotId, externalId, messageId)
+      .catch(() => undefined)
     return telegramItemCardRef(chatId, messageId)
   }
   return post(chatNow).catch((error: unknown) => {
