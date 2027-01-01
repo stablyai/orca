@@ -14,8 +14,12 @@ export function canCloseTerminalPane({
   return paneCount > 1 || (showSplitButton && !isTabPinned)
 }
 
-export function terminalPaneCloseLabel(paneCount: number, t: Translate = translate): string {
-  return paneCount > 1
+export function terminalPaneCloseLabel(
+  paneCount: number,
+  t: Translate = translate,
+  closesGroup = false
+): string {
+  return paneCount > 1 || closesGroup
     ? t('auto.components.terminal.pane.TerminalContextMenu.8c17d6786d', 'Close Pane')
     : t('auto.components.tab.bar.SortableTab.95db5f2f7d', 'Close tab')
 }

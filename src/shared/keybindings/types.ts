@@ -86,6 +86,8 @@ export type KeybindingActionId =
   | 'tab.selectByIndex'
   | 'tab.openQuickCommandsMenu'
   | 'browser.find'
+  | 'chat.moveEarlier'
+  | 'chat.moveLater'
   | 'chat.find'
   | 'chat.increaseEffort'
   | 'chat.decreaseEffort'
