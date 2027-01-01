@@ -22,6 +22,7 @@ import type {
   AntigravityAccountSummary,
   AntigravityAccountTarget
 } from '#shared/agent-accounts/antigravity/antigravity-account-types'
+import { getOptionalEmailAccountPrimaryLabel } from '#shared/agent-accounts/managed-account-display-names'
 import { antigravityAddDisabledReason } from './antigravity-add-disabled-reason'
 import { AntigravityAccountSignIn, useSignInRefresh } from './AntigravityAccountSignIn'
 import { AntigravityAddAccountMenu } from './AntigravityAddAccountMenu'
@@ -41,6 +42,7 @@ import { useAgyAccountList } from '@/runtime/provider-accounts/sign-in/agy-accou
 import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
 import type { AccountsPanePaused } from '../accounts-pane-types'
 import { SignInAgainButton } from '../account-problem'
+import { RemoveAntigravityAccountDialog } from '../accounts-pane-removal-dialogs'
 import { AccountRowActionButton } from '../provider-account-list'
 import { joinAccountDetails } from '../scope/accounts-pane-runtime'
 import { runAntigravityAccountRename } from './antigravity-account-rename-runner'
@@ -89,6 +91,7 @@ export function AntigravityAccountsSection({
   const [actionError, setActionError] = useState<AntigravityAccountError | null>(null)
   const [selectingId, setSelectingId] = useState<string | null>(null)
   const [renameTarget, setRenameTarget] = useState<AntigravityAccountSummary | null>(null)
+  const [removeId, setRemoveId] = useState<string | null>(null)
   const [renamingAccountIds, setRenamingAccountIds] = useState<ReadonlySet<string>>(() => new Set())
   const mounted = useRef(true)
   const { busy, run } = useAntigravityAccountRun(perform, mounted)
@@ -265,6 +268,7 @@ export function AntigravityAccountsSection({
   const launch = view.launchAccount
   const current = agyCurrentLabel(state, view, Boolean(listError), t)
   const count = state?.accounts.length
+  const removing = state?.accounts.find((account) => account.id === removeId)
   const reorder =
     reorderEnabled && (ownerKind === 'local' || remoteCanReorder)
       ? (ids: string[]) => void run('Reorder', ids)
@@ -360,6 +364,7 @@ export function AntigravityAccountsSection({
         busy={busy}
         windowsHost={windowsHost}
         run={(action, accountId) => void run(action, accountId)}
+        onRemove={setRemoveId}
         reorder={reorder}
         rename={{
           editingId: renameTarget?.id ?? null,
@@ -391,6 +396,19 @@ export function AntigravityAccountsSection({
         />
       ) : null}
       {chats && !chatsHere && showSetup ? <ChatUnavailableOnWindowsNote label={name} /> : null}
+      <RemoveAntigravityAccountDialog
+        open={removeId !== null}
+        account={removing ? getOptionalEmailAccountPrimaryLabel(removing, fallback) : ''}
+        host={label}
+        onClose={() => setRemoveId(null)}
+        onRemove={() => {
+          if (!removeId) {
+            return
+          }
+          setRemoveId(null)
+          void run('Remove', removeId)
+        }}
+      />
     </AccountProvider>
   )
 }

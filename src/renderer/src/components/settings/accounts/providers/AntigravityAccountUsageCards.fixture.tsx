@@ -119,6 +119,7 @@ export const savedAccountsWithUsage = defineFixture({
           busy={false}
           windowsHost={false}
           run={() => {}}
+          onRemove={() => {}}
           rename={{
             editingId: null,
             pendingIds: new Set(),
