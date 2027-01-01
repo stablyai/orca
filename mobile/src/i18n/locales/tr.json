@@ -4091,8 +4091,7 @@
       "removeReviewer": "{{login}} kullanıcısını kaldır",
       "requested": "İstendi",
       "reviewed": "İncelendi",
-      "title": "İnceleyenler",
-      "loadFailed": "İnceleyenler yüklenemedi. Yeniden denemek için Yenile’ye dokunun."
+      "title": "İnceleyenler"
     },
     "tab": {
       "updated": "{{time}} güncellendi",
