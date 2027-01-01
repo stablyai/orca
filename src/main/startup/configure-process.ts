@@ -180,7 +180,9 @@ export function patchPackagedProcessPath(): void {
         join(home, '.vite-plus/bin'),
         join(home, '.grok/bin'),
         join(home, '.minimax-code/bin'),
-        join(home, '.kimi-code/bin')
+        join(home, '.kimi-code/bin'),
+        join(home, '.kilo/bin'),
+        join(home, '.mimocode/bin')
       )
     }
 
