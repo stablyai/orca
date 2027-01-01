@@ -6,6 +6,7 @@ import {
   type BotItemCommentMail,
   type BotItemEvent
 } from '../../../shared/bots/items/bot-items'
+import type { BotItemWorkStep } from '#shared/bots/items/bot-item-work-step'
 import { botItemQuestionView } from '../../../shared/bots/items/bot-item-question-view'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { OrchestrationReaderClient } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-client'
@@ -112,11 +113,12 @@ export async function ownerShowBotItem(
   events: BotItemEvent[]
   recent: BotItemEvent[]
   commentMail?: BotItemCommentMail
+  workSteps?: BotItemWorkStep[]
   workersTimedOut?: true
 }> {
   const signal = options?.signal
   signal?.throwIfAborted()
-  const { record, rows, events, recent } = await store.ownerShowRows(query, signal)
+  const { record, rows, events, recent, workSteps } = await store.ownerShowRows(query, signal)
   signal?.throwIfAborted()
   if (!rows) {
     return { record, item: null, events: events.map(eventViewOf), recent: [] }
@@ -146,6 +148,7 @@ export async function ownerShowBotItem(
     events: events.map(eventViewOf),
     recent: recentViews,
     ...(commentMail ? { commentMail } : {}),
+    ...(workSteps.length > 0 ? { workSteps } : {}),
     ...(workersTimedOut ? { workersTimedOut: true as const } : {})
   }
 }

@@ -55,6 +55,11 @@ const OP_MARK_REACH: Record<BotItemsOp, BotItemMarkReach> = {
   owedMail: 'none',
   owedCommentAttachmentUploads: 'none',
   commentAttachmentUploads: 'none',
+  itemWorkSteps: 'none',
+  agentWorkSteps: 'none',
+  // Steps are kept outside the items table.
+  addWorkStep: 'none',
+  endWorkStep: 'none',
   prWatchByPr: 'none',
   // Writes outside the items table: PR watches, and the mail flag on events.
   prWatchArm: 'none',

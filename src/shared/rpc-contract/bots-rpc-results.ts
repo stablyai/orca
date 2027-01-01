@@ -22,6 +22,7 @@ import type { BotItemActivityMark } from '../bots/items/bot-item-activity-marks'
 import type { BotItemShown } from '../bots/items/bot-item-question-view'
 import type { BotItemsListRead } from '../bots/items/bot-item-schema'
 import type { BotItem, BotItemEvent, BotItemStatus } from '../bots/items/bot-items'
+import type { BotItemWorkStep } from '../bots/items/bot-item-work-step'
 import type { BotDeleted, BotDeletePlan } from '../bots/deletion/bot-delete-plan'
 import type { BotAskRow } from '../bots/needs-you/bot-ask-row'
 import type { BotActivityRead } from '../bots/work/bot-activity-schema'
@@ -126,9 +127,14 @@ type BotItemWriteAnswer = {
 type BotItemEventsPage = { events: BotItemEvent[]; nextCursor?: string; earlierCursor?: string }
 
 type BotItemOwnerShown =
-  | (BotItemEventsPage & { item: BotItem; workersTimedOut?: true })
+  /** `workSteps`: absent without any and from older hosts. */
+  | (BotItemEventsPage & { item: BotItem; workSteps?: BotItemWorkStep[]; workersTimedOut?: true })
   /** Asked with `eventsOnly`. */
-  | (BotItemEventsPage & { item?: undefined; workersTimedOut?: undefined })
+  | (BotItemEventsPage & {
+      item?: undefined
+      workSteps?: undefined
+      workersTimedOut?: undefined
+    })
 
 type BotGoogleSetupAnswer = {
   run: GoogleSetupRun | null

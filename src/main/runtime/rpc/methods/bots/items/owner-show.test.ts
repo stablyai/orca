@@ -320,6 +320,29 @@ describe('bots.items.owner.show', () => {
     })
   })
 
+  it('sends the steps of an item that has any, and drops only a step the client cannot read', async () => {
+    const store = openStore()
+    const { uid } = seedItem(store)
+    const host = makeHost(store)
+    vi.spyOn(host.join, 'readLinkedWorkers').mockResolvedValue(new Map())
+    const params = { botId: 'bot-1', item: uid, newest: true }
+    expect('workSteps' in (await callOwnerShow(host, params))).toBe(false)
+
+    const agent = { kind: 'dispatch', ref: 'ctx_1' } as const
+    store.addWorkStep({ itemUid: uid, agent, text: 'Reading', status: 'working', at: 5 })
+    const reply = await callOwnerShow(host, params)
+    const step = { agent, text: 'Reading', status: 'working', startedAt: 5, endedAt: null }
+    expect(BotItemShowReadSchema.parse(reply).workSteps).toMatchObject([step])
+
+    const newer = { ...step, id: 2, status: 'paused' }
+    const read = BotItemShowReadSchema.parse({
+      ...reply,
+      workSteps: [newer, { ...step, id: 3, agent: { kind: 'robot', ref: 'r' } }, { ...step, id: 4 }]
+    })
+    expect(read.workSteps).toMatchObject([{ id: 4 }])
+    expect(read.item.uid).toBe(uid)
+  })
+
   it('traces slow unary calls in RpcDispatcher.dispatchStreamingObjects with scope remote-server', async () => {
     const spans: unknown[] = []
     setActiveSink({ push: (record) => spans.push(record), flush: () => {}, close: () => {} })

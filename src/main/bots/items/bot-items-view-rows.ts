@@ -8,9 +8,11 @@ import {
 import { botItemDescriptionSnippet } from '#shared/bots/items/bot-item-description-snippet'
 import { botItemQuestionShape } from '#shared/bots/items/bot-item-ask'
 import { botItemQuestionPairing } from '#shared/bots/items/bot-item-question-answers'
+import type { BotItemWorkStep } from '#shared/bots/items/bot-item-work-step'
 import type SyncDatabase from '../../sqlite/sync-database'
 import { BOT_ITEM_EVENT_NOT_BY_VIEWER, BOT_ITEM_OWNER_VIEWER } from './bot-item-author'
 import { BotItemError } from './bot-item-error'
+import { readItemWorkSteps } from './bot-item-work-steps'
 import {
   hasKeptWaitingAsks,
   keepWaitingAsksQuietly,
@@ -267,6 +269,7 @@ export type BotItemOwnerShowRows = {
   rows: BotItemViewRows | null
   events: BotItemEventRecord[]
   recent: BotItemEventRecord[]
+  workSteps: BotItemWorkStep[]
 }
 
 /** One consistent read transaction for `bots.items.owner.show`. */
@@ -316,7 +319,8 @@ export function readOwnerShowRows(
       : query.newest && query.before === 0 && query.limit + 1 >= query.recentLimit
         ? events.slice(-query.recentLimit)
         : tables.eventsBefore(record.uid, 0, query.recentLimit)
-    result = { record, rows, events, recent }
+    const workSteps = query.eventsOnly ? [] : readItemWorkSteps(db, record.uid)
+    result = { record, rows, events, recent, workSteps }
   } finally {
     if (db.isTransaction) {
       db.exec('ROLLBACK')

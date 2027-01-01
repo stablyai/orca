@@ -99,6 +99,7 @@ const SHOW = defineMethod({
       item: view,
       events,
       commentMail,
+      workSteps,
       workersTimedOut
     } = await botItems.ownerShow(query, {
       orchestrationDb: () => {
@@ -132,6 +133,7 @@ const SHOW = defineMethod({
       item: item!,
       events: clientEvents,
       ...cursor,
+      ...(workSteps ? ({ workSteps } satisfies ShowAdds<'workSteps'>) : {}),
       ...(workersTimedOut
         ? ({ workersTimedOut: true as const } satisfies ShowAdds<'workersTimedOut'>)
         : {})

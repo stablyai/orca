@@ -1,6 +1,7 @@
 // Bot items on this host (bot-items.sqlite, next to bot-work.sqlite): one row of current state per
 // item and an append-only event log, each write one transaction with any mail it owes. The status machine and who may write which field are enforced inside those transactions.
 import type SyncDatabase from '../../sqlite/sync-database'
+import type { BotItemWorkStepAgent } from '#shared/bots/items/bot-item-work-step'
 import {
   BotPrWatchTables,
   type BotPrWatchArmInput,
@@ -20,6 +21,13 @@ import { BotItemOrcaWrites } from './bot-item-orca-writes'
 import { BotItemSlackIntentQueue } from './bot-item-slack-intent-queue'
 import { BotItemSteps } from './bot-item-steps'
 import { BotItemTransactions } from './bot-item-transactions'
+import {
+  endItemWorkStep,
+  insertItemWorkStep,
+  readAgentWorkSteps,
+  readItemWorkSteps,
+  type BotItemNewWorkStep
+} from './bot-item-work-steps'
 import { BotItemsEdits } from './bot-items-edits'
 import { openBotItemsFile, openBotItemsFileReadOnly } from './bot-items-file'
 import { BotItemsOwner } from './bot-items-owner'
@@ -140,6 +148,17 @@ export class BotItemsStore {
   links: BotItemsTables['links'] = (...args) => this.tables.links(...args)
   events: BotItemsTables['events'] = (...args) => this.tables.events(...args)
   eventsBefore: BotItemsTables['eventsBefore'] = (...args) => this.tables.eventsBefore(...args)
+
+  // The steps its work went through
+  itemWorkSteps = (uid: string) => readItemWorkSteps(this.db, uid)
+  agentWorkSteps = (agent: BotItemWorkStepAgent) => readAgentWorkSteps(this.db, agent)
+  addWorkStep = (step: BotItemNewWorkStep): number =>
+    this.transactions.run(() => {
+      this.tables.requireItem(step.itemUid)
+      return insertItemWorkStep(this.db, step)
+    })
+  endWorkStep = (id: number, status: 'completed' | 'failed' | 'stopped', at: number): boolean =>
+    this.transactions.run(() => endItemWorkStep(this.db, id, status, at))
 
   // Across items
   linksTo: BotItemsReads['linksTo'] = (...args) => this.reads.linksTo(...args)
