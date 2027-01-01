@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Plus, X } from 'lucide-react'
 import type { VoiceSettings } from '../../../../../shared/speech/speech-types'
@@ -137,6 +137,7 @@ export function VoiceVocabularySetting({
         </ul>
       ) : null}
       <VocabularyAddRow
+        target={scope === 'repo' && repo ? `${getRepoExecutionHostId(repo)}:${repo.id}` : scope}
         full={terms.length >= MAX_DICTATION_TERMS}
         onAdd={async (entry) => {
           // A term already keys its own spelling, so a bare one needs no second entry.
@@ -203,9 +204,12 @@ function VocabularyChip({
 const NO_DRAFT = { term: '', heardAs: '' }
 
 function VocabularyAddRow({
+  target,
   full,
   onAdd
 }: {
+  /** Whose list an added term joins. */
+  target: string
   full: boolean
   /** Resolves false when the term was not saved. */
   onAdd: (entry: DictationTerm) => Promise<boolean>
@@ -213,6 +217,10 @@ function VocabularyAddRow({
   const t = useTranslate()
   const [draft, setDraft] = useState(NO_DRAFT)
   const { term, heardAs } = draft
+  const currentTarget = useRef(target)
+  useEffect(() => {
+    currentTarget.current = target
+  }, [target])
   const canAdd = !full && term.trim() !== ''
 
   const add = async (): Promise<void> => {
@@ -224,7 +232,7 @@ function VocabularyAddRow({
       term: term.trim(),
       ...(heardAs.trim() ? { heardAs: heardAs.trim() } : {})
     })
-    if (!saved) {
+    if (!saved && currentTarget.current === target) {
       // Hand the words back, unless the next term is being typed already.
       setDraft((current) => (current.term || current.heardAs ? current : draft))
     }
