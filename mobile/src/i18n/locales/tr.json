@@ -7683,6 +7683,7 @@
       "reachLinear": "Linear’da sizin adınıza iş kayıtları oluşturma, güncelleme ve bunlara yorum yazma",
       "reachSlack": "Slack'te {{name}} olarak mesaj gönderme",
       "reachGitHub": "GitHub’da sizin adınıza yorum yapma, değişiklikleri inceleme ve kod gönderme",
+      "reachGitHubAs": "GitHub’da {{account}} olarak yorum yapma, değişiklikleri inceleme ve kod gönderme",
       "reachGoogleEmail": "E-postalarınızı okuma ve sizin adınıza e-posta gönderme",
       "reachGoogleCalendar": "Takviminizi kullanma",
       "reachGoogleDrive": "Drive dosyalarınızı kullanma",
@@ -8143,6 +8144,11 @@
       "ghSignedOut": {
         "line": "{{host}} üzerinde gh oturumu kapalı. Orada gh auth login komutunu çalıştırın.",
         "copy": "{{text}} komutunu kopyala"
+      },
+      "worksAs": {
+        "account": "@{{name}} olarak çalışır; gh oturumu: {{host}}.",
+        "app": "orca-bots olarak çalışır. Sizin adınıza çalışması için gh auth login komutunu çalıştırın ({{host}}).",
+        "appNoGh": "orca-bots olarak çalışır. Pull request açmak için gh gerekir ({{host}})."
       }
     },
     "connect": {
@@ -10011,6 +10017,7 @@
         "ownChats": "{{owner}} adlı kişinin bilgisayarında kendi sohbetleriniz olur; {{owner}} adlı kişinin hesaplarını kullanırsınız.",
         "ownWorkspace": "{{owner}} adlı kişinin bilgisayarında kendi sohbetleriniz, terminalleriniz ve tarayıcı sekmeleriniz olur; {{owner}} adlı kişinin hesaplarını kullanırsınız.",
         "everyoneSeesChats": "Erişimi olan herkes {{name}} ajanının tüm sohbetlerini görür.",
+        "membersSeeOwnChats": "{{name}} ajanını değiştirebilenler tüm sohbetlerini görür. Diğerleri yalnızca kendi sohbetlerini görür.",
         "pausesThere": "O bilgisayar kapalıyken duraklar.",
         "uses": "Kullanır"
       },

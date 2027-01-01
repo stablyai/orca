@@ -3,7 +3,10 @@ import { refuseCodexReviewerWithoutSandbox } from '../../../../../../orchestrati
 import { attachedRoleOf } from '../placement/worker-placement-guards'
 import { isTuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
-import type { CreateSupportRuntime } from '../../../../../../../agent-launch/agent-launch-support-place'
+import {
+  readStructuredCreateSupport,
+  type CreateSupportRuntime
+} from '../../../../../../../agent-launch/agent-launch-support-place'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { RuntimeHostPart } from '../../../../../../construction/runtime-host-part'
 import type { WorkspaceLookupsPart } from '../../../../../../workspaces/catalog/workspace-lookups-part'
@@ -35,13 +38,52 @@ export async function preflightWorkerLaunchMode(
     mode: WorkerStartModeReceipt
     agent: TuiAgent | undefined
     params: WorkerStartInput
-    resolvedWorktree?: { id: string; repoId: string }
+    resolvedWorktree?: { id: string; repoId: string; path: string }
     creationTarget?: { repoSelector: string }
     chat: OrcaSessionId | null
     reopensTerminal?: true
     resolvedLaunch: { launch: ResolvedWorkerLaunch; warning?: string }
   }
 ) {
+  const resolved = args.resolvedLaunch.launch
+  if (resolved.customAcpAgent) {
+    const agent = resolved.customAcpAgent
+    const support =
+      args.resolvedWorktree &&
+      (await readStructuredCreateSupport(
+        args.runtime,
+        { worktreeId: args.resolvedWorktree.id },
+        agent,
+        true
+      ))
+    if (!args.resolvedWorktree || !support?.supported) {
+      throw new OrchestrationError(
+        WORKER_AGENT_UNAVAILABLE,
+        `The custom ACP agent ${agent} cannot start a chat in this workspace.`,
+        { effectsApplied: false, agent, reason: support?.reason }
+      )
+    }
+    const installed = await structuredAgentChatProgramInstalled(
+      agent,
+      args.runtime.parts.host,
+      args.resolvedWorktree.path,
+      { refreshOnMiss: true }
+    )
+    if (!installed) {
+      throw new OrchestrationError(
+        WORKER_AGENT_UNAVAILABLE,
+        `Check the launch command for ${agent} in Settings → Agents. No worker was started.`,
+        { effectsApplied: false, agent, reason: 'not_installed' }
+      )
+    }
+    const mode: WorkerStartModeReceipt = {
+      mode: 'structured',
+      preferred: 'structured',
+      reason: 'requested',
+      detail: 'Started a structured chat session worker with the registered custom ACP agent.'
+    }
+    return { mode, launch: resolved, warning: args.resolvedLaunch.warning }
+  }
   const decided = lineageModeForResolvedAgent(args.runtime, args.mode, args)
   const mode = chatWorkerMode(
     await preflightWorkerAgentOnHost({
@@ -64,9 +106,8 @@ export async function preflightWorkerLaunchMode(
         : null,
     cmdOverride: () =>
       args.runtime.parts.host.requireStore().getSettings().agentCmdOverrides?.codex,
-    env: args.resolvedLaunch.launch.accountEnv
+    env: resolved.accountEnv
   })
-  const resolved = args.resolvedLaunch.launch
   const settled = settleWorkerLaunchPreferencesForMode(
     args.agent,
     args.reopensTerminal ? 'terminal' : mode.mode,
@@ -211,7 +252,12 @@ export async function refuseUninstalledWorkerAgent(
     context.executionContext.kind === 'host' &&
     context.executionContext.projectRuntime.status === 'resolved' &&
     context.executionContext.projectRuntime.runtime.kind !== 'wsl'
-  if (localChatHost && (await structuredAgentChatProgramInstalled(agent, runtime.parts.host))) {
+  if (
+    localChatHost &&
+    (await structuredAgentChatProgramInstalled(agent, runtime.parts.host, undefined, {
+      refreshOnMiss: true
+    }))
+  ) {
     return
   }
   throw new OrchestrationError(

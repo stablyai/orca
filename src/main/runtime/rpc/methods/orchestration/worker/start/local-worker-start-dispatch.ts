@@ -1,4 +1,3 @@
-import type { TuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import type { OrchestrationWorkerLaunchReceipt } from './launch/worker-launch-preferences'
 import type { WorkerStartInput } from './worker-start-input'
@@ -44,7 +43,7 @@ export function createLocalWorkerStartDispatch(
     mode: WorkerStartModeReceipt
     resolvedWorktreeId: string | undefined
     repoSelector: string | undefined
-    agent: TuiAgent | undefined
+    agent: string | undefined
     launchReceipt: OrchestrationWorkerLaunchReceipt
   }
 ) {

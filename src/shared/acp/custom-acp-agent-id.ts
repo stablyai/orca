@@ -1,5 +1,6 @@
 import { isTuiAgent } from '../agent-launch/catalog/tui-agent-config'
 
+export const CUSTOM_ACP_AGENT_ID_MAX_LENGTH = 64
 const CUSTOM_ACP_AGENT_ID_PATTERN = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/
 
 /** Built-in agent ids cannot be shadowed by user-defined custom ACP connectors. */

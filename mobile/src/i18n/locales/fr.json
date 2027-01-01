@@ -9085,6 +9085,7 @@
       "reachLinear": "Commenter, mettre à jour et créer des issues Linear en votre nom",
       "reachSlack": "Publier dans Slack en tant que {{name}}",
       "reachGitHub": "Commenter, relire et pousser sur GitHub en votre nom",
+      "reachGitHubAs": "Commenter, soumettre des revues et pousser du code sur GitHub en tant que {{account}}",
       "reachGoogleEmail": "Lire et envoyer vos e-mails",
       "reachGoogleCalendar": "Utiliser votre agenda",
       "reachGoogleDrive": "Utiliser vos fichiers Drive",
@@ -10086,6 +10087,7 @@
         "ownChats": "Vous avez vos propres discussions sur l’ordinateur de {{owner}}, avec les comptes de {{owner}}.",
         "ownWorkspace": "Vous avez vos propres discussions, terminaux et onglets de navigateur sur l’ordinateur de {{owner}}, avec les comptes de {{owner}}.",
         "everyoneSeesChats": "Toutes les personnes ayant accès voient toutes les discussions de {{name}}.",
+        "membersSeeOwnChats": "Les personnes qui peuvent modifier {{name}} voient toutes ses discussions. Les autres ne voient que les leurs.",
         "pausesThere": "Il se met en pause quand cet ordinateur est éteint.",
         "uses": "Utilise"
       },
@@ -10564,6 +10566,11 @@
       "ghSignedOut": {
         "line": "gh est déconnecté sur {{host}}. Exécutez-y gh auth login.",
         "copy": "Copier {{text}}"
+      },
+      "worksAs": {
+        "account": "Travaille en tant que @{{name}}, via gh sur {{host}}.",
+        "app": "Travaille en tant que orca-bots. Exécutez gh auth login sur {{host}} pour qu’il travaille en votre nom.",
+        "appNoGh": "Travaille en tant que orca-bots. Il a besoin de gh sur {{host}} pour ouvrir des pull requests."
       }
     },
     "connect": {

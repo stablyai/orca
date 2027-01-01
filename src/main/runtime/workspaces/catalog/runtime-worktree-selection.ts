@@ -42,6 +42,8 @@ export type RemoveManagedWorktreeOptions = {
   runHooks?: boolean
   /** Hash of the shared archive script the user approved; any other content is refused. */
   approvedArchiveHash?: string
+  /** The checkout the person was shown (null: no id, not checked); any other is refused. */
+  shownCheckoutId?: string | null
   /** Waives proof that every PTY stopped (#11960). Set by explicit Force Delete only. */
   allowUnverifiedPtyStop?: boolean
   /** Set for a phone: it always forces, but never lists a multi-repo workspace's other changes. */

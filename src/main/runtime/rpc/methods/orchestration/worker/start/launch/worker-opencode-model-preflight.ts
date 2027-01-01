@@ -44,6 +44,7 @@ export async function resolveLocalWorkerStartLaunch(args: {
   createsWorktree: boolean
   existingWorktree: string
   reopensTerminal?: true
+  reopensChat: boolean
   targetLabel: WorkerStartSelectorLabel
   runtime: OrcaRuntimeService
   /** Who asked: a paired coordinator's grant launches only for that coordinator. */
@@ -52,7 +53,9 @@ export async function resolveLocalWorkerStartLaunch(args: {
 }) {
   const { createsWorktree, existingWorktree, targetLabel, runtime, resolveTarget } = args
   const launchParams = await refuseUnmatchedWorkerSelector(targetLabel, () =>
-    resolveWorkerConfiguredAgentParams(runtime.parts.workers, args.params, resolveTarget)
+    resolveWorkerConfiguredAgentParams(runtime.parts.workers, args.params, resolveTarget, {
+      customAcp: args.reopensChat || args.params.inheritedCustomAcpAgent ? 'recorded' : 'start'
+    })
   )
   let openCodeModelLaunchSupported = false
   let resumeDropWarning: string | undefined

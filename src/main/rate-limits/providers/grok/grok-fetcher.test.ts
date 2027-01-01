@@ -97,6 +97,54 @@ it.each([
   expect(result.weekly).toBeNull()
 })
 
+const budgetMonth = { ...month, monthlyLimit: { val: 100 } }
+
+it.each([
+  ['an unspent', 0],
+  ['a partly spent older', 25]
+])('reports a confirmed zero week beside %s monthly budget (#100929)', async (_case, used) => {
+  const result = await fetchWithBilling(resetWeek, { ...budgetMonth, used: { val: used } })
+
+  expect(result.status).toBe('ok')
+  expect(result.weekly?.usedPercent).toBe(0)
+  expect(result.weekly?.resetsAt).toBe(Date.UTC(2026, 11, 30, 15, 17, 12, 170))
+  expect(result.monthly?.usedPercent).toBe(used)
+  expect(result.monthly?.resetsAt).toBe(Date.UTC(2027, 0, 1))
+})
+
+it.each([
+  [
+    'the period is monthly',
+    {
+      ...resetWeek,
+      currentPeriod: { ...bareWeek.currentPeriod, type: 'USAGE_PERIOD_TYPE_MONTHLY' }
+    },
+    budgetMonth
+  ],
+  [
+    'the weekly period does not match the billing bounds (#9219)',
+    { ...resetWeek, billingPeriodStart: undefined, billingPeriodEnd: undefined },
+    budgetMonth
+  ],
+  [
+    'an on-demand cap hides weekly usage (#15740)',
+    { ...resetWeek, onDemandCap: { val: 100 } },
+    budgetMonth
+  ],
+  [
+    'the budget was spent this week',
+    resetWeek,
+    { ...budgetMonth, billingPeriodStart: '2026-12-24T00:00:00+00:00' }
+  ],
+  ['the plan is free (#42145)', resetWeek, { ...budgetMonth, subscriptionTier: 'free' }]
+])('shows only the monthly budget when %s', async (_case, credits, defaultView) => {
+  const result = await fetchWithBilling(credits, defaultView)
+
+  expect(result.status).toBe('ok')
+  expect(result.weekly).toBeNull()
+  expect(result.monthly?.usedPercent).toBe(5)
+})
+
 const cursor = grokSession(null, 'cursor', freshSessionAtMs)
 const mixed = {
   status: 'ok' as const,
@@ -236,4 +284,19 @@ it('treats a Cursor-only Grok plan refusal as unavailable for that login', async
     ...grokCli('', '{"status":"ok","usedPercent":32}', 0)
   })
   expect(next.weekly?.usedPercent).toBe(32)
+})
+
+it('shows only the monthly limit for a Grok Build 2.0 login that reports a monthly period', async () => {
+  const stdout =
+    '{"status":"ok","period":"monthly","usedPercent":32,"resetsAt":"2100-02-01T00:00:00Z"}'
+  const reading = await fetchGrokRateLimits({
+    authReadResult: { status: 'ok', session: cursor, cursorIssued: true },
+    ...grokCli('', stdout, 0)
+  })
+  expect(reading).toMatchObject({
+    status: 'ok',
+    weekly: null,
+    monthly: { usedPercent: 32, windowMinutes: 43_200, resetsAt: Date.UTC(2100, 1, 1) },
+    usageMetadata: { source: 'cli' }
+  })
 })

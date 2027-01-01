@@ -30,6 +30,8 @@ export type WorkerStartInput = z.infer<typeof WorkerStartParams> & {
   archivedResume?: ArchivedWorkerResume
   /** Set internally for an attached tester or reviewer: its role's git guard and own directories. */
   attachEnv?: Record<string, string>
+  /** Set internally when `agent` was inherited from a local custom ACP `--retry-of` Dispatch, never supplied by callers. */
+  inheritedCustomAcpAgent?: boolean
   /** Set internally when `forQuestion` is the caller's only open question, never supplied by callers. */
   questionInferred?: boolean
 }

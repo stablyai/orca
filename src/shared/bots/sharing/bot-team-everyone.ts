@@ -28,6 +28,6 @@ export function teamAccessNow(
   if (!isTeamShareId(shareId)) {
     return 'full'
   }
-  const role = everyone.roles[shareId]
-  return role === 'member' ? 'member' : role && !everyone.paused ? 'full' : null
+  const role = everyone.paused ? undefined : everyone.roles[shareId]
+  return role === 'member' ? 'member' : role ? 'full' : null
 }
