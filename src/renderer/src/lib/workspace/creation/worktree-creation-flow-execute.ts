@@ -250,6 +250,7 @@ export async function executeWorktreeCreation(
     let launched = true
     let launchCompleted = !hostPlannedUnconfirmed
     let launchNeedsHint = hostPlannedUnconfirmed
+    let launchTimedOut = false
     let launchedAgent: string | null | undefined = pickedLaunchAgent
     if (!backendSpawned && !result.hostPlannedStartup) {
       const dispatched = await dispatchWorktreeCreationInOwnerWindow({
@@ -265,6 +266,7 @@ export async function executeWorktreeCreation(
       launched = dispatched.launched
       launchCompleted = dispatched.completed
       launchNeedsHint = dispatched.handOverHint
+      launchTimedOut = dispatched.timedOut
       launchedAgent = dispatched.agent ?? pickedLaunchAgent
     }
     await completeWorktreeCreation({
@@ -285,6 +287,9 @@ export async function executeWorktreeCreation(
     if (launched && launchCompleted) {
       await handOverCreatedWorktreeToBot(launchedAgent)
     } else if (launched && (launchNeedsHint || !structuredLaunch)) {
+      notifyHandToBotOnceAgentRuns()
+    } else if (!launched && launchTimedOut) {
+      // The owner window may still be starting the agent; the generic timeout notice is not enough.
       notifyHandToBotOnceAgentRuns()
     }
     return

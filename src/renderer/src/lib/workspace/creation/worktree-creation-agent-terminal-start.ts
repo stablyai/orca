@@ -3,7 +3,8 @@ import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/termi
 import { awaitAgentLaunchPaneStart } from '@/lib/agent-session/launch/pane/agent-launch-pane-start'
 import { useAppStore } from '@/store/index'
 
-const SEEDED_AGENT_SPAWN_TIMEOUT_MS = 15_000
+// Below the 15s owner-window delivery timeout, so a silent pane still returns the hand-over hint.
+const SEEDED_AGENT_SPAWN_TIMEOUT_MS = 10_000
 
 /**
  * Watch the renderer-seeded agent terminal's first spawn. The tab's pane reports its PTY when the
