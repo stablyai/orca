@@ -71,7 +71,7 @@ export function createParkedTerminalCommandStatusPolicy(options: {
     paneKey,
     tabId,
     paneId,
-    getOwnerAgent: () => resolveParkedPaneOwnerAgent(worktreeId, tabId, paneKey),
+    getOwnerAgent: () => resolveParkedPaneOwnerAgent(worktreeId, tabId, paneKey) ?? null,
     resolveRouting
   })
 
