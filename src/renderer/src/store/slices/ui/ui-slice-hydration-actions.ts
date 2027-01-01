@@ -240,6 +240,10 @@ export function createUiHydrationActions(set: AppStoreSet, _get: AppStoreGet): P
             Object.assign(hydrated, { [field]: local[field] })
           }
         }
+        // After the local overlay, so a pending local show keeps its reveal.
+        if (s.sleepingBotsRevealed && !hydrated.showSleepingWorkspaces) {
+          Object.assign(hydrated, { sleepingBotsRevealed: false })
+        }
         if (s.appRailPreview) {
           // Keep the preview visible while a synced sidebar preference updates its return point.
           if (s.appRailPreview.sidebarOpen !== hydrated.sidebarOpen) {
