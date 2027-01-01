@@ -47,7 +47,7 @@ export function TeamsSetupMount(): React.JSX.Element | null {
           key={request.key}
           bot={listed ?? request.bot}
           companyId={request.companyId}
-          oldName={request.update === 'name'}
+          {...request.update}
           onClose={close}
         />
       ) : (

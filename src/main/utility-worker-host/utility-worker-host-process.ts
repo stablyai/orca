@@ -1,7 +1,10 @@
 import { EventEmitter } from 'node:events'
 import { app, utilityProcess, type MessagePortMain, type UtilityProcess } from 'electron'
 import type { CrashReportBreadcrumbData } from '#shared/crash-reporting/crash-reporting'
-import { resolveReadyDesktopBunAotRuntimePath } from '#shared/runtime/desktop-bun-aot-runtime'
+import {
+  bunAotRuntimeProvenReady,
+  resolveReadyDesktopBunAotRuntimePath
+} from '#shared/runtime/desktop-bun-aot-runtime'
 import {
   launchRuntimeIpcHost,
   RuntimeIpcLaunchError,
@@ -28,13 +31,6 @@ export type UtilityWorkerHostChild = Pick<UtilityProcess, 'pid' | 'postMessage' 
   on(event: 'exit', listener: (code: number) => void): unknown
   on(event: 'error', listener: () => void): unknown
   once(event: 'spawn' | 'exit', listener: () => void): unknown
-}
-
-export type UtilityWorkerHostLauncher = RuntimeIpcLauncher & {
-  /** Checked before launch and on ready so a replaced or missing bundle stays on the launch archive. */
-  checkBundle?: () => Promise<InstalledBundleState>
-  /** Set once the bundle was replaced: no helper starts again until Orca restarts. */
-  bundleReplaced?: boolean
 }
 
 /** One utility process a UtilityWorkerHost started, and the workers it holds. */
@@ -71,6 +67,37 @@ export type Host = {
   detached?: boolean
 }
 
+export type UtilityWorkerHostLauncher = RuntimeIpcLauncher & {
+  /** Its owner closes workers on an outdated host as they go idle, so two hosts overlap briefly. */
+  replacesBusyHost?: true
+  /** Checked before launch and on ready so a replaced or missing bundle stays on the launch archive. */
+  checkBundle?: () => Promise<InstalledBundleState>
+  /** Set once the bundle was replaced: no helper starts again until Orca restarts. */
+  bundleReplaced?: boolean
+}
+
+/** Started on Electron before macOS had scanned Bun. */
+const startedWithoutBun = new WeakSet<UtilityWorkerHostChild>()
+
+export const hostOutdated = (host: Host): boolean =>
+  !host.retired && startedWithoutBun.has(host.child) && bunAotRuntimeProvenReady()
+
+/** True once new work should start a host on Bun; this one's live workers finish where they are. */
+export function leaveOutdatedHost(
+  host: Host,
+  { replacesBusyHost }: UtilityWorkerHostLauncher,
+  onExit: () => void
+): boolean {
+  const busy = host.remote.size > 0 || host.workers.values().some((worker) => !worker.terminating)
+  if (!host.ready || !hostOutdated(host) || (busy && !replacesBusyHost)) {
+    return false
+  }
+  host.detached = true
+  cancelHostIdleExit(host)
+  scheduleDetachedHostExit(host, onExit)
+  return true
+}
+
 export function dispatchHostSpawn(
   host: Host,
   request: Extract<UtilityWorkerHostRequest, { type: 'spawn' }>,
@@ -89,13 +116,28 @@ export function dispatchHostSpawn(
   }
 }
 
+export function dropHostJobs(host: Host, error: Error): void {
+  for (const { fail } of host.remote.values()) {
+    fail(error)
+  }
+  host.remote.clear()
+  for (const { port } of host.queued.splice(0)) {
+    port.close()
+  }
+}
+
+export function scheduleHostExit(host: Host, onExit: () => void): void {
+  const schedule = host.detached ? scheduleDetachedHostExit : scheduleHostIdleExit
+  schedule(host, onExit)
+}
+
 const HOST_IDLE_EXIT_MS = 30_000
 const HOST_HIGH_MEMORY_IDLE_BYTES = 128 * 2 ** 20
 const HOST_HIGH_MEMORY_IDLE_EXIT_MS = 2_000
 const DETACHED_HOST_EXIT_MS = 2_000
 
 /** Exits bloated idle hosts quickly so burst allocator pages return to the OS. */
-export function scheduleHostIdleExit(host: Host, onIdle: () => void): void {
+function scheduleHostIdleExit(host: Host, onIdle: () => void): void {
   if (host.retired || !host.ready || host.workers.size + host.remote.size > 0 || host.idleTimer) {
     return
   }
@@ -113,7 +155,7 @@ export function scheduleHostIdleExit(host: Host, onIdle: () => void): void {
 }
 
 /** A detached host may never confirm a terminate, so workers already told to stop don't hold it. */
-export function scheduleDetachedHostExit(host: Host, onExit: () => void): void {
+function scheduleDetachedHostExit(host: Host, onExit: () => void): void {
   if (
     host.retired ||
     host.idleTimer ||
@@ -218,6 +260,9 @@ class BundleCheckedChild extends EventEmitter {
       return
     }
     this.child = child
+    if (startedWithoutBun.has(child)) {
+      startedWithoutBun.add(this)
+    }
     child.stderr?.on('data', (chunk) => this.stderr.emit('data', chunk))
     child.on('message', (event) => {
       if (event.type === 'ready') {
@@ -289,13 +334,15 @@ function launchHostProcess(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createBackendParentIpcBridge implements every UtilityProcess method and event consumed by UtilityWorkerHost.
     return bridge as unknown as UtilityWorkerHostChild
   }
-  return utilityProcess.fork(entryPath, [], {
+  const child = utilityProcess.fork(entryPath, [], {
     serviceName,
     // Thin IPC relay host (worker_threads inside already cap young-gen at 4 MB); Electron utilityProcess requires --js-flags.
     execArgv: ['--js-flags=--max-semi-space-size=4'],
     ...withInheritedWorkerCompileCacheEnv(),
     stdio: ['ignore', 'ignore', 'pipe']
   })
+  startedWithoutBun.add(child)
+  return child
 }
 
 /** A child still launching has no PID to kill yet; kill it once it has one. */

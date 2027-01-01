@@ -18,11 +18,13 @@ import {
   armHostReadyTimer,
   cancelHostIdleExit,
   dispatchHostSpawn,
+  dropHostJobs,
   flushHostAcks,
+  hostOutdated,
+  leaveOutdatedHost,
   queueHostAck,
   recordHostHeapSample,
-  scheduleDetachedHostExit,
-  scheduleHostIdleExit,
+  scheduleHostExit,
   spawnUtilityWorkerHostProcess,
   stopChild,
   type Host,
@@ -144,7 +146,8 @@ export class UtilityWorkerHost {
           this.scheduleIdleExit(host)
         }
       },
-      ack: (seq) => queueHostAck(host, seq)
+      ack: (seq) => queueHostAck(host, seq),
+      outdated: () => hostOutdated(host)
     })
     host.workers.set(id, worker)
     cancelHostIdleExit(host)
@@ -247,9 +250,15 @@ export class UtilityWorkerHost {
   }
 
   private liveHost(): Host {
-    if (this.host && !this.host.retired) {
-      return this.host
+    const host = this.host
+    const exit = () => host && this.retireAndStop(host)
+    if (host && !host.retired && !leaveOutdatedHost(host, this.launcher, exit)) {
+      return host
     }
+    return this.startHost()
+  }
+
+  private startHost(): Host {
     let child: Host['child']
     try {
       child = spawnUtilityWorkerHostProcess(this.serviceName, this.entryPath(), this.launcher)
@@ -418,8 +427,7 @@ export class UtilityWorkerHost {
   }
 
   private scheduleIdleExit(host: Host): void {
-    const schedule = host.detached ? scheduleDetachedHostExit : scheduleHostIdleExit
-    schedule(host, () => this.retireAndStop(host))
+    scheduleHostExit(host, () => this.retireAndStop(host))
   }
 
   private retireAndStop(host: Host): void {
@@ -541,13 +549,6 @@ export class UtilityWorkerHost {
     }
   }
 
-  private failRemote(host: Host, error?: Error): void {
-    for (const { fail } of host.remote.values()) {
-      fail(error ?? new Error(`${this.serviceName} stopped`))
-    }
-    host.remote.clear()
-  }
-
   private retire(host: Host, error?: Error): void {
     flushHostAcks(host)
     host.retired = true
@@ -555,10 +556,7 @@ export class UtilityWorkerHost {
     host.readyTimer = undefined
     cancelHostIdleExit(host)
     host.workers.clear()
-    this.failRemote(host, error)
-    for (const { port } of host.queued.splice(0)) {
-      port.close()
-    }
+    dropHostJobs(host, error ?? new Error(`${this.serviceName} stopped`))
     if (this.host === host) {
       this.host = undefined
     }

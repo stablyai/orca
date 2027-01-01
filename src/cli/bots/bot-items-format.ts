@@ -13,6 +13,7 @@ import {
   botItemCommentImages,
   BOT_ITEM_STATUSES,
   isBotItemSnoozed,
+  parseGitHubPrRefOrLink,
   type BotItem,
   type BotItemEvent,
   type BotItemLinkView,
@@ -85,16 +86,25 @@ const ROW_PRS = 5
 function linkSummary(links: readonly BotItemLinkView[]): string[] {
   const workers = links.filter((link) => link.kind === 'dispatch')
   const prs: string[] = []
+  const labels = new Map<string, { ref: string; number: number }>()
+  const repoCounts = new Map<number, number>()
   let serverPr = false
   for (const link of links) {
     const pr = link.kind === 'pr' || link.kind === 'dispatch' ? link.pr : null
     if (pr?.shown) {
-      prs.push(`#${pr.number}`)
+      const ref =
+        parseGitHubPrRefOrLink(pr.url) ?? parseGitHubPrRefOrLink(pr.ref) ?? `#${pr.number}`
+      const key = ref.toLowerCase()
+      if (!labels.has(key)) {
+        labels.set(key, { ref, number: pr.number })
+        repoCounts.set(pr.number, (repoCounts.get(pr.number) ?? 0) + 1)
+      }
+      prs.push(key)
     } else if (pr) {
       serverPr = true
     }
   }
-  const unique = [...new Set(prs)]
+  const unique = [...labels.keys()]
   // Past the cap, the newest distinct PRs: a later link to an earlier PR counts as new.
   const shown =
     unique.length <= ROW_PRS
@@ -103,7 +113,11 @@ function linkSummary(links: readonly BotItemLinkView[]): string[] {
   const hidden = unique.length - shown.length
   return [
     ...(workers.length > 0 ? [`${workers.length} worker${workers.length === 1 ? '' : 's'}`] : []),
-    ...shown,
+    // Qualify a collision even when the other PR fell behind the row cap.
+    ...shown.map((key) => {
+      const { ref, number } = labels.get(key)!
+      return repoCounts.get(number) === 1 ? `#${number}` : ref
+    }),
     ...(hidden > 0 ? [`${hidden} more PR${hidden === 1 ? '' : 's'}`] : []),
     ...(serverPr ? ['PR not shown for server work yet'] : [])
   ]
@@ -172,6 +186,7 @@ function linkLine(link: BotItemLinkView): string {
       return link.pr?.shown ? `pr:${link.ref} · ${link.pr.url}` : `pr:${link.ref}`
     case 'url':
     case 'file':
+    case 'item':
       return `${link.kind}:${link.ref}`
     case 'automation':
       return `automation:${link.ref} · ${link.name ?? 'automation'} · ${link.active ? 'on' : 'gone or off'}`

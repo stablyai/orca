@@ -6,16 +6,23 @@ import type {
 import type { AgentSessionExecutionLocation } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { AgentStatusStructuredSessionSubject } from '#shared/agent-status/contracts/agent-status-subject'
 import type { StructuredAgentSessionStatusSink } from '../../observations/structured-agent-session-status-ownership'
+import { setStructuredAgentSessionHost } from '../structured-agent-session-registry'
 import { syncStructuredSessionLocationFromStore } from '../structured-agent-session-host-tabs'
+import { createTestParams } from './structured-agent-session-create.test-fixture'
 import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION
 } from './structured-agent-session-host-test-data.test-fixture'
 import {
   createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER,
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
+import {
+  openStatusStream,
+  sentChatPlaces
+} from './structured-agent-session-status-stream.test-fixture'
 
 const FOLDER_LOCATION: AgentSessionExecutionLocation = {
   executionHostId: 'local',
@@ -57,7 +64,14 @@ function createSinkRecorder() {
 
 let rig: QueuedMessageTestRig | undefined
 
+/** Each chat's workspace, or null, as the stream last gave it. */
+const sentPlaces = (events: readonly AgentSessionStatusEvent[]): Record<string, string | null> =>
+  Object.fromEntries(
+    sentChatPlaces(events).map(({ sessionId, workspaceId }) => [sessionId, workspaceId])
+  )
+
 afterEach(async () => {
+  setStructuredAgentSessionHost(null)
   await rig?.dispose()
   rig = undefined
 })
@@ -151,5 +165,59 @@ describe('StructuredAgentSessionHost workspace rekey', () => {
     syncStructuredSessionLocationFromStore(rig.store, SESSION, stale)
     expect(stale.params.location.workspaceId).toBe(secondTarget)
     expect(stale.journal.identity.workspaceId).toBe(secondTarget)
+  })
+
+  it('tells an open reader the same chat places as a new one when a chat starts, moves closed and is deleted', async () => {
+    const STARTED = 'session-started-later'
+    rig = await createQueuedMessageTestRig({
+      restartable: true,
+      linksOnOpen: true,
+      location: FOLDER_LOCATION
+    })
+    setStructuredAgentSessionHost(rig.host)
+    const desktop = await openStatusStream('desktop', 'runtime')
+    const phone = await openStatusStream('phone', 'mobile')
+
+    await rig.host.create(QUEUED_RIG_CALLER, createTestParams(undefined, {}, STARTED))
+    expect(sentPlaces(await openStatusStream('before-start', 'runtime'))[STARTED]).toBeNull()
+    expect(sentPlaces(desktop)[STARTED] ?? null).toBeNull()
+    await rig.workingSend({ sessionId: STARTED })
+    const { workspaceId } = rig.store.getConversation(STARTED)!.location
+    expect(sentPlaces(await openStatusStream('after-start', 'runtime'))[STARTED]).toBe(workspaceId)
+    expect(sentPlaces(desktop)[STARTED]).toBe(workspaceId)
+    // Phones place no chats, so only their opening frame is a naming one.
+    expect(phone.filter((e) => 'namingActiveSessionIds' in e)).toHaveLength(1)
+
+    await rig.host.tabs.setSessionTabVisibility(SESSION, false)
+    await rig.host.close(SESSION, 'user-close')
+    desktop.length = 0
+    const moved = await rig.store.rekeyWorkspaceLocations([
+      {
+        fromWorkspaceId: FOLDER_LOCATION.workspaceId,
+        toWorkspaceId: MIGRATED_LOCATION.workspaceId,
+        toWorkspaceKind: MIGRATED_LOCATION.workspaceKind,
+        executionHostId: 'local',
+        toWslDistro: null
+      }
+    ])
+    rig.host.tabs.rekeyWorkspaceLocations(moved)
+    expect(sentPlaces(desktop)).toEqual({ [SESSION]: MIGRATED_LOCATION.workspaceId })
+    expect(desktop.map(({ type }) => type)).toEqual(['snapshot'])
+
+    // The replayed removal says whether the chat was closed or deleted.
+    expect(await openStatusStream('after-close', 'runtime')).toContainEqual({
+      type: 'removed',
+      sessionIds: [SESSION]
+    })
+    await rig.store.forgetChat({ chatId: SESSION, sessionIds: [SESSION], conversations: () => [] })
+    rig.host.mutations.removeStatus([{ sessionId: SESSION, agent: 'codex' }])
+    const afterDelete = await openStatusStream('after-delete', 'runtime')
+    expect(afterDelete).toContainEqual({
+      type: 'removed',
+      sessionIds: [SESSION],
+      deletedSessionIds: [SESSION]
+    })
+    expect(sentPlaces(afterDelete)).not.toHaveProperty(SESSION)
+    expect(JSON.stringify(phone)).not.toMatch(/chatPlaces|deletedSessionIds/)
   })
 })

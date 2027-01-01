@@ -17,5 +17,5 @@ it('gives full access to nobody the team no longer names', () => {
     'full'
   ])
   expect(now('team-1-kim')).toBeNull()
-  expect(now('team-1-ben', true)).toBeNull()
+  expect([now('team-1-ben', true), now('team-1-lea', true)]).toEqual([null, null])
 })
