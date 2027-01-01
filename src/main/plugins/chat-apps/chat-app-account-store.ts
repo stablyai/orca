@@ -22,10 +22,11 @@ const chatAppAccountSchema = lazyZodSchema(() =>
     owner: z.object({ id: z.string().min(1), name: z.string().optional() }).optional(),
     /** What the app is called, also for when the plugin does not run. */
     appName: z.string().optional(),
-    /** Orca stays out until the owner acts, also after a restart. */
+    /** Orca stays out until the owner acts or a blocked plugin is replaced. */
     halted: z
       .object({
         state: z.enum(['signed-out', 'blocked', 'other-bot']),
+        pluginVersion: z.string().min(1).optional(),
         text: z.string().optional()
       })
       .optional(),

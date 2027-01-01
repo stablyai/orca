@@ -119,8 +119,13 @@ export class FakePlugin {
     this.listeners.forEach((listener) => listener({ contentPacksChanged: false }))
   }
 
-  update(): void {
+  announceUpdate(): void {
     this.version = 'version 2'
+    this.listeners.forEach((listener) => listener({ contentPacksChanged: true }))
+  }
+
+  update(): void {
+    this.announceUpdate()
     this.startAgain()
   }
 
