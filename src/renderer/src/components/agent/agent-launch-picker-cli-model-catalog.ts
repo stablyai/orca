@@ -13,6 +13,9 @@ import { discoverRuntimeCommitMessageModels } from '@/runtime/source-control/git
 
 /** Agents with no structured chat (Agent Teams counts as Claude) list models through their CLI. */
 export function agentPickerListsCliModels(entry: Pick<AgentPickerEntry, 'agent'>): boolean {
+  if (entry.agent === 'trae') {
+    return !isNativeChatAgent(entry.agent)
+  }
   return (
     !isNativeChatAgent(optionCatalogAgent(entry.agent)) &&
     getAgentSessionOptionCatalog(entry.agent)?.listModels !== undefined
