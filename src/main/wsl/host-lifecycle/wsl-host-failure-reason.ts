@@ -1,14 +1,16 @@
 /** Sorts a WSL host's setup or connect failure into a fixed reason by error type and code, never by text. */
 import type {
   WslHostFailureReason,
-  WslHostHang
+  WslHostHang,
+  WslHostWslError
 } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
 import { sshFailureChain } from '../../managed-server/install/orcad-remote-context'
 import { hostServerFailureCode } from '../../ssh/host-server/ssh-host-server-connect-events'
 import {
   EXEC_SLEPT_LATE_MS,
   execHangOf,
-  isSshCommandExitError
+  isSshCommandExitError,
+  type SshCommandExitError
 } from '../../ssh/remote-exec/remote-exec-command'
 import {
   WslDistroNotRegisteredError,
@@ -16,7 +18,7 @@ import {
 } from '../discovery/wsl-distro-unsupported'
 import { outsideWslUserAct } from '../discovery/wsl-user-act-scope'
 import type { WslOrcadConnectIntent } from '../orcad/connection/wsl-orcad-connection-status'
-import { isWslHostFailureExitCode } from '../execution/wsl-process-failure'
+import { isWslHostFailureExitCode, readWslErrorCode } from '../execution/wsl-process-failure'
 import { notedWslHostFailure } from './wsl-host-failure-note'
 
 const BY_NAME = new Map<string, WslHostFailureReason>([
@@ -92,6 +94,23 @@ export function wslHostHangOf(error: unknown): { hang?: WslHostHang } {
   return {}
 }
 
+/** What telemetry adds to the reason. Only WSL's own failure to start a command has a `wslError`. */
+export function wslHostFailureDetails(error: unknown): {
+  hang?: WslHostHang
+  wslError?: WslHostWslError
+} {
+  const failed = sshFailureChain(error).find(isWslStartFailure)
+  return {
+    ...wslHostHangOf(error),
+    ...(failed ? { wslError: readWslErrorCode(failed.stdout, failed.stderr) } : {})
+  }
+}
+
+/** wsl.exe's own failure exit: nothing ran in the distro. */
+function isWslStartFailure(node: object): node is SshCommandExitError {
+  return isSshCommandExitError(node) && isWslHostFailureExitCode(node.exitCode)
+}
+
 /** The PC slept or Orca was frozen while a command waited: its time limit says nothing about WSL. */
 export function sleptDuringWslHostSetUp(hang: WslHostHang | undefined): boolean {
   return hang !== undefined && hang.timer !== 'on_time'
@@ -134,8 +153,7 @@ function wslFailure(node: object): WslHostFailureReason | undefined {
   if (node instanceof WslDistroNotRegisteredError) {
     return 'distro_missing'
   }
-  // wsl.exe's own failure exit: nothing ran in the distro.
-  if (isSshCommandExitError(node) && isWslHostFailureExitCode(node.exitCode)) {
+  if (isWslStartFailure(node)) {
     return 'distro_start'
   }
   return node instanceof Error ? BY_NAME.get(node.name) : undefined

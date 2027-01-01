@@ -8,3 +8,6 @@ const BEFORE_POST_WORDS =
 export function botGroupTurnWords(text: string): string {
   return text.replace(BEFORE_POST_WORDS, '')
 }
+
+/** Whether a message is a room turn's, as `botGroupTurnBody` wrote it. */
+export const isBotGroupTurnText = (text: string): boolean => BEFORE_POST_WORDS.test(text)
