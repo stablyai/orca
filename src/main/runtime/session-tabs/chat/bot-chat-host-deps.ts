@@ -4,7 +4,8 @@ import type { botStructuredSessionWiring } from '../../../bots/chats/bot-structu
 import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
 import { takesAppSignIn } from '../../../bots/github/bot-github-sign-in'
 import { knownBotOwnNames } from '../../../bots/access/bot-own-names'
-import { botGitHubOf } from '../../../bots/github/bot-github-runtime'
+import { botGitHubOf, noGitHubEnv } from '../../../bots/github/bot-github-runtime'
+import { chatStartsWithoutGitHub } from '../../orchestration/workers/launch/worker-without-github-mark'
 import { botChatJournal } from '../../../bots/chats/bot-chat-reads'
 import { chatPaused } from '../../../bots/chats/bot-paused-mail'
 import { loadedBotGroupMemberBotId } from '../../../bots/groups/bot-group-runtime-registry'
@@ -49,6 +50,10 @@ export function botChatHostDeps(
       })
     },
     resolveGitHubEnv: async (record: AgentSessionRecord, env: Readonly<Record<string, string>>) => {
+      const db = orchestration.getExistingOrchestrationDbForReceipts()
+      if (db && chatStartsWithoutGitHub(db, record.sessionId)) {
+        return noGitHubEnv(env)
+      }
       if (
         !takesAppSignIn(record.provider) ||
         wired.readOnlySession(record.sessionId) ||
