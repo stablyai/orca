@@ -62,8 +62,9 @@
 2 src/renderer/src/store/slices/editor/git/open-history-diff.ts
 1 src/renderer/src/store/slices/editor/git/open-unstaged-diff.ts
 4 src/renderer/src/store/slices/editor/hydration/hydrated-editor-session-state.ts
+9 src/renderer/src/store/slices/editor/hydration/restored-editor-owner-across-workspaces.ts # split from restored-editor-owner-transition.ts (10 -> 1 + 9)
 5 src/renderer/src/store/slices/editor/hydration/restored-editor-owner-in-place.ts
-10 src/renderer/src/store/slices/editor/hydration/restored-editor-owner-transition.ts
+1 src/renderer/src/store/slices/editor/hydration/restored-editor-owner-transition.ts
 3 src/renderer/src/store/slices/editor/markdown/markdown-preview-actions.ts
 3 src/renderer/src/store/slices/editor/opening/open-file-apply.ts
 3 src/renderer/src/store/slices/editor/opening/open-file-mutations.ts
