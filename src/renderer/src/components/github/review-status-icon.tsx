@@ -10,7 +10,7 @@ import {
   type ReviewIconToneInput
 } from './review-state-presentation'
 
-type ReviewIconReview = ReviewIconToneInput & {
+export type ReviewIconReview = ReviewIconToneInput & {
   provider?: HostedReviewProvider
 }
 

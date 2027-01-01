@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { decodeHtmlEntities } from '../text/html-entities'
 import { markdownPlainText } from './markdown-plain-text'
 
+it('resolves reference links with no space after the definition colon', () => {
+  const source = 'Read [the guide][doc].\n\n[doc]:https://example.org/guide'
+  expect(markdownPlainText(source)).toBe('Read the guide.')
+  expect(markdownPlainText('[docs][]\n\n[docs]:/help', { isWholeSource: true })).toBe('docs')
+})
+
 it('preserves quoted file patterns with wildcard extensions', () => {
   // Why: `"*.test.*"` was not held as a glob, so its two stars read as emphasis and the command lost them.
   expect(markdownPlainText('**Found** tests with rg -g "*.test.*"')).toBe(

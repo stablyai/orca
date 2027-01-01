@@ -4,6 +4,7 @@ import { useAppStore } from '@/store/index'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import { parseTerminalSpawnDeferral } from '#shared/terminal/pty/admission/spawn-admission-contract'
+import { findDataAccountRefusal } from '#shared/agent-launch/environment/managed-data-account-resume'
 import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
 import {
@@ -38,7 +39,7 @@ type MainPaneStartHandlers = {
   requested?: ReturnType<typeof takeRequestedPaneWake>
   /** Runs once main's start for the pane ends: the pane is bound to its terminal. */
   attach: () => void
-  /** Main handed a twin's start back: start it as today. */
+  /** Main handed a twin's start back: the window starts it itself. */
   today?: () => void
   /** Main refused the start, or showed it failed. */
   refused?: (reason?: string) => void
@@ -169,31 +170,40 @@ export function armHeldPaneStartRetry(
     clearPaneStartFailure(session, shownReason)
     return connect ? connect() : true
   }
-  armPaneOwnerRetry(
-    session,
-    session.transportStreamGeneration,
-    () =>
-      new Promise<PaneOwnerRetryOutcome>((resolve) => {
-        const sent = startPaneThroughMain(session, {
-          // Every earlier Retry still waits on main's start; they share one attach.
-          attach: () => resolve((attaching ??= attach())),
-          refused: (next) => {
-            if (next && next !== shownReason) {
-              clearPaneStartFailure(session, shownReason)
-              shownReason = next
-            }
-            resolve(next !== undefined && isPaneOwnerRefusal(next) ? 'held' : false)
+  const retry = (): Promise<PaneOwnerRetryOutcome> =>
+    new Promise((resolve) => {
+      const stream = session.transportStreamGeneration
+      const sent = startPaneThroughMain(session, {
+        // Retries waiting on the same start share one attach; a refused one is already answered.
+        attach: () => {
+          if (session.runtimeEnvironmentId && stream === session.transportStreamGeneration) {
+            // No wait attached the pane for this start; an attach the server refused before it is still idle.
+            session.transport.reopenAfterHostReturned?.()
           }
-        })
-        if (!sent) {
-          resolve(false)
+          resolve((attaching ??= attach()))
+        },
+        refused: (next) => {
+          if (next && next !== shownReason) {
+            clearPaneStartFailure(session, shownReason)
+            shownReason = next
+          }
+          resolve(next !== undefined && isPaneOwnerRefusal(next) ? 'held' : false)
         }
       })
-  )
+      if (!sent) {
+        resolve(false)
+      }
+    })
+  if (session.runtimeEnvironmentId && findDataAccountRefusal(reason)) {
+    // A paired server refused its own start; its transport's reconnect would not run it again.
+    session.transport.retryPaneOwner = () => (session.disposed ? null : retry())
+    return
+  }
+  armPaneOwnerRetry(session, session.transportStreamGeneration, retry)
 }
 
 /** Bounded wait for a paired server startPane to deliver a handle before surfacing failure. */
-const ROUTED_START_WAIT_TIMEOUT_MS = 15_000
+export const ROUTED_START_WAIT_TIMEOUT_MS = 15_000
 
 /** Delegate window-initiated wake/restart/missing-reattach starts to main; today handles panes outside main’s ownership. */
 export function startPaneThroughMainThenAttach(

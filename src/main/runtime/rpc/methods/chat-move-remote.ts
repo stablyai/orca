@@ -105,7 +105,8 @@ export async function readMove<T>(
   method: string,
   params: unknown,
   schema: ZodType<T>,
-  signal: AbortSignal
+  signal: AbortSignal,
+  keepOpen?: (close: () => void) => void
 ): Promise<T | Extract<ChatMoveCheckReply, { reason: string }>> {
   const result = Promise.withResolvers<T | Extract<ChatMoveCheckReply, { reason: string }>>()
   const close = () => result.resolve(offline)
@@ -144,11 +145,13 @@ export async function readMove<T>(
       () => !signal.aborted,
       signal
     )
-    try {
-      return await result.promise
-    } finally {
+    const answer = await result.promise
+    if (keepOpen) {
+      keepOpen(() => stream.close())
+    } else {
       stream.close()
     }
+    return answer
   } catch (error) {
     return isRefusedByHost(error) ? missing : offline
   } finally {

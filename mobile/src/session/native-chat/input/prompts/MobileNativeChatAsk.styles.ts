@@ -26,6 +26,8 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     overflow: 'hidden'
   },
   tabs: { marginHorizontal: ASK_CARD_PADDING, marginTop: ASK_CARD_PADDING },
+  // The scroll view brings the side padding.
+  tabsInScroll: { marginHorizontal: 0 },
   scroll: {
     paddingHorizontal: ASK_CARD_PADDING
   },

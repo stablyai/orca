@@ -47,7 +47,10 @@ export type RepoHeaderProjectActions = {
   onRemoveProjectFromGroup: (repo: Repo) => void
   onRemoveProject: (repo: Repo) => void
   /** `pinHost`: the header's rows all sit on its repo's host; `hostLocalized`: header is scoped under a host section. */
-  onCreateForRepo: (repo: Repo, options: { pinHost: boolean; hostLocalized?: boolean }) => void
+  onCreateForRepo: (
+    repo: Repo,
+    options: { pinHost: boolean; hostLocalized?: boolean; startsChat?: boolean }
+  ) => void
 }
 
 type RepoHeaderMenuContextValue = {
@@ -260,6 +263,7 @@ export function RepoHeaderRepoButtons({
   label,
   pinHost,
   hostLocalized,
+  startsChat,
   projectGroups,
   actions
 }: {
@@ -269,6 +273,8 @@ export function RepoHeaderRepoButtons({
   label: string
   pinHost: boolean
   hostLocalized: boolean
+  /** The thread list's heading: its plus starts a chat, as the list's own plus does. */
+  startsChat?: boolean
   projectGroups: readonly ProjectGroup[]
   actions: RepoHeaderProjectActions
 }): React.JSX.Element {
@@ -288,6 +294,7 @@ export function RepoHeaderRepoButtons({
         label={label}
         pinHost={pinHost}
         hostLocalized={hostLocalized}
+        startsChat={startsChat}
         onCreateForRepo={actions.onCreateForRepo}
       />
     </>
@@ -299,17 +306,19 @@ export const RepoHeaderCreateWorkspaceButton = React.memo(function RepoHeaderCre
   label,
   pinHost = false,
   hostLocalized = false,
+  startsChat = false,
   onCreateForRepo
 }: {
   repo: Repo
   label: string
   pinHost?: boolean
   hostLocalized?: boolean
+  startsChat?: boolean
   onCreateForRepo: RepoHeaderProjectActions['onCreateForRepo']
 }): React.JSX.Element {
   const t = useTranslate()
   const sshGate = useRepoSshGate(repo)
-  const createState = getRepoHeaderCreateState({ repo, label, sshGate }, t)
+  const createState = getRepoHeaderCreateState({ repo, label, sshGate, startsChat }, t)
   const fallbackLabel = t(
     'auto.components.sidebar.WorktreeList.bb85cd86ba',
     'Create workspace for {{value0}}',
@@ -353,7 +362,7 @@ export const RepoHeaderCreateWorkspaceButton = React.memo(function RepoHeaderCre
             onClick={(event) => {
               event.preventDefault()
               event.stopPropagation()
-              onCreateForRepo(repo, { pinHost, hostLocalized })
+              onCreateForRepo(repo, { pinHost, hostLocalized, startsChat })
             }}
           >
             <Plus className="size-3" />

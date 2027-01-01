@@ -296,6 +296,27 @@ it('keeps other blocks and cell indentation when a table with entity spaces is e
   }
 })
 
+it('changes only the edited row of a table that is longer than one merge', () => {
+  const rows = Array.from({ length: 1_400 }, (_, id) => `| ${id} | Export -> my_file | [ ] open |`)
+  const source = ['| id | step | state |', '|---|---|---|', ...rows, ''].join('\r\n')
+  const editor = createEditor(source)
+  try {
+    const refs = {
+      originalSourceRef: { current: source },
+      baseCanonicalRef: { current: editor.getMarkdown() },
+      lastCommittedMarkdownRef: { current: source }
+    }
+
+    appendToText(editor, '7', ' and a wider cell')
+
+    expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe(
+      source.replace('| 7 |', '| 7 and a wider cell |')
+    )
+  } finally {
+    editor.destroy()
+  }
+})
+
 it('parses and round-trips list-nested tilde code fences like backtick fences', () => {
   const backtickSource = [
     '- item',

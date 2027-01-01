@@ -20,6 +20,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotAccess } from '@/lib/bots/use-bot-member-limit'
 import { useAccessRequests } from '@/lib/bot-access-requests'
@@ -315,7 +316,8 @@ export function BotSettingsRoot({
   const agent = botAgentLabel(bot.agent)
   const model = bot.launch?.model && unlistedModelLabel(bot.agent, bot.launch.model)
   const permissionValue = useBotPermissionRowValue(bot, computer)
-  const deleteBot = useDeleteBot(bot)
+  const mounted = useMountedRef()
+  const deleteBot = useDeleteBot(bot, () => mounted.current)
   const owner = useBotAccess(bot) === 'owner'
   const controlsOff = useContext(SettingsControlsOffContext)
   const shareLabel = t('bots.settingsView.shareAction', 'Share')
@@ -381,8 +383,7 @@ export function BotSettingsRoot({
           icon={<Shield />}
           title={t('settings.bots.permissions', 'Permissions')}
           value={permissionValue}
-          page="permissions"
-          onOpen={() => open('permissions')}
+          {...(owner ? { page: 'permissions' as const, onOpen: () => open('permissions') } : {})}
         />
         {owner ? (
           <SettingsInsetRow

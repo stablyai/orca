@@ -41,6 +41,7 @@ import { BotSettingsSubpage } from './BotSettingsSubpage'
 import { useBotPicturePaste } from './use-bot-picture-paste'
 
 const OWNER_PAGES: ReadonlySet<BotSettingsPage> = new Set([
+  'permissions',
   'computer',
   'who-can-ask',
   'skills',

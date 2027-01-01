@@ -6,14 +6,22 @@ import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent
 import type { ConnectorTurnOrigin } from '#shared/connectors/connector-cloud-contract'
 import type { ConnectorWorkLink } from '#shared/connector-work-link-contract'
 import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
-import type { LinkedConversation } from './external-conversation-links'
+import type {
+  ExternalConversationLinkStore,
+  LinkedConversation
+} from './external-conversation-links'
 import type { ConversationWorkersDeps } from './external-conversation-workers'
 import type { LeaveLines } from './external-conversation-leave-lines'
 import type { ConversationEvent } from './external-conversation-events'
-import type { ChatTurnReplies, SlackMirrorTurn } from './external-conversation-turn-ends'
+import type {
+  ChatTurnEnd,
+  ChatTurnReplies,
+  SlackMirrorTurn
+} from './external-conversation-turn-ends'
 
 export type ChatTurnsDeps = ConversationWorkersDeps &
   ChatTurnReplies & {
+    store?: Pick<ExternalConversationLinkStore, 'getAutomationRunsSnapshot'>
     /** Live provider of a linked session; absent falls back to `link.agent`. */
     agentOf?: (sessionId: string) => string | undefined
     readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
@@ -31,7 +39,7 @@ export type ChatTurnsDeps = ConversationWorkersDeps &
     /** Read once per ended turn of a bot conversation. */
     workLinks: (link: ExternalConversationLink) => Promise<ConnectorWorkLink[]>
     /** The ended Orca-typed turn's owner posts to its Slack thread (taken once), else null. */
-    mirrorTurn?: (sessionId: string) => SlackMirrorTurn | null
+    mirrorTurn?: (sessionId: string, continued?: string[]) => SlackMirrorTurn | null
     /** Whom a chat's conversation acts for, as Orca recorded it (ConnectorActsFor). */
     actsForOf?: (sessionId: string) => string | undefined
     /** Whether the cloud routes or masks a prompt by who raised it (prompts.audience). Without
@@ -54,6 +62,11 @@ export type ChatTurnsDeps = ConversationWorkersDeps &
     turnEnded?: (paneKey: string) => void
     /** Async question prompt ids whose cards were shown for this conversation. */
     shownAsyncPromptIds?: (paneKey: string) => ReadonlySet<string>
+    /** The news of a turn's end, which also learns whether its question's card is still on its way. */
+    turnNews?: (
+      end: Pick<ChatTurnEnd, 'news' | 'ended'>,
+      link: ExternalConversationLink
+    ) => ChatTurnEnd['news']
     /** A Slack chat's turn end finished settling (sync exit or async read/fill/emit). */
     turnEndSettled?: (externalId: string) => void
     /** The "Left this thread" lines a turn's end owes its thread. */

@@ -44,13 +44,20 @@ export class AcpAgentTurns {
   }
 
   /** Commit a newly opened wake turn; unconfirmed wake-pinned tasks settle when it ends. */
-  commitWake(turn: string | undefined, opened: boolean): void {
+  commitWake(turn: string | undefined, events: ProviderTimelineEvent[]): void {
     const candidate = this.candidate
     this.candidate = undefined
-    if (!opened || candidate === undefined || turn !== candidate) {
+    if (!events.length || candidate === undefined || turn !== candidate) {
       return
     }
     this.open = candidate
+    const calls = this.tools.backgrounded.reportCallIds()
+    if (calls.length) {
+      const opener = events.find((event) => event.type === 'turn.open')
+      if (opener) {
+        opener.originCallIds = calls
+      }
+    }
     if (this.dialect.wakeSettlesBackgroundTasks) {
       this.settlingWakeTurn = candidate
     }

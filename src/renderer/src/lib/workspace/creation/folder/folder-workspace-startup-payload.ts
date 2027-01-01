@@ -3,6 +3,7 @@ import type { FolderWorkspaceCreateInput } from '#shared/folder-workspaces/folde
 import type { SubmitFolderWorkspaceCreateParams } from './folder-workspace-composer-submit-input'
 import type { buildAgentStartupPlan } from '#shared/agent-launch/startup/tui-agent-startup'
 import { tuiAgentToAgentKind } from '#shared/agent-status/identity/agent-kind'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { WorktreeStartupPayload } from '@/lib/workspace/creation/worktree-startup-payload'
 
 type FolderStartupPayloadInput = Pick<
@@ -25,7 +26,7 @@ export function buildFolderWorkspaceStartupPayload({
   note,
   launchSource
 }: FolderStartupPayloadInput): WorktreeStartupPayload | undefined {
-  return quickAgent && startupPlan
+  return quickAgent && isTuiAgent(quickAgent) && startupPlan
     ? {
         command: startupPlan.launchCommand,
         ...(startupPlan.env ? { env: startupPlan.env } : {}),
@@ -80,12 +81,13 @@ export function buildFolderWorkspaceHostStartupPayload({
 }): Partial<FolderWorkspaceCreateInput> {
   return {
     ...(launchDraftPrompt ? { startupDraft: launchDraftPrompt } : { startupPrompt: note }),
-    startupAgent: quickAgent ?? undefined,
+    startupAgent: quickAgent && isTuiAgent(quickAgent) ? quickAgent : undefined,
     startupAgentArgs: agentArgs,
     startupSessionOptions: sessionOptions,
-    startupLaunchPreferences: quickAgent
-      ? toAgentLaunchPreferences(sessionOptions, quickAgent)
-      : undefined,
+    startupLaunchPreferences:
+      quickAgent && isTuiAgent(quickAgent)
+        ? toAgentLaunchPreferences(sessionOptions, quickAgent)
+        : undefined,
     launchSource
   }
 }

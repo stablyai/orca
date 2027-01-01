@@ -3,7 +3,11 @@ import { isUnattributedAntigravityReading } from '#shared/agent-usage/rate-limit
 import { withoutResetWindows } from '#shared/agent-usage/rate-limits/without-reset-windows'
 import { hasUsageData } from '#shared/agent-usage/display/usage-provider-windows'
 import { isSameUsageSlot } from '#shared/agent-usage/rate-limits/account-usage-observations'
-import { hasNoClaudePlan, usageSignedOutAt } from '#shared/agent-usage/rate-limits/usage-sign-out'
+import {
+  hasNoClaudePlan,
+  usageLoginRefusedAt,
+  usageSignedOutAt
+} from '#shared/agent-usage/rate-limits/usage-sign-out'
 import {
   isCodexUsageSignInRequired,
   isCodexUsageUnavailable
@@ -91,6 +95,29 @@ export function applyStalePolicy(
   return withSignOutVerdict(mergeWithPrevious(fresh, previous), fresh, previous)
 }
 
+/** A failed read says nothing about usage, so a switch still sees a full account until its reset. */
+export function keepKnownFullReading(
+  failed: ProviderRateLimits,
+  previous: ProviderRateLimits | null
+): ProviderRateLimits {
+  const now = Date.now()
+  if (
+    failed.status !== 'error' ||
+    previous?.status !== 'ok' ||
+    usageLoginRefusedAt(failed, now) !== undefined ||
+    hasKnownProvenanceChange(previous, failed) ||
+    ![previous.session, previous.weekly, previous.monthly, previous.fableWeekly].some(
+      (window) => window && window.usedPercent >= 100 && (window.resetsAt ?? 0) > now
+    )
+  ) {
+    return failed
+  }
+  const retryAtMs = failed.usageMetadata?.retryAtMs
+  return retryAtMs === undefined
+    ? previous
+    : { ...previous, usageMetadata: { ...previous.usageMetadata, retryAtMs } }
+}
+
 function mergeWithPrevious(
   fresh: ProviderRateLimits,
   previous: ProviderRateLimits | null
@@ -127,6 +154,12 @@ function mergeWithPrevious(
   const freshLogin = fresh.usageMetadata?.loginIdentity
   const isSameKnownLogin =
     freshLogin !== undefined && freshLogin === previous.usageMetadata?.loginIdentity
+  if (
+    fresh.usageMetadata?.grokPlanRefused &&
+    (!isSameKnownLogin || previous.usageMetadata?.lastSuccessfulSource === 'cli')
+  ) {
+    return fresh
+  }
   // Only these lapsed tokens renew themselves when their CLI next runs; others may be a real expiry.
   const staleThresholdMs =
     failureKind === 'rate-limited' ||

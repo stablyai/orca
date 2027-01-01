@@ -1,6 +1,6 @@
 import { registerBrowserExtensionNamespace } from '../api-runtime/browser-extension-namespace-registry'
 
-/** Events Orca forwards from its own session handlers (browser-extension-web-request.ts). */
+/** Events Orca forwards from its own session handlers (browser-extension-web-request-observer.ts). */
 const FORWARDED_WEB_REQUEST_EVENTS = [
   'onBeforeRequest',
   'onBeforeSendHeaders',

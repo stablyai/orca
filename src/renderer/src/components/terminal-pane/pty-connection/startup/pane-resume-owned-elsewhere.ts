@@ -5,6 +5,7 @@ import type {
   SleepingAgentSessionRecord
 } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import { conversationAgentOf } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { stablePaneHasLivePty } from '@/lib/agent-session/resume/sleeping-agent-pane-ownership'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
@@ -21,7 +22,7 @@ function providerSessionLiveInAnotherPane(resume: SleepingAgentSessionRecord): b
     const pane = entry.paneKey === resume.paneKey ? null : parsePaneKey(entry.paneKey)
     return (
       pane !== null &&
-      entry.agentType === resume.agent &&
+      conversationAgentOf(entry.agentType, entry.harness) === resume.agent &&
       agentProviderSessionsEqual(resume.agent, entry.providerSession, resume.providerSession) &&
       stablePaneHasLivePty(
         pane.tabId,

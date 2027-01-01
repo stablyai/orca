@@ -30,7 +30,7 @@ import { BotAvatar } from '../../avatars/BotAvatar'
 import { BotNeedsYouBadge } from '../../needs-you/BotNeedsYouBadge'
 import { BotFolderNeedsYou } from '../../needs-you/BotFolderNeedsYou'
 import { BotActivityAge, BotRowLineView } from './BotRowActivityLine'
-import { BotRowMenuFooter, BotRowMenuItems } from './BotRowContextMenu'
+import { BotRowMenuFooter, BotRowMenuItems, SharedBotRowMenuFooter } from './BotRowContextMenu'
 import { BotRowWindowMenuItems } from './BotRowWindowMenuItems'
 import { BotSidebarRow, type BotSidebarRowSelection } from './BotSidebarRow'
 import { revealBotHome } from '../../needs-you/BotHoverNeedsYou'
@@ -41,7 +41,10 @@ import { useBotAccess } from '@/lib/bots/use-bot-member-limit'
 import { setBotPurpose } from '../../create/bot-purpose-cache'
 import { botSidebarEntryKey } from '../../hosts/bot-sidebar-entry-keys'
 import { BotShareMark, useBotShareLine } from '../../sharing/BotShareMark'
-import { dialSharedBotHostNow } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import {
+  dialSharedBotHostNow,
+  useSharedBotHostOf
+} from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { BotTeamShareDialogHost } from '../../team-share/BotTeamShareDialogHost'
 import { useBotPanelSharing } from '../../team-share/use-bot-panel-sharing'
 
@@ -70,6 +73,8 @@ type BotRowProps = {
   selection?: BotSidebarRowSelection
   /** Its live asks as the list counts them; left out, whether its own status asks. */
   asks?: number
+  /** Its workers in workspaces that aren't its own, as the list counts them. */
+  elsewhere?: BotWorkspaceLiveCounts
   /** Opens its next pending decision from its Needs you badge; left out, the badge only counts. */
   onReview?: (bot: Bot) => void
 }
@@ -89,12 +94,13 @@ export function BotRow({
   onBeginRenameConsumed,
   selection,
   asks,
+  elsewhere,
   onReview
 }: BotRowProps): React.JSX.Element {
   const isMarker = Boolean(windowMarkerKey)
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const details = useBotRowDetails(bot, home, { skipHostReads: isMarker, asks })
+  const details = useBotRowDetails(bot, home, { skipHostReads: isMarker, asks, elsewhere })
   const {
     workspaceId,
     status,
@@ -118,6 +124,7 @@ export function BotRow({
   const pendingOpen = useSharedBotPendingOpen()
   const opening = !isMarker && pendingOpen?.hostId === bot.hostId && pendingOpen.botId === bot.id
   const access = useBotAccess(bot)
+  const sharedHost = useSharedBotHostOf(bot.hostId)
   const showsUpNext = upNextNew > 0 && !offline
   const hostPill = hostLabel && access === 'owner' ? <BotRowHostIcon label={hostLabel} /> : null
   // The Bots search matches purposes from what each listed row shows; it never reads SOUL.md.
@@ -190,14 +197,22 @@ export function BotRow({
           ) : null
         }
         line={
-          isMarker ? null : line || description || fold || upNextNew > 0 || hostPill || offline ? (
+          sharedHost?.ended ? (
+            <span className="min-w-0 truncate text-xs leading-4 text-muted-foreground">
+              {t('bots.row.noLongerShared', 'No longer shared')}
+            </span>
+          ) : (
+              isMarker
+                ? bot.paused && !offline
+                : line || description || fold || upNextNew > 0 || hostPill || offline
+            ) ? (
             <BotRowLineView
               line={line?.kind === 'needYouElsewhere' && line.count <= needsYou ? quietLine : line}
               fallback={description}
               unread={isUnread}
               now={now}
               down={down}
-              leading={hostPill}
+              leading={isMarker ? null : hostPill}
             />
           ) : null
         }
@@ -206,7 +221,11 @@ export function BotRow({
           offline
             ? null
             : botFoldLiveStatus(
-                isMarker ? windowMarkerCounts : fold?.folded ? fold.counts : NO_LIVE_WORKSPACES
+                isMarker
+                  ? windowMarkerCounts
+                  : fold?.folded
+                    ? fold.counts
+                    : (elsewhere ?? NO_LIVE_WORKSPACES)
               )
         }
         fold={fold ? { open: !fold.folded, name: bot.name, onToggle: fold.onToggle } : null}
@@ -239,7 +258,13 @@ export function BotRow({
             />
           )
         }
-        menuFooter={access === 'owner' ? <BotRowMenuFooter bot={bot} offline={offline} /> : null}
+        menuFooter={
+          access === 'owner' ? (
+            <BotRowMenuFooter bot={bot} offline={offline} />
+          ) : (
+            <SharedBotRowMenuFooter bot={bot} />
+          )
+        }
         selection={selection}
       />
       {sharing === 'people' ? (
