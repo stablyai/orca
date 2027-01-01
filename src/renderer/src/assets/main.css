@@ -2543,8 +2543,9 @@ body[data-modal-overlay-open]
   filter: blur(2px);
 }
 
-/* A filtered part traps the z-index that keeps a collapsed sidebar's controls over the tab strip. */
-.app-layout [data-app-left-column][data-modal-blur-part] {
+/* A filtered part traps the z-index that keeps a collapsed sidebar's controls over the tab strip.
+   An open tinted sidebar paints under the workspace card's corners, so it stays below. */
+.app-layout [data-app-left-column]:not([data-sidebar-tinted])[data-modal-blur-part] {
   z-index: 20;
 }
 
