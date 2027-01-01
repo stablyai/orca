@@ -151,6 +151,11 @@ export class ManagedWorktreeRemoval {
           mods.resolveWorktreeRemovalHome(route),
           localWorktreeGitOptions
         )
+        await mods.assertNoOtherProjectInsideWorktree(
+          store,
+          removalTarget.repoId,
+          removalTarget.path
+        )
         if (!registeredWorktree && !mods.failedWorktreeRemovals.get(removalTarget.id)?.trashPath) {
           await mods.assertRuntimeWorktreeRemovalTargetUnchanged(store, removalTarget)
         }

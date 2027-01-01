@@ -29,7 +29,7 @@ import { useRouteCapability } from '../../worktree/execution-hosts/use-route-cap
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { useNavRail } from '../../layout/nav-rail'
+import { useNavRailHasRoom } from '../../layout/nav-rail'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MobileNativeChatFloatingControls } from '../../session/native-chat/lower-region/MobileNativeChatFloatingControls'
@@ -280,6 +280,7 @@ export function MobileBotItemPage({
   const links = useMobileBotItemLinks({
     bot,
     links: view.item?.links,
+    showToast,
     onOpenWorker,
     onOpenFile: openLinkFile
   })
@@ -288,7 +289,7 @@ export function MobileBotItemPage({
   // The keyboard covers the row under the box, or in a sheet hides it; the header then names the place itself.
   const keyboardUp = useKeyboardOcclusion() > 0
   const [stepRowHeight, setStepRowHeight] = useState(0)
-  const inRail = useNavRail()
+  const inRail = useNavRailHasRoom()
   const covered = stepper && !inRail ? stepRowHeight : 0
   const columnPad = rides ? Math.max(0, keyboardLift - covered) : undefined
   const stepRow =
