@@ -6,7 +6,6 @@ import {
 import {
   ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
   ORCHESTRATION_FEDERATION_RUNTIME_CAPABILITY,
-  ORCHESTRATION_WORKER_START_KIND_RUNTIME_CAPABILITY,
   ORCHESTRATION_WORKER_TURN_STOP_REPORTS_RUNTIME_CAPABILITY
 } from '#shared/orchestration/orchestration-runtime-capabilities'
 import { orchestrationMigrationData } from '#shared/orchestration/orchestration-rpc-contract'
@@ -44,6 +43,24 @@ import {
   recordWorkerLaunchObservation,
   workerLaunchAgent
 } from '../workers/launch/worker-launch-observation'
+
+function assertLegacyFederationCarriesRole(
+  db: FederatedWorkerStartRequest['db'],
+  serverName: string,
+  params: FederatedWorkerStartRequest['params'],
+  task: FederatedWorkerStartRequest['task']
+): void {
+  const existingRole = task ? (db.tasks.getTask(task.id)?.kind ?? null) : null
+  if (params.kind === undefined && (existingRole === null || existingRole === 'worker')) {
+    return
+  }
+  // Legacy federation has no host Task or role projection, so a role it records here couldn't reach the server.
+  throw new OrchestrationError(
+    'capability_unsupported',
+    `Connected server ${serverName} uses legacy federation, which cannot carry worker roles. Start without --kind. No effects were applied.`,
+    { effectsApplied: false }
+  )
+}
 
 export async function startFederatedWorker(
   args: FederatedWorkerStartRequest
@@ -100,16 +117,7 @@ export async function startFederatedWorker(
       `Connected server ${server.name} does not support orchestration federation.`
     )
   }
-  if (
-    params.kind !== undefined &&
-    !status.capabilities?.includes(ORCHESTRATION_WORKER_START_KIND_RUNTIME_CAPABILITY)
-  ) {
-    throw new OrchestrationError(
-      'capability_unsupported',
-      `Connected server ${server.name} does not support worker roles. No effects were applied.`,
-      { effectsApplied: false }
-    )
-  }
+  assertLegacyFederationCarriesRole(db, server.name, params, task)
   const launchPlan = resolveFederatedWorkerLaunchPreferences({
     params,
     createsWorktree,
