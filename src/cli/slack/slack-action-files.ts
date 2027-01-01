@@ -47,7 +47,7 @@ export function refuseForwardedShell(): void {
 /** A read without --download saves nothing, so its --out must fail rather than be ignored. */
 export function refuseOutWithoutDownload(flags: ReadonlyMap<string, string | boolean>): void {
   if (flags.has('out') && !flags.get('download')) {
-    throw new RuntimeClientError('invalid_argument', '--out goes with --download.')
+    throw new RuntimeClientError('invalid_argument', 'Missing required --download')
   }
 }
 
