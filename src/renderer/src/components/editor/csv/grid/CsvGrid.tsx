@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useVirtualizer } from '@tanstack/react-virtual'
+import { observeElementRect, useVirtualizer } from '@tanstack/react-virtual'
 import { Button } from '@/components/ui/button'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import {
@@ -25,6 +25,22 @@ const csvScrollCache = new EditorViewStateCache<{
   left: number
   windowStart: number
 }>()
+
+// A grid mounted in a hidden tab cannot scroll until it has a size.
+function observeRectRestoringScroll(saved: {
+  top: number
+  left: number
+}): typeof observeElementRect {
+  let restored = false
+  return (instance, report) =>
+    observeElementRect(instance, (rect) => {
+      report(rect)
+      if (!restored && rect.height > 0) {
+        restored = true
+        instance.scrollElement?.scrollTo({ top: saved.top, left: saved.left })
+      }
+    })
+}
 
 function isCsvCellInViewport(
   grid: HTMLDivElement | null,
@@ -88,6 +104,9 @@ export function CsvGrid({
   const focusGrid = useCallback(() => gridRef.current?.focus({ preventScroll: true }), [])
   useViewerPendingFocus(focusPane, gridRef)
   const [savedScroll] = useState(() => scrollCacheKey && csvScrollCache.get(scrollCacheKey))
+  const [observeRect] = useState(() =>
+    savedScroll ? observeRectRestoringScroll(savedScroll) : observeElementRect
+  )
   const [requestedWindowStart, setWindowStart] = useState(savedScroll ? savedScroll.windowStart : 0)
   const windowStart = Math.min(
     requestedWindowStart,
@@ -112,6 +131,7 @@ export function CsvGrid({
     getScrollElement: () => scrollRef.current,
     estimateSize: () => ROW_HEIGHT,
     initialOffset: savedScroll ? savedScroll.top : 0,
+    observeElementRect: observeRect,
     overscan: 12,
     paddingStart: ROW_HEIGHT,
     scrollPaddingStart: ROW_HEIGHT,
