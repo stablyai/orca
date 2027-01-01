@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
 import { afterEach, describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
@@ -10,7 +10,7 @@ import { HERMES_PLUGIN_NAME } from './hermes-managed-plugin-source'
 
 function createMemorySftp(
   files: Map<string, string>,
-  hooks?: { onWriteFile?: (path: string) => void }
+  hooks?: { onWriteFile?: (path: string) => void; failReaddir?: (path: string) => Error | null }
 ): SFTPWrapper {
   const enoent = (path: string): Error & { code: number } =>
     Object.assign(new Error(`ENOENT: ${path}`), { code: 2 })
@@ -45,7 +45,8 @@ function createMemorySftp(
       path: string,
       cb: (err: Error | null, stats?: { isSymbolicLink: () => boolean }) => void
     ) {
-      if (files.has(path)) {
+      const prefix = path.endsWith('/') ? path : `${path}/`
+      if (files.has(path) || [...files.keys()].some((key) => key.startsWith(prefix))) {
         cb(null, { isSymbolicLink: () => false })
         return
       }
@@ -75,6 +76,11 @@ function createMemorySftp(
       cb(null)
     },
     readdir(path: string, cb: (err: Error | null, entries?: { filename: string }[]) => void) {
+      const failure = hooks?.failReaddir?.(path)
+      if (failure) {
+        cb(failure)
+        return
+      }
       const prefix = path.endsWith('/') ? path : `${path}/`
       const names = new Set<string>()
       for (const key of files.keys()) {
@@ -195,5 +201,133 @@ describe('HermesHookService', () => {
       model: 'new',
       plugins: { enabled: expect.arrayContaining([HERMES_PLUGIN_NAME]) }
     })
+  })
+
+  it('installs and removes hooks across live local profiles with safety guards', async () => {
+    const home = makeTempHome()
+    const profilesDir = join(home, 'profiles')
+    const write = (rel: string, content: string): string => {
+      const file = join(home, rel)
+      mkdirSync(dirname(file), { recursive: true })
+      writeFileSync(file, content, 'utf-8')
+      return file
+    }
+    const pluginPath = (profile: string, ...parts: string[]): string =>
+      join(profilesDir, profile, 'plugins', HERMES_PLUGIN_NAME, ...parts)
+    const mutedConfig = 'plugins:\n  disabled:\n    - orca-status\n'
+    const goneConfig = 'model: "gone"\n'
+    const customConfig = 'model: "custom"\n'
+    const customInit = '# user plugin\n'
+    write('config.yaml', 'model: "root"\n')
+    write('active_profile', 'active.v1\n')
+    const installed = [
+      ['work', write('profiles/work/config.yaml', 'model: "work"\n'), 'work'],
+      ['active.v1', write('profiles/active.v1/config.yaml', 'model: "active"\n'), 'active']
+    ] as const
+    const mutedConfigPath = write('profiles/muted/config.yaml', mutedConfig)
+    const goneConfigPath = write('profiles/gone/config.yaml', goneConfig)
+    write('profiles/.deleted/gone', '')
+    mkdirSync(join(profilesDir, 'empty'), { recursive: true })
+    const customConfigPath = write('profiles/custom/config.yaml', customConfig)
+    mkdirSync(pluginPath('custom'), { recursive: true })
+    const customInitPath = pluginPath('custom', '__init__.py')
+    writeFileSync(customInitPath, customInit, 'utf-8')
+
+    const service = new HermesHookService()
+    expect((await service.install()).state).toBe('installed')
+    for (const [profile, configPath, model] of installed) {
+      expect(existsSync(pluginPath(profile, 'plugin.yaml'))).toBe(true)
+      expect(existsSync(pluginPath(profile, '__init__.py'))).toBe(true)
+      expect(parse(readFileSync(configPath, 'utf-8'))).toMatchObject({
+        model,
+        plugins: { enabled: ['orca-status'] }
+      })
+    }
+    expect(readFileSync(mutedConfigPath, 'utf-8')).toBe(mutedConfig)
+    expect(existsSync(pluginPath('muted'))).toBe(false)
+    expect(readFileSync(goneConfigPath, 'utf-8')).toBe(goneConfig)
+    expect(existsSync(pluginPath('gone'))).toBe(false)
+    expect(existsSync(join(profilesDir, 'empty', 'config.yaml'))).toBe(false)
+    expect(existsSync(pluginPath('empty'))).toBe(false)
+    expect(readFileSync(customConfigPath, 'utf-8')).toBe(customConfig)
+    expect(readFileSync(customInitPath, 'utf-8')).toBe(customInit)
+    expect(existsSync(pluginPath('custom', 'plugin.yaml'))).toBe(false)
+
+    expect(service.remove().state).toBe('not_installed')
+    for (const [profile, configPath, model] of installed) {
+      expect(existsSync(pluginPath(profile))).toBe(false)
+      expect(parse(readFileSync(configPath, 'utf-8'))).toMatchObject({
+        model,
+        plugins: { enabled: [] }
+      })
+    }
+    expect(readFileSync(customInitPath, 'utf-8')).toBe(customInit)
+  })
+
+  it('installs remote hooks across live profiles with idempotency and fail-closed', async () => {
+    const remoteHome = '/home/user'
+    const hermesHome = `${remoteHome}/.hermes`
+    const cfg = (profile: string): string => `${hermesHome}/profiles/${profile}/config.yaml`
+    const pluginInit = (profile: string): string =>
+      `${hermesHome}/profiles/${profile}/plugins/${HERMES_PLUGIN_NAME}/__init__.py`
+    const files = new Map<string, string>([
+      [`${hermesHome}/config.yaml`, 'model: "root"\n'],
+      [cfg('work'), 'model: "work"\n'],
+      [`${hermesHome}/profiles/envonly/.env`, 'HERMES_TEST=1\n'],
+      [cfg('gone'), 'model: "gone"\n'],
+      [`${hermesHome}/profiles/.deleted/gone`, ''],
+      [`${hermesHome}/profiles/empty/notes.txt`, 'not a profile\n']
+    ])
+    const writes: string[] = []
+    const sftp = createMemorySftp(files, {
+      onWriteFile: (path) => {
+        writes.push(path)
+      }
+    })
+
+    const service = new HermesHookService()
+    const status = await service.installRemote(sftp, remoteHome)
+
+    expect(status.state).toBe('installed')
+    expect(files.has(pluginInit('work'))).toBe(true)
+    expect(parse(files.get(cfg('work')) ?? '')).toMatchObject({
+      model: 'work',
+      plugins: { enabled: ['orca-status'] }
+    })
+    expect(files.has(pluginInit('envonly'))).toBe(true)
+    expect(parse(files.get(cfg('envonly')) ?? '')).toMatchObject({
+      plugins: { enabled: ['orca-status'] }
+    })
+    expect(files.get(cfg('gone'))).toBe('model: "gone"\n')
+    expect(files.has(pluginInit('gone'))).toBe(false)
+    expect(files.has(cfg('empty'))).toBe(false)
+    expect(files.has(pluginInit('empty'))).toBe(false)
+
+    writes.length = 0
+    const repeat = await service.installRemote(sftp, remoteHome)
+    expect(repeat.state).toBe('installed')
+    expect(writes).toEqual([])
+
+    const deniedFiles = new Map<string, string>([
+      [`${hermesHome}/config.yaml`, 'model: "root"\n'],
+      [`${hermesHome}/active_profile`, 'primary\n'],
+      [cfg('primary'), 'model: "primary"\n'],
+      [cfg('other'), 'model: "other"\n']
+    ])
+    const deniedSftp = createMemorySftp(deniedFiles, {
+      failReaddir: (path) =>
+        path === `${hermesHome}/profiles/.deleted`
+          ? Object.assign(new Error('EACCES'), { code: 3 })
+          : null
+    })
+
+    const deniedStatus = await service.installRemote(deniedSftp, remoteHome)
+    expect(deniedStatus.state).toBe('installed')
+    expect(deniedFiles.has(pluginInit('primary'))).toBe(true)
+    expect(parse(deniedFiles.get(cfg('primary')) ?? '')).toMatchObject({
+      plugins: { enabled: ['orca-status'] }
+    })
+    expect(deniedFiles.has(pluginInit('other'))).toBe(false)
+    expect(deniedFiles.get(cfg('other'))).toBe('model: "other"\n')
   })
 })
