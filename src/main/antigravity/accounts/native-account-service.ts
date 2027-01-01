@@ -204,7 +204,11 @@ export class AntigravityAccountService {
       if (!current) {
         throw new Error('Sign in with agy on this execution host, then save the current account.')
       }
-      return this.state(await this.saveCurrentLogin(vault, current, options))
+      return this.state(
+        options?.skipRemoved && isRemovedLogin(vault, current)
+          ? { vault, current }
+          : await this.saveCurrentLogin(vault, current, options)
+      )
     }
     return this.serialize(() => launch.withSwitchWindow(this.launchRestore, null, add))
   }
@@ -305,6 +309,7 @@ export class AntigravityAccountService {
     return this.serialize(async () => {
       const { vault: initial, current } = await this.reconcile()
       const account = stateHelpers.assertRemovable(initial, id, current, this.resolveLogin)
+      // Forget only Orca's saved copy. agy's native login remains available as an unsaved login.
       const vault = await this.withVaultWrite(() =>
         stateHelpers.removeAntigravityVaultAccount(this.store, id, this.backend.parse)
       )

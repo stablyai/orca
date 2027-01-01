@@ -26,6 +26,9 @@ import {
   gitHubLinkedAccounts
 } from '#shared/connector-bot-github-contract'
 import { STATUS_DOT_CLASSES } from '../connectors/bot-connector-row-parts'
+import { BOT_SLACK_DESKTOP_ERRORS } from '#shared/connector-bot-slack-contract'
+import { OrcaCloudSignInLine } from '../connectors/orca-cloud-sign-in'
+import { useOrcaCloudSignedOut } from '../connectors/orca-cloud-signed-out'
 import { ConnectorDefaultBotPicker } from '../connectors/ConnectorDefaultBotPicker'
 import { ConnectorPageBrowserPicker } from '../connectors/ConnectorPageBrowserPicker'
 import { botGitHubErrorMessage } from './bot-github-copy'
@@ -174,6 +177,7 @@ export function GitHubAccountSettings({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const view = useBotGitHub(hostId)
+  const signedOut = useOrcaCloudSignedOut(hostId)
   const connect = useConnectorConnect(hostId, 'github')
 
   // Until the cloud has GitHub, the Connectors list says "Coming soon".
@@ -210,6 +214,14 @@ export function GitHubAccountSettings({
       }
     />
   )
+  if (signedOut && view.status === 'failed' && view.error === BOT_SLACK_DESKTOP_ERRORS.signedOut) {
+    return (
+      <section className={SETTINGS_GROUP_BLOCK_CLASS}>
+        {header}
+        <OrcaCloudSignInLine text={botGitHubErrorMessage(view.error, hostName)} />
+      </section>
+    )
+  }
   if (view.status === 'failed') {
     return (
       <section className={SETTINGS_GROUP_BLOCK_CLASS}>
