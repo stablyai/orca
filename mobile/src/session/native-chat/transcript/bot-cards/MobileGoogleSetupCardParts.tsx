@@ -1,6 +1,7 @@
 // The pieces the phone's setup cards share: Google's mark, numbered notes and the answer call.
 import { useState } from 'react'
 import { Text, View } from 'react-native'
+import type { BotGoogleAccess } from '#shared/google/google-bot-accounts'
 import type { GoogleSetupBlocker } from '#shared/google/google-setup-blocker'
 import type { GoogleSetupCard, GoogleSetupRun } from '#shared/google/google-setup-run'
 import { errorMessage } from '#shared/errors/error-message'
@@ -18,6 +19,8 @@ export type MobileGoogleSetupScope = {
   hostKey: string
   botId: string
   botName: string
+  /** Which of the host's Google accounts the bot may use. */
+  access: BotGoogleAccess
   run: GoogleSetupRun
   blocker: GoogleSetupBlocker | null
   fontScale: number

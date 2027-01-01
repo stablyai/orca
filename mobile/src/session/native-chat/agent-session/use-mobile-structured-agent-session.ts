@@ -5,7 +5,7 @@ import { useMobileStartFailureId } from '../status/use-mobile-start-failure-id'
 import { useMobileUnresolvedFailureRows } from '../status/use-mobile-unresolved-failure-rows'
 import { structuredChatTranscriptIdentity } from '../transcript/persistence/mobile-native-chat-transcript-store'
 import { useMemo, useRef } from 'react'
-import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
+import { useMobileTuiAgentLabel } from '../../../agents/use-mobile-tui-agent-label'
 import {
   mobileStructuredAgentSessionWorking,
   preWorkAgent
@@ -75,9 +75,7 @@ export function useMobileStructuredAgentSession(
   const sessionState = useMobileStructuredAgentState(stateArgs, args.showsPromptSuggestions)
   const { state, stateRef, queuedMessages, savedAt } = sessionState
   const common = { ...stateArgs, stateRef, onSendError, hostSupport }
-  const agentName = effectiveAgent
-    ? (tuiAgentDisplayName(effectiveAgent) ?? effectiveAgent)
-    : undefined
+  const agentName = useMobileTuiAgentLabel(effectiveAgent)
   const mutate = useMobileStructuredAgentMutate({ ...common, ...(agentName && { agentName }) })
   const turnId = runningStructuredAgentSessionTurnId(state)
   const options = useMobileStructuredAgentOptions({
@@ -286,7 +284,7 @@ export function useMobileStructuredAgentSession(
       requestCancel(prompt ?? linked.promptIdentity),
     receipts,
     actionablePromptIds: state.actionablePromptIds,
-    permission: useMobileStructuredPermission(approvalPrompt, { ...args, sessionKey }),
+    permission: useMobileStructuredPermission(approvalPrompt, { ...args, sessionKey, agentName }),
     question: projectStructuredQuestion(questionPrompt, sessionKey),
     ...promptResponses,
     queued,

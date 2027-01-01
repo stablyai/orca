@@ -7,15 +7,19 @@ import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
 import { copyLinkText } from '@/lib/clipboard/copy-link-text'
 import type { Bot } from '#shared/bot-types'
+import {
+  botSharePageTitle,
+  botShareFlagPage,
+  type BotSharePage
+} from '#shared/bots/sharing/bot-share-pages'
 import { BOT_SHARE_ERRORS } from '#shared/bots/sharing/bot-share-errors'
 import { useOrcaCloudSignedOut } from '../connectors/orca-cloud-signed-out'
-import { botShareFlagPage } from './bot-share-flags'
 import {
   candidateFlagSpots,
   type BotShareFlagSpot
 } from '#shared/bots/sharing/bot-share-flag-spots'
 import { openBotHomeFileAtLine } from './bot-share-go-to-line'
-import type { BotShareContext, BotSharePage } from './bot-share-pages'
+import type { BotShareContext } from './bot-share-pages'
 import { publishBotShare, settleBotShare, stopBotShare, updateBotShare } from './bot-share-rpc'
 import {
   BotShareDrillIn,
@@ -26,7 +30,6 @@ import {
   BotShareUpdatedLine
 } from './BotShareDialog'
 import { BODY, Contents, Footer, type Phase } from './BotShareFooter'
-import { pageTitle } from './BotShareOverview'
 import { useBotShareCandidate } from './use-bot-share-candidate'
 import type { BotShareCandidateSummary } from '#shared/bots/sharing/bot-package'
 import { useBotShareLink, type BotShareLink, type BotShareStart } from './use-bot-share-link'
@@ -245,10 +248,10 @@ function ShareBody({
         <div className={BODY} inert={phase.kind === 'busy'}>
           <BotShareDrillIn
             // Each page mounts fresh, so it takes focus as it opens.
-            key={`${nav.length} ${pageTitle(page, t)}`}
+            key={`${nav.length} ${botSharePageTitle(page, t)}`}
             page={page}
             ctx={ctx}
-            backLabel={nav.length > 1 ? pageTitle(nav.at(-2)!, t) : bot.name}
+            backLabel={nav.length > 1 ? botSharePageTitle(nav.at(-2)!, t) : bot.name}
             onBack={() => setNav((current) => current.slice(0, -1))}
           />
         </div>
@@ -309,9 +312,9 @@ function ShareBody({
               <BotShareSecretNotice
                 spot={secret}
                 onView={
-                  botShareFlagPage(secret)
+                  botShareFlagPage(secret, t)
                     ? () => {
-                        const target = botShareFlagPage(secret)
+                        const target = botShareFlagPage(secret, t)
                         if (target) {
                           open(target)
                         }

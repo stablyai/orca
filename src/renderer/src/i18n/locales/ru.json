@@ -1626,6 +1626,7 @@
         "editTooltip": "Изменить",
         "removeAria": "Удалить {{name}}",
         "removeTooltip": "Удалить",
+        "removeDescription": "Orca удалит команду, переменные окружения и другие настройки этого агента на {{host}}. Это действие нельзя отменить.",
         "probeFailed": "Не удалось связаться с ACP-агентом.",
         "probeTitle": "Проверка соединения",
         "probing": "Проверка…",
@@ -1674,9 +1675,9 @@
         "hostTarget": "Сервер",
         "launchCommand": "Команда",
         "checksumLabel": "SHA-256",
-        "checksumSidecar": "Проверено по сопроводительному файлу .sha256",
+        "checksumSidecar": "Проверено по файлу .sha256 или релизу GitHub",
         "pinnedPackage": "Пакет",
-        "checksumSidecarNotice": "Этот издатель не указывает встроенную контрольную сумму SHA-256 в реестре. Orca проверит наличие сопроводительного файла .sha256 перед добавлением и отменит операцию, если он не опубликован.",
+        "checksumSidecarNotice": "Этот издатель не указывает встроенную контрольную сумму SHA-256 в реестре. Перед добавлением Orca проверит наличие файла .sha256 или контрольной суммы релиза GitHub и отменит операцию, если ничего из этого не опубликовано.",
         "managedPackageTrustNotice": "Устанавливает изолированный управляемый пакет {{runner}} на {{host}}, зафиксированный на v{{version}}. Добавляйте только пакеты издателей, которым доверяете.",
         "envHint": "Необязательные пары KEY=value, передаваемые при запуске. Оставьте пустым, если агент использует собственный вход.",
         "adding": "Добавление…",
@@ -4358,6 +4359,9 @@
     "waitForSettings": "Подождать результаты поиска настроек",
     "waitAgain": "Подождать ещё",
     "taskSearchLoading": "Поиск задач…",
+    "taskAndChatSearchLoading": "Поиск задач и чатов…",
+    "chatSearchLoading": "Поиск чатов…",
+    "messageSearchSlow": "Поиск в сообщениях…",
     "taskSearchFailed": "Не удалось выполнить поиск в некоторых источниках задач",
     "taskSearchRetry": "Повторить",
     "loadingResults": "Загрузка результатов поиска",
@@ -16927,6 +16931,9 @@
           "updating": "Обновление Orca на {{host}}…",
           "starting": "Запуск Orca на {{host}}…",
           "notServing": "Не удалось подтвердить, что сервер Orca на {{host}} отвечает.",
+          "programMissing": "Сервер Orca на {{host}} не работает: его файлы отсутствуют или не читаются. Подключитесь, чтобы установить их снова.",
+          "hostDiskFull": "Сервер Orca на {{host}} не работает: диск заполнен. Освободите место и подключитесь снова.",
+          "hostNoWrite": "Сервер Orca на {{host}} не работает: Orca не может записывать в свою папку. Предоставьте своей учётной записи право на запись в неё. Если сервер не запустится сам, подключитесь снова.",
           "hostNewer": "Версия сервера Orca новее этого приложения. Она будет сохранена.",
           "failureDetails": "Подробности",
           "cause": {
@@ -34794,8 +34801,8 @@
       "controlBriefOwnName": "Они могут поручать {{name}} работу в {{service}}; она выполняется от его собственного имени.",
       "controlBriefIfAddedOwnName": "Любой, кого вы добавите, сможет поручать {{name}} работу в {{service}}; она выполняется от его собственного имени.",
       "reachOwnName": "Работать в {{service}} от имени {{name}}",
-      "controlBriefAsApp": "Они могут поручать {{name}} работу на GitHub от имени orca-bots.",
-      "controlBriefIfAddedAsApp": "Любой, кого вы добавите, сможет поручать {{name}} работу на GitHub от имени orca-bots.",
+      "controlBriefAsApp": "Они могут поручать {{name}} работу на GitHub от имени {{account}}.",
+      "controlBriefIfAddedAsApp": "Любой, кого вы добавите, сможет поручать {{name}} работу на GitHub от имени {{account}}.",
       "reachGitHubAs": "Комментировать, делать ревью и отправлять изменения на GitHub от имени {{account}}"
     },
     "automations": {
@@ -35763,7 +35770,36 @@
         "app": "Работает как orca-bots. Чтобы работа шла от вашего имени, выполните <code>gh auth login</code> ({{host}}).",
         "appNoGh": "Работает как orca-bots. Чтобы открывать pull request, нужен gh ({{host}}).",
         "copy": "Копировать {{text}}",
-        "thisComputer": "этот компьютер"
+        "thisComputer": "этот компьютер",
+        "connected": "Работает как @{{name}}.",
+        "stoppedStatus": "Вход больше не действует",
+        "stopped": "Вход @{{name}} больше не действует. {{bot}} не работает в GitHub, пока он не будет подключён снова.",
+        "stoppedConnect": "Вход @{{name}} больше не действует. {{bot}} не работает в GitHub, пока он не будет подключён снова. <action>Подключить снова</action>",
+        "appTeam": "Работает как orca-bots.",
+        "appConnect": "Работает как orca-bots. <action>Подключить аккаунт</action>",
+        "none": "{{bot}} пока не может работать на GitHub ({{host}})."
+      },
+      "connectAccount": {
+        "title": "Подключить аккаунт GitHub",
+        "note": "Войдите на GitHub в аккаунт, который должен использовать {{bot}}, и введите этот код. Подойдёт любой браузер.",
+        "starting": "Получение кода…",
+        "expired": "Срок действия кода истёк.",
+        "denied": "Вход был отменён на GitHub.",
+        "failed": "Не удалось связаться с GitHub.",
+        "open": "Открыть GitHub",
+        "newCode": "Получить новый код",
+        "copyCode": "Копировать код",
+        "copyLink": "Копировать ссылку",
+        "waiting": "Ожидание GitHub…",
+        "useTitle": "Выполнен вход как @{{login}}",
+        "useNote": "Использовать этот аккаунт для {{bot}}?",
+        "someoneElse": "Войти в другой аккаунт",
+        "use": "Использовать @{{login}}",
+        "menu": "Работать от другого аккаунта…",
+        "disconnectMenu": "Отключить @{{login}}…",
+        "disconnectTitle": "Отключить @{{login}}?",
+        "disconnectNote": "{{bot}} больше не будет работать на GitHub как @{{login}}.",
+        "disconnect": "Отключить"
       }
     },
     "accessRequest": {
@@ -36398,6 +36434,7 @@
       "deleteUnfinished": "Не удалось удалить один из чатов этого бота. Удалите бота ещё раз, чтобы закончить."
     },
     "google": {
+      "cleanupUnconfirmed": "Бот удалён. Некоторые данные настройки Google могли сохраниться на хосте.",
       "turnOn": {
         "title": "Включить Google для {{name}}?",
         "confirm": "Включить"
@@ -37894,6 +37931,13 @@
       "wordsGo": "Текст «{{words}}» от {{name}} исчезнет.",
       "today": "Сегодняшняя строка",
       "declines": "Пожелание {{name}} будет отклонено."
+    },
+    "chatShare": {
+      "sharedWithEveryone": "Доступ у всех, у кого есть {{name}}",
+      "everyone": "Все, у кого есть {{name}}",
+      "note": "Они могут читать весь чат и писать в нём.",
+      "share": "Поделиться чатом",
+      "failed": "Не удалось изменить доступ к этому чату"
     }
   },
   "plugins": {
@@ -39556,11 +39600,17 @@
     "checksPassed": "Успешно: {{count}}",
     "couldNotLoadChanges": "Не удалось загрузить изменённые файлы",
     "couldNotLoadChecks": "Не удалось загрузить проверки",
+    "hiddenLines_one": "Скрыто строк: {{lines}}",
+    "hiddenLines_other": "Скрыто строк: {{lines}}",
+    "hiddenLines_few": "Скрыто строк: {{lines}}",
+    "hiddenLines_many": "Скрыто строк: {{lines}}",
     "loadingChangedFiles": "Загрузка изменённых файлов",
     "loadingChecks": "Загрузка проверок",
     "noChangedFiles": "Нет изменённых файлов",
     "noChecksYet": "Проверок пока нет",
+    "noTextChanges": "Нет изменений в тексте",
     "openOnProvider": "Открыть в {{provider}}",
+    "renamedOnly": "Переименован без изменения содержимого",
     "retry": "Повторить",
     "statusChangeFailed": "Не удалось изменить статус",
     "statusRefreshFailed": "Не удалось обновить статус",
@@ -39576,6 +39626,13 @@
     "queued": "В очереди",
     "readyForReview": "Передать на проверку",
     "resolveComments": "Устранить замечания",
-    "resolveConflicts": "Разрешить конфликты"
+    "resolveConflicts": "Разрешить конфликты",
+    "copyLink": "Копировать ссылку",
+    "copyLinkFailed": "Не удалось скопировать ссылку",
+    "editTitle": "Изменить заголовок",
+    "linkCopied": "Ссылка скопирована",
+    "notLinked": "Этот {{review}} не связан с этим рабочим пространством.",
+    "openedAt": "Открыт: {{date}}",
+    "refreshing": "Обновление…"
   }
 }

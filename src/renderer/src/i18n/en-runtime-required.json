@@ -1712,9 +1712,9 @@
       "confirmRoleScope": "Anyone with {{roles}} in {{server}} — including people added later — can ask {{name}}.",
       "confirmWarning": "They’ll act as you on {{computer}}.",
       "controlBrief": "They can act as you here.",
-      "controlBriefAsApp": "They can have {{name}} work on GitHub as orca-bots.",
+      "controlBriefAsApp": "They can have {{name}} work on GitHub as {{account}}.",
       "controlBriefIfAdded": "Anyone you add can act as you here.",
-      "controlBriefIfAddedAsApp": "Anyone you add can have {{name}} work on GitHub as orca-bots.",
+      "controlBriefIfAddedAsApp": "Anyone you add can have {{name}} work on GitHub as {{account}}.",
       "controlBriefIfAddedOnHost": "Anyone you add can act as you on {{computer}}.",
       "controlBriefIfAddedOwnName": "Anyone you add can have {{name}} work in {{service}}, under its own name.",
       "controlBriefOnHost": "They can act as you on {{computer}}.",
@@ -3745,6 +3745,10 @@
       "tooLargeCount_one": "This view has {{count}} item — too large to render in Orca. Narrow the view's filter on GitHub.",
       "tooLargeCount_other": "This view has {{count}} items — too large to render in Orca. Narrow the view's filter on GitHub."
     }
+  },
+  "pullRequestSidebar": {
+    "hiddenLines_one": "{{lines}} hidden line",
+    "hiddenLines_other": "{{lines}} hidden lines"
   },
   "relayedWsl": {
     "errors": {

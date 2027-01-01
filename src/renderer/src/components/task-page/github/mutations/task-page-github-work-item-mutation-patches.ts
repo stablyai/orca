@@ -84,18 +84,6 @@ export function loginSetOfUsers(users: readonly GitHubAssignableUser[] | undefin
   return set
 }
 
-export function loginSetsEqual(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
-  if (a.size !== b.size) {
-    return false
-  }
-  for (const login of a) {
-    if (!b.has(login)) {
-      return false
-    }
-  }
-  return true
-}
-
 function findUser(
   candidates: readonly GitHubAssignableUser[],
   loginLower: string

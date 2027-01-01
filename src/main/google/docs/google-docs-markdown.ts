@@ -24,7 +24,7 @@ type Paragraph = {
 }
 type ParagraphStyle = Omit<Paragraph, 'start' | 'end'>
 
-export type MarkdownText = { text: string; paragraphs: Paragraph[]; spans: Span[] }
+type MarkdownText = { text: string; paragraphs: Paragraph[]; spans: Span[] }
 
 // CommonMark's ASCII punctuation: the characters a backslash escapes.
 const PUNCTUATION = /[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]/.source

@@ -15,7 +15,7 @@ import { integer, optionalInteger, text } from '../assignment-rows.js'
 import type { AssignmentStoreContext } from '../assignment-store-context.js'
 import type { AssignmentIdentity } from '../assignment-types.js'
 import { isIncompleteMigration, isMissingMigration } from './migration-checks.js'
-import type { SqlRow } from '../../database/database.js'
+import type { RelayDatabase, SqlRow } from '../../database/database.js'
 
 export async function completeReadyEvacuations(
   context: AssignmentStoreContext,
@@ -157,66 +157,22 @@ export async function completeEvacuation(
     }
     // A reserve source keeps no activity rows, so "no source units" proves nothing there.
     await context.reserveModes.refuseReserveCell(sourceCellId, transaction)
-    let cellsLocked = false
-    let targetStartedAt = 0
-    if (context.requireLiveCells) {
-      let cells: SqlRow[]
-      try {
-        cells = await lockCellInventory(transaction, 'nowait')
-      } catch (error) {
-        if (isDatabaseLockUnavailable(error)) {
-          // Mixed-version workers may still hold a cell-first lock; defer
-          // instead of waiting long enough to form their legacy lock cycle.
-          throw new Error('migration_cell_inventory_busy')
-        }
-        throw error
-      }
-      cellsLocked = true
-      const source = cells.find((cell) => text(cell, 'cell_id') === sourceCellId)
-      const target = cells.find((cell) => text(cell, 'cell_id') === targetCellId)
-      if (!source || integer(source, 'enabled') !== 0) {
-        throw new Error('migration_source_admission_changed')
-      }
-      if (!target || integer(target, 'enabled') !== 1) {
-        throw new Error('migration_target_admission_changed')
-      }
-      const runtimes = await transaction.queryLocked(
-        `SELECT * FROM relay_cell_runtime WHERE cell_id IN (?, ?) ORDER BY cell_id`,
-        [sourceCellId, targetCellId]
-      )
-      const sourceRuntime = runtimes.find((runtime) => text(runtime, 'cell_id') === sourceCellId)
-      const targetRuntime = runtimes.find((runtime) => text(runtime, 'cell_id') === targetCellId)
-      const freshAfter = now - context.heartbeatTtlMs
-      if (
-        !sourceRuntime ||
-        integer(sourceRuntime, 'ready') !== 1 ||
-        integer(sourceRuntime, 'observed_requests') !== 0 ||
-        integer(sourceRuntime, 'last_heartbeat_at') <= freshAfter
-      ) {
-        throw new Error('migration_source_runtime_not_quiescent')
-      }
-      if (
-        !targetRuntime ||
-        integer(targetRuntime, 'ready') !== 1 ||
-        integer(targetRuntime, 'last_heartbeat_at') <= freshAfter
-      ) {
-        throw new Error('migration_target_runtime_not_ready')
-      }
-      targetStartedAt = integer(targetRuntime, 'started_at')
-    }
+    const lockedTargetStartedAt = context.requireLiveCells
+      ? await lockReadyTargetStart(context, transaction, { sourceCellId, targetCellId, now })
+      : undefined
     const targetIsActive = activityLeases.some(
       (lease) =>
         text(lease, 'cell_id') === targetCellId &&
         text(lease, 'activity_kind') === 'control' &&
         !text(lease, 'activity_id').startsWith('control-pending:') &&
         integer(lease, 'expires_at') > now &&
-        integer(lease, 'updated_at') >= targetStartedAt
+        integer(lease, 'updated_at') >= (lockedTargetStartedAt ?? 0)
     )
     if (!targetIsActive) {
       throw new Error('migration_target_not_active')
     }
     const lease = activityLeaseById(activityLeases, migrationActivityId(assignmentEpoch))
-    if (lease && !cellsLocked) {
+    if (lease && lockedTargetStartedAt === undefined) {
       await lockCellInventory(transaction, 'pool-default')
     }
     if (lease) {
@@ -228,6 +184,60 @@ export async function completeEvacuation(
       [now, now, identity.userId, identity.relayHostId, assignmentEpoch]
     )
   })
+}
+
+/** Locks both cells, checks that the source is empty and the target ready, and returns when the target started. */
+async function lockReadyTargetStart(
+  context: AssignmentStoreContext,
+  transaction: RelayDatabase,
+  move: { sourceCellId: string; targetCellId: string; now: number }
+): Promise<number> {
+  const { sourceCellId, targetCellId, now } = move
+  const cells = await lockCellInventoryOrDefer(transaction)
+  const source = cells.find((cell) => text(cell, 'cell_id') === sourceCellId)
+  const target = cells.find((cell) => text(cell, 'cell_id') === targetCellId)
+  if (!source || integer(source, 'enabled') !== 0) {
+    throw new Error('migration_source_admission_changed')
+  }
+  if (!target || integer(target, 'enabled') !== 1) {
+    throw new Error('migration_target_admission_changed')
+  }
+  const runtimes = await transaction.queryLocked(
+    `SELECT * FROM relay_cell_runtime WHERE cell_id IN (?, ?) ORDER BY cell_id`,
+    [sourceCellId, targetCellId]
+  )
+  const sourceRuntime = runtimes.find((runtime) => text(runtime, 'cell_id') === sourceCellId)
+  const targetRuntime = runtimes.find((runtime) => text(runtime, 'cell_id') === targetCellId)
+  const freshAfter = now - context.heartbeatTtlMs
+  if (
+    !sourceRuntime ||
+    integer(sourceRuntime, 'ready') !== 1 ||
+    integer(sourceRuntime, 'observed_requests') !== 0 ||
+    integer(sourceRuntime, 'last_heartbeat_at') <= freshAfter
+  ) {
+    throw new Error('migration_source_runtime_not_quiescent')
+  }
+  if (
+    !targetRuntime ||
+    integer(targetRuntime, 'ready') !== 1 ||
+    integer(targetRuntime, 'last_heartbeat_at') <= freshAfter
+  ) {
+    throw new Error('migration_target_runtime_not_ready')
+  }
+  return integer(targetRuntime, 'started_at')
+}
+
+async function lockCellInventoryOrDefer(transaction: RelayDatabase): Promise<SqlRow[]> {
+  try {
+    return await lockCellInventory(transaction, 'nowait')
+  } catch (error) {
+    if (isDatabaseLockUnavailable(error)) {
+      // Mixed-version workers may still hold a cell-first lock; defer
+      // instead of waiting long enough to form their legacy lock cycle.
+      throw new Error('migration_cell_inventory_busy')
+    }
+    throw error
+  }
 }
 
 export async function activeCellMigrations(

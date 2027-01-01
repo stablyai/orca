@@ -143,8 +143,8 @@
         "captionBuiltIn": "Orca に組み込み済み",
         "captionRegistry": "公式 ACP レジストリ",
         "checksumLabel": "SHA-256",
-        "checksumSidecar": ".sha256 サイドカーファイルで検証済み",
-        "checksumSidecarNotice": "この発行元はレジストリに SHA-256 を直接記載していません。Orca は追加前に別途公開された .sha256 ファイルを確認し、見つからなければ追加を中止します。",
+        "checksumSidecar": ".sha256 ファイルまたは GitHub リリースで検証済み",
+        "checksumSidecarNotice": "この発行元はレジストリに SHA-256 を直接記載していません。Orca は追加前に .sha256 ファイルまたは GitHub リリースのチェックサムを確認し、どちらも公開されていなければ追加を中止します。",
         "chipAll": "すべて",
         "chipBuiltIn": "組み込み",
         "customHeading": "カスタム Agent を追加",
@@ -193,6 +193,7 @@
         "envHelp": "1 行に 1 組の KEY=value を指定します。Agent のプロセスに渡されます。",
         "envLabel": "環境変数（任意）",
         "envPlaceholder": "MISTRAL_API_KEY=...\nLOG_LEVEL=info",
+        "removeDescription": "{{host}} 上にあるこの Agent のコマンド、環境変数、その他の設定を Orca が削除します。この操作は元に戻せません。",
         "errorCommand": "起動する実行ファイル名またはパスを入力してください。",
         "errorEnv": "環境変数の行が無効です: {{line}}。KEY=value 形式で入力してください。",
         "errorIconUrl": "アイコンには https:// で始まる有効な URL を指定してください。",
@@ -2791,6 +2792,9 @@
     "waitForSettings": "設定の検索をもう一度待つ",
     "waitAgain": "もう一度待つ",
     "taskSearchLoading": "タスクを検索しています…",
+    "taskAndChatSearchLoading": "タスクとチャットを検索しています…",
+    "chatSearchLoading": "チャットを検索しています…",
+    "messageSearchSlow": "メッセージを検索しています…",
     "taskSearchFailed": "一部のタスクソースを検索できませんでした",
     "taskSearchRetry": "再試行",
     "websiteBadge": "Web サイト",
@@ -15113,6 +15117,9 @@
           "updating": "{{host}} 上の Orca を更新中…",
           "starting": "{{host}} 上の Orca を起動中…",
           "notServing": "Orca は {{host}} 上のサーバーが応答していることを確認できませんでした。",
+          "programMissing": "{{host}} 上の Orca サーバーのファイルが見つからないか読み取れないため、サーバーは実行されていません。接続すると再インストールされます。",
+          "hostDiskFull": "{{host}} のディスクがいっぱいのため、Orca サーバーは実行されていません。空き容量を増やしてから、もう一度接続してください。",
+          "hostNoWrite": "{{host}} にある Orca のフォルダーに書き込めないため、Orca サーバーは実行されていません。お使いのアカウントに書き込み権限を付与してください。サーバーが自動的に起動しない場合は、もう一度接続してください。",
           "hostNewer": "このアプリより新しい Orca サーバーを実行しています。そのバージョンが維持されます。",
           "failureDetails": "詳細",
           "cause": {
@@ -32672,7 +32679,36 @@
         "app": "orca-bots として作業します。あなたとして作業させるには、{{host}} で <code>gh auth login</code> を実行してください。",
         "appNoGh": "orca-bots として作業します。プルリクエストを作成するには、{{host}} に gh が必要です。",
         "copy": "「{{text}}」をコピー",
-        "thisComputer": "このコンピュータ"
+        "thisComputer": "このコンピュータ",
+        "connected": "@{{name}} として作業します。",
+        "stoppedStatus": "サインインが機能しなくなりました",
+        "stopped": "@{{name}} のサインインが機能しなくなりました。再接続するまで {{bot}} は GitHub で作業しません。",
+        "stoppedConnect": "@{{name}} のサインインが機能しなくなりました。再接続するまで {{bot}} は GitHub で作業しません。<action>再接続</action>",
+        "appTeam": "orca-bots として作業します。",
+        "appConnect": "orca-bots として作業します。<action>アカウントを接続</action>",
+        "none": "{{bot}} は {{host}} ではまだ GitHub で作業できません。"
+      },
+      "connectAccount": {
+        "title": "GitHub アカウントを接続",
+        "note": "{{bot}} が使うアカウントで GitHub にサインインし、このコードを入力してください。どのブラウザーでもかまいません。",
+        "starting": "コードを取得中…",
+        "expired": "コードの有効期限が切れました。",
+        "denied": "GitHub でサインインがキャンセルされました。",
+        "failed": "GitHub に接続できませんでした。",
+        "open": "GitHub を開く",
+        "newCode": "新しいコードを取得",
+        "copyCode": "コードをコピー",
+        "copyLink": "リンクをコピー",
+        "waiting": "GitHub を待っています…",
+        "useTitle": "@{{login}} としてサインインしました",
+        "useNote": "このアカウントを {{bot}} に使いますか？",
+        "someoneElse": "別のアカウントでサインイン",
+        "use": "@{{login}} を使う",
+        "menu": "別のアカウントで作業…",
+        "disconnectMenu": "@{{login}} の接続を解除…",
+        "disconnectTitle": "@{{login}} の接続を解除しますか？",
+        "disconnectNote": "{{bot}} は GitHub で @{{login}} として作業しなくなります。",
+        "disconnect": "接続を解除"
       }
     },
     "upcoming": {
@@ -34586,8 +34622,8 @@
       "controlBriefOwnName": "アクセスを許可した人は {{service}} で {{name}} に、ボット自身の名前で作業させることができます。",
       "controlBriefIfAddedOwnName": "追加した人は誰でも {{service}} で {{name}} に、ボット自身の名前で作業させることができます。",
       "reachOwnName": "{{service}} で {{name}} として作業する",
-      "controlBriefAsApp": "アクセスを許可した人は GitHub で {{name}} に orca-bots として作業させることができます。",
-      "controlBriefIfAddedAsApp": "追加した人は誰でも GitHub で {{name}} に orca-bots として作業させることができます。",
+      "controlBriefAsApp": "アクセスを許可した人は GitHub で {{name}} に {{account}} として作業させることができます。",
+      "controlBriefIfAddedAsApp": "追加した人は誰でも GitHub で {{name}} に {{account}} として作業させることができます。",
       "reachGitHubAs": "{{account}} として GitHub でコメント、レビュー、プッシュをする"
     },
     "accessRequest": {
@@ -35592,6 +35628,7 @@
       }
     },
     "google": {
+      "cleanupUnconfirmed": "ボットを削除しました。Google の設定情報の一部がホストに残っている可能性があります。",
       "turnOn": {
         "title": "{{name}} の Google をオンにしますか？",
         "confirm": "オンにする"
@@ -36767,6 +36804,13 @@
       "wordsGo": "{{name}} の「{{words}}」はなくなります。",
       "today": "現在の行",
       "declines": "{{name}} の要望は拒否されます。"
+    },
+    "chatShare": {
+      "sharedWithEveryone": "{{name}} を使える全員と共有中",
+      "everyone": "{{name}} を使える全員",
+      "note": "共有相手はすべてを読み、書き込めます。",
+      "share": "チャットを共有",
+      "failed": "このチャットの共有相手を変更できませんでした"
     }
   },
   "speechModelUpdate": {
@@ -38116,11 +38160,14 @@
     "checksPassed": "{{count}} 件成功",
     "couldNotLoadChanges": "変更されたファイルを読み込めませんでした",
     "couldNotLoadChecks": "チェックを読み込めませんでした",
+    "hiddenLines_other": "非表示の行 {{lines}} 行",
     "loadingChangedFiles": "変更されたファイルを読み込み中",
     "loadingChecks": "チェックを読み込み中",
     "noChangedFiles": "変更されたファイルはありません",
     "noChecksYet": "チェックはまだありません",
+    "noTextChanges": "テキストの変更なし",
     "openOnProvider": "{{provider}} で開く",
+    "renamedOnly": "名前変更済み（内容の変更なし）",
     "retry": "再試行",
     "statusChangeFailed": "ステータスを変更できませんでした",
     "statusRefreshFailed": "ステータスを更新できませんでした",
@@ -38136,6 +38183,13 @@
     "queued": "キュー待ち",
     "readyForReview": "レビュー可能にする",
     "resolveComments": "コメントを解決",
-    "resolveConflicts": "競合を解決"
+    "resolveConflicts": "競合を解決",
+    "copyLink": "リンクをコピー",
+    "copyLinkFailed": "リンクをコピーできませんでした",
+    "editTitle": "タイトルを編集",
+    "linkCopied": "リンクをコピーしました",
+    "notLinked": "この {{review}} はこのワークスペースにリンクされていません。",
+    "openedAt": "{{date}} にオープン",
+    "refreshing": "更新中…"
   }
 }

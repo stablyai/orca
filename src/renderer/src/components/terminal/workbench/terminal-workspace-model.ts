@@ -8,18 +8,6 @@ export const CLOSE_DIALOG_DEBOUNCE_MS = 200
 
 type TerminalStoreSnapshot = ReturnType<typeof useAppStore.getState>
 
-export function haveSameIdSet(left: ReadonlySet<string>, right: ReadonlySet<string>): boolean {
-  if (left.size !== right.size) {
-    return false
-  }
-  for (const id of left) {
-    if (!right.has(id)) {
-      return false
-    }
-  }
-  return true
-}
-
 function findActiveUnifiedTab(state: TerminalStoreSnapshot, worktreeId: string): Tab | null {
   const activeGroupId = state.activeGroupIdByWorktree[worktreeId]
   const group =

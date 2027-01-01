@@ -5,6 +5,7 @@ import { mintAgentSessionOperationId } from '../../runtime/orchestration/mailbox
 import { requireStructuredHost } from '../chats/bot-chat-session'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { BotFailureError } from '#shared/bots/core/bot-failure-copy'
+import { linesInFlight } from './bot-group-remote'
 import { recordTurnError, stoppedGroupQueuedMessage } from './bot-group-stopped-turn'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 
@@ -24,8 +25,13 @@ export function stopBotGroup(
     const members = previous.members.map((member) =>
       stopping(member) ? { ...member, stoppedThroughSequence: sequence } : member
     )
-    // Remote members can't be stopped from here: their unanswered asks only say so.
-    for (const message of groups.store.roomMessages(groupId, threadId, 40)) {
+    // Remote members can't be stopped from here: their unanswered asks only say so, and one still
+    // being handed over is not sent.
+    const lines = [
+      ...linesInFlight(groups, groupId, threadId),
+      ...groups.store.roomMessages(groupId, threadId, 40)
+    ]
+    for (const message of new Map(lines.map((line) => [line.id, line])).values()) {
       const stops = (ask: NonNullable<typeof message.remoteAsks>[number]) =>
         !ask.reply && !ask.stopped && stopping({ botId: botGroupRemoteKey(ask) })
       if (message.remoteAsks?.some(stops)) {
