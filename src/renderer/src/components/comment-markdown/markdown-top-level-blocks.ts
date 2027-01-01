@@ -85,7 +85,17 @@ function canParseLastBlock(previous: MarkdownBlockSplit, source: string): boolea
   }
   // After a blank line, unindented prose cannot grow into a list marker. HTML and definitions can cross blocks.
   const tail = source.slice(last.start)
-  return /\n\r?\n$/.test(before.text) && /^\p{L}/u.test(tail) && !/<|\[/.test(tail)
+  return (
+    /\n\r?\n$/.test(before.text) &&
+    (/^\p{L}/u.test(tail) || isFinishedProse(before)) &&
+    !/<|\[/.test(tail)
+  )
+}
+
+/** A paragraph or heading ends at a blank line whatever comes next; math openers may not. */
+function isFinishedProse({ tree, text, literalMath }: MarkdownBlock): boolean {
+  const type = tree?.children[0]?.type
+  return (type === 'paragraph' || type === 'heading') && !literalMath && !/\$\$|\\[[(]/.test(text)
 }
 
 // Once an unindented opening fence has its newline, only a closing fence can end the code.
