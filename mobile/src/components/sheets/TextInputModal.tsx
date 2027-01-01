@@ -51,10 +51,7 @@ type SheetProps = {
   onCancel: () => void
 }
 
-type Props = Omit<
-  SheetProps,
-  'value' | 'onChangeText' | 'busy' | 'notice' | 'submitBlocked' | 'readFirst'
-> & {
+type Props = Omit<SheetProps, 'value' | 'onChangeText' | 'busy' | 'notice' | 'readFirst'> & {
   visible: boolean
   defaultValue?: string
   /** Called once the drawer has gone, which is when the field stops holding the focus. */

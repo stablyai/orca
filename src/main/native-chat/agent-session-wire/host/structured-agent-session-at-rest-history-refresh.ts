@@ -64,7 +64,7 @@ export function buildAtRestAuthorityCheck(
 }
 
 export type RefreshOpenAtRestHistoryContext = {
-  tasks?: StructuredAgentSessionTaskQueue
+  tasks?: Pick<StructuredAgentSessionTaskQueue, 'retireIfIdle'>
   clientDelivery?: { childWorkOpen: (id: string) => boolean }
   deps: Pick<
     StructuredAgentSessionConversationOpenDeps,

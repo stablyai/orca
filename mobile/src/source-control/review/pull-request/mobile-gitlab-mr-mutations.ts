@@ -138,6 +138,7 @@ export function fetchMergeGitLabMR(
   args: {
     iid: number
     method?: GitHubPRMergeMethod
+    methodChosen?: boolean
     projectRef?: GitLabProjectRef | null
     expectedHeadSha?: string | null
   }
@@ -149,6 +150,7 @@ export function fetchMergeGitLabMR(
         repo: mobileRepoSelectorFromWorktreeId(worktreeId),
         iid: args.iid,
         ...(args.method ? { method: args.method } : {}),
+        ...(args.methodChosen ? { methodChosen: true } : {}),
         ...(args.projectRef ? { projectRef: args.projectRef } : {}),
         ...(args.expectedHeadSha ? { expectedHeadSha: args.expectedHeadSha } : {})
       },

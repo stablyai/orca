@@ -347,7 +347,14 @@ function FileReaderDocument({
   }
 
   if (doc.kind === 'media') {
-    return <MobileFileMediaPreview media={doc.media} client={client} title={title} />
+    return (
+      <MobileFileMediaPreview
+        key={doc.refreshSeq}
+        media={doc.media}
+        client={client}
+        title={title}
+      />
+    )
   }
   if (doc.kind === 'image') {
     return (

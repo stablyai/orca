@@ -49,7 +49,12 @@ it.each([
   const runtime = {
     parts: {
       bots: {
-        records: { list: () => [], get: () => null, enabled: () => true },
+        records: {
+          list: () => [],
+          get: () => null,
+          enabled: () => true,
+          shareRoles: { readable: () => true, teamOf: () => undefined }
+        },
         lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
         inAutomationLane: (_id: string, operation: () => Promise<unknown>) => operation()
       },
