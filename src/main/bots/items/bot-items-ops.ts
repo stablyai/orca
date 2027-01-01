@@ -45,7 +45,9 @@ const BOT_ITEMS_READ_OPS = [
   'owedMail',
   'owedCommentAttachmentUploads',
   'commentAttachmentUploads',
-  'prWatchByPr'
+  'prWatchByPr',
+  'itemWorkSteps',
+  'agentWorkSteps'
 ] as const
 
 const BOT_ITEMS_WRITE_OPS = [
@@ -73,6 +75,8 @@ const BOT_ITEMS_WRITE_OPS = [
   'prWatchMarkTerminal',
   'prWatchSync',
   'prWatchForgetBot',
+  'addWorkStep',
+  'endWorkStep',
   'forgetBot'
 ] as const
 

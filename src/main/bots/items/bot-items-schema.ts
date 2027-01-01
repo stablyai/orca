@@ -7,6 +7,7 @@ import {
   type SqliteSchemaAccess
 } from '../../sqlite/sqlite-schema-write-floor'
 import { ensureActiveItemLinksTable } from './bot-items-cleanup-holds-read'
+import { ensureItemWorkStepsTable } from './bot-item-work-steps'
 import { ensureItemSlackIntentsTable } from './bot-item-slack-intents'
 import {
   BOT_ITEMS_ITEM_LINK_STEP,
@@ -272,6 +273,7 @@ export function migrateBotItems(db: SyncDatabase): SqliteSchemaAccess {
     ensureItemsAccountsColumn(db)
     db.exec(BOT_ITEMS_INDEX_SQL)
     ensureActiveItemLinksTable(db, ACTIVE_ITEM_LINKS_TRIGGERS_SQL)
+    ensureItemWorkStepsTable(db)
     ensureItemSlackIntentsTable(db)
   }
   return access

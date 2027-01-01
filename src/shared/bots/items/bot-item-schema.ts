@@ -21,6 +21,7 @@ import {
   type BotItemStatus,
   type BotItemWorkerState
 } from './bot-items'
+import { BotItemWorkStepSchema, type BotItemWorkStep } from './bot-item-work-step'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 const WORKER_STATES = hostUnionArms<BotItemWorkerState>({
@@ -238,6 +239,8 @@ export type BotItemShowRead = {
   events: BotItemEvent[]
   nextCursor?: string
   earlierCursor?: string
+  /** Absent without any and from older hosts. */
+  workSteps?: BotItemWorkStep[]
   workersTimedOut?: true
 }
 
@@ -247,6 +250,7 @@ export const BotItemShowReadSchema: z.ZodType<BotItemShowRead, unknown> = lazyZo
     events: salvagingArray(BotItemEventSchema),
     nextCursor: salvagedOptional('nextCursor', z.string()),
     earlierCursor: salvagedOptional('earlierCursor', z.string()),
+    workSteps: salvagedOptional('workSteps', salvagingArray(BotItemWorkStepSchema)),
     workersTimedOut: salvagedOptional('workersTimedOut', z.literal(true))
   })
 )
