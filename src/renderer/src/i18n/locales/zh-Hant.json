@@ -475,7 +475,8 @@
         "failed": "無法儲存新的側邊欄設定。請再試一次。",
         "laterTitle": "隨時可以試用討論串檢視"
       }
-    }
+    },
+    "agentElsewhere": "在 {{workspace}} 中"
   },
   "app": {
     "saving": {
@@ -36487,7 +36488,40 @@
       "copiesLeft": "部分聊天可能仍在 {{agents}} 中。"
     },
     "wish": {
-      "about": "{{what}}，由 {{name}} 提出"
+      "you": "你",
+      "working": "{{name}} 正在處理",
+      "saving": "Orca 還無法確認是否已儲存",
+      "approvedBy": "已由 {{name}} 核准",
+      "declinedBy": "已由 {{name}} 拒絕",
+      "both": "兩個都要，由 {{bot}} 合併",
+      "unchangedLines": "顯示 {{count}} 行未變更的內容",
+      "soul": "靈魂",
+      "memory": "記憶",
+      "listConflict": "{{file}}衝突：{{title}}",
+      "list": "{{file}}：{{title}}",
+      "askSeveral": "要進行這項變更嗎？",
+      "askChange": "要變更這一行嗎？",
+      "askRemember": "要記住這件事嗎？",
+      "askForget": "要忘記這件事嗎？",
+      "askAdd": "要新增這一行嗎？",
+      "askRemove": "要移除這一行嗎？",
+      "somebody": "某人",
+      "approve": "核准",
+      "decline": "拒絕",
+      "wantedBy": "{{name}} 的要求",
+      "there": "這項內容已儲存。",
+      "close": "關閉",
+      "unread": "目前無法讀取 {{file}}。",
+      "lineGone": "這一行在那之後已變更或移除。",
+      "askGone": "要怎麼處理？",
+      "todayFor": "目前的 {{file}}（已核准 {{name}} 的要求）",
+      "conflict": "{{name}} 的建議與 {{other}} 較新的變更衝突。",
+      "original": "原來的行",
+      "askConflict": "要保留哪一個？",
+      "theirs": "{{name}} 的版本",
+      "wordsGo": "{{name}} 的「{{words}}」會被移除。",
+      "today": "目前這一行",
+      "declines": "{{name}} 的請求會被拒絕。"
     }
   },
   "plugins": {
