@@ -48,8 +48,8 @@ export function createBotRecords(
       const written = await writeMovedRecords(movedRecordStores(host.service), ...args, root)
       return {
         ...written,
-        keep: () => {
-          written.keep()
+        live: () => {
+          written.live()
           host.service.parts.events.notifyAutomationsChanged({ reason: 'definition' })
         }
       }

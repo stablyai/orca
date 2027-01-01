@@ -20,7 +20,9 @@ const HOUR_MS = 60 * MINUTE_MS
 export function reseedOffZoneNextRuns(
   automations: readonly Automation[],
   authority: AutomationStorageAuthority,
-  now = Date.now()
+  now = Date.now(),
+  /** By automation, the offset from UTC in minutes of the clock it was saved on, where it is known. */
+  clocks: Readonly<Record<string, number>> = {}
 ): { automations: Automation[]; changed: boolean } {
   let changed = false
   const next = automations.map((automation) => {
@@ -41,13 +43,14 @@ export function reseedOffZoneNextRuns(
       if (occurrence === nextRunAt) {
         return automation
       }
-      // The saved slot on this clock: old zones from UTC-10 to UTC+13 all fit in this one day.
+      // The saved slot on this clock: unknown old zones from UTC-10 to UTC+13 all fit in this one day.
+      const savedOffset = clocks[automation.id] ?? 10 * 60
       const sameSlot =
         timezone === undefined
           ? nextAutomationOccurrenceAfter(
               rrule,
               dtstart,
-              nextRunAt - 10 * HOUR_MS + new Date(nextRunAt).getTimezoneOffset() * MINUTE_MS - 1
+              nextRunAt + (new Date(nextRunAt).getTimezoneOffset() - savedOffset) * MINUTE_MS - 1
             )
           : upcoming
       // With several runs a day the saved one can't be told apart: it keeps its time.

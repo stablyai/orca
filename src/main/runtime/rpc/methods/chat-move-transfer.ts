@@ -12,6 +12,7 @@ import {
   type ChatMoveTransferParams
 } from '#shared/rpc-contract/chat-move/chat-move-transfer'
 import type { BotMoveIdentity } from '#shared/bots/move/bot-move'
+import { ComposioIngressStore } from '../../../composio/composio-events-ingress'
 import {
   BotFolderRefused,
   packBotFolder,
@@ -144,6 +145,13 @@ async function packBot(
   const stores = movedRecordStores(ctx.runtime)
   const bot = records.list().find((each) => each.id === botId)
   requireMove(bot, 'changed')
+  const shared = await new ComposioIngressStore().automationIds()
+  if (
+    stores.store.listAutomations().some((its) => its.bot?.botId === botId && shared.has(its.id))
+  ) {
+    // Its hook goes with it, and the other bots here would hear of no event any more.
+    throw new BotFolderRefused('invalid', 'composio')
+  }
   const id = randomUUID()
   files.add(id)
   const path = chatMovePath(root, { id }, 'out')

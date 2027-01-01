@@ -165,13 +165,18 @@ export class BotSalvageStore {
     return run
   }
 
-  /** Keeps the record of a bot that moved here; no-op when the file is unreadable. */
+  async assertReadable(): Promise<void> {
+    await this.all()
+    if (this.readOnly) {
+      throw new Error('bot_salvage_unreadable')
+    }
+  }
+
+  /** Keeps the record of a bot that moved here. */
   putMoved(botId: string, salvage: BotSalvage): Promise<void> {
     const run = this.writing.then(async () => {
-      await this.all()
-      if (!this.readOnly) {
-        await this.put(botId, salvage)
-      }
+      await this.assertReadable()
+      await this.put(botId, salvage)
     })
     this.writing = run.catch(() => {})
     return run

@@ -38,7 +38,9 @@ export class WebhookHostLedger {
   constructor(
     private readonly userDataPath: string,
     private readonly account: () => string | null,
-    newerAgentBotIds: () => ReadonlySet<string>
+    newerAgentBotIds: () => ReadonlySet<string>,
+    /** Bots on their way here: what came along for them is kept, and nothing acts on it yet. */
+    private readonly comingBotIds: () => ReadonlySet<string> = () => new Set()
   ) {
     this.newerAgentHooks = new NewerAgentHooks(userDataPath, newerAgentBotIds, LedgerHook)
   }
@@ -130,7 +132,8 @@ export class WebhookHostLedger {
   }
 
   hooks(): readonly LedgerHook[] {
-    return this.ledger()?.hooks ?? []
+    const coming = this.comingBotIds()
+    return (this.ledger()?.hooks ?? []).filter(({ botId }) => !coming.has(botId))
   }
 
   hook(hookId: string): LedgerHook | undefined {
@@ -164,13 +167,16 @@ export class WebhookHostLedger {
     this.write()
   }
 
-  /** Keeps the hooks of a bot that moved here, with their calls, in place of an earlier copy. */
+  /** Keeps the hooks of a bot on its way here, with their calls, in place of an earlier copy. */
   putMoved({ hooks, calls }: MovedWebhooks): void {
     const ids = new Set(hooks.map(({ hookId }) => hookId))
-    this.commit((ledger) => {
+    const kept = this.commit((ledger) => {
       ledger.hooks = [...ledger.hooks.filter(({ hookId }) => !ids.has(hookId)), ...hooks]
       ledger.calls = [...ledger.calls.filter(({ hookId }) => !ids.has(hookId)), ...calls]
     })
+    if (!kept) {
+      throw new Error('webhooks_signed_out')
+    }
   }
 
   /** Forgets a hook, its calls and their files, and any create that minted it. */
@@ -196,7 +202,14 @@ export class WebhookHostLedger {
   }
 
   calls(): readonly LedgerCall[] {
-    return this.ledger()?.calls ?? []
+    const calls = this.ledger()?.calls ?? []
+    const coming = this.comingBotIds()
+    if (!coming.size) {
+      return calls
+    }
+    const hooks = this.ledger()!.hooks.filter(({ botId }) => coming.has(botId))
+    const waiting = new Set(hooks.map(({ hookId }) => hookId))
+    return calls.filter(({ hookId }) => !waiting.has(hookId))
   }
 
   call(callId: string): LedgerCall | undefined {
