@@ -8,6 +8,7 @@ import {
   revokeBrowserPageLoadingOwner
 } from '@/lib/browser/browser-page-loading-ownership'
 import { ORCA_BROWSER_BLANK_URL } from '#shared/browser/browser-blank-page'
+import { forwardConversionAfterNavigation } from './browser-page-conversion'
 import {
   browserWorkspaceMirrorFieldsEqual,
   findPage,
@@ -57,6 +58,7 @@ export function createBrowserPageStateActions(
         }
         const nextPage = {
           ...page,
+          convertedTo: forwardConversionAfterNavigation(page, updates),
           title:
             updates.title === undefined
               ? page.title
@@ -76,7 +78,8 @@ export function createBrowserPageStateActions(
             : -1
         const unifiedLabelNeedsRepair =
           unifiedIndex !== -1 && unifiedTabs[unifiedIndex]?.label !== nextPage.title
-        const pageStateUnchanged = browserPageEqual(nextPage, page)
+        const pageStateUnchanged =
+          nextPage.convertedTo === page.convertedTo && browserPageEqual(nextPage, page)
         if (updates.loading === undefined) {
           preserveBrowserPageLoadingOwner(page, pageStateUnchanged ? page : nextPage)
         } else {

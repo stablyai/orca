@@ -92,7 +92,7 @@ const sessionLockKey = (botId: string, root: string) => `${botId}:session:${root
 export function botChatSessions(deps: BotChatDependencies) {
   const requireBot = (botId: string): Bot => {
     const bot = deps.bots.list().find((entry) => entry.id === botId)
-    if (!bot) {
+    if (!bot || bot.deleting) {
       throw new Error('bot_not_found')
     }
     return bot

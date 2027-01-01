@@ -348,7 +348,7 @@ async function admitBotRequestMail(
   }
   // Held through the store, so a new Chat can't retire it before mailing; a teammate's goes to their Home.
   return runtimeBotChats(runtime).withChat(target.id, teammate ?? 'owner', async (sessionId) => {
-    const held = await failureHeldChat(runtime, sessionId, true)
+    const held = await failureHeldChat(runtime, sessionId, true, !teammate)
     return admit(sessionAddress(sessionId), false, held).receipt
   })
 }
