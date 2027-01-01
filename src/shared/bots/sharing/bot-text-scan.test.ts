@@ -121,6 +121,41 @@ describe('secret lines left out of bot text', () => {
     expect(redactBotText(prose)).toEqual({ text: prose, leftOut: 0 })
   })
 
+  it('leaves out a password after a Russian label, and keeps titles that only name one', () => {
+    const secrets = [
+      '- Пароль от админки: canary',
+      'Пароль от админки:canary',
+      '**Пароль:** `canary`',
+      'Логин ivan, пароль = canary',
+      '**Токен бота @demo_bot:** canary',
+      'API-ключ: canary',
+      'Ключ API для сервера 1С: canary',
+      'Секрет подписи: canary',
+      'Парольная фраза: «canary»',
+      'Секретная фраза: canary',
+      'Пароль для 10.0.0.1:5432: canary',
+      'Пароли от https://example.com: canary',
+      'Секретный ключ: canary',
+      'Приватный ключ сервера: canary',
+      'Код доступа: canary',
+      'ПИН-код: 0000'
+    ]
+    const prose = [
+      'Сменить пароль: добавить подтверждение',
+      'Исправить ошибку пароля: 401',
+      'Токены: 1200',
+      'Проверить токен в auth.ts:42',
+      'Проверить пароль на https://example.com',
+      'Сбросить пароль админа. Логин: ivan',
+      'Поправил пароль, осталось: 2 теста',
+      'Лапин: 5 задач'
+    ]
+    expect(redactBotText([...secrets, ...prose].join('\n'))).toEqual({
+      text: [...secrets.map(() => BOT_TEXT_LEFT_OUT), ...prose].join('\n'),
+      leftOut: secrets.length
+    })
+  })
+
   it('leaves out a key block whole, to the end when it never ends', () => {
     const block = [
       'Before.',
