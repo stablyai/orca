@@ -32,7 +32,10 @@ import { TEAMS_ID_PATTERN } from '#shared/connector-bot-teams-contract'
 import { CONNECTOR_CLOUD_TEAMS_FEATURE } from '#shared/connector-cloud-features'
 import type { ExternalConversationBot } from '#shared/connectors/external-conversation-link'
 import { BOT_MAX_SHARES, botShareUsable, type BotShare } from '#shared/bots/sharing/bot-team-shares'
-import { ConnectorBotShareSchema, type ConnectorBotShare } from '#shared/connector-share-contract'
+import {
+  ConnectorBotShareSchema,
+  type ConnectorBotShare
+} from '#shared/connectors/connector-share-contract'
 import type { AgentCard } from '#shared/bots/sharing/agent-card-contract'
 import { agentCardOf } from '#shared/bots/shared-with-me/shared-agent-card'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
