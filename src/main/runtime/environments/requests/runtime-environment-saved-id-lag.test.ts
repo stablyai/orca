@@ -121,7 +121,8 @@ it('sends a pinned upload to the verified host when its saved id lags, and to no
 it('releases a paused SSH move at the restarted server, and never moves on to a second one', async () => {
   const hostData = mkdtempSync(join(tmpdir(), 'orca-saved-id-host-'))
   const clientData = mkdtempSync(join(tmpdir(), 'orca-saved-id-client-'))
-  cleanups.push(() => {
+  cleanups.push(async () => {
+    await closeTestStores()
     rmSync(hostData, { recursive: true, force: true })
     rmSync(clientData, { recursive: true, force: true })
   })
