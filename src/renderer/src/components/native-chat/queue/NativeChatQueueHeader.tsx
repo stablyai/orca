@@ -1,4 +1,4 @@
-import { useId, type Ref } from 'react'
+import { useId, useRef, type Ref } from 'react'
 import { AlertCircle, ChevronDown, ChevronUp, Play, Send, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -51,6 +51,20 @@ export function NativeChatQueueHeader({
 }): React.JSX.Element {
   const t = useTranslate()
   const reasonId = useId()
+  const resumeRef = useRef<HTMLButtonElement>(null)
+  /** Resume's area with the pointer resting in it; outlives Resume until the pointer moves off. */
+  const resumeAreaRef = useRef<DOMRect | null>(null)
+  const trackPointer = ({ clientX: x, clientY: y }: React.PointerEvent): void => {
+    const area = resumeRef.current?.getBoundingClientRect() ?? resumeAreaRef.current
+    // Floored: some pointer events report whole pixels only.
+    const inside =
+      area !== null &&
+      x >= Math.floor(area.left) &&
+      x <= area.right &&
+      y >= Math.floor(area.top) &&
+      y <= area.bottom
+    resumeAreaRef.current = inside ? area : null
+  }
   const hasBatchAndPause = Boolean(sendAll && pause)
   const batchPending = queuePending === 'sendAll'
   const batchReason =
@@ -84,6 +98,11 @@ export function NativeChatQueueHeader({
           'flex select-none items-center gap-1 px-1.5',
           sendAll ? 'min-h-8 flex-wrap py-1' : 'h-8'
         )}
+        onPointerOver={trackPointer}
+        onPointerMove={trackPointer}
+        onPointerLeave={() => {
+          resumeAreaRef.current = null
+        }}
       >
         {count === 0 ? (
           // Only agent mail is waiting, drawn in the transcript: nothing to fold here.
@@ -155,7 +174,13 @@ export function NativeChatQueueHeader({
             size="xs"
             disabled={!clearCapable || queuePending !== null}
             title={clearLabel}
-            onClick={onClearAll}
+            onClick={(event) => {
+              // It slid under a pointer resting where Resume was. Keyboard clicks have no detail.
+              if (event.detail > 0 && !resumeRef.current && resumeAreaRef.current) {
+                return
+              }
+              onClearAll()
+            }}
           >
             <NativeChatPendingIcon pending={queuePending === 'clear'} className="size-3">
               <Trash2 className="size-3" />
@@ -166,6 +191,7 @@ export function NativeChatQueueHeader({
         ) : null}
         {resumes ? (
           <Button
+            ref={resumeRef}
             type="button"
             variant="default"
             size="xs"
