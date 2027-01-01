@@ -23,6 +23,8 @@ export type AgentSessionDispatchOutcome =
   /** Generate rejection words with agentSessionFailureWords; answeredInTurn identifies an already-ended answering turn. */
   | ({
       state: 'rejected'
+      /** Preparation stopped without writing. A person must choose to try again. */
+      returnCard?: true
       answeredInTurn?: AgentJournalAnsweredTurnIdentity
     } & AgentJournalDispatchRejection)
   /** Unsettled calls never authorize automatic resend. */
