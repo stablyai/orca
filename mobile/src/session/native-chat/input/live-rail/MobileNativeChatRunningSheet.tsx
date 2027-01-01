@@ -1,14 +1,6 @@
-import { createContext, use, useContext, useMemo, useRef, type ReactNode } from 'react'
-import {
-  Pressable,
-  ScrollView,
-  type ScrollViewInstance,
-  StyleSheet,
-  Text,
-  View
-} from 'react-native'
+import { createContext, use, useContext, useMemo, type ReactNode } from 'react'
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
-import { SheetTopFade } from '../../../../components/bottom-drawer/sheet-top-fade'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { ListGroup, SectionHeader } from '../../../../components/list/ListGroup'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
@@ -131,7 +123,6 @@ function RunningSheetContent(): React.JSX.Element {
   const workerRow = (worker: LiveRailWorker, settled: boolean) => (
     <WorkerRow key={worker.id} worker={worker} settled={settled} onOpenWorker={onOpenWorker} />
   )
-  const list = useRef<ScrollViewInstance>(null)
   const plan = work.plan
   const onlyFinished = liveRailOnlyFinished(work)
   return (
@@ -144,8 +135,7 @@ function RunningSheetContent(): React.JSX.Element {
         }
         onClose={onClose}
       />
-      <SheetTopFade list={list} />
-      <ScrollView ref={list} style={styles.scroll} contentContainerStyle={styles.content}>
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
         {failed.length ? (
           <>
             <SectionHeader first title={t('chat.liveRail.failedSection', 'Failed')} />
