@@ -8,6 +8,7 @@ import type { DiffSection } from '../../diff/sections/diff-section-types'
 import { getUncommittedAreaPathKey } from '../resolve-changes/combined-diff-entries'
 import { buildCombinedGitStatusSignature } from '../resolve-changes/combined-diff-git-status-signature'
 import { combinedDiffSectionsMatchEntryMetadata } from '../resolve-changes/combined-diff-section-cache-match'
+import { replacesFollowedList } from '../resolve-changes/follow-section-files'
 import type { CombinedDiffEntrySet } from '../resolve-changes/use-combined-diff-entry-set'
 import type { CombinedDiffSectionLoadRegistry } from '../load-sections/combined-diff-section-load-registry'
 import { hasUnsavedEdit } from '../load-sections/combined-diff-section-load-state'
@@ -149,6 +150,7 @@ export function useCombinedDiffViewRestore({
     ownerKey: string
     sourceKey: string
     entrySet: CombinedDiffEntrySet
+    listSnapshot: OpenFile['uncommittedEntriesSnapshot']
   } | null>(null)
   useLayoutEffect(() => {
     const initializedEntryState = initializedEntryStateRef.current
@@ -161,19 +163,28 @@ export function useCombinedDiffViewRestore({
       sameSource &&
       previousView.entrySet.entrySignature === entrySignature &&
       previousView.entrySet.hasUncommittedEntriesSnapshot === hasUncommittedEntriesSnapshot &&
-      (!shouldAutoReloadFromGitStatus || previousView.entrySet.entries === entries)
+      (!shouldAutoReloadFromGitStatus || previousView.entrySet.entries === entries) &&
+      !replacesFollowedList(
+        previousView.listSnapshot,
+        uncommittedEntriesSnapshot,
+        sectionsRef.current
+      )
     ) {
+      previousView.listSnapshot = uncommittedEntriesSnapshot
       return
     }
     initializedEntryStateRef.current = {
       viewStateKey,
       ownerKey,
       sourceKey,
-      entrySet
+      entrySet,
+      listSnapshot: uncommittedEntriesSnapshot
     }
     let requiresFreshSections = previousView !== null && !sameSource
+    // Clicking View all again reads every row anew, so only the same list keeps its loaded rows.
     if (
       sameSource &&
+      previousView.listSnapshot === uncommittedEntriesSnapshot &&
       previousView.entrySet.hasUncommittedEntriesSnapshot &&
       updateSnapshotRows({
         anchor: scrollAnchorRef.current,
@@ -241,7 +252,8 @@ export function useCombinedDiffViewRestore({
       (!shouldAutoReloadFromGitStatus ||
         (cached.gitStatusSignature ?? '') ===
           buildCombinedGitStatusSignature(cached.sections, gitStatusEntries)) &&
-      (cached.sections.length > 0 || entries.length === 0)
+      (cached.sections.length > 0 || entries.length === 0) &&
+      !replacesFollowedList(cached.listSnapshot, uncommittedEntriesSnapshot, cached.sections)
     const restored =
       cached &&
       restoreCachedRows({

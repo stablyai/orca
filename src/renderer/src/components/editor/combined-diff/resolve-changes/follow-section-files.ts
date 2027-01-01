@@ -18,6 +18,24 @@ export function getListedSnapshotRows(
   )
 }
 
+/** True when a new list replaces one that gained files, even if both now name the same rows. */
+export function replacesFollowedList(
+  previousSnapshot: readonly GitStatusEntry[] | undefined,
+  nextSnapshot: readonly GitStatusEntry[] | undefined,
+  previousSections: readonly DiffSection[]
+): boolean {
+  if (!previousSnapshot || previousSnapshot === nextSnapshot) {
+    return false
+  }
+  const openedPaths = new Set(
+    previousSnapshot.flatMap(({ conflictStatus, path }) =>
+      conflictStatus === 'unresolved' ? [] : [path]
+    )
+  )
+  // Committed rows have no area and never come from the snapshot.
+  return previousSections.some(({ area, path }) => area !== undefined && !openedPaths.has(path))
+}
+
 /** Adds files that appeared in the tab's Source Control section after it was opened. Files it was
  *  opened with always stay; an added one leaves with its Git status unless it was loaded. */
 export function followSectionFiles(
