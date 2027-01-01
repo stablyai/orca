@@ -1,3 +1,5 @@
+import { spacing } from '../../../theme/mobile-theme'
+
 export function externalAllowance(root: HTMLElement | null): number {
   if (!root || !visible(root)) {
     return 0
@@ -33,6 +35,34 @@ export function externalAllowance(root: HTMLElement | null): number {
   return Math.max(0, bottom - top)
 }
 
+/** Keeps the state card in sight while the rest of the dock scrolls under it. Returns the room it takes. */
+export function pinStateCard(viewport: HTMLElement, allowance: number): number {
+  const card = stateCardOf(viewport)
+  if (!card) {
+    return 0
+  }
+  const { height } = card.getBoundingClientRect()
+  // A card that would leave too little room for the message box scrolls away with the rest.
+  const pinned = height > 0 && height <= allowance / 2
+  Object.assign(card.style, {
+    position: pinned ? 'sticky' : 'relative',
+    top: pinned ? `${-spacing.xs}px` : '',
+    zIndex: pinned ? '1' : ''
+  })
+  return pinned ? height : 0
+}
+
+const stateCardOf = (viewport: HTMLElement) =>
+  viewport.querySelector<HTMLElement>('[data-testid="native-chat-state"]')
+
+/** Where the viewport shows what scrolls: below a pinned state card. */
+function openBounds(viewport: HTMLElement): { top: number; bottom: number; height: number } {
+  const { top, bottom } = viewport.getBoundingClientRect()
+  const card = stateCardOf(viewport)
+  const covered = card?.style.position === 'sticky' ? card.offsetHeight : 0
+  return { top: top + covered, bottom, height: viewport.clientHeight - covered }
+}
+
 export function visible(element: HTMLElement): boolean {
   const rect = element.getBoundingClientRect()
   return element.isConnected && rect.width > 0 && rect.height > 0
@@ -55,7 +85,7 @@ export function fittingComposerSurface(target: HTMLElement, viewport: HTMLElemen
     if (
       surface &&
       visible(surface) &&
-      surface.getBoundingClientRect().height <= viewport.clientHeight
+      surface.getBoundingClientRect().height <= openBounds(viewport).height
     ) {
       return surface
     }
@@ -64,12 +94,9 @@ export function fittingComposerSurface(target: HTMLElement, viewport: HTMLElemen
 }
 
 function revealOffset(viewport: HTMLElement, target: HTMLElement, bottom: boolean): number {
-  const bounds = viewport.getBoundingClientRect()
+  const bounds = openBounds(viewport)
   const rect = target.getBoundingClientRect()
-  if (
-    rect.height > viewport.clientHeight ||
-    (rect.top >= bounds.top && rect.bottom <= bounds.bottom)
-  ) {
+  if (rect.height > bounds.height || (rect.top >= bounds.top && rect.bottom <= bounds.bottom)) {
     return 0
   }
   if (bottom || rect.bottom > bounds.bottom) {
@@ -80,7 +107,7 @@ function revealOffset(viewport: HTMLElement, target: HTMLElement, bottom: boolea
 
 export function surfaceVisibility(viewport: HTMLElement, target: HTMLElement) {
   const rect = target.getBoundingClientRect()
-  const bounds = viewport.getBoundingClientRect()
+  const bounds = openBounds(viewport)
   return {
     visible: rect.bottom > bounds.top && rect.top < bounds.bottom,
     clipped: Math.max(0, bounds.top - rect.top) + Math.max(0, rect.bottom - bounds.bottom)
@@ -120,7 +147,7 @@ export function revealComposerSurface(
       ? requested
       : composerGroupOf(target))
   const surface =
-    group.getBoundingClientRect().height <= viewport.clientHeight
+    group.getBoundingClientRect().height <= openBounds(viewport).height
       ? group
       : fittingComposerSurface(target, viewport)
   write(viewport, viewport.scrollTop + revealOffset(viewport, surface, menu && surface !== group))

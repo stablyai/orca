@@ -5,7 +5,11 @@ import { GitHubIcon } from '@/components/icons/GitHubIcon'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { refreshBotGitHub, useBotGitHub, useGitHubAwait } from '@/lib/bot-github-state'
+import {
+  refreshBotGitHub,
+  useBotGitHub,
+  useGitHubAwait
+} from '@/lib/bots/connectors/bot-github-state'
 import {
   addGitHubAccount,
   closeGitHubInstall,

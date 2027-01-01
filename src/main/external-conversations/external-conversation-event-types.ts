@@ -13,7 +13,7 @@ import type {
   ConnectorTurnOrigin
 } from '#shared/connectors/connector-cloud-contract'
 import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
-import type { ConnectorWorkLink } from '#shared/connector-work-link-contract'
+import type { ConnectorWorkLink } from '#shared/connectors/connector-work-link-contract'
 import type { StructuredAgentSessionPromptStanding } from '../native-chat/agent-session-wire/observations/structured-agent-session-prompt-standing'
 import type { PendingPromptsRead } from './external-conversation-answered-prompts'
 import type { ChatNews } from './external-conversation-chat'
