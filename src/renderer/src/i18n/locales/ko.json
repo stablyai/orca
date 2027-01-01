@@ -32670,6 +32670,7 @@
         "expired": "코드가 만료되었습니다.",
         "denied": "GitHub에서 로그인이 취소되었습니다.",
         "failed": "GitHub에 연결할 수 없습니다.",
+        "notSaved": "Orca가 계정을 저장하지 못했습니다.",
         "open": "GitHub 열기",
         "newCode": "새 코드 받기",
         "copyCode": "코드 복사",

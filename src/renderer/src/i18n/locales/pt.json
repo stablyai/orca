@@ -33082,6 +33082,7 @@
         "expired": "O código expirou.",
         "denied": "O login foi cancelado no GitHub.",
         "failed": "Não foi possível acessar o GitHub.",
+        "notSaved": "O Orca não conseguiu salvar a conta.",
         "open": "Abrir o GitHub",
         "newCode": "Obter um novo código",
         "copyCode": "Copiar código",

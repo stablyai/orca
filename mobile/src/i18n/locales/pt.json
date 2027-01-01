@@ -10581,6 +10581,7 @@
         "expired": "O código expirou.",
         "denied": "O login foi cancelado no GitHub.",
         "failed": "Não foi possível acessar o GitHub.",
+        "notSaved": "O Orca não conseguiu salvar a conta.",
         "newCode": "Obter um novo código",
         "useTitle": "Conectado como @{{login}}",
         "useNote": "Usar esta conta para {{bot}}?",
