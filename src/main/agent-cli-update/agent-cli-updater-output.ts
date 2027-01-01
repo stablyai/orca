@@ -45,6 +45,23 @@ export async function manualUpdateResult(
     .map((text) => plainUpdaterOutput(text))
     .filter(Boolean)
     .join('\n')
+  if (agent === 'hermes') {
+    // The launcher can report the new version before the gateway has adopted it.
+    if (result.stoppedBecause || result.code !== 0) {
+      return { ok: false, output: output || 'Hermes did not finish updating.', command }
+    }
+    if (
+      /still running live work|restart (?:is )?(?:deferred|pending)|restart (?:it |them )?manually|gateway[^\n]*not restarted|update incomplete|could not restart (?:the |every )?gateway/i.test(
+        output
+      )
+    ) {
+      return {
+        ok: false,
+        output: `Check your Hermes gateways after active turns finish.\n\n${output}`,
+        command
+      }
+    }
+  }
   // The version decides when readable: a failed run that leaves the CLI at the latest release is done
   // (e.g. a wrapper around a desktop app's CLI), and a clean exit still behind it (e.g. Homebrew) is not.
   const current =
