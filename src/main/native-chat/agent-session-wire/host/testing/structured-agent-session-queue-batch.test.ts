@@ -459,6 +459,52 @@ it('leaves a Send all as it is while nobody can say whether a teammate may still
   expect(asked).not.toHaveBeenCalledWith(SESSION, batch.messageIds[0], undefined)
 })
 
+it.each(['while the usage limit is read', 'just before it is stored'] as const)(
+  'runs nothing of a teammate who loses the chat during a Send all, %s',
+  async (when) => {
+    let shared = true
+    const typedBy = { by: 'device', deviceId: 'd-1', accountId: 'usr_mate', share: true } as const
+    const bodies = [hostTestMessage('owner'), { ...hostTestMessage('mate'), typedBy }]
+    const finish = await seedQueue(bodies, undefined, {
+      hostDeps: {
+        assertQueuedMessageAllowed: (_session, messageId) => {
+          if (!shared) {
+            throw new QueuedMessageNotOwedError(messageId, 'stale')
+          }
+        }
+      }
+    })
+    await finish()
+    const batch = await snapshot()
+    const { queuedMessages, reads } = journal()
+    const limitCut = reads.usageLimitCut.bind(reads)
+    const append = journal().appendQueueBatch.bind(journal())
+    if (when === 'just before it is stored') {
+      // The last write is the one that stores a batch with a teammate's message.
+      vi.spyOn(journal(), 'appendQueueBatch').mockImplementation((...args) => {
+        shared = args.at(-1) !== true
+        return append(...args)
+      })
+    } else {
+      vi.spyOn(reads, 'usageLimitCut').mockImplementationOnce(async (...args) => {
+        const cut = await limitCut(...args)
+        shared = false
+        return cut
+      })
+    }
+    const sent = rig!.dispatch.mock.calls.length
+    expect(await sendAll(batch)).toMatchObject({
+      ok: false,
+      refusal: { message: QUEUE_BATCH_BLOCK_COPY.changed }
+    })
+    expect(shared).toBe(false)
+    expect((await queuedMessages.list()).map(({ messageId }) => messageId)).toEqual([
+      batch.messageIds[0]
+    ])
+    expect(rig!.dispatch.mock.calls.length).toBe(sent)
+  }
+)
+
 it('reads no queue for a Send all without a teammate’s message', async () => {
   const finish = await seedQueue(['one', 'two'].map(hostTestMessage))
   await finish()

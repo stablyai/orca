@@ -37437,6 +37437,13 @@
       "wordsGo": "Se quita «{{words}}» de {{name}}.",
       "today": "La línea de hoy",
       "declines": "Se rechaza la petición de {{name}}."
+    },
+    "chatShare": {
+      "sharedWithEveryone": "Compartido con todos los que tienen {{name}}",
+      "everyone": "Todos los que tienen {{name}}",
+      "note": "Pueden leerlo todo y escribir en él.",
+      "share": "Compartir chat",
+      "failed": "No se pudo cambiar con quién se comparte este chat"
     }
   },
   "plugins": {
