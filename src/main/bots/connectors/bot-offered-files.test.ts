@@ -98,10 +98,14 @@ it('keeps the file for another try, and leaves none once it is over', async () =
   }
 })
 
-it('offers no link, no changed file and nothing past its limit, and sends nowhere else', async () => {
+// Windows makes links only for some users.
+it.skipIf(process.platform === 'win32')('offers no link', async () => {
   const link = join(place.root, 'link.txt')
   await symlink(file, link)
   expect(await keepOffer(offer, await sendingFile(link), 4)).toMatch(/Nothing was offered/)
+})
+
+it('offers no changed file and nothing past its limit, and sends nowhere else', async () => {
   expect(await keepOffer(offer, await sendingFile(file), 5)).toMatch(/Nothing was offered/)
   expect(await keepOffer({ ...offer, botId: '../x' }, await sendingFile(file), 4)).toMatch(
     /Nothing was offered/
@@ -119,14 +123,14 @@ it('offers no link, no changed file and nothing past its limit, and sends nowher
   expect(await keepOffer(other, copy, 4)).toMatch(/Nothing was offered/)
   await dropAllOffers()
   expect(await left()).toBe(0)
-  for (let n = 0; n < 50; n++) {
+  for (let n = 0; n < 49; n++) {
     expect(
       await keepOffer({ ...offer, offerId: `offer-${n}` }, await sendingFile(file), 4)
     ).toBeNull()
   }
-  expect(await keepOffer({ ...offer, offerId: 'one-more' }, await sendingFile(file), 4)).toMatch(
-    /50 files/
-  )
+  const last = await sendingFile(file)
+  const both = ['last', 'one-more'].map((offerId) => keepOffer({ ...offer, offerId }, last, 4))
+  expect(await Promise.all(both)).toEqual([null, expect.stringMatching(/50 files/)])
   expect(await left()).toBe(50)
   const { asked, request } = cloud(204)
   const elsewhere = { ...wanted, url: 'https://evil.example/x' }

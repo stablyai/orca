@@ -54,9 +54,17 @@ export async function dropOffers(gone: (offer: Offer) => boolean = () => false):
 export const dropAllOffers = (): Promise<void> =>
   rm(offersFolder(), { recursive: true, force: true })
 
+let keeping: Promise<unknown> = Promise.resolve()
+
 /** Keeps the bytes the person is asked about; why not, where they can't be kept. `file` is as it was before
- *  anything was announced. */
-export async function keepOffer(
+ *  anything was announced. One at a time, so two never pass the limit together. */
+export function keepOffer(...asked: Parameters<typeof keep>): ReturnType<typeof keep> {
+  const kept = keeping.then(() => keep(...asked))
+  keeping = kept.catch(() => undefined)
+  return kept
+}
+
+async function keep(
   offer: Offer,
   { path, version }: SendingFile,
   size: number
