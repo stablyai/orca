@@ -140,7 +140,7 @@ export async function prepareLocalWorkerStart(args: {
   runtime: OrcaRuntimeService
   openCodeModelLaunchSupported?: boolean
   listedEfforts?: readonly string[] | null
-}): Promise<{ agent: TuiAgent | undefined; launch: ResolvedWorkerLaunch }> {
+}): Promise<{ agent: TuiAgent | undefined; launch: ResolvedWorkerLaunch; warning?: string }> {
   const { params, createsWorktree, runtime } = args
   assertWorkerLaunchPreferencesCreateTerminal(params)
   if (params.terminal && params.agent) {
@@ -230,7 +230,7 @@ async function resolveWorkerStartAgent(args: {
   worktree?: string
   inheritedLaunchPreferences?: boolean
   missingAgentMessage: string
-}): Promise<{ agent: TuiAgent | undefined; launch: ResolvedWorkerLaunch }> {
+}): Promise<{ agent: TuiAgent | undefined; launch: ResolvedWorkerLaunch; warning?: string }> {
   const agent = args.agent
     ? isTuiAgent(args.agent)
       ? args.agent
@@ -282,9 +282,9 @@ async function resolveWorkerStartAgent(args: {
           agent,
           launch: {
             preferences: undefined,
-            receipt: createWorkerLaunchReceipt({ agent }),
-            warning: formatDroppedInheritedLaunchWarning(launch.preferences, error.message)
-          }
+            receipt: createWorkerLaunchReceipt({ agent })
+          },
+          warning: formatDroppedInheritedLaunchWarning(launch.preferences, error.message)
         }
       }
     }
