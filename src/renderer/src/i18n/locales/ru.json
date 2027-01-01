@@ -23875,6 +23875,7 @@
       "ZoomOverlay": {
         "uiZoom": "Масштаб интерфейса",
         "editorZoom": "Масштаб редактора",
+        "chatZoom": "Масштаб чата",
         "terminalZoom": "Масштаб терминала"
       },
       "issueCopy": {

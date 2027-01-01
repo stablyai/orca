@@ -21770,6 +21770,7 @@
       "ZoomOverlay": {
         "uiZoom": "界面缩放",
         "editorZoom": "编辑器缩放",
+        "chatZoom": "聊天缩放",
         "terminalZoom": "终端缩放"
       },
       "issueCopy": {
