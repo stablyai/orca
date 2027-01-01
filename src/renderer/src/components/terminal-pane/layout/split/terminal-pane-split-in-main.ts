@@ -128,12 +128,13 @@ function sendPaneSplit(
   )
 }
 
-/** A first size for the new pane: its share of the source pane's grid, until it is laid out. */
+/** A first size for the new pane: its share of the source pane's grid, until it is laid out. A column less
+ *  than half, which the divider and padding take: zsh leaves a stray "%" when it starts wider than it is drawn. */
 export function splitPaneFirstSize(
   source: { cols: number; rows: number },
   direction: 'vertical' | 'horizontal'
 ): { cols: number; rows: number } {
   return direction === 'vertical'
-    ? { cols: Math.max(1, Math.floor(source.cols / 2)), rows: source.rows }
+    ? { cols: Math.max(1, Math.floor(source.cols / 2) - 1), rows: source.rows }
     : { cols: source.cols, rows: Math.max(1, Math.floor(source.rows / 2)) }
 }
