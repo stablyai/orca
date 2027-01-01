@@ -29414,6 +29414,9 @@
       "downloadFailed": "{{agent}} konnte nicht heruntergeladen werden",
       "downloadNeedsSpace": "{{agent}} benötigt {{size}} freien Speicherplatz",
       "downloadNetwork": "Prüfe deine Netzwerkverbindung oder deinen Proxy und versuche es dann erneut.",
+      "installFailed": "{{agent}} CLI konnte nicht installiert werden",
+      "installing": "{{agent}} CLI wird installiert",
+      "installToContinue": "Installiere {{agent}} CLI, um fortzufahren",
       "googleCode": "Code von Google eingeben"
     },
     "mistralVibe": {

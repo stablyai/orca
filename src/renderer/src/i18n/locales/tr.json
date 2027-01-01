@@ -29414,6 +29414,9 @@
       "downloadFailed": "{{agent}} indirilemedi",
       "downloadNeedsSpace": "{{agent}} için {{size}} boş disk alanı gerekiyor",
       "downloadNetwork": "Ağ bağlantınızı veya proxy’nizi kontrol edip yeniden deneyin.",
+      "installFailed": "{{agent}} CLI yüklenemedi",
+      "installing": "{{agent}} CLI yükleniyor",
+      "installToContinue": "Devam etmek için {{agent}} CLI’ı yükleyin",
       "googleCode": "Google kodunu girin"
     },
     "mistralVibe": {

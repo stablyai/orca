@@ -11,7 +11,7 @@ import {
   resolveWorktreeOperationRouteResult,
   type WorktreeOperationRouteResolution
 } from './worktree-operation-route'
-import { getSingleFocusedRuntimeEnvironmentId } from './single-runtime-legacy-owner'
+import { setupTerminalEnvironmentId } from './single-runtime-legacy-owner'
 import {
   hasIndexedDetectedWorktree,
   resolveIndexedWorktreeOwner
@@ -74,13 +74,13 @@ export function resolveTerminalHostOwnership(
       endpoint.kind === 'environment' ? endpoint.environmentId : null
     )
   }
-  // Setup/onboarding surfaces lack worktree rows; use focused runtime for installs there, else local, rather than strict unresolved-worktree refusal.
+  // Setup/onboarding surfaces lack worktree rows; use the host they name or the focused runtime, else local, rather than strict unresolved-worktree refusal.
   if (isEphemeralSetupTerminalWorktreeId(worktreeId)) {
     return resolveFloatingScopeOwnership(
       state,
       worktreeId,
       purpose,
-      getSingleFocusedRuntimeEnvironmentId(state)
+      setupTerminalEnvironmentId(state, worktreeId)
     )
   }
   const resolution = resolveGitWorktreeRoute(state, worktreeId)
