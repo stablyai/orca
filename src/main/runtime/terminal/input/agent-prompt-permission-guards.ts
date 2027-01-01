@@ -10,7 +10,11 @@ import type {
   AgentPromptWaitTextCache
 } from './agent-prompt-submission-verification'
 import { isHeadlessScreenLagging } from '../wait/blocked-tail-screen-clear'
-import { agentComposerProvablyOccupied, composerOccupiedRefusal } from './occupied-agent-composer'
+import {
+  agentComposerProvablyOccupied,
+  composerOccupiedRefusal,
+  editorOpenRefusal
+} from './occupied-agent-composer'
 import type {
   RuntimeVisibleTerminalState,
   RuntimeHeadlessTerminal
@@ -90,7 +94,7 @@ export class AgentPromptPermissionGuards {
       options.refuseComposerDraft &&
       (await waitForAgentPromptPromise(this.host.readEditorOpen(ptyId), admissionSignal))
     ) {
-      throw composerOccupiedRefusal(handle)
+      throw editorOpenRefusal(handle)
     }
     let baseline = this.host.getActivity(handle, ptyId)
     if (needsCatchUp(null, baseline)) {

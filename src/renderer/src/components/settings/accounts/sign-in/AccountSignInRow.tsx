@@ -66,14 +66,14 @@ export function AccountSignInRow({
         className={cn(
           'relative grid items-center gap-x-3 gap-y-2',
           wideText
-            ? '@min-[32rem]/sign-in:grid-cols-[minmax(0,1fr)_auto] @min-[32rem]/sign-in:pr-9'
+            ? '@min-[36rem]/sign-in:grid-cols-[minmax(0,1fr)_auto] @min-[36rem]/sign-in:pr-9'
             : '@min-[26rem]/sign-in:grid-cols-[minmax(0,1fr)_auto] @min-[26rem]/sign-in:pr-9'
         )}
       >
         <div
           className={cn(
             'min-w-0 space-y-1 pr-8',
-            wideText ? '@min-[32rem]/sign-in:pr-0' : '@min-[26rem]/sign-in:pr-0'
+            wideText ? '@min-[36rem]/sign-in:pr-0' : '@min-[26rem]/sign-in:pr-0'
           )}
         >
           <div className={cn('flex items-center gap-2 text-sm font-medium', renewal && 'min-h-8')}>
@@ -124,7 +124,7 @@ export function AccountSignInRow({
             codeForm
               ? '-top-1 @min-[26rem]/sign-in:top-0'
               : wideText
-                ? 'top-0 @min-[32rem]/sign-in:top-1/2 @min-[32rem]/sign-in:-translate-y-1/2'
+                ? 'top-0 @min-[36rem]/sign-in:top-1/2 @min-[36rem]/sign-in:-translate-y-1/2'
                 : 'top-0 @min-[26rem]/sign-in:top-1/2 @min-[26rem]/sign-in:-translate-y-1/2'
           )}
           icon={<X className="size-4" />}
