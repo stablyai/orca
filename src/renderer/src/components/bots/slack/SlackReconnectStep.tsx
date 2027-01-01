@@ -69,6 +69,7 @@ export function SlackReconnectStep({
   error,
   onUse,
   onSubmit,
+  onUnsavedChange,
   onCancel
 }: {
   hostName: string | null
@@ -83,6 +84,7 @@ export function SlackReconnectStep({
   error: string | null
   onUse: (teamId: string) => void
   onSubmit: (token: string) => void
+  onUnsavedChange: (unsaved: boolean) => void
   onCancel: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -230,6 +232,7 @@ export function SlackReconnectStep({
             busy={false}
             error={error}
             onSubmit={onSubmit}
+            onUnsavedChange={onUnsavedChange}
             // A token already in the paste-only field stays in view when an offer arrives.
             onTokenChange={(token) => {
               setHasToken(token !== '')

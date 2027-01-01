@@ -3,7 +3,6 @@ import { AutomationDispatchCancelledError } from './dispatch/automation-dispatch
 import type { Store } from '../persistence/loading-store/store'
 import {
   isFinalAutomationRunStatus,
-  type AutomationDispatchResult,
   type AutomationRun,
   type AutomationRunStarter
 } from '../../shared/automations/history/automation-run'
@@ -18,7 +17,10 @@ import type * as Launch from './launch/automation-launch'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { createCoalescingKeyedRunner } from '../../shared/concurrency/coalescing-keyed-runner'
 import { clearAutomationDispatchTokens } from './ownership/dispatch-tokens'
-import { AutomationRunCompletionWatcher } from './observation/run-completion-watcher'
+import {
+  AutomationRunCompletionWatcher,
+  type ObservedAutomationDispatchResult
+} from './observation/run-completion-watcher'
 import {
   holdRestartCatchUp,
   settleRestartCatchUp,
@@ -246,7 +248,7 @@ export class AutomationService {
   }
 
   async markDispatchResult(
-    result: AutomationDispatchResult,
+    result: ObservedAutomationDispatchResult,
     onAccepted?: (run: AutomationRun) => void
   ): Promise<AutomationRun> {
     const { run, committed } = await this.runs.commitRun(result, onAccepted)
@@ -269,6 +271,7 @@ export class AutomationService {
       store: this.store,
       runs: this.runs,
       run,
+      claudeChatTurn: result.claudeChatTurn,
       claudeUsage: this.opts.claudeUsage ?? null,
       codexUsage: this.opts.codexUsage ?? null
     })

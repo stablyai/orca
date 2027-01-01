@@ -11,6 +11,7 @@ import {
   selectDeletionRoots
 } from './file-explorer-batch-deletion'
 import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
+import type { ConfirmationDialogContextValue } from '@/lib/confirmation/confirmation-dialog-context'
 import { captureFileExplorerOperationGuard } from '@/lib/files/explorer/file-explorer-operation-owner'
 import {
   getFileExplorerDeletionEditors,
@@ -68,13 +69,14 @@ type RunDeleteOptions = {
   onRecorded?: () => void
   /** The batch's one question was answered, or it had nothing to ask about. */
   skipConfirmation?: 'confirmed' | 'not-needed'
+  returnFocus?: () => void
 }
 
 type UseFileDeletionResult = {
   deleteShortcutLabel: string
-  requestDelete: (node: TreeNode) => Promise<void>
+  requestDelete: (node: TreeNode, returnFocus?: () => void) => Promise<void>
   /** Settles once the delete finished, failed or was cancelled. */
-  requestDeleteAll: (nodes: TreeNode[]) => Promise<void>
+  requestDeleteAll: (nodes: TreeNode[], returnFocus?: () => void) => Promise<void>
 }
 
 export function useFileDeletion({
@@ -84,7 +86,7 @@ export function useFileDeletion({
   setSelectedPaths,
   isWindows
 }: UseFileDeletionParams): UseFileDeletionResult {
-  const confirm = useFileOperationConfirmation()
+  const confirmOperation = useFileOperationConfirmation()
   const workspaceHostId = useAppStoreKey('activeWorkspaceExecutionHostId')
   const deleteShortcutLabel = useShortcutLabel('fileExplorer.delete')
   // Deduplicate in-flight deletes per path without rerendering.
@@ -96,6 +98,8 @@ export function useFileDeletion({
         return false
       }
       inFlightRef.current.add(node.path)
+      const confirm: ConfirmationDialogContextValue = (question) =>
+        confirmOperation({ ...question, returnFocus: options.returnFocus })
 
       // Unresolved owners use remote copy and fail closed below; they must never reach local filesystem authorization.
       const isRemote = node.operationOwner?.kind !== 'local'
@@ -246,15 +250,15 @@ export function useFileDeletion({
         }
       )
     },
-    [activeWorktreeId, closeFile, confirm, isWindows, refreshDir, workspaceHostId]
+    [activeWorktreeId, closeFile, confirmOperation, isWindows, refreshDir, workspaceHostId]
   )
 
   const requestDelete = useCallback(
-    (node: TreeNode): Promise<void> => {
+    (node: TreeNode, returnFocus?: () => void): Promise<void> => {
       const started = startFileExplorerOp()
       awaitUndoAfterFileOperation()
       setSelectedPaths(new Set([node.path]))
-      return runDelete(node, { started, onRecorded: started.end })
+      return runDelete(node, { started, onRecorded: started.end, returnFocus })
         .then((deleted) => {
           if (deleted) {
             setSelectedPaths(new Set())
@@ -266,12 +270,12 @@ export function useFileDeletion({
   )
 
   const requestDeleteAll = useCallback(
-    async (nodes: TreeNode[]): Promise<void> => {
+    async (nodes: TreeNode[], returnFocus?: () => void): Promise<void> => {
       if (nodes.length === 0) {
         return
       }
       if (nodes.length === 1) {
-        return requestDelete(nodes[0])
+        return requestDelete(nodes[0], returnFocus)
       }
       const roots = selectDeletionRoots(nodes)
       // Mixed batches must distinguish permanent remote deletion from local Trash.
@@ -289,7 +293,7 @@ export function useFileDeletion({
           // Local Trash remains prompt-free; only permanent deletes need confirmation.
           needsConfirmation,
           confirmBatch: () =>
-            confirm({
+            confirmOperation({
               title: translate('common.delete', 'Delete'),
               // Count selected children even when ancestor roots subsume their deletes.
               description: [
@@ -315,13 +319,15 @@ export function useFileDeletion({
                 'auto.components.right.sidebar.useFileDeletion.92276aceb7',
                 'Delete'
               ),
-              confirmVariant: 'destructive'
+              confirmVariant: 'destructive',
+              returnFocus
             }),
           deleteNode: (node) =>
             runDelete(node, {
               started,
               onRecorded: node === roots.at(-1) ? started.end : undefined,
-              skipConfirmation: needsConfirmation ? 'confirmed' : 'not-needed'
+              skipConfirmation: needsConfirmation ? 'confirmed' : 'not-needed',
+              returnFocus
             })
         })
         if (deletedRoots === null || deletedRoots.length === 0) {
@@ -330,7 +336,7 @@ export function useFileDeletion({
         setSelectedPaths(remainingDeletionSelection(nodes, deletedRoots))
       })().finally(started.end)
     },
-    [confirm, isWindows, runDelete, requestDelete, setSelectedPaths]
+    [confirmOperation, isWindows, runDelete, requestDelete, setSelectedPaths]
   )
 
   return useMemo(

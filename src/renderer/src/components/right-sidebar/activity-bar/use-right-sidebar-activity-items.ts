@@ -100,7 +100,10 @@ export function useRightSidebarActivityItems({
   )
   // Hide Git-only tabs for folder workspaces.
   const activeWorktree = useAppStore((s) =>
-    activeWorktreeId ? (s.getKnownWorktreeById(activeWorktreeId) ?? null) : null
+    activeWorktreeId
+      ? (s.getKnownWorktreeById(activeWorktreeId, s.activeWorkspaceExecutionHostId ?? undefined) ??
+        null)
+      : null
   )
   const activeRepo = useRepoById(activeWorktree?.repoId ?? null)
   const physicalActiveWorktreeId = activeWorktreeId ? physicalWorkspaceOf(activeWorktreeId) : null
@@ -139,7 +142,7 @@ export function useRightSidebarActivityItems({
   )
   const pluginPanels = usePluginPanels()
   const visiblePluginPanels = useMemo(
-    () => (pluginSystemEnabled ? pluginPanels : []),
+    () => (pluginSystemEnabled ? pluginPanels.filter((panel) => panel.placement !== 'page') : []),
     [pluginPanels, pluginSystemEnabled]
   )
   const installedPlugins = usePluginPanelsStore((s) => s.plugins)
