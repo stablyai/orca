@@ -145,11 +145,17 @@ function extractGoPackageName(sourceText: string): string | null {
   return match ? match[1] : null
 }
 
+/** Java identifiers allow Unicode letters plus `$` and `_`. */
+export const JAVA_IDENTIFIER_PATTERN = String.raw`[$_\p{XID_Start}][$\p{XID_Continue}]*`
+
+const JAVA_PACKAGE_DECLARATION = new RegExp(
+  String.raw`^\s*package\s+(${JAVA_IDENTIFIER_PATTERN}(?:\.${JAVA_IDENTIFIER_PATTERN})*)\s*;`,
+  'mu'
+)
+
 /** Extracts the `package com.acme.app;` declaration from a Java source file (comment-safe). */
 export function extractJavaPackageName(sourceText: string): string | null {
-  const match = /^\s*package\s+([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s*;/m.exec(
-    packageDeclarationWindow(sourceText)
-  )
+  const match = JAVA_PACKAGE_DECLARATION.exec(packageDeclarationWindow(sourceText))
   return match ? match[1] : null
 }
 

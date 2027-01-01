@@ -112,7 +112,9 @@ export function SessionWaitingCard({
             <View style={styles.head}>
               <AgentSpinner status="waiting" largeQuestion />
               <Text style={styles.where} numberOfLines={1}>
-                {[row.entry.workspaceName, age].filter(Boolean).join(' · ')}
+                {[row.entry.workspaceName, row.entry.executionHost?.label, age]
+                  .filter(Boolean)
+                  .join(' · ')}
               </Text>
               <Pressable
                 accessibilityRole="button"
