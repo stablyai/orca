@@ -16,7 +16,9 @@ const SharedWith = lazyZodSchema(() =>
   z.object({
     /** Whoever has the bot, later ones too. */
     everyone: z.boolean(),
-    accountIds: z.array(z.string())
+    accountIds: z.array(z.string()),
+    /** Who of them has opened it since; for the others it is new. */
+    openedBy: z.array(z.string()).optional()
   })
 )
 export type BotChatShare = z.infer<typeof SharedWith>
