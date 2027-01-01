@@ -10,7 +10,8 @@ import {
 } from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
 import {
   materializeTaskPageItemList,
-  overlayPendingOnTaskPagePages
+  overlayPendingOnTaskPagePages,
+  pruneTaskPagePagesAfterCreatedRelease
 } from './task-page-github-work-item-mutation-pages'
 import { taskPageGitHubItemKey } from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
 
@@ -187,13 +188,28 @@ describe('materializeTaskPageItemList with a created issue', () => {
     expect(rows.map((row) => row.id)).toEqual(['issue:33'])
   })
 
-  it('releases retention when a deeper page already carries the created issue', () => {
-    // Why: during the index lag newer issues can push the created one to page two; the next
-    // page fetch must end the retention instead of leaving a stale copy on page zero.
+  it('releases retention when a later page materialization sees the issue in search rows', () => {
+    // Why: quiet refreshes of deeper pages land through materialize with pageIndex > 0;
+    // adoption must end retention there too, while injection stays page-zero-only.
     const created = workItem(41, '2026-01-05T00:00:00Z')
     registerCreated(created)
-    overlayPendingOnTaskPagePages([[created, workItem(40, '2026-01-04T00:00:00Z')]])
+    const rows = materializeTaskPageItemList({
+      networkItems: [created, workItem(40, '2026-01-04T00:00:00Z')],
+      previousItems: [],
+      queryKey: QUERY,
+      pageIndex: 1
+    })
+    expect(rows.map((row) => row.id)).toEqual(['issue:41', 'issue:40'])
     expect(getTaskPageGitHubPendingCreatedIssue('repo-1', 'issue:41')).toBeUndefined()
+  })
+
+  it('never releases retention from a rendered page passed to the overlay', () => {
+    // Why: the overlay receives pages that already contain the injected stub (cache
+    // reconciliation); releasing there would retire retention before search adopted the row.
+    const created = workItem(44, '2026-01-06T00:00:00Z')
+    registerCreated(created)
+    overlayPendingOnTaskPagePages([[created, workItem(20, '2026-01-01T00:00:00Z')]])
+    expect(getTaskPageGitHubPendingCreatedIssue('repo-1', 'issue:44')).toBeDefined()
   })
 
   it('evicts repeatedly when several created rows overflow one page', () => {
@@ -209,6 +225,19 @@ describe('materializeTaskPageItemList with a created issue', () => {
       pageSize: 2
     })
     expect(rows.map((row) => row.id)).toEqual(['issue:43', 'issue:42'])
+  })
+
+  it('prunes the stale created copy from cached pages after adoption elsewhere', () => {
+    const created = workItem(45, '2026-01-06T00:00:00Z')
+    registerCreated(created)
+    const nextPages = pruneTaskPagePagesAfterCreatedRelease(
+      [[created, workItem(20, '2026-01-01T00:00:00Z')], [workItem(40, '2026-01-02T00:00:00Z')]],
+      new Set([taskPageGitHubItemKey('repo-1', 'issue:45')]),
+      1
+    )
+    expect(nextPages[0]?.map((row) => row.id)).toEqual(['issue:20'])
+    // The fetched page keeps its authoritative row.
+    expect(nextPages[1]?.map((row) => row.id)).toEqual(['issue:40'])
   })
 
   it('logs the decision reason when search adoption releases a created row', () => {

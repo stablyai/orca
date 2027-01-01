@@ -8,9 +8,7 @@ import {
   getStickyHideEntry,
   hasConfirmedAuthorityForItem,
   hasPendingTaskPageGitHubOpsForItem,
-  deleteTaskPageGitHubPendingCreatedIssue,
   listFreshTaskPageGitHubPendingCreatedIssues,
-  logTaskPageGitHubCreatedIssue,
   releaseTaskPageGitHubCreatedIssuesSeen,
   resolveItemSourceScope
 } from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
@@ -105,23 +103,16 @@ export function materializeTaskPageItemList(args: {
 }): GitHubWorkItem[] {
   const overlaid = applyPendingTaskPageGitHubMutationsToItems(args.networkItems)
   const byKey = new Map(overlaid.map((item) => [taskPageGitHubItemKey(item.repoId, item.id), item]))
+  // Adoption is visible in raw search rows on any page: release retention wherever they land.
+  const releasedKeys = releaseTaskPageGitHubCreatedIssuesSeen(args.networkItems)
   // Why page zero only: the created row stands in for page one of the current query until search catches up.
   const createdEntries =
-    args.pageIndex === 0 ? listFreshTaskPageGitHubPendingCreatedIssues(args.queryKey) : []
-  const pendingCreatedKeys = new Set<string>()
-  for (const entry of createdEntries) {
-    if (byKey.has(entry.itemKey)) {
-      // Search already returns the issue: the network row takes over and retention ends.
-      deleteTaskPageGitHubPendingCreatedIssue(entry.repoId, entry.itemId)
-      logTaskPageGitHubCreatedIssue({
-        repoId: entry.repoId,
-        itemId: entry.itemId,
-        reason: 'created-release-by-search'
-      })
-      continue
-    }
-    pendingCreatedKeys.add(entry.itemKey)
-  }
+    args.pageIndex === 0
+      ? listFreshTaskPageGitHubPendingCreatedIssues(args.queryKey).filter(
+          (entry) => !releasedKeys.has(entry.itemKey)
+        )
+      : []
+  const pendingCreatedKeys = new Set(createdEntries.map((entry) => entry.itemKey))
   const protectedKeys = new Set(pendingCreatedKeys)
   for (const item of args.previousItems) {
     const k = taskPageGitHubItemKey(item.repoId, item.id)
@@ -221,10 +212,30 @@ export function reconcileTaskPagePagesAfterQuietRefresh(args: {
 export function overlayPendingOnTaskPagePages(
   pages: readonly GitHubWorkItem[][]
 ): GitHubWorkItem[][] {
-  // Why release here: page fetches (pagination, restored pages) land through overlay only,
-  // and a created issue surfacing on any page ends its retention everywhere.
-  for (const page of pages) {
-    releaseTaskPageGitHubCreatedIssuesSeen(page)
-  }
+  // Why no adoption release here: callers feed rendered pages that already contain the
+  // injected stub; releasing from them would retire retention before search caught up.
+  // Raw fetched rows release through materializeTaskPageItemList instead.
   return pages.map((page) => applyPendingTaskPageGitHubMutationsToItems(page))
+}
+/**
+ * After adoption on a fetched page, drop the stub copies still sitting on other cached pages
+ * (#98799). Returns the same array identity when nothing changed.
+ */
+export function pruneTaskPagePagesAfterCreatedRelease(
+  pages: readonly (GitHubWorkItem[] | null)[],
+  releasedKeys: ReadonlySet<string>,
+  fetchedPage: number
+): (GitHubWorkItem[] | null)[] {
+  if (releasedKeys.size === 0) {
+    return pages as (GitHubWorkItem[] | null)[]
+  }
+  return pages.map((page, index) => {
+    if (index === fetchedPage || !page) {
+      return page
+    }
+    const kept = page.filter(
+      (item) => !releasedKeys.has(taskPageGitHubItemKey(item.repoId, item.id))
+    )
+    return kept.length === page.length ? page : kept
+  })
 }

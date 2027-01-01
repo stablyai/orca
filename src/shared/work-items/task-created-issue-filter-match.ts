@@ -17,14 +17,12 @@ export type TaskCreatedIssueFilterMatch = {
 export type TaskCreatedIssueFilterMatchInput = {
   /** The applied Tasks search text, qualifiers included. */
   query: string
-  /** The viewer's GitHub login, or null before the first read lands. */
-  viewerLogin: string | null
   /**
-   * False when the creating account is not provably the desktop viewer (SSH/runtime host or
-   * GHE source context — the same condition that makes @me soft-hide skip). Author identity
-   * and viewer-resolved `@me` then cannot be evaluated locally, so those filters decline.
+   * The login GitHub search resolves `@me` and authorship through for the created row: the
+   * repo's bound account when one is known, else the desktop viewer. Null (unreachable
+   * runtime/SSH target, or no viewer read yet) declines every identity-dependent filter.
    */
-  creatorIsViewer?: boolean
+  identityLogin: string | null
   title: string
   body: string
   labels: readonly string[]
@@ -37,11 +35,11 @@ export type TaskCreatedIssueFilterMatchInput = {
 const COLON_LIKE = /\S:/
 const OPERATOR_TOKEN = new Set(['AND', 'OR', 'NOT'])
 
-function resolveAtMe(value: string, viewerLogin: string | null): string | null {
+function resolveAtMe(value: string, identityLogin: string | null): string | null {
   if (value !== '@me') {
     return value.toLowerCase()
   }
-  return viewerLogin === null ? null : viewerLogin.toLowerCase()
+  return identityLogin === null ? null : identityLogin.toLowerCase()
 }
 
 function hasCommaList(values: readonly string[]): boolean {
@@ -81,7 +79,7 @@ export function taskCreatedIssueMatchesFilter(
   input: TaskCreatedIssueFilterMatchInput
 ): TaskCreatedIssueFilterMatch {
   const parsed = parseTaskQuery(input.query)
-  // A new issue is an open, unmerged, non-draft issue authored by the viewer.
+  // A new issue is an open, unmerged, non-draft issue authored by the identity account.
   if (parsed.scope === 'pr' || parsed.draft) {
     return { match: false, reason: 'created-skip-filter-mismatch' }
   }
@@ -95,23 +93,20 @@ export function taskCreatedIssueMatchesFilter(
     return { match: false, reason: 'created-skip-unknown-qualifier' }
   }
   if (parsed.authors.length > 0) {
-    // The creator is the viewer, so any listed author (GitHub ORs repeated qualifiers) must be the viewer.
-    // Under a foreign identity (SSH/runtime/GHE) the creator login is simply unknown here.
-    if (input.viewerLogin === null || input.creatorIsViewer === false) {
+    // The creator is the identity login, so any listed author (GitHub ORs repeated
+    // qualifiers) must be it; without a known identity the comparison is impossible.
+    if (input.identityLogin === null) {
       return { match: false, reason: 'created-skip-unknown-qualifier' }
     }
-    const viewer = input.viewerLogin.toLowerCase()
-    const anyMatches = parsed.authors.some((value) => resolveAtMe(value, viewer) === viewer)
+    const identity = input.identityLogin.toLowerCase()
+    const anyMatches = parsed.authors.some((value) => resolveAtMe(value, identity) === identity)
     if (!anyMatches) {
       return { match: false, reason: 'created-skip-filter-mismatch' }
     }
   }
   if (parsed.assignee !== null) {
-    if (parsed.assignee.toLowerCase() === '@me' && input.creatorIsViewer === false) {
-      // GitHub resolves @me by the search host's account, which the local viewer does not name.
-      return { match: false, reason: 'created-skip-unknown-qualifier' }
-    }
-    const target = resolveAtMe(parsed.assignee, input.viewerLogin)
+    // Search resolves @me through the creating account too: the same identity login.
+    const target = resolveAtMe(parsed.assignee, input.identityLogin)
     if (target === null) {
       return { match: false, reason: 'created-skip-unknown-qualifier' }
     }

@@ -15,14 +15,14 @@ describe('taskCreatedIssueMatchesFilter', () => {
     expect(
       taskCreatedIssueMatchesFilter({
         query: 'is:issue is:open',
-        viewerLogin: 'alice',
+        identityLogin: 'alice',
         ...created
       }).reason
     ).toBe('created-insert')
     expect(
       taskCreatedIssueMatchesFilter({
         query: '',
-        viewerLogin: 'alice',
+        identityLogin: 'alice',
         ...created
       }).reason
     ).toBe('created-insert')
@@ -32,14 +32,14 @@ describe('taskCreatedIssueMatchesFilter', () => {
     expect(
       taskCreatedIssueMatchesFilter({
         query: 'assignee:@me is:issue is:open',
-        viewerLogin: 'alice',
+        identityLogin: 'alice',
         ...created
       }).match
     ).toBe(true)
     expect(
       taskCreatedIssueMatchesFilter({
         query: 'assignee:@me is:issue is:open',
-        viewerLogin: 'alice',
+        identityLogin: 'alice',
         ...created,
         assigneeLogins: []
       }).reason
@@ -47,7 +47,7 @@ describe('taskCreatedIssueMatchesFilter', () => {
     expect(
       taskCreatedIssueMatchesFilter({
         query: 'assignee:@me is:issue is:open',
-        viewerLogin: null,
+        identityLogin: null,
         ...created
       }).reason
     ).toBe('created-skip-unknown-qualifier')
@@ -57,21 +57,21 @@ describe('taskCreatedIssueMatchesFilter', () => {
     expect(
       taskCreatedIssueMatchesFilter({
         query: 'author:@me is:issue is:open',
-        viewerLogin: 'alice',
+        identityLogin: 'alice',
         ...created
       }).match
     ).toBe(true)
     expect(
       taskCreatedIssueMatchesFilter({
         query: 'author:bob is:issue',
-        viewerLogin: 'alice',
+        identityLogin: 'alice',
         ...created
       }).match
     ).toBe(false)
     expect(
       taskCreatedIssueMatchesFilter({
         query: 'author:bob is:issue',
-        viewerLogin: null,
+        identityLogin: null,
         ...created
       }).reason
     ).toBe('created-skip-unknown-qualifier')
@@ -81,14 +81,14 @@ describe('taskCreatedIssueMatchesFilter', () => {
     expect(
       taskCreatedIssueMatchesFilter({
         query: 'is:issue label:bug',
-        viewerLogin: 'alice',
+        identityLogin: 'alice',
         ...created
       }).match
     ).toBe(true)
     expect(
       taskCreatedIssueMatchesFilter({
         query: 'is:issue label:feature',
-        viewerLogin: 'alice',
+        identityLogin: 'alice',
         ...created
       }).match
     ).toBe(false)
@@ -96,7 +96,7 @@ describe('taskCreatedIssueMatchesFilter', () => {
     expect(
       taskCreatedIssueMatchesFilter({
         query: 'is:issue label:Bug',
-        viewerLogin: 'alice',
+        identityLogin: 'alice',
         ...created
       }).match
     ).toBe(true)
@@ -105,7 +105,7 @@ describe('taskCreatedIssueMatchesFilter', () => {
   it('rejects PR-shaped queries for a newly created issue', () => {
     for (const query of ['is:pr is:open', 'author:@me is:pr', 'is:issue is:closed', 'is:draft']) {
       expect(
-        taskCreatedIssueMatchesFilter({ query, viewerLogin: 'alice', ...created }).reason
+        taskCreatedIssueMatchesFilter({ query, identityLogin: 'alice', ...created }).reason
       ).toBe('created-skip-filter-mismatch')
     }
   })
@@ -114,21 +114,21 @@ describe('taskCreatedIssueMatchesFilter', () => {
     expect(
       taskCreatedIssueMatchesFilter({
         query: 'button',
-        viewerLogin: 'alice',
+        identityLogin: 'alice',
         ...created
       }).match
     ).toBe(true)
     expect(
       taskCreatedIssueMatchesFilter({
         query: 'Safari Login',
-        viewerLogin: 'alice',
+        identityLogin: 'alice',
         ...created
       }).match
     ).toBe(true)
     expect(
       taskCreatedIssueMatchesFilter({
         query: 'firefox',
-        viewerLogin: 'alice',
+        identityLogin: 'alice',
         ...created
       }).match
     ).toBe(false)
@@ -140,7 +140,7 @@ describe('taskCreatedIssueMatchesFilter', () => {
       expect(
         taskCreatedIssueMatchesFilter({
           query,
-          viewerLogin: 'alice',
+          identityLogin: 'alice',
           title: 'Relogin loop',
           body: 'A SafariOnly quirk',
           labels: [],
@@ -151,39 +151,28 @@ describe('taskCreatedIssueMatchesFilter', () => {
     }
   })
 
-  it('declines author and @me filters when the creating identity is not the local viewer', () => {
-    // Why: the issue is authored by the target repo's account (SSH/runtime/GHE), which the
-    // desktop viewer login cannot identify; GitHub resolves @me there, not here.
+  it('declines author and @me filters when the creating identity is unknown, and uses the bound account otherwise', () => {
+    // Why: search resolves @me through the creating account, not the unscoped desktop viewer;
+    // when that login is unknown (unreachable runtime/SSH target) identity filters decline.
+    for (const query of ['author:@me is:issue', 'author:bob is:issue', 'assignee:@me is:issue']) {
+      expect(
+        taskCreatedIssueMatchesFilter({ query, identityLogin: null, ...created }).reason,
+        query
+      ).toBe('created-skip-unknown-qualifier')
+    }
+    // Why: a repo bound to another known account authors with that login, and search @me means it too.
     expect(
       taskCreatedIssueMatchesFilter({
-        query: 'author:@me is:issue',
-        viewerLogin: 'alice',
-        creatorIsViewer: false,
+        query: 'author:ci-bot is:issue',
+        identityLogin: 'ci-bot',
         ...created
-      }).reason
-    ).toBe('created-skip-unknown-qualifier')
-    expect(
-      taskCreatedIssueMatchesFilter({
-        query: 'author:bob is:issue',
-        viewerLogin: 'alice',
-        creatorIsViewer: false,
-        ...created
-      }).reason
-    ).toBe('created-skip-unknown-qualifier')
-    expect(
-      taskCreatedIssueMatchesFilter({
-        query: 'assignee:@me is:issue',
-        viewerLogin: 'alice',
-        creatorIsViewer: false,
-        ...created
-      }).reason
-    ).toBe('created-skip-unknown-qualifier')
+      }).match
+    ).toBe(true)
     // Why: a literal assignee needs no identity — the submitted list already names them.
     expect(
       taskCreatedIssueMatchesFilter({
         query: 'assignee:alice is:issue',
-        viewerLogin: 'alice',
-        creatorIsViewer: false,
+        identityLogin: null,
         ...created
       }).match
     ).toBe(true)
@@ -202,7 +191,7 @@ describe('taskCreatedIssueMatchesFilter', () => {
       'is:issue label:bug,security'
     ]) {
       expect(
-        taskCreatedIssueMatchesFilter({ query, viewerLogin: 'alice', ...created }).reason,
+        taskCreatedIssueMatchesFilter({ query, identityLogin: 'alice', ...created }).reason,
         query
       ).toBe('created-skip-unknown-qualifier')
     }

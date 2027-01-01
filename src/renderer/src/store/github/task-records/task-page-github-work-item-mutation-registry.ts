@@ -304,24 +304,29 @@ export function listFreshTaskPageGitHubPendingCreatedIssues(
 }
 /**
  * Search adoption can surface the created issue on any page while page zero still misses it
- * (newer rows push it down), so a page fetch that carries it ends retention too.
+ * (newer rows push it down), so a raw fetched page that carries it ends retention too.
+ * Returns the released item keys so callers can prune stale copies from other pages.
  */
 export function releaseTaskPageGitHubCreatedIssuesSeen(
   items: readonly { repoId: string; id: string }[]
-): void {
+): ReadonlySet<string> {
+  const released = new Set<string>()
   if (pendingCreatedIssueByKey.size === 0) {
-    return
+    return released
   }
   for (const item of items) {
-    const entry = pendingCreatedIssueByKey.get(taskPageGitHubItemKey(item.repoId, item.id))
+    const itemKey = taskPageGitHubItemKey(item.repoId, item.id)
+    const entry = pendingCreatedIssueByKey.get(itemKey)
     if (!entry || (mutationQueryKey !== null && entry.queryKey !== mutationQueryKey)) {
       continue
     }
-    pendingCreatedIssueByKey.delete(taskPageGitHubItemKey(item.repoId, item.id))
+    pendingCreatedIssueByKey.delete(itemKey)
+    released.add(itemKey)
     logTaskPageGitHubCreatedIssue({
       repoId: entry.repoId,
       itemId: entry.itemId,
       reason: 'created-release-by-search'
     })
   }
+  return released
 }

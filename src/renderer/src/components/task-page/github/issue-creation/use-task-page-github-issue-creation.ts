@@ -29,8 +29,7 @@ function retainCreatedIssueInList(args: {
   selectedRepos: readonly { id: string }[]
   targetRepoId: string
   appliedTaskSearch: string
-  githubViewerLogin: string | null
-  creatorIsViewer: boolean
+  identityLogin: string | null
   body: string
   queryKey: string
 }): void {
@@ -45,8 +44,7 @@ function retainCreatedIssueInList(args: {
   }
   const decision = taskCreatedIssueMatchesFilter({
     query: args.appliedTaskSearch,
-    viewerLogin: args.githubViewerLogin,
-    creatorIsViewer: args.creatorIsViewer,
+    identityLogin: args.identityLogin,
     title: args.stub.title,
     body: args.body,
     labels: args.stub.labels,
@@ -215,11 +213,13 @@ export function useTaskPageGitHubIssueCreation(
         selectedRepos,
         targetRepoId: newIssueTargetRepo.id,
         appliedTaskSearch,
-        githubViewerLogin,
-        // Why: a runtime/SSH/GHE target creates as an account the local viewer cannot name,
-        // so author identity and viewer-resolved @me are unprovable there.
-        creatorIsViewer:
-          !newIssueRuntimeTarget && !shouldSkipLocalViewerQualifiers(newIssueSourceContext),
+        // Why: search resolves @me and authorship through the account that creates the issue —
+        // the repo's bound login when set, else the local default the unscoped viewer read names.
+        // Through a runtime/SSH target neither is observable here, so identity stays unknown.
+        identityLogin:
+          !newIssueRuntimeTarget && !shouldSkipLocalViewerQualifiers(newIssueSourceContext)
+            ? (newIssueTargetRepo.ghAccount?.user ?? githubViewerLogin)
+            : null,
         // Why: on a body-save warning GitHub never stored the body, so body-derived keyword
         // matches are not provable and only title facts may justify an insert.
         body: result.bodySaveWarning ? '' : newIssueBody,
