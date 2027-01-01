@@ -145,8 +145,13 @@ function BrowserHistoryDialogContent({
   const [opener] = useState(typingFocusTarget)
   // The address bar selects all of its text on focus, so the next key would replace a half-typed address.
   const [openerSelection] = useState(() =>
-    opener instanceof HTMLInputElement
-      ? ([opener.selectionStart, opener.selectionEnd] as const)
+    // Number fields have no selection to keep.
+    opener instanceof HTMLInputElement && opener.selectionStart !== null
+      ? ([
+          opener.selectionStart,
+          opener.selectionEnd,
+          opener.selectionDirection ?? undefined
+        ] as const)
       : null
   )
   const openedRowRef = useRef(false)
@@ -187,7 +192,11 @@ function BrowserHistoryDialogContent({
       onCloseAutoFocus={(event) => {
         if (!openedRowRef.current && opener) {
           returnFocusFromBody(opener)
-          if (openerSelection && opener instanceof HTMLInputElement) {
+          if (
+            openerSelection &&
+            opener instanceof HTMLInputElement &&
+            document.activeElement === opener
+          ) {
             opener.setSelectionRange(...openerSelection)
           }
           return
