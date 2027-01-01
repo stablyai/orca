@@ -1,8 +1,21 @@
 // A folder picker on a paired computer, pushed inside a sheet: bot import's "Choose a folder", Add project's Open folder.
 import { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native'
+import {
+  ActivityIndicator,
+  FlatList,
+  Keyboard,
+  Pressable,
+  StyleSheet,
+  Text,
+  View
+} from 'react-native'
 import { ArrowUp, Folder, FolderGit2, FolderOpen } from 'lucide-react-native'
-import { MobileLoadErrorState, MobileStateView } from '../components/feedback/MobileStateView'
+import { MobileSearchField } from '../components/controls/MobileSearchField'
+import {
+  MobileLoadErrorState,
+  MobileNoMatchState,
+  MobileStateView
+} from '../components/feedback/MobileStateView'
 import { LIST_LEADING_INSET, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { SheetPrimaryButton } from '../components/sheets/SheetPrimaryButton'
@@ -21,6 +34,7 @@ import {
   isHostDriveList
 } from './host-folder-paths'
 import { WaitSpinner } from '../components/feedback/WaitSpinner'
+import { searchHostFolders } from './host-folder-search'
 
 /** A folder picked on the computer: its path there, how it reads with `~`, and what's in it. */
 export type HostFolder = {
@@ -72,6 +86,8 @@ export function HostFolderBrowserPage(props: {
   } | null>(null)
   const [opening, setOpening] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
+  // Narrows the folder showing; opening another starts it over.
+  const [query, setQuery] = useState('')
   // Back past a folder still opening drops its answer.
   const navigation = useRef(0)
   useEffect(() => {
@@ -117,6 +133,7 @@ export function HostFolderBrowserPage(props: {
       return
     }
     if (stack.length > 1) {
+      setQuery('')
       setStack(stack.slice(0, -1))
     } else {
       props.onBack()
@@ -140,10 +157,12 @@ export function HostFolderBrowserPage(props: {
       return
     }
     const at = ++navigation.current
+    Keyboard.dismiss()
     setOpening(rowKey)
     try {
       const next = await readHostDirectory(client, path, { markGitRepos })
       if (at === navigation.current) {
+        setQuery('')
         setStack(mode === 'push' ? [...stack, next] : [next])
       }
     } catch (error) {
@@ -159,6 +178,7 @@ export function HostFolderBrowserPage(props: {
   const entries = current ? shownEntries(current) : []
   // Only folders can be picked; a folder full of files would cost a row each.
   const folders = entries.filter((entry) => entry.isDirectory)
+  const matches = searchHostFolders(folders, query)
   const parent = current ? hostParentPath(current) : null
   // Up to a folder already under this one is Back; above the first folder, it replaces the stack.
   const up = () => {
@@ -214,8 +234,15 @@ export function HostFolderBrowserPage(props: {
         <MobileStateView loading title={t('hostFolders.loadingFolders', 'Loading folders…')} />
       ) : (
         <>
+          {folders.length > 0 ? (
+            <MobileSearchField
+              value={query}
+              onChangeText={setQuery}
+              placeholder={t('hostFolders.searchFolders', 'Search folders')}
+            />
+          ) : null}
           <SectionHeader
-            first
+            first={folders.length === 0}
             clipMiddle
             title={folder?.shown ?? t('hostFolders.computer', 'Computer')}
             trailing={
@@ -241,9 +268,16 @@ export function HostFolderBrowserPage(props: {
           <View style={styles.list}>
             {folders.length === 0 ? (
               <MobileStateView icon={FolderOpen} title={t('hostFolders.noFolders', 'No folders')} />
+            ) : matches.length === 0 ? (
+              <MobileNoMatchState
+                message={t('hostFolders.noMatch', 'No folders match “{{query}}”', {
+                  query: query.trim()
+                })}
+                onClear={() => setQuery('')}
+              />
             ) : (
               <FlatList
-                data={folders}
+                data={matches}
                 keyExtractor={(entry) => entry.name}
                 style={styles.group}
                 keyboardShouldPersistTaps="handled"

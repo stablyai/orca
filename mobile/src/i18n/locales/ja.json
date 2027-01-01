@@ -10676,7 +10676,9 @@
     "computer": "コンピュータ",
     "enclosingFolder": "上のフォルダー",
     "chooseADrive": "ドライブを選択",
-    "selectFolder": "フォルダーを選択"
+    "selectFolder": "フォルダーを選択",
+    "searchFolders": "フォルダーを検索",
+    "noMatch": "「{{query}}」に一致するフォルダーはありません"
   },
   "projectAdmission": {
     "openFolder": "フォルダーを開く",
