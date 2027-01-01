@@ -56,7 +56,7 @@ import { toHostFilesystemPath } from '../../../filesystem/host-tree-removal'
 import { prepareUnlessDistroStopped } from './worktree-preparation-stopped-distro'
 import { timePhase, type ConsumePreparedWorktreeArgs } from './worktree-preparation-consumption'
 
-import { getRepoRoutingConnectionId } from '#shared/execution-host/execution-host'
+import { isRepoOnCatalogHost, LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 
 export { hasPendingPreparations as hasPendingWorktreeCreatePreparations } from './worktree-create-preparation-pool'
 
@@ -78,6 +78,7 @@ export type PreparedWorktreeCreateAttempt =
   | { status: 'miss'; reason: PreparedCheckoutMissReason; rearm?: () => void }
 
 export type WorktreePreparationStore = Omit<ProjectRuntimeResolutionStore, 'getSettings'> & {
+  getRepoForHost: NonNullable<ProjectRuntimeResolutionStore['getRepoForHost']>
   getSettings(): Pick<
     Parameters<typeof getWorktreePathSettings>[1],
     'workspaceDir' | 'nestWorkspaces'
@@ -102,7 +103,7 @@ async function prepareWorktreeCreateInBackground(
   baseBranch: string,
   beforeMaterialization?: Promise<void>
 ): Promise<void> {
-  if (getRepoRoutingConnectionId(repo) || isFolderRepo(repo)) {
+  if (!isRepoOnCatalogHost(repo) || isFolderRepo(repo)) {
     return
   }
   const options = getLocalProjectWorktreeGitOptions(store, repo)
@@ -120,7 +121,16 @@ async function prepareWorktreeCreateInBackground(
     return
   }
   // Project removal already released this repo's checkouts; arming one now would orphan it.
-  if (store.getRepo && !store.getRepo(repo.id)) {
+  const canPrepare = (): boolean => {
+    const current = store.getRepoForHost(repo.id, LOCAL_EXECUTION_HOST_ID)
+    return Boolean(
+      current &&
+      isRepoOnCatalogHost(current) &&
+      current.path === repo.path &&
+      !isFolderRepo(current)
+    )
+  }
+  if (!canPrepare()) {
     return
   }
   const args = {
@@ -130,7 +140,7 @@ async function prepareWorktreeCreateInBackground(
     canonicalBase,
     options,
     beforeMaterialization,
-    canPrepare: () => !store.getRepo || Boolean(store.getRepo(repo.id))
+    canPrepare
   }
   return prepareUnlessDistroStopped(args, startPreparation)
 }

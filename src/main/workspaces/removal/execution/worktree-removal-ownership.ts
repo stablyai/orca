@@ -9,7 +9,11 @@ import { parseWorktreeId } from '../../paths/worktree-logic'
 import type { RemoveWorktreeArgs, WorktreeRemovalContext } from './worktree-removal-request'
 import { killAllProcessesForWorktree } from '../../../runtime/workspaces/removal/lazy-worktree-teardown'
 import type { Store } from '../../../persistence/loading-store/store'
-import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 
 import type { Repo } from '#shared/repository/repo-types'
 import {
@@ -18,7 +22,10 @@ import {
 } from '../worktree-removal-repo-owner'
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
-import { removeWorktreeMetaRow } from '../../../persistence/host-qualified-worktree-meta'
+import {
+  removeWorktreeMetaRow,
+  resolveWorktreeMetaOwner
+} from '../../../persistence/host-qualified-worktree-meta'
 import { pruneWorktreePRRefreshAliases } from '../../../github/pull-requests/refresh/pr-refresh-coordinator'
 import { dropOrcaCreatedAgentTrustForRemovedWorktree } from '../../../runtime/workspaces/removal/worktree-removal-agent-trust-cleanup'
 import {
@@ -100,7 +107,7 @@ export function resolveWorktreeRemovalOwnerHostId(
 ): ExecutionHostId | undefined {
   return (
     fallbackHostId ??
-    (repo ? getRepoExecutionHostId(repo) : store.getWorktreeMeta(worktreeId)?.hostId)
+    (repo ? getRepoExecutionHostId(repo) : resolveWorktreeMetaOwner(store, worktreeId)?.hostId)
   )
 }
 
@@ -122,17 +129,17 @@ export function removeWorktreeMetadataAndTransientState(
 ): Promise<void> {
   const persistedHostId = store.getWorktreeMeta(worktreeId)?.hostId
   const repoId = getRepoIdFromWorktreeId(worktreeId)
-  const worktreeOwnedByOtherHost = Boolean(hostId && persistedHostId && persistedHostId !== hostId)
+  const removalHost = hostId ?? persistedHostId
   const preservesSameIdOwner =
-    worktreeOwnedByOtherHost ||
+    Boolean(hostId && persistedHostId && persistedHostId !== hostId) ||
     Boolean(hostId && hasWorktreeRemovalRepoOwnerOnOtherHost(store, repoId, hostId))
   // Path-derived IDs are reusable; retire old process state before a new workspace can inherit it.
   removeWorktreeMetaRow(store, worktreeId, hostId)
   // Status retirement is host/pane-scoped, even when another owner keeps the same workspace ID.
-  agentHookServer.dropStatusEntriesForRemovedWorktree(worktreeId, hostId ?? persistedHostId)
+  agentHookServer.dropStatusEntriesForRemovedWorktree(worktreeId, removalHost)
   // Why: trust is keyed by this path in local files; another host's repo copy doesn't use it.
   const pretrustDrop =
-    options.dropAgentTrust && !worktreeOwnedByOtherHost
+    options.dropAgentTrust && (removalHost ?? LOCAL_EXECUTION_HOST_ID) === LOCAL_EXECUTION_HOST_ID
       ? dropOrcaCreatedAgentTrustForRemovedWorktree(worktreeId)
       : undefined
   if (!preservesSameIdOwner) {

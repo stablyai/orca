@@ -55,7 +55,7 @@ let repo: Repo
 const store = partialRuntimeStore({
   getProjects: () => [],
   getRepos: () => [repo],
-  getRepo: () => repo,
+  getRepoForHost: (id, hostId) => (id === repo.id && hostId === 'local' ? repo : undefined),
   getSettings: () => ({ workspaceDir: join(root, 'workspaces'), nestWorkspaces: false })
 })
 const prepare = () => prepareWorktreeCreateForRepo(store, repo, 'main')
@@ -94,6 +94,22 @@ afterEach(async () => {
   linked.inStoppedDistro = false
   await _resetWorktreeCreatePreparationsForTests()
   rmSync(root, { recursive: true, force: true })
+})
+
+it('does not prepare a checkout for a removed local repo when its SSH twin remains', async () => {
+  const sshTwin: Repo = { ...repo, path: '/remote/repo', connectionId: 'box' }
+  const remainingStore = partialRuntimeStore({
+    getProjects: () => [],
+    getRepos: () => [sshTwin],
+    getRepo: () => sshTwin,
+    getRepoForHost: (id, hostId) =>
+      id === sshTwin.id && hostId === 'ssh:box' ? sshTwin : undefined,
+    getSettings: () => ({ workspaceDir: join(root, 'workspaces'), nestWorkspaces: false })
+  })
+
+  await prepareWorktreeCreateForRepo(remainingStore, repo, 'main')
+
+  expect(prepared()).toEqual([])
 })
 
 it('neither prepares nor discards a checkout while a linked worktree is in a stopped distro', async () => {

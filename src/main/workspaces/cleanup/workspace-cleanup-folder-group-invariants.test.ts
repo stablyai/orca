@@ -19,7 +19,8 @@ function createStubStore(): RuntimeStore {
     getAllWorkspaceLineage: () => ({}),
     getAllWorktreeLineage: () => ({}),
     getAllCrossStoreWorkspaceLineage: () => ({}),
-    getWorktreeMeta: () => undefined
+    getWorktreeMeta: () => undefined,
+    peekWorktreeMetaForHost: () => undefined
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal test double implementing only the RuntimeStore methods read by buildFolderMembership.
   return raw as unknown as RuntimeStore
@@ -259,7 +260,8 @@ describe('workspace cleanup folder-group and paired-host invariants', () => {
         'wt-c': { parentWorktreeId: 'wt-b' }
       }),
       getAllCrossStoreWorkspaceLineage: () => ({}),
-      getWorktreeMeta: () => undefined
+      getWorktreeMeta: () => undefined,
+      peekWorktreeMetaForHost: () => undefined
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal test double implementing only the RuntimeStore methods read by buildFolderMembership.
     const store = raw as unknown as RuntimeStore

@@ -1,3 +1,4 @@
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { removeWorktree } from '../../../git/worktrees/removal/worktree-removal'
 import { invalidateSparseCheckoutState } from '../../../git/worktrees/sparse-checkout/worktree-sparse-checkout-cache'
 import { tryRemoveEmptyHostDirectory } from '../../../git/worktrees/removal/prunable-worktree-registration-removal'
@@ -148,9 +149,8 @@ function isUnforcedDeleteWithoutRow({ args, removedMeta }: UnregisteredRemoval):
 
 /** Runs before the last checkout check, so a replacement never inherits this trust, even if that check throws. */
 async function dropProvenGoneCheckoutTrust(removal: UnregisteredRemoval): Promise<void> {
-  const { context, args, removalHostId } = removal
-  const rowHostId = context.store.getWorktreeMeta(args.worktreeId)?.hostId
-  if (!rowHostId || rowHostId === removalHostId) {
+  const { args, removalHostId } = removal
+  if (removalHostId === LOCAL_EXECUTION_HOST_ID) {
     await dropOrcaCreatedAgentTrustForRemovedWorktree(args.worktreeId)
   }
 }

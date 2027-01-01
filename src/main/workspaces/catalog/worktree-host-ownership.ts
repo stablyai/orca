@@ -25,6 +25,9 @@ export function hasConflictingStoredWorktreeOwner(
   const expectedHostId = getRepoExecutionHostId(repo)
   const repoOwnerCount = countRepoOwners(store, repo.id)
   for (const worktreeId of worktreeIds) {
+    if (store.peekWorktreeMetaForHost(worktreeId, expectedHostId)?.hostId === expectedHostId) {
+      continue
+    }
     const meta = store.getWorktreeMeta(worktreeId)
     if (meta && (meta.hostId ? meta.hostId !== expectedHostId : repoOwnerCount > 1)) {
       return true
@@ -69,7 +72,10 @@ export function findExactRepoOwner(
     return undefined
   }
   if (indexed.length === 1) {
-    const candidate = store.getRepo(repoId)
+    const candidate = store.getRepoForHost(
+      repoId,
+      executionHostId ?? getRepoExecutionHostId(indexed[0])
+    )
     const owner = candidate ? resolveRepoOwnershipEvidence(candidate) : null
     return candidate &&
       owner?.status === 'owned' &&

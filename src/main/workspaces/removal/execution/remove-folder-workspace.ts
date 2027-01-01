@@ -24,7 +24,7 @@ import {
 } from '../folder-workspace-archive-hook'
 import {
   hostWorktreeTargetForRepo,
-  readWorktreeMetaForRepo
+  readWorktreeMetaForHost
 } from '../../../persistence/host-qualified-worktree-meta'
 import { getLocalProjectWorktreeGitOptions } from '../../execution-host/project-runtime-git-options'
 import { hasEffectiveArchiveScriptAsync } from '../../../workspace-hooks/archive-hook-config-lookup'
@@ -46,8 +46,7 @@ export async function removeFolderWorkspace(
   if (args.worktreeId === getFolderWorkspaceRootId(repo)) {
     throw new Error('Cannot delete the project root workspace. Remove the folder project instead.')
   }
-  const existingMeta =
-    readWorktreeMetaForRepo(store, args.worktreeId, repo) ?? store.getWorktreeMeta(args.worktreeId)
+  const existingMeta = readWorktreeMetaForHost(store, args.worktreeId, removalHostId)
   if (existingMeta?.taskFolderRoot) {
     // A Task Folder rooted in an offline distro is read below even when forced.
     assertWslBridgePathOnline(existingMeta.taskFolderRoot)

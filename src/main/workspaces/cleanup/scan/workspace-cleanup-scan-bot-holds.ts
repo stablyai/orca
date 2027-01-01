@@ -223,9 +223,7 @@ export async function collectManualScanBotHoldsSnapshot(args: {
     if (sharedHolds.status !== 'ok') {
       return sharedHolds
     }
-    const meta =
-      store.peekWorktreeMetaForHost(summary.worktreeId, LOCAL_EXECUTION_HOST_ID) ??
-      store.getWorktreeMeta(summary.worktreeId)
+    const meta = store.peekWorktreeMetaForHost(summary.worktreeId, LOCAL_EXECUTION_HOST_ID)
     const livePrs = collectWorktreePrItemRefs(
       toWorktreeReviewView(summary.branch, meta),
       repo,

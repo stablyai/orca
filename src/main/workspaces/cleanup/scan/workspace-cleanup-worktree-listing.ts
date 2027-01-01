@@ -13,7 +13,6 @@ import type { GitWorktreeInfo, Worktree } from '#shared/worktree/types'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { canonicalWorktreePath } from '../../../git/worktrees/catalog/worktree-path-comparison'
 import { mergeWorktree } from '../../catalog/worktree-metadata-merge'
-import { isWorktreeMetaOwnedByRepo } from '../../catalog/worktree-metadata-ownership'
 import { synthesizeDisconnectedSshCleanupCandidates } from './workspace-cleanup-disconnected-ssh'
 import { listWorkspaceCleanupFolderWorkspaces } from './workspace-cleanup-folder-workspaces'
 import { createCompanionCheckoutFilter } from './workspace-cleanup-companion-checkouts'
@@ -278,10 +277,7 @@ export async function discoverWorkspaceCleanupRepo(
       ? listWorkspaceCleanupFolderWorkspaces(store, repo, repoOwnerCount)
       : gitWorktrees.map((wt) => {
           const id = composeWorktreeId(repo.id, wt.path)
-          const meta = store.getWorktreeMeta(id)
-          const owned =
-            readWorktreeMetaForHost(store, id, route.hostId) ??
-            (isWorktreeMetaOwnedByRepo(repo, meta, repoOwnerCount) ? meta : undefined)
+          const owned = readWorktreeMetaForHost(store, id, route.hostId)
           return mergeWorktree(repo.id, wt, owned, repo.displayName)
         })
   const candidateWorktrees = targetWorktreeIds

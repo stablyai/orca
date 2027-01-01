@@ -30,7 +30,7 @@ import {
 // Structural typing lets narrowed runtime stores use the same resolution as workspace creation.
 export type ProjectRuntimeResolutionStore = {
   getProjects?: Store['getProjects']
-  getRepo?: Store['getRepo']
+  getRepoForHost?: Store['getRepoForHost']
   getSettings?: () => Partial<
     Pick<
       GlobalSettings,
@@ -51,12 +51,6 @@ function canResolveProjectRuntimeForRepo(
   store: ProjectRuntimeResolutionStore
 ): store is ResolvableStore {
   return typeof store.getProjects === 'function' && typeof store.getSettings === 'function'
-}
-
-function canResolveProjectRuntimeForWorktreeId(
-  store: ProjectRuntimeResolutionStore
-): store is ResolvableStore & { getRepo: NonNullable<ProjectRuntimeResolutionStore['getRepo']> } {
-  return canResolveProjectRuntimeForRepo(store) && typeof store.getRepo === 'function'
 }
 
 /** One local project's runtime, from the current WSL discovery caches. */
@@ -260,10 +254,7 @@ export function resolveLocalProjectRuntimeForWorktreeId(
   if (!store || !worktreeId) {
     return undefined
   }
-  if (!canResolveProjectRuntimeForWorktreeId(store)) {
-    return undefined
-  }
-  const repo = store.getRepo(getRepoIdFromWorktreeId(worktreeId))
+  const repo = store.getRepoForHost?.(getRepoIdFromWorktreeId(worktreeId), LOCAL_EXECUTION_HOST_ID)
   return repo ? resolveLocalProjectRuntimeForRepo(store, repo) : undefined
 }
 

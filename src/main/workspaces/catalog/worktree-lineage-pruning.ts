@@ -10,8 +10,12 @@ import type { Store } from '../../persistence/loading-store/store'
 import { isWslMoveRepoBlocked } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { isLocalWorktreeScanGenerationCurrent } from './local-worktree-scan-generation'
+import { readWorktreeMetaForHost } from '../../persistence/host-qualified-worktree-meta'
 
-type WorktreeLineagePruningStore = Pick<Store, 'getRepos' | 'getWorktreeMeta' | 'setWorktreeMeta'> &
+type WorktreeLineagePruningStore = Pick<
+  Store,
+  'getRepos' | 'getWorktreeMeta' | 'getWorktreeMetaForHost' | 'setWorktreeMeta'
+> &
   Partial<
     Pick<
       Store,
@@ -107,12 +111,14 @@ export function pruneLineageForMissingRepoWorktrees(
   for (const worktree of gitWorktrees) {
     liveIds.add(composeWorktreeId(repo.id, worktree.path))
   }
+  const expectedHostId = getRepoExecutionHostId(repo)
+  const readMeta = (id: string) => readWorktreeMetaForHost(store, id, expectedHostId)
   let livePathKeys: Set<string> | undefined
   const isLive = (worktreeId: string): boolean => {
     if (
       liveIds.has(worktreeId) ||
       preservedMetadataCandidateIds?.has(worktreeId) ||
-      store.getWorktreeMeta(worktreeId)?.archivedCheckout
+      readMeta(worktreeId)?.archivedCheckout
     ) {
       return true
     }
@@ -128,8 +134,8 @@ export function pruneLineageForMissingRepoWorktrees(
     }
     return livePathKeys.has(worktreeRetentionPathComparisonKey(worktreePath, platform))
   }
-  const expectedHostId = getRepoExecutionHostId(repo)
   const repoOwners = store.getRepos().filter((candidate) => candidate.id === repo.id)
+  // The lineage bucket still follows the first owner of the raw ID.
   const canMutateWorktree = (worktreeId: string): boolean => {
     const hostId = store.getWorktreeMeta(worktreeId)?.hostId
     return hostId ? hostId === expectedHostId : repoOwners.length === 1
@@ -166,7 +172,7 @@ export function pruneLineageForMissingRepoWorktrees(
       canMutateWorktree(lineage.parentWorktreeId) &&
       !isLive(lineage.parentWorktreeId)
     ) {
-      const parentMeta = store.getWorktreeMeta(lineage.parentWorktreeId)
+      const parentMeta = readMeta(lineage.parentWorktreeId)
       if (parentMeta?.instanceId === lineage.parentWorktreeInstanceId) {
         // Rotate once so path reuse cannot validate the missing parent's old identity.
         store.setWorktreeMeta(

@@ -1,4 +1,5 @@
 import type { Store } from '../../../persistence/loading-store/store'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { CreateWorktreeArgs, CreateWorktreeResult } from '#shared/worktree/create-types'
 import type { WorkspaceLineage } from '#shared/worktree/lineage-types'
 import type { Worktree } from '#shared/worktree/types'
@@ -37,7 +38,10 @@ export function assertAttachableParentWorkspace(
     console.warn(`[worktree-create] parent folder workspace not found: ${parentWorkspace}`)
     return
   }
-  if (parentScope.type === 'worktree' && !store.getWorktreeMeta(parentScope.worktreeId)) {
+  if (
+    parentScope.type === 'worktree' &&
+    !store.peekWorktreeMetaForHost(parentScope.worktreeId, LOCAL_EXECUTION_HOST_ID)
+  ) {
     console.warn(`[worktree-create] parent worktree workspace not found: ${parentWorkspace}`)
   }
 }
@@ -102,9 +106,11 @@ export function recordWorkspaceLineageForCreatedWorktree(
   }
   const parentWorktreeMeta =
     parentScope.type === 'worktree'
-      ? ((worktree.hostId
-          ? readWorktreeMetaForHost(store, parentScope.worktreeId, worktree.hostId)
-          : undefined) ?? store.getWorktreeMeta(parentScope.worktreeId))
+      ? readWorktreeMetaForHost(
+          store,
+          parentScope.worktreeId,
+          worktree.hostId ?? LOCAL_EXECUTION_HOST_ID
+        )
       : null
   if (parentScope.type === 'worktree' && !parentWorktreeMeta) {
     console.warn(`[worktree-create] parent worktree workspace disappeared: ${args.parentWorkspace}`)

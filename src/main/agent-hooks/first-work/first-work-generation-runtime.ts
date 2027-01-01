@@ -46,8 +46,7 @@ export function firstWorkGenerationRuntime(
   if (scope?.type === 'folder') {
     return folderGenerationRuntime(store, worktreeId, scope.folderWorkspaceId)
   }
-  // A repo on another host resolves no local runtime, so it names on this host as before.
-  const repo = store.getRepo?.(getRepoIdFromWorktreeId(worktreeId))
+  const repo = store.getRepoForHost?.(getRepoIdFromWorktreeId(worktreeId), LOCAL_EXECUTION_HOST_ID)
   if (!repo) {
     return HOST
   }

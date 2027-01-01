@@ -132,14 +132,23 @@ export function buildFolderMembership(
   }
   const rowsById = Map.groupBy(rows, (row) => row.worktreeId)
   for (const [worktreeId, instanceId] of recorded) {
+    // The first owner of the raw ID owns the saved lineage bucket.
+    const hostId = store.getWorktreeMeta(worktreeId)?.hostId
     const listed = rowsById
       .get(worktreeId)
       ?.some(
-        (row) => !instanceId || !row.worktreeInstanceId || row.worktreeInstanceId === instanceId
+        (row) =>
+          (!hostId || summaryHostId(row) === hostId) &&
+          (!instanceId || !row.worktreeInstanceId || row.worktreeInstanceId === instanceId)
       )
-    // An archived checkout is gone from disk on purpose, so it has nothing to hold.
-    const archived = store.getWorktreeMeta(worktreeId)?.archivedCheckout
-    const folderKey = listed || archived ? null : folderOf(undefined, worktreeId)
+    if (listed) {
+      continue
+    }
+    const meta = store.peekWorktreeMetaForHost(worktreeId, hostId ?? LOCAL_EXECUTION_HOST_ID)
+    if (meta?.archivedCheckout && (!instanceId || meta.instanceId === instanceId)) {
+      continue
+    }
+    const folderKey = folderOf(undefined, worktreeId)
     if (folderKey && membersByFolder.has(folderKey)) {
       join(folderKey, composeWorktreeHostIdentity(undefined, worktreeId))
     }
