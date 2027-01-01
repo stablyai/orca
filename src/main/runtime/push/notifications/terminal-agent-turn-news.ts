@@ -201,6 +201,28 @@ export class TerminalAgentTurnNews<Prepared> {
       }
       return
     }
+    const pending = this.pendingByPane.get(paneKey)
+    if (
+      this.deps.everyLeadTurn &&
+      heldEnd.kind === 'finished' &&
+      pending?.flush &&
+      (!pending.leadTurn || this.matchesLeadTurn(paneKey, pending.leadTurn, row, 'finished'))
+    ) {
+      const recorded = this.announcedLeadTurnByPane.get(paneKey)
+      this.announcedLeadTurnByPane.set(paneKey, {
+        kind: 'finished',
+        turnCompletedAt:
+          heldEnd.turnCompletedAt ??
+          pending.leadTurn?.turnCompletedAt ??
+          (recorded?.kind === 'finished' ? recorded.turnCompletedAt : undefined),
+        leadEndedAt:
+          heldEnd.leadEndedAt ??
+          pending.leadTurn?.leadEndedAt ??
+          (recorded?.kind === 'finished' ? recorded.leadEndedAt : undefined)
+      })
+      pending.flush()
+      return
+    }
     // Announce the lead agent's finish or stop once even while background work holds the pane open.
     if (this.isAnnouncedLeadTurn(paneKey, row, heldEnd.kind)) {
       const recorded = this.announcedLeadTurnByPane.get(paneKey)
@@ -211,21 +233,6 @@ export class TerminalAgentTurnNews<Prepared> {
       ) {
         recorded.turnCompletedAt = heldEnd.turnCompletedAt
       }
-      return
-    }
-    const pending = this.pendingByPane.get(paneKey)
-    if (
-      this.deps.everyLeadTurn &&
-      heldEnd.kind === 'finished' &&
-      pending?.flush &&
-      (!pending.leadTurn || this.matchesLeadTurn(paneKey, pending.leadTurn, row, 'finished'))
-    ) {
-      this.announcedLeadTurnByPane.set(paneKey, {
-        kind: 'finished',
-        turnCompletedAt: heldEnd.turnCompletedAt ?? pending.leadTurn?.turnCompletedAt,
-        leadEndedAt: heldEnd.leadEndedAt ?? pending.leadTurn?.leadEndedAt
-      })
-      pending.flush()
       return
     }
     this.announcedLeadTurnByPane.set(paneKey, {
