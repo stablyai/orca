@@ -11,6 +11,7 @@ import {
   PTY_BATCH_LATE_FLUSH_MAX_WRITES,
   PTY_DISPATCHER_READY_WATCHDOG_MS
 } from '../../../pty/delivery/constants'
+import { resetDeliveryWithoutWindow } from './accounting'
 import { makeDroppedOutputPayload } from './pending'
 import {
   pendingPtyDataLength,
@@ -114,17 +115,7 @@ export function clearFlushTimerIfIdle(session: PtyIpcSession): void {
 export function flushPendingData(session: PtyIpcSession): void {
   session.flushTimer = null
   if (!session.ptyWindowHolders.hasAnyLiveWindow()) {
-    // Resume before wiping bookkeeping; no later drain can release these producers.
-    session.producerFlowControl.releaseAll()
-    session.clearDeliveryResyncProbe()
-    session.clearPendingPtyData()
-    session.pendingOverflowMarkedPtys.clear()
-    session.ptyWindowHolders.forEachSlot((slot) => {
-      slot.deliveryAccountingByPty.clear()
-      slot.inFlightTotalChars = 0
-    })
-    session.rendererInFlightTotalChars = 0
-    session.clearDispatcherReadyWatchdog()
+    resetDeliveryWithoutWindow(session)
     return
   }
   // Ordinary boot-window data is blocked in the queue; hidden-droppable entries still retire before renderer readiness.
