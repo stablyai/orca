@@ -11,6 +11,7 @@ import {
   type NativeChatToolCallBlock
 } from '../../native-chat-types'
 import { backgroundTaskJournalBody } from '../../input/task-lists/native-chat-background-task-row'
+import { foldToolMessages } from '../../tools/native-chat-tool-fold'
 import { projectNativeChatTranscriptMessages } from '../native-chat-transcript-projection'
 import type { AgentTurnOutcome } from '../../../agent-status/lifecycle/agent-turn-outcome'
 import { nativeChatStoppedTurnKeys } from '../turns/native-chat-turn-status'
@@ -286,6 +287,15 @@ describe('background commands in a settled turn', () => {
       ['reply']
     ],
     [
+      'answered failure before a reply with an older timestamp',
+      [
+        taskRow('cmd', { state: 'blocked', settledAt: 20 }),
+        { ...row('reply', 'assistant', 'It failed.'), timestamp: 30 },
+        { ...row('older', 'assistant', 'Retrying.'), timestamp: 15 }
+      ],
+      ['reply', 'older']
+    ],
+    [
       'late failure',
       [
         taskRow('cmd', { state: 'blocked', settledAt: 40, error: 'exit 1' }),
@@ -380,6 +390,24 @@ describe('background commands in a settled turn', () => {
     ])
     expect(otherId.map(({ id }) => id)).toEqual(['opener', 'call-call-1', 'task-2'])
     expect(otherId[1]?.blocks.some(isToolResultBlock)).toBe(false)
+  })
+
+  it('keeps task output after a positional result and emits a later orphan once', () => {
+    const call: NativeChatMessage = {
+      ...row('call', 'assistant', ''),
+      blocks: [{ type: 'tool-call', name: 'Bash', input: {}, callId: 'cmd' }]
+    }
+    const task = taskRow('cmd', { parentToolUseId: 'cmd', summary: 'All clear' })
+    const result: NativeChatMessage = {
+      ...row('result', 'tool', ''),
+      blocks: [{ type: 'tool-result', output: 'Started' }]
+    }
+    expect.soft(foldToolMessages([call, result, task]).map(({ id }) => id)).toEqual(['call', 'cmd'])
+    const late: NativeChatMessage = {
+      ...result,
+      blocks: [{ type: 'tool-result', callId: 'cmd', output: 'Late' }]
+    }
+    expect(foldToolMessages([call, task, late]).map(({ id }) => id)).toEqual(['call', 'result'])
   })
 
   it('does not let an ended command break a bot reply kept before a quiet marker', () => {

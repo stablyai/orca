@@ -477,7 +477,6 @@ export function nativeChatTurnFold({
   const answers = nativeChatTurnAnswerRows(rows, markerAnswers)
   const lastWorkByTurn = new Map<string, number>()
   const spokenTurns = new Set<string>()
-  const lastSaid = new Map<string, { index: number; at: number }>()
   const endingFailures = new Map<string, number>()
   for (let index = 0; index < rows.length; index++) {
     const row = rows[index]!
@@ -490,9 +489,6 @@ export function nativeChatTurnFold({
     }
     if (row.role === 'assistant' && row.rendersProse) {
       spokenTurns.add(turnKey)
-      if (!row.quietMarker && row.saidAt !== undefined) {
-        lastSaid.set(turnKey, { index, at: row.saidAt })
-      }
     }
     if (row.lastCallFailed && spokenTurns.has(turnKey)) {
       endingFailures.set(turnKey, index)
@@ -503,17 +499,26 @@ export function nativeChatTurnFold({
   const foldedRows = new Set<number>()
   const foldableTurnKeys = new Set<string>()
   const keptFailures = new Set<number>()
-  for (let index = 0; index < rows.length; index++) {
+  const latestReplyAt = new Map<string, number>()
+  for (let index = rows.length - 1; index >= 0; index--) {
     const row = rows[index]!
     const { turnKey } = row
-    const failedAt = row.commandFailedAt
-    const reply =
-      turnKey !== undefined && failedAt !== undefined ? lastSaid.get(turnKey) : undefined
-    const answeredFailure =
-      failedAt !== undefined && reply !== undefined && reply.index > index && reply.at >= failedAt
+    if (turnKey === undefined) {
+      continue
+    }
+    const laterReply = latestReplyAt.get(turnKey) ?? -Infinity
+    const answeredFailure = row.commandFailedAt !== undefined && laterReply >= row.commandFailedAt
+    if (
+      row.role === 'assistant' &&
+      row.rendersProse &&
+      !row.quietMarker &&
+      row.saidAt !== undefined &&
+      row.saidAt > laterReply
+    ) {
+      latestReplyAt.set(turnKey, row.saidAt)
+    }
     // User anchors, durable task/roster reports and turn explanations remain outside the fold.
     if (
-      turnKey === undefined ||
       row.role === 'user' ||
       !row.draws ||
       (row.outlivesTurn && !answeredFailure) ||

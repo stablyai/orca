@@ -6,8 +6,10 @@ import {
   isToolResultBlock,
   type NativeChatBackgroundTaskBlock,
   type NativeChatBlock,
+  type NativeChatToolResultBlock,
   type NativeChatMessage
 } from '../native-chat-types'
+import { PendingToolCalls } from './native-chat-tool-pairs'
 import { backgroundTaskFallbackText } from '../input/task-lists/native-chat-background-task-row'
 import { isAskWrittenInProse } from '../input/questions/native-chat-ask-row'
 import { isKnownHarnessInjectedUserTurnText } from '../../agent-session/journal/harness-injected-user-turns'
@@ -160,30 +162,12 @@ function finishedOwnCall(message: NativeChatMessage): NativeChatBackgroundTaskBl
   return twinText === undefined || twinText === backgroundTaskFallbackText(task) ? task : undefined
 }
 
-type RunCallState = 'called' | 'answered'
-
-function indexRunCalls(
-  states: Map<string, RunCallState>,
-  blocks: readonly NativeChatBlock[]
-): void {
-  for (const block of blocks) {
-    switch (block.type) {
-      case 'tool-result':
-        if (block.callId !== undefined) {
-          states.set(block.callId, 'answered')
-        }
-        break
-      case 'tool-call':
-        if (block.callId !== undefined && !states.has(block.callId)) {
-          states.set(block.callId, 'called')
-        }
-        break
-      case 'background-task':
-      case 'image-ref':
-      case 'subagent':
-      case 'subagent-group':
-      case 'text':
-        break
+function indexRunCalls(pending: PendingToolCalls, blocks: readonly NativeChatBlock[]): void {
+  for (const [index, block] of blocks.entries()) {
+    if (block.type === 'tool-call') {
+      pending.add(index, block)
+    } else if (block.type === 'tool-result') {
+      pending.take(block.callId)
     }
   }
 }
@@ -199,7 +183,7 @@ export function foldToolMessages(
   const sources = new FoldedToolResultSources(messages, allocatedIds, recordOrphan)
   let mutableAssistantIndex = -1
   let clonedAssistantIndex = -1
-  let runCalls: Map<string, RunCallState> | undefined
+  let runCalls: PendingToolCalls | undefined
   for (const message of messages) {
     const kind = kinds?.get(message) ?? nativeChatToolFoldKind(message)
     if (kind === 'orphan') {
@@ -269,21 +253,22 @@ export function foldToolMessages(
     const owner = ended && mutableAssistantIndex >= 0 ? output[mutableAssistantIndex] : undefined
     if (ended && owner && nativeChatTurnsMayJoin(owner.turnItemId, message.turnItemId)) {
       if (!runCalls) {
-        runCalls = new Map()
+        runCalls = new PendingToolCalls()
         indexRunCalls(runCalls, owner.blocks)
       }
-      if (runCalls.get(ended.taskId) === 'called') {
+      if (runCalls.take(ended.taskId) !== undefined) {
+        const result: NativeChatToolResultBlock = {
+          type: 'tool-result',
+          callId: ended.taskId,
+          output: ended.summary ?? ''
+        }
+        sources.append(mutableAssistantIndex, owner, message, [result], output.length)
         if (clonedAssistantIndex !== mutableAssistantIndex) {
           output[mutableAssistantIndex] = { ...owner, blocks: [...owner.blocks] }
           clonedAssistantIndex = mutableAssistantIndex
         }
         const target = output[mutableAssistantIndex]!
-        target.blocks.push({
-          type: 'tool-result',
-          callId: ended.taskId,
-          output: ended.summary ?? ''
-        })
-        runCalls.set(ended.taskId, 'answered')
+        target.blocks.push(result)
         recordFoldedPosition(target, message)
         continue
       }
