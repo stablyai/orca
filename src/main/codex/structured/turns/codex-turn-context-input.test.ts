@@ -7,11 +7,14 @@ import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
 } from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { BOT_ITEM_MAIL_SENDER } from '#shared/bots/items/bot-item-mail-sender'
 import type { MessageRow } from '../../../runtime/orchestration/db/orchestration-records'
 import { formatMessageBannerWithContent } from '../../../runtime/orchestration/mailbox/formatting/message-formatting'
-import { withConversationNotes } from '../../../runtime/orchestration/mailbox/structured-mail/structured-mail-source'
+import { withConversationNote } from '../../../runtime/orchestration/mailbox/structured-mail/structured-mail-source'
 import type { StructuredAgentSessionTurnContextPlan } from '../../../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import { structuredAgentSessionRideAlong } from '../../../native-chat/agent-session-wire/structured-agent-session-ride-along'
+import { createBotTurnContext } from '../../../bots/turns/bot-turn-context'
+import { localBotHomeFilesystem } from '../../../bots/workspaces/bot-home'
 import { createCodexDispatchEchoes } from './codex-structured-dispatch-echo'
 import { createCodexTurnOpenWaits } from './codex-structured-turn-open-wait'
 import { codexTurnParams } from './codex-structured-message-options'
@@ -34,12 +37,12 @@ function mail(fields: Partial<MessageRow>, ownerSourced?: true): AgentJournalMes
     body: 'It keeps tabs.',
     type: 'worker_done',
     priority: 'normal',
-    payload: '{"outcome":"succeeded"}',
+    payload: '{"outcome":"succeeded","reportPath":"/fix.md"}',
     ...fields
   } as MessageRow
   const party = { address: 'w', terminalHandle: 'w', orcaSessionId: null, paneKey: null }
-  const { text, content } = formatMessageBannerWithContent(row)
-  const from: Parameters<typeof withConversationNotes>[1] = {
+  const { text, content } = formatMessageBannerWithContent(row, { inChat: true })
+  const from: Parameters<typeof withConversationNote>[1] = {
     kind: 'agent',
     senders: [{ party, name: 'w', relation: 'worker' }],
     orchestration: {
@@ -50,24 +53,23 @@ function mail(fields: Partial<MessageRow>, ownerSourced?: true): AgentJournalMes
         {
           messageId: row.id,
           runId: 'r1',
-          from: 'w',
+          from: row.from_handle,
           content,
           ...(ownerSourced && { ownerSourced })
         }
       ]
     }
   }
-  const [blocks] = withConversationNotes(
+  const blocks = withConversationNote(
     text,
     from,
     {
       cliCommand: 'orca',
-      statusRule: 'RULE',
       conversationPlace: () => ({ place: '#news', answersThere: false })
     },
-    row.from_handle
+    row
   )
-  return { kind: 'message', role: 'user', blocks: blocks!, from }
+  return { kind: 'message', role: 'user', blocks, from }
 }
 
 const PLACE = '[Orca: this mail did not come from #news, so your final message stays in Orca.]'
@@ -81,7 +83,9 @@ async function sent(
   host: CodexTurnHost,
   body: AgentJournalMessageItem,
   provider = 'codex',
-  plan: StructuredAgentSessionTurnContextPlan = PLAN
+  plan: StructuredAgentSessionTurnContextPlan = PLAN,
+  chat?: ReturnType<typeof createBotTurnContext>,
+  meanwhile?: () => void
 ) {
   const record = {
     ...agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: 's1' })),
@@ -93,7 +97,12 @@ async function sent(
       sessionId: 's1',
       record: () => record,
       journal: { reads: { automationResultNotes: async () => ({ items: [], submissions: [] }) } },
-      turnContext: { plan: async () => plan, launchUpdate: async () => plan }
+      turnContext: {
+        plan: async () => plan,
+        launchUpdate: async () => plan,
+        mailRule: chat?.mailRule,
+        compactionGeneration: chat?.compactionGeneration
+      }
     } as unknown as Parameters<typeof structuredAgentSessionRideAlong>[0],
     {
       clientMessageId: 'm1',
@@ -109,7 +118,12 @@ async function sent(
     body
   )
   await ride.claim(1, AGENT_JOURNAL_THREAD_SCOPE)
-  return codexTurnParams(host, ride.outgoing(body))
+  const params = codexTurnParams(host, ride.outgoing(body))
+  if (chat) {
+    meanwhile?.()
+    await ride.taken(1)
+  }
+  return params
 }
 
 const codex = (runningVersion: string | null): CodexTurnHost => ({
@@ -138,7 +152,7 @@ it('sends the whole message on older CLIs, custom providers and other agents', a
       { type: 'text', text: 'SOUL AND MEMORY' },
       {
         type: 'text',
-        text: `──── From: structworker_1 (worker_done) ────\nSubject: Parser fixed\nIt keeps tabs.\n[Payload: {"outcome":"succeeded"}]\n[Reply: orca orchestration reply --id msg_1 --body '...']\n${CLOSE}\n\n[Agent mail. RULE]\n${PLACE}`
+        text: `──── From: structworker_1 (worker_done) ────\nSubject: Parser fixed\nIt keeps tabs.\n[Payload: {"reportPath":"/fix.md"}]\n[Reply: orca orchestration reply --id msg_1 --body '...']\n${CLOSE}\n\n${PLACE}`
       }
     ]
   }
@@ -168,16 +182,42 @@ it('keeps the full worker report when a custom provider also gets new standing i
   expect(Object.keys(report.additionalContext ?? {}).sort()).toEqual(['orca_rules', 'orca_soul'])
 })
 
+it('gives a chat the agent mail rule once, and again whenever the agent may not have it', async () => {
+  const chat = createBotTurnContext(localBotHomeFilesystem)
+  const ruled = async (agent = 'claude', body = mail({}), meanwhile?: () => void) =>
+    JSON.stringify(await sent(codex(null), body, agent, PLAN, chat, meanwhile)).includes(
+      'never send acknowledgements or thanks'
+    )
+  expect(await ruled('claude', mail({ from_handle: BOT_ITEM_MAIL_SENDER }))).toBe(false)
+  expect(await ruled('claude', mail({}), () => chat.compacted!('s1'))).toBe(true)
+  for (const lost of [
+    () => chat.compacted!('s1'),
+    // Withdrawn, or settled as unknown.
+    () => chat.unrun!('s1', 'm1'),
+    () => chat.providerDisconnected!('s1'),
+    () => chat.starting('s1')
+  ]) {
+    expect(await ruled()).toBe(true)
+    expect(await ruled()).toBe(false)
+    lost()
+  }
+  // It compacts without telling Orca.
+  expect(await ruled('antigravity')).toBe(true)
+  expect(await ruled('antigravity')).toBe(true)
+})
+
 it("takes only a worker's mail out of the message, and never sends Orca's words as the worker's", async () => {
   const report = await sent(codex('0.175.0'), mail({}))
   const [notes, line] = words(report)
   expect(notes).toBe('SOUL AND MEMORY')
-  expect(line).toMatch(/\nmsg_1 \(worker_done succeeded\): "Parser fixed"\n/)
+  expect(line).toMatch(/\nmsg_1 \(worker_done\): "Parser fixed"\n/)
   expect(line?.endsWith(`\n${PLACE}`)).toBe(true)
   expect(line).not.toContain('It keeps tabs.')
-  expect(mailText(report)).toEqual(['msg_1\nParser fixed\nIt keeps tabs.\n{"outcome":"succeeded"}'])
+  expect(mailText(report)).toEqual([
+    'msg_1\nParser fixed\nIt keeps tabs.\n{"reportPath":"/fix.md"}'
+  ])
   expect(report.additionalContext?.orca_mail_note_msg_1_01).toEqual({
-    value: `──── From: structworker_1 (worker_done) ────\nSubject: msg_1\n(in orca_mail)\n[Payload: (in orca_mail)]\n[Reply: orca orchestration reply --id msg_1 --body '...']\n${CLOSE}\n\n[Agent mail. RULE]`,
+    value: `──── From: structworker_1 (worker_done) ────\nSubject: msg_1\n(in orca_mail)\n[Payload: (in orca_mail)]\n[Reply: orca orchestration reply --id msg_1 --body '...']\n${CLOSE}\n`,
     kind: 'application'
   })
 
