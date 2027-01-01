@@ -106,3 +106,17 @@ it('prints flag-like values as --flag=value, so the pasted command does not read
     'Next page: orca gmail search -in:chats --page p2 --account ada@acme.dev'
   )
 })
+
+it('prints a subject with terminal controls as plain text', () => {
+  const thread = {
+    ref: 'gmail:thread:t1',
+    at: NOW,
+    from: 'sam@acme.dev',
+    subject: 'Hi \u001b]52;c;aGVsbG8=\u0007 there\n\nline\ttwo \u001b[2Kreport\u202egnp.exe',
+    snippet: 'Hi',
+    messages: 1,
+    unread: false
+  }
+  const text = formatGmailSearch({ account: 'ada@acme.dev', threads: [thread] }, 'hi')
+  expect(text.split('\n')).toContain('  Hi there line two reportgnp.exe')
+})

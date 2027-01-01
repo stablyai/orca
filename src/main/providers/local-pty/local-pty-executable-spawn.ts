@@ -22,7 +22,12 @@ function toUnpackedAsarPath(candidate: string): string {
     .replace(/node_modules\.asar([/\\])/, 'node_modules.asar.unpacked$1')
 }
 
+declare const __ORCA_BUN_AOT__: boolean | undefined
+
 export function getNodePtySpawnHelperCandidates(): string[] {
+  if (typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) {
+    throw new Error('node-pty is not part of Bun AOT builds')
+  }
   const unixTerminalPath = require.resolve('node-pty/lib/unixTerminal.js')
   const packageRoot =
     basename(unixTerminalPath) === 'unixTerminal.js'

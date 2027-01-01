@@ -6,6 +6,7 @@ import {
   StructuredAgentSessionCreateUnknownOutcomeError
 } from './structured-agent-session-launch-errors'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
+import { structuredAgentSessionFirstPageRequest } from '@/runtime/native-chat/session-read/structured-agent-session-read-hydrate'
 import { readStructuredSessionTabInventory } from '@/runtime/native-chat/tab-inventory/structured-session-tab-inventory'
 import { publishStructuredAgentSessionCreateHydration } from './structured-agent-session-create-hydration'
 import type { AgentSessionWriteFailure } from '#shared/agent-session/failures/agent-session-write-failure'
@@ -66,11 +67,11 @@ export async function recoverPublishedSessionReceipt(
   if (!listed) {
     await verifyPublishedSession(state)
   }
-  const history = await callStructuredAgentSession(state.intent.target, 'agentSession.history', {
-    sessionId: state.intent.sessionId,
-    direction: 'tail',
-    limit: 1
-  })
+  const history = await callStructuredAgentSession(
+    state.intent.target,
+    'agentSession.history',
+    structuredAgentSessionFirstPageRequest(state.intent.sessionId)
+  )
   throwIfLaunchCancelled(state)
   const fence = history.page.fence ?? (!history.ok ? history.fence : undefined)
   if (typeof fence !== 'number') {

@@ -10,6 +10,7 @@ import {
 } from '#shared/telemetry/schemas/telemetry-remote-outcomes-event-schemas'
 import type { Store } from '../persistence/loading-store/store'
 import { isBeforeSharingResumed, resolveConsent } from './consent'
+import { validate } from './validator'
 
 type Emit = (name: 'remote_outcomes_daily', row: EventProps<'remote_outcomes_daily'>) => boolean
 const KEY_SET: ReadonlySet<string> = new Set(REMOTE_OUTCOME_COUNTER_KEYS)
@@ -22,11 +23,14 @@ const utcDay = (now: number) => Math.floor(now / 86_400_000)
 let bound: { store: Store; getId: () => string | null; emit: Emit } | null = null
 let active: { day: number; counts: Record<string, number> } | undefined
 export const clearRemoteOutcomes = () => void (active = undefined)
+const expiries: Record<'item' | 'other', number[]> = { item: [], other: [] }
+export const resetRemoteOutcomeRoom = () => void (expiries.item.length = expiries.other.length = 0)
 export function bindRemoteOutcomeSession(store: Store, getId: () => string | null, emit: Emit) {
   clearRemoteOutcomes()
+  resetRemoteOutcomeRoom()
   bound = { store, getId, emit }
 }
-export const inCohort = (id: string | null) => id?.startsWith('0') === true
+const inCohort = (id: string | null) => id?.startsWith('0') === true
 
 export function flushRemoteOutcomes(shutdown = false) {
   try {
@@ -47,7 +51,23 @@ export function flushRemoteOutcomes(shutdown = false) {
   } catch {}
 }
 
-export function rollUpRemoteOutcome(input: unknown) {
+export function observeRemoteOutcome(
+  id: string,
+  props: Readonly<Record<string, unknown>>,
+  enabled: () => boolean
+): boolean {
+  const key = props && typeof props === 'object' && 'key' in props ? props.key : null
+  const bucket = typeof key === 'string' && key.startsWith('bot_item_show_') ? 'item' : 'other'
+  const taken = expiries[bucket]
+  if (!inCohort(id) || performance.now() < (taken.at(-30) ?? 0)) {
+    return false
+  }
+  expiries[bucket] = [...taken.slice(-29), performance.now() + 60_000]
+  const result = enabled() && validate('remote_outcome_observed', props)
+  return Boolean(result && result.ok && rollUpRemoteOutcome(result.props))
+}
+
+function rollUpRemoteOutcome(input: unknown) {
   const key = typeof input === 'object' && input && 'key' in input ? input.key : input
   if (typeof key !== 'string' || !KEY_SET.has(key)) {
     return false

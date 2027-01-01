@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { parseWslUncPath, toLinuxPath } from '#shared/file-access/wsl-paths'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
-import { CODEX_GLOBAL_INSTRUCTIONS_ENTRY } from './codex-home-path-resolution'
+import { isCodexGlobalInstructionsEntry } from './codex-home-path-resolution'
 
 /** `isLink`: a link whose source can change, recorded so sync can tell it from the user's own. */
 export type CopiedResourceMarker = { sourcePath: string; contentHash?: unknown; isLink?: boolean }
@@ -106,8 +106,9 @@ export function readFallbackCopyMarker(
   try {
     const target = lstatSync(targetPath)
     // Orca only copies a file here. Another kind is the user's, and reading a FIFO can block launch.
-    const isCopy =
-      entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY ? target.isFile() : !target.isSymbolicLink()
+    const isCopy = isCodexGlobalInstructionsEntry(entryName)
+      ? target.isFile()
+      : !target.isSymbolicLink()
     return isCopy ? marker : null
   } catch {
     return null
