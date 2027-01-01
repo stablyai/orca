@@ -2,7 +2,10 @@ import {
   AGENT_STATUS_STALE_AFTER_MS,
   isAgentStatusFresh as isExplicitAgentStatusFresh
 } from '#shared/agent-status/contracts/agent-status-freshness'
-import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import {
+  statusHarnessOf,
+  type AgentStatusEntry
+} from '#shared/agent-status/contracts/agent-status-types'
 import {
   AGENT_INTERRUPT_SETTLE_MS,
   isNavigationEscapeIntent,
@@ -37,26 +40,25 @@ type CapturedInterruptBaseline = {
   stateStartedAt: number
   prompt: string
   agentType: AgentStatusEntry['agentType']
+  harness?: AgentStatusEntry['harness']
   intent: AgentInterruptInputIntent
   inputCount?: number
 }
 
 function shouldFlushInterruptImmediately(
-  baseline: Pick<CapturedInterruptBaseline, 'agentType' | 'intent'>
+  baseline: Pick<CapturedInterruptBaseline, 'agentType' | 'harness' | 'intent'>
 ): boolean {
-  return (
-    requiresDoubleEscapeInterrupt(baseline.agentType, baseline.intent) ||
-    baseline.agentType === 'gemini'
-  )
+  const harness = statusHarnessOf(baseline)
+  return requiresDoubleEscapeInterrupt(harness, baseline.intent) || harness === 'gemini'
 }
 
 /** Skip working-state navigation Escape requests main would refuse; waiting AskUserQuestion dismissal still reaches answer inference. */
 function isIgnorableNavigationEscape(
-  agentType: AgentStatusEntry['agentType'],
+  harness: AgentStatusEntry['agentType'],
   intent: AgentInterruptInputIntent,
   state: AgentStatusEntry['state']
 ): boolean {
-  return state === 'working' && isNavigationEscapeIntent(agentType, intent)
+  return state === 'working' && isNavigationEscapeIntent(harness, intent)
 }
 
 function canInferInterrupt(entry: AgentStatusEntry, intent: AgentInterruptInputIntent): boolean {
@@ -64,7 +66,7 @@ function canInferInterrupt(entry: AgentStatusEntry, intent: AgentInterruptInputI
     entry.state === 'working' ||
     (intent === 'plain-escape' &&
       entry.state === 'waiting' &&
-      entry.agentType === 'claude' &&
+      statusHarnessOf(entry) === 'claude' &&
       isAskUserQuestionTool(entry.toolName))
   )
 }
@@ -132,6 +134,7 @@ export function createAgentInterruptInference({
       stateStartedAt: entry.stateStartedAt,
       prompt: entry.prompt,
       agentType,
+      ...(entry.harness ? { harness: entry.harness } : {}),
       intent
     }
   }
@@ -205,15 +208,16 @@ export function createAgentInterruptInference({
         clearPending()
         return
       }
-      if (shouldIgnoreInterruptIntent(baseline.agentType, intent)) {
+      const harness = statusHarnessOf(baseline)
+      if (shouldIgnoreInterruptIntent(harness, intent)) {
         clearPending()
         return
       }
       // Navigation Escape proves no interrupt but must not revoke a prior Ctrl+C awaiting settlement.
-      if (isIgnorableNavigationEscape(baseline.agentType, intent, entry.state)) {
+      if (isIgnorableNavigationEscape(harness, intent, entry.state)) {
         return
       }
-      if (requiresDoubleEscapeInterrupt(baseline.agentType, intent)) {
+      if (requiresDoubleEscapeInterrupt(harness, intent)) {
         const isSecondEscape =
           doubleEscapeBaseline !== null && isSameTurnBaseline(doubleEscapeBaseline, baseline)
         doubleEscapeBaseline = baseline

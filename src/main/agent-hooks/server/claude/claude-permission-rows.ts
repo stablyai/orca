@@ -13,6 +13,7 @@ import {
   claudeTeammateIdMatchesName,
   isClaudeChildTurnEndEvent
 } from '#shared/agent-hook-listener/providers/claude/lifecycle/claude-subagent-roster'
+import { statusHarnessOf } from '#shared/agent-status/contracts/agent-status-types'
 import { isAskUserQuestionTool } from '#shared/agent-status/lifecycle/agent-question-answered-intent'
 import { mainAgentStatusEqual } from '#shared/agent-status/lifecycle/main-agent-status'
 import { leadReplyOf, withAcceptedReply } from '../rows/accepted-reply'
@@ -79,10 +80,11 @@ export function shouldKeepClaudePermissionVisible(
     return false
   }
   if (
-    previous?.payload.agentType !== 'claude' ||
+    previous === undefined ||
+    statusHarnessOf(previous.payload) !== 'claude' ||
     previous.payload.state !== 'waiting' ||
     previous.hookEventName !== 'PermissionRequest' ||
-    next.payload.agentType !== 'claude' ||
+    statusHarnessOf(next.payload) !== 'claude' ||
     next.payload.state !== 'working'
   ) {
     return false
@@ -119,8 +121,9 @@ export function withPermissionSettlement(
   settledByPerson: boolean
 ): AgentHookEventPayload {
   const settled =
-    previous?.payload.agentType === 'claude' &&
-    next.payload.agentType === 'claude' &&
+    previous !== undefined &&
+    statusHarnessOf(previous.payload) === 'claude' &&
+    statusHarnessOf(next.payload) === 'claude' &&
     next.payload.state === 'working' &&
     (previous.payload.state === 'waiting'
       ? settledByPerson || isDepartedClaudePermissionSettled(state, previous, next)
@@ -222,13 +225,14 @@ function shouldInheritClaudeToolUseIdForPermission(
   next: AgentHookEventPayload
 ): boolean {
   if (
-    previous?.restoredUnconfirmed ||
-    previous?.payload.agentType !== 'claude' ||
+    previous === undefined ||
+    previous.restoredUnconfirmed ||
+    statusHarnessOf(previous.payload) !== 'claude' ||
     previous.payload.state !== 'working' ||
     previous.hookEventName !== 'PreToolUse' ||
     typeof previous.toolUseId !== 'string' ||
     previous.toolUseId.trim().length === 0 ||
-    next.payload.agentType !== 'claude' ||
+    statusHarnessOf(next.payload) !== 'claude' ||
     next.payload.state !== 'waiting' ||
     next.hookEventName !== 'PermissionRequest' ||
     next.toolUseId !== undefined
