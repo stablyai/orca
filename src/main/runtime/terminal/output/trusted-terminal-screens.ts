@@ -6,6 +6,8 @@ import type { TerminalScreens } from './terminal-screens'
 
 export type TrustedTerminalScreen = {
   lines: readonly string[]
+  draft?: string
+  composerDraft?: string
   tailRows?: readonly RuntimeTerminalRowMetadata[]
 }
 
