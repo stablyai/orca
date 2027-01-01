@@ -56,6 +56,7 @@ import { unifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import { UnifiedSidebarOptionItems } from '../../threads/unified/UnifiedSidebarOptionItems'
 import { SidebarGroupByToggle } from './SidebarGroupByToggle'
 import { HideBotCreatedFilterRow } from '@/components/bots/sidebar/HideBotCreatedFilterRow'
+import { useHideBotFilterOffered } from '@/components/bots/sidebar/use-hide-bot-filter-offered'
 import {
   WORKTREE_CARD_STYLES,
   isWorktreeCardStyle,
@@ -289,6 +290,8 @@ export function WorkspaceOptionsMenuItems({
   const settings = useAppStoreKey('settings')
   const unifiedView = projectScoped ? null : unifiedSidebarView(settings)
   const threadListOnly = unifiedView?.workspaces === false
+  // The one workspace filter the thread list follows.
+  const threadBotFilter = useHideBotFilterOffered() && threadListOnly
   const sections = getShownWorkspaceViewSections({
     groupBy: threadListOnly ? (unifiedView.threadGroupBy === 'repo' ? 'repo' : 'none') : groupBy,
     hideSleepingWorkspaces: !showSleepingWorkspaces,
@@ -395,7 +398,7 @@ export function WorkspaceOptionsMenuItems({
           {optionItems(entry)}
         </Fragment>
       ))}
-      {filters || pickers ? (
+      {filters || pickers || threadBotFilter ? (
         <>
           <DropdownMenuSeparator />
           <DropdownMenuLabel>{t('sidebar.unified.filter', 'Filter')}</DropdownMenuLabel>
@@ -422,6 +425,7 @@ export function WorkspaceOptionsMenuItems({
           </DropdownMenuSubContent>
         </DropdownMenuSub>
       ) : null}
+      {threadBotFilter ? <HideBotCreatedFilterRow /> : null}
       {pickers ? optionItems({ ...pickers, options: pickers.options.toReversed() }) : null}
     </>
   )
