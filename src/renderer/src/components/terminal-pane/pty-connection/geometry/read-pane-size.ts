@@ -1,7 +1,7 @@
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 // Why: 'unknown' (no valid fit proposal) must not count as a match that settles the drift probe.
-export type TerminalGridFitDrift = 'drifted' | 'matched' | 'unknown'
+type TerminalGridFitDrift = 'drifted' | 'matched' | 'unknown'
 
 export function readPaneSize(
   session: Pick<ConnectPanePtySession, 'pane'>

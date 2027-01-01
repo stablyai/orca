@@ -45,9 +45,7 @@ import type { WslMoveDriveShares } from '../manifest-scope/wsl-move-mapped-drive
 import type { WslMoveWindowsGitVerdict } from '../manifest-scope/wsl-move-windows-git-worktrees'
 
 /** Throws `WslMoveScopeChangedError` when a planned row is gone: plan again. */
-export type WslMoveManifestExporter = (
-  request: WslMoveManifestExportRequest
-) => WslMoveManifestExport
+type WslMoveManifestExporter = (request: WslMoveManifestExportRequest) => WslMoveManifestExport
 
 export type WslMoveHostServerState = 'update-pending' | 'restart-offered' | 'current'
 
@@ -222,5 +220,5 @@ export type WslMoveDriverDeps = {
    * Asked once the move is prepared, right before it pauses any terminal: false ends it as
    * cancelled, nothing slept. Orca's own move asks whether the user is still away.
    */
-  mayPause?: () => boolean
+  mayPause?: () => boolean | Promise<boolean>
 }

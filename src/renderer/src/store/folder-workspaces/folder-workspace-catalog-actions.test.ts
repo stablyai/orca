@@ -3,10 +3,10 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { refreshRuntimeSidebar } from '@/hooks/ipc-events/workspace-catalog/runtime-sidebar-refresh'
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
-import { getRenderableFolderWorkspaces } from '../../../../shared/sidebar-list/folders/folder-workspace-lanes'
-import type { OpenPerformanceCountInput } from '../../../../shared/telemetry/schemas/telemetry-open-performance-schemas'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import { getRenderableFolderWorkspaces } from '#shared/sidebar-list/folders/folder-workspace-lanes'
+import type { OpenPerformanceCountInput } from '#shared/telemetry/schemas/telemetry-open-performance-schemas'
 import { RuntimeRpcCallError } from '../../runtime/rpc/calls/runtime-rpc-result'
 import { makeFolderWorkspace } from './folder-workspace.test-fixture'
 
@@ -279,5 +279,43 @@ it('counts once across start, connect and project events and ignores a replaced 
     warnSpy.mockRestore()
     window.api = origApi
     useAppStore.setState({ fetchRuntimeEnvironmentRepos: origFetchRepos })
+  }
+})
+
+// Losing its host hides a local bot, and sends its folder's rename or delete to the other computer.
+it("keeps this app's folders local when only a paired copy of its data lists their group", async () => {
+  const origApi = window.api
+  const folder = makeFolderWorkspace({ id: 'bot-home', projectGroupId: 'bots' })
+  window.api = {
+    ...origApi,
+    folderWorkspaces: { ...origApi?.folderWorkspaces, list: async () => [folder] }
+  }
+  // This app hides its own Bots group; the copy, whose folders moved, lists it.
+  useAppStore.setState({
+    projectGroups: [makeGroup({ id: 'bots', executionHostId: 'runtime:env-remote' })]
+  })
+  callRuntimeRpcMock.mockResolvedValue({ folderWorkspaces: [folder] })
+  try {
+    const { fetchFolderWorkspaces } = useAppStore.getState()
+    await fetchFolderWorkspaces({ runtimeEnvironmentId: null })
+    await fetchFolderWorkspaces(SERVER)
+    await fetchFolderWorkspaces({ runtimeEnvironmentId: null })
+    expect(
+      useAppStore
+        .getState()
+        .folderWorkspaces.map(({ id, executionHostId }) => [id, executionHostId])
+    ).toEqual([
+      ['bot-home', 'local'],
+      ['bot-home', 'runtime:env-remote']
+    ])
+    // The sidebar and the Dock number list only the copy's folder under the copy's group.
+    const { folderWorkspaces, projectGroups } = useAppStore.getState()
+    expect(
+      getRenderableFolderWorkspaces(folderWorkspaces, projectGroups).map(
+        ({ folderWorkspace }) => folderWorkspace.executionHostId
+      )
+    ).toEqual(['runtime:env-remote'])
+  } finally {
+    window.api = origApi
   }
 })

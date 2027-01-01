@@ -1,5 +1,5 @@
 import type { Automation } from '#shared/automations/automation-definition'
-import { hostStableKey } from '../../../../../shared/automations/ownership/automation-owner-key'
+import { hostStableKey } from '#shared/automations/ownership/automation-owner-key'
 import type { AutomationListRow } from './automation-list-row-identity'
 import { runsOnChatAgent } from '../authoring/automation-bot-runs-in-chat'
 import type { ExternalAutomationListEntry } from '../external/external-automation-list-entries'
@@ -15,7 +15,7 @@ import { rowOnBotHost, type AutomationListBotHost } from './automation-list-bot-
 export type AutomationListStatusFilter = 'all' | 'enabled' | 'paused'
 export type AutomationListLastRunFilter = 'all' | 'failed' | 'succeeded' | 'never'
 export type AutomationListSortField = 'name' | 'lastRun'
-export type AutomationListSortDirection = 'asc' | 'desc'
+type AutomationListSortDirection = 'asc' | 'desc'
 
 export type AutomationListSort = {
   field: AutomationListSortField
@@ -93,7 +93,7 @@ export function countAutomationListFilters(filter: AutomationListFilter): number
   )
 }
 
-export function defaultAutomationListSortDirection(
+function defaultAutomationListSortDirection(
   field: AutomationListSortField
 ): AutomationListSortDirection {
   return field === 'lastRun' ? 'desc' : 'asc'

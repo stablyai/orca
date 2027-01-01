@@ -163,6 +163,7 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   backgroundTaskStops = (id: string) => this.live(id)?.backgroundTaskStops?.(id)
 
   private live = (id: string) => this.liveOwnerOrNull(id)
+  usageLimitWork = (id: string) => this.live(id)?.usageLimitWork?.(id)
   usageLimitResetRead = (id: string, turnItemId: string) =>
     this.live(id)?.usageLimitResetRead?.(id, turnItemId)
   holdsDispatch = (id: string) => this.live(id)?.holdsDispatch?.(id) ?? false
@@ -177,6 +178,7 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     this.live(id)?.keptLaunchOutgrown?.(id, outdated, owes)
   requiresCliUpgradeRestart = (id: string, fence: number, owes: () => Promise<boolean>) =>
     this.live(id)?.requiresCliUpgradeRestart?.(id, fence, owes) ?? false
+  newerCliInstalled = async (id: string) => (await this.live(id)?.newerCliInstalled?.(id)) ?? false
   steeringMode = (id: string) => this.live(id)?.steeringMode?.(id)
   takesSendNow = (id: string) => !!this.live(id)?.takesSendNow?.(id)
   queueBoundaryState = (id: string) => this.live(id)?.queueBoundaryState?.(id)
@@ -247,6 +249,8 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     this.liveOwnerOrNull(input.sessionId)?.captureMessageSteeringInputs?.(input) ?? {
       kind: 'codex-unavailable'
     }
+  helperBackgroundCommand: Adapter['helperBackgroundCommand'] = (sessionId) =>
+    this.liveOwnerOrNull(sessionId)?.helperBackgroundCommand?.(sessionId)
 
   projectOptions: Adapter['projectOptions'] = (sessionId, options) =>
     this.liveOwnerOrNull(sessionId)?.projectOptions?.(sessionId, options)

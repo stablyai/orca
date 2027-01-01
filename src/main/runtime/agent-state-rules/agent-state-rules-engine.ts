@@ -1,6 +1,6 @@
-import type { AgentStatus } from '../../../shared/agent-status/title/agent-title-core'
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
-import { hasAntigravityIdleComposerBody } from '../../../shared/terminal/input/antigravity-composer'
+import type { AgentStatus } from '#shared/agent-status/title/agent-title-core'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { hasAntigravityIdleComposerBody } from '#shared/terminal/input/antigravity-composer'
 import { compileScreenCondition, compileScreenRowFinder } from './agent-state-rule-matchers'
 import { compiledFromActiveAgentStateRules } from './active-agent-state-rules'
 import {

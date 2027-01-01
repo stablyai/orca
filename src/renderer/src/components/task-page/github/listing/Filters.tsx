@@ -16,9 +16,9 @@ import {
   getDefaultPresetForGitHubTaskKind,
   getGitHubTaskKind,
   normalizeGitHubTaskPreset
-} from '../../../../../../shared/work-items/task-github-search'
-import { getTaskPresetQuery } from '../../../../../../shared/work-items/task-preset-query'
-import { parseTaskQuery } from '../../../../../../shared/work-items/task-query'
+} from '#shared/work-items/task-github-search'
+import { getTaskPresetQuery } from '#shared/work-items/task-preset-query'
+import { parseTaskQuery } from '#shared/work-items/task-query'
 import { Search, X, Plus } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'

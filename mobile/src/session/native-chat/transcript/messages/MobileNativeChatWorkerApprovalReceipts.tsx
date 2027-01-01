@@ -4,17 +4,18 @@
 import { createContext, memo, useContext, useMemo } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ShieldCheck, ShieldMinus, ShieldQuestion, ShieldX } from 'lucide-react-native'
-import { anchorNativeChatTimedRows } from '../../../../../../src/shared/native-chat/transcript/native-chat-timed-row-anchors'
+import { anchorNativeChatTimedRows } from '#shared/native-chat/transcript/native-chat-timed-row-anchors'
 import {
   workerApprovalRecord,
   type WorkerApprovalRecordSentence,
   type WorkerApprovalRecordTone
-} from '../../../../../../src/shared/orchestration/approvals/worker-approval-record'
-import { readShellApprovalDetail } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-shell-detail'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+} from '#shared/orchestration/approvals/worker-approval-record'
+import { readShellApprovalDetail } from '#shared/agent-session/requests/prompts/agent-session-approval-shell-detail'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { RowBoundary } from '../../../../components/feedback/RowBoundary'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { spacing, typography } from '../../../../theme/mobile-theme'
+import { pressedStyle, spacing, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobileAgentMessageOpenContext } from '../agent-messages/mobile-agent-message-context'
@@ -25,6 +26,7 @@ import {
   MobileNativeChatEventName,
   MobileNativeChatEventRow
 } from './MobileNativeChatEventRow'
+import { MobileNativeChatUnreadableLine } from './MobileNativeChatUnreadableRow'
 import {
   chatMetaType,
   MONO_SIZE,
@@ -107,15 +109,17 @@ export const MobileNativeChatWorkerApprovalReceipts = memo(
     const rowStyles = useThemedStyles(rowStylesSheet)
     const entries = useContext(MobileWorkerApprovalReceiptsContext)?.get(messageId)
     return entries ? (
-      <View style={[rowStyles.row, styles.lines]}>
-        {entries.map((entry) => (
-          <WorkerApprovalReceipt
-            key={entry.approval.approvalId}
-            entry={entry}
-            fontScale={fontScale}
-          />
-        ))}
-      </View>
+      <RowBoundary of={entries} fallback={<MobileNativeChatUnreadableLine fontScale={fontScale} />}>
+        <View style={[rowStyles.row, styles.lines]}>
+          {entries.map((entry) => (
+            <WorkerApprovalReceipt
+              key={entry.approval.approvalId}
+              entry={entry}
+              fontScale={fontScale}
+            />
+          ))}
+        </View>
+      </RowBoundary>
     ) : null
   }
 )
@@ -169,7 +173,11 @@ function WorkerApprovalReceipt({
           </Text>
         ) : null}
         {openWorker ? (
-          <Pressable accessibilityRole="link" onPress={openWorker} style={runStyles.linkRow}>
+          <Pressable
+            accessibilityRole="link"
+            onPress={openWorker}
+            style={({ pressed }) => [runStyles.linkRow, pressed && pressedStyle]}
+          >
             <Text style={[runStyles.link, text]}>
               {t('chat.workerApproval.openWorker', 'Open worker')}
             </Text>

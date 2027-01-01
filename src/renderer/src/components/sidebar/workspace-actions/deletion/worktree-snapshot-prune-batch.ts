@@ -1,6 +1,6 @@
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 
-export type WorktreeSnapshotPruneBatch = {
+type WorktreeSnapshotPruneBatch = {
   batchId: string
   finish: () => Promise<void>
 }

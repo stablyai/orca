@@ -12,12 +12,12 @@ import {
 import type { PackageSubpathMode } from './package-subpath-targets'
 import { extractRequirePathAtColumn } from './require-path-specifier'
 import { stripInlineTypeModifier } from './named-reexport-specifiers'
-import { buildTsconfigAliasCandidates, loadWorktreeTsconfigPaths } from './tsconfig-paths-resolver'
-import { stripScriptComments } from '../../../../../shared/text/script-comment-stripping'
+import { resolveTsconfigAliasTarget } from './tsconfig-paths-resolver'
+import { stripScriptComments } from '#shared/text/script-comment-stripping'
 
 export { buildRelativeImportCandidates, joinWorktreePath } from './import-candidate-paths'
 
-export type ImportSpecifierAtCursor = {
+type ImportSpecifierAtCursor = {
   specifier: string
   packageMode?: PackageSubpathMode
   /** 1-based start column of the specifier text inside the line. */
@@ -42,8 +42,9 @@ const MAX_IMPORT_LINE_SCAN_CHARS = 4096
 export const MAX_PASSIVE_PROBES = 16
 const CPP_INCLUDE_LINE = /^\s*#\s*include\s*"([^"\n]+)"/
 const PYTHON_RELATIVE_FROM_LINE = /^\s*from\s+(\.+[\w.]*)\s+import\s+/
+// Spaces may disappear next to braces, stars and quotes, but two names still need a separator.
 const ES_NAMED_IMPORT_STATEMENT =
-  /^[^\S\r\n]*import\s+(?:type\s+)?((?:[$\w]+\s*,\s*)?(?:\{[^};]{0,2048}\}|\*\s+as\s+[$\w]+)|[$\w]+)\s+from\s+['"]([^'"\n]{1,512})['"]/gm
+  /^[^\S\r\n]*import(?:\s+|(?=[{*]))(?:type(?:\s+|(?=[{*])))?((?:[$\w]+\s*,\s*)?(?:\{[^};]{0,2048}\}|\*\s*as\s+[$\w]+)|[$\w]+)(?:\s+|(?<=\}))from\s*['"]([^'"\n]{1,512})['"]/gm
 const PYTHON_FROM_IMPORT_STATEMENT =
   /^[^\S\r\n]*from\s+(\.+[\w.]*)\s+import\s+(?:\(([^)]{0,2048})\)|([^\n#]{1,512}))/gm
 
@@ -55,7 +56,7 @@ export function isImportOrExportLine(lineText: string, family: LanguageFamilyId)
   if (family === 'ecmascript') {
     return (
       /^\s*import\b/.test(lineText) ||
-      /^\s*export\s+(?:type\s+)?(?:\*|\{)[^'"\n]*\bfrom\s*['"]/.test(lineText)
+      /^\s*export(?:\s+type)?\s*(?:\*|\{)[^'"\n]*\bfrom\s*['"]/.test(lineText)
     )
   }
   if (family === 'python') {
@@ -237,7 +238,7 @@ function matchEsImportClause(
   clause: string,
   symbolName: string
 ): Omit<LocalSymbolImport, 'specifier'> | null {
-  const namespaceMatch = /(?:^|,)\s*\*\s+as\s+([$\w]+)\s*$/.exec(clause)
+  const namespaceMatch = /(?:^|,)\s*\*\s*as\s+([$\w]+)\s*$/.exec(clause)
   if (namespaceMatch?.[1] === symbolName) {
     return { importedName: symbolName, isNamespace: true }
   }
@@ -273,7 +274,7 @@ export async function resolveImportTargetPath(
   currentRelativePath: string,
   specifier: string,
   family: LanguageFamilyId,
-  pathsExist: (filePaths: string[]) => Promise<boolean[]>,
+  pathsExist: (filePaths: string[], options?: { codedAbsenceOnly?: boolean }) => Promise<boolean[]>,
   readFile: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>,
   signal?: AbortSignal,
   cacheScopeKey = 'local',
@@ -289,14 +290,24 @@ export async function resolveImportTargetPath(
       : relCandidates
     return resolveFirstExistingCandidatePaths(worktreePath, candidates, pathsExist, readFile)
   }
-  const findTsconfigAliasTarget = async (targetPath: string) => {
-    const config = await loadWorktreeTsconfigPaths(worktreePath, readFile, cacheScopeKey)
-    return signal?.aborted ? null : findExisting(buildTsconfigAliasCandidates(targetPath, config))
-  }
+  const findTsconfigAliasTarget = (targetPath: string) =>
+    resolveTsconfigAliasTarget(
+      targetPath,
+      { worktreePath, relativePath: currentRelativePath, cacheScopeKey },
+      pathsExist,
+      readFile,
+      findExisting,
+      signal
+    )
   const resolvePath = async (targetPath: string) => {
     let relCandidates: string[] = []
     if (family === 'python' ? targetPath.startsWith('.') : isRelativeSpecifier(targetPath)) {
-      relCandidates = buildRelativeImportCandidates(currentRelativePath, targetPath, family)
+      relCandidates = buildRelativeImportCandidates(
+        currentRelativePath,
+        targetPath,
+        family,
+        passive
+      )
     } else if (family === 'ecmascript') {
       // TypeScript tries `paths` before package imports, whose `#/` target may be unbuilt or null.
       const isSlashSubpath = targetPath.startsWith('#/')
@@ -318,7 +329,8 @@ export async function resolveImportTargetPath(
         if (signal?.aborted) {
           return null
         }
-        const pkgMatch = pkgConfig && resolvePackageSubpathCandidates(targetPath, pkgConfig)
+        const pkgMatch =
+          pkgConfig && resolvePackageSubpathCandidates(targetPath, pkgConfig, currentRelativePath)
         if (pkgMatch?.matched) {
           relCandidates = pkgMatch.candidates
           if (relCandidates.length === 0) {

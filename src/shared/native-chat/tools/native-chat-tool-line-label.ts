@@ -4,6 +4,7 @@ import { clipAtWord, sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text
 import { extractString } from '../../text/trimmed-string'
 import { nativeChatCommandLanguage } from './native-chat-command-language'
 import { isNativeChatFileCountPath } from './native-chat-edit-patch-files'
+import { describeLatestToolCall } from './native-chat-tool-activity'
 import { nativeChatToolCategory } from './native-chat-tool-icon'
 import { nativeChatCommandRow } from './native-chat-command-row'
 import { nativeChatPlainCommandInput, nativeChatToolInputText } from './native-chat-tool-input-text'
@@ -19,7 +20,7 @@ import type { NativeChatToolCallBlock, NativeChatToolResultBlock } from '../nati
 import { isPlainRecord } from '../../validation/plain-record'
 
 /** Shared desktop/mobile tool verbs; desktop translates the English record. */
-export const NATIVE_CHAT_TOOL_ROW_VERB_COPY = {
+const NATIVE_CHAT_TOOL_ROW_VERB_COPY = {
   running: 'Running',
   ran: 'Ran',
   reading: 'Reading',
@@ -194,6 +195,23 @@ const ANTIGRAVITY_TASK_ROWS = new Map<string, NativeChatTaskRow>([
   ...ANTIGRAVITY_SUBAGENT_ROWS
 ])
 
+function antigravityTaskRow(call: NativeChatToolCallBlock): NativeChatTaskRow | undefined {
+  return nativeChatToolCategory(call.name, call.mcpIdentity) === 'mcpToolCall'
+    ? undefined
+    : ANTIGRAVITY_TASK_ROWS.get(call.name.trim().toLowerCase())
+}
+
+/** `describeLatestToolCall`, with a task tool's target in place of its JSON input. */
+export function describeLiveToolCall(
+  call: NativeChatToolCallBlock
+): ReturnType<typeof describeLatestToolCall> {
+  if (!antigravityTaskRow(call)) {
+    return describeLatestToolCall(call)
+  }
+  const { target } = nativeChatToolLineLabel(call)
+  return { label: target ? `${call.name} ${target}` : call.name, command: null }
+}
+
 // Claude's WebFetch, Grok/Copilot's web_fetch, and Antigravity's read_url_content fetch one URL.
 const WEB_FETCH_ROW_WORDS = new Set(['webfetch', 'web_fetch', 'read_url_content'])
 
@@ -204,10 +222,7 @@ export function nativeChatToolLineLabel(
 ): NativeChatToolLineLabel {
   const category = nativeChatToolCategory(call.name, call.mcpIdentity)
   const command = category === 'unknown'
-  const taskRow =
-    category === 'mcpToolCall'
-      ? undefined
-      : ANTIGRAVITY_TASK_ROWS.get(call.name.trim().toLowerCase())
+  const taskRow = antigravityTaskRow(call)
   const running = call.state === 'running'
   const completed =
     call.state !== 'failed' &&

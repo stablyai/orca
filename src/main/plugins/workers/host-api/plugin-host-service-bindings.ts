@@ -127,10 +127,12 @@ export function bindPluginHostServices(input: {
       keys: (key) => new PluginKvStore(pluginsDataDir, key, 'storage.json').keys()
     },
     secrets: {
-      get: (key, itemKey) => new PluginSecretsStore(pluginsDataDir, key).get(itemKey),
-      set: (key, itemKey, value) => new PluginSecretsStore(pluginsDataDir, key).set(itemKey, value),
-      delete: (key, itemKey) => new PluginSecretsStore(pluginsDataDir, key).delete(itemKey),
-      protection: () => (pluginSecretsProtection().level === 'os' ? 'os-keyring' : 'unavailable')
+      get: (key, itemKey, scope) => new PluginSecretsStore(pluginsDataDir, key, scope).get(itemKey),
+      set: (key, itemKey, value, scope) =>
+        new PluginSecretsStore(pluginsDataDir, key, scope).set(itemKey, value),
+      delete: (key, itemKey, scope) =>
+        new PluginSecretsStore(pluginsDataDir, key, scope).delete(itemKey),
+      protection: pluginSecretsProtection
     },
     settings: {
       getAll: (key) => ({

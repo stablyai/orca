@@ -1,6 +1,6 @@
 import { queueKagiPrivateInitialNavigation } from '@/lib/kagi-private-initial-navigation'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
+import { errorMessage } from '#shared/errors/error-message'
 import { translate } from '@/i18n/i18n'
 import {
   assertManagedBrowserMaterializationAllowed,

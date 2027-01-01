@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react'
 import type {
   AccountDeletionPreviewResult,
   AccountDeletionStartResult
-} from '../../../src/shared/orca-profiles/account-deletion'
+} from '#shared/orca-profiles/account-deletion'
 import { noAccountDeletion } from './phone-account-deletion'
 import type { PhoneSession } from './phone-account-store'
 import { createServicePhoneAccount } from './service-phone-account'

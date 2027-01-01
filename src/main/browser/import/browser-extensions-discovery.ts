@@ -64,20 +64,24 @@ async function isRealpathContained(root: string, candidate: string): Promise<boo
   }
 }
 
-async function resolveLocalizedExtensionName(
+export async function resolveLocalizedExtensionName(
   rawName: string,
   profileDir: string,
   extensionPath: unknown,
-  defaultLocale: unknown
-): Promise<string> {
+  defaultLocale: unknown,
+  signal?: AbortSignal
+): Promise<string | undefined> {
   const match = /^__MSG_(.+)__$/.exec(rawName.trim())
   if (!match || typeof extensionPath !== 'string') {
     return rawName
   }
   const extensionsDir = join(profileDir, 'Extensions')
   const extensionRoot = isSafeRelativeSubpath(extensionsDir, extensionPath)
-  if (!extensionRoot || !(await isRealpathContained(extensionsDir, extensionRoot))) {
+  if (!extensionRoot) {
     return rawName
+  }
+  if (!(await isRealpathContained(extensionsDir, extensionRoot))) {
+    return undefined
   }
 
   const rawKey = match[1]
@@ -90,10 +94,12 @@ async function resolveLocalizedExtensionName(
   localeSet.add('en_US')
 
   for (const locale of localeSet) {
+    signal?.throwIfAborted()
     const messageFile = join(extensionRoot, '_locales', locale, 'messages.json')
     if (!(await isRealpathContained(extensionsDir, messageFile))) {
       continue
     }
+    signal?.throwIfAborted()
     const messages = await readProfileJson(messageFile, MAX_MESSAGES_BYTES)
     if (!messages) {
       continue
@@ -165,11 +171,14 @@ export async function readExtensionSettingsMap(
 /** Classifies extensions found in a Chromium profile's preferences for batch Web Store import. */
 export async function classifyChromiumProfileExtensions(
   settings: Record<string, Record<string, unknown>>,
-  profileDir?: string
+  profileDir?: string,
+  mode: 'import' | 'preview' | 'extensionNames' = 'import',
+  signal?: AbortSignal
 ): Promise<DiscoveredChromiumExtension[]> {
   const results: DiscoveredChromiumExtension[] = []
 
   for (const [id, entry] of Object.entries(settings)) {
+    signal?.throwIfAborted()
     if (isChromiumExtensionDisabled(entry)) {
       continue
     }
@@ -194,7 +203,7 @@ export async function classifyChromiumProfileExtensions(
 
     if (!manifest) {
       // Chromium omits cached manifests for unpacked extensions, so report them before dropping manifest-less rows.
-      if (location === CHROME_LOCATION_UNPACKED) {
+      if (mode === 'import' && location === CHROME_LOCATION_UNPACKED) {
         results.push({
           kind: 'skipped',
           id,
@@ -208,26 +217,31 @@ export async function classifyChromiumProfileExtensions(
       continue
     }
 
-    const rawName =
-      typeof manifest.name === 'string' && manifest.name.trim()
-        ? clampExtensionName(manifest.name)
-        : id
-    const name = profileDir
-      ? await resolveLocalizedExtensionName(
-          rawName,
-          profileDir,
-          entry.path,
-          manifest.default_locale
-        )
-      : rawName
-
     const storeUpdates = usesChromeWebStoreUpdates(manifest.update_url)
-    if (
+    const outsideStore =
       location === CHROME_LOCATION_UNPACKED ||
       entry.from_webstore === false ||
       storeUpdates === false ||
       (!profileDir && !storeUpdates && entry.from_webstore !== true)
-    ) {
+    if (mode !== 'import' && (outsideStore || manifest.manifest_version !== 3)) {
+      continue
+    }
+    const rawName =
+      typeof manifest.name === 'string' && manifest.name.trim()
+        ? clampExtensionName(manifest.name)
+        : id
+    const name =
+      profileDir && mode !== 'preview'
+        ? ((await resolveLocalizedExtensionName(
+            rawName,
+            profileDir,
+            entry.path,
+            manifest.default_locale,
+            signal
+          )) ?? rawName)
+        : rawName
+
+    if (outsideStore) {
       results.push({
         kind: 'skipped',
         id,

@@ -8,19 +8,19 @@ import {
   type PasteRuleFinder,
   type PasteRuleMatch
 } from '@tiptap/core'
+import { pasteRegexMatch as findBacktickCode } from '@tiptap/extension-code'
 import Link from '@tiptap/extension-link'
 import { Fragment, Mark, Slice, type MarkType, type Node, type ResolvedPos } from '@tiptap/pm/model'
-import { Plugin, PluginKey } from '@tiptap/pm/state'
+import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state'
 import { AddMarkStep, ReplaceStep } from '@tiptap/pm/transform'
 import type { EditorView } from '@tiptap/pm/view'
 import { find as findLinks } from 'linkifyjs'
-import {
-  findProseUrlEnd,
-  splitAtProseUrlTerminators
-} from '../../../../../../shared/text/prose-url-boundary'
+import { findProseUrlEnd, splitAtProseUrlTerminators } from '#shared/text/prose-url-boundary'
 import { encodeMarkdownLinkDestination } from '../../markdown/source-scanning/markdown-link-destination'
 import { parse, sourceContexts } from '../document/rich-markdown-source-blocks'
 import { isBulkFormattingFollowUp } from '../clipboard/rich-markdown-bulk-edit'
+import { createBareLinkSyncPlugin } from './rich-markdown-bare-link-sync'
+import { createRichMarkdownLinkEdgePlugin } from './rich-markdown-link-edge'
 
 function isFileUri(href: unknown): href is string {
   return typeof href === 'string' && /^file:/i.test(href.trim())
@@ -41,6 +41,10 @@ function shouldLinkUrl(url: string): boolean {
   return findProseUrlEnd(url) === -1 && tiptapShouldAutoLink(url)
 }
 
+export function startsInCode({ doc, schema }: EditorState, from: number): boolean {
+  return doc.rangeHasMark(from, from + 1, schema.marks.code)
+}
+
 // Linkify reads CJK punctuation as part of a url, so pasted text is matched one prose piece at a time.
 function findBetweenProseTerminators(find: PasteRuleFinder): PasteRuleFinder {
   if (typeof find !== 'function') {
@@ -48,11 +52,18 @@ function findBetweenProseTerminators(find: PasteRuleFinder): PasteRuleFinder {
   }
   return (text, event) => {
     const matches: PasteRuleMatch[] = []
+    // The rule that turns these backticks into code runs after this one.
+    const codeSpans = findBacktickCode(text)
     let offset = 0
     splitAtProseUrlTerminators(text).forEach((piece, index) => {
       if (index % 2 === 0) {
         for (const match of find(piece, event) ?? []) {
-          matches.push({ ...match, index: match.index + offset })
+          const index = match.index + offset
+          if (
+            !codeSpans.some((code) => index > code.index && index < code.index + code.text.length)
+          ) {
+            matches.push({ ...match, index })
+          }
         }
       }
       offset += piece.length
@@ -121,6 +132,25 @@ export function linksOnlyUrls(doc: Node, from: number, to: number, type: MarkTyp
         ['', 'http://', 'mailto:'].some((prefix) => `${prefix}${text}`.startsWith(link.attrs.href)))
   })
   return onlyUrls
+}
+
+// A label often omits the scheme, www. or final slash of the same address.
+const canonicalUrl = (url: string): string =>
+  (URL.parse(url)?.href ?? url).replace(/^https?:\/\/(?:www\.)?/, 'https://').replace(/\/$/, '')
+
+function hasExplicitLink(content: Fragment, type: MarkType, href: string): boolean {
+  const normalizedHref = canonicalUrl(href)
+  return content.content.some((node) => {
+    const link = type.isInSet(node.marks)
+    if (
+      link &&
+      ((typeof link.attrs.href === 'string' && canonicalUrl(link.attrs.href) !== normalizedHref) ||
+        link.attrs.title)
+    ) {
+      return true
+    }
+    return node.childCount > 0 && hasExplicitLink(node.content, type, href)
+  })
 }
 
 function withTextMarks(content: Fragment, marks: readonly Mark[]): Fragment {
@@ -271,9 +301,14 @@ export const RichMarkdownLink = Link.extend({
   },
   addProseMirrorPlugins() {
     const { editor, type } = this
-    const { defaultProtocol } = this.options
+    const { defaultProtocol, shouldAutoLink } = this.options
+    let plainPaste = false
     return [
-      ...(this.parent?.() ?? []).map(skipAutolinkAfterBulkPaste),
+      ...[
+        ...(this.parent?.() ?? []),
+        createBareLinkSyncPlugin({ type, defaultProtocol, shouldAutoLink })
+      ].map(skipAutolinkAfterBulkPaste),
+      createRichMarkdownLinkEdgePlugin(type),
       new Plugin({
         // Tiptap has already inserted the key. Reject only shortcuts that consume linked text.
         filterTransaction(tr, state) {
@@ -323,6 +358,7 @@ export const RichMarkdownLink = Link.extend({
         props: {
           // ProseMirror ignores stored marks here, so text pasted after a typed link would join it.
           transformPasted: (slice, { state }, plain) => {
+            plainPaste = plain
             const { storedMarks, selection } = state
             return plain &&
               storedMarks &&
@@ -350,11 +386,22 @@ export const RichMarkdownLink = Link.extend({
             const link = findLinks(text, { defaultProtocol }).find(
               (item) => item.isLink && item.value === text
             )
-            return (
-              link !== undefined &&
-              shouldLinkUrl(link.value) &&
-              editor.commands.setMark(type, { href: link.href })
-            )
+            if (!link || !shouldLinkUrl(link.value)) {
+              return false
+            }
+            // Plain text inherits the selection's marks, including its old destination.
+            if (!plainPaste && hasExplicitLink(slice.content, type, link.href)) {
+              // Omit uiEvent so Tiptap's paste rule cannot relink the label.
+              view.dispatch(
+                view.state.tr
+                  .replaceSelection(slice)
+                  .scrollIntoView()
+                  .setMeta('paste', true)
+                  .setMeta('preventAutolink', true)
+              )
+              return true
+            }
+            return editor.commands.setMark(type, { href: link.href })
           }
         }
       })
@@ -363,7 +410,11 @@ export const RichMarkdownLink = Link.extend({
   addPasteRules() {
     const rules = this.parent?.() ?? []
     for (const rule of rules) {
+      const { handler } = rule
       rule.find = findBetweenProseTerminators(rule.find)
+      // Autolink skips code too. A link would split the code around the url.
+      rule.handler = (props) =>
+        startsInCode(props.state, props.range.from) ? undefined : handler(props)
     }
     return rules
   },

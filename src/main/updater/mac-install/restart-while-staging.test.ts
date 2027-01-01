@@ -25,6 +25,9 @@ vi.mock('./macos-update-running-instances', () => ({
 }))
 vi.mock('../lifecycle/electron-updater-proxy-session')
 vi.mock('../electron-updater-loader', () => ({ loadElectronAutoUpdater: () => jsUpdater }))
+vi.mock('../releases/updater-latest-stable-release', () => ({
+  fetchLatestStableReleaseTag: async () => ({ tag: null })
+}))
 vi.mock('../releases/updater-prerelease-feed', () => ({
   fetchNewerReleaseTagsWithReadiness: async () => ({ state: 'ready', tags: ['v1.1.0'] })
 }))
@@ -85,6 +88,17 @@ it('still lets the user quit while a restart waits', async () => {
   expect(app.quit).toHaveBeenCalledTimes(1)
   app.emit('before-quit', quit)
   expect(quit.preventDefault).toHaveBeenCalledTimes(1)
+})
+
+it('keeps waiting for the restart when it is asked for again after a quit', async () => {
+  app.emit('before-quit', { preventDefault: vi.fn() })
+  expect(updater.quitAndInstall('manual')).toEqual({ accepted: true, deferred: true })
+
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(app.quit).not.toHaveBeenCalled()
+  squirrelIsReady()
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(jsUpdater.quitAndInstall).toHaveBeenCalledTimes(1)
 })
 
 it('keeps a waiting quit when staging is reported as stuck meanwhile', async () => {

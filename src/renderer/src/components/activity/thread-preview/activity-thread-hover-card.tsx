@@ -36,7 +36,7 @@ import {
 import { ActivityThreadHoverCardRoot } from './activity-thread-hover-card-root'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 
-export type ActivityThreadHoverCardProps = {
+type ActivityThreadHoverCardProps = {
   thread: AgentPaneThread
   facts?: ActivityThreadHoverCardFacts
   children: React.ReactElement
@@ -98,7 +98,7 @@ export function ActivityThreadHoverCard({
 
 /** Loads the card's review and tasks. Mounted from just before the card opens until it closes, so
  *  opening joins the reads already under way. */
-export function WorkspaceDetailsReader({
+function WorkspaceDetailsReader({
   worktree,
   repo
 }: Pick<AgentPaneThread, 'worktree' | 'repo'>): null {

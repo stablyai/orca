@@ -41,7 +41,7 @@ import {
   createDaemonServerRequestRouter,
   disposeDaemonServerResources
 } from './daemon-server-disposal'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 export class DaemonServer {
   private static readonly INITIAL_ADOPTION_TIMEOUT_MS = 2 * 60 * 1000

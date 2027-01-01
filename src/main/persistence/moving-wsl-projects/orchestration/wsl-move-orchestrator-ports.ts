@@ -4,17 +4,20 @@ import type {
   WslMoveRefusal,
   WslMoveRequest,
   WslMoveResult
-} from '../../../../shared/wsl-move/wsl-move-driver-types'
+} from '#shared/wsl-move/wsl-move-driver-types'
 import type {
   WslHostFailedStep,
-  WslHostFailureReason
+  WslHostHang,
+  WslHostWslError,
+  WslHostFailureReason,
+  WslSharedServerKind
 } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
-import type { WslMoveInitiator } from '../../../../shared/wsl-move/wsl-move-cutover'
+import type { WslMoveInitiator } from '#shared/wsl-move/wsl-move-cutover'
 import type { WslMoveNewHostRelease } from '../cutover-recovery/wsl-move-new-host-release'
 import type {
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorTrigger
-} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
 import type { WslMoveFinishedMove } from '../quiescence/wsl-move-moved-distro-check'
 import type { WslMovedDistroVerdict } from './wsl-move-orchestrator-external-transitions'
 
@@ -42,7 +45,18 @@ export type WslMoveHostReadiness =
   // Left alone, as the user disconnected it or turned Connect on launch off.
   | 'kept-disconnected'
   // `setupError`: adding or connecting it was tried and may work later; the error's own text.
-  | { failed: WslHostFailureReason; setupError?: string; step?: WslHostFailedStep }
+  // `maybeStopped`: the distro isn't proven to run past the failure, so a stop may have caused it.
+  // `slept`: the computer slept during it, so the failure says nothing about the host.
+  | {
+      failed: WslHostFailureReason
+      setupError?: string
+      step?: WslHostFailedStep
+      hang?: WslHostHang
+      wslError?: WslHostWslError
+      sharedServer?: WslSharedServerKind
+      maybeStopped?: true
+      slept?: true
+    }
 
 /**
  * `away`: Orca's own move may start. Otherwise why not: recent input with the window shown,
@@ -65,7 +79,14 @@ export type WslMoveOrchestratorEvent =
   | { kind: 'host-unverified' }
   | { kind: 'distro-stopped' }
   | { kind: 'host-kept-disconnected' }
-  | { kind: 'host-failed'; reason: WslHostFailureReason; step?: WslHostFailedStep }
+  | {
+      kind: 'host-failed'
+      reason: WslHostFailureReason
+      step?: WslHostFailedStep
+      hang?: WslHostHang
+      wslError?: WslHostWslError
+      sharedServer?: WslSharedServerKind
+    }
   | { kind: 'backoff-over-a-day' }
   | { kind: 'still-parked' }
 
@@ -102,6 +123,8 @@ export type WslMoveOrchestratorPorts = {
   ) => Promise<WslMoveHostReadiness>
   /** The user's Remove of the distro's host has not proven its server stopped. */
   hostRemovalPending: (distro: string) => boolean | Promise<boolean>
+  /** Whether a move could still take a project after this check or move; true when unsure. */
+  leavesProjects: (distro: string, result: WslMovePreview | WslMoveResult) => boolean
   /** Whether the distro has a WSL host record or bridge projects; a distro with neither is pruned. */
   isDistroInUse: (distro: string, check?: WslMoveInUseCheck) => boolean | Promise<boolean>
   /**
@@ -120,7 +143,7 @@ export type WslMoveOrchestratorPorts = {
    * terminals, so it starts only then, and not while it would take projects from a relayed phone.
    * Cheap, no subprocess: it is asked on every automatic step.
    */
-  presence: () => WslMovePresence
+  presence: () => WslMovePresence | Promise<WslMovePresence>
   /** `userAsked`: the user's own step may finish a committed earlier move now, reloading the window. */
   preview: (
     distro: string,
@@ -137,10 +160,10 @@ export type WslMoveOrchestratorPorts = {
    */
   start: (
     distro: string,
-    stillWanted: () => boolean,
+    stillWanted: () => Promise<boolean>,
     /** The preview's mapped drives (refused if they map elsewhere by now) and what it showed moving. */
     fromPreview: Pick<WslMoveRequest, 'mappedDrives' | 'previewMoving'>,
-    /** `user` for the user's own step (Move, Retry); any wake is `auto`. Telemetry only. */
+    /** `user` for the user's own step (Move, Retry); any wake is `auto`. A failed `user` step holds the bridge online. */
     initiator: WslMoveInitiator,
     /** Runs once the port's own waits are over and the move is still wanted, just before it starts. */
     prepare?: () => Promise<void>

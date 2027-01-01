@@ -12,8 +12,8 @@ import {
   parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+} from '#shared/execution-host/execution-host'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { eitherHeld } from '@/store/workspace-layout/frames/workspace-layout-frame-held-tabs'
 import { isTabPaneTreeHeld } from '../intents/layout-owner-pane-tree-holds'
 import { takeTabRowFields } from '../intents/layout-owner-pane-intents'

@@ -204,8 +204,8 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
       releaseStaleDeferredMailboxFlight(this.staleFlightContext, ptyId)
       return
     }
-    if (!this.canResumeDeferredEnter(ptyId)) {
-      this.deps.armDeliveryRecheck?.(ptyId)
+    if (!this.deps.canResumeDeferredEnter(ptyId)) {
+      this.deps.armDeliveryRecheck(ptyId)
       return
     }
     this.state.takeDeferredEnter(ptyId)?.({ deferred: true })
@@ -245,12 +245,6 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
     return this.state.isDeferred(ptyId)
   }
 
-  private canResumeDeferredEnter(ptyId: string): boolean {
-    return this.deps.canResumeDeferredEnter
-      ? this.deps.canResumeDeferredEnter(ptyId)
-      : !this.deps.isPtyAwaitingUserInput(ptyId)
-  }
-
   private ownsDeferredFlightMailbox(terminal: OrchestrationMailboxTerminal): boolean {
     const mailboxHandle = this.state.deferredMailboxHandle(terminal.ptyId)
     return !mailboxHandle || terminalOwnsMailbox(this.deps.mailboxOwner, terminal, mailboxHandle)
@@ -271,11 +265,11 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
       onResumed()
       return 'none'
     }
-    if (!isMailboxTerminalTakingInput(terminal) || !this.canResumeDeferredEnter(ptyId)) {
+    if (!isMailboxTerminalTakingInput(terminal) || !this.deps.canResumeDeferredEnter(ptyId)) {
       if (onHeld) {
         onHeld()
       } else {
-        this.deps.armDeliveryRecheck?.(ptyId)
+        this.deps.armDeliveryRecheck(ptyId)
       }
       return 'held'
     }

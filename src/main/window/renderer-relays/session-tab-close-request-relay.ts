@@ -2,8 +2,8 @@ import type {
   SessionTabCloseConsent,
   SessionTabCloseRequest,
   SessionTabCloseResponse
-} from '../../../shared/workspace-layout/client-views/session-tab-close'
-import { SESSION_TAB_CLOSE_TIMEOUT_ERROR } from '../../../shared/workspace-layout/client-views/session-tab-close'
+} from '#shared/workspace-layout/client-views/session-tab-close'
+import { SESSION_TAB_CLOSE_TIMEOUT_ERROR } from '#shared/workspace-layout/client-views/session-tab-close'
 import { requestRendererReply } from './renderer-reply-request'
 import type { RendererRelayWindow, RendererReplySource } from './renderer-reply-source'
 

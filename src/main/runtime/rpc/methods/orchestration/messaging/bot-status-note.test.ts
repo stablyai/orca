@@ -1,11 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mailPayloadDisplayText } from '#shared/agent-session/view/messages/mail-payload-display-text'
 import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
-import { journalSqlReads } from '../../../../../native-chat/agent-session-journal/journal-sql-reads'
+import { orchestrationReader } from '../../../../orchestration/db/reader-worker/orchestration-reader-client'
 import * as lineage from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
 import { botChat } from '../federation/sending-bot-turn.test-fixture'
 import { settleBotRequestTurn } from './bot-request-outcome'
-import { closeEndedHandoffs } from './bot-handoff-end'
 import { BotItemsStore } from '../../../../../bots/items/bot-items-store'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import type { RpcContext } from '../../../core'
@@ -27,6 +26,10 @@ import {
 vi.mock(
   '../../../../../bots/chats/bot-session-tabs',
   async () => (await import('./bot-recipient.test-fixture')).botSessionTabsMock
+)
+vi.mock(
+  '../../../../../bots/hosts/bot-structured-host',
+  async () => (await import('./bot-recipient.test-fixture')).botChatSessionMock
 )
 vi.mock(
   '../../../../../bots/chats/bot-chat-session',
@@ -156,6 +159,30 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
       `\`\`\`\n${JSON.stringify(forged)}\n\`\`\``
     )
     expect(mailPayloadDisplayText(json.message.payload.slice(0, -1))).toBeNull()
+    // Nor what Orca writes for itself; anything beside it, or a cut, and all is shown as it is.
+    const raw = (payload: string) => `\`\`\`\n${payload}\n\`\`\``
+    for (const orcas of [
+      '{"aboutRequest":"msg_1"}',
+      '{"botRequestNotice":"msg_1","aboutRequest":"msg_1"}',
+      '{"requestId":"msg_1","botAnswer":{"shown":"chat"},"aboutRequest":"msg_1"}',
+      '{"botItems":[{"uid":"i-1"}],"ownerSourced":true,"isFor":[]}',
+      '{"sideChatHandover":"c-1","botId":"b-1","reason":"closed","runIds":["run_1"]}',
+      '{"automationId":"a-1","runId":"r-1","notice":"quiet","turnItemId":"t-1","waitedMs":60000}'
+    ]) {
+      expect(mailPayloadDisplayText(orcas)).toBeNull()
+      const cut = orcas.slice(0, -1)
+      for (const theirs of [cut, `${cut}, "id":9007199254740993}`]) {
+        expect(mailPayloadDisplayText(theirs)).toBe(raw(theirs))
+      }
+    }
+    for (const theirs of [
+      '{"requestId":"r-1"}',
+      '{"automationId":"deploy","runId":"42","notice":"Quota used up"}',
+      '["aboutRequest"]',
+      '{"taskId":"t","workerSettings":{}}'
+    ]) {
+      expect(mailPayloadDisplayText(theirs)).toBe(raw(theirs))
+    }
   })
 
   // Wakes of the asker's chat for the mail with this id: the asker gets a new turn for it.
@@ -201,6 +228,43 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     })
   })
 
+  async function handoffTurns() {
+    vi.spyOn(orchestrationReader(), 'read').mockResolvedValue(null)
+    let latest = { turnId: '', messageId: '' }
+    const host = await botChatSessionMock.requireStructuredHost()
+    vi.spyOn(botChatSessionMock, 'requireStructuredHost').mockResolvedValue({
+      ...host,
+      journalReads: async (sessionId) => ({
+        ...(await host.journalReads(sessionId)),
+        turnAttribution: async () => ({
+          messages: [
+            message('opener', {
+              from: {
+                orchestration: {
+                  message: 'mail-notice',
+                  messages: [{ messageId: latest.messageId }]
+                }
+              }
+            })
+          ]
+        }),
+        input: async () => ({
+          results: [
+            { kind: 'newest-turn', turn: { turnId: latest.turnId, state: 'completed' } },
+            { kind: 'pending-submissions', submissions: [] }
+          ]
+        })
+      })
+    })
+    return (messageId: string, turnId: string, chat = RANGER_THREAD, quiet = true) => {
+      latest = { turnId, messageId }
+      return settleBotRequestTurn(mail.runtime, chat, turnId, {
+        outcome: 'success',
+        ...(quiet ? { quiet: true } : {})
+      })
+    }
+  }
+
   it('keeps a delayed sibling handoff result in its quiet Home only, without losing either reply', async () => {
     const { db } = mail
     vi.mocked(mail.runtime.parts.bots.getExternalConversationSeam).mockReturnValue(null)
@@ -209,30 +273,7 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     })
     const send = async (chat: string, body: string): Promise<string> =>
       (await mail.sent(RANGER_CHAT, { to: 'bot:Ranger', chat, type: 'handoff', body })).message.id
-    const finish = (id: string, quietHome: boolean, turnId: string) =>
-      closeEndedHandoffs(db, 'ranger', {
-        sessionId: RANGER_THREAD,
-        turnId,
-        reads: journalSqlReads(
-          {
-            point: async () => ({
-              kind: 'input-read',
-              result: {
-                kind: 'batch',
-                results: [
-                  { kind: 'newest-turn', turn: { turnId, state: 'completed' } },
-                  { kind: 'pending-submissions', submissions: [] }
-                ]
-              }
-            })
-          },
-          RANGER_THREAD
-        ),
-        requestIds: [id],
-        turnMailIds: new Set(),
-        inheritsRuns: false,
-        quietHome
-      })
+    const finish = await handoffTurns()
     const id = await send(RANGER_THREAD, 'Check the draft')
     await mail.reply(RANGER_THREAD, { id, body: 'Accepted' })
     const home = testOrcaSessionId(RANGER_THREAD)
@@ -248,28 +289,27 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
       creator: { kind: 'session', orcaSessionId: home },
       maxDepth: 2
     })
-    await finish(id, true, 'accepted')
+    await finish(id, 'accepted')
     expect(db.botRequestOutcomes.getBotRequestOutcomeEnd(id)?.endedAt).toBeNull()
     db.dispatchCompletion.completeDispatch(worker.id)
     await mail.reply(RANGER_THREAD, { id, body: 'Draft checked' })
-    const results = await Promise.all([
-      finish(id, true, 'worker_done'),
-      finish(id, true, 'worker_done')
-    ])
-    expect(results.flat()).toEqual(['Draft checked'])
+    await Promise.all([finish(id, 'worker_done'), finish(id, 'worker_done')])
     expect(db.inbox.getThreadMessagesFor(id, RANGER_CHAT_ADDRESS).map((row) => row.body)).toEqual([
       'Accepted',
       'Draft checked'
     ])
-    expect(await finish(id, true, 'later')).toEqual([])
+    await finish(id, 'later')
 
     const spoken = await send(RANGER_THREAD, 'Check the index')
     await mail.reply(RANGER_THREAD, { id: spoken, body: 'Index checked' })
-    expect(await finish(spoken, false, 'visible')).toEqual([])
+    await finish(spoken, 'visible', RANGER_THREAD, false)
 
     const other = await send(RANGER_THIRD_CHAT, 'Check the appendix')
     await mail.reply(RANGER_THIRD_CHAT, { id: other, body: 'Appendix checked' })
-    expect(await finish(other, true, 'unrelated')).toEqual([])
+    await finish(other, 'unrelated')
+    expect(cards.filter((card) => card.sessionId !== RANGER_CHAT)).toEqual([
+      { sessionId: RANGER_THREAD, body: { kind: 'status', text: 'Draft checked' } }
+    ])
   })
 
   it('keeps a quiet handoff in the owner’s /clear successor once and out of a teammate Home', async () => {
@@ -318,31 +358,10 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
         }
       ]
     })
-    const host = await botChatSessionMock.requireStructuredHost()
-    vi.spyOn(botChatSessionMock, 'requireStructuredHost').mockResolvedValue({
-      ...host,
-      journalReads: async (sessionId) => {
-        const messageId = sessionId === RANGER_THREAD ? owner : teammate
-        const opener = message('opener', {
-          from: { orchestration: { message: 'mail-notice', messages: [{ messageId }] } }
-        })
-        return {
-          ...(await host.journalReads(sessionId)),
-          turnAttribution: async () => ({ messages: [opener] }),
-          input: async () => ({
-            results: [
-              { kind: 'newest-turn', turn: { turnId: 'done', state: 'completed' } },
-              { kind: 'pending-submissions', submissions: [] }
-            ]
-          })
-        }
-      }
-    })
-    const finish = (chat: string) =>
-      settleBotRequestTurn(mail.runtime, chat, 'done', { outcome: 'success', quiet: true })
-    await finish(RANGER_THREAD)
-    await finish(RANGER_THREAD)
-    await finish(RANGER_THIRD_CHAT)
+    const finish = await handoffTurns()
+    await finish(owner, 'done')
+    await finish(owner, 'done')
+    await finish(teammate, 'done', RANGER_THIRD_CHAT)
     expect(cards.filter((card) => card.sessionId !== RANGER_CHAT)).toEqual([
       { sessionId: RANGER_THREAD, body: { kind: 'status', text: 'Draft checked' } }
     ])

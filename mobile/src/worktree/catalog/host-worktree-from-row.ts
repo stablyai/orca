@@ -1,5 +1,5 @@
-import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
-import type { Worktree as HostWorktree } from '../../../../src/shared/worktree/types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Worktree as HostWorktree } from '#shared/worktree/types'
 import type { Worktree } from '../workspace-list/workspace-list-types'
 
 // The row fields the shared resolver reads; the rest of a host record has no phone source.

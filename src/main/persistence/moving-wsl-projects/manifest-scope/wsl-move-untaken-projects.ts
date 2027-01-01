@@ -26,7 +26,7 @@ import {
 
 const COMMITTED_FROM = WSL_MOVE_CUTOVER_PHASES.indexOf('destination-committed')
 
-export type WslMoveUntakenProjects = {
+type WslMoveUntakenProjects = {
   /** The distro's newest move, finished or not. */
   head: Readonly<WslMoveCutover> | undefined
   /** Newest move per row: what the host holds for it now. */

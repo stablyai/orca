@@ -106,7 +106,7 @@ export function freedBytesOf(removed: readonly NameState[]): number {
   return bytes
 }
 
-export async function removeRolloutName(
+async function removeRolloutName(
   path: string,
   protectedRoots: readonly ProtectedRoot[],
   verifyUnchanged?: () => Promise<boolean>,
@@ -161,7 +161,7 @@ export async function finalizeDeletedRollout(args: {
   await removeRolloutCopyMarker(marker, args.protectedRoots).catch(() => undefined)
 }
 
-export async function removeRolloutCopyMarker(
+async function removeRolloutCopyMarker(
   path: string,
   protectedRoots: readonly ProtectedRoot[]
 ): Promise<void> {

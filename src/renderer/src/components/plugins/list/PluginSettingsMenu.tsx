@@ -13,7 +13,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
 import { PluginAddMenu } from './PluginAddMenu'
 
 /** Set-once plugin preferences, kept out of the catalog's way. */
-export function PluginSettingsMenu({
+function PluginSettingsMenu({
   featureEnabled,
   suggestionsEnabled,
   onToggleSuggestions,

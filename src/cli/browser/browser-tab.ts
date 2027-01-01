@@ -2,7 +2,7 @@ import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-metho
 import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import { getWslCallerDistro } from '../hosts/wsl-caller-distro'
 import type { CommandHandler } from '../dispatch/dispatch'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { formatTabAnnotations, formatTabList, formatTabShow } from './browser-format'
 import { printBrowserResult } from './browser-result-output'
 import {
@@ -13,8 +13,8 @@ import {
   getRequiredStringFlag
 } from '../arguments/flags'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
-import { escapeTerminalControlCharacters } from '../../shared/terminal/output/terminal-control-character-escape'
-import { isBrowserTabSplitDirection } from '../../shared/browser/workspaces/browser-tab-split-direction'
+import { escapeTerminalControlCharacters } from '#shared/terminal/output/terminal-control-character-escape'
+import { isBrowserTabSplitDirection } from '#shared/browser/workspaces/browser-tab-split-direction'
 import {
   getBrowserWorktreeSelector,
   unlistedCallerWslFolder

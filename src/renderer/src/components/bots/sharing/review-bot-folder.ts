@@ -12,7 +12,7 @@ import type { FolderReview } from '../folders/bot-folder-attention'
 import { isBotHomeTabOwnedLocally } from '@/lib/workspace/ownership/route-bot-open'
 import { deliver } from '@/lib/workspace/ownership/review-bot-open'
 import { currentBotNeedsYouItems } from '@/components/bots/hosts/use-bot-needs-you-items'
-import { mapWithConcurrency } from '../../../../../shared/concurrency/map-with-concurrency'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import type { AppStateView } from '@/store/retained-views/app-state-view'
 import { botRefKey, botTarget, callBotRpc } from '@/lib/bot-hosts'
 import {
@@ -20,8 +20,8 @@ import {
   readBotItemsNeedingOwner,
   readBotPairedServerAsk
 } from '@/lib/bot-catalog-snapshot'
-import { botItemActivityAt, isBotItemSnoozed } from '../../../../../shared/bots/items/bot-items'
-import type { Bot } from '../../../../../shared/bot-types'
+import { botItemActivityAt, isBotItemSnoozed } from '#shared/bots/items/bot-items'
+import type { Bot } from '#shared/bot-types'
 import { revealBotHome } from '../needs-you/BotHoverNeedsYou'
 import { openBotItem } from '../items/opening/bot-item-open'
 import { openReviewedBotChat } from '../chats/bot-session-open'

@@ -86,7 +86,7 @@ export const BOT_FAILURE_COPY = {
   groupBotGone: 'A selected bot is no longer available.',
   groupLocalOnly: 'Groups currently support bots on this local execution host only.',
   groupChanged: 'The group changed. Reopen this dialog and try again.',
-  groupReplierGone: 'Choose a current member in Room replies.',
+  groupReplierGone: 'Choose a current member under “Replies:”.',
   groupEmptyBeforeThread: 'Every bot has left this group. Add a bot before starting a thread.',
   groupNeedsLocalBot: 'This group needs at least one bot on this computer.',
   groupNameTaken:
@@ -129,7 +129,15 @@ export const BOT_FAILURE_COPY = {
   composioKeyCantCreateSessions:
     'This Composio key can’t create sessions. It needs {{permission}}.',
   composioKeyNeedsPermission: 'This Composio key is missing a permission. It needs {{permission}}.',
-  composioKeyMissingPermission: 'This Composio key is missing a permission Orca needs.'
+  composioKeyMissingPermission: 'This Composio key is missing a permission Orca needs.',
+  deleteChatsUnavailable: "Orca can't open this bot's chats right now, so nothing was deleted.",
+  deleteWorkerRunning:
+    "A worker it didn't start is still running in its folder. Stop it, then delete the bot.",
+  deleteSharedWorkspace: "Another bot uses this bot's workspace, so it can't be deleted.",
+  deleteTrashFailed: "Couldn't move its files to the Trash, so nothing was deleted.",
+  deleteRecycleBinFailed:
+    'A program may still have one of its files open, so nothing was deleted. Close it, then try again.',
+  deleteUnfinished: "One of this bot's chats couldn't be deleted. Delete the bot again to finish."
 } as const
 
 export type BotFailureCode = keyof typeof BOT_FAILURE_COPY

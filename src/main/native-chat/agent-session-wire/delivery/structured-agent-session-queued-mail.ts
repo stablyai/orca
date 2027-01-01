@@ -10,7 +10,7 @@ type OwedDeps = Pick<StructuredAgentSessionHostDeps, 'queuedAgentMessageOwed'>
 
 /** A mail or Task card asks whether it is still owed when it is handed over; anything else always is,
  *  and never waits on orchestration's records to be read. */
-export function queuedMessageOwed(
+function queuedMessageOwed(
   deps: OwedDeps,
   sessionId: string,
   body: AgentJournalMessageItem

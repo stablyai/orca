@@ -10,7 +10,7 @@ import {
   hostShellEnvironment,
   structuredAgentBaseEnvironment
 } from '../../runtime/agent-session/environment/structured-agent-shell-environment'
-import { overlayEnvironmentVariables } from '../../../shared/shell/launch/environment-overlay'
+import { overlayEnvironmentVariables } from '#shared/shell/launch/environment-overlay'
 import { RelayRefusal } from '../../bots/tool-relay/bot-tool-relay-requests'
 import { answerUnavailable } from '../../bots/tool-relay/bot-tool-relay-sign-in-answer'
 import { sharedMcpProcessServers, type McpCommandServer } from '../mcp-shared-process-servers'

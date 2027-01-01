@@ -3,10 +3,7 @@
 import { useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import type {
-  BotToolSignInAttemptView,
-  BotToolSignInFailed
-} from '../../../../../shared/bot-tool-sign-in'
+import type { BotToolSignInAttemptView, BotToolSignInFailed } from '#shared/bot-tool-sign-in'
 import type { BrowserOpenResult } from '@/lib/browser/navigation/browser-link-destination'
 import { changed, subscribe } from './bot-tools-revision'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
@@ -53,7 +50,7 @@ export function begin(key: string): void {
 
 // Sign-ins the bot's host runs for this window (`bots.tools.signIn.*`), by tool; the newest start
 // replaces the entry, which ends the older one's follow.
-export type HostAttempt = {
+type HostAttempt = {
   /** The bot whose host runs the attempt. */
   bot: BotRef
   view: BotToolSignInAttemptView
@@ -66,7 +63,7 @@ export type HostAttempt = {
 }
 export const hostAttempts = new Map<string, HostAttempt>()
 
-export type BotToolHostSignInView = {
+type BotToolHostSignInView = {
   state: 'waiting' | 'finishing'
   paste: boolean
   /** Reopening the page uses this device's regular browser instead of the host's workspace browser. */

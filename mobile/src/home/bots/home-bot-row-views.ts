@@ -1,17 +1,14 @@
 // One Home row per bot or room: drawn live from its computer's answer, or kept from its last one.
-import type { BotGroup } from '../../../../src/shared/bots/groups/bot-group-schema'
-import { botGroupStatusOf } from '../../../../src/shared/bots/groups/bot-group-status'
-import {
-  foldBotStatus,
-  type BotRowStatus
-} from '../../../../src/shared/bots/sidebar/bot-row-status'
+import type { BotGroup } from '#shared/bots/groups/bot-group-schema'
+import { botGroupStatusOf } from '#shared/bots/groups/bot-group-status'
+import { foldBotStatus, type BotRowStatus } from '#shared/bots/sidebar/bot-row-status'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
-import type { BotRowLine, BotRowLineChat } from '../../../../src/shared/bots/sidebar/bot-row-line'
-import type { RuntimeWorktreeAgentRow } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
-import type { WorktreeStatus } from '../../../../src/shared/worktree/row-display/worktree-status-rollup'
+} from '#shared/execution-host/execution-host'
+import type { BotRowLine, BotRowLineChat } from '#shared/bots/sidebar/bot-row-line'
+import type { RuntimeWorktreeAgentRow } from '#shared/worktree/catalog/runtime-worktree-contracts'
+import type { WorktreeStatus } from '#shared/worktree/row-display/worktree-status-rollup'
 import { agentStatusGroup, listedAgentVerdict } from '../../agents/agent-list-rows'
 import type { BotComputerAnswer } from '../../bots/links/bot-link-host-reads'
 import { mobileBotGroupFaces, type MobileBotAvatarSource } from '../../bots/host-bot-row-facts'
@@ -23,7 +20,7 @@ import {
   mobileBotRowNeedsYou,
   readersRows
 } from '../../bots/mobile-bot-row-line'
-import type { BotOthersWork } from '../../../../src/shared/bots/sharing/bot-others-work'
+import type { BotOthersWork } from '#shared/bots/sharing/bot-others-work'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { botsOfflineWord } from '../../bots/host-bot-listing'
 import { waitsLine } from './home-bot-row-words'
@@ -33,12 +30,12 @@ import {
   formatTimeAgo
 } from '../../worktree/agent-lineage/agent-row-display'
 import type { HomeAgentEntry, HostWorktreeInfo } from '../../worktree/catalog/home-worktree-info'
-import type { BotWorkspaceLiveCounts } from '../../../../src/shared/bots/sidebar/bot-sidebar-workspaces'
-import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
+import type { BotWorkspaceLiveCounts } from '#shared/bots/sidebar/bot-sidebar-workspaces'
+import type { ConnectorAccessRequest } from '#shared/connector-bot-access-contract'
 import { hostBotWorkerCounts, lazyHostBotLineage } from '../../bots/work/host-bot-worker-lines'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import { resolveWorktreeHostId } from '../../worktree/row-presentation/worktree-host-context-labels'
-import { composeWorktreeHostIdentity } from '../../../../src/shared/worktree/host-qualified-identity'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import type { HomeComputerEntry } from './home-computer-record'
 import type { HomeSharedAgentRow } from './use-home-shared-agent-rows'
 

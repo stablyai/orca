@@ -1,4 +1,4 @@
-import { createListenerSet } from '../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 // Pairings by code that are under way. An opening by sign-in gives way to them.
 let running = 0
