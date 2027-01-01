@@ -86,7 +86,7 @@ export type FederatedWorkerUsageRead = (
 function chatWindowKnown(dispatch: WorkerDispatchAwaitingUsage): boolean {
   return (
     dispatch.turnStartedAt !== null &&
-    (dispatch.nextTurnStartedAt !== null ||
+    (!dispatch.nextTurnUnknown ||
       dispatch.nextStartedAt === null ||
       (dispatch.completedAt !== null &&
         dispatch.nextStartedAt > dispatch.completedAt + WINDOW_TAIL_MS))

@@ -1,3 +1,6 @@
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import { collectAutomationRunUsage } from '../../automations/run-history/run-usage-collection'
 import { readFileSync } from 'node:fs'
 import { appendFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -253,6 +256,46 @@ describe('Grok chat window usage', () => {
       { claudeUsage: null, codexUsage: null }
     )
     expect(result).toMatchObject({ status: 'known', inputTokens: 2_000, cacheReadTokens: 85_000 })
+  })
+
+  it("leaves out the chat's next turn, which answered before the finished run was measured", async () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the collector reads only getRecord's provider and chain.
+    vi.mocked(readChatRecords).mockReturnValue({
+      getRecord: () => ({
+        provider: 'grok',
+        providerHandleChain: [{ handle: { nativeId: 'grok-run' } }]
+      })
+    } as unknown as ReturnType<typeof readChatRecords>)
+    const start = Date.parse('2099-03-01T00:00:00Z')
+    const respond = (second: number, inputTokens: number) =>
+      recordChatResponseUsage('grok-run', start + second * 1_000, {
+        inputTokens,
+        cacheReadInputTokens: 0,
+        cacheCreationInputTokens: 0,
+        outputTokens: 1
+      })
+    respond(10, 1_000)
+    respond(25, 7)
+    vi.useFakeTimers({ now: start + 30_000 })
+    try {
+      const usage = await collectAutomationRunUsage({
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: collection reads only the automation's agent and target.
+        automation: { agentId: 'grok', executionTargetType: 'local' } as Automation,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: collection reads only these fields of a run.
+        run: {
+          status: 'completed',
+          sessionKind: 'chat',
+          chatSessionId: 'chat-1',
+          startedAt: start
+        } as AutomationRun,
+        turnEndedAt: start + 20_000,
+        claudeUsage: null,
+        codexUsage: null
+      })
+      expect(usage).toMatchObject({ status: 'known', inputTokens: 1_000 })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('names the last session that answered in the window, not a newer empty link', async () => {

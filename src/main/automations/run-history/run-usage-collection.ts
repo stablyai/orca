@@ -46,12 +46,14 @@ export async function collectAutomationRunUsage({
   automation,
   run,
   claudeChatTurn,
+  turnEndedAt,
   claudeUsage,
   codexUsage
 }: {
   automation: Automation | undefined
   run: AutomationRun
   claudeChatTurn?: AutomationUsageInput['claudeChatTurn']
+  turnEndedAt: number
   claudeUsage: AutomationUsageClient | null
   codexUsage: AutomationUsageClient | null
 }): Promise<AutomationRunUsage> {
@@ -103,7 +105,8 @@ export async function collectAutomationRunUsage({
       startedAt: run.startedAt,
       completedAt: collectedAt,
       ...(needsClaudeTurn ? { claudeChatTurn: claudeChatTurn ?? null } : {}),
-      chatSessionId
+      chatSessionId,
+      turnEndedAt
     },
     { claudeUsage, codexUsage }
   )
@@ -120,6 +123,7 @@ export async function writeAutomationRunUsage(input: {
   runs: AutomationRunWriter
   run: AutomationRun
   claudeChatTurn?: AutomationUsageInput['claudeChatTurn']
+  turnEndedAt: number
   claudeUsage: AutomationUsageClient | null
   codexUsage: AutomationUsageClient | null
 }): Promise<AutomationRun> {
@@ -128,6 +132,7 @@ export async function writeAutomationRunUsage(input: {
     automation: store.listAutomations().find((entry) => entry.id === run.automationId),
     run,
     claudeChatTurn: input.claudeChatTurn,
+    turnEndedAt: input.turnEndedAt,
     claudeUsage: input.claudeUsage,
     codexUsage: input.codexUsage
   })

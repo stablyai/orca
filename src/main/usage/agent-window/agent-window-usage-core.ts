@@ -51,11 +51,14 @@ export type AgentWindowUsageInput = AutomationUsageInput & {
   chatSessionId?: string | null
   /** When the next run of the same session started; the window never reaches it. */
   nextStartedAt?: number | null
+  /** When its turn ended, if seen: a chat's next turn may start before usage is collected. */
+  turnEndedAt?: number
 }
 
-/** The window's end: the tail after completion, cut where the session's next run started. */
+/** The window's end: its turn's end when seen, else the tail after completion, cut where the
+ *  session's next run started. */
 export function windowEnd(input: AgentWindowUsageInput, completedAt: number): number {
-  const end = completedAt + WINDOW_TAIL_MS
+  const end = input.turnEndedAt ?? completedAt + WINDOW_TAIL_MS
   return typeof input.nextStartedAt === 'number' ? Math.min(end, input.nextStartedAt - 1) : end
 }
 

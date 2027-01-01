@@ -9,6 +9,7 @@ import { OrchestrationDb } from '../../db/orchestration-db'
 import { readThroughReaderEntry } from '../../db/reader-worker/orchestration-reader-test-fixture'
 import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
 import { toSqliteUtcTimestamp } from '../../db/utc-timestamp'
+import { createOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import { readWorkerDispatchUsage } from './worker-dispatch-usage'
 import { summarizeWorkerPromptCache } from './worker-dispatch-usage-summary'
 import { recordSettledWorkerUsage } from './worker-usage-recorder'
@@ -327,6 +328,66 @@ describe('a follow-up queued in a busy chat', () => {
     await record(db)
     expect(recordedUsage(db, first)).toMatchObject({ status: 'known', inputTokens: 123 })
     expect(recordedUsage(db, followUp)).toMatchObject({ status: 'known', inputTokens: 5_000 })
+  })
+
+  it('stops at the next turn to start, though that task was sent after one still waiting', async () => {
+    runsGrok('grok-reordered')
+    const db = openDb()
+    const first = chatDispatch(db, at(0), at(60), at(1))
+    const overtaken = chatDispatch(db, at(40), at(150), at(110))
+    // Sent last, then moved ahead of the waiting one.
+    const overtaking = chatDispatch(db, at(50), at(100), at(70))
+    respond('grok-reordered', 30, 100)
+    respond('grok-reordered', 90, 20)
+    respond('grok-reordered', 140, 3)
+    await record(db)
+    expect([first, overtaken, overtaking].map((id) => recordedUsage(db, id).inputTokens)).toEqual([
+      100, 3, 20
+    ])
+  })
+
+  it('is unknown when the chat refused its task, whatever the chat answered next', async () => {
+    runsGrok('grok-refused')
+    const db = openDb()
+    const handOver = (orcaSessionId: string) => {
+      const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: 'refused task' })
+      const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
+        creator: {
+          kind: 'session',
+          orcaSessionId: createOrcaSessionId(() => '11111111-1111-4111-8111-111111111111')
+        },
+        maxDepth: 10,
+        taskId: task.id,
+        startOptions: { agent: 'grok' }
+      })
+      db.db
+        .prepare(
+          "UPDATE dispatch_contexts SET assignee_orca_session_id = ?, created_at = '2099-06-01 12:00:00' WHERE id = ?"
+        )
+        .run(orcaSessionId, dispatch.id)
+      noteDispatchTurnStart(() => db, taskMessage(dispatch.id), at(1))
+      return { taskId: task.id, dispatchId: dispatch.id }
+    }
+    const atStart = handOver('chat-refused-at-start')
+    db.workerDispatches.failWorkerStart(atStart.dispatchId, 'dispatch_input', 'refused')
+    const afterStart = handOver('chat-refused-after-start')
+    db.workerDispatches.markWorkerDispatchReady(afterStart.dispatchId)
+    db.workerReports.settleWorkerReport({
+      ...afterStart,
+      outcome: 'failed',
+      result: 'refused',
+      startFailure: { status: 'failed', reason: 'refused' }
+    })
+    respond('grok-refused', 30, 100)
+    for (const { dispatchId } of [atStart, afterStart]) {
+      db.db
+        .prepare('UPDATE dispatch_contexts SET completed_at = ? WHERE id = ?')
+        .run(new Date(at(2)).toISOString(), dispatchId)
+    }
+    await record(db)
+    for (const { dispatchId } of [atStart, afterStart]) {
+      expect(recordedUsage(db, dispatchId)).toMatchObject({ status: 'unavailable' })
+    }
   })
 
   it('is unknown, with the turn before it, when its start was never stored', async () => {

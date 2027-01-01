@@ -202,6 +202,8 @@ export class WorkerReportStore extends OrchestrationStore {
             : dispatch.status),
         projection: {
           completed_at: now,
+          // The chat refused its task, so the start noted while handing it over was no turn.
+          ...(params.startFailure ? { turn_started_at: null } : {}),
           failure_count: dispatch.failure_count + (params.startFailure ? 1 : 0),
           last_failure:
             params.startFailure?.reason ??

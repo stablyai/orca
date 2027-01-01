@@ -85,7 +85,7 @@ function assignee(row: Row): ['assignee_orca_session_id' | 'assignee_handle', st
 function nextDispatch(
   { db }: OrchestrationDbConnection,
   row: Row
-): { createdAt: number | null; turnStartedAt: number | null } {
+): { createdAt: number | null; turnStartedAt: number | null; turnUnknown: boolean } {
   const [column, value] = assignee(row)
   const next: Row | undefined = db
     .prepare(
@@ -106,9 +106,17 @@ function nextDispatch(
       text(row.created_at),
       Number(row.row_order)
     )
+  // Waiting tasks can be reordered in the chat, so the next turn is the next to start, not to be sent.
+  const turn: Row | undefined = db
+    .prepare(
+      `SELECT MIN(turn_started_at) AS started_at FROM dispatch_contexts
+        WHERE ${column} = ? AND turn_started_at > ?`
+    )
+    .get(value ?? '', text(row.turn_started_at))
   return {
     createdAt: timestampMs(text(next?.created_at)),
-    turnStartedAt: timestampMs(text(next?.turn_started_at))
+    turnStartedAt: timestampMs(text(turn?.started_at)),
+    turnUnknown: next !== undefined && text(next.turn_started_at) === null
   }
 }
 
@@ -201,6 +209,7 @@ export function readWorkerDispatchesAwaitingUsage(
         resumed: continuesEarlierDispatch(connection, row),
         nextStartedAt: next.createdAt,
         nextTurnStartedAt: next.turnStartedAt,
+        nextTurnUnknown: next.turnUnknown,
         startedAt: timestampMs(text(row.dispatched_at) ?? text(row.created_at)),
         turnStartedAt: timestampMs(text(row.turn_started_at)),
         completedAt: timestampMs(text(row.completed_at))
