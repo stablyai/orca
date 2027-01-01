@@ -28,13 +28,17 @@ import {
   mcpAgentNames,
   mcpAgentsSummary,
   mcpServerKeyMissing,
-  mcpServerLine,
   mcpServerNeedsSignIn,
   mcpServerStatus,
   mcpServerTitle,
   mcpWorkspacesSummaryText
 } from './mcp-server-words'
-import { McpAddServerRow, McpDiscoveredRow, McpServerListRow } from './McpServerRows'
+import {
+  McpAddServerRow,
+  McpConfiguredServers,
+  McpDiscoveredRow,
+  McpServerListRow
+} from './McpServerRows'
 import { McpServerSignInDialog, type McpSignInServer } from './McpServerSignInDialog'
 import { McpServersAddDialog } from './McpServersAddDialog'
 import { McpEmptyHost } from './McpEmptyHost'
@@ -98,8 +102,6 @@ export function McpServersPane({
     )
   }
 
-  const own = list.servers.filter((server) => !server.plugin)
-  const fromPlugins = list.servers.filter((server) => server.plugin)
   const summary = (server: McpServerView): string => {
     const agentWords = mcpAgentsSummary(server, agents, t)
     const where = summarizeMcpWorkspaces(server.workspaces, workspaces)
@@ -265,7 +267,7 @@ export function McpServersPane({
     locale
   )
   const canOpenLocalFile = target.kind === 'local' && !isPairedWebClientWindow()
-  const firstRun = own.length === 0 && discovered.length > 0
+  const firstRun = discovered.length > 0 && !list.servers.some((server) => !server.plugin)
   const isBusyRefreshing = refreshing || checkingProblems
   const refreshButton = (
     <Button variant="ghost" size="xs" disabled={isBusyRefreshing} onClick={refresh}>
@@ -319,9 +321,13 @@ export function McpServersPane({
         </SettingsGroupScrollRows>
       </SettingsGroup>
     ) : null
-  const empty = own.length === 0 && fromPlugins.length === 0 && discovered.length === 0
-  const yoursTitle = t('settings.mcpServers.yours', 'Yours')
-  const fromPluginsTitle = t('settings.mcpServers.fromPlugins', 'From plugins')
+  const addRow = (
+    <McpAddServerRow
+      label={t('settings.mcpServers.addServer', 'Add a server')}
+      onOpen={() => setAdding(true)}
+    />
+  )
+  const empty = list.servers.length === 0 && discovered.length === 0
 
   return (
     <>
@@ -369,26 +375,12 @@ export function McpServersPane({
       ) : (
         <>
           {firstRun ? foundGroup : null}
-          <SettingsGroup title={yoursTitle} action={refreshButton}>
-            <SettingsGroupScrollRows preserveRowState rowCount={own.length} label={yoursTitle}>
-              {own.map((server) => row(server, mcpServerLine(server)))}
-            </SettingsGroupScrollRows>
-            <McpAddServerRow
-              label={t('settings.mcpServers.addServer', 'Add a server')}
-              onOpen={() => setAdding(true)}
-            />
-          </SettingsGroup>
-          {fromPlugins.length > 0 ? (
-            <SettingsGroup title={fromPluginsTitle}>
-              <SettingsGroupScrollRows
-                preserveRowState
-                rowCount={fromPlugins.length}
-                label={fromPluginsTitle}
-              >
-                {fromPlugins.map((server) => row(server, server.plugin?.name ?? ''))}
-              </SettingsGroupScrollRows>
-            </SettingsGroup>
-          ) : null}
+          <McpConfiguredServers
+            servers={list.servers}
+            row={row}
+            refreshButton={refreshButton}
+            addRow={addRow}
+          />
           {firstRun ? null : foundGroup}
         </>
       )}

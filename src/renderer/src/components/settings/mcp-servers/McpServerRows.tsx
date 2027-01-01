@@ -1,6 +1,8 @@
 // The MCP servers page's rows: a server (opens its page), Add a server, and a server found in an agent.
 import React from 'react'
 import { ChevronRight, Copy, Ellipsis, FileText, Plus } from 'lucide-react'
+import { McpServerSearch, matchesMcpServer } from './McpServerSearch'
+import type { McpServerView } from '@/runtime/mcp-servers/mcp-servers-client'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -14,8 +16,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { BotToolLogo } from '@/components/bots/apps/BotToolLogo'
 import { mcpMoveRemovesFrom, type DiscoveredMcpServer } from '#shared/mcp-servers/mcp-servers'
 import type { McpRowStatus } from './mcp-server-words'
-import { mcpAgentLabel, mcpServerTitle } from './mcp-server-words'
-import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { mcpAgentLabel, mcpServerLine, mcpServerTitle } from './mcp-server-words'
+import { SettingsGroup, SettingsGroupScrollRows } from '../section-layout/SettingsGroup'
 
 // The settings shell pads every row 9px; 42px inside makes the 60px row of a tool list.
 const ROW_BODY = 'flex min-h-[42px] w-full items-center gap-3'
@@ -287,5 +289,62 @@ export function McpDiscoveredRow({
         ) : null}
       </div>
     </div>
+  )
+}
+
+export function McpConfiguredServers({
+  servers,
+  row,
+  refreshButton,
+  addRow
+}: {
+  servers: readonly McpServerView[]
+  row: (server: McpServerView, line: string) => React.JSX.Element
+  refreshButton: React.ReactNode
+  addRow: React.ReactNode
+}): React.JSX.Element {
+  const t = useTranslate()
+  const [query, setQuery] = React.useState('')
+  const visible = query
+    ? servers.filter((server) =>
+        matchesMcpServer(
+          query,
+          server.name,
+          server.transport === 'http' ? server.detail : null,
+          mcpServerTitle(server.name)
+        )
+      )
+    : servers
+  const own = visible.filter((server) => !server.plugin)
+  const fromPlugins = visible.filter((server) => server.plugin)
+  const yoursTitle = t('settings.mcpServers.yours', 'Yours')
+  const fromPluginsTitle = t('settings.mcpServers.fromPlugins', 'From plugins')
+
+  return (
+    <>
+      {servers.length > 0 ? <McpServerSearch query={query} onChange={setQuery} /> : null}
+      <SettingsGroup title={yoursTitle} action={refreshButton}>
+        {servers.length > 0 && visible.length === 0 ? (
+          <p role="status" className="py-3 text-sm text-muted-foreground">
+            {t('settings.mcpServers.noMatches', 'No matching servers')}
+          </p>
+        ) : null}
+        <SettingsGroupScrollRows preserveRowState rowCount={own.length} label={yoursTitle}>
+          {own.map((server) => row(server, mcpServerLine(server)))}
+        </SettingsGroupScrollRows>
+        {addRow}
+      </SettingsGroup>
+      {fromPlugins.length > 0 ? (
+        <SettingsGroup title={fromPluginsTitle}>
+          <SettingsGroupScrollRows
+            preserveRowState
+            rowCount={fromPlugins.length}
+            label={fromPluginsTitle}
+          >
+            {fromPlugins.map((server) => row(server, server.plugin?.name ?? ''))}
+          </SettingsGroupScrollRows>
+        </SettingsGroup>
+      ) : null}
+    </>
   )
 }
