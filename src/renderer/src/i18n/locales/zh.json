@@ -894,7 +894,7 @@
       "showAgentDetails": "显示 {{agent}} 详情",
       "cliUpdateCheck": {
         "title": "智能体 CLI 更新",
-        "description": "在会话间隙更新受支持的本地 CLI",
+        "description": "提醒或自动更新受支持的 CLI（macOS、Linux）；其他 CLI 请手动更新。",
         "keywordCli": "cli",
         "keywordUpdate": "更新",
         "keywordUpdates": "更新",
@@ -30855,6 +30855,7 @@
         "commentFailed": "无法创建评论",
         "projectCreateFailed": "Linear 项目创建失败",
         "noApiKey": "未存储 API 密钥",
+        "changedWhileTested": "此 Linear 连接在测试期间已更改",
         "workspaceAuthExpired": "此工作区的 Linear 身份验证已过期",
         "projectNameRequired": "必须填写项目名称",
         "projectIdRequired": "必须提供项目 ID",
@@ -31247,6 +31248,7 @@
         "hostUpdate": "需要先更新主机",
         "attemptsExhausted": "多次尝试后仍未完成"
       },
+      "openAtLastTry": "上次尝试时，以下终端在项目文件夹中处于打开状态：{{names}}。请关闭仍然打开的终端，然后重试。",
       "finishPending": "之前一次到 {{distro}} 主机的移动已在主机上完成。Orca 会在重启时在此处完成它，也可以点击“重新检查”立即完成",
       "pathConflict": "将项目移到 {{distro}} 主机的操作已暂停：{{path}} 已作为另一个项目存在于该主机上。请移除其中一个，然后点击“重新检查”。",
       "pathConflictUnnamed": "将项目移到 {{distro}} 主机的操作已暂停：有一个项目已作为另一个项目存在于该主机上。请移除其中一个，然后点击“重新检查”。",
@@ -36047,11 +36049,9 @@
         "copyAdminLink": "复制管理员审批链接",
         "checkAgain": "重新检查",
         "useQrInstead": "改用二维码",
-        "step1Title": "选择飞书或 Lark",
         "step2Title": "在 {{service}} 中扫描二维码",
         "manualShort": "手动设置",
         "openInBrowser": "在浏览器中打开",
-        "showQr": "显示二维码",
         "tryIt": "在 {{service}} 中试用",
         "tryItDm": "私信 {{name}}",
         "tryItGroup": "或在 {{name}} 所在的任意群组中 @ 提及",
@@ -36087,38 +36087,30 @@
       },
       "manual": {
         "devConsole": "打开 {{service}} 开发者后台",
-        "step1Tail": "，点击<strong>创建企业自建应用</strong>并命名为 <strong>{{name}}</strong>，或使用已有应用。",
-        "step2": "在<strong>添加应用能力</strong>中启用<strong>机器人</strong>。在<strong>权限管理</strong>中批量导入以下权限 JSON：",
-        "copyPermissions": "复制权限 JSON",
-        "step3": "在<strong>凭证与基础信息</strong>中复制 <strong>App ID</strong> 和 <strong>App Secret</strong> 粘贴到下方，然后点击<strong>连接</strong>。",
-        "back": "返回",
         "appId": "App ID",
         "appSecret": "App Secret",
         "secretPlaceholder": "粘贴 App Secret",
-        "storageNote": "保存在 {{host}} 上，绝不会发送到 Orca Cloud。连接后，Orca 会显示剩余的控制台步骤。",
         "connect": "连接",
         "copyPairingCode": "复制配对消息",
         "appIdPlaceholder": "cli_…",
         "pairingPrompt": "在 {{service}} 中私信将此消息发送给 {{name}}，以便 Orca 确认你拥有该应用。",
         "updateStorageNote": "保存在 {{host}} 上，绝不会发送到 Orca Cloud。",
         "saveAndReconnect": "保存并重新连接",
-        "updateSecretTail": "→ <strong>凭证与基础信息</strong>，然后将新的 <strong>App Secret</strong> 粘贴到下方。如需改用其他应用，请移除此连接器后重新设置。"
+        "updateSecretTail": "→ <strong>凭证与基础信息</strong>，然后将新的 <strong>App Secret</strong> 粘贴到下方。如需改用其他应用，请移除此连接器后重新设置。",
+        "serverLabel": "{{service}}地址（可选）",
+        "serverHint": "用于私有化部署的{{service}}：填写其开发者后台地址。使用 {{site}} 请留空。",
+        "serverUnreachable": "{{address}} 上没有{{service}}服务器响应。请检查地址和网络。",
+        "serverCertificate": "{{host}} 不信任 {{address}} 的证书。请在该电脑上安装公司的证书，然后重试。",
+        "serverNeedsUpdate": "私有化部署的{{service}}需要较新的 Orca。请在 {{host}} 上更新 Orca。",
+        "serverOf": "{{service}}地址：{{address}}"
       },
       "manualFinish": {
         "title": "在 {{service}} 中完成设置",
         "connectedLine": "已连接 · 长连接已建立",
-        "step1": "<strong>事件与回调 → 事件配置：</strong>将订阅方式设为<strong>使用长连接接收事件</strong>，然后点击<strong>验证</strong>并<strong>保存</strong>。",
-        "step2": "<strong>添加事件：</strong>添加消息事件",
-        "copyMessageEvent": "复制 im.message.receive_v1",
-        "step2Hint": "“消息与群组”标签页 →“接收消息”，或直接搜索事件名称。",
-        "step3": "<strong>回调配置：</strong>选择长连接，点击<strong>保存</strong>，然后添加",
-        "copyCallbackEvent": "复制 card.action.trigger",
-        "step4": "<strong>版本管理与发布：</strong>创建版本并发布。",
-        "step5": "<strong>在 {{service}} 中私信 {{name}}</strong>进行测试。",
-        "step5Pairing": "<strong>在 {{service}} 中私信 {{name}}</strong>并发送此验证码以验证并关联你的账户。",
         "waiting": "正在等待你的第一条消息…",
         "openConsole": "打开 {{service}} 控制台",
-        "newCodeSoon": "新的验证码很快会显示在这里。"
+        "newCodeSoon": "新的验证码很快会显示在这里。",
+        "socketWaitingLine": "密钥已通过 · 正在等待与 {{address}} 的长连接"
       },
       "region": {
         "feishu": "飞书（中国大陆）",
@@ -36192,6 +36184,27 @@
         "planLimitReached": "已达到 {{service}} 套餐上限",
         "planLimitDetail": "贵公司的 {{service}} 套餐本月已没有剩余的应用用量。",
         "openAdmin": "打开 {{service}} 管理后台"
+      },
+      "steps": {
+        "createTitle": "创建应用",
+        "openConsole": "打开后台",
+        "create": "点击<strong>创建企业自建应用</strong>，然后在<strong>添加应用能力</strong>中添加<strong>机器人</strong>。",
+        "permissionsTitle": "添加权限",
+        "copyPermissions": "复制权限",
+        "permissions": "在<strong>权限管理</strong>的<strong>批量导入/导出权限</strong>中粘贴。",
+        "keysTitle": "粘贴密钥",
+        "keys": "在<strong>凭证与基础信息</strong>中复制。仅保存在{{host}}上。",
+        "eventsTitle": "接收消息",
+        "copyEvent": "复制事件",
+        "events": "在<strong>事件与回调</strong>中选择<strong>使用长连接接收事件</strong>，然后<strong>验证</strong>并<strong>保存</strong>。在<strong>添加事件</strong>中搜索 <strong>{{event}}</strong>。",
+        "callbackTitle": "启用卡片按钮",
+        "copyCallback": "复制回调",
+        "callback": "在<strong>回调配置</strong>中选择长连接并<strong>保存</strong>，然后添加 <strong>{{callback}}</strong>。",
+        "publishTitle": "发布应用",
+        "publish": "在<strong>版本管理与发布</strong>中创建版本并发布。",
+        "testTitle": "给 {{name}} 发一条消息",
+        "pairTitle": "在{{service}}中把这条消息发给 {{name}}",
+        "copyMessage": "复制消息"
       }
     },
     "toolOauth": {
@@ -36203,7 +36216,6 @@
     "sharedAgents": {
       "ownerOffline": "{{ownerName}} 的电脑处于离线状态",
       "unshared": "此智能体已停止共享。",
-      "ownerLeft": "{{owner}} 已不在 {{team}} 团队中，因此 {{bot}} 已停止共享。",
       "removeEnded": "移除 {{bot}}"
     },
     "windowMenu": {
@@ -36952,7 +36964,7 @@
     "unconfirmed": "未确认",
     "loading": "加载中…",
     "choose": "选择…",
-    "automaticHelp": "在会话之间更新支持的 CLI",
+    "automaticHelp": "会更新受支持的 CLI。其他 CLI 请手动更新。",
     "automaticDefaultHelp": "会更新 Claude Code。再次选择可添加更多。",
     "autoHelpLabel": "关于智能体 CLI 自动更新",
     "autoHelpTitle": "“自动更新”的适用范围",
@@ -38129,9 +38141,7 @@
     "alreadyOpen": "此文件已在该工作区中打开。",
     "failed": "无法将标签页移到该工作区。",
     "otherHost": "标签页只能在同一主机上的工作区之间移动。",
-    "menuItem": "移至工作区…",
-    "title": "将标签页移至工作区",
-    "description": "选择同一主机上的工作区。"
+    "menuItem": "移至工作区"
   },
   "pullRequestSidebar": {
     "changes": "更改",
