@@ -202,12 +202,10 @@ set "ORCA_LAUNCHER=${escapedLauncher}"
     '@echo off',
     'setlocal DisableDelayedExpansion',
     ...windowsSwitchToUtf8Lines(forwardsToBatch),
-    ...(forwardsToBatch
-      ? ['set "ORCA_RESTORE_CODE_PAGE=%ORCA_CODE_PAGE%"', 'set "ORCA_CODE_PAGE="']
-      : []),
+    ...(forwardsToBatch ? ['set "ORCA_RESTORE_CODE_PAGE=%ORCA_CODE_PAGE%"'] : []),
     `set "ORCA_LAUNCHER=${escapedLauncher}"`,
     '"%ORCA_LAUNCHER%" %*',
-    ...(forwardsToBatch ? [] : windowsRestoreCodePageExitLines()),
+    ...windowsRestoreCodePageExitLines(),
     ''
   ].join('\r\n')
 }
