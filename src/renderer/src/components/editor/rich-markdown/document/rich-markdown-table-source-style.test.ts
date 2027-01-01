@@ -15,7 +15,7 @@ import {
 } from '../tables/rich-markdown-cell-checkbox'
 import { toggleRichMarkdownChecklist } from '../tables/rich-markdown-cell-checkbox-toggle'
 import { createRichMarkdownEditorCodec } from './rich-markdown-source-transport'
-import { reconcileSerializedMarkdown } from './rich-markdown-source-reconcile'
+import { reconcileSerializedMarkdown } from '#shared/markdown/rich-markdown-source/rich-markdown-source-reconcile'
 
 function createRealEditor(markdown: string, mount = false): Editor {
   const codec = createRichMarkdownEditorCodec()

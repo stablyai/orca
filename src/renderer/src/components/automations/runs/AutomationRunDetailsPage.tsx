@@ -10,12 +10,14 @@ import { isRowActivationKey } from '@/lib/list-interaction/list-row-interaction'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { Automation } from '../../../../../shared/automations/automation-definition'
 import {
+  getAutomationRunListedAt,
   getAutomationRunOccurrenceAt,
   type AutomationRun
 } from '../../../../../shared/automations/history/automation-run'
 import { automationRunEventSourceKey } from '../../../../../shared/automations/automation-run-row-words'
 import { sayAutomationRun } from '../../native-chat/automation-run/automation-run-wording'
 import { automationAgentLabel } from '../authoring/automation-bot-runs-in-chat'
+import { getAgentLabel } from '../authoring/automation-draft-model'
 import { getAutomationRunContent } from './automation-run-content'
 import { automationRunErrorText } from './automation-run-error-copy'
 import { useFullAutomationRun } from './use-full-automation-run'
@@ -96,7 +98,13 @@ export function AutomationRunDetailsPage({
   const startedAt = getAutomationRunLaunchedAt(run)
   const startedLate =
     startedAt !== null && Math.abs(startedAt - run.scheduledFor) >= RUN_START_DRIFT_LABEL_MS
-  const agentLabel = automation ? automationAgentLabel(automation) : undefined
+  // Why: editing the automation's agent must not relabel runs that already recorded theirs.
+  const recordedProvider = run.usage?.provider
+  const agentLabel = automation
+    ? !automation.bot && recordedProvider
+      ? getAgentLabel(recordedProvider)
+      : automationAgentLabel(automation)
+    : undefined
   const savedError = automationRunErrorText(run, agentLabel)
   const errorText =
     run.status === 'dispatch_failed' &&
@@ -221,9 +229,11 @@ export function AutomationRunDetailsPage({
             ) : (
               <span>
                 {formatAutomationDateTimeWithRelative(
-                  run.status.startsWith('skipped')
-                    ? getAutomationRunOccurrenceAt(run)
-                    : run.scheduledFor,
+                  run.rerun && startedAt === null
+                    ? getAutomationRunListedAt(run)
+                    : run.status.startsWith('skipped')
+                      ? getAutomationRunOccurrenceAt(run)
+                      : run.scheduledFor,
                   relativeNow,
                   t,
                   intlLocale

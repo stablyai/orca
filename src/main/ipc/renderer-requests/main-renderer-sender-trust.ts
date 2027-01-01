@@ -5,7 +5,11 @@ export type FullTrustRendererSender = Pick<WebContents, 'id' | 'isDestroyed' | '
 
 /** True for a renderer of any registered full-trust app window (main, workspace, project, tab). */
 export function isFullTrustRendererSender(sender: FullTrustRendererSender): boolean {
-  if (sender.isDestroyed() || sender.getType() !== 'window') {
+  if (
+    sender.isDestroyed() ||
+    typeof sender.getType !== 'function' ||
+    sender.getType() !== 'window'
+  ) {
     return false
   }
   // A registered window is trusted by its kind alone, so the dev fallback can never admit a companion.
@@ -27,4 +31,19 @@ export function isFullTrustRendererSender(sender: FullTrustRendererSender): bool
   } catch {
     return false
   }
+}
+
+/** True for a renderer of any registered Orca app window (full or companion, e.g. dashboard/space). */
+export function isRegisteredAppWindowSender(sender: FullTrustRendererSender): boolean {
+  if (
+    sender.isDestroyed() ||
+    typeof sender.getType !== 'function' ||
+    sender.getType() !== 'window'
+  ) {
+    return false
+  }
+  if (windowOfSender(sender)) {
+    return true
+  }
+  return isFullTrustRendererSender(sender)
 }

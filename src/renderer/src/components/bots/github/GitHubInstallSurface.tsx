@@ -6,10 +6,13 @@ import {
   expandGitHubInstall,
   gitHubSetupOwner,
   type GitHubInstallRecord
-} from '@/lib/bot-github-install-record'
-import { useRunPendingGitHubAccess } from '@/lib/bot-github-pending-access'
-import { useBotGitHubRead } from '@/lib/bot-github-state'
-import { hasConnectorResume, useConnectorConnect } from '@/lib/connector-connect-state'
+} from '@/lib/bots/connectors/bot-github-install-record'
+import { useRunPendingGitHubAccess } from '@/lib/bots/connectors/bot-github-pending-access'
+import { useBotGitHubRead } from '@/lib/bots/connectors/bot-github-state'
+import {
+  hasConnectorResume,
+  useConnectorConnect
+} from '@/lib/bots/connectors/connector-connect-state'
 import { useConnectorSetupOpen } from '@/lib/connector-setup-open'
 import { BotGitHubSetupDialog } from './BotGitHubSetupDialog'
 import { GitHubInstallPill } from './GitHubInstallPill'

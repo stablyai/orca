@@ -1,6 +1,16 @@
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { botStructuredSessionWiring } from '../../../bots/chats/bot-structured-session-wiring'
+import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
+import { knownBotOwnNames } from '../../../bots/access/bot-own-names'
+import { botGitHubOf, noGitHubEnv } from '../../../bots/github/bot-github-runtime'
+import { sharesToolProcess } from '../../../agent-acp/acp-launch-registry'
+import {
+  chatStartsWithoutGitHub,
+  noteChatStart
+} from '../../orchestration/workers/launch/worker-without-github-mark'
 import { botChatJournal } from '../../../bots/chats/bot-chat-reads'
+import { chatPaused } from '../../../bots/chats/bot-paused-mail'
 import { loadedBotGroupMemberBotId } from '../../../bots/groups/bot-group-runtime-registry'
 import { botGroupSessionMembershipCurrent } from '../../../bots/groups/bot-group-session-access'
 import type { SuggestInput } from '../../../bots/look-around/bot-look-around-state'
@@ -42,8 +52,34 @@ export function botChatHostDeps(
         path: () => orchestration.orchestrationDbPath()
       })
     },
+    resolveGitHubEnv: async (record: AgentSessionRecord, env: Readonly<Record<string, string>>) => {
+      const db = orchestration.getExistingOrchestrationDbForReceipts()
+      const isWithout = db !== null && chatStartsWithoutGitHub(db, record.sessionId)
+      noteChatStart(record.sessionId, isWithout)
+      if (isWithout) {
+        return noGitHubEnv(env)
+      }
+      if (wired.readOnlySession(record.sessionId) || !(await botGitHubOf(bots).mayChangeChats())) {
+        return {}
+      }
+      const { botOfWorkerChat } = await import('../../../bots/github/bot-of-worker-chat')
+      const worker = botOfWorkerChat(bots, orchestration, record.sessionId)
+      const bot =
+        botOfHomeWorkspace(bots.records.list(), record.location.workspaceId) ??
+        (worker?.working ? worker.bot : null)
+      if (
+        bot &&
+        !sharesToolProcess(record.provider) &&
+        (await botGitHubOf(bots).isNeverItsPerson(bot))
+      ) {
+        noteChatStart(record.sessionId, true)
+      }
+      return botGitHubOf(bots).launchEnv(record.sessionId, bot, record.provider, env)
+    },
     assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
       mail.assertStructuredQueuedMessageAllowed(sessionId, messageId),
+    chatPaused: (sessionId: string, founding?: AgentSessionConversationView) =>
+      chatPaused(host.service, sessionId, founding),
     restartContinued: () => chats().structuredAgentSessionLaunchContinuation.done,
     onMessageAdmitted: (message: AdmittedMessage) => bots.onChatMessageAdmitted(message),
     onPermissionPicked: (sessionId: string, callerKey: string) =>
@@ -89,6 +125,7 @@ function wireBotSessions(
     imessageBotId: () => bots.imessageHost?.connectedBotId() ?? null,
     cloudHasTeams: () => listsTeams(bots.getConnectorCloud()?.cloudFeatures()),
     teamsBotsHear: () => botsHearBotsInTeams(bots.getConnectorCloud()?.cloudFeatures()),
+    ownNames: (bot, chat) => knownBotOwnNames(bots, bot, chat),
     orchestrationDb: () => orchestration.getExistingOrchestrationDbForReceipts()
   })
 }

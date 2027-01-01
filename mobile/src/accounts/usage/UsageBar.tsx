@@ -116,11 +116,8 @@ export function UsageBar({
             </Text>
           )}
         </View>
-        {resetText ? (
-          <Text style={styles.usageResetText} numberOfLines={2}>
-            {resetText}
-          </Text>
-        ) : null}
+        {/* Wraps: in many languages the time comes last, where a cut would hide it. */}
+        {resetText ? <Text style={styles.usageResetText}>{resetText}</Text> : null}
       </View>
     </View>
   )

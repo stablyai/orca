@@ -6,7 +6,7 @@ import type {
 } from '#shared/window-ownership/window-ownership-contracts'
 import type { MinimumWindowSize, SecondaryAppWindowKind } from '../window-list/window-list-types'
 
-const SECONDARY_WINDOW_CASCADE_OFFSET_PX = 28
+export const SECONDARY_WINDOW_CASCADE_OFFSET_PX = 28
 export const SECONDARY_WINDOW_WIDE_RIGHT_SIDEBAR_MIN_WIDTH = 1400
 
 export const DEFAULT_SECONDARY_WINDOW_SIZE: Record<

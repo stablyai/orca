@@ -1,3 +1,4 @@
+import { ChatMoveCut } from '../../native-chat/chat-move-reason'
 import { CreateIntentParams } from '../structured-agent-session/structured-agent-session-core-params'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
@@ -51,6 +52,7 @@ export type ChatMoveLockParams = z.infer<typeof ChatMoveLockParams>
 export const ChatMoveCreateParams = lazyZodSchema(() =>
   ChatMoveIdentity.extend({
     file: ChatMoveFile,
+    cut: ChatMoveCut.optional(),
     label: ChatMoveLockParams.shape.label,
     worktree: CreateIntentParams.shape.worktree,
     agent: CreateIntentParams.shape.agent,

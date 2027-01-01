@@ -109,6 +109,8 @@ export async function ensureRemoteOrcadNodeRuntime(options: {
   /** Cross-version candidate Node SHA-256 and version from the verified server tarball. */
   expectedNodeSha256?: string
   expectedNodeVersion?: string
+  /** POSIX only: fails instead of replacing whatever is in the program's place. */
+  keepPresentNode?: boolean
   signal?: AbortSignal
   /** Distinguish unconfirmed host round trips from local failures. */
   remoteStep?: RemoteRuntimeStep
@@ -208,7 +210,8 @@ export async function ensureRemoteOrcadNodeRuntime(options: {
               token,
               bundledExecutablePath: options.bundledNodeExecutablePath,
               expectedExecutableSha256: options.expectedNodeSha256,
-              expectedNodeVersion: options.expectedNodeVersion
+              expectedNodeVersion: options.expectedNodeVersion,
+              keepPresent: options.keepPresentNode
             })
           )
         )

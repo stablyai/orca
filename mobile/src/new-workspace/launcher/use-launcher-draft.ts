@@ -1,5 +1,5 @@
 import { translate } from '../../i18n/mobile-i18n'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from 'react'
 import { useAppLeavesForeground } from '../../mobile-web-shell/session/use-app-leaves-foreground'
 import { onPageAppInactive } from '../../mobile-web-shell/bridge/page-lifecycle/bridge-app-inactive'
 import {
@@ -16,19 +16,30 @@ import {
   sendLauncherDraft,
   type LauncherSend
 } from './launcher-sent-drafts'
+import { forgetClearedLauncherStart } from './launcher-start-id'
 import { recordTerminalInputHistory } from '../../terminal/history/terminal-input-history'
 
 /** The typed task's row, which words dictated after the launcher closed also go to. */
 export const launcherDraftField = (hostId: string | undefined, scope: string) => ({
-  key: durableDraftRowKey('workspaceCreate', scope, hostId ?? ''),
+  key: durableDraftRowKey(hostId ?? '', 'workspaceCreate', scope, hostId ?? ''),
   field: 'prompt'
 })
 
 /** Whether something typed for this computer is still unsent. */
 export async function hasLauncherText(hostId: string): Promise<boolean> {
   const { key } = launcherDraftField(hostId, '')
-  await loadDurableDraftFields(key, hostId)
+  if (await loadDurableDraftFields(key, hostId)) {
+    recoverCutOffSends({ key, hostId })
+  }
   return hasDraftContent(readDurableDraftFields(key))
+}
+
+export function useHasLauncherText(hostId: string): boolean {
+  const { key, field } = launcherDraftField(hostId, '')
+  const [prompt] = useDurableDraftField(key, field, hostId)
+  const [note] = useDurableDraftField(key, 'note', hostId)
+  const [attachments] = useDurableDraftField(key, 'attachments', hostId)
+  return hasDraftContent({ prompt, note, attachments })
 }
 
 /** Again whenever a send still running may have been cut off since. */
@@ -48,7 +59,16 @@ export function useLauncherDraft(hostId: string | undefined, visible: boolean, s
   const task = useMemo(() => launcherDraftField(hostId, scope), [hostId, scope])
   const key = visible ? task.key : null
   const [note, setNote] = useDurableDraftField(key, 'note', hostId)
-  const [prompt, setPrompt] = useDurableDraftField(key, task.field, hostId)
+  const [prompt, setPromptField] = useDurableDraftField(key, task.field, hostId)
+  const setPrompt = useCallback(
+    (update: SetStateAction<string>) => {
+      setPromptField(update)
+      if (key) {
+        forgetClearedLauncherStart(key)
+      }
+    },
+    [key, setPromptField]
+  )
   const [attachments, setAttachments] = useDurableDraftField(key, 'attachments', hostId)
   // Kept after a send, so the next opening starts on the last pick.
   const [agentChoice, setAgentChoice] = useDurableDraftField(key, 'agentChoice', hostId)
@@ -173,7 +193,8 @@ export function useLauncherDraft(hostId: string | undefined, visible: boolean, s
           'place',
           'noProject',
           'notice',
-          'sending'
+          'sending',
+          'start'
         ])
       if (!(await save()) && !(await save())) {
         return translate(

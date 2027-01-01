@@ -157,7 +157,7 @@ export function useNewWorkspaceCreateSubmit(args: {
   const abandoned = useRef(false)
   // Once the form has closed on its create, how that ends is told there.
   const sent = useRef<WorkspaceSend | null>(null)
-  const handOver = useRef<(() => void) | null>(null)
+  const handOver = useRef<(() => WorkspaceSend | null) | null>(null)
   const setupTrust = useNewWorkspaceSetupTrust({
     ...args,
     createInFlight: () => createInFlightRef.current,
@@ -191,9 +191,7 @@ export function useNewWorkspaceCreateSubmit(args: {
     const createdWithAgentId =
       args.selectedAgent.id !== '__blank__' ? args.selectedAgent.id : undefined
     const prompt = createdWithAgentId ? args.prompt?.trim() || undefined : undefined
-    handOver.current = () => {
-      sent.current ??= args.send?.(!!prompt, project) ?? null
-    }
+    handOver.current = () => (sent.current ??= args.send?.(!!prompt, project) ?? null)
     const refuse = async (message: string, uncertain = false): Promise<void> => {
       if (sent.current) {
         await sent.current.finish({ failed: message, uncertain })
@@ -323,7 +321,7 @@ export function useNewWorkspaceCreateSubmit(args: {
       }
       createRequested = true
       setRequested(true)
-      handOver.current()
+      await handOver.current()?.ask()
       const result = selection
         ? await createWorkspaceFromComposerSource({
             ...common,

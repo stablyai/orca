@@ -5,7 +5,6 @@ import type { LinearClient } from '../requests/linear-sdk'
 import type { LinearComment } from '#shared/linear/issue-types'
 import { errorMessage } from '#shared/errors/error-message'
 import { acquire, release } from '../requests/linear-request-concurrency'
-import { clearToken } from '../accounts/linear-token-store'
 import { getClients, getPublicFileUrlClient, isAuthError } from '../accounts/linear-account-client'
 import { readCommentAuthor } from './linear-comment-author'
 import {
@@ -61,7 +60,6 @@ export async function addIssueComment(
     }
   } catch (error) {
     if (isAuthError(error)) {
-      await clearToken(entry.workspace.id)
       throw error
     }
     const message = errorMessage(error)
@@ -301,7 +299,6 @@ export async function getIssueComments(
     )
   } catch (error) {
     if (isAuthError(error)) {
-      await clearToken(entry.workspace.id)
       throw error
     }
     console.warn('[linear] getIssueComments failed:', error)

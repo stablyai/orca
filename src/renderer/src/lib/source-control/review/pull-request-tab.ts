@@ -25,7 +25,7 @@ import { getWorktreeGitIdentityDisplay } from '#shared/worktree/row-display/git-
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { translate } from '@/i18n/i18n'
 
-type PullRequestTabFocusTarget = 'checks' | 'activity' | `check:${string}`
+export type PullRequestTabFocusTarget = 'checks' | 'activity' | `check:${string}`
 
 type OpenPullRequestTabOptions = {
   toSide?: boolean
@@ -81,7 +81,7 @@ function getPullRequestTabLabel(
       )
       const hosted = state.hostedReviewCache[hostedKey]?.data
       if (hosted) {
-        return `${hosted.provider === 'gitlab' ? 'MR' : 'PR'} #${hosted.number}`
+        return `${hosted.provider === 'gitlab' ? 'MR !' : 'PR #'}${hosted.number}`
       }
       const prKey = getGitHubPRCacheKey(
         repo.path,
@@ -98,7 +98,7 @@ function getPullRequestTabLabel(
       }
     }
     if (worktree.linkedGitLabMR != null) {
-      return `MR #${worktree.linkedGitLabMR}`
+      return `MR !${worktree.linkedGitLabMR}`
     }
     const linked =
       worktree.linkedPR ??
