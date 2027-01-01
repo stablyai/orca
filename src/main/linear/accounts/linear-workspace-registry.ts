@@ -211,20 +211,24 @@ export async function hasStoredToken(workspaceId?: string): Promise<boolean> {
   )
 }
 
-/** Keeps that Linear ended the login, or (`null`) forgets whose it was once the person signs out. */
+/** Notes that Linear ended the login, or (`null`) forgets whose it was once the person signs out. Only a
+ *  note: it never fails its caller, and a list that couldn't be read, which reads as empty, is left alone. */
 export async function saveLoginEnd(workspaceId: string, ended: true | null): Promise<void> {
   await inCredentialFileOrder(registryOrderKey(), async () => {
     const file = await getWorkspaceFile()
-    await writeWorkspaceFile({
-      ...file,
-      workspaces: file.workspaces.map((workspace) =>
-        workspace.id !== workspaceId
-          ? workspace
-          : ended
-            ? { ...workspace, loginEnded: true }
-            : { ...workspace, loginName: undefined, loginEnded: undefined }
-      )
-    })
+    const saved = file.workspaces.find((workspace) => workspace.id === workspaceId)
+    if (!saved) {
+      return
+    }
+    const noted = ended
+      ? { ...saved, loginEnded: true as const }
+      : { ...saved, loginName: undefined, loginEnded: undefined }
+    const workspaces = file.workspaces.map((workspace) => (workspace === saved ? noted : workspace))
+    await inCredentialFileOrder(getWorkspaceFilePath(), () =>
+      replaceWorkspaceFile({ ...file, workspaces })
+    )
+  }).catch((error: unknown) => {
+    console.warn('[linear] noting the end of a login failed:', error)
   })
 }
 

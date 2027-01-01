@@ -34,10 +34,9 @@ const refresher = createHostOAuthRefresher<LinearLogin>({
     ),
   // Revoked or expired for good: forget it, so Orca says to connect again instead of failing.
   // Offline needs nothing: the next read or wake tries again; Linear replays a refresh for 30 minutes.
-  // Noted first: a login still there makes the note moot, while a lost note would read as signed out.
   ended: async (workspaceId, login) => {
-    await saveLoginEnd(workspaceId, true)
     await clearWorkspaceLogin(workspaceId, login.refreshToken)
+    await saveLoginEnd(workspaceId, true)
   }
 })
 
