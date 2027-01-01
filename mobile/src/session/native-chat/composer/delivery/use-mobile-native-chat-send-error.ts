@@ -21,6 +21,12 @@ export type MobileNativeChatCommandRefusalCauses = Readonly<
 const NATIVE_CHAT_SEND_ERROR_HOLD_MS = 4000
 const NATIVE_CHAT_SEND_ERROR_TOAST_MS = 1600
 
+export type MobileNativeChatFailedSend = {
+  /** The send handed the draft back, so its error stays until sent again or dismissed. */
+  unsent: boolean
+  keepUnsent: () => void
+}
+
 // Show failures beside the composer because the keyboard covers toasts; scope banners per terminal so tab switches cannot misattribute them.
 export function useMobileNativeChatSendError(args: {
   scopeKey: string | null
@@ -31,9 +37,14 @@ export function useMobileNativeChatSendError(args: {
   clear: () => void
   keepWhile: (causes: MobileNativeChatCommandRefusalCauses | null) => void
   bannerMountedRef: MutableRefObject<boolean>
-} {
+} & MobileNativeChatFailedSend {
   const [error, setError] = useState<
-    ({ scopeKey: string | null; message: string } & MobileNativeChatSendErrorDetails) | null
+    | ({
+        scopeKey: string | null
+        message: string
+        unsent?: true
+      } & MobileNativeChatSendErrorDetails)
+    | null
   >(null)
   if (error && error.scopeKey !== args.scopeKey) {
     setError(null)
@@ -92,6 +103,12 @@ export function useMobileNativeChatSendError(args: {
     },
     [clearTimer]
   )
+  const keepUnsent = useCallback(() => {
+    if (liveScopeRef.current === scopeKey) {
+      clearTimer()
+      setError((current) => current && { ...current, unsent: true })
+    }
+  }, [clearTimer, scopeKey])
   const keepWhile = (causes: MobileNativeChatCommandRefusalCauses | null) => {
     // Drop ended causes permanently; their later recurrence does not revive this refusal.
     const refusedWhile = visibleError?.refusedWhile
@@ -101,6 +118,8 @@ export function useMobileNativeChatSendError(args: {
   }
   return {
     message: visibleError?.message ?? null,
+    unsent: visibleError?.unsent === true,
+    keepUnsent,
     show,
     clear,
     keepWhile,

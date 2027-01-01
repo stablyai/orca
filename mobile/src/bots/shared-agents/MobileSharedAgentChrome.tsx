@@ -13,8 +13,6 @@ import { spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MobileBotAvatar } from '../avatars/MobileBotAvatar'
-import { StatusDot } from '../../components/feedback/StatusDot'
-import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
 
 export function MobileSharedAgentNavBar({
@@ -22,8 +20,7 @@ export function MobileSharedAgentNavBar({
   avatar,
   subtitle,
   onBack,
-  trailing,
-  link
+  trailing
 }: {
   name: string
   /** Null while nothing says who it is. */
@@ -31,8 +28,6 @@ export function MobileSharedAgentNavBar({
   subtitle?: string
   onBack: () => void
   trailing?: React.ReactNode
-  /** The dot beside the subtitle: whether the agent's host is reachable now. */
-  link?: ConnectionState
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
@@ -55,12 +50,9 @@ export function MobileSharedAgentNavBar({
             </Text>
           </View>
           {subtitle ? (
-            <View style={styles.titleRow}>
-              {link ? <StatusDot state={link} /> : null}
-              <Text style={styles.subtitle} numberOfLines={1}>
-                {subtitle}
-              </Text>
-            </View>
+            <Text style={styles.subtitle} numberOfLines={1}>
+              {subtitle}
+            </Text>
           ) : null}
         </View>
       }

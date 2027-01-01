@@ -19,7 +19,8 @@ export function MobileNativeChatComposerNotices({
   hostOutage,
   startFailure = null,
   error = null,
-  onDismissError
+  onDismissError,
+  onSendAgain
 }: {
   lockReason: MobileNativeChatInputLockReason | null
   waitingText?: string
@@ -27,6 +28,8 @@ export function MobileNativeChatComposerNotices({
   startFailure?: NativeChatMessage | null
   error?: string | null
   onDismissError?: () => void
+  /** Sends the draft a failed send handed back. */
+  onSendAgain?: () => void
 }): React.JSX.Element {
   const t = useMobileTranslation()
   const fontScale = useNativeChatFontScale()
@@ -36,12 +39,14 @@ export function MobileNativeChatComposerNotices({
       : null
   const card = outage ? (
     <MobileNativeChatStateCard
-      icon={CloudOff}
+      icon={outage.icon ?? CloudOff}
       text={outage.text}
       actions={
-        outage.onReconnect && [
-          { label: t('common.offline.reconnect', 'Reconnect'), onPress: outage.onReconnect }
-        ]
+        outage.action
+          ? [outage.action]
+          : outage.onReconnect && [
+              { label: t('common.offline.reconnect', 'Reconnect'), onPress: outage.onReconnect }
+            ]
       }
     />
   ) : lockReason === 'waiting' && waitingText ? (
@@ -53,7 +58,13 @@ export function MobileNativeChatComposerNotices({
       fontScale={fontScale}
     />
   ) : error ? (
-    <MobileNativeChatStateCard icon={AlertCircle} text={error} />
+    <MobileNativeChatStateCard
+      icon={AlertCircle}
+      text={error}
+      actions={
+        onSendAgain && [{ label: t('chat.install.tryAgain', 'Try again'), onPress: onSendAgain }]
+      }
+    />
   ) : null
   // Always mounted: a live region must exist before its text changes.
   return (

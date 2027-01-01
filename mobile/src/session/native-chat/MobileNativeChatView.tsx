@@ -16,6 +16,7 @@ import {
 } from './transcript/viewport/mobile-native-chat-disclosure-store'
 import { View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native'
 import { MobileNativeChatReadMark } from './status/MobileNativeChatReadMark'
+import { useMobileNativeChatSendAgain } from './composer/delivery/use-mobile-native-chat-send-again'
 import { useMobileNativeChatSettlingSend } from './composer/delivery/use-mobile-native-chat-settling-send'
 import { MobileNativeChatComposerNotices } from './status/MobileNativeChatComposerNotices'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -133,6 +134,7 @@ export function MobileNativeChatView({
   sendErrorMessage,
   onClearSendError,
   onDismissSendError,
+  failedSend,
   filePaths,
   onNeedFiles,
   fileReference,
@@ -365,11 +367,14 @@ export function MobileNativeChatView({
     <MobileNativeChatEmptyStateView copy={emptyState} onRetry={onRetryRead} />
   )
 
+  const draft = { key: draftKey, hasAttachments }
+  const again = useMobileNativeChatSendAgain(questionAnswer.send, draft, failedSend)
   const stateCard = (
     <MobileNativeChatComposerNotices
       {...{ lockReason: offlineQueue.lockReason, waitingText: composerPlaceholder, hostOutage }}
       {...{ startFailure: agentInstall ? null : startFailure, error: banner }}
       onDismissError={onDismissSendError ?? onClearSendError}
+      onSendAgain={again.sendAgain}
     />
   )
 
@@ -403,7 +408,7 @@ export function MobileNativeChatView({
           draftScopeKey={composerScopeKey}
           structured={structuredActivityUi ? structured : null}
           {...{ draftKey, sendSurfaceId, readOnly: member }}
-          {...{ onChangeText: onComposerTextChange, onSend: questionAnswer.send }}
+          {...{ onChangeText: onComposerTextChange, ...again.composer }}
           {...{ getSendCompletionGeneration, getComposerEditGeneration, inputRef, sendFollowUp }}
           {...{ steerHead: tray.steerHead, agent, sessionOptions, contextUsage }}
           {...{ onAttachImage, onPasteImages, attachments, onRemoveAttachment }}

@@ -11,7 +11,7 @@ import {
   useMobileComposerFocus
 } from './drafts/mobile-native-chat-draft-inputs'
 import { MobileNativeChatComposerAllocation } from './field/MobileNativeChatComposerAllocation'
-import { useRef } from 'react'
+import { useImperativeHandle, useRef } from 'react'
 import { Keyboard, View, type HostInstance, type TextInputInstance } from 'react-native'
 import Animated from 'react-native-reanimated'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -74,6 +74,7 @@ export function MobileNativeChatComposer({
   value,
   onChangeText,
   onSend,
+  sendRef,
   sendSurfaceId,
   getSendCompletionGeneration,
   getComposerEditGeneration,
@@ -243,6 +244,8 @@ export function MobileNativeChatComposer({
       }
     )
   }
+
+  useImperativeHandle(sendRef, () => () => void handleSend())
 
   const modes = mobileNativeChatComposerModes({
     options: readOnly ? undefined : sessionOptions?.controller,

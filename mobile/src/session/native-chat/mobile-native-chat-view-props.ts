@@ -21,6 +21,7 @@ import type {
 import type { ComponentProps } from 'react'
 import type { MobileNativeChatSendProps } from './composer/MobileNativeChatComposer'
 import type { MobileNativeChatPromptCard } from './input/prompts/MobileNativeChatPromptCard'
+import type { MobileNativeChatFailedSend } from './composer/delivery/use-mobile-native-chat-send-error'
 import type { MobileNativeChatHostOutage } from './status/mobile-native-chat-host-outage'
 import type { MobileNativeChatPendingItem } from './transcript/projection/mobile-native-chat-render-data'
 import type { MobileAgentInstall } from './install/use-mobile-agent-install'
@@ -95,6 +96,7 @@ export type MobileNativeChatViewProps = MobileNativeChatSendProps &
     // Report send failures here only while mounted; the route uses a toast otherwise.
     sendErrorMessage?: string | null
     onClearSendError?: () => void
+    failedSend?: MobileNativeChatFailedSend
     /** Present for an error that stays until dismissed, such as a failed Continue. */
     onDismissSendError?: () => void
     filePaths?: string[]
