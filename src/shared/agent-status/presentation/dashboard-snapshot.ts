@@ -178,6 +178,8 @@ export type DashboardSnapshot = {
   /** Include active map workspaces without cards; optional for older preload producers. */
   workspaces?: DashboardWorkspace[]
   showIdle?: boolean
+  /** Absent from older producers, which show every child agent. */
+  showChildAgents?: boolean
   /** Store-derived filters keep zero-card projects/statuses selectable; optional for older preloads. */
   filterOptions?: DashboardFilterOptions
   /** Launch choices resolved on each workspace's execution host. */

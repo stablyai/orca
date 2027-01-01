@@ -36,6 +36,10 @@ export function AgentDashboardSettingsMenu({
     'settings',
     (settings) => settings?.experimentalAgentDashboardShowIdle === true
   )
+  const showChildAgents = useAppStoreKey(
+    'settings',
+    (settings) => settings?.experimentalAgentDashboardShowChildAgents !== false
+  )
   const updateSettings = appStoreActions.updateSettings
 
   const handleModeChange = (next: AgentDashboardMode): void => {
@@ -137,6 +141,34 @@ export function AgentDashboardSettingsMenu({
               })
             }}
             aria-label={t('dashboardPopout.settings.showIdle', 'Show idle agents')}
+          />
+        </div>
+        <div className="flex items-start justify-between gap-3 rounded-md px-1.5 py-1.5">
+          <span className="min-w-0 space-y-0.5">
+            <span className="block text-[12px] font-medium leading-4 text-foreground">
+              {t(
+                'auto.components.activity.ActivityPrototypePage.showChildAgents',
+                'Show child agents'
+              )}
+            </span>
+            <span className="block text-[11px] leading-4 text-muted-foreground">
+              {t(
+                'dashboardPopout.settings.showChildAgentsCopy',
+                'Include agents started by another agent. When off, workers that need an answer stay visible.'
+              )}
+            </span>
+          </span>
+          <Switch
+            checked={showChildAgents}
+            onCheckedChange={() => {
+              void updateSettings({
+                experimentalAgentDashboardShowChildAgents: !showChildAgents
+              })
+            }}
+            aria-label={t(
+              'auto.components.activity.ActivityPrototypePage.showChildAgents',
+              'Show child agents'
+            )}
           />
         </div>
       </DropdownMenuContent>

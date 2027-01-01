@@ -55,11 +55,15 @@ function DashboardBucketCounts({
 
 export default function AgentDashboardSidebarEntry(): React.JSX.Element {
   const t = useTranslate()
-  const dashboardBucketCounts = useAgentBucketCounts()
   const showIdle = useAppStoreKey(
     'settings',
     (settings) => settings?.experimentalAgentDashboardShowIdle === true
   )
+  const showChildAgents = useAppStoreKey(
+    'settings',
+    (settings) => settings?.experimentalAgentDashboardShowChildAgents !== false
+  )
+  const dashboardBucketCounts = useAgentBucketCounts(showChildAgents, showIdle)
   const openAsPopout = useAppStoreKey(
     'settings',
     (settings) => resolveAgentDashboardMode(settings) === 'popout'

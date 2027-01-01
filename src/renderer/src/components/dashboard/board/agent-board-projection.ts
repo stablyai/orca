@@ -5,9 +5,11 @@ import type {
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import { toComposedSearchQuery } from '../../../../../shared/quick-open/quick-open-path-search'
 import { dashboardCardChangesSince } from '../snapshot/dashboard-card-changes'
+import { hiddenDashboardChildren } from '@/store/slices/agent-status/projection/dashboard-child-visibility'
 import { matchesDashboardCard, type DashboardFilters } from './agent-board-filtering'
 
 export type DashboardLane = { indexes: number[]; paneKeys: string[]; subagentCounts: number[] }
+const NO_HIDDEN_CHILDREN: ReadonlySet<string> = new Set()
 const hasTimestamp = (card: DashboardCard) => (card.finishedAt ?? card.startedAt) > 0
 const countInputsChanged = (a: DashboardCard, b: DashboardCard) =>
   a.repoId !== b.repoId ||
@@ -20,17 +22,51 @@ const countInputsChanged = (a: DashboardCard, b: DashboardCard) =>
 
 export function createDashboardBoardProjection() {
   let previous:
-    | { cards: DashboardCard[]; showIdle: boolean; query: string; filters: DashboardFilters }
+    | {
+        cards: DashboardCard[]
+        showIdle: boolean
+        showChildAgents: boolean
+        query: string
+        filters: DashboardFilters
+      }
     | undefined
   let visibleCards: DashboardCard[] = []
   let lanes: Record<DashboardBucket, DashboardLane>
   let timestampIndex = -1
-  return (cards: DashboardCard[], showIdle: boolean, search: string, filters: DashboardFilters) => {
+  let hiddenChildren = NO_HIDDEN_CHILDREN
+  return (
+    cards: DashboardCard[],
+    showIdle: boolean,
+    showChildAgents: boolean,
+    search: string,
+    filters: DashboardFilters
+  ) => {
     const searchQuery = toComposedSearchQuery(foldSearchText(search.trim()))
     const query = searchQuery.lower
     const before = previous
     const changed = before ? dashboardCardChangesSince(cards, before.cards) : null
-    const visible = (card: DashboardCard) => showIdle || card.bucket !== 'idle'
+    const priorHiddenChildren = hiddenChildren
+    if (showChildAgents) {
+      hiddenChildren = NO_HIDDEN_CHILDREN
+    } else if (
+      !before ||
+      !changed ||
+      before.showChildAgents ||
+      before.showIdle !== showIdle ||
+      changed.some((index) => {
+        const a = cards[index],
+          b = before.cards[index]
+        return a.bucket !== b.bucket || a.parentPaneKey !== b.parentPaneKey
+      })
+    ) {
+      const next = hiddenDashboardChildren(cards, showIdle)
+      const same =
+        next.size === hiddenChildren.size && [...next].every((key) => hiddenChildren.has(key))
+      hiddenChildren = same ? hiddenChildren : next
+    }
+    const hiddenChanged = hiddenChildren !== priorHiddenChildren
+    const visible = (card: DashboardCard) =>
+      (showIdle || card.bucket !== 'idle') && !hiddenChildren.has(card.paneKey)
     const matches = (card: DashboardCard) =>
       visible(card) && matchesDashboardCard(card, searchQuery, filters)
     // Keep a known timestamp across local changes until its own card loses it.
@@ -48,6 +84,7 @@ export function createDashboardBoardProjection() {
       !before ||
       !changed ||
       before.showIdle !== showIdle ||
+      hiddenChanged ||
       changed.some((index) => {
         const a = cards[index],
           b = before.cards[index]
@@ -60,6 +97,7 @@ export function createDashboardBoardProjection() {
       !before ||
       !changed ||
       before.showIdle !== showIdle ||
+      hiddenChanged ||
       before.query !== query ||
       before.filters !== filters ||
       changed.some((index) => {
@@ -119,7 +157,7 @@ export function createDashboardBoardProjection() {
         idle: lane('idle')
       }
     }
-    previous = { cards, showIdle, query, filters }
+    previous = { cards, showIdle, showChildAgents, query, filters }
     return { lanes: lanes!, visibleCards, hasRelativeTimestamps: timestampIndex !== -1 }
   }
 }

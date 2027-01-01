@@ -6,6 +6,7 @@ import { compareWorktreeAgentRows } from '@/store/slices/agent-status/projection
 import { structuralValuesEqualIgnoringUndefined as equal } from '#shared/collections/structural-value-equality'
 import { applyAgentRowLineage } from '@/lib/agent-status/presentation/agent-row-lineage'
 import type { AgentStatusProjectionState } from './agent-status-projection-state'
+import { noteDashboardRowsChanged } from './agent-status-projection-counts'
 import type { ProjectionTopology } from './agent-status-projection-topology'
 import type { ProjectionRows } from './agent-status-projection-rows'
 
@@ -74,6 +75,9 @@ export function publishProjectionArrangement(
   }
   if (changedIdentity) {
     data.tabProjection = { ...data.tabProjection, revision: data.tabProjection.revision + 1 }
+  }
+  if (arrange.size > 0) {
+    noteDashboardRowsChanged(data)
   }
   for (const owner of arrange) {
     data.touchedWorktrees.add(owner)

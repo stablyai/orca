@@ -10,6 +10,8 @@ import {
 } from '../../../workspaces/catalog/workspace-record-fields'
 import type { AppState } from '../../../types'
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
+import { dashboardCardParentPaneKey } from '@/lib/agent-status/presentation/agent-row-lineage'
+import { hiddenDashboardChildren } from './dashboard-child-visibility'
 import { readRecordChanges } from '../../../record-transitions/keyed-record-change-reads'
 import { structuralValuesEqualIgnoringUndefined as equal } from '../../../../../../shared/collections/structural-value-equality'
 import {
@@ -21,6 +23,39 @@ import type { AgentStatusProjectionState } from './agent-status-projection-state
 import type { ProjectionRows } from './agent-status-projection-rows'
 
 const EMPTY_ACTIVE_OWNERS: ReadonlySet<string> = new Set()
+
+export function noteDashboardRowsChanged(data: AgentStatusProjectionState): void {
+  data.dashboardRowsRevision++
+  data.notices.add('dashboard-counts')
+}
+
+/** Bucket totals without the child agents the board hides. */
+export function readCountsWithoutChildren(
+  data: AgentStatusProjectionState,
+  showIdle: boolean
+): DashboardCounts {
+  const revision = data.dashboardRowsRevision
+  const cached = data.countsWithoutChildren
+  if (cached?.revision === revision && cached.showIdle === showIdle) {
+    return cached.counts
+  }
+  const cards = [...data.countedRows].flatMap(([paneKey, { owner, bucket }]) => {
+    const row = data.rows.get(paneKey)
+    return row && data.activeDashboardOwners?.has(owner)
+      ? [{ paneKey, bucket, parentPaneKey: dashboardCardParentPaneKey(row) }]
+      : []
+  })
+  const hidden = hiddenDashboardChildren(cards, showIdle)
+  const next = { ...EMPTY_COUNTS }
+  for (const { paneKey, bucket } of cards) {
+    if (!hidden.has(paneKey)) {
+      next[bucket]++
+    }
+  }
+  const counts = cached && equal(next, cached.counts) ? cached.counts : next
+  data.countsWithoutChildren = { revision, showIdle, counts }
+  return counts
+}
 
 export function stageProjectionCounts(
   data: AgentStatusProjectionState,
@@ -165,7 +200,9 @@ export function stageProjectionCounts(
     }
     if (!equal(totals, data.dashboardTotals)) {
       data.dashboardTotals = totals
-      data.notices.add('dashboard-counts')
+    }
+    if (countUpdates.size > 0 || nextActiveOwners !== previousActiveOwners) {
+      noteDashboardRowsChanged(data)
     }
   }
 }

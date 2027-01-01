@@ -172,7 +172,8 @@ export function buildDashboardSnapshot(
   const snapshot: DashboardSnapshot = {
     generatedAt: now,
     ...content,
-    showIdle: state.settings?.experimentalAgentDashboardShowIdle === true
+    showIdle: state.settings?.experimentalAgentDashboardShowIdle === true,
+    showChildAgents: state.settings?.experimentalAgentDashboardShowChildAgents !== false
   }
   if (reuse) {
     reuse.inputs = reuseInputs
