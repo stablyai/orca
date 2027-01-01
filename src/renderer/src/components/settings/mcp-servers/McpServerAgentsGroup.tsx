@@ -140,11 +140,15 @@ export function McpServerAgentsGroup({
         changed.push(agent)
       }
     } catch (error) {
-      if (changed.length > 0) {
-        // Not awaited: the stale-session read on a dropped host would delay the error.
-        void showMcpServerChangeToast(target, changeTitle(server, changed, false, on, t))
+      if (changed.length === 0) {
+        throw error
       }
-      throw error
+      void showMcpServerChangeToast(
+        target,
+        changeTitle(server, changed, false, on, t),
+        botToolErrorMessage(error)
+      )
+      return
     }
     if (changed.length > 0) {
       const allChanged = changed.length === changing.length
