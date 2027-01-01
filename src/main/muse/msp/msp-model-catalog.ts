@@ -69,6 +69,58 @@ const MUSE_BUILTIN_COMMANDS: readonly AgentSessionSlashCommand[] = [
   }
 ]
 
+export const isMuseBuiltinCommand = (name: string) =>
+  MUSE_BUILTIN_COMMANDS.some((c) => c.name === name)
+
+export class MuseMspSessionSkillCatalog {
+  commands: AgentSessionSlashCommand[] | undefined
+  verified: Set<string> | null = null
+  pendingRefresh: Promise<void> | null = null
+  private seq = 0
+
+  constructor(
+    private readonly connection: MspConnection,
+    private readonly sessionId: () => string | null,
+    private readonly workspaceRoot: string
+  ) {}
+
+  async refresh(): Promise<void> {
+    const sessionId = this.connection.closed ? null : this.sessionId()
+    if (!sessionId) {
+      return
+    }
+    const seq = ++this.seq
+    const req = this.connection.request('skill/list', {
+      sessionId,
+      workspaceRoot: this.workspaceRoot
+    })
+    const settle = (raw?: unknown) => {
+      if (seq !== this.seq || this.connection.closed) {
+        return
+      }
+      // Failed latest read revokes earlier skill authorization so stale snapshots never dispatch.
+      this.commands = raw === undefined ? this.commands : mapMuseSkillsToCommands(raw)
+      this.verified =
+        raw === undefined
+          ? null
+          : new Set(this.commands!.filter((c) => c.kind === 'skill').map((c) => c.name))
+      this.pendingRefresh = null
+    }
+    this.pendingRefresh = req.then(settle, () => settle())
+    await req
+  }
+
+  evictAndRefresh(selector: string): void {
+    this.verified?.delete(selector)
+    this.commands = this.commands?.filter((c) => !(c.kind === 'skill' && c.name === selector))
+    void this.refresh().catch(() => undefined)
+  }
+
+  clear(): void {
+    this.verified = this.pendingRefresh = null
+  }
+}
+
 export function mapMuseSkillsToCommands(raw: unknown): AgentSessionSlashCommand[] {
   const parsed = skillListResultSchema.safeParse(raw)
   const seen = new Set<string>()

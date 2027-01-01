@@ -164,7 +164,7 @@ rl.on('line', (line) => {
         reply(h.id, { commandId: h.commandId, status: 'accepted', applyOutcome: 'completed', effectiveMode: { mode: 'allowAll', source: 'approvalReconfigure', lastCommandId: h.commandId } });
       }
       reply(msg.id, {
-        skills: [{ name: 'review', description: 'Review diff', source: 'project' }]
+        skills: [{ selector: 'review', description: 'Review diff', source: 'project' }]
       });
       return;
     case 'turn/start': {

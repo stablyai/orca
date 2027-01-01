@@ -6,12 +6,17 @@ import {
   AGENT_SESSION_MESSAGE_IMAGE_MAX_TOTAL_BYTES
 } from '#shared/agent-session/agent-session-attachments'
 import {
+  throwIfSignalAborted,
+  waitForPromiseWithSignal
+} from '#shared/concurrency/abort-signal-reason'
+import {
   agentSessionFailureFact,
   type AgentSessionAttachmentProblem,
   type SubmissionRejectionFact
 } from '#shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { messageWords } from '#shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import {
   NodeFileNotRegularError,
   NodeFileReadTooLargeError,
@@ -19,8 +24,13 @@ import {
 } from '#shared/file-content/node-bounded-file-reader'
 import { detectImageFileSignature } from '#shared/file-content/image-file-signature'
 import { agentInlineImageMimeType } from '#shared/native-chat/input/composer/agent-inline-image-types'
+import { dispatchedBody } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-handover-dispatch'
 import type { AgentSessionDispatchOutcome } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import type { MspTurnInputPart } from './msp-protocol'
+import type { AgentSessionPrependedContext } from '../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
+import { isMuseBuiltinCommand, type MuseMspSessionSkillCatalog } from './msp-model-catalog'
+import { MSP_ERROR_CODES, MspRpcError, type MspTurnInputPart } from './msp-protocol'
+
+export type { MuseMspSessionSkillCatalog } from './msp-model-catalog'
 
 class MuseTurnInputError extends Error {
   constructor(
@@ -122,4 +132,111 @@ export async function buildMspTurnInputParts(
     parts.push({ type: 'text', text: '' })
   }
   return parts
+}
+
+const LEADING_SKILL_TOKEN = /^\/([^\s/]+)(?:\s+([\s\S]*))?$/
+
+function parseMuseSkillCandidate(
+  body: AgentJournalMessageItem,
+  prepended?: AgentSessionPrependedContext
+) {
+  const auto = body.origin === 'automation-run'
+  const firstImg = body.blocks.findIndex((b) => b.type === 'image-ref')
+  const displayText = messageWords(body)
+  const [, selector, args] = (displayText && LEADING_SKILL_TOKEN.exec(displayText)) || []
+  const tokenEnd = selector ? 1 + selector.length : 0
+  const hasPrepend =
+    prepended && ('blocks' in prepended ? prepended.blocks : prepended.textChars) > 0
+  const badBlock = body.blocks.some(
+    (b, i) =>
+      (b.type !== 'text' && b.type !== 'image-ref') ||
+      (b.type === 'text' && b.text.length > 0 && firstImg !== -1 && i > firstImg)
+  )
+  if (
+    !selector ||
+    isMuseBuiltinCommand(selector) ||
+    body.kind !== 'message' ||
+    body.role !== 'user' ||
+    body.command ||
+    body.sentAs ||
+    body.from ||
+    hasPrepend ||
+    badBlock ||
+    ((body.origin || body.memorySource) && !auto) ||
+    (auto && (!body.automationRun || tokenEnd > body.automationRun.instructionsLength)) ||
+    body.quoted?.some(([s, e]) => s < tokenEnd && e > 0)
+  ) {
+    return null
+  }
+  return { selector, ...(args ? { args } : {}), displayText }
+}
+
+export function createMuseFreshTurnSkillState(
+  initialBody: AgentJournalMessageItem,
+  initialPrepended: AgentSessionPrependedContext | undefined,
+  skills: MuseMspSessionSkillCatalog | undefined
+) {
+  let candidate = parseMuseSkillCandidate(initialBody, initialPrepended)
+  let sentSelector: string | undefined
+  const ownBlocks = !initialPrepended
+    ? initialBody.blocks
+    : 'blocks' in initialPrepended
+      ? initialBody.blocks.slice(initialPrepended.blocks)
+      : [
+          {
+            type: 'text' as const,
+            text: messageWords(initialBody).slice(initialPrepended.textChars)
+          }
+        ]
+  const ownBody: AgentJournalMessageItem = { ...initialBody, blocks: ownBlocks }
+  return {
+    ensureReady: async (signal: AbortSignal | undefined, isStale: () => boolean) => {
+      throwIfSignalAborted(signal)
+      if (!isStale() && candidate && skills?.pendingRefresh) {
+        await waitForPromiseWithSignal(skills.pendingRefresh, signal)
+        throwIfSignalAborted(signal)
+      }
+      return !isStale()
+    },
+    onRebuild: (rebuilt: AgentJournalMessageItem) => {
+      candidate = parseMuseSkillCandidate(
+        rebuilt,
+        dispatchedBody(ownBody, rebuilt).prependedContext
+      )
+    },
+    startParams: (sessionId: string, parts: readonly MspTurnInputPart[], effort?: string) => {
+      if (candidate && skills?.pendingRefresh) {
+        return null
+      }
+      const hit = candidate && skills?.verified?.has(candidate.selector) ? candidate : null
+      sentSelector = hit?.selector
+      return {
+        sessionId,
+        input: hit
+          ? [
+              {
+                type: 'skill' as const,
+                selector: hit.selector,
+                ...(hit.args ? { arguments: hit.args } : {})
+              },
+              ...parts.filter((p) => p.type === 'image')
+            ]
+          : parts,
+        ifBusy: 'queue',
+        ...(hit ? { displayText: hit.displayText } : {}),
+        ...(effort ? { reasoningEffort: effort } : {})
+      }
+    },
+    trackStart: <T>(pending: Promise<T>): Promise<T> =>
+      pending.catch((error: unknown) => {
+        if (
+          sentSelector &&
+          error instanceof MspRpcError &&
+          error.code === MSP_ERROR_CODES.skillNotFound
+        ) {
+          skills?.evictAndRefresh(sentSelector)
+        }
+        throw error
+      })
+  }
 }
