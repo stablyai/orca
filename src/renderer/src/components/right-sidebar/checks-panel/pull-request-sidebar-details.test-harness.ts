@@ -7,7 +7,11 @@ import type { ChecksPanelGroups } from './panel/panel-groups'
 import { derivePullRequestSidebarDetailsState } from './review-data/pull-request-sidebar-detail-state'
 import { usePullRequestSidebarDetails } from './review-data/use-pull-request-sidebar-details'
 
-export const makeDetails = (pr: PRInfo, body = 'PR description body'): GitHubWorkItemDetails => ({
+export const makeDetails = (
+  pr: PRInfo,
+  body = 'PR description body',
+  itemOverrides: Partial<GitHubWorkItemDetails['item']> = {}
+): GitHubWorkItemDetails => ({
   body,
   comments: [],
   timelineItems: [],
@@ -24,7 +28,8 @@ export const makeDetails = (pr: PRInfo, body = 'PR description body'): GitHubWor
     createdAt: '2026-12-16T09:00:00Z',
     headSha: pr.headSha,
     prRepo: pr.prRepo,
-    labels: []
+    labels: [],
+    ...itemOverrides
   }
 })
 

@@ -8,6 +8,7 @@ import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
 import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
 import { RUNTIME_PROTOCOL_VERSION } from '#shared/remote-runtime/protocol/protocol-version'
 import type { Repo } from '#shared/repository/repo-types'
+import { makeDetails } from '../pull-request-sidebar-details.test-harness'
 import {
   derivePullRequestSidebarDetailsState,
   type SidebarDetailDerivationInput
@@ -69,34 +70,6 @@ const makePR = (number: number, ov: Partial<PRInfo> = {}): PRInfo => ({
   headSha: `sha-${number}-v1`,
   prRepo: PR_REPO,
   ...ov
-})
-const makeDetails = (
-  pr: PRInfo,
-  body = 'PR description body',
-  itemOv: Partial<GitHubWorkItemDetails['item']> = {}
-): GitHubWorkItemDetails => ({
-  body,
-  comments: [],
-  timelineItems: [],
-  headSha: pr.headSha,
-  item: {
-    id: `${pr.prRepo?.owner ?? 'acme'}/${pr.prRepo?.repo ?? 'app'}#${pr.number}`,
-    type: 'pr',
-    number: pr.number,
-    title: pr.title,
-    state: pr.state === 'draft' ? 'open' : pr.state,
-    url: pr.url,
-    author: 'alex',
-    updatedAt: pr.updatedAt ?? '2026-12-16T10:00:00Z',
-    createdAt: '2026-12-16T09:00:00Z',
-    headSha: pr.headSha,
-    prRepo: pr.prRepo,
-    changedFiles: 3,
-    additions: 40,
-    deletions: 12,
-    labels: ['bug'],
-    ...itemOv
-  }
 })
 const sampleDetails = makeDetails(makePR(482, { title: 'Retry worker' }), 'Adds backoff', {
   changedFiles: 4,
@@ -304,10 +277,10 @@ describe('usePullRequestSidebarDetails target validation, save isolation, and ra
     await refreshPullRequestSidebarDetails(pairedRepo, upstreamPR)
     expect(receivedParams).toHaveLength(1)
     expect(receivedParams[0]).not.toHaveProperty('ownerRepo')
-    expect([
-      workItemDetailsCache.get(cacheKey)?.details,
-      workItemDetailsCache.get(cacheKey)?.error
-    ]).toEqual([null, expect.stringContaining('upstream/app#42')])
+    expect(workItemDetailsCache.get(cacheKey)).toMatchObject({
+      details: null,
+      error: expect.stringContaining('upstream/app#42')
+    })
 
     workItemDetailsCache.clear()
     const snap: HookSnap = { current: null }
@@ -350,26 +323,6 @@ describe('usePullRequestSidebarDetails target validation, save isolation, and ra
     expect(snap.current?.details?.body).toBe('PR #99 refreshed body')
     await mountPR(prA, snap)
     expect(snap.current?.details?.body).toBe('PR #42 saved late')
-  })
-
-  it('owes one follow-up details read when the PR card advances from SHA A to SHA B while A is in flight', async () => {
-    const prA = makePR(42, { headSha: 'sha-42-v1', updatedAt: '2026-12-16T10:00:00Z' })
-    const prB = makePR(42, { headSha: 'sha-42-v2', updatedAt: '2026-12-16T10:05:00Z' })
-    const d = createDetailsDriver(() => makeDetails(prB, 'body for SHA B'))
-    const inFlightA = (d.held = Promise.withResolvers<GitHubWorkItemDetails | null>())
-    const snap: HookSnap = { current: null }
-    await mountPR(prA, snap)
-    expect(d.calls).toBe(1)
-    await tick(1_000)
-    renderHook(REPO, prB, snap, true, Date.now())
-    await tick(2_000)
-    expect(d.calls).toBe(1)
-    await settle(() => inFlightA.resolve(makeDetails(prA, 'stale body for SHA A')))
-    expect([d.calls, snap.current?.details?.body, snap.current?.details?.headSha]).toEqual([
-      2,
-      'body for SHA B',
-      'sha-42-v2'
-    ])
   })
 
   it('fences failed warm revalidations across mounted prFetchedAt updates, preserves errors on null, and retires stale reads on setBody', async () => {
@@ -427,42 +380,46 @@ describe('usePullRequestSidebarDetails target validation, save isolation, and ra
     ])
   })
 
-  it.each(['reject', 'null'] as const)(
-    'does not suppress the first read of newer SHA B when an in-flight read of A settles as %s (warm and cold)',
-    async (failureMode) => {
-      const prA = makePR(42, { headSha: 'sha-42-v1', updatedAt: '2026-12-16T10:00:00Z' })
-      const prB = makePR(42, { headSha: 'sha-42-v2', updatedAt: '2026-12-16T10:05:00Z' })
-      const d = createDetailsDriver(() => makeDetails(prA, 'warm body A'))
-      const snap: HookSnap = { current: null }
-      const runAdvanceAndFail = async (expectedAfterA: number) => {
-        const inflightA = (d.held = Promise.withResolvers<GitHubWorkItemDetails | null>())
-        await mountPR(prA, snap)
-        expect(d.calls).toBe(expectedAfterA)
-        await tick(1_000)
-        await mountPR(prB, snap)
-        expect(d.calls).toBe(expectedAfterA)
-        d.mode = failureMode
-        await settle(() =>
-          failureMode === 'reject'
-            ? inflightA.reject(new Error('failed A'))
-            : inflightA.resolve(null)
-        )
-        expect(d.calls).toBe(expectedAfterA + 1)
-        await pumpUpdates(prB, snap)
-        expect(d.calls).toBe(expectedAfterA + 1)
-      }
-
+  it.each([
+    ['cold', 'ok'],
+    ['cold', 'reject'],
+    ['cold', 'null'],
+    ['warm', 'reject'],
+    ['warm', 'null']
+  ] as const)('follows an advanced PR head after a %s read settles as %s', async (cache, mode) => {
+    const prA = makePR(42)
+    const prB = makePR(42, { headSha: 'sha-42-v2', updatedAt: '2026-12-16T10:05:00Z' })
+    let response = makeDetails(prA, 'warm body A')
+    const d = createDetailsDriver(() => response)
+    const snap: HookSnap = { current: null }
+    if (cache === 'warm') {
       await mountPR(prA, snap)
       expect([d.calls, snap.current?.details?.body]).toEqual([1, 'warm body A'])
       await tick(301_000)
-      await runAdvanceAndFail(2)
-
-      renderHook(REPO, null, snap, false)
-      workItemDetailsCache.clear()
-      d.calls = 0
-      await runAdvanceAndFail(1)
     }
-  )
+
+    response = makeDetails(prB, 'body for SHA B')
+    const inFlightA = (d.held = Promise.withResolvers<GitHubWorkItemDetails | null>())
+    const expectedWhilePending = cache === 'warm' ? 2 : 1
+    await mountPR(prA, snap)
+    expect(d.calls).toBe(expectedWhilePending)
+    await tick(1_000)
+    await mountPR(prB, snap)
+    expect(d.calls).toBe(expectedWhilePending)
+    d.mode = mode
+    await settle(() =>
+      mode === 'reject'
+        ? inFlightA.reject(new Error('failed A'))
+        : inFlightA.resolve(mode === 'null' ? null : makeDetails(prA, 'stale body for SHA A'))
+    )
+    expect(d.calls).toBe(expectedWhilePending + 1)
+    if (mode === 'ok') {
+      expect(snap.current?.details).toEqual(response)
+    } else {
+      await pumpUpdates(prB, snap)
+      expect(d.calls).toBe(expectedWhilePending + 1)
+    }
+  })
 
   it('defers details-cache mutation listeners until first consumer or write and invalidates retained entries after unmount', async () => {
     const MUTATED_EVT = 'orca:github-work-item-details-cache-mutated'
