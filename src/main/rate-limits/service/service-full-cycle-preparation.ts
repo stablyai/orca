@@ -1,4 +1,4 @@
-import { hasUsageData } from '../../../shared/agent-usage/display/usage-provider-windows'
+import { hasUsageData } from '#shared/agent-usage/display/usage-provider-windows'
 import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settings-proxy'
 import type { ActiveReadings } from './active-readings'
 import {
@@ -153,7 +153,9 @@ export class FullCyclePreparation {
       miniMaxDisabled: isBlocked('minimax'),
       grokDisabled,
       geminiDisabled: isBlocked('gemini'),
-      cursorDisabled: isBlocked('cursor'),
+      cursorDisabled:
+        isBlocked('cursor') ||
+        (!force && shouldSkipAutomatedFetch('cursor', readings.current.cursor)),
       zcodeSkipped,
       mistralVibeSkipped:
         isBlocked('mistral-vibe') ||
@@ -261,9 +263,7 @@ export class FullCyclePreparation {
       codexReadingAccount: codexHome.readingAccount,
       missingWslCodexHome,
       opencodeSkipped,
-      openCodeGoApiKey: openCodeGoConfig.apiKey,
-      openCodeGoCookie: openCodeGoConfig.sessionCookie,
-      openCodeGoWorkspaceIdOverride: openCodeGoConfig.workspaceIdOverride,
+      openCodeGoConfig,
       onOpenCodeGoApiKeyResolved: (r) => {
         if (
           opencodeGeneration === siblings.openCodeGo.generation.current &&

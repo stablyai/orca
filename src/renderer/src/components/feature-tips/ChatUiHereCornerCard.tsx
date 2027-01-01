@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type JSX, type MouseEvent } from 'react'
-import { FEATURE_TIPS } from '../../../../shared/feature-education/feature-tips'
+import { FEATURE_TIPS } from '#shared/feature-education/feature-tips'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { NoticeCloseButton } from '@/components/ui/notice-close-button'
 import { useMountedRef } from '@/hooks/useMountedRef'
@@ -119,7 +119,7 @@ export function ChatUiHereCornerCard({ onClose }: { onClose: () => void }): JSX.
               <FeatureTipSettingsLine
                 text={t(
                   'featureTips.chatUiHere.changeInSettings',
-                  'Change anytime in <link>Settings → Chat UI</link>.'
+                  'Change anytime in <link>Settings → Chat & voice → Chat UI</link>.'
                 )}
                 onClick={handleOpenSettings}
               />

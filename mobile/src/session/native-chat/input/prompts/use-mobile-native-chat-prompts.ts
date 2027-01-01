@@ -2,24 +2,24 @@ import {
   aggregateAsyncQuestions,
   newestShownAsyncQuestionRow,
   scanPendingAsks
-} from '../../../../../../src/shared/native-chat/input/native-chat-ask'
+} from '#shared/native-chat/input/native-chat-ask'
 import { useMemo } from 'react'
-import { shownStructuredAgentSessionAsyncQuestions } from '../../../../../../src/shared/agent-session/view/structured-agent-session-async-questions'
-import type { AgentStatusEntry } from '../../../../../../src/shared/agent-status/contracts/agent-status-types'
-import type { AskPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
+import { shownStructuredAgentSessionAsyncQuestions } from '#shared/agent-session/view/structured-agent-session-async-questions'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import type { AskPrompt } from '#shared/native-chat/input/questions/native-chat-ask-types'
 import {
   programReportedApproval,
   resolveNativeChatInteractivePromptCard,
   type ChatApproval
-} from '../../../../../../src/shared/native-chat/input/native-chat-interactive-prompt'
-import { nativeChatPromptWaitStartedAt } from '../../../../../../src/shared/native-chat/input/approvals/native-chat-prompt-dismiss-key'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+} from '#shared/native-chat/input/native-chat-interactive-prompt'
+import { nativeChatPromptWaitStartedAt } from '#shared/native-chat/input/approvals/native-chat-prompt-dismiss-key'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   useMobileStructuredAsyncQuestion,
   type MobileStructuredAskSession
 } from './use-mobile-structured-async-question'
 
-export type MobileNativeChatPrompts = {
+type MobileNativeChatPrompts = {
   /** A terminal chat's approval; a structured chat's journal prompts are its own cards. */
   permission: ChatApproval | null
   ask: AskPrompt | null
@@ -106,7 +106,7 @@ export function useMobileNativeChatPrompts(args: {
     return {
       permission: null,
       ask: enabled ? structuredAsk.ask : null,
-      answerPending: scan?.answerPending === true,
+      answerPending: scan?.pendingAnswerId !== undefined,
       waitStartedAt: null,
       structuredAnswer: structuredAsk.answer,
       newestAsyncQuestionRow: newestShownAsyncQuestionRow(

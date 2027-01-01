@@ -8,14 +8,14 @@ import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import { classifyTransitionRequirements } from '../../../../../../shared/jira/jira-transition-fields'
+import { classifyTransitionRequirements } from '#shared/jira/jira-transition-fields'
 import { JiraTransitionFieldsForm } from './jira-transition-fields-form'
 import type {
   JiraIssue,
   JiraIssueUpdate,
   JiraMutationResult,
   JiraTransition
-} from '../../../../../../shared/jira/jira-types'
+} from '#shared/jira/jira-types'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
 type Props = {

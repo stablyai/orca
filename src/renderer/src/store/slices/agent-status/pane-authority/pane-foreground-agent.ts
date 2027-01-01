@@ -4,7 +4,7 @@ import type { AppState } from '../../../types'
 import type { TerminalAgent } from '../../../../../../shared/agent-status/identity/terminal-agent'
 
 /** 'launch-record': the daemon's launch identity on reattach, which can outlive the process. */
-export type PaneForegroundAgentEvidence = 'process-read' | 'launch-record'
+type PaneForegroundAgentEvidence = 'process-read' | 'launch-record'
 
 export type PaneForegroundAgentEntry = {
   /** Recognized agent process in the pane's foreground; null when unknown. */

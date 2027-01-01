@@ -7,7 +7,7 @@ import { OrchestrationDb } from '../../../../../orchestration/db/orchestration-d
 import {
   createOrcaSessionId,
   type OrcaSessionId
-} from '../../../../../../../shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 import type { WorkerTerminalReleaseRuntime } from '../../../../../orchestration/terminal-authority/release/worker-terminal-release-runtime'
 import type { StructuredWorkerIdentity } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import type { ProviderDetachedJobs } from '../../../../../../provider-process/provider-detached-jobs'

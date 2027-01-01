@@ -15,7 +15,7 @@ type ProfileStateJsonAcceptanceVersion = {
   acceptedRevision: number
 }
 
-export type ProfileStateJsonAcceptance = ProfileStateJsonAcceptanceVersion & {
+type ProfileStateJsonAcceptance = ProfileStateJsonAcceptanceVersion & {
   pending?: ProfileStateJsonAcceptanceVersion
 }
 

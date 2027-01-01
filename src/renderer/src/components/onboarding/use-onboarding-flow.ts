@@ -7,9 +7,9 @@ import { applyDocumentTheme } from '@/app-shell/appearance/document-theme'
 import { resolvePaintedTheme } from '@/app-shell/appearance/terminal-app-theme'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { buildAgentPickedPayload } from './agent-picked-payload'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { OnboardingState } from '../../../../shared/onboarding/onboarding-state-types'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { OnboardingState } from '#shared/onboarding/onboarding-state-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { STEPS, stepIndexAfterCompletedStep } from './use-onboarding-flow-types'
 import { useOnboardingAgentSurface } from './use-onboarding-agent-surface'
 import { useCloseWith, usePersistCurrentStep } from './use-onboarding-flow-persistence'
@@ -248,13 +248,14 @@ export function useOnboardingFlow(
     })
   }, [refreshDetectedAgents])
 
-  const closeWith = useCloseWith({
+  const { closeWith, closedRef } = useCloseWith({
     onOnboardingChange,
     startTimeRef,
     setError
   })
 
   const persistCurrentStep = usePersistCurrentStep({
+    closedRef,
     currentStepId: currentStep.id,
     agentSurface,
     selectedAgent,

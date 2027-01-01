@@ -22,7 +22,7 @@ export type TerminalMouseGesture = {
   dismissedSelection: boolean
 }
 
-export function buildMouseButtonReport(
+function buildMouseButtonReport(
   scope: TerminalDocumentScope,
   kind: string,
   clientX: number,
@@ -70,12 +70,12 @@ export function buildMouseButtonReport(
   )
 }
 
-export function mouseReportCellKey(scope: TerminalDocumentScope, clientX: number, clientY: number) {
+function mouseReportCellKey(scope: TerminalDocumentScope, clientX: number, clientY: number) {
   const cell = viewportToMouseReportCell(scope, clientX, clientY)
   return cell ? cell.col + ',' + cell.row : null
 }
 
-export function abandonMouseGesture(scope: TerminalDocumentScope) {
+function abandonMouseGesture(scope: TerminalDocumentScope) {
   const gesture = scope.mouseGesture
   scope.mouseGesture = null
   if (!gesture) {
@@ -95,7 +95,7 @@ export function abandonMouseGesture(scope: TerminalDocumentScope) {
   }
 }
 
-export function beginMouseDrag(scope: TerminalDocumentScope, gesture: TerminalMouseGesture) {
+function beginMouseDrag(scope: TerminalDocumentScope, gesture: TerminalMouseGesture) {
   gesture.moved = true
   // Without proven encoding, select locally instead of sending guessed mouse bytes.
   if (getMouseTrackingMode(scope) !== 'none' && scope.mouseEncodingKnown) {

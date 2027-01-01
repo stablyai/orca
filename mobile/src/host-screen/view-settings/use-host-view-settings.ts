@@ -1,6 +1,7 @@
 import { useCallback, useRef } from 'react'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
+import { toggleProjectFilter } from '../../../../src/shared/sidebar-list/sections/project-filter-entries'
 import { getMobileWorkspaceLineageGroupKey } from '../../worktree/agent-lineage/mobile-workspace-lineage'
 import {
   applyDesktopViewSettings,
@@ -13,18 +14,15 @@ import {
 import {
   changedWorkspaceRowFilters,
   NO_WORKSPACE_ROW_FILTERS
-} from '../../../../src/shared/workspace-view/workspace-row-filters'
+} from '#shared/workspace-view/workspace-row-filters'
 import {
   hostCardLayoutWrite,
   hostViewSettingsRead,
   hostViewSettingsWrite
 } from '../host-screen-operations'
 import { hostListSettingsRead } from './host-list-settings-operations'
-import type {
-  ProjectOrderBy,
-  WorktreeCardProperty
-} from '../../../../src/shared/ui-chrome/ui-chrome-types'
-import { getWorktreeCardModeUpdates } from '../../../../src/shared/worktree/row-display/card-properties'
+import type { ProjectOrderBy, WorktreeCardProperty } from '#shared/ui-chrome/ui-chrome-types'
+import { getWorktreeCardModeUpdates } from '#shared/worktree/row-display/card-properties'
 import type { HostScreenState } from '../use-host-screen-state'
 import {
   applyCollapse,
@@ -185,14 +183,12 @@ export function useHostViewSettings(args: {
     [persistViewSettings]
   )
 
-  const toggleRepoFilter = useCallback(
-    (repoId: string) => {
-      const current = viewRef.current.filters.filterRepoIds
+  const toggleProject = useCallback(
+    (repoIds: readonly string[]) =>
       setFilter(
         'filterRepoIds',
-        current.includes(repoId) ? current.filter((id) => id !== repoId) : [...current, repoId]
-      )
-    },
+        toggleProjectFilter(viewRef.current.filters.filterRepoIds, repoIds)
+      ),
     [setFilter]
   )
 
@@ -319,7 +315,7 @@ export function useHostViewSettings(args: {
     syncViewSettingsFromDesktop,
     toggleCollapsed,
     setFilter,
-    toggleRepoFilter,
+    toggleProjectFilter: toggleProject,
     toggleWorktreeLineage
   }
 }

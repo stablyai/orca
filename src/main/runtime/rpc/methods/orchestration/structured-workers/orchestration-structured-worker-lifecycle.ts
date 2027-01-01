@@ -1,8 +1,8 @@
 /** Use live/unverifiable/exited evidence like SSH: loss of host-generation contact never proves death, including a structured host not yet installed. */
 
-import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import type { OrchestrationWorkerReadTranscriptResult } from '../../../../../../shared/orchestration/workers/orchestration-worker-output'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import type { OrchestrationWorkerReadTranscriptResult } from '#shared/orchestration/workers/orchestration-worker-output'
 import type { AgentMailPart } from '../../../../orchestration/mailbox/agent-mail-part'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
@@ -21,8 +21,8 @@ import { pageWorkerTranscriptMessages } from '../../../../orchestration/workers/
 import {
   projectStructuredItemToNativeChat,
   projectStructuredItemsToNativeChat
-} from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+} from '#shared/agent-session/view/structured-agent-session-projection'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   requireRunningStructuredWorker,
   resolveStructuredWorkerIdentity,

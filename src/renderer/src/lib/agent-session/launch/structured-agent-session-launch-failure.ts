@@ -3,13 +3,13 @@
 import {
   readAgentSessionRefusalReference,
   type AgentSessionRefusalReference
-} from '../../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import type { AgentSessionConversationOwner } from '../../../../../shared/agent-session/failures/agent-session-refusal-details'
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
+import type { AgentSessionConversationOwner } from '#shared/agent-session/failures/agent-session-refusal-details'
 import {
   agentSessionRefusalFailure,
   readAgentSessionErrorRefusal,
   type AgentSessionWriteRefusal
-} from '../../../../../shared/agent-session/failures/agent-session-write-failure'
+} from '#shared/agent-session/failures/agent-session-write-failure'
 import { wslHostsAvailable } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
@@ -23,7 +23,7 @@ import {
   StructuredAgentSessionCreateRefusalError,
   StructuredAgentSessionCreateSourceFailedError
 } from './structured-agent-session-launch-errors'
-import { isWslHostsSettingOn } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+import { isWslHostsSettingOn } from '#shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 
 export type StructuredLaunchFailure = AgentSessionWriteRefusal & {
   /** Words that replace the refusal's generic cause: the host's sign-in guidance, or why this
@@ -43,7 +43,7 @@ function wslHostChatAvailable(): boolean {
 }
 
 /** Why a host said it can't run a chat in this workspace, and what to do instead. */
-export function structuredChatUnavailableText(reason?: string): string {
+function structuredChatUnavailableText(reason?: string): string {
   return reason === 'wsl'
     ? wslHostChatAvailable()
       ? translate(

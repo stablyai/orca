@@ -41,7 +41,7 @@ export type JournalDomainInputRecoveryOperation = Extract<
   { kind: 'pending-unknown' | 'pending-reject' | 'queued-reject' | 'hold-unsent' }
 >
 
-export type JournalDomainInputRecoveryFacts = {
+type JournalDomainInputRecoveryFacts = {
   /** Physical admission boundary captured once before this opening's recovery writes. */
   openedThrough?: AgentJournalCursor
 }

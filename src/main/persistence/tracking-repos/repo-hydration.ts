@@ -15,7 +15,7 @@ import {
   sanitizeGitRemoteIdentity,
   sanitizeRepoProjectHostSetupMethod
 } from './repo-sanitization'
-import { sanitizeRepoUpstream } from '../../../shared/rpc-contract/projects/repo-update'
+import { sanitizeRepoUpstream } from '#shared/repository/repo-row-normalization'
 import {
   normalizeCustomWorktreeVisibilitySources,
   normalizeWorktreeVisibilitySourcePreferences

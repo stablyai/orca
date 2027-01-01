@@ -8,7 +8,7 @@ import { createAccountRestartStartupLookupCache } from '@/lib/agent-session/acco
 import { isOwnWorkspaceKey } from '@/lib/workspace/ownership/own-workspace-entries'
 import type { CodexRestartConsent } from '@/store/terminals/terminal-contracts'
 import type { AppState } from '@/store/types'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { awaitsCodexRestartAnswer } from './codex-restart-notice-state'
 import {
   assessCodexBulkCandidateRisk,

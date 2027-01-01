@@ -16,7 +16,7 @@ import { iterateNulDelimitedFields } from '#shared/git/commands/nul-delimited-fi
 import { bulkPathspecCommands, gitReportedPath } from '../git-pathspec'
 
 const SUBMODULE_PATHS_CACHE_TTL_MS = 5_000
-export const MAX_SUBMODULE_PATHS_CACHE_ENTRIES = 512
+const MAX_SUBMODULE_PATHS_CACHE_ENTRIES = 512
 type SubmodulePathsCacheEntry = { paths: string[]; expiresAt: number }
 const submodulePathsCache = new Map<string, SubmodulePathsCacheEntry>()
 const submodulePathsInFlight = new InFlightPromiseDedupe<string[]>()

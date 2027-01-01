@@ -10,13 +10,14 @@ import {
 import {
   ensureBoundTerminalSliceAsync,
   OOM_CONTINUE_PROPERTY,
+  PROVIDER_SCOPE_ARGS,
   resolveTerminalScopes,
   sanitizeTerminalScopeId,
   terminalSliceName,
   type TerminalScopeAsyncRunner,
   type TerminalScopeRuntime
 } from './terminal-scopes'
-import type { PtyProcessCeilingState } from '../../../shared/terminal/pty/native-process/pty-process-ceiling-state'
+import type { PtyProcessCeilingState } from '#shared/terminal/pty/native-process/pty-process-ceiling-state'
 
 export {
   initializeAppProviderOwnerScope,
@@ -296,7 +297,7 @@ export function wrapProviderOwnerInTerminalScope(
     scopes,
     [
       `--unit=orca_provider_${scopes.launchId}_${process.pid}_${scopeCounter}.scope`,
-      ...(scopes.oomContinue ? [`--property=${OOM_CONTINUE_PROPERTY}`] : [])
+      ...(scopes.oomContinue ? PROVIDER_SCOPE_ARGS : [])
     ],
     file,
     args,

@@ -14,8 +14,8 @@ import {
 import {
   isConnectedRuntimeHostState,
   type RuntimeHostConnectionState
-} from '../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
-import type { RemoteRuntimeSharedConnectionDiagnostics } from '../../../../../shared/remote-runtime/control/remote-runtime-shared-control-types'
+} from '#shared/remote-runtime/host-status/runtime-host-connection-state'
+import type { RemoteRuntimeSharedConnectionDiagnostics } from '#shared/remote-runtime/control/remote-runtime-shared-control-types'
 import type {
   RuntimeHostBlockedCopy,
   RuntimeHostBlockedRecovery

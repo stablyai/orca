@@ -1,8 +1,8 @@
 import {
   isAgentCliUpdateAgent,
   type AgentCliUpdateAgent
-} from '../../../../../src/shared/agent-launch/installation/agent-cli-update'
-import type { AgentCliUpdateRun } from '../../../../../src/shared/agent-launch/installation/agent-cli-update-runs'
+} from '#shared/agent-launch/installation/agent-cli-update'
+import type { AgentCliUpdateRun } from '#shared/agent-launch/installation/agent-cli-update-runs'
 import {
   subscribeSharedClientEvents,
   type SharedClientEvent

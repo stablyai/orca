@@ -1,6 +1,6 @@
 import type { AttachmentTextSource, AttachmentTextWindow } from './attachment-text-source'
 
-export type TextAnchor = { block: number; row: number }
+type TextAnchor = { block: number; row: number }
 
 // Source row prefixes are logical; only the whole scrollable track is scaled.
 export class AttachmentTextViewport {

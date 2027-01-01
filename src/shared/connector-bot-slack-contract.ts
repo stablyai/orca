@@ -50,6 +50,7 @@ export type ConnectorBotSlackAppResponse = z.infer<typeof ConnectorBotSlackAppRe
 // Slack asks about Orca first, then the bot is added with nothing more to press. busy: another bot is
 // being added and this one wasn't started, so ask again shortly. `adminApproval`, only for a setup sent
 // with `adminRequest`: an admin has to approve this bot, and how far that is; one unknown here is as none.
+// `appLimit`: the workspace has as many apps as its Slack plan allows.
 export const ConnectorBotSlackViaOrcaResponse = lazyZodSchema(() =>
   z.union([
     z.discriminatedUnion('state', [
@@ -63,7 +64,8 @@ export const ConnectorBotSlackViaOrcaResponse = lazyZodSchema(() =>
       z.object({ state: z.literal('installed') })
     ]),
     ConnectorBotSlackAppResponse.extend({
-      adminApproval: z.enum(['needed', 'requested', 'denied']).optional().catch(undefined)
+      adminApproval: z.enum(['needed', 'requested', 'denied']).optional().catch(undefined),
+      appLimit: z.literal(true).optional().catch(undefined)
     })
   ])
 )
@@ -116,8 +118,21 @@ export const ConnectorBotSlackState = lazyZodSchema(() =>
       postAsPending: z.enum(['person', 'computer']).optional(),
       // What each choice shows as: the bot's account's Slack name and picture (left out without its
       // Slack link) and the computer's name as Orca shows it.
-      poster: z.object({ name: z.string(), avatarUrl: optionalConnectorAvatarUrl }).optional(),
-      computerName: z.string().optional()
+      poster: z
+        .object({
+          name: z.string(),
+          avatarUrl: optionalConnectorAvatarUrl,
+          // Left out by a cloud that predates it.
+          userId: z.string().optional()
+        })
+        .optional(),
+      computerName: z.string().optional(),
+      /** The one Slack person the bot's account links there. Set by the host, never by the cloud. */
+      owner: z
+        .object({ userId: z.string(), name: z.string(), avatarUrl: optionalConnectorAvatarUrl })
+        .optional(),
+      /** The bot's account has no Slack person linked there, so the bot doesn't know its owner. */
+      needsOwner: z.literal(true).optional().catch(undefined)
     })
   ])
 )
@@ -181,22 +196,30 @@ export type ConnectorBotSlackPostAsResponse = z.infer<typeof ConnectorBotSlackPo
 // entries; the cloud ignores it before it knew the flag. Who can ask pickers leave it off.
 export const slackMembersIncludeBots = (on?: boolean): string => (on ? '&includeBots=1' : '')
 
-// complete is false when the workspace is too large to read whole, so someone may be missing.
+// The cloud's cap on one answer, which it doesn't report as incomplete.
+const SLACK_MEMBERS_PER_ANSWER = 50
+
+// complete is false when someone may be missing: the workspace is too large to read whole, or the answer is full.
 export const ConnectorBotSlackMembersResponse = lazyZodSchema(() =>
-  z.object({
-    members: z.array(
-      z.object({
-        id: z.string(),
-        name: z.string(),
-        // Left out when they have none, or by a cloud that predates it.
-        avatarUrl: optionalConnectorAvatarUrl,
-        // Another Slack app's bot user, not a person; its name already says "(app)". Another Orca bot
-        // only with includeBots.
-        app: z.literal(true).optional().catch(undefined)
-      })
-    ),
-    complete: z.boolean()
-  })
+  z
+    .object({
+      members: z.array(
+        z.object({
+          id: z.string(),
+          name: z.string(),
+          // Left out when they have none, or by a cloud that predates it.
+          avatarUrl: optionalConnectorAvatarUrl,
+          // Another Slack app's bot user, not a person; its name already says "(app)". Another Orca bot
+          // only with includeBots.
+          app: z.literal(true).optional().catch(undefined)
+        })
+      ),
+      complete: z.boolean()
+    })
+    .transform((found) => ({
+      ...found,
+      complete: found.complete && found.members.length < SLACK_MEMBERS_PER_ANSWER
+    }))
 )
 export type ConnectorBotSlackMembersResponse = z.infer<typeof ConnectorBotSlackMembersResponse>
 
@@ -287,6 +310,9 @@ export const BOT_SLACK_REMOVE_TIMEOUT_MS = 45_000
 
 /** A bare 404 on `${slack}/connect`: a cloud from before Sign in with Slack. */
 export const BOT_SLACK_SIGN_IN_OFF = 'slack_sign_in_off'
+
+/** The bot is in as many Slack workspaces as a hello carries. */
+export const BOT_SLACK_WORKSPACE_LIMIT = 'slack_workspace_limit'
 
 /** The desktop's own codes, beside the cloud's (grant_expired, unknown_bot, wrong_workspace, …). */
 export const BOT_SLACK_DESKTOP_ERRORS = {

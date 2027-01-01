@@ -1,10 +1,7 @@
-import type {
-  GitHistoryOptions,
-  GitHistoryResult
-} from '../../../../shared/git/history/git-history-types'
-import type { GitMutationInFlight } from '../../../../shared/git/commands/git-mutation-in-flight'
+import type { GitHistoryOptions, GitHistoryResult } from '#shared/git/history/git-history-types'
+import type { GitMutationInFlight } from '#shared/git/commands/git-mutation-in-flight'
 import { isGitWorktreeMutationInFlight } from '../../../git/command-runner/git-worktree-mutation-state'
-import type { BranchSwitchTarget } from '../../../../shared/git/branch-switch-target'
+import type { BranchSwitchTarget } from '#shared/git/branch-switch-target'
 import {
   BranchSwitchLandedWithWarningError,
   switchBranchGuarded
@@ -13,12 +10,12 @@ import type {
   GitConflictOperation,
   GitStagingArea,
   GitStatusResult
-} from '../../../../shared/git/status/git-status-types'
+} from '#shared/git/status/git-status-types'
 import type {
   RuntimeGitSwitchResult,
   RuntimeGitCheckoutResult,
   RuntimeGitLocalBranches
-} from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
+} from '#shared/worktree/catalog/runtime-worktree-contracts'
 import type { GitProviderStatusOptions } from '../../../providers/git/status-options'
 import {
   localGitOptionsForTarget,
@@ -31,14 +28,14 @@ import {
   assertRuntimeReadWslDistroRunning,
   readRuntimeGitUnlessWslStopped
 } from './runtime-wsl-background-read-gate'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { FOLDER_PROJECT_STATUS_READ_ERROR } from '#shared/git/status/folder-project-status-read-error'
 import { guardWslUncPathAccess } from '../../../wsl/filesystem/wsl-unc-access-gate'
-import type { WorktreeAtRiskLocalFiles } from '../../../../shared/worktree/removal/at-risk-local-files'
+import type { WorktreeAtRiskLocalFiles } from '#shared/worktree/removal/at-risk-local-files'
 import { readWorktreeAtRiskLocalFiles } from '../../../git/worktrees/removal/worktree-at-risk-local-files'
 import { withCheckoutOnlyArchiveHook } from '../../../workspace-hooks/checkout-only-archive-hook'
 

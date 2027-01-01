@@ -644,7 +644,6 @@
 }
 
 /* GFM supplies checkbox inputs; suppress duplicate browser markers. */
-.markdown-body ul.contains-task-list,
 .markdown-body li.task-list-item {
   list-style: none;
 }
@@ -719,6 +718,21 @@
   font-size: 0.95em;
 }
 
+/* Why: a table wider than the pane scrolls on its own instead of squeezing its columns. */
+.markdown-table-scroll {
+  margin: 0.95em 0;
+  overflow-x: auto;
+}
+
+.markdown-table-scroll > table {
+  margin: 0;
+}
+
+.markdown-table-scroll td[style*='--md-column-min'],
+.markdown-table-scroll th[style*='--md-column-min'] {
+  min-width: var(--md-column-min);
+}
+
 .markdown-body th,
 .markdown-body td {
   padding: 8px 14px;
@@ -788,10 +802,12 @@
   overflow-wrap: anywhere;
 }
 
-.markdown-preview table[data-preview-table-start='false'] {
+.markdown-table-scroll:has(> table[data-preview-table-start='false']) {
   margin-top: 0;
 }
 
-.markdown-preview table[data-preview-table-end='false'] {
+/* Pieces scroll together, so only the last one shows a scroll bar. */
+.markdown-table-scroll:has(> table[data-preview-table-end='false']) {
   margin-bottom: 0;
+  scrollbar-width: none;
 }

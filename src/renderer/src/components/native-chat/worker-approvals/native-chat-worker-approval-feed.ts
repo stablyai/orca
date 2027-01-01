@@ -2,12 +2,12 @@ import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-befo
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-subscribe'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
-import { ORCHESTRATION_PAIRED_WORKER_APPROVALS_RUNTIME_CAPABILITY } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { ORCHESTRATION_PAIRED_WORKER_APPROVALS_RUNTIME_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   WorkerApprovalsFrame,
   type OrchestrationWorkerApprovalEntry
-} from '../../../../../shared/orchestration/orchestration-crew'
+} from '#shared/orchestration/orchestration-crew'
 import { workerApprovalLapsesAt } from './worker-approval-card-model'
 
 export type NativeChatWorkerApproval = OrchestrationWorkerApprovalEntry

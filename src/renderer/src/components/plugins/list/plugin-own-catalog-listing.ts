@@ -1,9 +1,9 @@
-import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
 import type {
   PluginMarketplaceHostListing,
   PluginMarketplaceHostSourceState
 } from '../../../../../preload/api/plugins/plugin-host-api'
-import { installedCatalogSource } from '../../../../../shared/plugins/catalog/plugin-installed-catalog'
+import { installedCatalogSource } from '#shared/plugins/catalog/plugin-installed-catalog'
 
 /**
  * The listing from the catalog a plugin was installed from, else the first that lists it. Only a

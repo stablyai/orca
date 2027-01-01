@@ -1,9 +1,9 @@
 import { useEffect, useEffectEvent } from 'react'
 
 // Main reuses an offer only with more than a minute left, so a refresh here mints a fresh one.
-export const PAIRING_OFFER_REFRESH_LEAD_MS = 60_000
+const PAIRING_OFFER_REFRESH_LEAD_MS = 60_000
 // Timers stall while the computer sleeps; recheck the wall clock so a woken screen never keeps an expired code.
-export const PAIRING_OFFER_WALL_CLOCK_RECHECK_MS = 15_000
+const PAIRING_OFFER_WALL_CLOCK_RECHECK_MS = 15_000
 
 /** Calls `onDue` at `expiresAt - leadMs` while this surface is mounted and visible. */
 export function usePairingOfferExpiry(

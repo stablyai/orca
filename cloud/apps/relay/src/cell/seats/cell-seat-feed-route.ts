@@ -4,7 +4,7 @@ import type { CellSeatFeedPage } from './cell-seat-log.js'
 import { parseCellSeatCursor } from './cell-seat-log.js'
 import type { RelayConfig } from '../../config.js'
 import type { AppliedControlFlags } from '../control-flags/relay-control-flag-channel.js'
-import type { RelayRuntimeCounts } from '../../observability/relay-observability.js'
+import type { RelayRuntimeCounts } from '../../observability/relay-runtime-observer.js'
 import { readBearer } from '../../authentication/relay-token-verifier.js'
 
 // Reuse read-only rehome credentials only on cells already holding the pair; distributing it further would enable rehome.

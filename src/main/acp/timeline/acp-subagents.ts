@@ -1,23 +1,23 @@
 // Track evidence for this provider child; the host owns durable subagent records.
 
 import { createHash, randomUUID } from 'node:crypto'
-import type { AgentChildWorkOutcome } from '../../../shared/agent-status/child-work/agent-status-child-work'
+import type { AgentChildWorkOutcome } from '#shared/agent-status/child-work/agent-status-child-work'
 import type {
   AgentChildWorkEvidence,
   AgentChildWorkEvidenceHandle
-} from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
-import { BoundedMap } from '../../../shared/collections/bounded-map'
+} from '#shared/agent-status/child-work/agent-status-child-work-evidence'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import {
   deriveFallbackToolInputPreview,
   deriveToolInputPreview
-} from '../../../shared/agent-hook-listener/tool-input-preview'
+} from '#shared/agent-hook-listener/tool-input-preview'
 import { AGENT_STATUS_TOOL_INPUT_MAX_LENGTH } from '#shared/agent-status/contracts/agent-status-field-normalization'
 import {
   AGENT_CHILD_WORK_ID_MAX_LENGTH,
   normalizeChildWorkText
 } from '#shared/agent-status/child-work/agent-status-child-work-value-guards'
-import { MAX_SUBAGENT_FIELD_CHARS } from '../../../shared/native-chat/transcript/subagents/native-chat-subagent-summary'
-import type { NativeChatSubagentState } from '../../../shared/native-chat/native-chat-types'
+import { MAX_SUBAGENT_FIELD_CHARS } from '#shared/native-chat/transcript/subagents/native-chat-subagent-summary'
+import type { NativeChatSubagentState } from '#shared/native-chat/native-chat-types'
 import { boundSubagentLabel } from '../../native-chat/agent-session-journal/item-lifecycle/journal-subagent-item'
 import type {
   ProviderTimelineJoin,
@@ -82,6 +82,10 @@ export class AcpSubagents {
 
   isEnded(id: string): boolean {
     return this.known.get(id)?.ended !== undefined
+  }
+
+  isNonStoppable(id: string): boolean {
+    return this.known.get(id)?.stoppable === false
   }
 
   /** Whether this session ever started a subagent, ended or not. */
@@ -190,6 +194,7 @@ export class AcpSubagents {
         subagent.run = `acp-child-run:${randomUUID()}`
         subagent.ended = undefined
         subagent.liveState = undefined
+        subagent.stoppable = undefined
         subagent.replyDigest = undefined
         subagent.calls = undefined
       }
@@ -199,6 +204,8 @@ export class AcpSubagents {
       }
       if (update.stoppable === false) {
         subagent.stoppable = false
+      } else if (!ending) {
+        subagent.stoppable = undefined
       }
       // Late live reports must not resurrect an ended run after the host retires its record.
       if (ending || subagent.ended === undefined) {

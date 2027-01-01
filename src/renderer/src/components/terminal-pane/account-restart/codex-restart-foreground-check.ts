@@ -5,9 +5,13 @@ import { isForeignMachineCodexPtyId } from '@/lib/agent-session/accounts/codex-p
 import { useAppStore } from '@/store/index'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { getNotificationWorkspaceLabels } from '@/attention/notification-workspace-labels'
+import { announceHeldTerminal } from '@/lib/provider-accounts/restart-typing-hold'
 import { isCodexForegroundProcess } from '@/lib/agent-session/accounts/codex/codex-pane-restart-eligibility'
 import { collectScopedCodexPanes } from '@/lib/agent-session/accounts/codex/codex-pane-scan'
-import { inspectRuntimeTerminalProcess } from '@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection'
+import {
+  inspectRuntimeTerminalProcess,
+  isPromptEditorOpenInTerminal
+} from '@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection'
 import { resolveWorktreeExecutionHostPlatform } from '@/runtime/hosts/platform/execution-host-facts'
 import type { AppState } from '@/store/types'
 import type { CodexRestartConsent } from '@/store/terminals/terminal-contracts'
@@ -87,8 +91,8 @@ function followCodexRestartClick(ptyIds: readonly string[]): {
 export async function pickRestartableCodexPanes(ptyIds: readonly string[]): Promise<string[]> {
   const state = useAppStore.getState()
   const click = followCodexRestartClick(ptyIds)
-  const held: (OtherProgram & { worktreeId: string })[] = []
-  const heldPtyIds = new Set<string>()
+  const held = new Map<string, OtherProgram & { worktreeId: string }>()
+  const editing = new Map<string, string>()
   await Promise.all(
     collectScopedCodexPanes(state, new Set(ptyIds)).map(async ({ ptyId, tab }) => {
       const { worktreeId } = tab
@@ -111,16 +115,22 @@ export async function pickRestartableCodexPanes(ptyIds: readonly string[]): Prom
               null
             )
       if (other) {
-        heldPtyIds.add(ptyId)
-        held.push({ ...other, worktreeId })
+        held.set(ptyId, { ...other, worktreeId })
+      } else if (await withTimeout(isPromptEditorOpenInTerminal(ptyId), ANSWER_TIMEOUT_MS, false)) {
+        editing.set(ptyId, worktreeId)
       }
     })
   ).finally(click.stop)
-  if (held.length > 0) {
-    announceHeldRestarts(held)
-  }
   // Kept, replaced, closed, switched or already restarting meanwhile: the click no longer applies.
-  const free = ptyIds.filter((ptyId) => !heldPtyIds.has(ptyId) && click.valid.has(ptyId))
+  const applicable = ptyIds.filter((ptyId) => click.valid.has(ptyId))
+  const stillHeld = applicable.flatMap((ptyId) => held.get(ptyId) ?? [])
+  if (stillHeld.length > 0) {
+    announceHeldRestarts(stillHeld)
+  }
+  for (const worktreeId of applicable.flatMap((ptyId) => editing.get(ptyId) ?? [])) {
+    announceHeldTerminal({ agent: 'codex', worktreeId })
+  }
+  const free = applicable.filter((ptyId) => !held.has(ptyId) && !editing.has(ptyId))
   const now = Date.now()
   // Expired and missing mean the same; restarts of unopened terminals never read their entry.
   for (const [ptyId, clearedAt] of clearedAtByPtyId) {

@@ -6,7 +6,7 @@ import type { RemoteDesktopTerminalFloor } from './remote-desktop-terminal-floor
 import type { TerminalLayouts } from './terminal-layouts'
 import type { TerminalSizeRecords } from './terminal-size-records'
 
-export type DesktopTakeBackParts = {
+type DesktopTakeBackParts = {
   records: TerminalSizeRecords
   phones: PhoneViewers
   phoneFits: PhoneFitMemory

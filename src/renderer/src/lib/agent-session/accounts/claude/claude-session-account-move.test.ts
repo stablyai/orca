@@ -7,6 +7,13 @@ import type {
 } from '#shared/agent-accounts/managed-account-types'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import type { AgentProviderSessionMetadata } from '#shared/agent-session/lifecycle/agent-session-resume'
+import {
+  buildCustomCliLaunchConfig,
+  type CustomCliAgentConfig
+} from '#shared/agent-launch/custom-cli-agents'
+import { savedLaunchConfigOf } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
+import { syncCustomCliProcessConfigs } from '#shared/agent-status/process/custom-cli-process-registry'
+import { classifyPaneLocalIdleState } from '@/lib/provider-accounts/account-switch-smart-sessions'
 import { buildPaneAccountRestartStartup } from '../agent-account-restart-startup'
 import { findClaudeSwitchSessions } from './claude-session-account-move'
 
@@ -148,4 +155,114 @@ it('excludes shared Claude viewers from switch moves and stranded notices while 
     }
   })
   expect(startup('claude', '03')).toBeNull()
+})
+
+it('moves a custom agent as itself and never one that was started with its own login', async () => {
+  const agent = (
+    id: string,
+    env: Record<string, string> = {},
+    command = 'claude'
+  ): CustomCliAgentConfig => ({
+    id,
+    name: id,
+    command,
+    args: ['--verbose'],
+    env,
+    hookPreset: 'claude-hooks'
+  })
+  const started = [
+    agent('claude-opus'),
+    agent('claude-key', { ANTHROPIC_API_KEY: 'key' }),
+    agent('claude-wrapper', {}, 'claude-glm'),
+    agent('claude-windows', { anthropic_api_key: 'key' }),
+    agent('claude-dismissed', { ANTHROPIC_API_KEY: 'key' })
+  ]
+  const paneKeyOf = (index: number) => makePaneKey('t1', leaf(`0${index}`))
+  useAppStore.setState(useAppStore.getInitialState(), true)
+  syncCustomCliProcessConfigs(started)
+  try {
+    useAppStore.setState({
+      settings: {
+        ...getDefaultSettings('/tmp'),
+        agentStatusHooksEnabled: true,
+        claudeManagedAccounts: managed
+      },
+      tabsByWorktree: {
+        'wt-1': [
+          {
+            id: 't1',
+            worktreeId: 'wt-1',
+            ptyId: 'claude-opus',
+            title: 'Claude',
+            customTitle: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 0
+          }
+        ]
+      },
+      ptyIdsByTabId: { t1: started.map(({ id }) => id) },
+      terminalLayoutsByTabId: {
+        t1: {
+          root: { type: 'leaf', leafId: leaf('00') },
+          activeLeafId: leaf('00'),
+          expandedLeafId: null,
+          ptyIdsByLeafId: Object.fromEntries(started.map(({ id }, i) => [leaf(`0${i}`), id]))
+        }
+      },
+      sleepingAgentSessionsByPaneKey: Object.fromEntries(
+        started.map((config, i) => [
+          paneKeyOf(i),
+          {
+            paneKey: paneKeyOf(i),
+            worktreeId: 'wt-1',
+            agent: 'claude' as const,
+            providerSession: sess(config.id, true),
+            launchConfig: savedLaunchConfigOf(
+              config.id,
+              buildCustomCliLaunchConfig(config, 'posix')
+            ),
+            prompt: '',
+            state: 'working' as const,
+            capturedAt: 1,
+            updatedAt: 1
+          }
+        ])
+      )
+    })
+    for (const [i, { id }] of started.slice(0, -1).entries()) {
+      useAppStore
+        .getState()
+        .setAgentStatus(
+          paneKeyOf(i),
+          { state: 'done', prompt: '', agentType: id },
+          undefined,
+          { updatedAt: 2 },
+          { tabId: 't1', worktreeId: 'wt-1', connectionId: null },
+          { providerSession: sess(id, true) }
+        )
+    }
+    // Their logins left Settings, but the running agents still use them.
+    syncCustomCliProcessConfigs(started.map(({ id }) => agent(id)))
+    const found = await findClaudeSwitchSessions({
+      owner: { kind: 'local' },
+      target: { runtime: 'host' },
+      fromAccountId: 'acct-a',
+      toAccountId: 'acct-b',
+      host
+    })
+    expect(found.onAccount.map(({ ptyId }) => ptyId)).toEqual(['claude-opus'])
+    expect(found.cantMove).toEqual([])
+    expect(classifyPaneLocalIdleState(useAppStore.getState(), 'claude', paneKeyOf(0))).toBe('idle')
+    const startup = buildPaneAccountRestartStartup('claude', {
+      tabId: 't1',
+      leafId: leaf('00'),
+      worktreeId: 'wt-1',
+      shellOverride: '/bin/zsh'
+    })
+    expect(startup?.command).toBe("claude '--verbose' '--resume' 'claude-opus'")
+    expect(startup?.env).toMatchObject({ ORCA_CUSTOM_CLI_AGENT_ID: 'claude-opus' })
+  } finally {
+    syncCustomCliProcessConfigs([])
+  }
 })

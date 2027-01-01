@@ -9,14 +9,11 @@ import {
   googleSetupAccount,
   type GoogleSetupAction,
   type GoogleSetupBlocker
-} from '../../../../../../shared/google/google-setup-blocker'
-import type { GoogleSetupRun } from '../../../../../../shared/google/google-setup-run'
-import { googleSetupActionAnswer } from '../../../../../../shared/google/google-setup-card-view'
-import {
-  googleEnableApisUrl,
-  withGoogleAccount
-} from '../../../../../../shared/google/google-console-setup'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+} from '#shared/google/google-setup-blocker'
+import type { GoogleSetupRun } from '#shared/google/google-setup-run'
+import { googleSetupActionAnswer } from '#shared/google/google-setup-card-view'
+import { googleEnableApisUrl, withGoogleAccount } from '#shared/google/google-console-setup'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   importGoogleApp,
   openInMyBrowser,

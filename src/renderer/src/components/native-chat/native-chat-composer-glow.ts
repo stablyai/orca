@@ -3,7 +3,7 @@ import { useCallback, useSyncExternalStore } from 'react'
 
 // The flash's length in main.css; it ends on this timer, not on animationend, so a hidden or
 // reduced-motion box never keeps it for a later reveal.
-export const NATIVE_CHAT_COMPOSER_GLOW_MS = 2_000
+const NATIVE_CHAT_COMPOSER_GLOW_MS = 2_000
 
 const glowing = new Map<string, number>()
 const listeners = new Map<string, Set<() => void>>()

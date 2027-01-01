@@ -1,6 +1,6 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { BotToolEditor } from './BotToolEditor'
-import type { BotToolDetails } from '../../../../../shared/bot-tools'
+import type { BotToolDetails } from '#shared/bot-tools'
 
 const context = {
   agent: 'codex' as const,

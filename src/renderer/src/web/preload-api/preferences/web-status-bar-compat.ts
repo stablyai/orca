@@ -1,7 +1,7 @@
 import type { HostUiReply } from '#shared/rpc-contract/client-ui/client-ui-rpc-results'
 import type { PreloadApi } from '../../../../../preload/api-types'
-import type { DEFAULT_ON_STATUS_BAR_FLAGS } from '../../../../../shared/status-bar/status-bar-defaults'
-import type { StatusBarItem } from '../../../../../shared/ui-chrome/ui-chrome-types'
+import type { DEFAULT_ON_STATUS_BAR_FLAGS } from '#shared/status-bar/status-bar-defaults'
+import type { StatusBarItem } from '#shared/ui-chrome/ui-chrome-types'
 import { RuntimeRpcCallError } from '../../../runtime/rpc/calls/runtime-rpc-result'
 
 type UIUpdates = Parameters<PreloadApi['ui']['set']>[0]

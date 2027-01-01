@@ -124,9 +124,7 @@ export function waitForWorktreeTabRegistration(
   })
 }
 
-export function waitForAnyTabRegistration(
-  timeoutMs = DEFAULT_TAB_REGISTRATION_TIMEOUT_MS
-): Promise<void> {
+function waitForAnyTabRegistration(timeoutMs = DEFAULT_TAB_REGISTRATION_TIMEOUT_MS): Promise<void> {
   for (const webContentsId of browserManager.getWebContentsIdByTabId().values()) {
     if (isLiveBrowserWebContentsId(webContentsId)) {
       return Promise.resolve()

@@ -4,6 +4,7 @@ import { useMobileSessionTerminalStreamDisplay } from '../terminal/session/strea
 import { useMobileSessionTerminalList } from '../terminal/session/inventory/use-mobile-session-terminal-list'
 import { useMobileSessionTabApplication } from './tabs/use-mobile-session-tab-application'
 import { useMobileSessionDocumentReaders } from '../files/session-documents/use-mobile-session-document-readers'
+import { useOpenDiffRefresh } from '../files/session-documents/use-open-diff-refresh'
 import { useMobileSessionDiffComments } from '../source-control/review/review-notes/use-mobile-session-diff-comments'
 import { useMobileSessionMarkdownActions } from '../files/session-documents/use-mobile-session-markdown-actions'
 import { useMobileSessionTabReconciliation } from './tabs/use-mobile-session-tab-reconciliation'
@@ -12,7 +13,7 @@ import { useMobileSessionKeyboardState } from '../terminal/session/input-control
 import { useMobileSessionStartup } from './use-mobile-session-startup'
 import { useMobileSessionPreferenceFocus } from './use-mobile-session-preference-focus'
 import { useMobileSessionTabNavigation } from './tabs/use-mobile-session-tab-navigation'
-import { useMobileSessionStoredChatTab } from './use-mobile-session-stored-chat-tab'
+import { useMobileSessionStoredTab } from './use-mobile-session-stored-tab'
 
 /** The session's terminal streams, tab strip and documents, over the screen state. */
 export function useMobileSessionTabGroups(
@@ -38,7 +39,6 @@ export function useMobileSessionTabGroups(
     liveInput,
     inventoryRecovery,
     markdownSaves,
-    deferredActions,
     hostFeatures,
     feedback,
     dictationControls,
@@ -102,6 +102,7 @@ export function useMobileSessionTabGroups(
     tabState,
     documents
   })
+  useOpenDiffRefresh({ route, connection }, selection.activeSessionTab, documentReaders.readFileTab)
   const diffNoteActions = useMobileSessionDiffComments({
     route,
     connection,
@@ -176,13 +177,21 @@ export function useMobileSessionTabGroups(
     gestureQueues,
     selection,
     liveInput,
-    deferredActions,
     feedback,
     subscriptions,
     terminalList,
     tabReconciliation
   })
-  useMobileSessionStoredChatTab({ route, tabState, selection, nativeChat })
+  useMobileSessionStoredTab({
+    route,
+    connection,
+    tabState,
+    terminalState,
+    streams,
+    selection,
+    nativeChat,
+    tabReconciliation
+  })
   const preferenceFocus = useMobileSessionPreferenceFocus({ terminalPreferences })
   const { tabSwitching, nativeSessions } = useMobileSessionTabNavigation({
     route,
@@ -190,6 +199,7 @@ export function useMobileSessionTabGroups(
     tabState,
     terminalState,
     documents,
+    creation,
     panes,
     streams,
     selection,

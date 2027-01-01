@@ -72,7 +72,7 @@ function toPageClientEvent(event: SharedClientEvent): unknown {
 }
 
 // Share the native host's single runtime.clientEvents wire stream while matching per-stream holdReplay and terminal end/error semantics.
-export function subscribeBridgeSharedClientEvents(args: {
+function subscribeBridgeSharedClientEvents(args: {
   id: string
   hostId: string
   client: RpcClient

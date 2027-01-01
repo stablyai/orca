@@ -28,7 +28,7 @@ export type BrowserHostLeaseAttachInput = {
   teammate?: boolean
 }
 
-export function assertBrowserHostReconnectNegotiation(input: BrowserHostLeaseAttachInput): void {
+function assertBrowserHostReconnectNegotiation(input: BrowserHostLeaseAttachInput): void {
   if (
     input.leaseReconnectProtocolVersion !== undefined &&
     input.leaseReconnectProtocolVersion !== 1
@@ -58,7 +58,7 @@ export function assertBrowserHostReconnectNegotiation(input: BrowserHostLeaseAtt
   }
 }
 
-export function createBrowserHostLeaseState(options: {
+function createBrowserHostLeaseState(options: {
   authorityRuntimeId: string
   authorityEpoch: string
   generation: number

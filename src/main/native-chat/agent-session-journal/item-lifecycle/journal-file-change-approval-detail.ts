@@ -1,7 +1,7 @@
 import { boundInlineText, type JournalPayloadLimits } from './journal-payload-bounds'
 
 /** `label` is empty when the approval's title already names the file. */
-export type ApprovalFileChange = { path: string; label: string; diff: string }
+type ApprovalFileChange = { path: string; label: string; diff: string }
 
 /** The file changes an approval asks for: every file's label, then the diffs. */
 export function fileChangeApprovalDetail(

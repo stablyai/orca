@@ -17,7 +17,6 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { BotItemError } from './bot-item-error'
 import * as fmt from './bot-item-answer-format'
 import {
-  botItemQuestionOriginEnabled,
   isBotItemAskChoicePostId,
   parseBotItemAskChoice,
   slackActionRef,
@@ -35,7 +34,7 @@ export { parseBotItemAskChoice }
 // `post-${postId}` must fit connector ref messageId's 128-char cap.
 const MAX_POST_ID_CHARS = 123
 
-export type BotItemAskPressInput = {
+type BotItemAskPressInput = {
   botId: string
   link: Pick<
     ExternalConversationLink,
@@ -48,7 +47,7 @@ export type BotItemAskPressInput = {
 
 export type BotItemAskPressDeps = Pick<
   originRt.BotItemOriginRuntimeDeps,
-  'enabled' | 'linkOfChat' | 'act' | 'reply' | 'cloudFeatures' | 'signedOut' | 'runningTurn' | 'now'
+  'linkOfChat' | 'act' | 'reply' | 'cloudFeatures' | 'signedOut' | 'runningTurn' | 'now'
 > & {
   viewRows: BotItemsRemote['viewRows']
   itemSlackOrigin: BotItemsRemote['itemSlackOrigin']
@@ -62,7 +61,7 @@ export type BotItemAskPressDeps = Pick<
 }
 
 /** Deterministic post id for a stale-ask notice so connector redelivery of `deliveryId` dedupes it. */
-export function botItemAskStalePostId(deliveryId: string): string {
+function botItemAskStalePostId(deliveryId: string): string {
   const id = `item-ask-stale:${deliveryId}`
   if (id.length <= MAX_POST_ID_CHARS) {
     return id
@@ -70,7 +69,7 @@ export function botItemAskStalePostId(deliveryId: string): string {
   return `item-ask-stale-${createHash('sha256').update(id).digest('base64url')}`
 }
 
-export function botItemAskStaleText(): string {
+function botItemAskStaleText(): string {
   return "This question already moved on; that choice wasn't recorded. Check the item in Orca."
 }
 
@@ -124,14 +123,14 @@ export function resolveBotItemAskPressActor(
 async function postStaleNotice(
   deps: Pick<
     BotItemAskPressDeps,
-    'enabled' | 'act' | 'reply' | 'cloudFeatures' | 'signedOut' | 'runningTurn' | 'now'
+    'act' | 'reply' | 'cloudFeatures' | 'signedOut' | 'runningTurn' | 'now'
   >,
   botId: string,
   link: BotItemAskPressInput['link'],
   place: SlackChannelThreadPlace,
   deliveryId: string
 ): Promise<void> {
-  if (!botItemQuestionOriginEnabled(deps) || deps.signedOut()) {
+  if (deps.signedOut()) {
     return
   }
   const postId = botItemAskStalePostId(deliveryId)

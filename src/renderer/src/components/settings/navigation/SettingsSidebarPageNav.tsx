@@ -35,7 +35,7 @@ function isVisibleInstallStatus(
   return status === 'update-available' || status === 'needs-attention'
 }
 
-export function SettingsInstallStatusBadge({
+function SettingsInstallStatusBadge({
   status
 }: {
   status: SettingsNavInstallStatus | undefined

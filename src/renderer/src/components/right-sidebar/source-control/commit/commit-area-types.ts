@@ -1,7 +1,7 @@
 import type {
   DropdownActionKind,
   DropdownEntry
-} from '../../../../../../shared/source-control/dropdown/source-control-dropdown-item-types'
+} from '#shared/source-control/dropdown/source-control-dropdown-item-types'
 import type {
   PrimaryAction,
   RemoteOpKind
@@ -10,8 +10,8 @@ import type { SourceControlPushRecovery } from '../sync/push-recovery'
 import type {
   SourceControlActionRecipe,
   SourceControlLaunchActionId
-} from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
-import type { SourceControlAiWriteTarget } from '../../../../../../shared/source-control/ai/settings/source-control-ai-recipe-save'
+} from '#shared/source-control/ai/recipes/source-control-ai-actions'
+import type { SourceControlAiWriteTarget } from '#shared/source-control/ai/settings/source-control-ai-recipe-save'
 
 export type CreatePrIntentNotice = {
   message: string
@@ -19,13 +19,13 @@ export type CreatePrIntentNotice = {
   action?: 'settings'
 }
 
-export type CommitReadiness = {
+type CommitReadiness = {
   stagedCount: number
   hasPartiallyStagedChanges: boolean
   hasUnresolvedConflicts: boolean
 }
 
-export type CommitAreaProgress = {
+type CommitAreaProgress = {
   isStaging: boolean
   isCommitting: boolean
   isCreatingPr: boolean
@@ -34,7 +34,7 @@ export type CommitAreaProgress = {
   inFlightRemoteOpKind: RemoteOpKind | null
 }
 
-export type CommitMessageGenerator = {
+type CommitMessageGenerator = {
   enabled: boolean
   agentConfigured: boolean
   isGenerating: boolean
@@ -66,6 +66,7 @@ export type RecoveryAgent = {
 
 export type CommitNoticesProps = {
   commitError: string | null
+  commitMayBeDone?: boolean
   commitFailureFix: FailureFix
   pushRecovery: SourceControlPushRecovery | null
   pushFailureFix: FailureFix

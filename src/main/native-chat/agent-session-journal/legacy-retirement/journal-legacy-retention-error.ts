@@ -79,7 +79,7 @@ export class JournalLegacyFileLockError extends Error {
   }
 }
 
-export function legacyJournalDeleteFailure(
+function legacyJournalDeleteFailure(
   step: DeleteFailure['delete_step'],
   error: unknown
 ): DeleteFailure {

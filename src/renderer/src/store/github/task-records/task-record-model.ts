@@ -1,14 +1,14 @@
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { GitHubProjectRow } from '../../../../../shared/github/projects/project-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { GitHubProjectRow } from '#shared/github/projects/project-types'
 import type { GitHubTaskObservation } from '@/lib/work-items/github/github-task-observation'
-import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { githubRepoIdentityKey } from '../../../../../shared/github/repositories/repository-identity-key'
+import { parseGitHubIssueOrPRLink } from '#shared/github/repositories/links'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
 import {
   extractGitHubLabelData,
   mergeGitHubLabelColors
-} from '../../../../../shared/github/work-items/label-colors'
+} from '#shared/github/work-items/label-colors'
 import { applyTaskChange, type TaskChange, type TaskFacts } from './task-change'
 
 /** The shared task record's shape and the pure rules every layer of the record cache uses. */
@@ -34,9 +34,9 @@ export type AcceptedTask = {
   /** Replaced whenever what the record projects may have changed. */
   stamp: object
 }
-// Project rows carry the first 10 labels and 5 assignees (project-view-query-fragments.ts).
+// Project rows carry the first 10 labels and 10 assignees (project-view-query-fragments.ts).
 export const PROJECT_LABEL_LIMIT = 10
-export const PROJECT_ASSIGNEE_LIMIT = 5
+export const PROJECT_ASSIGNEE_LIMIT = 10
 export const version = (item: GitHubWorkItem | undefined) =>
   item ? Date.parse(item.updatedAt) : Number.NaN
 export const login = (value: string) => value.toLowerCase()

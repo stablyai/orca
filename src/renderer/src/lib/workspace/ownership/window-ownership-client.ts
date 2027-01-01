@@ -1,5 +1,5 @@
 import { useMemo, useSyncExternalStore } from 'react'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf,
@@ -10,14 +10,14 @@ import {
   type WindowWorkspaceRef,
   type WorkspaceSplitWindow,
   type WorkspaceWindowClaim
-} from '../../../../../shared/window-ownership/window-claims'
-import { planWindowMoveActions } from '../../../../../shared/window-ownership/window-move-planner'
-import type { ProjectWindowScope } from '../../../../../shared/sidebar-list/project-window-scope'
+} from '#shared/window-ownership/window-claims'
+import { planWindowMoveActions } from '#shared/window-ownership/window-move-planner'
+import type { ProjectWindowScope } from '#shared/sidebar-list/project-window-scope'
 import type {
   WindowDropHighlightItem,
   WindowMoveAction,
   WindowMoveDestinationsResult
-} from '../../../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-ownership-contracts'
 import {
   currentWindowKey,
   isBotWindow,
@@ -46,7 +46,7 @@ import {
   resolveWindowMoveDestinations,
   type WindowMoveDestinationsOptions
 } from './window-move-client'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 export * from './window-ownership-identity'
 export { workspaceIdentityForRenderer, workspaceRefForRenderer }

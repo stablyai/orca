@@ -2,8 +2,8 @@ import type { SidebarInputsPart } from '../../sidebar-inputs/sidebar-inputs-part
 import type { AgentWorkersPart } from '../../orchestration/workers/agent-workers-part'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
-import type { DelegatedPhone } from '../../../../shared/remote-runtime/pairing/delegated-mobile-device-contract'
-import { getHostDisplayLabelOverrides } from '../../../../shared/execution-host/host-setting-overrides'
+import type { DelegatedPhone } from '#shared/remote-runtime/pairing/delegated-mobile-device-contract'
+import { getHostDisplayLabelOverrides } from '#shared/execution-host/host-setting-overrides'
 import {
   pendingVmCheckouts,
   publishPendingVmCheckoutRepoChanges

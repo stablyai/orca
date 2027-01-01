@@ -6,7 +6,7 @@ import type {
   ClaudeUsageRange,
   ClaudeUsageScope,
   ClaudeUsageSummary
-} from '../../shared/agent-usage/analytics/claude-usage-types'
+} from '#shared/agent-usage/analytics/claude-usage-types'
 import type {
   ClaudeUsageDailyAggregate,
   ClaudeUsageLocationBreakdown,

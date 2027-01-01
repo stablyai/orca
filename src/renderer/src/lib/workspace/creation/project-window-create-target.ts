@@ -2,17 +2,17 @@ import {
   getRepoExecutionHostId,
   normalizeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
-import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+} from '#shared/execution-host/execution-host'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { ProjectHostSetup } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   getActiveSidebarWorkspaceId,
   parseWorkspaceKey
-} from '../../../../../shared/workspace/identity/workspace-scope'
-import type { WorkspaceSource } from '../../../../../shared/workspace/creation/workspace-source'
-import { isRepoHiddenFromProjects } from '../../../../../shared/project/catalog/hidden-projects'
-import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
+} from '#shared/workspace/identity/workspace-scope'
+import type { WorkspaceSource } from '#shared/workspace/creation/workspace-source'
+import { isRepoHiddenFromProjects } from '#shared/project/catalog/hidden-projects'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { getHeaderCreateWorkspaceTarget } from '@/lib/workspace/creation/header-create-workspace-target'
 import {
   currentWindowBotClaims,
@@ -23,7 +23,7 @@ import {
 import { useAppStore } from '@/store'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 
-export type ScopedWindowComposerModalData = {
+type ScopedWindowComposerModalData = {
   initialRepoId?: string
   initialProjectGroupId?: string
   initialWorkspaceTarget?: ReturnType<

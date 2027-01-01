@@ -9,7 +9,7 @@ const BOX_BOTTOM_LEFT = '\u2579'
 // Narrow panes and transparent themes omit the row; retain the earlier box signal after a grace.
 export const OPENCODE_AGENT_ROW_GRACE_MS = 5_000
 
-export type OpenCodeAgentRowScan = {
+type OpenCodeAgentRowScan = {
   /** The row exists and the box's cursor is shown: Enter will be taken. */
   ready: boolean
   /** Box shown, no row yet: ready after this many ms unless the row comes first; null withdraws. */

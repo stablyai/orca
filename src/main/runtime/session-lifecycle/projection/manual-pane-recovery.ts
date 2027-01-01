@@ -7,6 +7,7 @@ import type { PaneRestartSession } from './restart-agent-pane-types'
 import { launchStatement } from '../../terminal/launch/launch-evidence'
 import { isResumableTuiAgent } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import { savedLaunchConfigOf } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 // A detached pane can have exact adapter evidence but no hook row left to capture.
 export function retainManualResume(
@@ -54,7 +55,7 @@ export function retainManualResume(
     connectionId: null,
     origin: 'worktree-sleep',
     restoreOnTabOpenOnly: true,
-    launchConfig: pty.launchConfig ?? undefined
+    launchConfig: savedLaunchConfigOf(agent, pty.launchConfig ?? undefined)
   })
   return true
 }

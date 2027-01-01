@@ -1,5 +1,5 @@
 import { homedir } from 'node:os'
-import { delimiter, dirname, isAbsolute, join, posix, resolve, win32 } from 'node:path'
+import { delimiter, dirname, isAbsolute, join, posix, win32 } from 'node:path'
 import { firstWindowsPathEnvKey } from '../launch/cli-runtime-pairing-inputs'
 import { fnmDefaultAliasDirectories, getFnmPathSeedDirectories } from './fnm-default-alias-dirs'
 import { getNvmPathSeedDirectories, nvmVersionDirectories } from './nvm-version-directories'
@@ -12,17 +12,21 @@ import { firstCodexAppFallback } from './codex-app-launcher'
 import {
   absoluteOverrideCandidates,
   getExecutableNames,
+  isAntigravityIdeLauncher,
   isSpawnableCommand,
   isVsCodeCopilotShim,
-  isWindowsExtensionlessPath
+  isWindowsExtensionlessPath,
+  mayBeAntigravityIde
 } from './executable-names'
 
 export {
   cliInstallDirectories,
   getExecutableNames,
+  isAntigravityIdeLauncher,
   isSpawnableCommand,
   isVsCodeCopilotShim,
-  isWindowsExtensionlessPath
+  isWindowsExtensionlessPath,
+  mayBeAntigravityIde
 }
 
 export type ResolveCommandOptions = {
@@ -122,11 +126,18 @@ export function* firstRunnable(
     for (const executableName of executableNames) {
       const path = join(directory, executableName)
       if (
-        !isVsCodeCopilotShim(platform, path) &&
-        (yield { kind: 'runnable', platform, path }) === true
+        isVsCodeCopilotShim(platform, path) ||
+        (yield { kind: 'runnable', platform, path }) !== true
       ) {
-        return path
+        continue
       }
+      if (mayBeAntigravityIde(platform, executableName)) {
+        const target = yield { kind: 'realpath', path }
+        if (typeof target === 'string' && isAntigravityIdeLauncher(target)) {
+          continue
+        }
+      }
+      return path
     }
   }
   return null
@@ -250,10 +261,20 @@ export function resolveExecutableCommand(
   return runCliFsReadsSync(executableCommandLookup(command, options))
 }
 
+/** `~/` as a shell reads it: the home folder takes the place of `~`, and the rest stays as typed. */
+export function expandHomePrefix(typed: string, homePath?: string): string {
+  return typed.startsWith('~/') ? `${homePath ?? homedir()}${typed.slice(1)}` : typed
+}
+
 /** Command-setting arguments get the `~/` a shell would expand. */
 export function expandHomeArgs(args: readonly string[], homePath?: string): string[] {
-  return args.map((token) =>
-    token.startsWith('~/') ? resolve(homePath ?? homedir(), token.slice(2)) : token
+  return args.map((token) => expandHomePrefix(token, homePath))
+}
+
+/** Environment values typed in settings get the `~/` a shell would expand in `NAME=~/dir`. */
+export function expandHomeEnv(env: Readonly<Record<string, string>>): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(env).map(([name, value]) => [name, expandHomePrefix(value)])
   )
 }
 

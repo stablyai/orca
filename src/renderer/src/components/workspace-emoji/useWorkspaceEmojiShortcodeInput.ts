@@ -18,7 +18,7 @@ import {
   useCompleteShortcodesOnLoad,
   writeReplacementToFocusedInput
 } from './emoji-replacement-input'
-import type { StandardEmojiShortcodeEntry } from '../../../../shared/text/emoji-shortcode-catalog'
+import type { StandardEmojiShortcodeEntry } from '#shared/text/emoji-shortcode-catalog'
 
 type WorkspaceEmojiShortcodeInputOptions = {
   disabled?: boolean

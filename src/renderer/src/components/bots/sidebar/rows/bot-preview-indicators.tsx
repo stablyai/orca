@@ -3,7 +3,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { BotPreviewSignal } from '../../../../../../shared/bots/sidebar/bot-collapsed-preview'
+import type { BotPreviewSignal } from '#shared/bots/sidebar/bot-collapsed-preview'
 
 export function BotPreviewEdge({
   direction,

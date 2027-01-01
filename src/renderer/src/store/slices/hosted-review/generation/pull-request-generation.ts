@@ -11,7 +11,7 @@ import type {
   PullRequestGenerationSlice
 } from './pull-request-generation-state'
 
-export function getPullRequestGenerationWorktreeKey(
+function getPullRequestGenerationWorktreeKey(
   worktreeId: string | null | undefined,
   worktreePath: string | null | undefined
 ): string | null {

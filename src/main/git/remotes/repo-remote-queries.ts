@@ -1,5 +1,5 @@
 import { snapshotRemoteNames } from '../refs/snapshot/branch-ref-snapshot'
-import { parseGitRevListAheadBehindCounts } from '../../../shared/git/refs/git-rev-list-output'
+import { parseGitRevListAheadBehindCounts } from '#shared/git/refs/git-rev-list-output'
 import { resolveEnterpriseGitHubRemote } from './enterprise-github-remote'
 import {
   buildHostedRemoteCommitUrl,

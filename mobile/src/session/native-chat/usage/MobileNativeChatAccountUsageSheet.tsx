@@ -1,6 +1,6 @@
 import { getProviderDisplayName } from '../../../../../src/shared/agent-usage/display/usage-provider-windows'
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import type { AgentSessionAccountUsage } from '../../../../../src/shared/agent-session/lifecycle/accounts/agent-session-account-usage'
 import { agentSessionUsageAccountLabel } from '../../../../../src/shared/agent-session/lifecycle/accounts/agent-session-usage-account-label'
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
@@ -16,6 +16,7 @@ import { spacing, typography } from '../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import type { MobileStructuredAccountUsage } from './use-mobile-structured-account-usage'
+import { WaitSpinner } from '../../../components/feedback/WaitSpinner'
 
 function unavailableMessage(
   result: Exclude<AgentSessionAccountUsage, { status: 'ok' }>,
@@ -92,14 +93,13 @@ function AccountUsageBody({
       />
       <View style={styles.body}>
         {result === null ? (
-          <View style={styles.loading}>
-            <ActivityIndicator size="small" color={colors.textMuted} />
+          <WaitSpinner color={colors.textMuted} style={styles.loading}>
             <Text style={styles.muted}>
               {t('components.native-chat.usage.loading', 'Loading {{provider}} usage…', {
                 provider
               })}
             </Text>
-          </View>
+          </WaitSpinner>
         ) : result.status === 'ok' ? (
           <>
             <Text style={styles.muted}>
