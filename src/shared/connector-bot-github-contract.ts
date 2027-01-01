@@ -149,6 +149,15 @@ export function gitHubWorksAsOf(
   return state?.worksAs?.find((entry) => entry.botId === botId)?.as
 }
 
+/** The account the bot works as on GitHub, as it is written there; undefined where its host doesn't say. */
+export function gitHubAccountWorkedAs(
+  state: ConnectorGitHubState | null,
+  botId: string
+): string | undefined {
+  const worksAs = gitHubWorksAsOf(state, botId)
+  return worksAs?.kind === 'bot' ? 'orca-bots' : worksAs && `@${worksAs.name}`
+}
+
 /** Linked, with an installation: a bot turned on for GitHub answers there. */
 export function gitHubOn(state: ConnectorGitHubState): boolean {
   return state.account !== null && state.installations.length > 0

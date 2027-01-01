@@ -90,6 +90,8 @@ export type PhoneAccessGrant = {
   /** What the connector goes by there, e.g. Feishu for a Lark app of that region. */
   service?: string
   connector: BotAccessConnector
+  /** The account the bot works as on GitHub, where its host says. */
+  gitHubAs?: string
   workspace: string | null
   /** A person already on the list, or a teammate, can approve too. */
   invited?: boolean
@@ -192,7 +194,10 @@ export function accessDecisionCopy(
           return {
             kind: row.kind,
             connector: row.connector,
-            text: mobileBotAccessCopy(t, CONNECTOR_CONFIRM_COPY[row.connector], { name: bot.name })
+            text:
+              row.connector === 'github' && grant.gitHubAs
+                ? mobileBotAccessCopy(t, 'reachGitHubAs', { account: grant.gitHubAs })
+                : mobileBotAccessCopy(t, CONNECTOR_CONFIRM_COPY[row.connector], { name: bot.name })
           }
       }
     })

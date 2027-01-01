@@ -7680,6 +7680,7 @@
       "reachLinear": "Linear’da sizin adınıza iş kayıtları oluşturma, güncelleme ve bunlara yorum yazma",
       "reachSlack": "Slack'te {{name}} olarak mesaj gönderme",
       "reachGitHub": "GitHub’da sizin adınıza yorum yapma, değişiklikleri inceleme ve kod gönderme",
+      "reachGitHubAs": "GitHub’da {{account}} olarak yorum yapma, değişiklikleri inceleme ve kod gönderme",
       "reachGoogleEmail": "E-postalarınızı okuma ve sizin adınıza e-posta gönderme",
       "reachGoogleCalendar": "Takviminizi kullanma",
       "reachGoogleDrive": "Drive dosyalarınızı kullanma",

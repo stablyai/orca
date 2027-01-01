@@ -336,8 +336,8 @@ export function MobileBotGitHubPage(props: {
           { mention: GITHUB_BOT_MENTION, handle: bot.folder }
         )}
       </SettingsNote>
-      {ghSignedOut(state) || (worksAs && ready) ? (
-        <MobileGitHubSignInLine worksAs={ready ? worksAs : undefined} host={hostName} />
+      {(worksAs ? ready : ghSignedOut(state)) ? (
+        <MobileGitHubSignInLine worksAs={worksAs} host={hostName} />
       ) : null}
       {github.view.status === 'failed' ? (
         <SettingsNote error>

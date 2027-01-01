@@ -70,7 +70,8 @@ export async function gitHubWorksAs(
     const name = (deps.ghLogin ?? knownGhLogin)()
     return name ? { kind: 'account', name } : undefined
   }
-  return takesAppSignIn(bot.agent) && (await botWorksAsApp(deps, bot.id))
+  return takesAppSignIn(bot.agent) &&
+    (await botWorksAsApp({ ...deps, ghSignIn: async () => gh }, bot.id))
     ? { kind: 'bot', canSignIn: gh === 'signed-out' }
     : undefined
 }

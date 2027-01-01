@@ -9082,6 +9082,7 @@
       "reachLinear": "Comentar, actualizar y crear issues de Linear como tú",
       "reachSlack": "Publicar en Slack como {{name}}",
       "reachGitHub": "Comentar, revisar y hacer push en GitHub como tú",
+      "reachGitHubAs": "Comentar, revisar y hacer push en GitHub como {{account}}",
       "reachGoogleEmail": "Leer y enviar tu correo",
       "reachGoogleCalendar": "Usar tu calendario",
       "reachGoogleDrive": "Usar tus archivos de Drive",

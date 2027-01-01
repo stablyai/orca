@@ -5,6 +5,7 @@ import { useBotGitHubRead } from '@/lib/bot-github-state'
 import { botGitHubCalls } from '@/lib/bot-connector-host-calls'
 import { gitHubMembersOf, type Bot } from '#shared/bot-types'
 import {
+  gitHubAccountWorkedAs,
   gitHubLinkedAccounts,
   gitHubUserFor,
   gitHubWorksAsOf
@@ -29,9 +30,8 @@ export function useGitHubWhoCanAsk(
   const shown = github ? gitHubUserFor(github, installationId) : null
   const ownerId = shown?.userId ?? null
   const ownerName = shown?.login ?? null
-  const worksAs = gitHubWorksAsOf(github, bot.id)
-  const asApp = worksAs?.kind === 'bot'
-  const gitHubAs = asApp ? 'orca-bots' : worksAs && `@${worksAs.name}`
+  const asApp = gitHubWorksAsOf(github, bot.id)?.kind === 'bot'
+  const gitHubAs = gitHubAccountWorkedAs(github, bot.id)
   const otherOwnerIds = useMemo(
     () =>
       (github ? gitHubLinkedAccounts(github) : [])

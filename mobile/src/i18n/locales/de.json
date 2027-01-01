@@ -8885,6 +8885,7 @@
       "reachLinear": "Linear-Issues in deinem Namen kommentieren, aktualisieren und erstellen",
       "reachSlack": "Als {{name}} in Slack posten",
       "reachGitHub": "Auf GitHub in deinem Namen kommentieren, Reviews abgeben und pushen",
+      "reachGitHubAs": "Auf GitHub als {{account}} kommentieren, Reviews abgeben und pushen",
       "reachGoogleEmail": "Deine E-Mails lesen und senden",
       "reachGoogleCalendar": "Deinen Kalender verwenden",
       "reachGoogleDrive": "Deine Drive-Dateien verwenden",

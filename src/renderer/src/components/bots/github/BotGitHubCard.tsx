@@ -55,7 +55,7 @@ export function useGitHubCard(
   const face =
     installation && login
       ? gitHubInstallationFace(installation, worksAs?.kind === 'bot' ? null : login)
-      : gitHubCardFace(view, hostName)
+      : gitHubCardFace(view, hostName, worksAs?.kind === 'bot')
   const people = useGitHubWhoCanAsk(bot, face.ready, installation?.installationId)
   const signedOutHost = useGhSignedOutHost(bot.hostId, view)
   return { view, face, people, worksAs, ghHost: worksAs ? null : signedOutHost }

@@ -48,13 +48,14 @@ export function knownGhLogin(): string | null {
   const account = ghAccount
   if (account && account.login === undefined) {
     account.login = null
+    // One that failed is read again with the next ask.
     void readGhLogin().then((login) => (account.login = login))
   }
   return account?.login ?? null
 }
 
 /** Read from gh's settings without asking GitHub; null while a token in the environment decides it. */
-async function readGhLogin(): Promise<string | null> {
+async function readGhLogin(): Promise<string | null | undefined> {
   if (process.env.GH_TOKEN || process.env.GITHUB_TOKEN) {
     return null
   }
@@ -62,7 +63,7 @@ async function readGhLogin(): Promise<string | null> {
     timeout: GH_TOKEN_TIMEOUT_MS
   }).then(
     ({ stdout }) => stdout.trim() || null,
-    () => null
+    () => undefined
   )
 }
 
