@@ -2,7 +2,7 @@ REPAIR OF A SERVER WHOSE NODE PROGRAM CAN'T BE STARTED. Written before its code,
 THE CHANGE: when a start ends because the slot's marker of its Node program can't be used, or that program can't be run, the host is asked one question that only reads.
  GONE: nothing is at the program's place, or only the marker is bad and the program there is proven good. The repair that exists runs: server proven stopped, under the lock, once per connection.
  KEPT: something is at the program's place and it is not proven good. It is never replaced, changed or deleted, the repair does not run, and after three failed starts no more are sent until someone presses Connect.
-BUILDS: the change, packaged, x64 and arm64. Base for the command list: #93883 (d441824a6f7c), x64.
+BUILDS: the change, packaged, x64 and arm64, with the review fixes of #93883 merged in (the first build, 53093303906, was stopped for that before any case ran). Base for the command list: #93883 with the same fixes, x64.
 ALWAYS: a host and an app of its own per case, two shells, a running counter, an agent and a chat open, a fresh connection before the fault. Same shells and agent, same terminal daemon, the counter goes on, the chat works, one server and one daemon at the end.
 PROOF THAT THE FAULT WAS REAL: the program can't be started the way the app does it (checked as the host's user) after the server was killed by its number. Otherwise the case is VOID.
 
@@ -19,5 +19,6 @@ OTHERS, x64.
  28 two desktops on one host when the program goes: one server and one daemon at the end, both apps are connected to it, the program has the pinned hash. Reinstalls of both together: at least one, at most one each.
  29 healthy start: the commands sent over SSH for three starts after a kill, with changing numbers and tokens replaced, are the same distinct commands, in the order they first appear, for the change and its base (how often one is repeated while waiting depends on the runner and is only listed). Each list is also compared with a second one of its own build; if those two differ, the comparison is NOT DECIDED.
 WITHOUT AN APP, real shell, real store lock: 1,000 rounds with two installers that start together on an absent program, and 1,000 rounds in which something appears at its place after the question was answered. In the first the program is whole in every round; in the second what appeared is never touched.
+ ADDED before any round was run: what appears is put there by someone who holds the store lock, as every Orca does. 1,000 more rounds with someone who ignores the lock (a person copying by hand) are only counted: between the last look and the rename is a gap of a few milliseconds.
 NOT COVERED, said in the PR: a damaged program that can still be executed (the start fails in another way, and today's repair may replace it only if files of the slot are missing too); Windows hosts; WSL.
 A failed case stands. A case is only run again when its record shows that the lab was at fault, and that is written down here first.

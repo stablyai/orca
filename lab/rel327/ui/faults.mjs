@@ -954,6 +954,53 @@ async function nodeCases() {
     }
     r.root('rm /tmp/logsh.full')
   })
+  // rule-card-recovered.txt
+  await one('silent after a recovery from a full disk', async (n) => {
+    const c = await begin(n), file = `${c.s}/orcad-server.js`, login = logins()
+    const named = (x) => /disk there is full|can’t write|install them again/.test(x)
+    hx('h1', `cp -p '${file}' /tmp/good-server`)
+    await watchCard()
+    // What the killed server still held is freed only then, so the disk is filled after the kill.
+    const pid = r.facts().serverPid
+    r.root(`rm '${file}'; kill -9 ${pid}; sleep 0.3; F=$(df -B1 --output=avail '${HOSTS}' | tail -1); head -c $((F - 3000000)) /dev/zero > '${HOSTS}/ballast'`)
+    n.free = r.root(`df -B1 --output=avail '${HOSTS}' | tail -1`).trim()
+    for (const t = Date.now(); Date.now() - t < 120000 && !/disk there is full/.test((await cardSeen()).seen.at(-1)[1]); ) await sleep(1000)
+    n.full = (await cardSeen()).seen
+    n.log = appLog().split('\n').filter((l) => /\[orcad\]|\[ssh\]/.test(l)).slice(-12).map((l) => l.slice(0, 400))
+    must(/disk there is full/.test(n.full.at(-1)[1]), `VOID: the disk was not named: ${n.full.at(-1)[1]}`)
+    must(/Could not repair the server files/.test(appLog()), 'VOID: no repair was stopped by the disk')
+    await app.page.locator('[data-ssh-target-card][data-ssh-target-label="h1"]').getByRole('button', { name: /more|actions|options/i }).first().click({ timeout: 5000 }).catch((e) => (n.menuError = e.message.slice(0, 200)))
+    n.menu = await app.page.getByRole('menuitem').allInnerTexts()
+    await app.page.keyboard.press('Escape')
+    await watchCard()
+    r.root(`rm '${HOSTS}/ballast'; cp -p /tmp/good-server '${file}'`)
+    n.back = {}
+    await servedAgain(n.back, [pid])
+    await sleep(20000)
+    n.healthy = (await cardSeen()).seen.at(-1)[1]
+    must(healthy(n.healthy) && !named(n.healthy), `not healthy before the stop: ${n.healthy}`)
+    await watchCard()
+    const s = r.facts()
+    r.root(`kill -STOP ${s.serverPid}`)
+    await sleep(180000)
+    n.state = r.root(`awk '{print $3}' /proc/${s.serverPid}/stat`)
+    n.silent = (await cardSeen()).seen
+    n.answersWhileStopped = await r.answers(3000)
+    n.stoppedLog = appLog().split('\n').filter((l) => /live but is not answering/.test(l)).length
+    await app.page.screenshot({ path: `${OUT}/card-silent.png`, timeout: 8000 }).catch(() => {})
+    r.root(`kill -CONT ${s.serverPid}`)
+    n.again = {}
+    await servedAgain(n.again, [])
+    await sleep(20000)
+    n.cardAtEnd = (await cardSeen()).seen.at(-1)[1]
+    n.sameServer = r.facts().serverPid === s.serverPid
+    n.saysNotConfirmed = n.silent.some(([, x]) => /couldn’t confirm/.test(x))
+    must(logins() === login, 'VOID: a new login')
+    must(n.state === 'T' && !n.answersWhileStopped && n.stoppedLog > 0, `VOID: not silent and seen: ${n.state} ${n.stoppedLog}`)
+    must(!n.silent.some(([, x]) => named(x)), `the card names an old reason: ${n.silent.filter(([, x]) => named(x))[0]}`)
+    must(n.sameServer && healthy(n.cardAtEnd) && !/couldn’t|isn’t/.test(n.cardAtEnd), `at the end: ${n.cardAtEnd}`)
+    must(n.menu.some((x) => /Details/.test(x)), `no Details: ${n.menu}`)
+  })
 }
 async function startTimes(times = +(process.env.TIMES ?? 20)) {
   await step('start times', async (n) => {

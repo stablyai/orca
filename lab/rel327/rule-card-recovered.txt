@@ -1,0 +1,12 @@
+#93883 AFTER ITS REVIEW: why an earlier start failed must not explain what happens after the server was back. Written before its build and any run.
+BUILDS: the fix, x64. Control: the head before it (d441824a6f7c, build 53086935120), x64.
+CASE 30, one SSH connection from begin to end (a new login makes it VOID):
+ orcad-server.js goes, about 3 MB stay free on the disk, the server is killed by its number. The lock can be stored and the one reinstall fails for space: the card names the full disk.
+ Space is freed and the same file put back, nobody presses anything: Node answers within 5 minutes and the card is healthy.
+ Then the server process is stopped with SIGSTOP for 3 minutes. The server must be there, alive and silent, or the case is VOID.
+ HOLDS if from then on the card never names the disk, missing files or write access. After SIGCONT the same server answers and the card is healthy.
+ Listed, not judged by this rule: whether the card shows the "couldn't confirm" line meanwhile, for the fix and for the control. In the code nothing sends that line for a server that is live but silent and was not being started, so it may keep saying "Connected", as on main.
+ The case means something only if the control names the disk after SIGSTOP. If it doesn't, the case proves nothing about the fix.
+ The card's menu offers Details while the disk is named, and the raw text is only there.
+SECOND LOSS, limits of rule-card.txt (part 5, all its cases): giving up still works.
+CASES 10 and 11 again (one file gone; no write access, full disk), limits as before: named, then back by themselves.
