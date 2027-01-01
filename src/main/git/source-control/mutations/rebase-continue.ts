@@ -14,8 +14,8 @@ import {
   gitOptionsForWorktree
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
-import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import { trackGitOperationWriters } from '../../command-runner/git-writer-lifetime'
+import { hasUnmergedEntries } from '../status/unmerged-entries'
 import { runWithGitReadCacheInvalidation } from '../git-read-cache-invalidation'
 import { readRebaseIndexObservation } from './rebase-index-observation'
 import { resolveGitDir } from '../resolve-git-dir'
@@ -270,32 +270,13 @@ async function readHead(worktreePath: string, options: GitRuntimeOptions): Promi
   }
 }
 
-// `git ls-files -u` records contain `<mode> <oid> <stage>\t`; unanchored matching ignores WSL login-shell noise even without a trailing newline.
-const UNMERGED_STAGE_RECORD = /[0-7]{6} [0-9a-f]{40,64} [1-3]\t/
-
+/** An index that cannot be read counts as having no conflicts. */
 async function hasUnmergedPaths(
   worktreePath: string,
   options: GitRuntimeOptions
 ): Promise<boolean> {
   try {
-    let found = false
-    let tail = ''
-    await gitStreamStdout(['ls-files', '-u', '--', ':/'], {
-      cwd: worktreePath,
-      ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
-      ...(options.signal ? { signal: options.signal } : {}),
-      ...(options.admissionTier ? { admissionTier: options.admissionTier } : {}),
-      onStdout: (chunk) => {
-        const window = tail + chunk
-        if (UNMERGED_STAGE_RECORD.test(window)) {
-          found = true
-          return true
-        }
-        tail = window.length > 80 ? window.slice(-80) : window
-        return undefined
-      }
-    })
-    return found
+    return await hasUnmergedEntries(gitOptionsForWorktree(worktreePath, options))
   } catch {
     return false
   }

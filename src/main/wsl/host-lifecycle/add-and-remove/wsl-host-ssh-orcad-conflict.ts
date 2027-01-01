@@ -44,7 +44,7 @@ export async function readWslDistroOrcadPublicKey(
 }
 
 /** A non-WSL server this desktop pairs with that is the distro's own orcad, if any. */
-export function findServerSharingWslOrcad(
+function findServerSharingWslOrcad(
   environments: readonly KnownRuntimeEnvironment[],
   distroPublicKeyB64: string | null
 ): KnownRuntimeEnvironment | null {
