@@ -20,6 +20,7 @@ export type JournalBackgroundConversions = Pick<
   JournalSqlConversions,
   | 'ensure'
   | 'rememberListedHead'
+  | 'importGeneration'
   | 'compareLegacyChats'
   | 'deferred'
   | 'resumed'
@@ -41,6 +42,7 @@ export class JournalSqlConversions {
   lockedForMove?: (sessionId: string) => boolean
   private readonly pending = new Map<string, Conversion>()
   private readonly ready = new Map<string, string>()
+  importGeneration = 0
   // A deferred chat's size, kept until its original changes, so a retry only measures free space.
   // `used` is a stopped attempt's requirement, growing with each stop.
   private readonly sizes = new Map<string, ChatSize>()
@@ -302,6 +304,7 @@ export class JournalSqlConversions {
       if (typeof epoch !== 'string') {
         throw new Error('journal writer returned no imported epoch')
       }
+      this.importGeneration++
       return epoch
     } finally {
       await reader.close()

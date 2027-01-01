@@ -38,6 +38,7 @@ import { reclaimJournalDomainPage } from './maintenance/journal-domain-page-recl
 import { compactJournalStoredOutputPage } from './output/journal-stored-output-compaction'
 import { commitPreparedStoredOutputRow } from './output/journal-stored-output-oversized'
 import { cleanupJournalDerivedJsonPage } from './maintenance/journal-derived-json-cleanup'
+import { compactKimiReasoningPage } from './maintenance/journal-kimi-reasoning-compaction'
 import { backfillJournalPromptEligibility } from './database/journal-prompt-eligibility'
 import {
   pruneJournalSqlEventTail,
@@ -86,6 +87,7 @@ export type JournalPagedMaintenanceKind =
   | 'chat-discard'
   | 'stored-output-compaction'
   | 'derived-json-cleanup'
+  | 'kimi-reasoning-compaction'
 
 export type JournalSqlMaintenance =
   | { kind: 'legacy-retirement-state' }
@@ -117,6 +119,7 @@ export type JournalSqlMaintenance =
   | { kind: 'import-finish'; header: JournalDomainImportHeader }
   | JournalDomainMaintenance
   | { kind: 'event-tail-prune'; now: number }
+  | { kind: 'kimi-reasoning-compaction' }
   | ({ kind: 'legacy-compare-settle' } & Parameters<typeof settleJournalLegacyCompare>[1])
   | { kind: 'legacy-copy-failed'; sessionId: string; error: string }
   // The reply outbox's rows outside any chat's lane: filled with outcomes, and sent.
@@ -144,6 +147,7 @@ export type JournalSqlMaintenanceResult =
   | JournalForkStageResult
   | JournalSqlProjectionState
   | JournalSqlEventTailResult
+  | ReturnType<typeof compactKimiReasoningPage>
   | JournalDomainMaintenanceResult
   | JournalDomainImportDiscard
   | { kind: 'connector-reply-acknowledgements'; keys: JournalConnectorReplyKey[] }
@@ -298,5 +302,7 @@ export function applyJournalSqlMaintenance(
       return commitPreparedStoredOutputRow(db, operation.prepared)
     case 'derived-json-cleanup':
       return cleanupJournalDerivedJsonPage(db)
+    case 'kimi-reasoning-compaction':
+      return compactKimiReasoningPage(db)
   }
 }

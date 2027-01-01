@@ -24,6 +24,7 @@ export class JournalSqlBackgroundMaintenance {
   /** Resumed when compressed writes turn back on. */
   readonly storedOutput = new JournalStoredOutputPass()
   private readonly derivedJsonCleanup = new JournalDerivedJsonCleanupPass()
+  private kimiCompactedGeneration = -1
   private retiredAfter: string | null = null
   private retiredThrough: string | null = null
   private resume = false
@@ -167,6 +168,15 @@ export class JournalSqlBackgroundMaintenance {
         )
         await this.storedOutput.tick(this)
         await this.derivedJsonCleanup.tick((page, limit) => this.pages(page, limit))
+        // An import that commits during the last page still needs the next idle tick.
+        const imports = this.conversions.importGeneration
+        if (
+          this.kimiCompactedGeneration !== imports &&
+          !this.activity.active &&
+          !(await this.pages({ kind: 'kimi-reasoning-compaction' }, 128))
+        ) {
+          this.kimiCompactedGeneration = imports
+        }
         // Reuse the writer's empty snapshot only for this tick, with no intervening writes.
         const unchanged = generation !== undefined && generation === this.writer.mutationGeneration
         if (empty && unchanged && this.retiredThrough === null) {
@@ -262,7 +272,10 @@ export class JournalSqlBackgroundMaintenance {
     // True while pages remain past `limit` or a stop cut the run short.
     for (let unit = 0; unit < limit && !this.stopped.signal.aborted; unit++) {
       await setImmediate()
-      if (this.stopped.signal.aborted) {
+      if (
+        this.stopped.signal.aborted ||
+        (operation.kind === 'kimi-reasoning-compaction' && this.activity.active)
+      ) {
         return true
       }
       const started = performance.now()
@@ -272,6 +285,9 @@ export class JournalSqlBackgroundMaintenance {
       }
       onPage?.(result)
       await this.rest(started)
+      if (!result.more && 'deferred' in result && result.deferred) {
+        return true
+      }
       if (!result.more || ('oversizedRowId' in result && result.oversizedRowId !== undefined)) {
         return Boolean(result.more)
       }

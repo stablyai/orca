@@ -448,6 +448,7 @@ describe('selective outline_source_json, compressed wire_blob, and resumable cle
       },
       { database: async (operation) => readJournalSqlDatabase(db, operation) },
       {
+        importGeneration: 0,
         rememberListedHead: () => false,
         ensure: async () => null,
         compareLegacyChats: async () => {},
