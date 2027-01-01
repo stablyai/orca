@@ -5070,6 +5070,7 @@
           "registerForWindowsShell": "{{path}} registrieren, um Orca aus der Eingabeaufforderung oder PowerShell zu verwenden.",
           "devLauncherOnly": "Der Entwicklungsmodus verwendet einen generierten Launcher nur zur Validierung.",
           "differentLauncher": "{{path}} verweist auf einen anderen Launcher.",
+          "failedUpdateCopy": "Orca läuft aus einem temporären Ordner, der von einem fehlgeschlagenen Update zurückgeblieben ist. Installiere Orca neu, um die CLI in anderen Terminals zu verwenden.",
           "launcherMissing": "Der gebündelte CLI-Launcher fehlt in diesem Orca-Build.",
           "noWslDistro": "Es ist keine WSL-Distribution verfügbar.",
           "notOrcaLauncherScript": "{{path}} existiert, ist aber kein Orca-Launcher-Skript.",

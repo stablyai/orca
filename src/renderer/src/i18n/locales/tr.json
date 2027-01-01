@@ -5061,6 +5061,7 @@
           "registerForWindowsShell": "Orca’yı Komut İstemi veya PowerShell’den kullanmak için {{path}} kaydedin.",
           "devLauncherOnly": "Geliştirme modu yalnızca doğrulama için oluşturulmuş bir başlatıcı kullanır.",
           "differentLauncher": "{{path}} farklı bir başlatıcıyı gösteriyor.",
+          "failedUpdateCopy": "Orca, başarısız bir güncellemeden kalan geçici bir klasörden çalışıyor. CLI'yi diğer terminallerde kullanmak için Orca'yı yeniden yükleyin.",
           "launcherMissing": "Bu Orca derlemesinde paketlenmiş CLI başlatıcısı eksik.",
           "noWslDistro": "Kullanılabilir WSL dağıtımı yok.",
           "notOrcaLauncherScript": "{{path}} mevcut ancak bir Orca başlatıcı betiği değil.",
