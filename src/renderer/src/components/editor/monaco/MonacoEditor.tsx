@@ -346,6 +346,7 @@ export default function MonacoEditor({
       ...buildFileEditorWordWrapOptions(editorWordWrap),
       ...typographyOptions,
       lineNumbers: 'on' as const,
+      glyphMargin: annotations.shouldShowMarkdownAnnotations,
       renderLineHighlight: 'line' as const,
       automaticLayout: true,
       unicodeHighlight,
@@ -367,6 +368,7 @@ export default function MonacoEditor({
       selectionClipboard
     }),
     [
+      annotations.shouldShowMarkdownAnnotations,
       autoHeight,
       autoHeightUsesInternalScroll,
       editorWordWrap,
