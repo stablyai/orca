@@ -29,8 +29,6 @@ export type BotItemListQuery = {
   awakeAt?: number
   /** Skip the per-status count scan when the caller already has counts for the same scope. */
   skipCounts?: boolean
-  /** Also when each item's status began; first page only. */
-  withStatusEvents?: boolean
   limit: number
   /** The last row of the previous page. */
   cursor?: { at: number; number: number }
@@ -51,23 +49,6 @@ export function peopleScope(query: Pick<BotItemListQuery, 'actsForAccounts'>): {
         sql: ' AND EXISTS (SELECT 1 FROM json_each(items.acts_for_accounts) WHERE value IN (SELECT value FROM json_each(?)))',
         args: [JSON.stringify(accounts)]
       }
-}
-
-/** Each item's newest status event, by uid; none for an item still in the status it was added with. */
-export function readStatusEvents(
-  db: SyncDatabase,
-  uids: readonly string[]
-): Record<string, number> {
-  return Object.fromEntries(
-    db
-      .prepare(
-        `SELECT named.value AS uid, (SELECT id FROM item_events
-           WHERE item_uid = named.value AND kind = 'status' ORDER BY id DESC LIMIT 1) AS id
-         FROM json_each(?) AS named`
-      )
-      .all(JSON.stringify(uids))
-      .flatMap((row) => (row.id === null ? [] : [[String(row.uid), Number(row.id)]]))
-  )
 }
 
 /** Other stored URLs that name what this link does. */

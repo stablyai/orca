@@ -2,11 +2,11 @@
 
 import type { IDisposable } from '@xterm/xterm'
 
-export type SerializeOpts = {
+type SerializeOpts = {
   scrollbackRows?: number
 }
 
-export type SerializedBuffer = {
+type SerializedBuffer = {
   data: string
   cols: number
   rows: number
@@ -18,7 +18,7 @@ export type SerializedBuffer = {
   pendingEscapeTailAnsi?: string
 }
 
-export type SerializeFn = (
+type SerializeFn = (
   opts?: SerializeOpts
 ) => SerializedBuffer | null | Promise<SerializedBuffer | null>
 

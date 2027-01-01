@@ -66,7 +66,7 @@ function readingPositionOf(
   return messageId
     ? {
         messageId,
-        offset: Math.max(0, top - drawnTop),
+        offset: top - drawnTop, // Negative when the row starts below the viewport's top.
         ...(sequence !== undefined ? { sequence } : {})
       }
     : null

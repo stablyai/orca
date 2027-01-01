@@ -72,6 +72,7 @@ export function TaskPageLinearProjectDialog({
                   <Button
                     variant="ghost"
                     size="xs"
+                    disabled={newLinearProjectSubmitting}
                     className="h-7 max-w-56 gap-1 px-2 text-xs font-medium text-foreground hover:bg-muted"
                   >
                     <span className="truncate">

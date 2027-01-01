@@ -286,6 +286,8 @@ export function useAutomationCatalog(
     setRows,
     capabilities: catalog.data?.capabilities ?? NO_CAPABILITIES,
     loaded: catalog.data !== undefined,
+    /** A server's, which may be stopped until something of it is opened. */
+    onServer: server,
     error,
     /** The error under an open editor, which outlives the automation it edits. */
     saveError: gone

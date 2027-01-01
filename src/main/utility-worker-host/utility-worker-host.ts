@@ -2,7 +2,7 @@ import type { BackendHeavyWorkerEndReason } from '#shared/backend/backend-runtim
 import type { Worker } from 'node:worker_threads'
 import { app, MessageChannelMain, type MessagePortMain } from 'electron'
 import type { CrashReportBreadcrumbData } from '#shared/crash-reporting/crash-reporting'
-import { RuntimeIpcLaunchError, type RuntimeIpcLauncher } from '../backend-desktop/runtime-ipc-host'
+import { RuntimeIpcLaunchError } from '../backend-desktop/runtime-ipc-host'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import {
   trackSlowProcessStart,
@@ -17,14 +17,17 @@ import { HostedWorker, isResourceStartFailure } from './hosted-worker'
 import {
   cancelHostIdleExit,
   dispatchHostSpawn,
+  dropHostJobs,
   flushHostAcks,
+  hostOutdated,
+  leaveOutdatedHost,
   queueHostAck,
   recordHostHeapSample,
-  scheduleDetachedHostExit,
-  scheduleHostIdleExit,
+  scheduleHostExit,
   spawnUtilityWorkerHostProcess,
   stopChild,
-  type Host
+  type Host,
+  type UtilityWorkerHostLauncher
 } from './utility-worker-host-process'
 import {
   recordUtilityWorkerHeapPressure,
@@ -85,7 +88,7 @@ export class UtilityWorkerHost {
     /** Serialized reply bytes main may hold unconsumed; past it the host holds replies itself. */
     private readonly relayBudgetBytes?: number,
     private readonly slowStartProgram: SlowProcessStartProgram = 'runtime_other',
-    private readonly launcher: RuntimeIpcLauncher = { keepThread: false, refusals: 0 }
+    private readonly launcher: UtilityWorkerHostLauncher = { keepThread: false, refusals: 0 }
   ) {
     this.crashLoop = crashCap && new UtilityWorkerHostCrashLoop(serviceName, crashCap)
     app.once('will-quit', () => {
@@ -142,7 +145,8 @@ export class UtilityWorkerHost {
           this.scheduleIdleExit(host)
         }
       },
-      ack: (seq) => queueHostAck(host, seq)
+      ack: (seq) => queueHostAck(host, seq),
+      outdated: () => hostOutdated(host)
     })
     host.workers.set(id, worker)
     cancelHostIdleExit(host)
@@ -245,9 +249,15 @@ export class UtilityWorkerHost {
   }
 
   private liveHost(): Host {
-    if (this.host && !this.host.retired) {
-      return this.host
+    const host = this.host
+    const exit = () => host && this.retireAndStop(host)
+    if (host && !host.retired && !leaveOutdatedHost(host, this.launcher, exit)) {
+      return host
     }
+    return this.startHost()
+  }
+
+  private startHost(): Host {
     let child: Host['child']
     try {
       child = spawnUtilityWorkerHostProcess(this.serviceName, this.entryPath(), this.launcher)
@@ -418,8 +428,7 @@ export class UtilityWorkerHost {
   }
 
   private scheduleIdleExit(host: Host): void {
-    const schedule = host.detached ? scheduleDetachedHostExit : scheduleHostIdleExit
-    schedule(host, () => this.retireAndStop(host))
+    scheduleHostExit(host, () => this.retireAndStop(host))
   }
 
   private retireAndStop(host: Host): void {
@@ -541,13 +550,6 @@ export class UtilityWorkerHost {
     }
   }
 
-  private failRemote(host: Host, error?: Error): void {
-    for (const { fail } of host.remote.values()) {
-      fail(error ?? new Error(`${this.serviceName} stopped`))
-    }
-    host.remote.clear()
-  }
-
   private retire(host: Host, error?: Error): void {
     flushHostAcks(host)
     host.retired = true
@@ -555,10 +557,7 @@ export class UtilityWorkerHost {
     host.readyTimer = undefined
     cancelHostIdleExit(host)
     host.workers.clear()
-    this.failRemote(host, error)
-    for (const { port } of host.queued.splice(0)) {
-      port.close()
-    }
+    dropHostJobs(host, error ?? new Error(`${this.serviceName} stopped`))
     if (this.host === host) {
       this.host = undefined
     }

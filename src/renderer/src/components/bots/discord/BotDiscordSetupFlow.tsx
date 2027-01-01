@@ -15,8 +15,8 @@ import {
   useBotDiscordFresh,
   useDiscordAwait,
   type DiscordWait
-} from '@/lib/bot-discord-state'
-import { useBotGitHub } from '@/lib/bot-github-state'
+} from '@/lib/bots/connectors/bot-discord-state'
+import { useBotGitHub } from '@/lib/bots/connectors/bot-github-state'
 import { cancelConnectorConnect } from '@/lib/bots/connectors/connector-connect-state'
 import { useResumeAfterConnect } from '@/lib/bots/connectors/use-resume-after-connect'
 import { botDiscordServers, type Bot, type BotDiscordServer } from '#shared/bot-types'
