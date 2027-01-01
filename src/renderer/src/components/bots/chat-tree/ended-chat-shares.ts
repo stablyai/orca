@@ -15,7 +15,7 @@ type OpenSharedChat = {
   chatId: string
   title: string
 }
-export type EndedChatShare = Omit<OpenSharedChat, 'tab'>
+type EndedChatShare = Omit<OpenSharedChat, 'tab'>
 
 const open = new Map<string, OpenSharedChat>()
 const listeners = createListenerSet()
