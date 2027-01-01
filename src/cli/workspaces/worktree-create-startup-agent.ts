@@ -1,4 +1,4 @@
-import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { parseCliAgent } from '../agents/agent-launch-request'
 import { getPresentStringFlag } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'

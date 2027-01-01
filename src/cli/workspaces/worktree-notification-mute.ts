@@ -1,5 +1,6 @@
-import { CLI_GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
-import type { RuntimeWorktreeRecord } from '../../shared/worktree/catalog/runtime-worktree-contracts'
+import { CLI_GLOBAL_FLAGS } from '#shared/cli/cli-argument-boundary'
+import { errorMessage } from '#shared/errors/error-message'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { WORKTREE_SET_COMMAND_SPEC } from '../specs/worktree-set'
 import { printResult } from '../output/command-result-output'
 import { annotateShown } from './worktree-address-annotation'
@@ -16,13 +17,13 @@ const NOT_METADATA_FLAGS = new Set([
 ])
 
 /** Whether `worktree set` has a metadata change besides the mute, so a mute alone writes no metadata. */
-export function hasWorktreeSetChanges(flags: Map<string, string | boolean>): boolean {
+function hasWorktreeSetChanges(flags: Map<string, string | boolean>): boolean {
   return WORKTREE_SET_COMMAND_SPEC.allowedFlags.some(
     (flag) => !NOT_METADATA_FLAGS.has(flag) && flags.has(flag)
   )
 }
 
-export function getNotificationMuteFlag(flags: Map<string, string | boolean>): boolean | undefined {
+function getNotificationMuteFlag(flags: Map<string, string | boolean>): boolean | undefined {
   const mute = flags.get('mute-notifications') === true
   const unmute = flags.get('unmute-notifications') === true
   if (mute && unmute) {
@@ -35,7 +36,7 @@ export function getNotificationMuteFlag(flags: Map<string, string | boolean>): b
 }
 
 /** Mutes or unmutes on the Orca this CLI talks to; refuses clearly on an Orca without the method. */
-export async function setWorkspaceNotificationMuted(
+async function setWorkspaceNotificationMuted(
   client: RuntimeClient,
   worktreeId: string,
   muted: boolean
@@ -43,7 +44,7 @@ export async function setWorkspaceNotificationMuted(
   try {
     await client.call(MUTE_METHOD, { worktreeId, muted })
   } catch (error) {
-    if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_307)) {
       throw new RuntimeClientError(
         'incompatible_runtime',
         'This Orca cannot mute workspace notifications from the CLI. Update Orca, or use Mute Notifications in the workspace menu.'
@@ -65,7 +66,7 @@ export async function muteOnlySet(
   if (muted === undefined || hasWorktreeSetChanges(flags)) {
     return false
   }
-  const shown = await client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
+  const shown = await client.call('worktree.show', {
     worktree,
     matchFolderWorkspaces: true
   })
@@ -95,7 +96,7 @@ export async function muteAfterSet(
     await setWorkspaceNotificationMuted(client, worktreeId, muted)
     return { notificationsMuted: muted }
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error)
+    const reason = errorMessage(error)
     console.error(
       `error: the other changes were saved, but notifications were not changed (${reason})`
     )
@@ -121,7 +122,7 @@ export async function muteCreated(
     await setWorkspaceNotificationMuted(client, worktreeId, true)
     return { notificationsMuted: true }
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error)
+    const reason = errorMessage(error)
     console.error(
       `warning: notifications not muted (${reason}). The workspace was created; do not retry the create.`
     )
