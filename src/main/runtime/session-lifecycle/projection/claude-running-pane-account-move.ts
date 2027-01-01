@@ -231,7 +231,12 @@ export class ClaudeRunningPaneMoves {
     }
     const record = this.panes.savedSessionOf(pty, recorded)
     const launch = pty.launchConfig ?? record?.launchConfig
-    if (customAgentKeepsOwnClaudeLogin(launchConfigNamedByStatus(launch, row?.agentType))) {
+    if (
+      customAgentKeepsOwnClaudeLogin(
+        launchConfigNamedByStatus(launch, row?.agentType, row?.harness),
+        row?.harness
+      )
+    ) {
       return null
     }
     const savedSession = record?.agent === 'claude' ? record.providerSession : undefined

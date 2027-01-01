@@ -582,10 +582,32 @@ it('tells the window when the stop gate held a background Claude for its prompt 
   await vi.waitFor(() => expect(held).toHaveBeenCalledWith('pty-a', 'wt-1'))
 })
 
-it('recognizes a custom Claude status row by its harness when listing panes to move', () => {
-  const { run } = claudeMoveFixture()
-  const { moves, entries } = run([['pty-a', '01', 'sess-a']])
-  entries[0]!.row.agentType = 'claude-custom-harness'
-  entries[0]!.row.harness = 'claude'
-  expect(moves.paneOf(entries[0]!.pty)?.session?.id).toBe('sess-a')
+it('lists a custom Claude row by its harness once its hook preset is none, never one with its own login', () => {
+  const agents: CustomCliAgentConfig[] = [
+    { id: 'claude-opus', name: 'Opus', command: 'claude', args: [] },
+    {
+      id: 'claude-gateway',
+      name: 'Gateway',
+      command: 'claude',
+      args: [],
+      env: { ANTHROPIC_AUTH_TOKEN: 'gateway-token' }
+    },
+    { id: 'claude-wrapper', name: 'Wrapper', command: 'claude-glm', args: [] }
+  ]
+  syncCustomCliProcessConfigs(agents.map((agent) => ({ ...agent, hookPreset: 'none' })))
+  try {
+    const { run } = claudeMoveFixture()
+    const { moves, entries } = run([
+      ['pty-opus', '01', 'sess-opus'],
+      ['pty-gateway', '02', 'sess-gateway'],
+      ['pty-wrapper', '03', 'sess-wrapper']
+    ])
+    for (const [index, { id }] of agents.entries()) {
+      entries[index]!.pty.launchConfig = null
+      Object.assign(entries[index]!.row, { agentType: id, harness: 'claude' })
+    }
+    expect(moves.listPanes().map(({ session }) => session?.id)).toEqual(['sess-opus'])
+  } finally {
+    syncCustomCliProcessConfigs([])
+  }
 })
