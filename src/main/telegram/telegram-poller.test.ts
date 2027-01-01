@@ -381,6 +381,7 @@ describe('TelegramPollerManager', () => {
     await poller.stopAll()
   })
 
+  // Longer timeout: up to 7 real retry waits before one stops, slow on a busy CI machine.
   it('leaves one of two pollers listening, although polls succeed between the 409s', async () => {
     const fake = new FakeTelegramServer()
     servers.push(fake)
