@@ -60,6 +60,47 @@ function isInlineMarker(token: string, punctuation: string, streaming: boolean):
   return streaming ? isGrowingMarker(token) : isQuietBotResult(token)
 }
 
+/** Where a span that opened before the cut and holds only a marker after it closes, or `cut`. */
+function markerSpanEnd(
+  message: string,
+  cut: number,
+  limit: number,
+  streamLastLine: boolean
+): number {
+  const continuation = message.slice(cut, limit).split(/\r?\n[ \t]*\r?\n/, 1)[0]
+  let lastCloser = 0
+  for (const match of continuation.matchAll(MARKER_WITH_CLOSER)) {
+    const at = cut + match.index + match[0].length
+    if (!isBalancedInlineMarker(match[1]!, BOT_QUIET_MARKER, streamLastLine && at >= limit)) {
+      lastCloser = at
+    }
+  }
+  return wrappedMarkerEnd(message, cut, lastCloser, BOT_QUIET_MARKER)
+}
+
+/** Keeps the line on which a span closes, and drops a marker glued behind the span. */
+function throughSpanEnd(
+  message: string,
+  close: number,
+  limit: number,
+  streamLastLine: boolean
+): string {
+  const lineEnd = findMarkdownLineEnd(message, close)
+  const tail = message.slice(close, lineEnd).trimEnd()
+  const punctuation = BOT_SENTENCE_PUNCTUATION.exec(tail)?.[0]
+  if (punctuation) {
+    const token = tail.slice(punctuation.length).trimStart()
+    const growing = streamLastLine && lineEnd >= limit
+    if (
+      isInlineMarker(token, punctuation, growing) &&
+      isBalancedInlineMarker(token, BOT_QUIET_MARKER, growing)
+    ) {
+      return message.slice(0, close + punctuation.length)
+    }
+  }
+  return lineEnd >= limit ? message : message.slice(0, lineEnd).trimEnd()
+}
+
 function withoutTrailingMarker(message: string, streaming: boolean): string {
   const limit = message.trimEnd().length
   let end = limit
@@ -100,32 +141,10 @@ function withoutTrailingMarker(message: string, streaming: boolean): string {
       return message
     }
     const keep = start + (cut === -1 ? line.length : cut)
-    const continuation = message.slice(keep, limit).split(/\r?\n[ \t]*\r?\n/, 1)[0]
-    let lastCloser = 0
-    for (const match of continuation.matchAll(MARKER_WITH_CLOSER)) {
-      const at = keep + match.index + match[0].length
-      if (!isBalancedInlineMarker(match[1]!, BOT_QUIET_MARKER, streamLastLine && at >= limit)) {
-        lastCloser = at
-      }
-    }
-    const close = wrappedMarkerEnd(message, keep, lastCloser, BOT_QUIET_MARKER)
-    if (close > keep) {
-      const markerEnd = findMarkdownLineEnd(message, close)
-      const tail = message.slice(close, markerEnd).trimEnd()
-      const punctuation = BOT_SENTENCE_PUNCTUATION.exec(tail)?.[0]
-      if (punctuation) {
-        const token = tail.slice(punctuation.length).trimStart()
-        const growing = streamLastLine && markerEnd >= limit
-        if (
-          isInlineMarker(token, punctuation, growing) &&
-          isBalancedInlineMarker(token, BOT_QUIET_MARKER, growing)
-        ) {
-          return message.slice(0, close + punctuation.length)
-        }
-      }
-      return markerEnd >= limit ? message : message.slice(0, markerEnd).trimEnd()
-    }
-    return message.slice(0, keep)
+    const close = markerSpanEnd(message, keep, limit, streamLastLine)
+    return close > keep
+      ? throughSpanEnd(message, close, limit, streamLastLine)
+      : message.slice(0, keep)
   }
   return markerStart < limit ? '' : message
 }
