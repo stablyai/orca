@@ -86,15 +86,15 @@ export type EmulatorControlStream = {
   sendDigitalCrown: (delta: number) => boolean
 }
 
+// Keyed by socket URL so a release reaches only the device that got the press; module scope outlives a pane reopen.
+const heldButtonsByUrl = new Map<string, Map<string, ServeSimHardwareButtonFrame>>()
+
 /** Simulator hardware buttons and crown over the serve-sim socket; Android has none, so `available` is false. */
 function useServeSimHardwareInput(
   getOpenSocket: () => WebSocket | null,
   wsUrl: string | undefined,
   available: boolean
 ) {
-  // Keyed by socket URL so a release only reaches the device that got the press, and survives a switch to another.
-  const heldByUrlRef = useRef<Map<string, Map<string, ServeSimHardwareButtonFrame>>>(new Map())
-
   const send = useCallback(
     (frame: Uint8Array<ArrayBuffer>): boolean => {
       const ws = available ? getOpenSocket() : null
@@ -117,16 +117,16 @@ function useServeSimHardwareInput(
         return false
       }
       if (wsUrl) {
-        const held = heldByUrlRef.current.get(wsUrl) ?? new Map()
+        const held = heldButtonsByUrl.get(wsUrl) ?? new Map()
         if (button.phase === 'down') {
           held.set(button.button, button)
         } else {
           held.delete(button.button)
         }
         if (held.size > 0) {
-          heldByUrlRef.current.set(wsUrl, held)
+          heldButtonsByUrl.set(wsUrl, held)
         } else {
-          heldByUrlRef.current.delete(wsUrl)
+          heldButtonsByUrl.delete(wsUrl)
         }
       }
       return true
@@ -141,7 +141,7 @@ function useServeSimHardwareInput(
 
   /** serve-sim keeps a button pressed when its socket drops, so a release waits until one can be sent. */
   const releaseHeldButtons = useCallback((): void => {
-    const held = wsUrl ? heldByUrlRef.current.get(wsUrl) : undefined
+    const held = wsUrl ? heldButtonsByUrl.get(wsUrl) : undefined
     if (!held || !wsUrl) {
       return
     }
@@ -151,7 +151,7 @@ function useServeSimHardwareInput(
       }
     }
     if (held.size === 0) {
-      heldByUrlRef.current.delete(wsUrl)
+      heldButtonsByUrl.delete(wsUrl)
     }
   }, [send, wsUrl])
 
