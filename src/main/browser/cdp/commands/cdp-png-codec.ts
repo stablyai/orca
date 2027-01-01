@@ -111,20 +111,53 @@ function writePngChunk(out: Uint8Array, offset: number, type: string, data: Uint
   return offset + chunk.length
 }
 
-/** Decodes an 8-bit non-interlaced PNG buffer into tightly packed RGBA bytes. */
-export function decodePngRgba(bytes: Uint8Array): DecodedRgbaImage {
-  if (bytes.length < 33 || PNG_SIGNATURE.some((b, i) => bytes[i] !== b)) {
-    throw new Error('Invalid PNG signature or truncated header')
+type PngHeader = { width: number; height: number; colorType: number }
+
+function readPngHeader(
+  bytes: Uint8Array,
+  view: DataView,
+  start: number,
+  length: number
+): PngHeader {
+  if (length !== 13) {
+    throw new Error('Invalid PNG: malformed IHDR length')
   }
+  const width = view.getUint32(start, false)
+  const height = view.getUint32(start + 4, false)
+  const bitDepth = bytes[start + 8]
+  if (
+    bitDepth !== 8 ||
+    bytes[start + 10] !== 0 ||
+    bytes[start + 11] !== 0 ||
+    bytes[start + 12] !== 0
+  ) {
+    throw new Error(`Unsupported PNG encoding (bitDepth=${bitDepth})`)
+  }
+  if (
+    width < 1 ||
+    height < 1 ||
+    width > MAX_STITCH_EDGE_PX ||
+    height > MAX_STITCH_EDGE_PX ||
+    width * height > MAX_STITCH_PIXELS
+  ) {
+    throw new Error(`PNG tile dimensions out of bounds: ${width}x${height}`)
+  }
+  return { width, height, colorType: bytes[start + 9] }
+}
+
+type PngChunks = {
+  header: PngHeader
+  palette: Uint8Array | null
+  trns: Uint8Array | null
+  idats: Uint8Array[]
+}
+
+function readPngChunks(bytes: Uint8Array): PngChunks {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-  let width = 0
-  let height = 0
-  let colorType = 0
+  let header: PngHeader | null = null
   let palette: Uint8Array | null = null
   let trns: Uint8Array | null = null
   const idats: Uint8Array[] = []
-  let idatTotal = 0
-  let seenIhdr = false
   let seenIend = false
 
   for (let offset = 8; offset + 12 <= bytes.length;) {
@@ -136,38 +169,13 @@ export function decodePngRgba(bytes: Uint8Array): DecodedRgbaImage {
       throw new Error('Invalid PNG: chunk extends past end of buffer')
     }
     if (type === 0x49484452) {
-      if (length !== 13) {
-        throw new Error('Invalid PNG: malformed IHDR length')
-      }
-      width = view.getUint32(start, false)
-      height = view.getUint32(start + 4, false)
-      const bitDepth = bytes[start + 8]
-      colorType = bytes[start + 9]
-      if (
-        bitDepth !== 8 ||
-        bytes[start + 10] !== 0 ||
-        bytes[start + 11] !== 0 ||
-        bytes[start + 12] !== 0
-      ) {
-        throw new Error(`Unsupported PNG encoding (bitDepth=${bitDepth})`)
-      }
-      if (
-        width < 1 ||
-        height < 1 ||
-        width > MAX_STITCH_EDGE_PX ||
-        height > MAX_STITCH_EDGE_PX ||
-        width * height > MAX_STITCH_PIXELS
-      ) {
-        throw new Error(`PNG tile dimensions out of bounds: ${width}x${height}`)
-      }
-      seenIhdr = true
+      header = readPngHeader(bytes, view, start, length)
     } else if (type === 0x504c5445) {
       palette = bytes.subarray(start, end)
     } else if (type === 0x74524e53) {
       trns = bytes.subarray(start, end)
     } else if (type === 0x49444154) {
       idats.push(bytes.subarray(start, end))
-      idatTotal += length
     } else if (type === 0x49454e44) {
       seenIend = true
       break
@@ -175,25 +183,42 @@ export function decodePngRgba(bytes: Uint8Array): DecodedRgbaImage {
     offset = end + 4
   }
 
-  if (!seenIhdr || !seenIend || idats.length === 0) {
+  if (!header || !seenIend || idats.length === 0) {
     throw new Error('Invalid PNG: missing required chunks')
   }
+  return { header, palette, trns, idats }
+}
+
+/** One chunk is used as it is, without a copy. */
+function joinChunks(chunks: readonly Uint8Array[]): Uint8Array {
+  if (chunks.length === 1) {
+    return chunks[0]
+  }
+  let total = 0
+  for (const chunk of chunks) {
+    total += chunk.length
+  }
+  const joined = new Uint8Array(total)
+  let cursor = 0
+  for (const chunk of chunks) {
+    joined.set(chunk, cursor)
+    cursor += chunk.length
+  }
+  return joined
+}
+
+/** Decodes an 8-bit non-interlaced PNG buffer into tightly packed RGBA bytes. */
+export function decodePngRgba(bytes: Uint8Array): DecodedRgbaImage {
+  if (bytes.length < 33 || PNG_SIGNATURE.some((b, i) => bytes[i] !== b)) {
+    throw new Error('Invalid PNG signature or truncated header')
+  }
+  const { header, palette, trns, idats } = readPngChunks(bytes)
+  const { width, height, colorType } = header
   const bpp = CHANNELS_BY_COLOR_TYPE[colorType]
   if (bpp === undefined) {
     throw new Error(`Unsupported PNG color type: ${colorType}`)
   }
-  let compressed: Uint8Array
-  if (idats.length === 1) {
-    compressed = idats[0]
-  } else {
-    compressed = new Uint8Array(idatTotal)
-    let cursor = 0
-    for (const chunk of idats) {
-      compressed.set(chunk, cursor)
-      cursor += chunk.length
-    }
-  }
-  const raw = inflateSync(compressed, { maxOutputLength: (width * bpp + 1) * height })
+  const raw = inflateSync(joinChunks(idats), { maxOutputLength: (width * bpp + 1) * height })
   const unfiltered = unfilterScanlines(raw, width, height, bpp)
   return { width, height, rgba: expandToRgba(unfiltered, width * height, colorType, palette, trns) }
 }

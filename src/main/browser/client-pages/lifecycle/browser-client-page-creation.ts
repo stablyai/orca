@@ -36,6 +36,65 @@ type BrowserClientPageCreationDependencies = BrowserClientPageAuthorityIdentity 
   restoresHistory?: boolean
 }
 
+type CreatePageCommand = Extract<BrowserClientHostCommandEvent['command'], { type: 'createPage' }>
+
+/** Names the page's session, also by the identities that older builds know it by. */
+function routeSessionRequest(
+  dependencies: BrowserClientPageCreationDependencies,
+  event: BrowserClientHostCommandEvent,
+  command: CreatePageCommand,
+  route: RetainedNetworkRoute,
+  renderer: BrowserClientPageRenderer
+): Parameters<BrowserRouteSessionRegistry['preparePage']>[0] {
+  return {
+    ...(command.profile ? { profileMetadata: command.profile } : {}),
+    identity: {
+      orcaProfileId: dependencies.orcaProfileId,
+      browserProfileId: command.browserProfileId,
+      authorityConnectionIdentity: dependencies.authorityConnectionIdentity,
+      executionHostIdentity: route.executionHostIdentity
+    },
+    compatibleIdentity: {
+      orcaProfileId: dependencies.orcaProfileId,
+      browserProfileId: command.browserProfileId,
+      authorityConnectionIdentity: dependencies.pairingAuthorityConnectionIdentity,
+      executionHostIdentity: route.executionHostIdentity
+    },
+    legacyIdentity: {
+      orcaProfileId: dependencies.orcaProfileId,
+      browserProfileId: command.browserProfileId,
+      authorityConnectionIdentity: dependencies.legacyAuthorityConnectionIdentity,
+      executionHostIdentity: route.legacyExecutionHostIdentity
+    },
+    storageScope: dependencies.storageScope,
+    browserPageId: event.browserPageId,
+    pageHostGeneration: event.pageHostGeneration,
+    rendererWebContentsId: renderer.rendererWebContentsId,
+    proxy: route.proxy,
+    viewer: route.viewer
+  }
+}
+
+function admitGuest(
+  routeWebContents: BrowserClientPageLifecycleRegistry,
+  registration: BrowserRoutePageGuestIdentity
+): void {
+  if (!routeWebContents.registerGuest(registration)) {
+    throw new BrowserClientPageCommandError('browser_client_page_guest_registration_failed')
+  }
+  if (!routeWebContents.grantNavigation(registration)) {
+    throw new BrowserClientPageCommandError('browser_client_page_navigation_grant_failed')
+  }
+}
+
+function createEventWithoutFirstLoad(
+  event: BrowserClientHostCommandEvent,
+  command: CreatePageCommand
+): BrowserClientHostCommandEvent {
+  const { initialUrl: _initialUrl, deferred: _deferred, ...createCommand } = command
+  return { ...event, command: createCommand }
+}
+
 export async function createReservedBrowserClientPage(
   dependencies: BrowserClientPageCreationDependencies,
   event: BrowserClientHostCommandEvent,
@@ -66,33 +125,9 @@ export async function createReservedBrowserClientPage(
     assertAvailable()
     renderer = dependencies.selectRenderer()
     assertCurrentBrowserClientPageRenderer(renderer)
-    routeSession = await dependencies.routeSessions.preparePage({
-      ...(event.command.profile ? { profileMetadata: event.command.profile } : {}),
-      identity: {
-        orcaProfileId: dependencies.orcaProfileId,
-        browserProfileId: event.command.browserProfileId,
-        authorityConnectionIdentity: dependencies.authorityConnectionIdentity,
-        executionHostIdentity: route.executionHostIdentity
-      },
-      compatibleIdentity: {
-        orcaProfileId: dependencies.orcaProfileId,
-        browserProfileId: event.command.browserProfileId,
-        authorityConnectionIdentity: dependencies.pairingAuthorityConnectionIdentity,
-        executionHostIdentity: route.executionHostIdentity
-      },
-      legacyIdentity: {
-        orcaProfileId: dependencies.orcaProfileId,
-        browserProfileId: event.command.browserProfileId,
-        authorityConnectionIdentity: dependencies.legacyAuthorityConnectionIdentity,
-        executionHostIdentity: route.legacyExecutionHostIdentity
-      },
-      storageScope: dependencies.storageScope,
-      browserPageId: event.browserPageId,
-      pageHostGeneration: event.pageHostGeneration,
-      rendererWebContentsId: renderer.rendererWebContentsId,
-      proxy: route.proxy,
-      viewer: route.viewer
-    })
+    routeSession = await dependencies.routeSessions.preparePage(
+      routeSessionRequest(dependencies, event, event.command, route, renderer)
+    )
     assertBrowserClientPageCommandNotAborted(signal)
     assertAvailable()
     assertCurrentBrowserClientPageRenderer(renderer)
@@ -117,12 +152,7 @@ export async function createReservedBrowserClientPage(
     assertBrowserClientPageCommandNotAborted(signal)
     assertAvailable()
     assertCurrentBrowserClientPageRenderer(renderer)
-    if (!dependencies.routeWebContents.registerGuest(registration)) {
-      throw new BrowserClientPageCommandError('browser_client_page_guest_registration_failed')
-    }
-    if (!dependencies.routeWebContents.grantNavigation(registration)) {
-      throw new BrowserClientPageCommandError('browser_client_page_navigation_grant_failed')
-    }
+    admitGuest(dependencies.routeWebContents, registration)
     // Bind before navigation so downloads can resolve their owning page immediately.
     dependencies.guestBinding.bind({
       registration,
@@ -130,10 +160,9 @@ export async function createReservedBrowserClientPage(
     })
     guestBound = true
     assertAvailable()
-    const { initialUrl: _initialUrl, deferred: _deferred, ...createCommand } = event.command
     const retainedPage = {
       generation: event.pageHostGeneration,
-      createEvent: { ...event, command: createCommand },
+      createEvent: createEventWithoutFirstLoad(event, event.command),
       inventory: createBrowserClientPageInventory(
         event,
         event.command.initialUrl === undefined ? 'active' : 'outcomeUnknown'
