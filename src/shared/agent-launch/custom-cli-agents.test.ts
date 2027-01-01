@@ -328,9 +328,13 @@ describe('resolveCustomCliAgentSelector', () => {
 
     const foldedDuplicates = [entry('alpha', 'Café'), entry('beta', 'Cafe\u0301')]
     expect(resolveCustomCliAgentSelector(foldedDuplicates, 'café')).toEqual({
+      ok: true,
+      entry: foldedDuplicates[0]
+    })
+    expect(resolveCustomCliAgentSelector(foldedDuplicates, '"Café"')).toEqual({
       ok: false,
       ambiguous: true,
-      error: 'Custom CLI agent name "café" is ambiguous. Pass one of these ids: alpha, beta.'
+      error: 'Custom CLI agent name ""Café"" is ambiguous. Pass one of these ids: alpha, beta.'
     })
   })
 
