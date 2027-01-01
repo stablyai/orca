@@ -43,9 +43,12 @@ export function noteTerminalScreen(
 ): void {
   const terminal = terminalOf(handle)
   const { screen } = terminal
-  if (!screen || screen.asks !== asks || (readable && screen.at === Infinity)) {
+  const now = performance.now()
+  // Scrolled away from, a question that has been read stays read.
+  const turned = screen && (readable ? screen.at === Infinity : now - screen.at < SECOND_TAP_MS)
+  if (!screen || screen.asks !== asks || turned) {
     const digest = asks ? threadPromptDigest(asks) : null
-    terminal.screen = { asks, digest, at: readable ? performance.now() : Infinity }
+    terminal.screen = { asks, digest, at: readable ? now : Infinity }
   }
 }
 

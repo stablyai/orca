@@ -9,19 +9,14 @@ const CODEX_TITLE_RE = /^\s*(?:Would you like to|Do you want to approve) /
 // Wrapped words of the last answer and the keys that work here.
 const MAX_ROWS_UNDER_ANSWERS = 10
 const COUNTDOWN_RE = /block this request in \d+:\d\d/
-const NOT_WORDS_RE = new RegExp(String.raw`[\s\u2500-\u259F]+`, 'g')
-/** Leads a question whose top has scrolled off. */
-const CUT = '...'
 
 /** What a phone says it read of a terminal that is not on its screen. No question's digest reads like this. */
 export const TERMINAL_HIDDEN = 'hidden'
 
-/** The same words however a terminal of some width breaks them. */
-export const squashTerminalWords = (text: string): string => text.replace(NOT_WORDS_RE, '')
-
 /**
- * What Claude or Codex asks on this screen, down to its answers: the next key picks one. Null while Claude's
- * message box is up, which then takes the keys though a question waits over it; undefined when neither shows.
+ * What Claude or Codex asks on this screen, row by row down to its answers: the next key picks one. The answers
+ * are left out, as one can be a field whose words change with every key. Null while Claude's message box is up,
+ * which then takes the keys though a question waits over it; undefined when neither shows.
  */
 export function readTerminalQuestion(screen: readonly string[]): string | null | undefined {
   const rows = screen.filter((row) => row.trim() !== '')
@@ -40,10 +35,8 @@ export function readTerminalQuestion(screen: readonly string[]): string | null |
   if (codex && top === -1) {
     return undefined
   }
-  const words = squashTerminalWords(
-    above.slice(Math.max(top, 0)).join('\n').replace(COUNTDOWN_RE, '')
-  )
-  return words === '' ? undefined : `${top === -1 ? CUT : ''}${words}`
+  const question = above.slice(Math.max(top, 0)).map((row) => row.replace(/\s+/g, ' ').trim())
+  return question.join('\n').replace(COUNTDOWN_RE, '') || undefined
 }
 
 const isRule = (row: string): boolean => RULE_RE.test(row)

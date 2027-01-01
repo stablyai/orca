@@ -95,7 +95,7 @@ export function answeredPromptAssertion(
     const answersUnseen =
       screenQuestionSeen !== undefined && !hidden && question !== undefined
         ? isUnseenOnScreen(ptyId, question)
-        : rows.some(isUnseenRow)
+        : rows.map((row) => ({ ...row, ...named })).some(isUnseenRow)
     if (answersAnother || answersUnseen) {
       throw new Error('terminal_guard_not_writable')
     }

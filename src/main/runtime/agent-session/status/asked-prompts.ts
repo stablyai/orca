@@ -1,11 +1,16 @@
 import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import { parseNativeChatApprovalEnvelope } from '#shared/native-chat/input/approvals/native-chat-approval-envelope'
 import { parseAskFromStatus } from '#shared/native-chat/input/native-chat-ask'
-import { readTerminalQuestion, squashTerminalWords } from '#shared/terminal/input/terminal-question'
+import { readTerminalQuestion } from '#shared/terminal/input/terminal-question'
 import type { PaneAgentsDeps } from './pane-agents-contract'
 
 const LOOK_AFTER_MS = 50
 const MAX_ASKED = 32
+// What stands before a command or a web page.
+const LABEL_RE = /^(?:\$|url:) /
+// Why String.raw: the orcad bundle must stay ASCII. Blanks go too, as a row ends wherever the terminal does.
+const NOT_WORDS_RE = new RegExp(String.raw`[\s\u2500-\u259F]+`, 'g')
+const squash = (text: string): string => text.replace(NOT_WORDS_RE, '')
 
 type Prompt = Pick<AgentStatusEntry, 'toolName' | 'toolInput'> & { interactivePrompt: string }
 
@@ -71,10 +76,11 @@ export class AskedPrompts {
     const several = paneKeys
       .flatMap((key) => this.panes.get(key) ?? [])
       .find((pane) => pane.asked.size > 1)
-    const [best] = [...(several?.asked.values() ?? [])]
-      .map((prompt) => ({ prompt, length: lengthShown(question, prompt.interactivePrompt) }))
-      .sort((a, b) => b.length - a.length)
-    return best && (best.length > 0 ? best.prompt : null)
+    const rows = question.split('\n')
+    const shown = [...(several?.asked.values() ?? [])].filter((prompt) =>
+      isShown(rows, prompt.interactivePrompt)
+    )
+    return several && (shown.length === 1 ? shown[0] : null)
   }
 
   /** The pane's status with the question its terminal shows, where its hooks name another or none. */
@@ -97,8 +103,9 @@ export class AskedPrompts {
     const again = () => this.lookSoon(paneKey, pane)
     pane.unsubscribe ??= this.deps.output.subscribeToTerminalData(ptyId, again)
     pane.timer = setTimeout(async () => {
-      await this.deps.screens.trustedScreens.catchUp(ptyId).catch(() => {})
+      // Output that comes while it catches up needs another look.
       pane.timer = undefined
+      await this.deps.screens.trustedScreens.catchUp(ptyId).catch(() => {})
       if (this.panes.get(paneKey) === pane) {
         this.settle(paneKey, pane, this.readQuestion(ptyId))
       }
@@ -123,16 +130,28 @@ export class AskedPrompts {
   }
 }
 
-/** How much of what was asked stands in the question: one command can begin like another. */
-function lengthShown(question: string, interactivePrompt: string): number {
+/** Whether rows of the question spell out what was asked, from the start of one to the end of another. */
+function isShown(rows: readonly string[], interactivePrompt: string): boolean {
   const approval = parseNativeChatApprovalEnvelope(interactivePrompt)
-  const summary = squashTerminalWords(approval?.summary ?? '').replace(/(?:\u2026|\.\.\.)$/, '')
-  // A file is shown by its name.
-  const name = (approval?.tool !== 'Bash' && summary.split(/[\\/]/).at(-1)) || ''
-  const asked = parseAskFromStatus(interactivePrompt)?.questions ?? []
-  return Math.max(
-    ...[summary, name, ...asked.map((each) => squashTerminalWords(each.question))].map((words) =>
-      question.includes(words) ? words.length : 0
-    )
-  )
+  const asked = approval
+    ? [approval.summary ?? '']
+    : (parseAskFromStatus(interactivePrompt)?.questions ?? []).map(({ question }) => question)
+  return asked.map(squash).some((words) => {
+    const begun = words.endsWith('\u2026') ? words.slice(0, -1) : null
+    const spells = (read: string): boolean =>
+      read === words ||
+      (begun !== null && read.startsWith(begun)) ||
+      // A file is shown by its path from the project.
+      (approval !== null &&
+        approval.tool !== 'Bash' &&
+        /[\\/]$/.test(words.slice(0, -read.length)) &&
+        words.endsWith(read))
+    return rows.some((_row, first) => {
+      let read = ''
+      return rows.slice(first).some((row, at) => {
+        read += squash(at === 0 ? row.replace(LABEL_RE, '') : row)
+        return read !== '' && spells(read)
+      })
+    })
+  })
 }

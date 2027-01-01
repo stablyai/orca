@@ -257,21 +257,23 @@ describe('mobile terminal driver identity boundary', () => {
         params: { terminal, text, interactivePromptSeen: null, ...meantFor }
       })
     const sawFirst = {
-      screenQuestionSeen: threadPromptDigest(readTerminalQuestion(live('touch notes'))!)
+      screenQuestionSeen: threadPromptDigest(readTerminalQuestion(live('top'))!)
     }
     try {
-      for (const command of ['touch notes', 'rm -rf build']) {
+      for (const command of ['top', 'rm a']) {
         const status = { state: 'waiting' as const, interactivePrompt: asks(command) }
         agents.askedPrompts.follow(`${pane.tabId}:${pane.leafId}`, status, () => {})
       }
-      draw(live('touch notes'))
-      await send('allow build', { requireInteractivePrompt: asks('rm -rf build') })
+      draw(live('top'))
+      await send('allow rm', { requireInteractivePrompt: asks('rm a') })
       await send('looks good', { screenQuestionSeen: 'hidden', enter: true })
       await send('1', sawFirst)
-      draw(live('rm -rf build'))
+      draw(live('rm a'))
       await send('2', sawFirst)
+      // Its letters stand in "to proceed" too.
+      await send('allow top', { requireInteractivePrompt: asks('top') })
       // With a message begun Claude takes no key for an answer.
-      draw([...question('rm -rf build'), ...box])
+      draw([...question('rm a'), ...box])
       await send('y', { screenQuestionSeen: null })
       expect(writes).toEqual(['1', 'y'])
     } finally {
