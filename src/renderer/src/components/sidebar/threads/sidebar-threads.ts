@@ -133,7 +133,7 @@ export function sidebarThreads(
   // Reopening, compacting or restoring a conversation mid-turn records no Activity event.
   function resumedEntry(paneKey: string, workspace: string) {
     const entry = storeData.agentStatusByPaneKey.get(paneKey)
-    return (entry?.hasEarlierTurns || entry?.restoredUnconfirmed) &&
+    return (entry?.hasEarlierTurns || (entry?.restoredUnconfirmed && entry.state !== 'done')) &&
       (!entry.worktreeId || entry.worktreeId === workspace)
       ? entry
       : undefined
