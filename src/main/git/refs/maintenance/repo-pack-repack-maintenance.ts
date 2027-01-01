@@ -212,6 +212,8 @@ export async function repackRepoPacks(
     if (args.severeOnly) {
       span.setAttribute('git.pack_repack_severe_fallback', true)
     }
+    // A repack leaves retained promisor packs out of the multi-pack index it writes.
+    const needsPromisorIndexRefresh = isPromisorRepo && guards.multiPackIndexEnabled
     const startedAt = Date.now()
     const runResult = await runAdmittedGeometricRepack({
       repoPath: args.repoPath,
@@ -223,7 +225,7 @@ export async function repackRepoPacks(
       canWrite: args.canWrite,
       onActiveWriter: args.onActiveWriter,
       onWriterExited: () => {
-        if (isPromisorRepo && guards.multiPackIndexEnabled) {
+        if (needsPromisorIndexRefresh) {
           markPendingPromisorMidxRepair(commonDir)
         }
       },
@@ -254,7 +256,7 @@ export async function repackRepoPacks(
       return outcome(runResult.deadline ? 'failed' : 'deferred')
     }
     // Mark promisor MIDX coverage potentially incomplete immediately after writer exit so cancellations cannot drop the repair.
-    if (isPromisorRepo && guards.multiPackIndexEnabled) {
+    if (needsPromisorIndexRefresh) {
       markPendingPromisorMidxRepair(commonDir)
     }
     const afterProbe = await probeRepoPackIndexDirectory(
@@ -271,9 +273,9 @@ export async function repackRepoPacks(
     ) {
       return outcome('no_progress')
     }
-    let midxCurrent = !isPromisorRepo
-    if (isPromisorRepo && guards.multiPackIndexEnabled) {
-      midxCurrent = await refreshPromisorMultiPackIndex({
+    const isIndexComplete =
+      !needsPromisorIndexRefresh ||
+      (await refreshPromisorMultiPackIndex({
         repoPath: args.repoPath,
         pinnedGitDir,
         store,
@@ -281,13 +283,12 @@ export async function repackRepoPacks(
         signal,
         canWrite: args.canWrite,
         onActiveWriter: args.onActiveWriter
-      })
-    }
+      }))
     span.setAttribute('git.pack_repack_ms', Date.now() - startedAt)
+    if (!isIndexComplete) {
+      return outcome('repacked_unindexed')
+    }
     if (guards.multiPackIndexEnabled) {
-      if (!midxCurrent) {
-        return outcome('repacked_unindexed')
-      }
       const finalStamp = await readRepoPackDirectoryStamp(store.directory).catch(() => undefined)
       if (finalStamp) {
         recordRepoPackDirectoryIndexed(commonDir, finalStamp)
