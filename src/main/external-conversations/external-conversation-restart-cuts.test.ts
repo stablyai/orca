@@ -215,6 +215,10 @@ describe('Resume of a request its agent died in', () => {
     await openTurn(first)
     rig.send('also this', undefined, { internal: true, personsMessage: true })
     await eventually(() => expect(rig.dispatch).toHaveBeenCalledTimes(2))
+    const { clientMessageId } = rig.dispatch.mock.calls[1]![0]
+    await eventually(async () =>
+      expect((await rig.submission(clientMessageId))?.handedOverAt).toBeDefined()
+    )
     await die()
     expect(await press()).toBe(true)
   })
