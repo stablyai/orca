@@ -33,6 +33,7 @@ import { GlassPressable } from '../controls/GlassPressable'
 import { pressFeedbackStyle } from '../controls/press-feedback'
 import { GLASS_ON, glassSurface } from '../glass/glass-surface'
 import { useMobileDictationClearance } from '../../dictation/mobile-dictation-host-context'
+import { useRouteShown } from '../../navigation/route-shown'
 import { useBottomBarSpace } from './above-tab-bar'
 import { RailSearchBar } from './RailSearchBar'
 import { useSecondTabTap } from './second-tab-tap'
@@ -144,7 +145,7 @@ function SearchBar({
   inSheet = false,
   roomBelow,
   grouped = false,
-  hidden = false,
+  hidden: hiddenProp = false,
   prominent = false,
   inColumn = false,
   autoFocus = false,
@@ -155,6 +156,8 @@ function SearchBar({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const insets = useSafeAreaInsets()
+  const routeShown = useRouteShown()
+  const hidden = hiddenProp || (!inSheet && !routeShown)
   const barRef = useRef<HostInstance>(null)
   const keyboardHeight = useWindowBottomKeyboardHeight(
     aboveNavigationBar ? 0 : insets.bottom,
