@@ -57,19 +57,23 @@ export type BrowserPasswordLoginTrackerOptions = {
 // Time the next document gets to show the same form again (Chrome's "form reappeared" failure).
 const NEXT_DOCUMENT_SETTLE_MS = 2500
 
-function endpoint(capture: BrowserPasswordGuestCapture): string | null {
+function endpoint(
+  capture: Pick<BrowserPasswordGuestCapture, 'action' | 'submitterAction'>
+): string | null {
   const { action, submitterAction: url = action } = capture
   return webEndpoint(url)
 }
 
 function requiredAction(
   current: BrowserPasswordGuestCapture,
-  other: BrowserPasswordGuestCapture | undefined,
+  other: BrowserPasswordGuestCapture | { action: string | null } | undefined,
   previous?: string | null
 ): string | null | undefined {
   if (
     !other ||
-    (samePasswordInput(current, other) && current.submitterAction === other.submitterAction)
+    ('formSignature' in other &&
+      samePasswordInput(current, other) &&
+      current.submitterAction === other.submitterAction)
   ) {
     return previous
   }
@@ -94,6 +98,7 @@ function hasSecret(capture: BrowserPasswordGuestCapture): boolean {
 export class BrowserPasswordLoginTracker {
   private pendingCapture: { origin: string; capture: BrowserPasswordGuestCapture } | null = null
   private attempt: Attempt | null = null
+  private changedUsername?: { origin: string; previous: UsernameCandidate; started: boolean }
   private lastSameDocSuccess: SameDocSuccess | null = null
   private readonly usernames = new BrowserPasswordUsernames(() => this.options.now())
 
@@ -106,6 +111,22 @@ export class BrowserPasswordLoginTracker {
       this.pendingCapture?.origin === origin &&
       this.pendingCapture.capture.formSignature === capture.formSignature
     ) {
+      this.pendingCapture = null
+    }
+  }
+
+  // A script can navigate before the typing debounce. This evidence can only veto an offer.
+  navigationInput(origin: string, username: string | null, action: string | null): void {
+    if (username) {
+      const previous = this.usernames.peek(origin)
+      if (previous && previous.username !== username) {
+        this.changedUsername = { origin, previous, started: false }
+      }
+    }
+    const attempt = this.attempt
+    if (attempt && attempt.stage !== 'loaded') {
+      attempt.requiredAction = requiredAction(attempt.capture, { action }, attempt.requiredAction)
+    } else if (!attempt) {
       this.pendingCapture = null
     }
   }
@@ -191,6 +212,12 @@ export class BrowserPasswordLoginTracker {
   }
 
   navigationStarted(rendererInitiated: boolean, url?: string): void {
+    // An interrupted request or a 204 response never commits.
+    if (this.changedUsername?.started || !rendererInitiated) {
+      this.changedUsername = undefined
+    } else if (this.changedUsername) {
+      this.changedUsername.started = true
+    }
     this.lastSameDocSuccess = null
     // A form POST or script navigation the detector saw no submit signal for still counts.
     if (!this.attempt && this.pendingCapture && rendererInitiated) {
@@ -223,6 +250,11 @@ export class BrowserPasswordLoginTracker {
   }
 
   navigated(httpStatus: number): void {
+    const changed = this.changedUsername
+    this.changedUsername = undefined
+    if (changed && this.usernames.peek(changed.origin) === changed.previous) {
+      this.usernames.picked(changed.origin)
+    }
     // A submission that never started its own navigation belongs to the replaced document.
     if (this.attempt?.stage === 'submitted') {
       return this.dropAttempt()
@@ -381,6 +413,7 @@ export class BrowserPasswordLoginTracker {
   }
 
   navigationFailed(): void {
+    this.changedUsername = undefined
     this.dropAttempt()
   }
 
