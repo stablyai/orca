@@ -118,8 +118,8 @@ export function quotedTelegramContext(
   if (!text) {
     return []
   }
-  const author = quotedAuthorName(parent)
   const access = quotedAccess(botRef, bot, msg, parent)
+  const author = quotedAuthorName(parent)
   return [
     {
       kind: 'quoted',

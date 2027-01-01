@@ -209,6 +209,7 @@ export async function resolveInboundAttachments<TMessage>(
   if (allItems.length === 0) {
     return { promptLines: [], inlineImagePaths: [], notice: null }
   }
+  const limits = askerImageLimits(options.agent)
   const notices = new Set<string>()
   // A file no one can download is reported like any other, even past the count limit.
   const taken = allItems.filter(
@@ -240,7 +241,7 @@ export async function resolveInboundAttachments<TMessage>(
 
   const { promptLines, inlineImagePaths } = describeOutcomes(
     downloadable.map((file, i) => ({ ...file, out: outcomes[i]! })),
-    askerImageLimits(options.agent),
+    limits,
     notices
   )
   if (more.length > 0 && adapter.listMore) {
