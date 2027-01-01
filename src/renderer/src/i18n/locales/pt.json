@@ -37217,6 +37217,7 @@
     },
     "wish": {
       "you": "você",
+      "about": "{{what}}, a pedido de {{name}}",
       "working": "{{name}} está trabalhando nisso",
       "saving": "O Orca ainda não sabe se isso foi salvo",
       "approvedBy": "Aprovado por {{name}}",

@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react'
-import { ScrollView, View } from 'react-native'
+import { type ReactNode, useRef } from 'react'
+import { ScrollView, type ScrollViewInstance, View } from 'react-native'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
+import { SheetTopFade } from '../../../../components/bottom-drawer/sheet-top-fade'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
@@ -23,11 +24,13 @@ export function MobileNativeChatEventSheet({
   children: ReactNode
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
+  const list = useRef<ScrollViewInstance>(null)
   return (
     <MobileNativeChatSheetLinks onClose={onClose}>
       <BottomDrawer visible={visible} onClose={onClose} onAfterClose={onAfterClose}>
         <SheetHeader title={title} subtitle={subtitle || undefined} onClose={onClose} />
-        <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
+        <SheetTopFade list={list} />
+        <ScrollView ref={list} style={styles.scroll} contentContainerStyle={styles.body}>
           {children}
           <View style={styles.end} />
         </ScrollView>

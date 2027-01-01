@@ -65,7 +65,11 @@ export async function refuseBotShareCall(
         .find((entry) => entry.id === named?.id)
       return automation &&
         (named?.toBotId ?? scope.botId) === scope.botId &&
-        teammateFindsAutomation(scope, automation)
+        teammateFindsAutomation(
+          scope,
+          automation,
+          runtime.parts.bots.records.shareRoles.teamOf(scope.botId) !== undefined
+        )
         ? null
         : 'Automation not found.'
     }
