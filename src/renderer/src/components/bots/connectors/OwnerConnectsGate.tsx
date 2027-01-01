@@ -6,8 +6,16 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
 import { isSameBot } from '@/lib/bot-hosts'
 import type { Bot } from '#shared/bot-types'
-import { useOwnerConnectsNote } from './bot-connectors'
 import { ConnectorSetupHeader } from './connector-connect-parts'
+
+/** What an Admin of a team's bot reads in place of connecting its apps; null for everybody else. */
+export function useOwnerConnectsNote(viewer: Bot['shareViewer']): string | null {
+  const t = useTranslate()
+  const isAdmin = viewer?.role === 'admin' || viewer?.role === 'owner'
+  return viewer?.ownerConnects && isAdmin
+    ? t('bots.connector.ownerConnects', 'Only the owner of this bot can connect this app.')
+    : null
+}
 
 /** An open setup ends, with all it still asks the host, once an Admin leaves connecting the app to the owner. */
 export function OwnerConnectsGate(p: {

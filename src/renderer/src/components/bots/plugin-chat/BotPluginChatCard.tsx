@@ -7,7 +7,7 @@ import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-co
 import type { Bot, BotPluginAccount } from '#shared/bot-types'
 import { BotWhoCanAskInsetList } from '../access/BotWhoCanAskInsetList'
 import { BotConnectorSection } from '../connectors/bot-connector-people'
-import { useOwnerConnectsNote } from '../connectors/bot-connectors'
+import { useOwnerConnectsNote } from '../connectors/OwnerConnectsGate'
 import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
 import { BotConnectorNotice } from '../connectors/BotConnectorNotice'
 import { BotConnectorRow } from '../connectors/BotConnectorRow'
