@@ -212,21 +212,9 @@ function callEachCommand(
     next.mayHideFor ||= UNREAD_COMMAND.test(word)
     const builtin = PATH_AND_ENV_BUILTIN.test(line.slice(index))
     if (char !== ')' && !builtin && !NOT_CALLED_WORDS.has(word)) {
-      text += `${line.slice(copied, index)}call `
-      copied = index
-      // Change only the command token, never an argument (e.g. cmd /c exit 3) or an existing /b.
-      if (state.scopedExit && word === 'exit' && !/^\s*[/:]/.test(line.slice(wordEnd))) {
-        text += 'exit /b'
-        copied = wordEnd
-      }
-      // blockDepth may miss a ( after unread syntax, so any ) ends the command then.
-      const end = commandEnd(line, index, next.mayHideFor || next.blockDepth > 0)
-      next.mayHideFor ||= FOR_HEADER.test(line.slice(index, end))
-      // cmd re-parses a piped command in a child shell, where these escapes would not survive.
-      if (escapable && (line[end] !== '|' || line[end + 1] === '|')) {
-        text += escapeForCall(line.slice(copied, end), next.forBodies, next.mayHideFor)
-        copied = end
-      }
+      const called = callCommand(line, index, next, escapable)
+      text += line.slice(copied, index) + called.text
+      copied = called.end
     }
     index = nextCommandStart(line, index, next)
   }
@@ -253,6 +241,31 @@ function forSetEnd(line: string, from: number, state: CmdParseState): number {
     return line.length
   }
   return doEnd
+}
+
+// The start of the command at `from`, written with call; the line goes on as it was from `end`.
+function callCommand(
+  line: string,
+  from: number,
+  state: CmdParseState,
+  escapable: boolean
+): { text: string; end: number } {
+  const { word, wordEnd } = firstCommandWord(line, from)
+  // Change only the command token, never an argument (e.g. cmd /c exit 3) or an existing /b.
+  const scopesExit = state.scopedExit && word === 'exit' && !/^\s*[/:]/.test(line.slice(wordEnd))
+  const text = scopesExit ? 'call exit /b' : 'call '
+  const copied = scopesExit ? wordEnd : from
+  // blockDepth may miss a ( after unread syntax, so any ) ends the command then.
+  const end = commandEnd(line, from, state.mayHideFor || state.blockDepth > 0)
+  state.mayHideFor ||= FOR_HEADER.test(line.slice(from, end))
+  // cmd re-parses a piped command in a child shell, where these escapes would not survive.
+  if (!escapable || (line[end] === '|' && line[end + 1] !== '|')) {
+    return { text, end: copied }
+  }
+  return {
+    text: text + escapeForCall(line.slice(copied, end), state.forBodies, state.mayHideFor),
+    end
+  }
 }
 
 // Index of the next command after the one at `from`, or line.length. Notes the blocks closed on the way in `state`.
