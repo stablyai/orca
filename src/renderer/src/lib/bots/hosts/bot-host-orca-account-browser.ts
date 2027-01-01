@@ -12,8 +12,8 @@ import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/executi
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { useAppStore } from '@/store'
-import { openSystemHttpLinkReportingOutcome } from './browser/navigation/http-link-routing'
-import { botHostTarget } from './bot-hosts'
+import { openSystemHttpLinkReportingOutcome } from '../../browser/navigation/http-link-routing'
+import { botHostTarget } from '../../bot-hosts'
 
 const TERMINAL_WAIT_ERROR_CODES = new Set([
   'runtime_idle_stopped',

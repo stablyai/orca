@@ -5,7 +5,7 @@ import {
 import { createPairedHostReadLimiter } from '#shared/bots/hosts/paired-host-read-limiter'
 import { isPairingRefusedError, RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { documentHidden, onBotDocumentVisibilityChange } from './bot-visibility-listener'
-import { readBotHostState } from './bot-catalog-snapshot'
+import { readBotHostState } from '../../bot-catalog-snapshot'
 
 // Stalled trees must not block other hosts' lists, and retries must leave list slots for people.
 const treesByHost = new Map<ExecutionHostId, ReturnType<typeof createPairedHostReadLimiter>>()

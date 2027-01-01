@@ -10,22 +10,22 @@ import { resolveNativeChatHttpLinkSourceOwner } from '@/lib/browser/navigation/n
 import {
   canOpenWorkspaceBrowserTabOnRuntime,
   isExpectedSshBrowserRoute
-} from './browser/workspace/workspace-browser-route-eligibility'
-import { getWorkspaceClientCreationActionPolicy } from './workspace/creation/surface-policy/client-creation-action-policy'
-import { resolveWorktreeOperationRoute } from './workspace/ownership/worktree-operation-route'
+} from '../../browser/workspace/workspace-browser-route-eligibility'
+import { getWorkspaceClientCreationActionPolicy } from '../../workspace/creation/surface-policy/client-creation-action-policy'
+import { resolveWorktreeOperationRoute } from '../../workspace/ownership/worktree-operation-route'
 import type { AppState } from '@/store/types'
 import { openBotToolSignInPage } from '@/lib/bots/settings/bot-tool-sign-in-state'
-import { openAppHttpLink } from './browser/navigation/app-http-link-open'
-import type { OpenHttpLinkOptions } from './browser/navigation/http-link-destinations'
+import { openAppHttpLink } from '../../browser/navigation/app-http-link-open'
+import type { OpenHttpLinkOptions } from '../../browser/navigation/http-link-destinations'
 import {
   openOwnedHttpLink,
   type HttpLinkDestination,
   type HttpLinkSourceOwner
-} from './browser/navigation/http-link-routing'
-import { readBotHostListed, readBots, subscribeToBotChanges } from './bot-catalog-snapshot'
-import { useHostBots } from './bot-catalog'
+} from '../../browser/navigation/http-link-routing'
+import { readBotHostListed, readBots, subscribeToBotChanges } from '../../bot-catalog-snapshot'
+import { useHostBots } from '../../bot-catalog'
 import { botHostNeedsBotMessage } from '@/lib/host-copy/bot-host-copy'
-import { isSameBot, type BotRef } from './bot-hosts'
+import { isSameBot, type BotRef } from '../../bot-hosts'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId

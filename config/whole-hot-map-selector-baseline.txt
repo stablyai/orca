@@ -471,11 +471,11 @@
 1 src/renderer/src/lib/agent-session/resume/wake-sleeping-agents-in-background.ts:wildcard
 2 src/renderer/src/app-shell/app-commands/app-command-handlers.ts:wildcard
 1 src/renderer/src/lib/bot-item-mark-host-sync.ts:wildcard
-1 src/renderer/src/lib/browser-return-watch.ts:wildcard
+1 src/renderer/src/lib/bots/connectors/browser-return-watch.ts:wildcard
 1 src/renderer/src/lib/browser/documents/file-preview.ts:wildcard
 1 src/renderer/src/lib/browser/navigation/browser-link-open.ts:wildcard
 1 src/renderer/src/lib/bots/connectors/connector-connect-store.ts:wildcard
-1 src/renderer/src/lib/connector-host-state.ts:wildcard
+1 src/renderer/src/lib/bots/connectors/connector-host-state.ts:wildcard
 1 src/renderer/src/lib/editor/appearance/use-editor-typography.ts:wildcard
 1 src/renderer/src/lib/editor/monaco/monaco-json-schemas.ts:wildcard
 2 src/renderer/src/lib/focused-chat-workers.ts:wildcard

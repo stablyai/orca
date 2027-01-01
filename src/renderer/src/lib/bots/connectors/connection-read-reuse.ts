@@ -5,12 +5,12 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
-import { onBotsChanged } from './bots-changed-window-event'
+import { onBotsChanged } from '../../bots-changed-window-event'
 import {
   CONNECTOR_SETUP_RECENT_MS,
   isConnectorSetupRecent,
   type SetupConnector
-} from './connector-setup-open'
+} from '../../connector-setup-open'
 import { orcaAccountChanges } from './signed-in-orca-account'
 
 const REUSE_MS = 5 * 60_000
