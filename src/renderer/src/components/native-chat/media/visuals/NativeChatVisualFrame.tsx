@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { PanZoomImageDialog } from '@/components/editor/document-images/PanZoomImageDialog'
+import { useTranslate } from '@/i18n/use-translate'
 import { openHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import {
   NATIVE_CHAT_VISUAL_FRAME_NAME_PREFIX,
@@ -10,6 +12,7 @@ import {
   readNativeChatVisualFrameMessage,
   readNativeChatVisualPong
 } from '../../../../../../shared/native-chat/visuals/native-chat-visual-shell'
+import { readNativeChatVisualOpenImage } from '../../../../../../shared/native-chat/visuals/native-chat-visual-open-image'
 import type { NativeChatVisualDocument } from './native-chat-visual-read-client'
 import { createNativeChatVisualHeightGovernor } from '../../../../../../shared/native-chat/visuals/native-chat-visual-height-governor'
 import type { ReaderGesture } from '../../viewport/scroll/native-chat-autoscroll'
@@ -67,6 +70,8 @@ export function NativeChatVisualFrame({
   const [height, setHeight] = useState(
     () => keptVisualHeights.get(visual.revision) ?? NATIVE_CHAT_VISUAL_RESERVED_HEIGHT
   )
+  const t = useTranslate()
+  const [openImage, setOpenImage] = useState<{ src: string; alt: string } | null>(null)
   const loadsRef = useRef(0)
   // The latest later load still awaiting an answer, and the timer that retires the frame.
   const unansweredRef = useRef<{ id: number; timer: ReturnType<typeof setTimeout> } | null>(null)
@@ -128,6 +133,14 @@ export function NativeChatVisualFrame({
         if (pong === unansweredRef.current?.id) {
           clearTimeout(unansweredRef.current.timer)
           unansweredRef.current = null
+        }
+        return
+      }
+      const image = readNativeChatVisualOpenImage(event.data, built.channel)
+      if (image) {
+        // The same proof of a click in this frame that a link needs.
+        if (window.document.activeElement === frame && navigator.userActivation?.isActive) {
+          setOpenImage(image)
         }
         return
       }
@@ -237,6 +250,19 @@ export function NativeChatVisualFrame({
             '*'
           )
         }}
+      />
+      <PanZoomImageDialog
+        open={openImage !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setOpenImage(null)
+          }
+        }}
+        src={openImage?.src}
+        title={
+          openImage?.alt.trim() || t('auto.components.sidebar.MarkdownImageLightbox.image', 'Image')
+        }
+        showTitle={Boolean(openImage?.alt.trim())}
       />
     </div>
   )
