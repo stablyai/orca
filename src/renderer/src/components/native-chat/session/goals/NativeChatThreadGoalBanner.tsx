@@ -79,7 +79,8 @@ export function NativeChatThreadGoalBanner(props: {
     return null
   }
   const elapsed = formatAgentSessionThreadGoalElapsed(
-    agentSessionThreadGoalElapsedSeconds(goal, now, runningTurn)
+    agentSessionThreadGoalElapsedSeconds(goal, now, runningTurn),
+    t
   )
   const expandLabel = expanded
     ? t('components.native-chat.goal.collapse', 'Hide full goal')
@@ -91,7 +92,7 @@ export function NativeChatThreadGoalBanner(props: {
         <p className={cn('min-w-0 flex-1 py-0.5', expanded ? 'break-words' : 'truncate')}>
           <span className="font-semibold text-foreground">{label}</span>{' '}
           <span>{props.objectiveContent ?? goal.objective}</span>
-          <span className="tabular-nums">{` • ${elapsed}`}</span>
+          <span className="break-keep tabular-nums">{` • ${elapsed}`}</span>
         </p>
         {goal.checks ? (
           <span className="shrink-0 py-0.5 tabular-nums">

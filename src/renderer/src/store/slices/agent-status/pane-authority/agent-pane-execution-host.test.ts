@@ -123,4 +123,38 @@ describe('getAgentPaneExecutionHost', () => {
     const rows = getSharedWorktreeAgentRowsSelector(tab.worktreeId, hostId)(store.getState())
     expect(rows.map((row) => row.paneKey)).toEqual([paneKey])
   })
+
+  it('clears stale model when structured summary omits model', () => {
+    const store = createTestStore()
+    const hostId = `runtime:${ENV}` as const
+    const bot = stampBotHost(
+      hostId,
+      makeTestBot({ id: 'bot-model', folderWorkspaceId: 'bot-home', agent: 'claude' })
+    )
+    const summary: AgentSessionStatusSummary = {
+      sessionId: 'bot-model-clear',
+      workspaceId: `folder:${bot.folderWorkspaceId}`,
+      agent: 'claude',
+      status: 'working',
+      latestPrompt: 'check model',
+      model: 'claude-opus-4-6',
+      updatedAt: NOW,
+      hostExecutionOwned: true
+    }
+    const place = botSessionStandIn(
+      [bot],
+      [],
+      {},
+      { snapshot: { claims: [], ownerByWorkspace: {} }, windowKey: MAIN_WINDOW_KEY },
+      hostId
+    )
+    const [tab] = projectBotSessions(new Map([[summary.sessionId, summary]]), place, hostId)
+    const paneKey = chatPaneKey(summary.sessionId)
+    const apply = (next: AgentSessionStatusSummary) =>
+      store.getState().transactAgentStatuses((tx) => projectStatus(tx, tab, next, 'live', null))
+    apply(summary)
+    expect(store.getState().agentStatusByPaneKey.get(paneKey)?.model).toBe('claude-opus-4-6')
+    apply({ ...summary, model: undefined })
+    expect(store.getState().agentStatusByPaneKey.get(paneKey)?.model).toBeUndefined()
+  })
 })

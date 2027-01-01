@@ -37,6 +37,7 @@ export type ResolveDirectImportParams = {
   /** Real import statements from the syntax tree; null falls back to scanning `sourceText`. */
   importStatementsText: string | null
   passive?: boolean
+  preferJavaEnum?: boolean
   /** Lets a passive lookup answer with the module of an absolute Python import, which takes one existence batch. */
   includePythonModules?: boolean
   reexportAtCursor: LocalSymbolImport | null
@@ -128,6 +129,7 @@ export async function resolveDirectImportDefinitions(
     }
     const targetGrammar = resolvedImport ? resolveGrammarForFile(resolvedImport.relativePath) : null
     let targetContent: string | null = null
+    let moduleImports: string | null = null
     if (resolvedImport && targetGrammar) {
       const fileData = await host.readFile(resolvedImport.filePath).catch(() => null)
       if (signal?.aborted) {
@@ -164,10 +166,14 @@ export async function resolveDirectImportDefinitions(
               return renamed
             }
           }
-          const sites =
-            family === 'python' && PYTHON_PACKAGE_INIT_PATH.test(resolvedImport.relativePath)
-              ? await pythonModuleSites(targetContent, localImport.importedName)
-              : await params.findDefs(targetGrammar.id, targetContent, localImport.importedName)
+          let sites: SymbolDefinitionSite[]
+          if (family === 'python' && PYTHON_PACKAGE_INIT_PATH.test(resolvedImport.relativePath)) {
+            const scan = await scanPythonModule(targetContent, localImport.importedName)
+            moduleImports = scan.importStatementsText
+            sites = withLineContent(scan.sites, targetContent)
+          } else {
+            sites = await params.findDefs(targetGrammar.id, targetContent, localImport.importedName)
+          }
           if (signal?.aborted) {
             return []
           }
@@ -189,19 +195,26 @@ export async function resolveDirectImportDefinitions(
         pythonPackageImportsName(
           targetContent,
           localImport.importedName,
-          resolvedImport.relativePath
+          resolvedImport.relativePath,
+          moduleImports
         )
       )
     ) {
       const subSpecifier = localImport.specifier.endsWith('.')
         ? `${localImport.specifier}${localImport.importedName}`
         : `${localImport.specifier}.${localImport.importedName}`
-      const subTarget = await resolveSpecifierFrom(relativePath, subSpecifier)
-      if (signal?.aborted) {
-        return []
-      }
-      if (subTarget) {
-        return [toModuleStartTarget(subTarget)]
+      const pythonSubmoduleCandidates = buildRelativeImportCandidates(
+        relativePath,
+        subSpecifier,
+        'python'
+      ).filter((path) => /\.pyi?$/.test(path))
+      const submodules = await resolvePythonFromImport(
+        { candidates: [], importedName: localImport.importedName, pythonSubmoduleCandidates },
+        params,
+        null
+      )
+      if (signal?.aborted || submodules.length > 0) {
+        return submodules
       }
     }
   }
@@ -253,7 +266,9 @@ export async function resolveDirectImportDefinitions(
       findDefs: params.findDefs
     })
     if (signal?.aborted || siblingHits.length > 0) {
-      return siblingHits
+      return params.preferJavaEnum
+        ? preferImportedJavaEnum(siblingHits, langImport, params)
+        : siblingHits
     }
   }
 
@@ -262,6 +277,22 @@ export async function resolveDirectImportDefinitions(
   }
 
   return []
+}
+
+async function preferImportedJavaEnum(
+  siblings: SymbolDefinitionTarget[],
+  langImport: LanguageImportMatch | null,
+  params: ResolveDirectImportParams
+): Promise<SymbolDefinitionTarget[]> {
+  if (params.signal?.aborted || params.passive || !langImport?.isWildcard) {
+    return siblings
+  }
+  const constants = siblings.filter((hit) => hit.javaEnumOwner)
+  if (constants.length) {
+    return constants
+  }
+  const hits = await resolveLanguageImportCandidates(langImport, params)
+  return hits[0]?.javaEnumOwner ? hits : siblings
 }
 
 async function resolveLanguageImportCandidates(
@@ -289,6 +320,7 @@ async function resolveLanguageImportCandidates(
     }
     const limit = Math.min(flags.length, candidates.length)
     const maxReads = params.passive ? 1 : MAX_MULTI_CANDIDATE_FILES
+    let fallback: SymbolDefinitionTarget[] | undefined
     let checked = 0
     for (let i = 0; i < limit && checked < maxReads; i += 1) {
       if (signal?.aborted) {
@@ -323,10 +355,14 @@ async function resolveLanguageImportCandidates(
         return []
       }
       if (sites.length > 0) {
-        return sites.map((site) => ({ filePath, relativePath: relPath, ...site }))
+        const targets = sites.map((site) => ({ filePath, relativePath: relPath, ...site }))
+        if (!params.preferJavaEnum || sites[0].javaEnumOwner) {
+          return targets
+        }
+        fallback ??= targets
       }
     }
-    return []
+    return fallback ?? []
   }
 
   const resolved = await resolveFirstExistingCandidatePaths(
@@ -387,14 +423,13 @@ async function resolvePythonPackageAlias(
   if (!data || data.isBinary || data.content.length > MAX_PARSE_BYTES || signal?.aborted) {
     return []
   }
-  const sites = await pythonModuleSites(data.content, alias.importedName)
-  return signal?.aborted ? [] : sites.map((site) => ({ ...target, ...site }))
+  const { sites } = await scanPythonModule(data.content, alias.importedName)
+  return signal?.aborted
+    ? []
+    : withLineContent(sites, data.content).map((site) => ({ ...target, ...site }))
 }
 
 // A nested function or class method does not bind a name on the module.
-async function pythonModuleSites(content: string, name: string) {
-  const { sites } = await scanSameFileDefinitions('python', content, name, 1, 1, {
-    moduleScopeOnly: true
-  })
-  return withLineContent(sites, content)
+function scanPythonModule(content: string, name: string) {
+  return scanSameFileDefinitions('python', content, name, 1, 1, { moduleScopeOnly: true })
 }

@@ -295,8 +295,8 @@ export async function fetchGrokRateLimits(
     const effectiveTier = creditsTier ?? (fallback.config.subscriptionTier?.trim() || undefined)
     const weeklyConfig = { onDemandCap, ...config, subscriptionTier: effectiveTier }
     const weekUsed = defaultUsedPredatesWeek(weeklyConfig, fallback.config) ? undefined : used
-    const skipZeroWeekly =
-      fallback.window !== null || reportsPositiveSpend({ ...fallback.config, used: weekUsed })
+    // A monthly budget alone says nothing about the week, so it must not hide a confirmed weekly 0% (#100929).
+    const skipZeroWeekly = reportsPositiveSpend({ ...fallback.config, used: weekUsed })
     const zeroWeekly = skipZeroWeekly ? null : mapWeeklyCredits({ used: weekUsed, ...weeklyConfig })
     if (fallback.window || zeroWeekly) {
       return billingUsageResult(
