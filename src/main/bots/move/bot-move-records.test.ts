@@ -14,8 +14,8 @@ it('fails, to be tried again, while this computer cannot say its id', async () =
   const store = { openMovedCards: async (_bot: string, host: string) => void opened.push(host) }
   const botItems = { existingStore: async () => store, eachCardDrain: () => {} }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the step only opens cards and tells the drains
-  const open = () =>
-    openMovedCards(botItems as unknown as Parameters<typeof openMovedCards>[0], 'b')
+  const items = botItems as unknown as Parameters<typeof openMovedCards>[0]
+  const open = () => openMovedCards(items, 'b')
   const file = join(root, 'not-a-folder')
   writeFileSync(file, '')
   installFakeAppEnvironment({ getPath: () => join(file, 'profile') })
