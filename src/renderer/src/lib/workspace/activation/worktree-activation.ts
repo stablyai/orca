@@ -153,6 +153,23 @@ function revealInWorkspaceList(
   }
 }
 
+/** Why: a checkout published mid-create shows its creation progress until that creation hands off. */
+function findCreationCoveringWorktree(
+  state: StoreState,
+  worktreeId: string,
+  opts?: WorktreeActivationOptions
+): string | null {
+  const creationId = findPendingWorktreeCreationId(state.pendingWorktreeCreations, worktreeId)
+  if (!creationId || opts?.worktreeCreationId === creationId) {
+    return null
+  }
+  const { workspaceCreated, chatInputHandedOff } = state.pendingWorktreeCreations[creationId]
+  // A chat may be waiting for Setup, which can need an answer in its terminal.
+  const setupCanBeOpened =
+    workspaceCreated && !chatInputHandedOff && Boolean(state.tabsByWorktree[worktreeId]?.length)
+  return setupCanBeOpened ? null : creationId
+}
+
 function activateAndRevealWorktreeInternal(
   worktreeId: string,
   opts?: WorktreeActivationOptions
@@ -162,17 +179,8 @@ function activateAndRevealWorktreeInternal(
   if (!wt || isWorktreeRetiredByRemoval(wt)) {
     return { refused: { reason: 'workspace-missing', failureNotified: false } }
   }
-  const pendingCreationId = findPendingWorktreeCreationId(state.pendingWorktreeCreations, wt.id)
-  const pendingCreation = pendingCreationId
-    ? state.pendingWorktreeCreations[pendingCreationId]
-    : undefined
-  // A chat may be waiting for Setup, which can need an answer in its terminal.
-  const setupCanBeOpened =
-    pendingCreation?.workspaceCreated === true &&
-    !pendingCreation.chatInputHandedOff &&
-    Boolean(state.tabsByWorktree[worktreeId]?.length)
-  // Why: a checkout published mid-create shows its creation progress until that creation hands off.
-  if (pendingCreationId && opts?.worktreeCreationId !== pendingCreationId && !setupCanBeOpened) {
+  const pendingCreationId = findCreationCoveringWorktree(state, wt.id, opts)
+  if (pendingCreationId) {
     signalWorkspaceActivation(null)
     if (!isAutomaticWorkspaceOpen()) {
       state.leaveStartPage()
