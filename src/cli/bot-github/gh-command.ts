@@ -44,13 +44,11 @@ function flagValues(args: readonly string[], short: string | null, long: string)
   })
 }
 
-// What follows one of these is its value, not what the command is about.
-const VALUE_FLAGS = new Set(
-  (
-    '-b --body -t --title -n --notes --subject -c --comment -d --description -h --homepage -S --search ' +
-    '-q --jq --template --branch --default-branch --add-topic --remove-topic --source --remote --team'
-  ).split(' ')
-)
+// A link or a name that follows one of these is somebody's words, not what the command is about.
+const TEXT_FLAG = /^(-b|--body|-t|--title|-n|--notes|--subject|--description|-S|--search)$/
+const CLOSING_TEXT_FLAG = /^(-c|--comment)$/
+const REPO_VALUE_FLAG =
+  /^(-[dhq]|--(homepage|jq|template|(default-)?branch|(add|remove)-topic|source|remote|team))$/
 const API_VALUE_FLAG =
   /^(-i?[fFHqtpX]|--(raw-field|field|header|method|jq|template|preview|input|hostname|cache))$/
 
@@ -74,10 +72,14 @@ export function ghTarget(
   if ((host ?? env.GH_HOST ?? 'github.com').toLowerCase() !== 'github.com') {
     return { kind: 'elsewhere' }
   }
+  const closes = args.includes('close') || args.includes('reopen')
   const itself = args.filter((_, index) => {
     const before = args[index - 1] ?? ''
-    // `gh pr view -c` is --comments, which takes no value.
-    return !VALUE_FLAGS.has(before) || (before === '-c' && args[1] === 'view')
+    return !(
+      TEXT_FLAG.test(before) ||
+      (closes && CLOSING_TEXT_FLAG.test(before)) ||
+      (args[0] === 'repo' && REPO_VALUE_FLAG.test(before))
+    )
   })
   const named =
     flagValues(args, '-R', '--repo').at(-1) ??

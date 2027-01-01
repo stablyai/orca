@@ -78,9 +78,8 @@ it('takes the repository the command names, never one from its text', () => {
   expect(at(['pr', 'view', 'https://github.com/acme/api/pull/3'])).toEqual(repository('acme/api'))
   expect(at(['pr', 'list', '-R', 'acme/docs'])).toEqual(repository('acme/docs'))
   expect(at(['api', 'repos/{owner}/{repo}/pulls'])).toEqual(repository('acme/web'))
-  for (const flag of ['--detach', '--force', '-c']) {
-    const verb = flag === '-c' ? 'view' : 'checkout'
-    expect(at(['pr', verb, flag, 'https://github.com/acme/api/pull/3'])).toEqual(
+  for (const before of ['checkout --detach', 'view -c', 'review --comment', 'close -d']) {
+    expect(at(['pr', ...before.split(' '), 'https://github.com/acme/api/pull/3'])).toEqual(
       repository('acme/api')
     )
   }
