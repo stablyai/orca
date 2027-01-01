@@ -93,7 +93,8 @@ export function EmulatorScreenStreamContent({
     )
   }
 
-  if (showStream && frameStream.frameUrl) {
+  // The next JPEG must mount while the parent's streamError is still set so onLoad can clear it.
+  if (showStream && frameStream.frameUrl && !frameStream.error) {
     return (
       <img
         key={`${previewUrl}::${streamKey ?? ''}`}
