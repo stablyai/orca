@@ -17489,6 +17489,8 @@
         "PluginContributionActionPanel": {
           "open": "Открыть панель",
           "openName": "Открыть панель: {{value0}}",
+          "openPage": "Открыть страницу",
+          "openPageName": "Открыть страницу: {{value0}}",
           "needsWorkspace": "Нужно открытое рабочее пространство"
         },
         "PluginContributionActionSyntax": {
@@ -17550,6 +17552,7 @@
           "retry": "Повторить",
           "customEditor": "Редактор",
           "panel": "Панель боковой панели",
+          "page": "На всю страницу",
           "recipe": "Рецепт машины",
           "mcpServer": "MCP-сервер",
           "chatApp": "Приложение для чата",
@@ -38578,6 +38581,12 @@
       "workerOwed": "Оркестрация всё ещё ожидает этот чат",
       "home": "Главный чат управляемого агента нельзя удалить"
     }
+  },
+  "pluginPages": {
+    "toolbar": "Страницы плагинов",
+    "more": "Ещё страницы плагинов",
+    "moveOutOfMore": "Вынести из «Ещё»",
+    "description": "Страница плагина {{name}}"
   },
   "activityBar": {
     "moveUp": "Переместить вверх",

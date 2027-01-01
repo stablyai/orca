@@ -14453,6 +14453,8 @@
         "PluginContributionActionPanel": {
           "open": "打开面板",
           "openName": "打开面板：{{value0}}",
+          "openPage": "打开页面",
+          "openPageName": "打开页面：{{value0}}",
           "needsWorkspace": "需要打开工作区"
         },
         "PluginContributionActionLanguage": {
@@ -15603,6 +15605,7 @@
           "changeShortcuts": "在“快捷键”中更改",
           "command": "命令",
           "panel": "侧边栏面板",
+          "page": "整页",
           "recipe": "机器配方",
           "access": "可访问",
           "accessLoading": "正在读取插件…",
@@ -37236,6 +37239,12 @@
       "workerOwed": "仍有编排在等待此聊天",
       "home": "托管智能体的主聊天无法删除"
     }
+  },
+  "pluginPages": {
+    "toolbar": "插件页面",
+    "more": "更多插件页面",
+    "moveOutOfMore": "移出“更多”",
+    "description": "{{name}} 插件页面"
   },
   "activityBar": {
     "moveUp": "上移",

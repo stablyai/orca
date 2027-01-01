@@ -14451,6 +14451,8 @@
         "PluginContributionActionPanel": {
           "open": "パネルを開く",
           "openName": "パネルを開く: {{value0}}",
+          "openPage": "ページを開く",
+          "openPageName": "ページを開く: {{value0}}",
           "needsWorkspace": "ワークスペースを開く必要があります"
         },
         "PluginContributionActionLanguage": {
@@ -15596,6 +15598,7 @@
           "changeShortcuts": "ショートカットで変更",
           "command": "コマンド",
           "panel": "サイドバーパネル",
+          "page": "フルページ",
           "recipe": "マシンレシピ",
           "access": "アクセスできる範囲",
           "accessLoading": "プラグインを読み込み中…",
@@ -37208,6 +37211,12 @@
       "workerOwed": "オーケストレーションがまだこのチャットを待っています",
       "home": "管理対象の Agent のホームチャットは削除できません"
     }
+  },
+  "pluginPages": {
+    "toolbar": "プラグインページ",
+    "more": "その他のプラグインページ",
+    "moveOutOfMore": "「その他」から出す",
+    "description": "{{name}} のプラグインページ"
   },
   "activityBar": {
     "moveUp": "上へ移動",
