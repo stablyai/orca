@@ -89,4 +89,4 @@ jobs:
           cp -r ~/lab/.config/orca/logs ~/out/applogs 2>/dev/null || true
       - if: always()
         uses: actions/upload-artifact@v7
-        with: { name: '${{ matrix.job.arch }}-${{ matrix.job.mode }}-${{ matrix.job.from }}-${{ matrix.job.part }}-${{ matrix.job.build }}', path: ~/out, retention-days: 14 }
+        with: { name: '${{ matrix.job.arch }}-${{ matrix.job.mode }}-${{ matrix.job.from }}-${{ matrix.job.part }}-${{ matrix.job.build }}${{ matrix.job.n }}', path: ~/out, retention-days: 14 }

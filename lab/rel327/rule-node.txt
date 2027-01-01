@@ -42,3 +42,5 @@ RETRIES, #93699 (part G) against main (part M), case 10: starts tried in the fir
 
 RUNS 53055948773 (G, case 11, x64 and arm64) and 53056575798 (K, cases 5 and 11) are VOID for these cases: only parts H and M got the 2 GB disk, so the lab tried to fill the runner's own disk and its command ran out of time before the server was killed.
 Parts G and K now get the same small disk. Only these cases run again, limits as before. Every other case of both runs is judged as it was.
+
+CASE 6, start time of 2122211cf572 (run 53055948773, 40 starts a side): main 4736 ms, #93699 4838.5 ms, difference 102.5 ms, 95 % interval 15.5 to 163. NOT DECIDED by the rule. More starts, number fixed before they run: three more jobs of the same kind, 120 more a side. All 160 a side are judged together, once, same bootstrap, same limits (upper end below 150 ms holds; above 300 blocks; between: not decided and reported as that). No further jobs after these.

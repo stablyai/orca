@@ -1,30 +1,39 @@
 {
  "atOnce": 3,
- "rule": "rule-node.txt: full-disk cases again",
+ "rule": "rule-node.txt: start times, 120 more a side",
  "jobs": [
   {
    "arch": "x64",
    "mode": "node-faults",
    "from": "fresh",
-   "part": "G",
+   "part": "T",
    "build": 53054739826,
-   "version": "1.4.329-hourly.202612311500"
-  },
-  {
-   "arch": "arm64",
-   "mode": "node-faults",
-   "from": "fresh",
-   "part": "G",
-   "build": 53054739826,
-   "version": "1.4.329-hourly.202612311500"
+   "version": "1.4.329-hourly.202612311500",
+   "base": 53033639802,
+   "baseVersion": "1.4.329-hourly.202612311100",
+   "n": 1
   },
   {
    "arch": "x64",
    "mode": "node-faults",
    "from": "fresh",
-   "part": "K",
-   "build": 53055372737,
-   "version": "1.4.329-hourly.202612311600"
+   "part": "T",
+   "build": 53054739826,
+   "version": "1.4.329-hourly.202612311500",
+   "base": 53033639802,
+   "baseVersion": "1.4.329-hourly.202612311100",
+   "n": 2
+  },
+  {
+   "arch": "x64",
+   "mode": "node-faults",
+   "from": "fresh",
+   "part": "T",
+   "build": 53054739826,
+   "version": "1.4.329-hourly.202612311500",
+   "base": 53033639802,
+   "baseVersion": "1.4.329-hourly.202612311100",
+   "n": 3
   }
  ]
 }
