@@ -24,7 +24,7 @@ import {
 } from '../local-worktree-create-base'
 import { fetchMissingCreateBase } from '../missing-create-base-fetch'
 import { withStoredBranchPrefixCase } from '../stored-branch-prefix'
-import { computeWorkspaceRootAsync } from '../../paths/worktree-logic'
+import { resolveCreateWorkspaceRoot } from '../create-workspace-root'
 import { emitLocalCreateProgress, type LocalWorktreeCreate } from './local-create-context'
 
 /** The commit-ish a create starts from, and how it was reached. */
@@ -71,7 +71,7 @@ export async function chooseLocalCreateBase(create: LocalWorktreeCreate): Promis
         )
   // Refused before the fetch and any Git work; only multi-member creates resolve the root this early.
   const taskFolderWorkspaceRoot = anchorMemberPlan?.companions.length
-    ? await computeWorkspaceRootAsync(repo.path, create.pathSettings)
+    ? await resolveCreateWorkspaceRoot(repo, create.pathSettings)
     : undefined
   if (anchorMemberPlan && taskFolderWorkspaceRoot) {
     assertTaskFolderGitMembersShareRootFilesystem(

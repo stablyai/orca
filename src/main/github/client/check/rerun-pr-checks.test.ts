@@ -5,6 +5,7 @@ import { execFileCaptureToTermination } from '../../../git/command-runner/proces
 import { acquire, hasSpareSlot, release } from '../../execution/github-operation-slots'
 import { resolveRerunCheckTarget } from '#shared/github/checks/rerun-check-target'
 import type { GitHubRerunPRCheckInput } from '#shared/github/checks/check-types'
+import { getPRCheckDetails } from './get-pr-check-details'
 import { rerunPRCheck, rerunPRChecks } from './rerun-pr-checks'
 
 vi.mock('../../../git/command-runner/hosted-cli/gh-exec-file', { spy: true })
@@ -22,6 +23,78 @@ vi.mock('./get-pr-checks', () => ({
   getPRChecks: async () =>
     [101, 102, 103].map((workflowRunId) => ({ workflowRunId, conclusion: 'failure', url: null }))
 }))
+
+it.each([
+  { status: 'completed', count: 121, truncate: true },
+  { status: 'in_progress', count: 100, truncate: false }
+])(
+  'shows failures after 100 warnings ($status, truncated: $truncate)',
+  async ({ status, count, truncate }) => {
+    const warnings = Array.from({ length: 100 }, () => ({ annotation_level: 'warning' }))
+    const page6 = [
+      { annotation_level: 'failure', message: 'Missing export' },
+      ...warnings.slice(0, 19)
+    ]
+    const page7 = [{ annotation_level: 'failure', message: 'Unknown type' }]
+    const pages: Record<string, object[]> = {
+      '100:1': warnings,
+      '100:2': [...page6, ...page7],
+      '20:6': page6,
+      '20:7': page7
+    }
+    vi.mocked(ghExecFileAsync).mockImplementation(async ([, path]) => {
+      if (path.endsWith('/check-runs/202')) {
+        return {
+          stdout: JSON.stringify({ status, output: { annotations_count: count } }),
+          stderr: ''
+        }
+      }
+      const params = new URL(path, 'https://api.github.com').searchParams
+      const key = `${params.get('per_page')}:${params.get('page') ?? 1}`
+      if (truncate && key === '100:2') {
+        throw Object.assign(new Error('Output truncated'), { outputTruncated: true })
+      }
+      return { stdout: JSON.stringify(pages[key] ?? []), stderr: '' }
+    })
+    const details = await getPRCheckDetails('/repo', { checkRunId: 202 })
+    expect(details?.annotations.slice(0, 2)).toMatchObject([
+      { annotationLevel: 'failure', message: 'Missing export' },
+      { annotationLevel: 'failure', message: 'Unknown type' }
+    ])
+  }
+)
+
+it('keeps the first annotations and the jobs when a later page outlasts its time budget', async () => {
+  const budget = new AbortController()
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(budget.signal)
+  const warnings = Array.from({ length: 100 }, () => ({ annotation_level: 'warning' }))
+  const asked: string[] = []
+  vi.mocked(ghExecFileAsync).mockImplementation(async ([, path], options) => {
+    asked.push(path.replace(/^.*\/|\?.*(?=&page=)/g, ''))
+    if (path.endsWith('/check-runs/202')) {
+      return { stdout: JSON.stringify({ name: 'lint', status: 'completed' }), stderr: '' }
+    }
+    if (path.endsWith('&page=1')) {
+      return { stdout: JSON.stringify(warnings), stderr: '' }
+    }
+    if (path.includes('/actions/runs/101/jobs')) {
+      const jobs = [{ id: 202, name: 'lint', status: 'completed', conclusion: 'success' }]
+      return { stdout: JSON.stringify({ jobs }), stderr: '' }
+    }
+    budget.abort()
+    options?.signal?.throwIfAborted()
+    return new Promise(() => {})
+  })
+  try {
+    const details = await getPRCheckDetails('/repo', { checkRunId: 202, workflowRunId: 101 })
+    expect(details?.name).toBe('lint')
+    expect(details?.annotations).toHaveLength(20)
+    expect(details?.jobs).toMatchObject([{ id: 202, name: 'lint' }])
+    expect(asked).toEqual(['202', 'annotations&page=1', 'jobs?per_page=100', 'annotations&page=2'])
+  } finally {
+    timeout.mockRestore()
+  }
+})
 
 async function rerunWithRefusals(refusals: Record<number, string>) {
   const asked: number[] = []

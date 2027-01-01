@@ -1,5 +1,6 @@
 import { useContext, type ReactNode } from 'react'
 import { InsideBottomDrawerContext } from '../components/bottom-drawer/bottom-drawer-modal-host-scope'
+import { useOpensBeside } from '../navigation/open-beside'
 import { useAppScreenFocused } from '../navigation/use-app-screen-focus'
 import { RouteBackActiveContext, useRouteShown } from '../navigation/route-shown'
 import { SideRail, useSideRailGround, useSideRailStrip } from './side-rail'
@@ -12,6 +13,12 @@ export function useNavRail(): boolean {
   const strip = useSideRailStrip()
   const outside = useContext(OutsideNavRailContext)
   return useContext(InsideBottomDrawerContext) || outside ? false : sideRailInUse(strip)
+}
+
+/** Whether the strip also has room for a page's arrows and tools. Beside Home its tabs take it, so those stay in the page's own bars. */
+export function useNavRailHasRoom(): boolean {
+  const opensBeside = useOpensBeside()
+  return useNavRail() && !opensBeside
 }
 
 /** How many single buttons the strip holds over the keyboard; null while the keyboard is down. */

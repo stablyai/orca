@@ -39,13 +39,13 @@ import {
   resolveWorktreeMetaWithDiscoveryBackfill
 } from './worktree-discovery-metadata'
 
-export type SshWorktreeMetaCandidate = {
+type SshWorktreeMetaCandidate = {
   id: string
   path: string
   meta: WorktreeMeta
 }
 
-export type SshWorktreeMetaIndex = Map<string, SshWorktreeMetaCandidate[]>
+type SshWorktreeMetaIndex = Map<string, SshWorktreeMetaCandidate[]>
 
 function addSshWorktreeMetaEntry(
   index: SshWorktreeMetaIndex,
@@ -105,11 +105,7 @@ export function createSshWorktreeMetaIndexForRepo(
   return index
 }
 
-export function synthesizeSshGitWorktree(
-  repo: Repo,
-  path: string,
-  meta: WorktreeMeta
-): GitWorktreeInfo {
+function synthesizeSshGitWorktree(repo: Repo, path: string, meta: WorktreeMeta): GitWorktreeInfo {
   return {
     path,
     head: '',
@@ -167,13 +163,14 @@ export function buildDetectedGitWorktrees(
   store: Store,
   repo: Repo,
   gitWorktrees: GitWorktreeInfo[],
-  allMetaOverride?: Record<string, WorktreeMeta>
+  allMetaOverride?: Record<string, WorktreeMeta>,
+  selectedCheckoutCanonicalPath?: string
 ): DetectedWorktree[] {
   return buildDetectedCatalogWorktrees(
     store,
     repo,
     preserveFolderUpgradeWorktreePath(repo, gitWorktrees),
-    { allMeta: allMetaOverride, persist: true }
+    { allMeta: allMetaOverride, persist: true, selectedCheckoutCanonicalPath }
   )
 }
 
@@ -185,7 +182,11 @@ export function buildDetectedCatalogWorktrees(
   store: Store,
   repo: Repo,
   gitWorktrees: GitWorktreeInfo[],
-  options: { allMeta?: Record<string, WorktreeMeta>; persist: boolean }
+  options: {
+    allMeta?: Record<string, WorktreeMeta>
+    persist: boolean
+    selectedCheckoutCanonicalPath?: string
+  }
 ): DetectedWorktree[] {
   const allMetaOverride = options.allMeta
   const readMeta = options.persist ? readWorktreeMetaForRepo : peekWorktreeMetaForRepo
@@ -232,7 +233,8 @@ export function buildDetectedCatalogWorktrees(
       settings,
       knownOrcaLayouts,
       isLegacyRepoForVisibility,
-      worktreeVisibilitySourceMatcher
+      worktreeVisibilitySourceMatcher,
+      selectedCheckoutCanonicalPath: options.selectedCheckoutCanonicalPath
     })
     if (!detected.visible || !options.persist) {
       return detected
@@ -256,7 +258,8 @@ export function buildDetectedCatalogWorktrees(
       settings,
       knownOrcaLayouts,
       isLegacyRepoForVisibility,
-      worktreeVisibilitySourceMatcher
+      worktreeVisibilitySourceMatcher,
+      selectedCheckoutCanonicalPath: options.selectedCheckoutCanonicalPath
     })
   })
   return projectWorktreeLineageWithHostPeers(store, repo, detected)

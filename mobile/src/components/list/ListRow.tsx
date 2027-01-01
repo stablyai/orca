@@ -73,6 +73,8 @@ type ListRowProps = {
   valueColor?: string
   /** A small mark before the value, e.g. an agent's logo. */
   valueIcon?: ReactNode
+  /** A long value gives way instead of a short title. */
+  keepTitle?: boolean
   /** Anything after the value: a switch, a badge, a spinner. */
   accessory?: ReactNode
   /** Draws ›: the row pushes another page, or a page inside its sheet. */
@@ -81,6 +83,8 @@ type ListRowProps = {
   picker?: boolean
   /** Draws a check: the row is the picked option. */
   selected?: boolean
+  /** Lights the row: the page it opens stands beside the list. */
+  current?: boolean
   /** A checkbox row that draws its own tick: its state for screen readers. */
   checked?: boolean
   /** A row that shows or hides content under it: its state for screen readers. */
@@ -133,10 +137,12 @@ export function ListRow({
   valueLines: askedValueLines = 1,
   valueColor,
   valueIcon,
+  keepTitle = false,
   accessory,
   navigates = false,
   picker = false,
   selected,
+  current = false,
   checked,
   expanded,
   destructive = false,
@@ -177,7 +183,7 @@ export function ListRow({
     accent && listRowStyles.titleAccent
   ]
   const main = (
-    <View style={listRowStyles.main}>
+    <View style={[listRowStyles.main, keepTitle && listRowStyles.mainKept]}>
       {titleEllipsis && !wrapTitle && titlePrefix === undefined ? (
         <MiddleEllipsisText style={titleStyle} text={title} email={titleEllipsis === 'email'} />
       ) : (
@@ -308,14 +314,16 @@ export function ListRow({
           ? {
               ...inertState,
               ...(checked !== undefined && { checked }),
-              ...(expanded !== undefined && { expanded })
+              ...(expanded !== undefined && { expanded }),
+              ...(current && { selected: true })
             }
           : { ...inertState, checked: selected, selected }
       }
       // The page reads only the aria form.
       aria-checked={selected ?? checked}
+      aria-current={current || undefined}
       testID={testID}
-      style={({ pressed }) => [...rowStyle, pressed && listRowStyles.pressed]}
+      style={({ pressed }) => [...rowStyle, (pressed || current) && listRowStyles.pressed]}
     >
       {content}
     </Pressable>
@@ -379,6 +387,7 @@ const listRowStylesSheet = themedStyleSheet((colors) => ({
   leading: { minWidth: LIST_LEADING_SLOT, alignItems: 'center', justifyContent: 'center' },
   leadingTop: { alignSelf: 'flex-start' },
   main: { flex: 1, minWidth: 0, gap: 2 },
+  mainKept: { flexShrink: 0, flexBasis: 'auto' },
   marked: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'flex-start' },
   marker: {
     minWidth: 48,

@@ -4,15 +4,15 @@ import { chmodSync, existsSync, mkdirSync, statSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { createBoundedLogFileWriter, DEFAULT_MAX_QUEUED_CHARS } from './bounded-log-file-writer'
 
-export const DEFAULT_MAX_BYTES = 10 * 1024 * 1024
+const DEFAULT_MAX_BYTES = 10 * 1024 * 1024
 export const DEFAULT_MAX_FILES = 10
-export const DEFAULT_BATCH_WINDOW_MS = 200
+const DEFAULT_BATCH_WINDOW_MS = 200
 const PRIVATE_DIRECTORY_MODE = 0o700
 const PRIVATE_FILE_MODE = 0o600
-export const DROPPED_RECORD_TYPE = 'trace-record-dropped'
+const DROPPED_RECORD_TYPE = 'trace-record-dropped'
 const MAX_MARKER_NAME_CHARS = 120
 
-export type LocalFileSinkOptions = {
+type LocalFileSinkOptions = {
   readonly filePath: string
   readonly maxBytes?: number
   readonly maxFiles?: number

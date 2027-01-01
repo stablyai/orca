@@ -6,10 +6,10 @@ import {
   type ReactDevtoolsCommitHook
 } from '@/diagnostics/react-commits/react-devtools-commit-hook-shim'
 
-export const REACT_COMMIT_CASCADE_UNINSTALLED_BREADCRUMB = 'react_commit_cascade_uninstalled'
+const REACT_COMMIT_CASCADE_UNINSTALLED_BREADCRUMB = 'react_commit_cascade_uninstalled'
 
 /** Long enough that any live renderer has committed; short enough to reach a crash report. */
-export const REACT_COMMIT_CASCADE_INSTALL_CHECK_MS = 10_000
+const REACT_COMMIT_CASCADE_INSTALL_CHECK_MS = 10_000
 
 type FiberRootLike = { pendingLanes?: unknown }
 

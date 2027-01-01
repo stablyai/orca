@@ -11,7 +11,7 @@ import {
 import type { StructuredAgentSessionState } from '#shared/agent-session/view/live-read/structured-agent-session-reducer'
 import type { StructuredAgentSessionOptimisticMessage } from '#shared/agent-session/view/structured-agent-session-message-projection'
 import { createStructuredAgentSessionMessageProjection } from '#shared/agent-session/view/structured-agent-session-message-stream'
-import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
+import { useMobileTuiAgentLabel } from '../../../../agents/use-mobile-tui-agent-label'
 import { withNativeChatCutTurnNotices } from '#shared/native-chat/transcript/turns/native-chat-cut-turn-notice'
 import { omitNativeChatThreadGoalRows } from '#shared/native-chat/transcript/turns/native-chat-thread-goal-rows'
 import { createStructuredQuestionProjection } from '#shared/native-chat/transcript/messages/structured-agent-question-projection'
@@ -66,12 +66,13 @@ export function useMobileStructuredTranscript(
     setClearSent(null)
   }
   const floor = clearing ? clearSentTail + 1 : latestClear
+  const agentName = useMobileTuiAgentLabel(agent)
   const transcriptItems = useMemo(
     () =>
       withNativeChatCutTurnNotices(streamedRowsFromFloor(state.items, floor), {
-        agentName: agent ? (tuiAgentDisplayName(agent) ?? agent) : undefined
+        agentName
       }),
-    [agent, floor, state.items]
+    [agentName, floor, state.items]
   )
   const projectMessages = useMemo(
     () => createStructuredAgentSessionMessageProjection(mobileStructuredTranscript.messages),
