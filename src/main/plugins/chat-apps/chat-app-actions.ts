@@ -47,6 +47,14 @@ const fail = (refusal: string, message: string): Failure => ({
 const BAD_REF =
   'That is not a ref of a place. Pass one from `orca chat-app find`, `owner`, or a name.'
 
+type Named = Pick<ChatAppDest, 'names'>
+const asShown = (name: string): string =>
+  (inlineUntrusted(name, name.length) || name.trim()).toLowerCase()
+const namedAs = (written: string, read: (name: string) => string) => {
+  const wanted = read(written)
+  return ({ names }: Named): boolean => names.some((name) => name && read(name) === wanted)
+}
+
 export type ChatAppActionDeps = {
   state: ChatAppStateStore
   bot: (botId: string) => Bot | undefined
@@ -277,12 +285,6 @@ export class ChatAppActions {
     whom: BotRequestAsker,
     signal: AbortSignal
   ): Promise<{ named: ChatAppDest[]; unsure?: Failure }> {
-    // Lists show names without hidden characters, and a bot writes what it was shown.
-    const asShown = (name: string) =>
-      (inlineUntrusted(name, name.length) || name.trim()).toLowerCase()
-    const wanted = asShown(written)
-    const isNamed = ({ names }: Pick<ChatAppDest, 'names'>) =>
-      names.some((name) => Boolean(name) && asShown(name ?? '') === wanted)
     const people = lives.flatMap((live) => this.reach.people(live))
     if (written.toLowerCase() === 'owner') {
       return { named: people.filter(({ isOwner }) => isOwner) }
@@ -293,7 +295,19 @@ export class ChatAppActions {
         .map(async (live) => ({ live, ...(await this.groupsOfApp(live, written, signal)) }))
     )
     const groups = asked.flatMap(({ live, chats }) => this.reach.groups(live, chats))
-    const named = [...people, ...groups].filter(isNamed)
+    const places = [...people, ...groups]
+    const notAsked = [...lives.map(({ account }) => account), ...away]
+      .filter((account) => !asked.some(({ live }) => live.account.id === account.id))
+      .flatMap(({ id: account }) => this.deps.state.groupsOf(account))
+      .map(({ id, name }) => ({ names: [name, id] }))
+    const isWritten = namedAs(written, (name) => name.toLowerCase())
+    const isExact = [...places, ...notAsked].some(isWritten)
+    // Lists show names without hidden characters, and a bot writes what it was shown.
+    const isNamed = isExact ? isWritten : namedAs(written, asShown)
+    const matches = places.filter(isNamed)
+    // Names that only look alike may belong to a closed place, so the one that is open is no answer.
+    const isUnclear = !isExact && matches.length + notAsked.filter(isNamed).length > 1
+    const named = isUnclear ? [] : matches
     const gone = away.filter((account) => mayReachGroups(account, whom))
     // Signed out, but a group it had is still a second place of that name.
     const signedOut = gone.find(({ id: account }) =>
@@ -302,7 +316,7 @@ export class ChatAppActions {
     const silent =
       gone.find(({ id }) => this.deps.comesBack(id)) ??
       asked.find(({ isSilent }) => isSilent)?.live.account
-    const isCut = named.length > MOST_GROUPS || asked.some((each) => each.isCut)
+    const isCut = matches.length > MOST_GROUPS || asked.some((each) => each.isCut)
     return {
       named: named.slice(0, MOST_GROUPS),
       ...(silent
