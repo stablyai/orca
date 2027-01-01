@@ -334,11 +334,16 @@ it('forgets a server released between bootstrap and the first lease attach', asy
     'core',
     async (method, params, signal) => (method === 'barrier' ? null : sockets.invoke(params, signal))
   )
-  let state = {
+  let state: {
+    connected: boolean
+    unavailable: boolean
+    phase: 'starting' | 'ready'
+    incarnation: string | null
+  } = {
     connected: false,
     unavailable: false,
-    phase: 'starting' as 'starting' | 'ready',
-    incarnation: null as string | null
+    phase: 'starting',
+    incarnation: null
   }
   const listeners = new Set<(next: typeof state) => void>()
   const adapters = createHostedBrowserAdapters({
