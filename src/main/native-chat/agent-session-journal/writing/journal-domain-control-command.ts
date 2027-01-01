@@ -176,6 +176,7 @@ export function applyJournalDomainControlCommand(
               .all(target.sessionId, target.epoch)
               .map((row) => String(row.message_id))
           }
+          return []
         }
       })
       return result
