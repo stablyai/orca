@@ -22,6 +22,7 @@ import {
   type ConfirmedUnsavedDiscards
 } from './removed-workspace-unsaved-files'
 import { forgetDesktopCreatedServerTabsOf } from '@/store/workspace-layout/frames/desktop-created-server-tabs'
+import { releaseRemovedChatTabsLater } from '@/runtime/native-chat/tab-retirement/native-chat-removed-tab-releaser'
 import type { WorktreeStateBeforeRemoval } from './worktree-state-before-removal'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
@@ -154,6 +155,12 @@ export async function tearDownRemovedWorktreeRendererState(args: {
 
   // Why: delayed views must commit text the teardown may offer back.
   flushPurgedWorkspaceEdits(get(), [{ id: worktreeId }])
+  // Why: this deletes unifiedTabsByWorktree wholesale (not via closeUnifiedTab), so release chat view memory here too.
+  releaseRemovedChatTabsLater(
+    (get().unifiedTabsByWorktree[worktreeId] ?? []).filter(
+      (tab) => tab.contentType === 'agent-session' || tab.contentType === 'terminal'
+    )
+  )
   applyRemoveWorktreeSuccessState(
     set,
     worktreeId,

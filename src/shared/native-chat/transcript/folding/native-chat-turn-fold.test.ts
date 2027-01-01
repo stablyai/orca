@@ -429,6 +429,13 @@ describe('background commands in a settled turn', () => {
     expect(folded).toHaveLength(1)
     expect(folded[0]?.id).toBe('reply')
     expect(folded[0]?.completedAt).toBe(9_000)
+    // Overlapping tools can finish out of row order; the latest end still anchors the pause.
+    const overlapping = foldToolMessages([
+      reply,
+      result('tool-2', 9_000),
+      result('tool-1', 4_500)
+    ])
+    expect(overlapping[0]?.completedAt).toBe(9_000)
   })
 
   it('does not let an ended command break a bot reply kept before a quiet marker', () => {

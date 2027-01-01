@@ -164,9 +164,9 @@ function substituteProse(
       (source) =>
         source.journalPosition && (kinds.get(source) === 'tool' || kinds.get(source) === 'sidecar')
     )
-  // Fold keeps the newest tool end; a changed head alone must not drop or replace it.
+  // Fold keeps the latest tool end; a changed head alone must not drop or replace it.
   const { completedAt: _headEnd, ...rest } = next
-  const completedAt = lastFoldedEnd(sources, kinds) ?? next.completedAt
+  const completedAt = lastFoldedEnd(sources, kinds)
   const replacement: NativeChatMessage = {
     ...rest,
     ...(completedAt === undefined ? {} : { completedAt }),
@@ -176,16 +176,17 @@ function substituteProse(
   return before.rows.map((row) => (row === target ? replacement : row))
 }
 
-/** The end time a full fold leaves on the head: its own, unless a tool member ends later. */
+/** The latest end time a full fold leaves on the head: its own, or any tool member's if later. */
 function lastFoldedEnd(
   sources: readonly NativeChatMessage[],
   kinds: NativeChatToolFoldKinds
 ): number | undefined {
   let end: number | undefined
   for (const [index, source] of sources.entries()) {
-    if (source.completedAt !== undefined && (index === 0 || kinds.get(source) === 'tool')) {
-      end = source.completedAt
+    if (source.completedAt === undefined || (index !== 0 && kinds.get(source) !== 'tool')) {
+      continue
     }
+    end = end === undefined ? source.completedAt : Math.max(end, source.completedAt)
   }
   return end
 }

@@ -85,8 +85,8 @@ function toolCallRevisionBody(
 export function journalItemRevisionValue(
   existing: AgentJournalRenderItem,
   next: AgentJournalRenderItem,
-  /** Host time the revision was written; null when unknown (crash recovery) so nothing is stamped. */
-  endedAt: number | null = next.observedAt
+  /** Host time the revision was written; null when unknown (replay, fork, recovery) so nothing is stamped. */
+  endedAt: number | null = null
 ): AgentJournalRenderItem {
   const submitted =
     existing.body.kind === 'message' &&

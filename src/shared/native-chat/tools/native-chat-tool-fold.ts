@@ -226,9 +226,13 @@ export function foldToolMessages(
     ) {
       const blocks = kind === 'tool' ? message.blocks : message.blocks.filter(isToolResultBlock)
       joinTurn(output, sources, open, message, blocks, kind === 'tool' ? undefined : output.length)
-      // The row's newest tool end anchors the pause after it, so the folded row carries the last one.
+      // The latest tool end anchors the pause after it; overlapping tools can finish out of row order.
       if (kind === 'tool' && message.completedAt !== undefined) {
-        output[open.index]!.completedAt = message.completedAt
+        const target = output[open.index]!
+        target.completedAt =
+          target.completedAt === undefined
+            ? message.completedAt
+            : Math.max(target.completedAt, message.completedAt)
       }
       if (open.calls) {
         indexRunCalls(open.calls, blocks)

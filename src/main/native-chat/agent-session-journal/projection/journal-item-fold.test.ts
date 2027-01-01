@@ -40,7 +40,7 @@ describe('journalItemRevisionValue tool-call completion', () => {
       { state: 'completed', output: payload('ok') },
       { revision: 2, observedAt: 4_500, sequence: 9 }
     )
-    const written = journalItemRevisionValue(running, ended)
+    const written = journalItemRevisionValue(running, ended, 4_500)
     expect(written.body).toMatchObject({
       state: 'completed',
       completedAt: 4_500,
@@ -77,7 +77,7 @@ describe('journalItemRevisionValue tool-call completion', () => {
       { state: 'failed', endedAs: 'interrupted' },
       { revision: 2, observedAt: 4_500 }
     )
-    expect(journalItemRevisionValue(running, failed).body).toMatchObject({
+    expect(journalItemRevisionValue(running, failed, 4_500).body).toMatchObject({
       state: 'failed',
       completedAt: 4_500
     })
@@ -102,6 +102,16 @@ describe('journalItemRevisionValue tool-call completion', () => {
     )
     const written = journalItemRevisionValue(ended, later)
     expect(written.body).toMatchObject({ completedAt: 4_500, output: payload('full') })
+  })
+
+  it('stamps nothing when the writer passes no end time', () => {
+    // Why: replay, fork staging and context replacement cannot know when the call ended.
+    const running = toolCall({}, { revision: 1, observedAt: 1_000 })
+    const ended = toolCall(
+      { state: 'completed', output: payload('ok') },
+      { revision: 2, observedAt: 61_000 }
+    )
+    expect('completedAt' in journalItemRevisionValue(running, ended).body).toBe(false)
   })
 
   it('leaves a call that was already settled when first written unanchored', () => {
