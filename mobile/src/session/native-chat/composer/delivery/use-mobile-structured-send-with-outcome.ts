@@ -336,6 +336,9 @@ export function useMobileStructuredSendWithOutcome(args: {
         accept(send, images)
       }
       intent?.onCreated?.(send.clientMessageId)
+      // The host calls this before the outcome returns. A queue echo does not exist yet, so keep the cursor.
+      let acceptedCursor: Parameters<MobileStructuredSends['acknowledge']>[1]
+      let hostAccepted = false
       const outcome = await sendsOut.trackSend(sendMobileStructuredAgentSessionMessage)({
         client,
         sessionId,
@@ -349,7 +352,14 @@ export function useMobileStructuredSendWithOutcome(args: {
           : {}),
         deadline,
         clientMessageId: send.clientMessageId,
-        onAccepted: (cursor) => acknowledge(send.clientMessageId, cursor),
+        onAccepted: (cursor) => {
+          if (landsInQueue) {
+            acceptedCursor = cursor
+            hostAccepted = true
+            return
+          }
+          acknowledge(send.clientMessageId, cursor)
+        },
         onError: onSendError,
         hostUpdate
       })
@@ -364,6 +374,9 @@ export function useMobileStructuredSendWithOutcome(args: {
       } else if (landsInQueue) {
         // The turn finished before this left, so the host took it now rather than queueing it.
         accept(send, images)
+        if (hostAccepted) {
+          acknowledge(send.clientMessageId, acceptedCursor)
+        }
       }
       return outcome
     },

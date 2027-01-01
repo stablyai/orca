@@ -1,6 +1,7 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import { EMPTY_STRUCTURED_AGENT_SESSION } from '#shared/agent-session/view/live-read/structured-agent-session-reducer'
 import {
   createStructuredAgentSessionOptionState,
@@ -19,8 +20,14 @@ import { structuredAgentSessionOptionSnapshot } from '#shared/agent-session/opti
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { useMobileStructuredSendWithOutcome } from './use-mobile-structured-send-with-outcome'
 
+type SendOutcome = 'accepted' | 'queued'
+
 const sendMessage = vi.hoisted(() =>
-  vi.fn(async (_args?: Record<string, unknown>) => 'accepted' as const)
+  vi.fn(
+    async (_args?: {
+      onAccepted?: (cursor: AgentJournalCursor | undefined) => void
+    }): Promise<SendOutcome> => 'accepted'
+  )
 )
 vi.mock('../../agent-session/mobile-structured-agent-session-send', () => ({
   sendMobileStructuredAgentSessionMessage: sendMessage
@@ -39,7 +46,7 @@ afterEach(() => {
   renderer = undefined
   state.working = undefined
   sendMessage.mockReset()
-  sendMessage.mockImplementation(async () => 'accepted' as const)
+  sendMessage.mockImplementation(async (): Promise<SendOutcome> => 'accepted')
 })
 
 function mountSender(options: {
@@ -49,6 +56,8 @@ function mountSender(options: {
   queueFollowUps?: boolean
   switchProvider?: boolean
   targetSelection?: { agent: string; options?: Record<string, string> }
+  accept?: (send: { clientMessageId: string }, images?: string[]) => void
+  acknowledge?: (clientMessageId: string, cursor?: AgentJournalCursor) => void
 }) {
   const selectionController = createStructuredSessionSelectionController(() => {})
   const baseOptionState: StructuredAgentSessionOptionState = {
@@ -78,7 +87,8 @@ function mountSender(options: {
     revalidateOn: 'refused-current'
   }))
   const setOption = vi.fn(writer.setOption)
-  const accept = vi.fn()
+  const accept = vi.fn(options.accept)
+  const acknowledge = vi.fn(options.acknowledge)
   const onSendError = vi.fn()
   let send!: ReturnType<typeof useMobileStructuredSendWithOutcome>
   function Harness(props: { sessionId?: string }): null {
@@ -94,7 +104,7 @@ function mountSender(options: {
       stopping: false,
       queueSendsNext: false,
       accept,
-      acknowledge: vi.fn(),
+      acknowledge,
       reject: vi.fn(),
       holdUnconfirmed: vi.fn(),
       commandPending: options.commandPending ?? { current: false },
@@ -167,7 +177,7 @@ it('draws a follow-up as sent only while the chat is idle', async () => {
   let finish: (outcome: 'accepted' | 'queued') => void = () => {}
   sendMessage.mockImplementation(
     () =>
-      new Promise((resolve) => {
+      new Promise<SendOutcome>((resolve) => {
         finish = resolve
       })
   )
@@ -207,5 +217,40 @@ it('draws a follow-up as sent only while the chat is idle', async () => {
     finish('accepted')
     await steerSend
   })
+  act(() => renderer?.unmount())
+
+  // The host records the row before it answers, as the real send does.
+  const cursor = { epoch: 'turn', sequence: 4 }
+  const drawn = new Set<string>()
+  let kept: AgentJournalCursor | undefined
+  sendMessage.mockImplementation(
+    (args) =>
+      new Promise<SendOutcome>((resolve) => {
+        args?.onAccepted?.(cursor)
+        finish = resolve
+      })
+  )
+  state.working = true
+  const taken = mountSender({
+    queueCapable: true,
+    queueFollowUps: true,
+    accept: (send) => {
+      drawn.add(send.clientMessageId)
+    },
+    acknowledge: (id, noted) => {
+      if (!drawn.has(id)) {
+        return
+      }
+      kept = noted
+    }
+  })
+  const takenSend = taken.send('the turn had already finished')
+  await flush()
+  expect(taken.accept).not.toHaveBeenCalled()
+  await act(async () => {
+    finish('accepted')
+    expect(await takenSend).toBe('accepted')
+  })
+  expect(kept).toEqual(cursor)
   state.working = undefined
 })
