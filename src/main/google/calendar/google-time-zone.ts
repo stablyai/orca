@@ -133,6 +133,20 @@ export function zonedInstant(date: string, time: string, timeZone: string): numb
   return zonedWallInstant(Date.parse(`${date}T${time}Z`), timeZone)
 }
 
+/** The zone's wall clock at an instant, as the ms of that clock read in UTC. */
+export function zonedWallMs(epochMs: number, timeZone: string): number {
+  return epochMs + zoneOffsetMs(epochMs, timeZone)
+}
+
+/** The instant `days` later on the same wall clock in the zone. */
+export function addZonedDays(epochMs: number, days: number, timeZone: string): number {
+  // A repeated clock would otherwise come back as its first instant.
+  if (days === 0) {
+    return epochMs
+  }
+  return zonedWallInstant(zonedWallMs(epochMs, timeZone) + days * 86_400_000, timeZone)
+}
+
 function zonedWallInstant(wall: number, timeZone: string): number {
   // The offset before a rollback gives the first occurrence of a repeated time (RFC 5545 §3.3.5).
   const previousOffset = zoneOffsetMs(wall - 86_400_000, timeZone)

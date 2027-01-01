@@ -84,6 +84,8 @@ export type JournalConnectorFilledReply = {
   conversation: { source: string; externalId: string }
   sessionId: string
   prose: string
+  /** How a command Orca ran for a chat app ended, where not well; its line is still the prose. */
+  outcome?: 'failed' | 'cancelled'
   filledAt: number
   turnStartedAt?: number
   bindingId?: string

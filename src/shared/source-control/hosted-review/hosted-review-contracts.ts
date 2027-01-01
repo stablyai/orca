@@ -89,6 +89,9 @@ export type HostedReviewForBranchOutcome = {
   readOutcome: 'provider' | 'cached'
 }
 
+/** Client-side classification of a branch reply: 'legacy' means an older host dropped reportReadOutcome and answered bare. */
+export type HostedReviewForBranchReadOutcome = 'provider' | 'cached' | 'legacy'
+
 export type HostedReviewForBranchReply = HostedReviewInfo | null | HostedReviewForBranchOutcome
 
 export function cachedHostedReviewOutcome(
@@ -105,11 +108,12 @@ export function hostedReviewForBranchReply(
   return reportReadOutcome === true ? read : read.review
 }
 
-/** An older host drops reportReadOutcome and answers bare; that answer proves nothing about the provider. */
-export function hostedReviewForBranchOutcome(
-  reply: HostedReviewForBranchReply
-): HostedReviewForBranchOutcome {
-  return reply !== null && 'readOutcome' in reply ? reply : cachedHostedReviewOutcome(reply)
+/** An older host drops reportReadOutcome and answers bare; keep that distinct from an explicit cached reply. */
+export function hostedReviewForBranchOutcome(reply: HostedReviewForBranchReply): {
+  review: HostedReviewInfo | null
+  readOutcome: HostedReviewForBranchReadOutcome
+} {
+  return reply !== null && 'readOutcome' in reply ? reply : { review: reply, readOutcome: 'legacy' }
 }
 
 export type HostedReviewSummary = {

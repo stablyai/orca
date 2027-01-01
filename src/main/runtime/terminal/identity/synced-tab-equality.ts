@@ -72,7 +72,7 @@ function matchesTab(
 }
 
 /** Reuses unchanged tab entries and returns null when the entire tab map is unchanged. */
-function buildReplacedSyncedTabs(
+export function buildReplacedSyncedTabs(
   current: ReadonlyMap<string, Readonly<RuntimeSyncedTab>>,
   inputs: readonly RuntimeSyncedTab[],
   copiedFrom?: WeakMap<RuntimeSyncedTab, Readonly<RuntimeSyncedTab>>
@@ -112,7 +112,7 @@ function buildReplacedSyncedTabs(
 }
 
 /** Copy-on-write patch of synced tabs; copies only touched workspace buckets under main-owned layout. */
-function patchSyncedTabs(
+export function patchSyncedTabs(
   current: WorkspacePartitionedMap<Readonly<RuntimeSyncedTab>>,
   upsertTabs: readonly RuntimeSyncedTab[],
   removedTabIds: readonly string[],

@@ -2,7 +2,7 @@
 // host signed in, Google turns on (confirmed when others can ask). With no Google app there, the
 // desktop's GoogleHostChoiceDialog: Continue starts the setup in the bot's chat, where its cards carry
 // on. With an app but no sign-in, Google's sign-in opens here, then Google turns on.
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { FileUp } from 'lucide-react-native'
 import {
   botAskerKeys,
@@ -25,6 +25,7 @@ import { RpcRefusedError } from '../../transport/rpc/rpc-refused-error'
 import { hostCopyDataCode } from '#shared/host-copy/host-copy-error'
 import { hostCopyCodeText } from '../../session/native-chat/host-copy-text'
 import type { PhoneBot } from '../core/host-bots-operations'
+import { BotHostConnectedContext } from '../panel/bot-host-connected'
 import {
   googleBotSet,
   googleClientImport,
@@ -163,9 +164,10 @@ export function MobileBotGoogleConnect(props: {
   useEffect(() => {
     void refresh()
   }, [refresh])
+  const connected = useContext(BotHostConnectedContext)
   const started = useRef(false)
   useEffect(() => {
-    if (started.current || !props.online || props.google.readAt < openedAt) {
+    if (started.current || !connected || props.google.readAt < openedAt) {
       return
     }
     if (host === 'connected' && !warning) {
@@ -201,7 +203,11 @@ export function MobileBotGoogleConnect(props: {
   const cancelHeader = (
     <SheetHeader
       title={t('bots.google.connect', 'Connect Google')}
-      leading={{ label: t('bots.google.cancel', 'Cancel'), onPress: props.onClose }}
+      leading={{
+        label: t('bots.google.cancel', 'Cancel'),
+        symbol: 'close',
+        onPress: props.onClose
+      }}
     />
   )
   if (host !== 'no-app') {
@@ -235,7 +241,11 @@ export function MobileBotGoogleConnect(props: {
     <>
       <SheetHeader
         title={t('bots.google.connect', 'Connect Google')}
-        leading={{ label: t('bots.google.cancel', 'Cancel'), onPress: props.onClose }}
+        leading={{
+          label: t('bots.google.cancel', 'Cancel'),
+          symbol: 'close',
+          onPress: props.onClose
+        }}
         trailing={{
           label: t('bots.google.hostChoice.continue', 'Continue'),
           disabled: busy || !props.online,

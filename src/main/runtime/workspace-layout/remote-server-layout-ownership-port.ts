@@ -108,7 +108,7 @@ export function remoteTabLabel(
 }
 
 /** Build Cmd+J cross-window overview entries directly from desktop main's in-memory remote layout cache. */
-function buildRemoteWorkspaceTabOverview(
+export function buildRemoteWorkspaceTabOverview(
   ws: WorkspaceIdentity,
   cache: RemoteServerLayoutCache,
   desktopOverlay?: PureClientDesktopOverlay | null,

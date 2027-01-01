@@ -2,6 +2,7 @@ import type {
   AgentJournalBoundedPayload,
   AgentJournalItemBody
 } from '../../agent-session/journal/agent-session-journal-types'
+import { dropPartialSearchPreviewGrapheme } from '#shared/file-search/search-match-line-parts'
 import {
   ANSI_INTRODUCER_PATTERN,
   CSI_SEQUENCE_PATTERN,
@@ -106,14 +107,17 @@ export function nativeChatToolFullPayload(
 /** The line that stands where a shortened output's rest is missing. */
 export const NATIVE_CHAT_CUT_OUTPUT = /\n… \(\d+ bytes\)$/
 
+// Why: imported CLI sessions cut long output with the journal's own marker, not the one above.
+const IMPORTED_CUT_OUTPUT = /\n\[Orca: output truncated \u2014 \d+ bytes total, digest [0-9a-f]+\]$/
+
 /** What a command's closed-up output shows: its end, or its start where only that is here. */
 export function nativeChatCommandOutputPreview(output: string): { text: string; atEnd: boolean } {
-  const atEnd = !NATIVE_CHAT_CUT_OUTPUT.test(output)
+  const atEnd = !NATIVE_CHAT_CUT_OUTPUT.test(output) && !IMPORTED_CUT_OUTPUT.test(output)
   return {
     atEnd,
     text:
       atEnd && output.length > MAX_TOOL_DETAIL_LENGTH
-        ? `…${sliceTailAtCodeUnitLimit(output, MAX_TOOL_DETAIL_LENGTH)}`
+        ? `…${dropPartialSearchPreviewGrapheme(output, sliceTailAtCodeUnitLimit(output, MAX_TOOL_DETAIL_LENGTH))}`
         : truncateToolDetail(output)
   }
 }

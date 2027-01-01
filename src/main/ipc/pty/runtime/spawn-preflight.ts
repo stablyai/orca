@@ -1,3 +1,4 @@
+import { withManagedDataAccount } from '../../../managed-data-accounts/launch-environment'
 import { withClaudeProfileTerminalEnv } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { customCliNamesClaudeFolder } from '../../../claude-accounts/runtime-auth/pane-launch-account'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
@@ -110,7 +111,7 @@ export async function prepareRuntimePtySpawn(
   ctx.gitBashAvailable = target.gitBashAvailable
   ctx.wslHoldReadAnchor = target.wslHoldReadAnchor
   ctx.codexSelectionTarget = target.codexSelectionTarget
-  const namesClaudeFolder = customCliNamesClaudeFolder(args.env)
+  const namesClaudeFolder = customCliNamesClaudeFolder(args.env, ctx.codexSelectionTarget)
   if (!namesClaudeFolder) {
     args.env = withClaudeProfileTerminalEnv(args.env, ctx.codexSelectionTarget)
   }
@@ -159,6 +160,7 @@ export async function prepareRuntimePtySpawn(
   }
   const hostEnv = await resolvePtySpawnHostEnv({
     savedRestore: args.resumeOrigin === 'saved' && !codexAccountRestart,
+    isRemote: Boolean(args.connectionId),
     savedCodexAccountId: codexAccountRestart ? undefined : ctx.savedCodexAccountId,
     launchAgent: args.launchAgent,
     command: args.command,
@@ -199,6 +201,8 @@ export async function prepareRuntimePtySpawn(
         droppedCodexResumeAgentCommand(hostEnv.codexResumeLaunch) ?? args.launchConfig.agentCommand
     }
   }
+  args.launchConfig = withManagedDataAccount(args.launchConfig, hostEnv.dataAccountId)
+  ctx.dataAccountAttachOnly = hostEnv.dataAccountAttachOnly
   ctx.launchCommand = hostEnv.launchCommand
   ctx.codexResumeArgvDropped = hostEnv.codexResumeLaunch.droppedResumeArgv
   ctx.codexResumeUnavailable = hostEnv.codexResumeLaunch.notifyResumeUnavailable

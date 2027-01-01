@@ -1,7 +1,7 @@
 import { LINEAR_ISSUE_API_PAGE_SIZE_MAX } from '#shared/linear/issue-read-limits'
 import { linearError } from './linear-access-errors'
 
-export type LinearPageVariables = { first: number; after?: string }
+type LinearPageVariables = { first: number; after?: string }
 
 export type LinearConnection<T> = {
   nodes?: T[] | null

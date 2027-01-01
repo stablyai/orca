@@ -210,6 +210,8 @@ export type SessionAccumulator = {
   title: string | null
   fallbackTitle: string | null
   cwd: string | null
+  // Claude only: a resume in another folder leaves cwd at the first one.
+  latestCwd?: string
   branch: string | null
   model: string | null
   filePath: string

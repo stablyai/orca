@@ -2,6 +2,8 @@ import { useEffect, useSyncExternalStore } from 'react'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import { workspaceExecutionHostsMatch } from '../../navigation/route-param-reader'
 import { MOTION_ROLES } from '../../components/motion/motion-roles'
+import { translate } from '../../i18n/mobile-i18n'
+import { newerHostFeature } from '../creation/create-error-words'
 import { createWorkspaceErrorMessage } from '../creation/runtime/new-workspace-create-copy'
 import type { LauncherSend } from '../launcher/launcher-sent-drafts'
 
@@ -13,9 +15,20 @@ export type SentPlace = {
   computer?: string
   /** What was typed; empty for a workspace with no task. */
   task?: string
+  /** A chat started in a workspace that was already there, or with a bot. */
+  thread?: true
+  /** That workspace's name. */
+  workspace?: string
 }
 
-type CreatedWorkspace = { worktreeId: string; name: string; warning?: string }
+type CreatedWorkspace = {
+  worktreeId: string
+  name: string
+  warning?: string
+  /** Where a thread opens. */
+  paneKey?: string
+  expectedPeerFingerprint?: string
+}
 
 export type SentWorkspace = SentPlace & {
   id: number
@@ -41,7 +54,11 @@ export type WorkspaceSendResult =
   | { created: CreatedWorkspace; restore?: 'prompt' }
   | { failed: string; uncertain: boolean }
 
-export type WorkspaceSend = { finish: (result: WorkspaceSendResult) => Promise<void> }
+export type WorkspaceSend = {
+  /** Resolves once a relaunch would know that the computer was asked. */
+  ask: () => Promise<void>
+  finish: (result: WorkspaceSendResult) => Promise<void>
+}
 
 // In memory: a create cut off with its app comes back as a draft instead.
 let sent: readonly SentWorkspace[] = []
@@ -101,6 +118,7 @@ export function trackSentWorkspace(
   const id = ++lastId
   update([...sent, { ...place, id, hostId, state: { kind: 'creating' }, ...newsUnlessSeen() }])
   return {
+    ask: async () => draft?.ask(),
     finish: async (result) => {
       const state: SentWorkspace['state'] =
         'failed' in result
@@ -109,16 +127,24 @@ export function trackSentWorkspace(
       update(
         sent.map((entry) => (entry.id === id ? { ...entry, state, ...newsUnlessSeen() } : entry))
       )
-      await draft?.finish(draftResult(result))
+      await draft?.finish(draftResult(result, place))
     }
   }
 }
 
 /** The launcher says only why a text is back in it. */
-export function draftResult(result: WorkspaceSendResult): Parameters<LauncherSend['finish']>[0] {
+export function draftResult(
+  result: WorkspaceSendResult,
+  { workspace }: SentPlace
+): Parameters<LauncherSend['finish']>[0] {
   if ('failed' in result) {
-    // A line per send, though Git says it in several.
-    return { restore: 'all', notice: result.failed.replace(/\s*\n\s*/g, ' ') }
+    return {
+      restore: 'all',
+      // A line per send, though Git says it in several.
+      notice: result.failed.replace(/\s*\n\s*/g, ' '),
+      // The update notice is known by its code alone.
+      from: newerHostFeature(result.failed, translate) === null ? workspace : undefined
+    }
   }
   const { created, restore } = result
   return restore

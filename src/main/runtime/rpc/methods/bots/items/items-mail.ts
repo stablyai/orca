@@ -224,6 +224,21 @@ export async function sendBotItemMail(
   runtime: OrcaRuntimeService,
   owed: BotItemMail
 ): Promise<boolean> {
+  // Settling an answered question must not tell a waiting worker its coordinator stopped before the answer's mail lands.
+  const releases = answeredChatQuestions(owed.changes).map(({ sessionId }) =>
+    runtime.parts.bots.holdQuestionSession(sessionId)
+  )
+  try {
+    return await mailBotItemChanges(runtime, owed)
+  } finally {
+    releases.forEach((release) => release())
+  }
+}
+
+async function mailBotItemChanges(
+  runtime: OrcaRuntimeService,
+  owed: BotItemMail
+): Promise<boolean> {
   const db = runtime.parts.orchestration.getOrchestrationDb()
   const id = botItemMailId(owed.id)
   if (db.inbox.getMessageById(id) || notedSelfEchoes.get(db)?.has(owed.id)) {
@@ -314,7 +329,8 @@ export async function sendBotItemMail(
         uid: item.uid,
         number: item.number,
         eventId: botItemEventId(event.id),
-        kind: event.kind
+        kind: event.kind,
+        ...(event.actor.kind === 'owner' ? { byPerson: true } : {})
       })),
       ...(itemOwner ? { itemOwner } : {}),
       ...(ownerSourced ? { ownerSourced: true } : {}),

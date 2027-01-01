@@ -1,11 +1,23 @@
 // Slack readers cannot open private host paths; reduce recognized targets without file I/O.
 
-import { HOME_PREFIX, REFERENCE, STARTS_LOCAL } from './slack-local-path-patterns'
+import {
+  CJK_TEXT,
+  DELIMITED_PATH_BEFORE_PROSE,
+  HOME_PREFIX,
+  PATH_BEFORE_PROSE,
+  REFERENCE,
+  SPACED_ACCOUNT,
+  STARTS_LOCAL,
+  STILL_PRIVATE
+} from './slack-local-path-patterns'
 
 const URL_STOP = /[\s<>"'\x60]/
 const MARKDOWN_URL_STOP = /\s/
 const TRAILING_PUNCTUATION = /[.,;:!?]/
 const MAX_MARKDOWN_TARGET_CHARS = 4096
+const MAX_SPLIT_CHARS = 1024
+const WORDS = /[\p{sc=Latin}\p{N}]+|[^\P{L}\p{sc=Latin}]+/gu
+const DELIMITER = /["'\x60]/
 
 type MarkdownDelimiters = { ends: Int32Array; uriStops: Int32Array }
 type MarkdownValidation = { delimiters?: MarkdownDelimiters }
@@ -33,8 +45,15 @@ function targetOf(raw: string): string {
   return trimmed.startsWith('<') && trimmed.endsWith('>') ? trimmed.slice(1, -1) : trimmed
 }
 
+// `/home` on its own names nobody's folder, and is a page of many web apps. After its `/`, even `#x` can be a folder.
+const HOME_PAGE =
+  /^\/home(?:\/?|[?#][^\\/]*|[\uff0c\u3002\u3001\uff1b\uff1a\uff01\uff1f\uff09\u201d\u2019\u00bb\u300d\u300f\u3011\u300b][^\\/]*)$/
+
 /** A local path's file name; the home folder itself is `~`. Never empty. */
 function nameOf(path: string): string {
+  if (HOME_PAGE.test(path)) {
+    return path
+  }
   const home = HOME_PREFIX.exec(path)?.[0]
   if (home !== undefined && /^[\\/]*$/.test(path.slice(home.length))) {
     return '~'
@@ -222,10 +241,36 @@ function bareTargetEnd(path: string): number {
   return end
 }
 
+function barePathName(path: string): string {
+  const end = bareTargetEnd(path)
+  return nameOf(path.slice(0, end)) + path.slice(end)
+}
+
+/** Shortens a bare match, keeping prose that runs on after its path unless that would show an account name. */
+function bareText(whole: string, delimited: boolean): string {
+  const pattern = delimited ? DELIMITED_PATH_BEFORE_PROSE : PATH_BEFORE_PROSE
+  const path =
+    whole.length <= MAX_SPLIT_CHARS && CJK_TEXT.test(whole) ? pattern.exec(whole)?.[0] : undefined
+  if (path !== undefined) {
+    const split = barePathName(path) + redactLocalPaths(whole.slice(path.length), delimited)
+    const showsSpacedAccount = [...whole.matchAll(SPACED_ACCOUNT)].some(([, account = '']) =>
+      account.match(WORDS)?.some((word) => split.includes(word))
+    )
+    if (!STILL_PRIVATE.test(split) && !showsSpacedAccount) {
+      return split
+    }
+  }
+  return barePathName(whole)
+}
+
 // Read a label as it sits before its `]`, so a trailing escape of that bracket survives.
 const redactLabel = (label: string): string => redactLocalPaths(`${label}]`).slice(0, -1)
 
-function localReferenceText(whole: string, groups: Record<string, string | undefined>): string {
+function localReferenceText(
+  whole: string,
+  groups: Record<string, string | undefined>,
+  delimited: boolean
+): string {
   if (groups.image !== undefined) {
     const target = targetOf(groups.image)
     const alt = groups.alt ?? ''
@@ -249,14 +294,13 @@ function localReferenceText(whole: string, groups: Record<string, string | undef
     return label === undefined ? whole : `<${groups.slack}|${label}>`
   }
   if (groups.bare !== undefined) {
-    const end = bareTargetEnd(whole)
-    return nameOf(whole.slice(0, end)) + whole.slice(end)
+    return bareText(whole, delimited)
   }
   return whole
 }
 
 /** Recognized local targets become names or labels; excluded and relative targets stay as written. */
-export function redactLocalPaths(text: string): string {
+export function redactLocalPaths(text: string, insideDelimiters = false): string {
   if (!text) {
     return text
   }
@@ -305,7 +349,11 @@ export function redactLocalPaths(text: string): string {
       }
     }
     const whole = text.slice(match.index, end)
-    const replacement = localReferenceText(whole, groups)
+    const delimited =
+      insideDelimiters ||
+      DELIMITER.test(text[match.index - 1] ?? '') ||
+      DELIMITER.test(text[end] ?? '')
+    const replacement = localReferenceText(whole, groups, delimited)
     if (replacement !== whole) {
       parts.push(text.slice(copied, match.index), replacement)
       copied = end

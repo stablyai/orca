@@ -77,7 +77,7 @@ export function registerGitHubIssueMutationHandlers(
       const result = await addIssueComment(
         repo.path,
         args.number,
-        args.body.trim(),
+        args.body,
         getGitHubRepoConnectionId(repo),
         args.prRepo ?? null,
         getGitHubLocalGitOptionArgs(store, repo)[0],

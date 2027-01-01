@@ -1,4 +1,5 @@
 import { mkdtempSync, rmSync } from 'node:fs'
+import type { AutomationBotTarget } from '#shared/automation-bot-target'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import nacl from 'tweetnacl'
@@ -93,8 +94,22 @@ describe('teammate access from the share list', () => {
         ...(home ? { home } : {})
       }
     })
+    const aliceFromSlack: AutomationBotTarget = {
+      botId: 'bot-1',
+      runsIn: 'new',
+      resultsTo: 'chat',
+      isFor: {
+        kind: 'person',
+        source: 'slack',
+        userId: 'U_ALICE',
+        workspaceId: 'T1',
+        viaAccount: 'acct-alice',
+        role: 'member'
+      }
+    }
     const automations = [
       automation('alice-1', 'bot-1', 'acct-alice'),
+      { id: 'alice-from-slack', enabled: true, bot: aliceFromSlack },
       automation('alice-paused', 'bot-1', 'acct-alice', false),
       automation('alice-other-bot', 'bot-2', 'acct-alice'),
       automation('bo-1', 'bot-1', 'acct-bo'),
@@ -114,7 +129,7 @@ describe('teammate access from the share list', () => {
       'bot-1',
       'share-alice'
     )
-    expect(pause).toHaveBeenCalledExactlyOnceWith(['alice-1'])
+    expect(pause).toHaveBeenCalledExactlyOnceWith(['alice-1', 'alice-from-slack'])
     expect(saved.shares).toEqual([bo])
   })
 

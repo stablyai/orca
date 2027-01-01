@@ -15,6 +15,9 @@ export const RouteBackActiveContext = createContext(true)
 // True when the only way back from this screen is the computer's list, already on screen beside it.
 export const RouteBesideHostListContext = createContext(false)
 
+// Says whether this screen or inner page has been left and is only still sliding away.
+export const RouteLeftContext = createContext<() => boolean>(() => false)
+
 export function useRouteShown(): boolean {
   return useContext(RouteShownContext)
 }
