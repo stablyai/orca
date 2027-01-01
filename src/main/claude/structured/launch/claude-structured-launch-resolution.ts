@@ -287,7 +287,11 @@ export function claudeStructuredLaunchPart(
           ...permission,
           ...discovery,
           ...sessionOptions,
-          hooks: withClaudeChatPluginToolHooks(sessionOptions.hooks, record.location.workspaceId),
+          hooks: withClaudeChatPluginToolHooks(
+            sessionOptions.hooks,
+            record.location.workspaceId,
+            basis.readOnly
+          ),
           ...(promptSuggestions ? { promptSuggestions } : {}),
           extraArgs: {
             // Before the user's Arguments for Claude, so their own --thinking-display wins.

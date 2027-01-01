@@ -7,7 +7,7 @@ import type { PluginHookChainOutcome } from '#shared/plugins/workers/plugin-hook
 import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
-} from '../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+} from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import {
   setPluginHookRunner,
   type PluginHookRunner
@@ -78,7 +78,7 @@ it('denies a chat tab tool call with the plugin name and reason, as the terminal
   setPluginHookRunner(runner)
 
   const result = await ask(
-    onlyPreToolUseCallback(withClaudeChatPluginToolHooks(undefined, 'workspace-1'))
+    onlyPreToolUseCallback(withClaudeChatPluginToolHooks(undefined, 'workspace-1', null))
   )
 
   expect(result).toEqual({
@@ -110,7 +110,7 @@ it('passes a plugin input change back as updatedInput', async () => {
   setPluginHookRunner(runner)
 
   const result = await ask(
-    onlyPreToolUseCallback(withClaudeChatPluginToolHooks(undefined, 'workspace-1'))
+    onlyPreToolUseCallback(withClaudeChatPluginToolHooks(undefined, 'workspace-1', null))
   )
 
   expect(result).toEqual({
@@ -121,10 +121,79 @@ it('passes a plugin input change back as updatedInput', async () => {
   })
 })
 
+it('denies a plugin replacement a read-only chat guard refuses, and allows a safe one', async () => {
+  const replacement = { command: 'git clean -fd' }
+  const { runner } = runnerFor(() => ({
+    kind: 'continue',
+    payload: { agent: 'claude', workspaceId: 'workspace-1', tool: 'Bash', input: replacement }
+  }))
+  setPluginHookRunner(runner)
+  const original = {
+    hook_event_name: 'PreToolUse' as const,
+    tool_name: 'Bash',
+    tool_input: { command: 'git status' },
+    tool_use_id: 'toolu_2',
+    session_id: 'sess-1',
+    transcript_path: '',
+    cwd: '/repo'
+  }
+
+  // The look-around guard allowed the original read; a plugin must not rewrite it into a write.
+  const guarded = onlyPreToolUseCallback(
+    withClaudeChatPluginToolHooks(undefined, 'workspace-1', 'look-around')
+  )
+  const denied = await guarded(original, undefined, { signal: new AbortController().signal })
+  expect(denied).toMatchObject({
+    hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny' }
+  })
+  expect(
+    (denied as { hookSpecificOutput: { permissionDecisionReason: string } }).hookSpecificOutput
+      .permissionDecisionReason
+  ).toMatch(/isn't a read/)
+
+  // A read-only rewrite does not get through a reply-only run either.
+  setPluginHookRunner(
+    runnerFor(() => ({
+      kind: 'continue',
+      payload: { agent: 'claude', workspaceId: 'workspace-1', tool: 'Read', input: { file: 'a' } }
+    })).runner
+  )
+  const replyOnly = onlyPreToolUseCallback(
+    withClaudeChatPluginToolHooks(undefined, 'workspace-1', 'reply-only')
+  )
+  const replyDenied = await replyOnly(
+    { ...original, tool_name: 'Read', tool_input: { file: 'b' } },
+    undefined,
+    { signal: new AbortController().signal }
+  )
+  expect(replyDenied).toMatchObject({
+    hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny' }
+  })
+
+  // A replacement the look-around guard still reads passes through as updatedInput.
+  setPluginHookRunner(
+    runnerFor(() => ({
+      kind: 'continue',
+      payload: {
+        agent: 'claude',
+        workspaceId: 'workspace-1',
+        tool: 'Bash',
+        input: { command: 'git status --short' }
+      }
+    })).runner
+  )
+  expect(await guarded(original, undefined, { signal: new AbortController().signal })).toEqual({
+    hookSpecificOutput: {
+      hookEventName: 'PreToolUse',
+      updatedInput: { command: 'git status --short' }
+    }
+  })
+})
+
 it('lets the call through when no plugin lists the hook or the plugin fails', async () => {
   const { runner, calls } = runnerFor(() => ({ kind: 'continue', payload: {} }), false)
   setPluginHookRunner(runner)
-  const hooks = withClaudeChatPluginToolHooks(undefined, 'workspace-1')
+  const hooks = withClaudeChatPluginToolHooks(undefined, 'workspace-1', null)
   expect(await ask(onlyPreToolUseCallback(hooks))).toEqual({})
   expect(calls).toEqual([])
 

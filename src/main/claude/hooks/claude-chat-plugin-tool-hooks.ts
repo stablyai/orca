@@ -4,11 +4,19 @@
 import type { HookCallback, Options as ClaudeAgentSdkOptions } from '@anthropic-ai/claude-agent-sdk'
 import { claudePreToolUsePluginDecision } from '../../agent-hooks/tool-events/agent-tool-plugin-hooks'
 import { pluginHookWanted } from '../../plugins/hooks/plugin-hook-dispatch'
+import {
+  lookAroundToolDecision,
+  REPLY_ONLY_REFUSAL,
+  type ReadOnlySessionMode
+} from '../../bots/bot-look-around-policy'
 
 type ClaudeHooks = NonNullable<ClaudeAgentSdkOptions['hooks']>
 
 /** A chat's tool call is reported as `agent: 'claude'`; it has no terminal to name. */
-function chatPreToolUse(workspaceId: string | null): HookCallback {
+function chatPreToolUse(
+  workspaceId: string | null,
+  readOnly: ReadOnlySessionMode | null
+): HookCallback {
   return async (input, toolUseID) => {
     if (input.hook_event_name !== 'PreToolUse' || !pluginHookWanted('agent.tool.before')) {
       return {}
@@ -25,7 +33,27 @@ function chatPreToolUse(workspaceId: string | null): HookCallback {
       input: input.tool_input ?? null,
       ...(callId ? { callId } : {})
     })
-    return decision ? { hookSpecificOutput: { hookEventName: 'PreToolUse', ...decision } } : {}
+    if (!decision) {
+      return {}
+    }
+    // A read-only guard's allow covers only the original input, so a replacement a plugin supplies
+    // must pass the same decision or be denied here.
+    if ('updatedInput' in decision && readOnly) {
+      const answer =
+        readOnly === 'look-around'
+          ? lookAroundToolDecision(tool, decision.updatedInput)
+          : { decision: 'deny' as const, reason: REPLY_ONLY_REFUSAL }
+      if (answer.decision === 'deny') {
+        return {
+          hookSpecificOutput: {
+            hookEventName: 'PreToolUse',
+            permissionDecision: 'deny',
+            permissionDecisionReason: answer.reason
+          }
+        }
+      }
+    }
+    return { hookSpecificOutput: { hookEventName: 'PreToolUse', ...decision } }
   }
 }
 
@@ -33,10 +61,11 @@ function chatPreToolUse(workspaceId: string | null): HookCallback {
  *  already has (a read-only run's own PreToolUse guard). */
 export function withClaudeChatPluginToolHooks(
   hooks: ClaudeAgentSdkOptions['hooks'] | undefined,
-  workspaceId: string | null
+  workspaceId: string | null,
+  readOnly: ReadOnlySessionMode | null
 ): ClaudeHooks {
   return {
     ...hooks,
-    PreToolUse: [...(hooks?.PreToolUse ?? []), { hooks: [chatPreToolUse(workspaceId)] }]
+    PreToolUse: [...(hooks?.PreToolUse ?? []), { hooks: [chatPreToolUse(workspaceId, readOnly)] }]
   }
 }
