@@ -10,14 +10,14 @@ import { tableStructuredKey } from '../settings/codex-config-settings-upsert'
 import { stripCodexDaemonOverride } from '../shared-server/codex-daemon-socket-path-guard'
 
 // Allowlist settings written back into the user's canonical Codex config.
-export const PROMOTED_CODEX_SETTING_KEYS = [
+const PROMOTED_CODEX_SETTING_KEYS = [
   'model',
   'model_reasoning_effort',
   'approval_policy',
   'sandbox_mode'
 ] as const
 
-export const PROMOTED_CODEX_TABLE_SETTING_KEYS = {
+const PROMOTED_CODEX_TABLE_SETTING_KEYS = {
   tui: ['status_line', 'status_line_use_colors', 'terminal_title', 'theme'],
   features: ['daemon_auto_start']
 } as const

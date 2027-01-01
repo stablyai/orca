@@ -2,7 +2,8 @@ import '../../pty-subprocess/testing/mock-descendant-sweep'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { seedAttachedRuntimeTerminal } from '../../../ipc/pty/runtime/seed-attached-runtime-terminal'
 import { DaemonServer } from '../daemon-server'
 import { DaemonPtyAdapter } from '../../providers/adapter/daemon-pty-adapter'
 import { getDaemonSocketPath } from '../../launch/daemon-spawner'
@@ -189,12 +190,138 @@ describe.skipIf(process.platform === 'win32')(
     })
 
     afterEach(async () => {
+      vi.restoreAllMocks()
       setPtyHostBindings({})
       clearProviderPtyState(ptyId, { exitProven: true })
       await runtime.parts.exits.onPtyExit(ptyId, 0)
       adapter.dispose()
       await server.shutdown()
       rmSync(dir, { recursive: true, force: true })
+    })
+
+    async function restartDuringOutput(
+      reject = false,
+      [initial, before, during] = ['draft\r\n\x1b[3;', '1Hone\x1b[6n', 'two\x1b[6n']
+    ) {
+      const options = {
+        socketPath: getDaemonSocketPath(dir),
+        tokenPath: join(dir, 'daemon.token'),
+        historyPath: join(dir, 'history'),
+        respawn: async () => {}
+      }
+      adapter.dispose()
+      adapter = new DaemonPtyAdapter(options)
+      await adapter.spawn({ sessionId: ptyId, cols: 80, rows: 24 })
+      sub.emitOutput(initial)
+      await adapter.disconnectOnly()
+      adapter = new DaemonPtyAdapter(options)
+      const chunks: PublishedChunk[] = []
+      bindAdapterOutput(chunks)
+      adapter.onBackgroundStreamEvent((event) => {
+        if (event.kind === 'attachScreen') {
+          runtime.parts.screens.headlessRetention.attachScreens.set(event.id, event.screen)
+        }
+      })
+      const client = adapter.getProviderProcessClient()!
+      const request = client.request.bind(client)
+      // Wait on the wire, since delivery to main may wait for the attach answer.
+      const print = async (data: string) => {
+        const arrived = Promise.withResolvers<void>()
+        const off = client.onEvent((event) => {
+          if (typeof event === 'object' && event && 'event' in event && event.event === 'data') {
+            arrived.resolve()
+          }
+        })
+        sub.emitOutput(data)
+        await arrived.promise
+        off()
+      }
+      let beforeReply = true
+      let duringOverlay = false
+      vi.spyOn(client, 'request').mockImplementation(async (...args) => {
+        if (args[0] === 'takePendingOutput' && duringOverlay) {
+          duringOverlay = false
+          await print(during)
+        }
+        const reply = await request(...args)
+        if (args[0] === 'createOrAttach' && beforeReply) {
+          beforeReply = false
+          duringOverlay = true
+          if (before) {
+            await print(before)
+          }
+          if (reject) {
+            throw new Error('attach refused')
+          }
+        }
+        return reply
+      })
+      return chunks
+    }
+
+    async function attachMain() {
+      const result = await adapter.attach(ptyId)
+      runtime.parts.screens.synchronizePtyOutputSequenceFromProvider(
+        ptyId,
+        result.providerSequence!,
+        0
+      )
+      seedAttachedRuntimeTerminal(runtime, result, undefined)
+      return result
+    }
+
+    it.each([false, true])(
+      'restores a printing terminal before answering queries (concurrent pane %s)',
+      async (pane) => {
+        await restartDuringOutput()
+        const replies: string[] = []
+        vi.spyOn(runtime.parts.views, 'shouldAnswerQueriesForLiveChunk').mockReturnValue(true)
+        vi.spyOn(runtime.parts.ptyHost.ptyController!, 'write').mockImplementation((_, data) => {
+          replies.push(data)
+          return true
+        })
+        const [, adoption] = await Promise.all([attachMain(), pane && adoptPane(adapter)])
+        if (pane) {
+          expect(adoption).toBeTruthy()
+        }
+        const { screens } = runtime.parts
+        const model = screens.headlessTerminals.get(ptyId)!
+        await model.writeChain
+        expect(
+          model.emulator
+            .getVisibleLines()
+            .slice(0, 3)
+            .map((line) => line.trimEnd())
+        ).toEqual(['draft', '', 'onetwo'])
+        expect(replies).toEqual(['\x1b[3;4R', '\x1b[3;7R'])
+        expect(screens.terminalScreens.caughtUpModel(ptyId)).toBe(model)
+      }
+    )
+
+    it('resumes a split escape when output starts during the history overlay', async () => {
+      await restartDuringOutput(false, ['Keep draft\r\n\x1b[2', '', 'K\r\x1b[H\x1b[6n'])
+      const replies: string[] = []
+      vi.spyOn(runtime.parts.views, 'shouldAnswerQueriesForLiveChunk').mockReturnValue(true)
+      vi.spyOn(runtime.parts.ptyHost.ptyController!, 'write').mockImplementation((_, data) => {
+        replies.push(data)
+        return true
+      })
+      const result = await attachMain()
+      const { screens } = runtime.parts
+      const model = screens.headlessTerminals.get(ptyId)!
+      await model.writeChain
+      expect(model.emulator.getVisibleLines()[0].trimEnd()).toBe('Keep draft')
+      expect(replies).toEqual(['\x1b[1;1R'])
+      expect(result.providerSequence).toMatchObject({ value: 15, snapshotValue: 24 })
+      expect(model.outputSequence).toBe(24)
+      expect(screens.terminalScreens.caughtUpModel(ptyId)).toBe(model)
+    })
+
+    it('delivers output once even when the attach rejects', async () => {
+      const chunks = await restartDuringOutput(true)
+      await expect(adapter.attach(ptyId)).rejects.toThrow('attach refused')
+      sub.emitOutput('after')
+      await expect.poll(() => chunks.map((c) => c.data)).toEqual(['1Hone\x1b[6n', 'after'])
     })
 
     it('re-anchors provider offset on completePaneAdoption after consecutive socket drops so post-snapshot output is never dropped', async () => {

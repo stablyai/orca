@@ -239,7 +239,7 @@ async function removeWatch(key: string): Promise<void> {
 
 const WORKTREE_BASE_WATCH_SYNC_CONCURRENCY = 8
 
-export async function syncWorktreeBaseDirectoryWatchers(
+async function syncWorktreeBaseDirectoryWatchers(
   store: Store,
   mainWindow: BroadcastableWindow | null
 ): Promise<void> {

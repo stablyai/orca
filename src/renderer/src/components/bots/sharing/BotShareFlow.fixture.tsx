@@ -431,3 +431,32 @@ export const skillsLinkedIn = defineFixture({
   render: flow(builder, null),
   interact: () => click('Skills')
 })
+/** Values too long for their row are cut at the end: many skills, and a note without spaces. */
+export const longValues = defineFixture({
+  ...base,
+  setup: () =>
+    stub({
+      prepare: async () => {
+        const { available } = candidate()
+        const skills = [
+          'orca',
+          'website',
+          'release-notes',
+          'changelog-style',
+          'incident-review',
+          'customer-replies',
+          'weekly-metrics',
+          'design-tokens'
+        ].map((name) => ({ name, description: '', homePath: `skills/${name}` }))
+        return ok({
+          candidate: candidate({ available: { ...available, skills } }),
+          last: {
+            selection: {},
+            setupNote:
+              '最初にリポジトリのパスを設定してください。次にブラウザで課題管理サービスへログインし、通知先のチャンネルを選んでから毎週の予定を有効にします。'
+          }
+        })
+      }
+    }),
+  render: flow(builder, shared('digest-then'))
+})

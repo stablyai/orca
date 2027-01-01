@@ -10,7 +10,7 @@ import { clearNativeWindowsConptyPty } from '../../../runtime/terminal/output/te
 import {
   clearHiddenRendererPtyDeliveryState,
   isHiddenRendererPty
-} from '../delivery/pty-hidden-delivery-gate'
+} from '../../../pty/delivery/pty-hidden-delivery-gate'
 import { agentSessionOwners } from '../pane/agent-session-owners'
 import {
   paneKeyPtyId,
@@ -32,7 +32,7 @@ import {
   rendererVisibilityKnownPtys,
   visibleRendererPtys,
   visibleRendererPtySince
-} from '../delivery/visibility-state'
+} from '../../../pty/delivery/visibility-state'
 
 type CleanupOptions = { exitProven?: true; keepAccount?: true }
 

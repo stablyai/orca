@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useFocusEffect } from 'expo-router'
-import { ActivityIndicator, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import { onPageAppInactive } from '../../mobile-web-shell/bridge/page-lifecycle/bridge-app-inactive'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useDocumentOpener } from '../../platform/document-viewing/document-opener'
 import {
   DocumentHostOutdatedError,
@@ -16,6 +15,7 @@ import { MobileLoadErrorState, MobileStateButton } from '../../components/feedba
 import { translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../theme/themed-styles'
+import { WaitSpinner } from '../../components/feedback/WaitSpinner'
 
 type State =
   | { status: 'opening' }
@@ -68,7 +68,6 @@ export function MobileDocumentPreview({
   kind: DocumentKind
 }) {
   const styles = useThemedStyles(filePreviewStylesSheet)
-  const colors = useMobileColors()
   const copy = useDocumentCopy(kind)
   const opener = useDocumentOpener(kind)
   const [state, setState] = useState<State>({ status: 'idle' })
@@ -128,10 +127,9 @@ export function MobileDocumentPreview({
   }
   if (state.status === 'opening') {
     return (
-      <View style={styles.state}>
-        <ActivityIndicator color={colors.textSecondary} />
+      <WaitSpinner style={styles.state}>
         <Text style={styles.stateText}>{copy.opening}</Text>
-      </View>
+      </WaitSpinner>
     )
   }
   return (

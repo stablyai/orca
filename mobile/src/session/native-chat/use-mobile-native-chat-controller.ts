@@ -1,6 +1,6 @@
-import { sessionTabPaneKey } from '../../../../src/shared/remote-runtime/session-graph/session-tab-pane-key'
+import { sessionTabPaneKey } from '#shared/remote-runtime/session-graph/session-tab-pane-key'
 import { useNotificationReplyChatDraft } from '../../notifications/reply/use-notification-reply-chat-draft'
-import { asyncQuestionSourceScope } from '../../../../src/shared/native-chat/input/native-chat-ask'
+import { asyncQuestionSourceScope } from '#shared/native-chat/input/native-chat-ask'
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { useMobileNativeChatDrafts } from './composer/drafts/use-mobile-native-chat-drafts'
 import { useMobileNativeChatWorkspaceCatalog } from './composer/attachments/use-mobile-native-chat-workspace-catalog'
@@ -18,7 +18,9 @@ import { useMobileBridgeChatPromptWrites } from './input/prompts/use-mobile-brid
 import { useMobileNativeChatActiveResolution } from './conversation/use-mobile-native-chat-active-resolution'
 import { useClaimTerminalAskDraft } from './input/prompts/mobile-native-chat-prompt-drafts'
 import { useMobileNativeChatPromptController } from './input/prompts/use-mobile-native-chat-prompt-controller'
-import { nativeChatPendingSendPlacement } from '../../../../src/shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
+import { nativeChatPendingSendPlacement } from '#shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
+import { TERMINAL_SEND_PRECEDING_WRITES_RUNTIME_CAPABILITY } from '#shared/terminal/runtime-policy/terminal-runtime-capabilities'
+import { agentStatusAuthorityObservedAt } from '#shared/agent-status/contracts/agent-status-freshness'
 import { mobileNativeChatScopeKey } from './conversation/mobile-native-chat-scope-key'
 import {
   BARE_GITHUB_REFERENCES_SWITCH,
@@ -26,6 +28,9 @@ import {
   useMobileNativeChatDisplaySwitch
 } from './preferences/use-mobile-native-chat-display-switch'
 import { useMobileNativeChatCiResultLines } from './preferences/use-mobile-native-chat-ci-result-lines'
+
+/** How far a computer's clock may run behind the phone when it has told no time of its own. */
+const CLOCK_DRIFT_MS = 60_000
 
 export function useMobileNativeChatController(
   args: MobileNativeChatControllerArgs
@@ -88,7 +93,9 @@ export function useMobileNativeChatController(
     readSeededLaunchDraftSeed,
     clearDraftForSend,
     restoreRejectedDraft,
-    acceptSend,
+    showSend,
+    refuseSend,
+    withdrawSend,
     holdUnconfirmedSend
   } = useMobileNativeChatDrafts({
     hostId,
@@ -118,9 +125,13 @@ export function useMobileNativeChatController(
     ? client != null && activeChatSessionId != null && connState === 'connected'
     : nativeChatInputLeaseReady && connState === 'connected' && activeChatAgentConfirmed
 
+  const sendsWhole =
+    args.hostCapabilities?.includes(TERMINAL_SEND_PRECEDING_WRITES_RUNTIME_CAPABILITY) === true
+
   const { stop: handleNativeChatStop, ...bridgePromptWrites } = useMobileBridgeChatPromptWrites({
     client,
     enabled: inputSendable && !activeChatStructured,
+    sendsWhole,
     handleRef: activeHandleRef,
     deviceTokenRef,
     agentRef: activeChatAgentRef,
@@ -170,16 +181,32 @@ export function useMobileNativeChatController(
     () =>
       chatPending.map((entry) => ({
         ...entry,
-        pendingSend: nativeChatPendingSendPlacement(entry, workingEpoch)
+        pendingSend:
+          entry.delivery === 'rejected'
+            ? ('queued' as const)
+            : nativeChatPendingSendPlacement(entry, workingEpoch)
       })),
     [chatPending, workingEpoch]
   )
+  const statusObservedAt = nativeChatStatus
+    ? agentStatusAuthorityObservedAt(nativeChatStatus)
+    : null
   const captureTerminalSendOrigin = useCallback(
     (text: string, sentAt?: number) => {
       const origin = captureSendOrigin(text, sentAt)
-      return origin ? { ...origin, queuedDuringWorkingEpoch: workingEpoch } : null
+      if (!origin) {
+        return null
+      }
+      // No session to name a row yet: only the computer's own clock tells its history from the sent row.
+      const boundary = origin.pendingKey
+        ? origin.boundary
+        : {
+            ...origin.boundary,
+            afterMessageTimestamp: statusObservedAt ?? origin.sentAt - CLOCK_DRIFT_MS
+          }
+      return { ...origin, boundary, queuedDuringWorkingEpoch: workingEpoch }
     },
-    [captureSendOrigin, workingEpoch]
+    [captureSendOrigin, statusObservedAt, workingEpoch]
   )
 
   const workspaceCatalog = useMobileNativeChatWorkspaceCatalog(args, activeChatAgent)
@@ -193,6 +220,7 @@ export function useMobileNativeChatController(
   } = useMobileNativeChatMessageSend({
     client,
     enabled: inputSendable && !activeChatStructured,
+    sendsWhole,
     handleRef: activeHandleRef,
     deviceTokenRef,
     agentRef: activeChatAgentRef,
@@ -201,7 +229,9 @@ export function useMobileNativeChatController(
     readSeededLaunchDraftSeed,
     clearDraftForSend,
     restoreRejectedDraft,
-    acceptSend,
+    showSend,
+    refuseSend,
+    withdrawSend,
     holdUnconfirmedSend,
     onSendError
   })
@@ -274,6 +304,7 @@ export function useMobileNativeChatController(
     setChatComposerText,
     getChatComposerEditGeneration,
     chatPending: placedChatPending,
+    withdrawChatSend: withdrawSend,
     chatImagePreviewsByMessageId: activeChatStructured
       ? structuredNativeChat.imagePreviewsByMessageId
       : chatImagePreviewsByMessageId,

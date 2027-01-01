@@ -9,6 +9,7 @@ import { teammateTerminalStart } from '../../session-tabs/person/teammate-worksp
 import { runtimeSplitPlacement } from '../layout/runtime-terminal-spawn-placement'
 import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
 import { recordFreshLaunch } from './launch-evidence'
+import { customCliAgentIdFromEnv } from '#shared/agent-launch/custom-cli-agents'
 import { awaitTerminalLaunchPaint } from '../input/terminal-command-paint-record'
 import { recordPtySurface } from '../surface/pty-recorded-surface-topology'
 import { paneStartFailure } from '../surface/pane-start-statuses'
@@ -29,9 +30,9 @@ import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-
 // Allows a cold macOS lsof; past it the split starts in its fallback cwd.
 const SPLIT_CWD_LOOKUP_MS = 1000
 
-export type SplitPaneSource = { worktreeId: string; tabId: string; leafId: string }
+type SplitPaneSource = { worktreeId: string; tabId: string; leafId: string }
 
-export type SplitPaneInMainOptions = Pick<TerminalCreateOptions, 'terminalImageViewerSupported'> & {
+type SplitPaneInMainOptions = Pick<TerminalCreateOptions, 'terminalImageViewerSupported'> & {
   direction: 'horizontal' | 'vertical'
   /** The caller's id for the new pane; main refuses one another pane holds. */
   newLeafId?: string
@@ -53,7 +54,7 @@ export type SplitPaneInMainOptions = Pick<TerminalCreateOptions, 'terminalImageV
   preAllocatedHandle?: string
 }
 
-export type MainPaneSplitsHost = {
+type MainPaneSplitsHost = {
   getPtyController(): RuntimePtyController | null
   getStore(): RuntimeStore | null
   resolveLaunchScope: ResolveTerminalLaunchScope
@@ -109,6 +110,7 @@ export class MainPaneSplits {
     const preAllocatedHandle = opts.preAllocatedHandle ?? this.host.createHandle()
     const launch: { workspace?: TerminalWorkspaceLaunchScope } = {}
     // Main writes the pane, and its frame draws it starting, before the slow launch and cwd lookups.
+    const launchStart = this.starts.launchRecords.startNow()
     const result = await spawnInAdmittedPane(this.host.getStore(), controller, {
       ...this.starts.inputs.firstPaneSize({
         workspaceId: source.worktreeId,
@@ -164,6 +166,11 @@ export class MainPaneSplits {
     }
     if (!result.isReattach) {
       recordFreshLaunch(createdPty)
+      this.starts.launchRecords.recordCustomCli(
+        createdPty,
+        customCliAgentIdFromEnv(opts.env),
+        launchStart
+      )
       awaitTerminalLaunchPaint(createdPty, opts.command)
     }
     recordPtySurface(this.starts.identity, createdPty)

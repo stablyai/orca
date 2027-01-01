@@ -49,6 +49,7 @@ export function classifyRichMarkdownEditorLink(rawUrl: string): RichMarkdownEdit
 
 export function useMobileRichMarkdownEditorController({
   content,
+  savedFrom,
   editable,
   onChange,
   onFormatStateChange,
@@ -70,10 +71,15 @@ export function useMobileRichMarkdownEditorController({
   )
 
   useEffect(() => {
-    if (readyRef.current && currentEditorContentRef.current !== content) {
-      applyContent(content)
+    if (!readyRef.current || currentEditorContentRef.current === content) {
+      return
     }
-  }, [applyContent, content])
+    if (currentEditorContentRef.current === savedFrom) {
+      currentEditorContentRef.current = content
+      return
+    }
+    applyContent(content)
+  }, [applyContent, content, savedFrom])
 
   useEffect(() => {
     if (readyRef.current) {

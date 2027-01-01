@@ -1,9 +1,12 @@
 import { Text, View, type StyleProp, type ViewStyle } from 'react-native'
 import { radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useCappedType } from '../../theme/use-capped-type'
 
 const SIZE = 18
 const RING = 2
+/** Past this the pill turns into a tall oval and covers the icon it sits on. */
+const MAX_TEXT_SCALE = 1.1
 
 /**
  * What needs you, counted: a red pill with white figures; nothing at 0.
@@ -19,6 +22,7 @@ export function CountBadge({
   style?: StyleProp<ViewStyle>
 }) {
   const styles = useThemedStyles(stylesSheet)
+  const figures = useCappedType(type.countBadge, MAX_TEXT_SCALE)
   if (count <= 0) {
     return null
   }
@@ -26,7 +30,7 @@ export function CountBadge({
     <View
       style={[styles.badge, ringColor ? [styles.ringed, { borderColor: ringColor }] : null, style]}
     >
-      <Text numberOfLines={1} style={styles.text}>
+      <Text numberOfLines={1} style={[styles.text, figures]}>
         {count > 99 ? '99+' : count}
       </Text>
     </View>
@@ -50,5 +54,5 @@ const stylesSheet = themedStyleSheet((colors) => ({
     minHeight: SIZE + RING * 2,
     borderWidth: RING
   },
-  text: { ...type.countBadge, color: colors.onCountBadge }
+  text: { color: colors.onCountBadge }
 }))

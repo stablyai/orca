@@ -8,10 +8,10 @@ import {
 } from '../../../terminal/input/terminal-input-admission'
 import { isComposerOccupiedRefusal } from '../../../terminal/input/occupied-agent-composer'
 import { defineMethod } from '../../core'
-import { isUntypedTerminalInput } from '../../../../../shared/terminal/input/terminal-untyped-input'
+import { isUntypedTerminalInput } from '#shared/terminal/input/terminal-untyped-input'
 import { assertTerminalAgentSendable } from '../../terminal/terminal-agent-send-guard'
-import { TerminalSend } from '../../../../../shared/rpc-contract/terminal/terminal-unary-params'
-import type { RuntimeTerminalSend } from '../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
+import { TerminalSend } from '#shared/rpc-contract/terminal/terminal-unary-params'
+import type { RuntimeTerminalSend } from '#shared/terminal/runtime/runtime-terminal-send-contract'
 import {
   assertTerminalSendExactPtyBinding,
   canonicalMobileViewportClient,
@@ -30,6 +30,7 @@ import {
   observeReplayedTerminalPrompt
 } from './terminal-prompt-receipt'
 import { reserveEmptyTerminalDraft } from './terminal-empty-draft-reservation'
+import { answeredPromptAssertion } from './terminal-send-answered-prompt'
 import { observeQuestionAnswerSend } from './terminal-send-question-answered'
 import {
   TERMINAL_INPUT_SESSION_METHOD,
@@ -170,19 +171,7 @@ export const TERMINAL_SEND_METHODS = [
             return refusedSend(params.terminal, refusedReason)
           }
         }
-        const { requireStartupDialog } = params
-        // Checked right before the bytes go out: the card's keys are aimed from the screen it was read off.
-        const assertStartupDialogCurrent =
-          requireStartupDialog !== undefined
-            ? (ptyId?: string): void => {
-                if (
-                  !ptyId ||
-                  !runtime.parts.agents.claimStartupDialogChoice(ptyId, requireStartupDialog)
-                ) {
-                  throw new Error('terminal_guard_not_writable')
-                }
-              }
-            : undefined
+        const assertPromptCurrent = answeredPromptAssertion(params, runtime)
         const reserveReply = params.requireEmptyDraft
           ? await reserveEmptyTerminalDraft(
               {
@@ -200,13 +189,13 @@ export const TERMINAL_SEND_METHODS = [
         const beforeWrite =
           assertSequenceBinding ||
           assertSendPreconditions ||
-          assertStartupDialogCurrent ||
+          assertPromptCurrent ||
           (orchestrationMutation && params.agentPrompt === true)
             ? async (ptyId?: string): Promise<void> => {
                 assertSequenceBinding?.(ptyId)
                 await assertSendPreconditions?.(ptyId)
                 assertSequenceBinding?.(ptyId)
-                assertStartupDialogCurrent?.(ptyId)
+                assertPromptCurrent?.(ptyId)
                 if (orchestrationMutation && params.agentPrompt === true) {
                   markMutationEffectPossible?.()
                 }
@@ -226,7 +215,7 @@ export const TERMINAL_SEND_METHODS = [
           mobileFloorClaim,
           params.inputKind !== 'query-reply' && leaf?.ptyId ? mobileFloorClientId : null,
           reserveReply,
-          Boolean(canonicalClient)
+          Boolean(canonicalClient) && !params.clearInput && !params.precedingWrites
         )
         const answered = observeQuestionAnswerSend(params, runtime)
         const afterWrite = terminalSendAfterWrite(

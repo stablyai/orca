@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
-import type { NativeChatBackgroundTaskBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
-import { nativeChatBackgroundTaskRun } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-background-task-run'
+import type { NativeChatBackgroundTaskBlock } from '#shared/native-chat/native-chat-types'
+import { nativeChatBackgroundTaskRun } from '#shared/native-chat/transcript/turns/native-chat-background-task-run'
 import { ChevronRight, CircleAlert } from 'lucide-react-native'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
@@ -24,7 +24,7 @@ import {
 import {
   nativeChatLooksLikeCommand,
   nativeChatTidyCommand
-} from '../../../../../../src/shared/native-chat/tools/native-chat-tidy-command'
+} from '#shared/native-chat/tools/native-chat-tidy-command'
 import { EVENT_GLYPH_SIZE } from './MobileNativeChatEventRow'
 
 export function MobileNativeChatBackgroundTaskRun({

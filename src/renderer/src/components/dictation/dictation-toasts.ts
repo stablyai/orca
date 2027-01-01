@@ -54,7 +54,7 @@ export function showDictationNoModelToast(): void {
   toast(
     translate(
       'auto.components.dictation.DictationController.noModel',
-      'No speech model selected. Download one in Settings > Voice.'
+      'No speech model selected. Download one in Settings > Chat & voice > Voice.'
     ),
     // Held keys and repeated presses replace this toast instead of stacking it.
     { id: 'dictation-no-model', action: openVoiceSettingsAction() }
@@ -65,7 +65,7 @@ export function showDictationDisabledToast(): void {
   toast(
     translate(
       'auto.components.dictation.DictationController.disabled',
-      'Voice dictation is disabled. Enable it in Settings > Voice.'
+      'Voice dictation is disabled. Enable it in Settings > Chat & voice > Voice.'
     ),
     { action: openVoiceSettingsAction() }
   )
@@ -142,7 +142,7 @@ export function showDictationStartErrorToast(message: string): void {
     toast(
       translate(
         'auto.components.dictation.DictationController.modelNeedsUpdate',
-        'Your speech model needs an update to keep working. Update it to the faster version in Settings > Voice.'
+        'Your speech model needs an update to keep working. Update it to the faster version in Settings > Chat & voice > Voice.'
       ),
       { action: openVoiceSettingsAction() }
     )
@@ -150,7 +150,7 @@ export function showDictationStartErrorToast(message: string): void {
     toast(
       translate(
         'auto.components.dictation.DictationController.notReady',
-        'Speech model not ready. Download it in Settings > Voice.'
+        'Speech model not ready. Download it in Settings > Chat & voice > Voice.'
       ),
       { action: openVoiceSettingsAction() }
     )
@@ -158,7 +158,7 @@ export function showDictationStartErrorToast(message: string): void {
     toast(
       translate(
         'auto.components.dictation.DictationController.unknownModel',
-        'Selected model is no longer available. Please choose another in Settings > Voice.'
+        'Selected model is no longer available. Please choose another in Settings > Chat & voice > Voice.'
       ),
       { action: openVoiceSettingsAction() }
     )

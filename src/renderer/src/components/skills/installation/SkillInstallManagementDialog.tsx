@@ -5,9 +5,9 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type {
   ManagedSkillInstall,
   SkillInstallResult
-} from '../../../../../shared/skills/installation/skill-install-contract'
-import type { SkillBundleInstallResult } from '../../../../../shared/skills/installation/skill-bundle-install-contract'
-import type { SkillCloudPackageDetails } from '../../../../../shared/skills/sharing/skill-cloud-contract'
+} from '#shared/skills/installation/skill-install-contract'
+import type { SkillBundleInstallResult } from '#shared/skills/installation/skill-bundle-install-contract'
+import type { SkillCloudPackageDetails } from '#shared/skills/sharing/skill-cloud-contract'
 import { notifyInstalledAgentSkillsChanged } from '@/hooks/skills/discovery/installed-agent-skill-discovery'
 import { skillInstallManagementCopy } from './skill-install-management-copy'
 import { useSkillInstallProgress } from './skill-install-progress-state'
@@ -22,7 +22,7 @@ import {
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { SkillInstallManagementDialogContent } from './SkillInstallManagementDialogContent'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 
 export function SkillInstallManagementDialog({
   open,
@@ -330,12 +330,22 @@ export function SkillInstallManagementDialog({
       const summary = summarizeManagedSkillRemoval(operations, selected.installs.length)
       setResult(summary.lastResult)
       setNotice(summary.notice)
-      if (summary.removed > 0) {
+      // A partial removal also deletes the receipt, but the summary only counts `removed`.
+      const receiptsChanged = operations.some(
+        (operation) =>
+          operation.status === 'ok' &&
+          (operation.value.status === 'removed' || operation.value.status === 'partial')
+      )
+      if (receiptsChanged) {
         notifyInstalledAgentSkillsChanged()
       }
       const kept = operations.find((operation) => operation.status === 'kept-for-host')
-      if (summary.complete || kept) {
+      if (summary.complete || kept || receiptsChanged) {
         await load()
+      }
+      // load() clears the notice; only a mixed removal still needs it.
+      if (!summary.complete && !kept) {
+        setNotice(summary.notice)
       }
       if (kept?.status === 'kept-for-host') {
         setError(managedRemovalKeptForHost(kept, t))

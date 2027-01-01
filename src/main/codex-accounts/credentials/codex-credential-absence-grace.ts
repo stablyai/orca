@@ -6,10 +6,10 @@ import {
   type StoredCodexCredentialState
 } from './managed-codex-auth-readiness'
 
-export const CODEX_CREDENTIAL_ABSENCE_GRACE_MS = 5_000
-export const CODEX_CREDENTIAL_ABSENCE_MAX_TRACKED_PATHS = 512
+const CODEX_CREDENTIAL_ABSENCE_GRACE_MS = 5_000
+const CODEX_CREDENTIAL_ABSENCE_MAX_TRACKED_PATHS = 512
 
-export type CodexCredentialAbsenceVerdict = {
+type CodexCredentialAbsenceVerdict = {
   state: StoredCodexCredentialState
   /** Whether the observed credential state is settled enough to act on. */
   durable: boolean

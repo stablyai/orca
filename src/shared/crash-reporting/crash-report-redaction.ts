@@ -1,53 +1,54 @@
-import type {
-  CrashReportBreadcrumb,
-  CrashReportBreadcrumbInput,
-  CrashReportDetailValue
-} from './crash-reporting'
+import type { CrashReportDetailValue } from './crash-reporting'
 import {
   QUOTED_FORWARD_SLASH_WSL_PATH_SOURCE,
   redactStackFramePaths,
+  SPACED_PROFILE_PATH_SOURCE,
   UNQUOTED_FORWARD_SLASH_WSL_PATH_SOURCE
 } from '../observability/server-path-redaction'
-import { holdsSecretKey, replaceSecretKeys } from '../observability/secret-key-shapes'
+import {
+  AUTH_SCHEME,
+  NEXT_DIAGNOSTIC,
+  quotedCredentialSpan,
+  wrappedValueStart
+} from '../observability/credential-assignment-redaction'
+import { replaceSecretKeys } from '../observability/secret-key-shapes'
 import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
+import {
+  BEARER_PATTERN,
+  CREDENTIAL_URL_PATTERN,
+  PRIVATE_KEY_PATTERNS,
+  SECRET_KEY,
+  SECRET_PATTERNS
+} from './secret-patterns'
 
 const MAX_STRING_DETAIL_LENGTH = 240
 const MAX_STACK_DETAIL_LENGTH = 4_000
-const MAX_BREADCRUMB_NAME_LENGTH = 80
-const MAX_BREADCRUMBS = 30
 
-const BEARER_PATTERN = /\bBearer\s+[A-Za-z0-9._~+/-]{20,}/gi
-// Looser than the shared key list, which runs first.
-const SECRET_PATTERNS = [
-  /\bgh[pousr]_[A-Za-z0-9_]{20,}\b/g,
-  /\bgithub_pat_[A-Za-z0-9_]{20,}\b/g,
-  /(?<![A-Za-z0-9])glpat-[A-Za-z0-9_-]{20,}(?:\.[0-9a-zA-Z]{2}\.[0-9a-zA-Z]{7,})?/g,
-  /\bsk-[A-Za-z0-9_-]{20,}\b/g,
-  /\bxox[baprse]-[A-Za-z0-9-]{10,}/g,
-  /(?<![A-Za-z0-9])xapp-\d-[A-Za-z0-9-]{10,}/g,
-  /(?<![A-Za-z0-9_-])(?:xai-|lin_api_)[A-Za-z0-9]{40,}(?![A-Za-z0-9_-])/g
-]
-// Run before the assignment rule, which would take only the BEGIN line of `private_key: <key>` and leave the body.
-const PRIVATE_KEY_PATTERNS = [
-  /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g,
-  /-----BEGIN PGP PRIVATE KEY BLOCK-----[\s\S]*?(?:-----END PGP PRIVATE KEY BLOCK-----|$)/g
-]
-// The lookbehind starts one match per run of name characters; every word in it would rescan the run.
-const CREDENTIAL_URL_PATTERN =
-  /\b(?<=(?<![A-Za-z0-9._%+-])[.%+-]*)[A-Za-z0-9._%+-]+:[A-Za-z0-9._%+-]+@(?=[^/\s]+)/g
-// An env-style prefix such as NOTION_ in NOTION_TOKEN, where \b alone never matches the key word.
-const SECRET_KEY = String.raw`(?:[A-Za-z0-9_]+_)?(?:token|access[_-]?token|refresh[_-]?token|api[_-]?key|client[_-]?secret|secret|password|account[_-]?key|access[_-]?key|private[_-]?key)`
 const SECRET_KEY_END = String.raw`(?:\\?["'])?\s*[:=]`
-// An escaped quote never carries a value past the next assignment, which keeps its own redaction.
 const NEXT_SECRET = String.raw`[\s,;&{]{0,8}\\?["']?\b${SECRET_KEY}${SECRET_KEY_END}`
-const BEFORE_NEXT_SECRET = String.raw`(?!${NEXT_SECRET})`
-const BEFORE_NEXT_QUOTED_SECRET = String.raw`(?!${NEXT_SECRET}[ \t]*")`
-// Unclosed quotes cut at EOL/EOF still redact through line end without eating the newline.
-const QUOTED_VALUE_END = String.raw`(?=\r|\n|$)`
-const SECRET_ASSIGNMENT_PATTERN = new RegExp(
-  String.raw`\b(${SECRET_KEY})${SECRET_KEY_END}\s*(?:\\"(?:${BEFORE_NEXT_SECRET}(?:\\[^"\r\n]|[^"\\\r\n]))*(?:\\"|\\?${QUOTED_VALUE_END}|(?=${NEXT_SECRET}))|"(?:${BEFORE_NEXT_QUOTED_SECRET}(?:\\.|[^"\\\r\n]))*"|"(?:${BEFORE_NEXT_SECRET}(?:\\.|[^"\\\r\n]))*(?:\\?${QUOTED_VALUE_END}|(?=${NEXT_SECRET}))|'[^'\r\n]*(?:'|${QUOTED_VALUE_END})|(?:Bearer[ \t]+)?[^&\s,;]+)`,
+const SECRET_NAME = new RegExp(`^${SECRET_KEY}$`, 'i')
+const protectsName = (name: string) => SECRET_NAME.test(name)
+const independentSecretLabel = (label: string, name: string) =>
+  /^\w/.test(label) && protectsName(name)
+const SECRET_LABEL = new RegExp(
+  String.raw`\b(?:(${SECRET_KEY})${SECRET_KEY_END}(?!${NEXT_DIAGNOSTIC})|authorization${SECRET_KEY_END}(?=\s*${AUTH_SCHEME}\s))\s*`,
   'gi'
 )
+const BARE_SECRET_VALUE = new RegExp(String.raw`(?!${NEXT_SECRET}\s*[^=,;&\s])[^&\s,;]+`, 'iy')
+
+function secretValueEnd(input: string, start: number): number | undefined {
+  const quoted = quotedCredentialSpan(input, start, protectsName)
+  if (quoted) {
+    return quoted.end
+  }
+  BARE_SECRET_VALUE.lastIndex = start
+  return BARE_SECRET_VALUE.test(input) ? BARE_SECRET_VALUE.lastIndex : undefined
+}
+
+// Steps aside after a quote, where the quoted rules take the whole path with its spaces.
+const SPACED_PROFILE_PATH = new RegExp(String.raw`(?<!["'\x60])${SPACED_PROFILE_PATH_SOURCE}`, 'gu')
+// A path that took a secret's key is left to the generic rules, which keep the key for redactSecretLike.
+const SECRET_KEY_IN_PATH = new RegExp(String.raw`\b(?:${SECRET_KEY}(?:[:=]|\\?$)|Bearer$)`, 'i')
 
 // Quoted paths retain spaces; unquoted paths outside stack frames stop at whitespace to preserve prose.
 const PATH_PATTERNS = [
@@ -59,6 +60,7 @@ const PATH_PATTERNS = [
   /(["'`])\/[A-Za-z0-9._-]+\/(?:(?!\1)[^<>\n\r])+\1/g,
   /(["'`])[A-Za-z]:\\(?:(?!\1)[^<>\n\r])+\1/gi,
   /(["'`])\\\\[^\\\s"'`<>\n\r)]+\\(?:(?!\1)[^<>\n\r])+\1/gi,
+  SPACED_PROFILE_PATH,
   // A path cut at an escaped space keeps that backslash, which marks its rest for the later rules.
   /(?<![A-Za-z0-9./])\/[A-Za-z0-9._-]+\/(?:\\ |[^\s"'`<>)]*(?<!\\(?= )))/g,
   /(?<![A-Za-z0-9])[A-Za-z]:\\(?:\\ |[^\s"'`<>\n\r)]*)/gi,
@@ -76,50 +78,36 @@ const LATE_PATH_PATTERNS = [
   /\[redacted-path\](?:\\ [^\s"'`<>)]*)+/g
 ]
 
-// A spaced colon often introduces prose in issue titles. Only accept a quoted value there.
-const SECRET_ASSIGNMENT_CANDIDATE = new RegExp(
-  String.raw`(\\?["'\x60])?\b(?<!\blabel:["']?)${SECRET_KEY}(?<!\bdesign[ _-]token)\1[ \t]*` +
-    String.raw`(?:[:=][ \t]*(\\?["'\x60])(?![ \t])((?:(?!\2)(?:\\.|[^\\\r\n]))*)\2` +
-    // An unclosed quote takes one word, so a quoted name such as `token=` does not take the prose after it.
-    String.raw`|(?:=[ \t]*|[:=][ \t]*\\?["'\x60]|(:))([^\s&;,)"'\x60]+))`,
-  'gi'
-)
-const ASSIGNMENT_PLACEHOLDER =
-  /^(?:example|placeholder|(?:\[redacted.*\]|<.*>|\$\{.*\}|\$[a-z_]\w*|\{\{.*\}\})$)/i
-const ALGORITHM_OR_ENCODING =
-  /^(?:oauth2|sha(?:1|256|384|512)|base64(?:url)?|utf-?8|pkcs(?:8|12)|ed25519|x25519|secp256k1|aes(?:128|256)|[rhep]s256)$/i
-const CODE_REFERENCE =
-  /^(?:req|request|ctx|process|props|state|this|self|config|env)(?:\.[a-z_$][\w$]*)+$/i
-const ISSUE_KEY = /^[A-Z][A-Z0-9]{0,9}-\d{1,6}$/
-
-function hasSecretAssignment(value: string): boolean {
-  for (const [, , , quoted, bareColon, bare] of value.matchAll(SECRET_ASSIGNMENT_CANDIDATE)) {
-    const normalized = (quoted ?? bare).trim().replace(/(?<![.,;:)])[.,;:)]+$/, '')
-    if (
-      normalized.length >= 6 &&
-      /[A-Za-z]/.test(normalized) &&
-      /\d/.test(normalized) &&
-      !/^https?:\/\//i.test(normalized) &&
-      !ASSIGNMENT_PLACEHOLDER.test(normalized) &&
-      !ALGORITHM_OR_ENCODING.test(normalized) &&
-      !CODE_REFERENCE.test(normalized) &&
-      !(bareColon && ISSUE_KEY.test(normalized))
-    ) {
-      return true
+function redactSecretAssignments(input: string): string {
+  const parts: string[] = []
+  let copiedThrough = 0
+  SECRET_LABEL.lastIndex = 0
+  for (let match = SECRET_LABEL.exec(input); match; match = SECRET_LABEL.exec(input)) {
+    const start = SECRET_LABEL.lastIndex
+    const valueStart = wrappedValueStart(input, start, independentSecretLabel, !match[1])
+    if (valueStart === undefined) {
+      continue
     }
-  }
-  return false
-}
-
-/** Whether text holds a token, key, credentialed URL or secret-shaped assignment. */
-export function containsSecretLike(value: string): boolean {
-  return (
-    holdsSecretKey(value) ||
-    hasSecretAssignment(value) ||
-    [BEARER_PATTERN, ...SECRET_PATTERNS, ...PRIVATE_KEY_PATTERNS, CREDENTIAL_URL_PATTERN].some(
-      (pattern) => new RegExp(pattern.source, pattern.flags.replace('g', '')).test(value)
+    const end = secretValueEnd(input, valueStart)
+    if (end === undefined) {
+      // Every label already scanned leads to the same rejected value.
+      SECRET_LABEL.lastIndex = valueStart
+      continue
+    }
+    const next = input.slice(start, valueStart)
+    const keep =
+      /[\r\n\u2028\u2029]/.test(match[0]) &&
+      /^(?:[A-Z_][A-Z0-9_]*[ \t]*=|\\?["'][\w-]+\\?["'][ \t]*[:=])[ \t]*$/.test(next)
+    parts.push(
+      input.slice(copiedThrough, match.index),
+      !match[1] ? match[0] : keep ? input.slice(match.index, valueStart) : `${match[1]}=`,
+      match[1] ? '[redacted]' : '[redacted-secret]'
     )
-  )
+    copiedThrough = end
+    SECRET_LABEL.lastIndex = end
+  }
+  parts.push(input.slice(copiedThrough))
+  return parts.join('')
 }
 
 /** `value` with tokens, keys, credentialed URLs and `password=`-style assignments redacted, and
@@ -130,10 +118,7 @@ export function redactSecretLike(value: string): string {
     redacted = redacted.replace(pattern, '[redacted-secret]')
   }
   redacted = redacted.replace(CREDENTIAL_URL_PATTERN, '[redacted-credential]@')
-  redacted = redacted.replace(
-    SECRET_ASSIGNMENT_PATTERN,
-    (_match, key: string) => `${key}=[redacted]`
-  )
+  redacted = redactSecretAssignments(redacted)
   // After assignments and Bearer values, which a marker inside would cut short.
   redacted = replaceSecretKeys(
     redacted.replace(BEARER_PATTERN, '[redacted-secret]'),
@@ -156,7 +141,9 @@ export function sanitizeCrashReportString(
   }
   sanitized = redactStackFramePaths(sanitized, '[redacted-path]')
   for (const pattern of PATH_PATTERNS) {
-    sanitized = sanitized.replace(pattern, '[redacted-path]')
+    sanitized = sanitized.replace(pattern, (path) =>
+      pattern === SPACED_PROFILE_PATH && SECRET_KEY_IN_PATH.test(path) ? path : '[redacted-path]'
+    )
   }
   sanitized = redactSecretLike(sanitized)
   for (const pattern of LATE_PATH_PATTERNS) {
@@ -192,36 +179,4 @@ export function sanitizeCrashReportDetails(
     }
   }
   return sanitized
-}
-
-export function sanitizeCrashReportBreadcrumbs(
-  breadcrumbs: CrashReportBreadcrumbInput[] | undefined
-): CrashReportBreadcrumb[] | undefined {
-  if (!breadcrumbs || breadcrumbs.length === 0) {
-    return undefined
-  }
-
-  const sanitized = breadcrumbs
-    .slice(-MAX_BREADCRUMBS)
-    .map((breadcrumb): CrashReportBreadcrumb | null => {
-      if (!breadcrumb.name.trim() || !breadcrumb.createdAt.trim()) {
-        return null
-      }
-      const data = breadcrumb.data ? sanitizeCrashReportDetails(breadcrumb.data) : {}
-      const origin = breadcrumb.origin
-        ? sliceAtCodeUnitLimit(sanitizeCrashReportString(breadcrumb.origin), 80)
-        : ''
-      return {
-        createdAt: sanitizeCrashReportString(breadcrumb.createdAt),
-        name: sliceAtCodeUnitLimit(
-          sanitizeCrashReportString(breadcrumb.name),
-          MAX_BREADCRUMB_NAME_LENGTH
-        ),
-        ...(Object.keys(data).length > 0 ? { data } : {}),
-        ...(origin ? { origin } : {})
-      }
-    })
-    .filter((breadcrumb): breadcrumb is CrashReportBreadcrumb => breadcrumb !== null)
-
-  return sanitized.length > 0 ? sanitized : undefined
 }

@@ -18,7 +18,7 @@ export function isLiftedRowKey(key: unknown): boolean {
 }
 
 /** Scroll offset that keeps the first row on screen where it was as rows leave or return above it. */
-export function getLiftedScrollTop(args: {
+function getLiftedScrollTop(args: {
   before: LiftedRows
   after: LiftedRows
   count: number

@@ -673,7 +673,7 @@ describe('what the screens for Teams ask', () => {
     expect(await answer(256 * 1024 + 4)).toMatchObject({ ok: false })
   })
 
-  it('links who pressed “It’s me”, and makes no assistant', async () => {
+  it('links who pressed “Link Orca account”, and makes no assistant', async () => {
     fake.features = ['teams']
     const start = `${CONNECTOR_PATHS.teams}/connect`
     const authorizeUrl = 'https://sign-in.example/start'

@@ -15,7 +15,7 @@ const SESSION_STARTED_AT =
     ? performance.timeOrigin
     : Date.now()
 
-export type BrowserExtensionsTourEligibilityInput = {
+type BrowserExtensionsTourEligibilityInput = {
   persistedUIReady: boolean
   extensionsEnabled: boolean
   seenIds: readonly ContextualTourId[]
@@ -30,9 +30,7 @@ export type BrowserExtensionsTourEligibilityInput = {
  * Import keeps the first browser visit: the extensions announcement waits for a later app session,
  * never shares a session with another tour, and shows at most once (seen is stamped on first paint).
  */
-export function shouldRequestBrowserExtensionsTour(
-  input: BrowserExtensionsTourEligibilityInput
-): boolean {
+function shouldRequestBrowserExtensionsTour(input: BrowserExtensionsTourEligibilityInput): boolean {
   if (!input.persistedUIReady || !input.extensionsEnabled || input.onboardingVisible) {
     return false
   }

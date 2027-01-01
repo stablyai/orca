@@ -205,6 +205,28 @@ describe('opening a room', () => {
     expect(useAppStore.getState().activeWorktreeId).not.toBe(WS)
   })
 
+  it('drops a remembered thread return when another workspace opens during the folder read', async () => {
+    openWindow({ snapshot: HOME_HERE, terminals: [], drawsRoom: 'bot-group-thread-1' })
+    standOn('before')
+    const reading = Promise.withResolvers<void>()
+    const folders = Promise.withResolvers<void>()
+    useAppStore.setState({
+      fetchFolderWorkspaces: () => {
+        reading.resolve()
+        return folders.promise
+      }
+    })
+
+    const opening = openBotGroup(group)
+    await reading.promise
+    activateAndRevealFolderWorkspace('picked')
+    folders.resolve()
+
+    const opened = await opening
+    expect(useAppStore.getState().activeWorktreeId).toBe('folder:picked')
+    expect(opened).toBeNull()
+  })
+
   it('leaves the home down when the person moves on before main answers', async () => {
     openWindow({ snapshot: SPLIT_HOME_HERE })
     const answer = Promise.withResolvers<Awaited<ReturnType<typeof applyLayout>>>()

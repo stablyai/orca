@@ -3,7 +3,7 @@ import {
   diagnosticsJson,
   resolveOrcaVersion
 } from '../../../../../connector-cloud/connector-diagnostics'
-import { BOT_TELEGRAM_OFF } from '../../../../../../shared/connector-bot-telegram-contract'
+import { BOT_TELEGRAM_OFF } from '#shared/connector-bot-telegram-contract'
 import {
   BotTelegramConnectToken,
   BotTelegramDisconnect,
@@ -11,7 +11,7 @@ import {
   BotTelegramPairingId,
   BotTelegramPeople,
   BotTelegramStartPairing
-} from '../../../../../../shared/rpc-contract/bots-connector-setup-params'
+} from '#shared/rpc-contract/bots-connector-setup-params'
 import { SHARE_SCOPED } from '#shared/bots/sharing/bot-share-rpc-methods'
 import {
   botShareLocalConnectorAnswer,
@@ -40,7 +40,8 @@ import {
   listTelegramCandidatePeople,
   pollTelegramPairing,
   startTelegramPairing,
-  telegramPairingBotId
+  telegramPairingBotId,
+  type UpdateBotFn
 } from '../../../../../telegram/telegram-setup-service'
 import { telegramConnectorOn } from '../../../../../telegram/telegram-switch'
 import {
@@ -120,7 +121,11 @@ export const BOT_TELEGRAM_METHODS = [
           { account, profilePhotoJpeg }
         )
         if (started.ok) {
-          endSignInWithAccess(ctx, () => cancelTelegramPairing(started.value.pairingId))
+          const { pairingId } = started.value
+          endSignInWithAccess(ctx, {
+            isOpen: () => telegramPairingBotId(pairingId) !== undefined,
+            end: () => cancelTelegramPairing(pairingId)
+          })
         }
         return started
       })
@@ -272,7 +277,11 @@ export const BOT_TELEGRAM_METHODS = [
       ctx
     ): Promise<RpcResultByMethod['bots.telegram.disconnect']> =>
       telegramRpc.withHost(ctx, async (host) => {
-        await disconnectTelegramBot(host, updateBot(ctx), botId, telegramBotId)
+        const { records } = ctx.runtime.parts.bots
+        const update: UpdateBotFn = (id, u) => records.update(id, u)
+        await disconnectTelegramBot(host, update, botId, telegramBotId, () =>
+          requireStillFullAccess(ctx)
+        )
         return ok(undefined)
       })
   }),

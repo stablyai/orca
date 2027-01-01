@@ -38,6 +38,7 @@ vi.mock('electron', () => ({
   },
   powerMonitor: { on: vi.fn(), off: vi.fn() },
   powerSaveBlocker: { start: vi.fn(() => 1), stop: vi.fn(), isStarted: vi.fn(() => false) },
+  session: { defaultSession: { webRequest: { onBeforeSendHeaders: vi.fn() } } },
   systemPreferences: { subscribeNotification: vi.fn(() => 1), unsubscribeNotification: vi.fn() }
 }))
 

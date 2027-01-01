@@ -26,7 +26,7 @@ import { isRecord } from '#shared/validation/record'
 
 export type { RustPtySpawnOptions }
 
-// Keep claim-retry worst case (2 attempts) under HANDOVER_RPC_TIMEOUT_MS (15s); cold-start connect passes 8s explicitly.
+// Keep claim-retry worst case (2 attempts) under the 15s rpcTimeoutMs in daemon-live-handover.ts; cold-start connect passes 8s explicitly.
 const DEFAULT_DETACHED_HELLO_TIMEOUT_MS = 5_000
 
 export class RustPtyHostClient {

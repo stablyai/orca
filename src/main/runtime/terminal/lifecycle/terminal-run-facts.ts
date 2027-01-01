@@ -11,12 +11,12 @@ import {
   isTerminalHoverOrWheelReportOnly,
   isTerminalPointerReportOnly,
   isUntypedTerminalInput
-} from '../../../../shared/terminal/input/terminal-untyped-input'
+} from '#shared/terminal/input/terminal-untyped-input'
 import {
   isDrivingInputKind,
   type TerminalInputKind
-} from '../../../../shared/terminal/input/terminal-input-kind'
-import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
+} from '#shared/terminal/input/terminal-input-kind'
+import type { SessionOptionValue } from '#shared/native-chat/input/native-chat-session-options'
 
 export type TerminalRunFacts = {
   /** This process was started for its pane, not reattached, adopted or cold-restored. */

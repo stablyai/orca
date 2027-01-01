@@ -1,4 +1,4 @@
-export type TerminalReplayFrameCapture =
+type TerminalReplayFrameCapture =
   | { kind: 'retained'; frame: HTMLElement }
   // Nothing painted to keep (hidden or never-rendered screen): withholding it shows no less.
   | { kind: 'empty' }

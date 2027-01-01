@@ -14,13 +14,13 @@ import type { AppState } from '@/store/types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { resolveHookCommandSourcePolicy } from '../../../../../../shared/workspace-setup/hooks/hook-command-source-policy'
+} from '#shared/execution-host/execution-host'
+import { resolveHookCommandSourcePolicy } from '#shared/workspace-setup/hooks/hook-command-source-policy'
 import {
   isProjectGroupHookTrustKey,
   type WorkspaceHookOwner
-} from '../../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
-import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
+} from '#shared/workspace-setup/hooks/workspace-hook-owner'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
 
 type ArchiveRemovalResult = Pick<
   RemoveWorktreeResult,
@@ -50,7 +50,7 @@ export type ArchiveHookWarningInput = {
   onReviewAndApprove?: () => void
 }
 
-export type ArchiveHookWarningCopy = { message: string; description: string }
+type ArchiveHookWarningCopy = { message: string; description: string }
 
 const manualHowToRun = (): string =>
   translate(
@@ -64,7 +64,7 @@ const reviewHowToRun = (): string =>
     'Review it in Project Settings › Hooks, or run the archive script manually from the repository.'
   )
 
-export function resolveArchiveHookWarningCopy(
+function resolveArchiveHookWarningCopy(
   input: Omit<ArchiveHookWarningInput, 'onOpenProjectHooks'>
 ): ArchiveHookWarningCopy | null {
   if (input.forgetLocalOnly || input.removalResult?.archiveHookRan === true) {
@@ -181,7 +181,7 @@ export function resolveArchiveHookWarningCopy(
   }
 }
 
-export function buildOpenProjectHooksAction(
+function buildOpenProjectHooksAction(
   getState: () => AppState,
   repoId: string,
   hostId: ExecutionHostId | undefined
@@ -239,6 +239,11 @@ function buildReviewAndApproveAction(
   }
 }
 
+/** Whole-project trust covers later versions too, so there is nothing to compare. */
+export function approvedArchiveHashFor(approval: HookTrustApproval): string | undefined {
+  return approval.repoWideTrusted ? undefined : approval.approvedContentHash
+}
+
 export async function prepareWorktreeArchiveHookRemoval(
   get: () => AppState,
   repoId: string,
@@ -247,6 +252,7 @@ export async function prepareWorktreeArchiveHookRemoval(
   runtimeEnvironmentId?: string | null
 ): Promise<{
   skipArchive: boolean
+  approvedArchiveHash: string | undefined
   warn: (removalResult: ArchiveRemovalResult | undefined) => boolean
 }> {
   const archiveApproval: HookTrustApproval = forgetLocalOnly
@@ -254,6 +260,7 @@ export async function prepareWorktreeArchiveHookRemoval(
     : await ensureHooksApproved(get, repoId, 'archive', hostId, runtimeEnvironmentId)
   return {
     skipArchive: archiveApproval.decision === 'skip',
+    approvedArchiveHash: approvedArchiveHashFor(archiveApproval),
     warn: (removalResult) => {
       const repo = findHookRepo(get(), repoId, hostId)
       return warnIfArchiveHookDidNotRun({

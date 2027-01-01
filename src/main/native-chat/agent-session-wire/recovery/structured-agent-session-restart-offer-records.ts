@@ -2,7 +2,7 @@ import type { AgentSessionRecoveryCapsule } from '../../../runtime/agent-session
 import type { AgentSessionResumeMarker } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 
-export type StructuredAgentSessionRestartOfferRecords = {
+type StructuredAgentSessionRestartOfferRecords = {
   readMarkers: () => Promise<AgentSessionResumeMarker[]>
   /** Retry failures only when explicitly named; unselective actions use pending offers alone. */
   readActionMarkers: (

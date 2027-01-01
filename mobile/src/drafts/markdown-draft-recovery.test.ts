@@ -2,10 +2,10 @@ import type { OrphanedMarkdownDraftsScope } from '../files/session-documents/orp
 import { createElement, useState } from 'react'
 import { act, create } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { hashMarkdownContent } from '../../../src/shared/editor/markdown/mobile-markdown-document'
-import { renameEditorFiles } from '../../../src/shared/workspace-layout/editor-tabs/workspace-layout-editor-rekey'
-import { projectSessionTabs } from '../../../src/shared/workspace-layout/old-client/old-client-session-tabs-projection'
-import type { WorkspaceLayoutModel } from '../../../src/shared/workspace-layout/workspace-layout-model'
+import { hashMarkdownContent } from '#shared/editor/markdown/mobile-markdown-document'
+import { renameEditorFiles } from '#shared/workspace-layout/editor-tabs/workspace-layout-editor-rekey'
+import { projectSessionTabs } from '#shared/workspace-layout/old-client/old-client-session-tabs-projection'
+import type { WorkspaceLayoutModel } from '#shared/workspace-layout/workspace-layout-model'
 import {
   discardMarkdownTabDraft,
   dropDocumentEditDraft,

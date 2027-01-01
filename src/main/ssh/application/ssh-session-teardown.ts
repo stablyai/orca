@@ -100,7 +100,7 @@ function dropRemovedSshTargetSettings(targetId: string): void {
   }
 }
 
-export async function teardownSshTargetTransport(targetId: string): Promise<void> {
+async function teardownSshTargetTransport(targetId: string): Promise<void> {
   // COMPAT(legacy-relay-bridge): hangs up only this client; the relays keep their terminals.
   stopLegacyRelayBridge(targetId)
   forgetPortForwardRestoreState(targetId)

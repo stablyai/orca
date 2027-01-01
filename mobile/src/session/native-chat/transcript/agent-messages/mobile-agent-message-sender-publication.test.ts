@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest'
 import {
   createOrcaSessionId,
   type OrcaSessionId
-} from '../../../../../../src/shared/agent-session/identity/orca-session-address'
-import type { AgentMessageSender } from '../../../../../../src/shared/agent-session/journal/agent-session-message-source'
-import { chatPaneKey } from '../../../../../../src/shared/agent-session/view/structured-agent-session-projection'
+} from '#shared/agent-session/identity/orca-session-address'
+import type { AgentMessageSender } from '#shared/agent-session/journal/agent-session-message-source'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import type {
   AgentSenderAssociation,
   AgentSenderPublication
-} from '../../../../../../src/shared/orchestration/mailbox/agent-sender-associations'
+} from '#shared/orchestration/mailbox/agent-sender-associations'
 import type { MobileSessionTab } from '../../../tabs/mobile-session-tabs'
 import { MobileSessionTabsStreamHealth } from '../../../tabs/mobile-session-tabs-stream-health'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'

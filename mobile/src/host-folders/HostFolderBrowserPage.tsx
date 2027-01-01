@@ -20,6 +20,7 @@ import {
   hostParentPath,
   isHostDriveList
 } from './host-folder-paths'
+import { WaitSpinner } from '../components/feedback/WaitSpinner'
 
 /** A folder picked on the computer: its path there, how it reads with `~`, and what's in it. */
 export type HostFolder = {
@@ -106,10 +107,15 @@ export function HostFolderBrowserPage(props: {
 
   const current = stack.at(-1)
   const busy = opening !== null || props.picking === true
+  const failedToOpen = failure?.folder !== undefined
   const back = () => {
     navigation.current += 1
     setOpening(null)
     setFailure(null)
+    // A folder that failed to open was never added to the stack.
+    if (failedToOpen) {
+      return
+    }
     if (stack.length > 1) {
       setStack(stack.slice(0, -1))
     } else {
@@ -118,7 +124,7 @@ export function HostFolderBrowserPage(props: {
   }
   // Android Back walks folder history as the header does; at the first folder the owner's Back takes over.
   useBackClaim(
-    stack.length > 1
+    failedToOpen || stack.length > 1
       ? () => {
           // Held while picking, so a refusal shows on the folder it names.
           if (!props.picking) {
@@ -251,11 +257,7 @@ export function HostFolderBrowserPage(props: {
                       leading={<Icon size={18} color={colors.textSecondary} />}
                       title={entry.name}
                       navigates={opening !== path}
-                      accessory={
-                        opening === path ? (
-                          <ActivityIndicator size="small" color={colors.textSecondary} />
-                        ) : undefined
-                      }
+                      accessory={opening === path ? <WaitSpinner /> : undefined}
                       busy={busy}
                       onPress={() => void open(path, path)}
                     />
@@ -300,13 +302,14 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexGrow: 0,
     flexShrink: 1,
     backgroundColor: colors.sheetGroup,
-    borderRadius: radii.surface,
+    borderRadius: radii.group,
     overflow: 'hidden'
   },
   separator: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.borderSubtle,
-    marginLeft: LIST_LEADING_INSET
+    backgroundColor: colors.separator,
+    marginLeft: LIST_LEADING_INSET,
+    marginRight: spacing.lg
   },
   pressed: { opacity: feedback.pressedOpacity },
   error: {

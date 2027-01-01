@@ -1,23 +1,16 @@
 import * as z from 'zod'
-import { AGENT_CHAT_PERMISSION_MODES } from '../../../../src/shared/agent-launch/permissions/agent-chat-permission-mode'
-import {
-  BotMemberSchema,
-  BotNotificationsSchema,
-  BotSchema
-} from '../../../../src/shared/bot-types'
-import type {
-  WorkspaceLineage,
-  WorktreeLineage
-} from '../../../../src/shared/worktree/lineage-types'
-import { salvagedOptional, salvagingArray } from '../../../../src/shared/validation/zod-salvage'
-import { workspaceKeyOfRow } from '../../../../src/shared/workspace/identity/workspace-scope'
+import { AGENT_CHAT_PERMISSION_MODES } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import { BotMemberSchema, BotNotificationsSchema, BotSchema } from '#shared/bot-types'
+import type { WorkspaceLineage, WorktreeLineage } from '#shared/worktree/lineage-types'
+import { salvagedOptional, salvagingArray } from '#shared/validation/zod-salvage'
+import { workspaceKeyOfRow } from '#shared/workspace/identity/workspace-scope'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
-import { normalizeBotFolderMirror } from '../../../../src/shared/bots/folders/bot-folder-mirror'
-import { normalizeBotSidebarView } from '../../../../src/shared/bots/sidebar/bot-sidebar-view'
-import { CONNECTOR_SOURCES } from '../../../../src/shared/connectors/external-conversation-link'
-import { CONNECTOR_CLOUD_STATUSES } from '../../../../src/shared/bots/connectors/connector-cloud-status'
-import { PairedServerServersResult } from '../../../../src/shared/rpc-contract/paired-server-asks-params'
+import { normalizeBotFolderMirror } from '#shared/bots/folders/bot-folder-mirror'
+import { normalizeBotSidebarView } from '#shared/bots/sidebar/bot-sidebar-view'
+import { CONNECTOR_SOURCES } from '#shared/connectors/external-conversation-link'
+import { CONNECTOR_CLOUD_STATUSES } from '#shared/bots/connectors/connector-cloud-status'
+import { PairedServerServersResult } from '#shared/rpc-contract/paired-server-asks-params'
 
 // The phone's one bot shape, for the list, links and sheet. `agent` and `permissionMode` follow
 // public agent lists that grow with each release, so a host's new one never drops a bot.

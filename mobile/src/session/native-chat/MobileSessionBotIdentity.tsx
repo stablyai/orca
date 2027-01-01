@@ -5,7 +5,7 @@ import {
   MobileNativeChatBotWaitsContext,
   MobileNativeChatInBotChatContext
 } from './mobile-native-chat-bot-identity'
-import { waitHostRead } from '../../../../src/shared/automations/automation-chat-row'
+import { waitHostRead } from '#shared/automations/automation-chat-row'
 import { useMobileBotChatIdentity } from './use-mobile-bot-chat-identity'
 import {
   MobileSlackMirrorContext,
@@ -18,7 +18,7 @@ export function MobileSessionBotIdentity({
   controller,
   children
 }: {
-  controller: Pick<MobileSessionGroups, 'connection' | 'selection' | 'bot'>
+  controller: Pick<MobileSessionGroups, 'connection' | 'selection' | 'bot' | 'feedback'>
   children: ReactNode
 }): React.JSX.Element {
   const { client, connState } = controller.connection
@@ -52,6 +52,7 @@ export function MobileSessionBotIdentity({
               mirror={slackMirror}
               open={sheetOpen && slackMirror !== null}
               onClose={() => setSheetOpen(false)}
+              showChatToast={controller.feedback.showToast}
             />
           </MobileSlackMirrorContext.Provider>
         </MobileNativeChatBotWaitsContext.Provider>

@@ -1,8 +1,8 @@
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../src/shared/execution-host/execution-host'
-import { getProjectIdentityKey } from '../../../../src/shared/project/host-setup/project-host-setup-projection'
+} from '#shared/execution-host/execution-host'
+import { getProjectIdentityKey } from '#shared/project/host-setup/project-host-setup-projection'
 import type { MobileWorkspaceRepo } from '../creation/forms/new-worktree-modal-types'
 
 const GROUP = 'group:'

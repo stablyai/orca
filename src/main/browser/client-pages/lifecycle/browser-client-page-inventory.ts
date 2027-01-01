@@ -46,7 +46,7 @@ export function createBrowserClientPageInventory(
   })
 }
 
-export function snapshotBrowserClientPageInventory(
+function snapshotBrowserClientPageInventory(
   inventory: BrowserClientHostedPageInventory,
   renderer: BrowserClientPageRenderer,
   lifecycleClaim: BrowserRouteGuestLifecycleClaim,

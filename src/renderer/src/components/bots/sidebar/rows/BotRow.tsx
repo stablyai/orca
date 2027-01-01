@@ -72,6 +72,8 @@ type BotRowProps = {
   selection?: BotSidebarRowSelection
   /** Its live asks as the list counts them; left out, whether its own status asks. */
   asks?: number
+  /** Its workers in workspaces that aren't its own, as the list counts them. */
+  elsewhere?: BotWorkspaceLiveCounts
   /** Opens its next pending decision from its Needs you badge; left out, the badge only counts. */
   onReview?: (bot: Bot) => void
 }
@@ -91,12 +93,13 @@ export function BotRow({
   onBeginRenameConsumed,
   selection,
   asks,
+  elsewhere,
   onReview
 }: BotRowProps): React.JSX.Element {
   const isMarker = Boolean(windowMarkerKey)
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const details = useBotRowDetails(bot, home, { skipHostReads: isMarker, asks })
+  const details = useBotRowDetails(bot, home, { skipHostReads: isMarker, asks, elsewhere })
   const {
     workspaceId,
     status,
@@ -193,14 +196,18 @@ export function BotRow({
           ) : null
         }
         line={
-          isMarker ? null : line || description || fold || upNextNew > 0 || hostPill || offline ? (
+          (
+            isMarker
+              ? bot.paused && !offline
+              : line || description || fold || upNextNew > 0 || hostPill || offline
+          ) ? (
             <BotRowLineView
               line={line?.kind === 'needYouElsewhere' && line.count <= needsYou ? quietLine : line}
               fallback={description}
               unread={isUnread}
               now={now}
               down={down}
-              leading={hostPill}
+              leading={isMarker ? null : hostPill}
             />
           ) : null
         }
@@ -209,7 +216,11 @@ export function BotRow({
           offline
             ? null
             : botFoldLiveStatus(
-                isMarker ? windowMarkerCounts : fold?.folded ? fold.counts : NO_LIVE_WORKSPACES
+                isMarker
+                  ? windowMarkerCounts
+                  : fold?.folded
+                    ? fold.counts
+                    : (elsewhere ?? NO_LIVE_WORKSPACES)
               )
         }
         fold={fold ? { open: !fold.folded, name: bot.name, onToggle: fold.onToggle } : null}

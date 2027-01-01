@@ -17,7 +17,7 @@ export type PreviewState = {
   loading: boolean
 }
 
-export type ResolvePathInputArgs = {
+type ResolvePathInputArgs = {
   raw: string
   resolvedPath: string
   pathFlavor: FilesystemPathFlavor
@@ -157,7 +157,8 @@ export async function resolvePathInput({
 }
 
 // Portion before the final separator; distinguishes filter-only edits from committed-path changes.
+// A path with no separator (`.`, `..`, `~`, `C:`) names its own directory, so it is its own prefix.
 export function committedPrefix(raw: string): string {
   const i = Math.max(raw.lastIndexOf('/'), raw.lastIndexOf('\\'))
-  return i === -1 ? '' : raw.slice(0, i + 1)
+  return i === -1 ? raw : raw.slice(0, i + 1)
 }

@@ -68,13 +68,7 @@ export function applyMarkdownPreviewSearchHighlights(
 export function setActiveMarkdownPreviewSearchMatch(
   instanceId: MarkdownPreviewSearchInstance,
   matches: readonly Range[],
-  activeIndex: number,
-  options: { scrollIntoView?: boolean } = {}
+  activeIndex: number
 ): void {
-  const active = activeIndex >= 0 ? matches[activeIndex] : undefined
-  previewHighlights.setActive(instanceId, active)
-
-  if (active && options.scrollIntoView !== false) {
-    active.startContainer.parentElement?.scrollIntoView({ block: 'center', inline: 'nearest' })
-  }
+  previewHighlights.setActive(instanceId, activeIndex >= 0 ? matches[activeIndex] : undefined)
 }

@@ -51,7 +51,7 @@ export type ConnectorWakeSocketFactory = (
 
 const wakeSocketAgentFor = createRoutedWebSocketAgentSelector()
 
-export const createConnectorWakeSocket: ConnectorWakeSocketFactory = (url, headers) =>
+const createConnectorWakeSocket: ConnectorWakeSocketFactory = (url, headers) =>
   new WebSocket(url, {
     agent: wakeSocketAgentFor(url),
     headers,
@@ -60,7 +60,7 @@ export const createConnectorWakeSocket: ConnectorWakeSocketFactory = (url, heade
     maxPayload: CONNECTOR_WAKE_MAX_INBOUND_FRAME_BYTES
   })
 
-export type ConnectorWakeSocketHandlers = {
+type ConnectorWakeSocketHandlers = {
   opened(): void
   wake(): void
   /** The account's shares changed: read the share list. */

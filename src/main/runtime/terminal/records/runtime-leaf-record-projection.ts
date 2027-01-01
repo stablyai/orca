@@ -19,14 +19,14 @@ import { resolveWorkspaceSelection } from '#shared/workspace-layout/client-views
 import type { RuntimeLeafRecord, RuntimePtyWorktreeRecord } from './runtime-terminal-state-records'
 import { getPtyTerminalState } from '../wait/terminal-wait-results'
 
-export type RuntimeLeafProjection = {
+type RuntimeLeafProjection = {
   tabs: ReadonlyMap<string, Readonly<RuntimeSyncedTab>>
   leaves: ReadonlyMap<string, Readonly<RuntimeLeafRecord>>
   leavesByPtyId: ReadonlyMap<string, readonly Readonly<RuntimeLeafRecord>[]>
 }
 
 /** The facts a leaf record shows of its terminal; the PTY record owns every one of them. */
-export const RUNTIME_LEAF_PTY_FACT_FIELDS = [
+const RUNTIME_LEAF_PTY_FACT_FIELDS = [
   'lastOutputAt',
   'lastExitCode',
   'lastExitCause',
@@ -46,7 +46,7 @@ export const RUNTIME_LEAF_PTY_FACT_FIELDS = [
   'lastOscTitleAt'
 ] as const satisfies readonly (keyof RuntimePtyWorktreeRecord & keyof RuntimeLeafRecord)[]
 
-export type RuntimeLeafPtyFacts = Pick<
+type RuntimeLeafPtyFacts = Pick<
   RuntimePtyWorktreeRecord,
   'connected' | (typeof RUNTIME_LEAF_PTY_FACT_FIELDS)[number]
 >
@@ -58,9 +58,9 @@ export type RuntimePtyRegistryView = {
 }
 
 /** Date neutral agent-title resets on the PTY clock for OSC comparison. Renderer owns shell/interrupt resets; main sees inferInterrupt/reconcileEndedProcess, but no title-only interrupt yet. */
-export type PaneTitleReset = { title: string; at: number }
+type PaneTitleReset = { title: string; at: number }
 
-export type RuntimeLeafProjectionInput = RuntimePtyRegistryView & {
+type RuntimeLeafProjectionInput = RuntimePtyRegistryView & {
   /** Pane key → the pane's latest neutral title reset. */
   paneTitleResets: (paneKey: string) => PaneTitleReset | null
   /** Each partition the holder loaded, with the desktop's focused panes and the live tab titles. */
@@ -96,7 +96,7 @@ export function paneTerminalFact(
 }
 
 /** A pane of a terminal tab in the holder's model, before any PTY fact is joined. */
-export type RuntimeSurfacePane = {
+type RuntimeSurfacePane = {
   tab: LayoutTerminalTab
   worktreeId: string
   leafId: string

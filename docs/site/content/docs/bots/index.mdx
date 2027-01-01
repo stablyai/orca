@@ -20,7 +20,7 @@ Each bot has a name, a purpose, a memory and automations, and lives in a folder 
 
 ## Create a bot
 
-1. In the sidebar's **Bots** section, select **+** (**New bot, group chat or folder**), then **New bot** → **Start from scratch**. To start from one of the 24 templates instead, pick **Browse templates**.
+1. In the sidebar's **Bots** section, select **+** (**New bot, group chat or folder**), then **New bot**. To start from one of the 24 templates instead, pick **Browse templates**.
 2. Give it a name and a picture.
 3. In the box that says _Who it is and what it does_, describe its job in a sentence. This is optional; you can also tell it in its first chat.
 4. Check the line that says where it runs: which computer, agent, model, and reasoning option. Select **Change** to pick another. A bot stays on the computer you pick.
@@ -111,9 +111,9 @@ Schedules can be hourly, daily, weekdays, weekly, cron or RRULE. The events a bo
 <Callout title="The computer has to be on">
   A bot works while the computer it lives on is awake and online. The **Keep computer awake**
   setting in Orca prevents idle sleep while agents work; on a Mac, closing the lid still sleeps it.
-  Requests from Slack, GitHub and Linear wait up to a day for the computer to come back. To keep a
-  bot reachable, run it on a [server you've paired with Orca](/docs/remote-servers) and keep that
-  server awake.
+  How long a request waits [depends on the
+  connector](/docs/bots/connectors#how-a-request-reaches-your-computer). To keep a bot reachable,
+  run it on a [server you've paired with Orca](/docs/remote-servers) and keep that server awake.
 </Callout>
 
 ## Step in
@@ -137,6 +137,8 @@ Add a connector from the bot's **Connectors** tab. Then people ask it where they
 - **Slack:** `@scout` in a channel, or a direct message. Each bot is its own Slack app.
 - **GitHub:** a mention on an issue or pull request, as the bot's **How to ask** line shows.
 - **Linear:** `@Orca scout` on an issue (Linear mentions go through the Orca app), or the label `bot:scout`.
+
+In a direct message with a bot, send `!new` to start over. It does what `/clear` does in Orca: the bot forgets the conversation so far and keeps its memory. Send `!compact` to keep the chat but have the bot sum it up when it gets long. Where the app has threads, a thread is a chat of its own too.
 
 Slack needs a one-time App Configuration Token per workspace. Your workspace may also need an admin to approve the bot's app. [Connectors](/docs/bots/connectors#slack) walks through it.
 

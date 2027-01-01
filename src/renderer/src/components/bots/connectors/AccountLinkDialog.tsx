@@ -7,7 +7,11 @@ import { TeamsIcon } from '@/components/icons/TeamsIcon'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
-import { cancelConnectorConnect, useConnectorConnect } from '@/lib/connector-connect-state'
+import {
+  cancelConnectorConnect,
+  useConnectorConnect
+} from '@/lib/bots/connectors/connector-connect-state'
+import { refreshBotHost } from '@/lib/bot-host-refresh'
 import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
 import { useConnectorSetupOpen } from '@/lib/connector-setup-open'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -22,11 +26,14 @@ import { TeamsProblem } from '../teams/TeamsSetupParts'
 import {
   ACCOUNT_LINK_TRIP,
   closeAccountLink,
+  returnAccountLinkFocus,
   startAccountLink,
   type AccountLink
 } from './account-link-open'
 import { ConnectWaiting, ConnectorSetupHeader } from './connector-connect-parts'
 import { connectorTripErrorMessage } from './connector-trip-copy'
+import { OrcaCloudSignInDialogBody, orcaCloudSignInReason } from './orca-cloud-sign-in'
+import { useOrcaCloudNeedsSignIn } from './orca-cloud-signed-out'
 
 type AccountLinkWords = {
   Icon: typeof SlackIcon
@@ -54,14 +61,14 @@ function useAccountLinkWords(link: AccountLink, hostEmail: string | undefined): 
       why: t('bots.teams.itsMe.why', 'so your bots know you in Teams'),
       which: t(
         'bots.teams.itsMe.which',
-        'Sign in with the account you use in Teams at the company where you pressed It’s me. It is linked to your Orca account.'
+        'Sign in with the account you use in Teams at the company where you pressed Link Orca account. It will be linked to your Orca account.'
       ),
       next: t('bots.teams.setup.continue', 'Continue with Microsoft'),
       waiting: t('bots.teams.setup.waiting', 'Finish signing in to Microsoft in your browser…'),
       stopped: t('bots.teams.problem.signIn', 'The Microsoft sign-in didn’t finish.'),
       again: t(
         'bots.teams.itsMe.again',
-        'Each It’s me works once and for ten minutes. Press it again in Teams.'
+        'Each Link Orca account button works once and for ten minutes. Press it again in Teams.'
       ),
       goBack: t('bots.teams.itsMe.goBack', 'Go back to Teams and ask again.'),
       done: t('bots.teams.itsMe.done', 'Your Microsoft account is connected'),
@@ -118,6 +125,8 @@ export function AccountLinkDialog({ link }: { link: AccountLink }): React.JSX.El
   const words = useAccountLinkWords(link, hostAccount?.email)
   const signIn = useConnectorConnect(hostId, source, ACCOUNT_LINK_TRIP)
   useConnectorSetupOpen(source, true)
+  // A sign-in Orca Cloud refuses too, which only signing in again fixes.
+  const needsSignIn = useOrcaCloudNeedsSignIn() && !paired
   const closeButton = (
     <Button variant="ghost" onClick={closeAccountLink}>
       {t('bots.teams.setup.close', 'Close')}
@@ -145,7 +154,14 @@ export function AccountLinkDialog({ link }: { link: AccountLink }): React.JSX.El
           </>
         )
       case 'waiting':
-        return <ConnectWaiting label={words.waiting} onCancel={stop} />
+        return (
+          <ConnectWaiting
+            label={
+              signIn.starting ? t('bots.slack.setup.checking', 'Checking Slack…') : words.waiting
+            }
+            onCancel={stop}
+          />
+        )
       case 'failed': {
         const error = words.error(signIn.error)
         return (
@@ -189,14 +205,30 @@ export function AccountLinkDialog({ link }: { link: AccountLink }): React.JSX.El
   const done = signIn.status === 'linked'
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : closeAccountLink())}>
-      <DialogContent surface="security" scrollable className="sm:max-w-lg">
-        <ConnectorSetupHeader
-          connector={{ id: source, Icon: words.Icon }}
-          title={done ? words.done : words.title}
-          intro={done ? '' : words.why}
-          done={done}
-        />
-        <div className="space-y-4">{body}</div>
+      <DialogContent
+        surface="security"
+        scrollable
+        className="sm:max-w-lg"
+        onCloseAutoFocus={returnAccountLinkFocus}
+      >
+        {needsSignIn ? (
+          <OrcaCloudSignInDialogBody
+            title={words.title}
+            reason={orcaCloudSignInReason(source)}
+            onCancel={closeAccountLink}
+            onSignedIn={() => refreshBotHost(hostId)}
+          />
+        ) : (
+          <>
+            <ConnectorSetupHeader
+              connector={{ id: source, Icon: words.Icon }}
+              title={done ? words.done : words.title}
+              intro={done ? '' : words.why}
+              done={done}
+            />
+            <div className="space-y-4">{body}</div>
+          </>
+        )}
       </DialogContent>
     </Dialog>
   )

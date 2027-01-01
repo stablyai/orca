@@ -18,6 +18,17 @@ const LINK_OPEN_RE = new RegExp(String.raw`${LINK_OPEN}+)\]\(`, 'g')
 const ANY_LINK_OPEN_RE = new RegExp(String.raw`${LINK_OPEN}*)\]\(`, 'g')
 // Code spans (\uE000 placeholders) or whitespace end a bare destination.
 const DESTINATION_STOP_RE = /[\s\uE000]/g
+// Group prose can already have a quoted title masked to spaces. Match only a complete suffix.
+const LINK_TITLE = /\s+(?:(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^()\\])*\))\s*)?\)/y
+// A paragraph ends at a blank line, and its links with it.
+const BLANK_LINE_RE = /(?:\r\n|\n|\r(?!\n))[ \t]*[\r\n]/
+
+function titleClose(text: string, from: number): number | undefined {
+  LINK_TITLE.lastIndex = from
+  const suffix = LINK_TITLE.exec(text)?.[0]
+  return suffix === undefined || BLANK_LINE_RE.test(suffix) ? undefined : from + suffix.length - 1
+}
+
 // Angle-bracket destinations allow spaces and unbalanced parens, stopping on `<`, `>`, line breaks, or code spans.
 const ANGLE_STOP_RE = /[<>\r\n\uE000]/g
 const PAREN_OR_ESCAPE_RE = /\\[^]|[()]/g
@@ -59,15 +70,14 @@ function matchParens(text: string) {
   return { closes, routeSeparators, unmatchedOpen: opens[0] }
 }
 
-/** Finds the closing `)` of a CommonMark `<...>` destination; scans each char at most once because `<` stops it. */
-function findAngleDestinationClose(text: string, destStart: number): number | undefined {
+/** Finds the offset after `>` of a CommonMark `<...>` destination; scans each char at most once because `<` stops it. */
+function findAngleDestinationEnd(text: string, destStart: number): number | undefined {
   ANGLE_STOP_RE.lastIndex = destStart + 1
   const match = ANGLE_STOP_RE.exec(text)
   if (!match || match[0] !== '>' || match.index === destStart + 1) {
     return undefined
   }
-  const close = match.index + 1
-  return text.charCodeAt(close) === 41 ? close : undefined
+  return match.index + 1
 }
 
 function findSpacedFileDestinationClose(text: string, destStart: number): number | undefined {
@@ -101,87 +111,121 @@ function hasUnescapedBangBefore(text: string, index: number, minStart: number): 
   return slashes % 2 === 0
 }
 
+type InlineLinkOptions = {
+  includeImages?: boolean
+  allowEmptyLabel?: boolean
+  allowTitles?: boolean
+  allowSpacedFileDestinations?: boolean
+}
+type LinkDestination = { urlEnd: number; close: number; isAngle: boolean; isSpaced: boolean }
+
+/** Reads where a link's URL and the link itself end. Ask in rising order, so searches resume. */
+function linkDestinationReader(
+  text: string,
+  { closes, routeSeparators, unmatchedOpen }: ReturnType<typeof matchParens>,
+  options?: InlineLinkOptions
+): (linkStart: number, destStart: number) => LinkDestination | undefined {
+  const routeFolders =
+    options?.allowSpacedFileDestinations && routeSeparators.size > 0 && text.includes('\\)')
+  let stop = -1
+  let titledClose: number | undefined
+  return (linkStart, destStart) => {
+    // Why: a malformed `<...>` falls back to bare parsing, as before, so local paths still unwrap.
+    const angleEnd =
+      text.charCodeAt(destStart) === 60 ? findAngleDestinationEnd(text, destStart) : undefined
+    if (angleEnd !== undefined) {
+      let angleClose: number | undefined = angleEnd
+      if (text[angleEnd] !== ')') {
+        angleClose = options?.allowTitles ? titleClose(text, angleEnd) : undefined
+      }
+      if (angleClose !== undefined) {
+        return { urlEnd: angleEnd, close: angleClose, isAngle: true, isSpaced: false }
+      }
+    }
+    // Why: destStart only grows, so the whitespace search resumes rather than rescans.
+    if (stop < destStart) {
+      DESTINATION_STOP_RE.lastIndex = destStart
+      stop = DESTINATION_STOP_RE.exec(text)?.index ?? text.length
+      titledClose = options?.allowTitles ? titleClose(text, stop) : undefined
+    }
+    const close = closes.get(destStart - 1)
+    if (titledClose !== undefined && titledClose === close && stop > destStart) {
+      return { urlEnd: stop, close, isAngle: false, isSpaced: false }
+    }
+    if (close === undefined || stop < close) {
+      if (
+        !options?.allowSpacedFileDestinations ||
+        (stop < text.length && (text[stop] !== ' ' || text[stop + 1] === "'"))
+      ) {
+        return undefined
+      }
+      // A trailing Windows separator can hide the closing paren from matchParens.
+      const spacedClose = findSpacedFileDestinationClose(text, destStart)
+      return spacedClose === undefined || spacedClose === destStart
+        ? undefined
+        : { urlEnd: spacedClose, close: spacedClose, isAngle: false, isSpaced: true }
+    }
+    let end = close
+    if (routeFolders && WINDOWS_DRIVE_PREFIX.test(text.slice(destStart, destStart + 3))) {
+      // A sentence's closing parenthesis can hide a route folder's earlier `\)`.
+      const folderEnd = findSpacedFileDestinationClose(text, destStart)
+      if (folderEnd !== undefined && folderEnd < close) {
+        // Keep CommonMark's full filename for an unspaced escape such as `a\)b.tsx`.
+        const tail = text.slice(folderEnd + 1, close)
+        const inProse = unmatchedOpen !== undefined && unmatchedOpen < linkStart
+        if (
+          !/^[\p{L}\p{M}\p{N}_.\\/-]+(?:[:#][\w-]+)*$/u.test(tail) ||
+          !/[\p{L}\p{N}]/u.test(tail) ||
+          (inProse && !/[\\/]/.test(tail))
+        ) {
+          end = folderEnd
+        }
+      }
+    }
+    return end === destStart
+      ? undefined
+      : { urlEnd: end, close: end, isAngle: false, isSpaced: false }
+  }
+}
+
 /** Replaces `[label](url)` (and optionally `![alt](url)`) links; URLs may use `<...>` or balanced/escaped parens. */
 export function replaceInlineLinks(
   text: string,
-  onLink: (label: string, url: string, rawUrl: string, isImage: boolean) => string,
-  options?: {
-    includeImages?: boolean
-    allowEmptyLabel?: boolean
-    allowSpacedFileDestinations?: boolean
-  }
+  onLink: (label: string, url: string, rawUrl: string, isImage: boolean, start: number) => string,
+  options?: InlineLinkOptions
 ): string {
   if (!text.includes('](')) {
     return text
   }
-  const { closes, routeSeparators, unmatchedOpen } = matchParens(text)
-  const routeFolders =
-    options?.allowSpacedFileDestinations && routeSeparators.size > 0 && text.includes('\\)')
+  const parens = matchParens(text)
+  const readDestination = linkDestinationReader(text, parens, options)
   const parts: string[] = []
   let last = 0
-  let stop = -1
   const openRe = options?.allowEmptyLabel ? ANY_LINK_OPEN_RE : LINK_OPEN_RE
   for (const match of text.matchAll(openRe)) {
     const destStart = match.index + match[0].length
     if (match.index < last) {
       continue
     }
-    // Why: a malformed `<...>` falls back to bare parsing, as before, so local paths still unwrap.
-    const angleClose =
-      text.charCodeAt(destStart) === 60 ? findAngleDestinationClose(text, destStart) : undefined
-    const isAngle = angleClose !== undefined
-    let isSpaced = false
-    let close = angleClose ?? closes.get(destStart - 1)
-    if (!isAngle) {
-      // Why: destStart only grows, so the whitespace search resumes rather than rescans.
-      if (stop < destStart) {
-        DESTINATION_STOP_RE.lastIndex = destStart
-        stop = DESTINATION_STOP_RE.exec(text)?.index ?? text.length
-      }
-      if (close === undefined || stop < close) {
-        if (
-          !options?.allowSpacedFileDestinations ||
-          (stop < text.length && (text[stop] !== ' ' || text[stop + 1] === "'"))
-        ) {
-          continue
-        }
-        // A trailing Windows separator can hide the closing paren from matchParens.
-        close = findSpacedFileDestinationClose(text, destStart)
-        isSpaced = close !== undefined
-      } else if (routeFolders && WINDOWS_DRIVE_PREFIX.test(text.slice(destStart, destStart + 3))) {
-        // A sentence's closing parenthesis can hide a route folder's earlier `\)`.
-        const folderEnd = findSpacedFileDestinationClose(text, destStart)
-        if (folderEnd !== undefined && folderEnd < close) {
-          // Keep CommonMark's full filename for an unspaced escape such as `a\)b.tsx`.
-          const tail = text.slice(folderEnd + 1, close)
-          const inProse = unmatchedOpen !== undefined && unmatchedOpen < match.index
-          if (
-            !/^[\p{L}\p{M}\p{N}_.\\/-]+(?:[:#][\w-]+)*$/u.test(tail) ||
-            !/[\p{L}\p{N}]/u.test(tail) ||
-            (inProse && !/[\\/]/.test(tail))
-          ) {
-            close = folderEnd
-          }
-        }
-      }
-    }
-    if (close === undefined || close === destStart) {
+    const destination = readDestination(match.index, destStart)
+    if (!destination) {
       continue
     }
+    const { urlEnd, close, isAngle, isSpaced } = destination
     const isImage = Boolean(
       options?.includeImages && hasUnescapedBangBefore(text, match.index, last)
     )
     const start = isImage ? match.index - 1 : match.index
-    const rawUrl = isAngle ? text.slice(destStart + 1, close - 1) : text.slice(destStart, close)
+    const rawUrl = isAngle ? text.slice(destStart + 1, urlEnd - 1) : text.slice(destStart, urlEnd)
     const url =
       isSpaced && /^[A-Za-z]:[\\/]/.test(rawUrl)
         ? isWindowsRouteDestination(rawUrl)
           ? rawUrl.replace(WINDOWS_PAREN_ESCAPE, '')
           : rawUrl
         : rawUrl.replace(ESCAPED_PAREN_RE, (escaped, paren: string, offset: number) =>
-            routeSeparators.has(destStart + offset) ? escaped : paren
+            parens.routeSeparators.has(destStart + offset) ? escaped : paren
           )
-    parts.push(text.slice(last, start), onLink(match[1] ?? '', url, rawUrl, isImage))
+    parts.push(text.slice(last, start), onLink(match[1] ?? '', url, rawUrl, isImage, start))
     last = close + 1
   }
   parts.push(text.slice(last))

@@ -1,15 +1,15 @@
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { onPageAppInactive } from '../../../../mobile-web-shell/bridge/page-lifecycle/bridge-app-inactive'
 import {
   EMPTY_STRUCTURED_AGENT_SESSION,
   reduceStructuredAgentSession,
   type StructuredAgentSessionAction,
   type StructuredAgentSessionState
-} from '../../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
+} from '#shared/agent-session/view/live-read/structured-agent-session-reducer'
 import {
   MAX_RETAINED_ITEMS,
   MAX_RETAINED_OWN_ITEMS
-} from '../../../../../../src/shared/agent-session/view/structured-agent-session-item-retention'
+} from '#shared/agent-session/view/structured-agent-session-item-retention'
 import { readPageDeviceStore } from '../../../../mobile-web-shell/bridge/page-storage/page-device-store'
 import {
   chatTranscriptStoreKey,

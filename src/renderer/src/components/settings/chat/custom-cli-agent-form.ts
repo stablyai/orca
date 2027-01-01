@@ -30,7 +30,7 @@ export type CustomCliAgentFormState = {
   iconUrl: string
 }
 
-export type BuiltInCliProfilePreset = {
+type BuiltInCliProfilePreset = {
   key: string
   label: string
   name: string

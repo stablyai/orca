@@ -1,12 +1,12 @@
-import { removeTree } from '../../../shared/file-write/windows-transient-lock-removal'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import { randomUUID } from 'node:crypto'
 import type SyncDatabase from '../../sqlite/sync-database'
 import { openVersionedCacheDatabase } from '../../sqlite/versioned-cache-database'
 import { MAX_TEXT_TASK_REQUEST_MESSAGES } from '../../ai-vault/parsing/text-task-request-sessions'
 import { PARTIAL_FILE_CURSOR } from './session-search-file-cursor'
 import { quoteFtsTerm } from '../query/session-search-query-planner'
-import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
-import { TEXT_TASK_PROMPT_OPENINGS } from '../../../shared/text-generation/text-task-prompt-openings'
+import type { AiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
+import { TEXT_TASK_PROMPT_OPENINGS } from '#shared/text-generation/text-task-prompt-openings'
 
 // Cache transcript content verbatim; outbound snippet policy belongs at the transport boundary.
 
@@ -130,6 +130,8 @@ const FILES_REPAIR_SQL =
   filesRepairSql('jcode_system_reminder_files_version', 'jcode') +
   // OpenCode transcripts indexed before text added for the model only was skipped.
   filesRepairSql('opencode_synthetic_text_files_version', 'opencode') +
+  // Kimi transcripts that joined an interrupted reply to the next one or counted blank replies.
+  filesRepairSql('kimi_interrupted_reply_files_version', 'kimi') +
   // Cursor transcripts whose title retained injected <timestamp>/<user_query> wrappers.
   sessionFilesRepairSql(
     'cursor_metadata_title_files_version',
@@ -156,6 +158,11 @@ const FILES_REPAIR_SQL =
   sessionFilesRepairSql(
     'claude_harness_title_files_version',
     `sessions.agent = 'claude' AND sessions.title LIKE '<%'`
+  ) +
+  // Claude sessions titled with a teammate's status JSON.
+  sessionFilesRepairSql(
+    'claude_teammate_status_title_files_version',
+    `sessions.agent = 'claude' AND sessions.title LIKE '{%'`
   ) +
   // Handed-off sessions titled with the opening of Orca's hand-off prompt.
   sessionFilesRepairSql(

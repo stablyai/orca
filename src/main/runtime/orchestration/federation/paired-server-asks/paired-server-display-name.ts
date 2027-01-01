@@ -4,7 +4,7 @@ import { sharedHostKey } from '#shared/remote-runtime/pairing/shared-host-keys'
 import { toSafeDisplayLine } from '#shared/text/display-text-safety'
 import type { OrchestrationWorkerServer } from '../environment-transport'
 
-export type PairedServerLabel = { name: string; sharedAgentName?: string }
+type PairedServerLabel = { name: string; sharedAgentName?: string }
 
 export function pairedServerLabel(
   server: Pick<OrchestrationWorkerServer, 'environmentId' | 'name' | 'sharedHost'>

@@ -16,7 +16,7 @@ import {
   redactRelayInstallMarkerTokens
 } from '../../managed-server/install/remote-install-marker'
 import type { SystemSshCommandChannel } from '../system-transport/system-ssh-command'
-import { buildPosixStdoutFence } from '../../../shared/shell/launch/posix-stdout-fence'
+import { buildPosixStdoutFence } from '#shared/shell/launch/posix-stdout-fence'
 import { lacksCommandDecoder, rememberLacksCommandDecoder } from './remote-command-decoder-memory'
 
 const EXEC_TIMEOUT_MS = 30_000
@@ -53,6 +53,9 @@ export type ExecHang = {
   /** How long after its limit the timer fired: large only when the PC slept or Orca was frozen. */
   lateMs: number
 }
+
+/** A time limit that fired this late was slept through: it says nothing about the host. */
+export const EXEC_SLEPT_LATE_MS = 5_000
 
 const execHangs = new WeakMap<object, ExecHang>()
 
@@ -150,7 +153,6 @@ export async function execCommand(
       // The first error itself comes back when no second try was made.
       if (hang && secondError !== error) {
         hang.where = 'both'
-        hang.lateMs = Math.max(hang.lateMs, firstHang.lateMs)
       }
       throw secondError
     }

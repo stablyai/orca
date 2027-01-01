@@ -5,6 +5,7 @@ import { Bot } from 'lucide-react-native'
 import { ITEM_ONLY_PARAM } from '../navigation/host-stack-navigation'
 import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { noteUserOpen } from '../query/user-open-intent'
+import { formatDiffCommentsForTyping } from '../source-control/review/review-notes/mobile-diff-comments'
 import { gitStatusOpenKey } from '../source-control/changes/mobile-git-status-query'
 import {
   type ActivePanel,
@@ -64,15 +65,19 @@ export function useMobileSessionPanelRouteActions(
   const createTabAgentStatusRow = agentStatusRow(
     t('session.usePanelRouteActions.checkHostHint', 'Check the host connection')
   )
-  const sendDiffNotesStatusRow = agentStatusRow(
-    t('session.usePanelRouteActions.copyNotesHint', 'Copy notes instead')
-  )
+  const diffNotesAgents = createTabAgentOptions.filter((option) => !option.custom)
+  const sendDiffNotesStatusRow = mobileAgentLoadStatusRow({
+    loadState: createTabAgentLoadState,
+    optionCount: diffNotesAgents.length,
+    errorHint: t('session.usePanelRouteActions.copyNotesHint', 'Copy notes instead'),
+    t
+  })
   const sendDiffNotesAgentActions: ActionSheetAction[] =
     pendingDiffNotesDelivery === null
       ? []
       : sendDiffNotesStatusRow
         ? [sendDiffNotesStatusRow]
-        : createTabAgentOptions.map((option) => ({
+        : diffNotesAgents.map((option) => ({
             id: `agent:${option.agent}`,
             label: option.label,
             hint: t('session.usePanelRouteActions.newSessionHint', 'New agent thread'),
@@ -87,6 +92,7 @@ export function useMobileSessionPanelRouteActions(
                 await handleCreateTerminal(option.agent, {
                   chatOnly: option.chatOnly,
                   initialPrompt: delivery.prompt,
+                  typedPrompt: formatDiffCommentsForTyping(delivery.comments),
                   onPromptSent: () => void clearDeliveredDiffComments(delivery.comments)
                 })
               })

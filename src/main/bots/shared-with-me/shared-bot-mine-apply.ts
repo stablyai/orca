@@ -113,7 +113,7 @@ export function setSharedBotHostSidebarOrder(
   environmentId: string,
   sidebarOrder: number
 ): 'unchanged' | 'changed' | null {
-  const entry = store.list().find((other) => other.environmentId === environmentId)
+  const entry = store.readableEntry(environmentId)
   if (!entry) {
     return null
   }

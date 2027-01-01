@@ -113,6 +113,45 @@ function createCommandWatch(path: string, onDirty: () => void) {
   }
 }
 
+function createHelperCommandState(
+  roster: AntigravityChildRoster,
+  {
+    isParentTurnOpen,
+    now
+  }: Pick<Parameters<AcpChildSessionObserverFactory>[0], 'isParentTurnOpen' | 'now'>
+) {
+  let running = false
+  let endedAt: number | undefined
+
+  const hasOpenTask = (): boolean => {
+    for (const child of roster.values()) {
+      if (child.state !== 'working') {
+        continue
+      }
+      const prefix = `${child.id}/task-`
+      for (const id of child.dependents.openIds) {
+        if (id.startsWith(prefix)) {
+          return true
+        }
+      }
+    }
+    return false
+  }
+
+  return {
+    read(): { running: boolean; endedAt?: number } {
+      const wasRunning = running
+      running = isParentTurnOpen?.() === true && hasOpenTask()
+      if (running) {
+        endedAt = undefined
+      } else if (wasRunning) {
+        endedAt = now()
+      }
+      return { running, endedAt }
+    }
+  }
+}
+
 export function createAntigravityChildSessionObserver(
   input: Parameters<AcpChildSessionObserverFactory>[0],
   options: AntigravityChildObserverOptions = {}
@@ -184,6 +223,7 @@ export function createAntigravityChildSessionObserver(
   }
 
   const inbox = createParentInbox(directiveCtx, input.isParentTurnOpen)
+  const helperCommand = createHelperCommandState(roster, input)
 
   const schedule = (): void => {
     if (disposed || !active || !started || paused) {
@@ -257,6 +297,7 @@ export function createAntigravityChildSessionObserver(
         // A file can vanish or refuse a read between stat and open; the next tick retries.
         commands.invalidate()
       } finally {
+        helperCommand.read()
         activePoll = null
         if (!disposed && !paused && started && resumeRequested && active) {
           resumeRequested = false
@@ -351,6 +392,7 @@ export function createAntigravityChildSessionObserver(
         activate()
       }
     },
+    helperBackgroundCommand: () => (disposed ? { running: false } : helperCommand.read()),
     start: () => {
       if (disposed || started) {
         return

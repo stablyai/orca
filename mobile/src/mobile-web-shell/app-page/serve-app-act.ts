@@ -1,5 +1,6 @@
 import * as Linking from 'expo-linking'
 import type { QueryClient } from '@tanstack/react-query'
+import { takeThreadPutAside } from '../../agents/threads/put-aside-notices'
 import { crashApp, crashNativeCode } from '../../diagnostics/crash/crash-test-parts'
 import { appUpdateChecker } from '../../app-update/app-update-runtime'
 import { retryPendingHostCredentialCleanup } from '../../host-catalog/host-store'
@@ -42,7 +43,6 @@ export async function serveAppAct(
     /** Drawn behind the page in view, so the tab it opened with is not the one the user is on. */
     isWaiting: () => boolean
     keepLaunchPicture: () => void
-    backFromEdgeOnly: (on: boolean) => void
     filled: () => void
     openComputerScreen: (
       hostId: string,
@@ -63,8 +63,8 @@ export async function serveAppAct(
   }
   switch (act.action) {
     case 'reconnect':
-      await app.connections.forceReconnect?.(act.hostId)
-      return { done: app.connections.forceReconnect !== null }
+      await app.connections.forceReconnect(act.hostId)
+      return { done: true }
     case 'disconnect':
       app.connections.disconnectHostClient(act.hostId)
       return { done: true }
@@ -108,7 +108,6 @@ export async function serveAppAct(
       return { done: true, value: left }
     }
     case 'back-from-edge-only':
-      app.backFromEdgeOnly(act.on)
       return { done: true }
     case 'keep-launch-picture':
       app.keepLaunchPicture()
@@ -143,6 +142,8 @@ export async function serveAppAct(
     }
     case 'check-update':
       return { done: true, value: await appUpdateChecker.checkNow() }
+    case 'put-aside-shown':
+      return { done: takeThreadPutAside(act) }
     case 'dismiss-sent-workspace':
       dismissSentWorkspace(act.id)
       return { done: true }

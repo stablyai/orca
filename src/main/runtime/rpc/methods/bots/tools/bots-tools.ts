@@ -56,6 +56,7 @@ import { appendOrcaChatCard } from '../../../../orca-chat-card'
 import { defineMethod, sharedByBot, InvalidArgumentError } from '../../../core'
 import { notifyAfterToolWrite, refuseFromLook, targetBot } from './tools-target'
 import { problemsClient } from '../../problems-client'
+import { rememberClientWrite } from '../../client-writes/client-write-answers'
 import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 
 const botToolSignInFolder = (botId: string): string =>
@@ -208,33 +209,35 @@ export const BOT_TOOLS_METHODS = [
     ...sharedByBot('workspace'),
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotToolAdd,
-    handler: async (params, context): Promise<{ tool: BotOwnTool }> => {
-      refuseFromLook(params, context)
-      const bot = targetBot(params, context)
-      const given =
-        'config' in params
-          ? resolveBotToolInput(params.config)
-          : botToolServerOf(params.source, params.name)
-      const cli = await botToolsHome(context.runtime, bot)
-      const tool = await notifyAfterToolWrite(context, bot, () =>
-        addSortedBotTool(cli, given, context.signal)
-      )
-      // Added from the bot's chat: the chat shows it, with its sign-in and a way to remove it.
-      const caller = context.pairedDeviceId === undefined ? params.callerSessionId : undefined
-      if (caller) {
-        appendOrcaChatCard(
-          caller,
-          {
-            kind: 'tool-added',
-            botId: bot.id,
-            tool: { name: tool.name, detail: tool.detail, remote: tool.remote },
-            addedAt: Date.now()
-          },
-          'showing an added tool in its chat'
+    handler: (params, context): Promise<{ tool: BotOwnTool }> =>
+      rememberClientWrite('bots.tools.add', params.clientWriteId, context, async () => {
+        refuseFromLook(params, context)
+        const bot = targetBot(params, context)
+        const given =
+          'config' in params
+            ? resolveBotToolInput(params.config)
+            : botToolServerOf(params.source, params.name)
+        const cli = await botToolsHome(context.runtime, bot)
+        const tool = await notifyAfterToolWrite(context, bot, () =>
+          // With a write id the caller can ask after a lost line, so the add outlives it.
+          addSortedBotTool(cli, given, params.clientWriteId ? undefined : context.signal)
         )
-      }
-      return { tool }
-    }
+        // Added from the bot's chat: the chat shows it, with its sign-in and a way to remove it.
+        const caller = context.pairedDeviceId === undefined ? params.callerSessionId : undefined
+        if (caller) {
+          appendOrcaChatCard(
+            caller,
+            {
+              kind: 'tool-added',
+              botId: bot.id,
+              tool: { name: tool.name, detail: tool.detail, remote: tool.remote },
+              addedAt: Date.now()
+            },
+            'showing an added tool in its chat'
+          )
+        }
+        return { tool }
+      })
   }),
   defineMethod({
     name: 'bots.tools.context',

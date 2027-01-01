@@ -18,7 +18,7 @@ export type ToggleHeadingVariant =
   | 'heading-4'
   | 'heading-5'
 
-export const TOGGLE_HEADING_VARIANTS: readonly ToggleHeadingVariant[] = [
+const TOGGLE_HEADING_VARIANTS: readonly ToggleHeadingVariant[] = [
   'heading-1',
   'heading-2',
   'heading-3',
@@ -40,13 +40,13 @@ export type DetailsHtmlToken = MarkdownToken & {
   summaryHtml?: string
 }
 
-export type DetailsHtmlBlock = {
+type DetailsHtmlBlock = {
   raw: string
   openingAttributes: string
   inner: string
 }
 
-export type DetailsSummaryHtml = {
+type DetailsSummaryHtml = {
   attributes: string
   content: string
   rawLength: number

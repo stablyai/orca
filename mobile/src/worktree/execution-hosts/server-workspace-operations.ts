@@ -2,14 +2,14 @@ import * as z from 'zod'
 import type {
   ExecutionHostHealth,
   ExecutionHostVmState
-} from '../../../../src/shared/execution-host/execution-host-health'
-import { parseExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host-health'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   MOBILE_RELAY_HOST_WORKTREES_METHOD,
   MOBILE_RELAY_HOSTS_LIST_METHOD,
   type MobileRelayHost,
   type MobileRelayHostRelay
-} from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
+} from '#shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import { worktreeCatalogSchema } from '../catalog/worktree-catalog-reply-schema'

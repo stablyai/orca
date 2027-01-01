@@ -2,7 +2,7 @@
 // own card makes: an item's quick reply, a chat's approval or question response, an access decline, a
 // worker's approval answer (MobileBotWorkerApprovalAnswers).
 import { useRef } from 'react'
-import { Text, View } from 'react-native'
+import { Text } from 'react-native'
 import { isOpenBotItemStatus, type BotItem } from '../../../../src/shared/bots/items/bot-items'
 import {
   BOTS_ITEM_COMMENT_QUESTION_ID_RUNTIME_CAPABILITY,
@@ -19,7 +19,7 @@ import {
 import { isCommandToolName } from '../../../../src/shared/native-chat/tools/native-chat-tool-activity'
 import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
-import type { ToastContent } from '../../components/feedback/toast-content'
+import { ReadFirst } from '../../components/bottom-drawer/ReadFirst'
 import { LIST_ROW_PADDING } from '../../components/list/ListGroup'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -49,7 +49,6 @@ import { botItemOpenAsk } from './MobileBotItemAskCard'
 import { botItemWriteFailure } from './use-bot-item-moves'
 import {
   holdNeedsYouAnswer,
-  type HoldNeedsYouAnswerOptions,
   type NeedsYouAnswer,
   type NeedsYouSend
 } from './needs-you-held-answers'
@@ -80,7 +79,7 @@ type ChatProps = AskProps & {
 
 type ChatPick = { label: string; detail?: string; token: string }
 
-export type ResolvedChatAsk =
+type ResolvedChatAsk =
   | {
       kind: 'approval'
       fence: number
@@ -207,7 +206,15 @@ export function ItemAskAnswers({ item, hostName, client, disabled, answer, onOpe
     onPress: () => answer(sent(t, label), send(label, index))
   }))
   return (
-    <NeedsYouAnswerRows choices={choices} onOpen={onOpen} title={item.title} disabled={disabled} />
+    // Keyed, so a question that took this one's place can't be answered by a tap meant for it.
+    <ReadFirst key={ask.askId}>
+      <NeedsYouAnswerRows
+        choices={choices}
+        onOpen={onOpen}
+        title={item.title}
+        disabled={disabled}
+      />
+    </ReadFirst>
   )
 }
 
@@ -283,6 +290,7 @@ export function ChatAskAnswers({
         return (await respond()) ? null : (sendError.current ?? somethingWrong(t))
       })
   })
+  const promptKey = `${resolved.prompt.itemId}:${resolved.prompt.revision}`
   if (resolved.kind === 'approval') {
     const { permission } = resolved
     const roleOf = approvalRoles(permission)
@@ -300,21 +308,16 @@ export function ChatAskAnswers({
       }
     })
     return (
-      <View>
+      // Keyed, or a menu left open, or a tap on its way, would act on the next prompt.
+      <ReadFirst key={promptKey}>
         {!summaryShownInRow && resolved.line ? (
           <Text testID="needs-you-chat-prompt-line" style={styles.summary}>
             {resolved.line}
           </Text>
         ) : null}
         <NeedsYouApprovalContext consent={permission} />
-        {/* Keyed, or a menu left open would act on the next prompt. */}
-        <NeedsYouDecisionButtons
-          key={`${resolved.prompt.itemId}:${resolved.prompt.revision}`}
-          choices={choices}
-          title={title}
-          disabled={disabled}
-        />
-      </View>
+        <NeedsYouDecisionButtons choices={choices} title={title} disabled={disabled} />
+      </ReadFirst>
     )
   }
   const choices = resolved.picks.map(({ label, detail, token }, index) => ({
@@ -324,14 +327,14 @@ export function ChatAskAnswers({
     ...(detail ? { detail } : {})
   }))
   return (
-    <View>
+    <ReadFirst key={promptKey}>
       {!summaryShownInRow && resolved.line ? (
         <Text testID="needs-you-chat-prompt-line" style={styles.summary}>
           {resolved.line}
         </Text>
       ) : null}
       <NeedsYouAnswerRows choices={choices} onOpen={onOpen} title={title} disabled={disabled} />
-    </View>
+    </ReadFirst>
   )
 }
 
@@ -408,19 +411,14 @@ export function AccessAnswers({
   return <NeedsYouDecisionButtons choices={choices} title={title} disabled={disabled} />
 }
 
-/** Holds a row's answer, `key` naming its ask, behind a toast with Undo. */
+/** Holds a row's answer, `key` naming its ask, behind the line that takes its place. */
 export function useNeedsYouAnswer(
-  showToast: (toast: string | ToastContent) => void
+  announce: (message: string) => void
 ): (key: string) => NeedsYouAnswer {
   const t = useMobileTranslation()
-  return (key) => (toast, send, options?: HoldNeedsYouAnswerOptions) => {
-    const { undo } = holdNeedsYouAnswer(key, send, options)
-    const onPress = (): void => {
-      if (!undo()) {
-        showToast(t('bots.needs.alreadySent', 'It was already sent.'))
-      }
-    }
-    showToast({ message: toast, action: { label: t('bots.access.undo', 'Undo'), onPress } })
+  return (key) => (says, send, options) => {
+    holdNeedsYouAnswer(key, says, send, options)
+    announce(`${says}. ${t('bots.access.undo', 'Undo')}`)
   }
 }
 

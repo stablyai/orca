@@ -24,6 +24,11 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '#shared/quick-open/quick-open-path-search'
 import {
   isResultsLink,
   isSavedPlace,
@@ -386,7 +391,10 @@ export function AutomationResultsPicker({
     pick,
     t
   })
-  const first = plain.filter(({ title }) => title.toLowerCase().includes(typed.toLowerCase()))
+  const searchQuery = toComposedSearchQuery(foldSearchText(typed))
+  const first = plain.filter(({ title }) =>
+    includesComposedSearchText(foldSearchText(title), searchQuery)
+  )
   const note = channelNote({
     places,
     typed,

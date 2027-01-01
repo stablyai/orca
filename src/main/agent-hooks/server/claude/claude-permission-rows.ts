@@ -19,7 +19,7 @@ import { leadReplyOf, withAcceptedReply } from '../rows/accepted-reply'
 import type { EnrichedAgentHookEventPayload } from '../rows/status-row-types'
 
 /** Retain the shell-work fact only with the main-agent observation that established it. */
-export function pairedClaudeNonAgentWork(
+function pairedClaudeNonAgentWork(
   previous: EnrichedAgentHookEventPayload | undefined,
   next: AgentHookEventPayload
 ): boolean | undefined {
@@ -217,7 +217,7 @@ function isClaudePermissionResumingApprovedTool(
   )
 }
 
-export function shouldInheritClaudeToolUseIdForPermission(
+function shouldInheritClaudeToolUseIdForPermission(
   previous: EnrichedAgentHookEventPayload | undefined,
   next: AgentHookEventPayload
 ): boolean {

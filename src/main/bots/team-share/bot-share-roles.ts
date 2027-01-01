@@ -24,10 +24,10 @@ const TeamsFile = lazyZodSchema(() =>
 
 type SharedBots = readonly Pick<Bot, 'id' | 'shares'>[]
 type Person = { botId: string; accountId: string }
+/** `isOpen`: this attempt itself still waits, not a newer one that took its place. `id`: for one a
+ *  repeated start answers again, so it is kept once. */
+type SignIn = { id?: string; isOpen: () => boolean; end: () => unknown }
 
-const samePerson = (a: Person, b: Person) => a.botId === b.botId && a.accountId === b.accountId
-// A finished sign-in is never taken off: past this many of one person, the oldest ends.
-const MAX_SIGN_INS = 20
 /** Without a read of the team for this long, the people who have the bot through it wait. */
 export const TEAM_UNREAD_PAUSE_MS = 60 * 60 * 1000
 const READ_AGAIN_MS = 60 * 1000
@@ -54,7 +54,7 @@ export class BotShareRoles {
   private readAgainAt = 0
   private writing: Promise<void> = Promise.resolve()
   private readonly accessListeners = new Set<(people: readonly Person[]) => void>()
-  private signIns: { person: Person; end: () => unknown }[] = []
+  private signIns: (SignIn & { person: Person })[] = []
 
   constructor(
     private readonly deps: {
@@ -149,14 +149,10 @@ export class BotShareRoles {
     return () => this.accessListeners.delete(listener)
   }
 
-  /** `end` stops a connector sign-in this person started, once they may no longer change the bot. */
-  endWithAccess(person: Person, end: () => unknown): void {
-    const theirs = this.signIns.filter((entry) => samePerson(entry.person, person))
-    const oldest = theirs.length >= MAX_SIGN_INS ? theirs[0] : undefined
-    this.signIns = [...this.signIns.filter((entry) => entry !== oldest), { person, end }]
-    if (oldest) {
-      this.end([oldest])
-    }
+  /** Ends a connector sign-in this person started, once they may no longer change the bot. */
+  endWithAccess(person: Person, signIn: SignIn): void {
+    const others = this.signIns.filter(({ id, isOpen }) => (!id || id !== signIn.id) && isOpen())
+    this.signIns = [...others, { ...signIn, person }]
     this.endSignIns()
   }
 
@@ -170,11 +166,11 @@ export class BotShareRoles {
     this.end(lost)
   }
 
-  private end(signIns: readonly { end: () => unknown }[]): void {
-    for (const { end } of signIns) {
-      // One already finished or gone may throw; the others still end.
+  private end(signIns: readonly SignIn[]): void {
+    for (const { isOpen, end } of signIns) {
+      // One may throw; the others still end.
       void Promise.resolve()
-        .then(end)
+        .then(() => (isOpen() ? end() : undefined))
         .catch((error: unknown) => console.warn('[bots] a sign-in did not end', error))
     }
   }

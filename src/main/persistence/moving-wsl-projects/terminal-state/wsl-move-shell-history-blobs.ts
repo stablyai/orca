@@ -20,21 +20,21 @@ import {
   shellHistoryFileName
 } from '../../migrating-orcad-catalog/terminal-history/orcad-migration-shell-history-format'
 
-export type WslMoveShellHistoryWorktree = {
+type WslMoveShellHistoryWorktree = {
   /** UNC identity used by desktop history. */
   sourceWorktreeId: string
   /** Rewritten host identity for the same worktree. */
   destinationWorktreeId: string
 }
 
-export type WslMoveShellHistoryRequest = {
+type WslMoveShellHistoryRequest = {
   distro: string
   worktrees: readonly WslMoveShellHistoryWorktree[]
   /** Defaults to the desktop's history root for `distro`. */
   historyRoot?: string
 }
 
-export type WslMoveShellHistoryBlobs = {
+type WslMoveShellHistoryBlobs = {
   descriptors: OrcadMigrationBlobDescriptor[]
   source: OrcadMigrationBlobSource
 }

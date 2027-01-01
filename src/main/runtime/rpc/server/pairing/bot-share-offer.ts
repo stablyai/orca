@@ -12,7 +12,7 @@ import type { BotShareDevice, BotShareDeviceStore, BotShareGrant } from './bot-s
 /** `devicePublicKey`: the device's Ed25519 key, which it signs in to Relay and this host with.
  *  `accountPhone`: a phone's own sign-in accepted, as its pass proves it, with no computer behind it.
  *  `phone`: the teammate's computer that asked for a phone's key, and the share it is under. */
-export type BotShareOfferAsk = BotShareGrant & {
+type BotShareOfferAsk = BotShareGrant & {
   devicePublicKey: string
   accountPhone?: AccountPhone
   phone?: { parentDeviceId: string; shareId: string }

@@ -98,9 +98,7 @@ export function useMarkdownPreviewSearchReveal({
     if (!block) {
       clearMarkdownPreviewSearchHighlights(searchInstance)
     }
-    setActiveMarkdownPreviewSearchMatch(searchInstance, ranges, activeMatch?.occurrence ?? -1, {
-      scrollIntoView: false
-    })
+    setActiveMarkdownPreviewSearchMatch(searchInstance, ranges, activeMatch?.occurrence ?? -1)
     const range = ranges[activeMatch?.occurrence ?? -1]
     const previous = reveal.current
     const same =
@@ -114,15 +112,15 @@ export function useMarkdownPreviewSearchReveal({
     ) {
       const bounds = range.getBoundingClientRect()
       const viewport = container.getBoundingClientRect()
-      const codeViewport = range.startContainer.parentElement?.closest('pre')
-      const codeBounds = codeViewport?.getBoundingClientRect()
-      const horizontalOffset = codeBounds
-        ? bounds.left < codeBounds.left || bounds.width > codeBounds.width
-          ? Math.floor(bounds.left - codeBounds.left)
-          : Math.max(0, Math.ceil(bounds.right - codeBounds.right))
+      const scroller = range.startContainer.parentElement?.closest('pre, .markdown-table-scroll')
+      const scrollerBounds = scroller?.getBoundingClientRect()
+      const horizontalOffset = scrollerBounds
+        ? bounds.left < scrollerBounds.left || bounds.width > scrollerBounds.width
+          ? Math.floor(bounds.left - scrollerBounds.left)
+          : Math.max(0, Math.ceil(bounds.right - scrollerBounds.right))
         : 0
-      if (horizontalOffset && codeViewport) {
-        codeViewport.scrollTo({ left: codeViewport.scrollLeft + horizontalOffset })
+      if (horizontalOffset && scroller) {
+        scroller.scrollTo({ left: scroller.scrollLeft + horizontalOffset })
       }
       if (
         same &&

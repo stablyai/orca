@@ -25,6 +25,7 @@ import { openQuestionsOf, waitingAskOf } from './bot-item-waiting-ask-keep'
 import type { BotItemTransactions } from './bot-item-transactions'
 import { BOT_ITEM_OWNER_VIEWER } from './bot-item-author'
 import {
+  botItemDescriptionSnippets,
   readBotItemViewRows,
   readOwnerShowRows,
   type BotItemOwnerShowQuery,
@@ -41,8 +42,8 @@ import { readItemSlackOrigin } from './bot-item-slack-intents'
 
 import {
   peopleScope,
-  readPlainUrlsOfPr,
   readStatusEvents,
+  readUrlsNaming,
   type BotItemListQuery
 } from './bot-items-list-read'
 
@@ -166,19 +167,22 @@ export class BotItemsReads {
       : query.viaHandoff
         ? " AND (chat_id IN (SELECT value FROM json_each(?)) OR (json_extract(source, '$.kind') = 'home' AND json_extract(made_by, '$.chatId') IN (SELECT value FROM json_each(?))))"
         : ' AND chat_id IN (SELECT value FROM json_each(?))'
-    const prUrls = query.link?.kind === 'pr' ? readPlainUrlsOfPr(this.db, query.link.ref) : []
+    const urls = query.link ? readUrlsNaming(this.db, query.link) : []
     const link = query.link
-      ? ` AND uid IN (SELECT item_uid FROM item_links WHERE (kind = ? AND ref = ?)${prUrls.length > 0 ? " OR (kind = 'url' AND ref IN (SELECT value FROM json_each(?)))" : ''})`
+      ? ` AND uid IN (SELECT item_uid FROM item_links WHERE (kind = ? AND ref = ?)${urls.length > 0 ? " OR (kind = 'url' AND ref IN (SELECT value FROM json_each(?)))" : ''})`
       : ''
     const person = peopleScope(query)
-    const scope = `owner_bot_id = ?${chat}${person.sql}${link}`
+    const awake =
+      query.awakeAt === undefined ? '' : ' AND (snoozed_until IS NULL OR snoozed_until <= ?)'
+    const scope = `owner_bot_id = ?${chat}${person.sql}${link}${awake}`
     const chatJson = query.chatIds ? JSON.stringify(query.chatIds) : null
     const scopeArgs = [
       query.botId,
       ...(chatJson !== null ? (query.viaHandoff ? [chatJson, chatJson] : [chatJson]) : []),
       ...person.args,
       ...(query.link ? [query.link.kind, query.link.ref] : []),
-      ...(prUrls.length > 0 ? [JSON.stringify(prUrls)] : [])
+      ...(urls.length > 0 ? [JSON.stringify(urls)] : []),
+      ...(query.awakeAt === undefined ? [] : [query.awakeAt])
     ]
     const counts: Partial<Record<BotItemStatus, number>> = {}
     if (!query.skipCounts) {
@@ -325,10 +329,11 @@ export class BotItemsReads {
     /** Whose unseen marks `othersLast` holds: the owner's (kept on each row), or a teammate's. */
     viewer = BOT_ITEM_OWNER_VIEWER,
     includeLinks = true,
+    includeDescriptionSnippets = false,
     waitingAsk: (item: BotItemRecord) => number | null = (item) =>
       this.transactions.waitingAsk(item)
   ): BotItemViewRows {
-    return readBotItemViewRows(
+    const rows = readBotItemViewRows(
       this.db,
       uids,
       waitingAsk,
@@ -337,6 +342,9 @@ export class BotItemsReads {
       this.canMutateSchema,
       includeLinks
     )
+    return includeDescriptionSnippets
+      ? { ...rows, descriptionSnippets: botItemDescriptionSnippets(rows.items) }
+      : rows
   }
 
   /** The newest event on this bot's items: what the owner has seen once its Items tab opens. */

@@ -168,7 +168,7 @@ it('reserves a full pending photo batch only in its own composer until delivery 
   expect(countMobileNativeChatDraftImagesWithRecoverableSends(chat)).toBe(0)
   returnMobileNativeChatDraftAttachments(draftDestination, images, [])
   expect(countMobileNativeChatDraftImagesWithRecoverableSends(scope)).toBe(20)
-  settleMobileNativeChatInFlightSend(id, 'kept')
+  settleMobileNativeChatInFlightSend(id)
   expect(countMobileNativeChatDraftImagesWithRecoverableSends(scope)).toBe(20)
   updateMobileNativeChatDraftInputs(draftDestination, (draft) => ({ ...draft, images: [] }))
   expect(countMobileNativeChatDraftImagesWithRecoverableSends(scope)).toBe(0)

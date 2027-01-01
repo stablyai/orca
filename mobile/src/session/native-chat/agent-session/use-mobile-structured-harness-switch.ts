@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { recomputeOn } from '../../../hooks/recompute-on'
-import { chosenModelOptionPicks } from '../../../../../src/shared/native-chat/input/session-options/native-chat-session-option-defaults'
-import { isAgentSessionProviderSwitchReleased } from '../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
+import { chosenModelOptionPicks } from '#shared/native-chat/input/session-options/native-chat-session-option-defaults'
+import { isAgentSessionProviderSwitchReleased } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
   harnessSwitchModelLabel,
   structuredTargetSelectionsEqual,
   type StructuredAgentSessionStagedTargetSelection as StagedTarget
-} from '../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
-import type { StructuredAgentSessionTargetSelection as TargetSelection } from '../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
+} from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import type { StructuredAgentSessionTargetSelection as TargetSelection } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   mobileNativeChatDraftDestination,
   readMobileNativeChatDraftInputs,

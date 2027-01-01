@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { isTuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent-config'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 
 const agentChoiceSchema = z.object({
   agent: z.string().refine((id) => id === '__blank__' || isTuiAgent(id)),

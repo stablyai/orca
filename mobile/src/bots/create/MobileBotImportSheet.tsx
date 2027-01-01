@@ -23,17 +23,17 @@ import { SettingsNote, SettingsSection } from '../../settings/settings-screen-fr
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { BOT_NAME_MAX_LENGTH } from '../../../../src/shared/bot-types'
+import { BOT_NAME_MAX_LENGTH } from '#shared/bot-types'
 import {
   BOT_IMPORT_APP_LABELS,
   BOT_IMPORT_EXPORT_PROMPT,
   BOT_IMPORT_REPLY_MAX,
   botNameFromExportFolder
-} from '../../../../src/shared/bots/create/bot-import'
+} from '#shared/bots/create/bot-import'
 import { pickKey } from './bot-import-picks'
-import type { BotCreateParams } from '../../../../src/shared/rpc-contract/bots-params'
-import { getRuntimePathBasename } from '../../../../src/shared/file-access/cross-platform-path'
-import { sliceAtCodeUnitLimit } from '../../../../src/shared/text/surrogate-safe-text-slice'
+import type { BotCreateParams } from '#shared/rpc-contract/bots-params'
+import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { BotImportSourcesRead } from './bot-import-host-reads'
 import type { ListedBot } from '../core/host-bots-operations'
 import { MobileBotImportHero } from './MobileBotImportHero'
@@ -340,6 +340,7 @@ export function MobileBotImportSheet(props: {
           ) : null
         }
         fill
+        inset
       />
     </BottomDrawer>
   )

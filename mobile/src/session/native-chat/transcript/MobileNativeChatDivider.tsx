@@ -6,7 +6,7 @@ import { pressedStyle, spacing } from '../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { MobileAgentIcon } from '../../../components/icons/MobileAgentIcon'
-import { isTuiAgent } from '../../../../../src/shared/agent-launch/catalog/tui-agent-config'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { useMobileTranslation, useMobileUiLocale } from '../../../i18n/use-mobile-translation'
 import { nativeChatCompactionWords } from './notices/native-chat-notice-copy'
 import { harnessSwitchedWords } from './notices/native-chat-notice-line-text'
@@ -15,10 +15,10 @@ import { intlLocaleFor } from '../../../i18n/ui-intl-locale'
 import {
   getNativeChatMessageDay,
   getNativeChatMessageTimeFormatter
-} from '../../../../../src/shared/native-chat/transcript/messages/native-chat-message-time'
+} from '#shared/native-chat/transcript/messages/native-chat-message-time'
 import { MobileNativeChatBreathing } from './messages/MobileNativeChatBreathing'
 import { chatMetaType, TURN_LINE_HEIGHT } from './messages/mobile-native-chat-message-styles'
-import type { NativeChatNoticeLook } from '../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
+import type { NativeChatNoticeLook } from '#shared/native-chat/transcript/notices/native-chat-notice'
 
 /** A boundary's icon, at the chat's text scale. */
 export const DIVIDER_GLYPH = 14

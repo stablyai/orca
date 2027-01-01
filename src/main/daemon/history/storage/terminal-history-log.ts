@@ -15,7 +15,7 @@ const FRAME_CLEAR = 0x04
 // On Bun, writing unpaired surrogates directly costs more than copying encoded bytes.
 const WRITE_OUTPUT_DIRECTLY = !('bun' in process.versions)
 
-export type TerminalHistoryLogBatch = {
+type TerminalHistoryLogBatch = {
   seq: number
   records: PendingOutputRecord[]
 }

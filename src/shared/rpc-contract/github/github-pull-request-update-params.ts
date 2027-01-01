@@ -18,7 +18,9 @@ export const UpdatePr = lazyZodSchema(() =>
     prNumber: z.number().int().positive(),
     updates: z.object({
       title: OptionalString,
-      body: z.string().optional()
+      body: z.string().optional(),
+      baseBody: z.string().optional(),
+      unconfirmedBodies: z.array(z.string()).optional()
     }),
     prRepo: SlugRepo.nullable().optional()
   })

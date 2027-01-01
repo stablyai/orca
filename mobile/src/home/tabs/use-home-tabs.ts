@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { answerSecondTabTap, type SecondTabTaps } from '../../components/nav-bar/second-tab-tap'
 import { recordHomeTab, takeLaunchHomeTab } from '../../navigation/restore/launch-place-session'
 import { HOME_TABS, type HomeTabId } from './home-tabs'
 
@@ -7,20 +8,30 @@ export function useHomeTabs() {
   const [tab, setTab] = useState<HomeTabId>('feed')
   // A tab mounts on first visit and then stays mounted, keeping its scroll and data.
   const [visitedTabs, setVisitedTabs] = useState<ReadonlySet<HomeTabId>>(() => new Set(['feed']))
-  const selectTab = useCallback((next: HomeTabId) => {
+  const [secondTaps] = useState(
+    () => new Map<HomeTabId, SecondTabTaps>(HOME_TABS.map((id) => [id, new Set()]))
+  )
+  const open = useRef<HomeTabId>('feed')
+  const showTab = useCallback((next: HomeTabId) => {
+    open.current = next
     setTab(next)
     setVisitedTabs((visited) => (visited.has(next) ? visited : new Set([...visited, next])))
   }, [])
+  const selectTab = useCallback(
+    (next: HomeTabId) =>
+      next === open.current ? answerSecondTabTap(secondTaps.get(next)) : showTab(next),
+    [secondTaps, showTab]
+  )
 
   useEffect(() => {
     void takeLaunchHomeTab().then((restored) => {
       const known = HOME_TABS.find((id) => id === restored)
       if (known) {
-        selectTab(known)
+        showTab(known)
       }
     })
-  }, [selectTab])
+  }, [showTab])
   useEffect(() => recordHomeTab(tab), [tab])
 
-  return { tab, visitedTabs, selectTab }
+  return { tab, visitedTabs, selectTab, secondTaps }
 }

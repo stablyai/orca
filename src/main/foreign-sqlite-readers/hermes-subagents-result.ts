@@ -15,6 +15,7 @@ export type HermesSubagentToolCallDelta = {
 export type HermesSubagentMessageDelta = {
   id: number
   segmentId: string
+  messageUid?: string
   role: 'user' | 'assistant' | 'tool'
   text?: string
   reasoning?: string
@@ -29,6 +30,7 @@ export type HermesSubagentSnapshot = {
   segmentIds: string[]
   startedAt: number
   endedAt?: number
+  lastActivityAt?: number
   state: NativeChatSubagentState
   label?: string
   error?: string
@@ -108,6 +110,7 @@ function parseMessage(value: unknown): HermesSubagentMessageDelta | null {
   return {
     id: value.id,
     segmentId: value.segmentId,
+    ...(typeof value.messageUid === 'string' ? { messageUid: value.messageUid } : {}),
     role: value.role,
     ...(typeof value.text === 'string' ? { text: value.text } : {}),
     ...(typeof value.reasoning === 'string' ? { reasoning: value.reasoning } : {}),
@@ -166,6 +169,9 @@ function parseChild(value: unknown): HermesSubagentSnapshot | null {
     startedAt: value.startedAt,
     ...(typeof value.endedAt === 'number' && Number.isFinite(value.endedAt)
       ? { endedAt: value.endedAt }
+      : {}),
+    ...(typeof value.lastActivityAt === 'number' && Number.isFinite(value.lastActivityAt)
+      ? { lastActivityAt: value.lastActivityAt }
       : {}),
     state,
     ...(typeof value.label === 'string' && value.label ? { label: value.label } : {}),

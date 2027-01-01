@@ -7,6 +7,7 @@ import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-
 
 export function AgentLaunchSetupSearchInput({
   entry,
+  agentLabel,
   inputRef,
   autoFocus,
   disabled,
@@ -18,7 +19,8 @@ export function AgentLaunchSetupSearchInput({
   searching,
   variant = 'pill'
 }: {
-  entry: AgentPickerEntry
+  entry?: AgentPickerEntry
+  agentLabel: string
   inputRef?: Ref<HTMLInputElement>
   autoFocus: boolean
   disabled: boolean
@@ -47,7 +49,7 @@ export function AgentLaunchSetupSearchInput({
     searchPlaceholder ??
     (hasGlobalSearch
       ? t('agentPicker.searchAllModelsAndAgentsPlaceholder', 'Search all agents & models…')
-      : t('agentPicker.searchAgentModels', 'Search {{agent}} models…', { agent: entry.label }))
+      : t('agentPicker.searchAgentModels', 'Search {{agent}} models…', { agent: agentLabel }))
   return (
     <CommandInput
       ref={inputRef}
@@ -76,7 +78,7 @@ export function AgentLaunchSetupSearchInput({
           >
             <X className="size-3" />
           </button>
-        ) : isSwitcher || !searching ? (
+        ) : entry && (isSwitcher || !searching) ? (
           <AgentPickerRefreshModelsButton entry={entry} disabled={disabled} />
         ) : null
       }

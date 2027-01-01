@@ -2,6 +2,9 @@ import { AUTOMATION_OWNER_FENCING_RUNTIME_CAPABILITY } from '../../../../../shar
 import type { AutomationListResult } from '#shared/automations/ownership/automation-list-scope'
 import type { AutomationOwnerPrecondition } from '../../../../../shared/automations/ownership/automation-owner-precondition'
 import { remoteRpcContentBudget } from '../../../../../shared/remote-runtime/rpc/remote-rpc-content-budget'
+import { SHARE_BY_AUTOMATION, SHARE_SCOPED } from '#shared/bots/sharing/bot-share-rpc-methods'
+import { botShareScopedView } from '../../../../bots/team-share/bot-share-scoped-view'
+import { MEMBER_FILTERED, MEMBER_SCOPED } from '../../callers/rpc-method-callers'
 import { defineMethod, type RpcContext, InvalidArgumentError } from '../../core'
 import { previewAutomationRunsPage } from './automation-runs-preview-page'
 import {
@@ -28,6 +31,7 @@ import {
   assertBotGroupRoomAutomationCaller,
   targetInCallerChat,
   editedFor,
+  refuseCheckFromAnother,
   whoChanges,
   withCallerHome,
   withWhomItIsFor
@@ -38,6 +42,7 @@ import { isAgentCommand } from '../../callers/agent-command'
 import { refuseStartInStoppedDistro } from '../workspaces/agent-start-stopped-distro'
 import { rememberClientWrite } from '../client-writes/client-write-answers'
 import { firedWaits, hearingNotes, triggerOmissions } from './automation-trigger-omissions'
+import { pausedBotAutomationIds } from './automation-paused-bot-ids'
 import { withLiveBotChatTitle } from './live-bot-chat-title'
 import { getAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
 import {
@@ -89,8 +94,8 @@ export const AUTOMATION_METHODS = [
   defineMethod({
     name: 'automation.list',
     permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: 'refused' },
+    share: SHARE_SCOPED,
+    callers: { phone: 'execution-host', teammate: MEMBER_FILTERED },
     params: AutomationList,
     // The projection retains `automations`, so old clients ignore the added owner metadata.
     handler: async (
@@ -98,14 +103,16 @@ export const AUTOMATION_METHODS = [
       context
     ): Promise<Extract<RpcResultByMethod['automation.list'], AutomationListResult>> => {
       // User-facing only: internal sweeps read the unfiltered list.
-      const listed = withoutWslMoveHostHeldAutomations(
+      const all = withoutWslMoveHostHeldAutomations(
         context.runtime.parts.commands.automations.listForScope(params),
         userDataPath
       )
+      const listed = botShareScopedView(context)?.['automation.list'](all) ?? all
       const fired = firedWaits(context.runtime, listed.automations)
       return {
         ...listed,
         ...(await triggerOmissions(context, listed.automations, fired)),
+        ...pausedBotAutomationIds(context, listed.automations),
         automations: listed.automations.map((entry) =>
           automationForClient(withLiveBotChatTitle(entry, context.runtime), context)
         ),
@@ -121,8 +128,8 @@ export const AUTOMATION_METHODS = [
   defineMethod({
     name: 'automation.show',
     permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: 'refused' },
+    share: SHARE_BY_AUTOMATION,
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: AutomationId,
     // Return optional owner metadata for CLI mutations; older hosts omit it and older clients ignore it.
     handler: async (params, context): Promise<RpcResultByMethod['automation.show']> => {
@@ -135,6 +142,7 @@ export const AUTOMATION_METHODS = [
         ...(owner
           ? ({ owner } satisfies AddedReplyField<RpcResultByMethod['automation.show'], 'owner'>)
           : {}),
+        ...pausedBotAutomationIds(context, [automation]),
         ...(await triggerOmissions(context, [automation]))
       }
     }
@@ -151,6 +159,9 @@ export const AUTOMATION_METHODS = [
     ): Promise<RpcResultByMethod['automation.create']> => {
       refuseFromLookAround(callerSessionId, context)
       const caller = chatOfCaller(callerSessionId, context)
+      if (!params.bot && params.precheck) {
+        await refuseCheckFromAnother(context, caller)
+      }
       const inChat =
         params.bot &&
         (runsInDefault ||
@@ -182,8 +193,8 @@ export const AUTOMATION_METHODS = [
   defineMethod({
     name: 'automation.update',
     permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: 'refused' },
+    share: SHARE_BY_AUTOMATION,
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: AutomationUpdate,
     handler: async (params, context): Promise<RpcResultByMethod['automation.update']> => {
       refuseFromLookAround(params.callerSessionId, context)
@@ -223,8 +234,8 @@ export const AUTOMATION_METHODS = [
   defineMethod({
     name: 'automation.delete',
     permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: 'refused' },
+    share: SHARE_BY_AUTOMATION,
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: AutomationId,
     handler: async (params, context): Promise<RpcResultByMethod['automation.delete']> => {
       const { bot } = context.runtime.parts.commands.automations.show(params.id)
@@ -240,11 +251,12 @@ export const AUTOMATION_METHODS = [
   defineMethod({
     name: 'automation.runNow',
     permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: 'refused' },
+    share: SHARE_BY_AUTOMATION,
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: AutomationRunNow,
-    handler: (params, context): Promise<RpcResultByMethod['automation.runNow']> =>
-      rememberClientWrite('automation.runNow', params.clientWriteId, context, async () => {
+    handler: async (params, context): Promise<RpcResultByMethod['automation.runNow']> => {
+      refuseFromLookAround(params.callerSessionId, context)
+      return rememberClientWrite('automation.runNow', params.clientWriteId, context, async () => {
         const caller = chatOfCaller(params.callerSessionId, context)
         assertWslMoveAutomationRunsHere(
           context.runtime.parts.commands.automations.show(params.id),
@@ -262,16 +274,18 @@ export const AUTOMATION_METHODS = [
           )
         }
       })
+    }
   }),
   // Its own method: an older host refuses it instead of dropping the run id and running for today.
   defineMethod({
     name: 'automation.rerun',
     permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'refused' },
+    share: SHARE_BY_AUTOMATION,
+    callers: { phone: 'refused', teammate: MEMBER_SCOPED },
     params: AutomationRerun,
-    handler: (params, context): Promise<RpcResultByMethod['automation.rerun']> =>
-      rememberClientWrite('automation.rerun', params.clientWriteId, context, async () => {
+    handler: async (params, context): Promise<RpcResultByMethod['automation.rerun']> => {
+      refuseFromLookAround(context.orchestrationCompatibilityEvidence?.agentSessionId, context)
+      return rememberClientWrite('automation.rerun', params.clientWriteId, context, async () => {
         assertWslMoveAutomationRunsHere(
           context.runtime.parts.commands.automations.show(params.automationId),
           userDataPath
@@ -284,26 +298,30 @@ export const AUTOMATION_METHODS = [
           )
         }
       })
+    }
   }),
   defineMethod({
     name: 'automation.cancelRun',
     permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'refused' },
+    share: SHARE_BY_AUTOMATION,
+    callers: { phone: 'refused', teammate: MEMBER_SCOPED },
     params: AutomationRunRef,
-    handler: async (params, context): Promise<RpcResultByMethod['automation.cancelRun']> => ({
-      run: await context.runtime.parts.commands.automations.cancelRun(
-        params.automationId,
-        params.runId,
-        mutationOwner(params.automationId, params.expectedOwner, context)
-      )
-    })
+    handler: async (params, context): Promise<RpcResultByMethod['automation.cancelRun']> => {
+      refuseFromLookAround(context.orchestrationCompatibilityEvidence?.agentSessionId, context)
+      return {
+        run: await context.runtime.parts.commands.automations.cancelRun(
+          params.automationId,
+          params.runId,
+          mutationOwner(params.automationId, params.expectedOwner, context)
+        )
+      }
+    }
   }),
   defineMethod({
     name: 'automation.runs',
     permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: 'refused' },
+    share: SHARE_BY_AUTOMATION,
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: AutomationRuns,
     handler: async (
       params,

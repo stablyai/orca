@@ -1,5 +1,5 @@
 import type * as z from 'zod'
-import { openComputerCode } from '../../../../src/shared/bots/sharing/bot-team-share-seal'
+import { openComputerCode } from '#shared/bots/sharing/bot-team-share-seal'
 import {
   ComputerOpenAskedSchema,
   computerOpenPath,
@@ -7,9 +7,9 @@ import {
   ComputersSchema,
   type ComputerOpenAsk,
   type ComputersAnswer
-} from '../../../../src/shared/connector-computer-contract'
-import { CONNECTOR_PATHS } from '../../../../src/shared/connectors/connector-cloud-paths'
-import type { PairingOffer } from '../../../../src/shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+} from '#shared/connector-computer-contract'
+import { CONNECTOR_PATHS } from '#shared/connectors/connector-cloud-paths'
+import type { PairingOffer } from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import { resolveMobileDeviceLabel } from '../../host-credentials/mobile-device-label'
 import { decodePairingUrl } from '../../pairing/pairing'
 import { decodeBase64Bytes } from '../../transport/encryption/base64-byte-codec'

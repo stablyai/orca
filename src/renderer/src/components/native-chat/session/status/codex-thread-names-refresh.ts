@@ -25,7 +25,7 @@ async function adoptThreadNames(target: RuntimeClientTarget, sessionIds: string[
 }
 
 /** Codex can rename a thread while Orca is away: one read per host when chats open and on return. */
-export function installCodexThreadNamesRefresh(): () => void {
+function installCodexThreadNamesRefresh(): () => void {
   let tabs: ReturnType<typeof getStructuredAgentSessionTabs> | null = null
   let open: ReadonlySet<string> = new Set()
   const refresh = (reread: boolean): void => {

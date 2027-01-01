@@ -46,9 +46,9 @@ import { reconcileAndUnlinkRollout } from './codex-rollout-reconcile-unlink'
 
 export { createCodexRolloutDeleteKeptCounts, type CodexRolloutDeleteKeptCounts }
 
-export type DeleteResult = RolloutDeleteTotals
+type DeleteResult = RolloutDeleteTotals
 
-export type CodexRolloutDeleteOptions = {
+type CodexRolloutDeleteOptions = {
   referenceScope?: 'workspace' | 'backfill'
   writerLocks?: CodexWriterLockSession
   reconciler?: CodexRolloutStateReconciler

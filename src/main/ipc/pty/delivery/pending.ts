@@ -11,15 +11,15 @@ import {
 import { redactPtyIdForDiagnostics } from '#shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
 import { recordCrashBreadcrumb } from '../../../crash-reporting/breadcrumbs/crash-breadcrumb-store'
 import { terminalOutputBacklogCapChars } from '#shared/terminal/replay/terminal-scrollback-policy'
-import { isHiddenPtyDeliveryGateEnabled } from './pty-hidden-delivery-gate'
-import type { PendingPtyData } from './pty-pending-data-drain-contract'
-import type { PtyEscapeBoundary } from './pty-escape-boundary'
-import { DROPPED_QUERY_SALVAGE_MAX_CHARS } from './constants'
+import { isHiddenPtyDeliveryGateEnabled } from '../../../pty/delivery/pty-hidden-delivery-gate'
+import type { PendingPtyData } from '../../../pty/delivery/pty-pending-data-drain-contract'
+import type { PtyEscapeBoundary } from '../../../pty/delivery/pty-escape-boundary'
+import { DROPPED_QUERY_SALVAGE_MAX_CHARS } from '../../../pty/delivery/constants'
 import {
   appendPendingPtyChunkFields,
   pendingPtyDataLength,
   pendingPtyDataText
-} from './pending-pty-chunks'
+} from '../../../pty/delivery/pending-pty-chunks'
 import type { PtyIpcSession } from '../session'
 
 export function pendingDataCapChars(session: PtyIpcSession): number {

@@ -18,7 +18,7 @@ type AttachmentCallContext = AgentSessionAttachmentUploadTarget & {
   signal?: AbortSignal
 }
 
-export type AgentSessionAttachmentCallOptions = {
+type AgentSessionAttachmentCallOptions = {
   abort?: boolean
   timeoutMs?: number
   signal?: AbortSignal

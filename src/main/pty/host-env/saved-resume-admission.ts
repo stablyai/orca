@@ -1,12 +1,13 @@
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import {
   normalizeAgentProviderSession,
   type AgentProviderSessionMetadata,
   type SleepingAgentLaunchConfig,
   type SleepingAgentSessionRecord
-} from '../../../shared/agent-session/lifecycle/agent-session-resume'
-import { agentProviderSessionsEqual } from '../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
-import type { RefusedPaneResume } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
+} from '#shared/agent-session/lifecycle/agent-session-resume'
+import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import { conversationAgentOf } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
+import type { RefusedPaneResume } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentResumePart } from '../../runtime/agent-session/lifecycle/agent-resume-part'
 import type { PaneAgentsPart } from '../../runtime/agent-session/status/pane-agents-part'
 import type { AgentSessionRecordStore } from '../../runtime/agent-session/records/agent-session-record-store'
@@ -111,7 +112,7 @@ export async function admitColdRestoreReattach(
         !row.connectionId &&
         row.agentType &&
         row.providerSession
-          ? [{ agent: row.agentType, providerSession: row.providerSession }]
+          ? [{ agent: conversationAgentOf(row.agentType), providerSession: row.providerSession }]
           : []
       ),
     ...(saved && !saved.connectionId
@@ -295,7 +296,7 @@ export async function captureSavedResumeCleanup(
     .find(
       (entry) =>
         entry.paneKey === paneKey &&
-        entry.agentType === admission.refused.agent &&
+        conversationAgentOf(entry.agentType) === admission.refused.agent &&
         agentProviderSessionsEqual(
           entry.agentType,
           entry.providerSession,

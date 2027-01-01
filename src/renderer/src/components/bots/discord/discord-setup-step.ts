@@ -1,5 +1,5 @@
 import type { BotDiscordView } from '@/lib/bot-discord-state'
-import type { ConnectorConnectView } from '@/lib/connector-connect-state'
+import type { ConnectorConnectView } from '@/lib/bots/connectors/connector-connect-state'
 import {
   botDiscordServers,
   botLinearWorkspaces,

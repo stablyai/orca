@@ -20,6 +20,7 @@ import { stopRecordedDaemon } from './daemon-recorded-owner-stop'
 import * as endpointProbe from '../endpoint/publication/daemon-endpoint-probe'
 import { DaemonConnectionLostError } from '../protocol/daemon-errors'
 import * as probes from './daemon-cleanup-probes'
+import { settleRetiredProviderRelayStart } from '../../provider-relay/provider-relay-ownership'
 import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import { countLiveDaemonSessions, type ListSessionsResult } from '../protocol/daemon-rpc-contract'
 
@@ -115,6 +116,10 @@ export async function cleanupDaemonForProtocol(
         return { cleaned: false, killedCount: 0, idleOutcome: 'busy' }
       }
       didRequestShutdown = true
+      if (owner) {
+        // Only this answer proves no relay is left; an agent can outlive a daemon that just died.
+        settleRetiredProviderRelayStart(owner.launchNonce)
+      }
       options?.onShutdownAccepted?.()
     } else {
       ;({ killedCount, killedRelayCount } = await countRunningWork(client))

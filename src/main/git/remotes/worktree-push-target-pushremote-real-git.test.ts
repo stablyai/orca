@@ -5,8 +5,8 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, expect, it } from 'vitest'
 import { getRemoteFetchRefspecs } from '../refs/fork-remotes/fork-remote-refspec'
-import { composeWorktreeId } from '../../../shared/worktree/id'
-import { hostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
+import { composeWorktreeId } from '#shared/worktree/id'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { Store } from '../../persistence/loading-store/store'
 import {
   cleanupUnusedWorktreePushTargetRemoteWithExec,
@@ -74,6 +74,24 @@ it('treats a remote that only a branch pushRemote points to as still in use', as
   await expect(getRemoteFetchRefspecs(execGit, repoPath, 'pr-alice')).resolves.toEqual([
     '+refs/heads/alice-fix*:refs/remotes/pr-alice/alice-fix*'
   ])
+})
+
+it('keeps the default push remote after its last review worktree is removed', async () => {
+  const { repoPath, git, execGit } = createRealGitRepo('orca-push-default-')
+  const remote = { remoteName: 'pr-alice', remoteUrl: 'https://github.com/alice/orca.git' }
+  git('remote', 'add', remote.remoteName, remote.remoteUrl)
+  git('config', 'remote.pushDefault', remote.remoteName)
+
+  await cleanupUnusedWorktreePushTargetRemoteWithExec(
+    repoPath,
+    composeWorktreeId('repo', join(repoPath, 'slot')),
+    { pushTarget: { ...remote, branchName: 'review', remoteCreated: true } },
+    { getAllWorktreeMeta: () => ({}) },
+    execGit
+  )
+
+  const { stdout } = await execGit(['remote'], repoPath)
+  expect(stdout.trim()).toBe('pr-alice')
 })
 
 it('narrows a reused fork remote only when Orca created it', async () => {

@@ -3,6 +3,7 @@ import { useTaskFolderMemberReview, type MemberProof } from '../panel/task-folde
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store'
 import { useCallback } from 'react'
+import { displayedPushLease } from '#shared/git/remotes/git-upstream-status'
 import { sourceControlConnectionId, useSourceControlScope } from '../panel/worktree-scope'
 import { isSyncPushStageError } from '@/lib/source-control/remote/source-control-remote-error'
 import {
@@ -23,7 +24,7 @@ import { runWithFinally } from '@/lib/run-with-finally'
 import { errorMessage } from '#shared/errors/error-message'
 import { runGitRemoteOutcome } from '@/diagnostics/telemetry/workflow-outcomes'
 
-export type SourceControlRemoteActionKind =
+type SourceControlRemoteActionKind =
   | 'push'
   | 'force_push'
   | 'pull'
@@ -34,7 +35,7 @@ export type SourceControlRemoteActionKind =
   | 'rebase'
 
 // Distinguish failures from supersession/no-ops so Create PR cannot treat supersession as destructive failure.
-export type RunRemoteActionResult =
+type RunRemoteActionResult =
   | { status: 'ok'; autostashConflict?: boolean }
   | { status: 'failed'; error: SourceControlActionError }
   | { status: 'superseded' }
@@ -165,7 +166,10 @@ export function useSourceControlRemoteActionRunner({
                   target.connectionId,
                   target.pushTarget,
                   {
-                    ...(kind === 'force_push' ? { forceWithLease: true } : {}),
+                    // Commit & Force Push runs this callback from the render that was clicked.
+                    ...(kind === 'force_push'
+                      ? { forceWithLease: true, pushLease: displayedPushLease(displayedUpstream) }
+                      : {}),
                     runtimeTarget: target.target
                   }
                 )

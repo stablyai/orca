@@ -14,7 +14,7 @@ import type { FetchListing } from './use-remote-file-browser-listing'
 import type { PreviewState } from './remote-file-browser-path-preview-resolver'
 import type { FilesystemPathFlavor } from '#shared/file-access/filesystem-path-flavor'
 
-export type RemoteFileBrowserFilterKeyCommandsArgs = {
+type RemoteFileBrowserFilterKeyCommandsArgs = {
   loading: boolean
   filter: string
   setFilter: Dispatch<SetStateAction<string>>

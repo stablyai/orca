@@ -42,7 +42,7 @@ function resolveMemoizedRoot(
 }
 
 /** Collects every known session id (and /clear root) belonging to `bot` before its home is removed. */
-export function collectBotSessionIds(
+function collectBotSessionIds(
   bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>
 ): string[] {
   const ids = new Set<string>()

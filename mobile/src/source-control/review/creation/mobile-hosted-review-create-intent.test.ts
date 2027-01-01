@@ -122,3 +122,60 @@ describe('Create PR while generating a commit message', () => {
     expect(sendRequest.mock.calls.map((call) => call[0])).not.toContain('hostedReview.create')
   })
 })
+
+describe('Create PR on a branch rebased since it was pushed', () => {
+  it('commits and pushes nothing until confirmed, then replaces only the remote commit it asked about', async () => {
+    let entries = [{ path: 'listed.ts', status: 'modified', area: 'staged' }]
+    let upstream = { upstreamName: 'origin/feature/x', upstreamOid: 'seen-tip' }
+    const sendRequest = vi.fn<RpcClient['sendRequest']>(async (method) => {
+      switch (method) {
+        case 'git.status':
+          return ok({
+            entries,
+            branch: 'feature/x',
+            upstreamStatus: {
+              hasUpstream: true,
+              ...upstream,
+              ahead: 2,
+              behind: 2,
+              behindCommitsArePatchEquivalent: true
+            }
+          })
+        case 'git.commit':
+          entries = []
+          return ok({ success: true })
+        case 'hostedReview.getCreationEligibility':
+          return ok({ provider: 'github', canCreate: false, blockedReason: 'needs_sync' })
+        case 'git.push':
+          throw new Error('stop here')
+        default:
+          throw new Error(`unexpected ${method}`)
+      }
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the flow only calls sendRequest.
+    const client = { sendRequest } as unknown as RpcClient
+    const input = { branch: 'feature/x', title: 'feature/x', commitMessage: 'Ship it' }
+    const asked = await runMobileHostedReviewCreateIntent(client, 'wt-1', {
+      ...input,
+      status: null
+    })
+
+    expect(asked).toMatchObject({ ok: false, needsForcePush: true })
+    expect(sendRequest.mock.calls.map((call) => call[0])).toEqual(['git.status'])
+
+    const confirmed = { ...input, status: asked.status ?? null, forcePushConfirmed: true }
+    upstream = { upstreamName: 'backup/feature/x', upstreamOid: 'other-tip' }
+    await expect(
+      runMobileHostedReviewCreateIntent(client, 'wt-1', confirmed)
+    ).resolves.toMatchObject({ ok: false, needsForcePush: true })
+    expect(entries).toHaveLength(1)
+
+    upstream = { upstreamName: 'origin/feature/x', upstreamOid: 'new-tip' }
+    await runMobileHostedReviewCreateIntent(client, 'wt-1', confirmed)
+    expect(sendRequest.mock.calls.find((call) => call[0] === 'git.push')?.[1]).toEqual({
+      worktree: 'id:wt-1',
+      forceWithLease: true,
+      pushLease: { upstreamName: 'origin/feature/x', upstreamOid: 'seen-tip' }
+    })
+  })
+})

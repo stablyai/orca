@@ -19,7 +19,7 @@ type CachedRemoteVerbose = {
   expiresAt: number
 }
 
-export type RemoteVerboseReadOptions = {
+type RemoteVerboseReadOptions = {
   wslDistro?: string
   hostGit?: true
   admissionTier?: GitAdmissionTier

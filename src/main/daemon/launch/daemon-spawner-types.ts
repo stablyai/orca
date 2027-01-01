@@ -1,5 +1,5 @@
 import type { DaemonPidOwner } from '../endpoint/identity/daemon-endpoint-incarnation'
-import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
+import type { DaemonEndpointIdentity, DaemonRuntime } from '../protocol/daemon-hello-protocol'
 import type { DaemonClient } from '../transport/client/daemon-client'
 import type { DaemonReplaceReason } from '#shared/telemetry/daemon-lifecycle-telemetry'
 import type { PtyProcessCeilingState } from '#shared/terminal/pty/native-process/pty-process-ceiling-state'
@@ -45,6 +45,8 @@ export type DaemonProcessHandle = {
 type LiveHandoverAttemptResult =
   | { status: 'handed-over'; handle: DaemonProcessHandle }
   | { status: 'incumbent-exited' }
+  /** It keeps its chats at another address; the current one is free for a fresh daemon. */
+  | { status: 'moved-aside' }
   | { status: 'declined' }
 
 export type SameProtocolHandoverAttemptFn = (options?: {
@@ -105,6 +107,7 @@ export type DaemonSpawnerOptions = {
 }
 
 export type DaemonLaunchPolicy = {
+  beforeDaemonSpawn?: () => Promise<void>
   isRestartInFlight?: () => boolean
   macosLoginSessionWatch?: boolean
   startupTimeoutMs?: number
@@ -181,6 +184,8 @@ export type ReplacementPreflightOptions = {
     connectedClient?: DaemonClient
   ) => Promise<DaemonProcessHandle>
   tryLiveHandover?: SameProtocolHandoverAttemptFn
+  /** Null when this launch cannot tell; a running daemon on the other runtime is replaced. */
+  wantedRuntime?: () => Promise<DaemonRuntime | null>
   launchNonce: string
   signal?: AbortSignal
   onIncumbentReplaced?: OnIncumbentReplacedCallback

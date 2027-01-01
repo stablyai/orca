@@ -1,11 +1,11 @@
-import { redactBrowserMetadata } from '../../../../../../shared/browser/browser-metadata-redaction'
+import { redactBrowserMetadata } from '#shared/browser/browser-metadata-redaction'
 import type {
   BrowserPage,
   BrowserPageConversionOrigin,
   BrowserPageDocLocation,
   BrowserWorkspace
-} from '../../../../../../shared/browser/workspaces/browser-workspace-types'
-import { browserPageDocLocationsEqual } from '../../../../../../shared/browser/workspaces/browser-page-doc-location'
+} from '#shared/browser/workspaces/browser-workspace-types'
+import { browserPageDocLocationsEqual } from '#shared/browser/workspaces/browser-page-doc-location'
 import {
   buildBrowserPage,
   findPage,
@@ -21,7 +21,7 @@ export type BrowserPageConversionTarget =
 /** Default conversion starts two-entry history. Back consumes convertedFrom and records convertedTo; Forward consumes convertedTo and restores convertedFrom. */
 export type BrowserPageConversionLeg = 'history-return' | 'history-advance'
 
-export type BrowserPageConversionPlan = {
+type BrowserPageConversionPlan = {
   oldPage: BrowserPage
   newPage: BrowserPage
   workspace: BrowserWorkspace

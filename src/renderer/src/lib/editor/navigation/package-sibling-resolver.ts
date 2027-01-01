@@ -138,7 +138,7 @@ export async function narrowGoPackageDefinitions(
   return local.length ? local : targets
 }
 
-export function extractGoPackageName(sourceText: string): string | null {
+function extractGoPackageName(sourceText: string): string | null {
   const match = /^\s*package\s+([A-Za-z_][A-Za-z0-9_]*)\b/m.exec(
     packageDeclarationWindow(sourceText)
   )
@@ -188,7 +188,7 @@ async function readCachedJavaNames(
 }
 
 /** Lists same-package sibling `.java` files (cached, prioritizing `<SymbolName>.java` and impl before tests). */
-export async function listJavaPackageSiblingFiles(
+async function listJavaPackageSiblingFiles(
   worktreePath: string,
   currentRelativePath: string,
   symbolName: string,
@@ -233,7 +233,7 @@ export async function listJavaPackageSiblingFiles(
  * Finds `<symbolName>.java` in the `src/main/java` twin of a test file's package directory.
  * Java keeps a top-level type in `<Type>.java`, so only that one file is a candidate.
  */
-export async function findJavaMainSourceTypeFile(
+async function findJavaMainSourceTypeFile(
   worktreePath: string,
   currentRelativePath: string,
   symbolName: string,

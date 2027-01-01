@@ -24,7 +24,7 @@ type TreeSitterModule = {
   Query: typeof Query
 }
 
-export type LoadedGrammar = {
+type LoadedGrammar = {
   language: Language
   query: Query
 }
@@ -133,7 +133,7 @@ async function loadGrammar(grammarId: TreeSitterGrammarId): Promise<LoadedGramma
   return pending
 }
 
-export async function loadParserAndGrammar(
+async function loadParserAndGrammar(
   grammarId: TreeSitterGrammarId
 ): Promise<{ parser: Parser; grammar: LoadedGrammar } | null> {
   try {

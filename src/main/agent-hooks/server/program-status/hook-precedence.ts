@@ -169,7 +169,7 @@ function isCopilotSubagentStopDuringTurn(
 
 /** Claude's dialog report can land before its SessionStart hook, and nothing repeats it for 10 minutes.
  *  A late process answer restates the row with its own payload, which says nothing about the block. */
-export function programBlockKeptByHook(
+function programBlockKeptByHook(
   previous: EnrichedAgentHookEventPayload,
   event: AgentHookEventPayload,
   facet: ProgramStatusFacet | undefined,

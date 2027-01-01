@@ -12,13 +12,13 @@ import {
   CONNECTOR_LINK_TOKEN_PATTERN,
   type ConnectorLinkDeepLink,
   type ConnectorLinkSource
-} from '../../../../../src/shared/connectors/connector-return-link-url'
-import { createListenerSet } from '../../../../../src/shared/collections/listener-set'
+} from '#shared/connectors/connector-return-link-url'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 export const BRIDGE_CONNECTOR_RETURN_FRAME = 'connectorReturn'
 export const BRIDGE_CONNECTOR_RETURN_CLAIM_NOTIFY = 'connectorReturnClaim'
 
-export const BridgeConnectorReturnSourceSchema = z.enum(CONNECTOR_TRIP_SOURCES)
+const BridgeConnectorReturnSourceSchema = z.enum(CONNECTOR_TRIP_SOURCES)
 
 export const BRIDGE_CONNECTOR_RETURN_FRAME_FIELDS = {
   type: z.literal(BRIDGE_CONNECTOR_RETURN_FRAME),
@@ -71,7 +71,7 @@ export function emitPageConnectorReturnWaitStart(): void {
   waitStartListeners.notify()
 }
 
-export type PageConnectorReturnClaims = {
+type PageConnectorReturnClaims = {
   set: (sources: readonly ConnectorLinkSource[]) => void
   reassert: () => void
   clear: () => void

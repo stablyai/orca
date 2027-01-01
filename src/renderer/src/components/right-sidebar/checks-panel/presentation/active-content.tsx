@@ -6,10 +6,7 @@ import { GitHubPRStackMap } from '../../hosted-review/provider-actions/GitHubPRS
 import { ChecksPanelUpdatedAtMetadata } from './checks-panel-updated-at-metadata'
 import { resolveChecksPanelHostedReviewModifierDestination } from '../review-actions/checks-panel-hosted-review-click-routing'
 import { clearPendingPRCommentAiAck } from '../comments/pr-comments-ai-launch-ack'
-import {
-  getBrokenChecks,
-  isBrokenCheck
-} from '../../../../../../shared/source-control/checks/pr-checks-fix-prompt'
+import { getBrokenChecks, isBrokenCheck } from '#shared/source-control/checks/pr-checks-fix-prompt'
 import { PRTriageStrip } from './triage-strip'
 import { ConflictingFilesSection, MergeConflictNotice } from './conflict-summary'
 import { ChecksList } from './checks-list'
@@ -206,6 +203,7 @@ export function ChecksPanelActiveContent({
         ) : null}
 
         <ChecksPanelReviewTitle
+          key={activeReview.url}
           title={activeReview.title}
           editable={isDetailedReviewProvider}
           editing={editingTitle}

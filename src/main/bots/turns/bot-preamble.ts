@@ -23,7 +23,7 @@ import {
   SAVE_WORK_CHOICE_RULE
 } from '#shared/bots/settings/bot-work-choice-texts'
 import { botNameLine } from '../../../shared/bots/turns/bot-rules-update-text'
-import { renderBotBlockWithChatApps } from '../connectors/bot-preamble-chat-apps'
+import { CHAT_APP_IDENTITY, renderBotBlockWithChatApps } from '../connectors/bot-preamble-chat-apps'
 
 import {
   BOT_MEMORY_INDEX_LINE_CAP,
@@ -60,8 +60,7 @@ const WHO_YOU_ACT_AS_WOKEN =
 const WHO_YOU_ACT_AS_WORK =
   "- Everything else is work, done as your owner with the service's own tool, also on the issue or pull request that woke you: GitHub with `gh` (`issue|pr view|checks|diff|edit|comment|review`: labels, assignees, PRs, comments elsewhere), Linear with `orca linear` (`issue|search|list-issues|comment add|status set|assignee set|label add|create`; `- [ ]`/`- [x]` checklists set a Linear session's plan)."
 
-const WHO_YOU_ACT_AS_SLACK =
-  "- Slack is always you, the bot: `orca slack` (`find [--search '<words>' --workspace <name>]|read|post|react|edit`; correct a post with `slack edit <ref>`, never a second post; ask your owner if a place or workspace is ambiguous)."
+const WHO_YOU_ACT_AS_SLACK = `- Slack: \`orca slack\`, ${CHAT_APP_IDENTITY} (\`find [--search '<words>' --workspace <name>]|read|post|react|edit\`; correct a post with \`slack edit <ref>\`, never a second post; ask your owner if a place or workspace is ambiguous).`
 
 const WHO_YOU_ACT_AS_AFTER_SLACK = [
   "- Other services: what `orca bot connectors` shows. Use these directly; run `orca bot connectors --offer <slack|linear|github|google>` (`--workspace '<org>'` is GitHub only) only when not connected (unless asked to use an MCP server) or adding another org/workspace — never say click Add connector. If a service or tool says signed out (e.g. `gh auth login`), relay that one line; never ask for a token or work around it.",
@@ -186,7 +185,11 @@ export function botSessionAgent(botAgent: BotAgent, provider: string | undefined
 /** `choices`: how the bot works, the host's default included (`botWorkChoices`). */
 export type BotRulesOwner = Pick<Bot, 'name'> &
   BotChatAppLinks &
-  BotWakeConnectionOwner & { choices: BotWorkChoices }
+  BotWakeConnectionOwner & {
+    choices: BotWorkChoices
+    /** Whether the cloud hands a bot's post in Teams to the bots it names. */
+    teamsBotsHear?: boolean
+  }
 
 export function buildBotPreamble(
   input: {
@@ -277,7 +280,8 @@ export function botRulesBlock(
       slackLine: WHO_YOU_ACT_AS_SLACK,
       afterSlackLines: WHO_YOU_ACT_AS_AFTER_SLACK,
       slackLeaveThreadRule: SLACK_LEAVE_THREAD_RULE,
-      slackGuideLine: SLACK_GUIDE_LINE
+      slackGuideLine: SLACK_GUIDE_LINE,
+      teamsBotsHear: bot?.teamsBotsHear === true
     }
   )
 }

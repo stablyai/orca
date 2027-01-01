@@ -5,7 +5,7 @@ import { MobileSegmentedControl } from '../components/controls/MobileSegmentedCo
 import { Plus } from 'lucide-react-native'
 import { describeLoadError } from '../components/feedback/load-error-description'
 import { MobileLoadErrorState } from '../components/feedback/MobileStateView'
-import { NavBarButton } from '../components/nav-bar/NavBarButton'
+import { asNavBarButton, NavBarButton } from '../components/nav-bar/NavBarButton'
 import { SettingsNote } from '../settings/settings-screen-frame'
 import { ListGroup } from '../components/list/ListGroup'
 import { automationStylesSheet as stylesSheet } from './automation-styles'
@@ -30,10 +30,10 @@ export function AutomationNewButton(props: { disabled: boolean; onPress: () => v
     />
   )
 }
+asNavBarButton(AutomationNewButton)
 
-/** Above the content: offline, a failed action, or a list that never loaded. */
+/** Above the content: a failed action, or a list that never loaded. */
 export function AutomationCatalogNotes(props: {
-  connected: boolean
   error: string | null
   /** The error is a computer too old for phone automations. */
   hostOutdated: boolean
@@ -41,27 +41,18 @@ export function AutomationCatalogNotes(props: {
   onRetry: (() => void) | null
 }) {
   const t = useMobileTranslation()
-  return (
-    <>
-      {!props.connected ? (
-        <SettingsNote>
-          {t('automations.mobile.offlineSaved', 'Offline. Showing saved automations.')}
-        </SettingsNote>
-      ) : null}
-      {props.hostOutdated ? (
-        <ListGroup>
-          <HostUpdateNotice
-            variant="row"
-            feature={t('automations.mobile.needsNewerOrca', 'Needed to run automations here')}
-          />
-        </ListGroup>
-      ) : props.failedLoad ? (
-        <MobileLoadErrorState error={props.error} onRetry={props.onRetry} />
-      ) : props.error ? (
-        <SettingsNote error>{describeLoadError(props.error, t).message}</SettingsNote>
-      ) : null}
-    </>
-  )
+  return props.hostOutdated ? (
+    <ListGroup>
+      <HostUpdateNotice
+        variant="row"
+        feature={t('automations.mobile.needsNewerOrca', 'Needed to run automations here')}
+      />
+    </ListGroup>
+  ) : props.failedLoad ? (
+    <MobileLoadErrorState error={props.error} onRetry={props.onRetry} />
+  ) : props.error ? (
+    <SettingsNote error>{describeLoadError(props.error, t).message}</SettingsNote>
+  ) : null
 }
 
 // The bar's Automations / Runs switch, inset like Source Control's.

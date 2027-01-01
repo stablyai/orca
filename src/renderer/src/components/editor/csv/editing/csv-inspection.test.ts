@@ -24,3 +24,20 @@ it('sorts Brazilian real amounts by value when the currency symbol includes a le
     2, 3, 1
   ])
 })
+
+it('sorts space-padded dollar amounts by value', () => {
+  // Why: column-aligned reports pad `$  5.00`, and one padded cell made the whole column sort as text.
+  const rows = [['amount'], ['$  5.00'], ['$-25.00'], ['$ 10.00']]
+  expect(csvInspectionRows(rows, '', { column: 0, direction: 'ascending' })).toEqual([2, 1, 3])
+})
+
+it('sorts yuan amounts by value with the currency code or the qualified symbol', () => {
+  const rows = [
+    ['total', 'invoice'],
+    ['CNY\u00a01,250.00', 'CN¥1,250.00'],
+    ['CNY\u00a075.00', 'CN¥75.00'],
+    ['CNY\u00a0900.00', 'CN¥900.00']
+  ]
+  expect(csvInspectionRows(rows, '', { column: 0, direction: 'ascending' })).toEqual([2, 3, 1])
+  expect(csvInspectionRows(rows, '', { column: 1, direction: 'ascending' })).toEqual([2, 3, 1])
+})

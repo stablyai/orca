@@ -13,10 +13,10 @@ import { withWslMoveOrchestratorState } from './wsl-move-orchestrator-record-sta
 /** Delay after failed attempt n; the attempt after the last delay parks if it fails. */
 export const WSL_MOVE_ORCHESTRATOR_BACKOFF_MS = [30 * 60_000, 6 * 60 * 60_000] as const
 /** A first pause that failed and was undone is often a passing clash with something just opened. */
-export const WSL_MOVE_ORCHESTRATOR_FIRST_UNDONE_RETRY_MS = 2 * 60_000
+const WSL_MOVE_ORCHESTRATOR_FIRST_UNDONE_RETRY_MS = 2 * 60_000
 export const WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS = WSL_MOVE_ORCHESTRATOR_BACKOFF_MS.length + 1
 /** Delay once the attempts are spent, when something merely changed meanwhile. */
-export const WSL_MOVE_ORCHESTRATOR_DAILY_RETRY_MS = 24 * 60 * 60_000
+const WSL_MOVE_ORCHESTRATOR_DAILY_RETRY_MS = 24 * 60 * 60_000
 /** Delay after the nth failure in a row that paused nothing; the last repeats, never parks. */
 export const WSL_MOVE_ORCHESTRATOR_UNPAUSED_RETRY_MS = [
   5 * 60_000,

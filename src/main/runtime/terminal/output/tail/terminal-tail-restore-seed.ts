@@ -22,7 +22,7 @@ export type RestoredTerminalTailSeed = {
   preview: string | null
 }
 
-export type RestorableTerminalTailRecord = {
+type RestorableTerminalTailRecord = {
   lastOutputAt: number | null
   tailBuffer: TerminalLineRing
   tailTranscriptBuffer: TerminalLineRing
@@ -45,7 +45,7 @@ export function restoredTerminalTailSeedAllowed(record: RestorableTerminalTailRe
 }
 
 // Deliberately untouched: historical bytes must not read as fresh activity or a live wait signal.
-export function applyRestoredTerminalTailSeed(
+function applyRestoredTerminalTailSeed(
   record: RestorableTerminalTailRecord,
   seed: RestoredTerminalTailSeed,
   options: { cloneRings?: boolean; claimOwner?: boolean } = {}

@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
-import { MOBILE_RELAY_CLOSE_CODE } from '../../../../src/shared/remote-runtime/relay/mobile-relay-close-codes'
+import { MOBILE_RELAY_CLOSE_CODE } from '#shared/remote-runtime/relay/mobile-relay-close-codes'
 import type { connectMobileRelayForPairing } from '../../pairing/mobile-relay-physical-client'
 import { pairingRelay } from '../../test-support/pairing-relay-fixture'
 import {
@@ -716,8 +716,7 @@ it('takes along a computer whose QR code was scanned in vain', async () => {
   const app = await signedInApp()
   await app.open(STUDIO)
   // What the relay says of a computer that is off; a plain error would send the scan to the real network.
-  const { RelayOuterError } =
-    await import('../../../../src/shared/remote-runtime/relay/client/relay-e2ee-link')
+  const { RelayOuterError } = await import('#shared/remote-runtime/relay/client/relay-e2ee-link')
   computer.beforeAnswer = () =>
     Promise.reject(new RelayOuterError(MOBILE_RELAY_CLOSE_CODE.HOST_OFFLINE))
   await expect(scan(STUDIO.publicKey)).rejects.toThrow()

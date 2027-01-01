@@ -65,7 +65,7 @@ function readUnresolvedBotHostStatus(hostId: ExecutionHostId): UnresolvedBotHost
   return 'loading'
 }
 
-export function useUnresolvedBotHostStatus(hostId: ExecutionHostId): UnresolvedBotHostStatus {
+function useUnresolvedBotHostStatus(hostId: ExecutionHostId): UnresolvedBotHostStatus {
   const read = useCallback(() => readUnresolvedBotHostStatus(hostId), [hostId])
   return useSyncExternalStore(subscribeToBotChanges, read, read)
 }

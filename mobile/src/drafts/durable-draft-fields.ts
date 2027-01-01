@@ -112,6 +112,11 @@ export function readDurableDraftFields(key: string): DraftFields {
   return slots.get(key)?.fields ?? {}
 }
 
+/** Whether the row has been read, without waiting for its writes. */
+export function isDurableDraftLoaded(key: string): boolean {
+  return slots.get(key)?.row.state() === 'loaded'
+}
+
 // Join the row's write queue before sending a mutation that its saved fields must identify.
 export function flushDurableDraftFields(key: string): Promise<void> {
   const { row } = slotFor(key)

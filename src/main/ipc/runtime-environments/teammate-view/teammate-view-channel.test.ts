@@ -7,16 +7,19 @@ import { randomUUID } from 'node:crypto'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { WebContents } from 'electron'
+import { isHostWindowDocument } from '../host-window-document'
+import { ipcMain, type WebContents } from 'electron'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { z } from 'zod'
 import {
   registerRuntimeEnvironmentConnectivityHandlers,
   registerRuntimeEnvironmentPassiveHandlers
 } from '../connectivity/runtime-environment-connectivity-handlers'
-import { registerRuntimeEnvironmentSubscriptionHandlers } from '../subscriptions/runtime-environment-subscription-handlers'
 import { setTeammateViewHost } from '../../../runtime/environments/teammate-view/teammate-view-channel'
-import { registerRuntimeEnvironmentHandlers } from '../runtime-environments'
+import {
+  registerRuntimeEnvironmentHandlers,
+  registerRuntimeEnvironmentSubscriptionHandlers
+} from '../runtime-environments'
 import { noteRuntimeEnvironmentTransportPublished } from '../../../runtime/environments/connections/runtime-environment-transport-publication'
 import { closePairedRuntimeBrowserClientHostEnvironment } from '../../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime'
 import { clientHostRouteIdentities } from '../../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
@@ -139,13 +142,17 @@ function window(
 function openView(r: Rig, teammate: { botId: string; accountId: string } = TEAMMATE) {
   const userDataPath = mkdtempSync(join(tmpdir(), 'teammate-view-'))
   const invalidated: string[] = []
-  registerRuntimeEnvironmentConnectivityHandlers({
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: view and paired tests here do not invoke store-backed list/remove handlers.
-    store: {} as never,
-    getUserDataPath: () => userDataPath,
-    invalidateTransport: (environmentId) => void invalidated.push(environmentId)
-  })
-  registerRuntimeEnvironmentPassiveHandlers(() => userDataPath)
+  const host = { ipc: ipcMain, isHostWindowDocument }
+  registerRuntimeEnvironmentConnectivityHandlers(
+    {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: view and paired tests here do not invoke store-backed list/remove handlers.
+      store: {} as never,
+      getUserDataPath: () => userDataPath,
+      invalidateTransport: (environmentId) => void invalidated.push(environmentId)
+    },
+    host
+  )
+  registerRuntimeEnvironmentPassiveHandlers(host, () => userDataPath)
   const remoteRuntimeSubscriptions = new Map()
   registerRuntimeEnvironmentSubscriptionHandlers({
     getUserDataPath: () => userDataPath,

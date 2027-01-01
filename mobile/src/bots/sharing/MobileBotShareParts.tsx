@@ -3,17 +3,13 @@
 import type { ReactNode } from 'react'
 import { Pressable, View } from 'react-native'
 import { Check, Eye } from 'lucide-react-native'
-import { BOT_SHARE_MAX_PICKS } from '../../../../src/shared/rpc-contract/bots-share-params'
-import {
-  allMemory,
-  pickedOf,
-  toggled
-} from '../../../../src/shared/bots/sharing/bot-share-pick-lists'
+import { BOT_SHARE_MAX_PICKS } from '#shared/rpc-contract/bots-share-params'
+import { allMemory, pickedOf, toggled } from '#shared/bots/sharing/bot-share-pick-lists'
 import {
   pickedSkillNames,
   toggledOutside,
   unpackableSkills
-} from '../../../../src/shared/bots/sharing/bot-share-skill-picks'
+} from '#shared/bots/sharing/bot-share-skill-picks'
 import { TextField } from '../../components/composer-input/TextField'
 import { ListRow } from '../../components/list/ListGroup'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
@@ -40,7 +36,7 @@ function ShareTick(props: { on: boolean }) {
   const styles = useThemedStyles(stylesSheet)
   return (
     <View style={[styles.tick, props.on && styles.tickOn]}>
-      {props.on ? <Check size={13} color={colors.bgBase} strokeWidth={3} /> : null}
+      {props.on ? <Check size={13} color={colors.onAccent} strokeWidth={3} /> : null}
     </View>
   )
 }
@@ -395,7 +391,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     justifyContent: 'center'
   },
-  tickOn: { backgroundColor: colors.textPrimary, borderColor: colors.textPrimary },
+  tickOn: { backgroundColor: colors.accentBlue, borderColor: colors.textPrimary },
   pressed: { opacity: 0.6 },
   note: { paddingTop: spacing.sm }
 }))

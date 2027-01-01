@@ -202,7 +202,7 @@ export function PluginMarketplaceSourceDialog({
               disabled={Boolean(busyAction)}
               onChange={(event) => setGitRef(event.target.value)}
             />
-            <Button type="submit" className="w-28" disabled={Boolean(busyAction)}>
+            <Button type="submit" className="min-w-28" disabled={Boolean(busyAction)}>
               {busyAction === 'add' ? <Loader2 className="animate-spin" /> : null}
               {busyAction === 'add'
                 ? t('auto.components.settings.PluginMarketplaceSourceDialog.adding', 'Adding…')

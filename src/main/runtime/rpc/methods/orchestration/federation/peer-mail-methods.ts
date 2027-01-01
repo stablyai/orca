@@ -6,7 +6,7 @@ import { isGeneratedId } from '../../../../orchestration/db/generated-id'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { FederationRelayItemRow } from '../../../../orchestration/db/orchestration-records'
 import { withDeliveryHoldWarning } from '../messaging/send-delivery-hold'
-import { deliverPeerMailToBot } from './peer-mail-bot-delivery'
+import { deliverPeerMailToBot, teammateMailAsker } from './peer-mail-bot-delivery'
 import { workspaceTeammateOf } from '../../../../../bots/team-share/agent-workspace-tracker'
 import { storePeerMailForAgent } from './peer-mail-agent-store'
 import {
@@ -24,7 +24,7 @@ import {
   PeerMailAckParams,
   PeerMailDeliverParams,
   PeerMailPullParams
-} from '../../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
+} from '#shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import {
   clientEnvironmentId,
   isClientEnvironment
@@ -184,7 +184,14 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
       const { to, body = params.body } = routed
       const landed = await storePeerMailForAgent(
         runtime,
-        { ...params, to, body, peerFingerprint, senderSnapshot },
+        {
+          ...params,
+          to,
+          body,
+          peerFingerprint,
+          senderSnapshot,
+          ...(teammate ? { teammateAsker: teammateMailAsker(runtime, teammate) } : {})
+        },
         delivered,
         // An older sending Orca ignores the warnings; the sender learns the mail waits unread.
         (stored, takenByWaiter) =>

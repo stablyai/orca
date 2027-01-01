@@ -1,7 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 
-export type CodeBlockLanguage = { value: string; label: string }
+type CodeBlockLanguage = { value: string; label: string }
 
 /** Quick-pick languages allow arbitrary fence names too; null translation keys mean locale-independent labels. */
 type LanguageEntry = readonly [value: string, key: string | null, label: string]

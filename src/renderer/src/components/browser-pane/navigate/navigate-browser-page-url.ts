@@ -28,7 +28,7 @@ import type { MutableRefObject } from 'react'
 import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
 import { requireRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
 
-export type NavigateBrowserPageToUrlArgs = {
+type NavigateBrowserPageToUrlArgs = {
   url: string
   browserTabId: string
   worktreeId: string

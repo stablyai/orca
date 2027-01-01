@@ -7,6 +7,7 @@ import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { NavBar } from '../../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../../components/nav-bar/NavBarButton'
 import { MobileLoadErrorState, MobileStateView } from '../../../components/feedback/MobileStateView'
+import { RouteOfflineBanner } from '../../../components/host-connection/RouteOfflineBanner'
 import type { MobilePrTab } from './use-mobile-pr-tab'
 
 export type ScreenProps = {
@@ -15,6 +16,8 @@ export type ScreenProps = {
   bottomInset?: number
   /** Opens a PR file in the app's diff; without it, file links fall back to GitHub. */
   onOpenFile?: (filePath: string) => void
+  /** The finger is on this file's row. */
+  onPressInFile?: (filePath: string) => void
 }
 
 export function ScreenFrame({
@@ -54,6 +57,7 @@ export function ScreenFrame({
           trailing={trailing}
         />
       </SafeAreaView>
+      <RouteOfflineBanner />
       {children}
       {footer}
     </View>

@@ -7,7 +7,7 @@ import { openNodeDistMirrorSettings } from '@/ssh/node-dist-mirror-recovery'
 import { nodeMirrorRecoveryLabel } from '@/ssh/ssh-host-node-download-copy'
 import type { WslHostAddResult } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 
-export type WslHostSetupFailureAction = { id: 'copy' | 'mirror'; label: string; run: () => void }
+type WslHostSetupFailureAction = { id: 'copy' | 'mirror'; label: string; run: () => void }
 
 type SetupFailure = Pick<Extract<WslHostAddResult, { ok: false }>, 'errorCode' | 'failureDetail'>
 

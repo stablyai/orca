@@ -184,6 +184,10 @@ export function useCsvTableEditor({
     return true
   }
   const edit = (row: number, column: number): void => {
+    const position = editingRef.current?.position
+    if (position?.row === row && position.column === column) {
+      return
+    }
     if (!document || !onContentChange || !commit()) {
       return
     }

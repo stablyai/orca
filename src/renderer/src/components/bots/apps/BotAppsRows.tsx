@@ -4,13 +4,9 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import {
-  BOT_MAX_CONNECTOR_WORKSPACES,
-  botTelegramBots,
-  type Bot
-} from '../../../../../shared/bot-types'
-import type { LocalConnectorHostFailureReason } from '../../../../../shared/connectors/local-connector-host-contract'
-import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
+import { BOT_MAX_CONNECTOR_WORKSPACES, botTelegramBots, type Bot } from '#shared/bot-types'
+import type { LocalConnectorHostFailureReason } from '#shared/connectors/local-connector-host-contract'
+import { connectorBrowserChoices } from '@/lib/bots/connectors/connector-page-browser-policy'
 import { connectorAddAccessLabel, type BotConnector } from '../connectors/bot-connectors'
 import { ConnectorPageBrowserPicker } from '../connectors/ConnectorPageBrowserPicker'
 import type { ConnectorSetupOptions } from '../connectors/ConnectorSetupDialogs'
