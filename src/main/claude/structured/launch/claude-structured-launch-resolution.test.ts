@@ -8,7 +8,7 @@ import {
   writeFileSync
 } from 'node:fs'
 import type * as FsPromises from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import {
@@ -71,10 +71,46 @@ it('resumes the transcript a chat wrote before its first turn committed a handle
   }
 
   for (const cwd of [repo, link]) {
-    const { launch } = await resolveClaudeLaunchPartFixture(record, { cwd, providerHandle: null })
+    const { launch, env, inheritedEnvToDelete } = await resolveClaudeLaunchPartFixture(record, {
+      cwd,
+      providerHandle: null
+    })
     expect(launch.options.resume).toBe(providerSessionId)
     expect(launch.options.sessionId).toBeUndefined()
+    expect(launch.accountRecipe).toEqual({
+      route: 'system',
+      home: accountHome,
+      configDir: accountHome
+    })
+    expect(inheritedEnvToDelete).not.toContain('CLAUDE_CONFIG_DIR')
+    expect(
+      claudeSpawnEnvForLaunch(env, launch.claudeConfigDir, launch.accountRecipe).CLAUDE_CONFIG_DIR
+    ).toBe(accountHome)
   }
+
+  // Control: routerless default Claude home stays unscoped (no explicit CLAUDE_CONFIG_DIR pin).
+  const defaultHome = join(homedir(), '.claude')
+  const defaultRecord = {
+    ...record,
+    sessionId: 'sess-routerless-default',
+    accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: defaultHome }
+  }
+  const defaultResult = await resolveClaudeLaunchPartFixture(defaultRecord, {
+    cwd: repo,
+    providerHandle: null
+  })
+  expect(defaultResult.launch.accountRecipe).toEqual({
+    route: 'system',
+    home: defaultHome,
+    configDir: null
+  })
+  expect(
+    claudeSpawnEnvForLaunch(
+      defaultResult.env,
+      defaultResult.launch.claudeConfigDir,
+      defaultResult.launch.accountRecipe
+    ).CLAUDE_CONFIG_DIR
+  ).toBeUndefined()
 })
 
 it('never starts a taken-over conversation fresh before its first turn', async () => {

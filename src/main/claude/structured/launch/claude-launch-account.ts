@@ -61,7 +61,10 @@ export async function prepareClaudeLaunchAccount(
 ): Promise<ClaudeAccountRecipe> {
   if (!router) {
     const home = followDesktopSelection ? defaultClaudeConfigDir(env) : recordHome
-    return { route: 'system', home, configDir: env.CLAUDE_CONFIG_DIR ?? null }
+    const configDir =
+      claudeConfigDirEnvPatch(home, { env }).CLAUDE_CONFIG_DIR ??
+      (readEnvironmentVariable(env, 'CLAUDE_CONFIG_DIR')?.trim() || null)
+    return { route: 'system', home, configDir }
   }
   const preparation = await router.prepareLaunch()
   const home =
@@ -335,7 +338,16 @@ export async function prepareClaudePinnedAccount(
     )
   }
   if (!router) {
-    return { route: 'system', home: recordHome, configDir: fallbackSystemConfigDir() }
+    const fallbackDir = fallbackSystemConfigDir()
+    const configDir =
+      pinnedConfigDir !== undefined
+        ? pinnedConfigDir === null
+          ? null
+          : pinnedConfigDir.trim() || null
+        : (claudeConfigDirEnvPatch(recordHome, {
+            env: fallbackDir ? { CLAUDE_CONFIG_DIR: fallbackDir } : {}
+          }).CLAUDE_CONFIG_DIR ?? fallbackDir)
+    return { route: 'system', home: recordHome, configDir }
   }
   const resolvedAccountId =
     pinnedAccountId !== undefined
