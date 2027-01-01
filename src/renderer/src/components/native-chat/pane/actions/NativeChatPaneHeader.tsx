@@ -21,7 +21,7 @@ import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { isHostedBotChatTab } from '#shared/bots/chats/bot-home-tab'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
-import { useBotHomeRuleApplies } from '@/lib/bot-host-status'
+import { useBotHomeRuleApplies, useBotHostVerified } from '@/lib/bot-host-status'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { NativeChatSettingsButton } from '../../appearance/NativeChatSettingsButton'
 import type { NativeChatStructuredViewProps } from '../../native-chat-view-types'
@@ -83,6 +83,7 @@ export function NativeChatPaneHeader({
   // A bot's chats stay native chats.
   const onBotPage = bot !== null
   const homeRule = useBotHomeRuleApplies(bot)
+  const hostVerified = useBotHostVerified(bot?.hostId ?? LOCAL_EXECUTION_HOST_ID)
   const hostedChat = useAppStore((state) => {
     const tab = state.unifiedTabsByWorktree[worktreeId]?.find((entry) => entry.id === tabId)
     return Boolean(
@@ -107,13 +108,14 @@ export function NativeChatPaneHeader({
   const documentDark = useDocumentDarkTheme()
   const light = colorScheme ? colorScheme === 'light' : !documentDark
   const viewerHome = useViewerHome(bot, worktreeId)
-  const bannerBot = hostedChat && homeRule ? bot : null
+  const bannerBot = hostedChat && hostVerified ? bot : null
   // Whose Home this chat is: the Home slot is the viewer's own, or the person's whose workspace this is.
-  const homeOf = bannerBot
-    ? nativeChat.sessionId === viewerHome
-      ? 'viewer'
-      : botHomeOfSession(bannerBot, nativeChat.sessionId)
-    : null
+  const homeOf =
+    bannerBot && homeRule
+      ? nativeChat.sessionId === viewerHome
+        ? 'viewer'
+        : botHomeOfSession(bannerBot, nativeChat.sessionId)
+      : null
   const sharedHost = useSharedBotHostOf(bot?.hostId ?? LOCAL_EXECUTION_HOST_ID)
   const viewedPerson = useViewedTeammateName(homeOf === 'owner' ? worktreeId : '')
   const homePerson =
@@ -141,7 +143,11 @@ export function NativeChatPaneHeader({
       style={HEADER_STYLE}
     >
       {bannerBot ? (
-        <BotHomeBanner bot={bannerBot} note={homeNote} opensPage={sharedHost === null} />
+        <BotHomeBanner
+          bot={bannerBot}
+          note={homeNote}
+          opensPage={homeRule && sharedHost === null}
+        />
       ) : null}
       <PaneHeaderButtons
         surface="chat"

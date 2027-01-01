@@ -277,6 +277,24 @@ function TabBarItemRow({
             )
         }
       : undefined
+    const detail =
+      teammateName !== null
+        ? t('bots.tabs.personHomeDetail', '{{name}}’s Home: their main chat with this agent.', {
+            name: teammateName
+          })
+        : isBotChat || isViewerHome
+          ? sharedBot || bot?.shareViewer
+            ? t(
+                'bots.tabs.teammateHomeDetail',
+                'Home: your main chat with this agent. Your requests and its replies to you land here.'
+              )
+            : t(
+                'bots.tabs.homeDetail',
+                "Home: the bot's main chat. Its memory, automations and requests from others land here."
+              )
+          : bot
+            ? t('bots.tabs.sideDetail', 'Side chat: a separate topic with this bot.')
+            : undefined
     return (
       <SortableTab
         {...sortableTabProps}
@@ -308,25 +326,7 @@ function TabBarItemRow({
         identityIcon={
           bot ? <BotAvatar bot={bot} className="size-3 rounded-[3px] text-3xs" /> : undefined
         }
-        identityDetail={
-          teammateName !== null
-            ? t('bots.tabs.personHomeDetail', '{{name}}’s Home: their main chat with this agent.', {
-                name: teammateName
-              })
-            : isBotChat || isViewerHome
-              ? sharedBot || bot?.shareViewer
-                ? t(
-                    'bots.tabs.teammateHomeDetail',
-                    'Home: your main chat with this agent. Your requests and its replies to you land here.'
-                  )
-                : t(
-                    'bots.tabs.homeDetail',
-                    "Home: the bot's main chat. Its memory, automations and requests from others land here."
-                  )
-              : bot
-                ? t('bots.tabs.sideDetail', 'Side chat: a separate topic with this bot.')
-                : undefined
-        }
+        identityDetail={bot && detail ? `${bot.name} · ${detail}` : detail}
       />
     )
   }
