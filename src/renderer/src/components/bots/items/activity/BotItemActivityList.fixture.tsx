@@ -427,3 +427,72 @@ export const everyKindNarrow = defineFixture({
     frame.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')?.click()
   }
 })
+
+// A worker in each state: each is one row, and a running one counts up.
+const HOUR = 60 * 60_000
+const NOW = Date.now()
+const stateWorker = (
+  ref: string,
+  title: string,
+  fields: Partial<Extract<BotItemLinkView, { kind: 'dispatch' }>>
+): BotItemLinkView => ({
+  kind: 'dispatch',
+  ref,
+  latest: null,
+  title,
+  state: 'working',
+  agent: 'claude',
+  host: null,
+  startedAt: null,
+  settledAt: null,
+  report: null,
+  pr: null,
+  ...fields
+})
+const workerStatesItem = {
+  ...item,
+  links: [
+    stateWorker('ctx_old', 'Audit the release notes', {
+      state: 'completed',
+      startedAt: NOW - 75 * HOUR,
+      settledAt: NOW - 73.8 * HOUR,
+      report: { subject: 'Three notes were out of date; all fixed', body: null }
+    }),
+    stateWorker('ctx_lost', 'Tag the patch release', {
+      state: 'failed',
+      agent: 'codex',
+      startedAt: NOW - 3 * HOUR,
+      settledAt: NOW - 2.9 * HOUR,
+      reason: 'Agent process lost; its terminal host or session is gone'
+    }),
+    stateWorker('ctx_stopped', 'Compare the two installers', {
+      state: 'stopped',
+      startedAt: NOW - 2 * HOUR,
+      settledAt: NOW - 1.7 * HOUR
+    }),
+    stateWorker('ctx_far', 'Run the smoke check on the build server', {
+      state: 'unknown',
+      host: 'Build server',
+      startedAt: NOW - HOUR
+    }),
+    stateWorker('ctx_live', 'Draft the release announcement', {
+      startedAt: NOW - 12 * 60_000,
+      earlierRunsMs: 5 * 60_000
+    })
+  ]
+}
+
+function WorkerStates(): React.JSX.Element {
+  return (
+    <div className="bg-sidebar px-3.5 py-3">
+      <BotItemActivityList
+        bot={bot}
+        item={workerStatesItem}
+        events={[{ ...events[0]!, at: NOW - 76 * HOUR }]}
+      />
+    </div>
+  )
+}
+
+export const workerStates = defineFixture({ width: 520, render: () => <WorkerStates /> })
+export const workerStatesNarrow = defineFixture({ width: 320, render: () => <WorkerStates /> })

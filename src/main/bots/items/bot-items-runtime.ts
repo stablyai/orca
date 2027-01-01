@@ -17,8 +17,9 @@ import {
   type OwnerShowBotItemOptions
 } from './bot-item-views'
 import { BotItemWorkerLinks } from './bot-item-worker-links'
+import { readEndedWorkerRuns } from './bot-item-ended-workers'
 import { trackDispatchLinks, type TrackedBotItems } from './bot-item-dispatch-link-refs'
-import { dispatchStarter, dispatchStarterBotId } from './bot-item-dispatch-facts'
+import { dispatchStarter, dispatchStarterBotId, lineageAncestors } from './bot-item-dispatch-facts'
 import { botItemsFileExists, botItemsStoreFile } from './bot-items-input'
 import {
   BotItemLinkJoin,
@@ -95,6 +96,7 @@ export class BotItemsHost {
       starterBotId: (dispatchId) => dispatchStarterBotId(db(), dispatchId, deps.bots()),
       linksOf: async (item) => (await this.views([item]))[0]?.links,
       sendOwedMail: () => this.sendOwedMail(),
+      keepEnded: (store, workers) => this.keepEndedWorkers(store, workers),
       changed: (store, uids, itemWritten) => this.changedItems(store, uids, itemWritten),
       warn
     })
@@ -388,6 +390,40 @@ export class BotItemsHost {
   /** A write to any Dispatch's rows (the database's notice), or a paired server's verdict on one. */
   workersWritten(dispatchIds: readonly string[] = [], deleted = false): void {
     this.join.workersWritten(dispatchIds, deleted)
+  }
+
+  /** Before orchestration retires these Dispatches: how the linked ones ended stays with their items.
+   *  Throws when an end could not be read or kept, so the caller leaves the records. */
+  async keepRetiringWorkers(store: BotItemsRemote, dispatchIds: readonly string[]): Promise<void> {
+    const db = this.deps.workRuntime.parts.orchestration.getOrchestrationDb()
+    // A follow-up's end belongs to the earlier Dispatch its item links.
+    const retiring = new Map(
+      dispatchIds.flatMap((id) => lineageAncestors(db, id).map((ref) => [ref, id] as const))
+    )
+    const links = await store.linksTo('dispatch', [...retiring.keys()])
+    const workers = [...new Set(links.map((link) => link.ref))].flatMap((ref) => {
+      const dispatchId = retiring.get(ref)
+      return dispatchId ? [{ ref, dispatchId }] : []
+    })
+    const { runs, unread } = await readEndedWorkerRuns(this.join, db, workers)
+    const kept = runs.length === 0 || (await store.keepWorkerRuns(runs))
+    if (!kept || unread.length > 0) {
+      throw new Error(
+        `could not keep how linked workers ended: ${unread.join(', ') || 'read-only'}`
+      )
+    }
+  }
+
+  /** Best effort: a worker not read here is kept before its records are retired. */
+  private async keepEndedWorkers(
+    store: BotItemsRemote,
+    workers: readonly { ref: string; dispatchId: string }[]
+  ): Promise<void> {
+    const db = this.deps.workRuntime.parts.orchestration.getOrchestrationDb()
+    const { runs } = await readEndedWorkerRuns(this.join, db, workers)
+    if (runs.length > 0) {
+      await store.keepWorkerRuns(runs)
+    }
   }
 
   /** A Dispatch row changed: a start for an item is linked, and linked items re-read. */

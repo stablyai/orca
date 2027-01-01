@@ -162,9 +162,11 @@ export type BotItemLinkView =
       host: string | null
       /** The paired server's id on the bot's host; never derived from its display name. */
       hostEnvironmentId?: string
-      /** Activity read from orchestration's own records, never copied onto the item. */
+      /** Its newest run, from orchestration's own records, or from its kept end once those are gone. */
       startedAt: number | null
       settledAt: number | null
+      /** How long its runs before this one took, when follow-ups continued it. Absent from older hosts. */
+      earlierRunsMs?: number
       /** The report the worker ended with: its result. */
       report: { subject: string; body: string | null } | null
       /** Why it ended, as the chat's worker strip shows it. Absent from older hosts. */

@@ -315,7 +315,7 @@ function OrcaEventRow({
   )
 }
 
-export const BOT_ITEM_EVENT_BODY =
+const BOT_ITEM_EVENT_BODY =
   'text-[13px] leading-[19px] text-muted-foreground [overflow-wrap:anywhere]'
 
 export function BotItemEventCard({

@@ -78,13 +78,13 @@ it('shows the open question alone at once, and keeps its card as the rest lands'
   const card = waitingCard()
   expect(card?.textContent).toContain('North')
   expect(skeleton()).toBeTruthy()
-  // Its worker's rows wait for the read, where they stand among the rest.
+  // Its worker's row waits for the read, where it stands among the rest.
   expect(slots()).toBe(1)
   const landed = { events: [question], eventsRead: true, refreshed: true }
   await act(async () => rerender(askedPage(landed, [worker])))
   expect(waitingCard()).toBe(card)
   expect(skeleton()).toBeNull()
-  expect(slots()).toBe(3)
+  expect(slots()).toBe(2)
 })
 
 it.each([{ failed: true }, { deleted: true }])(

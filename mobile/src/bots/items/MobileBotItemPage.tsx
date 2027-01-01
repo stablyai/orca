@@ -468,7 +468,6 @@ export function MobileBotItemPage({
                     {...cards}
                     item={item}
                     events={view.events}
-                    botName={item.owner.name ?? bot.name}
                     pending={pending}
                     onReveal={jump.center}
                     sent={sent}

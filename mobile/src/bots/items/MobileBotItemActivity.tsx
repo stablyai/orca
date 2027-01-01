@@ -46,7 +46,6 @@ export function MobileBotItemActivity({
   viewer,
   item,
   events,
-  botName,
   attachments,
   botAvatar,
   pending,
@@ -64,7 +63,6 @@ export function MobileBotItemActivity({
   viewer: Pick<Bot, 'shareViewer'>
   item: BotItem
   events: readonly BotItemEvent[]
-  botName: string
   /** Comments sent from the box that the item's read doesn't show yet: last, as sent. */
   pending: Pick<BotItemPendingComments, 'shown' | 'retry' | 'discard'>
   attachments: MobileBotItemAttachmentSource
@@ -185,26 +183,22 @@ export function MobileBotItemActivity({
   const renderEntry = (entry: BotItemActivityEntry) => {
     if (entry.kind !== 'comment') {
       return (
-        <View
-          key={entry.key}
-          style={[
-            styles.event,
-            entry.kind === 'worker' && entry.phase === 'started' && styles.workerStart
-          ]}
-        >
+        <View key={entry.key} style={styles.event}>
           <View style={styles.eventIcon}>
             <MobileBotItemActivityIcon entry={entry} size={ICON} />
           </View>
           <View style={styles.eventBody}>
             {entry.kind === 'worker' ? (
-              <MobileBotItemWorkerLine entry={entry} actor={botName} />
+              <MobileBotItemWorkerLine link={entry.link} />
             ) : (
               <MobileBotItemEventLine event={entry.event} item={item} viewer={viewer} />
             )}
           </View>
-          <Text style={styles.meta} accessibilityLabel={time.full(entry.at)}>
-            {time.label(entry.at)}
-          </Text>
+          {entry.kind === 'worker' && entry.link.startedAt === null ? null : (
+            <Text style={styles.meta} accessibilityLabel={time.full(entry.at)}>
+              {time.label(entry.at)}
+            </Text>
+          )}
         </View>
       )
     }

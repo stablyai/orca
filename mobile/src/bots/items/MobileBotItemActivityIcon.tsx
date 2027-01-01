@@ -1,15 +1,5 @@
 import { View } from 'react-native'
-import {
-  AlarmClock,
-  AlarmClockOff,
-  Hourglass,
-  CircleCheck,
-  CircleX,
-  Link,
-  Pencil,
-  Play,
-  Plus
-} from 'lucide-react-native'
+import { AlarmClock, AlarmClockOff, Hourglass, Link, Pencil, Play, Plus } from 'lucide-react-native'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { agentTypeToIconAgent } from '#shared/agent-status/presentation/agent-type-icon-agent'
 import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
@@ -23,20 +13,13 @@ type LineEntry = Exclude<BotItemActivityEntry, { kind: 'comment' }>
 export function MobileBotItemActivityIcon({ entry, size }: { entry: LineEntry; size: number }) {
   const colors = useMobileColors()
   if (entry.kind === 'worker') {
-    if (entry.phase === 'started') {
-      const agent = agentTypeToIconAgent(entry.link.agent)
-      return agent ? (
-        <View accessible accessibilityRole="image" accessibilityLabel={formatAgentTypeLabel(agent)}>
-          <MobileAgentIcon agentId={agent} size={size} />
-        </View>
-      ) : (
-        <Play size={size} color={colors.textMuted} />
-      )
-    }
-    return entry.link.state === 'failed' || entry.link.state === 'stopped' ? (
-      <CircleX size={size} color={colors.statusRed} />
+    const agent = agentTypeToIconAgent(entry.link.agent)
+    return agent ? (
+      <View accessible accessibilityRole="image" accessibilityLabel={formatAgentTypeLabel(agent)}>
+        <MobileAgentIcon agentId={agent} size={size} />
+      </View>
     ) : (
-      <CircleCheck size={size} color={colors.statusGreen} />
+      <Play size={size} color={colors.textMuted} />
     )
   }
   const { event } = entry

@@ -8669,21 +8669,24 @@
         "waitWokeOn": "Ожидание {{name}} сработало: {{event}}",
         "setWait": "установил ожидание {{name}}",
         "onPr": "PR #{{number}}",
-        "workerStarted": "Исполнитель запущен:",
-        "workerFailed": "Исполнитель остановлен:",
-        "workerFinished": "Исполнитель завершил работу:",
         "noComments": "Комментариев пока нет.",
         "snoozed": "отложил(а) это до {{when}}",
         "snoozedBare": "отложил(а) это",
         "unsnoozed": "вернул(а) это из отложенных",
         "snoozeEnded": "Возвращено из отложенных досрочно",
         "replyingTo": "Ответ на: {{question}}. Перейти к вопросу",
-        "startedAfterActor": "запустил:",
         "answeredSummary": "{{summary}} · вопросов: {{count}}",
         "expandAnsweredAsk": "Показать отвеченный вопрос: {{summary}}",
         "expandPreviousAsk": "Показать предыдущий вопрос: {{summary}}",
         "anotherAgent": "Другой агент",
-        "you": "Вы"
+        "you": "Вы",
+        "workerStatus": {
+          "working": "В работе",
+          "completed": "Завершено",
+          "failed": "Ошибка",
+          "stopped": "Остановлено",
+          "unknown": "Состояние неизвестно"
+        }
       },
       "comment": {
         "replyingTo": "Ответ на:",

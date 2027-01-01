@@ -28,6 +28,8 @@ import type { BotItemRecord } from './bot-items-schema'
 import { BotItemsTables } from './bot-items-tables'
 import { readOwnerStatusTargets } from './bot-items-view-rows'
 import { BotItemsWrites } from './bot-items-writes'
+import type { BotItemWorkerRun } from './bot-item-kept-worker'
+import { writeItemWorkerRuns } from './bot-item-worker-runs'
 
 type AnswerChats = { chatId: string; sibling: string | null }
 
@@ -211,6 +213,14 @@ export class BotItemsStore {
   // Orca's writes
   linkStartedWorker: BotItemOrcaWrites['linkStartedWorker'] = (...args) =>
     this.orcaWrites.linkStartedWorker(...args)
+  /** How these linked workers ended, for once orchestration has retired them; false when it can't be written. */
+  keepWorkerRuns(runs: readonly BotItemWorkerRun[]): boolean {
+    if (this.readOnly) {
+      return false
+    }
+    this.transactions.run(() => writeItemWorkerRuns(this.db, runs))
+    return true
+  }
   usageLimitWait: BotItemOrcaWrites['usageLimitWait'] = (...args) =>
     this.orcaWrites.usageLimitWait(...args)
   usageLimitWaitUids: BotItemOrcaWrites['usageLimitWaitUids'] = (...args) =>

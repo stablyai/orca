@@ -8584,9 +8584,6 @@
         "waitWokeOn": "待機 {{name}} がトリガーされました: {{event}}",
         "setWait": "が待機 {{name}} を設定しました",
         "onPr": "PR #{{number}}",
-        "workerStarted": "ワーカーが起動しました:",
-        "workerFailed": "ワーカーが停止しました:",
-        "workerFinished": "ワーカーの作業が完了しました:",
         "noComments": "コメントはまだありません。",
         "snoozed": "がこれを {{when}} までスヌーズしました",
         "snoozedBare": "がこれをスヌーズしました",
@@ -8597,12 +8594,18 @@
         "discard": "破棄",
         "mayHaveArrived": "届いている可能性があります。",
         "replyingTo": "返信先: {{question}}。質問へ移動",
-        "startedAfterActor": "がワーカーを起動しました：",
         "answeredSummary": "{{summary}} · {{count}} 件の質問",
         "expandAnsweredAsk": "回答済みの質問を表示：{{summary}}",
         "expandPreviousAsk": "前の質問を表示：{{summary}}",
         "anotherAgent": "別の Agent",
-        "you": "あなた"
+        "you": "あなた",
+        "workerStatus": {
+          "working": "進行中",
+          "completed": "完了",
+          "failed": "失敗",
+          "stopped": "停止",
+          "unknown": "状態不明"
+        }
       },
       "comment": {
         "offline": "{{host}} はオフラインです。コメントは保持され、オンラインに戻ると「コメント」を再び使えます。",

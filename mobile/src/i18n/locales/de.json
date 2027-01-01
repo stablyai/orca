@@ -8595,9 +8595,6 @@
         "waitWokeOn": "Wartebedingung {{name}} hat den Agenten geweckt: {{event}}",
         "setWait": "· Wartebedingung festgelegt: {{name}}",
         "onPr": "für PR #{{number}}",
-        "workerStarted": "Worker gestartet:",
-        "workerFailed": "Worker gestoppt:",
-        "workerFinished": "Worker beendet:",
         "noComments": "Noch keine Kommentare.",
         "snoozed": "· Zurückgestellt bis {{when}}",
         "snoozedBare": "· Zurückgestellt",
@@ -8608,12 +8605,18 @@
         "discard": "Verwerfen",
         "mayHaveArrived": "Möglicherweise angekommen.",
         "replyingTo": "Antwort auf: {{question}}. Zur Frage springen",
-        "startedAfterActor": "hat gestartet:",
         "answeredSummary": "{{summary}} · {{count}} Fragen",
         "expandAnsweredAsk": "Beantwortete Frage anzeigen: {{summary}}",
         "expandPreviousAsk": "Vorherige Frage anzeigen: {{summary}}",
         "anotherAgent": "Ein anderer Agent",
-        "you": "Du"
+        "you": "Du",
+        "workerStatus": {
+          "working": "In Arbeit",
+          "completed": "Abgeschlossen",
+          "failed": "Fehlgeschlagen",
+          "stopped": "Gestoppt",
+          "unknown": "Status unbekannt"
+        }
       },
       "comment": {
         "offline": "{{host}} ist offline. Dein Kommentar bleibt erhalten; „Kommentieren“ geht wieder, sobald der Host zurück ist.",
