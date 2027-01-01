@@ -74,7 +74,7 @@ export async function askGitHubDeviceCode(http: GitHubHttp): Promise<GitHubDevic
   }
 }
 
-export type GitHubTokenAnswer =
+type GitHubTokenAnswer =
   | { kind: 'tokens'; tokens: GitHubTokens }
   | { kind: 'pending'; intervalMs?: number }
   /** GitHub's own word, e.g. `access_denied`. */
