@@ -28,6 +28,7 @@ import {
 import { NativeChatMarkdownImageOwnerContext } from './media/images/native-chat-markdown-image-owner'
 import { useRecheckNativeChatFileLinksWhenTurnEnds } from './links/actions/use-native-chat-file-link-existence'
 import { useBotChatOwner } from '../bots/chats/use-bot-chat-identity'
+import { openBotSettings } from '@/lib/bots/settings/bot-settings-open'
 import {
   NativeChatSlackMirrorContext,
   useNativeChatSlackMirror
@@ -233,6 +234,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     composerReady: composerShown && !imeHoldsComposer && install.unavailableHint === undefined,
     surfaceReady: !composerShown || imeHoldsComposer || install.unavailableHint !== undefined,
     conversationShown: viewState.kind === 'ready',
+    onOpenBotSettings: chatBot ? () => openBotSettings(chatBot) : undefined,
     ...paneCommands
   })
   useNativeChatHeldComposerHandoff(surface.rootRef, draftScopeKey, imeHoldsComposer)

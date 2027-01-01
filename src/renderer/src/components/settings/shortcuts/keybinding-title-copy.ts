@@ -156,6 +156,8 @@ const STATIC_TITLE_COPY = {
     translate('keybindings.title.chatIncreaseEffort', 'Increase reasoning effort'),
   'chat.decreaseEffort': () =>
     translate('keybindings.title.chatDecreaseEffort', 'Decrease reasoning effort'),
+  'bot.openSettings': () =>
+    translate('keybindings.title.openCurrentBotSettings', 'Open current bot settings'),
   'botItem.back': () => translate('keybindings.title.botItemBack', 'Back to items'),
   'botItem.previous': () => translate('keybindings.title.botItemPrevious', 'Previous item'),
   'botItem.next': () => translate('keybindings.title.botItemNext', 'Next item'),

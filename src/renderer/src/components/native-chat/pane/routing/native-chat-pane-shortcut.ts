@@ -1,4 +1,9 @@
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { textFieldClaimsActionKey } from '@/lib/keyboard/text-field-shortcut-policy'
+import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
+import { NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE } from '@/lib/agent-session/navigation/native-chat-open-subagent'
 import { keybindingMatchesAction } from '#shared/keybindings/matching'
 import {
   shortcutProducesText,
@@ -10,6 +15,27 @@ import type { NativeChatContextMenuActions } from '../actions/use-native-chat-co
 
 export type NativeChatSplitDirection = 'right' | 'down'
 export type NativeChatPaneShortcut = NativeChatSplitDirection | 'equalize'
+
+export function matchesBotSettingsShortcut(
+  event: KeyboardEvent,
+  root: HTMLElement,
+  keybindings: KeybindingOverrides
+): boolean {
+  const action = 'bot.openSettings'
+  return Boolean(
+    keybindings[action]?.length &&
+    !event.defaultPrevented &&
+    !isImeOwnedKeyboardEvent(event) &&
+    !textInputOwnsComposition(event) &&
+    keybindingMatchesAction(action, event, getShortcutPlatform(), keybindings) &&
+    !textFieldClaimsActionKey(event, action) &&
+    // Portaled dialogs and nested conversations also bubble through the parent chat in React.
+    event.target instanceof Element &&
+    event.target.closest('[data-native-chat-root]') === root &&
+    !root.querySelector(`[${NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE}]`) &&
+    !hasVisibleOverlay()
+  )
+}
 
 type NativeChatTerminalPaneShortcutActions = Pick<
   NativeChatContextMenuActions,

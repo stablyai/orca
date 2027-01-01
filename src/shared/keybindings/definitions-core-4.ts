@@ -225,6 +225,16 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings([])
   },
   {
+    id: 'bot.openSettings',
+    title: 'Open current bot settings',
+    group: 'Bots',
+    scope: 'chat',
+    // Chat also handles pane splits, and app and tab commands run before the chat.
+    conflictGroups: ['global', 'tabs', 'chat', 'terminal'],
+    searchKeywords: ['shortcut', 'bot', 'settings', 'home', 'side chat', 'permissions', 'tools'],
+    defaultBindings: platformBindings([])
+  },
+  {
     id: 'botItem.back',
     title: 'Back to Items',
     group: 'Bots',
