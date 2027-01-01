@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { AutomationGoogleTrigger } from '#shared/automation-google-triggers'
-import { DeliverAgainError } from '../connector-cloud/connector-deliver-again'
+import { DeliverAgainError } from '#shared/connectors/deliver-again-error'
 import type { GoogleApi } from './google-api-client'
 import { GoogleTriggerChecker, type GoogleTriggerCheckerDeps } from './google-trigger-checker'
 import type { GoogleTriggerState } from './google-trigger-state'

@@ -10,7 +10,7 @@ import { packChat } from '../../native-chat/agent-session-journal/forks/chat-mov
 import { SqlAgentSessionJournal } from '../../native-chat/agent-session-journal/store/journal-sql-store'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { DeliverAgainError } from '../../connector-cloud/connector-deliver-again'
+import { DeliverAgainError } from '#shared/connectors/deliver-again-error'
 import { chatPaused } from '../chats/bot-paused-mail'
 import { Store } from '../../persistence/loading-store/store'
 import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
