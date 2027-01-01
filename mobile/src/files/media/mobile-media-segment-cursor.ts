@@ -1,6 +1,6 @@
 // Monotonic segment scan cursor and keyframe-aligned PTS cutoff helpers for progressive MP4 playback.
 
-import type { Mp4Segment, Mp4Track } from '../../../../src/shared/file-preview/mp4/mp4-movie-parser'
+import type { Mp4Segment, Mp4Track } from '#shared/file-preview/mp4/mp4-movie-parser'
 
 export type KeyframePtsTrack = Pick<
   Mp4Track,

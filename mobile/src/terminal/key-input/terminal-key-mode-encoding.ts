@@ -5,7 +5,7 @@ import {
   TERMINAL_CSI_U_CTRL_ENTER_INPUT,
   TERMINAL_KITTY_ALT_ENTER_INPUT,
   TERMINAL_KITTY_SHIFT_ENTER_INPUT
-} from '../../../../src/shared/terminal/protocol/input-modes/terminal-modified-enter-encoding'
+} from '#shared/terminal/protocol/input-modes/terminal-modified-enter-encoding'
 import type { TerminalModes } from '../webview/terminal-webview-contract'
 
 // eslint-disable-next-line no-control-regex -- unmodified CSI cursor keys

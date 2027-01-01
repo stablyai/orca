@@ -187,7 +187,7 @@ it.each(['absolute path', 'Windows bare name'])(
     }
     const failure = await copyCodexLoginLink({
       command: target === 'Windows bare name' ? basename(home) : join(home, 'missing'),
-      home,
+      hostEnv: { CODEX_HOME: home },
       wsl: null,
       timeoutMs: 5000,
       cancellation: { isCancelled: () => false, setSpawnedCancel: () => {} },
@@ -198,6 +198,26 @@ it.each(['absolute path', 'Windows bare name'])(
     expect(signInReason(failure)).toBe('cli_missing')
   }
 )
+
+it('leaves a Windows Codex that is only a codex.ps1 to the sign-in console', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'codex-ps1-'))
+  tempRoots.push(home)
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+  const signIn = () =>
+    copyCodexLoginLink({
+      command: 'codex',
+      hostEnv: { CODEX_HOME: home, PATH: home },
+      wsl: null,
+      timeoutMs: 5000,
+      cancellation: { isCancelled: () => false, setSpawnedCancel: () => {} },
+      authenticated: () => false,
+      onAuthUrl: () => {},
+      openAuthUrl: () => {}
+    })
+  await expect(signIn()).rejects.toThrow('Codex CLI not found.')
+  writeFileSync(join(home, 'codex.ps1'), '')
+  await expect(signIn()).resolves.toBe('console')
+})
 
 it('keeps the startup diagnostic when the server exits before initialization', async () => {
   const { request } = createStubRequest({

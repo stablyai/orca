@@ -1,13 +1,13 @@
 import type { Stats } from 'node:fs'
 import { lstat, readFile, stat } from 'node:fs/promises'
 import * as path from 'node:path'
-import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
-import { joinWslUncGitPath } from '../../../../shared/file-access/wsl-paths'
-import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { joinWslUncGitPath } from '#shared/file-access/wsl-paths'
+import { resolveWorktreeHostPath } from '#shared/git/metadata/git-metadata-path'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import { gitReportedPath } from '../git-pathspec'
 import { resolveGitCommonDir, resolveGitDir } from '../resolve-git-dir'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 /** Stamp HEAD, index, routing metadata and working-file inputs without Git; null forbids caching. */
 export type WorktreeDiffStamp = {

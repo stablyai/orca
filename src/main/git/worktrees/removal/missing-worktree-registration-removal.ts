@@ -3,47 +3,28 @@ import { dirname, join } from 'node:path'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../../shared/concurrency/abort-signal-reason'
-import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
-import { readGitAdminFile } from '../../../../shared/git/metadata/git-common-directory'
+} from '#shared/concurrency/abort-signal-reason'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
+import { readGitAdminFile } from '#shared/git/metadata/git-common-directory'
 import {
   doesLinkedWorktreeAdminMatchPath,
   findLinkedWorktreeGitDirectory
-} from '../../../../shared/git/worktrees/git-worktree-admin'
-import { isIncompleteChildOutput } from '../../../../shared/process-streams/bounded-child-output-drain'
-import { SUBMODULE_REMOVAL_REFUSAL } from '../../../../shared/worktree/removal/removal'
-import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
+} from '#shared/git/worktrees/git-worktree-admin'
+import { isIncompleteChildOutput } from '#shared/process-streams/bounded-child-output-drain'
+import { SUBMODULE_REMOVAL_REFUSAL } from '#shared/worktree/removal/removal'
 import { getLocalWorktreePathAccess } from '../../../workspaces/removal/local-worktree-filesystem'
 import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-removal-safety'
 import { readWorktreeAdminHead } from '../catalog/worktree-list-reader'
-import { translateWslOutputPath } from '../../command-runner/host-routing/wsl-path-translation'
+import { buildWorktreeAdminOptions } from '../catalog/worktree-admin-options'
 import { listWorktreesStrict } from '../catalog/worktree-listing'
 import { areWorktreePathsEqual } from '../catalog/worktree-path-comparison'
-import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
 import { isFullGitObjectId } from '../../refs/resolution/commit-object-ref'
 import { preserveDetachedHeadAfterWorktreeRemoval } from './detached-worktree-head-preservation'
 import { bumpWorktreeScanGeneration } from '../catalog/worktree-scan-cache'
 import { invalidateSparseCheckoutState } from '../sparse-checkout/worktree-sparse-checkout-cache'
 import type { GitWorktreeExecOptions } from '../worktree-operation-options'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-
-export function buildWorktreeAdminOptions(repoPath: string, options: GitWorktreeExecOptions) {
-  const wslRepo = parseWslPath(repoPath)
-  const wslDistro = wslRepo?.distro ?? options.wslDistro
-  return {
-    wslRepo,
-    adminOptions: {
-      ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
-      ...(options.signal ? { signal: options.signal } : {}),
-      ...(wslDistro
-        ? {
-            translateGuestPath: (linuxPath: string) =>
-              translateWslOutputPath(linuxPath, repoPath, options)
-          }
-        : {})
-    }
-  }
-}
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 export async function resolveLinkedWorktreeAdminDir(
   repoPath: string,

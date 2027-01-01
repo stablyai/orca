@@ -46,7 +46,7 @@ export type ChatTabBatchState =
 
 type StepSlice = NonNullable<ReturnType<typeof loadPaneCommandSliceWithRefs>>
 
-export type ChatTabStepRead = {
+type ChatTabStepRead = {
   /** With a slice, the live working copy, which applying the step edits. */
   session: WorkspaceSessionState
   loaded: LoadedWorkspaceLayout
@@ -54,7 +54,7 @@ export type ChatTabStepRead = {
   slice: StepSlice | null
 }
 
-export type ChatTabStepCommand = {
+type ChatTabStepCommand = {
   worktreeId: string
   command: BatchedChatTabCommand
   options: LayoutLiveContext | undefined

@@ -12,7 +12,7 @@ import type {
   RuntimeEmulatorCommands
 } from './runtime-emulator-commands'
 
-export type EmulatorViewer = {
+type EmulatorViewer = {
   /** The desktop that streams it; the host's own window and local callers are `host`. */
   device: string
   /** The socket it attached on, whose close ends its watch; absent for the host's own callers. */

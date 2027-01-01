@@ -47,8 +47,6 @@ export function systemSenderDisplayLabel(address: string, t: Translate = transla
   switch (own) {
     case 'orca:automations':
       return `${t('components.native-chat.agentMessage.automationsSender', 'Automations')}${suffix}`
-    case 'orca:items':
-      return `${t('components.native-chat.agentMessage.itemsSender', 'Items')}${suffix}`
     case 'orca:background-tasks':
       return `${t('components.native-chat.agentMessage.backgroundTasksSender', 'Background tasks')}${suffix}`
     case 'orca:side-chat':

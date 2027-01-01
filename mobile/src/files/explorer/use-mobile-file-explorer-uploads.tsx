@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { STAGED_FILE_UPLOAD_RUNTIME_CAPABILITY } from '../../../../src/shared/file-write/staged-file-save'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { ActionSheetContent } from '../../components/sheets/ActionSheetModal'
+import { loadErrorLine } from '../../components/feedback/load-error-description'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
 import { useMediaPicker } from '../../platform/media-picking/media-picker'
@@ -75,9 +76,9 @@ export function useMobileFileExplorerUploads(args: {
                       'files.fileExplorerUpload.pickFailed',
                       "Couldn't open your files. {{reason}}",
                       {
-                        reason: error instanceof Error ? error.message : ''
+                        reason: loadErrorLine(error, t)
                       }
-                    ).trim()
+                    )
             )
             return
           }

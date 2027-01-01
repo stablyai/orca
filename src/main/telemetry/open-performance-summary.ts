@@ -1,10 +1,11 @@
-import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 import {
+  isSlowWorkspaceOpenBand,
   openPerformanceCountSchema,
   type OpenPerformanceCountInput,
   type OpenPerformanceCountKey,
   type OpenWorkspaceCountBucket
-} from '../../shared/telemetry/schemas/telemetry-open-performance-schemas'
+} from '#shared/telemetry/schemas/telemetry-open-performance-schemas'
 import type { Store } from '../persistence/loading-store/store'
 import { HEALTH_SAMPLE_RATE, isHealthSampled } from './event-sampling'
 
@@ -46,7 +47,9 @@ export function resetOpenPerformanceSummary(): void {
   clearOpenPerformanceSummary()
 }
 
-function countKeyFor(input: OpenPerformanceCountInput): OpenPerformanceCountKey {
+function countKeyFor(
+  input: Exclude<OpenPerformanceCountInput, { kind: 'chat_history' }>
+): OpenPerformanceCountKey {
   if (input.kind === 'chat') {
     const key: OpenPerformanceCountKey = `${seenChatLoad ? 'chat_later' : 'chat_first'}_${input.band}`
     seenChatLoad = true
@@ -58,6 +61,9 @@ function countKeyFor(input: OpenPerformanceCountInput): OpenPerformanceCountKey 
   }
   if (input.kind === 'chat_failed_recovered') {
     return 'chat_failed_recovered'
+  }
+  if (input.kind === 'chat_fill') {
+    return `chat_fill_${input.outcome}`
   }
   if (input.kind === 'workspace') {
     return `${input.first ? 'workspace_first' : 'workspace_repeat'}_${input.band}`
@@ -121,11 +127,31 @@ export function recordOpenPerformanceCount(payload: unknown): boolean {
     flushOpenPerformanceSummary()
   }
   const data = parsed.data
+  if (data.kind === 'chat_history') {
+    // Rides on a summary the other counts send; leaving the day unset never sends one for this alone.
+    counts.chat_history_shown = (counts.chat_history_shown ?? 0) + 1
+    if (data.picked) {
+      counts.chat_history_name_picked = (counts.chat_history_name_picked ?? 0) + 1
+    }
+    return true
+  }
   const key = countKeyFor(data)
   usageDay = day
   counts[key] = (counts[key] ?? 0) + 1
-  if (data.kind === 'workspace' && data.workspaceCountBucket) {
-    workspaceCountBucket = data.workspaceCountBucket
+  if (data.kind === 'workspace') {
+    if (data.workspaceCountBucket) {
+      workspaceCountBucket = data.workspaceCountBucket
+    }
+    if (!data.first && isSlowWorkspaceOpenBand(data.band)) {
+      if (data.longTaskBand) {
+        const taskKey = `workspace_repeat_slow_long_task_${data.longTaskBand}` as const
+        counts[taskKey] = (counts[taskKey] ?? 0) + 1
+      }
+      if (data.recentFocus) {
+        counts.workspace_repeat_slow_recent_focus =
+          (counts.workspace_repeat_slow_recent_focus ?? 0) + 1
+      }
+    }
   }
   return true
 }

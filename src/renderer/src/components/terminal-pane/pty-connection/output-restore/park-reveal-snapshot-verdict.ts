@@ -17,7 +17,7 @@ export type ParkRevealRetryLedger = 'host' | 'local' | null
 export type ParkRevealNoHostImageReason = 'permanently-unavailable' | 'unavailable'
 
 /** Only host-snapshot proves content; unverifiable never means empty, and no-host-image requires an explicit host verdict (docs/agents-md-refs/ssh-execution-boundary.md). */
-export type ParkRevealSnapshotVerdict =
+type ParkRevealSnapshotVerdict =
   | { kind: 'host-snapshot'; snapshot: PtyBufferSnapshot }
   /** Timeout, host declined for now, local request-lane gate, or an imageless success. */
   | { kind: 'unverifiable'; ledger: ParkRevealRetryLedger }

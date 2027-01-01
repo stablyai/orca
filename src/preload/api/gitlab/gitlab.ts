@@ -3,8 +3,8 @@ import type {
   GitLabMergeMRResult,
   GitLabMRInvolvement,
   GitLabMRUpdateResult
-} from '../../../shared/gitlab/gitlab-types'
-import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
+} from '#shared/gitlab/gitlab-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 
 type GitLabRepoSelectorArgs = {
   repoPath: string

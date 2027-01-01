@@ -18,7 +18,7 @@ type MessageCommand = {
   savedAt: number
 }
 
-export type JournalSqlMessagesCommit = Omit<JournalDomainItemCommit, 'outcome'> & {
+type JournalSqlMessagesCommit = Omit<JournalDomainItemCommit, 'outcome'> & {
   publicCursor: AgentJournalCursor
   outcomes: JournalStepOutcome[]
   failure?: JournalSqlFailure

@@ -4,14 +4,14 @@ import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import type {
   DelegatedPhoneServerOfferParams,
   DelegatedPhoneServerOfferResult
-} from '../../../../../shared/remote-runtime/pairing/delegated-phone-server-offer-contract'
+} from '#shared/remote-runtime/pairing/delegated-phone-server-offer-contract'
 import type {
   PairedDesktopCreateMobileOfferParams,
   PairedDesktopListMobileResult,
   PairedDesktopMobileOfferResult,
   PairedDesktopRevokeMobileResult
-} from '../../../../../shared/remote-runtime/pairing/paired-desktop-mobile-offer-contract'
-import { classifyRemotePairingHostname } from '../../../../../shared/remote-runtime/pairing/remote-pairing-address'
+} from '#shared/remote-runtime/pairing/paired-desktop-mobile-offer-contract'
+import { classifyRemotePairingHostname } from '#shared/remote-runtime/pairing/remote-pairing-address'
 import { isPairingWildcardHostname } from '#shared/remote-runtime/pairing/pairing-url'
 import type { MobilePairingOffer, PairingOfferUnavailable } from '../runtime-rpc-pairing-types'
 import { isPairedMobileDevice, type DeviceEntry } from './device-entry'

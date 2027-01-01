@@ -1,15 +1,15 @@
-import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { SESSION_TERMINAL_SCROLLBACK_READ_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
+import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
+import { SESSION_TERMINAL_SCROLLBACK_READ_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import { useAppStore } from '@/store/index'
 import {
   runtimeEnvironmentIdForWorkspaceOwner,
   type RuntimeEnvironmentOwnerMatch
 } from '@/lib/workspace/ownership/resolve-owner'
-import type { OrcadDeploymentLink } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import type { OrcadDeploymentLink } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
 import { peekRuntimeEnvironmentCapability } from '../../rpc/compatibility/runtime-compatibility-cache'
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import { hasRegisteredRuntimeTerminalTab } from '../mounted-surfaces/mounted-terminal-tab-registry'
 
@@ -22,7 +22,7 @@ const DEFINITE_READ_FAILURE_CODES = [
   'terminal_scrollback_too_large'
 ]
 
-export type HostTerminalScrollbackTabState = {
+type HostTerminalScrollbackTabState = {
   layout: TerminalLayoutSnapshot | undefined
   localOnly: Record<string, string> | undefined
 }
@@ -47,7 +47,7 @@ export type HostTerminalScrollbackHydrationDeps = {
 }
 
 type HostScrollbackLeaf = { leafId: string; ref: string }
-export type HostScrollbackPlan = {
+type HostScrollbackPlan = {
   environmentId: string
   leaves: HostScrollbackLeaf[]
   /** Undefined until this client has a fresh status for the host; the read waits for one. */
@@ -260,7 +260,7 @@ export async function fetchHostScrollback(
  * history as host snapshots. SSH and paired-server panes paint as before, with no hold or read.
  * Null for a twin too: no single host owns the stored scrollback, so the pane paints locally.
  */
-export function hostScrollbackEnvironmentId(
+function hostScrollbackEnvironmentId(
   owner: RuntimeEnvironmentOwnerMatch,
   environments: readonly { id: string; orcadDeployment?: OrcadDeploymentLink | null }[] | undefined
 ): string | null {

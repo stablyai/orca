@@ -24,10 +24,10 @@ import { notifyManagedOrcadPairingRepaired } from './orcad-managed-pairing-repai
 import { ManagedOrcadEventWindow } from './orcad-managed-event-window'
 
 // Cap servers that keep refusing fresh pairing offers to avoid endless repair.
-export const MAX_PAIRING_REPAIRS_PER_WINDOW = 3
-export const PAIRING_REPAIR_WINDOW_MS = 10 * 60_000
+const MAX_PAIRING_REPAIRS_PER_WINDOW = 3
+const PAIRING_REPAIR_WINDOW_MS = 10 * 60_000
 // Briefly cache failures so reconnecting panes do not each reread the host.
-export const PAIRING_REPAIR_FAILURE_HOLD_MS = 15_000
+const PAIRING_REPAIR_FAILURE_HOLD_MS = 15_000
 
 type ManagedOrcadHostAccess = { target: OrcadHostTarget; connection: OrcadHostTransport }
 

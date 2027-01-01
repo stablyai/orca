@@ -1,3 +1,4 @@
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   canQueueWorkspaceCleanupCandidate,
   getKnownWorkspaceCleanupActivityAt,
@@ -6,22 +7,23 @@ import {
   WORKSPACE_CLEANUP_IDLE_MS,
   type WorkspaceCleanupBlocker,
   type WorkspaceCleanupCandidate
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup'
-import { getWorkspaceCleanupCandidateIdentity } from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
+} from '#shared/workspace-cleanup/workspace-cleanup'
+import { getWorkspaceCleanupCandidateIdentity } from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
-} from '../../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 import { getWorkspaceCleanupGitState } from '../candidate-evidence/workspace-cleanup-git-state'
 
 export const WORKSPACE_CLEANUP_PRESETS = ['all', 'merged', 'idle', 'clean', 'changed'] as const
 export type WorkspaceCleanupPreset = (typeof WORKSPACE_CLEANUP_PRESETS)[number]
-export type WorkspaceCleanupPresetCounts = Record<WorkspaceCleanupPreset, number>
+type WorkspaceCleanupPresetCounts = Record<WorkspaceCleanupPreset, number>
+const SEARCH_WORD_SEPARATOR = /\s+/
 
 export type WorkspaceCleanupPickRow = {
   candidate: WorkspaceCleanupCandidate
   identity: string
-  /** Lowercased name, project and branch. */
+  /** Folded name, project and branch. */
   searchText: string
   /** Presets the row belongs to; `all` is always present. */
   presets: ReadonlySet<WorkspaceCleanupPreset>
@@ -55,7 +57,9 @@ export function buildWorkspaceCleanupPickRows(
     const listed = {
       candidate,
       identity: getWorkspaceCleanupCandidateIdentity(candidate),
-      searchText: `${candidate.displayName} ${candidate.repoName} ${candidate.branch}`.toLowerCase()
+      searchText: foldSearchText(
+        `${candidate.displayName} ${candidate.repoName} ${candidate.branch}`
+      )
     }
     if (!canQueueWorkspaceCleanupCandidate(candidate)) {
       // Not deletable now, so it shows under All only; a main checkout or folder stays unlisted.
@@ -102,10 +106,11 @@ export function queryWorkspaceCleanupPickRows(
   newestFirst: boolean
 ): { shown: WorkspaceCleanupPickRow[]; counts: WorkspaceCleanupPresetCounts } {
   const counts: WorkspaceCleanupPresetCounts = { all: 0, merged: 0, idle: 0, clean: 0, changed: 0 }
-  const needle = toComposedSearchQuery(query.trim())
+  // Why per word: the searched fields have a fixed order, and a person may type them in any other.
+  const words = foldSearchText(query.trim()).split(SEARCH_WORD_SEPARATOR).map(toComposedSearchQuery)
   const shown: WorkspaceCleanupPickRow[] = []
   for (const row of rows) {
-    if (needle.lower && !includesComposedSearchText(row.searchText, needle)) {
+    if (!words.every((word) => includesComposedSearchText(row.searchText, word))) {
       continue
     }
     for (const member of row.presets) {

@@ -13,10 +13,8 @@ import { useMobileTasksTaskListLoading } from './task-list/use-mobile-tasks-task
 import { useMobileTasksTaskPaginationActions } from './task-list/use-mobile-tasks-task-pagination-actions'
 import { useMobileTasksListLoadEffects } from './task-list/use-mobile-tasks-list-load-effects'
 import { useMobileTasksListAndDetailEffects } from './task-list/use-mobile-tasks-list-and-detail-effects'
+import { useOpenTaskItem } from './item-detail/use-open-task-item'
 import { useMobileTasksItemDetailLoading } from './item-detail/use-mobile-tasks-item-detail-loading'
-import { useMobileTasksProjectDetailLoading } from './project-board/use-mobile-tasks-project-detail-loading'
-import { useProjectRowEditorState } from './project-board/use-project-row-editor-state'
-import { useProjectRowEditors } from './project-board/use-project-row-editors'
 import { useCreateWorkspaceFromProjectRow } from './project-board/use-create-workspace-from-project-row'
 import { useWorkspaceCreation } from './workspace-creation/use-workspace-creation'
 import { useWorkspaceCreationState } from './workspace-creation/use-workspace-creation-state'
@@ -34,10 +32,14 @@ import { MobileTasksLegacySurface } from './MobileTasksLegacySurface'
 
 export function MobileTasksScreen() {
   const stage1 = useMobileTasksRouteAndItemState()
-  const stage2 = useMobileTasksWorkspaceAndProjectState(stage1)
-  const openProjectRow = useOpenProjectRow(stage1.setError)
   const projectBoardState = useProjectBoardState(stage1.hostId)
-  const projectRowEditorState = useProjectRowEditorState(openProjectRow.projectRowItem)
+  const openItem = useOpenTaskItem(
+    stage1.hostId,
+    stage1.client,
+    projectBoardState.setProjectItemState
+  )
+  const stage2 = useMobileTasksWorkspaceAndProjectState(stage1)
+  const openProjectRow = useOpenProjectRow()
   const workspaceCreationState = useWorkspaceCreationState()
   const stage3 = useMobileTasksProjectProjection(stage2)
   const projectBoardRepositories = useProjectBoardRepositories(stage3, projectBoardState)
@@ -46,7 +48,8 @@ export function MobileTasksScreen() {
     stage5,
     workspaceCreationState,
     projectBoardState,
-    openProjectRow
+    openProjectRow,
+    openItem
   )
   const stage7 = useMobileTasksProviderLoadActions(stage6)
   const stage7Streams = useTaskStreams(stage7)
@@ -54,13 +57,8 @@ export function MobileTasksScreen() {
   const stage9 = useMobileTasksTaskPaginationActions(stage8)
   useMobileTasksListLoadEffects(stage9)
   const projectBoard = useProjectBoard(stage9, projectBoardState, projectBoardRepositories)
-  const stage11 = useMobileTasksListAndDetailEffects(stage9)
+  const stage11 = useMobileTasksListAndDetailEffects(stage9, openItem)
   const stage13 = useMobileTasksItemDetailLoading(stage11)
-  useMobileTasksProjectDetailLoading(stage13, openProjectRow, projectBoard)
-  const projectRowEditors = useProjectRowEditors(
-    { ...stage13, ...projectBoard, ...openProjectRow },
-    projectRowEditorState
-  )
   const workspaceCreation = useWorkspaceCreation(stage13, workspaceCreationState)
   const createWorkspaceFromProjectRow = useCreateWorkspaceFromProjectRow(
     { ...stage13, ...projectBoard, ...openProjectRow },
@@ -80,7 +78,7 @@ export function MobileTasksScreen() {
     <MobileTasksLegacySurface
       screen={stage31}
       projectBoard={projectBoard}
-      projectRow={{ ...openProjectRow, ...projectRowEditors, createWorkspaceFromProjectRow }}
+      projectRow={{ ...openProjectRow, createWorkspaceFromProjectRow }}
       workspaceCreation={workspaceCreation}
     />
   )

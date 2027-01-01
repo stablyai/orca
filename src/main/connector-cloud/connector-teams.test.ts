@@ -22,7 +22,7 @@ import { BOT_TEAMS_METHODS } from '../runtime/rpc/methods/bots/connectors/bots-t
 import { ConnectorCloud } from './connector-cloud'
 import { connectorHello, connectorHelloSaid } from './connector-hello'
 import { connectorBots } from './connector-places'
-import { base, SERVER_NOW } from './connector-poll-client.test-fixture'
+import { base, SERVER_NOW } from './polling/connector-poll-client.test-fixture'
 import { DeepLinkState } from '../startup/deep-link-state'
 import { ConnectorTurnEvents } from './connector-turn-events'
 import { FakeConnectorCloud } from './fake-connector-cloud.test-fixture'
@@ -673,7 +673,7 @@ describe('what the screens for Teams ask', () => {
     expect(await answer(256 * 1024 + 4)).toMatchObject({ ok: false })
   })
 
-  it('links who pressed “It’s me”, and makes no assistant', async () => {
+  it('links who pressed “Link Orca account”, and makes no assistant', async () => {
     fake.features = ['teams']
     const start = `${CONNECTOR_PATHS.teams}/connect`
     const authorizeUrl = 'https://sign-in.example/start'

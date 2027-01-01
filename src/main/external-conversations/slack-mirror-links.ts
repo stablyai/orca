@@ -3,13 +3,13 @@ import type {
   ExternalConversationLink,
   SlackMirrorBlocked,
   SlackMirrorPost
-} from '../../shared/connectors/external-conversation-link'
-import type { SlackMirrorStatus } from '../../shared/connectors/connector-slack-mirror-contract'
+} from '#shared/connectors/external-conversation-link'
+import type { SlackMirrorStatus } from '#shared/connectors/connector-slack-mirror-contract'
 import {
   slackMirrorAvailable,
   slackMirrorBlockOf,
   withSlackMirrorPost
-} from '../../shared/connectors/slack-mirror-state'
+} from '#shared/connectors/slack-mirror-state'
 import {
   allLinks,
   findLinksForSession,

@@ -1,24 +1,24 @@
 import { isSameClaudeLogin } from '../../claude-accounts/sign-in/claude-state-login'
-import * as codec from '../../../shared/agent-accounts/account-cooldown-codec'
-import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
+import * as codec from '#shared/agent-accounts/account-cooldown-codec'
+import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '#shared/agent-accounts/host-system-default-usage'
 import type {
   ClaudeManagedAccount,
   CodexManagedAccount
-} from '../../../shared/agent-accounts/managed-account-types'
-import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
-import { switchDestinationBlock } from '../../../shared/agent-accounts/switch-destination'
+} from '#shared/agent-accounts/managed-account-types'
+import type { OrderedAccountProvider } from '#shared/agent-accounts/provider-account-order'
+import { switchDestinationBlock } from '#shared/agent-accounts/switch-destination'
 import {
   isLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome
-} from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
+} from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import {
   nextAutomaticAccountSwitchState,
   readAutomaticAccountSwitchHandledCuts,
   readHandledSwitchRoot,
   type AutomaticAccountSwitchProvider,
   type AutomaticAccountSwitchSettings
-} from '../../../shared/settings/host-owned-settings'
+} from '#shared/settings/host-owned-settings'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import type { RuntimeHostPart } from '../../runtime/construction/runtime-host-part'
@@ -28,7 +28,8 @@ import {
   createProviderRecoveryCheck,
   recoveryTrackerKey,
   DEFAULT_ACCOUNT_COOLDOWN_MS
-} from '../../../shared/settings/account-fallback-cooldowns'
+} from '#shared/settings/account-fallback-cooldowns'
+import { CLAUDE_NO_PLAN_COOLDOWN_MS } from '#shared/agent-usage/rate-limits/usage-sign-out'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import * as chain from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 export const isEligibleSwitchChain = chain.isEligibleSwitchChain
@@ -100,6 +101,37 @@ export function resolveManagedCutSourceKey(
   return cut.launchedAccountId && hostAccounts.some((a) => a.id === cut.launchedAccountId)
     ? cut.launchedAccountId
     : undefined
+}
+
+/** Skips an account without a plan until a reading shows room, a person picks it, or a day passes. */
+export function recordNoSubscriptionCooldown(
+  provider: OrderedAccountProvider,
+  accountId: string,
+  refusedAt: number,
+  now: number,
+  deps: {
+    settings: () => AccountSwitchSettings
+    saveState: (patch: AccountSwitchStatePatch) => void
+  }
+): void {
+  const payer = codec.hostCooldownPayer(provider, accountId)
+  const key = payer && codec.encodeAccountCooldownKey(provider, payer)
+  if (!key) {
+    return
+  }
+  const patch = applyManagedCooldownUpdates(
+    deps.settings(),
+    provider,
+    {
+      explicit: { [key]: refusedAt + CLAUDE_NO_PLAN_COOLDOWN_MS },
+      guessed: {},
+      refusedAt: { [key]: refusedAt }
+    },
+    now
+  )
+  if (patch) {
+    deps.saveState(patch)
+  }
 }
 
 /** Records valid source cooldowns idempotently without consuming handled IDs; returns updated settings. */

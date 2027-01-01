@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Plus, RefreshCcw } from 'lucide-react'
-import type { SparsePreset } from '../../../../../../shared/worktree/create-types'
+import type { SparsePreset } from '#shared/worktree/create-types'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { sparsePresetCacheKey } from '@/store/slices/worktrees/create/sparse-presets'
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'

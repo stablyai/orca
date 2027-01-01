@@ -1,17 +1,17 @@
-import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
 import type {
   KeybindingInput,
   KeybindingActionId,
   KeybindingMatchOptions,
   KeybindingOverrides
-} from '../../../../../../shared/keybindings/types'
+} from '#shared/keybindings/types'
 import {
   encodeModifyOtherKeysEnter,
   encodeTerminalCtrlEnter,
   encodeTerminalShiftEnter,
   TERMINAL_CTRL_BACKSPACE_INPUT,
   TERMINAL_WINDOWS_CMD_CTRL_BACKSPACE_INPUT
-} from '../../../../../../shared/terminal/protocol/input-modes/terminal-modified-enter-encoding'
+} from '#shared/terminal/protocol/input-modes/terminal-modified-enter-encoding'
 import { encodeCommandArrow } from './terminal-command-arrow'
 import { resolveTerminalOptionShortcutAction } from './terminal-option-shortcut-policy'
 import type { TerminalShortcutContext } from './terminal-shortcut-context'
@@ -49,7 +49,7 @@ export type TerminalShortcutAction =
   | { type: 'selectAll' }
   | { type: 'toggleSearch' }
   | { type: 'clearActivePane' }
-  | { type: 'focusPane'; direction: 'next' | 'previous' }
+  | { type: 'focusPane'; direction: 'next' | 'previous'; allTypes?: boolean }
   | { type: 'equalizePaneSizes' }
   | { type: 'toggleExpandActivePane' }
   | { type: 'setTitle' }
@@ -79,6 +79,8 @@ const HELD_ACTION_BINDINGS: readonly ActionBinding[] = [
 ]
 
 const FOCUS_PANE_BINDINGS: readonly ActionBinding[] = [
+  ['tab.focusPreviousPane', { type: 'focusPane', direction: 'previous', allTypes: true }],
+  ['tab.focusNextPane', { type: 'focusPane', direction: 'next', allTypes: true }],
   ['terminal.focusPreviousPane', { type: 'focusPane', direction: 'previous' }],
   ['terminal.focusNextPane', { type: 'focusPane', direction: 'next' }]
 ]
@@ -288,10 +290,12 @@ function resolveCmdEditingKey(
           context.getActivePaneKittyCmdArrowEncoding
         )
       )
-    // Why: macOS users expect Cmd+↑/↓ to scroll scrollback, not write escape bytes to the shell.
+    // Why: macOS users expect Cmd+↑/↓ and Cmd+Home/End to scroll scrollback, not write escape bytes to the shell.
     case 'ArrowUp':
+    case 'Home':
       return { type: 'scrollViewport', position: 'top' }
     case 'ArrowDown':
+    case 'End':
       return { type: 'scrollViewport', position: 'bottom' }
     default:
       return undefined

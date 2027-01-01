@@ -6,7 +6,7 @@ export function getIpynbCellKey(cell: Pick<IpynbCell, 'id' | 'kind'>, index: num
 
 export type IpynbSourceDraftBase = { source: string; cellKinds: readonly IpynbCell['kind'][] }
 
-export type IpynbSourceDraftRebase = {
+type IpynbSourceDraftRebase = {
   updates: { key: string; index: number; source: string }[]
   /** Drafts whose cell changed or vanished since the draft began. */
   dropped: string[]

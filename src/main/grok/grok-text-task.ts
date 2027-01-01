@@ -1,4 +1,5 @@
 import type { InitializeResponse } from '../acp/generated/acp-protocol.generated'
+import type { SpawnTrackedTarget } from '../provider-process/provider-child'
 import {
   resolveProviderChildEnv,
   type ProviderProcessLaunch
@@ -33,6 +34,7 @@ export async function runGrokTextTask(input: {
   sessionId: string
   signal: AbortSignal
   timeoutMs: number
+  onChild: (child: SpawnTrackedTarget) => void
 }): Promise<string> {
   input.signal.throwIfAborted()
   const args = [
@@ -66,7 +68,11 @@ export async function runGrokTextTask(input: {
     cwd: input.cwd,
     operation: 'conversation-name',
     env: { ...resolveProviderChildEnv(input.launch, process.env), ...GROK_TEXT_TASK_ENV },
-    spawnAgent: spawnSourceControlAgent,
+    spawnAgent: (request) => {
+      const child = spawnSourceControlAgent(request)
+      input.onChild(child)
+      return child
+    },
     timeoutMs: input.timeoutMs
   })
   input.signal.addEventListener('abort', cancel, { once: true })

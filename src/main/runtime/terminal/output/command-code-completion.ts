@@ -14,7 +14,7 @@ type DoneCandidate = {
   timer: ReturnType<typeof setTimeout> | null
 }
 
-export type CommandCodeCompletionHost = {
+type CommandCodeCompletionHost = {
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   targetsOf(ptyId: string): TerminalAgentStatusTarget[]
   isStoppedReversibly(ptyId: string): boolean

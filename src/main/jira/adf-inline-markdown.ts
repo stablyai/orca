@@ -18,7 +18,8 @@ function escapeLiteral(value: string, inLink: boolean): string {
 function escapeBlockMarkers(value: string, lineStart: boolean): string {
   return value
     .replace(
-      /^([ \t]*)([#>+=-]|\d+[.)])/gm,
+      // A literal GFM table delimiter can hide fields beyond the header width.
+      /^([ \t]*)([#>+=-]|\d+[.)]|[|:](?=[ \t:]*-[ \t:|-]*$))/gm,
       (_match, indent: string, marker: string, offset: number) =>
         offset === 0 && !lineStart ? _match : `${indent}${marker.slice(0, -1)}\\${marker.at(-1)}`
     )
@@ -215,7 +216,7 @@ function lastCharacter(value: string): string {
 }
 
 function needsFlankingBoundary(char: string, cjkAttention: boolean): boolean {
-  // Only attention delimiters get the shared CJK grammar's relaxed word boundary.
+  // `~~` keeps the strict word boundary, as older desktop apps read it without the CJK grammar.
   return (
     !!char &&
     !/[\s\p{P}\p{S}]/u.test(char) &&

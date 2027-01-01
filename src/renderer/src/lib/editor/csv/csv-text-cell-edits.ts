@@ -1,4 +1,4 @@
-import { measureUtf8ByteLength } from '../../../../../shared/text/utf8-byte-limits'
+import { measureUtf8ByteLength } from '#shared/text/utf8-byte-limits'
 import { assertCsvTableEditBytes } from './csv-table-edit-budget'
 import { CSV_RECORD_BYTES } from './csv-byte-index'
 import {
@@ -34,6 +34,10 @@ export function editCsvTextCells(
       changed.set(edit.row, [...document.rows[edit.row]!])
     }
     const row = changed.get(edit.row)!
+    // A short row shows blank cells without storing the extra separators.
+    if (edit.value === (row[edit.column] ?? '')) {
+      continue
+    }
     while (row.length <= edit.column) {
       row.push('')
     }
@@ -109,10 +113,14 @@ function preserveCsvDelimiter(
       const field = when === 'before' ? original : value
       return value !== original && otherDelimiters.some((delimiter) => field.includes(delimiter))
     })
-  // Auto skips blank records, so a plain label can change which rows break a header tie.
+  // Auto skips blank records and ignores edge tabs when breaking a header tie.
   const changesSample = entries.some(([row], index) => {
     const before = document.source.slice(document.starts[row], document.contentEnds[row])
-    return isBlankCsvSniffText(before) !== isBlankCsvSniffText(parts[index * 2 + 1]!)
+    const after = parts[index * 2 + 1]!
+    return (
+      isBlankCsvSniffText(before) !== isBlankCsvSniffText(after) ||
+      (document.delimiter === '\t' && before.trim().includes('\t') && !after.trim().includes('\t'))
+    )
   })
   if (
     !changesSample &&
@@ -140,7 +148,6 @@ function preserveCsvDelimiter(
       : null
   }
   let header = ''
-  let protectHeader = changesSample
   let sampled = 0
   let edited = 0
   for (let row = 0; edited < entries.length && sampled < CSV_SNIFF_RECORDS; row += 1) {
@@ -159,7 +166,6 @@ function preserveCsvDelimiter(
     }
     sampled += 1
     header ||= record
-    protectHeader ||= isEdited && hasOtherDelimiter(entry, 'before')
     if (isEdited && (sampled === 1 || wasDetected) && hasOtherDelimiter(entry, 'after')) {
       parts[part] = serializeCsvRecord(
         entry[1],
@@ -178,22 +184,36 @@ function preserveCsvDelimiter(
     }
   }
   const quoted = extra > 0 ? joinIfDetected() : null
-  if (quoted !== null || !protectHeader || !wasDetected) {
+  if (quoted !== null || !wasDetected) {
     return quoted ?? result
   }
 
-  // The cell that tipped the balance can have no punctuation left to quote.
-  const protectedHeader = quoteHeaderDelimiter(header, document.delimiter, detected)
-  if (
-    protectedHeader === header ||
-    bytes + protectedHeader.length - header.length >= CSV_PAGED_PREVIEW_BYTES
-  ) {
-    return result
+  return protectCsvHeaderDelimiter(document, result, header, detected, bytes)
+}
+
+export function protectCsvHeaderDelimiter(
+  document: CsvTextDocument,
+  result: string,
+  header: string,
+  detected: string,
+  bytes: number
+): string {
+  let current = header
+  let other = detected
+  // Protecting a comma can reveal a tab. Auto has only two alternatives to our separator.
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const quoted = quoteHeaderDelimiter(current, document.delimiter, other)
+    if (quoted === current || bytes + quoted.length - header.length >= CSV_PAGED_PREVIEW_BYTES) {
+      return result
+    }
+    const candidate = result.replace(header, () => quoted)
+    other = detectCsvDelimiter(document.filePath, candidate)
+    if (other === document.delimiter) {
+      return candidate
+    }
+    current = quoted
   }
-  const candidate = result.replace(header, () => protectedHeader)
-  return detectCsvDelimiter(document.filePath, candidate) === document.delimiter
-    ? candidate
-    : result
+  return result
 }
 
 function quoteHeaderDelimiter(header: string, delimiter: string, detected: string): string {

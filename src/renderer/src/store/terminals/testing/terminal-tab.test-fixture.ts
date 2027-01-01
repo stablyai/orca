@@ -1,7 +1,7 @@
 import type {
   TerminalLayoutSnapshot,
   TerminalTab
-} from '../../../../../shared/workspace-layout/terminal-tab-types'
+} from '#shared/workspace-layout/terminal-tab-types'
 
 import { translate } from '@/i18n/i18n'
 

@@ -1,14 +1,14 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { isValidCustomAcpAgentId } from '../../shared/acp/custom-acp-agent-id'
-import { isNativeChatAgent } from '../../shared/agent-launch/permissions/agent-chat-permission-support'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { isValidCustomAcpAgentId } from '#shared/acp/custom-acp-agent-id'
+import { isNativeChatAgent } from '#shared/agent-launch/permissions/agent-chat-permission-support'
 import {
   CONNECTOR_SOURCES,
   SLACK_MIRROR_BLOCKS,
   SLACK_MIRROR_POST_STATES,
   type ExternalConversationLink
-} from '../../shared/connectors/external-conversation-link'
-import { parseSlackPlace, SLACK_ID, SLACK_TS } from '../../shared/connectors/slack-mirror-state'
+} from '#shared/connectors/external-conversation-link'
+import { parseSlackPlace, SLACK_ID, SLACK_TS } from '#shared/connectors/slack-mirror-state'
 
 const ExternalConversationLinkAgentSchema = lazyZodSchema(() =>
   z
@@ -24,6 +24,7 @@ const ExternalConversationLinkAgentSchema = lazyZodSchema(() =>
 const ExternalConversationLinkSchema = lazyZodSchema(() =>
   z.object({
     source: z.enum(CONNECTOR_SOURCES),
+    appName: z.string().min(1).max(120).optional().catch(undefined),
     externalId: z.string(),
     slackPlace: z
       .object({
@@ -37,6 +38,18 @@ const ExternalConversationLinkSchema = lazyZodSchema(() =>
     slackPlaceChecked: z.literal(true).optional().catch(undefined),
     teamsChannel: z.literal(true).optional().catch(undefined),
     sessionId: z.string().min(1),
+    compacting: z
+      .array(
+        z.object({
+          messageId: z.string().min(1),
+          sessionId: z.string().min(1),
+          deliveryId: z.string().min(1),
+          account: z.string().min(1),
+          bindingId: z.string().optional()
+        })
+      )
+      .optional()
+      .catch(undefined),
     agent: ExternalConversationLinkAgentSchema,
     agentSwitchFence: z.number().int().nonnegative().optional().catch(undefined),
     pendingAgentSwitch: z

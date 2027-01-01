@@ -15,7 +15,7 @@ export type { CanonicalLeafEntry, WorkspaceLeafOrderScope }
 type Mutable<T> = { -readonly [K in keyof T]: T[K] }
 
 /** True when every incoming leaf entry is already the exact owned record in `existing`. */
-export function leavesMatchOwned(
+function leavesMatchOwned(
   inputs: ReadonlyMap<string, RuntimeLeafRecord>,
   existing: ReadonlyMap<string, RuntimeLeafRecord>,
   ownedLeaves: WeakMap<RuntimeLeafRecord, RuntimeLeafRecord>

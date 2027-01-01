@@ -1,8 +1,8 @@
 import type {
   RuntimeMobileSessionTabGroup,
   RuntimeMobileSessionTabsResult
-} from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { TabGroupLayoutNode } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
 import { WEB_SESSION_GROUP_PREFIX, type WebSessionTabsSyncState } from '../state'
 import { sanitizeRecentTabIds } from '../snapshots/state-equality-core'
 
@@ -63,25 +63,7 @@ export function buildHostGroupIdByTabId(
   return result
 }
 
-export function pruneTabGroupLayout(
-  layout: TabGroupLayoutNode | null | undefined,
-  validGroupIds: ReadonlySet<string>
-): TabGroupLayoutNode | null {
-  if (!layout) {
-    return null
-  }
-  if (layout.type === 'leaf') {
-    return validGroupIds.has(layout.groupId) ? layout : null
-  }
-  const first = pruneTabGroupLayout(layout.first, validGroupIds)
-  const second = pruneTabGroupLayout(layout.second, validGroupIds)
-  if (first && second) {
-    return { ...layout, first, second }
-  }
-  return first ?? second
-}
-
-export function dropTabGroupLayoutGroups(
+function dropTabGroupLayoutGroups(
   layout: TabGroupLayoutNode | null,
   excludedGroupIds: ReadonlySet<string>
 ): TabGroupLayoutNode | null {

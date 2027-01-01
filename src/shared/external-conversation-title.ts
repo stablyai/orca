@@ -1,6 +1,7 @@
 import type { ConnectorSource } from './connectors/external-conversation-link'
+import { pluginTagsPlainText } from './connectors/plugin-chat-tags'
 import { slackMarkupPlainText } from './connectors/slack-message-markup'
-import { sliceAtCodeUnitLimit } from './text/surrogate-safe-text-slice'
+import { sliceAtGraphemeCodeUnitLimit } from './text/surrogate-safe-text-slice'
 
 const MAX_TITLE_LENGTH = 120
 // the connector service's `threadStart` text for a mention partway through a thread: the thread, then the ask after its last marker.
@@ -31,8 +32,13 @@ export function externalConversationTitle(source: ConnectorSource, text: string)
       .find((candidate) => candidate.trim() !== '')
       ?.trim() ?? ''
   // Slack's own markup reads as Slack shows it: a person by name, a link by its text.
-  const line = source === 'slack' ? slackMarkupPlainText(first).trim() : first
+  const line =
+    source === 'slack'
+      ? slackMarkupPlainText(first).trim()
+      : source === 'plugin'
+        ? pluginTagsPlainText(first)
+        : first
   return line.length > MAX_TITLE_LENGTH
-    ? `${sliceAtCodeUnitLimit(line, MAX_TITLE_LENGTH - 1)}…`
+    ? `${sliceAtGraphemeCodeUnitLimit(line, MAX_TITLE_LENGTH - 1)}…`
     : line
 }

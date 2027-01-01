@@ -26,6 +26,7 @@ import { commitTabDragDrop } from './tab-drag-drop-commit'
 import { resolveTabDragCollisions } from './tab-drag-collision'
 import { useHeldTabDragEnd } from './use-held-tab-drag-end'
 import { beginTabSpot } from './tab-spot-tracker'
+import { returnFocusAfterTabDrag } from './tab-drag-focus-return'
 import { useTabWindowDrag } from './use-tab-window-drag'
 import { appStoreActions } from '@/store/actions'
 
@@ -36,7 +37,7 @@ export function getTabPaneBodyDroppableId(groupId: string): UniqueIdentifier {
   return `tab-group-pane-body:${groupId}`
 }
 
-export function getTabDragActivationDistance(enabled: boolean): number {
+function getTabDragActivationDistance(enabled: boolean): number {
   return enabled ? TAB_DRAG_ACTIVATION_DISTANCE_PX : Number.MAX_SAFE_INTEGER
 }
 
@@ -136,12 +137,14 @@ export function useTabDragSplit({
     tabInsertion.clear()
     preDragActivationSnapshotRef.current = null
     dragGeometryRef.current = null
+    returnFocusAfterTabDrag(worktreeId)
   }, [
     clearHoveredDropTarget,
     endTabFollow,
     releaseMissedEndFallback,
     releaseWebviewDragPassthrough,
-    tabInsertion
+    tabInsertion,
+    worktreeId
   ])
   clearDragStateRef.current = clearDragState
 

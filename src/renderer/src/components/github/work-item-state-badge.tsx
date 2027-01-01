@@ -20,12 +20,12 @@ import {
 import {
   getClosedIssueReason,
   type GitHubWorkItem
-} from '../../../../shared/github/work-items/work-item-types'
-import type { GitHubIssueCloseReason } from '../../../../shared/work-items/issue-mutation-types'
+} from '#shared/github/work-items/work-item-types'
+import type { GitHubIssueCloseReason } from '#shared/work-items/issue-mutation-types'
 import { useTranslate } from '@/i18n/use-translate'
 
 /** Surfaces may treat closed issues without a reason as destructive or neutral; PR and close-reason tones stay fixed. */
-export type ClosedIssueTone = 'destructive' | 'neutral'
+type ClosedIssueTone = 'destructive' | 'neutral'
 
 const CLOSED_ISSUE_BADGE: Record<GitHubIssueCloseReason, { icon: LucideIcon; tone: string }> = {
   completed: { icon: CircleCheck, tone: MERGED_REVIEW_STATE_TONE },
