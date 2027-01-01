@@ -53,7 +53,6 @@ export function buildUpdateCardErrorModel(
   ) {
     return {
       variant: 'waiting',
-      closeKind: 'minimize',
       title: t('updates.installOnQuit.title', 'Update ready to install'),
       summary: t('updates.installOnQuit.summary', 'Quit Orca. Reopen after installation.'),
       // Coded messages are retry instructions with no cause; only uncoded host text is a diagnostic.
@@ -71,7 +70,6 @@ export function buildUpdateCardErrorModel(
   if (status.state !== 'error') {
     return status.state === 'downloaded' && installError
       ? {
-          closeKind: 'minimize',
           title: t('auto.components.UpdateCard.4cf109845a', 'Update Error'),
           summary: t(
             'auto.components.UpdateCard.restartToInstallFailed',
@@ -98,7 +96,6 @@ export function buildUpdateCardErrorModel(
   if (status.installBlock && status.retryAction === 'install' && status.retryable !== false) {
     return {
       variant: 'waiting',
-      closeKind: 'minimize',
       ...getUpdateInstallBlockGuidance(status.installBlock, t),
       blockers: status.installBlock.instances,
       detail: message,
@@ -197,8 +194,6 @@ export function buildUpdateCardErrorModel(
   if (status.messageCode === 'releaseNotReady') {
     return {
       variant: 'waiting',
-      // appUpdateNotice hides this status, so there is no status-bar entry to minimize to.
-      closeKind: 'dismiss',
       title: t('updates.releaseNotReady.title', 'No update yet'),
       summary: message,
       primaryAction: {

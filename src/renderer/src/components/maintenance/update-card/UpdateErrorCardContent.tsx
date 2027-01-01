@@ -26,8 +26,6 @@ export type UpdateErrorCardModel = {
   variant?: 'default' | 'http1Compatibility' | 'security' | 'waiting'
   blockers?: UpdateInstallBlocker[]
   deferLabel?: string
-  /** 'minimize' for retained/waiting updates with a status-bar entry; 'dismiss' clears errors. */
-  closeKind?: 'minimize' | 'dismiss' | 'none'
   /** Label-width actions aligned to the end, with the defer action before the primary. */
   compactActions?: boolean
   title: string
@@ -73,7 +71,7 @@ export function UpdateErrorCardContent({
   variant = 'default',
   blockers,
   deferLabel,
-  closeKind = 'dismiss',
+  closeKind,
   compactActions = false,
   title,
   summary,
@@ -84,7 +82,7 @@ export function UpdateErrorCardContent({
   primaryAction,
   footnote,
   onClose
-}: UpdateErrorCardModel & { onClose: () => void }) {
+}: UpdateErrorCardModel & { closeKind: 'minimize' | 'dismiss' | 'none'; onClose: () => void }) {
   const t = useTranslate()
   // Lead with the summary; raw diagnostics stay collapsed.
   const [showDetails, setShowDetails] = useState(false)
@@ -169,7 +167,7 @@ export function UpdateErrorCardContent({
       )}
 
       {/* Keep raw diagnostics behind disclosure so the summary leads. */}
-      {detail ? (
+      {detail && detail !== summary ? (
         <div className="flex flex-col">
           <Button
             type="button"

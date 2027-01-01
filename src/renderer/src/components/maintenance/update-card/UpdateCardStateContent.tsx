@@ -8,6 +8,7 @@ import type {
 } from '#shared/updater/update-status-types'
 import { isDelayedUpdatePending } from '#shared/updater/update-delay'
 import { getReleaseNotesUrlForVersion } from '#shared/updater/release-channel'
+import { isDismissibleUpdateError } from '#shared/updater/dismissible-update-error'
 import { UpdateErrorCardContent, type UpdateErrorCardModel } from './UpdateErrorCardContent'
 import { LinuxPackageInstallRecoveryCard } from './LinuxPackageInstallRecoveryCard'
 import { formatUpdateDelayDate } from '../../settings/updates/update-delay-copy'
@@ -121,15 +122,17 @@ export function UpdateCardStateContent({
     )
   }
   if (errorCard) {
-    const closeKind =
-      status.state === 'error' && status.requiredByTeam
+    const dismissible = isDismissibleUpdateError(status)
+    const closeKind = dismissible
+      ? 'dismiss'
+      : status.state === 'error' && status.requiredByTeam
         ? 'none'
-        : (errorCard.closeKind ?? 'dismiss')
+        : 'minimize'
     return (
       <UpdateErrorCardContent
         {...errorCard}
         closeKind={closeKind}
-        onClose={closeKind === 'minimize' ? onCollapse : onDismiss}
+        onClose={dismissible ? onDismiss : onCollapse}
       />
     )
   }

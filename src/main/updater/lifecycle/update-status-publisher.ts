@@ -1,5 +1,6 @@
 import type { BrowserWindow } from 'electron'
 import { isMissingReleaseArtifactFailure, statusesEqual } from '../releases/updater-fallback'
+import { isDismissibleUpdateError } from '#shared/updater/dismissible-update-error'
 import { isWindowsSignatureCheckUnavailableFailure } from '#shared/updater/updater-windows-signature-check'
 import type { UpdateCheckOptions, UpdateStatus } from '#shared/updater/update-status-types'
 import type { UpdaterCodedMessage } from '#shared/updater/updater-failure-copy'
@@ -105,7 +106,7 @@ export class UpdateStatusPublisher {
   }
 
   sendError(
-    failure: string | UpdaterCodedMessage,
+    failure: string | (UpdaterCodedMessage & { retryable?: boolean }),
     userInitiated?: boolean,
     sourceError?: unknown
   ): void {
@@ -143,12 +144,13 @@ export class UpdateStatusPublisher {
     if (retainedStatus) {
       this.send(retainedStatus)
     } else if (status.state === 'error') {
-      const { message, messageCode, messageParams } = status
+      const { message, messageCode, messageParams, retryable } = status
       this.sendError(
         {
           message,
           ...(messageCode === undefined ? {} : { messageCode }),
-          ...(messageParams === undefined ? {} : { messageParams })
+          ...(messageParams === undefined ? {} : { messageParams }),
+          ...(retryable === undefined ? {} : { retryable })
         },
         status.userInitiated
       )
@@ -157,24 +159,18 @@ export class UpdateStatusPublisher {
     }
   }
 
-  /** Clears a dismissible error status back to idle so later status snapshots do not resurrect it. */
+  /** Clears only what is shown: `send` would end a check under way and settle its nudge. */
   dismissError(): void {
-    const current = this.status
-    if (
-      current.state !== 'error' ||
-      current.requiredByTeam ||
-      current.requiredByOrca ||
-      (current.installOnQuit && current.version) ||
-      current.recovery?.kind === 'linux-package-install' ||
-      current.installBlock
-    ) {
+    if (!isDismissibleUpdateError(this.status)) {
       return
     }
-    if (!this.updater.feed.isRoutine && !this.updater.feed.isSelectingBuild) {
-      this.updater.available.clear()
-      this.updater.feed.restoreRelease()
+    const { feed, available } = this.updater
+    if (!feed.isRoutine && !feed.isSelectingBuild) {
+      available.clear()
+      feed.restoreRelease()
     }
-    this.send({ state: 'idle' })
+    this.status = { state: 'idle' }
+    this.notifyWindow('updater:status', this.status)
   }
 
   /** Reports a failed local build and goes back to the release feed. */

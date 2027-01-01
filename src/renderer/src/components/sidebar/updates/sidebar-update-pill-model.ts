@@ -46,7 +46,7 @@ export function classifyAppKind(st: PillState, isWeb: boolean) {
         ? ('avail-man' as const)
         : ('avail' as const)
   }
-  if (s.state !== 'error' || s.messageCode === 'releaseNotReady') {
+  if (s.state !== 'error') {
     return null
   }
   if (s.installBlock) {
@@ -68,10 +68,8 @@ export function deriveSidebarUpdatePillView(st: PillState, o: PillOpts = {}) {
   const appVer = appVerOf(s)
   const dismissAppVer = !s.requiredByTeam && !s.requiredByOrca ? appVer : null
 
-  const phase = 'offer' as const
   let label = ''
   let title: string | undefined
-  let ak: 'update' | null = null
 
   if (appKind === 'ready-man') {
     label = t('sidebarPill.ready', 'Orca ready')
@@ -81,16 +79,12 @@ export function deriveSidebarUpdatePillView(st: PillState, o: PillOpts = {}) {
       appKind === 'wait'
         ? t('updates.installBlock.waitingLabel', 'Update waiting')
         : t('sidebarPill.avail', 'Orca update')
-    ak = appKind === 'avail' ? 'update' : null
   }
 
-  const action = ak ? { kind: ak, label: t('agentCliUpdate.update', 'Update') } : null
   const canDismiss = Boolean(dismissAppVer)
   return {
-    phase,
     label,
     title,
-    action,
     appKind,
     appVer,
     dismissAppVer,

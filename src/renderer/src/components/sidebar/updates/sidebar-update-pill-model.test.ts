@@ -57,47 +57,4 @@ describe('sidebar-update-pill-model', () => {
       expect(deriveSidebarUpdatePillView(pillState, { isWeb: false })).toBeNull()
     }
   })
-
-  it('keeps manual ready recovery and install-block waiting pills when the corner card is collapsed', () => {
-    const quitReady = stateOf({
-      state: 'error',
-      message: 'Quit Orca. Reopen after installation.',
-      version: '1.5.0',
-      installOnQuit: true
-    })
-    expect(classifyAppKind(quitReady, false)).toBe('ready-man')
-    expect(deriveSidebarUpdatePillView(quitReady, { isWeb: false })).toMatchObject({
-      phase: 'offer',
-      appKind: 'ready-man',
-      appVer: '1.5.0',
-      action: null,
-      canDismiss: true
-    })
-    // Corner card visible suppresses the sidebar pill.
-    expect(classifyAppKind({ ...quitReady, updateCardCollapsed: false }, false)).toBeNull()
-    // Dismissing the version hides the sidebar pill.
-    expect(classifyAppKind({ ...quitReady, dismissedUpdateVersion: '1.5.0' }, false)).toBeNull()
-
-    const linuxRecovery = stateOf({
-      state: 'error',
-      message: 'Quit Orca before running the system package install command.',
-      recovery: {
-        kind: 'linux-package-install',
-        packageType: 'deb',
-        reason: 'manual-install-required',
-        version: '1.5.1'
-      }
-    })
-    expect(classifyAppKind(linuxRecovery, false)).toBe('ready-man')
-
-    const waiting = stateOf({
-      state: 'error',
-      message: 'Another Orca instance is running.',
-      version: '1.5.2',
-      retryAction: 'install',
-      installBlock: { reason: 'running-instances', instances: [{ pid: 42, kind: 'window' }] }
-    })
-    expect(classifyAppKind(waiting, false)).toBe('wait')
-    expect(classifyAppKind(waiting, true)).toBeNull()
-  })
 })

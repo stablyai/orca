@@ -8,7 +8,6 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { appStoreActions } from '@/store/actions'
 import * as model from './sidebar-update-pill-model'
 
 const PILL =
@@ -48,29 +47,13 @@ export function SidebarUpdatePill() {
     setOpen(false)
     useAppStore.getState().setUpdateCardCollapsed(false)
   }
-  const runApp = () => {
-    if (!v) {
-      return
-    }
-    if (v.appKind === 'avail') {
-      // A run started here reports its failure here, even after a Settings attempt.
-      appStoreActions.setUpdateStartedInSettings(false)
-      void window.api.updater.download()
-    } else {
-      openCard()
-    }
-  }
-  const onPrimary = () => {
-    if (v?.action?.kind === 'update' && v.appKind === 'avail') {
-      runApp()
-    }
-  }
+  const startDownload = () => void window.api.updater.download()
   const onDismiss = () => {
     setOpen(false)
     if (v?.dismissAppVer) {
       const store = useAppStore.getState()
       store.dismissUpdate(v.dismissAppVer)
-      if (updateStatus.state === 'downloaded' || updateStatus.state === 'error') {
+      if (updateStatus.state === 'error') {
         store.setUpdateCardCollapsed(true)
       }
     }
@@ -96,27 +79,24 @@ export function SidebarUpdatePill() {
     <Popover open={open} onOpenChange={setOpen}>
       <CollapsePresence value={entered ? v : null} className="shrink-0">
         {(shown) => (
-          <>
-            <span role="status" className="sr-only" />
-            <div data-sidebar-update-pill="" data-phase={shown.phase} className={cn(PILL, tone)}>
-              <PopoverTrigger asChild>
-                <button
-                  type="button"
-                  title={shown.title}
-                  aria-label={shown.title ?? shown.label}
-                  className={TRIG}
-                >
-                  <Icon className={cn('size-3.5 shrink-0', ic)} />
-                  <span className="truncate font-medium">{shown.label}</span>
-                </button>
-              </PopoverTrigger>
-              {shown.action && (
-                <Button type="button" size="xs" variant="outline" onClick={onPrimary}>
-                  {shown.action.label}
-                </Button>
-              )}
-            </div>
-          </>
+          <div data-sidebar-update-pill="" className={cn(PILL, tone)}>
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                title={shown.title}
+                aria-label={shown.title ?? shown.label}
+                className={TRIG}
+              >
+                <Icon className={cn('size-3.5 shrink-0', ic)} />
+                <span className="truncate font-medium">{shown.label}</span>
+              </button>
+            </PopoverTrigger>
+            {shown.appKind === 'avail' && (
+              <Button type="button" size="xs" variant="outline" onClick={startDownload}>
+                {t('agentCliUpdate.update', 'Update')}
+              </Button>
+            )}
+          </div>
         )}
       </CollapsePresence>
       {v ? (
@@ -146,7 +126,7 @@ export function SidebarUpdatePill() {
                 type="button"
                 variant="outline"
                 size="xs"
-                onClick={() => (v.appKind === 'avail' ? runApp() : openCard())}
+                onClick={v.appKind === 'avail' ? startDownload : openCard}
               >
                 {appBtn}
               </Button>

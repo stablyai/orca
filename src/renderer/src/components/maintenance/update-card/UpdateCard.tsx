@@ -9,6 +9,7 @@ import { agentCliUpdateBusy } from '#shared/agent-launch/installation/agent-cli-
 import { Card } from '../../ui/card'
 import { NoticeCloseButton } from '../../ui/notice-close-button'
 import { useTranslate } from '@/i18n/use-translate'
+import { isDismissibleUpdateError } from '#shared/updater/dismissible-update-error'
 import { isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { updaterMessageText } from '@/app-shell/updates/updater-message-copy'
 import { UpdateCardStateContent } from './UpdateCardStateContent'
@@ -274,8 +275,7 @@ export function UpdateCard(): React.JSX.Element | null {
     if (
       status.state === 'downloading' ||
       status.state === 'downloaded' ||
-      linuxPackageRecovery !== null ||
-      errorCard?.closeKind === 'minimize'
+      (status.state === 'error' && !isDismissibleUpdateError(status))
     ) {
       handleCollapseWithAnimation()
     } else {
