@@ -277,6 +277,36 @@ itRepairs.each([
   db.close()
 })
 
+itRepairs('rebuilds an index that names a wrong row, so the chat can be saved again', async () => {
+  const save = `INSERT INTO agent_session_records(session_id, record_json) VALUES('chat-05', '{}')
+    ON CONFLICT(session_id) DO UPDATE SET record_json = excluded.record_json`
+  const original = new Database(path)
+  const index = original
+    .prepare(
+      `SELECT rootpage FROM sqlite_schema WHERE name = 'sqlite_autoindex_agent_session_records_1'`
+    )
+    .get()
+  const start = (Number(index?.rootpage) - 1) * PAGE_SIZE
+  original.close()
+  // The row number follows the id; no row has this one.
+  const entry = readFileSync(path).indexOf('chat-05', start)
+  expect(entry).toBeGreaterThan(start)
+  expect(entry).toBeLessThan(start + PAGE_SIZE)
+  writeBytes(entry + 'chat-05'.length, [99])
+  const damaged = new Database(path)
+  expect(damaged.pragma('quick_check', { simple: true })).toBe('ok')
+  expect(() => damaged.exec(save)).toThrow(/malformed/)
+  damaged.close()
+
+  const db = await repaired()
+  expect(
+    ids(db, 'SELECT session_id FROM agent_session_records WHERE json_valid(record_json)')
+  ).toEqual(CHATS)
+  db.exec(save)
+  expect(keptAside()).toHaveLength(1)
+  db.close()
+})
+
 itRepairs('copies the rows between two damaged pages of one table', async () => {
   damagePage('journal_items', 'leaf')
   damagePage('journal_items', 'middle leaf')

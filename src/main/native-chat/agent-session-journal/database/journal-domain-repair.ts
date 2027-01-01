@@ -162,7 +162,8 @@ function replaceIfDamaged(
     // Without its list of tables no row can be found.
     source.prepare('SELECT count(sql) FROM sqlite_schema').get()
     let check: unknown
-    readsWhole(() => (check = source.pragma('quick_check(1)', { simple: true })))
+    // Not `quick_check`: it passes an index that names the wrong rows, and saving would still fail.
+    readsWhole(() => (check = source.pragma('integrity_check(1)', { simple: true })))
     if (check === 'ok') {
       return
     }
