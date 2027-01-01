@@ -11,6 +11,8 @@ import {
   noteChatStart
 } from '../../orchestration/workers/launch/worker-without-github-mark'
 import { botChatJournal } from '../../../bots/chats/bot-chat-reads'
+import { assertAuthorStillInChat } from '../../../bots/team-share/waiting-message-author'
+import type { AgentJournalTypedBy } from '#shared/agent-session/journal/agent-journal-typed-by'
 import { chatPaused } from '../../../bots/chats/bot-paused-mail'
 import { loadedBotGroupMemberBotId } from '../../../bots/groups/bot-group-runtime-registry'
 import { botGroupSessionMembershipCurrent } from '../../../bots/groups/bot-group-session-access'
@@ -78,8 +80,14 @@ export function botChatHostDeps(
       }
       return botGitHubOf(bots).launchEnv(record.sessionId, bot, record.provider, env)
     },
-    assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
-      mail.assertStructuredQueuedMessageAllowed(sessionId, messageId),
+    assertQueuedMessageAllowed: (
+      sessionId: string,
+      messageId: string,
+      typedBy: AgentJournalTypedBy | undefined
+    ) => {
+      assertAuthorStillInChat(host.service, sessionId, messageId, typedBy)
+      mail.assertStructuredQueuedMessageAllowed(sessionId, messageId)
+    },
     chatPaused: (sessionId: string, founding?: AgentSessionConversationView) =>
       chatPaused(host.service, sessionId, founding),
     restartContinued: () => chats().structuredAgentSessionLaunchContinuation.done,

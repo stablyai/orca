@@ -74,6 +74,7 @@ export function pickPaletteViewFields({
     worktreeItems: openTabs.worktreeItems,
     openTabItems: chatHistory.openTabItems,
     chatHistory: chatHistory.chatHistory,
+    messageSearch: chatHistory.messageSearch,
     recentTabRowByItem: recentTabs.recentTabRowByItem,
     hasAnyProjectSearchCandidates: projectTargets.hasAnyProjectSearchCandidates,
     projectTargetItems: projectTargets.projectTargetItems,
