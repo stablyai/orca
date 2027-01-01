@@ -8875,6 +8875,7 @@
       "reachLinear": "あなたとして Linear の Issue にコメント、更新、作成をする",
       "reachSlack": "Slack で {{name}} として投稿する",
       "reachGitHub": "あなたとして GitHub でコメント、レビュー、プッシュをする",
+      "reachGitHubAs": "{{account}} として GitHub でコメント、レビュー、プッシュをする",
       "reachGoogleEmail": "あなたのメールを読み、送信する",
       "reachGoogleCalendar": "あなたのカレンダーを使う",
       "reachGoogleDrive": "あなたのドライブのファイルを使う",
@@ -10345,6 +10346,11 @@
       "ghSignedOut": {
         "line": "{{host}} の gh はサインアウトしています。そこで gh auth login を実行してください。",
         "copy": "{{text}} をコピー"
+      },
+      "worksAs": {
+        "account": "{{host}} の gh にサインインしている @{{name}} として作業します。",
+        "app": "orca-bots として作業します。あなたとして作業させるには、{{host}} で gh auth login を実行してください。",
+        "appNoGh": "orca-bots として作業します。プルリクエストを作成するには、{{host}} に gh が必要です。"
       }
     },
     "connect": {

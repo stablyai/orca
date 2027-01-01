@@ -8761,6 +8761,7 @@
       "reachLinear": "以你的身份评论、更新和创建 Linear 议题",
       "reachSlack": "以 {{name}} 的身份在 Slack 中发消息",
       "reachGitHub": "以你的身份在 GitHub 上评论、评审和推送",
+      "reachGitHubAs": "以 {{account}} 的身份在 GitHub 上评论、评审和推送",
       "reachGoogleEmail": "读取和发送你的邮件",
       "reachGoogleCalendar": "使用你的日历",
       "reachGoogleDrive": "使用你的云端硬盘文件",
@@ -10035,6 +10036,11 @@
       "ghSignedOut": {
         "line": "gh 已退出登录（{{host}}），请在该电脑上运行 gh auth login",
         "copy": "复制 {{text}}"
+      },
+      "worksAs": {
+        "account": "以 @{{name}} 的身份工作，来自 {{host}} 上的 gh。",
+        "app": "以 orca-bots 的身份工作。在 {{host}} 上运行 gh auth login，即可让它以你的身份工作。",
+        "appNoGh": "以 orca-bots 的身份工作。{{host}} 上需要有 gh 才能创建拉取请求。"
       }
     },
     "connect": {
