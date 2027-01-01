@@ -79,7 +79,7 @@ export function mobileBotUpdateGroups(
   receipts: ReadonlyMap<string, unknown> | null,
   workers: readonly WorkerDockEntry[] = [],
   foldedMail: ReadonlySet<string> | undefined,
-  ungroupedIds?: ReadonlySet<string>
+  ungroupedIds?: { has(id: string): boolean }
 ) {
   const attention = new Set(
     workers.flatMap((worker) =>

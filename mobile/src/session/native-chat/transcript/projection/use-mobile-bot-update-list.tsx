@@ -19,7 +19,7 @@ import {
 import { mobileBotRowRole, mobileBotUpdateGroups } from './mobile-bot-update-groups'
 
 export function useMobileBotUpdateList(
-  { listMessages, resolveRow, drawnRuns, quietCompletionIds }: MobileNativeChatTurnDisclosureResult,
+  { listMessages, resolveRow, drawnRuns, quietCompletions }: MobileNativeChatTurnDisclosureResult,
   renderItem: ReturnType<typeof useMobileNativeChatRowRenderer>,
   {
     keyOf,
@@ -46,10 +46,10 @@ export function useMobileBotUpdateList(
             workerReceipts,
             workerDock,
             foldedMail,
-            quietCompletionIds
+            quietCompletions
           )
         : null,
-    [enabled, listMessages, resolveRow, workerReceipts, workerDock, foldedMail, quietCompletionIds]
+    [enabled, listMessages, resolveRow, workerReceipts, workerDock, foldedMail, quietCompletions]
   )
   const stamps = useMemo(
     () =>

@@ -8,7 +8,7 @@ import { useMobileNativeChatScopedOpenKeys } from './use-mobile-native-chat-scop
 import {
   foldBotTurnNotes,
   orderBotTurnAsks,
-  quietItemMailCompletionIds
+  quietItemMailCompletions
 } from '../projection/mobile-bot-item-note-turns'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
@@ -128,12 +128,12 @@ export function useMobileNativeChatTurnDisclosure({
     turnDiffs,
     partialTurnKey
   )
-  const quietCompletionIds = useMemo(
+  const quietCompletions = useMemo(
     () =>
       enabled
-        ? quietItemMailCompletionIds(rows, turnKeys, quiet?.turns, isWorking)
-        : new Set<string>(),
-    [enabled, isWorking, quiet?.turns, rows, turnKeys]
+        ? quietItemMailCompletions(rows, turnKeys, quiet?.turns)
+        : new Map<string, ReadonlySet<string>>(),
+    [enabled, quiet?.turns, rows, turnKeys]
   )
   const waiting = useMemo(
     () => mobileNativeChatListedRows(enabled, rows, quiet, stopping, turnJournal),
@@ -305,7 +305,9 @@ export function useMobileNativeChatTurnDisclosure({
         ...(fold.foldedRows.has(index) || drawn.undrawnRows.has(index) ? { foldedAway: true } : {}),
         ...(fold.keptOpenRows.has(index) ? { keptOpen: true as const } : {}),
         ...(receipts?.has(message.id) ? { hasReceipt: true } : {}),
-        ...(quietCompletionIds.has(message.id) ? { quietCompletion: true as const } : {}),
+        ...(quietCompletions.has(message.id)
+          ? { quietCompletionUids: quietCompletions.get(message.id) }
+          : {}),
         // Without a user boundary, session working state remains authoritative; bridge chat knows only its synthetic stream row is live.
         activeTurnIsWorking: enabled
           ? inLiveWorkingTurn(index)
@@ -351,7 +353,7 @@ export function useMobileNativeChatTurnDisclosure({
       turnSummaries,
       fold,
       receipts,
-      quietCompletionIds,
+      quietCompletions,
       rows,
       latestAssistantId,
       waitingOnYou,
@@ -372,7 +374,7 @@ export function useMobileNativeChatTurnDisclosure({
     onToggleTurn,
     turnEnds,
     onStepsLeft: keptOpenTurnKeys.size > 0 ? closeKeptTurns : undefined,
-    quietCompletionIds,
+    quietCompletions,
     resolveRow,
     listMessages: waiting.listMessages,
     waitingRows: waiting.waitingRows,

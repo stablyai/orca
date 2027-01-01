@@ -58,13 +58,19 @@ function isNoteSegmentBreak(row: NativeChatMessage): boolean {
   return isPersonMessage(row) || isBotItemMail(row)
 }
 
-function noteHasWaitingAsk(note: BotItemNoteView): boolean {
-  return nativeChatBotNoteAskedItems(note).some(
-    ({ uid }) => note.entries.findLast((entry) => entry.uid === uid)?.status === 'needs_you'
-  )
+function waitingAskUids(note: BotItemNoteView): string[] {
+  return nativeChatBotNoteAskedItems(note)
+    .filter(
+      ({ uid }) => note.entries.findLast((entry) => entry.uid === uid)?.status === 'needs_you'
+    )
+    .map(({ uid }) => uid)
 }
 
-function noteHasTerminalStatus(note: BotItemNoteView): boolean {
+function noteHasWaitingAsk(note: BotItemNoteView): boolean {
+  return waitingAskUids(note).length > 0
+}
+
+function noteFinalStatuses(note: BotItemNoteView): Map<string, string> {
   const statusUids = new Set<string>()
   const latestStatus = new Map<string, string>()
   for (const entry of note.entries) {
@@ -73,13 +79,14 @@ function noteHasTerminalStatus(note: BotItemNoteView): boolean {
     }
     latestStatus.set(entry.uid, entry.status)
   }
+  const final = new Map<string, string>()
   for (const uid of statusUids) {
     const status = latestStatus.get(uid)
-    if (status === 'done' || status === 'canceled') {
-      return true
+    if (status !== undefined) {
+      final.set(uid, status)
     }
   }
-  return false
+  return final
 }
 
 function hasVisibleAssistantProse(row: NativeChatMessage): boolean {
@@ -215,43 +222,55 @@ export function orderBotTurnAsks(
   return { rows: nextRows, turnKeys: nextTurnKeys }
 }
 
-const NO_IDS: ReadonlySet<string> = new Set()
+const NO_COMPLETIONS: ReadonlyMap<string, ReadonlySet<string>> = new Map()
 
-/** Bot item notes whose real final status is done/canceled in a settled quiet turn (or after item
- *  mail when unscoped and no longer working). Never inferred from silence or stop alone. */
-export function quietItemMailCompletionIds(
+/** Maps each settled quiet-turn note row id to the item uids that were previously asked by this
+ *  bot, woken by item mail, and explicitly transitioned to done. Never fires for canceled,
+ *  unscoped/non-quiet turns, unrelated items, or duplicate closes of the same ask. */
+export function quietItemMailCompletions(
   rows: readonly NativeChatMessage[],
   turnKeys: readonly (string | undefined)[],
-  quietTurns: ReadonlySet<string> | undefined,
-  isWorking: boolean
-): ReadonlySet<string> {
+  quietTurns: ReadonlySet<string> | undefined
+): ReadonlyMap<string, ReadonlySet<string>> {
   if (rows.length === 0) {
-    return NO_IDS
+    return NO_COMPLETIONS
   }
-  let afterItemMail = false
-  let ids: Set<string> | null = null
+  const askedUids = new Set<string>()
+  const wokenUids = new Set<string>()
+  let completions: Map<string, Set<string>> | null = null
   for (let index = 0; index < rows.length; index += 1) {
     const row = rows[index]!
-    if (isPersonMessage(row)) {
-      afterItemMail = false
-      continue
-    }
     if (isBotItemMail(row)) {
-      afterItemMail = true
+      for (const uid of askedUids) {
+        wokenUids.add(uid)
+      }
       continue
     }
     const note = row.botItemNote
-    if (!note || note.by !== 'bot' || noteHasWaitingAsk(note) || !noteHasTerminalStatus(note)) {
+    if (!note || note.by !== 'bot') {
       continue
     }
     const turnKey = turnKeys[index]
-    const verifiedQuiet =
-      turnKey !== undefined ? quietTurns?.has(turnKey) === true : afterItemMail && !isWorking
-    if (!verifiedQuiet) {
-      continue
+    const isQuietTurn = turnKey !== undefined && quietTurns?.has(turnKey) === true
+    for (const [uid, status] of noteFinalStatuses(note)) {
+      if (status !== 'done' && status !== 'canceled') {
+        continue
+      }
+      const wasWoken = wokenUids.delete(uid)
+      askedUids.delete(uid)
+      if (status === 'done' && wasWoken && isQuietTurn) {
+        completions ??= new Map()
+        let uids = completions.get(row.id)
+        if (!uids) {
+          uids = new Set()
+          completions.set(row.id, uids)
+        }
+        uids.add(uid)
+      }
     }
-    ids ??= new Set()
-    ids.add(row.id)
+    for (const uid of waitingAskUids(note)) {
+      askedUids.add(uid)
+    }
   }
-  return ids ?? NO_IDS
+  return completions ?? NO_COMPLETIONS
 }

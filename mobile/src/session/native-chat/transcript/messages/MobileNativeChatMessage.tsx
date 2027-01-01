@@ -91,7 +91,7 @@ function MobileNativeChatMessageImpl({
   unsentNotice,
   unsentHostUpdate = false,
   receipt,
-  quietCompletion,
+  quietCompletionUids,
   awaiting,
   userMessageOpen,
   onToggleUserMessage,
@@ -222,7 +222,7 @@ function MobileNativeChatMessageImpl({
         rowId,
         fontScale,
         effectPlace === 'items',
-        quietCompletion === true
+        quietCompletionUids
       )
   // Keep answered receipts visible even when their tool run folds away; turn marks draw only their bar.
   const barOnly = mobileNativeChatRowIsBarOnly({ message, joinsWorkRun, foldedAway, receipt })

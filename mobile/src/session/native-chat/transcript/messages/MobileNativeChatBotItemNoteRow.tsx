@@ -103,8 +103,7 @@ function ItemLine({
 }): React.JSX.Element {
   const t = useMobileTranslation()
   const open = useContext(BotItemOpenContext)
-  const isReceipt =
-    quietCompletion && (row.item.status === 'done' || row.item.status === 'canceled')
+  const isReceipt = quietCompletion && row.item.status === 'done'
   return (
     <View>
       <MobileNativeChatNotificationRow
@@ -215,14 +214,14 @@ export function MobileNativeChatBotItemNoteRow({
   rowId,
   fontScale,
   othersInReply = false,
-  quietCompletion = false
+  quietCompletionUids
 }: {
   note: BotItemNoteView
   rowId: string
   fontScale: number
   /** The turn's reply says what else changed, so only the questions draw here. */
   othersInReply?: boolean
-  quietCompletion?: boolean
+  quietCompletionUids?: ReadonlySet<string>
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -237,11 +236,11 @@ export function MobileNativeChatBotItemNoteRow({
   // A question that was answered, and an item the owner wrote on, each keep a line.
   const lines = rows.filter((row) => !asks.includes(row) && !others.includes(row))
   const drawnOthers = othersInReply ? [] : others
-  const isTerminal = (row: BotItemsCardRow) =>
-    row.item.status === 'done' || row.item.status === 'canceled'
-  const receiptRows = quietCompletion ? drawnOthers.filter(isTerminal) : []
-  const remainingOthers = quietCompletion
-    ? drawnOthers.filter((row) => !isTerminal(row))
+  const isReceiptRow = (row: BotItemsCardRow) =>
+    row.item.status === 'done' && quietCompletionUids?.has(row.item.uid) === true
+  const receiptRows = quietCompletionUids?.size ? drawnOthers.filter(isReceiptRow) : []
+  const remainingOthers = quietCompletionUids?.size
+    ? drawnOthers.filter((row) => !isReceiptRow(row))
     : drawnOthers
   const single = remainingOthers.length === 1 ? remainingOthers : []
   const itemLines = othersInReply ? lines : [...lines, ...receiptRows, ...single]
@@ -271,7 +270,7 @@ export function MobileNativeChatBotItemNoteRow({
               rowId={rowId}
               fontScale={fontScale}
               omitChat={openOriginChat !== null}
-              quietCompletion={quietCompletion}
+              quietCompletion={isReceiptRow(row)}
             />
           ))}
           {remainingOthers.length > 1 ? (
@@ -299,7 +298,7 @@ export function mobileNativeChatBotItemRow(
   rowId: string,
   fontScale: number,
   othersInReply: boolean,
-  quietCompletion = false
+  quietCompletionUids?: ReadonlySet<string>
 ): React.JSX.Element | null {
   if (message.botItemNote) {
     return (
@@ -308,7 +307,7 @@ export function mobileNativeChatBotItemRow(
         rowId={rowId}
         fontScale={fontScale}
         othersInReply={othersInReply}
-        quietCompletion={quietCompletion}
+        quietCompletionUids={quietCompletionUids}
       />
     )
   }

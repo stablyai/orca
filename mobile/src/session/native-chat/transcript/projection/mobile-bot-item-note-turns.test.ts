@@ -5,7 +5,7 @@ import { mobileBotUpdateGroups } from './mobile-bot-update-groups'
 import {
   foldBotTurnNotes,
   orderBotTurnAsks,
-  quietItemMailCompletionIds
+  quietItemMailCompletions
 } from './mobile-bot-item-note-turns'
 
 const msg = (
@@ -25,7 +25,12 @@ const itemMail = (id: string): NativeChatMessage =>
   msg(id, 'user', {
     from: {
       kind: 'agent',
-      senders: [{ party: { address: 'orca:items' }, name: 'Items' }],
+      senders: [
+        {
+          party: { address: 'orca:items', terminalHandle: null, orcaSessionId: null },
+          name: 'Items'
+        }
+      ],
       orchestration: {
         message: 'mail-notice',
         mailbox: 's',
@@ -35,30 +40,30 @@ const itemMail = (id: string): NativeChatMessage =>
     }
   })
 
-const askNote: BotItemNoteView = {
-  noteId: 'w10',
+const askNote = (noteId: string, uid: string): BotItemNoteView => ({
+  noteId,
   by: 'bot',
   entries: [
     {
-      uid: 'i1',
+      uid,
       number: 1,
-      title: 'PR comment cleanup',
+      title: `Item ${uid}`,
       status: 'needs_you',
       event: 'commented',
-      text: 'Should I update the earlier comment?',
-      question: { id: 'e10', text: 'Should I update the earlier comment?' }
+      text: 'Update comment?',
+      question: { id: `e_${uid}`, text: 'Update comment?' }
     },
     {
-      uid: 'i1',
+      uid,
       number: 1,
-      title: 'PR comment cleanup',
+      title: `Item ${uid}`,
       status: 'needs_you',
       event: 'status',
       from: 'working',
       to: 'needs_you'
     }
   ]
-}
+})
 
 const statusNote = (
   noteId: string,
@@ -68,101 +73,105 @@ const statusNote = (
 ): BotItemNoteView => ({
   noteId,
   by: 'bot',
-  entries: [{ uid, number: 1, title: 'PR comment cleanup', status: to, event: 'status', from, to }]
+  entries: [{ uid, number: 1, title: `Item ${uid}`, status: to, event: 'status', from, to }]
 })
 
-it('moves a bot ask card after its turn prose without crossing item mail or losing identity', () => {
-  const ask = msg('n1', 'system', { botItemNote: askNote })
+const entriesOf = (map: ReadonlyMap<string, ReadonlySet<string>>) =>
+  [...map].map(([rowId, uids]) => [rowId, [...uids]])
+
+it('orders waiting ask cards after same-segment prose and isolates post-mail closes', () => {
+  const ask = msg('n1', 'system', { botItemNote: askNote('w10', 'i1') })
   const rows = [
-    msg('u1', 'user', { blocks: [{ type: 'text', text: 'Clean up the note?' }] }),
+    msg('u1', 'user', { blocks: [{ type: 'text', text: 'Clean up?' }] }),
     msg('t1', 'assistant', {
       blocks: [{ type: 'tool-call', callId: 'c1', name: 'shell', input: {} }]
     }),
     ask,
-    msg('a1', 'assistant', { blocks: [{ type: 'text', text: 'I put that question on an item.' }] }),
+    msg('a1', 'assistant', { blocks: [{ type: 'text', text: 'Asked on the item.' }] }),
     msg('q1', 'assistant', { blocks: [{ type: 'text', text: 'NO_REPLY' }] }),
-    itemMail('m1'),
-    msg('a2', 'assistant', { blocks: [{ type: 'text', text: 'Later turn reply' }] })
-  ]
-  const turnKeys = ['u1', 'u1', 'u1', 'u1', 'u1', 'u1', 'u1']
-  const ordered = orderBotTurnAsks(rows, turnKeys)
-  expect(ordered.rows.map((row) => row.id)).toEqual(['u1', 't1', 'a1', 'n1', 'q1', 'm1', 'a2'])
-  expect(ordered.rows[3]).toBe(ask)
-  expect(ordered.turnKeys).toEqual(turnKeys)
-})
-
-it('does not merge a post-item-mail done note backwards into an earlier ask card', () => {
-  const rows = [
-    msg('u1', 'user', { blocks: [{ type: 'text', text: 'Clean up?' }] }),
-    msg('n1', 'system', { botItemNote: askNote }),
-    msg('a1', 'assistant', { blocks: [{ type: 'text', text: 'Asked you on the item.' }] }),
     itemMail('m1'),
     msg('n2', 'system', { botItemNote: statusNote('w11', 'i1', 'needs_you', 'working') }),
     msg('n3', 'system', { botItemNote: statusNote('w12', 'i1', 'working', 'done') })
   ]
   const sharedKeys = rows.map(() => 'u1')
   const folded = foldBotTurnNotes(rows, sharedKeys)
-  expect(folded[1]!.botItemNote?.entries.map((e) => e.status)).toEqual(['needs_you', 'needs_you'])
-  expect(folded[4]!.botItemNote?.entries.map((e) => e.status)).toEqual(['working', 'done'])
-  expect(folded[5]!.botItemNote).toBeUndefined()
+  expect(folded[2]!.botItemNote?.entries.map((e) => e.status)).toEqual(['needs_you', 'needs_you'])
+  expect(folded[6]!.botItemNote?.entries.map((e) => e.status)).toEqual(['working', 'done'])
+  expect(folded[7]!.botItemNote).toBeUndefined()
+
+  const ordered = orderBotTurnAsks(folded, sharedKeys)
+  expect(ordered.rows.map((row) => row.id)).toEqual([
+    'u1',
+    't1',
+    'a1',
+    'n1',
+    'q1',
+    'm1',
+    'n2',
+    'n3'
+  ])
+  expect(ordered.rows[3]).toBe(ask)
+  expect(ordered.turnKeys).toEqual(sharedKeys)
 })
 
-it('marks only real done/canceled notes in settled quiet turns as completion receipts', () => {
+it('emits one quiet receipt only for done on the same asked and mailed item', () => {
+  // Unscoped mail -> done -> Finished ordinary reply: zero receipts.
+  expect(
+    entriesOf(
+      quietItemMailCompletions(
+        [
+          msg('n_ask', 'system', { botItemNote: askNote('w1', 'i1') }),
+          itemMail('m1'),
+          msg('n_done', 'system', { botItemNote: statusNote('w2', 'i1', 'needs_you', 'done') }),
+          msg('a_fin', 'assistant', { blocks: [{ type: 'text', text: 'Finished' }] })
+        ],
+        [undefined, undefined, undefined, undefined],
+        new Set()
+      )
+    )
+  ).toEqual([])
+
+  // Canceled, unrelated i2, non-quiet, and duplicate second done: zero receipts.
+  expect(
+    entriesOf(
+      quietItemMailCompletions(
+        [
+          msg('n_ask', 'system', { botItemNote: askNote('w1', 'i1') }),
+          itemMail('m1'),
+          msg('n_cancel', 'system', {
+            botItemNote: statusNote('w2', 'i1', 'needs_you', 'canceled')
+          }),
+          msg('n_other', 'system', { botItemNote: statusNote('w3', 'i2', 'working', 'done') })
+        ],
+        ['u1', 'm1', 'm1', 'm1'],
+        new Set(['m1'])
+      )
+    )
+  ).toEqual([])
+
+  // Same quiet turn done(i1) + new ask(i2) emits once for i1 only, and ignores a later repeat done(i1).
+  const mixed = msg('n_mixed', 'system', {
+    botItemNote: {
+      noteId: 'w2',
+      by: 'bot',
+      entries: [
+        ...statusNote('w2', 'i1', 'needs_you', 'done').entries,
+        ...askNote('w3', 'i2').entries
+      ]
+    }
+  })
   const rows = [
-    msg('u1', 'user', { blocks: [{ type: 'text', text: 'Clean up?' }] }),
-    msg('n_ask', 'system', { botItemNote: askNote }),
+    msg('n_ask', 'system', { botItemNote: askNote('w1', 'i1') }),
     itemMail('m1'),
-    msg('n_done', 'system', { botItemNote: statusNote('w2', 'i1', 'needs_you', 'done') }),
-    msg('n_canceled', 'system', { botItemNote: statusNote('w3', 'i2', 'working', 'canceled') }),
-    msg('n_working', 'system', { botItemNote: statusNote('w4', 'i3', 'needs_you', 'working') }),
-    msg('n_reopened', 'system', {
-      botItemNote: {
-        noteId: 'w5',
-        by: 'bot',
-        entries: [
-          {
-            uid: 'i4',
-            number: 4,
-            title: 'Reopened',
-            status: 'done',
-            event: 'status',
-            from: 'working',
-            to: 'done'
-          },
-          {
-            uid: 'i4',
-            number: 4,
-            title: 'Reopened',
-            status: 'working',
-            event: 'status',
-            from: 'done',
-            to: 'working'
-          }
-        ]
-      }
-    }),
-    msg('n_comment', 'system', {
-      botItemNote: {
-        noteId: 'w6',
-        by: 'bot',
-        entries: [
-          {
-            uid: 'i5',
-            number: 5,
-            title: 'Comment only',
-            status: 'working',
-            event: 'commented',
-            text: 'Still checking'
-          }
-        ]
-      }
-    }),
-    msg('n_loud', 'system', { botItemNote: statusNote('w7', 'i6', 'working', 'done') })
+    mixed,
+    itemMail('m2'),
+    msg('n_repeat', 'system', { botItemNote: statusNote('w4', 'i1', 'working', 'done') })
   ]
-  const turnKeys = ['u1', 'u1', 'm1', 'm1', 'm1', 'm1', 'm1', 'm1', 't_loud']
-  const ids = quietItemMailCompletionIds(rows, turnKeys, new Set(['m1']), false)
-  expect([...ids]).toEqual(['n_done', 'n_canceled'])
-  expect([...quietItemMailCompletionIds(rows, turnKeys, new Set(), false)]).toEqual([])
+  const turnKeys = ['u1', 'm1', 'm1', 'm2', 'm2']
+  expect(entriesOf(quietItemMailCompletions(rows, turnKeys, new Set(['m1', 'm2'])))).toEqual([
+    ['n_mixed', ['i1']]
+  ])
+  expect(entriesOf(quietItemMailCompletions(rows, turnKeys, new Set()))).toEqual([])
 })
 
 it('keeps quiet completion receipt rows out of collapsed update groups', () => {
@@ -180,8 +189,14 @@ it('keeps quiet completion receipt rows out of collapsed update groups', () => {
     joinsWorkRun: false,
     foldedAway: false
   })
-  const without = mobileBotUpdateGroups(rows, stub as never, null, [], undefined)
-  expect(without.has('n_done')).toBe(true)
-  const kept = mobileBotUpdateGroups(rows, stub as never, null, [], undefined, new Set(['n_done']))
+  expect(mobileBotUpdateGroups(rows, stub as never, null, [], undefined).has('n_done')).toBe(true)
+  const kept = mobileBotUpdateGroups(
+    rows,
+    stub as never,
+    null,
+    [],
+    undefined,
+    new Map([['n_done', new Set(['i1'])]])
+  )
   expect(kept.has('n_done')).toBe(false)
 })

@@ -55,6 +55,8 @@ export type MobileNativeChatMessageProps = {
   /** The unsent notice is one only a newer Orca on the chat's computer fixes: its Update shows. */
   unsentHostUpdate?: boolean
   receipt?: NativeChatResolvedPrompt
+  /** Item uids in this quiet-turn note whose answered ask actually finished as done. */
+  quietCompletionUids?: ReadonlySet<string>
   awaiting?: boolean
   userMessageOpen?: boolean
   onToggleUserMessage?: (messageId: string) => void
