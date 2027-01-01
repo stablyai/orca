@@ -311,7 +311,8 @@ export function flattenTerminalQuickCommand(
   hostPlatform?: NodeJS.Platform,
   shellFamily?: AgentStartupShell,
   keepQuotedLineBreaks = false,
-  keepsBacktickBreaks = false
+  keepsBacktickBreaks = false,
+  isNewShell = false
 ): TerminalCommandQuickCommand {
   if (!LINE_BREAK_RE.test(command.command)) {
     return command
@@ -324,7 +325,8 @@ export function flattenTerminalQuickCommand(
     }
   }
   const isCmd = hostPlatform === 'win32' && shellFamily === 'cmd'
-  const plainCmdLine = isCmd ? joinPlainCmdLines(lines) : null
+  // An open pane may run another shell inside cmd, where `&` starts a background job.
+  const plainCmdLine = isCmd && isNewShell ? joinPlainCmdLines(lines) : null
   if (plainCmdLine !== null) {
     return { ...command, command: plainCmdLine }
   }

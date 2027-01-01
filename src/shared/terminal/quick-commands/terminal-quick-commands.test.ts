@@ -570,9 +570,24 @@ it.each<[string, AgentStartupShell | undefined, string[], string]>([
   const { command } = flattenTerminalQuickCommand(
     { id: 'id', label: 'Label', command: lines.join('\r\n'), appendEnter: true },
     'win32',
-    shellFamily
+    shellFamily,
+    false,
+    false,
+    true
   )
   expect(command).toBe(expected)
+})
+
+it('does not put `&` in a cmd.exe script for an open pane, where another shell may be running', () => {
+  const quickCommand = {
+    id: 'id',
+    label: 'Label',
+    command: 'cd build\ndel old',
+    appendEnter: true
+  }
+  expect(flattenTerminalQuickCommand(quickCommand, 'win32', 'cmd').command).toBe(
+    'cd build; del old'
+  )
 })
 
 it.each([
@@ -590,7 +605,10 @@ it.each([
     const { command } = flattenTerminalQuickCommand(
       { id: 'id', label: 'Label', command: script, appendEnter: true },
       'win32',
-      'cmd'
+      'cmd',
+      false,
+      false,
+      true
     )
     expect(command).toBe(expected)
   }
@@ -644,7 +662,7 @@ it('strips a trailing `#` comment only when the shell supports `#` comments', ()
     ).command
   expect(run(undefined)).toBe('echo a # b; dir')
   expect(run('win32')).toBe('echo a # b; dir')
-  expect(run('win32', 'cmd')).toBe('echo a # b& dir')
+  expect(run('win32', 'cmd')).toBe('echo a # b; dir')
   expect(run('win32', 'powershell')).toBe('echo a; dir')
   expect(run('win32', 'posix')).toBe('echo a; dir')
   expect(run('linux')).toBe('echo a; dir')
