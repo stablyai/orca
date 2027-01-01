@@ -38,6 +38,16 @@ function sheetApi(writes: GoogleWrite[], existingRows?: Cell[][]): GoogleApi {
   }
 }
 
+it('rejects column-letter upserts without a header row before writing any data', async () => {
+  for (const rows of [[], [[' ', '']]]) {
+    const writes: GoogleWrite[] = []
+    await expect(
+      upsertSheet(sheetApi(writes, rows), { ref: id, key: 'A', values: [['new', 'first']] })
+    ).rejects.toThrow(/add a header row first/i)
+    expect(writes).toEqual([])
+  }
+})
+
 it('rejects repeated input keys before sending either updates or additions', async () => {
   for (const [first, second] of [
     ['new', ' new '],

@@ -337,6 +337,11 @@ export async function upsertSheet(
       values: cellsForInput([row.with(keyIndex, null)], formulas, amounts)
     })
   }
+  if (!header.some(Boolean) && additions.length > 0) {
+    throw new GoogleToolError(
+      `Cannot upsert into "${tab}" without a header. Add a header row first.`
+    )
+  }
   const ranges: string[] = []
   // Matched rows go first: an append can insert above rows that sit below a blank one.
   if (updates.length > 0) {
