@@ -10,3 +10,24 @@ export function mobileNativeChatToolRunInitialOpen(
 export function mobileNativeChatToolRunFlat(flat: boolean, collapseByDefault: boolean): boolean {
   return flat && !collapseByDefault
 }
+
+/** The header line: a live run names its current step, unless collapse-by-default keeps the count summary. */
+export function mobileNativeChatToolRunHeaderText({
+  live,
+  latestWords,
+  sentence,
+  fallbackLabel,
+  collapseByDefault
+}: {
+  live: boolean
+  latestWords: string | null
+  sentence: string | null
+  fallbackLabel: string
+  collapseByDefault: boolean
+}): { text: string; liveStep: boolean } {
+  const liveStep = live && latestWords !== null && !collapseByDefault
+  return {
+    text: (liveStep ? latestWords : null) ?? sentence ?? fallbackLabel,
+    liveStep
+  }
+}

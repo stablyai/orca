@@ -40,6 +40,7 @@ import type {
 } from './mobile-native-chat-tool-run-props'
 import {
   mobileNativeChatToolRunFlat,
+  mobileNativeChatToolRunHeaderText,
   mobileNativeChatToolRunInitialOpen
 } from './mobile-native-chat-tool-run-disclosure'
 import { useNativeChatCollapseCommands } from '../../preferences/native-chat-collapse-commands-preference'
@@ -100,6 +101,13 @@ export const ToolRun = memo(function ToolRun({
       ? nativeChatToolActivityCopy(t, { value0: header.interruptedCallCount }).interruptedCount
       : null
   ].filter((mark) => mark !== null)
+  const headerText = mobileNativeChatToolRunHeaderText({
+    live,
+    latestWords,
+    sentence,
+    fallbackLabel,
+    collapseByDefault
+  })
   const type = toolType(fontScale)
   const iconSize = TOOL_GLYPH_SIZE * fontScale
   const members = (
@@ -161,17 +169,17 @@ export const ToolRun = memo(function ToolRun({
             />
           </MobileNativeChatBreathing>
         ) : null}
-        {/* While it runs, the run says the step it is on; settled, what it did. */}
+        {/* While it runs, the run says the step it is on, or keeps its count summary when collapse-by-default is on; settled, what it did. */}
         <MobileNativeChatBreathing active={live} style={HEADER_WORDS}>
           <Text
             style={[
               type.row,
               styles.headerSentence,
-              live && latestWords && styles.headerSentenceLive
+              headerText.liveStep && styles.headerSentenceLive
             ]}
             numberOfLines={1}
           >
-            {(live ? latestWords : null) ?? sentence ?? fallbackLabel}
+            {headerText.text}
           </Text>
         </MobileNativeChatBreathing>
         {marks.length > 0 ? (
