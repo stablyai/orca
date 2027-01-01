@@ -1,7 +1,10 @@
 import { holderOfTabList } from '../../session-tabs/person/person-workspace-target'
+import { worktreeIdsEqual } from '#shared/worktree/id'
+import { isTeammateViewDevice } from '../../../bots/team-share/teammate-view-caller'
 import {
   CLIENT_NAVIGATION_PUBLICATION_EPOCH_SUFFIX,
-  type RuntimeMobileSessionTabsResult
+  type RuntimeMobileSessionTabsResult,
+  type RuntimeMobileSessionTabsSnapshot
 } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { PersistedMobileClientTabSelections } from '#shared/orca-profiles/persisted-state-types'
 import {
@@ -35,6 +38,9 @@ import {
   projectClientSessionTabSelection,
   activateClientSessionTabSelection
 } from './client-session-tab-selection-projection'
+
+/** Reserved key for the host desktop's own explicit tab pick timestamp; never a paired device id. */
+export const HOST_DESKTOP_SELECTION_ID = '__orca_host_desktop__'
 
 /** A workspace's tab list: the host's (everyone's but teammates' in their own Home), or one teammate's. */
 export type SessionTabListName = 'host' | TeammateTabListKey
@@ -183,11 +189,17 @@ export class ClientSessionTabSelectionStore {
   activate(
     snapshot: RuntimeMobileSessionTabsResult,
     clientNavigationId: string,
-    activeTabId: string
+    activeTabId: string,
+    options?: { selectedAt?: number }
   ): RuntimeMobileSessionTabsResult {
     const statesByWorktree = this.getStatesByWorktree(clientNavigationId)
     const state = statesByWorktree.get(snapshot.worktree) ?? unpickedClientSessionTabState()
-    const nextSelection = activateClientSessionTabSelection(snapshot, state.selection, activeTabId)
+    const nextSelection = activateClientSessionTabSelection(
+      snapshot,
+      state.selection,
+      activeTabId,
+      options
+    )
     const closedTabIds = reopenedClientSessionTabIds(snapshot, state.closedTabIds, activeTabId)
     statesByWorktree.set(snapshot.worktree, {
       ...state,
@@ -201,6 +213,111 @@ export class ClientSessionTabSelectionStore {
     }
     this.persistNow()
     return this.project(snapshot, clientNavigationId)
+  }
+
+  /** Finds the newest owner-mobile explicit chat pick strictly newer than the caller's own pick. */
+  newestNewerPhoneChatPick(args: {
+    worktreeId: string
+    snapshot: Pick<RuntimeMobileSessionTabsSnapshot, 'tabs'>
+    callerDeviceId?: string
+    currentActiveTabId?: string
+    currentActiveSessionId?: string
+    isOwnerMobileDevice: (deviceId: string) => boolean
+  }): {
+    deviceId: string
+    tabId: string
+    sessionId: string
+    title: string
+    selectedAt: number
+  } | null {
+    const {
+      worktreeId,
+      snapshot,
+      callerDeviceId,
+      currentActiveTabId,
+      currentActiveSessionId,
+      isOwnerMobileDevice
+    } = args
+    const findState = (deviceId: string): StoredClientSessionTabSelection | undefined => {
+      const byWorktree = this.statesByClient.get(deviceId)
+      if (!byWorktree) {
+        return undefined
+      }
+      const direct = byWorktree.get(worktreeId)
+      if (direct) {
+        return direct
+      }
+      for (const [key, state] of byWorktree) {
+        if (worktreeIdsEqual(key, worktreeId)) {
+          return state
+        }
+      }
+      return undefined
+    }
+    const callerKey = callerDeviceId ?? HOST_DESKTOP_SELECTION_ID
+    const callerState = findState(callerKey)
+    const callerSelectedAt =
+      typeof callerState?.selection.selectedAt === 'number' &&
+      Number.isFinite(callerState.selection.selectedAt) &&
+      callerState.selection.selectedAt > 0
+        ? callerState.selection.selectedAt
+        : 0
+    const excludeTabId = currentActiveTabId ?? callerState?.selection.activeTabId ?? null
+    let best: {
+      deviceId: string
+      tabId: string
+      sessionId: string
+      title: string
+      selectedAt: number
+    } | null = null
+    for (const [deviceId] of this.statesByClient) {
+      if (
+        deviceId === HOST_DESKTOP_SELECTION_ID ||
+        deviceId === callerDeviceId ||
+        isTeammateViewDevice(deviceId) ||
+        !isOwnerMobileDevice(deviceId)
+      ) {
+        continue
+      }
+      const state = findState(deviceId)
+      const selectedAt = state?.selection.selectedAt
+      const tabId = state?.selection.activeTabId
+      if (
+        !state ||
+        typeof selectedAt !== 'number' ||
+        !Number.isFinite(selectedAt) ||
+        selectedAt <= callerSelectedAt ||
+        !tabId ||
+        tabId === excludeTabId ||
+        state.closedTabIds.has(tabId)
+      ) {
+        continue
+      }
+      const tab = snapshot.tabs.find(
+        (candidate) => candidate.id === tabId && candidate.type === 'agent-session'
+      )
+      if (
+        !tab ||
+        tab.type !== 'agent-session' ||
+        (currentActiveSessionId && tab.sessionId === currentActiveSessionId)
+      ) {
+        continue
+      }
+      if (
+        !best ||
+        selectedAt > best.selectedAt ||
+        (selectedAt === best.selectedAt && deviceId < best.deviceId)
+      ) {
+        best = {
+          deviceId,
+          tabId: tab.id,
+          sessionId: tab.sessionId,
+          title: tab.title,
+          selectedAt
+        }
+      }
+    }
+    return best
   }
 
   reopen(
@@ -271,6 +388,9 @@ export class ClientSessionTabSelectionStore {
   settleClosedTabs(snapshot: RuntimeMobileSessionTabsResult, list: SessionTabListName): void {
     const sees = this.seesList(snapshot.worktree, list)
     for (const [clientNavigationId, statesByWorktree] of this.statesByClient) {
+      if (clientNavigationId === HOST_DESKTOP_SELECTION_ID) {
+        continue
+      }
       const state = statesByWorktree.get(snapshot.worktree)
       if (!state || !sees(clientNavigationId)) {
         continue

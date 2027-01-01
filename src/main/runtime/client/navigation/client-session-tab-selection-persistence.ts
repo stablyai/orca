@@ -33,11 +33,18 @@ function normalizeClientSessionTabSelection(
   const recentTabIds = Array.isArray(candidate.recentTabIds)
     ? candidate.recentTabIds.filter((tabId): tabId is string => typeof tabId === 'string')
     : []
+  const selectedAt =
+    typeof candidate.selectedAt === 'number' &&
+    Number.isFinite(candidate.selectedAt) &&
+    candidate.selectedAt > 0
+      ? candidate.selectedAt
+      : undefined
   return {
     activeTabId,
     activeGroupId,
     activeTabIdByGroupId,
-    ...(recentTabIds.length > 0 ? { recentTabIds } : {})
+    ...(recentTabIds.length > 0 ? { recentTabIds } : {}),
+    ...(selectedAt !== undefined ? { selectedAt } : {})
   }
 }
 

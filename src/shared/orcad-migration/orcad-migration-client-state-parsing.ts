@@ -100,6 +100,13 @@ export function parseMobileSelections(value: unknown): PersistedMobileClientTabS
       ) {
         throw new Error('orcad_migration_dormant_mobile_selection_tabs_invalid')
       }
+      const selectedAt = rawSelection.selectedAt
+      if (
+        selectedAt !== undefined &&
+        (typeof selectedAt !== 'number' || !Number.isFinite(selectedAt) || selectedAt <= 0)
+      ) {
+        throw new Error('orcad_migration_dormant_mobile_selection_tabs_invalid')
+      }
       if (!activeTabId && !activeGroupId && Object.keys(tabs).length === 0) {
         continue
       }
@@ -107,7 +114,8 @@ export function parseMobileSelections(value: unknown): PersistedMobileClientTabS
         activeTabId,
         activeGroupId,
         activeTabIdByGroupId: tabs,
-        ...(recentTabIds ? { recentTabIds } : {})
+        ...(recentTabIds ? { recentTabIds } : {}),
+        ...(selectedAt !== undefined ? { selectedAt } : {})
       }
       count += 1
       if (count > MAX_ORCAD_MIGRATION_CLIENT_SELECTIONS) {

@@ -270,6 +270,10 @@ export class OrcaRuntimeRpcServer implements BotShareDevices {
     return this.parts.teammateDevices.isOwnerDevice(deviceId)
   }
 
+  isOwnerMobileDevice(deviceId: string): boolean {
+    return this.parts.teammateDevices.isOwnerMobileDevice(deviceId)
+  }
+
   isPairingGone(deviceId: string): boolean {
     return this.parts.teammateDevices.isPairingGone(deviceId)
   }

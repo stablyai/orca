@@ -18,6 +18,7 @@ import { SESSION_TAB_MUTATION_METHODS } from './session-tab-mutation-methods'
 import { SESSION_TAB_SHELL_CHOICE_METHODS } from './session-tab-shell-choice-methods'
 import { SESSION_TAB_CREATE_TERMINAL_METHOD } from './session-tab-create-terminal-method'
 import { SESSION_TAB_LIST_METHOD } from './session-tab-list-method'
+import { SESSION_TAB_PHONE_PICK_METHOD } from './session-tab-phone-pick-method'
 import { createSessionTabsRetirementProofDelta } from './session-tabs-retirement-proof-delta'
 import { createSessionTabsSenderDelta } from './session-tabs-sender-delta'
 import { MOBILE_BRIDGE_STREAM_EVENT_PAYLOAD_BUDGET_BYTES } from '#shared/mobile-bridge/mobile-bridge-frame-bytes'
@@ -34,6 +35,7 @@ import { MEMBER_FILTERED, MEMBER_SCOPED } from '../../callers/rpc-method-callers
 
 export const SESSION_TAB_METHODS = [
   SESSION_TAB_LIST_METHOD,
+  SESSION_TAB_PHONE_PICK_METHOD,
   defineMethod({
     name: 'session.tabs.listAll',
     permission: 'workspace',

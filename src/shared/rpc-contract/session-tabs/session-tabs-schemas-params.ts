@@ -28,6 +28,13 @@ export const SessionTabListRead = lazyZodSchema(() =>
   WorktreeTabSelector.extend({ person: SessionTabListPerson.optional() })
 )
 
+export const SessionTabPhonePickParams = lazyZodSchema(() =>
+  WorktreeTabSelector.extend({
+    activeTabId: z.string().min(1).optional(),
+    activeSessionId: z.string().min(1).optional()
+  })
+)
+
 export const SessionTabsUnsubscribe = lazyZodSchema(() =>
   WorktreeTabSelector.extend({
     subscriptionId: z.string().min(1).optional()

@@ -1,0 +1,366 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { parseMobileSelections } from '#shared/orcad-migration/orcad-migration-client-state-parsing'
+import {
+  ClientSessionTabSelectionStore,
+  HOST_DESKTOP_SELECTION_ID
+} from './client-session-tab-selection'
+import { normalizePersistedMobileClientTabSelections } from './client-session-tab-selection-persistence'
+import { ClientTabNavigation } from './client-tab-navigation'
+import { TeammateDevices } from '../../rpc/server/teammate-devices'
+import { SESSION_TAB_PHONE_PICK_METHOD } from '../../rpc/methods/session-tabs/session-tab-phone-pick-method'
+import type { DeviceEntry } from '../../rpc/server/pairing/device-entry'
+import type { RpcContext } from '../../rpc/core'
+
+const BOT_WORKTREE = 'folder:bot-home-1'
+const OTHER_WORKTREE = 'folder:other-project'
+const PERSON_WORKTREE = `person:bot-home-1:acc-teammate`
+const TAB_A = 'agent-session:chat-a'
+const TAB_B = 'agent-session:chat-b'
+const TAB_C = 'agent-session:chat-c'
+const TAB_TERM = 'term-1'
+
+function makeSnapshot(
+  worktree = BOT_WORKTREE,
+  tabs: RuntimeMobileSessionTabsResult['tabs'] = [
+    {
+      type: 'agent-session',
+      id: TAB_A,
+      sessionId: 'chat-a',
+      title: 'Home Chat',
+      agent: 'claude',
+      isActive: true
+    },
+    {
+      type: 'agent-session',
+      id: TAB_B,
+      sessionId: 'chat-b',
+      title: 'Side chat B',
+      agent: 'claude',
+      isActive: false
+    },
+    {
+      type: 'agent-session',
+      id: TAB_C,
+      sessionId: 'chat-c',
+      title: 'Side chat C',
+      agent: 'claude',
+      isActive: false
+    },
+    {
+      type: 'terminal',
+      id: TAB_TERM,
+      parentTabId: TAB_TERM,
+      leafId: 'leaf-1',
+      title: 'Shell',
+      status: 'pending-handle',
+      terminal: null,
+      isActive: false
+    }
+  ]
+): RuntimeMobileSessionTabsResult {
+  return {
+    worktree,
+    publicationEpoch: 'epoch-1',
+    snapshotVersion: 1,
+    activeGroupId: 'g1',
+    activeTabId: tabs[0]?.id ?? null,
+    activeTabType: tabs[0]?.type ?? null,
+    tabGroups: [
+      {
+        id: 'g1',
+        tabOrder: tabs.map((t) => (t.type === 'terminal' ? t.parentTabId : t.id)),
+        activeTabId: tabs[0]
+          ? tabs[0].type === 'terminal'
+            ? tabs[0].parentTabId
+            : tabs[0].id
+          : null
+      }
+    ],
+    tabs
+  }
+}
+
+function makeDevice(overrides: Partial<DeviceEntry> & { deviceId: string }): DeviceEntry {
+  return {
+    name: overrides.deviceId,
+    scope: 'mobile',
+    pairedAt: 100,
+    lastSeenAt: 200,
+    ...overrides
+  }
+}
+
+describe('phone continuation selection state and boundaries', () => {
+  it('persists selectedAt through serialize, normalize, hydrate, and orcad migration parsing', () => {
+    const store = new ClientSessionTabSelectionStore()
+    const snapshot = makeSnapshot()
+    store.activate(snapshot, 'phone-1', TAB_B, { selectedAt: 5000 })
+    store.activate(snapshot, HOST_DESKTOP_SELECTION_ID, TAB_A, { selectedAt: 2000 })
+
+    const serialized = store.serialize()
+    expect(serialized['phone-1']?.[BOT_WORKTREE]?.selectedAt).toBe(5000)
+    expect(serialized[HOST_DESKTOP_SELECTION_ID]?.[BOT_WORKTREE]?.selectedAt).toBe(2000)
+
+    const normalized = normalizePersistedMobileClientTabSelections({
+      ...serialized,
+      bad: {
+        [BOT_WORKTREE]: {
+          activeTabId: TAB_B,
+          activeGroupId: 'g1',
+          activeTabIdByGroupId: { g1: TAB_B },
+          selectedAt: -1
+        }
+      }
+    })
+    expect(normalized['phone-1']?.[BOT_WORKTREE]?.selectedAt).toBe(5000)
+    expect(normalized['bad']?.[BOT_WORKTREE]?.selectedAt).toBeUndefined()
+
+    const parsed = parseMobileSelections(serialized)
+    expect(parsed['phone-1']?.[BOT_WORKTREE]?.selectedAt).toBe(5000)
+    expect(() =>
+      parseMobileSelections({
+        'phone-1': {
+          [BOT_WORKTREE]: {
+            activeTabId: TAB_B,
+            activeGroupId: 'g1',
+            activeTabIdByGroupId: { g1: TAB_B },
+            selectedAt: 'invalid'
+          }
+        }
+      })
+    ).toThrow()
+
+    const rehydrated = new ClientSessionTabSelectionStore()
+    rehydrated.hydrate(normalized)
+    expect(
+      rehydrated.newestNewerPhoneChatPick({
+        worktreeId: BOT_WORKTREE,
+        snapshot,
+        isOwnerMobileDevice: (id) => id === 'phone-1'
+      })
+    ).toEqual({
+      deviceId: 'phone-1',
+      tabId: TAB_B,
+      sessionId: 'chat-b',
+      title: 'Side chat B',
+      selectedAt: 5000
+    })
+  })
+
+  it('keeps selectedAt unchanged on project, follow broadcasts, and close fallback', () => {
+    const store = new ClientSessionTabSelectionStore()
+    const snapshot = makeSnapshot()
+    const emitToClient = vi.fn()
+    const nav = new ClientTabNavigation({
+      getSelections: () => store,
+      tabListOf: () => 'host',
+      getListeners: () => [{ clientNavigationId: 'phone-1' } as never],
+      getListenersOf: () => [{ clientNavigationId: 'phone-1' } as never],
+      createDelivery: () => ({}) as never,
+      emitToClient,
+      withHolds: (frame) => frame,
+      readListOfClient: async () => snapshot,
+      resolveChatRowsKey: (id) => id
+    })
+
+    // Local desktop explicitly picked A at t=1000.
+    nav.apply(snapshot, TAB_A, 'caller', undefined, false, undefined, { selectedAt: 1000 })
+    // Broadcast follow moves phone to B without stamping selectedAt on the phone.
+    nav.apply(snapshot, TAB_B, 'clients', undefined, false, undefined, { selectedAt: 2000 })
+    expect(store.serialize()['phone-1']?.[BOT_WORKTREE]?.selectedAt).toBeUndefined()
+
+    // Explicit phone pick at t=3000 records selectedAt.
+    nav.apply(snapshot, TAB_B, 'caller', 'phone-1', false, undefined, { selectedAt: 3000 })
+    expect(store.serialize()['phone-1']?.[BOT_WORKTREE]?.selectedAt).toBe(3000)
+
+    // Subsequent projection and close fallback preserve selectedAt=3000 instead of advancing it.
+    store.project(
+      makeSnapshot(
+        BOT_WORKTREE,
+        snapshot.tabs.filter((t) => t.id !== TAB_B)
+      ),
+      'phone-1'
+    )
+    expect(store.serialize()['phone-1']?.[BOT_WORKTREE]?.selectedAt).toBe(3000)
+
+    // Accepting on desktop with navigation:'caller' advances desktop selectedAt and leaves phone on B.
+    nav.apply(snapshot, TAB_C, 'caller', undefined, false, undefined, { selectedAt: 4000 })
+    expect(store.serialize()[HOST_DESKTOP_SELECTION_ID]?.[BOT_WORKTREE]?.selectedAt).toBe(4000)
+    expect(store.serialize()['phone-1']?.[BOT_WORKTREE]?.activeTabId).toBe(TAB_B)
+    expect(store.serialize()['phone-1']?.[BOT_WORKTREE]?.selectedAt).toBe(3000)
+  })
+
+  it('enforces newest owner mobile pick, open chat filter, and closed-tab exclusion', () => {
+    const store = new ClientSessionTabSelectionStore()
+    const snapshot = makeSnapshot()
+    const ownerDevices = new Set(['phone-old', 'phone-new', 'phone-relayed'])
+
+    // Desktop picked A at 2000.
+    store.activate(snapshot, HOST_DESKTOP_SELECTION_ID, TAB_A, { selectedAt: 2000 })
+    // Legacy phone without selectedAt is ignored.
+    store.activate(snapshot, 'phone-old', TAB_B)
+    // Newer owner phone on terminal tab is ignored.
+    store.activate(snapshot, 'phone-relayed', TAB_TERM, { selectedAt: 6000 })
+    // Teammate phone newer than everything is ignored.
+    store.activate(snapshot, 'teammate-phone', TAB_C, { selectedAt: 9999 })
+    // Paired desktop newer than everything is ignored.
+    store.activate(snapshot, 'paired-desktop', TAB_C, { selectedAt: 9998 })
+    // Valid owner phone on chat B at 4000 wins.
+    store.activate(snapshot, 'phone-new', TAB_B, { selectedAt: 4000 })
+
+    expect(
+      store.newestNewerPhoneChatPick({
+        worktreeId: BOT_WORKTREE,
+        snapshot,
+        currentActiveTabId: TAB_A,
+        isOwnerMobileDevice: (id) => ownerDevices.has(id)
+      })
+    ).toMatchObject({ deviceId: 'phone-new', sessionId: 'chat-b', selectedAt: 4000 })
+
+    // Same active sessionId on desktop (even under a slot tab id) returns null.
+    expect(
+      store.newestNewerPhoneChatPick({
+        worktreeId: BOT_WORKTREE,
+        snapshot,
+        currentActiveTabId: 'agent-chat-tab-v1-slot-b',
+        currentActiveSessionId: 'chat-b',
+        isOwnerMobileDevice: (id) => ownerDevices.has(id)
+      })
+    ).toBeNull()
+
+    // Same active tab on desktop returns null.
+    expect(
+      store.newestNewerPhoneChatPick({
+        worktreeId: BOT_WORKTREE,
+        snapshot,
+        currentActiveTabId: TAB_B,
+        isOwnerMobileDevice: (id) => ownerDevices.has(id)
+      })
+    ).toBeNull()
+
+    // Closed chat (absent from live snapshot) returns null.
+    expect(
+      store.newestNewerPhoneChatPick({
+        worktreeId: BOT_WORKTREE,
+        snapshot: makeSnapshot(
+          BOT_WORKTREE,
+          snapshot.tabs.filter((t) => t.id !== TAB_B)
+        ),
+        currentActiveTabId: TAB_A,
+        isOwnerMobileDevice: (id) => ownerDevices.has(id)
+      })
+    ).toBeNull()
+
+    // Chat hidden/closed on the phone itself returns null.
+    store.forgetTabs(BOT_WORKTREE, [TAB_B], 'host', 'phone-new')
+    expect(
+      store.newestNewerPhoneChatPick({
+        worktreeId: BOT_WORKTREE,
+        snapshot,
+        currentActiveTabId: TAB_A,
+        isOwnerMobileDevice: (id) => ownerDevices.has(id)
+      })
+    ).toBeNull()
+
+    // Newer desktop pick suppresses older phone pick.
+    store.activate(snapshot, 'phone-new', TAB_B, { selectedAt: 4000 })
+    store.activate(snapshot, HOST_DESKTOP_SELECTION_ID, TAB_A, { selectedAt: 5000 })
+    expect(
+      store.newestNewerPhoneChatPick({
+        worktreeId: BOT_WORKTREE,
+        snapshot,
+        currentActiveTabId: TAB_A,
+        isOwnerMobileDevice: (id) => ownerDevices.has(id)
+      })
+    ).toBeNull()
+  })
+
+  it('rejects teammate devices, desktops, pending offers, and revoked devices in isOwnerMobileDevice', () => {
+    const registryDevices = new Map<string, DeviceEntry>([
+      ['owner-phone', makeDevice({ deviceId: 'owner-phone' })],
+      ['owner-desktop', makeDevice({ deviceId: 'owner-desktop', scope: 'runtime' })],
+      ['relayed-phone', makeDevice({ deviceId: 'relayed-phone', parentDeviceId: 'owner-desktop' })],
+      [
+        'orphan-relayed',
+        makeDevice({ deviceId: 'orphan-relayed', parentDeviceId: 'missing-desktop' })
+      ],
+      ['pending-qr', makeDevice({ deviceId: 'pending-qr', lastSeenAt: 0 })]
+    ])
+    const shareDevices = new Map([['teammate-phone', { botId: 'bot-1', accountId: 'acc-1' }]])
+    const teammates = new TeammateDevices({
+      store: () => ({ get: (id: string) => shareDevices.get(id) ?? null }) as never,
+      registry: () => ({
+        getDevice: (id: string) => registryDevices.get(id) ?? null,
+        lookupDeviceKey: () => ({ kind: 'unknown' })
+      }),
+      sockets: () => null,
+      teammates: () => undefined,
+      queueRelayDeviceRevoke: () => true,
+      removePhoneCredential: async () => {},
+      relayDemandChanged: () => {},
+      forgetNavigationState: () => {},
+      settleRemovedClient: () => {}
+    })
+
+    expect(teammates.isOwnerMobileDevice('owner-phone')).toBe(true)
+    expect(teammates.isOwnerMobileDevice('relayed-phone')).toBe(true)
+    expect(teammates.isOwnerMobileDevice('owner-desktop')).toBe(false)
+    expect(teammates.isOwnerMobileDevice('orphan-relayed')).toBe(false)
+    expect(teammates.isOwnerMobileDevice('pending-qr')).toBe(false)
+    expect(teammates.isOwnerMobileDevice('teammate-phone')).toBe(false)
+    expect(teammates.isOwnerMobileDevice('revoked-phone')).toBe(false)
+  })
+
+  it('refuses teammate callers, mobile callers, person workspaces, and non-bot workspaces in RPC handler', async () => {
+    const store = new ClientSessionTabSelectionStore()
+    const snapshot = makeSnapshot(BOT_WORKTREE)
+    store.activate(snapshot, 'owner-phone', TAB_B, { selectedAt: 5000 })
+
+    const snapshots = new Map([
+      [BOT_WORKTREE, snapshot],
+      [OTHER_WORKTREE, makeSnapshot(OTHER_WORKTREE)]
+    ])
+    const runtime = {
+      parts: {
+        catalog: {
+          getExplicitSessionWorktreeIdSelector: (s: string) => s.replace(/^id:/, ''),
+          resolveWorkspaceSelector: async (s: string) => ({ id: s.replace(/^id:/, '') })
+        },
+        host: {
+          store: {
+            getBots: () => [{ id: 'bot-1', folderWorkspaceId: 'bot-home-1' }]
+          },
+          botShareDevices: {
+            isOwnerMobileDevice: (id: string) => id === 'owner-phone'
+          }
+        },
+        tabs: {
+          mobileSessionTabsByWorktree: snapshots,
+          clientSessionTabSelections: store
+        }
+      }
+    } as unknown as RpcContext['runtime']
+
+    const call = (worktree: string, ctx: Partial<RpcContext> = {}) =>
+      SESSION_TAB_PHONE_PICK_METHOD.handler(
+        SESSION_TAB_PHONE_PICK_METHOD.params!.parse({ worktree, activeTabId: TAB_A }),
+        { runtime, ...ctx } as RpcContext
+      )
+
+    expect(await call(`id:${BOT_WORKTREE}`)).toEqual({
+      tabId: TAB_B,
+      sessionId: 'chat-b',
+      title: 'Side chat B',
+      selectedAt: 5000
+    })
+    expect(
+      await call(`id:${BOT_WORKTREE}`, {
+        callerScope: { kind: 'bot-share', botId: 'bot-1', accountId: 'acc-1' }
+      })
+    ).toBeNull()
+    expect(await call(`id:${BOT_WORKTREE}`, { clientKind: 'mobile' })).toBeNull()
+    expect(await call(`id:${PERSON_WORKTREE}`)).toBeNull()
+    expect(await call(`id:${OTHER_WORKTREE}`)).toBeNull()
+  })
+})

@@ -10,6 +10,7 @@ import type { BotActivity } from '#shared/bots/work/bot-activity-model'
 import type { BotChatTreeWorker } from '#shared/bots/chat-tree/bot-chat-tree'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { stubUsageLimitFeed } from '../../../component-fixtures/fixture-usage-limit-feed'
+import { checkPhoneContinuation } from '@/lib/bots/phone-continuation'
 
 const now = Date.now()
 const min = 60_000
@@ -422,4 +423,69 @@ const BO = { accountId: 'acc-bo', name: 'Bo' }
 export const teammateFilterOpen = filterOpen({
   ...bot,
   shareViewer: { accountId: ALICE.accountId, ownerName: 'Sam', teammates: [ALICE, BO] }
+})
+
+const botHomeKey = folderWorkspaceKey(bot.folderWorkspaceId)
+export const continueFromPhone = defineFixture({
+  width: 350,
+  store: {
+    ...chatsTab('working'),
+    activeGroupIdByWorktree: { [botHomeKey]: 'g1' },
+    groupsByWorktree: {
+      [botHomeKey]: [
+        {
+          id: 'g1',
+          activeTabId: 'agent-chat-tab-v1-home',
+          tabOrder: ['agent-chat-tab-v1-home', 'agent-chat-tab-v1-slack']
+        }
+      ]
+    },
+    unifiedTabsByWorktree: {
+      [botHomeKey]: [
+        {
+          id: 'agent-chat-tab-v1-home',
+          worktreeId: botHomeKey,
+          groupId: 'g1',
+          contentType: 'agent-session',
+          entityId: 'home',
+          title: 'Home Chat',
+          isPinned: true
+        },
+        {
+          id: 'agent-chat-tab-v1-slack',
+          worktreeId: botHomeKey,
+          groupId: 'g1',
+          contentType: 'agent-session',
+          entityId: 'slack',
+          title: 'Why ux-designer didn’t reply',
+          isPinned: false
+        }
+      ]
+    }
+  } as unknown as ReturnType<typeof chatsTab>,
+  setup: () => {
+    stubBotPanel(ACTIVITY, bot, CHATS)()
+    const runtime = window.api.runtime
+    const prev = runtime.call
+    Reflect.set(window.api, 'runtime', {
+      ...runtime,
+      call: async (request: Parameters<typeof prev>[0]) =>
+        request.method === 'session.tabs.phonePick'
+          ? {
+              ok: true,
+              result: {
+                tabId: 'agent-session:slack',
+                sessionId: 'slack',
+                title: 'Why ux-designer didn’t reply',
+                selectedAt: now
+              }
+            }
+          : prev(request)
+    })
+  },
+  render: () => <BotPanelFrame />,
+  interact: async () => {
+    await checkPhoneContinuation(bot, botHomeKey, 'agent-chat-tab-v1-home', 'home')
+    await new Promise((resolve) => setTimeout(resolve, 150))
+  }
 })

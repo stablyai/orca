@@ -9,6 +9,8 @@ export type ClientSessionTabSelection = {
   activeTabIdByGroupId: Readonly<Record<string, string>>
   /** Most recent last; drives fallback after close. */
   recentTabIds?: string[]
+  /** Epoch ms when this client explicitly picked `activeTabId`. */
+  selectedAt?: number
 }
 
 /** Last-shown topology locates the closed tab/group. */
@@ -65,7 +67,8 @@ export function deriveClientSessionTabSelection(
 export function activateClientSessionTabSelection(
   snapshot: RuntimeMobileSessionTabsResult,
   selection: ClientSessionTabSelection,
-  activeTabId: string
+  activeTabId: string,
+  options?: { selectedAt?: number }
 ): ClientSessionTabSelection {
   const activeTab = snapshot.tabs.find((tab) => tab.id === activeTabId)
   if (!activeTab) {
@@ -74,6 +77,7 @@ export function activateClientSessionTabSelection(
   const activeTopLevelTabId = topLevelTabId(activeTab)
   const activeGroupId = findGroupIdByTopLevelTabId(snapshot.tabGroups, activeTopLevelTabId)
   const presentTabIds = new Set(snapshot.tabs.map(topLevelTabId))
+  const selectedAt = options?.selectedAt !== undefined ? options.selectedAt : selection.selectedAt
   return {
     activeTabId,
     activeGroupId: activeGroupId ?? selection.activeGroupId,
@@ -85,7 +89,8 @@ export function activateClientSessionTabSelection(
         (id) => id !== activeTopLevelTabId && presentTabIds.has(id)
       ),
       activeTopLevelTabId
-    ]
+    ],
+    ...(selectedAt !== undefined ? { selectedAt } : {})
   }
 }
 
@@ -152,7 +157,8 @@ export function projectClientSessionTabSelection(
     activeTabId: activeTab?.id ?? null,
     activeGroupId,
     activeTabIdByGroupId,
-    ...(selection.recentTabIds ? { recentTabIds: selection.recentTabIds } : {})
+    ...(selection.recentTabIds ? { recentTabIds: selection.recentTabIds } : {}),
+    ...(selection.selectedAt !== undefined ? { selectedAt: selection.selectedAt } : {})
   }
   return {
     selection: nextSelection,

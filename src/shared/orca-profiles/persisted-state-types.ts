@@ -53,6 +53,8 @@ export type PersistedMobileClientTabSelection = {
   activeTabIdByGroupId: Readonly<Record<string, string>>
   /** Top-level tabs the client showed, most recent last. */
   recentTabIds?: string[]
+  /** Epoch ms when this client explicitly picked `activeTabId`. */
+  selectedAt?: number
 }
 
 /** deviceId → worktreeId → selection. */

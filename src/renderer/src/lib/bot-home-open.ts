@@ -40,6 +40,10 @@ import {
   isFromOwnerRouting,
   routeBotHomeTabToOwner
 } from './workspace/ownership/route-bot-open'
+import {
+  checkPhoneContinuation,
+  clearPhoneContinuationForWorktree
+} from './bots/phone-continuation'
 
 // Only a teammate's shared agent opens this way, so its reveal graph loads on demand.
 const importSharedBotOpener = () => import('./agent-session/open/shared-bot-chat-open')
@@ -135,6 +139,12 @@ export async function openBotWorkspace(
     if (activeTab.contentType === 'agent-session') {
       requestNativeChatComposerFocus(activeTab.id)
     }
+    void checkPhoneContinuation(
+      bot,
+      worktreeId,
+      activeTab.id,
+      activeTab.contentType === 'agent-session' ? activeTab.entityId : undefined
+    )
     return true
   }
   // Our own openBotHome clears the remembered click via onWorkspaceActivation; preserve hand-off.
@@ -185,6 +195,7 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
   }
   const intent = watchChatOpenIntent()
   const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
+  clearPhoneContinuationForWorktree(worktreeId)
   let callerCurrentActive = true
   const callerCurrent = (): boolean =>
     callerCurrentActive ? options?.current?.() !== false : readSharedBotPendingOpen() === null

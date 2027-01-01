@@ -46,6 +46,7 @@ import { openBotAutomation } from '../automations/bot-automation-open'
 import { openWorkspaceHomeChatRow, resolveWorkspaceAction } from '../work/workspace-agent-target'
 import { isBotGroupMemberSession } from '../../../../../shared/bots/groups/bot-group'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { clearPhoneContinuationForWorktree } from '@/lib/bots/phone-continuation'
 
 /** A bot's home as the catalog stamps it: on the host that listed the bot, not only this computer. */
 type BotHome = Pick<Bot, 'folderWorkspaceId'> & BotOnHost
@@ -124,6 +125,7 @@ export async function openBotChatTab(
     intent.stop()
     return false
   }
+  clearPhoneContinuationForWorktree(folderWorkspaceKey(bot.folderWorkspaceId))
   if (!isBotGroupMemberSession(sessionId)) {
     const botId =
       'id' in bot && typeof bot.id === 'string'

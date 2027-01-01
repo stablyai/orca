@@ -1384,6 +1384,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
     teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
   },
   'session.tabs.openFile': CALLERS_9,
+  'session.tabs.phonePick': CALLERS_0,
   'session.tabs.reopenClosed': CALLERS_1,
   'session.tabs.setTabProps': CALLERS_31,
   'session.tabs.subscribe': CALLERS_10,

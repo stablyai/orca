@@ -299,11 +299,20 @@ export class ListedTabActivation {
   }
 
   private show(
-    { navigation, opts }: Activation,
+    { navigation, opts, automatic }: Activation,
     list: RuntimeMobileSessionTabsResult,
     tabId: string
   ): RuntimeMobileSessionTabActivationResult {
-    return this.clientNavigation.apply(list, tabId, navigation, opts.clientNavigationId)
+    const selectedAt = !automatic && opts.person === 'owner' ? Date.now() : undefined
+    return this.clientNavigation.apply(
+      list,
+      tabId,
+      navigation,
+      opts.clientNavigationId,
+      false,
+      undefined,
+      selectedAt !== undefined ? { selectedAt } : undefined
+    )
   }
 }
 

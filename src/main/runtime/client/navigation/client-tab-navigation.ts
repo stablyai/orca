@@ -1,6 +1,7 @@
-import type {
-  ClientSessionTabSelectionStore,
-  SessionTabListName
+import {
+  HOST_DESKTOP_SELECTION_ID,
+  type ClientSessionTabSelectionStore,
+  type SessionTabListName
 } from './client-session-tab-selection'
 import type { SessionTabsDelivery } from '../../session-tabs/publication/session-tabs-publication'
 import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -54,11 +55,16 @@ export class ClientTabNavigation {
     /** The caller asked for nothing itself (a host action on its behalf), so it must be told to follow. */
     callerFollows = false,
     /** Only listeners now showing this top-level tab follow; the caller always does. */
-    showingTabId?: string
+    showingTabId?: string,
+    options?: { selectedAt?: number }
   ): RuntimeMobileSessionTabsResult {
     // The caller's own list (the host's without a caller): only its clients follow this activation.
     const list = this.host.tabListOf(clientNavigationId, snapshot.worktree)
     const deliver = this.host.createDelivery(list)
+    const callerSelectedAt =
+      !callerFollows && options?.selectedAt !== undefined
+        ? { selectedAt: options.selectedAt }
+        : undefined
     let callerSnapshot: RuntimeMobileSessionTabsResult | null = null
     if (navigationTargetsClients(navigation)) {
       // Follow is live intent; reconnecting devices must not inherit stale navigation.
@@ -85,7 +91,12 @@ export class ClientTabNavigation {
       for (const id of ids) {
         const projected = this.host
           .getSelections()
-          .activate(this.host.withHolds(snapshot, id), id, activeTabId)
+          .activate(
+            this.host.withHolds(snapshot, id),
+            id,
+            activeTabId,
+            id === clientNavigationId ? callerSelectedAt : undefined
+          )
         this.host.emitToClient(projected, id, true, deliver)
         if (id === clientNavigationId) {
           callerSnapshot = projected
@@ -98,9 +109,15 @@ export class ClientTabNavigation {
         .activate(
           this.host.withHolds(snapshot, clientNavigationId),
           clientNavigationId,
-          activeTabId
+          activeTabId,
+          callerSelectedAt
         )
       this.host.emitToClient(callerSnapshot, clientNavigationId, callerFollows, deliver)
+    }
+    if (!clientNavigationId && callerSelectedAt) {
+      this.host
+        .getSelections()
+        .activate(snapshot, HOST_DESKTOP_SELECTION_ID, activeTabId, callerSelectedAt)
     }
     if (clientNavigationId) {
       return (
