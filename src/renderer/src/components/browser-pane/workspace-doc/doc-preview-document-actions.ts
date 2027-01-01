@@ -75,7 +75,7 @@ export function openDocPreviewExternally(document: DocPreviewDocument): void {
     void window.api.shell
       .openFilePath(document.filePath, LOCAL_EXECUTION_HOST_ID)
       .then((opened) => {
-        if (!opened) {
+        if (opened === false) {
           toast.error(
             translate(
               'auto.components.terminal.pane.TerminalLinkActionPopover.openFailed',
