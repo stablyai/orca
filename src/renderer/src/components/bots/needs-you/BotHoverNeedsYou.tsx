@@ -12,6 +12,8 @@ import { accessRequestPerson } from '#shared/bots/access/bot-access-request'
 import { botNeedsYouCount } from '#shared/bots/needs-you/bot-now'
 import { botActivityRowTitle } from '../work/bot-activity-row-title'
 import { botConnectorTitleText } from '../connectors/bot-connector-titles'
+import { useConnectorNeed } from '../connectors/bot-connector-need'
+import type { BotConnectorEntry } from '../connectors/bot-connector-entries'
 import { pairedAskTitle } from './BotPairedAskNeedRow'
 import { useBotNow, type BotNeedView } from './use-bot-now'
 import { openBotItemList } from '../items/opening/bot-item-open'
@@ -23,7 +25,17 @@ import { NeedGlyph } from './BotNeedRow'
 const SHOWN = 3
 const GLYPH = 'size-3 shrink-0 stroke-[2.25]'
 
-type Ask = { key: string; icon: React.ReactNode; title: string; detail: string }
+type Ask = { key: string; icon: React.ReactNode; title: string; detail: React.ReactNode }
+
+function ConnectorNeed({
+  bot,
+  connector
+}: {
+  bot: Bot
+  connector: BotConnectorEntry
+}): React.JSX.Element {
+  return <>{useConnectorNeed(bot, connector)}</>
+}
 
 function askOf(need: BotNeedView, bot: Bot, t: Translate): Ask {
   const question = <CircleHelp className={cn(GLYPH, 'text-agent-question')} />
@@ -57,7 +69,7 @@ function askOf(need: BotNeedView, bot: Bot, t: Translate): Ask {
         key: need.key,
         icon: <CircleAlert className={cn(GLYPH, 'text-destructive')} />,
         title: botConnectorTitleText(need.connector.title),
-        detail: t('bots.hover.signIn', 'Needs you to sign in')
+        detail: <ConnectorNeed bot={bot} connector={need.connector} />
       }
     case 'access':
       return {
@@ -129,7 +141,9 @@ export function BotHoverNeedsYou({
             <div className="flex min-w-0 items-center gap-1.5 text-xs leading-4">
               {ask.icon}
               <span className="min-w-0 truncate text-foreground">{ask.title}</span>
-              <span className="shrink-0 text-muted-foreground">· {ask.detail}</span>
+              <span className="max-w-[65%] shrink-0 truncate text-muted-foreground">
+                · {ask.detail}
+              </span>
             </div>
           </TooltipTrigger>
           <TooltipContent side="left" className="max-w-80 break-words">

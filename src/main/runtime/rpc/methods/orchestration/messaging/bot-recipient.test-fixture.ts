@@ -99,7 +99,8 @@ export const botChatSessionMock = {
 }
 export const botChatMailHoldMock = {
   chatHoldsAgentMail: async (_runtime: unknown, sessionId: string) =>
-    failureHeldChats.has(sessionId)
+    failureHeldChats.has(sessionId),
+  heldChatContinuesAt: async () => undefined
 }
 export const botChatStatusLineMock = {
   noteInChat: (sessionId: string | undefined, text: string) => {
