@@ -180,10 +180,10 @@ describe('a bot that moves away', () => {
         host: { requireStore: () => store },
         commands: { automations: { getWebhooks: webhooks } }
       }
-    } as unknown as Parameters<typeof callOffMoveOfUsedBot>[0]
+    } as unknown as Parameters<typeof callOffMoveOfUsedBot>[0]['runtime']
     const call = async (method: string, params: unknown) => {
       freed.length = 0
-      await callOffMoveOfUsedBot(runtime, method, params)
+      await callOffMoveOfUsedBot({ runtime }, method, params)
       return freed.length
     }
     const [automation] = store.listAutomations()
@@ -193,12 +193,16 @@ describe('a bot that moves away', () => {
     expect(await call('agentSession.subscribe', { worktree: `id:folder:${home}` })).toBe(0)
     expect(await call('bots.madeTomorrow', { botId: id })).toBe(1)
     expect(await call('bots.update', { botId: 'another' })).toBe(0)
+    // Opening its Home Chat only shows it, once there is one.
+    expect(await call('bots.chat.open', { botId: id })).toBe(1)
+    store.saveBot({ ...store.getBots()[0]!, chatSessionId: 'home' })
+    expect(await call('bots.chat.open', { botId: id })).toBe(0)
     expect(await call('automation.runNow', { id: automation!.id })).toBe(1)
     expect(await call('agentSession.create', { envelope: {}, worktree: `id:folder:${home}` })).toBe(
       1
     )
     // Without a move there is nothing to wait for, so every command of everybody keeps its order.
     await departures.callOff(id)
-    expect(callOffMoveOfUsedBot(runtime, 'bots.update', { botId: id })).toBeUndefined()
+    expect(callOffMoveOfUsedBot({ runtime }, 'bots.update', { botId: id })).toBeUndefined()
   })
 })

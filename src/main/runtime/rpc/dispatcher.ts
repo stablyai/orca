@@ -222,7 +222,7 @@ export class RpcDispatcher {
     const { runtime, pinnedCallerScope: scope } = this
     const { request, params, caller } = call
     const context = guardedRpcCallContext(runtime, request, options, scope, caller, params)
-    const calledOff = callOffMoveOfUsedBot(runtime, request.method, params)
+    const calledOff = callOffMoveOfUsedBot(context, request.method, params)
     if (calledOff) {
       await calledOff
     }
