@@ -191,9 +191,11 @@ export async function readReplacementCatchUp(
         true
       )
     }
-    if (input.linkId.startsWith('rewind-move-')) {
+    const moved = input.linkId.startsWith('rewind-move-')
+    if (moved || input.linkId.startsWith('rewind-copy-')) {
       catchUp.text = [
-        'This chat moved to this computer. Work in the new folder. Ignored files stayed behind.',
+        moved &&
+          'This chat moved to this computer. Work in the new folder. Ignored files stayed behind.',
         formatAgentSessionHandoffState({
           goal: (await journal.reads.threadGoalSource()).goal,
           messages: []

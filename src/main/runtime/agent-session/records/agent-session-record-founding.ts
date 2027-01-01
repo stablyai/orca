@@ -41,7 +41,9 @@ export function agentSessionRecordIdentityFields(
     ...(identity.movedFrom || identity.localCopy
       ? {
           providerContextBoundary: {
-            operationId: portableRewindContextId(`move-${identity.sessionId}`),
+            operationId: portableRewindContextId(
+              `${identity.localCopy ? 'copy' : 'move'}-${identity.sessionId}`
+            ),
             afterFence: 0,
             clearedAt: now
           }

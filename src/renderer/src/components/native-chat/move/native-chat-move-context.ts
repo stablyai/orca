@@ -7,6 +7,7 @@ export type MovableChat = { sessionId: string; target: RuntimeClientTarget; agen
 
 /** The chat this pane can move to another computer; null for bots, groups, workers and terminals. */
 export const NativeChatMoveContext = createContext<MovableChat | null>(null)
+export const NativeChatMoveHostsContext = createContext<ReadonlySet<string>>(new Set())
 
 /** SSH hosts and WSL can't take a chat yet. */
 export const isMoveHost = (

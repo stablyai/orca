@@ -65,11 +65,14 @@ export default function NativeChatMoveDialog({
     ready.find((row) => row.hostId === picked) ??
     (picked === '' && settled && ready.length === 1 ? ready[0] : undefined)
   const [ranks, setRanks] = useState<ReadonlyMap<string, number>>()
-  if (settled && !ranks) {
+  useLayoutEffect(() => {
+    if (!settled || ranks) {
+      return
+    }
     // Ready first, then any still asked, so a late yes is not below a no. It stays put after that.
     const rank = ({ reason }: MoveComputer) => (reason === null ? 1 : reason || blocked ? 2 : 0)
     setRanks(new Map(rows.map((row) => [row.hostId, rank(row)])))
-  }
+  }, [blocked, ranks, rows, settled])
   const listed = ranks
     ? rows.toSorted((a, b) => (ranks.get(a.hostId) ?? 2) - (ranks.get(b.hostId) ?? 2))
     : null
@@ -228,6 +231,15 @@ function ComputerRow({
   const [connecting, setConnecting] = useState(false)
   const off = blocked || reason !== undefined
   const id = `move-to-${hostId}`
+  const row = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const element = row.current
+    return () => {
+      if (element?.contains(document.activeElement)) {
+        element.closest<HTMLElement>('[role=dialog]')?.focus()
+      }
+    }
+  }, [])
   const radio = useRef<HTMLButtonElement>(null)
   useLayoutEffect(() => {
     // The browser takes focus off a choice that can no longer be made; it stays in the window.
@@ -238,6 +250,7 @@ function ComputerRow({
   const shown = connecting ? t('components.native-chat.move.connecting', 'Connecting…') : words
   return (
     <div
+      ref={row}
       className={cn(
         'group/computer flex items-start gap-2.5 text-sm',
         off && 'text-muted-foreground'

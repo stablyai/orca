@@ -194,6 +194,10 @@ export class ChatMoveReader implements JournalForkStageRows {
       ) {
         throw new Error('the bytes differ from the sent file')
       }
+      if (this.source.localCopy) {
+        this.place.ended = true
+        return undefined
+      }
       this.place.read = true
       return this.arrivalRow()
     } catch (cause) {

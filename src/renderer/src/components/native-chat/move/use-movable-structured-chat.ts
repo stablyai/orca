@@ -1,10 +1,9 @@
-import { useMemo } from 'react'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { useContext, useMemo } from 'react'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group-member-session'
 import type { NativeChatStructuredViewProps } from '../native-chat-view-types'
-import type { MovableChat } from './native-chat-move-context'
+import { NativeChatMoveHostsContext, type MovableChat } from './native-chat-move-context'
 
 /** Group and worker chats stay where they are, and only the desktop app runs a move. */
 export function useMovableStructuredChat({
@@ -14,16 +13,18 @@ export function useMovableStructuredChat({
   pane: Pick<NativeChatStructuredViewProps, 'sessionId' | 'target' | 'agent'>
   stays: boolean
 }): MovableChat | null {
-  const paneKey = chatPaneKey(sessionId)
-  const worker = useAppStoreKey(
+  const hosts = useContext(NativeChatMoveHostsContext)
+  const eligible =
+    stays &&
+    hosts.size > 0 &&
+    (target.kind !== 'environment' || hosts.has(target.environmentId)) &&
+    !isBotGroupMemberSession(sessionId)
+  const worker = useAppStoreEntry(
     'runtimeAgentOrchestrationByPaneKey',
-    (workers) => paneKey in workers
+    eligible ? chatPaneKey(sessionId) : null
   )
   return useMemo(
-    () =>
-      stays && !worker && !isBotGroupMemberSession(sessionId) && !isWebClientLocation()
-        ? { sessionId, target, agent }
-        : null,
-    [agent, sessionId, stays, target, worker]
+    () => (eligible && !worker ? { sessionId, target, agent } : null),
+    [agent, sessionId, eligible, target, worker]
   )
 }
