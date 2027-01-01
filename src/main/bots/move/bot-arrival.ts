@@ -220,19 +220,20 @@ export function botArrivals(
     try {
       let left: ArrivedChat[] = []
       let made: Bot | undefined
+      let here: Bot | undefined
       if (state === 'arrived') {
         const live = await queue(async (store) =>
           store.getBots().find(({ id }) => id === move.botId)
         )
         made = live || !home ? undefined : await queue((store) => makeHome(store, row, path, home))
-        const bot = live ?? made
+        here = live ?? made
         if (made && home?.copy) {
           const moved = Object.fromEntries(chats.map((c) => [c.sessionId, c.targetSessionId]))
           const records = join(copyIn(path, home.copy), 'records')
           await deps().writeMovedRecords?.(move, records, moved)
         }
         // Outside the bots queue: a chat's own start may ask for bots. No bot: it was deleted here.
-        left = bot ? await installChats(deps(), path, chats, bot.folderWorkspaceId) : []
+        left = here ? await installChats(deps(), path, chats, here.folderWorkspaceId) : []
       }
       // The bot before its files go: a later try then needs only the chats that are left.
       await queue(async (store) => {
@@ -242,10 +243,11 @@ export function botArrivals(
           deps().notifyBotsWritten(true)
         }
       })
-      if (state === 'arrived') {
-        await deps().openMovedCards?.(move.botId)
-      }
       if (!left.length) {
+        if (here) {
+          // Only now: a card whose chat isn't here is given up for good.
+          await deps().openMovedCards?.(move.botId)
+        }
         await deps().filesystem.removeTree(path)
         await queue((store) => save(store, { move, state }))
       }

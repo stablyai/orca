@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import { initDataPath } from '../../../persistence/loading-store/user-data-path'
 import { botsRootFolder } from '../../../bots/workspaces/bot-home'
 import {
   chatMovePath,
@@ -21,6 +20,7 @@ import { CHAT_MOVE_METHODS } from './chat-move'
 const here = randomUUID()
 const mocks = vi.hoisted(() => ({ snapshot: vi.fn(), host: vi.fn() }))
 vi.mock('../../hosts/platform-probe/host-descriptor', () => ({
+  knownHostInstallationId: () => 'this-computer',
   loadOrCreateHostInstallationId: async () => here
 }))
 vi.mock('../../environments/catalog/runtime-environment-registry-root', () => ({
@@ -192,7 +192,6 @@ describe('files of a move on this computer', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these steps only read the bots, the store and the runtime id
     const withBots = { runtime: { parts: both } } as unknown as RpcContext
     installFakeAppEnvironment({ getPath: () => root })
-    initDataPath()
     expect(botsRootFolder()).toBe(bots)
     // Another copy of the module, as the other computer has.
     vi.resetModules()

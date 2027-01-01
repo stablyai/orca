@@ -373,13 +373,17 @@ describe('a bot that moves here', () => {
         expect(worktree).toMatch(/^id:folder:/)
         installed.push(`${readFileSync(file, 'utf8')}, bots ${first.live().length}`)
       }
+    const opened: string[] = []
+    const openMovedCards = async () => void opened.push(installed.join())
+    Object.assign(first.deps, { openMovedCards })
     first.deps.installArrivedChat = install('two')
     expect(await first.arrivals.open(move)).toBe('arrived')
     expect([first.live().length, installed]).toEqual([1, ['rows of new, bots 0']])
-    expect(waiting()).toHaveLength(1)
+    expect([waiting().length, opened]).toEqual([1, []])
     await first.stop()
 
     const second = start()
+    Object.assign(second.deps, { openMovedCards })
     second.deps.installArrivedChat = install('none')
     // Its file is damaged: only the same copy of this chat is taken again, also under the same name.
     const kept = join(root, 'arriving-bots', waiting()[0], 'chats', 'two')
@@ -395,6 +399,7 @@ describe('a bot that moves here', () => {
     const asked = [second.arrivals.settled(moveId), second.arrivals.settled(moveId)]
     expect(await Promise.all(asked)).toEqual([true, true])
     expect(installed).toEqual(['rows of new, bots 0', 'rows of again, bots 1'])
+    expect(opened).toEqual([installed.join()])
     expect([second.live().length, waiting()]).toEqual([1, []])
     expect(second.store.parts.bots.getBotArrivals()).toEqual([])
   })

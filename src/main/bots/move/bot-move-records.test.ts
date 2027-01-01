@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import { initDataPath } from '../../persistence/loading-store/user-data-path'
+import { initOrcaProfilePaths } from '../../orca-profiles/profile-storage-paths'
 import { openMovedCards } from './bot-move-records'
 
 // Passed over, the cards would stay the old computer's for good: nothing asks for them again.
@@ -19,10 +19,10 @@ it('fails, to be tried again, while this computer cannot say its id', async () =
   const file = join(root, 'not-a-folder')
   writeFileSync(file, '')
   installFakeAppEnvironment({ getPath: () => join(file, 'profile') })
-  initDataPath()
+  initOrcaProfilePaths()
   await expect(open()).rejects.toThrow('bot_move_no_host')
   installFakeAppEnvironment({ getPath: () => root })
-  initDataPath()
+  initOrcaProfilePaths()
   await open()
   expect(opened).toEqual([expect.stringMatching(/^[0-9a-f-]{36}$/)])
 })
