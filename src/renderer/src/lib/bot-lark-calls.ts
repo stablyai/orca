@@ -1,7 +1,7 @@
 // A host's Feishu/Lark setup (`bots.lark.*`), run on that host through the shared connector call.
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { LarkRegion } from '../../../shared/connector-bot-lark-contract'
-import { BOTS_LARK_SERVER_ADDRESS_RUNTIME_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
+import { BOTS_LARK_SERVER_ADDRESS_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import { connectorHostCall as call } from './bot-connector-host-calls'
 
 export function botLarkCalls(hostId: ExecutionHostId) {
