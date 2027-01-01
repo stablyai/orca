@@ -1066,7 +1066,7 @@ export class SelectionService extends Disposable implements ISelectionService {
    * The right half of a wide character is empty, so this checks the left half.
    */
   private _isWordSeparatorAt(bufferLine: IBufferLine, col: number): boolean {
-    const charCol = bufferLine.getWidth(col) === 0 ? col - 1 : col;
+    const charCol = col > 0 && bufferLine.getWidth(col) === 0 ? col - 1 : col;
     return this._isCharWordSeparator(bufferLine.loadCell(charCol, this._workCell));
   }
 
