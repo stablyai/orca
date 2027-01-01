@@ -1,4 +1,5 @@
 import type { AppState } from '../../../types'
+import type { Repo } from '#shared/repository/repo-types'
 import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { isWslUncPath } from '#shared/file-access/wsl-paths'
@@ -10,8 +11,13 @@ import {
 } from '#shared/shell/launch/windows-terminal-shell'
 import { readLocalGitBashAvailability } from '@/runtime/hosts/capabilities/local-git-bash-availability'
 import { getFolderWorkspaceConnectionId } from '@/lib/workspace/ownership/folder-workspace-connection'
-import { getIndexedRepoMap } from '../../../repos/repository-catalog-index'
-import { getIndexedWorktreeMap } from '../../../slices/worktrees/listing/worktree-catalog-index'
+import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
+import { findIndexedWorktreeOwnerForHost } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
+import { findRepoOfTwinSafeWorktree } from '@/store/repos/repo-host-identity'
+import {
+  getIndexedWorktreeMap,
+  getIndexedWorktreesById
+} from '../../../slices/worktrees/listing/worktree-catalog-index'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
@@ -77,38 +83,55 @@ export function worktreeUsesWslPath(
   return worktree ? isWslUncPath(worktree.path) : false
 }
 
+export const WORKTREE_ROUTING_STATE_FIELDS = [
+  'folderWorkspaces',
+  'projectGroups',
+  'repos',
+  'worktreesByRepo',
+  'activeWorktreeId',
+  'activeWorkspaceExecutionHostId',
+  'restoredRuntimeHostIdByWorkspaceSessionKey',
+  'wslMovedProjects'
+] as const
+
+type WorktreeRoutingState = Pick<AppState, (typeof WORKTREE_ROUTING_STATE_FIELDS)[number]>
+
+function resolveRepoForWorktree(state: WorktreeRoutingState, worktreeId: string): Repo | null {
+  const hostId = getResolvedExecutionHostIdForWorktree(state, worktreeId)
+  const rows = getIndexedWorktreesById(selectWorktreesByRepo(state), worktreeId)
+  if (rows.length > 0) {
+    // Why: narrowed picker callers omit getKnownWorktreeById, so select the host's row from the index.
+    const worktree = hostId
+      ? findIndexedWorktreeOwnerForHost(selectWorktreesByRepo(state), worktreeId, hostId)
+      : rows.length === 1
+        ? rows[0]
+        : null
+    return worktree ? (findRepoOfTwinSafeWorktree(state.repos, worktree) ?? null) : null
+  }
+  const matchingRepos = state.repos.filter(
+    (repo) => repo.id === getRepoIdFromWorktreeId(worktreeId)
+  )
+  return matchingRepos.length === 1 ? matchingRepos[0] : null
+}
+
 export function worktreeUsesRemoteConnection(
-  state: Pick<AppState, 'folderWorkspaces' | 'projectGroups' | 'repos' | 'worktreesByRepo'>,
+  state: WorktreeRoutingState,
   worktreeId: string
 ): boolean {
   const parsedWorkspaceKey = parseWorkspaceKey(worktreeId)
   if (parsedWorkspaceKey?.type === 'folder') {
     return Boolean(getFolderWorkspaceConnectionId(state, parsedWorkspaceKey.folderWorkspaceId))
   }
-  const repoMap = getIndexedRepoMap(state.repos)
-  const directRepo = repoMap.get(getRepoIdFromWorktreeId(worktreeId))
-  if (directRepo) {
-    return Boolean(directRepo.connectionId)
-  }
-  const worktree = getIndexedWorktreeMap(selectWorktreesByRepo(state)).get(worktreeId)
-  const repo = worktree ? repoMap.get(worktree.repoId) : null
-  return Boolean(repo?.connectionId)
+  return Boolean(resolveRepoForWorktree(state, worktreeId)?.connectionId)
 }
 
 export function getRemoteConnectionIdForWorktree(
-  state: Pick<AppState, 'folderWorkspaces' | 'projectGroups' | 'repos' | 'worktreesByRepo'>,
+  state: WorktreeRoutingState,
   worktreeId: string
 ): string | null {
   const parsedWorkspaceKey = parseWorkspaceKey(worktreeId)
   if (parsedWorkspaceKey?.type === 'folder') {
     return getFolderWorkspaceConnectionId(state, parsedWorkspaceKey.folderWorkspaceId) ?? null
   }
-  const repoMap = getIndexedRepoMap(state.repos)
-  const directRepo = repoMap.get(getRepoIdFromWorktreeId(worktreeId))
-  if (directRepo) {
-    return directRepo.connectionId?.trim() || null
-  }
-  const worktree = getIndexedWorktreeMap(selectWorktreesByRepo(state)).get(worktreeId)
-  const repo = worktree ? repoMap.get(worktree.repoId) : null
-  return repo?.connectionId?.trim() || null
+  return resolveRepoForWorktree(state, worktreeId)?.connectionId?.trim() || null
 }
