@@ -138,6 +138,9 @@ jobs:
               "$L/rel/orca-windows-setup.exe" //S
               P="$(cygpath "$LOCALAPPDATA")/Programs/Orca"; for i in $(seq 90); do [ -f "$P/Uninstall Orca.exe" ] && break; sleep 2; done; sleep 5
               ls "$P"; cp -r "$P" $D/app; [ -f $D/app/Orca.exe ]
+            elif [ "$RUNNER_OS" = macOS ]; then
+              gh release download v1.4.329 -R stablyai/orca -p Orca-1.4.329-arm64-mac.zip -D $L/rel
+              ditto -x -k $L/rel/Orca-1.4.329-arm64-mac.zip $D; codesign --verify --deep $D/Orca.app; rm -r $L/rel
             else
               gh release download v1.4.329 -R stablyai/orca -p orca-ide_1.4.329_amd64.deb -D $L/rel
               dpkg-deb -x $L/rel/*.deb $L/rel/x; mv $L/rel/x/opt/Orca $D/app; [ -x $D/app/orca-ide ]

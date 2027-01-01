@@ -617,3 +617,15 @@ Rules and limits are those of "Old and new services on either side", unchanged, 
 pass. Only these sessions count. `node pairs-judge.mjs --rounds=72 <dirs>`.
 
 Nobody looks at times before the run has ended, and it isn't extended after that. A session that stops for a reason outside Orca is repeated once, its pair with it.
+
+## Kept output on macOS (2027-01-01)
+
+One Apple silicon CI runner, packaged app, main 87963dc8e9d1 and the PR at 10e541b052d2, 20 terminals with 3.2 MB each. Three sessions each of `fix` (this PR to itself), `v329+fix` and `main` (main to itself, the
+comparison), in rotating order. The lead's rule:
+
+- every session: 0 dead shells, and no repeated, misplaced or foreign line;
+- `fix`: every terminal has at least 4,900 unbroken lines and no missing line;
+- `v329+fix`: no terminal is shorter than on main. v1.4.329 doesn't know the kept output, so lines are missing here as on main. As in the other sections, lines are counted from before the reopening, and shorter means
+  over 50 lines (a screen) fewer than main's worst terminal.
+
+PASS if all of it holds in all nine sessions, FAIL otherwise. Times are reported, not judged: three sessions are too few. A session that stops for a reason outside Orca is repeated once.

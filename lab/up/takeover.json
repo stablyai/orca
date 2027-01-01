@@ -1,53 +1,18 @@
 {
-  "note": "counted: kept output, full comparison with 72 pairs, rule in RULE.md",
-  "atOnce": 8,
+  "note": "kept output on one Mac, rule in RULE.md",
+  "atOnce": 1,
   "main": "87963dc8e9d1987bdc4ebcf602d8f0e3661f42fa",
   "fix": "10e541b052d2cd7a1fcf09eeb936d6404b5bf5f2",
   "release": "v1.4.329",
-  "os": ["ubuntu-24.04", "windows-2025"],
-  "packages": "53084754037",
+  "os": ["macos-15"],
+  "packages": null,
   "rows": null,
-  "try": 16,
+  "try": 17,
   "trial": [
     {
-      "os": "windows-2025",
+      "os": "macos-15",
       "expect": 0,
-      "sessions": "91001 main:20:nolook fix:20:nolook; 91002 fix:20:nolook main:20:nolook; 91011 main:20:nolook fix:20:nolook; 91101 v329+main:20:nolook v329+fix:20:nolook; 91012 fix:20:nolook main:20:nolook; 91021 main:20:nolook fix:20:nolook; 91022 fix:20:nolook main:20:nolook; 91102 main+v329:20:nolook fix+v329:20:nolook; 91031 main:20:nolook fix:20:nolook; 91032 fix:20:nolook main:20:nolook; 91041 main:20:nolook fix:20:nolook; 91042 fix:20:nolook main:20:nolook; 91051 main:20:nolook fix:20:nolook; 91052 fix:20:nolook main:20:nolook; 91061 main:20:nolook fix:20:nolook; 91062 fix:20:nolook main:20:nolook; 91071 main:20:nolook fix:20:nolook; 91072 fix:20:nolook main:20:nolook"
-    },
-    {
-      "os": "windows-2025",
-      "expect": 0,
-      "sessions": "91003 main:20:nolook fix:20:nolook; 91004 fix:20:nolook main:20:nolook; 91013 main:20:nolook fix:20:nolook; 91101 main+fix:20:nolook fix+main:20:nolook; 91014 fix:20:nolook main:20:nolook; 91023 main:20:nolook fix:20:nolook; 91024 fix:20:nolook main:20:nolook; 91103 v329+main:20:nolook v329+fix:20:nolook; 91033 main:20:nolook fix:20:nolook; 91034 fix:20:nolook main:20:nolook; 91043 main:20:nolook fix:20:nolook; 91044 fix:20:nolook main:20:nolook; 91053 main:20:nolook fix:20:nolook; 91054 fix:20:nolook main:20:nolook; 91063 main:20:nolook fix:20:nolook; 91064 fix:20:nolook main:20:nolook"
-    },
-    {
-      "os": "windows-2025",
-      "expect": 0,
-      "sessions": "91005 main:20:nolook fix:20:nolook; 91006 fix:20:nolook main:20:nolook; 91015 main:20:nolook fix:20:nolook; 91101 main+v329:20:nolook fix+v329:20:nolook; 91016 fix:20:nolook main:20:nolook; 91025 main:20:nolook fix:20:nolook; 91026 fix:20:nolook main:20:nolook; 91103 main+fix:20:nolook fix+main:20:nolook; 91035 main:20:nolook fix:20:nolook; 91036 fix:20:nolook main:20:nolook; 91045 main:20:nolook fix:20:nolook; 91046 fix:20:nolook main:20:nolook; 91055 main:20:nolook fix:20:nolook; 91056 fix:20:nolook main:20:nolook; 91065 main:20:nolook fix:20:nolook; 91066 fix:20:nolook main:20:nolook"
-    },
-    {
-      "os": "windows-2025",
-      "expect": 0,
-      "sessions": "91007 main:20:nolook fix:20:nolook; 91008 fix:20:nolook main:20:nolook; 91017 main:20:nolook fix:20:nolook; 91102 v329+main:20:nolook v329+fix:20:nolook; 91018 fix:20:nolook main:20:nolook; 91027 main:20:nolook fix:20:nolook; 91028 fix:20:nolook main:20:nolook; 91103 main+v329:20:nolook fix+v329:20:nolook; 91037 main:20:nolook fix:20:nolook; 91038 fix:20:nolook main:20:nolook; 91047 main:20:nolook fix:20:nolook; 91048 fix:20:nolook main:20:nolook; 91057 main:20:nolook fix:20:nolook; 91058 fix:20:nolook main:20:nolook; 91067 main:20:nolook fix:20:nolook; 91068 fix:20:nolook main:20:nolook"
-    },
-    {
-      "os": "windows-2025",
-      "expect": 0,
-      "sessions": "91009 main:20:nolook fix:20:nolook; 91010 fix:20:nolook main:20:nolook; 91019 main:20:nolook fix:20:nolook; 91102 main+fix:20:nolook fix+main:20:nolook; 91020 fix:20:nolook main:20:nolook; 91029 main:20:nolook fix:20:nolook; 91030 fix:20:nolook main:20:nolook; 91039 main:20:nolook fix:20:nolook; 91040 fix:20:nolook main:20:nolook; 91049 main:20:nolook fix:20:nolook; 91050 fix:20:nolook main:20:nolook; 91059 main:20:nolook fix:20:nolook; 91060 fix:20:nolook main:20:nolook; 91069 main:20:nolook fix:20:nolook; 91070 fix:20:nolook main:20:nolook"
-    },
-    {
-      "os": "ubuntu-24.04",
-      "expect": 0,
-      "sessions": "90001 main:20:nolook fix:20:nolook; 90002 fix:20:nolook main:20:nolook; 90007 main:20:nolook fix:20:nolook; 90101 v329+main:20:nolook v329+fix:20:nolook; 90008 fix:20:nolook main:20:nolook; 90013 main:20:nolook fix:20:nolook; 90014 fix:20:nolook main:20:nolook; 90102 v329+main:20:nolook v329+fix:20:nolook; 90019 main:20:nolook fix:20:nolook; 90020 fix:20:nolook main:20:nolook; 90025 main:20:nolook fix:20:nolook; 90103 v329+main:20:nolook v329+fix:20:nolook; 90026 fix:20:nolook main:20:nolook; 90031 main:20:nolook fix:20:nolook; 90032 fix:20:nolook main:20:nolook; 90037 main:20:nolook fix:20:nolook; 90038 fix:20:nolook main:20:nolook; 90043 main:20:nolook fix:20:nolook; 90044 fix:20:nolook main:20:nolook; 90049 main:20:nolook fix:20:nolook; 90050 fix:20:nolook main:20:nolook; 90055 main:20:nolook fix:20:nolook; 90056 fix:20:nolook main:20:nolook; 90061 main:20:nolook fix:20:nolook; 90062 fix:20:nolook main:20:nolook; 90067 main:20:nolook fix:20:nolook; 90068 fix:20:nolook main:20:nolook"
-    },
-    {
-      "os": "ubuntu-24.04",
-      "expect": 0,
-      "sessions": "90003 main:20:nolook fix:20:nolook; 90004 fix:20:nolook main:20:nolook; 90009 main:20:nolook fix:20:nolook; 90101 main+fix:20:nolook fix+main:20:nolook; 90010 fix:20:nolook main:20:nolook; 90015 main:20:nolook fix:20:nolook; 90016 fix:20:nolook main:20:nolook; 90102 main+fix:20:nolook fix+main:20:nolook; 90021 main:20:nolook fix:20:nolook; 90022 fix:20:nolook main:20:nolook; 90027 main:20:nolook fix:20:nolook; 90103 main+fix:20:nolook fix+main:20:nolook; 90028 fix:20:nolook main:20:nolook; 90033 main:20:nolook fix:20:nolook; 90034 fix:20:nolook main:20:nolook; 90039 main:20:nolook fix:20:nolook; 90040 fix:20:nolook main:20:nolook; 90045 main:20:nolook fix:20:nolook; 90046 fix:20:nolook main:20:nolook; 90051 main:20:nolook fix:20:nolook; 90052 fix:20:nolook main:20:nolook; 90057 main:20:nolook fix:20:nolook; 90058 fix:20:nolook main:20:nolook; 90063 main:20:nolook fix:20:nolook; 90064 fix:20:nolook main:20:nolook; 90069 main:20:nolook fix:20:nolook; 90070 fix:20:nolook main:20:nolook"
-    },
-    {
-      "os": "ubuntu-24.04",
-      "expect": 0,
-      "sessions": "90005 main:20:nolook fix:20:nolook; 90006 fix:20:nolook main:20:nolook; 90011 main:20:nolook fix:20:nolook; 90101 main+v329:20:nolook fix+v329:20:nolook; 90012 fix:20:nolook main:20:nolook; 90017 main:20:nolook fix:20:nolook; 90018 fix:20:nolook main:20:nolook; 90102 main+v329:20:nolook fix+v329:20:nolook; 90023 main:20:nolook fix:20:nolook; 90024 fix:20:nolook main:20:nolook; 90029 main:20:nolook fix:20:nolook; 90103 main+v329:20:nolook fix+v329:20:nolook; 90030 fix:20:nolook main:20:nolook; 90035 main:20:nolook fix:20:nolook; 90036 fix:20:nolook main:20:nolook; 90041 main:20:nolook fix:20:nolook; 90042 fix:20:nolook main:20:nolook; 90047 main:20:nolook fix:20:nolook; 90048 fix:20:nolook main:20:nolook; 90053 main:20:nolook fix:20:nolook; 90054 fix:20:nolook main:20:nolook; 90059 main:20:nolook fix:20:nolook; 90060 fix:20:nolook main:20:nolook; 90065 main:20:nolook fix:20:nolook; 90066 fix:20:nolook main:20:nolook; 90071 main:20:nolook fix:20:nolook; 90072 fix:20:nolook main:20:nolook"
+      "sessions": "95001 main:20:nolook fix:20:nolook v329+fix:20:nolook; 95002 fix:20:nolook v329+fix:20:nolook main:20:nolook; 95003 v329+fix:20:nolook main:20:nolook fix:20:nolook"
     }
   ]
 }
