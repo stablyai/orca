@@ -9,6 +9,7 @@ import {
   type BotRosterServer
 } from '../../../shared/bot-roster'
 import { BOT_AGENTS } from '../../../shared/bot-types'
+import { sharedHostKey } from '#shared/remote-runtime/pairing/shared-host-keys'
 import { withTimeoutResult } from '../../../shared/concurrency/promise-timeout-fallback'
 import type { RuntimeOrchestrationEnvelope } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
@@ -99,9 +100,10 @@ export async function readPairedBotRosters(
           return { environmentId, server, unreachable: true }
         }
         const answer = PairedRoster.parse(answered.value)
+        const share = sharedAgentFacts(environmentId)
         const bots = answer.bots.slice(0, PAIRED_ROSTER_MAX_BOTS).flatMap((value) => {
           const entry = PairedRosterEntry.safeParse(value)
-          return entry.success ? [{ ...entry.data, server }] : []
+          return entry.success ? [{ ...entry.data, ...share(entry.data), server }] : []
         })
         return { environmentId, server, bots }
       } catch {
@@ -200,6 +202,17 @@ export function withPairedBotRosters(
       'unreachable' in server ? [{ name: server.server.name }] : []
     )
   }
+}
+
+/** What an agent's share says of it: its host answers a teammate without its purpose. */
+function sharedAgentFacts(environmentId: string) {
+  const host = sharedHostKey(environmentId)
+  const sharedBy = cleanRosterText(host?.ownerName ?? '', PAIRED_ROSTER_NAME_MAX_LENGTH)
+  const purpose = cleanRosterText(host?.purpose ?? '', BOT_SPECIALTY_MAX_LENGTH)
+  return ({ specialty }: Pick<BotRosterEntry, 'specialty'>) => ({
+    specialty: specialty ?? (purpose || null),
+    ...(sharedBy ? { sharedBy } : {})
+  })
 }
 
 function pairedRosterServer(

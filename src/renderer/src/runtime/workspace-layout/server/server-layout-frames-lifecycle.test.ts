@@ -275,9 +275,10 @@ describe('paired server layout frames lifecycle', () => {
     expect(tabs()).toEqual([first, second])
   })
 
-  it.each([false, true])(
+  it.each(['never', 'before the answer', 'while waiting for the frame'] as const)(
     "keeps the first streamed tab across a new thread's first frame unless closed (close: %s)",
-    async (close) => {
+    async (closing) => {
+      const close = closing !== 'never'
       const key = 'folder:new-thread'
       const before = useAppStore.getState()
       const entry = runtimeStatusEntry('runtime-1', true)
@@ -311,12 +312,25 @@ describe('paired server layout frames lifecycle', () => {
           if (method === 'browser.tabCreate') {
             const page = params.page
             pages.add(page)
-            if (close) {
+            const closeTab = () => {
               const state = useAppStore.getState()
               state.closeBrowserTab(state.browserTabsByWorktree[key]![0]!.id)
             }
-            const layout = serverLayout([browserTab(page)])
-            await send({ ...layout, browserTabs: [{ id: page, createdAt: NOW, pageIds: [page] }] })
+            const layout = {
+              ...serverLayout([browserTab(page)]),
+              browserTabs: [{ id: page, createdAt: NOW, pageIds: [page] }]
+            }
+            if (closing === 'while waiting for the frame') {
+              void settle().then(() => {
+                closeTab()
+                return send(layout)
+              })
+              return { ok: true, result: { browserPageId: page, frameSeq: seq + 1 } }
+            }
+            if (close) {
+              closeTab()
+            }
+            await send(layout)
             return { ok: true, result: { browserPageId: page, frameSeq: seq } }
           }
           if (method === 'browser.tabClose') {
