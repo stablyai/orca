@@ -115,8 +115,6 @@ export type ResolveDispatchInput = {
         state: 'pending'
         turnScope: AgentJournalTurnScope
         carries?: readonly string[]
-        /** When its preparation began; the row's own time otherwise. */
-        handedOverAt?: number
       }
     /** Generate both legacy reason text and typed rejection with agentSessionFailureWords. */
     | ({
@@ -174,8 +172,6 @@ export type JournalLifecycleBatchInput = {
   /** Atomically reject queued sends before the batch; skip the batch when none remain. */
   rejectsQueued?: AgentJournalDispatchRejection
   keepFailedStart?: boolean
-  /** Preparation exhausted without writing, even if the handover was already saved. */
-  returnCard?: true
 }
 
 export type JournalSubmissionInput = {
@@ -222,7 +218,6 @@ export type JournalCommandOpenInput = Pick<
   'clientMessageId' | 'fence' | 'turnScope'
 > & { submittedAt: number }
 
-/** Reads what a queued send will carry; only its claim marks the send handed over. */
 export type JournalHandoverInput = Pick<
   Extract<ResolveDispatchInput, { state: 'pending' }>,
   'clientMessageId' | 'fence' | 'turnScope'
