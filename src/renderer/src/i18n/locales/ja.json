@@ -35813,7 +35813,7 @@
       "noMatch": "{{query}} に一致する結果はありません",
       "owner": "オーナー",
       "peopleWithAccess": "アクセス権のあるメンバー",
-      "accessWarningTeam": "共有相手は、{{host}}とあなたのアカウントに、あなたと同じようにアクセスできる場合があります。",
+      "accessWarningTeam": "共有相手は、{{host}} とあなたのアカウントに、あなたと同じようにアクセスできる場合があります。",
       "fullAccess": "フルアクセス",
       "remove": "削除",
       "removePerson": "{{name}} を削除",
@@ -35857,12 +35857,12 @@
       "teammate": "チームメイト",
       "everyone": {
         "title": "チーム全員",
-        "tooMany": "{{team}}は人数が多すぎます。ボットを共有できるのは{{max}}人までです。",
-        "paused": "現在、Orcaが{{team}}のメンバーを確認できないため、一時停止中です。",
-        "unreadable": "現在、Orcaはチームを通じて{{agent}}を使える人を読み取れません。",
-        "leftOutOne": "{{team}}の1人がまだ{{agent}}を使えません。ボットを共有できるのは{{max}}人までです。",
-        "leftOutMany": "{{team}}の{{people}}人がまだ{{agent}}を使えません。ボットを共有できるのは{{max}}人までです。",
-        "what": "{{team}}のメンバーは{{agent}}を使えます。管理者は変更したり、{{host}}を使ったりすることもできます。"
+        "tooMany": "{{team}} は人数が多すぎます。ボットを共有できるのは {{max}} 人までです。",
+        "paused": "現在、Orca が {{team}} のメンバーを確認できないため、一時停止中です。",
+        "unreadable": "現在、Orca はチームを通じて {{agent}} を使える人を読み取れません。",
+        "leftOutOne": "{{team}} の 1 人がまだ {{agent}} を使えません。ボットを共有できるのは {{max}} 人までです。",
+        "leftOutMany": "{{team}} の {{people}} 人がまだ {{agent}} を使えません。ボットを共有できるのは {{max}} 人までです。",
+        "what": "{{team}} のメンバーは {{agent}} を使えます。管理者は変更したり、{{host}} を使ったりすることもできます。"
       },
       "member": "メンバー"
     },
