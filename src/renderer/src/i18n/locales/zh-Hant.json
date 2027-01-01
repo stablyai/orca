@@ -29829,6 +29829,12 @@
       "updateRuntime": "更新遠端執行環境以更改工作區連結",
       "updateRuntimeSafely": "更新遠端執行環境以安全地更改工作區連結"
     },
+    "githubNumberChoice": {
+      "unchecked": "無法在 {{repos}} 中檢查 #{{number}}。",
+      "more": "另外 {{count}} 個",
+      "pickOne": "#{{number}} 存在於 {{repos}} 中。請選擇一個。",
+      "pickFound": "請選擇找到的結果以使用它。"
+    },
     "activity": {
       "active": "使用中",
       "done": "完成",
@@ -35335,7 +35341,7 @@
       "deleteWorkerRunning": "它的資料夾中仍有一個不是由它啟動的工作者在執行。請先停止它，再刪除 bot。",
       "deleteSharedWorkspace": "另一個 bot 正在使用這個 bot 的工作區，因此無法刪除。",
       "deleteTrashFailed": "無法將它的檔案移至垃圾桶，因此沒有刪除任何內容。",
-      "deleteRecycleBinFailed": "無法將它的檔案移至資源回收筒，因此沒有刪除任何內容。",
+      "deleteRecycleBinFailed": "可能仍有程式開啟著它的某個檔案，因此沒有刪除任何內容。請關閉該程式，然後再試一次。",
       "deleteUnfinished": "這個 bot 的其中一個聊天無法刪除。請再次刪除 bot 以完成。"
     },
     "google": {

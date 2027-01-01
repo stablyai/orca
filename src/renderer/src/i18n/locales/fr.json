@@ -30513,6 +30513,12 @@
       "updateRuntime": "Mettez à jour le runtime distant pour modifier les liens de l'espace de travail",
       "updateRuntimeSafely": "Mettez à jour le runtime distant pour modifier les liens de l'espace de travail en toute sécurité"
     },
+    "githubNumberChoice": {
+      "unchecked": "Impossible de vérifier #{{number}} dans {{repos}}.",
+      "more": "{{count}} autres",
+      "pickOne": "#{{number}} existe dans {{repos}}. Choisissez-en un.",
+      "pickFound": "Choisissez le résultat trouvé pour l’utiliser."
+    },
     "activity": {
       "active": "Actif",
       "working": "En cours",
@@ -35515,7 +35521,7 @@
       "deleteWorkerRunning": "Un worker qu'il n'a pas lancé tourne encore dans son dossier. Arrêtez-le, puis supprimez le bot.",
       "deleteSharedWorkspace": "Un autre bot utilise l'espace de travail de ce bot, il ne peut donc pas être supprimé.",
       "deleteTrashFailed": "Impossible de déplacer ses fichiers vers la Corbeille. Rien n'a été supprimé.",
-      "deleteRecycleBinFailed": "Impossible de déplacer ses fichiers vers la Corbeille. Rien n'a été supprimé.",
+      "deleteRecycleBinFailed": "Un programme a peut-être encore l'un de ses fichiers ouvert. Rien n'a été supprimé. Fermez-le, puis réessayez.",
       "deleteUnfinished": "Une des discussions de ce bot n'a pas pu être supprimée. Supprimez à nouveau le bot pour terminer."
     },
     "google": {

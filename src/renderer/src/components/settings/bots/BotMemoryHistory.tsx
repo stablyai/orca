@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ChevronRight, Minus, Pencil, Plus, RotateCcw, Sparkles, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { BotChangedLines } from '@/components/bots/wishes/BotChangedLines'
 import { SettingsInsetGroup } from '@/components/bots/settings-view/BotSettingsRows'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -11,7 +12,7 @@ import type { BotMemoryHistoryView } from '#shared/bots/soul-memory/bot-memory-h
 import {
   botMemoryHistoryAuthor,
   botMemoryHistoryKind,
-  botMemoryHistoryLine,
+  botMemoryHistoryRows,
   botMemoryHistorySummary,
   type BotMemoryHistoryKind
 } from '#shared/bots/soul-memory/bot-memory-history-copy'
@@ -89,26 +90,7 @@ function Row({
       </button>
       {open ? (
         <div className="mt-2.5 ml-6.5 space-y-2">
-          <div className="overflow-hidden rounded-md font-mono text-2xs leading-[17px]">
-            {row.change.removed.map((entry, at) => (
-              <div
-                key={`-${at}`}
-                className="flex gap-1.5 bg-[var(--diff-removed-background)] px-2 py-1 wrap-anywhere text-chat-diff-removed"
-              >
-                <span className="shrink-0 select-none">−</span>
-                <span className="min-w-0">{botMemoryHistoryLine(entry)}</span>
-              </div>
-            ))}
-            {row.change.added.map((entry, at) => (
-              <div
-                key={`+${at}`}
-                className="flex gap-1.5 bg-[var(--diff-added-background)] px-2 py-1 wrap-anywhere text-chat-diff-added"
-              >
-                <span className="shrink-0 select-none">+</span>
-                <span className="min-w-0">{botMemoryHistoryLine(entry)}</span>
-              </div>
-            ))}
-          </div>
+          <BotChangedLines rows={botMemoryHistoryRows(row.change)} />
           {row.undoable ? (
             <div className="flex justify-end">
               <Button type="button" size="xs" variant="ghost" onClick={onUndo}>
