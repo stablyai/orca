@@ -86,8 +86,11 @@ export type EmulatorControlStream = {
   sendDigitalCrown: (delta: number) => boolean
 }
 
+/** `owner: null` means the pane that pressed it closed before the release could be sent. */
+type HeldHardwareButton = { owner: object | null; frame: ServeSimHardwareButtonFrame }
+
 // Keyed by socket URL so a release reaches only the device that got the press; module scope outlives a pane reopen.
-const heldButtonsByUrl = new Map<string, Map<string, ServeSimHardwareButtonFrame>>()
+const heldButtonsByUrl = new Map<string, Set<HeldHardwareButton>>()
 
 /** Simulator hardware buttons and crown over the serve-sim socket; Android has none, so `available` is false. */
 function useServeSimHardwareInput(
@@ -95,6 +98,8 @@ function useServeSimHardwareInput(
   wsUrl: string | undefined,
   available: boolean
 ) {
+  // Panes showing one device share its URL; each releases only its own presses and orphaned ones.
+  const [owner] = useState(() => ({}))
   const send = useCallback(
     (frame: Uint8Array<ArrayBuffer>): boolean => {
       const ws = available ? getOpenSocket() : null
@@ -117,11 +122,14 @@ function useServeSimHardwareInput(
         return false
       }
       if (wsUrl) {
-        const held = heldButtonsByUrl.get(wsUrl) ?? new Map()
+        const held = heldButtonsByUrl.get(wsUrl) ?? new Set()
+        for (const entry of held) {
+          if (entry.owner === owner && entry.frame.button === button.button) {
+            held.delete(entry)
+          }
+        }
         if (button.phase === 'down') {
-          held.set(button.button, button)
-        } else {
-          held.delete(button.button)
+          held.add({ owner, frame: button })
         }
         if (held.size > 0) {
           heldButtonsByUrl.set(wsUrl, held)
@@ -131,7 +139,7 @@ function useServeSimHardwareInput(
       }
       return true
     },
-    [send, wsUrl]
+    [owner, send, wsUrl]
   )
 
   const sendDigitalCrown = useCallback(
@@ -139,21 +147,30 @@ function useServeSimHardwareInput(
     [send]
   )
 
-  /** serve-sim keeps a button pressed when its socket drops, so a release waits until one can be sent. */
-  const releaseHeldButtons = useCallback((): void => {
-    const held = wsUrl ? heldButtonsByUrl.get(wsUrl) : undefined
-    if (!held || !wsUrl) {
-      return
-    }
-    for (const [name, button] of held) {
-      if (send(encodeServeSimHardwareButtonFrame({ ...button, phase: 'up' }))) {
-        held.delete(name)
+  /** serve-sim keeps a button pressed when its socket drops, so a release waits until one can be sent.
+   *  `disown` hands presses still unsent to the next pane on this URL. */
+  const releaseHeldButtons = useCallback(
+    (disown = false): void => {
+      const held = wsUrl ? heldButtonsByUrl.get(wsUrl) : undefined
+      if (!held || !wsUrl) {
+        return
       }
-    }
-    if (held.size === 0) {
-      heldButtonsByUrl.delete(wsUrl)
-    }
-  }, [send, wsUrl])
+      for (const entry of held) {
+        if (entry.owner !== owner && entry.owner !== null) {
+          continue
+        }
+        if (send(encodeServeSimHardwareButtonFrame({ ...entry.frame, phase: 'up' }))) {
+          held.delete(entry)
+        } else if (disown) {
+          entry.owner = null
+        }
+      }
+      if (held.size === 0) {
+        heldButtonsByUrl.delete(wsUrl)
+      }
+    },
+    [owner, send, wsUrl]
+  )
 
   return { sendHardwareButton, sendDigitalCrown, releaseHeldButtons }
 }
@@ -304,7 +321,7 @@ export function useEmulatorControlStream(
         } catch {}
       }
       lastTouchRef.current = null
-      releaseHeldButtons()
+      releaseHeldButtons(true)
       if (ws) {
         wsRef.current = null
         ws.close()
