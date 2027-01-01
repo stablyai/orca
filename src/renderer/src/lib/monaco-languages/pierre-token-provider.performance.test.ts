@@ -414,6 +414,66 @@ it('idle_sweep_and_finalization_share_cleanup_and_timer_lifecycle', async () => 
     expect(weakHooks.unregistered).toEqual([firstReg.unregisterToken, secondReg.unregisterToken])
     expect(weakHooks.registrations).toHaveLength(0)
     expect(vi.getTimerCount()).toBe(0)
+
+    provider.tokenize('int rearmed = 1', provider.getInitialState())
+    expect(created).toHaveLength(3)
+    expect(weakHooks.registrations).toHaveLength(1)
+    expect(vi.getTimerCount()).toBe(1)
+    const [thirdReg] = weakHooks.registrations
+
+    vi.advanceTimersByTime(60_000)
+    expect(created[2].disposeCount).toBe(1)
+    expect(weakHooks.unregistered).toEqual([
+      firstReg.unregisterToken,
+      secondReg.unregisterToken,
+      thirdReg.unregisterToken
+    ])
+    expect(weakHooks.registrations).toHaveLength(0)
+    expect(vi.getTimerCount()).toBe(0)
+
+    const sessionA = provider.tokenize('int a0 = 1', provider.getInitialState()).endState
+    expect(created).toHaveLength(4)
+    expect(vi.getTimerCount()).toBe(1)
+    const regA = weakHooks.registrations[0]
+
+    vi.advanceTimersByTime(30_000)
+    provider.tokenize('int b0 = 1', provider.getInitialState())
+    expect(created).toHaveLength(5)
+    expect(vi.getTimerCount()).toBe(1)
+    const regB = weakHooks.registrations[1]
+
+    vi.advanceTimersByTime(10_000)
+    provider.tokenize('int a1 = 2', sessionA)
+    expect(created).toHaveLength(5)
+    expect(vi.getTimerCount()).toBe(1)
+
+    vi.advanceTimersByTime(20_000)
+    expect(created[3].disposeCount).toBe(0)
+    expect(created[4].disposeCount).toBe(0)
+    expect(vi.getTimerCount()).toBe(1)
+
+    vi.advanceTimersByTime(30_000)
+    expect(created[3].disposeCount).toBe(0)
+    expect(created[4].disposeCount).toBe(1)
+    expect(weakHooks.unregistered).toEqual([
+      firstReg.unregisterToken,
+      secondReg.unregisterToken,
+      thirdReg.unregisterToken,
+      regB.unregisterToken
+    ])
+    expect(vi.getTimerCount()).toBe(1)
+
+    vi.advanceTimersByTime(10_000)
+    expect(created[3].disposeCount).toBe(1)
+    expect(weakHooks.unregistered).toEqual([
+      firstReg.unregisterToken,
+      secondReg.unregisterToken,
+      thirdReg.unregisterToken,
+      regB.unregisterToken,
+      regA.unregisterToken
+    ])
+    expect(weakHooks.registrations).toHaveLength(0)
+    expect(vi.getTimerCount()).toBe(0)
   } finally {
     vi.useRealTimers()
   }
