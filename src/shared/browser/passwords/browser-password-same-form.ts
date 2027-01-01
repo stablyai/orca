@@ -1,7 +1,35 @@
-import type { BrowserPasswordFormSummary } from './browser-passwords-types'
+import type {
+  BrowserPasswordFormSummary,
+  BrowserPasswordGuestCapture
+} from './browser-passwords-types'
 
 // Proton's rule: a form still on screen this long after submit means the login failed.
 export const BROWSER_PASSWORD_SAME_DOCUMENT_FAILURE_MS = 6000
+
+export function samePasswordInput(
+  a: BrowserPasswordGuestCapture,
+  b: BrowserPasswordGuestCapture
+): boolean {
+  return (
+    a.formSignature === b.formSignature &&
+    a.action === b.action &&
+    a.username === b.username &&
+    a.password === b.password &&
+    a.newPassword === b.newPassword
+  )
+}
+
+// Chromium already canonicalizes form and navigation URLs. Never parse a potentially large GET query.
+export function targetsPasswordAction(
+  url: string | undefined,
+  action: string | null | undefined
+): boolean {
+  if (!action || !url?.startsWith(action)) {
+    return false
+  }
+  const next = url[action.length]
+  return next === undefined || next === '?' || next === '#'
+}
 
 export function isSamePasswordFormKind(
   formKind: BrowserPasswordFormSummary['kind'],
@@ -30,7 +58,11 @@ export function isSameBrowserPasswordForm(
     return true
   }
   // Only treat equal actions as a positive match so rotating retry paths still fall through to field names.
-  if (form.action && form.action === submitted.action) {
+  if (
+    form.action &&
+    (form.action === submitted.action ||
+      targetsPasswordAction(form.action, submitted.submitterAction))
+  ) {
     // Allow a password step reloading back to its username step, while separating signup/change from login.
     return sameKind || form.kind === 'username-only'
   }

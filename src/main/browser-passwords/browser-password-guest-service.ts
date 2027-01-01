@@ -160,6 +160,7 @@ function installGuestHandlers(): void {
   )
   const readSig = (payload: unknown): string | null =>
     readBrowserPasswordToken(payload, 'formSignature')
+  onGuest(channels.retryNavigation, readSig, (ctx, sig) => ctx.state.tracker.retryNavigation(sig))
   onGuest(channels.formGone, readSig, (ctx, sig) => ctx.state.tracker.formGone(sig))
   onGuest(channels.formReturned, readSig, (ctx, sig) => ctx.state.tracker.formReturned(sig))
   onGuest(channels.pageForms, readBrowserPasswordFormSummaries, (ctx, forms) =>

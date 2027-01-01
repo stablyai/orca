@@ -9,7 +9,10 @@ import type {
   BrowserPasswordGuestSubmitted,
   BrowserPasswordSubmitSource
 } from '../../../shared/browser/passwords/browser-passwords-types'
-import { BROWSER_PASSWORD_SAME_DOCUMENT_FAILURE_MS } from '../../../shared/browser/passwords/browser-password-same-form'
+import {
+  BROWSER_PASSWORD_SAME_DOCUMENT_FAILURE_MS,
+  samePasswordInput
+} from '../../../shared/browser/passwords/browser-password-same-form'
 import { PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS } from './browser-password-guest-channels'
 import type { BrowserPasswordGuestPort } from './browser-password-guest-port'
 import {
@@ -29,7 +32,7 @@ import {
 } from './browser-password-form-match'
 
 export type BrowserPasswordSubmitTracker = {
-  onSubmit: (event: Event) => void
+  onSubmit: (event: SubmitEvent) => void
   onKeyDown: (event: KeyboardEvent) => void
   onClick: (event: Event) => void
   /** Called after DOM mutations settle while a submitted form is being watched. */
@@ -48,6 +51,7 @@ type SubmitTrackerContext = {
   prepareScan?: () => void
 }
 
+const OVERRIDES = '[formaction],[formtarget]'
 const SUBMIT_CONTROL_SELECTOR =
   'button, input[type="submit"], input[type="button"], input[type="image"], [role="button"]'
 const SUBMIT_WORDS_PATTERN =
@@ -64,6 +68,7 @@ const SAME_DOCUMENT_RETRACTION_MS = 10_000
 
 type WatchedSubmission = {
   snapshot: WatchedFormSnapshot
+  replacement: boolean
   submittedAt: number
   goneAt: number | null
   reportedGone: boolean
@@ -90,6 +95,49 @@ function findSubmitControl(event: Event): Element | null {
   return null
 }
 
+function isSubmitter(control: unknown): control is HTMLButtonElement | HTMLInputElement {
+  return (
+    (control instanceof HTMLButtonElement || control instanceof HTMLInputElement) &&
+    (control.type === 'submit' || control.type === 'image')
+  )
+}
+
+function submitterActionOf(
+  root: BrowserPasswordFormRoot,
+  submitter?: Element | null
+): string | null | undefined {
+  if (!(root instanceof HTMLFormElement)) {
+    return undefined
+  }
+  const button = isSubmitter(submitter) ? submitter : null
+  const target =
+    button?.getAttribute('formtarget') ??
+    root.getAttribute('target') ??
+    document.querySelector('base[target]')?.getAttribute('target')
+  if (target && !/^_(self|top|parent)$/i.test(target)) {
+    return null
+  }
+  if (!button?.hasAttribute('formaction')) {
+    return undefined
+  }
+  const url = URL.parse(button.formAction)
+  return url && (url.protocol === 'https:' || url.protocol === 'http:')
+    ? `${url.origin}${url.pathname}`
+    : null
+}
+
+function hasSubmitterOverride(root: BrowserPasswordFormRoot): boolean {
+  const tree = root.getRootNode()
+  if (root instanceof HTMLFormElement && (tree instanceof Document || tree instanceof ShadowRoot)) {
+    for (const control of tree.querySelectorAll(OVERRIDES)) {
+      if (isSubmitter(control) && control.form === root) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
 function hasTypedValue(capture: BrowserPasswordGuestCapture): boolean {
   return capture.username !== null || capture.password !== null || capture.newPassword !== null
 }
@@ -101,8 +149,9 @@ function hasSecretValue(capture: BrowserPasswordGuestCapture): boolean {
 export function createBrowserPasswordSubmitTracker(
   context: SubmitTrackerContext
 ): BrowserPasswordSubmitTracker {
-  let lastGesture: { signature: string; values: string; at: number } | null = null
+  let lastGesture: { capture: BrowserPasswordGuestSubmitted; at: number } | null = null
   let watched: WatchedSubmission | null = null
+  let pendingEnter: ReturnType<typeof setTimeout> | undefined
 
   const clearWatched = (): void => {
     if (watched?.settleTimer !== null && watched?.settleTimer !== undefined) {
@@ -164,17 +213,38 @@ export function createBrowserPasswordSubmitTracker(
     entry.settleTimer = setTimeout(finishSettle, delay)
   }
 
-  const report = (form: ScannedPasswordForm, source: BrowserPasswordSubmitSource): void => {
+  const report = (
+    form: ScannedPasswordForm,
+    source: BrowserPasswordSubmitSource,
+    submitter?: Element | null
+  ): void => {
+    clearTimeout(pendingEnter)
     context.flushTyped()
     const capture = context.captureOf(form)
     if (!hasTypedValue(capture)) {
       return
     }
-    const values = JSON.stringify([capture.username, capture.password, capture.newPassword])
+    // Prefer a real submitter to distinguish alternate routes and a blocked repeat Enter.
+    if (
+      source === 'enter' &&
+      ((lastGesture && samePasswordInput(lastGesture.capture, capture)) ||
+        hasSubmitterOverride(form.root))
+    ) {
+      pendingEnter = setTimeout(
+        () => submit(form, { ...capture, source, submitterAction: null }),
+        0
+      )
+    } else {
+      submit(form, { ...capture, source, submitterAction: submitterActionOf(form.root, submitter) })
+    }
+  }
+
+  const submit = (form: ScannedPasswordForm, capture: BrowserPasswordGuestSubmitted): void => {
     const now = performance.now()
     if (
-      lastGesture?.signature === form.signature &&
-      lastGesture.values === values &&
+      lastGesture &&
+      samePasswordInput(lastGesture.capture, capture) &&
+      lastGesture.capture.submitterAction === capture.submitterAction &&
       now - lastGesture.at < SAME_GESTURE_MS
     ) {
       return
@@ -190,15 +260,21 @@ export function createBrowserPasswordSubmitTracker(
       // A fast retry or return of the previous form before the 500ms DOM check retracts its offer.
       reportFormReturned(watched)
     }
-    lastGesture = { signature: form.signature, values, at: now }
-    const payload: BrowserPasswordGuestSubmitted = { ...capture, source }
-    context.port.send(PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS.submitted, payload)
+    lastGesture = { capture, at: now }
+    context.port.send(PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS.submitted, capture)
     if (!hasSecretValue(capture)) {
       return
     }
+    const replacement = Boolean(
+      watched &&
+      !watched.snapshot.root.deref()?.isConnected &&
+      form.root instanceof HTMLFormElement &&
+      matchesWatchedForm(context.scanner, form, watched.snapshot)
+    )
     clearWatched()
     watched = {
       snapshot: snapshotWatchedForm(form, context.scanner.summaryOf(form)),
+      replacement,
       submittedAt: now,
       goneAt: null,
       reportedGone: false,
@@ -206,10 +282,44 @@ export function createBrowserPasswordSubmitTracker(
     }
   }
 
-  const reportRoot = (root: BrowserPasswordFormRoot, source: BrowserPasswordSubmitSource): void => {
+  // Only the replacement's native submission can distinguish its retry from an older redirect.
+  window.navigation?.addEventListener('navigate', (event) => {
+    if (!event.isTrusted || event.defaultPrevented || event.destination.sameDocument) {
+      return
+    }
+    clearTimeout(pendingEnter)
+    const entry = watched
+    if (!entry?.replacement) {
+      return
+    }
+    const source = event.sourceElement
+    const root = isSubmitter(source) ? source.form : source
+    if (root && root === entry.snapshot.root.deref()) {
+      // A later page listener can still cancel this load or intercept it in the current document.
+      const retract = (): void => {
+        if (watched === entry) {
+          reportFormReturned(entry)
+        }
+      }
+      event.signal.addEventListener('abort', retract, { once: true })
+      window.navigation.addEventListener('currententrychange', retract, {
+        once: true,
+        signal: event.signal
+      })
+      context.port.send(PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS.retryNavigation, {
+        formSignature: entry.snapshot.summary.formSignature
+      })
+    }
+  })
+
+  const reportRoot = (
+    root: BrowserPasswordFormRoot,
+    source: BrowserPasswordSubmitSource,
+    submitter?: Element | null
+  ): void => {
     const form = context.scanner.scan().find((candidate) => candidate.root === root)
     if (form) {
-      report(form, source)
+      report(form, source, submitter)
     }
   }
 
@@ -217,7 +327,7 @@ export function createBrowserPasswordSubmitTracker(
     onSubmit(event) {
       const target = event.composedPath()[0]
       if (event.isTrusted && target instanceof HTMLFormElement) {
-        reportRoot(formRootOf(target), 'submit')
+        reportRoot(formRootOf(target), 'submit', event.submitter)
       }
     },
     onKeyDown(event) {
@@ -233,7 +343,7 @@ export function createBrowserPasswordSubmitTracker(
     onClick(event) {
       const control = event.isTrusted ? findSubmitControl(event) : null
       if (control) {
-        reportRoot(formRootOf(control), 'button')
+        reportRoot(formRootOf(control), 'button', control)
       }
     },
     checkFormGone() {
@@ -274,6 +384,7 @@ export function createBrowserPasswordSubmitTracker(
       scheduleSettle(watched)
     },
     reset() {
+      clearTimeout(pendingEnter)
       clearWatched()
     }
   }
