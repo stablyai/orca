@@ -7,6 +7,7 @@ import {
 import { githubProjectIdentityKey, type GitHubProjectIdentity } from './project-identity'
 
 const GITHUB_PROJECT_PICKER_QUERY_MAX_BYTES = 2 * 1024
+const QUERY_WORD_SEPARATOR = /\s+/
 
 function isGitHubProjectPickerQueryTooLarge(
   query: string,
@@ -35,7 +36,7 @@ export function filterGitHubProjectPickerProjects<
 
   const pinnedKeys = new Set(pinned.map(githubProjectIdentityKey))
   const recentKeys = new Set(recent.map(githubProjectIdentityKey))
-  const composedQuery = toComposedSearchQuery(foldSearchText(trimmedQuery))
+  const words = foldSearchText(trimmedQuery).split(QUERY_WORD_SEPARATOR).map(toComposedSearchQuery)
 
   return projects.filter((project) => {
     const key = githubProjectIdentityKey(project)
@@ -45,10 +46,14 @@ export function filterGitHubProjectPickerProjects<
     if (!trimmedQuery) {
       return true
     }
-    return (
-      includesComposedSearchText(foldSearchText(project.title), composedQuery) ||
-      includesComposedSearchText(foldSearchText(project.owner), composedQuery) ||
-      String(project.number).includes(composedQuery.lower)
+    const title = foldSearchText(project.title)
+    const owner = foldSearchText(project.owner)
+    const number = `#${project.number}`
+    return words.every(
+      (word) =>
+        includesComposedSearchText(title, word) ||
+        includesComposedSearchText(owner, word) ||
+        number.includes(word.lower)
     )
   })
 }

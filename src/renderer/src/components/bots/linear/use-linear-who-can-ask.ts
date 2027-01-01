@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
-import { botLinearWorksAs, useBotLinearRead } from '@/lib/bot-linear-state'
+import { botLinearWorksAs, useBotLinearRead } from '@/lib/bots/connectors/bot-linear-state'
 import { botLinearCalls } from '@/lib/bot-connector-host-calls'
 import { linearMembersOf, type Bot, type BotLinear } from '#shared/bot-types'
 import { CONNECTOR_CLIENT_LIMITS } from '#shared/connectors/connector-cloud-contract'
