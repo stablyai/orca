@@ -93,6 +93,9 @@ const IN_PLACE: {
   botItemCommentMail: () => {
     throw new Error('botItemCommentMail needs an orchestration database file')
   },
+  unreadReportDispatches: () => {
+    throw new Error('unreadReportDispatches needs an orchestration database file')
+  },
   inboxReply: readInboxReply,
   // Why: importing this query here would load it on main; only the thread runs it.
   workerHandoffs: () => {

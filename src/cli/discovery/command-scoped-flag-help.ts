@@ -23,6 +23,16 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     bot: '--bot <id-or-name>     Bot to rename (also accepted positionally)',
     name: '--name <new-name>      New display name'
   },
+  'bot change': {
+    file: '--file soul|memory     What to change; also accepted positionally',
+    old: "--old <lines>          Whole lines to change or remove, as they stand there; --old='---' for a line that starts with --",
+    new: '--new <lines>          What stands there instead, or what to add',
+    title:
+      '--title <text>         The change in 2 to 4 words (at most 25 characters), lowercase unless a name: keep reports shorter',
+    why: '--why <text>           Who wants it and what for, in one sentence (at most 120 characters)',
+    request:
+      '--request <id>         Send a new version of the request, by the id in the answer you got'
+  },
   'bot item add': {
     title: BOT_ITEM_TITLE_HELP,
     for: '--for bot:<name>       Make the item for another bot'
