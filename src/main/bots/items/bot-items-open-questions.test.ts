@@ -215,6 +215,7 @@ it('answers as pairing every event does, reading only the events since the kept 
     expect(keptAt()).toBe(waiting)
     expect(opened()).toEqual([botItemEventId(asked), botItemEventId(asked)])
     comment('Yes', asked)
+    expect(() => comment('Yes', asked)).toThrow('no longer waiting on that question')
     expect(opened()).toEqual([undefined, undefined])
   } finally {
     files.splice(0).forEach((file) => file.close())

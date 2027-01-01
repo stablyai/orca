@@ -67,7 +67,7 @@ export class BotItemsOwner {
     images: readonly BotItemCommentImage[] = [],
     now = Date.now(),
     requestId?: string,
-    /** The question event a quick reply answers: refused once the agent is asking another. */
+    /** The question event a quick reply answers: it must still be open. */
     questionEventId?: number,
     /** A comment of its own: it answers no question, so a Needs you item keeps waiting on an open ask. */
     plain = false,
