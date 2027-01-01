@@ -73,6 +73,7 @@ export function restorePersistedStructuredLaunchState(
     promptDelivery: 'draft',
     promise: Promise.resolve({ sessionId: record.sessionId, fence: 0 }),
     visibilityUnknown: record.lifecycle !== 'failed',
+    ...(record.lifecycle !== 'failed' ? { restored: true as const } : {}),
     ...(record.firstMessage && record.lifecycle !== 'failed'
       ? { operationEnded: true as const }
       : {}),

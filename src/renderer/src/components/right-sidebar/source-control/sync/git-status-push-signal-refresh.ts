@@ -6,11 +6,14 @@ import {
   ORCA_TERMINAL_COMMAND_FINISHED_EVENT,
   type TerminalCommandFinishedEventDetail
 } from '@/lib/terminal/output/terminal-command-finished-event'
-import type { GitStatusMetadataChangedEvent } from '../../../../../../shared/worktree/types'
-import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
+import type { GitStatusMetadataChangedEvent } from '#shared/worktree/types'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { gitStatusSignalRecipientTest } from './git-status-signal-attribution'
 
 type UseGitStatusPushSignalRefreshParams = {
+  activeExecutionHostId: ExecutionHostId | null | undefined
   activeRepoId: string | null
   activeWorktreeId: string | null
   activeWorktreePath: string | null
@@ -20,6 +23,7 @@ type UseGitStatusPushSignalRefreshParams = {
 }
 
 type Observer = {
+  executionHostId: ExecutionHostId | null | undefined
   repoId: string | null
   worktreeId: string | null
   /** Normalized once at registration so each dispatch is a set lookup. */
@@ -81,8 +85,28 @@ function subscribeSignals(): () => void {
     window.removeEventListener(ORCA_TERMINAL_COMMAND_FINISHED_EVENT, commandSignal)
   }
 }
+/** A paired host watches its own checkouts; this window has no Git watcher for them. */
+export function refreshPairedHostGitStatus(
+  hostId: ExecutionHostId,
+  { repoId, worktreeIds }: Extract<RuntimeClientEvent, { type: 'gitStatusChanged' }>
+): void {
+  if (!isWindowVisible()) {
+    return
+  }
+  for (const observer of observers) {
+    if (
+      observer.executionHostId === hostId &&
+      observer.repoId === repoId &&
+      observer.worktreeId &&
+      (!worktreeIds || worktreeIds.includes(observer.worktreeId))
+    ) {
+      observer.fetchStatus()
+    }
+  }
+}
 export function useGitStatusPushSignalRefresh({
   enabled,
+  activeExecutionHostId,
   activeRepoId,
   activeWorktreeId,
   activeWorktreePath,
@@ -93,6 +117,7 @@ export function useGitStatusPushSignalRefresh({
       return
     }
     const observer: Observer = {
+      executionHostId: activeExecutionHostId,
       repoId: activeRepoId,
       worktreeId: activeWorktreeId,
       normalizedPath: activeWorktreePath
@@ -111,5 +136,12 @@ export function useGitStatusPushSignalRefresh({
         disposeSignals = null
       }
     }
-  }, [enabled, activeRepoId, activeWorktreeId, activeWorktreePath, fetchStatus])
+  }, [
+    enabled,
+    activeExecutionHostId,
+    activeRepoId,
+    activeWorktreeId,
+    activeWorktreePath,
+    fetchStatus
+  ])
 }

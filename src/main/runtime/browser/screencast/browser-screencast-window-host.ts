@@ -7,7 +7,7 @@ const HOST_SCREEN_LOCKED_MESSAGE =
 const HOST_DISPLAY_ASLEEP_MESSAGE =
   "This page didn't draw on the host. The host's display may be asleep."
 
-export type ScreencastWindowHostHold = {
+type ScreencastWindowHostHold = {
   release: () => void
   captureOptions: Pick<
     BrowserScreencastOptions,

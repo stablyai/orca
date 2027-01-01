@@ -4,7 +4,8 @@ import type { SharedBotHostsState } from '#shared/bots/shared-with-me/shared-bot
 import { setSharedHosts } from '#shared/remote-runtime/pairing/shared-host-keys'
 import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
 import type { InviteWake, InviteWakeEvent } from '../../connector-cloud/connector-invite-wake'
-import { onTeamSharingSwitched, teamSharingOn } from '../team-share/team-sharing-switch'
+import { onTeamCapabilitiesInvalidated } from '../../orca-profiles/cloud-auth/active-team-capabilities'
+import { teamSharingOn } from '../team-share/team-sharing-switch'
 import { reportingSharedBotsCloud, SharedBotHostFailures } from './shared-bot-host-failures'
 import { keptSharedHostRegistry } from './shared-bot-host-key'
 import { sharedBotsCloud } from './shared-bots-cloud'
@@ -58,7 +59,7 @@ export function createSharedBotHosts(args: {
       failures,
       invites: runningConnectorInvites(args.cloud),
       account: args.account,
-      onlyAccount: args.onlyAccount,
+      onlyAccount: args.onlyAccount ?? true,
       connectorOrigin: () => args.cloud()?.origin() ?? null,
       publish: args.publish
     },
@@ -89,24 +90,30 @@ export function followSharedBotHosts(
   args: {
     cloud: () => ConnectorCloud | null
     isFenced: () => boolean
-    onOwnKeyReady: (listener: () => void) => void
+    onOwnKeyReady: (listener: () => void) => () => void
     /** Work on the kept shares that each start waits for. */
     before: () => Promise<unknown>
     changed?: () => void
+    /** Null while the saved sign-in can't be read; unset, sharing is on or off. */
+    sharing?: () => boolean | null
   }
-): void {
-  args.onOwnKeyReady(() => {
+): () => void {
+  const sharing = args.sharing ?? teamSharingOn
+  const stopKey = args.onOwnKeyReady(() => {
     hosts.endHiddenConnections()
     args.changed?.()
   })
   const start = () => hosts.start(args.before())
-  if (!args.isFenced() && teamSharingOn()) {
+  let on = sharing()
+  if (!args.isFenced() && on) {
     start()
   }
-  onTeamSharingSwitched((on) => {
-    if (args.isFenced()) {
+  const stopSwitch = onTeamCapabilitiesInvalidated(() => {
+    const next = sharing()
+    if (args.isFenced() || next === on) {
       return
     }
+    on = next
     if (on) {
       start()
     } else {
@@ -115,4 +122,8 @@ export function followSharedBotHosts(
     }
     args.changed?.()
   })
+  return () => {
+    stopKey()
+    stopSwitch()
+  }
 }

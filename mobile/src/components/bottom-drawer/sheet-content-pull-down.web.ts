@@ -5,7 +5,7 @@ import { TOP_SCROLL_EPSILON } from './bottom-drawer-constants'
 // Below WebKit's pan start and Chromium's touch slop, so a claim lands first, above a tap's drift.
 const DECIDE_SLOP_PX = 4
 
-function scrollableNode(target: unknown): HTMLElement | null {
+export function scrollableNode(target: unknown): HTMLElement | null {
   if (target instanceof HTMLElement) {
     return target
   }

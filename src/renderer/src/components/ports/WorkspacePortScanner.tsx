@@ -11,7 +11,7 @@ import {
 import {
   relayedWslHostsSnapshot,
   subscribeRelayedWslHosts
-} from '../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+} from '#shared/remote-runtime/relay/relayed-wsl-hosts'
 import { useSharedBotHosts } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
@@ -25,8 +25,8 @@ import {
   isPortScanVisible,
   useVisiblePortScanAdditions
 } from '@/lib/workspace-ports/use-quiet-port-scan'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   retainPortScansForTargets,
   publishPolledPortScans

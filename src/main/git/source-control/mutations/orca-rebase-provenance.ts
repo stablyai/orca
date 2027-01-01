@@ -4,7 +4,7 @@
  * Kept in memory per worktree and bound to the paused run's incarnation; a restart forgets it,
  * which fails closed (Pull and Sync stay offered).
  */
-export type OrcaRebaseProvenance = {
+type OrcaRebaseProvenance = {
   branch: string
   integratedUpstreamOid: string
   incarnation: string

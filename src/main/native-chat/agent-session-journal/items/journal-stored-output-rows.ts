@@ -100,7 +100,7 @@ export function hydrateJournalStoredItem<T extends AgentJournalRenderItem>(
   })
 }
 
-export type JournalStoredItemRow<V> = {
+type JournalStoredItemRow<V> = {
   payload: string
   values: V[]
   blob: Buffer | null

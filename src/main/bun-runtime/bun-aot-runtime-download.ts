@@ -41,7 +41,7 @@ export function sanitizeBunAotTelemetryErrorCode(error: unknown): string {
 }
 
 export type SupportedBunAotPlatform = 'darwin' | 'linux' | 'win32'
-export type SupportedBunAotArch = 'arm64' | 'x64'
+type SupportedBunAotArch = 'arm64' | 'x64'
 
 export function resolveBunAotTarget(
   platform: NodeJS.Platform = process.platform,

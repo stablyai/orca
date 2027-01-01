@@ -57,7 +57,7 @@ export const CONNECTOR_CLOUD_PROMPTS_AUDIENCE_FEATURE = 'prompts.audience'
 export const CONNECTOR_CLOUD_MENTIONED_FEATURE = 'sends.mentioned'
 
 /** The cloud supports `orca bot reply --leave-thread` on Discord guild threads (silence + reopen). */
-export const CONNECTOR_CLOUD_DISCORD_LEAVE_THREAD_FEATURE = 'discord.leaveThread'
+const CONNECTOR_CLOUD_DISCORD_LEAVE_THREAD_FEATURE = 'discord.leaveThread'
 
 /** The cloud posts in a Discord channel, outside any conversation. */
 export const CONNECTOR_CLOUD_DISCORD_POST_FEATURE = 'discord.post'
@@ -164,10 +164,22 @@ export const listsTeams = (cloudFeatures: ReadonlySet<string> | null | undefined
 export const CONNECTOR_CLOUD_TEAMS_TRIGGERS_FEATURE = 'triggers.teams'
 
 /** Beside `teams`: the cloud takes a setup that a teammate of a shared bot began. */
-export const CONNECTOR_CLOUD_TEAMS_TEAMMATE_SETUP_FEATURE = 'teams.teammateSetup'
+const CONNECTOR_CLOUD_TEAMS_TEAMMATE_SETUP_FEATURE = 'teams.teammateSetup'
 
 export const takesTeamsTeammateSetup = (cloudFeatures: ReadonlySet<string>): boolean =>
   cloudFeatures.has(CONNECTOR_CLOUD_TEAMS_TEAMMATE_SETUP_FEATURE)
+
+/** Beside `teams`: a bot's post in a channel there asks the bots it names. */
+const CONNECTOR_CLOUD_TEAMS_BOTS_HEAR_BOTS_FEATURE = 'teams.botsHearBots'
+
+/** False while nobody can say. */
+export const botsHearBotsInTeams = (
+  cloudFeatures: ReadonlySet<string> | null | undefined
+): boolean => cloudFeatures?.has(CONNECTOR_CLOUD_TEAMS_BOTS_HEAR_BOTS_FEATURE) === true
+
+/** The cloud's Slack sign-in can be held to one person or workspace, and a bot's Slack state says
+ *  `needsOwner`. */
+export const CONNECTOR_CLOUD_SLACK_OWNER_SIGN_IN_FEATURE = 'slack.ownerSignIn'
 
 /** Listed by a host that supports `orca discord read` and `--download` placeholder lines. */
 export const CONNECTOR_DISCORD_READ_FEATURE = 'discord.read'
@@ -175,6 +187,12 @@ export const CONNECTOR_DISCORD_READ_FEATURE = 'discord.read'
 /** Listed by a host that has `orca teams read --download`, while the cloud lists Teams: a message then
  *  comes with the command that saves its picture. */
 export const CONNECTOR_TEAMS_READ_FEATURE = 'teams.read'
+// This machine keeps a file its bot offers until the person accepts, and sends it then (`file_wanted`).
+export const CONNECTOR_FILES_OFFERED_FEATURE = 'files.offered'
+
+/** Listed by a host that shows and answers a person's Request access from Teams, so its list of requests
+ *  has them too. Said from the first hello where a bot is in Teams: a restart leaves none out. */
+export const CONNECTOR_TEAMS_ACCESS_REQUESTS_FEATURE = 'access.requests.teams'
 
 /** What a cloud must list before a thread of the source can be left. One that offers Teams at all
  *  can. */

@@ -4,7 +4,7 @@ import {
   dialSharedBotHostNow,
   sharedBotHostOf
 } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { botHostTarget } from '../../bot-hosts'
 import { openExistingStructuredSession } from './open-existing-structured-session'
 import { revealStructuredSession } from './structured-session-restore'

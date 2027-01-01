@@ -12,7 +12,7 @@ const EMPTY_RECOVERY_REPORT: SkillTransactionStartupRecoveryReport = {
   truncated: false
 }
 
-export async function recoverPendingSkillTransactionsLazy(
+async function recoverPendingSkillTransactionsLazy(
   stateDirectory: string
 ): Promise<SkillTransactionStartupRecoveryReport> {
   const entries = await readdir(stateDirectory).catch((error: unknown) =>

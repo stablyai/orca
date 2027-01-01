@@ -1,5 +1,5 @@
 import { markdownPreviewLine } from '../components/markdown/parsing/markdown-preview-line'
-import { accessRequestPerson } from '../../../src/shared/bots/access/bot-access-request'
+import { accessRequestPerson } from '#shared/bots/access/bot-access-request'
 import type { ActivityBotRow } from '../activity/activity-entries'
 import type { Translate } from '../i18n/mobile-i18n'
 import type { HomeBotRow } from './bots/home-bot-row-views'
@@ -54,6 +54,41 @@ export function feedAskRows(
     rows.push(row)
   }
   return rows
+}
+
+/** A plain chat is known by its workspace. */
+export function feedAskTitle(line: FeedAskRow): string {
+  return line.kind === 'agent' ? line.ask.row.entry.workspaceName : line.bot.title
+}
+
+export function feedAskHost(line: FeedAskRow): string {
+  return line.kind === 'agent' ? line.ask.row.hostId : line.bot.pairedHostId
+}
+
+/** The line's title, and what its grey text adds when other chats of its computer show the same one: a
+ *  chat that shares the workspace leads with its own title, as Feed's working rows do, and a workspace
+ *  name that another project has too comes with the project. */
+export function feedAskNames(
+  line: FeedAskRow,
+  sameTitle: readonly FeedAskRow[]
+): { title: string; detail: string | null } {
+  const workspace = feedAskTitle(line)
+  if (line.kind !== 'agent') {
+    return { title: workspace, detail: null }
+  }
+  const { hostId, title, entry } = line.ask.row
+  const repos = sameTitle.flatMap((other) =>
+    other !== line && other.kind === 'agent' && other.ask.row.hostId === hostId
+      ? [other.ask.row.entry.repo]
+      : []
+  )
+  const project =
+    entry.repo !== workspace && repos.some((repo) => repo !== entry.repo) ? entry.repo : null
+  const chat = repos.includes(entry.repo) && title !== workspace ? title : null
+  return {
+    title: chat ?? workspace,
+    detail: [chat && workspace, project].filter(Boolean).join(' · ') || null
+  }
 }
 
 /** The asks behind the bots' lines: the Bots tab's badge and its Needs you count. */

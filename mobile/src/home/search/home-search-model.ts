@@ -2,21 +2,21 @@
 import {
   buildPaletteTabDocument,
   type PaletteTabDocumentInput
-} from '../../../../src/shared/palette-match/tab-document'
+} from '#shared/palette-match/tab-document'
 import {
   comparePaletteTabResults,
   type PaletteTabRankInputs,
   matchPaletteTabDocument,
   preparePaletteTabQuery
-} from '../../../../src/shared/palette-match/tab-match'
+} from '#shared/palette-match/tab-match'
 import {
   createPaletteSearchContext,
   preparePaletteActivity
-} from '../../../../src/shared/palette-match/palette-ranking'
+} from '#shared/palette-match/palette-ranking'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type { AgentListRow } from '../../agents/agent-list-rows'
 import { botHomeWorktreeId } from '../../bots/core/host-bots-read'
 import type { HostWorktreeInfo } from '../../worktree/catalog/home-worktree-info'
@@ -74,7 +74,12 @@ export function homeSearchWorkspaces(
   }
   return hosts.flatMap((host) =>
     (worktreeInfo[host.id]?.rows ?? [])
-      .filter((row) => !row.isArchived && !botHomes.has(keyOf(host.id, row.hostId, row.worktreeId)))
+      .filter(
+        (row) =>
+          !row.isArchived &&
+          !row.idleCompanion &&
+          !botHomes.has(keyOf(host.id, row.hostId, row.worktreeId))
+      )
       .map((row) => {
         const executionHost = routeExecutionHostOf(row.hostId)
         const branch = shortBranchName(row.branch)

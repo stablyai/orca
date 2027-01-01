@@ -20,7 +20,7 @@ import type {
 import type { NativeChatTerminalScreen } from '../native-chat-view-types'
 import type { NativeChatInteractiveSend } from '../session/terminal/send/use-native-chat-interactive-send'
 
-export function useNativeChatInteractivePromptCard({
+function useNativeChatInteractivePromptCard({
   paneKey,
   messages,
   transcriptSettled,

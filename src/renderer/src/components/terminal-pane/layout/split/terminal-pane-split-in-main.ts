@@ -1,5 +1,5 @@
 // Main writes and starts splits under the window's pane id; the window draws the pane from main's frame and attaches to its terminal.
-import type { TerminalPaneSplitSource } from '../../../../../../shared/feature-education/feature-education-telemetry'
+import type { TerminalPaneSplitSource } from '#shared/feature-education/feature-education-telemetry'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { mintStablePaneId } from '@/lib/pane-manager/pane-layout/mint-stable-pane-id'
 import { notifyEqualizedTerminalSplit } from './TerminalSplitNotice'
@@ -7,8 +7,9 @@ import { layoutContainsLeafId } from '#shared/workspace-layout/terminal-topology
 import { refusalActsAsToday } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { serverLayoutApplyRoute } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { errorMessage } from '#shared/errors/error-message'
+import { notePaneStartedOnServer } from '@/runtime/hosted-terminals/creation/pane-started-on-server'
 import { expectPaneToMountFocused } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
 import { useAppStore } from '@/store/index'
 import { recordCreatedTerminalPaneSplit } from './terminal-pane-split-completion'
@@ -78,6 +79,7 @@ function sendPaneSplit(
 ): void {
   const { worktreeId, tabId, sourceLeafId, direction, telemetry } = request
   const newLeafId = mintStablePaneId()
+  notePaneStartedOnServer(newLeafId)
   const forgetFocus = request.keepSourceFocused
     ? () => {}
     : expectPaneToMountFocused(tabId, newLeafId)

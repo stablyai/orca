@@ -4,9 +4,9 @@ import {
   readLocalSparseCheckoutEnabled,
   type RuntimeProvisionedRootRequest
 } from './runtime-provisioned-root-adoption'
-import type { CreateWorktreeResult } from '../../../../shared/worktree/create-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../shared/worktree/types'
+import type { CreateWorktreeResult } from '#shared/worktree/create-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type {
   WorktreeLineageInput,
@@ -14,7 +14,7 @@ import type {
 } from '../lineage/runtime-worktree-lineage-resolution'
 import type { recordCreatedWorktreeLineage } from '../lineage/runtime-worktree-lineage-recording'
 
-export type RuntimeProvisionedWorkspaceAdoptionHost = {
+type RuntimeProvisionedWorkspaceAdoptionHost = {
   getStore(): RuntimeStore | null
   resolveRepoSelector(selector: string): Promise<Repo>
   resolveLineage(input: WorktreeLineageInput, childRepo: Repo): Promise<WorktreeLineageResolution>

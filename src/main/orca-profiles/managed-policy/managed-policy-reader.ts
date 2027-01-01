@@ -4,10 +4,10 @@ import { runProcess } from '@orca/process-host'
 import {
   parseRawManagedPolicy,
   type OrcaManagedPolicyLoadState
-} from '../../../shared/orca-profiles/orca-managed-policy'
-import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/orca-profiles/orca-managed-policy'
+import { getAppEnvironment, hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   getMacOsManagedPreferencesPaths,
   hasWindowsSubkey,
@@ -20,7 +20,7 @@ import {
   loadWindowsNativeRegistry,
   type WindowsNativeRegistryValue
 } from '../../windows/windows-native-registry'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 const OS_TOOL_TIMEOUT_MS = 4_000
 

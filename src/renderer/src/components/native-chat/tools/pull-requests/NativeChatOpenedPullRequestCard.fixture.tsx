@@ -1,6 +1,6 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { NativeChatOpenedPullRequestCard } from './NativeChatOpenedPullRequestCard'
-import type { NativeChatOpenedPullRequest } from '../../../../../../shared/native-chat/tools/native-chat-opened-pull-requests'
+import type { NativeChatOpenedPullRequest } from '#shared/native-chat/tools/native-chat-opened-pull-requests'
 
 const pullRequest: NativeChatOpenedPullRequest = {
   provider: 'github',

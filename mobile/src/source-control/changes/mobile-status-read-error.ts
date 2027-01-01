@@ -1,4 +1,4 @@
-import { FOLDER_PROJECT_STATUS_READ_ERROR } from '../../../../src/shared/git/status/folder-project-status-read-error'
+import { FOLDER_PROJECT_STATUS_READ_ERROR } from '#shared/git/status/folder-project-status-read-error'
 import type { MobileGitStatusHostPayload } from '../git/git-status-reply-schema'
 
 export function isMobileFolderProjectStatus(status: MobileGitStatusHostPayload | null): boolean {

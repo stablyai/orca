@@ -1,11 +1,11 @@
 import { isDeepStrictEqual } from 'node:util'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import type { DetectedWorktree, GitWorktreeInfo } from '../../../../shared/worktree/types'
-import { composeWorktreeId } from '../../../../shared/worktree/id'
-import { getProjectHostSetupWorktreeMeta } from '../../../../shared/project/host-setup/project-host-setup-lookup'
-import { hasStrongOrcaMetadata } from '../../../../shared/worktree/visibility/ownership'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { DetectedWorktree, GitWorktreeInfo } from '#shared/worktree/types'
+import { composeWorktreeId } from '#shared/worktree/id'
+import { getProjectHostSetupWorktreeMeta } from '#shared/project/host-setup/project-host-setup-lookup'
+import { hasStrongOrcaMetadata } from '#shared/worktree/visibility/ownership'
+import { errorMessage } from '#shared/errors/error-message'
 import type { Store } from '../../../persistence/loading-store/store'
 import { readWorktreeMetaForRepo } from '../../../persistence/host-qualified-worktree-meta'
 import { WORKTREE_METADATA_DOMAINS } from '../../../persistence/profile-save-domains'
@@ -62,7 +62,11 @@ export async function buildDetectedGitWorktreesAsync(
   store: Store,
   repo: Repo,
   gitWorktrees: GitWorktreeInfo[],
-  options: { isCurrent: () => boolean; fallback: () => DetectedWorktree[] }
+  options: {
+    isCurrent: () => boolean
+    fallback: () => DetectedWorktree[]
+    selectedCheckoutCanonicalPath?: string
+  }
 ): Promise<DetectedWorktree[] | null> {
   if (!options.isCurrent()) {
     return null
@@ -116,7 +120,7 @@ export async function buildDetectedGitWorktreesAsync(
   })
   try {
     const result = await requestDetectedGitWorktreesFromWorker({
-      repo: toDetectedListingRepoSnapshot(repo),
+      repo: toDetectedListingRepoSnapshot(repo, options.selectedCheckoutCanonicalPath),
       settings: { worktreeVisibilityDefaults, workspaceDir, nestWorkspaces, workspaceDirHistory },
       gitWorktrees,
       metaFlagsById,

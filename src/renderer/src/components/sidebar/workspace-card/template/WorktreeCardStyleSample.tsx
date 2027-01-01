@@ -158,6 +158,7 @@ function sampleFacts(
       name: BRANCH,
       title,
       kind: 'git',
+      isThread: false,
       path: '',
       branch: BRANCH,
       identity: BRANCH,

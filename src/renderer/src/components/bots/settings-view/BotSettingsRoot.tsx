@@ -20,12 +20,13 @@ import {
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAccessRequests } from '@/lib/bot-access-requests'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useBotPermissionRowValue } from '../../settings/bots/BotGeneralSettings'
 import { unlistedModelLabel } from '../../../../../shared/agent-session/options/model-catalog/model-id-label'
-import { botMembersFrom, tidyUpSupported, type Bot } from '../../../../../shared/bot-types'
+import { botMembersFrom, botPluginAccounts, tidyUpSupported, type Bot } from '#shared/bot-types'
 import {
   botLookAround,
   lookAroundSupported
@@ -81,10 +82,12 @@ function useAccessValues(bot: Bot): { connectors: string; whoCanAsk: string } {
   ).length
   const people = ACCOUNT_CONNECTORS.filter((connector) => connector.id !== 'google').reduce(
     (sum, connector) => sum + botMembersFrom(bot.members, connector.id).length,
-    0
+    botMembersFrom(bot.members, 'plugin').length
   )
   return {
-    connectors: countValue(state.catalog.filter(state.added).length),
+    connectors: countValue(
+      state.catalog.filter(state.added).length + botPluginAccounts(bot).length
+    ),
     whoCanAsk: whoCanAskValue(people, requests)
   }
 }
@@ -293,7 +296,8 @@ export function BotSettingsRoot({
   const agent = botAgentLabel(bot.agent)
   const model = bot.launch?.model && unlistedModelLabel(bot.agent, bot.launch.model)
   const permissionValue = useBotPermissionRowValue(bot, computer)
-  const deleteBot = useDeleteBot(bot)
+  const mounted = useMountedRef()
+  const deleteBot = useDeleteBot(bot, () => mounted.current)
   const controlsOff = useContext(SettingsControlsOffContext)
   const shareLabel = t('bots.settingsView.shareAction', 'Share')
   const sharingOffered = useTeamSharingOffered()

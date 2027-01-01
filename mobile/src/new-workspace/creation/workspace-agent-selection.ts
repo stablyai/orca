@@ -1,12 +1,12 @@
-import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { isMobileTuiAgentEnabled } from '../../agents/mobile-tui-agents'
 import {
   pickQuickWorkspaceAgent,
   resolveQuickWorkspaceAgentSelection
-} from '../../../../src/shared/agent-launch/catalog/quick-workspace-agent-selection'
-import { isTuiAgent as isMobileTuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent-config'
-import { TUI_AGENT_DISPLAY_NAMES as MOBILE_TUI_AGENT_LABELS } from '../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
+} from '#shared/agent-launch/catalog/quick-workspace-agent-selection'
+import { isTuiAgent as isMobileTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { TUI_AGENT_DISPLAY_NAMES as MOBILE_TUI_AGENT_LABELS } from '#shared/agent-launch/catalog/tui-agent-display-names'
 
 export type WorkspaceAgentChoice = TuiAgent | 'blank'
 
@@ -15,7 +15,7 @@ type WorkspaceAgentSettings = {
   disabledTuiAgents?: unknown
 }
 
-export type WorkspaceAgentSelectionState = {
+type WorkspaceAgentSelectionState = {
   agent: WorkspaceAgentChoice | null
   overridden: boolean
 }

@@ -10,19 +10,21 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
-import { mapSettledWithConcurrency } from '../../../../../../src/shared/concurrency/map-with-concurrency'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { mapSettledWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import type {
   AgentSessionQueuedMessage,
   AgentSessionQueuePause
-} from '../../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
-import { queuedMessagesQueuePause } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
-import { createWaitingAgentMailRows } from '../../../../../../src/shared/agent-session/view/structured-agent-session-waiting-agent-mail'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+} from '#shared/agent-session/requests/agent-session-queued-message-wire'
+import { queuedMessagesQueuePause } from '#shared/agent-session/view/structured-agent-session-queued-cards'
+import { createWaitingAgentMailRows } from '#shared/agent-session/view/structured-agent-session-waiting-agent-mail'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   createStatedFailureFacts,
   mobileQueuedMessageCards,
-  type MobileQueuedMessageCard
+  mobileSendingQueuedMessageCards,
+  type MobileQueuedMessageCard,
+  type MobileQueueingSend
 } from './mobile-structured-queued-message-cards'
 import {
   useMobileQueuedBatch,
@@ -34,11 +36,11 @@ import { useMobileStructuredQueuedEdit } from './use-mobile-structured-queued-ed
 import { useQueuedCommandStop, type CommandStopSource } from './use-mobile-queued-command-stop'
 import { useMobileWaitingAgentMailArrivalAnnouncement } from '../../transcript/agent-messages/use-mobile-waiting-agent-mail-arrival-announcement'
 import type { MobileQueuedMessageInlineEditor } from './mobile-queued-message-edit-draft'
-import { clearAllTakes } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
+import { clearAllTakes } from '#shared/native-chat/input/queued-messages/queued-message-edit'
 import {
   createQueueBatchCardSource,
   type QueueBatchControl
-} from '../../../../../../src/shared/agent-session/view/structured-agent-session-queue-batch'
+} from '#shared/agent-session/view/structured-agent-session-queue-batch'
 
 const CLEAR_DELETE_CONCURRENCY = 8
 
@@ -46,7 +48,8 @@ const CLEAR_DELETE_CONCURRENCY = 8
 export type MobileQueuedMessageEdit = (messageId: string, onCopied?: () => void) => Promise<boolean>
 
 export type MobileStructuredQueuedMessageControls = {
-  /** Every message the host holds, other agents' waiting mail included, in queue order. */
+  /** Every message the host holds, other agents' waiting mail included, in queue order, then this
+   *  phone's own on their way there. */
   cards: MobileQueuedMessageCard[]
   send: (messageId: string) => Promise<boolean>
   sendAll?: QueueBatchControl
@@ -94,6 +97,8 @@ export function useMobileStructuredQueuedMessageControls(args: {
   batchPromptOpen?: boolean
   batchStopping?: boolean
   queuedMessages: readonly AgentSessionQueuedMessage[] | null
+  /** This phone's sends on their way to the queue. */
+  queueing?: readonly MobileQueueingSend[]
   queuePause: AgentSessionQueuePause | null
   submissions: readonly AgentJournalSubmission[]
   agentWorking?: boolean
@@ -121,12 +126,14 @@ export function useMobileStructuredQueuedMessageControls(args: {
   const failureItems = returned ? args.journalItems : undefined
   const statedFailures = useMemo(() => failureFacts(failureItems), [failureFacts, failureItems])
   const hostUpdate = useHostUpdateToast().message
+  const { chatAgent, nextWhileMonitoring, queueing } = args
+  const queueFacts = useMemo(
+    () => ({ agentWorking, chatAgent, nextWhileMonitoring, queuePaused }),
+    [agentWorking, chatAgent, nextWhileMonitoring, queuePaused]
+  )
   const allCards = useMemo(() => {
     const visibleCards = mobileQueuedMessageCards(queuedMessages, submissions, t, {
-      agentWorking,
-      chatAgent: args.chatAgent,
-      nextWhileMonitoring: args.nextWhileMonitoring,
-      queuePaused,
+      ...queueFacts,
       agentName: args.agentName,
       statedFailures,
       hostUpdate
@@ -141,18 +148,26 @@ export function useMobileStructuredQueuedMessageControls(args: {
       return message.limitHeld ? { ...card, limitHeld: true as const } : card
     })
   }, [
-    agentWorking,
     args.agentName,
-    args.chatAgent,
-    args.nextWhileMonitoring,
     statedFailures,
     hostUpdate,
     orderedMessages,
-    queuePaused,
+    queueFacts,
     queuedMessages,
     submissions,
     t
   ])
+  const heldCards = useQueuedCommandStop(args, allCards)
+  const cards = useMemo(
+    () =>
+      queueing?.length
+        ? [
+            ...heldCards,
+            ...mobileSendingQueuedMessageCards(queueing, queuedMessages, submissions, t, queueFacts)
+          ]
+        : heldCards,
+    [heldCards, queueFacts, queuedMessages, queueing, submissions, t]
+  )
   const resolved = useCallback(
     (accepted: boolean): boolean => {
       if (accepted) {
@@ -299,7 +314,7 @@ export function useMobileStructuredQueuedMessageControls(args: {
   )
 
   return {
-    cards: useQueuedCommandStop(args, allCards),
+    cards,
     send,
     sendAll,
     delete: deleteDraft,

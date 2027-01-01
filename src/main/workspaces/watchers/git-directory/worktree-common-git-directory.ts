@@ -1,6 +1,9 @@
 import { readFile, stat } from 'node:fs/promises'
 import type { Repo } from '#shared/repository/repo-types'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { isUnavailablePathError } from '../../../filesystem/path-availability-watch'
+import { isValidGitDirectory } from '../../../git/source-control/resolve-git-dir'
+import { isWslBackedPath } from '../../../wsl/filesystem/wsl-mapped-drive-last-known'
 import {
   getRuntimePathBasename,
   normalizeRuntimePathSeparators,
@@ -65,9 +68,19 @@ export async function resolveWorktreeCommonGitDirectory(
       return null
     }
     const resolvedGitDir = resolveRuntimePath(repo.path, gitDir)
-    return getRuntimePathBasename(runtimeDirname(resolvedGitDir)) === 'worktrees'
-      ? { kind: 'resolved', path: runtimeDirname(runtimeDirname(resolvedGitDir)) }
-      : { kind: 'resolved', path: resolvedGitDir, primaryCheckoutPath: repo.path }
+    const parent = runtimeDirname(resolvedGitDir)
+    if (getRuntimePathBasename(parent) === 'worktrees') {
+      const commondirAbsent =
+        !isWslBackedPath(resolvedGitDir) &&
+        (await stat(resolveRuntimePath(resolvedGitDir, 'commondir')).then(
+          () => false,
+          isDefinitiveAbsence
+        ))
+      if (!commondirAbsent || !(await isValidGitDirectory(resolvedGitDir))) {
+        return { kind: 'resolved', path: runtimeDirname(parent) }
+      }
+    }
+    return { kind: 'resolved', path: resolvedGitDir, primaryCheckoutPath: repo.path }
   } catch (error) {
     if (isUnavailablePathError(error)) {
       return { kind: 'unavailable' }

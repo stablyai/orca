@@ -40,7 +40,7 @@ type BrowserCommandOwner = Pick<
     readonly emulatorBinding: RuntimeEmulatorBinding
   }
 
-export type BrowserCommandControls = {
+type BrowserCommandControls = {
   edgeCommands: RuntimeEdgeCommandController
   browserDrivers: RuntimeBrowserDriverController
   browserRpcRouting: BrowserRpcRouting

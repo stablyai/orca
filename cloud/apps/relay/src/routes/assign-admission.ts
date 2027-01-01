@@ -4,7 +4,7 @@ import { RelayDrainReturnAdmission } from '../assignment/public-admission/drain-
 import type { AssignmentAdmissionRejection } from '../assignment/public-admission/public-assignment-admission.js'
 import type { RelayConfig } from '../config.js'
 import { isRelayDatabaseTransientError } from '../database/relay-database-transient-error.js'
-import type { AssignmentAdmissionLane } from '../observability/relay-observability.js'
+import type { AssignmentAdmissionLane } from '../observability/relay-runtime-observer.js'
 import { logAssignmentRejection } from './assignment-rejection-log.js'
 import { operationError } from './operation-error.js'
 import type { PublicAssignmentLane } from './public-assignment-lane.js'
