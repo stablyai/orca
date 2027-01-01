@@ -18,11 +18,12 @@ export type TextStarts = Partial<Record<AutomationTextField, string>>
 const asSaved = (text: AutomationText, field: AutomationTextField) =>
   field === 'name' ? text.name.trim() : text.prompt
 
-/** The starts once `text` stands over `saved`: text equal to the saved one starts from it. */
+/** The starts once `text` stands over `saved`: text equal to the saved one starts from it, an unknown start stays
+ *  unknown. */
 export function textStarts(text: AutomationText, saved: AutomationText, starts: TextStarts) {
   const next = { ...starts }
   for (const field of FIELDS) {
-    if (!next[field] || asSaved(text, field) === asSaved(saved, field)) {
+    if (asSaved(text, field) === asSaved(saved, field)) {
       next[field] = draftTextHash(asSaved(saved, field))
     }
   }
@@ -118,8 +119,8 @@ export function saveTextStarts(key: string, unchanged = false): void {
   if (unchanged && (stored.get(key) ?? text) === text) {
     return
   }
-  stored.set(key, text)
   void readPageDeviceStore(hostId)
     ?.write('cache', [{ key: storeKey, value: text ? encodeDeviceStoreValue(text) : null }])
+    .then(({ written }) => written && stored.set(key, text))
     .catch(() => undefined)
 }
