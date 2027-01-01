@@ -168,6 +168,8 @@ export type AutomationRun = {
   /** Retain the executed pane/PTY because terminal tabs may later point elsewhere. Hosts before v1.4.100 omit both. */
   terminalPaneKey?: string | null
   terminalPtyId?: string | null
+  /** A completed bot turn's final reply before delivery. Absent when unknown, including older runs. */
+  resultKind?: 'quiet' | 'empty' | 'output'
   outputSnapshot: AutomationRunOutputSnapshot | null
   /** Hosts before v1.4.36 omit it. */
   precheckResult?: AutomationPrecheckResult | null
@@ -242,7 +244,7 @@ export type AutomationRunsPage = {
 
 export type AutomationDispatchResult = Pick<
   AutomationRun,
-  'handledInTurn' | 'notStarted' | 'retryableStartFailure'
+  'handledInTurn' | 'notStarted' | 'retryableStartFailure' | 'resultKind'
 > & {
   runId: string
   /** When set, the update requires the target run to belong to this automation. */

@@ -160,6 +160,7 @@ export async function deliverBotRunResult(
     : null
   const completed: BotRunCompletion = {
     status: 'completed',
+    resultKind: quiet ? 'quiet' : message ? 'output' : 'empty',
     outputSnapshot
   }
   const failNotDelivered = async (
