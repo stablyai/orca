@@ -146,6 +146,21 @@ export class InstallPreparation {
     return true
   }
 
+  /** Saves what was typed while the restart waited. The restart goes ahead even if this fails. */
+  async renewRenderer(): Promise<void> {
+    const { status, handoff } = this.updater
+    const window = status.getMainWindow()
+    if (!window || window.isDestroyed() || window.webContents.isDestroyed()) {
+      return
+    }
+    const release = await prepareRendererForUpdate(window.webContents, 'renewal')
+    if (handoff.isInProgress) {
+      handoff.holdRendererPreparation(release)
+    } else {
+      release?.()
+    }
+  }
+
   async runBeforeQuitCleanup(): Promise<void> {
     if (!this.beforeQuit) {
       return
