@@ -77,6 +77,13 @@ describe('redactLocalPaths', () => {
     expect(redactLocalPaths(text)).toBe(text)
   })
 
+  it('keeps a web page at /home, but no folder in /home', () => {
+    const text = "`/home`, /home/, /home?tab=2. router.push('/home') 首页是 /home。 Open “/home”."
+    expect(redactLocalPaths(text)).toBe(text)
+    const folders = '/home/ada, /home/#ada, /home?next=/home/ada/x, file:///home'
+    expect(redactLocalPaths(folders)).toBe('~, ~, x, home')
+  })
+
   it('is stable when applied again', () => {
     const once = redactLocalPaths(
       '![a](/Users/ada/a.png) [b](~/b.md) <file:///tmp/c.txt> /home/ada/d.log `C:\\Users\\ada\\e.csv`'
@@ -183,4 +190,48 @@ describe('redactLocalPaths', () => {
       expect(expected).not.toContain('morgan')
     }
   )
+})
+
+describe('redactLocalPaths with a spaced user-profile name', () => {
+  it.each([
+    [String.raw`Saved to C:\Users\John Smith\Documents\secret.txt now`, 'Saved to secret.txt now'],
+    [String.raw`C:\Users\John Middle Smith\Documents\secret.txt`, 'secret.txt'],
+    [String.raw`/Users/bob C:\Users\John Smith\Documents\secret.txt`, '~ secret.txt'],
+    [String.raw`C:\Users\bob path=C:\Users\John\secret.txt`, '~ path=secret.txt'],
+    [String.raw`C:\Users\bob TCP/IP notes`, '~ TCP/IP notes'],
+    [String.raw`\\wsl$\Ubuntu\home\John Smith\repo\file.ts`, 'file.ts'],
+    [String.raw`C:\Users\Jane Doe\file.txt`, 'file.txt'],
+    ['Look in "C:\\Users\\John Smith\\"', String.raw`Look in "~ Smith\"`],
+    [String.raw`cd C:\Users\bob; .\build.ps1`, String.raw`cd ~; .\build.ps1`],
+    [String.raw`cp C:\Users\bob src\index.ts`, String.raw`cp ~ src\index.ts`]
+  ])('reduces the whole profile path %#', (input, expected) => {
+    expect(redactLocalPaths(input)).toBe(expected)
+    expect(redactLocalPaths(expected)).toBe(expected)
+  })
+})
+
+describe('redactLocalPaths with spaced folders in bare prose', () => {
+  it.each([
+    ['see /Users/ada/My Docs/secret.txt now', 'see secret.txt now'],
+    [String.raw`at C:\Users\Ada Lovelace\My Documents\report.pdf.`, 'at report.pdf.'],
+    ['/Users/ada/My Docs/my file.pdf and next', 'my file.pdf and next'],
+    ['~/Library/Application Support/orca/x.log', 'x.log'],
+    [String.raw`C:\Program Files\Orca\a.exe`, 'a.exe'],
+    ['cp /Users/ada/a.txt /Users/ada/b.txt', 'cp a.txt b.txt'],
+    ['/Users/ada/repo origin/main is ahead', 'repo origin/main is ahead'],
+    ['/tmp/a.txt src/x.ts', 'a.txt src/x.ts'],
+    ['/Users/ada/a.txt and/or more', 'a.txt and/or more'],
+    ['at /Users/ada/auth.ts:42 Login/logout', 'at auth.ts:42 Login/logout'],
+    ['cat /Users/ada/app.properties Docs/guide.md', 'cat app.properties Docs/guide.md'],
+    ['cp /tmp/build Docs/guide.md', 'cp build Docs/guide.md'],
+    ['diff /tmp/Old Docs/guide.md', 'diff Old Docs/guide.md'],
+    [String.raw`copy C:\build Docs\guide.md`, String.raw`copy build Docs\guide.md`],
+    ['open "/Users/ada/Acme Corp/plan.pdf" now', 'open "plan.pdf" now'],
+    ['at /Volumes/Old Mac/Users/ada/x.txt', 'at x.txt'],
+    ['at /Volumes/Old Mac/Users/Ada Lovelace/x.txt', 'at x.txt'],
+    [String.raw`at D:\User Profiles\ada\x.txt`, 'at x.txt'],
+    [String.raw`at D:\User Profiles\Ada Lovelace\x.txt`, 'at x.txt']
+  ])('drops the folders and keeps the words around them %#', (input, expected) => {
+    expect(redactLocalPaths(input)).toBe(expected)
+  })
 })

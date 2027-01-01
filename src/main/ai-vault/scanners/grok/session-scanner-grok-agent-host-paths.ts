@@ -1,6 +1,6 @@
 import { basename, dirname, join } from 'node:path'
-import { GROK_AGENT_TRANSCRIPTS_DIR } from '../../../../shared/agent-hook-listener/providers/grok/grok-agent-host-paths'
-import { isSafeGrokSessionId } from '../../../../shared/agent-hook-listener/providers/grok/grok-session-paths'
+import { GROK_AGENT_TRANSCRIPTS_DIR } from '#shared/agent-hook-listener/providers/grok/grok-agent-host-paths'
+import { isSafeGrokSessionId } from '#shared/agent-hook-listener/providers/grok/grok-session-paths'
 import { pathSegments } from '../../discovery/session-file-discovery'
 
 const GROK_AGENT_HOST_DIRS = ['agent-host', 'agent-host-daemon']

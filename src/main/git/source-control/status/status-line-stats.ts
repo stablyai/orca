@@ -1,13 +1,13 @@
-import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
-import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
-import type { GitStatusEntry } from '../../../../shared/git/status/git-status-types'
-import { collectGitStatusLineStatInputs } from '../../../../shared/git/status/git-status-line-stat-inputs'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
+import { readGitCommandFailureStderr } from '#shared/git/commands/git-command-failure-text'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
+import { collectGitStatusLineStatInputs } from '#shared/git/status/git-status-line-stat-inputs'
 import {
   applyLineStats,
   collectUntrackedAdditions,
   parseNumstat,
   type GitLineStats
-} from '../../../../shared/git/status/git-uncommitted-line-stats'
+} from '#shared/git/status/git-uncommitted-line-stats'
 
 import {
   type GitRuntimeOptions,
@@ -41,7 +41,7 @@ async function runNumstat(
     'diff.autoRefreshIndex=false',
     'diff',
     '-z',
-    ...(cached ? ['--cached'] : []),
+    ...(cached ? ['--cached', '--ignore-submodules=dirty'] : []),
     '--numstat',
     detectRenames ? '-M' : '--no-renames'
   ]

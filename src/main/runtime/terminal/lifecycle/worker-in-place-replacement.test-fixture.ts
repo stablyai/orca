@@ -9,7 +9,13 @@ export const SESSION_ID = 'claude-session-1'
 
 export function seedReadyWorker(
   db: OrchestrationDb,
-  options: { agent?: 'claude' | 'codex'; retained?: boolean; presence?: 'working' | 'resting' } = {}
+  options: {
+    agent?: 'claude' | 'codex'
+    retained?: boolean
+    presence?: 'working' | 'resting'
+    /** `worker-start --terminal`: its conversation is older than its Task, so nothing saved it yet. */
+    alreadyOpen?: boolean
+  } = {}
 ): string {
   const run = db.runs.createRun({
     objective: 'replace in place',
@@ -31,7 +37,7 @@ export function seedReadyWorker(
     worktreeId: WORKTREE_ID,
     setupState: 'not_applicable',
     effects: [],
-    terminalOwnership: 'created'
+    terminalOwnership: options.alreadyOpen ? 'external' : 'created'
   })
   db.workerDispatches.markWorkerDispatchReady(dispatch.id)
   db.db
@@ -41,11 +47,13 @@ export function seedReadyWorker(
         WHERE owner_dispatch_id = ?`
     )
     .run(
-      JSON.stringify({
-        agent: options.agent ?? 'claude',
-        providerSession: { key: 'session_id', id: SESSION_ID },
-        connectionId: null
-      }),
+      options.alreadyOpen
+        ? null
+        : JSON.stringify({
+            agent: options.agent ?? 'claude',
+            providerSession: { key: 'session_id', id: SESSION_ID },
+            connectionId: null
+          }),
       options.retained ? 'retained' : 'not_requested',
       dispatch.id
     )

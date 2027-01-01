@@ -1,14 +1,13 @@
 import {
   AGENT_PROMPT_POST_PASTE_SUBMIT_DELAY_MS,
-  AGENT_PROMPT_SUBMIT,
   getAgentPromptSubmitDelayMs,
   resolveAgentPromptSubmitDelayForAgent
-} from '../../../../shared/agent-launch/startup/agent-prompt-injection'
-import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
+} from '#shared/agent-launch/startup/agent-prompt-injection'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 import type {
   RuntimeTerminalPromptSubmit,
   RuntimeTerminalPromptSubmitHold
-} from '../../../../shared/terminal/runtime/runtime-terminal-send-contract'
+} from '#shared/terminal/runtime/runtime-terminal-send-contract'
 import type { RuntimeVisibleTerminalState } from '../records/runtime-terminal-state-records'
 import { waitForAgentPromptDelay, waitForAgentPromptPromise } from './agent-prompt-signals'
 import type { AgentPromptActivity } from './agent-prompt-submission-verification'
@@ -16,7 +15,7 @@ import type { AgentPromptActivity } from './agent-prompt-submission-verification
 const MAX_ANTIGRAVITY_EMPTY_COMPOSER_REPASTES = 1
 const ANTIGRAVITY_EMPTY_COMPOSER_MIN_SETTLE_MS = 1500
 
-export type AgentPromptSubmitGuardResult = {
+type AgentPromptSubmitGuardResult = {
   held: RuntimeTerminalPromptSubmitHold | null
   checkNow: ((current: AgentPromptActivity) => RuntimeTerminalPromptSubmitHold | null) | null
   screen: RuntimeVisibleTerminalState | null
@@ -34,7 +33,6 @@ export async function deliverPastedAgentPromptSubmit(args: {
   signal: AbortSignal
   suffixFailureError?: string
   readAgent: () => TerminalAgent | null
-  readLaunchWatch: () => Promise<unknown>
   guardSubmit: (pastedAt: number) => Promise<AgentPromptSubmitGuardResult>
   assertWritable: () => void
   readActivity: () => AgentPromptActivity
@@ -46,7 +44,7 @@ export async function deliverPastedAgentPromptSubmit(args: {
   ) => 'empty' | 'stale' | 'ready'
   rearmRenderGate: () => { wait(): Promise<RuntimeTerminalPromptSubmit['renderWait']> } | null
   writePaste: () => boolean
-  writeSubmit: (bytes: string) => boolean
+  writeSubmit: () => boolean
   onSubmitWritten?: () => void
 }): Promise<{
   baseline: AgentPromptActivity
@@ -71,7 +69,6 @@ export async function deliverPastedAgentPromptSubmit(args: {
           args.signal
         )
       } else {
-        await waitForAgentPromptPromise(args.readLaunchWatch(), args.signal)
         const submitDelayMs = args.prompt
           ? resolveAgentPromptSubmitDelayForAgent(
               args.writeHostPlatform,
@@ -136,7 +133,7 @@ export async function deliverPastedAgentPromptSubmit(args: {
         continue
       }
     }
-    if (!args.writeSubmit(AGENT_PROMPT_SUBMIT)) {
+    if (!args.writeSubmit()) {
       throw new Error(args.suffixFailureError ?? 'terminal_not_writable')
     }
     const enteredAt = Date.now()

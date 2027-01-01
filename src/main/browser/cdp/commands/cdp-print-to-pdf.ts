@@ -76,7 +76,7 @@ type PdfStream = {
   cleanupTimer: ReturnType<typeof setTimeout>
 }
 
-export type PdfStreamChunk = {
+type PdfStreamChunk = {
   data: string
   eof: boolean
 }

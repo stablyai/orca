@@ -10,7 +10,7 @@ import {
 import { refreshBotPurposes } from '../create/use-bot-purposes'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { useAppStore } from '@/store'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import WorktreeJumpPalette from '../../worktree-jump/WorktreeJumpPalette'
 import { registerNativeChatComposerReclaim } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { publishBotGroups } from '@/lib/bot-group-catalog-snapshot'
@@ -19,7 +19,7 @@ import { SidebarBotsSection } from './SidebarBotsSection'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import { makeAgentEntry } from '../../worktree-jump/worktree-jump-palette-test-fixtures'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
-import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 
 const OFFLINE_HOST = 'runtime:palette-preview'
 const waitingBot: Bot = {

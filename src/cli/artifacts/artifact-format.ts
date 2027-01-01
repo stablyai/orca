@@ -1,7 +1,7 @@
-import type { ArtifactListItem, ArtifactListPage } from '../../shared/artifacts/artifacts'
+import type { ArtifactListItem, ArtifactListPage } from '#shared/artifacts/artifacts'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 
-export function formatArtifactList(artifacts: readonly ArtifactListItem[]): string {
+function formatArtifactList(artifacts: readonly ArtifactListItem[]): string {
   if (artifacts.length === 0) {
     return 'No shared artifacts.'
   }

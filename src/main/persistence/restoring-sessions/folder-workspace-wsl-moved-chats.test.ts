@@ -3,8 +3,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { seedRecordedWslMove } from '../__fixtures__/wsl-mover/wsl-moved-chat-record-seeding'
 import { seedWslMoveCutover } from '../__fixtures__/wsl-mover/wsl-move-journal-seeding'
 import { wslMoveCutoverFixture } from '../__fixtures__/wsl-mover/wsl-move-cutover-fixture'
@@ -59,7 +59,7 @@ function removeFolder(folderPath: string): Removal {
   const state = folderState(folderPath)
   const lineageRemoved: string[] = []
   const operations = new FolderWorkspacePersistenceOperations({
-    state,
+    runtime: { state },
     scheduleSave: () => {},
     removeWorkspaceLineageForRemovedFolder: (id) => lineageRemoved.push(id),
     pruneMobileClientTabSelections: () => {},
@@ -150,7 +150,7 @@ it("refuses to delete a mid-move folder's group, leaving its row and chats", asy
   loadWslMoveFence(dir)
   const state = folderState(WSL_PATH)
   const operations = new ProjectGroupPersistenceOperations({
-    state,
+    runtime: { state },
     scheduleSave: () => {},
     removeWorkspaceLineageForRemovedFolder: () => {},
     pruneMobileClientTabSelections: () => {}
@@ -203,7 +203,7 @@ it("deleting a moved project folder's group keeps its chats under its folder key
     }))
   }
   const operations = new ProjectGroupPersistenceOperations({
-    state,
+    runtime: { state },
     scheduleSave: () => {},
     removeWorkspaceLineageForRemovedFolder: () => {},
     pruneMobileClientTabSelections: () => {}

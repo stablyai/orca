@@ -1,5 +1,5 @@
 // Capped plain-text preview of an item's Markdown description for summary list hover cards.
-import { markdownPlainLine } from '../../markdown/markdown-plain-line'
+import { markdownPlainText } from '../../markdown/markdown-plain-text'
 import { clipAtWord } from '../../text/surrogate-safe-text-slice'
 
 export type BotItemDescriptionFields = {
@@ -8,26 +8,27 @@ export type BotItemDescriptionFields = {
   descriptionSnippet?: string | null
 }
 
-export const BOT_ITEM_DESCRIPTION_SNIPPET_LIMIT = 240
+const BOT_ITEM_DESCRIPTION_SNIPPET_LIMIT = 240
+
+// Usually more than a preview needs, so most long descriptions are not read whole.
+const BOT_ITEM_DESCRIPTION_FIRST_SCAN_LENGTH = 1_024
 
 export function botItemDescriptionSnippet(text: string): string {
-  const parts: string[] = []
-  let length = 0
-  for (const rawLine of text.split('\n')) {
-    const trimmed = rawLine.trim()
-    if (!trimmed || /^(`{3,}|~{3,})/.test(trimmed)) {
-      continue
+  let scanLength = BOT_ITEM_DESCRIPTION_FIRST_SCAN_LENGTH
+  while (true) {
+    // Stop at a line's end: a link cut in half would show its address.
+    const scanEnd = text.indexOf('\n', scanLength)
+    const scanned = scanEnd === -1 ? text : text.slice(0, scanEnd)
+    const isInsideComment = scanned.lastIndexOf('<!--') > scanned.lastIndexOf('-->')
+    const plain = markdownPlainText(scanned, { isWholeSource: true })
+    // The last line can be a table header cut off from its delimiter row, so the preview must end before it.
+    const lastLineLength = scanEnd - text.lastIndexOf('\n', scanEnd - 1)
+    if (
+      scanEnd === -1 ||
+      (!isInsideComment && plain.length > BOT_ITEM_DESCRIPTION_SNIPPET_LIMIT + lastLineLength)
+    ) {
+      return clipAtWord(plain, BOT_ITEM_DESCRIPTION_SNIPPET_LIMIT)
     }
-    // Strip Markdown links and emphasis before clipping so long URLs never leak raw link syntax.
-    const plain = markdownPlainLine(trimmed)
-    if (!plain) {
-      continue
-    }
-    parts.push(plain)
-    length += plain.length + 1
-    if (length > BOT_ITEM_DESCRIPTION_SNIPPET_LIMIT) {
-      break
-    }
+    scanLength = 2 * scanEnd
   }
-  return parts.length > 0 ? clipAtWord(parts.join(' '), BOT_ITEM_DESCRIPTION_SNIPPET_LIMIT) : ''
 }

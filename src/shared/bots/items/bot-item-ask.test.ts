@@ -14,6 +14,10 @@ describe('botItemQuestionLine', () => {
     )
     expect(botItemQuestionLine('Is _2 * 3 = 6_ right?')).toBe('Is 2  3 = 6_ right?')
     expect(botItemQuestionLine('Use _*both*_ here?')).toBe('Use _*both*_ here?')
+    expect(botItemQuestionLine('> - Ship it?')).toBe('- Ship it?')
+    expect(botItemQuestionLine('- > Ship it?')).toBe('> Ship it?')
+    expect(botItemQuestionLine('> - Remove `__init__`?')).toBe('- Remove __init__?')
+    expect(botItemQuestionLine('> [!IMPORTANT]\n> Ship it?')).toBe('[!IMPORTANT]')
   })
 })
 

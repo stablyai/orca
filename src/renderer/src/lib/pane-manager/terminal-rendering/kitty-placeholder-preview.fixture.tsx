@@ -50,9 +50,7 @@ export const unicodeCells = defineFixture({
         height = 8,
         cols = 2
       ): Promise<void> => {
-        const image = btoa(
-          String.fromCharCode(...Array.from({ length: width * height }, () => rgba).flat())
-        )
+        const image = btoa(String.fromCharCode(...rgba).repeat(width * height))
         const unicode = virtual ? 'U=1,' : ''
         await waitForFixtureWrite(
           () =>
@@ -70,8 +68,30 @@ export const unicodeCells = defineFixture({
         return color
       }
 
-      await place(71, red)
       const glyph = '\u{10eeee}'
+      // Under storage pressure, both separate visible runs must be counted before eviction.
+      const storageCleared = addon.storageUsage === 0
+      await place(81, red, true, 210, 210, 1)
+      await place(82, blue, true, 210, 210, 1)
+      await place(83, red, true, 210, 210, 1)
+      await write(`\x1b[2;1H\x1b[38;5;81m${glyph}\u0305\u0305\x1b[0m \x1b[38;5;82m${glyph}\u0305\u0305\x1b[0m`)
+      await waitForFixtureWrite(
+        () => write(`\x1b[3;1H\x1b[38;5;83m${glyph}\u0305\u0305\x1b[0m`),
+        (resolve) => terminal.onWriteParsed(resolve),
+        'Timed out parsing the separate visible Kitty runs'
+      )
+      const visibleBeforePressure = [readCell(0, 1), readCell(2, 1), readCell(0, 2)]
+      await write('\x1b[3;1H\x1b[2K')
+      const usageBeforePressure = addon.storageUsage
+      addon.storageLimit = 0.5
+      const visibleAfterPressure = [readCell(0, 1), readCell(2, 1)]
+      const pressureEvictedImage = usageBeforePressure > 0.5 && addon.storageUsage < usageBeforePressure
+      await write(`\x1b[3;1H\x1b[38;5;83m${glyph}\u0305\u0305\x1b[0m`)
+      const erasedPlacement = readCell(0, 2)
+
+      addon.storageLimit = 128
+      await write('\x1b[2J')
+      await place(71, red)
       // The second tile inherits the first tile's row. The third is outside the two-column placement.
       await write(`\x1b[2;1H\x1b[38;5;71m${glyph}\u0305\u0305${glyph}${glyph}\x1b[0m`)
       terminal.refresh(0, 3)
@@ -141,7 +161,12 @@ export const unicodeCells = defineFixture({
         stale,
         fresh,
         letterbox,
-        physical
+        physical,
+        storageCleared,
+        visibleBeforePressure,
+        visibleAfterPressure,
+        pressureEvictedImage,
+        erasedPlacement
       })
     } finally {
       detachInlineImages(pane)

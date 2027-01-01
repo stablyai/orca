@@ -1,15 +1,14 @@
-import { readdir, readFile, stat } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { runProcess } from '@orca/process-host'
-import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import { spawnTokenFromEnvironBlock } from '../../../runtime/agent-session/ownership/agent-session-spawn-token-readback'
 import {
-  childrenByParent,
-  descendants
-} from '../../../../shared/process-observation/tables/process-tree-walk'
+  PROC_READ_BATCH,
+  walkLinuxProcesses
+} from '#shared/process-observation/tables/linux-proc-process-walk'
+import { childrenByParent, descendants } from '#shared/process-observation/tables/process-tree-walk'
 import { coalescedReading } from './codex-shared-host-process-reading'
 
-/** Bounds the /proc reads in flight, so one walk can't monopolize the fs thread pool. */
-const PROC_READ_BATCH = 128
 const UNREADABLE_TAG = Symbol('unreadable')
 const PS_TIMEOUT_MS = 5_000
 const PS_MAX_OUTPUT_BYTES = 64 * 1024 * 1024
@@ -20,7 +19,7 @@ const PS_COLUMNS = ['-o', 'pid=', '-o', 'ppid=', '-o', 'comm=']
  *  couldn't be read, so a scan with any is no proof that a lease's commands are gone.
  *  `bounded`: false when an untagged orphan of a chat could exist outside the scan's view, so
  *  finding no tagged process proves nothing. */
-export type CodexLeaseProcessScan = {
+type CodexLeaseProcessScan = {
   tagged: (leaseId: string) => number[]
   unreadable: number[]
   bounded: boolean
@@ -77,17 +76,7 @@ function byTag(entries: readonly (readonly [number, string | null])[]) {
     entries.flatMap(([pid, tag]) => (tag === leaseId ? [pid] : []))
 }
 
-export type LinuxProcess = { parent: number | null; name: string }
-
-/** Name and parent from /proc/<pid>/stat; the name may hold spaces or parens, so split on the last. */
-function parseStat(stat: string): LinuxProcess {
-  const close = stat.lastIndexOf(')')
-  const parent = Number(stat.slice(close + 2).split(' ')[1])
-  return {
-    name: stat.slice(stat.indexOf('(') + 1, close),
-    parent: Number.isSafeInteger(parent) ? parent : null
-  }
-}
+type LinuxProcess = { parent: number | null; name: string }
 
 // Linux keeps 15 characters of a process name, so `orca-provider-exec` reads `orca-provider-e`.
 const isLauncherName = (name: string | undefined): boolean =>
@@ -95,8 +84,10 @@ const isLauncherName = (name: string | undefined): boolean =>
 
 /** Own-user processes with their parent and name, from one `ps` child so Electron main parses one
  *  table instead of walking /proc; the walk is the fallback where ps can't run. */
-export const readOwnLinuxProcesses = coalescedReading(
-  async () => (await readOwnLinuxProcessesWithPs()) ?? (await walkOwnLinuxProcesses())
+const readOwnLinuxProcesses = coalescedReading(
+  // A chat's commands run as this user; another user's process can't be one of them.
+  async () =>
+    (await readOwnLinuxProcessesWithPs()) ?? (await walkLinuxProcesses(process.getuid?.()))
 )
 
 async function readOwnLinuxProcessesWithPs(): Promise<Map<number, LinuxProcess> | null> {
@@ -120,38 +111,6 @@ async function readOwnLinuxProcessesWithPs(): Promise<Map<number, LinuxProcess> 
     }
   }
   return processes.size > 0 ? processes : null
-}
-
-/** Own-user processes with their parent and name; null when /proc can't be listed. */
-async function walkOwnLinuxProcesses(): Promise<Map<number, LinuxProcess> | null> {
-  let names: string[]
-  try {
-    names = await readdir('/proc')
-  } catch {
-    return null
-  }
-  const uid = process.getuid?.()
-  const processes = new Map<number, LinuxProcess>()
-  for (let at = 0; at < names.length; at += PROC_READ_BATCH) {
-    await Promise.all(
-      names.slice(at, at + PROC_READ_BATCH).map(async (name) => {
-        const pid = Number(name)
-        if (!Number.isSafeInteger(pid) || pid <= 0 || pid === process.pid) {
-          return
-        }
-        try {
-          // A chat's commands run as this user; another user's process can't be one of them.
-          if (uid !== undefined && (await stat(`/proc/${pid}`)).uid !== uid) {
-            return
-          }
-          processes.set(pid, parseStat(await readFile(`/proc/${pid}/stat`, 'utf-8')))
-        } catch {
-          // Exited mid-scan.
-        }
-      })
-    )
-  }
-  return processes
 }
 
 async function readLinuxTags(

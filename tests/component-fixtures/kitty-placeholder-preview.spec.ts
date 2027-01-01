@@ -31,6 +31,11 @@ test('preview tracks the rendered Kitty placeholder tile, not clipped or replace
     stale: null,
     fresh: red,
     letterbox: [null, red, null],
-    physical: [24, 55, 199, 255]
+    physical: [24, 55, 199, 255],
+    storageCleared: true,
+    visibleBeforePressure: [red, [24, 55, 199, 255], red],
+    visibleAfterPressure: [red, [24, 55, 199, 255]],
+    pressureEvictedImage: true,
+    erasedPlacement: null
   })
 })

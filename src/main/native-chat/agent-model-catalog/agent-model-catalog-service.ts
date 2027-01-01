@@ -1,10 +1,13 @@
 import { onAgentsRefreshedOnHost } from '../../preflight/agents-refreshed-on-host'
 import { onManagedRuntimeReleasesChanged } from '../../node-runtime/managed-runtime-installation'
 import { onLiveAccount } from './agent-model-catalog-running-account'
-import { agentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { readAccountList } from './agent-model-catalog-account-list'
-import { captureAgentModelCatalogRead } from './agent-model-catalog-operation'
+import {
+  captureAgentModelCatalogRead,
+  interruptedAgentModelCatalogRead
+} from './agent-model-catalog-operation'
 import { createAgentModelCatalogLookup } from './agent-model-catalog-lookup'
 import { createAgentModelCatalogRefreshes } from './agent-model-catalog-refresh'
 import { createAgentModelCatalogLiveListings } from './agent-model-catalog-live-listings'
@@ -123,16 +126,24 @@ export function createAgentModelCatalogService(
     },
     async read(params) {
       const waits = !params.savedOnly && params.waitForListing
-      const deadline = params.deadline ?? Date.now() + AGENT_MODEL_CATALOG_PICKER_WAIT_MS
+      const deadline =
+        params.deadline ??
+        params.operation?.deadline ??
+        Date.now() + AGENT_MODEL_CATALOG_PICKER_WAIT_MS
+      let interrupted: ReturnType<typeof interruptedAgentModelCatalogRead>
       if (waits) {
         const operation = params.operation ?? captureRead({ ...params, deadline })
-        await waitForAgentModelCatalogRead({
+        const refresh = await waitForAgentModelCatalogRead({
           params,
           reader: { deadline, signal: operation.signal },
           store: deps.store,
           refresh: () => lookup.request(params, operation),
           binding: () => bindings.get(requestKey(params))
         })
+        interrupted = interruptedAgentModelCatalogRead(operation, refresh?.invalidated, deadline)
+        if (interrupted && !operation.current({ ignoreDeadline: true })) {
+          return interrupted
+        }
       }
       const expired = waits && Date.now() >= deadline
       // Expiry ends the wait, but a still-current scope can describe the listing left behind.
@@ -150,6 +161,10 @@ export function createAgentModelCatalogService(
             result,
             () => memoryBinding({ agent: params.agent })?.base
           )
+      // A saved list still answers an interrupted read; only an empty answer must be asked again.
+      if (interrupted && answer.origin === 'unknown') {
+        return { ...answer, ...interrupted }
+      }
       if (!expired || !answer.listingInProgress) {
         return answer
       }
@@ -174,6 +189,13 @@ export function createAgentModelCatalogService(
       )
       const settled = inputsChecked || !operation.current()
       const answer = await this.read(params)
+      const interrupted =
+        !params.savedOnly && interruptedAgentModelCatalogRead(operation, refresh?.invalidated)
+      if (interrupted) {
+        return operation.current({ ignoreDeadline: true })
+          ? { ...answer, listingInProgress: true }
+          : interrupted
+      }
       // The refresh may still find its inputs changed, so the client follows with a waiting read.
       return settled ? answer : { ...answer, listingInProgress: true }
     },

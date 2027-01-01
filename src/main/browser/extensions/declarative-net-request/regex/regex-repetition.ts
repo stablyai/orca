@@ -10,7 +10,7 @@ const MAX_REPLICATION = 16
 export const REPETITION = /^\{(0|[1-9]\d*)(,(0|[1-9]\d*)?)?\}/
 
 /** max is -1 when unbounded; text is the operator as written, including a lazy '?'. */
-export type Repetition = { min: number; max: number; text: string }
+type Repetition = { min: number; max: number; text: string }
 
 /** The repetition operator at the start of `rest`, if any. */
 export function parseRepetition(rest: string): Repetition | null {

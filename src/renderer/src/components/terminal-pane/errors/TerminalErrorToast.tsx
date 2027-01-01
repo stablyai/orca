@@ -1,17 +1,21 @@
 import {
   isSshReconnectOwnedTerminalError,
   shouldOfferDaemonRestart,
+  isUnansweringDaemonError,
   isExplainedTerminalError,
   isRemoteTerminalClosedError,
   isPaneOwnerRecoveryError,
   isPaneOwnerUnaskedDaemonError,
+  isSilentDaemonError,
   isFolderWorkspacePathOnlyError,
+  isHostIdleStoppedText,
   humanizeTerminalError
 } from './terminal-error-display'
 import { useEffect, useState } from 'react'
 import { AlertTriangle, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { isAgentLaunchOnlyError } from '@/lib/agent-session/launch/failure/agent-launch-pane-notice-text'
 import { hasClientEnvironmentFooter } from '../../../../../shared/feedback/client-environment-info'
@@ -21,9 +25,11 @@ import {
 } from './terminal-spawn-error-display'
 import { isWslDistroHoldText } from '@/runtime/hosts/wsl/wsl-distro-hold-copy'
 import { isWslDistroMissingOnlyText } from '@/runtime/hosts/wsl/wsl-distro-missing-copy'
+import { wslBridgeOfflineRefusal } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { isSshSignInRequiredTerminalError } from './terminal-ssh-sign-in-error'
 import { runWithFinally } from '@/lib/run-with-finally'
 import type { PaneOwnerRetryOutcome } from '../pty-transport/pty-transport-types'
+import { notifyDaemonSessionInventoryInvalidated } from '../../shared/daemon-session-inventory-invalidation'
 import { withReleasedPaneOwnerCode } from '../../../../../shared/terminal/pty/lifecycle/pane-owner-unasked-daemon'
 
 export function TerminalErrorToast({
@@ -53,7 +59,7 @@ export function TerminalErrorToast({
   onOpenNewTerminal?: () => void
   /** Dismissing only hides the toast; the dead pane needs a way out from where the user is looking (#21342). */
   onClosePane?: () => void
-  /** The pane's WSL host waits on the user's Connect (WSL hosts off): an expected state, not a bug. */
+  /** The pane's WSL host waits on the user's Connect (WSL hosts off) or Start (stopped idle): an expected state, not a bug. */
   onConnectHost?: () => Promise<boolean>
   /** The distro whose `\\wsl.localhost` share holds this pane's workspace, if any. */
   wslBridgeDistro?: string | null
@@ -65,11 +71,17 @@ export function TerminalErrorToast({
     isSshSignInRequiredTerminalError(error) ||
     isSshReconnectOwnedTerminalError(error)
   // A host waiting on the user's Connect is a host state too: no issue link, and Connect fixes it.
-  const hostState = sshState || onConnectHost !== undefined
+  const hostStoppedIdle = isHostIdleStoppedText(error)
+  const hostState = sshState || onConnectHost !== undefined || hostStoppedIdle
   // Why: the client's OS and shell describe neither the host nor its shell, and the renderer knows neither.
   const showClientEnvironment = paneOnClient && !hostState
   const paneOwnerUnverified = isPaneOwnerRecoveryError(error)
-  const showDaemonRestart = !hostState && onRestartDaemon && shouldOfferDaemonRestart(error)
+  const silentService = isSilentDaemonError(error)
+  const showDaemonRestart =
+    !hostState &&
+    onRestartDaemon &&
+    !silentService &&
+    (shouldOfferDaemonRestart(error) || (paneOnClient && isUnansweringDaemonError(error)))
   // Restart cannot recover a session after its owning daemon exits.
   const showIssueLink =
     !hostState &&
@@ -79,7 +91,8 @@ export function TerminalErrorToast({
     !isExplainedTerminalError(error) &&
     !isFolderWorkspacePathOnlyError(error) &&
     !isWslDistroHoldText(error) &&
-    !isWslDistroMissingOnlyText(error)
+    !isWslDistroMissingOnlyText(error) &&
+    wslBridgeOfflineRefusal(error) === null
   const [retryResult, setRetryResult] = useState<PaneOwnerRetryOutcome>(true)
   // Why the plain hold copy: a restart cannot help while the session runs in another tab.
   const humanizedError = humanizeTerminalError(
@@ -92,6 +105,12 @@ export function TerminalErrorToast({
   const displayError = showIssueLink
     ? withoutTerminalSpawnIssueRequest(humanizedError)
     : humanizedError
+  // The sidebar's restart notice polls once a minute; this pane already knows.
+  useEffect(() => {
+    if (silentService) {
+      notifyDaemonSessionInventoryInvalidated()
+    }
+  }, [silentService])
   const [retrying, setRetrying] = useState(false)
   const [connecting, setConnecting] = useState(false)
   const [environmentFooter, setEnvironmentFooter] = useState<{
@@ -192,6 +211,14 @@ export function TerminalErrorToast({
       </div>
       <div className="shrink-0 px-4 pb-4">
         <div className="whitespace-pre-wrap break-words text-sm leading-5">{displayError}</div>
+        {onRetry && !paneOwnerUnverified ? (
+          <p className="mt-3 text-xs text-muted-foreground">
+            {t(
+              'auto.components.terminal.pane.TerminalErrorToast.wslStartRetryHint',
+              'WSL took too long to answer. When WSL is ready, Retry starts this terminal again and runs any command still waiting for it.'
+            )}
+          </p>
+        ) : null}
         {showDaemonRestart ? (
           <p className="mt-3 text-xs text-muted-foreground">
             {t(
@@ -219,14 +246,14 @@ export function TerminalErrorToast({
             {footer}
           </div>
         ) : null}
-        {paneOwnerUnverified && retryResult !== true ? (
+        {onRetry && retryResult !== true ? (
           <p className="mt-3 text-xs text-destructive">
             {retryResult === 'running-elsewhere'
               ? t(
                   'auto.components.terminal.pane.TerminalErrorToast.retryRunningElsewhere',
                   'This agent session is already running in another tab.'
                 )
-              : isPaneOwnerUnaskedDaemonError(error)
+              : retryResult === 'held' && isPaneOwnerUnaskedDaemonError(error) && !silentService
                 ? t(
                     'auto.components.terminal.pane.TerminalErrorToast.retryStillHeld',
                     'Still held. Quit and reopen Orca.'
@@ -239,7 +266,8 @@ export function TerminalErrorToast({
         ) : null}
         {showDaemonRestart ||
         onConnectHost ||
-        (paneOwnerUnverified && (onRetry || onOpenNewTerminal)) ||
+        onRetry ||
+        (paneOwnerUnverified && onOpenNewTerminal) ||
         (onClosePane && isRemoteTerminalClosedError(error)) ? (
           <div className="mt-4 flex flex-wrap gap-2">
             {onConnectHost ? (
@@ -251,7 +279,10 @@ export function TerminalErrorToast({
                   void onConnectHost().finally(() => setConnecting(false))
                 }}
               >
-                {t('auto.components.terminal.pane.TerminalErrorToast.connectHost', 'Connect')}
+                {connecting && hostStoppedIdle ? <LoadingSpinner /> : null}
+                {hostStoppedIdle
+                  ? t('components.native-chat.hostOutage.start', 'Start')
+                  : t('auto.components.terminal.pane.TerminalErrorToast.connectHost', 'Connect')}
               </Button>
             ) : null}
             {showDaemonRestart ? (
@@ -259,8 +290,18 @@ export function TerminalErrorToast({
                 {t('auto.components.terminal.pane.TerminalErrorToast.e4aa243f8c', 'Restart daemon')}
               </Button>
             ) : null}
-            {paneOwnerUnverified && onRetry ? (
-              <Button size="sm" onClick={() => void handleRetry()} disabled={retrying}>
+            {silentService && onRestartDaemon ? (
+              <Button size="sm" onClick={onRestartDaemon}>
+                {t('terminal.unkeptTerminalsBanner.restart', 'Restart service')}
+              </Button>
+            ) : null}
+            {onRetry ? (
+              <Button
+                variant={silentService ? 'secondary' : 'default'}
+                size="sm"
+                onClick={() => void handleRetry()}
+                disabled={retrying}
+              >
                 {retrying
                   ? t('auto.components.terminal.pane.TerminalErrorToast.retrying', 'Retrying…')
                   : t('auto.components.terminal.pane.TerminalErrorToast.retry', 'Retry')}

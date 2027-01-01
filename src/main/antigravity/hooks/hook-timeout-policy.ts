@@ -6,12 +6,12 @@ import {
   isManagedCommandEntry,
   type RawEntryActiveFields
 } from './hook-raw-json-fields'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 // Matches agy's own 30 s default; Windows AV/EDR and PowerShell startup under load routinely pass 10 s (#55439).
-export const WINDOWS_ANTIGRAVITY_HOOK_TIMEOUT_SECONDS = 30
+const WINDOWS_ANTIGRAVITY_HOOK_TIMEOUT_SECONDS = 30
 // agy's hooks.json schema rejects timeout values above signed 32-bit int max.
-export const MAX_ANTIGRAVITY_HOOK_TIMEOUT_SECONDS = 2_147_483_647
+const MAX_ANTIGRAVITY_HOOK_TIMEOUT_SECONDS = 2_147_483_647
 
 export function getAntigravityDefaultTimeoutSeconds(
   platform: NodeJS.Platform = process.platform
@@ -21,7 +21,7 @@ export function getAntigravityDefaultTimeoutSeconds(
     : MANAGED_HOOK_TIMEOUT_SECONDS
 }
 
-export function isValidAntigravityHookTimeoutSeconds(value: unknown): value is number {
+function isValidAntigravityHookTimeoutSeconds(value: unknown): value is number {
   return (
     typeof value === 'number' &&
     Number.isInteger(value) &&

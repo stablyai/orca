@@ -2,12 +2,18 @@ import { constants } from 'node:fs'
 import { access, mkdir, mkdtemp, realpath, rename, stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { runProcess } from '@orca/process-host'
+import { DEFAULT_PROCESS_TIMEOUT_MS, type ProcessResult } from '@orca/process-host/process-spec'
 import { cloneMacTree } from '../../../filesystem/macos-tree-clone'
 import { rm } from '../../../filesystem/asar-transparent-fs'
-import { buildOrcaInternalChildArgs } from '../../../../shared/runtime/orcad-internal-child'
+import { buildOrcaInternalChildArgs } from '#shared/runtime/orcad-internal-child'
 import { DAEMON_V8_FLAGS } from '../../launch/daemon-launched-child-spawn'
 import { ensurePrivateDirAsync } from '../../endpoint/publication/daemon-private-file-modes'
-import { inspectMacProcessCodeIdentity } from './daemon-mac-code-identity'
+import {
+  inspectMacProcessCodeIdentity,
+  inspectOwnMacCodeIdentityPatiently,
+  MacCheckTimeoutError,
+  type PatientProbe
+} from './daemon-mac-code-identity'
 import { withMacBundlePublishLock } from './macos-bundle-publish-lock'
 
 /** Both helpers share this name; only the Node one ships inside the app. */
@@ -25,6 +31,8 @@ export type MacDaemonBundle = {
   requiredPath: string
   /** Arguments that select the daemon, before the daemon's own. */
   entryArgs: string[]
+  /** An earlier launch or task already copied and verified it. */
+  reused?: true
 }
 
 type DaemonEntryFileName = 'daemon-entry.js' | 'daemon-relay-entry.js'
@@ -122,23 +130,45 @@ function appBundleForMainExecutable(executable: string): string {
   return bundle
 }
 
+async function runCodesign(
+  args: string[],
+  signal: AbortSignal,
+  timeoutMs: number,
+  maxOutputBytes: number
+): Promise<ProcessResult> {
+  const startedAt = Date.now()
+  const result = await runProcess({
+    program: '/usr/bin/codesign',
+    args,
+    timeoutMs,
+    maxOutputBytes,
+    signal
+  })
+  signal.throwIfAborted()
+  const elapsed = `after ${Date.now() - startedAt} ms`
+  if (result.timedOut) {
+    throw new MacCheckTimeoutError(
+      `codesign ${args[0]} timed out ${elapsed} (limit ${timeoutMs} ms)`
+    )
+  }
+  if (result.code === null) {
+    throw new Error(`codesign ${args[0]} was stopped ${elapsed}`)
+  }
+  return result
+}
+
 // codesign display fields normally arrive on stderr.
 async function readCodesignField(
   args: string[],
   prefix: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  timeoutMs = 5_000
 ): Promise<string> {
-  const result = await runProcess({
-    program: '/usr/bin/codesign',
-    args,
-    timeoutMs: 5_000,
-    maxOutputBytes: 64 * 1024,
-    signal
-  })
+  const result = await runCodesign(args, signal, timeoutMs, 64 * 1024)
   const line = `${result.stderr}\n${result.stdout}`
     .split(/\r?\n/)
     .find((candidate) => candidate.startsWith(prefix))
-  if (result.code !== 0 || result.timedOut || result.outputTruncated || !line) {
+  if (result.code !== 0 || result.outputTruncated || !line) {
     throw new Error(`Could not read ${prefix.trim()} from codesign`)
   }
   return line.slice(prefix.length)
@@ -146,17 +176,23 @@ async function readCodesignField(
 
 export class MacDaemonSignatureError extends Error {}
 
-export async function resolveRunningMacAppBundle(): Promise<string> {
+export async function resolveRunningMacAppBundle(patient?: PatientProbe): Promise<string> {
   // After an update, process.execPath may name the new bundle instead of the running one.
-  const running = await inspectMacProcessCodeIdentity(process.pid)
+  const running = await (patient
+    ? inspectOwnMacCodeIdentityPatiently(patient)
+    : inspectMacProcessCodeIdentity(process.pid))
   if (!running.executablePath) {
     throw new Error('Could not resolve the running macOS app bundle')
   }
   return realpath(appBundleForMainExecutable(running.executablePath))
 }
 
-export async function readMacBundleCdHash(bundle: string, signal: AbortSignal): Promise<string> {
-  const cdhash = await readCodesignField(['-dvvv', bundle], 'CDHash=', signal)
+export async function readMacBundleCdHash(
+  bundle: string,
+  signal: AbortSignal,
+  timeoutMs?: number
+): Promise<string> {
+  const cdhash = await readCodesignField(['-dvvv', bundle], 'CDHash=', signal, timeoutMs)
   if (!/^[0-9a-f]{40,64}$/.test(cdhash)) {
     throw new Error('The macOS terminal host has an unexpected CDHash')
   }
@@ -168,21 +204,21 @@ export async function verifyMacDaemonCopy(
   bundle: string,
   appBundle: string,
   signal: AbortSignal,
-  { notarized = false } = {}
+  { notarized = false, timeoutMs }: { notarized?: boolean; timeoutMs?: number } = {}
 ): Promise<void> {
   const requirement = await readCodesignField(
     ['--display', '-r-', appBundle],
     'designated => ',
-    signal
+    signal,
+    timeoutMs
   )
   // Only a Developer ID app can be notarized; a self-signed test build cannot.
   const demanded =
     notarized && requirement.includes('anchor apple generic')
       ? `(${requirement}) and notarized`
       : requirement
-  const verified = await runProcess({
-    program: '/usr/bin/codesign',
-    args: [
+  const verified = await runCodesign(
+    [
       '--verify',
       // Without it codesign accepts altered code in a download's nested programs.
       ...(notarized ? ['--deep'] : []),
@@ -191,13 +227,13 @@ export async function verifyMacDaemonCopy(
       `=${demanded}`,
       bundle
     ],
-    maxOutputBytes: 8192,
-    signal
-  })
-  signal.throwIfAborted()
-  if (verified.code !== 0 || verified.timedOut) {
+    signal,
+    timeoutMs ?? DEFAULT_PROCESS_TIMEOUT_MS,
+    8192
+  )
+  if (verified.code !== 0) {
     throw new MacDaemonSignatureError(
-      "The macOS terminal host copy does not satisfy the app's signature"
+      `The macOS terminal host copy does not satisfy the app's signature (codesign exit ${verified.code})`
     )
   }
 }
@@ -212,19 +248,22 @@ export async function publishMacDaemonCopy(
   await withMacBundlePublishLock(
     join(root, `${basename(copy.directory)}.lock`),
     signal,
-    async () => {
+    async (discard) => {
       if (await isCopyComplete(copy)) {
         return
       }
-      await rename(staging, copy.directory).catch(async (error: unknown) => {
-        if (await isCopyComplete(copy)) {
-          return
-        }
+      const moveIntoPlace = (): Promise<void> =>
+        rename(staging, copy.directory).catch(async (error: unknown) => {
+          if (!(await isCopyComplete(copy))) {
+            throw error
+          }
+        })
+      await moveIntoPlace().catch(async (error: unknown) => {
         if (signal.aborted) {
           throw error
         }
-        await rm(copy.directory, { recursive: true, force: true }).catch(() => {})
-        await rename(staging, copy.directory)
+        await discard(copy.directory).catch(() => {})
+        await moveIntoPlace()
       })
     }
   )
@@ -248,7 +287,7 @@ export async function materializeMacDaemonBundle(
   claimedCopies.add(copy.directory)
   // Only reuse a published copy when its executable and what it needs beside it are actually present.
   if (await isCopyComplete(copy)) {
-    return copy
+    return { ...copy, reused: true }
   }
   await ensurePrivateDirAsync(root)
   // The PID keeps our collector from deleting an in-progress staging copy.

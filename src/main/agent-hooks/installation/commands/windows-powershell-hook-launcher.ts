@@ -7,7 +7,7 @@ export function getWindowsSystem32Path(relativePath: string): string {
   return getSystem32ExePath(relativePath).replaceAll('\\', '/')
 }
 
-export function getWindowsPowerShellExecutablePath(): string {
+function getWindowsPowerShellExecutablePath(): string {
   return getWindowsSystem32Path('WindowsPowerShell/v1.0/powershell.exe')
 }
 

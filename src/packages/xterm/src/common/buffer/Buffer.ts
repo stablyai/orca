@@ -4,7 +4,7 @@
  */
 
 import { CircularList, IInsertEvent } from '../CircularList';
-import { Disposable, toDisposable } from '../Lifecycle';
+import { combinedDisposable, Disposable, MutableDisposable, toDisposable } from '../Lifecycle';
 import { IdleTaskQueue } from '../TaskQueue';
 import { ICharset } from '../Types';
 import { IAttributeData, IBuffer, IBufferLine, ICellData } from './Types';
@@ -34,7 +34,7 @@ export class Buffer extends Disposable implements IBuffer {
   public x: number = 0;
   public scrollBottom: number;
   public scrollTop: number;
-  public tabs: { [column: number]: boolean | undefined } = {};
+  public tabs: (boolean | undefined)[] = __HEADLESS_FAST_PATH__ ? [] : ({} as []);
   public savedY: number = 0;
   public savedX: number = 0;
   public savedCurAttrData = DEFAULT_ATTR_DATA.clone();
@@ -49,6 +49,8 @@ export class Buffer extends Disposable implements IBuffer {
   private _cols: number;
   private _rows: number;
   private _isClearing: boolean = false;
+  private _followedLines: CircularList<IBufferLine> | undefined;
+  private readonly _lineListeners = this._register(new MutableDisposable());
   private _memoryCleanupQueue: InstanceType<typeof IdleTaskQueue>;
   private _memoryCleanupPosition = 0;
 
@@ -152,6 +154,8 @@ export class Buffer extends Disposable implements IBuffer {
     this.y = 0;
     this.x = 0;
     this.lines = new CircularList<IBufferLine>(this._getCorrectBufferLength(this._rows));
+    this._followedLines = undefined;
+    this._lineListeners.clear();
     this.scrollTop = 0;
     this.scrollBottom = this._rows - 1;
     this.setupTabStops();
@@ -509,8 +513,8 @@ export class Buffer extends Disposable implements IBuffer {
       let countInsertedSoFar = 0;
       for (let i = Math.min(this.lines.maxLength - 1, originalLinesLength + countToInsert - 1); i >= 0; i--) {
         if (nextToInsert && nextToInsert.start > originalLineIndex + countInsertedSoFar) {
-          // Insert extra lines here, adjusting i as needed
-          for (let nextI = nextToInsert.newLines.length - 1; nextI >= 0; nextI--) {
+          // Orca: a negative index can wrap around and overwrite the prompt.
+          for (let nextI = nextToInsert.newLines.length - 1; nextI >= 0 && i >= 0; nextI--) {
             this.lines.set(i--, nextToInsert.newLines[nextI]);
           }
           i++;
@@ -584,7 +588,7 @@ export class Buffer extends Disposable implements IBuffer {
         i = this.prevStop(i);
       }
     } else {
-      this.tabs = {};
+      this.tabs = __HEADLESS_FAST_PATH__ ? [] : ({} as []);
       i = 0;
     }
 
@@ -640,34 +644,60 @@ export class Buffer extends Disposable implements IBuffer {
     this._isClearing = false;
   }
 
-  public addMarker(y: number): Marker {
+  // Orca: followReflow moves the marker with its cells when widening merges its row, instead of disposing it.
+  public addMarker(y: number, followReflow?: boolean): Marker {
     const marker = new Marker(y);
+    marker.followReflow = followReflow;
+    this._followLines();
     this.markers.push(marker);
-    marker.register(this.lines.onTrim(amount => {
-      marker.line -= amount;
-      // The marker should be disposed when the line is trimmed from the buffer
-      if (marker.line < 0) {
-        marker.dispose();
-      }
-    }));
-    marker.register(this.lines.onInsert(event => {
-      if (marker.line >= event.index) {
-        marker.line += event.amount;
-      }
-    }));
-    marker.register(this.lines.onDelete(event => {
-      // Delete the marker if it's within the range
-      if (marker.line >= event.index && marker.line < event.index + event.amount) {
-        marker.dispose();
-      }
-
-      // Shift the marker if it's after the deleted range
-      if (marker.line > event.index) {
-        marker.line -= event.amount;
-      }
-    }));
     marker.register(marker.onDispose(() => this._removeMarker(marker)));
     return marker;
+  }
+
+  // Orca: one listener set per list moves all markers, in upstream's order. A set per marker made each disposal O(n).
+  private _followLines(): void {
+    if (this._followedLines === this.lines) {
+      return;
+    }
+    const lines = this._followedLines = this.lines;
+    const onTrim = lines.onTrim(amount => {
+      const trimmed: Marker[] = [];
+      for (const marker of this.markers) {
+        marker.line -= amount;
+        // The marker should be disposed when the line is trimmed from the buffer
+        if (marker.line < 0) {
+          trimmed.push(marker);
+        }
+      }
+      for (const marker of trimmed) {
+        marker.dispose();
+      }
+    });
+    const onInsert = lines.onInsert(event => {
+      for (const marker of this.markers) {
+        if (marker.line >= event.index) {
+          marker.line += event.amount;
+        }
+      }
+    });
+    const onDelete = lines.onDelete(event => {
+      for (const marker of this.markers.slice()) {
+        // Delete the marker if it's within the range
+        if (marker.line >= event.index && marker.line < event.index + event.amount) {
+          if (marker.followReflow && event.reflow) {
+            marker.line = event.index - 1;
+          } else {
+            marker.dispose();
+          }
+        }
+
+        // Shift the marker if it's after the deleted range
+        if (marker.line > event.index) {
+          marker.line -= event.amount;
+        }
+      }
+    });
+    this._lineListeners.value = combinedDisposable(onTrim, onInsert, onDelete);
   }
 
   private _removeMarker(marker: Marker): void {

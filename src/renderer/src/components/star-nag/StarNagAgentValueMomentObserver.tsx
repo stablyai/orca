@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react'
 import type { AgentStatusChange } from '@/store/slices/agent-status/contracts/agent-status-contract'
-import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
-import { agentTurnEndedUncleanly } from '../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
-import { STAR_NAG_VALUE_MOMENT_MIN_CLEAN_RUNS } from '../../../../shared/feature-education/star-nag/star-nag-threshold'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { agentTurnEndedUncleanly } from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
+import { STAR_NAG_VALUE_MOMENT_MIN_CLEAN_RUNS } from '#shared/feature-education/star-nag/star-nag-threshold'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
@@ -111,7 +111,11 @@ async function runValueMomentCheck(
       shouldReschedule = true
       return
     }
-    await window.api.starNag.showAgentValueMoment()
+    state.preparation = null
+    if ((await window.api.starNag.showAgentValueMoment()) === 'prepare-again') {
+      shouldReschedule = true
+      return
+    }
     state.unrecordedRuns = 0
     state.pending = false
     state.requested = true

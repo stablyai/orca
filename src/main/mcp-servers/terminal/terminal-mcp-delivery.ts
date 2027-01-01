@@ -2,21 +2,21 @@
 // relay token, the per-launch config file, and the checks a CLI must pass before its route is used.
 import { homedir } from 'node:os'
 import { isAbsolute, resolve } from 'node:path'
-import type { BotToolServer } from '../../../shared/bot-tools'
-import type { AgentType } from '../../../shared/agent-status/contracts/agent-status-types'
+import type { BotToolServer } from '#shared/bot-tools'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import {
   findAgentExecutableIndex,
   isAgentExecutableToken,
   withArgsAfterAgentExecutable,
   withArgsBeforeAgentTerminator,
   type UnwrappedAgentCommandSlice
-} from '../../../shared/agent-launch/startup/agent-executable-args'
+} from '#shared/agent-launch/startup/agent-executable-args'
 import {
   quoteStartupArg,
   type AgentStartupShell
-} from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
-import { withClaudeResumeFolderEnv } from '../../../shared/agent-launch/startup/claude-resume-folder'
-import { overlayEnvironmentVariables } from '../../../shared/shell/launch/environment-overlay'
+} from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import { withClaudeResumeFolderEnv } from '#shared/agent-launch/startup/claude-resume-folder'
+import { overlayEnvironmentVariables } from '#shared/shell/launch/environment-overlay'
 import { cmdShimmedCommand } from '../../windows/windows-cmd-shim-command'
 import {
   CLAUDE_CACHED_FLAG_CHECK_BUDGET_MS,
@@ -174,7 +174,7 @@ export function launchFileBasename(path: string | null): string | undefined {
 /** `args` after the executable (or `subcommand`), or with `beforeTerminatorOf` after the launch's
  *  own args, before that agent's `--`. */
 export function withArgs(
-  launch: TerminalMcpLaunch,
+  launch: Pick<TerminalMcpLaunch, 'command' | 'shell'>,
   executables: readonly string[],
   args: readonly string[],
   subcommand?: string,

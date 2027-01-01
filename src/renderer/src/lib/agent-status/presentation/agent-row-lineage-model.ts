@@ -1,4 +1,4 @@
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 
 /** Minimal lineage input for real dashboard rows and synthetic thread-list rows. */
 export type AgentLineageSourceRow = {
@@ -29,7 +29,11 @@ export function resolveAgentRowParentPaneKey<T extends AgentLineageSourceRow>(
   rowsByPaneKey: ReadonlyMap<string, T>,
   paneKeyByTerminalHandle: ReadonlyMap<string, string>
 ): string | undefined {
-  const explicitParentPaneKey = row.entry.orchestration?.parentPaneKey
+  const liveParentPaneKey = row.entry.orchestration?.parentPaneKey
+  const explicitParentPaneKey =
+    liveParentPaneKey && rowsByPaneKey.has(liveParentPaneKey)
+      ? liveParentPaneKey
+      : row.entry.orchestration?.restoredParentPaneKey
   if (
     explicitParentPaneKey &&
     explicitParentPaneKey !== row.paneKey &&

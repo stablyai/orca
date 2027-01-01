@@ -1,6 +1,6 @@
 import { basename, join } from 'node:path'
-import { relativePathInsideRoot } from '../../../../shared/file-access/cross-platform-path'
-import { codexDatedRolloutRelativePath } from '../resume/codex-session-resume-home'
+import { relativePathInsideRoot } from '#shared/file-access/cross-platform-path'
+import { codexDatedRolloutRelativePath } from '../resume/codex-rollout-layout'
 
 export type RolloutName = { path: string; root: string; home: string; isLegacyCopy?: boolean }
 
@@ -20,10 +20,7 @@ function toTrustedPathComparisonCopy(filePath: string): string | null {
 }
 
 /** Returns `YYYY/MM/DD/rollout-*.jsonl` for a direct rollout child of `archived_sessions/`. */
-export function codexArchivedRolloutDatedStem(
-  archivedRoot: string,
-  filePath: string
-): string | null {
+function codexArchivedRolloutDatedStem(archivedRoot: string, filePath: string): string | null {
   const rootCopy = toTrustedPathComparisonCopy(archivedRoot)
   const pathCopy = toTrustedPathComparisonCopy(filePath)
   const rel = rootCopy && pathCopy ? relativePathInsideRoot(rootCopy, pathCopy) : null
@@ -37,7 +34,7 @@ export function codexRolloutThreadId(nameOrPath: string): string | null {
 }
 
 /** The `YYYY/MM/DD/rollout-*.jsonl` stem in one of these homes' `sessions/`; `.zst` maps to its `.jsonl`. */
-export function rolloutStem(homes: readonly string[], filePath: string): string | null {
+function rolloutStem(homes: readonly string[], filePath: string): string | null {
   for (const home of homes) {
     const relativePath = codexDatedRolloutRelativePath(join(home, 'sessions'), filePath)
     if (relativePath) {

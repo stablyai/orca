@@ -1,10 +1,15 @@
+import { cookieLimitReader } from '../../cookie-limit-reader'
 import type { Session } from 'electron'
-import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
+import {
+  FetchResponseBodyTooLargeError,
+  readFetchResponseTextWithinLimit
+} from '#shared/network/fetch-response-body'
+import type { NetworkProxySettings } from '#shared/network/network-proxy'
 import type {
   ExtraUsageBalance,
   ProviderRateLimits,
   UsageRateLimitFailureKind
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   clearOpenCodeSessionCookies,
   createOpenCodeRequestSession,
@@ -24,6 +29,7 @@ import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 const OPENCODE_WORKSPACES_URL = `${OPENCODE_BASE_URL}/console/api/orgs`
 const OPENCODE_GO_STATUS_URL = `${OPENCODE_BASE_URL}/console/api/go/status`
 const OPENCODE_BILLING_STATUS_URL = `${OPENCODE_BASE_URL}/console/api/billing/status`
+const MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 const API_TIMEOUT_MS = 15_000
 const OPTIONAL_BILLING_TIMEOUT_MS = 5_000
 const CONSOLE_SESSION_REJECTED_ERROR =
@@ -34,7 +40,8 @@ const AUTH_COOKIE_NAMES = new Set(['auth', '__Host-auth', '__Host-console_sessio
 
 // Accept pasted token values without requiring the cookie name.
 export function normalizeCookieInput(raw: string): string {
-  const trimmed = raw.trim()
+  // A header line copied from DevTools starts with its name.
+  const trimmed = raw.trim().replace(/^Cookie:\s*/i, '')
   if (!trimmed) {
     return trimmed
   }
@@ -71,7 +78,8 @@ export async function fetchOpenCodeGoRateLimits(
   cookie: string,
   workspaceIdOverride?: string,
   networkProxySettings?: NetworkProxySettings,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  desktop?: { partition: string; setDeadline: (ms?: number) => void }
 ): Promise<ProviderRateLimits> {
   if (signal?.aborted) {
     return makeOpenCodeUnavailable('OpenCode Go usage request cancelled')
@@ -90,19 +98,55 @@ export async function fetchOpenCodeGoRateLimits(
     )
   }
 
+  if (cookieLimitReader) {
+    return cookieLimitReader(
+      { provider: 'opencode-go', cookie, workspaceIdOverride, proxy: networkProxySettings },
+      signal
+    ).catch(() =>
+      signal?.aborted
+        ? makeOpenCodeUnavailable('OpenCode Go usage request cancelled')
+        : makeOpenCodeError('OpenCode Go usage request failed', 'network')
+    )
+  }
+
   // Chromium may reject manual Cookie headers on Windows; use an isolated jar for normal auth attachment.
   let openCodeSession: Session
   try {
-    openCodeSession = await createOpenCodeRequestSession(authCookies, networkProxySettings)
+    openCodeSession = await createOpenCodeRequestSession(
+      authCookies,
+      networkProxySettings,
+      desktop?.partition,
+      desktop ? signal : undefined
+    )
   } catch (error) {
-    return makeOpenCodeError(error instanceof Error ? error.message : 'Unknown error')
+    const message = error instanceof Error ? error.message : 'Unknown error'
+    return makeOpenCodeError(safeMessage(message))
+  }
+
+  function safeMessage(message: string): string {
+    return desktop && authCookies.some(({ value }) => message.includes(value))
+      ? 'OpenCode Go usage request failed'
+      : message
   }
 
   try {
-    return await fetchOpenCodeGoRateLimitsWithSession(openCodeSession, workspaceIdOverride, signal)
+    desktop?.setDeadline()
+    const result = await fetchOpenCodeGoRateLimitsWithSession(
+      openCodeSession,
+      workspaceIdOverride,
+      signal
+    )
+    if (result.error) {
+      result.error = safeMessage(result.error)
+    }
+    return result
   } finally {
+    desktop?.setDeadline(2_000)
     await clearOpenCodeSessionCookies(openCodeSession).catch((error: unknown) => {
-      console.warn('[opencode-go] failed to clear session cookie jar after fetch', error)
+      console.warn(
+        '[opencode-go] failed to clear session cookie jar after fetch',
+        desktop ? undefined : error
+      )
     })
   }
 }
@@ -116,6 +160,18 @@ function makeOpenCodeUnavailable(error: string): ProviderRateLimits {
     updatedAt: Date.now(),
     error,
     status: 'unavailable'
+  }
+}
+
+async function readConsoleResponse(response: Response): Promise<string> {
+  try {
+    return await readFetchResponseTextWithinLimit(response, MAX_RESPONSE_BYTES)
+  } catch (error) {
+    if (error instanceof FetchResponseBodyTooLargeError) {
+      // Let each parser keep its existing unreadable-response behavior.
+      return ''
+    }
+    throw error
   }
 }
 
@@ -145,7 +201,7 @@ function startOptionalBillingFetch(
         abortController.abort()
         return makeOpenCodeGoZenBalance(null, 'refresh-failed')
       }
-      const balance = parseOpenCodeGoBillingStatusPayload(await response.text())
+      const balance = parseOpenCodeGoBillingStatusPayload(await readConsoleResponse(response))
       return makeOpenCodeGoZenBalance(balance, balance === null ? 'billing-unavailable' : null)
     } catch {
       return makeOpenCodeGoZenBalance(null, 'refresh-failed')
@@ -212,7 +268,7 @@ async function fetchOpenCodeGoRateLimitsWithSession(
         )
       }
 
-      ids = parseOpenCodeGoWorkspaceIds(await workspacesRes.text())
+      ids = parseOpenCodeGoWorkspaceIds(await readConsoleResponse(workspacesRes))
     } catch (err) {
       if (signal?.aborted) {
         return makeOpenCodeUnavailable('OpenCode Go usage request cancelled')
@@ -260,7 +316,7 @@ async function fetchOpenCodeGoRateLimitsWithSession(
         continue
       }
 
-      const statusText = await statusRes.text()
+      const statusText = await readConsoleResponse(statusRes)
       const parsed = parseOpenCodeGoStatusPayload(statusText)
       const explicitNoAccess = isOpenCodeGoExplicitNoAccessPayload(statusText)
       if (!parsed && !explicitNoAccess) {

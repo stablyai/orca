@@ -1,7 +1,7 @@
 import type { StructuredAgentListedSelection } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import type { AcpDialect, AcpListedChatModel } from './acp-dialect'
 import { acpErrorDataWords, type AcpAgentError } from '../transport/acp-errors'
-import { parseDshModelTuple } from '../../../shared/agent-session/options/model-catalog/dsh-model-id'
+import { parseDshModelTuple } from '#shared/agent-session/options/model-catalog/dsh-model-id'
 
 const DSH_PROVIDER_DEFAULT_EFFORT = 'default'
 
@@ -133,8 +133,13 @@ export const DSH_ACP_DIALECT: AcpDialect = {
   },
   // DSH ACP renders resource links directly as [resource_link name=... uri=...] references.
   linksFileMentions: true,
+  // A goal's later rounds run after session/prompt resolved.
+  reactiveWakeups: true,
+  sendsWholeMessages: true,
+  takesPromptsBetweenRounds: true,
   unlistedChatModel: resolveDshUnlistedChatModel,
   listedSelection: dshListedModelSelection,
+  unknownModelOption: (error) => /^unknown model option(?::|$)/i.test(dshErrorDetail(error)),
   sessionInOtherFolder: (error) => /session cwd does not match/i.test(dshErrorMessage(error)),
   reopenRefusedKeepSession: (error) =>
     /session is already active|DSH cannot apply this permission/i.test(dshErrorMessage(error)),

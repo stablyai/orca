@@ -3,6 +3,7 @@ import type { ClaudePaneContinuations } from '../claude/claude-pane-continuation
 import type { PaneClaudeAgentViews } from '../claude/pane-claude-agent-views'
 import type { ChildWorkExpiry } from '../turns/child-work-expiry'
 import type { ClaudeHelperKills } from '../turns/claude-helper-kills'
+import type { OpenDialogRenewals } from './open-dialog-renewals'
 import type { ProviderSessionStatusRows } from './provider-session-status-rows'
 import { semanticRowsEqual, toMutationIdentity } from './status-row-comparison'
 import type { EnrichedAgentHookEventPayload } from './status-row-types'
@@ -10,6 +11,14 @@ import type { StatusSubscribers } from './status-subscribers'
 import type { TerminalHandlePanes } from './terminal-handle-panes'
 
 type Row = EnrichedAgentHookEventPayload | null | undefined
+
+/** A slept agent keeps its conversation. A new session id may still be the same one, continued. */
+function endsConversation(before: EnrichedAgentHookEventPayload, after: Row): boolean {
+  if (before.agentPresence?.ended && !before.paneSleep) {
+    return false
+  }
+  return !after || (after.agentPresence?.ended === true && !after.paneSleep)
+}
 
 /** Every change of a pane's row passes here, cancellations and pane moves included, so whatever
  *  follows the rows hears of it. */
@@ -22,7 +31,8 @@ export class StatusRowCommits {
       claudeViews: Pick<PaneClaudeAgentViews, 'followRow'>
       terminalHandles: Pick<TerminalHandlePanes, 'followRow'>
       providerSessionRows: Pick<ProviderSessionStatusRows, 'updatePane'>
-      subscribers: Pick<StatusSubscribers, 'rowMutations' | 'freshness'>
+      openDialogs: Pick<OpenDialogRenewals, 'followRow'>
+      subscribers: Pick<StatusSubscribers, 'rowMutations' | 'rowEnds' | 'freshness'>
     }
   ) {}
 
@@ -32,6 +42,7 @@ export class StatusRowCommits {
     this.followers.helperKills.followCommit(before, after)
     this.followers.childWorkExpiry.followRow(before, after)
     this.followers.terminalHandles.followRow(before, after)
+    this.followers.openDialogs.followRow(after)
     for (const key of new Set([before?.paneKey, after?.paneKey])) {
       if (key) {
         this.followers.providerSessionRows.updatePane(key)
@@ -43,6 +54,9 @@ export class StatusRowCommits {
         before: toMutationIdentity(before),
         after: toMutationIdentity(after)
       })
+    }
+    if (before && endsConversation(before, after)) {
+      this.followers.subscribers.rowEnds.emit(before)
     }
     if (
       before &&

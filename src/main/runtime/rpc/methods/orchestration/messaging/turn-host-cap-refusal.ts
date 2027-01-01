@@ -1,12 +1,12 @@
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { toSqliteUtcTimestamp } from '../../../../orchestration/db/utc-timestamp'
-import type { AgentJournalSnapshot } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { isRootAgentJournalItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-producer'
-import { readAgentJournalTurn } from '../../../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import type { AgentJournalSnapshot } from '#shared/agent-session/journal/agent-session-journal-types'
+import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import {
   describeTerminalHostCapRefusal,
   readTerminalHostCapRefusal
-} from '../../../../../../shared/terminal/pty/lifecycle/terminal-host-cap-refusal'
+} from '#shared/terminal/pty/lifecycle/terminal-host-cap-refusal'
 import type { StructuredAgentSessionRequestFailure } from '../../../../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
 import type { ChatRequestError } from '../../../../orchestration/workers/turn-stops/chat-worker-error-words'
 

@@ -1,13 +1,13 @@
 // Only the latest user intent may commit or revert optimism; stale responses must leave newer edits visible.
 
-export type OptimisticSeqRef = { current: number }
+type OptimisticSeqRef = { current: number }
 
 export function nextSeq(ref: OptimisticSeqRef): number {
   ref.current += 1
   return ref.current
 }
 
-export function isLatest(ref: OptimisticSeqRef, seq: number): boolean {
+function isLatest(ref: OptimisticSeqRef, seq: number): boolean {
   return ref.current === seq
 }
 

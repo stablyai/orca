@@ -3,7 +3,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { TaskFolderMemberCheckout } from '../../../shared/project/task-folder/task-folder-types'
+import type { TaskFolderMemberCheckout } from '#shared/project/task-folder/task-folder-types'
 import {
   materializeCompanionMembersForWorktree,
   type ResolvedWorktreeMember
@@ -160,5 +160,15 @@ describe('first-work branch rename in a multi-repo task folder', () => {
     ])
     expect((await task.manifest()).branchName).toBe('add-test-file-2')
     expect(task.notifiedRepoIds).toEqual(['repo-b', 'repo-a'])
+  })
+
+  it('renames the anchor and readable companions when one companion checkout is gone', async () => {
+    const task = await createTaskFolder(['repo-b', 'repo-c'])
+    await fs.rm(task.checkout('repo-c'), { recursive: true })
+
+    await task.rename()
+
+    expect(task.branchOf('repo-a')).toBe('add-test-file')
+    expect(task.branchOf('repo-b')).toBe('add-test-file')
   })
 })

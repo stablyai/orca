@@ -1,3 +1,17 @@
+export const SOURCE_DIRECTORIES = ['src', 'typings', 'addons']
+
+/** Package-relative paths, shared by the staging copy and its build fingerprint. */
+export function isXtermBuildInput(file) {
+  const parts = file.split('/')
+  if (!SOURCE_DIRECTORIES.includes(parts[0])) {
+    return parts[0] !== 'tests'
+  }
+  return (
+    !file.endsWith('.test.ts') &&
+    !parts.some((part) => ['node_modules', 'lib', 'out', 'test'].includes(part))
+  )
+}
+
 const NODE_MODULES = ['fs', 'path', 'stream', 'util']
 const ADDONS = [
   { name: 'fit', entry: 'FitAddon' },
@@ -22,14 +36,10 @@ const es2021Addons = ADDONS.map(({ name }) => name).filter(
   (name) => name !== 'image' && name !== 'ligatures'
 )
 
-/**
- * Three source trees, because the shipped bundles never agreed on `src/common`. Each `patch` holds
- * back edits the other bundles have not taken; delete it to let them share one core.
- */
+/** Staged apart because only the desktop package carries the published version number. */
 export const VARIANTS = [
   {
     name: 'desktop',
-    patch: null,
     // Upstream only stamps this package at publish time.
     stampVersion: true,
     compile: [{ target: 'es2021', emit: ['src/browser', 'src/common'] }],
@@ -45,7 +55,7 @@ export const VARIANTS = [
   },
   {
     name: 'headless',
-    patch: 'headless-core.patch',
+    fastPath: true,
     compile: [{ target: 'es2021', emit: ['src/headless', 'src/common'] }],
     bundles: [
       {
@@ -59,7 +69,6 @@ export const VARIANTS = [
   },
   {
     name: 'addons',
-    patch: 'addons-core.patch',
     compile: [
       {
         target: 'es2021',

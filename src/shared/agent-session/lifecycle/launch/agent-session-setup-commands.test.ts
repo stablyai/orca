@@ -3,7 +3,11 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { agentSessionSignInCommand } from './agent-session-setup-commands'
+import {
+  agentSessionInstallCommand,
+  agentSessionSignInCommand,
+  customAgentSignInCommand
+} from './agent-session-setup-commands'
 
 const signIn = (
   agent: string,
@@ -54,6 +58,42 @@ describe('sign-in honors the Command setting', () => {
       commandOverride: 'node "C:\\My Tools\\codex.js"'
     })
     expect(line).toBe(`command env node 'C:'"\\\\"'My Tools'"\\\\"'codex.js' login`)
+  })
+
+  it('formats custom ACP sign-in commands per shell without dropping Windows quoting or execution-policy lookup', () => {
+    expect(
+      customAgentSignInCommand(
+        ['C:\\Users\\dev\\AppData\\Roaming\\orca\\vibe.cmd', 'login'],
+        'posix'
+      )
+    ).toBe(
+      `'C:'"\\\\"'Users'"\\\\"'dev'"\\\\"'AppData'"\\\\"'Roaming'"\\\\"'orca'"\\\\"'vibe.cmd' login`
+    )
+    expect(customAgentSignInCommand(['vibe', 'login'], 'powershell')).toBe(
+      `${psBareLookup('vibe')} login`
+    )
+    expect(customAgentSignInCommand(['C:\\Users\\a,b\\vibe.cmd', 'login'], 'powershell')).toBe(
+      "& 'C:\\Users\\a,b\\vibe.cmd' login"
+    )
+    expect(customAgentSignInCommand(['C:\\Users\\a,b\\vibe.cmd', 'login'], 'cmd')).toBe(
+      '"C:\\Users\\a,b\\vibe.cmd" login'
+    )
+    expect(customAgentSignInCommand(['C:\\Users\\dev\\vibe.cmd', 'login'], null)).toBeNull()
+    expect(customAgentSignInCommand(['vibe', 'login'], null)).toBe('vibe login')
+    expect(customAgentSignInCommand(['vibe', 'login', '-x.y'], null)).toBeNull()
+    expect(customAgentSignInCommand(['C:\\a=b\\vibe.cmd', 'login'], 'posix')).toBe(
+      `'C:'"\\\\"'a=b'"\\\\"'vibe.cmd' login`
+    )
+    expect(customAgentSignInCommand(['~/bin/vibe', 'login'], 'posix')).toBe("~/'bin/vibe' login")
+    expect(customAgentSignInCommand(['ssh', 'host', '~/bin/vibe', 'login'], 'posix')).toBe(
+      "ssh host '~/bin/vibe' login"
+    )
+    expect(customAgentSignInCommand(['FOO=1', 'BAR=a b', 'vibe'], 'posix')).toBe(
+      "FOO=1 BAR='a b' vibe"
+    )
+    expect(customAgentSignInCommand(['-bad', 'login'], 'posix')).toBeNull()
+    expect(customAgentSignInCommand([], 'powershell')).toBeNull()
+    expect(customAgentSignInCommand(null, 'powershell')).toBeNull()
   })
 
   // Why real shells: the line must reach the configured external executable past builtins, keywords and functions.
@@ -108,4 +148,10 @@ describe('sign-in honors the Command setting', () => {
       }
     }
   )
+
+  it('uses npm.cmd for Gemini installs on Windows so Restricted PowerShell skips npm.ps1', () => {
+    expect(agentSessionInstallCommand('gemini', 'win32')).toBe(
+      'npm.cmd install -g @google/gemini-cli'
+    )
+  })
 })

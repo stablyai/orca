@@ -3,10 +3,14 @@ import {
   captureRemoteCliBrowserScope,
   runOutsideRemoteCliBrowserScope
 } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
-import { captureActiveRpcCall, getActiveRpcCaller } from '../../../runtime/rpc/callers/active-call'
+import {
+  browserCallLifetime,
+  captureActiveRpcCall,
+  getActiveRpcCaller
+} from '../../../runtime/rpc/callers/active-call'
 import { BrowserError } from '../../browser-error'
 import { getRequestedPageUrl, runExpectingPageUrl } from '../../cdp/input/browser-expected-page-url'
-import { releaseHeldPageInput } from '../../cdp/input/guest-direct-key-input'
+import { releaseHeldPageInput } from '../../cdp/input/held-page-input-release'
 import { withFileChooserBlocked } from '../../cdp/input/guest-file-chooser'
 import type { BrowserManager } from '../../guest-lifecycle/manager/browser-manager'
 import { onBrowserJavaScriptDialogOpened } from '../../guest-lifecycle/prompts/browser-javascript-dialogs'
@@ -84,6 +88,8 @@ export class AgentPageCommands {
     this.host.sessions.assertCommandAdmission()
     const assertNotRevoked = captureRemoteCliBrowserRevocation()
     const origin = captureRemoteCliBrowserScope()
+    const lifetime = browserCallLifetime()
+    const revocation = lifetime ? { revoked: lifetime, hostRevoked: lifetime } : origin
     assertNotRevoked()
     const { browserPageId: pageId, webContentsId } = this.host.targets.resolveCommandTarget(
       worktreeId,
@@ -110,11 +116,13 @@ export class AgentPageCommands {
     let running = false
     // A started command ends the lease when it finishes; a dropped one when it settles.
     let started = false
+    let stopWaiting = (): void => {}
     let stopWatching = (): void => {}
     return new Promise<T>((resolve, reject) => {
       const entry = {
         interrupted: false,
         execute: () => {
+          stopWaiting()
           assertNotRevoked()
           const run = (): Promise<T> =>
             this.executeQueuedCommand(
@@ -164,8 +172,8 @@ export class AgentPageCommands {
                         guarded
                       )
                     : guarded()
-                return origin.bridged
-                  ? this.runHostCommand(session, target.webContentsId, gate, origin, act)
+                return origin.bridged || lifetime
+                  ? this.runHostCommand(session, target.webContentsId, gate, revocation, act)
                   : act()
               },
               options
@@ -204,9 +212,18 @@ export class AgentPageCommands {
           )
         })
       const withdraw = this.host.queues.add(sessionName, entry)
+      if (lifetime) {
+        const cancel = (): void => {
+          withdraw()
+          reject(lifetime.reason)
+        }
+        lifetime.addEventListener('abort', cancel, { once: true })
+        stopWaiting = () => lifetime.removeEventListener('abort', cancel)
+      }
       stopWatching = watch(webContentsId)
       void this.host.queues.process(sessionName)
     }).finally(() => {
+      stopWaiting()
       stopWatching()
       if (!started) {
         agentCommand.end()

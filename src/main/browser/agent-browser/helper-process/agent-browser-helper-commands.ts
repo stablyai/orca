@@ -1,3 +1,4 @@
+import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
 import { assertRemoteCliBrowserAccess } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import { BrowserError } from '../../browser-error'
 import { viewerOwnsViewport } from '../../cdp/debugger/guest-cdp-command'
@@ -50,20 +51,33 @@ export class AgentBrowserHelperCommands {
 
   async connectDeviceSession(sessionName: string, session: AgentBrowserSession): Promise<void> {
     const guest = this.host.pages.getWebContents(session.webContentsId)
-    if (!guest || !viewerOwnsViewport(guest)) {
+    if (!guest || !viewerOwnsViewport(guest) || session.proxy.hasActiveClient()) {
       return
     }
+    const missedFrames = session.proxy.missesFrames()
     const strikes = session.consecutiveTimeouts
     const timeoutError = new BrowserError('browser_timeout', 'Device connection timed out')
     try {
       const probe = { timeoutMs: 8000, timeoutError, connectOnly: true }
       await this.exec(sessionName, ['get', 'url'], probe)
+      session.restoreTimeoutCount(strikes)
     } catch (error) {
-      if (error === timeoutError || this.host.sessions.get(sessionName) !== session) {
-        throw error
+      if (error !== timeoutError) {
+        session.restoreTimeoutCount(strikes)
       }
+      throw error
     }
-    session.restoreTimeoutCount(strikes)
+    if (missedFrames) {
+      await session.proxy.announceFrames().catch(() => {})
+    }
+    this.host.sessions.requireLive(sessionName, session)
+    const currentGuest = this.host.pages.getWebContents(session.webContentsId)
+    if (currentGuest && viewerOwnsViewport(currentGuest) && !session.proxy.hasActiveClient()) {
+      throw new BrowserError(
+        'browser_error',
+        'Browser helper did not stay connected for device change'
+      )
+    }
   }
 
   async exec(
@@ -73,6 +87,9 @@ export class AgentBrowserHelperCommands {
   ): Promise<unknown> {
     const session = this.host.sessions.requireLive(sessionName)
 
+    if (!execOptions?.connectOnly && session.proxy.missesFrames()) {
+      await this.introduceFrames(sessionName, session, execOptions?.signal)
+    }
     const entry = this.host.queues.runningCommand(sessionName)
     if (!execOptions?.interceptStep && !execOptions?.connectOnly) {
       await this.host.interceptRoutes.restoreMissing(
@@ -89,7 +106,9 @@ export class AgentBrowserHelperCommands {
       throw pageUnavailableError(sessionName)
     }
 
-    assertNotInterrupted(execOptions?.interceptStep === 'rollback' ? undefined : entry)
+    if (execOptions?.interceptStep !== 'rollback' && !execOptions?.afterInterruption) {
+      assertNotInterrupted(entry)
+    }
     // Recheck revocation before each helper spawn within a command.
     assertRemoteCliBrowserAccess(session.webContentsId)
     assertExpectedPageUrlForStep()
@@ -166,6 +185,31 @@ export class AgentBrowserHelperCommands {
     return translated.result
   }
 
+  /** Without this the helper sees an empty frame, such as a payment form, until the page is loaded again. */
+  private async introduceFrames(
+    sessionName: string,
+    session: AgentBrowserSession,
+    signal?: AbortSignal
+  ): Promise<void> {
+    const strikes = session.consecutiveTimeouts
+    const timeoutError = new BrowserError('browser_timeout', 'Frame introduction timed out')
+    session.proxy.framesOwed = false
+    try {
+      const probe = { timeoutMs: 5000, timeoutError, connectOnly: true, signal }
+      await this.exec(sessionName, ['get', 'url'], { ...probe, interceptStep: 'probe' })
+      await session.proxy.announceFrames(signal)
+    } catch (error) {
+      session.restoreTimeoutCount(strikes)
+      session.proxy.framesOwed = signal?.aborted === true
+      // The command itself reports what is wrong with the page, unless the error ended its session.
+      if (!signal?.aborted && this.host.sessions.get(sessionName) !== session) {
+        throw error
+      }
+    }
+    throwIfSignalAborted(signal)
+    this.host.sessions.requireLive(sessionName, session)
+  }
+
   commandError(
     sessionName: string,
     message: string,
@@ -214,11 +258,12 @@ export class AgentBrowserHelperCommands {
         stdinText: agentBrowserBatchInput(commandArgs)
       })
     }
+    // Keep --json before -- and next to a known flag, never a caller's operand.
+    args.unshift('--json')
     // Spreading large passthrough argv can exceed V8's argument limit.
     for (const commandArg of commandArgs) {
       args.push(commandArg)
     }
-    args.push('--json')
     return this.host.helperProcess.run(sessionName, args, execOptions)
   }
 

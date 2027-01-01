@@ -4,15 +4,15 @@
  * startup recovery) never boots it. Neither reconnects a host that is already serving,
  * and a host with a Remove still pending is never touched.
  */
-import { findWslHostDeployment } from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
-import { isWslHostRestartDeferral } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import { findWslHostDeployment } from '#shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
+import { isWslHostRestartDeferral } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { WslHostService } from '../../wsl/host-lifecycle/wsl-host-service'
 import type { WslMoveHostServerState } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import { defaultWslOrcadEnvironmentId } from '../../wsl/orcad/wsl-orcad-deploy'
 
 export type WslMoveHostConnectMode = 'user' | 'automatic'
 
-/** #33843: a Remove that could not prove the server stopped leaves `pendingStop` set. */
+/** A Remove that could not prove the server stopped leaves `pendingStop` set. */
 export async function wslHostRemovalPending(
   userDataPath: string,
   distro: string
@@ -21,7 +21,6 @@ export async function wslHostRemovalPending(
     userDataPath,
     defaultWslOrcadEnvironmentId(distro)
   )
-  // Optional until #33843 lands: older records have no such field.
   return !!record && 'pendingStop' in record && !!record.pendingStop
 }
 

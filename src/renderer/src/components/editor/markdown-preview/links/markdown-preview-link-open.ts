@@ -1,5 +1,5 @@
 import { afterPendingEntityTabs } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
-import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import { useAppStore } from '@/store/index'
 import { scheduleEditorLineReveal } from '@/store/slices/editor/focus/editor-focus-reveal'
 import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
@@ -10,7 +10,7 @@ import {
   showRemoteMarkdownFileResolutionError
 } from '@/lib/editor/markdown/link-routing/markdown-remote-file-link'
 import { findMarkdownPreviewOpenedEditFileId } from './markdown-preview-source-routing'
-import { lineRevealNeedsSourceView } from '../../view-mode/markdown-preview-controls'
+import { lineRevealNeedsSourceView } from '@/lib/editor/view-state/markdown-view-modes'
 import type { MarkdownPreviewLinkContext } from './markdown-preview-link-actions'
 
 export type PreviewResolvedFileTarget = {

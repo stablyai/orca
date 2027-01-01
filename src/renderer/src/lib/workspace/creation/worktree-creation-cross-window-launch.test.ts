@@ -5,7 +5,7 @@ import {
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
 } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
-import { deleteNativeChatComposerDraft } from '@/components/native-chat/drafts/native-chat-composer-draft-removal'
+import { deleteNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-removal'
 import {
   getNativeChatStagedFilePaths,
   holdNativeChatStagedInput,
@@ -20,9 +20,9 @@ import {
 import type {
   OwnershipWorktreeCreationLaunchPayload,
   OwnershipWorktreeCreationPreparePayload
-} from '../../../../../shared/window-ownership/window-ownership-contracts'
-import { workspaceIdentityOf } from '../../../../../shared/window-ownership/window-claims'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/window-ownership/window-ownership-contracts'
+import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import {
   pendingCreationChatDraftScopeKey,
   type PendingWorktreeCreation,
@@ -44,9 +44,7 @@ type CapturedPlan = {
 
 const mocks = vi.hoisted(() => ({
   dispatch: vi.fn(),
-  provisionalLaunch: vi.fn(),
-  sendQueued: vi.fn(),
-  hostSupports: vi.fn(async () => true)
+  provisionalLaunch: vi.fn()
 }))
 
 vi.mock('@/runtime/window-ownership/window-ownership-created-elsewhere-toast', () => ({
@@ -55,15 +53,6 @@ vi.mock('@/runtime/window-ownership/window-ownership-created-elsewhere-toast', (
 
 vi.mock('@/lib/agent-session/structured-agent-session-provisional-tab', () => ({
   beginStructuredAgentSessionProvisionalLaunch: mocks.provisionalLaunch
-}))
-
-vi.mock(
-  '@/components/native-chat/session/structured/delivery/structured-agent-session-message-sender',
-  () => ({ sendStructuredAgentSessionMessage: mocks.sendQueued })
-)
-
-vi.mock('@/runtime/native-chat/host-capabilities/structured-agent-session-host-support', () => ({
-  structuredAgentSessionHostSupports: mocks.hostSupports
 }))
 
 const REPO_ID = 'repo-1'
@@ -195,7 +184,6 @@ afterEach(() => {
   scopesToClean.clear()
   mocks.dispatch.mockReset()
   mocks.provisionalLaunch.mockReset()
-  mocks.sendQueued.mockReset()
   useAppStore.setState(useAppStore.getInitialState(), true)
 })
 
@@ -235,7 +223,7 @@ describe('cross-window worktree creation native chat handoff', () => {
     }
   })
 
-  it('delivers late queued text and image follow-ups once in order after the opening turn', async () => {
+  it('delivers late queued text and image follow-ups together in the opening turn', async () => {
     const creationId = 'cw-late-queued-followup'
     const sessionId = 'session-late-queued-followup'
     const sourceScope = pendingCreationChatDraftScopeKey(creationId)
@@ -263,10 +251,6 @@ describe('cross-window worktree creation native chat handoff', () => {
       },
       firstMessageDelivered: firstDelivered.promise
     })
-    mocks.sendQueued.mockImplementation(() => ({
-      clientMessageId: 'queued-msg',
-      outcome: Promise.resolve('recorded')
-    }))
     installTwoWindowDispatchMock({
       beforeOwnerReady: () => ownerReady.promise
     })
@@ -312,29 +296,18 @@ describe('cross-window worktree creation native chat handoff', () => {
     ownerReady.resolve()
     await pendingDispatch
 
-    expect(capturedPlan?.prompt).toBe('First message')
-    expect(mocks.sendQueued).not.toHaveBeenCalled()
+    expect(capturedPlan?.prompt).toBe(
+      'First message\n\nEarly queued follow-up\n\nQueued after handoff'
+    )
+    expect(capturedPlan?.promptAttachments?.map(({ path }) => path)).toEqual([
+      '/tmp/q2.png',
+      '/tmp/q3-only.png'
+    ])
     expect(readNativeChatComposerDraft(destScope).text).toBe('Trailing after q3')
-    expect(getNativeChatStagedFilePaths(destScope)).toEqual(['/tmp/q2.png', '/tmp/q3-only.png'])
-
+    const scope = crossWindowHandoffStagingScopeKey(creationId)
+    expect(getNativeChatStagedFilePaths(scope)).toEqual(['/tmp/q2.png', '/tmp/q3-only.png'])
     firstDelivered.resolve({ delivered: true })
-    await vi.waitFor(() => expect(mocks.sendQueued).toHaveBeenCalledTimes(3))
-    expect(mocks.sendQueued.mock.calls[0][0]).toMatchObject({
-      sessionId,
-      text: 'Early queued follow-up',
-      attachments: []
-    })
-    expect(mocks.sendQueued.mock.calls[1][0]).toMatchObject({
-      sessionId,
-      text: 'Queued after handoff',
-      attachments: [{ path: '/tmp/q2.png', previewUri: '' }]
-    })
-    expect(mocks.sendQueued.mock.calls[2][0]).toMatchObject({
-      sessionId,
-      text: '',
-      attachments: [{ path: '/tmp/q3-only.png', previewUri: '' }]
-    })
-    await vi.waitFor(() => expect(getNativeChatStagedFilePaths(destScope)).toEqual([]))
-    expect(readNativeChatComposerDraft(destScope).text).toBe('Trailing after q3')
+    await firstDelivered.promise
+    expect(getNativeChatStagedFilePaths(scope)).toEqual([])
   })
 })

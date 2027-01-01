@@ -1,9 +1,9 @@
 import {
   githubWorkItemTargetKey,
   resolveGitHubWorkItemTarget
-} from '../../../../src/shared/github/work-items/work-item-target'
-import { parseTaskQuery } from '../../../../src/shared/work-items/task-query'
-import type { TaskProvider } from '../../../../src/shared/work-items/task-providers'
+} from '#shared/github/work-items/work-item-target'
+import { parseTaskQuery } from '#shared/work-items/task-query'
+import type { TaskProvider } from '#shared/work-items/task-providers'
 import { sameGitHubTask } from '../item-detail/github-task-identity'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import type { GitLabView } from '../mobile-tasks-view-state-types'
@@ -106,12 +106,12 @@ export function queryMatchesRemovedState(
   return leftBucket === null || queryStateBucket(queryKey) === leftBucket
 }
 
-export function shouldDropLeftFromGitHubQuery(query: string, left: TaskItem): boolean {
+function shouldDropLeftFromGitHubQuery(query: string, left: TaskItem): boolean {
   const leftBucket = taskItemStateBucket(left)
   return leftBucket === null || githubQueryStateBucket(query) === leftBucket
 }
 
-export type TaskListIdentity = {
+type TaskListIdentity = {
   listsGitHub: boolean
   provider: TaskProvider
   githubKind: 'issues' | 'prs' | 'all'
@@ -142,7 +142,7 @@ export { activeGitHubListRepoKey }
 export type TaskListRefreshTarget = TaskListIdentity &
   TaskListRepoScope & { items: readonly TaskItem[] }
 
-export type PostMutationRefreshPlan =
+type PostMutationRefreshPlan =
   | { kind: 'reload'; silent: boolean; keepPages: boolean; left?: TaskItem }
   | { kind: 'streams-only' }
 

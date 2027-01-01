@@ -1,4 +1,4 @@
-import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { ClaudeUsageProxySettings } from './claude-settings-proxy'
 import type { ClaudeRuntimeAuthPreparation } from '../../../claude-accounts/runtime-auth/runtime-auth-types'
 import type { ClaudeUsageAdmissionOutcome } from './claude-usage-holds'
@@ -8,10 +8,8 @@ export type ClaudeRateLimitFetchOptions = {
   allowPtyFallback?: boolean
   allowUsagePanelSupplement?: boolean
   networkProxySettings?: ClaudeUsageProxySettings
-  includeResetGrants?: boolean
   explicit?: boolean
   requestedAt?: number
-  previousReading?: ProviderRateLimits | null
   paceBeforeDispatch?: (signal: AbortSignal) => Promise<boolean>
   shouldCancelBeforeSend?: () => boolean
   onAdmissionOutcome?: (outcome: ClaudeUsageAdmissionOutcome, retryAtMs?: number) => void

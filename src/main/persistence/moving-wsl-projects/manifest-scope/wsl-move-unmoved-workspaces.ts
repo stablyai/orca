@@ -1,7 +1,7 @@
 // The saved rows of workspaces the host doesn't list: a move leaves them in this computer's copy.
-import type { OrcadMigrationDormantStatePayload } from '../../../../shared/orcad-migration/orcad-migration-manifest'
-import { filterWorkspaceRows } from '../../../../shared/workspace-session/workspace-session-stranded-partition-adoption'
-import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
+import type { OrcadMigrationDormantStatePayload } from '#shared/orcad-migration/orcad-migration-manifest'
+import { filterWorkspaceRows } from '#shared/workspace-session/workspace-session-stranded-partition-adoption'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import { getPersistedWorktreeOwnerId } from '../../restoring-sessions/session-worktree-ownership'
 
 export function isWslMoveWorktreeAt(key: string, paths: ReadonlySet<string>): boolean {

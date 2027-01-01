@@ -1,9 +1,9 @@
 import type {
   ComputerActionMetadata,
   ComputerProviderCapabilities
-} from '../../../shared/computer/computer-use-runtime-types'
+} from '#shared/computer/computer-use-runtime-types'
 
-export type NativeMethod =
+type NativeMethod =
   | 'handshake'
   | 'listApps'
   | 'launchApp'
@@ -24,7 +24,7 @@ export type NativeActionMethod = Exclude<
   'handshake' | 'listApps' | 'launchApp' | 'listWindows' | 'getAppState'
 >
 
-export type BridgeFrame = {
+type BridgeFrame = {
   x: number
   y: number
   width: number
@@ -141,6 +141,8 @@ export type BridgeRequest = {
   /** Correlates a serve-mode reply with its request; the one-shot path omits it. */
   requestId?: number
   app?: string
+  /** Pid of the app in the snapshot this request follows. */
+  shownPid?: number
   element?: BridgeElement
   /** get_app_state renders only this element's subtree. */
   root?: BridgeElement

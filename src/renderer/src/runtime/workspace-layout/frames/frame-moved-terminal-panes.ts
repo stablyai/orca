@@ -1,4 +1,4 @@
-import { moveNativeChatPaneDraft } from '@/components/native-chat/drafts/native-chat-composer-draft-move'
+import { moveNativeChatPaneDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-move'
 import { load } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import {
   forgetPaneDraftMove,
@@ -6,16 +6,17 @@ import {
   pendingPaneDraftMoves,
   pendingPaneDraftRecoveries,
   preparePaneDraftMove,
+  withPaneDraftMarkers,
   reservePreviousPaneDraft
 } from '@/store/native-chat/drafts/native-chat-pane-draft-moves'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { AppState } from '@/store/types'
 import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
 import {
   isTerminalLeafMoveRequest,
   terminalLeafMovePaneKeys
-} from '../../../../../shared/workspace-layout/terminal-topology/terminal-leaf-move'
-import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+} from '#shared/workspace-layout/terminal-topology/terminal-leaf-move'
+import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 
 /** Draft loading and the first layout snapshot can finish in either order. */
 export function recoverLatePaneDrafts(
@@ -32,7 +33,8 @@ export function recoverLatePaneDrafts(
 }
 
 /** Another client may have moved the pane again, including back to the original tab. */
-export function recoverFramePaneDrafts(
+export const recoverFramePaneDrafts = withPaneDraftMarkers(recoverDrafts)
+function recoverDrafts(
   cache: WorkspaceLayoutCache,
   changed: readonly string[] | ReadonlySet<string>,
   transferAuthority?: AppState['transferAgentPaneAuthority']
@@ -105,7 +107,8 @@ export function recoverFramePaneDrafts(
 }
 
 /** Follow the published owner even when the move reply was lost or another client moved it again. */
-export function followFramePaneMoves(
+export const followFramePaneMoves = withPaneDraftMarkers(followMoves)
+function followMoves(
   before: Pick<AppState, 'terminalLayoutsByTabId' | 'tabsByWorktree' | 'unifiedTabsByWorktree'>,
   after: Pick<AppState, 'terminalLayoutsByTabId' | 'transferAgentPaneAuthority'>,
   cache: WorkspaceLayoutCache,

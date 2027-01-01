@@ -26,7 +26,7 @@ export type DictationDemoFrame = {
   level: number
 }
 
-export type DictationDemoTimeline = {
+type DictationDemoTimeline = {
   frameAt: (at: number) => DictationDemoFrame
   /** The next moment the frame changes; the loop's end wraps to 0. */
   nextBeat: (at: number) => number

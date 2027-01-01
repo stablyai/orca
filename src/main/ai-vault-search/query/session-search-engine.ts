@@ -48,7 +48,7 @@ import {
 } from './session-search-retrieval'
 import { sessionRowFilter } from './session-search-row-filter'
 import { ensureSessionSearchQuerySchema } from '../storage/session-search-query-schema'
-import { EMPTY_SNIPPET, sessionSearchSnippet } from './session-search-snippet'
+import { EMPTY_SNIPPET, sessionSearchHitSnippet } from './session-search-snippet'
 import { sessionSourcePresence } from './session-search-source-presence'
 
 /** Measured over 2,500 matching transcripts: 600 costs about 16% more than 200 at p50 for three times the reachable pages; past 1200 the cost turns steep. */
@@ -278,7 +278,7 @@ export class SessionSearchEngine {
     const { session, message } = entry
     const snippet =
       message && retrieved
-        ? sessionSearchSnippet(this.db, scope, message.rowid, retrieved.plan, retrieved.route)
+        ? sessionSearchHitSnippet(this.db, scope, message.rowid, retrieved.plan, retrieved.route)
         : EMPTY_SNIPPET
     return {
       ...sessionFields(session),
@@ -319,7 +319,9 @@ function sessionFields(
     title: session.title,
     cwd: session.cwd,
     branch: session.branch,
+    createdAt: session.created_at,
     updatedAt: session.updated_at,
+    ...(session.subagent_source ? { subagentSource: session.subagent_source } : {}),
     messageCount: session.message_count,
     resumeCommand: session.resume_command
   }

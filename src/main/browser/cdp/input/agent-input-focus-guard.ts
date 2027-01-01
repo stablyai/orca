@@ -8,8 +8,8 @@ import { FOCUS_GUARD_UNAVAILABLE, USER_COMPOSING } from './agent-input-focus-ref
 /** Await pane readiness, then release when input ends to restore the user's focus. */
 export type AgentInputFocusGuard = () => Promise<() => void>
 
-export const AGENT_INPUT_FOCUS_GUARD_CHANNEL = 'browser:agentInputFocusGuard'
-export const AGENT_INPUT_FOCUS_GUARD_READY_CHANNEL = 'browser:agentInputFocusGuardReady'
+const AGENT_INPUT_FOCUS_GUARD_CHANNEL = 'browser:agentInputFocusGuard'
+const AGENT_INPUT_FOCUS_GUARD_READY_CHANNEL = 'browser:agentInputFocusGuardReady'
 
 // The pane answers at once when idle; this only bounds one that never will. Busy installs stall
 // the window renderer for over 1.8 s, so a 150 ms wait refused input the pane would have guarded (#42854).
@@ -17,7 +17,7 @@ const PANE_READY_TIMEOUT_MS = 2000
 
 // The CDP helper keeps only the message, so it names the phase too. No "timeout" in names:
 // agent-browser swaps such messages for its own "Operation timed out".
-export type FocusGuardUnavailablePhase = 'missing_page' | 'missing_renderer' | 'no_pane_answer'
+type FocusGuardUnavailablePhase = 'missing_page' | 'missing_renderer' | 'no_pane_answer'
 
 export function focusGuardUnavailableError(
   phase: FocusGuardUnavailablePhase,

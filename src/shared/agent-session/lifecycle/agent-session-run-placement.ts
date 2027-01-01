@@ -3,6 +3,7 @@ import {
   type AgentSessionProcessIdentity
 } from './agent-session-record'
 import type { AgentSessionDeathEvidence } from './leases/agent-session-death-evidence'
+import { isPositiveSafeInteger } from '../../validation/positive-safe-integer'
 
 /** Which terminal-host daemon start holds a relayed run, pid-reuse-safe. */
 export type AgentSessionRunDaemon = {
@@ -49,8 +50,6 @@ export type AgentSessionRunPlacementLaunch =
       agentStartTimeMs?: number
     }
 
-const positiveInt = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isSafeInteger(value) && value > 0
 const shortString = (value: unknown): value is string =>
   typeof value === 'string' && value.length > 0 && value.length <= 256
 
@@ -62,7 +61,7 @@ function runDaemon(value: unknown): value is AgentSessionRunDaemon {
   const daemon = value as Partial<AgentSessionRunDaemon>
   return (
     shortString(daemon.instance) &&
-    positiveInt(daemon.pid) &&
+    isPositiveSafeInteger(daemon.pid) &&
     typeof daemon.startedAtMs === 'number' &&
     Number.isFinite(daemon.startedAtMs)
   )
@@ -95,7 +94,7 @@ export function agentSessionRunPlacement(record: {
     ? {
         fence,
         kind: 'relayed',
-        ...(positiveInt(placement.launchFence) && placement.launchFence <= fence
+        ...(isPositiveSafeInteger(placement.launchFence) && placement.launchFence <= fence
           ? { launchFence: placement.launchFence }
           : {}),
         relayId: placement.relayId,
@@ -131,6 +130,17 @@ export function deathEvidenceProvesRelayedRootExit(
   )
 }
 
+/** Whether death evidence is about the run at `fence`, not another start; evidence without a fence (older builds) ends any run. */
+export function deathEvidenceEndsRun(
+  deathEvidence: Pick<AgentSessionDeathEvidence, 'ownerFence'> | null | undefined,
+  fence: number
+): boolean {
+  return (
+    !!deathEvidence &&
+    (deathEvidence.ownerFence === undefined || deathEvidence.ownerFence === fence)
+  )
+}
+
 /** Record proven root exit on a non-pooled relayed run so an unreachable old daemon never wedges restarts. */
 export function withRelayedRunRootExited<R extends { lastRunPlacement?: unknown }>(
   record: R,
@@ -162,6 +172,19 @@ export function withRelayedRunOutcomeLost<R extends { lastRunPlacement?: unknown
     placement.outcomeLost !== true
     ? { ...record, lastRunPlacement: { ...placement, outcomeLost: true as const } }
     : record
+}
+
+/** Forget which runtime held a relayed run once it is settled, so later launches don't recover it again. */
+export function withoutRelayedRunRuntime<R extends { lastRunPlacement?: unknown }>(
+  record: R,
+  fence: number
+): R {
+  const placement = agentSessionRunPlacement(record)
+  if (placement?.kind !== 'relayed' || placement.fence !== fence || !placement.agent.runtime) {
+    return record
+  }
+  const { runtime: _runtime, ...agent } = placement.agent
+  return { ...record, lastRunPlacement: { ...placement, agent } }
 }
 
 /** Whether Orca already observed or proved this non-pooled relayed run's agent root exited. */

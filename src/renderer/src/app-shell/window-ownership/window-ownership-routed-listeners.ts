@@ -1,9 +1,13 @@
 import { createLazyEventBridge } from '@/hooks/ipc-events/lazy-event-bridge'
-import { takeLinkOpenOrder } from '@/lib/links/link-open-request'
+import { isLinkOpenModifier, takeLinkOpenOrder } from '@/lib/links/link-open-request'
 import { showOpenRequestFailedToast } from '@/lib/open-request-failure-toast'
 import type { BotOpenRequest } from '../../../../shared/window-ownership/bot-open-request'
 import type { WindowWorkspaceRef } from '../../../../shared/window-ownership/window-claims'
-import type { OwnershipAgentLaunchRequest } from '../../../../shared/window-ownership/window-ownership-contracts'
+import type {
+  OwnershipAgentLaunchRequest,
+  OwnershipNotesSendTargetsQuery,
+  OwnershipSendNotesToAgentRequest
+} from '../../../../shared/window-ownership/window-ownership-contracts'
 import type { createOwnerWindowAgentLaunchHandler } from './window-ownership-agent-launch-listener'
 
 /** Listen in any full window for cross-window bot open requests routed by main. */
@@ -12,26 +16,60 @@ export function installBotOpenRoutingListener(unsubs: (() => void)[]): void {
     return
   }
   const ownership = window.api?.ownership
+  let lastInputAt = 0
+  let lastInputOrder = 0
+  let lastItemAt = 0
+  if (ownership?.onBotOpen || ownership?.consumePendingBotOpen) {
+    // The new owner can receive input while a click is still loading in the previous window.
+    const recordInput = (event: Event): void => {
+      if (isLinkOpenModifier(event)) {
+        return
+      }
+      lastInputAt = Date.now()
+      lastInputOrder = takeLinkOpenOrder()
+    }
+    const controller = new AbortController()
+    const options = { capture: true, signal: controller.signal }
+    window.addEventListener('keydown', recordInput, options)
+    window.addEventListener('pointerdown', recordInput, options)
+    unsubs.push(() => controller.abort())
+  }
   // Bot open handlers pull in file-link and chat-launch code no idle window needs.
   const handlers = createLazyEventBridge(
-    () => import('@/runtime/window-ownership/bot-open-routing-listener'),
+    () => import('@/app-shell/window-ownership/bot-open-routing-listener'),
     'bot-open-routing'
   )
   unsubs.push(handlers.dispose)
   // Main keeps no copy of what it sends here, so a load failure must say so, not reload it away.
-  const applyBotOpen = (request: BotOpenRequest, openOrder: number): void =>
+  const applyBotOpen = (request: BotOpenRequest, openOrder: number, receivedAt: number): void => {
+    const { target } = request
+    if (target.kind === 'item' && !request.reviewId) {
+      // A previous owner can finish forwarding after a newer item arrived here.
+      const at = target.forwardedClickAt ?? receivedAt
+      if (target.forwardedClickAt !== undefined && at < lastItemAt) {
+        return
+      }
+      lastItemAt = at
+    }
     handlers.runConsumed(
-      (module) => module.applyBotOpenRequest(request, openOrder),
+      (module) =>
+        module.applyBotOpenRequest(request, openOrder, (forwardedClickAt) =>
+          forwardedClickAt === undefined
+            ? lastInputOrder > openOrder
+            : lastInputAt >= forwardedClickAt
+        ),
       showOpenRequestFailedToast
     )
+  }
   // Main pushes live opens only once it has answered the pull below, but a push can overtake that
   // answer, so live opens wait for it and the older buffered one is applied first.
   const consumePending = ownership?.consumePendingBotOpen
-  let heldOpens: [BotOpenRequest, number][] | null = consumePending ? [] : null
+  type Open = Parameters<typeof applyBotOpen>
+  let heldOpens: Open[] | null = consumePending ? [] : null
   if (ownership?.onBotOpen) {
     unsubs.push(
       ownership.onBotOpen((request) => {
-        const open: [BotOpenRequest, number] = [request, takeLinkOpenOrder()]
+        const open: Open = [request, takeLinkOpenOrder(), Date.now()]
         if (heldOpens) {
           heldOpens.push(open)
         } else {
@@ -52,10 +90,11 @@ export function installBotOpenRoutingListener(unsubs: (() => void)[]): void {
   }
   if (consumePending) {
     const pendingOrder = takeLinkOpenOrder()
+    const pendingAt = Date.now()
     void consumePending()
       .then((pending) => {
         if (pending) {
-          applyBotOpen(pending, pendingOrder)
+          applyBotOpen(pending, pendingOrder, pendingAt)
         }
       })
       .catch(() => {})
@@ -83,6 +122,35 @@ export function installWindowOwnershipAgentLaunchListener(unsubs: (() => void)[]
       handlers.bind((module, request: OwnershipAgentLaunchRequest) => {
         handler ??= module.createOwnerWindowAgentLaunchHandler(ownership)
         void handler.handle(request)
+      })
+    )
+  )
+}
+
+/** Answer sibling windows' active-session queries and cross-window note sends for split workspaces. */
+export function installWindowOwnershipNotesSendListener(unsubs: (() => void)[]): void {
+  const ownership = typeof window !== 'undefined' ? window.api?.ownership : undefined
+  if (
+    !ownership?.onNotesSendTargetsRequest ||
+    !ownership?.replyNotesSendTargets ||
+    !ownership?.onSendNotesToAgentRequest ||
+    !ownership?.replySendNotesToAgent
+  ) {
+    return
+  }
+  const handlers = createLazyEventBridge(() => import('./window-ownership-notes-send-listener'))
+  const replyTargets = ownership.replyNotesSendTargets
+  const replySend = ownership.replySendNotesToAgent
+  unsubs.push(
+    handlers.dispose,
+    ownership.onNotesSendTargetsRequest(
+      handlers.bind((module, query: OwnershipNotesSendTargetsQuery) => {
+        module.handleNotesSendTargetsQuery(query, replyTargets)
+      })
+    ),
+    ownership.onSendNotesToAgentRequest(
+      handlers.bind((module, request: OwnershipSendNotesToAgentRequest) => {
+        void module.handleSendNotesToAgentRequest(request, replySend)
       })
     )
   )

@@ -8,16 +8,16 @@ import {
   type PRCheckContract
 } from '../../source-control/checks/pr-check-observation-contract'
 import { runtimeStatusSubscriptionsFor } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
-import { acceptPRCheckObservation } from '../../../../../shared/github/checks/complete-pr-check-owner'
-import type { GhAccountBinding } from '../../../../../shared/github/accounts/account-binding'
+import { acceptPRCheckObservation } from '#shared/github/checks/complete-pr-check-owner'
+import type { GhAccountBinding } from '#shared/github/accounts/account-binding'
 import { getWorkItemRepo } from '../work-item-repo-row'
 import type {
   GitHubWorkItem,
   GitHubWorkItemDetails
-} from '../../../../../shared/github/work-items/work-item-types'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
+} from '#shared/github/work-items/work-item-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { callGitHubTargetOperation } from './github-work-item-target-request'
 import {
@@ -25,7 +25,7 @@ import {
   matchesGitHubWorkItemTarget,
   GitHubWorkItemTargetError,
   requireGitHubWorkItemTargetDetails
-} from '../../../../../shared/github/work-items/work-item-target'
+} from '#shared/github/work-items/work-item-target'
 import {
   getGitHubRuntimeRepoId,
   getGitHubSourceRuntimeHost,
@@ -55,6 +55,8 @@ type GitHubWorkItemByOwnerRepoLookupArgs = GitHubWorkItemLookupArgs & {
   /** One light call for hover cards; older hosts ignore it. */
   preview?: boolean
   speculative?: AbortSignal
+  /** For callers that use neither merge settings nor the stack; older hosts ignore it. */
+  omitMergeSettings?: boolean
   accepts?: () => boolean
   rpcOptions?: Parameters<typeof callRuntimeRpc>[3]
 }
@@ -152,6 +154,7 @@ export async function lookupGitHubWorkItemByOwnerRepoForSource(
   }
   assertPrefetchHost(args.speculative, target, contract?.sourceRpcOptions)
   const speculative = args.speculative ? true : undefined
+  const contractOptions = args.checkContract ? contract?.rpcOptions : contract?.sourceRpcOptions
   const item = await readPreviewAnswer<Omit<GitHubWorkItem, 'repoId'> | null>(
     args.speculative,
     target.kind === 'environment'
@@ -165,17 +168,15 @@ export async function lookupGitHubWorkItemByOwnerRepoForSource(
             ...(args.host ? { host: args.host } : {}),
             number: args.number,
             type: args.type,
-            ...(args.preview ? { preview: true, speculative } : {})
+            ...(args.preview ? { preview: true, speculative } : {}),
+            ...(args.omitMergeSettings ? { omitMergeSettings: true } : {})
           },
           {
             timeoutMs: 30_000,
-            ...(args.checkContract ? contract?.rpcOptions : contract?.sourceRpcOptions),
+            ...contractOptions,
             ...args.rpcOptions,
             ...(args.speculative ? { background: true } : {}),
             beforeSend: () => {
-              const contractOptions = args.checkContract
-                ? contract?.rpcOptions
-                : contract?.sourceRpcOptions
               contractOptions?.beforeSend?.()
               args.rpcOptions?.beforeSend?.()
               assertPrefetchWanted(args.speculative)
@@ -195,6 +196,7 @@ export async function lookupGitHubWorkItemByOwnerRepoForSource(
           number: args.number,
           type: args.type,
           ...(args.preview ? { preview: true, speculative } : {}),
+          ...(args.omitMergeSettings ? { omitMergeSettings: true } : {}),
           ...(args.wakeWslDistro ? { wakeWslDistro: true } : {})
         })
   )
@@ -244,7 +246,7 @@ export async function lookupGitHubWorkItemDetailsForSource(
       : null
   let result: GitHubWorkItemDetails | null
   try {
-    result = await callGitHubTargetOperation<GitHubWorkItemDetails | null>({
+    result = await callGitHubTargetOperation({
       target:
         args.target ??
         (runtimeHost

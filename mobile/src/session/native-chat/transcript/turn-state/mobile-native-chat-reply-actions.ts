@@ -1,5 +1,5 @@
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import { deriveNativeChatRowContent } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-row-content'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { deriveNativeChatRowContent } from '#shared/native-chat/transcript/row-content/native-chat-row-content'
 
 function speaks(row: NativeChatMessage): boolean {
   if (row.role !== 'assistant') {
@@ -14,7 +14,9 @@ function speaks(row: NativeChatMessage): boolean {
 export function mobileNativeChatReplyActionIndices(
   rows: readonly NativeChatMessage[],
   turnKeys: readonly (string | undefined)[],
-  inLiveWorkingTurn: (index: number) => boolean
+  inLiveWorkingTurn: (index: number) => boolean,
+  /** A reply that draws nothing under one that stays in view, which keeps the actions. */
+  givesWay?: (index: number) => boolean
 ): ReadonlySet<number> {
   const indices = new Set<number>()
   const seenTurns = new Set<string>()
@@ -33,7 +35,7 @@ export function mobileNativeChatReplyActionIndices(
       }
       continue
     }
-    if (!seenTurns.has(turnKey) && speaks(row)) {
+    if (!seenTurns.has(turnKey) && speaks(row) && !givesWay?.(index)) {
       if (!inLiveWorkingTurn(index)) {
         indices.add(index)
       }
@@ -48,9 +50,10 @@ export function mobileNativeChatSettledReplyActions(
   rows: readonly NativeChatMessage[],
   turnKeys: readonly (string | undefined)[],
   inLiveWorkingTurn: (index: number) => boolean,
-  isWorking: boolean
+  isWorking: boolean,
+  givesWay?: (index: number) => boolean
 ): ReadonlySet<number> {
-  const indices = mobileNativeChatReplyActionIndices(rows, turnKeys, inLiveWorkingTurn)
+  const indices = mobileNativeChatReplyActionIndices(rows, turnKeys, inLiveWorkingTurn, givesWay)
   if (!isWorking) {
     return indices
   }
@@ -64,7 +67,9 @@ export function mobileNativeChatSettledReplyActions(
     const row = rows[index]!
     if (
       row.role === 'user' ||
-      (row.role === 'assistant' && deriveNativeChatRowContent(row.blocks).hasText)
+      (row.role === 'assistant' &&
+        deriveNativeChatRowContent(row.blocks).hasText &&
+        !givesWay?.(index))
     ) {
       return indices
     }

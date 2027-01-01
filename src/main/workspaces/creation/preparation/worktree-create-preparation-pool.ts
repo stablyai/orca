@@ -49,7 +49,7 @@ import {
 } from './worktree-preparation-discard-retry'
 
 import { WorktreePreparationOperation } from '../../../git/worktrees/creation/worktree-preparation-operation'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 export type { StartPreparationArgs } from './worktree-preparation-admission-intents'
 export type { PreparationEntry } from './worktree-create-preparation-claim'
 export const WORKTREE_CREATE_PREPARATION_LIMIT = 3
@@ -92,7 +92,7 @@ export function listPreparations(): PreparationEntry[] {
   return [...preparations.values()]
 }
 
-export function findPreparation(
+function findPreparation(
   repoPathKey: string,
   workspaceRootKey: string,
   canonicalBase: string,
@@ -266,18 +266,18 @@ function startBackgroundPreparation(
     signal.throwIfAborted()
     await operation.trackWriter(mkdir(toHostFilesystemPath(preparationRoot), { recursive: true }))
     signal.throwIfAborted()
-    await prepareWorktreeCreateCheckout(
+    await prepareWorktreeCreateCheckout({
       repoPath,
-      preparedPath,
-      canonicalBase,
+      worktreePath: preparedPath,
+      baseBranch: canonicalBase,
       lockReason,
-      { ...options, signal },
+      options: { ...options, signal },
       beforeMaterialization,
       operation,
-      (lockPath) => {
+      onLockPathResolved: (lockPath) => {
         entry.lockPath = lockPath
       }
-    )
+    })
   })
   preparations.set(key, entry)
   entry.activity.track(entry.ready)

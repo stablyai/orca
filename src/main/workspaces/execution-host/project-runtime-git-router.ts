@@ -8,7 +8,7 @@
  */
 import { win32 } from 'node:path'
 import { readFileSync, realpathSync, statSync } from 'node:fs'
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import {
   buildProjectRuntimeGitRoutes,
   type ProjectRuntimeGitRouterStore,
@@ -38,7 +38,7 @@ import {
 export type { ProjectRuntimeGitRouterStore }
 
 /** The `.git` entry at or above a folder: a main checkout's directory or a worktree's link file. */
-export type DotGitReader = (folder: string) => { root: string; gitdir: string | null } | null
+type DotGitReader = (folder: string) => { root: string; gitdir: string | null } | null
 
 export type ProjectRuntimeGitRouterFs = {
   readDotGit: DotGitReader
@@ -48,7 +48,7 @@ export type ProjectRuntimeGitRouterFs = {
   automountRoots: () => readonly string[]
 }
 
-export type ProjectRuntimeGitRouter = LocalGitRuntimeRouter & {
+type ProjectRuntimeGitRouter = LocalGitRuntimeRouter & {
   /** Drops the table and every traced folder; the next lookup rebuilds from the store. */
   invalidate: () => void
   /** The distros the projects' Git runs in. */

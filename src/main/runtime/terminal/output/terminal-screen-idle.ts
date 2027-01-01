@@ -1,8 +1,8 @@
-import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
-import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
+import type { AgentStatus } from '#shared/agent-status/title/agent-title-core'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 
-export type TerminalScreenIdleHost = {
+type TerminalScreenIdleHost = {
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   isHandingMailTo(ptyId: string): boolean
   reapplyTitleStatus(ptyId: string, title: string): void

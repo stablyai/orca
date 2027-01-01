@@ -1,7 +1,7 @@
 import type {
   CursorAccountStatus,
   ProviderRateLimits
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { SiblingProviderHost } from './sibling-provider-host'
 
 function hasKnownProvenanceChange(
@@ -65,7 +65,8 @@ export class CursorUsage {
     })
 
     const authReadResult = await readCursorAuthSession({
-      retryLinuxKeyringError: options?.force === true
+      retryLinuxKeyringError: options?.force === true,
+      asked: options?.force === true
     })
     if (cancelled()) {
       return
@@ -79,7 +80,8 @@ export class CursorUsage {
       signal: cursorSignal,
       authReadResult,
       networkProxySettings: this.host.networkProxySettings(),
-      retryLinuxKeyringError: options?.force === true
+      retryLinuxKeyringError: options?.force === true,
+      asked: options?.force === true
     }).catch((err): ProviderRateLimits => ({
       provider: 'cursor',
       session: null,

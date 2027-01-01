@@ -3,11 +3,16 @@
 import { randomBytes } from 'node:crypto'
 import { serveLoopbackCallback } from '../orca-profiles/cloud-auth/loopback-callback'
 import { orcaCallbackSuccessPage } from '../orca-profiles/cloud-auth/profile-cloud-callback-page'
-import type { BotSlackResult } from '../../shared/connector-bot-slack-contract'
+import type { BotSlackResult } from '#shared/connector-bot-slack-contract'
+import type {
+  ConnectorLinkedAccount,
+  ConnectorTripResult
+} from '#shared/connectors/connector-connect-result'
 import {
   CONNECT_ACCOUNT_CHANGED,
+  CONNECT_REPLACED,
   type ConnectorConnectSource
-} from '../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
 import {
   CONNECTOR_CONNECT_CODE_PATTERN,
   CONNECTOR_CONNECT_LOOPBACK_PATH,
@@ -19,7 +24,7 @@ import {
   openConnectLogin,
   type ConnectLogin
 } from '../../../cloud/packages/connector-contract/src/connect-login-seal'
-import { englishTranslate } from '../../shared/i18n/english-translate'
+import { englishTranslate } from '#shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'
 import type { botsCloudClient } from './bots-cloud-client'
 
@@ -32,7 +37,8 @@ const SOURCE_LABELS: Record<ConnectorConnectSource, string> = {
   linear: 'Linear',
   github: 'GitHub',
   slack: 'Slack',
-  discord: 'Discord'
+  discord: 'Discord',
+  teams: 'Microsoft Teams'
 }
 
 const EXPIRED: ConnectorConnectError = 'expired'
@@ -56,23 +62,63 @@ export type KeepConnectLogin = (
   linked: ConnectorConnectRedeem
 ) => void | Promise<void>
 
-const running = new Map<ConnectorConnectSource, AbortController>()
+const running = new Map<
+  ConnectorConnectSource,
+  { controller: AbortController; startedBy?: string }
+>()
+// The cloud keeps an account's last start to arrive, whatever its source, so each waits for the one before to be answered.
+let lastStart: Promise<unknown> = Promise.resolve()
 // When a client-return trip stops accepting its result, and the key its login is sealed to; only
 // such a trip redeems.
-const fallbacks = new Map<ConnectorConnectSource, { until: number; loginKey: LoginKey | null }>()
+type Fallback = {
+  until: number
+  loginKey: LoginKey | null
+  startedBy?: string
+  ended: PromiseWithResolvers<ConnectorTripResult>
+}
+const fallbacks = new Map<ConnectorConnectSource, Fallback>()
 
-/** Stops a trip still waiting on the browser; its listener closes and its "Open Orca" link is refused. */
-export function cancelConnectorConnect(source: ConnectorConnectSource): void {
-  running.get(source)?.abort()
+/** `error`: why its result is no longer taken; null once it was redeemed. */
+function endFallback(source: ConnectorConnectSource, error: string | null): void {
+  const fallback = fallbacks.get(source)
   fallbacks.delete(source)
+  fallback?.ended.resolve(error === null ? { ok: true, value: null } : { ok: false, error })
+}
+
+/** The end of the client-return trip `startedBy` waits on; null without one. */
+export function connectorReturnEnd(
+  source: ConnectorConnectSource,
+  startedBy: string | undefined
+): Promise<ConnectorTripResult> | null {
+  const fallback = fallbacks.get(source)
+  return fallback && fallback.startedBy === startedBy ? fallback.ended.promise : null
+}
+
+/** Who began the trips now running or awaiting their return, of any source: `startedBy`, or 'owner'. */
+export function connectorTripStarters(): string[] {
+  return [...running.values(), ...fallbacks.values()].map(({ startedBy }) => startedBy ?? 'owner')
+}
+
+/** Stops a trip still waiting on the browser; its listener closes and its "Open Orca" link is refused.
+ *  Only a trip of `startedBy` (see connectConnector). */
+export function cancelConnectorConnect(source: ConnectorConnectSource, startedBy?: string): void {
+  const trip = running.get(source)
+  if (trip?.startedBy === startedBy) {
+    trip?.controller.abort()
+  }
+  if (fallbacks.get(source)?.startedBy === startedBy) {
+    endFallback(source, FLOW_ERRORS.cancelled)
+  }
 }
 
 /** The host signed in, out or to another account: every trip in flight ends, saying so. */
 export function cancelConnectorConnectsForAccountChange(): void {
-  for (const controller of running.values()) {
+  for (const { controller } of running.values()) {
     controller.abort(CONNECT_ACCOUNT_CHANGED)
   }
-  fallbacks.clear()
+  for (const source of fallbacks.keys()) {
+    endFallback(source, CONNECT_ACCOUNT_CHANGED)
+  }
 }
 
 // Opens and keeps the login the redeem carries, which only this computer's key opens; the
@@ -81,7 +127,7 @@ async function keptLogin(
   redeemed: BotSlackResult<ConnectorConnectRedeem>,
   loginKey: LoginKey | null,
   keepLogin: KeepConnectLogin | undefined
-): Promise<BotSlackResult<ConnectorConnectRedeem>> {
+): Promise<BotSlackResult<ConnectorLinkedAccount>> {
   if (!redeemed.ok) {
     return redeemed
   }
@@ -103,18 +149,24 @@ export async function redeemConnectorFallback(
   source: ConnectorConnectSource,
   client: Pick<ConnectClient, 'redeemConnect'>,
   result: string,
-  keepLogin?: KeepConnectLogin
-): Promise<BotSlackResult<ConnectorConnectRedeem>> {
+  keepLogin?: KeepConnectLogin,
+  startedBy?: string
+): Promise<BotSlackResult<ConnectorLinkedAccount>> {
   const fallback = fallbacks.get(source)
+  if (fallback && fallback.startedBy !== startedBy) {
+    return { ok: false, error: EXPIRED }
+  }
   if (!fallback || fallback.until <= Date.now()) {
-    fallbacks.delete(source)
+    endFallback(source, EXPIRED)
     return { ok: false, error: EXPIRED }
   }
   const redeemed = await client.redeemConnect(source, result)
-  if (redeemed.ok) {
-    fallbacks.delete(source)
+  // Cancelled or replaced meanwhile: a newer trip keeps its return, and its login is not overwritten.
+  const current = fallbacks.get(source) === fallback
+  if (redeemed.ok && current) {
+    endFallback(source, null)
   }
-  return await keptLogin(redeemed, fallback.loginKey, keepLogin)
+  return await keptLogin(redeemed, fallback.loginKey, current ? keepLogin : undefined)
 }
 
 function base64Url(buffer: Buffer): string {
@@ -142,19 +194,22 @@ export async function connectConnector(
     addAccess?: ConnectAddAccess
     returnTo?: ConnectReturnTo
     clientLoopback?: ClientLoopback
+    /** The teammate who began it, who alone may end it; none is the owner. */
+    startedBy?: string
   }
-): Promise<BotSlackResult<ConnectorConnectRedeem | null>> {
-  running.get(source)?.abort()
-  fallbacks.delete(source)
+): Promise<ConnectorTripResult> {
+  const { startedBy } = options
+  // Somebody else's goes on until this one has really started.
+  cancelConnectorConnect(source, startedBy)
   const controller = new AbortController()
-  running.set(source, controller)
+  running.set(source, { controller, startedBy })
   const nonce = base64Url(randomBytes(32))
   const loginKey = options.keepLogin ? createConnectLoginKey() : null
   let listening = false
-  let fallback: { until: number; loginKey: LoginKey | null } | null = null
-  const clearFallback = (): void => {
+  let fallback: Fallback | null = null
+  const clearFallback = (error: string = FLOW_ERRORS.cancelled): void => {
     if (fallback && fallbacks.get(source) === fallback) {
-      fallbacks.delete(source)
+      endFallback(source, error)
     }
   }
 
@@ -162,21 +217,36 @@ export async function connectConnector(
     loopback: { port: number; nonce: string } | null,
     clientReturn = loopback === null
   ): Promise<void> => {
-    const started = await client.startConnect(source, {
-      loopback,
-      switchAccount: options.switchAccount,
-      ...(loginKey ? { loginKey: loginKey.publicKey } : {}),
-      ...(options.addAccess ? { addAccess: options.addAccess } : {})
+    const begun = lastStart.then(() => {
+      // Cancelled or replaced while it waited: never sent.
+      if (controller.signal.aborted) {
+        throw new Error(FLOW_ERRORS.cancelled)
+      }
+      return client.startConnect(source, {
+        loopback,
+        switchAccount: options.switchAccount,
+        ...(loginKey ? { loginKey: loginKey.publicKey } : {}),
+        ...(options.addAccess ? { addAccess: options.addAccess } : {})
+      })
     })
+    lastStart = begun.catch(() => {})
+    const started = await begun
     if (!started.ok) {
       throw new Error(started.error)
+    }
+    for (const [other, { startedBy: who }] of fallbacks) {
+      if (who !== startedBy) {
+        endFallback(other, CONNECT_REPLACED)
+      }
     }
     // Cancelled while the cloud answered: no browser for a trip nobody waits on.
     if (controller.signal.aborted) {
       throw new Error(FLOW_ERRORS.cancelled)
     }
     if (clientReturn) {
-      fallback = { until: Date.now() + CONNECT_TIMEOUT_MS, loginKey }
+      const until = Date.now() + CONNECT_TIMEOUT_MS
+      fallback = { until, loginKey, startedBy, ended: Promise.withResolvers() }
+      setTimeout(clearFallback, CONNECT_TIMEOUT_MS, EXPIRED).unref()
       fallbacks.set(source, fallback)
     }
     await options.openExternal(started.value.authorizeUrl)
@@ -191,7 +261,7 @@ export async function connectConnector(
       clearFallback()
       return { ok: false, error: errorCode(error) }
     } finally {
-      if (running.get(source) === controller) {
+      if (running.get(source)?.controller === controller) {
         running.delete(source)
       }
     }
@@ -229,7 +299,9 @@ export async function connectConnector(
         return start({ port, nonce })
       }
     })
-    return await keptLogin(await client.redeemConnect(source, result), loginKey, options.keepLogin)
+    const redeemed = await client.redeemConnect(source, result)
+    const keepLogin = controller.signal.aborted ? undefined : options.keepLogin
+    return await keptLogin(redeemed, loginKey, keepLogin)
   } catch (error) {
     if (controller.signal.reason === CONNECT_ACCOUNT_CHANGED) {
       return { ok: false, error: CONNECT_ACCOUNT_CHANGED }
@@ -246,7 +318,7 @@ export async function connectConnector(
     }
     return { ok: false, error: errorCode(error) }
   } finally {
-    if (running.get(source) === controller) {
+    if (running.get(source)?.controller === controller) {
       running.delete(source)
     }
   }

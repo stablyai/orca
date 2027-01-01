@@ -1,43 +1,54 @@
-import { connectRelayedWslHost, relayedWslHostCall } from '../relayed-wsl/relayed-wsl-host-calls'
-import { parseRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
-import { listRelayedWslHosts } from '../relayed-wsl/relayed-wsl-host-list'
-import { onRelayedWslHostListStale } from '../relayed-wsl/relayed-wsl-host-connection'
-import { RELAYED_WSL_HOST_LIST_STALE_CHANNEL } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-list-channel'
-import { withTestRelayReach } from '../../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
-import { clearRelayDialHolds } from '../connections/runtime-environment-relay-link'
-import { BrowserWindow, ipcMain } from 'electron'
+import { registerLazyRuntimeEnvironmentHandlers } from '../lazy-runtime-environment-handlers'
+import { noteWslHostWorktreeListing } from '../../../host-repo-catalog-snapshot/wsl-host-worktree-listing-observer'
+import { recordHostRepoCatalogAnswer } from '../../../host-repo-catalog-snapshot/host-repo-catalog-snapshot-recorder'
+import { getRuntimeEnvironmentRegistryRoot } from '../../../runtime/environments/catalog/runtime-environment-registry-root'
+import { invalidateRuntimeEnvironmentTransport } from '../../../runtime/environments/saved-runtime-environments'
+import { registerRuntimeEnvironmentPortForwardHandlers } from '../port-forwarding/runtime-environment-port-forward-handlers'
+import {
+  connectRelayedWslHost,
+  relayedWslHostCall
+} from '../../../runtime/environments/relayed-wsl/relayed-wsl-host-calls'
+import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
+import { listRelayedWslHosts } from '../../../runtime/environments/relayed-wsl/relayed-wsl-host-list'
+import { onRelayedWslHostListStale } from '../../../runtime/environments/relayed-wsl/relayed-wsl-host-connection'
+import { RELAYED_WSL_HOST_LIST_STALE_CHANNEL } from '#shared/remote-runtime/relay/relayed-wsl-host-list-channel'
+import { withTestRelayReach } from '#shared/remote-runtime/pairing/runtime-relay-endpoint'
+import { clearRelayDialHolds } from '../../../runtime/environments/connections/runtime-environment-relay-link'
+import type { IpcHandleRegistrar, IpcHandleListener } from '../../lazy-ipc-group'
+import { broadcastToAllWindows } from '../../../host/full-window-broadcast-port'
 import {
   bindPairedTeammateView,
   clearPairedTeammateViews
-} from '../../../../shared/remote-runtime/pairing/paired-teammate-views'
+} from '#shared/remote-runtime/pairing/paired-teammate-views'
 import { onTeamSharingSwitched, teamSharingOn } from '../../../bots/team-share/team-sharing-switch'
 import {
   callFromWindow,
   type RecordRuntimeEnvironmentAnswer,
   type WindowCallArgs
-} from './runtime-environment-window-call'
-import { manuallyDisconnectedResponse } from '../requests/runtime-environment-call-failure'
+} from '../../../runtime/environments/connectivity/runtime-environment-window-call'
+import { manuallyDisconnectedResponse } from '../../../runtime/environments/requests/runtime-environment-call-failure'
 import { desktopChatCreationHistory } from '../../../runtime/client/navigation/desktop-chat-creation-history'
 import {
   addEnvironmentFromPairingCode,
   listEnvironments,
   resolveEnvironment
-} from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+} from '#shared/remote-runtime/host-store/runtime-environment-store'
 import {
   redactRuntimeEnvironment,
   type PublicKnownRuntimeEnvironment
-} from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { connectThroughOwningService } from './runtime-environment-host-service-ops'
-import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { readSettingsWithRuntimeEnvironmentPreference } from '../catalog/runtime-environment-preference'
-import { verifyAndAddRuntimeEnvironmentFromPairingCode } from '../pairing/runtime-environment-pairing-verification'
-import { publishVerifiedPairing } from '../pairing/runtime-environment-verified-pairing-publish'
-import { getRuntimeEnvironmentStatusSnapshots } from '../connections/runtime-environment-request-connections'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { connectThroughOwningService } from '../../../runtime/environments/connectivity/runtime-environment-host-service-ops'
+import { connectRuntimeEnvironmentStatus } from '../../../runtime/environments/connectivity/runtime-environment-connect-status'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { readSettingsWithRuntimeEnvironmentPreference } from '../../../runtime/environments/catalog/runtime-environment-preference'
+import { verifyAndAddRuntimeEnvironmentFromPairingCode } from '../../../runtime/environments/pairing/runtime-environment-pairing-verification'
+import { publishVerifiedPairing } from '../../../runtime/environments/pairing/runtime-environment-verified-pairing-publish'
+import { getRuntimeEnvironmentStatusSnapshots } from '../../../runtime/environments/connections/runtime-environment-request-connections'
 import {
   clearRuntimeEnvironmentManualDisconnect,
   isRuntimeEnvironmentManuallyDisconnected
-} from './runtime-environment-manual-disconnect'
+} from '../../../runtime/environments/connectivity/runtime-environment-manual-disconnect'
 import {
   closeLegacySelectorTransport,
   registerRuntimeEnvironmentRemoveHandler,
@@ -50,23 +61,23 @@ import {
 import {
   prepareSharedHostOutboundParams,
   scopeSharedHostWindowResponse
-} from '../shared-host-folder-scope'
-import { getRuntimeEnvironmentStatus } from '../status/runtime-environment-status-probe'
+} from '../../../runtime/environments/shared-host-folder-scope'
+import { getRuntimeEnvironmentStatus } from '../../../runtime/environments/status/runtime-environment-status-probe'
 import {
   answerTeammateViewCall,
-  answerTeammateViewStatus,
-  isHostWindowDocument
-} from '../teammate-view/teammate-view-channel'
+  answerTeammateViewStatus
+} from '../../../runtime/environments/teammate-view/teammate-view-channel'
 import { isTeammateViewSelector } from '../../../bots/team-share/teammate-view-caller'
-import { noteRuntimeEnvironmentConnectRequested } from '../pairing/runtime-environment-pairing-refusal-registry'
-import { publicRuntimeEnvironmentWithHostKey } from '../catalog/runtime-environment-host-key'
+import { noteRuntimeEnvironmentConnectRequested } from '../../../runtime/environments/pairing/runtime-environment-pairing-refusal-registry'
+import { publicRuntimeEnvironmentWithHostKey } from '../../../runtime/environments/catalog/runtime-environment-host-key'
 import { clearSshCredentialDeclinedForEnvironment } from '../../../ssh/authentication/ssh-credential-decline'
 import {
   disconnectManagedHostOfEnvironmentForUser,
   disconnectRuntimeEnvironmentForUser,
   liftSshUserDisconnectForEnvironment
-} from '../../ssh/ssh-host-user-disconnect'
+} from '../../../ssh/application/ssh-host-user-disconnect'
 import { observeWslOrcadHostResponse } from '../../../wsl/orcad/wsl-orcad-host-environments'
+import { getWslHostService } from '../../../wsl/host-lifecycle/wsl-host-service-instance'
 import {
   assertWslHostReachable,
   isGatedOffWslHost
@@ -74,45 +85,41 @@ import {
 import { getActiveTeamCapabilities } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
 import type { RemoteServerPolicySettingsReader } from '../../../updater/releases/remote-server-release-policy'
 
+type WindowHost = {
+  ipc: IpcHandleRegistrar
+  isHostWindowDocument: (event: Parameters<IpcHandleListener>[0]) => boolean
+}
+
 let stopPairedTeammateViewSwitch: (() => void) | null = null
 
-export function registerRuntimeEnvironmentConnectivityHandlers({
-  store,
-  getUserDataPath,
-  invalidateTransport
-}: ConnectivityHandlerOptions): void {
+export function registerRuntimeEnvironmentConnectivityHandlers(
+  { store, getUserDataPath, invalidateTransport }: ConnectivityHandlerOptions,
+  { ipc, isHostWindowDocument }: WindowHost
+): void {
   stopPairedTeammateViewSwitch?.()
   stopPairedTeammateViewSwitch = onTeamSharingSwitched((on) => {
     if (!on) {
       clearPairedTeammateViews()
     }
   })
-  ipcMain.handle('runtimeEnvironments:desktopCreatedChatIds', () =>
+  ipc.handle('runtimeEnvironments:desktopCreatedChatIds', () =>
     desktopChatCreationHistory(getUserDataPath()).sessionIds()
   )
-  ipcMain.handle('runtimeEnvironments:getStatusSnapshots', () =>
-    getRuntimeEnvironmentStatusSnapshots()
-  )
-  ipcMain.handle(
-    'runtimeEnvironments:listRelayedWslHosts',
-    (_event, pairedEnvironmentId?: string) =>
-      listRelayedWslHosts(getUserDataPath(), pairedEnvironmentId)
+  ipc.handle('runtimeEnvironments:getStatusSnapshots', () => getRuntimeEnvironmentStatusSnapshots())
+  ipc.handle('runtimeEnvironments:listRelayedWslHosts', (_event, pairedEnvironmentId?: string) =>
+    listRelayedWslHosts(getUserDataPath(), pairedEnvironmentId)
   )
   onRelayedWslHostListStale((pairedEnvironmentId) => {
-    for (const window of BrowserWindow.getAllWindows()) {
-      if (!window.isDestroyed()) {
-        window.webContents.send(RELAYED_WSL_HOST_LIST_STALE_CHANNEL, pairedEnvironmentId)
-      }
-    }
+    broadcastToAllWindows(RELAYED_WSL_HOST_LIST_STALE_CHANNEL, pairedEnvironmentId)
   })
-  ipcMain.handle('runtimeEnvironments:list', async () => {
+  ipc.handle('runtimeEnvironments:list', async () => {
     const environments = (await listEnvironments(getUserDataPath())).filter(
       (environment) => !isGatedOffWslHost(environment)
     )
     await readSettingsWithRuntimeEnvironmentPreference(store, getUserDataPath())
     return environments.map(publicRuntimeEnvironmentWithHostKey)
   })
-  ipcMain.handle(
+  ipc.handle(
     'runtimeEnvironments:addFromPairingCode',
     async (
       _event,
@@ -127,7 +134,7 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
       return { environment: redactRuntimeEnvironment(environment) }
     }
   )
-  ipcMain.handle(
+  ipc.handle(
     'runtimeEnvironments:verifyAndAddFromPairingCode',
     async (_event, args: { name: string; pairingCode: string; allowLoopback?: boolean }) => {
       const result = await verifyAndAddRuntimeEnvironmentFromPairingCode(getUserDataPath(), args)
@@ -141,7 +148,7 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
       return result
     }
   )
-  ipcMain.handle(
+  ipc.handle(
     'runtimeEnvironments:bindTeammateView',
     (_event, args: { view: unknown; environmentId: unknown }) => {
       if (teamSharingOn()) {
@@ -149,11 +156,11 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
       }
     }
   )
-  ipcMain.handle('runtimeEnvironments:resolve', async (_event, args: { selector: string }) =>
+  ipc.handle('runtimeEnvironments:resolve', async (_event, args: { selector: string }) =>
     redactRuntimeEnvironment(await resolveEnvironment(getUserDataPath(), args.selector))
   )
-  registerRuntimeEnvironmentRemoveHandler({ store, getUserDataPath, invalidateTransport })
-  ipcMain.handle(
+  registerRuntimeEnvironmentRemoveHandler({ store, getUserDataPath, invalidateTransport }, ipc)
+  ipc.handle(
     'runtimeEnvironments:disconnect',
     async (
       _event,
@@ -165,10 +172,11 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
       closeLegacySelectorTransport(args.selector, environment.id)
       // Also clear the managed host SSH connection shown in Settings (#30085).
       await disconnectManagedHostOfEnvironmentForUser(environment, runtimeLayer)
+      getWslHostService()?.disconnectedByUser(environment.id)
       return { disconnected: redactRuntimeEnvironment(environment) }
     }
   )
-  ipcMain.handle(
+  ipc.handle(
     'runtimeEnvironments:connect',
     async (
       event,
@@ -194,21 +202,21 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
       clearSshCredentialDeclinedForEnvironment(environment)
       await liftSshUserDisconnectForEnvironment(environment)
       await connectThroughOwningService(environment)
-      return getRuntimeEnvironmentStatus(getUserDataPath(), environment.id, args.timeoutMs, {
-        reconnect: true
-      })
+      return connectRuntimeEnvironmentStatus(getUserDataPath(), environment, args.timeoutMs)
     }
   )
 }
 
 export function registerRuntimeEnvironmentPassiveHandlers(
+  host: WindowHost,
   getUserDataPath: () => string,
   readDesktopConnectorAccount: () => string | null = () => null,
   recordAnswer?: RecordRuntimeEnvironmentAnswer,
   settingsReader?: RemoteServerPolicySettingsReader
 ): void {
-  registerPassiveStatusHandler(getUserDataPath)
+  registerPassiveStatusHandler(host, getUserDataPath)
   registerPassiveCallHandler(
+    host,
     getUserDataPath,
     readDesktopConnectorAccount,
     recordAnswer,
@@ -216,8 +224,11 @@ export function registerRuntimeEnvironmentPassiveHandlers(
   )
 }
 
-function registerPassiveStatusHandler(getUserDataPath: () => string): void {
-  ipcMain.handle(
+function registerPassiveStatusHandler(
+  { ipc, isHostWindowDocument }: WindowHost,
+  getUserDataPath: () => string
+): void {
+  ipc.handle(
     'runtimeEnvironments:getStatus',
     async (
       event,
@@ -259,12 +270,13 @@ function registerPassiveStatusHandler(getUserDataPath: () => string): void {
 }
 
 function registerPassiveCallHandler(
+  { ipc, isHostWindowDocument }: WindowHost,
   getUserDataPath: () => string,
   readDesktopConnectorAccount: () => string | null,
   recordAnswer?: RecordRuntimeEnvironmentAnswer,
   settingsReader?: RemoteServerPolicySettingsReader
 ): void {
-  ipcMain.handle(
+  ipc.handle(
     'runtimeEnvironments:call',
     async (event, args: WindowCallArgs): Promise<RuntimeRpcResponse<unknown>> => {
       if (isTeammateViewSelector(args.selector)) {
@@ -293,4 +305,44 @@ function registerPassiveCallHandler(
       return scopeSharedHostWindowResponse(args.selector, args.method, response)
     }
   )
+}
+
+export function registerSavedServerCalls(
+  store: ConnectivityHandlerOptions['store'],
+  host: WindowHost,
+  readDesktopConnectorAccount: () => string | null,
+  registerDesktopCalls?: (store: ConnectivityHandlerOptions['store']) => void
+): void {
+  const getUserDataPath = getRuntimeEnvironmentRegistryRoot
+  const options = {
+    store,
+    getUserDataPath,
+    invalidateTransport: invalidateRuntimeEnvironmentTransport
+  }
+  registerRuntimeEnvironmentConnectivityHandlers(options, host)
+  registerRuntimeEnvironmentPortForwardHandlers(
+    {
+      getUserDataPath,
+      savedForwards: store.parts.pairedPortForwards,
+      getStatusSnapshots: getRuntimeEnvironmentStatusSnapshots
+    },
+    host.ipc
+  )
+  registerRuntimeEnvironmentPassiveHandlers(
+    host,
+    getUserDataPath,
+    readDesktopConnectorAccount,
+    (environment, method, response) => {
+      recordHostRepoCatalogAnswer(
+        store.parts.hostRepoCatalogSnapshots,
+        environment,
+        method,
+        response
+      )
+      noteWslHostWorktreeListing(environment, method, response)
+    },
+    store
+  )
+  registerDesktopCalls?.(store)
+  registerLazyRuntimeEnvironmentHandlers(options, host.ipc)
 }

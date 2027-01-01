@@ -10,7 +10,7 @@ import {
   focusRendererTerminalHandle,
   focusRuntimeTerminalHandle,
   provesTerminalGone
-} from '@/components/terminal-pane/links/handles/terminal-handle-links'
+} from '@/lib/terminal/handles/focus-terminal-handle'
 import { showAgentPaneUnavailable } from '@/lib/agent-status/presentation/stale-agent-row'
 import {
   activateAiVaultStructuredSession,
@@ -20,8 +20,8 @@ import type { StructuredSessionOpenFeedback } from './activate-ai-vault-structur
 import { agentMessageSenderUnavailableText } from '@/lib/agent-session/senders/native-chat-agent-message-sender-target'
 import type { AgentMessageSenderTarget } from '@/lib/agent-session/senders/native-chat-agent-message-sender-target'
 import { activateWorktreeAgentPane } from '@/lib/agent-session/open/use-worktree-agent-activation'
-import { findTabByChatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { findTabByChatPaneKey } from '#shared/agent-session/view/structured-agent-session-tab'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import type { AppState } from '@/store/types'
 import type { LocatedAgentSender } from '@/runtime/native-chat/agent-senders/agent-sender-index'

@@ -1,4 +1,6 @@
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import { BACKEND_WINDOW_FOCUSED_NOTIFY_CHANNEL } from '#shared/backend/backend-control-lane'
+import { settingsFileFor } from '../settings-file/settings-file-startup'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   onSettingsFileApplied,
   onSettingsFileStatusChanged,
@@ -27,7 +29,13 @@ export function registerBackendSettingsFileIpc(
   const unsubscribeApplied = onSettingsFileApplied(store, ({ updates, before, result }) =>
     applySideEffects({ store, sanitizedArgs: updates, before, result })
   )
+  const refresh = () =>
+    void settingsFileFor(store)
+      ?.refresh()
+      .catch(() => {})
+  registrar.on(BACKEND_WINDOW_FOCUSED_NOTIFY_CHANNEL, refresh)
   return () => {
+    registrar.removeListener?.(BACKEND_WINDOW_FOCUSED_NOTIFY_CHANNEL, refresh)
     unsubscribeStatus?.()
     unsubscribeApplied?.()
   }

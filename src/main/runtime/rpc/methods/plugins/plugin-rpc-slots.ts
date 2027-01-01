@@ -1,6 +1,6 @@
 import type { Store } from '../../../../persistence/loading-store/store'
-import type { PluginConsentRequest } from '../../../../../shared/plugins/approval/plugin-consent-request'
-import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
+import type { PluginConsentRequest } from '#shared/plugins/approval/plugin-consent-request'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
 import type { PluginService } from '../../../../plugins/plugin-service'
 import type { PluginCliCatalogs } from '../../../../plugins/cli/plugin-cli-catalog-candidates'
 import type { PluginViewDesktop } from '../../../../plugins/view/plugin-view-desktop'
@@ -10,6 +10,7 @@ export type PluginRuntimeLoaderOptions = {
 }
 
 export type PluginSystemToggleForRpc = {
+  flushPluginSettings?: () => Promise<void>
   getEnabled: () => boolean
   /** Prior enabled state captured before any in-flight cold enable flipped the setting. */
   getColdEnablePriorEnabled?: () => boolean
@@ -38,7 +39,7 @@ export type PluginInstallRpcServices = {
   afterUninstall?: (pluginKey: string) => Promise<void>
 }
 
-export type PluginViewRpcSource = PluginViewDesktop | (() => Promise<PluginViewDesktop>)
+type PluginViewRpcSource = PluginViewDesktop | (() => Promise<PluginViewDesktop>)
 
 let pluginServiceForRpc: PluginService | null = null
 let pluginServiceWritesForRpc: PluginServiceRpcWrites | null = null

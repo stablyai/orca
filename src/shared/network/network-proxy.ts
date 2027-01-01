@@ -13,7 +13,7 @@ export const PROXY_URL_FAILURE_COPY = {
 
 export type ProxyUrlFailureCode = keyof typeof PROXY_URL_FAILURE_COPY
 
-export type ProxyUrlValidationResult =
+type ProxyUrlValidationResult =
   | { ok: true; value: string; message?: undefined }
   | { ok: false; value: ''; message: string; code: ProxyUrlFailureCode }
 
@@ -71,6 +71,16 @@ export function normalizeProxyUrl(value: unknown): ProxyUrlValidationResult {
   return { ok: true, value: formatProxyUrl(parsed) }
 }
 
+/** Normalizing drops a default port, and curl and Git read an http proxy without one as port 1080. */
+export function withExplicitProxyPort(proxyUrl: string): string {
+  if (!/^https?:/.test(proxyUrl) || /:\d+$/.test(proxyUrl)) {
+    return proxyUrl
+  }
+  const withPort = `${proxyUrl}:${proxyUrl.startsWith('https:') ? 443 : 80}`
+  // Some callers validate the result again, which would drop a URL over the limit.
+  return withPort.length > PROXY_URL_MAX_LENGTH ? proxyUrl : withPort
+}
+
 function splitBypassRules(value: unknown, separators: RegExp): string {
   if (typeof value !== 'string') {
     return ''
@@ -118,7 +128,8 @@ export function firstNonEmptyEnv(
 export function getProxyUrlFromEnvironment(
   env: Record<string, string | undefined>
 ): ProxyUrlValidationResult {
-  const rawProxy = firstNonEmptyEnv(env, PROXY_ENV_KEYS)
+  // Chromium has no socks5h scheme; its socks5 already resolves names at the proxy.
+  const rawProxy = firstNonEmptyEnv(env, PROXY_ENV_KEYS)?.replace(/^socks5h:\/\//i, 'socks5://')
   return rawProxy
     ? normalizeProxyUrl(withDefaultHttpProxyScheme(rawProxy))
     : { ok: true, value: '' }
@@ -143,17 +154,22 @@ export function buildConfiguredProxyEnv(
   if (!proxy.ok || !proxy.value) {
     return {}
   }
+  const proxyUrl = withExplicitProxyPort(proxy.value)
   const env: Record<string, string> = {
-    HTTP_PROXY: proxy.value,
-    HTTPS_PROXY: proxy.value,
-    ALL_PROXY: proxy.value,
-    http_proxy: proxy.value,
-    https_proxy: proxy.value,
-    all_proxy: proxy.value
+    HTTP_PROXY: proxyUrl,
+    HTTPS_PROXY: proxyUrl,
+    ALL_PROXY: proxyUrl,
+    http_proxy: proxyUrl,
+    https_proxy: proxyUrl,
+    all_proxy: proxyUrl
   }
   const bypassRules = normalizeProxyBypassRules(settings?.httpProxyBypassRules)
   // Explicit proxy settings must not inherit shell NO_PROXY; only the configured bypass field controls child-process exclusions.
-  const noProxy = bypassRules ? bypassRules.replaceAll(';', ',') : ''
+  // The rules use Chromium's `*.host`, which curl, git and Python do not match; they all read `.host`.
+  const noProxy = bypassRules
+    .split(';')
+    .map((rule) => rule.replace(/^\*(?=\..)/, ''))
+    .join(',')
   env.NO_PROXY = noProxy
   env.no_proxy = noProxy
   return env

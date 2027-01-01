@@ -14,7 +14,7 @@ import type { PaneStarter, RestoredPane, StartedPty } from '../recovery/restored
 import type { WindowLayoutCommand, LayoutCommandRunOptions } from './runtime-layout-apply'
 import type { PaneStartFacts } from '../surface/pane-start-facts'
 
-export type LayoutCommandRunHost = {
+type LayoutCommandRunHost = {
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   getLivenessVerdict(ptyId: string): PtyLivenessVerdict | null
   getWorkspaceSession(worktreeId: string): WorkspaceSessionState | null
@@ -35,12 +35,24 @@ export class LayoutCommandRuns {
   /** Starts and live pane moves must agree on whether a terminal is still running. */
   runFor(command: WindowLayoutCommand): LayoutCommandRunOptions | undefined {
     if (command.type === 'sleep') {
-      return sleepLayoutCommandRun(command, this.paneStarts.startStatuses, (id) => {
-        // An exit already spent its mark; a new one would make startPane drop the session it restores.
-        if (this.host.getPty(id)?.connected) {
-          this.host.stopRequests.mark(id)
-        }
-      })
+      return {
+        live: {
+          // A pending start or stop doesn't prove the previous terminal exited.
+          isBindingLive: (_, ptyId) => {
+            if (this.host.getPty(ptyId)?.connected) {
+              return true
+            }
+            const verdict = this.host.getLivenessVerdict(ptyId)
+            return verdict !== null && verdict.status !== 'exited'
+          }
+        },
+        ...sleepLayoutCommandRun(command, this.paneStarts.startStatuses, (id) => {
+          // An exit already spent its mark; a new one would make startPane drop the session it restores.
+          if (this.host.getPty(id)?.connected) {
+            this.host.stopRequests.mark(id)
+          }
+        })
+      }
     }
     const movesPane = command.type === 'movePaneToTab'
     if (command.type === 'renameTabs' || (!movesPane && !startsPanes(command))) {

@@ -1,5 +1,5 @@
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 
 export type SessionTabProps = {
   tabId: string
@@ -15,7 +15,7 @@ export async function renameStructuredSessionConversation(
   installHost: () => Promise<void>
 ): Promise<void> {
   await installHost()
-  const result = await getStructuredAgentSessionHost()?.setUserConversationName(
+  const result = await getStructuredAgentSessionHost()?.mutations.setUserConversationName(
     sessionId,
     customTitle ?? '',
     'rename'

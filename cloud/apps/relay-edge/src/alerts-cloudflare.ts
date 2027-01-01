@@ -7,7 +7,7 @@ import type { AlertsEnv, Counts } from './alerts-rules'
 
 const GRAPHQL_URL = 'https://api.cloudflare.com/client/v4/graphql'
 const OK_STATUSES = new Set(['success', 'clientDisconnected', 'responseStreamDisconnected'])
-export const DEFAULT_SCRIPT_NAME = 'orca-relay-edge'
+const DEFAULT_SCRIPT_NAME = 'orca-relay-edge'
 
 type Group = {
   sum?: { requests?: number }
@@ -19,7 +19,7 @@ const workers = (alias: string, range: string) =>
 const objects = (alias: string, range: string) =>
   `${alias}:durableObjectsInvocationsAdaptiveGroups(limit:200,filter:{namespaceId_in:$ns,${range}}){sum{requests} dimensions{namespaceId type status}}`
 
-export function cloudflareQuery(withObjects: boolean): string {
+function cloudflareQuery(withObjects: boolean): string {
   const now = 'datetime_geq:$s0,datetime_lt:$e0'
   const before = 'datetime_geq:$s1,datetime_lt:$e1'
   const parts = [
@@ -34,7 +34,7 @@ export function cloudflareQuery(withObjects: boolean): string {
 
 // skipHibernationErrors: a throwing hibernated WebSocket event (close, message, error) still counts
 // as an invocation, not an error.
-export type CloudflareErrorsOptions = { skipHibernationErrors?: boolean }
+type CloudflareErrorsOptions = { skipHibernationErrors?: boolean }
 
 function tally(
   groups: Group[] | undefined,

@@ -1,10 +1,10 @@
 import { resolve } from 'node:path'
 
-export const GROK_SESSION_PATH_CACHE_MAX_ENTRIES = 64
-export const GROK_SESSION_SCAN_ACTIVE_ROOT_MAX = 4
-export const GROK_SESSION_SCAN_QUEUE_MAX_ENTRIES = 64
+const GROK_SESSION_PATH_CACHE_MAX_ENTRIES = 64
+const GROK_SESSION_SCAN_ACTIVE_ROOT_MAX = 4
+const GROK_SESSION_SCAN_QUEUE_MAX_ENTRIES = 64
 
-export type GrokSessionPathScanner = (
+type GrokSessionPathScanner = (
   sessionsDir: string,
   sessionId: string,
   maxGroupEntries: number

@@ -1,5 +1,5 @@
-import { isSafeGitRefName } from '../../../../shared/git/status/git-status-upstream-ref'
-import { isShowRefNoMatchError } from '../../../../shared/git/refs/git-show-ref-no-match'
+import { isSafeGitRefName } from '#shared/git/status/git-status-upstream-ref'
+import { isShowRefNoMatchError } from '#shared/git/refs/git-show-ref-no-match'
 
 export type ExactRefProbeExecOptions = {
   maxBuffer?: number
@@ -11,7 +11,7 @@ export type ExactRefProbeExec = (
   options?: ExactRefProbeExecOptions
 ) => Promise<{ stdout: string }>
 
-export type ExactRefProbeSetResult = {
+type ExactRefProbeSetResult = {
   presentRefs: string[]
   absentRefs: string[]
   unknownRefs: string[]

@@ -3,25 +3,30 @@ import {
   nativeChatLaunchPromptDraftOwner,
   launchDraftSource
 } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
-import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import type { AppState } from '../../../types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { isWslMovedFolderChat } from '../../../repos/wsl-moved-folder-chats'
 import type { NativeChatComposerDraftOwner } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import {
   deleteNativeChatComposerDraft,
   deleteNativeChatComposerDraftsForTab,
   deleteNativeChatComposerDraftsOwnedBy
-} from '@/components/native-chat/drafts/native-chat-composer-draft-removal'
-import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-removal'
+import {
+  approvalWordsDraftScopeKey,
+  questionAnswerDraftScopeKey,
+  structuredAgentSessionDraftScopeKey,
+  structuredAgentSessionIdOfDraftScope
+} from '@/store/native-chat/drafts/native-chat-draft-scope'
 import {
   clearNativeChatPendingAttachments,
   dropNativeChatPendingAttachmentsForTab,
   dropNativeChatPendingAttachmentsOwnedBy
-} from '@/components/native-chat/attachments/chips/native-chat-pending-attachment-cache'
+} from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
 
 /** Include owner-tagged open/closed drafts plus tab conversation/pane keys written before owner attribution existed. */
 export type WorkspaceChatDraftKeys = {
@@ -70,18 +75,33 @@ export function captureWorkspaceChatDraftKeys(
 }
 
 /** Delete only after success, including in-flight upload chips or their later settlement can resurrect drafts. */
-export function deleteWorkspaceChatDrafts(keys: WorkspaceChatDraftKeys): void {
+export function deleteWorkspaceChatDrafts(
+  keys: WorkspaceChatDraftKeys,
+  options?: { preserveUnsentChatDrafts?: boolean }
+): void {
+  const preserve = options?.preserveUnsentChatDrafts === true
   for (const owner of keys.owners) {
-    deleteNativeChatComposerDraftsOwnedBy(owner)
-    dropNativeChatPendingAttachmentsOwnedBy(owner)
+    deleteNativeChatComposerDraftsOwnedBy(owner, options)
+    if (!preserve) {
+      dropNativeChatPendingAttachmentsOwnedBy(owner)
+    }
   }
   for (const key of keys.conversations) {
-    deleteNativeChatComposerDraft(key)
-    clearNativeChatPendingAttachments(key)
+    deleteNativeChatComposerDraft(key, options)
+    if (!preserve) {
+      clearNativeChatPendingAttachments(key)
+    }
+    const sessionId = structuredAgentSessionIdOfDraftScope(key)
+    if (sessionId !== null) {
+      deleteNativeChatComposerDraft(questionAnswerDraftScopeKey(sessionId))
+      deleteNativeChatComposerDraft(approvalWordsDraftScopeKey(sessionId))
+    }
   }
   for (const tabId of keys.terminalTabIds) {
-    deleteNativeChatComposerDraftsForTab(tabId)
-    dropNativeChatPendingAttachmentsForTab(tabId)
+    deleteNativeChatComposerDraftsForTab(tabId, options)
+    if (!preserve) {
+      dropNativeChatPendingAttachmentsForTab(tabId)
+    }
   }
 }
 

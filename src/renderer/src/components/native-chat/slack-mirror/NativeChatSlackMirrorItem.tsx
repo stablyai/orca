@@ -2,6 +2,7 @@
 // with the switch, who sees them, and Open in Slack in its menu.
 import { useState } from 'react'
 import { ChevronDown, ExternalLink } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -18,13 +19,13 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { openOwnedHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { openSlackSetup } from '@/components/bots/slack/slack-setup-request'
-import type { SlackMirrorStatus } from '../../../../../shared/connectors/connector-slack-mirror-contract'
+import type { SlackMirrorStatus } from '#shared/connectors/connector-slack-mirror-contract'
 import {
   slackMirrorView,
   slackPlaceOfConversation,
   slackThreadUrl,
   type SlackMirrorCopy
-} from '../../../../../shared/connectors/slack-mirror-state'
+} from '#shared/connectors/slack-mirror-state'
 import { useNativeChatSlackMirrorContext } from './native-chat-slack-mirror'
 
 const FOOTER_TEXT =
@@ -42,6 +43,16 @@ export function NativeChatSlackMirrorItem(): React.JSX.Element | null {
   const [status, setStatus] = useState<SlackMirrorStatus | null>(null)
   if (!mirror) {
     return null
+  }
+  const setOn = async (on: boolean): Promise<void> => {
+    if (!(await mirror.setOn(on))) {
+      toast.error(
+        t(
+          'components.native-chat.slackMirror.changeFailed',
+          "Couldn't change Slack posting. Try again."
+        )
+      )
+    }
   }
   const view = slackMirrorView(mirror.link, mirror.botName, status ?? undefined)
   const url = slackThreadUrl(mirror.link)
@@ -101,7 +112,7 @@ export function NativeChatSlackMirrorItem(): React.JSX.Element | null {
             <Switch
               checked={view.on}
               disabled={view.blocked !== null}
-              onCheckedChange={(on) => void mirror.setOn(on)}
+              onCheckedChange={(on) => void setOn(on)}
             />
           </label>
           <p className="text-xs leading-4 text-muted-foreground">{say(view.detail)}</p>
