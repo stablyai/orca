@@ -8,6 +8,7 @@ import {
 } from '@/components/terminal-pane/host-files/terminal-file-path-mapping'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
+import { getRelativePathInsideWorktree } from '@/runtime/files/runtime-file-routing'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { isAbsoluteChatPath } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
 import { createNativeChatFileHref } from '#shared/native-chat/file-access/native-chat-href-routing'
@@ -44,6 +45,7 @@ function buildPreviewMenuActions({
   target,
   fileLinkContext,
   canEditInApp,
+  canOpenDefaultApp,
   t,
   onOpened
 }: {
@@ -52,6 +54,7 @@ function buildPreviewMenuActions({
   target: NativeChatResolvedFileLink
   fileLinkContext: NativeChatFileLinkContext
   canEditInApp: boolean
+  canOpenDefaultApp: boolean
   t: Translate
   onOpened: () => void
 }): NativeChatAttachmentPreviewMenuAction[] {
@@ -133,8 +136,8 @@ function buildPreviewMenuActions({
     return actions
   }
 
-  // Why: a paired web client has no local disk, so the download-first open always fails there.
-  if (linkActions.alternate && !isPairedWebClientWindow()) {
+  // Why: a paired web client has no local disk, and an SSH host refuses paths outside its worktree, so the download-first open fails there.
+  if (linkActions.alternate && canOpenDefaultApp) {
     const alternate = linkActions.alternate
     actions.push({
       id: 'default-app',
@@ -210,16 +213,27 @@ export function useNativeChatAttachmentPreviewActions({
   )
 
   // Non-HTML files get a default-app action (Office/archives have no in-app preview at all).
+  const terminalFileContext = fileLinkContext
+    ? getTerminalFileContext(
+        fileLinkContext.worktreeId,
+        fileLinkContext.worktreePath,
+        fileLinkContext.runtimeEnvironmentId
+      )
+    : null
+  // Why: an SSH host rejects paths outside the worktree, which is where stored attachments live.
+  const defaultAppReachable =
+    terminalFileContext !== null &&
+    terminalFileContext.sourceHostResolved &&
+    !(
+      terminalFileContext.connectionId &&
+      getRelativePathInsideWorktree(fileLinkContext?.worktreePath, path) === null
+    )
   const canOpenDefaultApp =
     resolvedTarget !== null &&
     fileLinkContext !== null &&
     !isPairedWebClientWindow() &&
     !isHtmlFilePath(path) &&
-    getTerminalFileContext(
-      fileLinkContext.worktreeId,
-      fileLinkContext.worktreePath,
-      fileLinkContext.runtimeEnvironmentId
-    ).sourceHostResolved
+    defaultAppReachable
   const hasMenu =
     Boolean(resolvedTarget) &&
     Boolean(effectiveTarget) &&
@@ -234,11 +248,22 @@ export function useNativeChatAttachmentPreviewActions({
             target: resolvedTarget,
             fileLinkContext,
             canEditInApp,
+            canOpenDefaultApp,
             t,
             onOpened
           })
         : [],
-    [canEditInApp, fileLinkContext, hasMenu, href, onOpened, path, resolvedTarget, t]
+    [
+      canEditInApp,
+      canOpenDefaultApp,
+      fileLinkContext,
+      hasMenu,
+      href,
+      onOpened,
+      path,
+      resolvedTarget,
+      t
+    ]
   )
 
   return { hasMenu, getActions }
