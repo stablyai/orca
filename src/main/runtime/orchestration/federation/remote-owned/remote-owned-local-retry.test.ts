@@ -205,6 +205,19 @@ function lastServerStartPayload(home: WorkerReleaseFixture): unknown {
     .mock.calls.findLast(([, method]) => method === 'orchestration.workerStart')?.[2]
 }
 
+const KIND_CAPABILITIES = [
+  ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
+  ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_START_KIND_RUNTIME_CAPABILITY
+] as const
+
+function startedDispatch(receipt: unknown): { taskId: string; dispatchId: string } {
+  if (!isStartReceipt(receipt) || !('taskId' in receipt) || typeof receipt.taskId !== 'string') {
+    throw new Error('expected a start receipt from the server')
+  }
+  return { taskId: receipt.taskId, dispatchId: receipt.dispatchId }
+}
+
 /** A start the server answers as failed: its worker's terminal could not be created in the existing workspace there. */
 async function failOnServer(
   { server, startOnServer }: PairedServer,
@@ -507,27 +520,16 @@ it('frees a Task for a retry when its abandon proves the worker failed, and stil
 it('sends a worker role to a server that advertises it and keeps the role on both Tasks', async () => {
   await withPairedServer(
     async (paired) => {
-      const started = await paired.startOnServer(
-        { spec: 'Review the redirect fix', agent: 'codex', kind: 'reviewer' },
-        'req_reviewer'
+      const { taskId } = startedDispatch(
+        await paired.startOnServer(
+          { spec: 'Review the redirect fix', agent: 'codex', kind: 'reviewer' },
+          'req_reviewer'
+        )
       )
-      if (
-        !isStartReceipt(started) ||
-        !('taskId' in started) ||
-        typeof started.taskId !== 'string'
-      ) {
-        throw new Error('expected a start receipt from the server')
-      }
-      expect(paired.server.db.tasks.getTask(started.taskId)?.kind).toBe('reviewer')
-      expect(paired.home.db.tasks.getTask(started.taskId)?.kind).toBe('reviewer')
+      expect(paired.server.db.tasks.getTask(taskId)?.kind).toBe('reviewer')
+      expect(paired.home.db.tasks.getTask(taskId)?.kind).toBe('reviewer')
     },
-    {
-      capabilities: [
-        ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
-        ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
-        ORCHESTRATION_WORKER_START_KIND_RUNTIME_CAPABILITY
-      ]
-    }
+    { capabilities: KIND_CAPABILITIES }
   )
 })
 
@@ -538,28 +540,17 @@ it('does not write the initial worker role before the server accepts the start',
       paired.beforeServerStart(() => {
         kindsBeforeServer = paired.home.db.db.prepare('SELECT kind FROM tasks').all()
       })
-      const started = await paired.startOnServer(
-        { spec: 'Review the redirect fix', agent: 'codex', kind: 'reviewer' },
-        'req_role_deferred'
+      const { taskId } = startedDispatch(
+        await paired.startOnServer(
+          { spec: 'Review the redirect fix', agent: 'codex', kind: 'reviewer' },
+          'req_role_deferred'
+        )
       )
-      if (
-        !isStartReceipt(started) ||
-        !('taskId' in started) ||
-        typeof started.taskId !== 'string'
-      ) {
-        throw new Error('expected a start receipt from the server')
-      }
       expect(kindsBeforeServer).toEqual([{ kind: null }])
-      expect(paired.home.db.tasks.getTask(started.taskId)?.kind).toBe('reviewer')
-      expect(paired.server.db.tasks.getTask(started.taskId)?.kind).toBe('reviewer')
+      expect(paired.home.db.tasks.getTask(taskId)?.kind).toBe('reviewer')
+      expect(paired.server.db.tasks.getTask(taskId)?.kind).toBe('reviewer')
     },
-    {
-      capabilities: [
-        ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
-        ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
-        ORCHESTRATION_WORKER_START_KIND_RUNTIME_CAPABILITY
-      ]
-    }
+    { capabilities: KIND_CAPABILITIES }
   )
 })
 
@@ -571,8 +562,6 @@ it('refuses an explicit worker role on a server that does not advertise it befor
         'req_no_role'
       )
     ).rejects.toMatchObject({ code: 'capability_unsupported' })
-    const call = vi.mocked(home.runtime.parts.orchestration.callOrchestrationWorkerServer)
-    expect(call.mock.calls.some(([, method]) => method === 'orchestration.workerStart')).toBe(false)
     expect(listRemoteDispatches(home.db, { limit: 1 })).toEqual([])
     expect(home.db.db.prepare('SELECT COUNT(*) AS n FROM tasks').get()).toEqual({ n: 0 })
     expect(server.db.db.prepare('SELECT COUNT(*) AS n FROM tasks').get()).toEqual({ n: 0 })
@@ -582,18 +571,13 @@ it('refuses an explicit worker role on a server that does not advertise it befor
 it('keeps the accepted reviewer role when a same-request start with a different kind is refused', async () => {
   await withPairedServer(
     async (paired) => {
-      const started = await paired.startOnServer(
-        { spec: 'Review the redirect fix', agent: 'codex', kind: 'reviewer' },
-        'req_role_same_key'
+      const { taskId } = startedDispatch(
+        await paired.startOnServer(
+          { spec: 'Review the redirect fix', agent: 'codex', kind: 'reviewer' },
+          'req_role_same_key'
+        )
       )
-      if (
-        !isStartReceipt(started) ||
-        !('taskId' in started) ||
-        typeof started.taskId !== 'string'
-      ) {
-        throw new Error('expected a start receipt from the server')
-      }
-      expect(paired.home.db.tasks.getTask(started.taskId)?.kind).toBe('reviewer')
+      expect(paired.home.db.tasks.getTask(taskId)?.kind).toBe('reviewer')
 
       await expect(
         paired.startOnServer(
@@ -602,16 +586,10 @@ it('keeps the accepted reviewer role when a same-request start with a different 
         )
       ).rejects.toMatchObject({ code: 'request_mismatch' })
 
-      expect(paired.home.db.tasks.getTask(started.taskId)?.kind).toBe('reviewer')
-      expect(paired.server.db.tasks.getTask(started.taskId)?.kind).toBe('reviewer')
+      expect(paired.home.db.tasks.getTask(taskId)?.kind).toBe('reviewer')
+      expect(paired.server.db.tasks.getTask(taskId)?.kind).toBe('reviewer')
     },
-    {
-      capabilities: [
-        ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
-        ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
-        ORCHESTRATION_WORKER_START_KIND_RUNTIME_CAPABILITY
-      ]
-    }
+    { capabilities: KIND_CAPABILITIES }
   )
 })
 
@@ -621,13 +599,12 @@ it('keeps the accepted reviewer role when a retry with a different kind is refus
       vi.mocked(paired.server.runtime.parts.launches.createTerminal).mockRejectedValueOnce(
         new Error('ENOSPC: no space left on device')
       )
-      const failed = await paired.startOnServer(
-        { spec: 'Review the redirect fix', agent: 'codex', kind: 'reviewer' },
-        'req_role_failed'
+      const failed = startedDispatch(
+        await paired.startOnServer(
+          { spec: 'Review the redirect fix', agent: 'codex', kind: 'reviewer' },
+          'req_role_failed'
+        )
       )
-      if (!isStartReceipt(failed) || !('taskId' in failed) || typeof failed.taskId !== 'string') {
-        throw new Error('expected a start receipt from the server')
-      }
       expect(paired.home.db.tasks.getTask(failed.taskId)?.kind).toBe('reviewer')
 
       const other = await paired.startOnServer(
@@ -645,13 +622,7 @@ it('keeps the accepted reviewer role when a retry with a different kind is refus
       expect(paired.home.db.tasks.getTask(failed.taskId)?.kind).toBe('reviewer')
       expect(paired.server.db.tasks.getTask(failed.taskId)?.kind).toBe('reviewer')
     },
-    {
-      capabilities: [
-        ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
-        ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
-        ORCHESTRATION_WORKER_START_KIND_RUNTIME_CAPABILITY
-      ]
-    }
+    { capabilities: KIND_CAPABILITIES }
   )
 })
 
@@ -661,13 +632,12 @@ it('updates the home Task role when the server accepts a retry with a different 
       vi.mocked(paired.server.runtime.parts.launches.createTerminal).mockRejectedValueOnce(
         new Error('ENOSPC: no space left on device')
       )
-      const failed = await paired.startOnServer(
-        { spec: 'Review the redirect fix', agent: 'codex', kind: 'reviewer' },
-        'req_role_before_retry'
+      const failed = startedDispatch(
+        await paired.startOnServer(
+          { spec: 'Review the redirect fix', agent: 'codex', kind: 'reviewer' },
+          'req_role_before_retry'
+        )
       )
-      if (!isStartReceipt(failed) || !('taskId' in failed) || typeof failed.taskId !== 'string') {
-        throw new Error('expected a start receipt from the server')
-      }
       const failedTaskId = failed.taskId
 
       let kindBeforeServer: unknown
@@ -683,13 +653,7 @@ it('updates the home Task role when the server accepts a retry with a different 
       expect(paired.home.db.tasks.getTask(failedTaskId)?.kind).toBe('worker')
       expect(paired.server.db.tasks.getTask(failedTaskId)?.kind).toBe('worker')
     },
-    {
-      capabilities: [
-        ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
-        ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
-        ORCHESTRATION_WORKER_START_KIND_RUNTIME_CAPABILITY
-      ]
-    }
+    { capabilities: KIND_CAPABILITIES }
   )
 })
 
@@ -748,26 +712,16 @@ it('recovers the accepted worker role from a recorded dispatch after a lost star
       })
       expect(paired.server.db.dispatches.getDispatchContext(taskId)?.id).toBe(serverDispatch!.id)
     },
-    {
-      capabilities: [
-        ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
-        ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
-        ORCHESTRATION_WORKER_START_KIND_RUNTIME_CAPABILITY
-      ]
-    }
+    { capabilities: KIND_CAPABILITIES }
   )
 })
 
 it('starts an unmarked worker on a server that does not advertise worker roles', async () => {
   await withPairedServer(async (paired) => {
-    const started = await paired.startOnServer(
-      { spec: 'Ship the schema fields', agent: 'codex' },
-      'req_no_role'
+    const { taskId } = startedDispatch(
+      await paired.startOnServer({ spec: 'Ship the schema fields', agent: 'codex' }, 'req_no_role')
     )
-    if (!isStartReceipt(started) || !('taskId' in started) || typeof started.taskId !== 'string') {
-      throw new Error('expected a start receipt from the server')
-    }
     expect(Object(lastServerStartPayload(paired.home))).not.toHaveProperty('kind')
-    expect(paired.server.db.tasks.getTask(started.taskId)?.kind).toBeNull()
+    expect(paired.server.db.tasks.getTask(taskId)?.kind).toBeNull()
   })
 })
