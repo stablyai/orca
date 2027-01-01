@@ -5,7 +5,7 @@ import { expect, it } from 'vitest'
 import { registerStylesheetLanguages } from './register-stylesheets'
 
 // Prettier moves a list of values below the property, so the parser has to carry the value over the line break.
-it.each(['css', 'scss', 'less'])('reads a %s value that starts on the next line', async (id) => {
+it.each(['css', 'scss', 'less'])('reads %s values and rules over several lines', async (id) => {
   const factories = new Map<string, Monaco.languages.TokensProviderFactory>()
   registerStylesheetLanguages({
     languages: {
@@ -56,6 +56,7 @@ color: red;
   expect(
     lineStarts('.card {\nbackground-image:\nurl(\nhttps://example.com/bg.png\n);\ncolor: red;\n}')
   ).toMatchObject({ 3: 'string', 5: 'attribute.name' })
+  expect(lineStarts('.card {\n.icon {')[1]).toMatch(/^tag/)
   // None of these may swallow the declaration below them.
   const nextDeclaration = (before: string) => lineStarts(`.card {\n${before}\ncolor: red;`).at(-1)
   expect(
@@ -63,6 +64,9 @@ color: red;
       'transition:',
       'transition:\n.icon {',
       '@media (min-width:\n40em) {',
+      '.icon {\ncolor: red;\n}',
+      // One brace too many or too few colors the rest of the file wrong.
+      ...(id === 'css' ? ['@supports (display: grid) {\n.icon {\ncolor: red;\n}\n}'] : []),
       // A Less string can go on below.
       ...(id === 'less' ? [] : ['content:\n"abc;']),
       ...(id === 'scss' ? ['@error "Unknown size: #{$size}";', '@error "Unknown size'] : []),
