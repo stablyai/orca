@@ -85,12 +85,11 @@ function useReviewerRows(tab: MobilePrTab, details: GitHubWorkItemDetails | null
     ? getGitHubPRReviewerRows(details.item).flatMap((row) => {
         const key = reviewerLoginKey(row.login)
         const requested = isRequested(row.login)
-        // A GitHub review outlives its request; an unassigned GitLab reviewer leaves with their review.
+        // A review outlives its request.
         const shown =
           requested ||
-          (isGitLab
-            ? !hasRequest(row.login)
-            : details.item.latestReviews?.some((entry) => reviewerLoginKey(entry.login) === key))
+          (isGitLab && !hasRequest(row.login)) ||
+          details.item.latestReviews?.some((entry) => reviewerLoginKey(entry.login) === key)
         return shown
           ? [
               {
