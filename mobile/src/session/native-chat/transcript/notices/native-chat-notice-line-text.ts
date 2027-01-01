@@ -63,11 +63,7 @@ export function noticeLineText(
     return nativeChatOrcaStopRowText(
       notice.orcaStop.cause,
       names.hostName ?? say('unnamedServer'),
-      {
-        continueAvailable: names.continuation?.continueAvailable === true,
-        cameAlong: names.continuation?.cameAlong === true,
-        remoteHost: true
-      },
+      { continueAvailable: names.continuation?.continueAvailable === true, remoteHost: true },
       say
     )
   }
