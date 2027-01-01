@@ -130,7 +130,7 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
       }
       await expect(
         updateBot({ botId: 'bot-1', updates: { permissionMode: 'full-access' } }, teammate)
-      ).rejects.toThrow('Only the owner changes')
+      ).rejects.toThrow('Only your owner changes')
       expect(saved.permissionMode).toBeUndefined()
       expect(mode()).toBe('auto')
     } finally {

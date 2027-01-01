@@ -23,6 +23,7 @@ import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-tar
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStore } from '@/store'
 import { BOTS_SHARE_SETTINGS_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import { isBotLevelsReleased } from '#shared/bots/sharing/bot-levels-release'
 import type { Bot } from '#shared/bot-types'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
@@ -41,7 +42,9 @@ function botAccessOf(bot: BotOnHost, shared: boolean, hostLets: boolean): BotAcc
   if (!shared) {
     return 'owner'
   }
-  return hostLets && bot.shareViewer && botMemberReason(bot) === null ? 'full' : 'use'
+  return isBotLevelsReleased() && hostLets && bot.shareViewer && botMemberReason(bot) === null
+    ? 'full'
+    : 'use'
 }
 
 /** Those of `bots` this person may change at all. */

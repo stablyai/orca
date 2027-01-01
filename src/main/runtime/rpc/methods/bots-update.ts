@@ -13,7 +13,11 @@ import { stopPausedBot } from '../../../bots/chats/bot-pause-stop'
 import { releaseHeldBotMail } from '../../../bots/chats/bot-paused-mail'
 import { InvalidArgumentError, type RpcContext } from '../core'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
-import { refuseTeammateBotUpdate } from '../../../bots/team-share/teammate-bot-update'
+import {
+  NOT_FOR_AGENTS,
+  NOT_FOR_AGENTS_REFUSAL,
+  refuseTeammateBotUpdate
+} from '../../../bots/team-share/teammate-bot-update'
 import { syncBotHomePermission } from '../../../bots/workspaces/bot-home-permission-sync'
 import { relinkBotSkills } from '../../../bots/skills/bot-skill-projects'
 import {
@@ -31,22 +35,6 @@ import { sameBotAgentSetup } from '../../../../shared/bots/settings/bot-agent-se
 import type { Bot } from '../../../../shared/bot-types'
 import { BOT_TELEGRAM_OFF } from '../../../../shared/connector-bot-telegram-contract'
 import { telegramConnectorOn } from '../../../telegram/telegram-switch'
-
-type BotUpdateField = keyof BotUpdateParams['updates']
-
-const OWNERS_ALONE: readonly BotUpdateField[] = [
-  'members',
-  'addMembers',
-  'removeMember',
-  'removeMembers',
-  'permissionMode',
-  'projectId',
-  'projectSecretGrants',
-  'skillProjects'
-]
-
-const changesAny = (updates: BotUpdateParams['updates'], fields: readonly BotUpdateField[]) =>
-  fields.some((field) => updates[field] !== undefined)
 
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   const u = params.updates
@@ -69,8 +57,8 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   if (u.telegramBots !== undefined && !telegramConnectorOn()) {
     throw new Error(BOT_TELEGRAM_OFF)
   }
-  if (changesAny(u, OWNERS_ALONE)) {
-    ownerOnly(context, 'Only your owner changes your Who can ask or permissions, in Orca.')
+  if (NOT_FOR_AGENTS.some((field) => u[field] !== undefined)) {
+    ownerOnly(context, NOT_FOR_AGENTS_REFUSAL)
   }
   if (share) {
     refuseTeammateBotUpdate(share, u)
