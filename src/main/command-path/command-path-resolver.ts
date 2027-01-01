@@ -1,7 +1,8 @@
-import { access, constants as fsConstants, realpath, stat } from 'node:fs/promises'
+import { realpath, stat } from 'node:fs/promises'
 import type { Stats } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { isRunnableCommandAsync } from '#shared/shell/command-resolution/cli-fs-reads'
 import {
   getExecutableNames,
   isAntigravityIdeLauncher,
@@ -178,7 +179,10 @@ export async function resolveSelectedLocalCommand(
   return command
 }
 
-async function isExecutableFile(candidate: string, isWin: boolean): Promise<boolean> {
+async function isExecutableFile(candidate: string, platform: NodeJS.Platform): Promise<boolean> {
+  if (platform !== 'win32') {
+    return isRunnableCommandAsync(platform, candidate)
+  }
   try {
     // Follow symlinked CLIs to their real targets.
     const stats = await stat(candidate)
@@ -186,14 +190,10 @@ async function isExecutableFile(candidate: string, isWin: boolean): Promise<bool
       // PATH directories are not executable files despite their search bit.
       return false
     }
-    if (isWin) {
-      // Extension membership already enforced by the PATHEXT permutation.
-      return stats.isFile()
-    }
-    await access(candidate, fsConstants.X_OK)
-    return true
+    // Extension membership already enforced by the PATHEXT permutation.
+    return stats.isFile()
   } catch (error) {
-    return isWin ? isRunnableWindowsAppExecutionAlias(candidate, error) : false
+    return isRunnableWindowsAppExecutionAlias(candidate, error)
   }
 }
 
@@ -203,7 +203,7 @@ async function isBareCommandFile(
   candidate: string,
   platform: NodeJS.Platform
 ): Promise<boolean> {
-  if (!(await isExecutableFile(candidate, platform === 'win32'))) {
+  if (!(await isExecutableFile(candidate, platform))) {
     return false
   }
   return !(

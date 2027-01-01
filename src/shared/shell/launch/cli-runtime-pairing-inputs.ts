@@ -29,21 +29,31 @@ function readSafeUint64(view: DataView, offset: number, littleEndian: boolean): 
   return value <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(value) : null
 }
 
+function decodeAbsoluteUtf8Path(bytes: Uint8Array): string | null {
+  if (bytes.length === 0 || bytes[0] !== 0x2f) {
+    return null
+  }
+  const slice = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  const decoded = slice.toString('utf8')
+  return Buffer.from(decoded, 'utf8').equals(slice) ? decoded : null
+}
+
 function parseShebangInterpreter(head: Uint8Array): string | null {
   const nl = head.indexOf(0x0a, 2)
   const nul = head.indexOf(0x00, 2)
   const end = Math.min(nl === -1 ? head.length : nl, nul === -1 ? head.length : nul)
-  const line = Buffer.from(head.buffer, head.byteOffset + 2, end - 2).toString('utf8')
-  const match = /^[ \t]*([^ \t]+)/.exec(line)
-  if (
-    !match ||
-    (end === head.length &&
-      head.length === INTERPRETER_HEAD_BYTES &&
-      match[0].length === line.length)
-  ) {
+  let start = 2
+  while (start < end && (head[start] === 0x20 || head[start] === 0x09)) {
+    start += 1
+  }
+  let tokenEnd = start
+  while (tokenEnd < end && head[tokenEnd] !== 0x20 && head[tokenEnd] !== 0x09) {
+    tokenEnd += 1
+  }
+  if (tokenEnd === start || (tokenEnd === head.length && head.length === INTERPRETER_HEAD_BYTES)) {
     return null
   }
-  return match[1].startsWith('/') ? match[1] : null
+  return decodeAbsoluteUtf8Path(head.subarray(start, tokenEnd))
 }
 
 function* parseElfInterpreter(
@@ -99,8 +109,7 @@ function* parseElfInterpreter(
     if (nul <= 0) {
       return null
     }
-    const interpreter = Buffer.from(raw.buffer, raw.byteOffset, nul).toString('utf8')
-    return interpreter.startsWith('/') ? interpreter : null
+    return decodeAbsoluteUtf8Path(raw.subarray(0, nul))
   }
   return null
 }

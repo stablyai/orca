@@ -38,6 +38,31 @@ describe('isCommandOnLocalPath', () => {
         isCommandOnLocalPath('runme', { platform: 'linux', env: { PATH: '.' }, cwd: dir })
       ).resolves.toBe(false)
     })
+
+    it('skips a script with a missing fixed shebang interpreter and picks the next working PATH entry', async () => {
+      const brokenDir = path.join(dir, 'broken-shebang')
+      const workingDir = path.join(dir, 'working-shebang')
+      await Promise.all([mkdir(brokenDir), mkdir(workingDir)])
+      await writeFile(path.join(brokenDir, 'demo-agent'), '#!/nonexistent/interp\nexit 0\n')
+      await chmod(path.join(brokenDir, 'demo-agent'), 0o755)
+      const working = path.join(workingDir, 'demo-agent')
+      await writeFile(working, '#!/bin/sh\nexit 0\n')
+      await chmod(working, 0o755)
+
+      const soleOptions = { platform: process.platform, env: { PATH: brokenDir } }
+      await expect(resolveCommandOnLocalPath('demo-agent', soleOptions)).resolves.toBeNull()
+      await expect(isCommandOnLocalPath('demo-agent', soleOptions)).resolves.toBe(false)
+      await expect(findCommandsOnLocalPath(['demo-agent'], soleOptions)).resolves.toEqual(new Set())
+
+      const fallbackOptions = {
+        platform: process.platform,
+        env: { PATH: `${brokenDir}:${workingDir}` }
+      }
+      await expect(resolveCommandOnLocalPath('demo-agent', fallbackOptions)).resolves.toBe(working)
+      await expect(findCommandsOnLocalPath(['demo-agent'], fallbackOptions)).resolves.toEqual(
+        new Set(['demo-agent'])
+      )
+    })
   })
 })
 

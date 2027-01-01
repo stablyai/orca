@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { describe, expect, it, onTestFinished } from 'vitest'
@@ -117,7 +117,7 @@ function writeExecutableFile(
 function buildSyntheticElf(options: {
   bits: 32 | 64
   endian: 'le' | 'be'
-  interp: string
+  interp: string | Uint8Array
   interpOffset?: number
   phoff?: number
 }): Buffer {
@@ -127,7 +127,10 @@ function buildSyntheticElf(options: {
   const headerSize = is64 ? 64 : 52
   const phentsize = is64 ? 56 : 32
   const phoff = options.phoff ?? headerSize
-  const interpBytes = Buffer.from(`${interp}\0`, 'utf8')
+  const interpBytes =
+    typeof interp === 'string'
+      ? Buffer.from(`${interp}\0`, 'utf8')
+      : Buffer.concat([interp, Buffer.from([0])])
   const interpOffset = options.interpOffset ?? phoff + phentsize
   const totalSize = Math.max(phoff + phentsize, interpOffset + interpBytes.length)
   const buf = Buffer.alloc(totalSize)
@@ -305,5 +308,34 @@ describe.skipIf(process.platform === 'win32')('POSIX interpreter and ELF loader 
       expect(isRunnableCommand(process.platform, execOnly)).toBe(true)
       await expect(isRunnableCommandAsync(process.platform, execOnly)).resolves.toBe(true)
     }
+  })
+
+  it('accepts a working script or ELF whose interpreter path contains a non-UTF-8 byte', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'orca-exec-nonutf8-'))
+    onTestFinished(() => rmSync(root, { recursive: true, force: true }))
+
+    const interpPath = Buffer.concat([Buffer.from(`${root}/interp-`), Buffer.from([0xff])])
+    if (process.platform === 'linux') {
+      symlinkSync('/bin/sh', interpPath)
+    }
+    const script = writeExecutableFile(
+      root,
+      'nonutf8-shebang',
+      Buffer.concat([Buffer.from('#!'), interpPath, Buffer.from('\nexit 0\n')])
+    )
+    const elf = writeExecutableFile(
+      root,
+      'nonutf8-elf',
+      buildSyntheticElf({
+        bits: 64,
+        endian: 'le',
+        interp: Buffer.concat([Buffer.from(`${root}/ld-`), Buffer.from([0xff]), Buffer.from('.so')])
+      })
+    )
+
+    expect(isRunnableCommand(process.platform, script)).toBe(true)
+    await expect(isRunnableCommandAsync(process.platform, script)).resolves.toBe(true)
+    expect(isRunnableCommand(process.platform, elf)).toBe(true)
+    await expect(isRunnableCommandAsync(process.platform, elf)).resolves.toBe(true)
   })
 })
