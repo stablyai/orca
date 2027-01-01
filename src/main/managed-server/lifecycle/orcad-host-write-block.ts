@@ -5,8 +5,9 @@ import { isSshCommandExitError } from '../../ssh/remote-exec/remote-exec-command
 import type { OrcadHostTransport } from '../install/orcad-host-transport'
 import { RemoteInstallOutOfSpaceError } from '../install/remote-install-out-of-space'
 
-const DISK_FULL = /no space left|quota exceeded/iu
-const NO_WRITE = /permission denied|not permitted|read-only file system/iu
+const DISK_FULL = /no space left|quota exceeded|not enough space on the disk/iu
+const NO_WRITE =
+  /permission denied|not permitted|read-only file system|access to the path .+ is denied/iu
 
 /** A repair is tried once per SSH connection, so what stopped it holds until the next one. */
 const stoppedRepairs = new WeakMap<object, { generation: number; block: SshHostWriteBlock }>()
