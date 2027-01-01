@@ -8,7 +8,7 @@ import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/ru
 import type { Project } from '#shared/project/project-types'
 import { adoptEndpointProjectCatalog } from '#shared/project/catalog/endpoint-catalog-adoption'
 import { botHostTarget } from '@/lib/bot-hosts'
-import { botHostGeneration } from '@/lib/bot-host-link-read'
+import { botHostGeneration, onBotHostCameBack } from '@/lib/bot-host-link-read'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { CATALOG_READ_TIMEOUTS } from '@/store/projects/project-host-routing'
@@ -18,7 +18,10 @@ export type BotHostProjectCatalog = {
   readonly projects: readonly Project[]
 }
 
-type HostCatalogState = BotHostProjectCatalog & { readonly hostId: ExecutionHostId }
+type HostCatalogState = BotHostProjectCatalog & {
+  readonly hostId: ExecutionHostId
+  readonly epoch: number
+}
 
 const LOADING: BotHostProjectCatalog = { status: 'loading', projects: [] }
 const UNAVAILABLE: BotHostProjectCatalog = { status: 'unavailable', projects: [] }
@@ -46,7 +49,19 @@ async function readHostProjects(hostId: ExecutionHostId): Promise<readonly Proje
 
 export function useBotHostProjectCatalog(hostId: ExecutionHostId): BotHostProjectCatalog {
   const offline = useBotHostOffline(hostId)
-  const [state, setState] = useState<HostCatalogState>({ hostId, ...LOADING })
+  // 流恢复会让 generation 前进但主机仍在线；旧读取被丢弃后必须重新读取，否则会一直停在 loading。
+  const [epoch, setEpoch] = useState(0)
+  const [state, setState] = useState<HostCatalogState>(() => ({ hostId, epoch: 0, ...LOADING }))
+
+  useEffect(
+    () =>
+      onBotHostCameBack((cameBackHostId) => {
+        if (cameBackHostId === hostId) {
+          setEpoch((value) => value + 1)
+        }
+      }),
+    [hostId]
+  )
 
   useEffect(() => {
     if (offline) {
@@ -54,21 +69,23 @@ export function useBotHostProjectCatalog(hostId: ExecutionHostId): BotHostProjec
     }
     const generation = botHostGeneration(hostId)
     let current = true
-    setState({ hostId, ...LOADING })
+    setState({ hostId, epoch, ...LOADING })
     void readHostProjects(hostId).then((projects) => {
       // A read sent before the host went away or came back says nothing about it now.
       if (!current || botHostGeneration(hostId) !== generation) {
         return
       }
-      setState(projects ? { hostId, status: 'ready', projects } : { hostId, ...UNAVAILABLE })
+      setState(
+        projects ? { hostId, epoch, status: 'ready', projects } : { hostId, epoch, ...UNAVAILABLE }
+      )
     })
     return () => {
       current = false
     }
-  }, [hostId, offline])
+  }, [hostId, offline, epoch])
 
   if (offline) {
     return UNAVAILABLE
   }
-  return state.hostId === hostId ? state : LOADING
+  return state.hostId === hostId && state.epoch === epoch ? state : LOADING
 }

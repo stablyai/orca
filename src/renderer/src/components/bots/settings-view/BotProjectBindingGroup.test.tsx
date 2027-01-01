@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // A bot on another computer must show the project as that computer knows it: twin projects share
 // an id across hosts, and this computer's copy has its own name and secret declarations.
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Bot } from '#shared/bot-types'
 import type { Project } from '#shared/project/project-types'
@@ -13,6 +13,8 @@ import {
 import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { setBotHostListing, stampBotHost } from '@/lib/bot-catalog-snapshot'
+import { noteBotHostCameBack } from '@/lib/bot-host-link-read'
+import { noteBotHostCameBack } from '@/lib/bot-host-link-read'
 import { useAppStore } from '@/store'
 import { BotProjectBindingGroup } from './BotProjectBindingGroup'
 
@@ -269,6 +271,48 @@ it('reads this computer’s own project list for a bot that runs here', async ()
   expect(localCalls.some((call) => call.method === 'project.list')).toBe(true)
 })
 
+it('re-reads the host catalog after a stream recovery while the host stays live', async () => {
+  let answerFirst: ((value: unknown) => void) | undefined
+  let listCalls = 0
+  vi.stubGlobal('api', {
+    runtime: {
+      call: async ({ method }: { method: string }) => ({
+        ok: false,
+        error: { code: 'runtime_error', message: method }
+      })
+    },
+    runtimeEnvironments: {
+      call: async ({ selector, method }: { selector: string; method: string }) => {
+        if (method === 'status.get') {
+          return createCompatibleRuntimeStatusResponse(selector)
+        }
+        if (method === 'project.list') {
+          listCalls += 1
+          if (listCalls === 1) {
+            return await new Promise((resolve) => {
+              answerFirst = resolve
+            })
+          }
+          return { ok: true, result: { projects: [project('shared', 'Studio payments')] } }
+        }
+        return { ok: false, error: { code: 'runtime_error', message: method } }
+      }
+    }
+  })
+
+  const { trigger } = mount(bot({ projectId: 'shared' }))
+  await waitFor(() => expect(listCalls).toBe(1))
+
+  // 流恢复：主机仍在线，但 generation 前进，之前发出的读取作废。
+  act(() => noteBotHostCameBack(REMOTE_HOST))
+  answerFirst?.({ ok: true, result: { projects: [project('shared', 'Stale payments')] } })
+
+  await waitFor(() => expect(trigger().textContent).toContain('Studio payments'))
+  expect(trigger().textContent).not.toContain('Stale payments')
+  expect(trigger().hasAttribute('disabled')).toBe(false)
+  expect(listCalls).toBeGreaterThanOrEqual(2)
+})
+
 it('saves a choice from the host catalog and resets secret grants', async () => {
   setLocalCatalog([project('shared', 'Local payments')])
   stubLocalRuntime([project('shared', 'Local payments')])
@@ -286,4 +330,47 @@ it('saves a choice from the host catalog and resets secret grants', async () => 
   fireEvent.click(await screen.findByRole('option', { name: 'Studio website' }))
 
   expect(update).toHaveBeenCalledWith({ projectId: 'other', projectSecretGrants: [] })
+})
+
+it('restarts the catalog read after stream recovery while the host stays live', async () => {
+  setLocalCatalog([project('shared', 'Local payments')])
+  stubLocalRuntime([project('shared', 'Local payments')])
+  const replies: ((value: unknown) => void)[] = []
+  vi.stubGlobal('api', {
+    runtime: {
+      call: async ({ method }: { method: string }) => ({
+        ok: false,
+        error: { code: 'runtime_error', message: method }
+      })
+    },
+    runtimeEnvironments: {
+      call: async ({ method }: { method: string }) => {
+        if (method === 'status.get') {
+          return createCompatibleRuntimeStatusResponse('studio')
+        }
+        if (method === 'project.list') {
+          return new Promise((resolve) => replies.push(resolve))
+        }
+        return { ok: false, error: { code: 'runtime_error', message: method } }
+      }
+    }
+  })
+
+  const { trigger } = mount(bot({ projectId: 'shared' }))
+  await waitFor(() => expect(replies.length).toBeGreaterThanOrEqual(1))
+
+  // Stream recovery loses changes but keeps the host live: the read out from before is dropped
+  // and a replacement read starts, so the catalog does not stay loading.
+  act(() => noteBotHostCameBack(REMOTE_HOST))
+  await waitFor(() => expect(replies.length).toBeGreaterThanOrEqual(2))
+
+  const [stale, fresh] = replies
+  act(() => {
+    stale?.({ ok: true, result: { projects: [project('shared', 'Stale studio payments')] } })
+    fresh?.({ ok: true, result: { projects: [project('shared', 'Studio payments')] } })
+  })
+
+  await waitFor(() => expect(trigger().textContent).toContain('Studio payments'))
+  expect(trigger().textContent).not.toContain('Stale studio payments')
+  expect(trigger().hasAttribute('disabled')).toBe(false)
 })
