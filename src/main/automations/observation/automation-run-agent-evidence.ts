@@ -14,6 +14,7 @@ import {
   type AutomationRunFailure
 } from '#shared/automations/history/automation-run-failure-copy'
 import {
+  findMissingCommandLine,
   isTurnDoneSince,
   isTurnFinishedRow,
   judgeIdleAgentTurn,
@@ -49,6 +50,8 @@ export type AutomationRunAgentEvidence = {
   agentCommandsForRun(run: AutomationRun): readonly string[]
   /** How the agent left the run's terminal at a shell prompt; null while it may still be there. */
   readShellReturn?(run: AutomationRun, handle: string): Promise<RunAgentShellReturn | null>
+  /** This launch command's own output when it exited without starting the agent. */
+  readLaunchOutput?(run: AutomationRun, handle: string): string | null
 }
 
 export type IdleRunVerdict =
@@ -286,9 +289,22 @@ export function watchShellReturn(
       if (turn) {
         return { kind: 'completed' }
       }
-      return seen === 'failed'
-        ? { kind: 'failed', ...automationRunFailure('agentNoCompletion') }
+      if (seen !== 'failed') {
+        return null
+      }
+      const launchOutput = judged.evidence.readLaunchOutput?.(judged.run, handle)
+      const missingCommandLine = launchOutput
+        ? findMissingCommandLine(
+            launchOutput.split('\n'),
+            judged.evidence.agentCommandsForRun(judged.run)
+          )
         : null
+      return {
+        kind: 'failed',
+        ...(missingCommandLine
+          ? automationRunFailure('agentCommandMissing', { missingCommandLine })
+          : automationRunFailure('agentNoCompletion'))
+      }
     }
   }
 }

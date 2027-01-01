@@ -31,7 +31,7 @@ export type LaunchedAgentExitRuntime = {
  * A PTY that died mid-command never finished it, so its output runs to the end. */
 export function readLaunchCommandOutput(
   recentOutput: string,
-  { ptyExited = false }: { ptyExited?: boolean } = {}
+  { ptyExited = false, requireStart = false } = {}
 ): string {
   const lastFinished = recentOutput.lastIndexOf(COMMAND_FINISHED_MARK)
   const finished =
@@ -42,7 +42,11 @@ export function readLaunchCommandOutput(
     return ''
   }
   // A launch that printed past the buffer's limit has lost its start, not the end that names the error.
-  const started = Math.max(0, recentOutput.lastIndexOf(COMMAND_STARTED_MARK, finished))
+  const startMark = recentOutput.lastIndexOf(COMMAND_STARTED_MARK, finished)
+  if (requireStart && startMark === -1) {
+    return ''
+  }
+  const started = Math.max(0, startMark)
   const output = recentOutput
     .slice(started, finished)
     .replace(ZSH_PROMPT_SP, '')

@@ -7,6 +7,10 @@ import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
 import { isUserQuitExitStatus } from '#shared/terminal/shell/user-quit-exit-status'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { readLaunchCommandOutput } from '../../runtime/terminal/wait/launched-agent-exit-watch'
+
+const isMissingCommandExit = (code: number): boolean =>
+  code === 126 || code === 127 || (process.platform === 'win32' && (code === 1 || code === 9009))
 
 /** How the agent left its run's terminal at a shell prompt: `quit` by a user or with no word. */
 export type RunAgentShellReturn = 'failed' | 'quit'
@@ -45,19 +49,52 @@ export async function readRunAgentShellReturn(
     }
     return identity.resumeKept ? 'failed' : 'quit'
   }
-  // An agent that never reports status looks the same whether it worked or failed to start.
-  if (
-    launch !== null ||
-    !normalizeAgentHookWriteTarget(agent) ||
-    !isAgentStatusHooksEnabledForAgent(settings, agent)
-  ) {
+  if (launch !== null || pty.launchHasMoreSteps) {
     return null
   }
+  const hasHooks =
+    normalizeAgentHookWriteTarget(agent) !== null &&
+    isAgentStatusHooksEnabledForAgent(settings, agent)
   const evidence = pty.launchEvidence
   const exitCode = evidence?.kind === 'gone' ? evidence.exitCode : undefined
   if (exitCode === undefined || isUserQuitExitStatus(exitCode)) {
-    return 'quit'
+    return hasHooks ? 'quit' : null
+  }
+  // Without hooks, only POSIX non-start (126-127) and signal (129-159) codes prove death over normal exit.
+  if (!hasHooks && exitCode !== 126 && exitCode !== 127 && (exitCode < 129 || exitCode > 159)) {
+    return null
   }
   // With no process on record, an agent stopped by Ctrl-Z or under a nested shell looks like a crash.
   return (await agents.confirmTerminalShellAlone(ptyId)) ? 'failed' : null
+}
+
+/** Only this single-step launch's own finished command output, when the agent never started. */
+export function readRunLaunchCommandOutput(
+  runtime: OrcaRuntimeService,
+  run: AutomationRun,
+  handle: string
+): string | null {
+  const { agents, output, records } = runtime.parts
+  const ptyId = run.terminalPtyId
+  const pty = ptyId ? records.ptysById.get(ptyId) : undefined
+  const evidence = pty?.launchEvidence
+  if (
+    !ptyId ||
+    !run.terminalPaneKey ||
+    records.getTerminalPtyIdForHandle(handle) !== ptyId ||
+    !pty ||
+    pty.connectionId ||
+    pty.isWsl ||
+    pty.launchHasMoreSteps ||
+    agents.readPaneAgentIdentity(run.terminalPaneKey) ||
+    evidence?.kind !== 'gone' ||
+    evidence.incarnationId !== pty.incarnationId ||
+    evidence.laterCommandFinished ||
+    evidence.exitCode === undefined ||
+    !isMissingCommandExit(evidence.exitCode)
+  ) {
+    return null
+  }
+  const recent = output.readRecentTerminalOutput(ptyId)
+  return recent ? readLaunchCommandOutput(recent, { requireStart: true }) || null : null
 }

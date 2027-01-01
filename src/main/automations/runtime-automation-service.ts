@@ -12,11 +12,15 @@ import {
   isTuiAgent,
   TUI_AGENT_CONFIG
 } from '../../shared/agent-launch/catalog/tui-agent-config'
+import { extractExecutableToken } from '../../shared/agent-launch/installation/managed-agent-command-token'
 import {
   AGENT_HOOKS_REVIEW_BLOCKED_ERROR,
   createRuntimeAutomationRunTerminalObserver
 } from './observation/runtime-terminal-run-observer'
-import { readRunAgentShellReturn } from './observation/run-agent-shell-return'
+import {
+  readRunAgentShellReturn,
+  readRunLaunchCommandOutput
+} from './observation/run-agent-shell-return'
 import { createRuntimeTerminalBlockedNotifier } from './observation/automation-run-owner-notice'
 import { bindBotAutomations, botAutomationServiceOptions } from './bot-automation-service-wiring'
 import { runtimeBotRunsNotLaunched } from '../bots/automations/bot-could-not-finish'
@@ -147,7 +151,8 @@ export function createRuntimeAutomationService(input: {
         runtime.parts.usageLimits.terminalUsageLimit.awaitLimitSwitch(paneKey, turnEndedAt),
       agentCommandsForRun: (run) =>
         automationAgentCommands(
-          store.listAutomations().find((entry) => entry.id === run.automationId)?.agentId
+          store.listAutomations().find((entry) => entry.id === run.automationId)?.agentId,
+          store.getSettings().agentCmdOverrides
         ),
       readShellReturn: (run, handle) => {
         const agent = store
@@ -160,7 +165,8 @@ export function createRuntimeAutomationService(input: {
           isTuiAgent(agent) ? agent : null,
           store.getSettings()
         )
-      }
+      },
+      readLaunchOutput: (run, handle) => readRunLaunchCommandOutput(runtime, run, handle)
     },
     createRuntimeTerminalBlockedNotifier(runtime, () => store.listAutomations())
   )
@@ -312,10 +318,19 @@ export function createRuntimeAutomationService(input: {
   return service
 }
 
-function automationAgentCommands(agentId: string | undefined): string[] {
+function automationAgentCommands(
+  agentId: string | undefined,
+  overrides?: Partial<Record<string, string>>
+): string[] {
   if (!isTuiAgent(agentId)) {
     return []
   }
   const config = TUI_AGENT_CONFIG[agentId]
-  return [...getTuiAgentDetectCommands(config), config.launchCmd]
+  const override = extractExecutableToken(overrides?.[agentId])
+  const launch = extractExecutableToken(config.launchCmd)
+  return [
+    ...(override ? [override] : []),
+    ...getTuiAgentDetectCommands(config),
+    ...(launch ? [launch] : [])
+  ]
 }

@@ -12,38 +12,34 @@ export const AGENT_START_GRACE_MS = 2 * 60 * 1000
 /** Only output after the prompt: a refusal further up predates this turn. */
 const MISSING_COMMAND_TAIL_LINES = 6
 
-// bash, zsh, dash/sh, English fish, PowerShell and cmd.exe refusing a command that does not exist. Substring-matched
-// so a user's agent command override (`claude-work`, a quoted path), which the names omit, still counts.
-const MISSING_COMMAND_PATTERNS = [
-  /command not found/i,
-  /^\S+: \d+: \S+: not found$/i,
-  /unknown command/i,
-  /is not recognized as (?:the name of a cmdlet|an internal or external command)/i
-]
-// Windows shell refusals that quote the refused command, so it must be the agent's exactly. Windows
+// Windows and fish shell refusals that quote the refused command, so it must be the agent's exactly. Windows
 // PowerShell 5.1's message row sits above the tail window, so match the start of its CategoryInfo row, which a narrow
 // pane does not wrap away.
 const NAMED_MISSING_COMMAND_PATTERNS = [
-  /'([^']+)' is not recognized as a name of a cmdlet/i,
+  /'([^']+)' is not recognized as (?:(?:the|a) name of a cmdlet|an internal or external command)/i,
   // The empty activity list is command resolution's; a cmdlet's own ObjectNotFound row names the cmdlet there.
   /^\+ CategoryInfo +: [^(]*\(([^()]+?) ?:String\) \[\], /,
-  /^'([^']+)' \u4e0d\u662f[\u5185\u5167]\u90e8\u6216\u5916\u90e8\u547d\u4ee4/
+  /^'([^']+)' \u4e0d\u662f[\u5185\u5167]\u90e8\u6216\u5916\u90e8\u547d\u4ee4/,
+  /^fish: The file '([^']+)' /i
 ]
 // Interactive bash, sh, ksh and mksh in any locale: `<shell>: <command>: <reason>` (bash 5.2 fr puts NBSP before the
 // colon, zh_TW a fullwidth colon). Reason-agnostic, so it counts only when at most a two-line prompt follows it;
 // more below it is likely a running agent quoting it.
-const POSIX_SHELL_REFUSAL = /^-?(?:ba|k|mk)?sh: ([^\s:\uff1a]+)\s?[:\uff1a]/
+const STAGED_SCRIPT = `${STAGED_STARTUP_COMMAND_PREFIX}[0-9a-f]+\\.sh`
+const POSIX_SHELL_REFUSAL = new RegExp(
+  `^(?:-?(?:ba|da|k|mk)?sh|[^:]*${STAGED_SCRIPT}): (?:line \\d+: |\\d+: )?(?:exec: )?(.+?)(?:\\s?:\\s|\\uff1a)`
+)
+const ZSH_SHELL_REFUSAL = new RegExp(`^(?:-?zsh|[^:]*${STAGED_SCRIPT}):(?:\\d+:)? [^:]+: (.+)$`)
 const POSIX_SHELL_REFUSAL_TAIL_LINES = 3
 // fish 4.1+ in zh_CN, zh_TW and ja: `fish: <reason>: <command>`, maybe no space after a fullwidth colon. When the
 // command is not first in its source (env prefix, staged script), a bare `fish:` row, that source and a caret follow;
 // then the refusal counts if at most a two-line prompt follows the caret.
-const FISH_REFUSAL = /^fish[:\uff1a][^:\uff1a]+[:\uff1a]\s?([^\s:\uff1a]+)$/
+const FISH_REFUSAL = /^fish[:\uff1a][^:\uff1a]+[:\uff1a]\s?(.+)$/
 const FISH_BACKTRACE_HEAD = /^fish[:\uff1a]$/
 const FISH_BACKTRACE_CARET = /^\^(?:~*\^)?$/
 
 // An rc file's startup `read` can eat the `.` of `. '<staged script>'`, so the shell runs the 0600 script and refuses it.
 // bash/sh print `<script>: Permission denied`, zsh `permission denied: <script>`; errors from inside the script do not.
-const STAGED_SCRIPT = `${STAGED_STARTUP_COMMAND_PREFIX}[0-9a-f]+\\.sh`
 const REFUSAL = '(?:permission denied|no such file or directory)'
 const STAGED_SCRIPT_REFUSAL = new RegExp(
   `${STAGED_SCRIPT}: ${REFUSAL}$|${REFUSAL}: [^:]*${STAGED_SCRIPT}$`,
@@ -75,11 +71,11 @@ type IdleAgentTurnVerdict =
   | { kind: 'wait' }
 
 /** Match shell refusals of the agent command or its staged launch script, excluding commands run by its tools. */
-function findMissingCommandLine(
+export function findMissingCommandLine(
   tail: readonly string[],
   commands: readonly string[]
 ): string | null {
-  const names = commands.map((command) => command.split(/\s+/)[0]).filter(Boolean)
+  const names = commands.map((command) => command.trim()).filter(Boolean)
   const recent = tail
     .map((line) => line.trim())
     .filter(Boolean)
@@ -87,13 +83,12 @@ function findMissingCommandLine(
   return (
     recent.find(
       (line, index) =>
-        (MISSING_COMMAND_PATTERNS.some((pattern) => pattern.test(line)) &&
-          names.some((name) => line.includes(name))) ||
         NAMED_MISSING_COMMAND_PATTERNS.some((pattern) =>
           names.includes(pattern.exec(line)?.[1] ?? '')
         ) ||
         (index >= recent.length - POSIX_SHELL_REFUSAL_TAIL_LINES &&
-          names.includes(POSIX_SHELL_REFUSAL.exec(line)?.[1] ?? '')) ||
+          (names.includes(POSIX_SHELL_REFUSAL.exec(line)?.[1] ?? '') ||
+            names.includes(ZSH_SHELL_REFUSAL.exec(line)?.[1] ?? ''))) ||
         ((index >= recent.length - POSIX_SHELL_REFUSAL_TAIL_LINES ||
           (FISH_BACKTRACE_HEAD.test(recent[index + 1] ?? '') &&
             recent

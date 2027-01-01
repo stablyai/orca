@@ -14,6 +14,7 @@ export type PtyDataEvent = {
 /** Notification fact observed while the thinning transport owned scan authority for this PTY. */
 export type PtyTransientFact =
   | { kind: 'bell' }
+  | { kind: 'command-started' }
   | { kind: 'command-finished'; exitCode: number | null }
   | { kind: 'pr-link'; link: TerminalGitHubPRLink }
   | { kind: '2031-subscribe' }

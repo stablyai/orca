@@ -5,6 +5,7 @@ import type {
   AutomationRunTerminalObserver
 } from './run-completion-watcher'
 import type { AutomationRunOutputSnapshot } from '#shared/automations/history/automation-run'
+import type { RuntimeTerminalState } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import {
   AUTOMATION_RUN_FAILURE_COPY,
   automationRunFailure
@@ -49,7 +50,10 @@ export type AutomationRunTerminalHost = {
       ): Promise<{ satisfied: boolean; blockedReason?: string }>
     }
     queries: {
-      readTerminal(handle: string, opts?: { limit?: number }): Promise<{ tail: string[] }>
+      readTerminal(
+        handle: string,
+        opts?: { limit?: number }
+      ): Promise<{ tail: string[]; status?: RuntimeTerminalState }>
     }
     window: {
       /** False only once no window graph can hold the run's terminal; a reloading graph still can. */
@@ -124,9 +128,28 @@ async function settleIdlePane(
 ): Promise<AutomationRunCompletionObservation | null> {
   const idleTail = (await readTail(runtime, handle)).join('\n')
   while (Date.now() < deadlineAt) {
-    const tail = await readTail(runtime, handle)
+    const { tail, status } = await runtime.parts.queries
+      .readTerminal(handle, { limit: TERMINAL_SNAPSHOT_LIMIT })
+      .catch(() => ({ tail: [] as string[], status: undefined }))
     if (tail.join('\n') !== idleTail) {
       return null
+    }
+    if (status === 'exited' && !judged.turn()) {
+      try {
+        await isTuiIdleSatisfiedNow(runtime, handle, signal)
+      } catch (error) {
+        if (signal.aborted) {
+          throw error
+        }
+        const exit = readProvenTerminalExit(error)
+        if (exit && !judged.turn()) {
+          return observationOf(judgeRunExit(exit, judged), tail, judged)
+        }
+      }
+      if (!judged.turn()) {
+        await sleep(AGENT_EVIDENCE_POLL_INTERVAL_MS, signal)
+        continue
+      }
     }
     const observation = await judgeIdleTail(tail, judged, runStartedAt)
     // A silent pane reads as completed, but a failed start is silent too.
