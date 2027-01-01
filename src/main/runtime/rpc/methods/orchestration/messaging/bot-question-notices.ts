@@ -12,10 +12,8 @@ import {
   BOT_REQUEST_DROP_REASONS,
   type BotRequestNoticeWhy
 } from '../../../../../bots/requests/bot-request-view'
-import {
-  chatHoldsAgentMail,
-  heldChatContinuesAt
-} from '../../../../../bots/chats/bot-chat-mail-hold'
+import { chatHoldsAgentMail } from '../../../../../bots/chats/bot-chat-mail-hold'
+import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { formatUsageLimitResetClock } from '#shared/agent-session/failures/agent-session-usage-limit'
 import { ensureSenderRecords, tellSender, tellSenderHeld } from './bot-request-sender-notice'
 
@@ -51,6 +49,14 @@ type NoticeWords = {
   awaitsPerson?: boolean
 }
 
+/** Waits for an account switch under way; a number is when Orca continues the chat. */
+async function limitNoticeAt(sessionId: string) {
+  const host = getStructuredAgentSessionHost()
+  const { journal } = (await host?.conversation(sessionId)) ?? {}
+  const cut = await journal?.reads.usageLimitCut()
+  return cut && host?.usageLimitContinue.noticeAt(sessionId, cut.turnItemId)
+}
+
 async function noticeWords(
   runtime: OrcaRuntimeService,
   taker: string,
@@ -74,8 +80,8 @@ async function noticeWords(
     return { why: 'ended', awaitsPerson }
   }
   if (await chatHoldsAgentMail(runtime, live)) {
-    const at = await heldChatContinuesAt(runtime, live)
-    const ahead = at !== undefined && at > Date.now()
+    const at = await limitNoticeAt(live).catch(() => undefined)
+    const ahead = typeof at === 'number' && at > Date.now()
     const reason = ahead ? `Orca continues it at ${formatUsageLimitResetClock(at)}.` : undefined
     return { why: 'usage-limit', reason, awaitsPerson }
   }

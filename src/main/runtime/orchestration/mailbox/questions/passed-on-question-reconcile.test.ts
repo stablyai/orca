@@ -489,9 +489,9 @@ describe('question whose taker asked another bot to answer it', () => {
   })
 })
 
-it.each([true, false])(
-  'tells the asker once that the bot hit its limit, also with mail queued, then passes the answer: time known %s',
-  async (timed) => {
+it.each(['timed', 'no time', 'switches account'])(
+  'tells the asker once that the bot hit its limit, also with mail queued, then passes the answer: %s',
+  async (story) => {
     const harness = new Harness()
     const resetsAt = Date.UTC(2100, 0, 1)
     const host = {
@@ -504,9 +504,21 @@ it.each([true, false])(
         }
       },
       conversation: async () => ({
-        journal: { queuedMessages: { failureHolds: async () => true } }
+        journal: {
+          queuedMessages: { failureHolds: async () => true },
+          reads: { usageLimitCut: async () => ({ turnItemId: 'item-1' }) }
+        }
       }),
-      readUsageLimitContinue: async () => (timed ? { state: 'scheduled', resetsAt } : undefined)
+      usageLimitContinue: {
+        noticeAt: async () => {
+          if (story === 'switches account') {
+            // The other account took the turn on while the asker's words were prepared.
+            harness.setRunning(HOME_SESSION, true)
+            return 'moved'
+          }
+          return story === 'timed' ? resetsAt : undefined
+        }
+      }
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a limited chat is read from only these.
     setStructuredAgentSessionHost(host as never)
@@ -521,10 +533,11 @@ it.each([true, false])(
       harness.reconciler.decideAll()
       await harness.quiesce()
       const fact = 'Bravo hit its usage limit before answering.'
-      const told = timed
-        ? `${fact} Orca continues it at ${formatUsageLimitResetClock(resetsAt)}.`
-        : fact
-      expect(harness.askerMessages().map(({ body }) => body)).toEqual([told])
+      const told = {
+        timed: [`${fact} Orca continues it at ${formatUsageLimitResetClock(resetsAt)}.`],
+        'no time': [fact]
+      }[story]
+      expect(harness.askerMessages().map(({ body }) => body)).toEqual(told ?? [])
 
       harness.answerQuestion(questionId, 'Blue.', HOME_MAILBOX)
       expect(harness.askerMessages().find(({ body }) => body === 'Blue.')?.reply_to).toBe(
