@@ -24,7 +24,11 @@ import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/ac
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { StructuredAgentLaunchPartResolver } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
 import type * as contract from './acp-launch-contract'
-import { acpLaunchSpecForAccount, resolveAcpLaunchCommand } from './acp-launch-command'
+import {
+  acpLaunchSpecForAccount,
+  resolveAcpLaunchCommand,
+  resolveAcpLaunchSpecForCommand
+} from './acp-launch-command'
 import { inheritWindowsDiscoveryPath } from '../../pty/environment/windows-app-path'
 import { keptRunningProviderRelayPid } from '../../provider-relay/app-provider-relays'
 import { homeBeforeFirstTurn } from './acp-launch-home-before-first-turn'
@@ -127,18 +131,27 @@ async function readAcpLaunchInvocation(
     invocation = { command: spec.command, prefixArgs: [], kept: 'only' }
   }
   assertStructuredAgentResolutionCurrent(deps.operation)
+  const effectiveSpec = await resolveAcpLaunchSpecForCommand(spec, invocation.command)
+  assertStructuredAgentResolutionCurrent(deps.operation)
+  const effectiveResolved =
+    effectiveSpec === spec
+      ? resolved
+      : overlayLaunchEnvironment(resolved, process.platform, effectiveSpec.env)
+  if (effectiveSpec !== spec) {
+    inheritWindowsDiscoveryPath(env, effectiveResolved.env)
+  }
   const defaultEnv = isTuiAgent(spec.agent)
     ? commandSettings?.agentDefaultEnv?.[spec.agent]
     : undefined
   const baseInvocation = {
     ...invocation,
-    ...resolved,
+    ...effectiveResolved,
     ...(defaultEnv ? { defaultEnv } : {}),
     ...(auth ? { antigravityChatAuth: auth } : {}),
     ...(isSettingsCurrent ? { isSettingsCurrent } : {}),
-    spec
+    spec: effectiveSpec
   }
-  const authSnapshot = spec.captureAuthSnapshot?.(baseInvocation)
+  const authSnapshot = effectiveSpec.captureAuthSnapshot?.(baseInvocation)
   return authSnapshot ? { ...baseInvocation, authSnapshot } : baseInvocation
 }
 

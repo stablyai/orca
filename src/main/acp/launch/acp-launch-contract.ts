@@ -141,6 +141,8 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   /** True for user- or plugin-defined custom ACP connectors. */
   custom?: true
   command: string
+  /** Specializes the launch spec for the resolved binary (for example, an app-bundled CLI build). */
+  specForCommand?(command: string): AcpLaunchSpec
   /** The terminal agent's Command setting may name a different program than this chat server. */
   ignoreAgentCommandSetting?: true
   /** Drops Command setting arguments only the terminal agent takes. */
@@ -228,6 +230,12 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   refusedVersionIsAnotherProgram?: true
   /** Searched after PATH. */
   installDirectories(input: { env: Readonly<Record<string, string>>; homePath: string }): string[]
+  /** Searched only after PATH, `installDirectories`, and standard version-manager/system install
+   *  directories miss. */
+  fallbackInstallDirectories?(input: {
+    env: Readonly<Record<string, string>>
+    homePath: string
+  }): string[]
   /** Installed only on request, then kept at its pin when it `updatesToPin`; takes precedence over
    *  PATH and excludes `minimumVersions`. */
   managedRuntime?: ManagedRuntime

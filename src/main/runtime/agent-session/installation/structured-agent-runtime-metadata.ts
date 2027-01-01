@@ -14,6 +14,7 @@ import { acpStructuredAgentDefinition } from '../../../acp/session/acp-structure
 import {
   acpHostProgramTakesNewChats,
   resolveAcpLaunchCommand,
+  resolveAcpLaunchSpecForCommand,
   selectAcpHostAccountHome,
   selectAcpHostAccountHomeForCatalog
 } from '../../../acp/launch/acp-launch-command'
@@ -48,6 +49,7 @@ import {
   inheritWindowsDiscoveryPath,
   readWindowsDiscoveryPath
 } from '../../../pty/environment/windows-app-path'
+import { overlayEnvironmentVariables } from '#shared/shell/launch/environment-overlay'
 import type {
   StructuredAgentAccountHomeRequest,
   StructuredAgentChatProgram,
@@ -123,7 +125,15 @@ export function acpMetadata(spec: AcpLaunchSpec): StructuredAgentRuntimeMetadata
                 commandSettings,
                 dataDirectory: null
               })
-              return { ...invocation, env }
+              const effectiveSpec = await resolveAcpLaunchSpecForCommand(spec, invocation.command)
+              const launchEnv =
+                effectiveSpec === spec
+                  ? env
+                  : overlayEnvironmentVariables(env, effectiveSpec.env, process.platform)
+              if (effectiveSpec !== spec) {
+                inheritWindowsDiscoveryPath(shellEnv, launchEnv)
+              }
+              return { ...invocation, env: launchEnv }
             },
             minimumVersions,
             ...(spec.versionArgs ? { versionArgs: spec.versionArgs } : {})

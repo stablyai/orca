@@ -11,6 +11,10 @@ import {
   type StructuredAgentSessionHistory
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import { parseClaudeResumeArgs } from '../claude/claude-cli-conversations'
+import {
+  isWorkBuddyBundledCodebuddyCommand,
+  workBuddyBundledCliDirectories
+} from './workbuddy-bundled-cli'
 
 // Chats and terminals share CodeBuddy's session store, which Session History lists.
 const CODEBUDDY_SESSION_HISTORY: StructuredAgentSessionHistory = {
@@ -69,6 +73,11 @@ export const CODEBUDDY_LAUNCH_SPEC: AcpLaunchSpec = {
   account: CODEBUDDY_ACCOUNT,
   // The native installer's default location.
   installDirectories: ({ homePath }) => [join(homePath, '.local', 'bin')],
+  fallbackInstallDirectories: workBuddyBundledCliDirectories,
+  specForCommand: (command) =>
+    isWorkBuddyBundledCodebuddyCommand(command)
+      ? WORKBUDDY_BUNDLED_LAUNCH_SPEC
+      : CODEBUDDY_LAUNCH_SPEC,
   // 2.121.0 added the Full Access mode Orca's full access selects.
   minimumVersions: ['2.121.0'],
   // Its Bypass Permissions mode still asks before risky commands; Full Access asks nothing.
@@ -93,4 +102,11 @@ export const CODEBUDDY_LAUNCH_SPEC: AcpLaunchSpec = {
   sessionHistory: CODEBUDDY_SESSION_HISTORY,
   // No session/delete: a naming task's session would land in the user's CodeBuddy history.
   keepsEverySession: true
+}
+
+// WorkBuddy's bundled CLI serves ACP only from its lite bundle; the default HTTP password auth stays on.
+const WORKBUDDY_BUNDLED_LAUNCH_SPEC: AcpLaunchSpec = {
+  ...CODEBUDDY_LAUNCH_SPEC,
+  args: () => ['--serve', '--acp', '--acp-transport', 'stdio'],
+  env: { ...CODEBUDDY_LAUNCH_SPEC.env, CODEBUDDY_FORCE_LITE_WB_BUNDLE: '1' }
 }

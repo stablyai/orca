@@ -9,6 +9,10 @@ import { parseCodexCliVersion } from '../../shared/agent-launch/startup/codex-cl
 import { isCodexDesktopAppBinaryPath } from '../../shared/shell/command-resolution/codex-app-launcher'
 import { agentSessionInstallCommand } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { isUnifiedCursorVersion } from '../acp/launch/acp-minimum-versions'
+import {
+  isWorkBuddyBundledCodebuddyCommand,
+  workBuddyDownloadUrl
+} from '../codebuddy/workbuddy-bundled-cli'
 import { parseAntigravityCliVersion } from '../antigravity/antigravity-cli-version'
 import {
   deliveringKeg,
@@ -126,6 +130,7 @@ export function isNpmInstall(realPath: string): boolean {
 }
 
 const DSH_NPM = npm('@deepseek-ai/dsh')
+const CODEBUDDY_NPM = npm('@tencent-ai/codebuddy-code')
 
 function isDshDesktopAppBinaryPath(realPath: string): boolean {
   return /\/DeepSeek Harness(?:\.app\/Contents)?\/Resources\/runtime\/cli\//i.test(
@@ -288,8 +293,18 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
       plan: () => ({ runnable: false, command: 'devin update' })
     }
   ),
-  // `codebuddy update` follows how it was installed (npm, Homebrew or its native installer).
-  codebuddy: { latest: () => npm('@tencent-ai/codebuddy-code'), plan: selfUpdate('update') },
+  // `codebuddy update` follows how it was installed (npm, Homebrew or its native installer);
+  // WorkBuddy's bundled lite-wb build omits `update` and is updated by the desktop app.
+  codebuddy: {
+    latest: (installed, realPath) =>
+      isWorkBuddyBundledCodebuddyCommand(realPath)
+        ? { kind: 'bundled', installed, release: CODEBUDDY_NPM }
+        : CODEBUDDY_NPM,
+    plan: (_installed, realPath) =>
+      isWorkBuddyBundledCodebuddyCommand(realPath)
+        ? { runnable: false, command: workBuddyDownloadUrl(realPath) }
+        : { runnable: true, args: ['update'] }
+  },
   // `agy update` installs the build Google's manifest names, as its own background updater does.
   antigravity: {
     parseVersion: parseAntigravityCliVersion,

@@ -1,5 +1,6 @@
 // Which program an ACP chat runs: its Command setting, Orca's managed release, PATH, or a host backend.
 
+import { realpath } from 'node:fs/promises'
 import { delimiter, isAbsolute } from 'node:path'
 import { resolveCliCommandAsync } from '#shared/shell/command-resolution/node-cli-command-async-resolution'
 import { homedir } from 'node:os'
@@ -96,6 +97,17 @@ export async function resolveAcpLaunchCommand(
     }
     const found = await resolve(pathEnv)
     await assertNotAntigravityIde(found.command, pathEnv)
+    if (!explicit && !isAbsolute(found.command) && spec.fallbackInstallDirectories) {
+      const fallbackDirs = spec.fallbackInstallDirectories({ env, homePath })
+      if (fallbackDirs.length > 0) {
+        const fallbackPath = fallbackDirs.join(delimiter)
+        const fallback = await resolve(fallbackPath)
+        if (isAbsolute(fallback.command)) {
+          await assertNotAntigravityIde(fallback.command, fallbackPath)
+          return fallback
+        }
+      }
+    }
     return found
   }
   const pin = managedRuntime.pin()
@@ -107,6 +119,18 @@ export async function resolveAcpLaunchCommand(
   const { command } = await resolve(pathEnv)
   const pinned = command !== spec.command && (await copyBesidePinnedMembersAsync(command, pin))
   return { command: pinned || spec.command, prefixArgs: [] }
+}
+
+/** Specializes `spec` against the resolved binary's real path so symlinks to app-bundled CLIs still match. */
+export async function resolveAcpLaunchSpecForCommand(
+  spec: AcpLaunchSpec,
+  command: string
+): Promise<AcpLaunchSpec> {
+  if (!spec.specForCommand || !isAbsolute(command)) {
+    return spec
+  }
+  const target = await realpath(command).catch(() => command)
+  return spec.specForCommand(target)
 }
 
 /** Chats whose account home a host backend pins launch with its spec. */
