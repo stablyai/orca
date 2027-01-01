@@ -33,6 +33,8 @@ export type BrowserRouteProxyEndpoint = Readonly<{
   certificate?: string
 }>
 
+export type BrowserRouteProxy = { current: BrowserRouteProxyEndpoint }
+
 type BrowserRouteSessionPolicyDependencies = {
   getSession(partition: string): BrowserRouteElectronSession
   setupPolicies(input: {

@@ -300,7 +300,7 @@ function createNetworkRoutes(
     authority,
     authorityStorageKey,
     viewer,
-    retargetProxy: (previous, next) => browserRouteSessionRegistry.retargetProxy(previous, next),
+    applyProxy: (proxy) => browserRouteSessionRegistry.applyProxy(proxy),
     createRoute: (executionHost) =>
       input.sockets?.hostedRoute(input, authority, executionHost, onUnavailable) ??
       new PairedRuntimeBrowserNetworkRoute({
