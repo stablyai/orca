@@ -6,8 +6,8 @@ import {
   mapNormalizedRange,
   normalizePaletteText,
   type NormalizedText
-} from '../../../../../shared/palette-match/normalized-text'
-import { NON_ASCII } from '../../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/palette-match/normalized-text'
+import { NON_ASCII } from '#shared/quick-open/quick-open-path-search'
 
 export type ScoredProjectOption = {
   option: NewWorkspaceProjectOption

@@ -20,7 +20,7 @@ import type {
   HistorySwipeAvailability,
   HistorySwipeDirection,
   HistorySwipeIndicatorState
-} from '../../../../shared/history-swipe/history-swipe-gesture'
+} from '#shared/history-swipe/history-swipe-gesture'
 
 const HIDE_MS = 180
 const isMacDesktop = isMac && !isPairedWebClientWindow()

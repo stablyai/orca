@@ -77,7 +77,7 @@ export async function observeStructuredSend(
   const row = queued.kind === 'get' ? queued.card : null
   const card = row && isUnsettledQueuedMessage(row) ? row : null
   const { snapshot } = await reads.operationWindow(
-    { ...window, operationIds: [clientMessageId] },
+    { caller: 'send-wait', ...window, operationIds: [clientMessageId] },
     options
   )
   return {

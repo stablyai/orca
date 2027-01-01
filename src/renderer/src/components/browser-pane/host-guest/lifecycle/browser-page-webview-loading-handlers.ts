@@ -25,7 +25,7 @@ import type {
   BrowserTabPageState
 } from '../../describe-page/browser-page-types'
 
-export type BrowserPageWebviewLoadingHandlersArgs = {
+type BrowserPageWebviewLoadingHandlersArgs = {
   webview: Electron.WebviewTag
   browserTabId: string
   faviconUrlRef: MutableRefObject<string | null>
@@ -42,7 +42,7 @@ export type BrowserPageWebviewLoadingHandlersArgs = {
   focusAddressBarNow: () => boolean
 }
 
-export type BrowserPageWebviewLoadingHandlers = {
+type BrowserPageWebviewLoadingHandlers = {
   handleDidStopLoading: () => BrowserTabPageState | null
   handleFailLoad: (event: BrowserPageFailLoadEvent) => void
 }
@@ -76,6 +76,17 @@ export function createBrowserPageWebviewLoadingHandlers({
     const activeLoadFailure = metadata.loadError ?? activeLoadFailureRef.current
     if (metadata.loadError) {
       activeLoadFailureRef.current = metadata.loadError
+      const { validatedUrl } = metadata.loadError
+      // A stopped load leaves its address in the tab, while the failure before it shows again.
+      if (![validatedUrl, currentUrl].includes(browserTabUrlRef.current)) {
+        lastKnownWebviewUrlRef.current = normalizeBrowserNavigationUrl(validatedUrl) ?? validatedUrl
+        onSetUrlRef.current(browserTabId, validatedUrl)
+        return {
+          loading: false,
+          title: getBrowserDisplayTitle(null, validatedUrl),
+          loadError: metadata.loadError
+        }
+      }
       return { loading: false, loadError: metadata.loadError }
     }
     if (metadata.hasCertificateFailure) {

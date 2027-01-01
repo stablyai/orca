@@ -1,20 +1,20 @@
 // Open work still attached to a bot item: open/draft PRs, live workers, and active wait automations.
 import { botItemLinksOnePerChain, isLiveBotItemWorker, type BotItemLinkView } from './bot-items'
 
-export type BotItemOpenPullRequest = {
+type BotItemOpenPullRequest = {
   ref: string
   number: number
   url: string
   state: 'open' | 'draft'
   title: string | null
 }
-export type BotItemOpenWorker = {
+type BotItemOpenWorker = {
   ref: string
   latest: string | null
   title: string | null
   state: 'working' | 'unknown'
 }
-export type BotItemOpenAutomation = { ref: string; name: string | null }
+type BotItemOpenAutomation = { ref: string; name: string | null }
 export type BotItemOpenWork = {
   pullRequests: BotItemOpenPullRequest[]
   workers: BotItemOpenWorker[]

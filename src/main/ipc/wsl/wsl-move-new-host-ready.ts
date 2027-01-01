@@ -3,10 +3,10 @@
  * the host's server can lag the start by seconds. Wait for them, bounded, but only while a fresh
  * read says the distro runs; nothing here starts it.
  */
-export const WSL_MOVE_NEW_HOST_READY_WAIT_MS = 60_000
+const WSL_MOVE_NEW_HOST_READY_WAIT_MS = 60_000
 const RETRY_EVERY_MS = 2_000
 
-export type WslMoveNewHostRead<T> = T | 'stopped' | null
+type WslMoveNewHostRead<T> = T | 'stopped' | null
 
 export async function readWslMoveNewHostWhenReady<T>(ports: {
   readOnce: () => Promise<WslMoveNewHostRead<T>>

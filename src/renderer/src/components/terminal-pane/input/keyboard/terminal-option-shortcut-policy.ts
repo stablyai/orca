@@ -26,7 +26,7 @@ type TerminalOptionShortcutEvent = {
   getModifierState?: (key: string) => boolean
 }
 
-export type TerminalOptionShortcutAction =
+type TerminalOptionShortcutAction =
   | {
       type: 'sendInput'
       data: string

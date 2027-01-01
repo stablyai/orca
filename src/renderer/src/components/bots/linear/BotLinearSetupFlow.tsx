@@ -15,10 +15,10 @@ import {
   useBotLinear,
   useLinearAwait
 } from '@/lib/bot-linear-state'
-import { cancelConnectorConnect } from '@/lib/connector-connect-state'
-import { useResumeAfterConnect } from '@/lib/use-resume-after-connect'
+import { cancelConnectorConnect } from '@/lib/bots/connectors/connector-connect-state'
+import { useResumeAfterConnect } from '@/lib/bots/connectors/use-resume-after-connect'
 import { botLinearCalls } from '@/lib/bot-connector-host-calls'
-import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
+import { connectorBrowserChoices } from '@/lib/bots/connectors/connector-page-browser-policy'
 import { BotHostSignInButton } from '../hosts/BotHostSignInButton'
 import { ConnectorPageBrowserPicker } from '../connectors/ConnectorPageBrowserPicker'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'

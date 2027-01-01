@@ -29,7 +29,7 @@ import { redrawAfterKeptClose } from './frame-drawn-user-close'
 export const MAX_WEB_SESSION_CLOSE_REPLAY_ATTEMPTS = 3
 
 /** Passed rather than imported: the store reaches this module, so importing it back closes a cycle. */
-export type PairedTerminalTabCloseIntentStore = {
+type PairedTerminalTabCloseIntentStore = {
   getIntents: () => PairedTerminalTabCloseIntentsByEnvironment | undefined
   record: (environmentId: string, intent: PairedTerminalTabCloseIntent) => void
   clear: (environmentId: string, intentKeys: readonly string[]) => void

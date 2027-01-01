@@ -20,7 +20,7 @@ export type BotHostPermissionState =
   | { status: 'offline' }
   | { status: 'unknown' }
 
-export type BotDefaultPermission =
+type BotDefaultPermission =
   | {
       status: 'ready'
       choice: AgentChatPermissionChoice

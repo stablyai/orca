@@ -80,7 +80,7 @@ function sameLineageFolderRow(previous: FolderWorkspace, next: FolderWorkspace):
   )
 }
 
-export function sameFolderLineageVisibility(
+function sameFolderLineageVisibility(
   previous: readonly FolderWorkspace[] | undefined,
   next: readonly FolderWorkspace[] | undefined
 ): boolean {
@@ -114,7 +114,7 @@ function runtimeStatusLineageKey(
 }
 
 /** True when every runtime environment keeps its revocation state and installation identity. */
-export function sameRuntimeStatusLineage(
+function sameRuntimeStatusLineage(
   previous: ReadonlyMap<string, RuntimeEnvironmentStatus>,
   next: ReadonlyMap<string, RuntimeEnvironmentStatus>
 ): boolean {
@@ -165,7 +165,7 @@ export function sameHiddenUnread(
   return true
 }
 
-export type LineageInvalidationState = {
+type LineageInvalidationState = {
   worktreeLineageById: unknown
   crossStoreLineageByStoreKey: unknown
   workspaceLineageByChildKey: unknown

@@ -2,7 +2,7 @@ import type { LinearComment, LinearIssue } from '#shared/linear/issue-types'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { isWhitespaceCode } from '#shared/text/whitespace-code'
 
-export const LINEAR_ISSUE_CONTEXT_CAPS = {
+const LINEAR_ISSUE_CONTEXT_CAPS = {
   descriptionChars: 3000,
   comments: 8,
   commentBodyChars: 800,

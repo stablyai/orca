@@ -6,7 +6,7 @@ import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 
-export type QuickOpenInstallRgGuidanceParts = {
+type QuickOpenInstallRgGuidanceParts = {
   reason: string
   command: string | null
   guidance: string | null

@@ -1,10 +1,7 @@
 // "Add to chat" from a file, preview or terminal: the selection goes, unsent, to the agent the user picks.
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { isStructuredTab } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
-import {
-  isTerminalLeafId,
-  makePaneKey
-} from '../../../../../shared/workspace-layout/stable-pane-id'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import { isStructuredTab } from '#shared/agent-session/view/structured-agent-session-tab'
+import { isTerminalLeafId, makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { AppState } from '@/store/types'
 import { useAppStore } from '@/store'
 import type { AgentMessageTarget } from '@/lib/agent-session/messaging/agent-message-target'
@@ -26,7 +23,7 @@ type WorkspaceChatTarget = { tab: Tab; scopeKey: string; chatLeafId?: string }
  * The composer an agent target can take a quote into: a Chat UI chat, or a terminal shown as chat
  * whose chat is that agent's pane. A plain terminal agent has no composer to hold unsent text.
  */
-export function workspaceChatTargetFor(
+function workspaceChatTargetFor(
   state: WorkspaceChatState,
   worktreeId: string,
   target: AgentMessageTarget
@@ -51,7 +48,7 @@ export function workspaceChatTargetFor(
 }
 
 /** Appends the quote to the picked chat's draft, then shows that chat; nothing is sent. */
-export function addQuoteToWorkspaceChat(
+function addQuoteToWorkspaceChat(
   worktreeId: string,
   target: AgentMessageTarget,
   quote: string

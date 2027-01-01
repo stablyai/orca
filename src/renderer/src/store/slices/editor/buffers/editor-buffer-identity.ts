@@ -10,7 +10,7 @@ import {
 } from '#shared/file-access/cross-platform-path'
 
 /** The physical file an edit tab shows. Renderer-local; the workspace is never part of it. */
-export type EditorBufferIdentity = {
+type EditorBufferIdentity = {
   /** Environment, host, pairing root and path key: equal keys are one file. */
   key: string
   environmentId: string | null

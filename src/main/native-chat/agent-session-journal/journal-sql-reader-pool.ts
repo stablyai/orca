@@ -172,7 +172,11 @@ export class JournalSqlReaderPool {
   /** Conversions and the proof open the original, so they wait out a retirement's lease. */
   private async runConversion<T>(run: (slot: ReaderSlot) => Promise<T>): Promise<T> {
     await this.releaseSourceLease()
-    if (!this.conversionSlot || this.conversionSlot.failed) {
+    if (
+      !this.conversionSlot ||
+      this.conversionSlot.failed ||
+      this.conversionSlot.exportingTranscript
+    ) {
       this.assertPoolReadable()
       this.conversionSlot = this.line.pinSlot()
     }

@@ -14,7 +14,7 @@ import { readCodexThreadGoalStatus } from './readers/codex-thread-goal-status'
 import { readCodexStateDbBackfillInWorker } from './readers/codex-state-db-backfill'
 import { readCodexStateDbIndexedThreads } from '../codex/history/index/codex-state-db'
 import { readHermesSubagents } from './readers/hermes-subagents'
-import { errorMessage } from '../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** Structured-clone requests may carry unknown kinds despite the static type. */
 export function handleForeignSqliteReaderRequest(

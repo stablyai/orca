@@ -29,6 +29,7 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import { formatArtifactListPage, formatArtifactShared } from './artifact-format'
 import { printResult } from '../output/command-result-output'
 import { resolveCallerFilePath } from '../arguments/caller-file-path'
+import { getPresentNonBlankStringFlag } from '../arguments/flags'
 import { decodeInputText } from '../arguments/flag-or-stdin-payload'
 
 function stringFlag(ctx: HandlerContext, name: string): string | undefined {
@@ -44,13 +45,18 @@ function requireStringFlag(ctx: HandlerContext, name: string): string {
   return value
 }
 
-function cloudOptions(ctx: HandlerContext): ArtifactCloudOptions {
-  const apiUrl = stringFlag(ctx, 'api-url') ?? process.env.ORCA_ARTIFACTS_API_URL?.trim()
+function cloudOptions(flagUrl: string | undefined): ArtifactCloudOptions {
+  const apiUrl = flagUrl ?? process.env.ORCA_ARTIFACTS_API_URL?.trim()
   const authToken = process.env.ORCA_CLOUD_AUTH_TOKEN?.trim()
   return {
     ...(apiUrl ? { apiUrl } : {}),
     ...(authToken ? { authToken } : {})
   }
+}
+
+// A write whose --api-url lost its value (`--api-url "$UNSET"`) must not reach another cloud.
+function writeCloudOptions(ctx: HandlerContext): ArtifactCloudOptions {
+  return cloudOptions(getPresentNonBlankStringFlag(ctx.flags, 'api-url'))
 }
 
 async function rejectArtifactRemoteSelectionFlags(ctx: HandlerContext): Promise<void> {
@@ -121,6 +127,7 @@ async function preflightPublishCapability(ctx: HandlerContext): Promise<void> {
 }
 
 async function readArtifactRequest(ctx: HandlerContext): Promise<ArtifactWriteRequest> {
+  const cloud = writeCloudOptions(ctx)
   const remoteInput = parseRemoteArtifactInput(process.env[REMOTE_ARTIFACT_INPUT_ENV])
   const sourceKey =
     remoteInput?.sourceKey ?? resolveCallerFilePath(requireStringFlag(ctx, 'file'), ctx.cwd)
@@ -157,7 +164,7 @@ async function readArtifactRequest(ctx: HandlerContext): Promise<ArtifactWriteRe
     content,
     contentType,
     fileName: remoteInput?.fileName ?? basename(sourceKey),
-    ...cloudOptions(ctx)
+    ...cloud
   }
   if (Buffer.byteLength(JSON.stringify(request), 'utf8') > ARTIFACT_CLI_MAX_RPC_BYTES) {
     throw new RuntimeClientError(
@@ -187,7 +194,7 @@ const ARTIFACT_COMMANDS: Record<string, CommandHandler> = {
     const cursor = stringFlag(ctx, 'cursor')
     const apiUrl = stringFlag(ctx, 'api-url')
     const response = await ctx.client.call('artifacts.list', {
-      ...cloudOptions(ctx),
+      ...cloudOptions(apiUrl),
       ...(cursor ? { cursor } : {})
     })
     const value = await requireOperation(ctx, response.result)
@@ -214,7 +221,7 @@ const ARTIFACT_COMMANDS: Record<string, CommandHandler> = {
       remoteInput?.sourceKey ?? resolveCallerFilePath(requireStringFlag(ctx, 'file'), ctx.cwd)
     const response = await ctx.client.call('artifacts.unshare', {
       sourceKey,
-      ...cloudOptions(ctx)
+      ...writeCloudOptions(ctx)
     })
     await requireOperation(ctx, response.result)
     printResult({ ...response, result: { deleted: true } }, ctx.json, () => 'Artifact deleted.')
@@ -223,7 +230,7 @@ const ARTIFACT_COMMANDS: Record<string, CommandHandler> = {
     await rejectArtifactRemoteSelectionFlags(ctx)
     const response = await ctx.client.call('artifacts.delete', {
       id: requireStringFlag(ctx, 'id'),
-      ...cloudOptions(ctx)
+      ...writeCloudOptions(ctx)
     })
     await requireOperation(ctx, response.result)
     printResult({ ...response, result: { deleted: true } }, ctx.json, () => 'Artifact deleted.')

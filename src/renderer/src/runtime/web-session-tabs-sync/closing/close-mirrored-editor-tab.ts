@@ -8,7 +8,7 @@ import type { SessionTabCloseConsent } from '#shared/workspace-layout/client-vie
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 
-export type MirroredEditorCloseState = WorktreeOperationRouteState & {
+type MirroredEditorCloseState = WorktreeOperationRouteState & {
   openFiles: readonly OpenFile[]
   unifiedTabsByWorktree: Record<string, Tab[]>
 }

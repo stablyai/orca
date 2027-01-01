@@ -80,7 +80,7 @@ type JournalContinuationItemsPage = {
 }
 
 export type JournalContinuationRead =
-  | { kind: 'continuation-context'; boundary?: JournalContinuationBoundary }
+  | { kind: 'continuation-context'; boundary?: JournalContinuationBoundary; deadline?: number }
   | { kind: 'continuation-excerpts'; epoch: string; parts: readonly JournalContinuationExcerpt[] }
   | { kind: 'continuation-spill'; spill: JournalContinuationSpill }
 
@@ -98,7 +98,12 @@ export function readJournalDomainContinuation(
     case 'continuation-context':
       return {
         kind: operation.kind,
-        context: readJournalDomainContinuationContext(db, target, operation.boundary)
+        context: readJournalDomainContinuationContext(
+          db,
+          target,
+          operation.boundary,
+          operation.deadline
+        )
       }
     case 'continuation-excerpts':
       return {
@@ -114,13 +119,13 @@ export function readJournalDomainContinuation(
 }
 
 /**
- * An explicit export, one reader snapshot answered in one reply, so the reply limit bounds the
- * transcript items; a large tool output or patch counts only as its excerpt.
+ * One snapshot for the whole export. Large tool outputs and patches arrive as excerpts.
  */
 function readJournalDomainContinuationContext(
   db: Database.Database,
   target: { sessionId: string; epoch: string },
-  boundary?: JournalContinuationBoundary
+  boundary?: JournalContinuationBoundary,
+  deadline?: number
 ): JournalContinuationContext {
   const items: AgentJournalRenderItem[] = []
   const continued: JournalContinuedPayload[] = []
@@ -185,6 +190,9 @@ function readJournalDomainContinuationContext(
     boundary?.maxScanRows !== undefined ? { remainingRows: boundary.maxScanRows } : undefined
   let truncated = false
   for (let after: SqliteBindings = []; ;) {
+    if (deadline !== undefined && Date.now() >= deadline) {
+      throw new Error('Chat context export timed out')
+    }
     const page = readJournalDomainContinuationItemsPage(
       db,
       target,

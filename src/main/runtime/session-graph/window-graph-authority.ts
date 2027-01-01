@@ -7,7 +7,7 @@ import {
 import { getRuntimeDesktopSurface } from '../construction/runtime-desktop-surface'
 import { AttachedWindowPublishers } from './attached-window-publishers'
 
-export type WindowGraphAuthorityHost = {
+type WindowGraphAuthorityHost = {
   getRendererEpoch(): number
   isFrozenForQuit(): boolean
 }

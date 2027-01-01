@@ -10,8 +10,8 @@ import {
 } from './telemetry-wsl-move-event-schemas'
 
 // Counts only ever leave as these buckets, so a payload can't single out an install by an exact tally.
-export const WSL_USAGE_COUNT_BUCKETS = ['0', '1', '2-5', '6-20', '21+'] as const
-export type WslUsageCountBucket = (typeof WSL_USAGE_COUNT_BUCKETS)[number]
+const WSL_USAGE_COUNT_BUCKETS = ['0', '1', '2-5', '6-20', '21+'] as const
+type WslUsageCountBucket = (typeof WSL_USAGE_COUNT_BUCKETS)[number]
 
 export function bucketWslUsageCount(count: number): WslUsageCountBucket {
   if (count <= 0) {
@@ -207,4 +207,15 @@ export const wslUsageSnapshotSchema = lazyZodSchema(() =>
     .strict()
 )
 
+/** How the account delivery a ready WSL host starts ended; later selection changes send nothing. */
+export const wslAccountDeliverySchema = lazyZodSchema(() =>
+  z
+    .object({
+      outcome: z.enum(['delivered', 'distro_stopped', 'unverifiable', 'host_too_old', 'error']),
+      since_ready_bucket: z.enum(['lt_1s', '1s_5s', 'gt_5s'])
+    })
+    .strict()
+)
+
+export type WslAccountDeliveryOutcome = z.infer<typeof wslAccountDeliverySchema>['outcome']
 export type WslUsageSnapshotProps = z.infer<typeof wslUsageSnapshotSchema>

@@ -13,7 +13,7 @@ export type SessionIdLookupAgent =
   | 'muse'
   | 'omp'
 
-export type SessionFileIdLayout = {
+type SessionFileIdLayout = {
   fileMatchesId: (path: string, sessionId: string) => boolean
   /** depth 0 is a direct root child; false prunes this directory. */
   directoryPredicate?: (name: string, depth: number, wanted: (id: string) => boolean) => boolean

@@ -16,7 +16,7 @@ export const WSL_PROJECTS_NEED_APP_CODE = 'wsl_projects_need_app' as const
 export const WSL_PROJECTS_DEGRADATION_CAPABILITY = 'wsl.projects.v1' as const
 
 /** `moved` wins: those projects can't be opened here, while ones still in a distro can. */
-export type RuntimeWslProjectsNeedAppReason = 'in_distro' | 'moved'
+type RuntimeWslProjectsNeedAppReason = 'in_distro' | 'moved'
 
 export const WSL_PROJECTS_NEED_APP_MESSAGES: Record<RuntimeWslProjectsNeedAppReason, string> = {
   in_distro:

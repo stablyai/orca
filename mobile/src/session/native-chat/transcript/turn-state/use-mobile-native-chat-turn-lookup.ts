@@ -1,11 +1,11 @@
 import { useMemo } from 'react'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import { rowsBesideStreamedText } from '../../../../../../src/shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { rowsBesideStreamedText } from '#shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import {
   nativeChatTurnMembership,
   type NativeChatTurnJournal,
   type NativeChatTurnMembership
-} from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-membership'
+} from '#shared/native-chat/transcript/turns/native-chat-turn-membership'
 import { mobileNativeChatRowTail } from '../projection/mobile-native-chat-row-tail'
 
 type TurnLookup = (rows: readonly NativeChatMessage[]) => NativeChatTurnMembership

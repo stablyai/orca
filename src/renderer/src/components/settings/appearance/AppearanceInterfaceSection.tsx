@@ -1,6 +1,6 @@
 import type React from 'react'
 
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { AppFontFamilyControl } from './fonts/AppFontFamilyControl'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
@@ -92,6 +92,7 @@ export function AppearanceInterfaceSection({
           label={t('auto.components.settings.AppearancePane.657a7230a2', 'Interface font')}
           control={
             <AppFontFamilyControl
+              ariaLabel={t('auto.components.settings.AppearancePane.657a7230a2', 'Interface font')}
               value={settings.appFontFamily}
               suggestions={fontSuggestions}
               updateSettings={updateSettings}

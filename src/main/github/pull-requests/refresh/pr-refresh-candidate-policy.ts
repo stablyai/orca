@@ -1,5 +1,6 @@
 import { shouldAcceptMergedFallbackPR } from '../../../../shared/github/pull-requests/refresh/pr-branch-fallback-rule'
 import {
+  isMergeabilityPending,
   settledForegroundAgeMs,
   reviewRefreshIntervalMs,
   scaleReviewRefreshInterval,
@@ -20,7 +21,6 @@ import type { readTimedPROutcome } from '../../client/lookup/pr-last-outcome'
 import { cachedPRBranchOutcome, type prBranchReadKeys } from '../../client/lookup/pr-read-identity'
 import type { PRBranchReadRequest } from '../../client/lookup/pr-branch-read-resources'
 
-export const MANUAL_MERGEABILITY_PENDING_REFRESH_MS = 2_500
 export const POST_PUSH_DELAY_MS = 2_500
 
 type PRBranchLookupCandidate = Pick<
@@ -158,11 +158,11 @@ export function freshRetryAt(candidate: GitHubPRRefreshCandidate): number | null
     : candidate.cachedFetchedAt + refreshIntervalForCandidate(candidate)
 }
 
-/** How old data may be when a foreground return reads it again: its Default interval (the
- *  validated quiet one where that applies), or the settled age for data Default runs no timer for.
- *  The same age decides whether a return earns a read and whether a cached answer satisfies it. */
+/** How old data may be when a foreground return reads it again: its non-pending Default interval
+ *  (the validated quiet one where that applies), or the settled age for data Default runs no timer
+ *  for. The same age decides whether a return earns a read and whether a cached answer satisfies it. */
 export function foregroundAgeMs(candidate: GitHubPRRefreshCandidate): number {
-  const defaultInterval = refreshIntervalForCandidate(candidate, 'default')
+  const defaultInterval = refreshIntervalForCandidate(candidate, 'default', false)
   return Number.isFinite(defaultInterval) ? defaultInterval : settledForegroundAgeMs()
 }
 
@@ -230,15 +230,24 @@ export function hasStaleHead(candidate: GitHubPRRefreshCandidate): boolean {
   )
 }
 
+export function hasPendingMergeability(candidate: GitHubPRRefreshCandidate): boolean {
+  return isMergeabilityPending({
+    state: candidate.cachedPRState,
+    mergeable: candidate.cachedMergeable,
+    mergeStateStatus: candidate.cachedMergeStateStatus
+  })
+}
+
 export function refreshIntervalForCandidate(
   candidate: GitHubPRRefreshCandidate,
-  cadence?: PRAutoRefreshCadence
+  cadence?: PRAutoRefreshCadence,
+  includePending = true
 ): number {
-  if (candidate.cachedFetchedAt != null && !hasStaleHead(candidate)) {
-    const quiet = quietPRIntervalForCandidate(candidate)
-    if (quiet !== null) {
-      return scaleReviewRefreshInterval(quiet, cadence) ?? Number.POSITIVE_INFINITY
-    }
+  const fresh = candidate.cachedFetchedAt != null && !hasStaleHead(candidate)
+  const pending = includePending && fresh && hasPendingMergeability(candidate)
+  const quiet = fresh && !pending ? quietPRIntervalForCandidate(candidate) : null
+  if (quiet !== null) {
+    return scaleReviewRefreshInterval(quiet, cadence) ?? Number.POSITIVE_INFINITY
   }
   return (
     reviewRefreshIntervalMs(
@@ -246,7 +255,8 @@ export function refreshIntervalForCandidate(
         state: candidate.cachedPRState,
         checksStatus: candidate.cachedChecksStatus,
         hasReview: candidate.cachedHasPR,
-        selected: candidate.isSelected
+        selected: candidate.isSelected,
+        mergeabilityPending: pending
       },
       cadence
     ) ?? Number.POSITIVE_INFINITY
@@ -262,14 +272,16 @@ export function freshTimedPROutcome(
     return null
   }
   const outcome = cached.outcome
+  const mergeabilityPending = outcome.kind === 'found' && isMergeabilityPending(outcome.pr)
   const interval =
-    cached.quietIntervalMs !== null
+    cached.quietIntervalMs !== null && !mergeabilityPending
       ? scaleReviewRefreshInterval(cached.quietIntervalMs)
       : reviewRefreshIntervalMs({
           state: outcome.kind === 'found' ? outcome.pr.state : null,
           checksStatus: outcome.kind === 'found' ? outcome.pr.checksStatus : null,
           hasReview: outcome.kind === 'found',
-          selected: true
+          selected: true,
+          mergeabilityPending
         })
   return interval === null || Date.now() - outcome.fetchedAt < interval ? outcome : null
 }
@@ -285,7 +297,7 @@ export function foregroundExposureAgeMs(
   priority: number,
   reexposed: boolean
 ): number | null {
-  const defaultInterval = refreshIntervalForCandidate(candidate, 'default')
+  const defaultInterval = refreshIntervalForCandidate(candidate, 'default', false)
   if (!Number.isFinite(defaultInterval)) {
     return reexposed ? foregroundAgeMs(candidate) : null
   }
@@ -294,19 +306,6 @@ export function foregroundExposureAgeMs(
   return foreground && defaultInterval < refreshIntervalForCandidate(candidate)
     ? defaultInterval
     : null
-}
-
-function hasResolvedMergeStateStatus(status: string | null | undefined): boolean {
-  return status === 'CLEAN' || status === 'BEHIND' || status === 'BLOCKED'
-}
-
-export function isMergeabilityPendingOutcome(outcome: PRRefreshOutcome): boolean {
-  return (
-    outcome.kind === 'found' &&
-    outcome.pr.state === 'open' &&
-    outcome.pr.mergeable === 'UNKNOWN' &&
-    !hasResolvedMergeStateStatus(outcome.pr.mergeStateStatus)
-  )
 }
 
 export function sameAliasRequestIdentity(

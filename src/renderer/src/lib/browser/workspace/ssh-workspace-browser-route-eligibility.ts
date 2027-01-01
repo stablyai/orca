@@ -13,7 +13,7 @@ type SshBrowserRoutingSettings = Pick<
   'browserSshWorkspaceRoutingEnabled' | 'browserSshWorkspaceRoutingDisabledTargetIds'
 >
 
-export type SshWorkspaceBrowserRouteEligibility = {
+type SshWorkspaceBrowserRouteEligibility = {
   targetId: string
   eligible: boolean
   expectedSshTargetGeneration?: number

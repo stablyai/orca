@@ -9,7 +9,7 @@ import {
 import { relayedWslHostUnavailable } from '@/runtime/hosts/platform/relayed-wsl-host-platform-fact'
 import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 
-export type RelayedWslHostReach =
+type RelayedWslHostReach =
   | { kind: 'reachable' }
   /** Its machine is still being reached: not yet a reason, nor yet a failure. */
   | { kind: 'checking' }

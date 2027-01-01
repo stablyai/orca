@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { ActivityIndicator, Text, View } from 'react-native'
-import { CircleAlert, CircleCheck, Info, SquareTerminal, WifiOff } from 'lucide-react-native'
+import { Check, CircleAlert, CircleCheck, Info, SquareTerminal, WifiOff } from 'lucide-react-native'
 import type { RemoteServerUpdateRestartImpact } from '../../../../../src/shared/remote-runtime/host-catalog/remote-server-update'
 import { isRemoteServerCurrentButOlderThanClient } from '../../../../../src/shared/remote-runtime/host-updates/remote-server-version-skew'
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
@@ -14,21 +14,24 @@ import {
 } from '../../../components/list/ListGroup'
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
 import { SheetPrimaryButton } from '../../../components/sheets/SheetPrimaryButton'
+import { SheetSecondaryButton } from '../../../components/sheets/SheetSecondaryButton'
 import { mobileTuiAgentLabel } from '../../../agents/mobile-tui-agents'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { DownloadProgressBar } from '../../../mobile-web-shell/presentation/DownloadProgressBar'
-import { createDownloadProgressFeed } from '../../../mobile-web-shell/presentation/download-progress-feed'
-import { spacing, type } from '../../../theme/mobile-theme'
+import {
+  createDownloadProgressFeed,
+  type DownloadProgressFeed
+} from '../../../mobile-web-shell/presentation/download-progress-feed'
+import { radii, spacing, type } from '../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import type { HostOrcaRestartImpact, HostOrcaUpdate } from './host-orca-update'
 import { offeredOrcaVersion } from './host-orca-update-snapshot'
+import { WaitSpinner } from '../../../components/feedback/WaitSpinner'
 
 // Many running agents would push Restart off the screen; the rest fold into one "N more" row.
 const RESTART_ROWS_SHOWN = 4
-// About what the 180 pt value slot shows of "1.4.230 → 1.4.231" style text before it cuts off.
-const VERSION_VALUE_CHARS = 24
 // Long enough to read "Updated to"; the toast where the user is says it again.
 const UPDATED_CLOSE_MS = 1500
 
@@ -40,16 +43,19 @@ export function HostOrcaUpdateSheet(props: {
   online: boolean
   clientVersion?: string | null
   clientName?: string
+  /** Its restart waits until nothing it would stop is running. */
+  waiting: boolean
   onClose: () => void
-  onDownload: () => void
+  /** Runs the update from here to the end. */
+  onUpdate: () => void
   onRecheck: () => void
-  onRestart: () => void
+  onRestartNow: () => void
+  onRestartWhenQuiet: () => void
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const { entry, snapshot, impact } = props.update
   const phase = entry?.phase ?? 'available'
-  const installed = entry?.currentVersion ?? snapshot?.appVersion ?? ''
   const currentVersion = entry?.currentVersion?.trim() || snapshot?.appVersion?.trim() || null
   const olderThanClient =
     entry !== null &&
@@ -75,28 +81,43 @@ export function HostOrcaUpdateSheet(props: {
   const restarting = phase === 'restarting'
   const ended = phase === 'failed' || phase === 'updated' || phase === 'current'
   // Closing the sheet never stops these; the row carries on where it left off.
-  const underway = props.update.busy || restarting
+  const underway =
+    props.update.busy ||
+    restarting ||
+    props.waiting ||
+    (phase === 'downloaded' && !restartAsks(impact))
   const leading = underway
     ? t('host.updates.hide', 'Hide')
     : ended
       ? t('common.close', 'Close')
-      : t('common.cancel', 'Cancel')
+      : t('host.updates.notNow', 'Not now')
   const failureLine = orcaUpdateFailureLine(entry?.error ?? null, t)
   const timedOut = phase === 'failed' && entry?.error === 'remote_update_reconnect_timeout'
-  const versions = target
-    ? t('host.updates.versions', '{{installed}} → {{latest}}', { installed, latest: target })
-    : ''
-  // A long build version (a prerelease or local build) would cut the target off in the value slot.
-  const longVersions = versions.length > VERSION_VALUE_CHARS
-  const versionRow =
-    target && target !== installed ? (
-      <ListGroup>
-        <ListRow
-          title={t('host.updates.version', 'Version')}
-          {...(longVersions ? { subtitle: versions, subtitleLines: 3 } : { value: versions })}
-        />
-      </ListGroup>
-    ) : null
+  const asks = phase === 'downloaded' && !props.waiting && !props.update.busy && restartAsks(impact)
+  const steps = (
+    <UpdateSteps
+      phase={phase}
+      percent={percent}
+      feed={feed}
+      target={target}
+      waiting={props.waiting}
+      note={
+        props.waiting
+          ? t(
+              'host.updates.waitingNote',
+              'Orca restarts as soon as nothing is running there. Keep the app open.'
+            )
+          : restarting
+            ? t('host.updates.restartingNote', '{{host}} is away for a moment.', {
+                host: props.hostName
+              })
+            : t(
+                'host.updates.hideNote',
+                'You can hide this and keep working. Open terminals keep running.'
+              )
+      }
+    />
+  )
 
   return (
     <BottomDrawer visible={props.visible} onClose={props.onClose}>
@@ -104,21 +125,9 @@ export function HostOrcaUpdateSheet(props: {
         <SheetHeader
           title={t('host.updates.updateOrca', 'Update Orca')}
           subtitle={props.hostName}
-          leading={{ label: leading, onPress: props.onClose }}
+          leading={{ label: leading, symbol: 'close', onPress: props.onClose }}
         />
-        {restarting ? (
-          <MobileStateView
-            loading
-            title={t('host.updates.restarting', 'Restarting Orca on {{host}}…', {
-              host: props.hostName
-            })}
-          />
-        ) : phase === 'checking' ? (
-          <MobileStateView
-            loading
-            title={t('settings.appUpdateSettingsRows.checking', 'Checking…')}
-          />
-        ) : phase === 'updated' ? (
+        {phase === 'updated' ? (
           <MobileStateView
             icon={CircleCheck}
             title={t('host.updates.updatedTo', 'Updated to {{version}}', {
@@ -145,12 +154,12 @@ export function HostOrcaUpdateSheet(props: {
             message={t('host.updates.mayStillInstall', 'It may still be installing.')}
             action={{
               label: t('host.updates.checkAgain', 'Check again'),
-              onPress: props.onRestart
+              onPress: props.onRestartNow
             }}
             // Back on its old version (an install that didn't take), only a fresh try moves it on.
             secondaryAction={
               props.online
-                ? { label: t('host.updates.tryAgain', 'Try again'), onPress: props.onDownload }
+                ? { label: t('host.updates.tryAgain', 'Try again'), onPress: props.onUpdate }
                 : null
             }
           />
@@ -164,48 +173,46 @@ export function HostOrcaUpdateSheet(props: {
               props.online
                 ? entry?.error === 'remote_update_runtime_changed' || entry?.needsRecheck
                   ? { label: t('host.updates.checkAgain', 'Check again'), onPress: props.onRecheck }
-                  : { label: t('host.updates.tryAgain', 'Try again'), onPress: props.onDownload }
+                  : { label: t('host.updates.tryAgain', 'Try again'), onPress: props.onUpdate }
                 : null
             }
           />
-        ) : phase === 'downloaded' ? (
+        ) : asks ? (
           <>
-            {versionRow}
             <RestartImpactList impact={impact} />
             <View style={styles.footer}>
               <SheetPrimaryButton
-                label={t('host.updates.restartOrca', 'Restart Orca')}
-                disabled={!props.online || impact?.state === 'loading'}
-                busy={props.update.busy}
-                onPress={props.onRestart}
+                label={t('host.updates.restartWhenQuiet', 'Restart when nothing is running')}
+                disabled={!props.online}
+                onPress={props.onRestartWhenQuiet}
+              />
+              <SheetSecondaryButton
+                label={t('host.updates.restartNow', 'Restart now')}
+                disabled={!props.online}
+                onPress={props.onRestartNow}
               />
             </View>
           </>
-        ) : phase === 'downloading' || phase === 'checking-update' ? (
-          <>
-            {versionRow}
-            <View style={styles.progress}>
-              <DownloadProgressBar
-                feed={feed}
-                receivedBytes={percent}
-                totalBytes={100}
-                accessibilityLabel={t('host.updates.downloading', 'Downloading')}
-              />
-              <Text style={styles.caption}>
-                {t('host.updates.percent', '{{percent}}%', { percent })}
-              </Text>
-            </View>
-          </>
+        ) : phase === 'available' && !props.update.busy ? (
+          <View style={styles.footer}>
+            <SheetPrimaryButton
+              label={t('host.updates.update', 'Update')}
+              disabled={!props.online}
+              onPress={props.onUpdate}
+            />
+          </View>
         ) : (
           <>
-            {versionRow}
-            <View style={styles.footer}>
-              <SheetPrimaryButton
-                label={t('host.updates.download', 'Download')}
-                disabled={!props.online || props.update.busy}
-                onPress={props.onDownload}
-              />
-            </View>
+            {steps}
+            {props.waiting ? (
+              <View style={styles.waitingFooter}>
+                <SheetSecondaryButton
+                  label={t('host.updates.restartNow', 'Restart now')}
+                  disabled={!props.online}
+                  onPress={props.onRestartNow}
+                />
+              </View>
+            ) : null}
           </>
         )}
       </View>
@@ -254,16 +261,88 @@ function orcaUpdateFailureLine(error: string | null, t: Translate): string {
   }
 }
 
+/** A restart asks first when it would stop something, or when the computer couldn't say. */
+function restartAsks(impact: HostOrcaRestartImpact | null): boolean {
+  return (
+    impact?.state === 'unknown' ||
+    (impact?.state === 'ready' &&
+      impact.impact.chats.length +
+        impact.impact.terminalPtyIds.length +
+        (impact.impact.plainSshTerminals ?? []).length >
+        0)
+  )
+}
+
+function UpdateSteps(props: {
+  phase: string
+  percent: number
+  feed: DownloadProgressFeed
+  target: string | null
+  waiting: boolean
+  note: string
+}) {
+  const t = useMobileTranslation()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
+  const downloaded = props.phase === 'downloaded' || props.phase === 'restarting'
+  const downloading = props.phase === 'downloading'
+  const running = <ActivityIndicator size="small" color={colors.textSecondary} />
+  const done = <Check size={18} color={colors.textPrimary} strokeWidth={2.2} />
+  return (
+    <>
+      <ListGroup separatorInset={LIST_LEADING_INSET}>
+        <ListRow
+          key="download"
+          title={
+            downloaded
+              ? t('host.updates.downloaded', 'Downloaded')
+              : t('host.updates.downloadingVersion', 'Downloading {{version}}', {
+                  version: props.target ?? ''
+                }).trim()
+          }
+          leading={downloaded ? done : running}
+          value={
+            downloading
+              ? t('host.updates.percent', '{{percent}}%', { percent: props.percent })
+              : undefined
+          }
+          detail={
+            downloading ? (
+              <View style={styles.bar}>
+                <DownloadProgressBar
+                  wide
+                  feed={props.feed}
+                  receivedBytes={props.percent}
+                  totalBytes={100}
+                  accessibilityLabel={t('host.updates.downloading', 'Downloading')}
+                />
+              </View>
+            ) : undefined
+          }
+        />
+        <ListRow
+          key="restart"
+          title={
+            props.waiting
+              ? t('host.updates.waitingStep', 'Waiting until nothing is running')
+              : props.phase === 'restarting'
+                ? t('host.updates.restartingStep', 'Restarting Orca')
+                : t('host.updates.restartOrca', 'Restart Orca')
+          }
+          leading={downloaded ? running : <View style={styles.pendingDot} />}
+        />
+      </ListGroup>
+      <Text style={styles.note}>{props.note}</Text>
+    </>
+  )
+}
+
 function RestartImpactList(props: { impact: HostOrcaRestartImpact | null }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   if (!props.impact || props.impact.state === 'loading') {
-    return (
-      <View style={styles.impactLoading}>
-        <ActivityIndicator size="small" color={colors.textSecondary} />
-      </View>
-    )
+    return <WaitSpinner style={styles.impactLoading} />
   }
   if (props.impact.state === 'unknown') {
     return (
@@ -283,7 +362,7 @@ function RestartImpactList(props: { impact: HostOrcaRestartImpact | null }) {
   const more = rows.length - shown.length
   return (
     <>
-      <SectionHeader title={t('host.updates.willRestart', 'Will restart')} />
+      <SectionHeader title={t('host.updates.restartStops', 'Restarting now stops')} />
       <ListGroup separatorInset={LIST_LEADING_INSET}>
         {shown.map((row) => (
           <ListRow key={row.key} title={row.title} subtitle={row.subtitle} leading={row.leading} />
@@ -345,9 +424,15 @@ function restartRows(
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  progress: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xl },
-  caption: { ...type.footnote, color: colors.textSecondary, fontVariant: ['tabular-nums'] },
-  footer: { marginTop: spacing.xl },
+  bar: { paddingTop: spacing.sm },
+  pendingDot: {
+    width: 8,
+    height: 8,
+    borderRadius: radii.pill,
+    backgroundColor: colors.translucentFill
+  },
+  footer: { marginTop: spacing.xl, gap: spacing.xs },
+  waitingFooter: { marginTop: spacing.md },
   impactLoading: { paddingVertical: spacing.lg, alignItems: 'center' },
   note: {
     marginTop: spacing.md,

@@ -78,7 +78,7 @@ async function isOwnedSidecar(profile: string, pid: number, uid: number): Promis
   }
 }
 
-export type MacBrowserRecoveryDeps = {
+type MacBrowserRecoveryDeps = {
   readProcesses?: typeof readProcesses
   isOwnedSidecar?: typeof isOwnedSidecar
   signal?: (pid: number) => void

@@ -3,7 +3,7 @@ import type { MediaAccessPermissionRequest } from 'electron'
 
 // macOS requires app-level TCC grants as well as Electron session grants.
 
-export function requestedMediaTypes(
+function requestedMediaTypes(
   details: MediaAccessPermissionRequest | undefined
 ): Set<'audio' | 'video'> {
   return new Set(details?.mediaTypes ?? [])

@@ -11,7 +11,7 @@ import {
 import { NativeChatQuestionAnswerField } from './NativeChatQuestionAnswerField'
 import { QuestionContextOverlay } from './NativeChatQuestionContextOverlay'
 import { NativeChatQuestionAttachmentChips } from './NativeChatQuestionAttachments'
-import type { AskAnswerSelection } from '../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
+import type { AskAnswerSelection } from '#shared/native-chat/input/questions/native-chat-ask-answer'
 import { usePromptCardColumn } from './NativeChatPromptCollapse'
 import { useNativeChatPromptCardFocus } from '@/lib/text-input/focus/use-native-chat-prompt-card-focus'
 import { useNativeChatQuestionAutoAdvance } from './use-native-chat-question-auto-advance'
@@ -36,7 +36,7 @@ import {
   askTypedText,
   askUnansweredRequired,
   toggleAskOption
-} from '../../../../../shared/native-chat/input/questions/native-chat-ask-card-rules'
+} from '#shared/native-chat/input/questions/native-chat-ask-card-rules'
 
 // Reserve a non-option index so single-select holds either an option or typed text.
 const TYPED_ANSWER = -1

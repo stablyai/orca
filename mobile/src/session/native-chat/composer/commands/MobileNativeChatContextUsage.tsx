@@ -4,7 +4,7 @@ import Svg, { Circle } from 'react-native-svg'
 import {
   contextUsageRingReadout,
   type NativeChatContextUsageSummary
-} from '../../../../../../src/shared/native-chat/native-chat-context-usage-summary'
+} from '#shared/native-chat/native-chat-context-usage-summary'
 import { ListGroup, ListRow } from '../../../../components/list/ListGroup'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {

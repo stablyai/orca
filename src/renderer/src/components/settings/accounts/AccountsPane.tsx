@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from 'react'
-import { withManagedAccountDisplayNames } from '../../../../../shared/agent-accounts/managed-account-display-names'
+import { withManagedAccountDisplayNames } from '#shared/agent-accounts/managed-account-display-names'
 import { useObservedAccountUsage } from './use-observed-account-usage'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useScopeServerName } from '../../provider-accounts/use-provider-host-scope'
@@ -37,6 +37,7 @@ import { createAccountsPaneRunners, createRetryTarget } from './accounts-pane-ac
 import { renderAccountsLocationSection } from './scope/accounts-pane-location-section'
 import { isSystemDefaultActive } from './scope/system-default-lanes'
 import { renderClaudeAccountsSection } from './claude/accounts-pane-claude-section'
+import { useCodexPendingLoginUrl } from './codex/use-codex-pending-login-url'
 import { renderCodexAccountsSection } from './codex/accounts-pane-codex-section'
 import { renderGeminiAccountsSection } from './providers/accounts-pane-gemini-section'
 import { renderOpenCodeAccountsSection } from './providers/accounts-pane-opencode-section'
@@ -276,6 +277,7 @@ export function AccountsPane({
     runClaudeAccountAction,
     codexAccounts,
     codexAction,
+    codexLoginUrl: useCodexPendingLoginUrl(!isRemoteAccountScope),
     visibleCodexAccounts,
     systemCodexActive:
       roster.codexAccountsLoaded &&
@@ -294,6 +296,7 @@ export function AccountsPane({
     codexRateLimits,
     codexRateLimitTarget,
     claudeAccountUsage,
+    serverClaudeReading: remoteRateLimits?.claude,
     codexAccountUsage,
     setRemoveCodexTarget,
     runCodexAccountAction,

@@ -28,7 +28,7 @@ function tidyNowRefusalText(error: unknown): string {
   return translate('settings.bots.tidyUp.nowFailed', 'Could not start a tidy-up. Try again.')
 }
 
-export type BotTidyUpControls = {
+type BotTidyUpControls = {
   view: BotTidyUpView | null
   tidyNow: () => Promise<void>
   /** Puts MEMORY.md back as it was before the tidy-up the owner reviewed, by its History row. */

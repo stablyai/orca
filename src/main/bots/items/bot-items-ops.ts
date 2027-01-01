@@ -1,9 +1,9 @@
 // The items store's calls the bots DB worker answers, and their async shape on the main side. Each
 // call is one request, and each write is one transaction in the worker.
 import type { BotItemsStore } from './bot-items-store'
-import type { Bot } from '../../../shared/bot-types'
-import type { BotNeedsYouCounts } from '../../../shared/bots/core/bot-change-scope'
-import { botItemStaleDays } from '../../../shared/bots/bot-item-groups'
+import type { Bot } from '#shared/bot-types'
+import type { BotNeedsYouCounts } from '#shared/bots/core/bot-change-scope'
+import { botItemStaleDays } from '#shared/bots/bot-item-groups'
 
 const BOT_ITEMS_READ_OPS = [
   'get',
@@ -30,6 +30,8 @@ const BOT_ITEMS_READ_OPS = [
   'chatsHoldingItems',
   'openInChats',
   'needsYou',
+  'chatsWithWork',
+  'stopped',
   'markFacts',
   'ownerStatusTargets',
   'viewRows',

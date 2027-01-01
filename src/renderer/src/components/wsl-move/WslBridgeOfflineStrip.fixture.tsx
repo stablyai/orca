@@ -41,7 +41,8 @@ const strip = ({
   hasHost = false,
   secondWindow = false,
   installed = true,
-  open = false
+  open = false,
+  terminal
 }: {
   width?: number
   wsl1?: boolean
@@ -56,12 +57,28 @@ const strip = ({
   secondWindow?: boolean
   installed?: boolean
   open?: boolean
+  terminal?: 'running' | 'gone'
 } = {}) => {
   const store: Partial<AppState> = {
     repos: [{ id: 'r', path, displayName: 'billing-service', badgeColor: '#6366f1', addedAt: 1 }],
     wslBridgeOffline: true,
     wslHostsAcceptNewWork: true,
     wslHostStatuses: statuses,
+    tabsByWorktree: {
+      [`r::${worktreePath}`]: [
+        {
+          id: 't1',
+          ptyId: 'p1',
+          worktreeId: `r::${worktreePath}`,
+          title: 'Terminal',
+          customTitle: null,
+          color: null,
+          sortOrder: 0,
+          createdAt: 1
+        }
+      ]
+    },
+    ptyIdsByTabId: terminal ? { t1: ['p1'] } : {},
     ...(hasHost ? { runtimeEnvironments: [WSL_HOST] } : {}),
     ...(serverFilesMissing ? { wslHostServerFiles: 'missing' as const } : {}),
     settings: {
@@ -75,6 +92,7 @@ const strip = ({
     store,
     setup: () => {
       Object.assign(window.api.runtimeEnvironments, { wslHosts: {} })
+      Object.assign(window.api.pty, { hasPty: async () => terminal === 'running' })
       // The page stays warm between fixtures, so the main window resets it.
       Object.assign(window.api, {
         ownership: secondWindow
@@ -107,6 +125,9 @@ const strip = ({
 }
 
 export const move = strip()
+export const terminalStillRuns = strip({ terminal: 'running' })
+export const terminalGone = strip({ terminal: 'gone' })
+export const terminalStillRunsNarrow = strip({ terminal: 'running', width: 320 })
 export const moveSecondWindow = strip({ secondWindow: true })
 export const notInstalled = strip({ installed: false })
 export const moveNarrow = strip({ width: 320 })

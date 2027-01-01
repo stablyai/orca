@@ -29,7 +29,7 @@ import {
 import { HOST_SETTINGS_TIMEOUT_MS } from '../host-scope/host-settings-read'
 import { useServerSettingValue } from '../host-scope/use-host-setting'
 
-export type RemoteChatNamingSnapshot = {
+type RemoteChatNamingSnapshot = {
   chatNaming: HostChatNamingSettings
   defaultTuiAgent: TuiAgent | 'blank' | null
   disabledTuiAgents: TuiAgent[]

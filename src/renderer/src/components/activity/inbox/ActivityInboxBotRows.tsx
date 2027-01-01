@@ -17,8 +17,8 @@ import { BotItemsReadFailed } from '@/components/bots/items/list/BotItemsReadFai
 import { useAppStore } from '@/store'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import { useBotItemsSeenMark } from '@/components/bots/items/list/use-bot-items-seen-mark'
-import type { Bot } from '../../../../../shared/bot-types'
-import { parseBotItemEventId, type BotItem } from '../../../../../shared/bots/items/bot-items'
+import type { Bot } from '#shared/bot-types'
+import { parseBotItemEventId, type BotItem } from '#shared/bots/items/bot-items'
 import {
   readActivityInboxBots,
   subscribeToBotsAndSeen,
@@ -36,7 +36,7 @@ function readBotsNeedingYouKey(): string {
     .join('\u0001')
 }
 
-export type ActivityInboxBotSources = {
+type ActivityInboxBotSources = {
   /** Bots with items in Needs you; their items are read, since read items stay listed until cleared. */
   bots: ActivityInboxBot[]
   requests: readonly HostAccessRequest[]

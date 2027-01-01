@@ -2,7 +2,7 @@
 // so an app asks only one that advertises it; older apps never ask.
 
 /** Opens (once) this start's front; the reply names its port and the start that holds it. */
-export type ToolRelayFrontOpenRequest = { id: string; type: 'toolRelayFrontOpen' }
+type ToolRelayFrontOpenRequest = { id: string; type: 'toolRelayFrontOpen' }
 export type ToolRelayFrontOpenResult = { port: number; daemonInstance: string }
 
 /** A kept agent's relay grant: the token its tools carry, and the folders it reaches. */
@@ -27,7 +27,7 @@ export type ToolRelayFrontKeptRelay = ToolRelayFrontKept & { relayId: string; ch
  * This client answers the front's connections from now on; `port` is null before any open. The
  * reply carries every running kept agent's grants, so a restarted app recognizes their tokens.
  */
-export type ToolRelayFrontServeRequest = { id: string; type: 'toolRelayFrontServe' }
+type ToolRelayFrontServeRequest = { id: string; type: 'toolRelayFrontServe' }
 export type ToolRelayFrontServeResult = {
   port: number | null
   daemonInstance: string
@@ -35,7 +35,7 @@ export type ToolRelayFrontServeResult = {
 }
 
 /** The owner's grants and callers leave every relay of this start (its bot was deleted). */
-export type ToolRelayFrontRevokeRequest = {
+type ToolRelayFrontRevokeRequest = {
   id: string
   type: 'toolRelayFrontRevoke'
   payload: { owner: string }

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { View } from 'react-native'
 import { MobileSwitch } from '../../components/controls/MobileSwitch'
 import { ListGroup, ListRow } from '../../components/list/ListGroup'
-import type { WorkspaceViewChoice } from '../../../../src/shared/workspace-view/workspace-view-options'
+import type { WorkspaceViewChoice } from '#shared/workspace-view/workspace-view-options'
 
 export function CheckRow(props: {
   label: string
@@ -60,12 +60,14 @@ export function SwitchRow(props: {
   indent?: boolean
   detail?: string
   disabled?: boolean
+  wrapTitle?: boolean
   /** When the label alone does not say what the switch does. */
   accessibilityLabel?: string
 }) {
   return (
     <ListRow
       title={props.label}
+      wrapTitle={props.wrapTitle}
       subtitle={props.detail}
       // An empty leading slot indents the row under the option it qualifies.
       leading={props.indent ? <View /> : undefined}

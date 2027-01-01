@@ -30,9 +30,9 @@ type DropResult = ClaimResult | boolean | undefined
 type DropRefusal = { readonly refused: WindowMoveRefusalReason | 'nothing_to_move' }
 
 // A reorder may slip a little past the edge; the floating copy is dimmed while it would go back.
-export const WINDOW_DROP_DETACH_MARGIN_PX = 12
+const WINDOW_DROP_DETACH_MARGIN_PX = 12
 
-export type WindowDropReleaseDecision = 'local' | 'cancel' | 'transfer'
+type WindowDropReleaseDecision = 'local' | 'cancel' | 'transfer'
 
 export function classifyWindowDropRelease(args: {
   readonly clientX: number
@@ -79,7 +79,7 @@ export type WindowDropPayload = {
   readonly label?: WindowDropLabel
 }
 
-export type WindowDropHighlightTracker = {
+type WindowDropHighlightTracker = {
   /** Without a source the pointer is inside: only a floating row already open still follows it. */
   update: (
     event: DropPointerEvent,

@@ -1,7 +1,7 @@
 import { selectStartPageShown, shownStartPage } from '@/store/slices/ui/start-page-state'
 import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import type { UISlice } from '@/store/slices/ui/ui-slice-contract'
 import { toast } from 'sonner'
 import type { AppState } from '@/store/types'
@@ -34,7 +34,7 @@ export function isInstantFolderWorktreeCreation(
   )
 }
 
-export type WorktreeCreationSurfaceInput = {
+type WorktreeCreationSurfaceInput = {
   activeView: UISlice['activeView']
   activePendingCreationId: string | null
   hasActivePendingCreation: boolean
@@ -211,6 +211,7 @@ export function showWorktreeCreationError(
     status: 'error',
     error: message,
     errorHelp: error.help,
+    outcomeUnknown: error.outcomeUnknown,
     ...(request ? { request } : {})
   })
   if (selected) {

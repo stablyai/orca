@@ -5,7 +5,7 @@ import {
   getSettingsFocusedExecutionHostId
 } from '#shared/execution-host/execution-host'
 
-export type RepoReorderHostGroup = {
+type RepoReorderHostGroup = {
   hostId: string
   orderedIds: string[]
 }

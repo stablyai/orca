@@ -10,7 +10,7 @@ export const PLUGIN_GRAMMAR_PROGRESS_DEADLINE_MS = 2_000
 export const PLUGIN_GRAMMAR_DOCUMENT_DEADLINE_MS = 30_000
 
 /** Sent once per worker; the worker compiles the grammar and keeps it for every document. */
-export type PluginGrammarInit = {
+type PluginGrammarInit = {
   type: 'init'
   scopeName: string
   grammars: readonly PluginGrammarArtifact[]

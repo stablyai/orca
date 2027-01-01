@@ -1,4 +1,4 @@
-import type { BotLinkMatch } from '../../../../src/shared/bots/links/bot-link-resolution'
+import type { BotLinkMatch } from '#shared/bots/links/bot-link-resolution'
 import type { PickerOption } from '../../components/sheets/PickerModal'
 import type { HostProfile } from '../../host-catalog/host-profile'
 import { hostPickerOptions } from '../../host-catalog/selection/use-connected-host-picker'

@@ -1,5 +1,6 @@
 import type { SearchMatch } from '#shared/file-search/code-search-types'
-import { isLowSurrogate } from '#shared/text/surrogate-safe-text-slice'
+import { dropPartialSearchPreviewGrapheme } from '#shared/file-search/search-match-line-parts'
+import { sliceTailAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 /** Lines whose text up to the match end fits a 220px sidebar keep their start. */
 const FULL_PREFIX_MAX_CHARS = 26
@@ -11,7 +12,7 @@ const ENDS_OUTSIDE_WORD = /[^\p{L}\p{M}\p{N}_$]$/u
 const STARTS_UNSPACED =
   /^[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Thai}\p{scx=Lao}\p{scx=Khmer}\p{scx=Myanmar}]/u
 
-export type SearchMatchPreviewParts = { before: string; match: string; after: string }
+type SearchMatchPreviewParts = { before: string; match: string; after: string }
 
 /** Keeps the match in view: the whole line start when it fits, else a few words of context after an ellipsis. */
 export function getSearchMatchPreviewParts(match: SearchMatch): SearchMatchPreviewParts {
@@ -29,17 +30,13 @@ export function getSearchMatchPreviewParts(match: SearchMatch): SearchMatchPrevi
   if (before.length <= CONTEXT_MAX_CHARS) {
     return { before, ...parts }
   }
-  let start = before.length - CONTEXT_MAX_CHARS
-  // Never cut between the halves of a surrogate pair, which would render a replacement character.
-  if (isLowSurrogate(before.charCodeAt(start))) {
-    start += 1
-  }
-  const tail = before.slice(start)
+  const tail = sliceTailAtCodeUnitLimit(before, CONTEXT_MAX_CHARS)
+  const start = before.length - tail.length
   // Start at a word boundary so context never opens on a word fragment.
   const boundary = tail.search(WORD_START)
   // Two units hold the whole code point before the cut.
   const startsOnWord = ENDS_OUTSIDE_WORD.test(before.slice(Math.max(0, start - 2), start))
   const keepsTail = startsOnWord || boundary === -1 || STARTS_UNSPACED.test(tail)
-  const context = keepsTail ? tail : tail.slice(boundary)
-  return { before: `…${context}`, ...parts }
+  const context = keepsTail ? tail.replace(/^\p{M}+/u, '') : tail.slice(boundary)
+  return { before: `…${dropPartialSearchPreviewGrapheme(before, context)}`, ...parts }
 }

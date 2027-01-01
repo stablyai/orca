@@ -12,7 +12,7 @@ import type { contextStructuredAgentSessionCurrentWork } from '../observations/s
 import { canSteerStructuredQueuedMessage } from './structured-agent-session-queued-gate'
 import { markPickedSteer } from '../providers/structured-agent-session-dispatch-input'
 import { queuedSendOptions } from './structured-agent-session-queued-send-options'
-import { assertUpdateAllowsSend } from '../termination/structured-agent-session-update-admission'
+import { assertChatTakesSend } from '../termination/structured-agent-session-update-admission'
 import {
   captureCodexSteeringInputs,
   codexChoicesDifferFromOpeningSends,
@@ -253,7 +253,7 @@ export async function prepareQueuedSendDispatch(args: {
   if (kind === 'join') {
     markPickedSteer(journal, submissionId)
   } else if (kind !== 'send') {
-    assertUpdateAllowsSend(context, sessionId, picksOtherAgent)
+    assertChatTakesSend(context, sessionId, picksOtherAgent)
     // queue-steer leaves a returned card as it is, so a waiting Retry would do nothing.
     if (returned) {
       return {

@@ -26,7 +26,7 @@ export function chatProviderAgents(
 }
 
 /** Host-registered custom ACP agents (non-built-in structured chat providers). */
-export function customChatProviderAgents(
+function customChatProviderAgents(
   executionHostId: string,
   statuses: HostStructuredAgentsStatuses
 ): readonly AgentSessionRegisteredAgent[] {

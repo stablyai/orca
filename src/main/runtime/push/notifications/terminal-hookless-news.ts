@@ -15,7 +15,7 @@ export type TerminalHooklessNewsItem = {
   terminalTitle?: string
 }
 
-export type TerminalHooklessNewsDeps = {
+type TerminalHooklessNewsDeps = {
   hasHookRow: (paneKey: string) => boolean
   /** A hook finish the hook lane is still waiting out. */
   hasPendingHookFinish: (paneKey: string) => boolean

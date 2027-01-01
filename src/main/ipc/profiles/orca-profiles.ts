@@ -8,7 +8,7 @@ import type { Store } from '../../persistence/loading-store/store'
 import type {
   OrcaCloudSignInProgress,
   OrcaProfileListResult
-} from '../../../shared/orca-profiles/orca-profiles'
+} from '#shared/orca-profiles/orca-profiles'
 import { getOrcaProfileListState } from '../../orca-profiles/profile-index-store'
 import { isMultiProfileUiEnabled } from '../../orca-profiles/profile-ui-scope'
 import type { OrcaAccountService } from '../../orca-profiles/orca-account-service'

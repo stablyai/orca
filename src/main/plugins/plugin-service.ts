@@ -1,12 +1,12 @@
-import type { PluginEventName } from '../../shared/plugins/contributions/plugin-event-contribution'
+import type { PluginEventName } from '#shared/plugins/contributions/plugin-event-contribution'
 import {
   capabilityKinds,
   type PluginCapabilityKind
-} from '../../shared/plugins/capabilities/plugin-capabilities'
+} from '#shared/plugins/capabilities/plugin-capabilities'
 import type {
   PluginActivationState,
   PluginConsentLists
-} from '../../shared/plugins/approval/plugin-consent-state'
+} from '#shared/plugins/approval/plugin-consent-state'
 import {
   discoverPlugins,
   getPluginsDataDir,
@@ -44,7 +44,7 @@ import {
 } from './activation/plugin-activation-policy'
 import { createPluginContentPacks } from './contributions/plugin-content-pack-registry'
 import type { PluginServiceOptions } from './plugin-service-options'
-import type { PluginChangeEvent } from '../../shared/plugins/events/plugin-change-event'
+import type { PluginChangeEvent } from '#shared/plugins/events/plugin-change-event'
 import {
   PluginDiscoveryTracker,
   waitForPluginRefreshSettlement
@@ -327,6 +327,10 @@ export class PluginService {
   readonly isBeingRemoved = (pluginKey: string): boolean => {
     const plugin = this.findValidPlugin(pluginKey)
     return plugin !== null && this.installed.isRemoving(plugin)
+  }
+
+  setRemovalListener(listener: (() => void) | undefined): void {
+    this.installed.onRemovalChanged = listener
   }
 
   readonly removePlugin = (pluginKey: string, remove: () => Promise<void>): Promise<void> =>

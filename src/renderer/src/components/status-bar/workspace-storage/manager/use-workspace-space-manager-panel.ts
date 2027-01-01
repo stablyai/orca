@@ -1,10 +1,10 @@
 import { useCallback, useRef } from 'react'
 import { toast } from 'sonner'
-import type { WorkspaceSpaceWorktree } from '../../../../../../shared/workspace-disk-space/workspace-space-types'
+import type { WorkspaceSpaceWorktree } from '#shared/workspace-disk-space/workspace-space-types'
 import { toWorktreeRemovalTarget } from '@/lib/workspace/ownership/worktree-operation-route'
-import type { WorktreeRemovalTarget } from '../../../../../../shared/worktree/removal/removal'
-import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import type { WorktreeRemovalTarget } from '#shared/worktree/removal/removal'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { errorMessage } from '#shared/errors/error-message'
 import { useAppStore } from '../../../../store/index'
 import { getWorktreeOnHostFromState } from '../../../../store/workspaces/selection/worktree-on-host-selector'
 import { runWorktreeBatchDelete } from '../../../sidebar/workspace-actions/deletion/delete-worktree-flow'
@@ -15,6 +15,7 @@ import {
   toWorktreeDeleteIdentities
 } from '../../../sidebar/workspace-actions/deletion/worktree-delete-request'
 import { translate } from '@/i18n/i18n'
+import { uncodedFailureToastText } from '@/runtime/errors/ipc-error'
 import type { WorkspaceSpaceSortKey } from './workspace-space-presentation'
 import { useWorkspaceSpaceManagerBindings } from './use-workspace-space-manager-bindings'
 import { useWorkspaceSpaceDecisionProjection } from '../decisions/use-workspace-space-decision-projection'
@@ -232,11 +233,13 @@ export function useWorkspaceSpaceManagerPanel() {
         .then((result) => {
           if (!result.ok) {
             toast.error(
-              translate(
-                'auto.components.status.bar.WorkspaceSpaceManagerPanel.2965415393',
-                'Force delete failed'
-              ),
-              { description: result.error }
+              ...uncodedFailureToastText(
+                translate(
+                  'auto.components.status.bar.WorkspaceSpaceManagerPanel.2965415393',
+                  'Force delete failed'
+                ),
+                result.error
+              )
             )
             return
           }

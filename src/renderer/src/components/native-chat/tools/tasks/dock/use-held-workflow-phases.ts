@@ -9,7 +9,7 @@ type HeldPhase = Pick<WorkflowRunPhase, 'autoOpen'> & { order: number[]; shown: 
 
 /** The phases with every agent where it stood when the hold began: states still update in place,
  *  agents that start meanwhile come after the ones already listed. */
-export function heldWorkflowPhases(
+function heldWorkflowPhases(
   live: readonly WorkflowRunPhase[],
   held: ReadonlyMap<number | null, HeldPhase>
 ): WorkflowRunPhase[] {

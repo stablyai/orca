@@ -69,7 +69,8 @@ export type BotItemAsk = z.infer<typeof BotItemAskSchema>
 
 // Older builds pair answers by the head this writes, so it keeps the link pass, the `**`/`__` pass and
 // the single `*`/`_` pass from before #63060, its single-backtick code-span pass (previews read
-// CommonMark spans), and its strip of one leading block mark (previews strip nested ones).
+// CommonMark spans), its strip of one leading block mark (previews strip nested ones), and an
+// alert's marker line (previews pass over it).
 const HEAD_SINGLE_EMPHASIS = /(^|[^\w*])[*_]([^*_\s][^*_]*?)[*_](?=[^\w*]|$)/g
 
 function headInline(line: string): string {
@@ -93,7 +94,8 @@ export function botItemQuestionLine(text: string): string {
   return firstMarkdownPlainLine(text, {
     inline: headInline,
     codeSpans: headCodeSpans,
-    blockMarks: headBlockMarks
+    blockMarks: headBlockMarks,
+    keepAlertMarker: true
   })
 }
 

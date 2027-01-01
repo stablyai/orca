@@ -26,7 +26,7 @@ import { isFullTrustUIRenderer, isFullTrustUIRendererMainFrame } from './ui'
 export type NativeAppSettingsSource = Pick<NativeSettingsProjection, 'getSettings'>
 
 export type RegisterNativeAppHandlersOptions = {
-  onBeforeRelaunch?: () => void | Promise<void>
+  onBeforeRelaunch?: (reason?: 'windows-administrator') => void | Promise<void>
   /** Ordinary user quit, the same path as the app menu and tray Quit. */
   onQuit?: () => void
 }

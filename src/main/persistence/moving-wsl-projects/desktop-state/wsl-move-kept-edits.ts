@@ -92,7 +92,7 @@ export function listWslMoveKeptEdits(
     for (const text of unsavedDraftFiles(files)) {
       const isHostBound = isHostBoundOpenFile(text)
       const keepsItsPath = hasStayed || isHostBound
-      if (!text.dirtyDraftContent || (isGone && !isHostBound)) {
+      if (text.dirtyDraftContent === undefined || (isGone && !isHostBound)) {
         continue
       }
       const file = keepsItsPath

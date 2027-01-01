@@ -31,7 +31,7 @@ export function buildJiraStatusCatalog(issues: readonly JiraIssue[]): JiraStatus
   return orderJiraStatusCatalog([...statuses.values()])
 }
 
-export function orderJiraStatusCatalog(items: JiraStatusCatalogItem[]): JiraStatusCatalogItem[] {
+function orderJiraStatusCatalog(items: JiraStatusCatalogItem[]): JiraStatusCatalogItem[] {
   return [...items].sort((left, right) => {
     const category =
       (STATUS_CATEGORY_ORDER.get(left.categoryKey) ?? 3) -

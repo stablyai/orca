@@ -9,7 +9,7 @@ import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/ru
 
 export type CapturedRuntimeOwner = string | null | undefined
 
-export function capturedAddRepoExecutionHostId(
+function capturedAddRepoExecutionHostId(
   owner: CapturedRuntimeOwner,
   sshConnectionId?: string | null
 ): ExecutionHostId | undefined {

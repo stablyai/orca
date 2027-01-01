@@ -19,8 +19,13 @@ type Refusal = Extract<WslHostAddResult, { ok: false }>
 
 /** Coded refusals already read well translated; uncoded ones are main's raw text, so shorten them. */
 export function refusalReason(refusal: Refusal): string | null {
+  // WSL's own short reason, when the failed command printed one, says more than "try again".
+  const printed =
+    refusal.errorCode === 'setUpCommandFailed' && refusal.failureDetail
+      ? shortWslFailureReason(refusal.failureDetail)
+      : null
   return refusal.errorCode
-    ? wslHostAddRefusalMessage(refusal)
+    ? (printed ?? wslHostAddRefusalMessage(refusal))
     : shortWslFailureReason(refusal.message)
 }
 

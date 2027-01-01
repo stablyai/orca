@@ -11,7 +11,7 @@ import type { OrcadMigrationDestinationCatalog } from '../../../managed-server/m
 import { isPlainRecord } from '#shared/validation/plain-record'
 import { errorMessage } from '#shared/errors/error-message'
 
-export type WslMoveOwedHostAbort = {
+type WslMoveOwedHostAbort = {
   migrationId: string
   manifestSha256: string
   journalKey: string

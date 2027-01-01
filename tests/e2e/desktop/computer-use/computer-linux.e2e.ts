@@ -3,7 +3,7 @@ import type {
   ComputerActionResult,
   ComputerListWindowsResult,
   ComputerSnapshotResult
-} from '../../../../src/shared/computer/computer-use-runtime-types'
+} from '#shared/computer/computer-use-runtime-types'
 import { ensureGeditLaunched, findRoleIndex, killGedit, openGeditWindow } from './computer-driver'
 import { ensureOrcaRuntimeLaunched, parseJsonOutput, runOrcaCli } from './computer-cli-driver'
 

@@ -44,7 +44,7 @@ const PrebuiltSlotManifestSchema = lazyZodSchema(() =>
   })
 )
 
-export type PrebuiltSlotEntry = z.infer<typeof PrebuiltSlotEntrySchema>
+type PrebuiltSlotEntry = z.infer<typeof PrebuiltSlotEntrySchema>
 type PrebuiltSlotManifest = z.infer<typeof PrebuiltSlotManifestSchema>
 
 type PrebuiltSlotRefusal =
@@ -62,7 +62,7 @@ export type PrebuiltSlotOutcome =
   | { installed: false; slot: string; why: PrebuiltSlotRefusal; detail?: string }
 
 /** Resolve beside the running bundle, independent of install location. */
-export function resolveOrcadPrebuildsDir(entryScript = process.argv[1]): string | null {
+function resolveOrcadPrebuildsDir(entryScript = process.argv[1]): string | null {
   const override = process.env.ORCA_ORCAD_PREBUILDS_DIR
   if (override) {
     return override
@@ -70,7 +70,7 @@ export function resolveOrcadPrebuildsDir(entryScript = process.argv[1]): string 
   return entryScript ? join(dirname(entryScript), 'prebuilds') : null
 }
 
-export function readPrebuiltSlotManifest(prebuildsDir: string): PrebuiltSlotManifest | null {
+function readPrebuiltSlotManifest(prebuildsDir: string): PrebuiltSlotManifest | null {
   let raw: unknown
   try {
     raw = JSON.parse(readFileSync(join(prebuildsDir, 'manifest.json'), 'utf8'))

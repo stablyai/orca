@@ -1,8 +1,5 @@
 import { delimiter } from 'node:path'
-import type {
-  AiVaultAgent,
-  AiVaultScanIssue
-} from '../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultAgent, AiVaultScanIssue } from '#shared/ai-vault/contracts/ai-vault-types'
 import { discoverFiles } from './session-scanner-discovery'
 import { opencodeDiscoveries } from '../scanners/opencode/session-scanner-opencode-sources'
 import { zcodeDiscoveries } from '../scanners/zcode/session-scanner-zcode-sources'
@@ -21,7 +18,7 @@ import { configureOpenCodeWslReaders } from '../scanners/opencode/reader-transpo
 import { scopeOnlyScan, scopeWalksAgentFiles } from '../scope/session-scope-cwd'
 import type { AiVaultScanOptions, SessionFileDiscovery } from '../session-scanner-types'
 import type { UnlimitedSessionIndex } from '../scan-paging/unlimited-session-index'
-import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import { claudeArchiveFilter } from '../scanners/claude/session-scanner-claude-archive'
 
 export async function discoverAiVaultSessionSources(args: {

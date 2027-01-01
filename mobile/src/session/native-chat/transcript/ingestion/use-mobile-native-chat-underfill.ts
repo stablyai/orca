@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { NATIVE_CHAT_MAX_FILL_PAGES } from '../../../../../../src/shared/native-chat/transcript/folding/native-chat-fill-page-limit'
+import { NATIVE_CHAT_MAX_FILL_PAGES } from '#shared/native-chat/transcript/folding/native-chat-fill-page-limit'
 
 type FillBudget = {
   scopeKey: string

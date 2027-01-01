@@ -3,13 +3,13 @@
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalPlainStatusItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../shared/agent-session/journal/agent-session-turn-notice'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '#shared/agent-session/journal/agent-session-turn-notice'
 import {
   automaticSwitchMovedToSentence,
   automaticSwitchNoteClientMessageId
-} from '../../../shared/agent-session/journal/automatic-switch-note'
-import { usageLimitModelFamily } from '../../../shared/agent-session/failures/agent-session-usage-limit'
+} from '#shared/agent-session/journal/automatic-switch-note'
+import { usageLimitModelFamily } from '#shared/agent-session/failures/agent-session-usage-limit'
 import { automaticSwitchCutIdentity } from '../../providers/accounts/automatic-account-switch'
 import type {
   AutomaticAccountSwitchCut,

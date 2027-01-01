@@ -13,13 +13,13 @@ import {
   parseStaticWindowsCmdShimTarget
 } from './codex-cli-static-wrappers'
 
-export type StaticCodexExecutableInput = {
+type StaticCodexExecutableInput = {
   readonly command: string
   readonly prefixArgs: readonly string[]
   readonly customCommand?: boolean
   readonly stamp?: string | null
 }
-export type StaticExecutableClassification = 'static' | 'cwd-sensitive' | 'io-error'
+type StaticExecutableClassification = 'static' | 'cwd-sensitive' | 'io-error'
 
 // Per-directory version-manager shims resolve a different binary per cwd/env.
 const CWD_SENSITIVE_SHIM_PATH =
@@ -148,7 +148,7 @@ async function verifyNativeCodexBinary(
  * `cwd-sensitive` (a standalone custom native binary literally named `codex` without a sidecar
  * cannot be distinguished statically).
  */
-export async function classifyStaticCodexExecutable(
+async function classifyStaticCodexExecutable(
   t: StaticCodexExecutableInput
 ): Promise<StaticExecutableClassification> {
   if (

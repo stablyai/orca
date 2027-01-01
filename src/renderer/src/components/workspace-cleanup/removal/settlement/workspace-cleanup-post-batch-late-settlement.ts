@@ -46,12 +46,12 @@ type PostBatchLateSettlementState = {
   onRowStarted: ((candidate: WorkspaceCleanupCandidate) => void) | undefined
 }
 
-export type PostBatchLateSettlementResultReporter = (
+type PostBatchLateSettlementResultReporter = (
   result: WorkspaceCleanupRemoveResult,
   pendingSettlementFailures?: ReadonlySet<WorkspaceCleanupFailure>
 ) => void
 
-export type PostBatchLateSettlementReporterSelector = (
+type PostBatchLateSettlementReporterSelector = (
   candidate: WorkspaceCleanupLateSettlementCandidate
 ) => WorkspaceCleanupLateSettlementReporter
 
@@ -222,7 +222,9 @@ async function reconcilePostBatchLateSettlement(
     try {
       state.onRowStarted?.(ancestor)
       removal = removeCandidates([ancestor.worktreeId], {
-        approvedCandidates: [ancestor]
+        approvedCandidates: [ancestor],
+        // The child can report hours later; edits made since would look like the approved ones.
+        approvalExpired: true
       })
     } catch (error: unknown) {
       state.blockerIndex.add(ancestor)

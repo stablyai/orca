@@ -21,7 +21,7 @@ export type TerminalMcpCliRequirement =
   /** `--version` is at least this. */
   | { version: string }
 
-export type TerminalMcpCliFact = 'supported' | 'unsupported' | 'unknown'
+type TerminalMcpCliFact = 'supported' | 'unsupported' | 'unknown'
 
 const facts = new BoundedMap<
   string,

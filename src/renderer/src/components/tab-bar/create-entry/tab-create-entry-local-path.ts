@@ -20,7 +20,7 @@ import {
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { TabEntryLocalPlatform } from './tab-create-entry-path-validation'
 
-export type TabEntryAbsolutePathPolicy = {
+type TabEntryAbsolutePathPolicy = {
   allowAbsolutePaths: boolean
   platform: TabEntryLocalPlatform | undefined
 }
@@ -53,7 +53,7 @@ function getLocalTabEntryPlatform(): TabEntryLocalPlatform {
   return getRendererAppPlatform() === 'win32' ? 'windows' : 'posix'
 }
 
-export function isTabEntryAbsolutePathAllowed(
+function isTabEntryAbsolutePathAllowed(
   context: Pick<RuntimeFileOperationArgs, 'connectionId' | 'target'>
 ): boolean {
   // The paired server resolves its own paths; only direct SSH stays blocked.

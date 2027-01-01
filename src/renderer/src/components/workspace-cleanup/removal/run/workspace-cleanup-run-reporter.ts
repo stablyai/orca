@@ -14,7 +14,7 @@ import {
 } from './workspace-cleanup-run-store'
 
 // A timed-out delete that never reports back would hold the run open forever.
-export const WORKSPACE_CLEANUP_PROVISIONAL_CEILING_MS = 5 * 60_000
+const WORKSPACE_CLEANUP_PROVISIONAL_CEILING_MS = 5 * 60_000
 
 export function getWorkspaceCleanupFailureIdentity(
   failure: Pick<WorkspaceCleanupFailure, 'worktreeId' | 'executionHostId'>
