@@ -13,6 +13,7 @@ import {
 } from '../../../shared/rpc-contract/bots-params'
 import { withBotAccount } from '#shared/bots/settings/bot-accounts'
 import type { BotDeleted, BotDeletePlan } from '#shared/bots/deletion/bot-delete-plan'
+import { BOT_DELETE_REPLY_TIMEOUT_MS } from '#shared/bots/deletion/bot-delete-reply-timeout'
 import {
   HOSTS_BEFORE,
   isMethodMissing,
@@ -426,17 +427,9 @@ export async function readBotMemoryHistory(bot: BotRef): Promise<BotMemoryHistor
   return rows
 }
 
-/** The approved requests that changed its SOUL.md, newest first; none from a host too old to keep them. */
+/** The approved requests that changed its SOUL.md, newest first. */
 export const readBotSoulHistory = (bot: BotRef): Promise<BotMemoryHistoryView[]> =>
-  callBotRpc(bot, 'bots.wishes.soulHistory', { botId: bot.id }).then(
-    ({ rows }) => rows,
-    (error: unknown) => {
-      if (isMethodMissing(error, HOSTS_BEFORE.v1_4_330)) {
-        return []
-      }
-      throw error
-    }
-  )
+  callBotRpc(bot, 'bots.wishes.soulHistory', { botId: bot.id }).then(({ rows }) => rows)
 
 /** Undoes one change; false when the file no longer had anything of it to undo. */
 export const undoBotMemoryChange = (bot: BotRef, id: string): Promise<boolean> =>
@@ -464,7 +457,12 @@ export const deleteBot = async (
   bot: BotRef,
   params: Omit<BotDeleteParams, 'botId'> = {}
 ): Promise<BotDeleted> => {
-  const deleted = await callBotRpc(bot, 'bots.delete', { ...params, botId: bot.id })
+  const deleted = await callBotRpc(
+    bot,
+    'bots.delete',
+    { ...params, botId: bot.id },
+    { responseTimeoutMs: BOT_DELETE_REPLY_TIMEOUT_MS }
+  )
   await refreshBotHost(bot.hostId)
   return deleted
 }

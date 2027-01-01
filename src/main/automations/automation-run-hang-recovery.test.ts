@@ -268,6 +268,41 @@ describe('a run that never launches', () => {
     service.stop()
   })
 
+  it('does not launch an edited prompt for a queued occurrence removed before restart', async () => {
+    const { store, automation } = await storeWithAutomation()
+    const held = store.parts.automations.createAutomationRun(
+      automation,
+      Date.parse('2026-11-30T09:30:00Z'),
+      'scheduled'
+    )
+    store.updateAutomation(automation.id, {
+      prompt: 'Tomorrow only',
+      rrule: '0 12 * * *',
+      dtstart: Date.parse('2026-12-01T12:00:00Z')
+    })
+    await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
+    await closeTestStores()
+    const reopened = await createStore()
+    const launch = vi.fn(async () => ({ workspaceId: 'r1::wt1', terminalSessionId: 'tab-1' }))
+    const onRunNotLaunched = vi.fn()
+    const service = new AutomationService(reopened, {
+      terminalLauncher: { launch, available: () => true },
+      onRunNotLaunched
+    })
+    service.start()
+    try {
+      await vi.waitFor(() =>
+        expect(reopened.listAutomationRuns(automation.id)).toMatchObject([
+          { id: held.id, status: 'skipped_unavailable', errorCode: 'automationChanged' }
+        ])
+      )
+      expect(launch).not.toHaveBeenCalled()
+      expect(onRunNotLaunched).not.toHaveBeenCalled()
+    } finally {
+      service.stop()
+    }
+  })
+
   // Why both: an offset already passed leaves the row to the due pass, one still running launches it.
   it.each([0, 150_000])(
     'launches a run created before the schedule advanced exactly once (offset %i ms)',

@@ -286,8 +286,8 @@ export async function startDesktopBackendRuntimeHost(args: {
           awaitAfterProfileSave
         })
       },
-      helperRuntime: createBackendBunRuntime((path, held) => {
-        void notifyHost({ op: 'bunAotRuntime', path, held })
+      helperRuntime: createBackendBunRuntime((path, held, proven) => {
+        void notifyHost({ op: 'bunAotRuntime', path, held, proven })
       }),
       prepareCliLauncher: async () => {},
       prepareSecrets: async () => {

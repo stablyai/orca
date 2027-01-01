@@ -101,6 +101,7 @@ export function MobileBotTemplatesSheet(props: {
         {pill(null, t('bots.templates.allCategories', 'All'))}
         {BOT_TEMPLATE_CATEGORIES.map((entry) => pill(entry, label(entry)))}
       </ScrollView>
+      <SheetTopFade list={list} />
       <ScrollView
         ref={list}
         style={styles.page}
@@ -156,7 +157,6 @@ export function MobileBotTemplatesSheet(props: {
         </ListGroup>
       </ScrollView>
       <SearchScroll key={category} query={query} list={list} />
-      <SheetTopFade list={list} />
     </View>
   )
 

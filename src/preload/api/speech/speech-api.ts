@@ -39,6 +39,8 @@ export type SpeechApi = {
   stopDictation: (sessionId?: string) => Promise<void>
   /** Drops the session's audio and any text it hasn't returned yet, without transcribing the rest. */
   cancelDictation: (sessionId: string) => Promise<void>
+  /** Keeps this computer's display on while recording; absent in the paired web client. */
+  setScreenAwake?: (recording: boolean) => void
   /** Absent in the paired web client: its host cleans up inside `speech.dictation.finish`. */
   cleanUpDictation?: (
     text: string,

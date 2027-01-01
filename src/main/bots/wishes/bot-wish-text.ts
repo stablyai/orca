@@ -11,7 +11,7 @@ import { botMemoryLineFact } from '#shared/bot-memory-line-fact'
 import type { BotWishEdit, BotWishFit, BotWishPage } from '#shared/bots/wishes/bot-wish'
 import type { StoredWish } from './bot-wish-store'
 
-export type BotWishReading = Pick<BotWishPage, 'text'> & { fit: BotWishFit }
+export type BotWishReading = Pick<BotWishPage, 'text' | 'today'> & { fit: BotWishFit }
 
 /** The text with the edit made; 'there' when it has it already, null when its lines aren't there once. */
 type Edited = { text: string } | 'there' | null
@@ -91,4 +91,52 @@ export function readBotWish(
     after = applyBotMemoryChange(before, botMemoryChange(before, after))
   }
   return after === before ? { fit: 'there' } : { fit: 'fits', text: { before, after } }
+}
+
+/** The one line an edit list replaces or takes out, and with what; null when it is about anything else. */
+function singleLine(edits: readonly BotWishEdit[]): BotWishEdit | null {
+  const [edit, ...more] = edits
+  return edit?.old && more.length === 0 && !LINE_BREAK.test(edit.old + edit.next) ? edit : null
+}
+
+/** Today's line in the place of the one a wish names, and the text with the wish there instead. Only when both
+ *  changes are about one and the same single line, the one approved since stands there once, and a yes
+ *  changes nothing but that line. */
+export function readNewerLine(
+  wish: StoredWish,
+  text: string,
+  others: readonly StoredWish[]
+): Pick<BotWishReading, 'text' | 'today'> {
+  const edit = singleLine(wish.edits)
+  if (!edit) {
+    return {}
+  }
+  // Of the memory, as many as a yes takes out.
+  const times = (line: string, within = text): number =>
+    wish.file === 'soul'
+      ? within.split(LINE_BREAK).filter((other) => other === line).length
+      : dropBotMemoryFact(within, line).dropped
+  const [newer, ...competing] = others.filter(
+    ({ file, edits, decided }) =>
+      file === wish.file &&
+      decided?.how === 'yes' &&
+      decided.at > wish.createdAt &&
+      edits.some(({ old }) => times(edit.old, old) > 0)
+  )
+  const line = newer && singleLine(newer.edits)?.next
+  if (!line || competing.length > 0 || times(edit.old) > 0 || times(line) !== 1) {
+    return {}
+  }
+  const placed = readBotWish({ ...wish, edits: [{ ...edit, old: line }] }, text).text
+  if (!placed) {
+    return {}
+  }
+  const [was, now] = [rawLines(placed.before), rawLines(placed.after)]
+  const at = was.findIndex((other) => times(line, other) > 0)
+  const shown = edit.next ? now.slice(at, at + 1) : []
+  const onlyThat =
+    was.toSpliced(at, 1, ...shown).join('') === placed.after &&
+    shown.length === (edit.next ? 1 : 0) &&
+    shown.every((other) => times(edit.next, other) === 1)
+  return onlyThat ? { today: { line, askedBy: newer.askedBy }, text: placed } : {}
 }
