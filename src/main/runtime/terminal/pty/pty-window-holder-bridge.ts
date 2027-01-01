@@ -70,7 +70,7 @@ export type MovePtyToWindowOptions = {
   allowUnheldFallback?: boolean
 }
 
-export type ActivePtyWindowHolderBridges = {
+type ActivePtyWindowHolderBridges = {
   resolveHolderWindow: (ptyId: string) => PtyRendererDelivery | null
   movePtyToWindow: (
     ptyId: string,

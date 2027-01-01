@@ -1,17 +1,21 @@
 import type { StorePartsPick } from '../persistence/loading-store/store-parts'
 import type { Automation } from '../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../shared/automations/history/automation-run'
+import {
+  isFinalAutomationRunStatus,
+  type AutomationRun
+} from '../../shared/automations/history/automation-run'
 import { runHasEvent, type AutomationRunEvent } from '../../shared/automation-event-triggers'
 import type { Store } from '../persistence/loading-store/store'
 import type { AutomationRunWriter } from './run-history/run-writer'
 import type { AutomationRunTargetResult } from './ownership/run-target-resolution'
-import { earlierRunWaitsInChat } from './dispatch/earlier-run-waits'
+import { earlierRunWaitsInChat, runWaitsAtLimit } from './dispatch/earlier-run-waits'
 import { missedBeyondGrace, recordMissedRun } from './dispatch/dispatch-refusal'
 import {
   automationRunFailure,
   type AutomationRunFailure
 } from '../../shared/automations/history/automation-run-failure-copy'
-import { onceClaimed, onceHasRetryableStartFailure } from '../../shared/automation-once'
+import { onceClaimed, onceHasRetryableStartFailure, waitMadeAt } from '../../shared/automation-once'
+import { isAutomationMovingToWsl } from '../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import { scheduledStartRetryDue } from '../../shared/automations/scheduling/automation-start-retry'
 
 /** What a wait does beyond a run, whose run row is how its chat shows it ended: its expiry with no
@@ -90,6 +94,10 @@ export async function runScheduledOccurrence(
   // Fold recurring refusals before creating rows so they do not evict real run history.
   const target = ctx.resolveTarget(automation)
   const refusal = await ctx.describeRefusal(target, automation, 'scheduled')
+  // The move can have locked the project during that check.
+  if (isAutomationMovingToWsl(automation)) {
+    return
+  }
   // Once WSL owns the schedule, avoid churning skips on the retained local copy.
   if (refusal?.errorCode === 'wslMoveOwnedByHost') {
     await ctx.runs.advanceNextRun(automation.id, now)
@@ -135,7 +143,10 @@ export async function retryScheduledStart(
   }
   const target = ctx.resolveTarget(automation)
   // A refusal records nothing: the failed run already shows, and a later tick asks again.
-  if (await ctx.describeRefusal(target, automation, 'scheduled')) {
+  if (
+    (await ctx.describeRefusal(target, automation, 'scheduled')) ||
+    isAutomationMovingToWsl(automation)
+  ) {
     return
   }
   // Run now may have started during that check.
@@ -221,8 +232,9 @@ export async function runForEvent(
   }
   if (gate && 'skip' in gate) {
     return await ctx.inLane(automationId, async () => {
-      const automation = takingAutomation(ctx.store, automationId, event)
-      const claimed = automation?.once && onceClaimed(ctx.store.listAutomationRuns(automationId))
+      const automation = matchingAutomation(ctx.store, automationId, event)
+      const claimed =
+        automation?.once && onceClaimed(automation, ctx.store.listAutomationRuns(automationId))
       return automation && !claimed && !eventRun(ctx.store, automationId, event)
         ? await recordMissedRun({
             runs: ctx.runs,
@@ -249,16 +261,29 @@ async function admitEvent(
   gate: EventStartGate | undefined
 ): Promise<EventAdmission | null> {
   const automation = takingAutomation(ctx.store, automationId, event)
-  // A wait whose run started (or is retrying a failed start) takes nothing more.
-  const existingRuns = automation?.once ? ctx.store.listAutomationRuns(automationId) : null
-  if (
-    !automation ||
-    (existingRuns && (onceClaimed(existingRuns) || onceHasRetryableStartFailure(existingRuns)))
-  ) {
+  if (!automation) {
     return null
   }
   const seen = eventRun(ctx.store, automationId, event)
-  const folded = seen ?? (await ctx.runs.foldEvent(automationId, event))
+  // A wait here has no live run of its own; one from its old schedule must not take its event.
+  let folded = seen ?? null
+  if (!folded && !automation.once && event.subject !== undefined) {
+    const active = ctx.store
+      .listAutomationRuns(automationId)
+      .find(
+        (run) =>
+          run.trigger === 'event' &&
+          run.event?.subject === event.subject &&
+          !isFinalAutomationRunStatus(run.status)
+      )
+    // An unreadable chat may be waiting with its prompt already sent, so it takes no new event.
+    if (
+      active &&
+      !(active.status === 'dispatched' && (await runWaitsAtLimit(active).catch(() => true)))
+    ) {
+      folded = await ctx.runs.foldEvent(automationId, active.id, event)
+    }
+  }
   if (folded) {
     return { run: folded }
   }
@@ -292,18 +317,34 @@ async function admitEvent(
   return { run, launch: { automation, target } }
 }
 
-/** The automation, while it takes the event; one from before it existed (a source's late resend) starts nothing. */
-export function takingAutomation(
+/** A source's late resend from before the automation existed or became a wait starts nothing. */
+function matchingAutomation(
   store: Pick<Store, 'listAutomations'>,
   automationId: string,
   event: AutomationRunEvent
 ): Automation | null {
   const automation = store.listAutomations().find((entry) => entry.id === automationId)
   return automation?.enabled &&
-    event.occurredAt >= automation.createdAt &&
+    event.occurredAt >= waitMadeAt(automation) &&
     automation.on?.some((trigger) => trigger.id === event.triggerId)
     ? automation
     : null
+}
+
+/** The automation, while the event may start or be given its work. */
+export function takingAutomation(
+  store: Pick<Store, 'listAutomations' | 'listAutomationRuns'>,
+  automationId: string,
+  event: AutomationRunEvent
+): Automation | null {
+  const automation = matchingAutomation(store, automationId, event)
+  if (!automation?.once) {
+    return automation
+  }
+  const runs = store.listAutomationRuns(automationId)
+  return onceClaimed(automation, runs) || onceHasRetryableStartFailure(automation, runs)
+    ? null
+    : automation
 }
 
 /** The run the source event already reached, if any. */
@@ -329,7 +370,7 @@ async function recordRunInTurn(
   chat: EventInTurn['inTurn']
 ): Promise<AutomationRun | null> {
   return await ctx.inLane(automationId, async () => {
-    const automation = takingAutomation(ctx.store, automationId, event)
+    const automation = matchingAutomation(ctx.store, automationId, event)
     if (!automation || eventRun(ctx.store, automationId, event)) {
       return null
     }

@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { QueryClient, QueryKey } from '@tanstack/react-query'
-import { githubRepoIdentityKey } from '../../../../../../src/shared/github/repositories/repository-identity-key'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
 import type { ConnectionState } from '../../../../transport/connection/connection-state'
 import { isLogicalClientCutoverError } from '../../../../transport/connection/logical-client-cutover-error'
 import { isRpcDeliveryUnknown } from '../../../../transport/rpc/rpc-delivery-ambiguity'
@@ -8,7 +8,8 @@ import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import type { UnvalidatedRpcRequestPort } from '../../../../transport/rpc/unvalidated-rpc-request-port'
 import type { GitHubPrRepoSlug } from '../../github-operations/github-pr-repo-slug'
 import { defineHostMutation, useHostMutation } from '../../../../query/host-mutation'
-import type { GitLabProjectRef } from '../../../../../../src/shared/gitlab/gitlab-types'
+import { useRefusalExpiry } from '../../../../query/offline-refusal'
+import type { GitLabProjectRef } from '#shared/gitlab/gitlab-types'
 import { fetchUpdatePRBody, fetchUpdatePRTitle } from '../../github-operations/github-pr-mutations'
 import { fetchUpdateGitLabMR } from '../mobile-gitlab-mr-rpc'
 import type { PrSidebarProvider } from '../mobile-pr-sidebar-state'
@@ -26,9 +27,9 @@ import {
   type PrQueryScope
 } from '../mobile-pr-queries'
 
-export type PrTextField = 'title' | 'body'
+type PrTextField = 'title' | 'body'
 
-export type PrTextActionInput = {
+type PrTextActionInput = {
   provider?: PrSidebarProvider
   hostId: string
   client: RpcClient | null
@@ -51,9 +52,9 @@ type PrTextWriteVars = {
   text: string
   /** The text shown at Save, which a refusal puts back. */
   previous: string
-  /** The text the edit started from, so GitLab keeps what others wrote since. */
+  /** The text the edit started from, so the save keeps what others wrote since. */
   base: string
-  /** Bodies of this edit that GitLab may already hold; each send adds its own. */
+  /** Bodies of this edit that may already be saved; each send adds its own. */
   sentBodies: string[]
   summaryKey: QueryKey | null
   detailsKey: QueryKey | null
@@ -75,19 +76,21 @@ async function sendTextWrite(client: RpcClient, vars: PrTextWriteVars): Promise<
         throw error
       })
   }
+  const bodyEdit = { body: text, baseBody: vars.base, unconfirmedBodies: [...vars.sentBodies] }
   const outcome =
     provider === 'gitlab'
       ? await fetchUpdateGitLabMR(trackedClient, worktreeId, {
           iid: prNumber,
-          updates:
-            vars.field === 'title'
-              ? { title: text }
-              : { body: text, baseBody: vars.base, unconfirmedBodies: [...vars.sentBodies] },
+          updates: vars.field === 'title' ? { title: text } : bodyEdit,
           projectRef: gitlabProject
         })
       : vars.field === 'title'
         ? await fetchUpdatePRTitle(trackedClient, worktreeId, { prNumber, title: text, prRepo })
-        : await fetchUpdatePRBody(trackedClient, worktreeId, { prNumber, body: text, prRepo })
+        : await fetchUpdatePRBody(trackedClient, worktreeId, {
+            prNumber,
+            updates: bodyEdit,
+            prRepo
+          })
   if ((outcome.ok || !outcome.bodyNotSent) && !vars.sentBodies.includes(text)) {
     vars.sentBodies.push(text)
   }
@@ -116,13 +119,12 @@ function writeText(queryClient: QueryClient, vars: PrTextWriteVars, text: string
   }
 }
 
-// The host merges in what others wrote, so only a re-read shows what GitLab holds.
-const isMergedWrite = (vars: PrTextWriteVars): boolean =>
-  vars.provider === 'gitlab' && vars.field === 'body'
+// The host merges in what others wrote, so only a re-read shows what was saved.
+const isMergedWrite = (vars: PrTextWriteVars): boolean => vars.field === 'body'
 const mergedDetailsKeys = (vars: PrTextWriteVars): QueryKey[] =>
   isMergedWrite(vars) && vars.detailsKey ? [vars.detailsKey] : []
 
-// The saved text is the whole change, except where GitLab merged it; a refusal puts the old text back.
+// A saved title is the whole change, but the host may merge a description; a refusal puts the old text back.
 const prTextWrite = defineHostMutation({
   offline: 'draft',
   send: sendTextWrite,
@@ -131,7 +133,7 @@ const prTextWrite = defineHostMutation({
   optimistic: {
     keys: (_hostId, vars: PrTextWriteVars) =>
       [vars.summaryKey, vars.detailsKey].filter((key): key is QueryKey => key !== null),
-    // An editor opened during a merged write must start from what GitLab had, not from unsaved text.
+    // An editor opened during a merged write must start from the saved text, not from unsaved text.
     apply: (queryClient, _hostId, vars) => {
       if (!isMergedWrite(vars)) {
         writeText(queryClient, vars, vars.text)
@@ -152,7 +154,7 @@ const prTextWrite = defineHostMutation({
   invalidates: (_hostId, vars) => mergedDetailsKeys(vars)
 })
 
-// Title and description edits share one in-flight lock: both rewrite the same PR.
+// Title and description edits for one PR share an in-flight lock: both rewrite that PR.
 export function useMobilePrTextAction(input: PrTextActionInput) {
   const t = useMobileTranslation()
   const {
@@ -166,11 +168,12 @@ export function useMobilePrTextAction(input: PrTextActionInput) {
     gitlabProject = null,
     queries
   } = input
-  const [saving, setSaving] = useState(false)
+  const [savingKeys, setSavingKeys] = useState<ReadonlySet<string>>(() => new Set())
   const [error, setError] = useState<string | { kind: 'disconnected' | 'updateFailed' } | null>(
     null
   )
-  const inFlightRef = useRef(false)
+  // A save still out for one PR must not lock another PR's editor.
+  const inFlightRef = useRef<Set<string>>(new Set())
   const [ownership] = useState(createPrTextEditOwnership)
   // By edit, not by sheet: a reopened sheet goes on with the same edit.
   const [sentBodiesByEdit] = useState(() => new Map<string, string[]>())
@@ -183,9 +186,13 @@ export function useMobilePrTextAction(input: PrTextActionInput) {
   useLayoutEffect(() => {
     identityRef.current = identity
   })
+  const saving = savingKeys.has(identity)
   const { mutate, blockedOffline } = useHostMutation(prTextWrite, { hostId, client })
   const ready = client !== null && connState === 'connected' && !blockedOffline
   const keys = useMemo(() => prQueryKeys(queries), [queries])
+  useRefusalExpiry(typeof error === 'object' && error?.kind === 'disconnected', ready, () =>
+    setError(null)
+  )
 
   const write = useCallback(
     async (
@@ -202,7 +209,7 @@ export function useMobilePrTextAction(input: PrTextActionInput) {
       if (!params) {
         return true
       }
-      if (inFlightRef.current) {
+      if (inFlightRef.current.has(identity)) {
         return false
       }
       // Offline Save must explain failure and leave the editor open rather than silently do nothing.
@@ -211,8 +218,8 @@ export function useMobilePrTextAction(input: PrTextActionInput) {
         setError({ kind: 'disconnected' })
         return false
       }
-      inFlightRef.current = true
-      setSaving(true)
+      inFlightRef.current.add(identity)
+      setSavingKeys((prev) => new Set(prev).add(identity))
       setError(null)
       triggerSelection()
       const isCurrent = (): boolean => identityRef.current === identity
@@ -238,8 +245,15 @@ export function useMobilePrTextAction(input: PrTextActionInput) {
         }
         return false
       } finally {
-        inFlightRef.current = false
-        setSaving(false)
+        inFlightRef.current.delete(identity)
+        setSavingKeys((prev) => {
+          if (!prev.has(identity)) {
+            return prev
+          }
+          const next = new Set(prev)
+          next.delete(identity)
+          return next
+        })
       }
     },
     [gitlabProject, identity, keys, mutate, prNumber, prRepo, provider, ready, worktreeId]
@@ -265,7 +279,7 @@ export function useMobilePrTextAction(input: PrTextActionInput) {
       typeof error === 'string' || error === null
         ? error
         : error.kind === 'disconnected'
-          ? t('session.usePrTitleAction.disconnected', 'Not connected to desktop.')
+          ? t('common.offline.nothingChanged', 'Can’t reach your computer. Nothing was changed.')
           : t('session.usePrTextAction.updateFailed', 'Failed to update pull request.'),
     // Opening or cancelling an editor starts a new edit, so an older Save cannot close it.
     clearError: useCallback(() => {

@@ -13,7 +13,7 @@ import { isFileMissing } from '#shared/errors/errno-code'
 
 const RECORD_MAX_BYTES = 16 * 1024
 
-export function orcadIdleStopRecordPath(userDataPath: string): string {
+function orcadIdleStopRecordPath(userDataPath: string): string {
   return join(userDataPath, ORCAD_IDLE_STOP_RECORD_FILENAME)
 }
 

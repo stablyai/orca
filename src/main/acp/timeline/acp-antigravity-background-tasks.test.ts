@@ -35,6 +35,25 @@ function createHarness(dialect: AcpDialect = ANTIGRAVITY_ACP_DIALECT) {
   return { translator, childWork, evidence, apply, update, blocks }
 }
 
+function expectCommandReport(
+  h: ReturnType<typeof createHarness>,
+  at: number,
+  id: string,
+  stop = false
+) {
+  expect(h.translator.usageLimitWork(at)).toEqual({ command: true, schedule: false })
+  const report = h.update(
+    { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Test result' } },
+    at + 100
+  )
+  expect(report.find((event) => event.type === 'turn.open')).toMatchObject({ originCallIds: [id] })
+  const end = stop
+    ? h.translator.endAgentTurn(at + 200, 'cancelled', 'stop')
+    : h.translator.endAgentTurn(at + 200)
+  h.apply(end, at + 200)
+  expect(h.translator.usageLimitWork(at + 201)).toBeUndefined()
+}
+
 describe('Antigravity in-turn background command handoff', () => {
   it('surfaces a backgrounded execute call mid-turn and settles both card and live dock on completion', () => {
     const h = createHarness()
@@ -218,9 +237,11 @@ describe('Antigravity in-turn background command handoff', () => {
     h.translator.openPrompt('msg-2', 70_000)
     h.update(daemon('call_cancelled'), 70_100)
     h.update(started, 70_200)
+    h.apply(h.translator.promptResult('msg-2', { stopReason: 'end_turn' }, 70_300), 70_300)
     expect(h.blocks(h.update(terminated('call_cancelled'), 131_000))).toEqual([
       expect.objectContaining({ taskId: 'call_cancelled', state: 'blocked', error: REPORT })
     ])
+    expect(h.translator.usageLimitWork(131_001)).toBeUndefined()
   })
 
   it('settles in-turn tasks on cancel or prompt error and removes daemon tasks from live dock at end_turn', () => {
@@ -324,6 +345,8 @@ describe('Antigravity in-turn background command handoff', () => {
     expect(daemon.childWork.restated(1_100)).toEqual([])
     expect(daemon.translator.backgroundTasks.runningIds).toEqual(['call_daemon'])
     expect(daemon.translator.isSyntheticBackgroundTask('call_daemon')).toBe(true)
+    const later = 48 * 60 * 60_000
+    expect(daemon.translator.usageLimitWork(later)?.command).toBe(true)
 
     const daemonExited = daemon.update(
       {
@@ -334,12 +357,213 @@ describe('Antigravity in-turn background command handoff', () => {
         rawOutput: { exit_code: 0 },
         content: [{ type: 'content', content: { type: 'text', text: 'daemon done' } }]
       },
-      30_100
+      later + 100
     )
     expect(daemon.blocks(daemonExited)).toEqual([
       expect.objectContaining({ taskId: 'call_daemon', state: 'done', summary: 'daemon done' })
     ])
     expect(daemon.translator.backgroundTasks.runningIds).toEqual([])
-    expect(daemon.childWork.restated(30_200)).toEqual([])
+    expect(daemon.childWork.restated(later + 200)).toEqual([])
+    expectCommandReport(daemon, later + 200, 'call_daemon')
   })
 })
+
+it.each([
+  ['same', true],
+  ['earlier', true],
+  ['same', false],
+  ['earlier', false],
+  ['expired', false],
+  ['late tick', false]
+] as const)(
+  'keeps the %s-turn schedule and command reports after quota with automatic continuation %s',
+  (when, autoContinue) => {
+    const h = createHarness()
+    h.translator.openPrompt('msg', 10)
+    h.update(
+      {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'cmd',
+        name: 'run_command',
+        kind: 'execute',
+        title: 'server',
+        status: 'in_progress',
+        rawInput: { CommandLine: 'server', IsDaemon: true }
+      },
+      100
+    )
+    h.update(
+      {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'timer',
+        name: 'schedule',
+        title: 'schedule',
+        kind: 'other',
+        status: 'in_progress',
+        rawInput:
+          when === 'late tick'
+            ? { CronExpression: '@every 4000s', IsDaemon: true }
+            : { DurationSeconds: 600, IsDaemon: true }
+      },
+      200
+    )
+    if (when === 'earlier') {
+      h.update(
+        { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Running.' } },
+        220
+      )
+      h.apply(h.translator.promptResult('msg', { stopReason: 'end_turn' }, 250), 250)
+      h.translator.openPrompt('next', 280)
+    }
+    h.update(
+      {
+        sessionUpdate: 'agent_message_chunk',
+        content: { type: 'text', text: '\n⚠ You have exhausted your quota on this model.\n' }
+      },
+      300
+    )
+    const end = h.apply(
+      h.translator.promptResult(
+        when === 'earlier' ? 'next' : 'msg',
+        { stopReason: 'end_turn' },
+        400
+      ),
+      400
+    )
+    if (when === 'same') {
+      expect(h.blocks(end)).toContainEqual(
+        expect.objectContaining({ taskId: 'timer', state: 'unverifiable' })
+      )
+    }
+    expect(h.translator.usageLimitWork(500)).toEqual({ command: true, schedule: true })
+    const elapsed = when === 'expired' || when === 'late tick' ? 4_000_000 : 0
+    if (elapsed) {
+      h.translator.ownership.tools.backgrounded.hasUnverified(elapsed)
+    }
+    h.update(
+      {
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'timer',
+        status: when === 'late tick' ? 'in_progress' : 'completed'
+      },
+      elapsed + 600
+    )
+    expect(h.translator.usageLimitWork(elapsed + 605)?.schedule).toBe(!elapsed)
+    const report = h.update(
+      { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Timer fired.' } },
+      elapsed + 610
+    )
+    expect(report.find((event) => event.type === 'turn.open')).toMatchObject({
+      originCallIds: ['timer']
+    })
+    if (elapsed) {
+      return
+    }
+    h.apply(h.translator.endAgentTurn(620), 620)
+    expect(h.translator.usageLimitWork(700)?.command).toBe(true)
+    if (autoContinue) {
+      h.translator.openPrompt('reset', 20_000)
+      h.apply(h.translator.promptResult('reset', { stopReason: 'end_turn' }, 21_000), 21_000)
+    }
+    expect(h.translator.usageLimitWork(4_000_000)?.command).toBe(true)
+    h.update(
+      {
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'cmd',
+        status: when === 'same' ? 'failed' : 'completed'
+      },
+      4_000_100
+    )
+    expectCommandReport(h, 4_000_200, 'cmd', when === 'same')
+  }
+)
+
+it.each(['one-shot cron', '20s cron', '5m timer', '40m timer'] as const)(
+  'keeps a %s through its wake and bounds the hold after a quota failure',
+  (kind) => {
+    const h = createHarness()
+    const start = kind === '20s cron' ? 90 * 60_000 : 60_000
+    const work = (at: number) => h.translator.usageLimitWork(at)
+    const quota = (at: number) =>
+      h.update(
+        {
+          sessionUpdate: 'agent_message_chunk',
+          content: { type: 'text', text: '\n⚠ You have exhausted your quota on this model.\n' }
+        },
+        at
+      )
+    h.translator.openPrompt('schedule', 10)
+    h.update(
+      {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'timer',
+        name: 'schedule',
+        title: 'schedule',
+        kind: 'other',
+        status: 'in_progress',
+        rawInput:
+          kind === 'one-shot cron'
+            ? { IsDaemon: true, CronExpression: '@every 60s', MaxIterations: 1 }
+            : kind === '20s cron'
+              ? { IsDaemon: true, CronExpression: '@every 20s' }
+              : { DurationSeconds: kind === '5m timer' ? 300 : 2400 }
+      },
+      100
+    )
+    h.apply(h.translator.promptResult('schedule', { stopReason: 'end_turn' }, 200), 200)
+    expect(work(start - 200)).toEqual({ command: false, schedule: true })
+    const update = (status: string, at: number) =>
+      h.update({ sessionUpdate: 'tool_call_update', toolCallId: 'timer', status }, at)
+    if (kind === 'one-shot cron') {
+      update('completed', start)
+      expect(work(start + 1)?.schedule).toBe(true)
+      h.update(
+        { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Timer fired.' } },
+        start + 500
+      )
+      h.apply(h.translator.endAgentTurn(start + 600), start + 600)
+      expect(work(start + 601)).toBeUndefined()
+      return
+    }
+    h.translator.openPrompt('limited', start - 100)
+    quota(start - 1)
+    h.apply(h.translator.promptResult('limited', { stopReason: 'end_turn' }, start), start)
+    if (kind === '5m timer') {
+      expect(work(300_000 - 1)).toEqual({ command: false, schedule: true })
+      update('completed', 300_000)
+      expect(work(300_000)).toEqual({ command: false, schedule: true })
+      expect(work(start + 899_999)?.schedule).toBe(true)
+      expect(work(start + 900_000)).toBeUndefined()
+      return
+    }
+    if (kind === '20s cron') {
+      for (let elapsed = 20_000; elapsed < 900_000; elapsed += 20_000) {
+        const at = start + elapsed
+        update('in_progress', at - 3)
+        h.update(
+          { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Timer fired.' } },
+          at - 2
+        )
+        quota(at - 1)
+        h.apply(h.translator.endAgentTurn(at), at)
+      }
+    }
+    expect(work(start + 899_999)).toEqual({ command: false, schedule: true })
+    expect(work(start + 900_000)).toBeUndefined()
+    expect(h.translator.backgroundTasks.runningIds).toEqual(['timer'])
+    if (kind === '40m timer') {
+      h.translator.openPrompt('recovered', start + 910_000)
+      h.apply(
+        h.translator.promptResult('recovered', { stopReason: 'end_turn' }, start + 911_000),
+        start + 911_000
+      )
+      h.translator.openPrompt('limited-again', start + 920_000)
+      quota(start + 921_000)
+      h.apply(
+        h.translator.promptResult('limited-again', { stopReason: 'end_turn' }, start + 922_000),
+        start + 922_000
+      )
+      expect(work(start + 923_000)).toEqual({ command: false, schedule: true })
+    }
+  }
+)

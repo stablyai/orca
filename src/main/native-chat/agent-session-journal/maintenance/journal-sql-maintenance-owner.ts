@@ -38,18 +38,18 @@ export function createJournalSqlMaintenance(
   // Writes turned back on: the saved-output pass resumes from its cursor.
   writer.onStoredOutputWrites = (enabled) => enabled && maintenance.storedOutput.resume()
   if (legacySource !== null) {
-    const retirement = new JournalLegacyRetirement(
-      legacySource,
+    const retirement = new JournalLegacyRetirement({
+      directory: legacySource,
       writer,
       readers,
       // A conversion the proof waits on keeps periodic cleanup running, as idle conversion does.
-      { ensure: (id, foreground) => maintenance.serviceWhile(conversions.ensure(id, foreground)) },
-      () => maintenance.boundary(),
-      options.onMaintenanceError,
-      undefined,
-      undefined,
-      (started) => maintenance.rest(started)
-    )
+      conversions: {
+        ensure: (id, foreground) => maintenance.serviceWhile(conversions.ensure(id, foreground))
+      },
+      boundary: () => maintenance.boundary(),
+      report: options.onMaintenanceError,
+      rest: (started) => maintenance.rest(started)
+    })
     maintenance.stopped.signal.addEventListener('abort', () => retirement.stop(), { once: true })
     maintenance.legacy = retirement
     const start = maintenance.start.bind(maintenance)

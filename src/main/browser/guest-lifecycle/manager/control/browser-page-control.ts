@@ -34,7 +34,7 @@ export class BrowserPageControl {
       BrowserGuestLookup,
       | 'guestIdByPageId'
       | 'worktreeIdByPageId'
-      | 'popupOwnerByGuestId'
+      | 'popupGuestIdsByTabId'
       | 'policyAttachedGuestIds'
       | 'rendererForPage'
       | 'owningPageId'
@@ -176,25 +176,28 @@ export class BrowserPageControl {
 
   /** Credits a guest's activating input (or a DOM-activated tap) to the command delivering it, under the tab a link it opens would join. */
   creditPageInput(guestWebContentsId: number): void {
-    clearStreamedBrowserClipboardCreditForCaller(
-      guestWebContentsId,
-      this.isPersonCommandRunning(guestWebContentsId)
-    )
+    const listedPageId = this.listedPages.listedPageId(guestWebContentsId)
+    const isPersonCommand = this.inputCredit.isRunningPersonCommand(listedPageId)
+    clearStreamedBrowserClipboardCreditForCaller(guestWebContentsId, isPersonCommand)
     if (this.inputCredit.idle) {
       return
     }
+    const ownerTabId = this.guests.owningPageId(guestWebContentsId)
     // A viewer's click or tap arrives injected, like an agent's, but is the person's own input.
-    if (this.isPersonCommandRunning(guestWebContentsId)) {
+    if (isPersonCommand) {
       this.releaseAgentLead(
         resolveBrowserRouteGuestPopupOpener(guestWebContentsId) ?? guestWebContentsId
       )
+      if (ownerTabId) {
+        // While an agent command runs in the tab, what the page prints may be that command's.
+        this.inputCredit.creditInput(ownerTabId, listedPageId, {
+          printable: () => !this.isAgentCommandRunningInTab(ownerTabId)
+        })
+      }
+      return
     }
-    const ownerTabId = this.guests.owningPageId(guestWebContentsId)
     if (ownerTabId) {
-      // While an agent command runs in the tab, what the page prints may be that command's.
-      this.inputCredit.creditInput(ownerTabId, this.listedPages.listedPageId(guestWebContentsId), {
-        printable: !this.isAgentCommandRunningInTab(ownerTabId)
-      })
+      this.inputCredit.withdraw(ownerTabId)
     }
   }
 
@@ -264,8 +267,12 @@ export class BrowserPageControl {
     if (this.agentActivity.isExecuting(browserTabId)) {
       return true
     }
-    for (const [popupId, owner] of this.guests.popupOwnerByGuestId) {
-      if (owner.browserTabId === browserTabId && this.isAgentCommandRunning(popupId)) {
+    const popupGuestIds = this.guests.popupGuestIdsByTabId.get(browserTabId)
+    if (!popupGuestIds) {
+      return false
+    }
+    for (const popupId of popupGuestIds) {
+      if (this.isAgentCommandRunning(popupId)) {
         return true
       }
     }

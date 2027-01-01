@@ -1,9 +1,20 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { replaceEqualDeep } from '@tanstack/react-query'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type Dispatch,
+  type SetStateAction
+} from 'react'
 import { subscribeConnectionRevival } from '../../diagnostics/connection/connection-revival-signal'
 import type { HostCatalogEntry, HostProfile } from '../../host-catalog/host-profile'
 import { useAppScreenFocus } from '../../navigation/use-app-screen-focus'
 import { phoneAccount } from '../phone-account'
-import { loadHosts, peekHosts } from '../../host-catalog/host-store'
+import { computersServiceUrl } from '../sign-in-service-url'
+import { subscribeHostListLoadRevision } from '../../host-catalog/host-list-load-sharing'
+import { loadHostCatalog, loadHosts, peekHosts } from '../../host-catalog/host-store'
 import { canRemove, shownHosts, withAccountComputers, type HomeComputer } from './account-computers'
 import { phoneComputers, type PhoneComputersState } from './phone-computers'
 
@@ -85,6 +96,29 @@ export function useShownHosts(): HostProfile[] | null {
 export function useReadOnFocus(read: (signInKey: string | null | undefined) => () => void): void {
   const signInKey = useSignInKey()
   useAppScreenFocus(useCallback(() => read(signInKey), [read, signInKey]))
+}
+
+/** Whether the phone is connecting to the account's computers by itself. Home reads the stored ones again as they come, also later. */
+export function useConnectedByItself(
+  shown: boolean,
+  setStored: Dispatch<SetStateAction<HostCatalogEntry[] | null>>
+): boolean {
+  const { connecting } = usePhoneComputersState()
+  const reads = shown && computersServiceUrl !== null
+  useEffect(() => {
+    if (!reads) {
+      return undefined
+    }
+    let newest = 0
+    return subscribeHostListLoadRevision(() => {
+      const read = ++newest
+      void loadHostCatalog().then(
+        (stored) => read === newest && setStored((before) => replaceEqualDeep(before, stored)),
+        () => {}
+      )
+    })
+  }, [reads, setStored])
+  return connecting
 }
 
 /** Keeps the account's list fresh while `shown`; asks nothing while signed out. */

@@ -2,11 +2,13 @@
 import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ChevronDown, CircleAlert } from 'lucide-react-native'
+import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
 import { MobileNoMatchState, MobileStateView } from '../../components/feedback/MobileStateView'
 import { DisclosureChevron } from '../../components/list/DisclosureChevron'
 import { ListRow, SectionHeader } from '../../components/list/ListGroup'
+import { MovingRows } from '../../components/list/moving-rows'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { spacing } from '../../theme/mobile-theme'
+import { pressedStyle, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import {
@@ -16,7 +18,7 @@ import {
   chatFoldSummary,
   type BotChatTreeChat,
   type BotChatTreeWorker
-} from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
+} from '#shared/bots/chat-tree/bot-chat-tree'
 import {
   BOT_CHAT_TREE_FIRST_SHOWN,
   botChatIsOpen,
@@ -28,12 +30,12 @@ import {
   nextFinishedStep,
   type BotChatSearchHit,
   type BotChatTreeShown
-} from '../../../../src/shared/bots/chat-tree/bot-chat-tree-view'
+} from '#shared/bots/chat-tree/bot-chat-tree-view'
 import { setBotChatFold, useBotChatFold } from './bot-chat-fold-store'
 import {
   createBotChatSearchHook,
   type BotChatSearchAsk
-} from '../../../../src/shared/bots/chats/use-bot-chat-search'
+} from '#shared/bots/chats/use-bot-chat-search'
 import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import { ChatBadgedIcon, useMobileBotChatLabel } from './MobileBotChatLeading'
 import { MobileBotChatAge } from '../items/MobileBotItemRow'
@@ -52,7 +54,10 @@ export type BotChatTreeActions = {
   openChat: (chat: BotChatTreeChat) => void
   /** False for a chat that can't open now: its row shows disabled, as a worker's that can't. */
   opens?: (chat: BotChatTreeChat) => boolean
-  openWorker: (worker: BotChatTreeWorker) => void
+  /** Absent where a worker can't be opened: its row only shows. */
+  openWorker?: (worker: BotChatTreeWorker) => void
+  /** The host is starting or deleting this chat: its row shows so and takes no taps. */
+  waits?: (chat: BotChatTreeChat) => boolean
   /** Asks, then deletes the chat; absent where the host can't. */
   deleteChat?: (chat: BotChatTreeChat) => void
 }
@@ -132,9 +137,9 @@ const ChatGroup = memo(function ChatGroup({
       : chat.title || t('bots.chats.untitled', 'New chat')
   const label = useMobileBotChatLabel(chat, title)
   // A terminal run with no workspace has nothing the phone can open.
-  const unopenable = chat.run !== undefined && !chat.run.worktreeId
+  const placeless = chat.run !== undefined && !chat.run.worktreeId
   const chatLine = useChatLine(bot, chat, hasWorkers && !open)
-  const line = unopenable
+  const line = placeless
     ? t(
         'bots.chats.terminalRunDesktopOnly',
         'Terminal run · open it in Automations on the computer'
@@ -147,15 +152,18 @@ const ChatGroup = memo(function ChatGroup({
     }
     setShown({ ...shown, finished: next.shown })
   }
+  const { openWorker } = actions
   const worker = (each: BotChatTreeWorker) => (
     <MobileBotWorkerRow
       key={each.key}
       bot={bot}
       worker={each}
-      onOpen={each.worktreeId ? () => actions.openWorker(each) : undefined}
+      onOpen={openWorker && each.worktreeId ? () => openWorker(each) : undefined}
     />
   )
   const opens = actions.opens?.(chat) ?? true
+  const unopenable = placeless || (chat.run !== undefined && !openWorker)
+  const waits = actions.waits?.(chat) ?? false
   const openRow = () => openChat(chat, actions)
   return (
     <>
@@ -181,7 +189,9 @@ const ChatGroup = memo(function ChatGroup({
             accessory={
               <>
                 {note?.aside}
-                {!note && chat.lastActiveAt > 0 ? (
+                {waits ? (
+                  <LoadingSpinner size={14} color={colors.textMuted} />
+                ) : !note && chat.lastActiveAt > 0 ? (
                   <MobileBotChatAge at={chat.lastActiveAt} />
                 ) : null}
                 {chat.unseen ? (
@@ -201,6 +211,7 @@ const ChatGroup = memo(function ChatGroup({
                       event.stopPropagation()
                       setBotChatFold(hostKey, bot.id, chat.chatId, open ? 'folded' : 'open')
                     }}
+                    style={({ pressed }) => pressed && pressedStyle}
                   >
                     <DisclosureChevron expanded={open} collapsedDeg={-90} expandedDeg={0}>
                       <ChevronDown size={16} color={colors.textMuted} />
@@ -211,6 +222,7 @@ const ChatGroup = memo(function ChatGroup({
             }
             onPress={unopenable || !opens ? undefined : openRow}
             disabled={!opens}
+            busy={waits}
             onLongPress={onLongPress}
             accessibilityLabel={
               chat.unread ? `${label}, ${t('bots.chats.unread', 'Unread')}` : label
@@ -218,40 +230,46 @@ const ChatGroup = memo(function ChatGroup({
           />
         )}
       </MobileBotChatMenu>
-      {open ? slice.running.map(worker) : null}
-      {open && slice.moreRunning > 0 ? (
-        <StepLink
-          label={
-            botChatTreeStepIsPartial(slice.moreRunning)
-              ? t('bots.chats.moreRunningStep', 'Show 8 more · {{count}} more running', {
-                  count: slice.moreRunning
-                })
-              : t('bots.chats.moreRunning', 'Show {{count}} more running', {
-                  count: slice.moreRunning
-                })
-          }
-          onPress={() => setShown({ ...shown, running: shown.running + CHAT_TREE_CAPS.step })}
-        />
-      ) : null}
-      {open ? slice.finished.map(worker) : null}
-      {open && slice.earlier > 0 ? (
-        <StepLink
-          label={
-            botChatTreeStepIsPartial(slice.earlier)
-              ? t('bots.chats.earlierStep', 'Show 8 more · {{count}} earlier', {
-                  count: slice.earlier
-                })
-              : t('bots.chats.earlier', 'Show {{count}} earlier', { count: slice.earlier })
-          }
-          onPress={showEarlier}
-        />
-      ) : null}
-      {open && slice.stepped ? (
-        <StepLink
-          label={t('bots.chats.showFewer', 'Show fewer')}
-          onPress={() => setShown(BOT_CHAT_TREE_FIRST_SHOWN)}
-        />
-      ) : null}
+      {/* What a search types in or out lands at once. */}
+      <MovingRows taps scope={matches ? [...matches].join() : ''}>
+        {open ? slice.running.map(worker) : null}
+        {open && slice.moreRunning > 0 ? (
+          <StepLink
+            key="more-running"
+            label={
+              botChatTreeStepIsPartial(slice.moreRunning)
+                ? t('bots.chats.moreRunningStep', 'Show 8 more · {{count}} more running', {
+                    count: slice.moreRunning
+                  })
+                : t('bots.chats.moreRunning', 'Show {{count}} more running', {
+                    count: slice.moreRunning
+                  })
+            }
+            onPress={() => setShown({ ...shown, running: shown.running + CHAT_TREE_CAPS.step })}
+          />
+        ) : null}
+        {open ? slice.finished.map(worker) : null}
+        {open && slice.earlier > 0 ? (
+          <StepLink
+            key="earlier"
+            label={
+              botChatTreeStepIsPartial(slice.earlier)
+                ? t('bots.chats.earlierStep', 'Show 8 more · {{count}} earlier', {
+                    count: slice.earlier
+                  })
+                : t('bots.chats.earlier', 'Show {{count}} earlier', { count: slice.earlier })
+            }
+            onPress={showEarlier}
+          />
+        ) : null}
+        {open && slice.stepped ? (
+          <StepLink
+            key="fewer"
+            label={t('bots.chats.showFewer', 'Show fewer')}
+            onPress={() => setShown(BOT_CHAT_TREE_FIRST_SHOWN)}
+          />
+        ) : null}
+      </MovingRows>
     </>
   )
 })
@@ -262,7 +280,7 @@ function openChat(chat: BotChatTreeChat, actions: BotChatTreeActions) {
   if (!run) {
     actions.openChat(chat)
   } else if (run.worktreeId) {
-    actions.openWorker({
+    actions.openWorker?.({
       key: chat.chatId,
       title: chat.title,
       state: chat.live === 'idle' ? 'done' : 'running',

@@ -78,6 +78,10 @@ export class AcpTurnFlight {
   }
 
   start(send: AcpTurnSend): void {
+    // A queued send may start a prompt after the previous turn changed models.
+    if (send.promptSelection) {
+      send.answeringFor = send.promptSelection()
+    }
     const entry = this.begin(send)
     const opened = openAcpPromptTurn(this.ctx.deps.lane, send)
     this.send(entry, opened.promptId)
@@ -104,20 +108,24 @@ export class AcpTurnFlight {
     return this.ctx.deps.dialect?.promptSteers === true && this.active !== null
   }
 
-  adoptEarlier(id: string, answered: AcpEarlierPromptAnswer, ...opening: AcpPromptOpening): void {
+  adoptEarlier(
+    send: Pick<AcpTurnSend, 'clientMessageId' | 'prompt'>,
+    answered: AcpEarlierPromptAnswer,
+    ...opening: AcpPromptOpening
+  ): void {
     this.queueBoundary.clear()
     const at = this.ctx.deps.now()
     const entry: AcpInFlightTurn = {
-      send: { clientMessageId: id, prompt: [], requestedAt: at, adopted: true },
+      send: { ...send, requestedAt: at, adopted: true },
       sent: true
     }
     if (this.active !== null) {
       this.waiting.add(entry)
-      this.send(entry, acpPromptTurnId(id), answered)
+      this.send(entry, acpPromptTurnId(send.clientMessageId), answered)
       return
     }
     this.active = entry
-    this.send(entry, openAdoptedAcpPrompt(this.ctx, id, at, opening), answered)
+    this.send(entry, openAdoptedAcpPrompt(this.ctx, send.clientMessageId, at, opening), answered)
     this.advanceActive(entry)
   }
 

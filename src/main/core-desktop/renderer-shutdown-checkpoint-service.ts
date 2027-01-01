@@ -1,13 +1,13 @@
-import type { WorkspaceShareLookup } from '../runtime/window-ownership/window-view-split-fence'
+import type { WorkspaceShareLookup } from '../runtime/window-ownership/window-view/window-view-split-fence'
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
   type ExecutionHostId
-} from '../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { recordSessionWriteTrace } from '../observability/session-write-trace'
 import type { WindowWriteAttribution } from '../observability/window-write-attribution'
-import type { PersistedUIState } from '../../shared/orca-profiles/persisted-ui-state-types'
-import type { WorkspaceSessionState } from '../../shared/workspace-session/workspace-session-state-types'
+import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { Store } from '../persistence/loading-store/store'
 import { isFrozenOrcadSourceSessionPartition } from '../persistence/migrating-orcad-catalog/source/catalog/orcad-source-visibility'
 import {
@@ -17,10 +17,10 @@ import {
 import { openFilesWithUnsavedText } from '../persistence/moving-wsl-projects/terminal-state/wsl-move-unsaved-text'
 import type { ReconnectFactsFor } from '../persistence/window-save-view'
 import type { WrittenWorkspaceScope } from '../persistence/loading-store/workspace-sessions/workspace-session-write-listeners'
-import { parseWindowViewRecord } from '../../shared/workspace-layout/persistence/window-view-record'
+import { parseWindowViewRecord } from '#shared/workspace-layout/persistence/window-view-record'
 import { SHUTDOWN_CHECKPOINT_FLUSH_DEADLINE_MS } from './renderer-shutdown-checkpoint-constants'
 import { stagedSessionForMain, type QuitResumeRecordsFor } from './renderer-shutdown-main-stage'
-import { formatShutdownCheckpointFailureReason } from '../../shared/app-lifecycle/shutdown/renderer-shutdown-events'
+import { formatShutdownCheckpointFailureReason } from '#shared/app-lifecycle/shutdown/renderer-shutdown-events'
 import {
   checkpointHistoryFilters,
   windowSessionWrite,
@@ -30,11 +30,11 @@ import {
   MAIN_WINDOW_KEY,
   type WindowOwnershipView,
   type WorkspaceIdentity
-} from '../../shared/window-ownership/window-claims'
+} from '#shared/window-ownership/window-claims'
 import {
   fenceWindowSessionStateSave,
   fenceWindowViewRecord
-} from '../runtime/window-ownership/window-view-save-fence'
+} from '../runtime/window-ownership/window-view/window-view-save-fence'
 import {
   resolveSessionWriteOwnerGate,
   type RuntimeRehydrationReader
@@ -61,7 +61,7 @@ export type RendererShutdownCheckpointService = {
   ): RendererCheckpointStage
 }
 
-export type ShutdownCheckpointOwnershipFence = {
+type ShutdownCheckpointOwnershipFence = {
   ownerOf: (workspace: WorkspaceIdentity) => string
   shareOf?: WorkspaceShareLookup
   updateWindowView: (windowKey: string, update: Partial<WindowOwnershipView>) => void
@@ -174,17 +174,16 @@ export function createRendererShutdownCheckpointService(
             const fencedState =
               ownershipFence && gate
                 ? (() => {
-                    const fenced = fenceWindowSessionStateSave(
+                    const fenced = fenceWindowSessionStateSave({
                       stored,
-                      state,
+                      incoming: state,
                       hostId,
                       senderWindowKey,
-                      gate.ownerOf,
-                      gate.hasSecondaryOrBarrier,
-                      undefined,
-                      gate.shareOf,
-                      gate.canDropStoredWorkspace
-                    )
+                      ownerOf: gate.ownerOf,
+                      hasSecondaryClaims: gate.hasSecondaryOrBarrier,
+                      shareOf: gate.shareOf,
+                      canDropStoredWorkspace: gate.canDropStoredWorkspace
+                    })
                     rejectedForeign = fenced.rejectedForeignWrite
                     if (fenced.windowViewUpdate && senderWindowKey !== MAIN_WINDOW_KEY) {
                       ownershipFence.updateWindowView(senderWindowKey, fenced.windowViewUpdate)

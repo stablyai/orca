@@ -6,15 +6,15 @@ import { sourceChangedLine } from '@/ssh/ssh-host-delta-move-status-copy'
 import { useWorktreeHostConnection } from '@/lib/workspace/ownership/worktree-host-connection-phase'
 import { formatFileLoadErrorMessage } from './file-load-error-copy'
 import { displayIpcErrorMessage } from '@/runtime/errors/ipc-error'
-import { isFileTooLargeCodeMessage } from '../../../../../shared/file-write/file-write-disk-precondition'
+import { isFileTooLargeCodeMessage } from '#shared/file-write/file-write-disk-precondition'
 import {
   WORKTREE_HOST_UNRESOLVED_CODE,
   WORKTREE_OWNER_NOT_READY_ERROR,
   WORKTREE_OWNER_UNREACHABLE_ERROR
 } from './editor-panel-content-types'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { wslBridgeOfflineRefusal } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
-import { useErrorBesideWslBridgeOfflineStrip } from '../../wsl-move/wsl-bridge-offline-strip-shown'
+import { wslBridgeOfflineRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { useErrorBesideWslBridgeOfflineStrip } from '../../wsl-move/distro-offline/wsl-bridge-offline-strip-shown'
 import { useWslHostReadOutage } from '../../wsl-host-stopped/use-stopped-wsl-host'
 import { WslHostStoppedNotice } from '../../wsl-host-stopped/WslHostStoppedNotice'
 

@@ -5,18 +5,18 @@ import {
   type SubmissionRejectionFact,
   type AgentSessionFailureKind,
   type ProviderDiagnostic
-} from '../../../../shared/agent-session/failures/agent-session-failure'
-import type { AgentSessionArgumentProblem } from '../../../../shared/agent-session/failures/agent-session-argument-problem'
-import type { AgentSessionRefusalReason } from '../../../../shared/agent-session/failures/agent-session-refusal-details'
+} from '#shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionArgumentProblem } from '#shared/agent-session/failures/agent-session-argument-problem'
+import type { AgentSessionRefusalReason } from '#shared/agent-session/failures/agent-session-refusal-details'
 import {
   agentSessionFailureWords,
   type AgentJournalDispatchRejection,
   type AgentSessionFailureWordsContext
-} from '../../../../shared/agent-session/failures/agent-session-failure-words'
+} from '#shared/agent-session/failures/agent-session-failure-words'
 import {
   agentSessionRefusalReference,
   type AgentSessionWireRefusal
-} from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
 import {
   AgentSessionAcquisitionRefusal,
   isAgentSessionPreSpawnError
@@ -27,16 +27,17 @@ import {
 } from '../../../provider-process/provider-executable-missing'
 import { providerRequestTimeoutOf } from '../../../provider-process/provider-request-timeout'
 import { providerFailedMcpServerOf } from '../../../provider-process/provider-failed-mcp-server'
+import { readAgentSessionStartProblem } from '#shared/agent-session/failures/agent-session-start-problem'
 import { providerOutcomeLost } from '../../../provider-process/provider-process-exit-status'
 import { findInErrorChain } from '../../../provider-process/provider-error-chain'
 import {
   readAgentSessionWslOffline,
   type AgentSessionWslOffline
-} from '../../../../shared/agent-session/failures/agent-session-wsl-offline'
+} from '#shared/agent-session/failures/agent-session-wsl-offline'
 import { WslBridgeOfflineError } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import { argumentProblemOf } from '../../agent-launch/structured-agent-arguments-error'
 import { agentCliInstallationProblemOf } from '../../agent-launch/agent-cli-installation-error'
-import { agentCliInstallationFacts } from '../../../../shared/agent-launch/catalog/agent-cli-installation-problem'
+import { agentCliInstallationFacts } from '#shared/agent-launch/catalog/agent-cli-installation-problem'
 
 const TYPED_START_REFUSALS = [
   'savedConversationMissing',
@@ -199,6 +200,9 @@ export function providerStartupFailureFact(cause?: unknown): SubmissionRejection
     detail: providerDiagnosticOf(cause),
     argumentProblem: argumentProblemOf(cause),
     requestTimeout,
+    startProblem: findInErrorChain(cause, (inner) =>
+      'startProblem' in inner ? readAgentSessionStartProblem(inner.startProblem) : undefined
+    ),
     failedMcpServer: providerFailedMcpServerOf(cause)
   })
 }

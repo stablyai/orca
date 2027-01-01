@@ -10,7 +10,7 @@ import type { WorkerRead } from './bot-items-link-join-deadline'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { workerStartOptions } from '../../runtime/orchestration/workers/launch/worker-launch-observation'
 import { dispatchItemUid, lineageAncestors } from './bot-item-dispatch-facts'
-import type { BotItemLinkView } from '../../../shared/bots/items/bot-items'
+import type { BotItemLinkView } from '#shared/bots/items/bot-items'
 import { noteBotItemWrite } from './bot-item-chat-notes'
 import type { BotItemsRemote } from './bot-items-ops'
 import type { TrackedBotItems } from './bot-item-dispatch-link-refs'
@@ -28,7 +28,7 @@ export type BotItemWorkerLinksDeps = {
   linksOf: (item: BotItemRecord) => Promise<readonly BotItemLinkView[] | undefined>
   sendOwedMail: () => Promise<void>
   /** These items changed; their bots' panels re-read. */
-  changed: (store: BotItemsRemote, uids: readonly string[]) => Promise<void>
+  changed: (store: BotItemsRemote, uids: readonly string[], itemWritten: boolean) => Promise<void>
   warn: (error: unknown) => void
 }
 
@@ -77,7 +77,11 @@ export class BotItemWorkerLinks {
         ? []
         : [...new Set(ids.flatMap(lineageOf))].filter((ref) => linkedRefs.has(ref))
     const linked = refs.length > 0 ? await store.remote.linksTo('dispatch', refs) : []
-    await this.deps.changed(store.remote, [...touched, ...linked.map((link) => link.itemUid)])
+    await this.deps.changed(
+      store.remote,
+      [...touched, ...linked.map((link) => link.itemUid)],
+      touched.length > 0
+    )
   }
 
   private async link(

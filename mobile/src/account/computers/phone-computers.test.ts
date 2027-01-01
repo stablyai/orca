@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
-import { MOBILE_RELAY_CLOSE_CODE } from '../../../../src/shared/remote-runtime/relay/mobile-relay-close-codes'
+import { MOBILE_RELAY_CLOSE_CODE } from '#shared/remote-runtime/relay/mobile-relay-close-codes'
 import type { connectMobileRelayForPairing } from '../../pairing/mobile-relay-physical-client'
 import { pairingRelay } from '../../test-support/pairing-relay-fixture'
 import {
@@ -207,6 +207,8 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
+const NOTHING_READ = { list: null, known: null, problem: null, connecting: false }
+
 it('opens a computer with this sign-in’s key and pass, and asks only once', async () => {
   const app = await signedInApp()
   const opened = await app.open(STUDIO)
@@ -273,7 +275,7 @@ it('says when a new computer could not be checked, and nothing of it before', as
   const first = refresh()
   await vi.waitFor(() => expect(cloud.keysAsked).toBe(1))
   // Not yet a list, which would read as no computer.
-  expect(getState()).toEqual({ list: null, known: null, problem: null })
+  expect(getState()).toEqual(NOTHING_READ)
   go.resolve()
   await first
   expect(getState()).toMatchObject({ list: { keys: BOTH }, problem: 'unreachable' })
@@ -362,7 +364,7 @@ it('takes along at sign-out only the computers that came with the sign-in, at on
   const { peekHosts } = await import('../../host-catalog/host-store')
   expect(peekHosts()).toBeNull()
   expect(await app.hosts()).toEqual([OFFICE.publicKey])
-  expect(app.phoneComputers.getState()).toEqual({ list: null, known: null, problem: null })
+  expect(app.phoneComputers.getState()).toEqual(NOTHING_READ)
   await vi.waitFor(() => expect(app.stored()).toEqual([OFFICE.publicKey]))
 })
 
@@ -716,8 +718,7 @@ it('takes along a computer whose QR code was scanned in vain', async () => {
   const app = await signedInApp()
   await app.open(STUDIO)
   // What the relay says of a computer that is off; a plain error would send the scan to the real network.
-  const { RelayOuterError } =
-    await import('../../../../src/shared/remote-runtime/relay/client/relay-e2ee-link')
+  const { RelayOuterError } = await import('#shared/remote-runtime/relay/client/relay-e2ee-link')
   computer.beforeAnswer = () =>
     Promise.reject(new RelayOuterError(MOBILE_RELAY_CLOSE_CODE.HOST_OFFLINE))
   await expect(scan(STUDIO.publicKey)).rejects.toThrow()
@@ -856,7 +857,7 @@ it('lets a late answer of the old account neither show nor end what the new one 
   await asked(2)
   answers[0]!(Response.json({ v: 1, serverNow: 1, computers: [STUDIO] }))
   await old
-  expect(app.phoneComputers.getState()).toEqual({ list: null, known: null, problem: null })
+  expect(app.phoneComputers.getState()).toEqual(NOTHING_READ)
   // Still the one that is on its way, so an older answer never lands after a newer one.
   expect(app.phoneComputers.refresh()).toBe(fresh)
   answers[1]!(Response.json({ v: 1, serverNow: 1, computers: [OFFICE] }))

@@ -4,17 +4,18 @@ import {
   type FeatureTip,
   type FeatureTipId,
   type FeatureTipSeenId
-} from '../../../../shared/feature-education/feature-tips'
-import { resolveAiVaultSearchSettings } from '../../../../shared/ai-vault/search/ai-vault-search-settings'
-import { isBotsEnabled } from '../../../../shared/bots-switch'
-import type { CliInstallStatus } from '../../../../shared/cli/cli-install-types'
-import type { FeatureInteractionState } from '../../../../shared/feature-education/interactions/feature-interactions'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { ChatUiLaunchTipVariant } from '../../../../shared/feature-education/chat-ui-launch-tip-audience'
-import type { OnboardingState } from '../../../../shared/onboarding/onboarding-state-types'
+} from '#shared/feature-education/feature-tips'
+import { resolveAiVaultSearchSettings } from '#shared/ai-vault/search/ai-vault-search-settings'
+import { isBotsEnabled } from '#shared/bots-switch'
+import type { CliInstallStatus } from '#shared/cli/cli-install-types'
+import type { FeatureInteractionState } from '#shared/feature-education/interactions/feature-interactions'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { ChatUiLaunchTipVariant } from '#shared/feature-education/chat-ui-launch-tip-audience'
+import type { OnboardingState } from '#shared/onboarding/onboarding-state-types'
+import { isOrcaCliAvailableOnPath } from '@/lib/skills/installation/agent-skill-cli-prerequisite'
 import { shouldShowOnboarding } from '../onboarding/should-show-onboarding'
 
-export type FeatureTipsAppOpenDecision =
+type FeatureTipsAppOpenDecision =
   | { kind: 'open'; tipId: FeatureTipId }
   | { kind: 'skip' }
   // Everything is known and no tip is due: this launch is free for another one-time surface.
@@ -22,9 +23,8 @@ export type FeatureTipsAppOpenDecision =
   | { kind: 'suppress-for-onboarding' }
 
 export function isCliFeatureTipCompleted(status: CliInstallStatus): boolean {
-  // Why: unsupported launch modes cannot complete setup, but an installed
-  // launcher still needs attention until it is reachable on PATH.
-  return !status.supported || (status.state === 'installed' && status.pathConfigured === true)
+  // Unsupported launch modes cannot complete setup.
+  return !status.supported || isOrcaCliAvailableOnPath(status)
 }
 
 export type FeatureTipSettings = {
@@ -34,7 +34,7 @@ export type FeatureTipSettings = {
   telemetry?: GlobalSettings['telemetry']
 }
 
-export function isSessionSearchFeatureTipCompleted(
+function isSessionSearchFeatureTipCompleted(
   settings: FeatureTipSettings | null | undefined,
   webClient: boolean
 ): boolean {

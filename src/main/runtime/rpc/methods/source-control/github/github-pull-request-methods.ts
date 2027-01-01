@@ -7,9 +7,10 @@ import {
   PullRequestComments,
   PullRequestFileContents,
   PullRequestFileViewed,
+  RerunPullRequestCheck,
   RerunPullRequestChecks,
   ReviewThread
-} from '../../../../../../shared/rpc-contract/github/github-pull-request-params'
+} from '#shared/rpc-contract/github/github-pull-request-params'
 
 export const GITHUB_PULL_REQUEST_METHODS = [
   defineMethod({
@@ -71,6 +72,18 @@ export const GITHUB_PULL_REQUEST_METHODS = [
       )
   }),
   defineMethod({
+    name: 'github.rerunPRCheck',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', member: false }
+    },
+    params: RerunPullRequestCheck,
+    handler: async ({ repo, ...input }, { runtime, signal }) =>
+      runtime.parts.commands.reviews.gitHubReviewMutations.rerunRepoPRCheck(repo, input, signal)
+  }),
+  defineMethod({
     name: 'github.rerunPRChecks',
     permission: 'workspace',
     share: 'not-shared',
@@ -79,6 +92,7 @@ export const GITHUB_PULL_REQUEST_METHODS = [
     handler: async (params, { runtime }) =>
       runtime.rerunRepoPRChecks(params.repo, params.prNumber, {
         headSha: params.headSha,
+        expectedHeadSha: params.expectedHeadSha,
         failedOnly: params.failedOnly,
         prRepo: params.prRepo ?? null
       })

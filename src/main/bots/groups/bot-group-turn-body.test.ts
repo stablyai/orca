@@ -4,7 +4,12 @@ import type {
   AgentJournalRenderItem
 } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AutomationRunMessage } from '#shared/automations/automation-run-message'
-import type { BotGroupMessage } from '#shared/bots/groups/bot-group'
+import {
+  BOT_GROUP_CONTEXT_MAX,
+  fitBotGroupContext,
+  type BotGroupMessage
+} from '#shared/bots/groups/bot-group'
+import { botGroupTurnWords } from '#shared/bots/groups/bot-group-turn-words'
 import { ownerChatLines } from '../soul-memory/bot-memory-tidy-up'
 import { botGroupTurnBody } from './bot-group-turn-body'
 
@@ -128,6 +133,11 @@ describe("a room turn on an event's or an item's words never reads as the owner'
       triggeredBy: { source: 'github', actor: 'carol' }
     })
   })
+
+  it('can tell the text of an automation run from the room history after it', () => {
+    const [block] = turnOn(runPost, runPost).blocks
+    expect(block?.type === 'text' && botGroupTurnWords(block.text)).toBe(EVENT_TEXT)
+  })
 })
 
 it.each<[string, Partial<Parameters<typeof botGroupTurnBody>[0]>]>([
@@ -148,5 +158,24 @@ it.each<[string, Partial<Parameters<typeof botGroupTurnBody>[0]>]>([
   expect(ownerLines(body)).toEqual([
     { by: 'owner', text: original.text },
     { by: 'bot', text: 'Noted.' }
+  ])
+})
+
+it('gives a member the start and end of a post too long for the room history', () => {
+  const owner = { kind: 'owner' as const }
+  const log = `@Scout what failed?\n${'"batch" ok\n'.repeat(4_000)}disk full`
+  const context = fitBotGroupContext([
+    { author: owner, text: 'Morning.' },
+    { author: owner, text: log },
+    { author: { kind: 'bot', id: 'scout', name: 'Scout' }, text: 'The disk.' }
+  ])
+  expect(context.length).toBeLessThanOrEqual(BOT_GROUP_CONTEXT_MAX)
+  expect(context.length).toBeGreaterThan(BOT_GROUP_CONTEXT_MAX - 10)
+  expect(JSON.parse(context)).toEqual([
+    {
+      author: owner,
+      text: expect.stringMatching(/^@Scout what failed\?[^]*…[^]*disk full$/)
+    },
+    { author: { kind: 'bot', id: 'scout', name: 'Scout' }, text: 'The disk.' }
   ])
 })

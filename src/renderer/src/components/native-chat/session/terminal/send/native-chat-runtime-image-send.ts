@@ -5,20 +5,20 @@ import {
 import {
   agentImagePasteWrites,
   getAgentImageHandling
-} from '../../../../../../../shared/native-chat/input/composer/agent-image-paste'
-import { agentImagePastePath } from '../../../../../../../shared/native-chat/input/composer/agent-image-paste-path'
-import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
+} from '#shared/native-chat/input/composer/agent-image-paste'
+import { agentImagePastePath } from '#shared/native-chat/input/composer/agent-image-paste-path'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import {
   BRACKETED_PASTE_END,
   BRACKETED_PASTE_START
-} from '../../../../../../../shared/terminal/input/terminal-bracketed-paste-text'
+} from '#shared/terminal/input/terminal-bracketed-paste-text'
 import { sendRuntimePtyInput } from '@/runtime/hosted-terminals/input/runtime-terminal-input-send'
-import { NATIVE_CHAT_SUBMIT_DELAY_MS } from '../../../../../../../shared/native-chat/input/questions/native-chat-answer-stepping'
+import { NATIVE_CHAT_SUBMIT_DELAY_MS } from '#shared/native-chat/input/questions/native-chat-answer-stepping'
 import {
   buildNativeChatImagePasteBytes,
   buildNativeChatPasteBytes,
   NATIVE_CHAT_SUBMIT
-} from '../../../../../../../shared/native-chat/input/composer/native-chat-paste-bytes'
+} from '#shared/native-chat/input/composer/native-chat-paste-bytes'
 import { enqueueNativeChatPtySend } from './native-chat-pty-send-queue'
 import { afterNativeChatPasteLands, readNativeChatInputLine } from './native-chat-paste-landed'
 import {
@@ -30,7 +30,7 @@ import {
 import { readRuntimePtySubmitInput } from '@/runtime/hosted-terminals/input/runtime-terminal-submit-input'
 import { sendNativeChatMessage, type NativeChatSendHandle } from './native-chat-runtime-send'
 
-export const NATIVE_CHAT_IMAGE_ATTACHMENT_SETTLE_MS = 300
+const NATIVE_CHAT_IMAGE_ATTACHMENT_SETTLE_MS = 300
 
 export function sendNativeChatMessageWithImageAttachments(
   agent: AgentType,

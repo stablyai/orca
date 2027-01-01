@@ -81,6 +81,8 @@ export type FakeGetUpdatesBot = {
   webhookUrl: string
   queue: TelegramUpdate[]
   waiters: (() => void)[]
+  /** Answers the getUpdates held now with a 409. */
+  displace?: () => void
   lastUpdateId?: number
   lastPoll?: { offset: number; at: number }
 }
@@ -114,11 +116,25 @@ export async function handleFakeGetUpdates(
     Math.max(0, (typeof body.timeout === 'number' ? body.timeout : 0) * 1000)
   )
   if (bot.queue.length === 0 && timeoutMs > 0) {
+    // Like Telegram's own server: the newest request is held and the one before it ends.
+    bot.displace?.()
     await new Promise<void>((resolve) => {
+      const displace = () => {
+        sendJsonResponse(res, 409, {
+          ok: false,
+          error_code: 409,
+          description: 'Conflict: terminated by other getUpdates request'
+        })
+        done()
+      }
+      bot.displace = displace
       const timer = setTimeout(done, timeoutMs)
       function done() {
         clearTimeout(timer)
         res.off('close', done)
+        if (bot.displace === displace) {
+          bot.displace = undefined
+        }
         bot.waiters = bot.waiters.filter((waiter) => waiter !== done)
         resolve()
       }

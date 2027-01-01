@@ -2,10 +2,10 @@ import type { OrphanedMarkdownDraftsScope } from '../files/session-documents/orp
 import { createElement, useState } from 'react'
 import { act, create } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { hashMarkdownContent } from '../../../src/shared/editor/markdown/mobile-markdown-document'
-import { renameEditorFiles } from '../../../src/shared/workspace-layout/editor-tabs/workspace-layout-editor-rekey'
-import { projectSessionTabs } from '../../../src/shared/workspace-layout/old-client/old-client-session-tabs-projection'
-import type { WorkspaceLayoutModel } from '../../../src/shared/workspace-layout/workspace-layout-model'
+import { hashMarkdownContent } from '#shared/editor/markdown/mobile-markdown-document'
+import { renameEditorFiles } from '#shared/workspace-layout/editor-tabs/workspace-layout-editor-rekey'
+import { projectSessionTabs } from '#shared/workspace-layout/old-client/old-client-session-tabs-projection'
+import type { WorkspaceLayoutModel } from '#shared/workspace-layout/workspace-layout-model'
 import {
   discardMarkdownTabDraft,
   dropDocumentEditDraft,
@@ -25,7 +25,10 @@ import {
   orphanedMarkdownDraftTabs
 } from '../files/session-documents/orphaned-markdown-draft-tabs'
 import { useOrphanedMarkdownDrafts } from '../files/session-documents/use-orphaned-markdown-drafts'
-import { publishPageDeviceStore } from '../mobile-web-shell/bridge/page-storage/page-device-store'
+import {
+  publishComputerDeviceStores,
+  publishPageDeviceStore
+} from '../mobile-web-shell/bridge/page-storage/page-device-store'
 import type { MobileSessionTab } from '../session/tabs/mobile-session-tabs'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -37,9 +40,11 @@ function installStore() {
   let failWriteKey: string | undefined
   let gateReadKey: string | undefined
   let releaseGate: (() => void) | undefined
-  publishPageDeviceStore({
+  // Rows are named as the page names them, by their computer first.
+  publishComputerDeviceStores((hostId) => ({
     available: () => true,
-    read: async (_table, keys) => {
+    read: async (_table, storeKeys) => {
+      const keys = storeKeys.map((key) => (hostId ? `${hostId}\0${key}` : key))
       opsLog.push(`read:${keys.join(',')}`)
       if (gateReadKey !== undefined && keys.includes(gateReadKey)) {
         await new Promise<void>((resolve) => {
@@ -51,7 +56,8 @@ function installStore() {
         : { status: 'ok', values: keys.map((k) => rows.get(k)?.value ?? null) }
     },
     write: async (_table, ops) => {
-      for (const { key, value } of ops) {
+      for (const { key: storeKey, value } of ops) {
+        const key = hostId ? `${hostId}\0${storeKey}` : storeKey
         opsLog.push(`write:${key}`)
         if (failWriteKey === key) {
           return { written: false, refusal: 'unavailable' }
@@ -64,7 +70,7 @@ function installStore() {
       }
       return { written: true }
     }
-  })
+  }))
   return {
     rows,
     opsLog,

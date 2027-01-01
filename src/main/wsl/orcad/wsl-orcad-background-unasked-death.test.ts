@@ -47,8 +47,8 @@ vi.mock('../discovery/wsl-distro-stop-window', async (importOriginal) => ({
   }
 }))
 
-import { listenOrcadStdioBridge } from '../../managed-server/lifecycle/orcad-stdio-bridge-listener'
-import { ORCAD_STDIO_BRIDGE_READY } from '../../managed-server/lifecycle/orcad-stdio-bridge-script'
+import { listenOrcadStdioBridge } from '../../managed-server/lifecycle/stdio-bridge/orcad-stdio-bridge-listener'
+import { ORCAD_STDIO_BRIDGE_READY } from '../../managed-server/lifecycle/stdio-bridge/orcad-stdio-bridge-script'
 import {
   noteWslDistroMayHaveStopped,
   WSL_STOP_CONFIRM_MS
@@ -61,7 +61,10 @@ import {
   holdBackgroundStopFence,
   noteBackgroundSpawnDiedUnasked
 } from './wsl-orcad-background-stop-fences'
-import { openWslConnectStopFence, wslConnectDeploySpawns } from './wsl-orcad-connect-stop-fence'
+import {
+  openWslConnectStopFence,
+  wslConnectDeploySpawns
+} from './connection/wsl-orcad-connect-stop-fence'
 import type { WslDistroHolder } from '../discovery/wsl-distro-holder-types'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
 import { createWslOrcadHostTransport } from './wsl-orcad-host-transport'
@@ -71,10 +74,10 @@ import {
   WslDistroStoppedInSetUpError,
   WslDistroUnverifiableConnectError,
   WslOrcadConnectionSupersededError
-} from './wsl-orcad-connection-errors'
+} from './connection/wsl-orcad-connection-errors'
 import { endWithWslSetUp } from './wsl-orcad-set-up-stop-fence'
-import { WslOrcadConnectionManager } from './wsl-orcad-connection'
-import { serverLaunch } from '../host-lifecycle/wsl-host-replaced-distro.test-support'
+import { WslOrcadConnectionManager } from './connection/wsl-orcad-connection'
+import { serverLaunch } from '../host-lifecycle/connecting/wsl-host-replaced-distro.test-support'
 
 function reset(states: ('running' | 'stopped' | 'unverifiable')[]): void {
   _resetWslBackgroundStopFencesForTests()

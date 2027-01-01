@@ -2,7 +2,7 @@ import type React from 'react'
 import type { RefObject } from 'react'
 import { useCallback, useMemo } from 'react'
 import { createNewTerminalTab } from '@/lib/workspace/tabs/terminal-tab-create'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   buildAddProjectFromFolderModalData,
   canShowAddAsProjectAction
@@ -38,7 +38,7 @@ type UseFileExplorerNodeCommandsParams = {
   inlineInput: InlineInput | null
   startRename: (node: TreeNode) => void
   requestDelete: (node: TreeNode) => void
-  requestDeleteAll: (nodes: TreeNode[]) => void
+  requestDeleteAll: (nodes: TreeNode[], returnFocus?: () => void) => Promise<void>
   refreshDir: (dirPath: string) => Promise<void>
   handleClick: (node: TreeNode) => void
   handleDoubleClick: (node: TreeNode) => void

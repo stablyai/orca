@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import type { WorkspaceStatusDefinition } from '../../../../../../shared/worktree/types'
+import type { WorkspaceStatusDefinition } from '#shared/worktree/types'
 import type { WorktreeDropCommitContext } from './drop-commit-context'
 import type { useWorktreeDragRuntime } from './use-runtime'
 import type { useWorktreeDragSession } from './use-session'

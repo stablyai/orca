@@ -6,8 +6,8 @@ import type {
   ProjectGroupUpdate
 } from '../../../../shared/project/groups/project-group-types'
 import {
-  buildSetupAgentStartupHookSettings,
-  getRepoSetupAgentStartupPolicy
+  applyHookSettingsChange,
+  hasHookSettingsChange
 } from '#shared/workspace-setup/repo-hook-settings-defaults'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { RepoSlice } from '../repos/repo-state'
@@ -26,8 +26,7 @@ function groupMatchesUpdate(
     (updates.rootProjectOrder === undefined ||
       (group.rootProjectOrder ?? null) === updates.rootProjectOrder) &&
     (updates.tabOrder === undefined || group.tabOrder === updates.tabOrder) &&
-    (updates.setupAgentStartupPolicy === undefined ||
-      getRepoSetupAgentStartupPolicy(group) === updates.setupAgentStartupPolicy)
+    hasHookSettingsChange(group.hookSettings, updates)
   )
 }
 
@@ -67,15 +66,11 @@ export async function persistProjectGroupUpdate(
   if (!updated || groupMatchesUpdate(updated, updates)) {
     return updated
   }
-  const { setupAgentStartupPolicy, ...others } = updates
-  if (!setupAgentStartupPolicy || !groupMatchesUpdate(updated, others)) {
+  // A host from before these fields drops them but answers with its saved settings: change those.
+  const hookSettings = applyHookSettingsChange(updated.hookSettings, updates)
+  if (!groupMatchesUpdate({ ...updated, hookSettings }, updates)) {
     return null
   }
-  // A host from before this field drops it but answers with its saved settings: change it in those.
-  const hookSettings = buildSetupAgentStartupHookSettings(
-    updated.hookSettings,
-    setupAgentStartupPolicy
-  )
   const resent = await sendProjectGroupUpdate(target, groupId, { hookSettings })
   return resent && groupMatchesUpdate(resent, updates) ? resent : null
 }

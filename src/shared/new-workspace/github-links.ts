@@ -8,7 +8,7 @@ import { isWorkItemLinkQueryTooLarge } from './work-item-link-query-bounds'
 
 const HTTP_URL_PREFIX_RE = /^https?:\/\//i
 
-export type GitHubLinkQuery = {
+type GitHubLinkQuery = {
   query: string
   directNumber: number | null
   directLink?: GitHubIssueOrPRLink

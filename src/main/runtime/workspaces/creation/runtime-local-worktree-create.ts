@@ -31,8 +31,10 @@ import {
 import { resolveLocalGitUsername } from '../../../git/repositories/git-username'
 import {
   computeWorkspaceRootAsync,
-  getWorktreePathSettings
+  getWorktreePathSettings,
+  hasRepoWorktreeBasePath
 } from '../../../workspaces/paths/worktree-logic'
+import { resolveCreateWorkspaceRoot } from '../../../workspaces/creation/create-workspace-root'
 import {
   resolveLocalWorktreeCreateBase,
   type RemoteTrackingBaseProbes
@@ -129,6 +131,10 @@ async function performRuntimeLocalWorktreeCreate<T>(
   const gitExecOptions = getLocalProjectGitExecOptions(store, repo)
   const worktreeGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
   args.timing.recordExecutionHost(localWorktreeCreateExecutionHost(gitExecOptions))
+  if (!hasRepoWorktreeBasePath(repo)) {
+    // Refuses an unreadable WSL home; one that was read stays cached for the roots below.
+    await resolveCreateWorkspaceRoot(repo, pathSettings)
+  }
   // Resolve ask setup before Git work; checking after add formerly orphaned refused worktrees.
   if ((await getEffectiveHooksAsync(repo))?.scripts.setup) {
     try {

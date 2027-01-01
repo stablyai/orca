@@ -3,8 +3,8 @@ import type React from 'react'
 import type { VirtualItem } from '@tanstack/react-virtual'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
+import type { Worktree } from '#shared/worktree/types'
+import type { WorktreeGroupBy } from '#shared/sidebar-list/row-types'
 import type { RenderRow } from '../listing/render-row'
 import { getMountedWorktreeOptionsById } from '../rows/option-dom'
 
@@ -38,7 +38,7 @@ export function installVisibleReviewCardScrollListener(
   }
 }
 
-export function visibleReviewCardIds(args: {
+function visibleReviewCardIds(args: {
   renderRows: RenderRow[]
   virtualItems: readonly VirtualItem[]
   viewportTop: number

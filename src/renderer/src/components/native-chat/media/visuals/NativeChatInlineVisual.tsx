@@ -20,17 +20,23 @@ import {
   getRuntimeTargetHostId,
   runtimeTargetEnvironmentId
 } from '@/runtime/rpc/targets/runtime-client-target'
-import { NATIVE_CHAT_VISUAL_RESERVED_HEIGHT, NativeChatVisualFrame } from './NativeChatVisualFrame'
+import {
+  NATIVE_CHAT_VISUAL_HEADER_HEIGHT,
+  NATIVE_CHAT_VISUAL_RESERVED_HEIGHT,
+  NativeChatVisualFrame,
+  peekRememberedVisualHeight
+} from './NativeChatVisualFrame'
 import { observeTranscriptVisibility } from '../images/native-chat-image-visibility'
 import { NativeChatForwardedGestureContext } from '../../viewport/scroll/native-chat-reader-scroll-input'
 import { useNativeChatPaneVisible } from '../../pane/ownership/native-chat-pane-lifetime'
 import {
+  nativeChatVisualKey,
   peekCachedNativeChatVisual,
   readNativeChatVisualFile
 } from './native-chat-visual-read-client'
 import { useNativeChatVisualDocument } from './use-native-chat-visual-document'
 import { isNativeChatVisualImageFileName } from '#shared/native-chat/visuals/native-chat-visual-directive'
-import type { ArtifactWriteRequest } from '../../../../../../shared/artifacts/artifacts'
+import type { ArtifactWriteRequest } from '#shared/artifacts/artifacts'
 import type { NativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 
 export function NativeChatVisualUnavailable(): React.JSX.Element {
@@ -109,6 +115,7 @@ export function NativeChatInlineVisual({
 }): React.JSX.Element {
   const t = useTranslate()
   const boxRef = useRef<HTMLDivElement | null>(null)
+  const visualKey = nativeChatVisualKey({ target: owner.target, sessionId: owner.sessionId, file })
   const [near, setNear] = useState(
     () =>
       peekCachedNativeChatVisual({
@@ -118,8 +125,6 @@ export function NativeChatInlineVisual({
       }) !== null
   )
   const [retired, setRetired] = useState(false)
-  // Share's popover is portalled, so hover and focus-within can't keep the toolbar shown.
-  const [shareOpen, setShareOpen] = useState(false)
   const isVisible = useNativeChatPaneVisible()
   const forwardGesture = useContext(NativeChatForwardedGestureContext)
   const state = useNativeChatVisualDocument(
@@ -144,22 +149,18 @@ export function NativeChatInlineVisual({
   }
   const label = title ?? file
   const openLabel = t('components.native-chat.visualOpenInNewTab', 'Open in new tab')
+  const rememberedHeight = peekRememberedVisualHeight(visualKey)
+  const placeholderHeight =
+    rememberedHeight !== undefined
+      ? rememberedHeight + NATIVE_CHAT_VISUAL_HEADER_HEIGHT
+      : NATIVE_CHAT_VISUAL_RESERVED_HEIGHT
 
   return (
-    <div
-      ref={boxRef}
-      className="group/visual my-3 overflow-hidden rounded-xl border border-border/70 bg-card/40 shadow-xs last:mb-0"
-    >
+    <div ref={boxRef} className="mt-1 mb-3 last:mb-0">
       {state.status === 'ready' && near && isVisible ? (
         <>
           {/* Above the frame, not over it: the page owns every pixel of its box. */}
-          <div
-            data-share-open={shareOpen}
-            className="flex h-9 items-center gap-2 border-b border-border/60 bg-muted/30 pr-1.5 pl-3"
-          >
-            <span className="min-w-0 flex-1 truncate text-xs font-medium text-muted-foreground">
-              {label}
-            </span>
+          <div className="-mr-1.5 mb-1 flex items-center justify-end gap-0.5">
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
@@ -180,27 +181,24 @@ export function NativeChatInlineVisual({
               size="icon-xs"
               sourceKey={nativeChatVisualShareKey(owner, state.document.path)}
               createRequest={() => readNativeChatVisualShareRequest(owner, file)}
-              open={shareOpen}
-              onOpenChange={setShareOpen}
             />
           </div>
-          {/* Keep content off the border even when the page has no padding. */}
-          <div className="bg-chat-canvas p-3">
-            <NativeChatVisualFrame
-              document={state.document}
-              title={label}
-              themeScope={boxRef}
-              onRetired={() => setRetired(true)}
-              onReaderGesture={forwardGesture ?? undefined}
-            />
-          </div>
+          <NativeChatVisualFrame
+            document={state.document}
+            title={label}
+            themeScope={boxRef}
+            heightMemoryKey={visualKey}
+            onRetired={() => setRetired(true)}
+            onReaderGesture={forwardGesture ?? undefined}
+          />
         </>
       ) : (
         <div
+          data-native-chat-visual-loading=""
           role="status"
           aria-label={t('components.native-chat.visualLoading', 'Loading visualization')}
-          className="w-full animate-pulse bg-muted/30"
-          style={{ height: NATIVE_CHAT_VISUAL_RESERVED_HEIGHT }}
+          className="w-full animate-pulse rounded-lg bg-muted/30"
+          style={{ height: placeholderHeight }}
         />
       )}
     </div>

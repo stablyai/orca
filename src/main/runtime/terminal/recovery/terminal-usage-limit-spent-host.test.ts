@@ -1,6 +1,10 @@
+import {
+  isAutomaticSwitchingOn,
+  type AutomaticSwitchPreferences
+} from '#shared/settings/automatic-account-switching'
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE as CONTINUE_PROMPT } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 // @orca-isolated-worker -- Isolates installed Claude profile router, fake app paths, and AGY_HOST_SELECTION.
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -10,8 +14,6 @@ import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
 import { agyCooldownKey } from '../../../antigravity/accounts/agy-quota-group'
 import { installClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
-import { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
-import { claudeStateFile } from '../../../claude-accounts/sign-in/claude-account-folder'
 import * as codexHarness from '../../../codex-accounts/runtime-home/runtime-home-service-test-harness'
 import * as agyFixture from '../../../providers/accounts/automatic-antigravity-account-switch.test-fixture'
 import type { AutomaticSwitchTerminalPane } from '../../../providers/accounts/automatic-switch-adapter'
@@ -25,7 +27,10 @@ import type * as telemetryClient from '../../../telemetry/client'
 import { makePty, makeRow, movedToDone, PANE_KEY } from './terminal-usage-limit.test-fixture'
 import { PANE } from '../../../agent-hooks/server/testing/server.test-fixtures'
 import { createClaudeHookGate } from './terminal-usage-limit-gate.test-fixture'
-import { spentHostTerminal } from './terminal-usage-limit-spent-host.test-fixture'
+import {
+  installSpentClaudeAccounts,
+  spentHostTerminal
+} from './terminal-usage-limit-spent-host.test-fixture'
 
 const tracked = vi.hoisted((): { event: string; props: Record<string, unknown> }[] => [])
 vi.mock('../../../telemetry/client', async (orig) => ({
@@ -39,14 +44,6 @@ const B_CD = NOW + 3 * HOUR
 const A_RESET = NOW + 2 * HOUR
 const MOVED = { outcome: 'moved', continued: true } as const
 const AGY_CREDS = [agyFixture.SOURCE, agyFixture.DESTINATION, agyFixture.THIRD, agyFixture.FOURTH]
-const CLAUDE_TOK = JSON.stringify({
-  claudeAiOauth: {
-    accessToken: 't',
-    refreshToken: 'r',
-    expiresAt: NOW + HOUR,
-    refreshTokenExpiresAt: NOW + 24 * HOUR
-  }
-})
 const tempDirs: string[] = []
 const tick = () => new Promise<void>((r) => setImmediate(() => setImmediate(() => setImmediate(r))))
 beforeEach(() => {
@@ -80,13 +77,16 @@ async function setup(
   tempDirs.push(root)
   const homes = new Map<string, string>()
   const spent = o.spent ?? (host ? [host] : [])
-  let settings: GlobalSettings = { ...getDefaultSettings(root), automaticAccountSwitching: true }
+  let settings: GlobalSettings & AutomaticSwitchPreferences = {
+    ...getDefaultSettings(root),
+    automaticAccountSwitching: true
+  }
   let agy: Awaited<ReturnType<typeof agyFixture.createAgyHarness>> | undefined
   let [rev, cooldownSaves] = [1, 0]
   const agyReadings = o.agyReadings ? { ...o.agyReadings } : undefined
 
   const getSettings = () => settings
-  const updateSettings = (p: Partial<GlobalSettings>) => {
+  const updateSettings = (p: Partial<GlobalSettings> & AutomaticSwitchPreferences) => {
     if ('accountCooldowns' in p || 'accountFallbackCooldowns' in p) {
       cooldownSaves += 1
     }
@@ -94,7 +94,7 @@ async function setup(
   }
   const store = { getSettings, updateSettings, flushPendingOrThrowAsync: async () => {} }
   const now = o.now ?? (() => NOW)
-  const isEnabled = () => settings.automaticAccountSwitching === true
+  const isEnabled = (agent: string) => isAutomaticSwitchingOn(settings, agent)
   const cd = Object.fromEntries(
     spent.map((id) => [isAgy ? agyCooldownKey(id, 'gemini') : `v1:m:${id}:all`, B_CD])
   )
@@ -115,31 +115,7 @@ async function setup(
       providerAccountOrder: { [provider]: [...order] }
     })
     if (provider === 'claude') {
-      const router = new ClaudeProfileRouter({
-        getSettings,
-        dataRoot: root,
-        userHome: root,
-        env: {}
-      })
-      settings.claudeManagedAccounts = order.map((id) => {
-        const home = router.accountHome(id)
-        homes.set(id, home)
-        mkdirSync(home, { recursive: true })
-        const oauthAccount = { emailAddress: `${id}@x.invalid`, organizationUuid: `o-${id}` }
-        writeFileSync(claudeStateFile(home, root), JSON.stringify({ oauthAccount }))
-        writeFileSync(join(home, '.credentials.json'), CLAUDE_TOK)
-        return {
-          id,
-          email: oauthAccount.emailAddress,
-          organizationUuid: oauthAccount.organizationUuid,
-          authMethod: 'subscription-oauth' as const,
-          managedAuthPath: home,
-          createdAt: 1,
-          updatedAt: 1,
-          lastAuthenticatedAt: 1
-        }
-      })
-      installClaudeProfileRouter(router)
+      installSpentClaudeAccounts(root, order, homes, getSettings, NOW)
     } else {
       settings.codexShareHistoryAcrossAccounts = o.resumes ?? true
       settings.codexManagedAccounts = order.map((id) => {
@@ -238,10 +214,27 @@ async function setup(
     send: (kind: 'driving' | 'orchestration') =>
       runFacts.recordInput(panes[0]!.pty.ptyId, kind, kind === 'driving' ? '\x1b[A' : 'New mail'),
     switchSpy,
+    agyService: agy?.service,
+    agyVault: agy?.vault,
     noteOffHostLimit,
     hostAccount,
     settings: getSettings,
     setSettings: updateSettings,
+    heldFailure: () => {
+      const row = rows.get(panes[0]!.paneKey)!
+      row.mainAgent!.stateStartedAt = NOW
+      trigger.observe(
+        {
+          kind: 'observed',
+          phase: 'working',
+          paneKey: row.paneKey,
+          workspace: { worktreeId: 'wt', sshHostId: null },
+          at: NOW,
+          heldFailure: true
+        },
+        { ...row, state: 'working' }
+      )
+    },
     saves: () => cooldownSaves,
     setAgyReading: async (id: string, reading: Parameters<typeof agyFixture.storedAccount>[2]) => {
       if (agyReadings) {
@@ -330,60 +323,6 @@ const staggerTwo = async (
   gate.resolve()
   return Promise.all([p1, p2])
 }
-
-describe('Claude terminal limit delivery', () => {
-  it.each(['prompt first', 'limit first', 'replacement before prompt'])(
-    'counts a live Claude limit once with %s',
-    async (order) => {
-      const g = await createClaudeHookGate()
-      try {
-        await g.post(PANE, { hook_event_name: 'SessionStart', source: 'startup' })
-        await g.post(PANE, { hook_event_name: 'UserPromptSubmit', prompt: 'first' })
-        await g.post(PANE, { hook_event_name: 'Stop' })
-        const prior = g.detector.latestRow(PANE)!
-        const promptId = '11111111-1111-4111-8111-111111111112'
-        const prompt = () =>
-          g.post(PANE, { hook_event_name: 'UserPromptSubmit', prompt: 'next' }, { promptId })
-        const limit = () =>
-          g.post(
-            PANE,
-            {
-              hook_event_name: 'StopFailure',
-              error: 'rate_limit',
-              last_assistant_message: "You've hit your limit · resets 8pm (UTC)"
-            },
-            { promptId }
-          )
-        if (order === 'prompt first') {
-          await prompt()
-        }
-        await limit()
-        const stopped = g.detector.latestRow(PANE)!
-        if (order === 'replacement before prompt') {
-          g.launchReplacement(PANE)
-          g.trigger.reconcileHydratedPane(PANE)
-          await g.accept(PANE)
-          expect(g.moves).toEqual(['1:acc-b'])
-          return
-        }
-        if (order === 'limit first') {
-          expect(stopped.stateStartedAt).toBe(prior.stateStartedAt)
-          expect(stopped.turnEndedAt).toBeGreaterThan(prior.turnEndedAt!)
-          await prompt()
-        }
-        await limit()
-        expect(g.moves).toEqual(['1:acc-b'])
-        await g.post(PANE, { hook_event_name: 'UserPromptSubmit', prompt: 'new input' })
-        await limit()
-        expect(g.detector.latestRow(PANE)?.prompt).toBe('new input')
-        expect(g.switches).toHaveLength(1)
-        await g.accept(PANE)
-      } finally {
-        g.cleanup()
-      }
-    }
-  )
-})
 
 describe('terminal limit when host is already on a spent account', () => {
   it.each(['claude', 'codex', 'antigravity'] as const)(
@@ -667,6 +606,31 @@ it('continues an Antigravity terminal once on A after an early quota return, inc
   expect(h2.switchSpy).toHaveBeenCalledTimes(1)
 })
 
+it.each([6_000, 17_000])('handles Antigravity terminal limit during %i ms stall', async (ms) => {
+  vi.spyOn(shellEnvironment, 'hostShellEnvironmentRevision').mockReturnValue(0)
+  const h = await setup({ provider: 'antigravity', host: 'a', spent: [], now: Date.now })
+  await h.agyService!.automaticSelectionBlock()
+  vi.useFakeTimers({ now: NOW, toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  const [started, release] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+  const read = h.agyService!.runPromptFreeUsageOp(
+    async () => (started.resolve(), await release.promise)
+  )
+  await started.promise
+  const switching = h.stop(0)
+  await tick()
+  await vi.advanceTimersByTimeAsync(ms)
+  release.resolve()
+  await read
+  const moved = ms < 15_000
+  expect(await switching).toEqual(moved ? MOVED : { outcome: 'unmoved' })
+  await h.agyService!.settled()
+  const v = h.agyVault!()
+  expect([h.hostAccount(), h.paneAccount(0), v.selectedAccountId]).toEqual(
+    moved ? ['b', 'b', 'b'] : ['a', 'a', 'a']
+  )
+  expect([v.pendingAutomaticSelection, h.switchSpy.mock.calls.length]).toEqual([undefined, 1])
+})
+
 it('keeps burst Antigravity terminal refusals under 60 s blocked until a reading after 61 s, then re-blocks at 70 s', async () => {
   vi.spyOn(shellEnvironment, 'hostShellEnvironmentRevision').mockReturnValue(0)
   let now = NOW
@@ -796,3 +760,43 @@ describe('Claude continuation ownership', () => {
     }
   )
 })
+
+it('holds a Claude failure while its children work and respects provider opt-out', async () => {
+  const h = await setup({ provider: 'claude' })
+  h.setSettings({ automaticAccountSwitchingByProvider: { claude: false } })
+  h.heldFailure()
+  expect(tracked.some(({ props }) => props.skip_reason === 'child_work_active')).toBe(false)
+  h.setSettings({ automaticAccountSwitchingByProvider: { codex: false } })
+  h.heldFailure()
+  expect(tracked.some(({ props }) => props.skip_reason === 'child_work_active')).toBe(true)
+  expect(h.paneAccount()).toBe('a')
+})
+
+it.each(['before commit', 'after stop', 'sibling'] as const)(
+  'respects a provider change during restart: %s',
+  async (stage) => {
+    const disable = () =>
+      h.setSettings({
+        automaticAccountSwitchingByProvider:
+          stage === 'sibling' ? { claude: false } : { codex: false }
+      })
+    const h = await setup({
+      provider: 'codex',
+      host: 'a',
+      spent: [],
+      order: ['a', 'b'],
+      room: true,
+      noReset: true,
+      onSelect: stage === 'before commit' ? disable : undefined,
+      afterStop: stage === 'before commit' ? undefined : disable
+    })
+    const result = await h.stop()
+    if (stage === 'before commit') {
+      expect(result).toMatchObject({ outcome: 'unmoved' })
+      expect([h.hostAccount(), h.paneAccount()]).toEqual(['a', 'a'])
+    } else {
+      expect(result).toEqual({ ...MOVED, continued: stage === 'sibling' })
+      expect([h.hostAccount(), h.paneAccount()]).toEqual(['b', 'b'])
+    }
+  }
+)

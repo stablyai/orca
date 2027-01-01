@@ -2,6 +2,7 @@ import type {
   RuntimeMobileSessionTabsResult,
   RuntimeMobileSessionTabsSnapshot
 } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { pruneTabGroupLayout } from '#shared/workspace-layout/tab-groups/tab-group-moves'
 import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { endedByUser } from '../../../agent-hooks/server/panes/pane-agent-identity'
 import { createLazyRuntimeBrowserEngineSessionTabsReader } from '../../browser/installation/runtime-browser-commands-factory'
@@ -17,7 +18,6 @@ import { titledSessionTabs } from '../../session-lifecycle/projection/titled-ses
 import type { HeldTabLists } from './held-tab-lists'
 import { listedBrowserTabsByPageId } from './listed-browser-tabs'
 import { MobileTabAgentStatus } from './mobile-tab-agent-status'
-import { pruneTabGroupLayout } from './pruned-tab-group-layout'
 import {
   collectReturnedSessionTabIds,
   sanitizeMobileSessionTabGroups
@@ -96,6 +96,7 @@ export class SessionTabProjection {
     return {
       ...this.providerRowReaders(),
       ...this.terminalReaders(ptyLookup),
+      withLimitSwitch: agents.agentTransitions.withLimitSwitch,
       getRendererStatus: (paneKey) => agents.paneAgentStatuses.windowStatus(paneKey),
       tabs: records.windowTabs,
       leaves: records.leaves,
@@ -107,6 +108,7 @@ export class SessionTabProjection {
         listedBrowserTabsByPageId(this.deps, worktreeId, engineTabs),
       isRendererOwnedMobileBrowserTab: (...row) =>
         browser.mobileBrowserTabs.isRendererOwned(...row),
+      withShownQuestion: (...pane) => agents.askedPrompts.overStatus(...pane),
       paneResumeRetired: (paneKey) => endedByUser(agents.readPaneAgentIdentity(paneKey)),
       sanitizeGroups: sanitizeMobileSessionTabGroups,
       pruneGroupLayout: pruneTabGroupLayout,

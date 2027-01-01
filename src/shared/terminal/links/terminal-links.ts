@@ -33,6 +33,7 @@ import {
   quotedPathLinks,
   type SpacedPathGrowthStart
 } from './terminal-spaced-path-candidates'
+import { growFullWidthPathRanges } from './terminal-full-width-path-candidates'
 import { detectTerminalFileUriLinks } from './terminal-file-uri-link'
 import { createTerminalLineSuffixReader } from './terminal-file-link-line-suffix'
 import { detectTerminalMarkdownFileLinks } from './terminal-markdown-file-links'
@@ -42,6 +43,8 @@ import {
   detectGitSinglePathLinks
 } from './terminal-git-brace-rename-links'
 import { findRemoteTargetRanges } from './terminal-remote-target'
+import { readGitDiffUnprefixedRange } from './terminal-git-diff-header-path'
+import { detectGitOctalPathLinks } from './terminal-git-octal-path-links'
 
 export type ParsedTerminalFileLink = {
   pathText: string
@@ -64,7 +67,7 @@ export type ResolvedTerminalFileLink = Pick<ParsedTerminalFileLink, 'line' | 'co
 // Match separator paths with optional :line:col or #L10 fragment; preserve route punctuation (app/(shop)/[id]), Japanese middle dots and tildes without swallowing prose.
 // Why: Go's module cache spells a capital as `!` + lowercase (`github.com/!burnt!sushi/toml`); a drive (`cjs.js!c:\a.css`) is never escaped.
 // Also keep ISO-8601 timestamp tails (including fractional seconds and offsets like `:30:00.123-05:00`) intact before any `:line:col` suffix.
-const LOCAL_PATH_TIMESTAMP_TAIL = String.raw`(?<=\d{4}-\d\d-\d\d[Tt_]\d\d):\d\d(?::\d\d(?:\.\d+)?)?[+-]\d\d:?\d\d`
+const LOCAL_PATH_TIMESTAMP_TAIL = String.raw`(?<=\d{4}-\d\d-\d\d[Tt_]\d\d):\d\d(?::\d\d(?:\.\d+)?)?(?:[Zz]|[+-]\d\d:?\d\d)`
 const LOCAL_PATH_BODY = String.raw`${LOCAL_PATH_CHAR}*(?:(?:!(?![a-z]:[\\/])[a-z]|${LOCAL_PATH_FOLDER_MARK}|${LOCAL_PATH_TIMESTAMP_TAIL})${LOCAL_PATH_CHAR}*)*${LOCAL_PATH_LOCATION}`
 // Why: only a Windows host reads URL-style `/E:/…` (rendered Markdown) as one drive path; POSIX keeps `/a:/b` as a `:` list.
 const WINDOWS_ROOTED_DRIVE_ROOT = String.raw`\/[A-Za-z]:\/`
@@ -82,38 +85,6 @@ const LOCAL_PATH_REGEX = localPathRegex(LOCAL_PATH_ROOTS)
 const WINDOWS_HOST_LOCAL_PATH_REGEX = localPathRegex(
   `${WINDOWS_VERBATIM_ROOT}|${WINDOWS_UNC_ROOT}|${WINDOWS_ROOTED_DRIVE_ROOT}|${LOCAL_PATH_ROOTS}`
 )
-
-// Why: git diff headers prefix repo-root paths (`a/`, mnemonic `i/`, `1/`); like VS Code, offer them without.
-const GIT_DIFF_PATH_PREFIX_PATTERN = /^[abciow12]\//
-// Why: git's rename/copy headers (`-M`/`-C`) name repo-root paths with no a/ or b/ prefix.
-const GIT_RENAME_COPY_HEADER_PATTERN = /^(?:rename|copy) (?:from|to) /
-// Why: a `Binary files a/old and b/new differ` line names both repo-root paths with the a/ b/ prefix.
-const GIT_BINARY_FILES_PREFIX = 'Binary files '
-const GIT_BINARY_FILES_PATH_JOINER = ' and '
-const isGitBinaryFilesPath = (lineText: string, startIndex: number): boolean =>
-  lineText.startsWith(GIT_BINARY_FILES_PREFIX) &&
-  (startIndex === GIT_BINARY_FILES_PREFIX.length ||
-    (startIndex >= GIT_BINARY_FILES_PATH_JOINER.length &&
-      lineText.startsWith(
-        GIT_BINARY_FILES_PATH_JOINER,
-        startIndex - GIT_BINARY_FILES_PATH_JOINER.length
-      )))
-
-function readGitDiffUnprefixedRange(
-  lineText: string,
-  range: DetectedTerminalFileLinkRange
-): DetectedTerminalFileLinkRange | null {
-  const renameOrCopy = GIT_RENAME_COPY_HEADER_PATTERN.exec(lineText)
-  if (renameOrCopy) {
-    return range.startIndex === renameOrCopy[0].length ? range : null
-  }
-  const header = /^[-+]{3} /.test(lineText)
-    ? range.startIndex === 4
-    : lineText.startsWith('diff --git ') || isGitBinaryFilesPath(lineText, range.startIndex)
-  return header && GIT_DIFF_PATH_PREFIX_PATTERN.test(range.text)
-    ? { text: range.text.slice(2), startIndex: range.startIndex + 2, endIndex: range.endIndex }
-    : null
-}
 
 function isInsideUriScheme(lineText: string, range: DetectedTerminalFileLinkRange): boolean {
   if (range.text.includes('://')) {
@@ -207,7 +178,10 @@ function detectLocalPathLinks(
         proseCut,
         scoped,
         wordGluedDrive,
-        ...readGoEscapeSplitRanges(path)
+        ...readGoEscapeSplitRanges(path),
+        ...growFullWidthPathRanges(lineText, path, start.rawEndIndex).ranges.filter(
+          (grown) => !terminalFileLinkRangesOverlap(grown, remote)
+        )
       ]) {
         const readingLink = reading ? toParsedTerminalFileLink(reading) : null
         if (readingLink) {
@@ -256,11 +230,16 @@ export type TerminalFileLinkReadings = {
 export function extractTerminalFileLinkReadings(
   lineText: string,
   windowsHost = false,
-  options?: { trimmedLineStart?: boolean; skipBareFilenames?: boolean }
+  options?: {
+    trimmedLineStart?: boolean
+    skipBareFilenames?: boolean
+    numstatEnd?: number | undefined
+  }
 ): TerminalFileLinkReadings {
   const markdown = detectTerminalMarkdownFileLinks(lineText)
   const text = markdown.remainingText
-  const uriLinks = detectTerminalFileUriLinks(text)
+  const uriGuesses: ParsedTerminalFileLink[] = []
+  const uriLinks = detectTerminalFileUriLinks(text, uriGuesses)
   const remote = findRemoteTargetRanges(text)
   const { paths, spacedPaths, repoRootPaths } = detectLocalPathLinks(text, windowsHost, remote)
   const claimingLinks = [...markdown.links, ...uriLinks, ...paths]
@@ -269,18 +248,25 @@ export function extractTerminalFileLinkReadings(
     ...remote
   ])
   // Quoted guesses use the spans of bare names to avoid offering duplicates.
-  const quoted = detectQuotedSpacedPathRanges(text)
+  const quoted = detectQuotedSpacedPathRanges(text, lineText)
   const bare =
     options?.skipBareFilenames && quoted.length === 0
       ? { links: [], guesses: [] }
       : detectBareFilenameLinks(text, claimed, lineText, options?.trimmedLineStart !== true)
   const withLine = createTerminalLineSuffixReader(text)
+  const gitText = text.slice(0, options?.numstatEnd)
+  // Unmasked: a file name can hold `[a](b)`.
+  const gitOctal = detectGitOctalPathLinks(lineText)
+  const isLocal = ({ startIndex, endIndex }: ParsedTerminalFileLink): boolean =>
+    !remote.some(([start, end]) => start < endIndex && end > startIndex)
   return {
     links: [...claimingLinks, ...bare.links].map(withLine).sort(byStart),
     guesses: [
       ...markdown.guesses,
+      ...uriGuesses,
       ...spacedPaths,
       ...bare.guesses,
+      ...gitOctal.fromCwd.filter(isLocal),
       ...quotedPathLinks(quoted, remote, {
         claimingLinks,
         spacedPaths,
@@ -289,11 +275,8 @@ export function extractTerminalFileLinkReadings(
     ].map(withLine),
     repoRootGuesses: [
       ...repoRootPaths,
-      ...detectGitSinglePathLinks(text).filter(
-        ({ startIndex, endIndex }) =>
-          !remote.some(([start, end]) => start < endIndex && end > startIndex)
-      ),
-      ...detectGitBraceRenameLinks(text)
+      ...[...gitOctal.fromRepoRoot, ...detectGitSinglePathLinks(gitText)].filter(isLocal),
+      ...detectGitBraceRenameLinks(gitText)
     ].map(withLine)
   }
 }

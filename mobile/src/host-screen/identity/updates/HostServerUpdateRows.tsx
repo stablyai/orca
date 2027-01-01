@@ -2,10 +2,10 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ActivityIndicator } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { Check, Server } from 'lucide-react-native'
-import type { MobileRelayHost } from '../../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
-import type { OrcadManagedPastLiveTerminals } from '../../../../../src/shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
-import { MOBILE_RELAY_HOSTS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../../../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
-import { MANAGED_SERVER_MOBILE_RUNTIME_CAPABILITY } from '../../../../../src/shared/remote-runtime/protocol/host-runtime-capabilities'
+import type { MobileRelayHost } from '#shared/remote-runtime/relay/mobile-relay-hosts-contract'
+import type { OrcadManagedPastLiveTerminals } from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import { MOBILE_RELAY_HOSTS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '#shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import { MANAGED_SERVER_MOBILE_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/host-runtime-capabilities'
 import { ListRow } from '../../../components/list/ListGroup'
 import { ConfirmModal } from '../../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -21,23 +21,25 @@ import {
   useDueManagedServerUpdateKeys,
   useManagedServerUpdate
 } from './host-managed-server-update'
-import { hasReachedAppVersion } from '../../../../../src/shared/app-lifecycle/identity/app-version'
-import { isRemoteServerCurrentButOlderThanClient } from '../../../../../src/shared/remote-runtime/host-updates/remote-server-version-skew'
+import { hasReachedAppVersion } from '#shared/app-lifecycle/identity/app-version'
+import { isRemoteServerCurrentButOlderThanClient } from '#shared/remote-runtime/host-updates/remote-server-version-skew'
 import {
   discardHostOrcaUpdate,
-  downloadHostOrcaUpdate,
-  prepareHostOrcaUpdateSheet,
   readHostOrcaUpdateState,
-  recheckHostOrcaUpdate,
-  restartHostOrcaUpdate,
   settleHostOrcaUpdate,
   type HostOrcaUpdate
 } from './host-orca-update'
+import { hostOrcaUpdateRowValue } from './host-orca-update-row-value'
 import { HostOrcaUpdateSheet } from './HostOrcaUpdateSheet'
 import { HostServerUpdateFailedRow } from './HostServerUpdateFailedRow'
 import { hostOrcaUpdateKey } from './host-orca-update-transport'
 import { offeredOrcaVersion } from './host-orca-update-snapshot'
-import { useDueHostOrcaUpdateKeys, useHostOrcaUpdate } from './use-host-orca-update'
+import { hostOrcaUpdateSheetActions, openHostOrcaUpdate } from './host-orca-update-run'
+import {
+  useDueHostOrcaUpdateKeys,
+  useHostOrcaUpdate,
+  useHostOrcaUpdateWaiting
+} from './use-host-orca-update'
 import {
   environmentIdOf,
   relaysServerUpdates,
@@ -100,6 +102,7 @@ function RelayedServerRow(props: {
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
+  const waiting = useHostOrcaUpdateWaiting(props.updateKey)
   const installed = props.update.snapshot?.appVersion ?? ''
   const offered = offeredOrcaVersion(props.update.snapshot)
   const latest =
@@ -148,8 +151,7 @@ function RelayedServerRow(props: {
       title={props.host.label}
       leading={<Server size={18} color={colors.textPrimary} />}
       subtitle={t('host.updates.versions', '{{installed}} → {{latest}}', { installed, latest })}
-      value={t('host.updates.update', 'Update')}
-      valueColor={colors.accentBlue}
+      {...hostOrcaUpdateRowValue(props.update, t, colors, waiting)}
       disabled={!props.online}
       onPress={() => props.onOpenSheet(props.updateKey, props.host.label)}
     />
@@ -357,13 +359,14 @@ export function useHostServerUpdates(props: {
   const dueHosts = listed.filter((host) => due.has(keyOf(host)))
   const [open, setOpen] = useState<{ key: string; name: string } | null>(null)
   const sheetUpdate = useHostOrcaUpdate(open?.key ?? '')
+  const sheetWaiting = useHostOrcaUpdateWaiting(open?.key ?? '')
   const openSheet = (key: string, name: string) => {
     // A failure the server has since moved past would hide the newer offer this row shows.
     if (failureReached(readHostOrcaUpdateState(key))) {
       discardHostOrcaUpdate(key)
     }
     setOpen({ key, name })
-    prepareHostOrcaUpdateSheet(connections, key, name)
+    openHostOrcaUpdate(connections, key, name)
   }
   const close = () => {
     if (open && sheetUpdate.entry?.phase === 'updated') {
@@ -404,9 +407,8 @@ export function useHostServerUpdates(props: {
         clientVersion={props.computerVersion}
         clientName={props.computerName}
         onClose={close}
-        onDownload={() => open && void downloadHostOrcaUpdate(connections, open.key, open.name)}
-        onRecheck={() => open && void recheckHostOrcaUpdate(connections, open.key, open.name)}
-        onRestart={() => open && void restartHostOrcaUpdate(connections, open.key)}
+        waiting={sheetWaiting}
+        {...hostOrcaUpdateSheetActions(connections, open?.key ?? '', open?.name ?? '')}
       />
     )
   }

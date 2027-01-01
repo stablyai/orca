@@ -17,9 +17,9 @@ import type { JournalLifecycleIdentityMutationInput } from '../../native-chat/ag
 import { providerTimelineKeyPart } from '../../native-chat/agent-session-timeline/provider-timeline-identity'
 import type { AntigravityTranscriptTurn } from './antigravity-transcript-turn-matching'
 
-export type AntigravityLegacyIdentity = Extract<AgentJournalItemIdentity, { provider: 'legacy' }>
+type AntigravityLegacyIdentity = Extract<AgentJournalItemIdentity, { provider: 'legacy' }>
 
-export type AntigravityLegacyItemMutation = Extract<
+type AntigravityLegacyItemMutation = Extract<
   JournalLifecycleIdentityMutationInput,
   { kind: 'item' }
 > & {
@@ -43,7 +43,7 @@ export function antigravityLegacyRecordKind(
   return parsedId.recordId.startsWith('turn:step:') ? 'turn' : null
 }
 
-export function antigravityImportedTurnIdentity(
+function antigravityImportedTurnIdentity(
   providerSessionId: string,
   userRecordId: string
 ): AntigravityLegacyIdentity {
@@ -65,7 +65,7 @@ function clampCompletedAt(
   return startedAt !== undefined ? Math.max(completedAt, startedAt) : completedAt
 }
 
-export function antigravityImportedTurnBody(input: {
+function antigravityImportedTurnBody(input: {
   providerSessionId: string
   userRecordId: string
   userItemId: string

@@ -1,5 +1,6 @@
 import type { ParseError } from 'jsonc-parser'
 import { hooksJsonErrorStatus } from '../agent-hooks/installation/configuration/hooks-json-read'
+import { readManagedHookEventsFromJson } from '../agent-hooks/installation/configuration/managed-hooks-json-events'
 import type { SFTPWrapper } from 'ssh2'
 import type {
   AgentHookInstallState,
@@ -110,13 +111,7 @@ export class DevinHookService {
     const missing: string[] = []
     let presentCount = 0
     for (const event of DEVIN_EVENTS) {
-      const definitions = Array.isArray(config.hooks?.[event.eventName])
-        ? config.hooks![event.eventName]!
-        : []
-      const hasCommand = definitions.some((definition) =>
-        (definition.hooks ?? []).some((hook) => hook.command === command)
-      )
-      if (hasCommand) {
+      if (readManagedHookEventsFromJson(config, [event.eventName], (c) => c === command).size > 0) {
         presentCount += 1
       } else {
         missing.push(event.eventName)
