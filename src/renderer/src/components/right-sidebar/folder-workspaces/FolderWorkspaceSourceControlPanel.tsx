@@ -115,6 +115,7 @@ const WorktreeSection = memo(
           branchIdentity={identity?.kind === 'detached' ? identity.sourceControlLabel : undefined}
           ahead={remote?.ahead}
           behind={remote?.behind}
+          upstreamName={remote?.upstreamName}
           changeCount={entries.length}
           expanded={isExpanded}
           showBranchInHeader={!bodyShown || !bodyMounted || isFolderRepo(owner.repo)}

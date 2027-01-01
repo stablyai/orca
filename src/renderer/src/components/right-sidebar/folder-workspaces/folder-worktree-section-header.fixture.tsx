@@ -32,6 +32,7 @@ function Cards() {
           branch="feature/checkout-v2"
           ahead={2}
           behind={1}
+          upstreamName="origin/feature/checkout-v2"
           changeCount={3}
           expanded
           onToggle={() => {}}
