@@ -82,6 +82,8 @@ function renumberFollowing(
   if (!item || !delimiter) {
     return []
   }
+  const isPadded = ({ ordered }: ListItem): boolean =>
+    !!ordered && ordered.digits > String(ordered.number).length
   const changes: MarkdownTextChange[] = []
   for (const [below, indent] of linesUnder(text, line, item.width - 1)) {
     if (indent > item.width) {
@@ -91,7 +93,9 @@ function renumberFollowing(
     if (sibling?.ordered?.delimiter !== delimiter) {
       break
     }
-    const number = String(next++).padStart(sibling.ordered.digits, '0')
+    // Only a list written as 08, 09 keeps its zeros; 10 back to 9 needs none.
+    const width = isPadded(item) || isPadded(sibling) ? sibling.ordered.digits : 0
+    const number = String(next++).padStart(width, '0')
     const shifted = indentDelta === 0 ? sibling.indent : shiftIndent(below, indentDelta).text
     const { change, contentColumn } = rewriteMarker(below, sibling, shifted, number)
     if (change.text !== text.slice(change.from, change.to)) {
@@ -168,7 +172,12 @@ export function listLineBreak(text: string, caret: number): MarkdownTextChange[]
     { from: line.start, to: line.end, text: marker },
     ...renumberFollowing(text, line, parent),
     // As on Shift+Tab, the remaining numbered siblings start a new list under this item.
-    ...(promoted ? renumberFollowing(text, line, item, 1, promoted.contentColumn - item.width) : [])
+    ...(promoted
+      ? renumberFollowing(text, line, item, 1, promoted.contentColumn - item.width)
+      : // A cancelled top-level step closes the gap it opened.
+        parent
+        ? []
+        : renumberFollowing(text, line, item, item.ordered?.number))
   ]
 }
 

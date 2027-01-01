@@ -5,7 +5,7 @@ import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import type { MarkdownPreviewBlockRange } from '../render-tree/markdown-preview-types'
 import { hasNestedAnnotationAtLine } from './markdown-preview-block-model'
 import { useMarkdownPreviewMovedNotes } from './use-markdown-preview-moved-notes'
-import { requestMarkdownPreviewEditorRevealFrame } from '../links/markdown-preview-editor-reveal'
+import { requestTrackedFrame } from '@/lib/dom/tracked-animation-frames'
 import type { MarkdownPreviewFoundation } from '../surface/use-markdown-preview-foundation'
 import type { MarkdownPreviewViewport } from '../viewport/use-markdown-preview-viewport'
 import { motionSafeScrollBehavior } from '@/hooks/theme/usePrefersReducedMotion'
@@ -131,7 +131,7 @@ export function useMarkdownPreviewReviewActions({
       if (!isCurrent()) {
         return
       }
-      requestMarkdownPreviewEditorRevealFrame(pendingReviewActionFrameIdsRef, () => {
+      requestTrackedFrame(pendingReviewActionFrameIdsRef, () => {
         if (!isCurrent()) {
           return
         }
@@ -198,7 +198,7 @@ export function useMarkdownPreviewReviewActions({
       if (!isCurrent()) {
         return
       }
-      requestMarkdownPreviewEditorRevealFrame(pendingReviewActionFrameIdsRef, () => {
+      requestTrackedFrame(pendingReviewActionFrameIdsRef, () => {
         if (!isCurrent()) {
           return
         }

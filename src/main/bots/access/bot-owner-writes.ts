@@ -10,6 +10,12 @@ export const WAKING_PLACE_REFUSAL =
 /** The bot's turn, as a write it makes as its owner needs it; null outside a bot's chat. */
 export type BotWriteTurn = { bot: Pick<Bot, 'name'>; turn: BotActingTurn; inConversation: boolean }
 
+/** Who asked for a write, by the turn or the task it comes from. */
+type AskedBy = Omit<Partial<BotWriteTurn>, 'bot' | 'turn'> & {
+  bot: BotWriteTurn['bot']
+  turn: Parameters<typeof turnActsForOwner>[0]
+}
+
 /** The Linear issue key that woke the run, when the run answers there. */
 export function wakingLinearIssue(write: BotWriteTurn | null): string | null {
   const woken: BotWakingPlace | null = write?.inConversation ? write.turn.wokenAt : null
@@ -21,7 +27,7 @@ export function isSameLinearIssue(key: string, identifier: string | undefined): 
 }
 
 /** "asked by Carol via Scout" when someone other than the owner asked; null for the owner. */
-export function askedByLine(write: BotWriteTurn | null): string | null {
+export function askedByLine(write: AskedBy | null): string | null {
   if (!write || turnActsForOwner(write.turn)) {
     return null
   }
@@ -56,7 +62,7 @@ function clippedAskedBy(names: string[], botName: string): string {
 }
 
 /** A comment body ending with who asked, when that wasn't the owner and the bot didn't write it. */
-export function withAskedBy(body: string, write: BotWriteTurn | null): string {
+export function withAskedBy(body: string, write: AskedBy | null): string {
   const line = askedByLine(write)
   return line && !body.toLowerCase().includes(line.toLowerCase())
     ? `${body.trimEnd()}\n\n${line}`

@@ -45,6 +45,7 @@ export const phoneBotSchema = z.looseObject({
   larkApps: BotSchema.shape.larkApps,
   pluginAccounts: BotSchema.shape.pluginAccounts,
   google: BotSchema.shape.google,
+  googleAccounts: BotSchema.shape.googleAccounts,
   lookAround: BotSchema.shape.lookAround,
   tidyUp: BotSchema.shape.tidyUp,
   // The projects whose skills it loads, for Settings › Skills.

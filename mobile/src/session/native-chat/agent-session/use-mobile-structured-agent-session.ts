@@ -5,7 +5,7 @@ import { useMobileStartFailureId } from '../status/use-mobile-start-failure-id'
 import { useMobileUnresolvedFailureRows } from '../status/use-mobile-unresolved-failure-rows'
 import { structuredChatTranscriptIdentity } from '../transcript/persistence/mobile-native-chat-transcript-store'
 import { useMemo, useRef } from 'react'
-import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
+import { useMobileTuiAgentLabel } from '../../../agents/use-mobile-tui-agent-label'
 import {
   mobileStructuredAgentSessionWorking,
   preWorkAgent
@@ -75,9 +75,7 @@ export function useMobileStructuredAgentSession(
   const sessionState = useMobileStructuredAgentState(stateArgs, args.showsPromptSuggestions)
   const { state, stateRef, queuedMessages, savedAt } = sessionState
   const common = { ...stateArgs, stateRef, onSendError, hostSupport }
-  const agentName = effectiveAgent
-    ? (tuiAgentDisplayName(effectiveAgent) ?? effectiveAgent)
-    : undefined
+  const agentName = useMobileTuiAgentLabel(effectiveAgent)
   const mutate = useMobileStructuredAgentMutate({ ...common, ...(agentName && { agentName }) })
   const turnId = runningStructuredAgentSessionTurnId(state)
   const options = useMobileStructuredAgentOptions({
@@ -108,18 +106,21 @@ export function useMobileStructuredAgentSession(
   // The read starts a commit after the chat shows, which is part of the same wait.
   const status = online && state.status === 'idle' ? 'loading' : state.status
 
+  const isWorking = mobileStructuredAgentSessionWorking(state)
+  // A new send also waits behind a queued one the host holds.
+  const sendsWait = isWorking || state.nextQueuedMessageId != null
   const sends = useMobileStructuredSends({
     ...common,
     cursor: state.cursor,
     submissions: state.submissions,
     queuedMessages,
+    sendsWait,
     confirmRecorded: useMobileStructuredSendRecorded(client, sessionId, hostSupport)
   })
   const optimistic = sends.optimistic
   const transcript = useMobileStructuredTranscript(effectiveAgent, state, optimistic, sessionKey)
   const { clearing, transcriptItems, messages, receipts } = transcript
   const timing = useMobileStructuredAgentTurnTiming({ ...state, items: transcriptItems }, turnId)
-  const isWorking = mobileStructuredAgentSessionWorking(state)
   const backgroundTasks = useMobileStructuredBackgroundTasks({
     sessionKey,
     state,
@@ -132,8 +133,6 @@ export function useMobileStructuredAgentSession(
     isWorking,
     isMonitoring: backgroundTasks.view.isMonitoring
   })
-  // A new send also waits behind a queued one the host holds.
-  const sendsWait = isWorking || state.nextQueuedMessageId != null
   const harnessSwitchBase = useMobileStructuredHarnessSwitch({
     ...args,
     sessionKey,
@@ -231,6 +230,7 @@ export function useMobileStructuredAgentSession(
     batchPromptOpen: approvalPrompt !== null || questionPrompt !== null,
     batchStopping: turnIndicator.stopping,
     queuedMessages,
+    queueing: sends.queueing,
     queuePause: sessionState.queuePause,
     submissions: state.submissions,
     agentWorking: isWorking,
@@ -284,7 +284,7 @@ export function useMobileStructuredAgentSession(
       requestCancel(prompt ?? linked.promptIdentity),
     receipts,
     actionablePromptIds: state.actionablePromptIds,
-    permission: useMobileStructuredPermission(approvalPrompt, { ...args, sessionKey }),
+    permission: useMobileStructuredPermission(approvalPrompt, { ...args, sessionKey, agentName }),
     question: projectStructuredQuestion(questionPrompt, sessionKey),
     ...promptResponses,
     queued,

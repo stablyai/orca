@@ -34,7 +34,7 @@ import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-w
 import { runtimeBotRunNotStarted, showBotRunNotStarted } from './bot-run-not-started'
 import { isQuietBotResult, quietBotResultText } from '../../../shared/bot-quiet-result'
 import { structuredAgentSessionRefusalLine } from '../../../shared/agent-session/requests/structured-agent-session-turn-failure'
-import { tuiAgentDisplayName } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
+import { formatAgentTypeLabel } from '../../../shared/agent-status/presentation/agent-type-label'
 import * as resultNote from './bot-run-result-note'
 import { BOT_RUN_RESULT_COPY as COPY } from './bot-run-result-note'
 import type { BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
@@ -136,7 +136,7 @@ export async function deliverBotRunResult(
       {
         title: BOT_COULD_NOT_FINISH_COPY.title(bot.name),
         body: BOT_COULD_NOT_FINISH_COPY.turnEnded(automation.name),
-        phone: false
+        ...(ended.gaveUpWait ? {} : { phone: false as const })
       },
       result.sessionId
     )
@@ -144,8 +144,7 @@ export async function deliverBotRunResult(
     const { error = COPY.failed(ended.outcome), ...failed } = botTurnFailureFields(ended, agent)
     await resultNote.leave(deps, result, 'couldNotFinish', ended.message.trim() || error)
     const why =
-      ended.error ??
-      structuredAgentSessionRefusalLine(ended.refusal, tuiAgentDisplayName(agent) ?? undefined)
+      ended.error ?? structuredAgentSessionRefusalLine(ended.refusal, formatAgentTypeLabel(agent))
     return {
       status: 'dispatch_failed',
       ...failed,

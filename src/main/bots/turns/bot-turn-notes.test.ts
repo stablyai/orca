@@ -6,7 +6,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { BotAgent } from '#shared/bot-types'
 import { OWNER_ACTS_FOR } from '#shared/bots/access/bot-acts-for'
+import { readUnsettledDispatchChains } from '../../runtime/orchestration/db/dispatch-context/unsettled-dispatch-chains-read'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import { orchestrationReader } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-client'
 import { readBotActiveWork } from '../work/bot-active-work-read'
 import type { BotItemRecord } from '../items/bot-items-schema'
 import { botIdleItemsNote } from '../items/bot-idle-items-note'
@@ -41,7 +43,11 @@ beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), 'orca-bot-turn-notes-'))
   writeFileSync(join(directory, 'SOUL.md'), '# Bot\n')
   writeFileSync(join(directory, 'MEMORY.md'), '# Memory\n')
-  db = new OrchestrationDb(join(directory, 'orchestration.db'))
+  db = new OrchestrationDb(':memory:')
+  // The reader thread can't open an in-memory database: its real query runs here.
+  vi.spyOn(orchestrationReader(), 'read').mockImplementation(async (connection) =>
+    readUnsettledDispatchChains(connection, 100)
+  )
   db.botConversationActsFor.recordBotConversationActsFor(OWNER_CHAT, {
     actsFor: [...OWNER_ACTS_FOR]
   })
@@ -71,17 +77,19 @@ beforeEach(() => {
   }
 })
 afterEach(() => {
+  vi.restoreAllMocks()
   items.dispose()
   db.close()
   rmSync(directory, { recursive: true, force: true })
 })
 
-// The runtime members the live-work read uses: the real item store, and no workers.
-const runtime = () =>
+// The runtime members the live-work read uses: the real item store, and no workers but `liveWorker`.
+const runtime = (liveWorker?: string, automations: { id: string; enabled: boolean }[] = []) =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readBotActiveWork reads only these members
   ({
     parts: {
       orchestration: { getOrchestrationDb: () => db },
+      commands: { automations: { list: () => automations } },
       bots: {
         botItems: {
           store: () => ({
@@ -93,7 +101,10 @@ const runtime = () =>
           views: async (records: BotItemRecord[]) =>
             records.map((record) => ({
               ...record,
-              links: [],
+              links: items.links(record.uid).flatMap(({ kind, ref }) => {
+                const active = automations.some(({ id, enabled }) => enabled && id === ref)
+                return active || ref === liveWorker ? [{ kind, ref, state: 'working', active }] : []
+              }),
               wait: null,
               chat: { id: record.chatId }
             }))
@@ -246,6 +257,66 @@ it('says each stop once, the oldest first, through comments, a restart and a tur
   expect(part3?.text).toContain('Part 3')
   expect(await noteAfter(part3?.idleKey)).toBeNull()
 })
+
+it.each(['worker', 'automation'])(
+  'names a newer stopped item behind 120 with a live %s, and the oldest once that is idle',
+  async (behind) => {
+    const actor = { kind: 'bot' as const, botId: BOT, chatId: OWNER_CHAT }
+    const source = { kind: 'home' as const, title: null }
+    const item = { ownerBotId: BOT, chatId: OWNER_CHAT, source, status: 'working' as const }
+    const start = () =>
+      db.dispatches.createDispatchContext({
+        taskId: db.tasks.createTask({ runId: 'run_legacy_local', spec: 'Work' }).id,
+        assigneeHandle: 'worker',
+        creator: { kind: 'system' },
+        maxDepth: 1
+      }).id
+    // Its item links the first step; the follow-up is the one still running.
+    const worker = start()
+    db.db.prepare("UPDATE dispatch_contexts SET status = 'completed' WHERE id = ?").run(worker)
+    db.db
+      .prepare('UPDATE dispatch_contexts SET follow_up_of_dispatch_id = ? WHERE id = ?')
+      .run(worker, start())
+    const [first] = items.list({
+      botId: BOT,
+      statuses: ['working'],
+      chatIds: [OWNER_CHAT],
+      limit: 1
+    }).items
+    items.set(first.uid, { status: 'done' }, actor)
+    const link =
+      behind === 'worker'
+        ? { kind: 'dispatch' as const, ref: worker }
+        : { kind: 'automation' as const, ref: 'daily' }
+    for (let n = 0; n < 120; n++) {
+      items.add({ ...item, title: `Live ${n}`, links: [link] }, actor)
+    }
+    items.add(
+      { ...item, title: 'Stopped', links: [{ kind: 'automation', ref: 'switched-off' }] },
+      actor
+    )
+    const turn = {
+      botId: BOT,
+      sessionId: OWNER_CHAT,
+      access: { kind: 'people' as const, accounts: null },
+      agent: undefined,
+      from: undefined
+    }
+    const automations = [
+      { id: 'daily', enabled: true },
+      { id: 'switched-off', enabled: false }
+    ]
+    const route = () => (chatId: string) => chatId
+    const read = readStoppedItem(runtime(worker, automations), turn, route)
+    expect((await read([])).next?.title).toBe('"Stopped"')
+    for (let n = 0; n < 48; n++) {
+      items.add({ ...item, title: `Free ${n}`, links: [] }, actor)
+    }
+    // The worker's Dispatch is still open, but it has gone quiet.
+    const idle = readStoppedItem(runtime(), turn, route)
+    expect((await idle([])).next?.title).toBe('"Live 0"')
+  }
+)
 
 it('never says nothing is live when an item changes status between the reads', async () => {
   const actor = { kind: 'bot' as const, botId: BOT, chatId: OWNER_CHAT }

@@ -4,11 +4,11 @@ import {
   ConnectorTriggerEvent,
   ConnectorTurnAutomation,
   isTriggerFromItsSource
-} from '../connector-trigger-event-contract'
+} from './connector-trigger-event-contract'
 import { WebhookNotice } from '../connector-webhook-contract'
-import { PrEvent } from '../connector-pr-event-contract'
-import { SHARE_DELIVERIES } from '../connector-share-contract'
-import { ItemAnswerDelivery } from '../connector-item-ask-contract'
+import { PrEvent } from './connector-pr-event-contract'
+import { SHARE_DELIVERIES } from './connector-share-contract'
+import { ItemAnswerDelivery } from './connector-item-ask-contract'
 import { ConnectorAsker } from '../connector-asker-contract'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
