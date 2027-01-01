@@ -1,9 +1,14 @@
 import type { ProcessResult } from '@orca/process-host/process-spec'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { usageAfterReset } from '#shared/agent-usage/display/usage-after-reset'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { stampAttributedAntigravityReading } from '../../service/antigravity-reading-fetch'
 import { applyStalePolicy } from '../../service/service-result-policy'
 import { fetchAntigravityRateLimits } from './antigravity-usage-fetcher'
+import {
+  parseAntigravityUsageEnvelope,
+  projectAntigravityUsageLimits
+} from './antigravity-usage-response'
 
 const VERSION_STDOUT = '1.5.26\n'
 const USAGE_STDOUT =
@@ -140,4 +145,168 @@ it('keeps a stopped distro last reading for 30 minutes, and never another distro
   const codexRefused: ProviderRateLimits = { ...refused, provider: 'codex', usageMetadata: {} }
   expect(applyStalePolicy(codexRefused, codexFrom('Made-Up')).weekly?.usedPercent).toBe(20)
   expect(applyStalePolicy(codexRefused, codexFrom('Alpha')).weekly).toBeNull()
+})
+
+describe('parseAntigravityUsageEnvelope disabled 5h buckets', () => {
+  const envelope = (groups: unknown[]) => ({
+    status: 'SUCCESS',
+    command: { name: 'usage', data: { groups } }
+  })
+  const bucket = (id: string, window: 'weekly' | '5h', extra: Record<string, unknown> = {}) => ({
+    id,
+    name: window === '5h' ? 'Five Hour Limit Remaining' : 'Weekly Limit Remaining',
+    window,
+    ...extra
+  })
+
+  it('preserves a disabled 5h bucket as spent until its exhausted sibling weekly resets', () => {
+    const geminiResetIso = '2026-12-20T00:00:00Z'
+    const thirdPartyResetIso = '2026-12-19T12:00:00Z'
+    const geminiReset = Date.parse(geminiResetIso)
+    const thirdPartyReset = Date.parse(thirdPartyResetIso)
+    const reading = parseAntigravityUsageEnvelope(
+      envelope([
+        {
+          name: 'Gemini Models',
+          buckets: [
+            bucket('gemini-weekly', 'weekly', {
+              remaining_fraction: 0,
+              reset_time: geminiResetIso,
+              disabled: false
+            }),
+            bucket('gemini-5h', '5h', {
+              remaining_fraction: 1,
+              reset_time: '1970-01-01T00:00:00Z',
+              disabled: true
+            })
+          ]
+        },
+        {
+          name: 'Claude and GPT models',
+          buckets: [
+            bucket('3p-weekly', 'weekly', {
+              remaining_fraction: 0,
+              reset_time: thirdPartyResetIso,
+              disabled: false
+            }),
+            bucket('3p-5h', '5h', { disabled: true })
+          ]
+        }
+      ])
+    )
+
+    expect(
+      reading?.buckets.map(({ id, name, usedPercent, windowMinutes, resetsAt }) => ({
+        id,
+        name,
+        usedPercent,
+        windowMinutes,
+        resetsAt
+      }))
+    ).toEqual([
+      {
+        id: 'gemini-weekly',
+        name: 'Gemini Models · Weekly',
+        usedPercent: 100,
+        windowMinutes: 10_080,
+        resetsAt: geminiReset
+      },
+      {
+        id: 'gemini-5h',
+        name: 'Gemini Models · Five Hour',
+        usedPercent: 100,
+        windowMinutes: 300,
+        resetsAt: geminiReset
+      },
+      {
+        id: '3p-weekly',
+        name: 'Claude and GPT models · Weekly',
+        usedPercent: 100,
+        windowMinutes: 10_080,
+        resetsAt: thirdPartyReset
+      },
+      {
+        id: '3p-5h',
+        name: 'Claude and GPT models · Five Hour',
+        usedPercent: 100,
+        windowMinutes: 300,
+        resetsAt: thirdPartyReset
+      }
+    ])
+    expect(reading?.session).toEqual({
+      usedPercent: 100,
+      windowMinutes: 300,
+      resetsAt: geminiReset,
+      resetDescription: null
+    })
+
+    const afterReset = usageAfterReset(
+      projectAntigravityUsageLimits(reading!, geminiReset - 3_600_000),
+      geminiReset
+    )
+    expect(afterReset.buckets?.map(({ id, usedPercent }) => ({ id, usedPercent }))).toEqual([
+      { id: 'gemini-weekly', usedPercent: 0 },
+      { id: 'gemini-5h', usedPercent: 0 },
+      { id: '3p-weekly', usedPercent: 0 },
+      { id: '3p-5h', usedPercent: 0 }
+    ])
+    expect(afterReset.session?.usedPercent).toBe(0)
+    expect(afterReset.weekly?.usedPercent).toBe(0)
+  })
+
+  it('drops a disabled 5h bucket when its own group weekly cap is not exhausted', () => {
+    const reading = parseAntigravityUsageEnvelope(
+      envelope([
+        {
+          name: 'Gemini Models',
+          buckets: [
+            bucket('gemini-weekly', 'weekly', {
+              remaining_fraction: 0,
+              reset_time: '2026-12-20T00:00:00Z'
+            })
+          ]
+        },
+        {
+          name: 'Claude and GPT models',
+          buckets: [
+            bucket('3p-weekly', 'weekly', {
+              remaining_fraction: 0.8,
+              reset_time: '2026-12-20T00:00:00Z'
+            }),
+            bucket('3p-5h', '5h', { remaining_fraction: 1, disabled: true })
+          ]
+        }
+      ])
+    )
+
+    expect(
+      reading?.buckets.map(({ id, name, usedPercent }) => ({ id, name, usedPercent }))
+    ).toEqual([
+      { id: 'gemini-weekly', name: 'Gemini Models', usedPercent: 100 },
+      { id: '3p-weekly', name: 'Claude and GPT models', usedPercent: 20 }
+    ])
+    expect(reading?.session).toBeNull()
+  })
+
+  it('leaves weekly-only payloads without a 5h bucket unchanged even when spent', () => {
+    const reading = parseAntigravityUsageEnvelope(
+      envelope([
+        {
+          name: 'Gemini Models',
+          buckets: [
+            bucket('gemini-weekly', 'weekly', {
+              remaining_fraction: 0,
+              reset_time: '2026-12-20T00:00:00Z'
+            })
+          ]
+        }
+      ])
+    )
+
+    expect(reading?.buckets.map(({ id, usedPercent }) => ({ id, usedPercent }))).toEqual([
+      { id: 'gemini-weekly', usedPercent: 100 }
+    ])
+    expect(reading?.session).toBeNull()
+    expect(reading?.weekly?.usedPercent).toBe(100)
+  })
 })
