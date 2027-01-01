@@ -4,17 +4,15 @@ import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
 import type { GrokAccountStatus } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { formatRateLimitUserFacingError } from '#shared/agent-usage/status-copy/rate-limit-user-facing-error'
-import { UsageUpdatedAge } from '../../../status-bar/usage/provider-usage-panel'
 import { useUsageAfterReset } from '../../../status-bar/usage/useResetCountdownClock'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { AccountProvider } from '../account-provider'
-import { AccountUsagePercentage } from '../AccountUsagePercentage'
 import { ACCOUNTS_SECTION_IDS, getAccountsGrokSearchEntries } from '../accounts-search'
+import { GrokUsageSetting } from './GrokUsageSetting'
 import { appStoreActions } from '@/store/actions'
 const GROK_CLI_DOCS_URL = 'https://docs.x.ai/build/overview'
 
@@ -65,11 +63,10 @@ export function GrokAccountsSection(): React.JSX.Element {
   const usageUnsupported =
     status?.usageSupported === false || grokUsage?.usageMetadata?.unsupportedUsage === true
   // Unified billing has monthly included usage instead of weekly credits; keep its usage row visible.
-  const usageIsWeekly = Boolean(drawnUsage?.weekly)
-  const usageWindow = drawnUsage?.weekly ?? drawnUsage?.monthly ?? null
+  const hasUsageWindow = Boolean(drawnUsage?.weekly || drawnUsage?.monthly)
   // Explain unreported usage instead of hiding the row or implying healthy allowance (#15740).
   const unavailableReason =
-    signedIn && !usageWindow && grokUsage?.status === 'unavailable'
+    signedIn && !hasUsageWindow && grokUsage?.status === 'unavailable'
       ? formatRateLimitUserFacingError(grokUsage.error, t) || null
       : null
 
@@ -172,50 +169,12 @@ export function GrokAccountsSection(): React.JSX.Element {
         </Button>
       </div>
 
-      {usageWindow ? (
-        <SearchableSetting
-          title={
-            usageIsWeekly
-              ? t('auto.components.settings.GrokAccountsSection.a8f3e2c1b4', 'Weekly credits')
-              : t('auto.components.settings.GrokAccountsSection.e6dadc1e2b', 'Monthly usage')
-          }
-          description={
-            usageIsWeekly
-              ? t(
-                  'auto.components.settings.GrokAccountsSection.b7e2d9f0a3',
-                  'Same weekly credit % as the grok /usage screen in the terminal.'
-                )
-              : t(
-                  'auto.components.settings.GrokAccountsSection.75e396bf42',
-                  'Included monthly usage for Grok unified-billing accounts.'
-                )
-          }
+      {drawnUsage && hasUsageWindow ? (
+        <GrokUsageSetting
+          usage={drawnUsage}
           keywords={getAccountsGrokSearchEntries()[0]?.keywords}
-          className="py-3"
-        >
-          <div className="flex items-center gap-2 text-xs">
-            <Badge variant="secondary">
-              <AccountUsagePercentage usedPercent={usageWindow.usedPercent} />
-            </Badge>
-            {usageWindow.resetDescription ? (
-              <span className="text-muted-foreground">
-                {t('auto.components.settings.GrokAccountsSection.c6d1a8f4e2', 'Resets {{when}}', {
-                  when: usageWindow.resetDescription
-                })}
-              </span>
-            ) : null}
-            {grokUsage?.status === 'error' ? (
-              <span className="shrink-0 text-muted-foreground">
-                <UsageUpdatedAge updatedAt={grokUsage.updatedAt} />
-              </span>
-            ) : null}
-            {grokUsage?.usageMetadata?.authProvenance ? (
-              <span className="truncate text-muted-foreground">
-                {grokUsage.usageMetadata.authProvenance}
-              </span>
-            ) : null}
-          </div>
-        </SearchableSetting>
+          accountLabel={drawnUsage.usageMetadata?.authProvenance}
+        />
       ) : unavailableReason ? (
         <SearchableSetting
           title={t('auto.components.settings.GrokAccountsSection.0bb18642b7', 'Usage')}

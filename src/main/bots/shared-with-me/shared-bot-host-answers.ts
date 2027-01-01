@@ -1,7 +1,6 @@
 // What a shared agent's host answers the window, as the window reads it: the host's own answer named
 // for the host it asked, or why the host gave none.
 import { SHARED_BOT_HOST_ERRORS } from '#shared/bots/shared-with-me/shared-bot-hosts'
-import type { BotOwnerLeft } from '#shared/bots/sharing/bot-share-role'
 import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RpcResponse } from '#shared/remote-runtime/rpc/rpc-response-shape'
 import type { translateMain as TranslateMain } from '../../i18n/main-i18n'
@@ -47,19 +46,10 @@ export function sharedBotOffline(
 }
 
 /** A call to a host whose share ended: never offline, and never an unknown host. */
-export function sharedBotUnshared(
-  method: string,
-  ownerLeft?: BotOwnerLeft
-): RuntimeRpcResponse<unknown> {
+export function sharedBotUnshared(method: string): RuntimeRpcResponse<unknown> {
   return sharedBotFailure(
     method,
     SHARED_BOT_HOST_ERRORS.unshared,
-    ownerLeft
-      ? translateMain(
-          'bots.sharedAgents.ownerLeft',
-          '{{owner}} is no longer on {{team}}, so {{bot}} is no longer shared.',
-          ownerLeft
-        )
-      : translateMain('bots.sharedAgents.unshared', 'This agent is no longer shared.')
+    translateMain('bots.sharedAgents.unshared', 'This agent is no longer shared.')
   )
 }
