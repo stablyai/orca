@@ -202,10 +202,10 @@ export function matchesParsedWaking(
     thread?.threadId ?? (wakingContainerId.startsWith('omt_') ? wakingContainerId : undefined)
   if (wakingThreadId) {
     if (dest.kind === 'thread') {
-      // A topic opened after a quota pause is known only by the message it began under.
+      // A thread opened on a chain's question is known only by that message.
       return (
         dest.threadId === wakingThreadId ||
-        (!!fetchedMessage && fetchedMessage.messageId === thread?.rootMessageId)
+        (!!fetchedMessage && fetchedMessage.messageId === wakingThreadId)
       )
     }
     if (dest.kind === 'message') {

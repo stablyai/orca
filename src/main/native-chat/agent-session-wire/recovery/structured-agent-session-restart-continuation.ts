@@ -189,7 +189,7 @@ export type StructuredAgentSessionContinuationDeps = {
   answerAtAcceptance?: true
 }
 
-export type StartedStructuredAgentSessionContinuation =
+type StartedStructuredAgentSessionContinuation =
   | { done: StructuredAgentSessionContinuationOutcome }
   | {
       verdict: (

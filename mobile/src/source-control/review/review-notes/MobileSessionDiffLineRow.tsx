@@ -7,7 +7,7 @@ import { pressedStyle } from '../../../theme/mobile-theme'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { stylesSheet } from '../../../session/mobile-session-styles'
-import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import type { RenderableDiffLine } from './mobile-review-comment-state'
 import { useThemedStyles } from '../../../theme/themed-styles'
 

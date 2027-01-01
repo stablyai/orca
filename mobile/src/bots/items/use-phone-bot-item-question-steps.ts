@@ -11,7 +11,7 @@ import {
 import {
   botItemHeldAnswersScope,
   createBotItemQuestionStepsHooks
-} from '../../../../src/shared/bots/items/use-bot-item-question-steps'
+} from '#shared/bots/items/use-bot-item-question-steps'
 
 const held = new Map<string, string>()
 const listeners = new Map<string, Set<() => void>>()

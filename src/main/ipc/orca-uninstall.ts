@@ -1,10 +1,7 @@
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { randomUUID } from 'node:crypto'
-import { once } from 'node:events'
 import { homedir } from 'node:os'
-import { app, ipcMain, shell } from 'electron'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
-import { spawnDetachedWithoutInheritance } from '@orca/process-host/isolated-detached-spawn'
 import {
   ORCA_UNINSTALL_STEPS,
   type OrcaUninstallCommitPlanResult,
@@ -15,12 +12,7 @@ import {
 import { disableHooksForUninstall } from '../agent-hooks/installation/agent-hook-uninstall'
 import type { Store } from '../persistence/loading-store/store'
 import { isHostUninstallFenced } from '../host/host-shutdown-state'
-import { getLinuxRootPackageType } from '../updater/linux-package/linux-update-package-type'
-import {
-  findWindowsUninstaller,
-  resolveOrcaInstallIdentity,
-  type OrcaInstallIdentity
-} from '../uninstall/orca-install-identity'
+import type { OrcaInstallIdentity } from '../uninstall/orca-install-identity'
 import { runOrcaUninstallStep } from '../uninstall/orca-uninstall-cleanup'
 import {
   commitOrcaUninstall,
@@ -44,15 +36,22 @@ import {
   isTerminalDaemonTargetListed,
   listLocalTerminalDaemonTargets
 } from '../daemon/launch/local-terminal-daemon-stop'
-import { readLocalCliInstallStatus, removeLocalCliRegistration } from './cli'
+
+export type UninstallDesktop = Pick<UninstallHost, 'getCliStatus' | 'removeCli'> & {
+  identity(): Promise<OrcaInstallIdentity>
+  reveal(path: string): void | Promise<void>
+  openWindowsUninstaller(path: string | null): Promise<void>
+  quit(): void | Promise<void>
+}
 
 function createHost(
+  desktop: UninstallDesktop,
+  userDataPath: string,
   store: Store,
   pendingExits: Set<string>,
   identity: OrcaInstallIdentity,
   targets: readonly string[] = []
 ): UninstallHost {
-  const userDataPath = app.getPath('userData')
   return {
     platform: process.platform,
     homeDir: homedir(),
@@ -61,8 +60,8 @@ function createHost(
     identity,
     disableAgentStatusHooks: () => disableHooksForUninstall(store),
     launchSettings: store.getSettings(),
-    getCliStatus: readLocalCliInstallStatus,
-    removeCli: removeLocalCliRegistration,
+    getCliStatus: desktop.getCliStatus,
+    removeCli: desktop.removeCli,
     listHosts: () => listOrcaUninstallSshHosts(userDataPath),
     removeHostHooks: (hostId) => removeOrcaUninstallSshHostHooks(userDataPath, hostId),
     listTerminalDaemonTargets: () => listLocalTerminalDaemonTargets(userDataPath),
@@ -71,21 +70,12 @@ function createHost(
   }
 }
 
-async function openWindowsUninstaller(appPath: string | null): Promise<void> {
-  const uninstaller =
-    process.platform === 'win32' && appPath ? await findWindowsUninstaller(appPath) : null
-  if (!appPath || !uninstaller) {
-    throw new Error('The Orca uninstaller was not found.')
-  }
-  const child = spawnDetachedWithoutInheritance({ program: uninstaller, args: [], cwd: appPath })
-  child.unref()
-  // Quit only once it starts; a refused launch rejects to Settings' error toast.
-  await once(child, 'spawn')
-}
-
 export function registerOrcaUninstallHandlers(
   store: Store,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar,
+  userDataPath: string,
+  desktop: UninstallDesktop,
+  progressTarget: (event: Electron.IpcMainInvokeEvent) => Pick<Electron.WebContents, 'send'> | null
 ): void {
   const previews = new Map<string, UninstallPreview>()
   const queue = new Map<string, Promise<void>>()
@@ -95,6 +85,8 @@ export function registerOrcaUninstallHandlers(
   let reconfirming: OrcaUninstallPlan | null = null
   // Track draining processes across plans, never a shutdown refused for an ownership mismatch.
   const pendingExits = new Set<string>()
+  const hostFor = (identity: OrcaInstallIdentity, targets?: readonly string[]) =>
+    createHost(desktop, userDataPath, store, pendingExits, identity, targets)
   const reconcileExits = async (listed: readonly string[]): Promise<void> => {
     for (const target of pendingExits) {
       if (!isTerminalDaemonTargetListed(target, listed)) {
@@ -149,15 +141,8 @@ export function registerOrcaUninstallHandlers(
       if (reconfirming) {
         return reconfirming
       }
-      const identity = await resolveOrcaInstallIdentity({
-        platform: process.platform,
-        isPackaged: app.isPackaged,
-        exePath: app.getPath('exe'),
-        homeDir: homedir(),
-        env: process.env,
-        linuxPackageType: process.platform === 'linux' ? getLinuxRootPackageType() : null
-      })
-      return rememberPlan(await previewUninstall(createHost(store, pendingExits, identity)))
+      const identity = await desktop.identity()
+      return rememberPlan(await previewUninstall(hostFor(identity)))
     })
   )
 
@@ -167,10 +152,10 @@ export function registerOrcaUninstallHandlers(
       if (!approved) {
         throw new Error('Uninstall plan expired. Refresh and confirm again.')
       }
-      const host = createHost(store, pendingExits, approved.plan, approved.targets)
+      const host = hostFor(approved.plan, approved.targets)
       const result = await commitOrcaUninstall(approved, host, (plan, step) => {
         try {
-          event.senderFrame?.send('orcaUninstall:progress', plan, step)
+          progressTarget(event)?.send('orcaUninstall:progress', plan, step)
         } catch {
           // The originating window can close while cleanup continues.
         }
@@ -189,7 +174,7 @@ export function registerOrcaUninstallHandlers(
           throw new Error(`Unknown uninstall step: ${String(args?.step)}`)
         }
         const approved = requireCommitted(args.planId)
-        const host = createHost(store, pendingExits, approved.plan, approved.targets)
+        const host = hostFor(approved.plan, approved.targets)
         if (args.step === 'terminal-daemon') {
           const result = await runConfirmedTerminalStep(approved, host)
           if (!result.preview.plan.terminalDaemon) {
@@ -217,21 +202,21 @@ export function registerOrcaUninstallHandlers(
       const { plan } = approved
       if (action === 'reveal-app') {
         if (plan.appPath) {
-          shell.showItemInFolder(plan.appPath)
+          await desktop.reveal(plan.appPath)
         }
         return null
       }
       if (action === 'open-windows-uninstaller' || action === 'quit') {
-        const host = createHost(store, pendingExits, plan)
+        const host = hostFor(plan)
         const result = await prepareUninstallQuit(approved, host)
         if (result.preview.plan.terminalDaemon) {
           return (await recordResult(result)).plan
         }
         await reconcileExits([])
         if (action === 'open-windows-uninstaller') {
-          await openWindowsUninstaller(plan.appPath)
+          await desktop.openWindowsUninstaller(plan.appPath)
         }
-        app.quit()
+        await desktop.quit()
       }
       return null
     })

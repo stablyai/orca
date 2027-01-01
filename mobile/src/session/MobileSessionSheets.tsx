@@ -1,7 +1,7 @@
 import type { MobileSessionGroups } from './mobile-session-groups'
 import { memo } from 'react'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { getRepoIdFromWorktreeId } from '../../../src/shared/worktree/id'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { useClipboardWriter } from '../platform/clipboard/clipboard'
 import { Copy } from 'lucide-react-native'
 import {
@@ -80,7 +80,8 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
     showQuickCommands,
     setShowQuickCommands,
     showTerminalLayout,
-    setShowTerminalLayout
+    setShowTerminalLayout,
+    headerMoreActionsTarget
   } = controller.sheets
   const { discardMarkdownTarget, setDiscardMarkdownTarget } = controller.documents
   const {
@@ -131,7 +132,11 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
         clientId={controller.connection.clientId}
         setVisible={setShowQuickCommands}
         available={
-          controller.connection.connState === 'connected' && quickCommandsSupported === true
+          controller.connection.presentedConnState === 'connected' &&
+          quickCommandsSupported === true
+        }
+        menuOpen={
+          headerMoreActionsTarget !== null && !isFolderWorkspaceRoute && !isFloatingWorkspaceRoute
         }
         client={client}
         repoId={
@@ -162,7 +167,7 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
           void handleCreateTerminal(
             option.agent,
             option.chatOnly
-              ? { chatOnly: true }
+              ? { chatOnly: true, ...(option.custom ? { agentLabel: option.label } : {}) }
               : option.terminalView
                 ? { terminalView: true }
                 : undefined,

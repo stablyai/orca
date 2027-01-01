@@ -9,9 +9,11 @@ export type MobileNativeChatDeliveryNotice = {
   waiting: boolean
   /** Resolves false when it couldn't be sent again. */
   onSendAgain?: () => Promise<boolean>
+  /** Puts the words back in the box. */
+  onEdit?: () => void
 }
 
-type MobileNativeChatDelivery = {
+export type MobileNativeChatDelivery = {
   /** Drawn after the chat's rows as sent messages. */
   pending: readonly MobileNativeChatPendingItem[]
   /** By row id: `agentJournalSubmissionKey` of the message's client id, as its host's row is keyed. */

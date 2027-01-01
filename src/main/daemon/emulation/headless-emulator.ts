@@ -372,6 +372,10 @@ export class HeadlessEmulator {
     return buildHeadlessSnapshotMetadata(this.terminal, this.oscText.cwd, this.oscText.lastTitle)
   }
 
+  get takesBracketedPaste(): boolean {
+    return this.terminal.modes.bracketedPasteMode
+  }
+
   get isAlternateScreen(): boolean {
     return this.terminal.buffer.active.type === 'alternate'
   }

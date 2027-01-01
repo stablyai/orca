@@ -29,7 +29,7 @@ type RuntimeCall = (args: {
   expectedEnvironmentPairingRevision?: number
 }) => Promise<RuntimeRpcResponse<unknown>>
 
-export type TerminalOrphanInventoryResolution = {
+type TerminalOrphanInventoryResolution = {
   retained: RecoverySurface[]
   removed: Set<string>
   claims: RuntimeTerminalOrphanAdoptionClaim[]

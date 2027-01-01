@@ -69,7 +69,7 @@ export async function readHostFileOutsideWorkspaces(args: {
 }
 
 /** Reads a host file outside every workspace through its grant, renewing a lapsed or stale one. */
-export async function readRuntimeTerminalArtifactContent(
+async function readRuntimeTerminalArtifactContent(
   unpinned: TerminalArtifactGrantTarget & { grantId: string; byteLength?: number },
   options: GrantReadOptions
 ): Promise<RuntimeReadableFileContent> {

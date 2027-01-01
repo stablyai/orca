@@ -1,5 +1,5 @@
 import type { MobileSessionGroups } from '../../session/mobile-session-groups'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { Keyboard } from 'react-native'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { translate } from '../../i18n/mobile-i18n'
@@ -7,14 +7,12 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-host'
 import { keepReturnedFile } from '../../session/tabs/pending-session-selection'
 import { useSessionLeaveGuard } from '../../session/session-leave-guard'
+import { useLeaveSession } from '../../session/use-leave-session'
 import { markdownTabSave } from './mobile-markdown-tab-operations'
 import { dropMarkdownTabDraft } from '../../drafts/document-edit-draft-rows'
 import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
 import type { DirtyMarkdownDraft } from './session-document-state'
 import type { MobileSessionTab } from '../../session/tabs/mobile-session-tabs'
-
-// Longer than a screen takes to close, so only a Back the app ignored gets this far.
-const IGNORED_BACK_MS = 1000
 
 function markdownSaveErrorMessage(error: unknown): string {
   if (!(error instanceof Error)) {
@@ -120,24 +118,7 @@ export function useMobileSessionMarkdownActions(
     return drafts
   }, [markdownDocs, sessionTabs, t])
 
-  const ignoredBack = useRef<ReturnType<typeof setTimeout>>(undefined)
-  useEffect(() => () => clearTimeout(ignoredBack.current), [])
-  const leaveSession = useCallback(() => {
-    const { router: leaving } = scopeRef.current.route
-    const alone = !leaving.canGoBack()
-    leaving.back()
-    if (!alone) {
-      return
-    }
-    // The page's Back hands the exit to the app, and older apps ignore it when nothing is beneath the page.
-    clearTimeout(ignoredBack.current)
-    ignoredBack.current = setTimeout(() => {
-      const { hostId, router } = scopeRef.current.route
-      if (!router.canGoBack()) {
-        router.replace(`/h/${encodeURIComponent(hostId)}`)
-      }
-    }, IGNORED_BACK_MS)
-  }, [])
+  const leaveSession = useLeaveSession(scope.route)
 
   // The sheet's Copy and Discard both settle the phone's drafts, so none is offered back next time.
   const leaveSessionDroppingDrafts = useCallback(

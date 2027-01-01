@@ -25,9 +25,9 @@ import { getWorktreeGitIdentityDisplay } from '#shared/worktree/row-display/git-
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { translate } from '@/i18n/i18n'
 
-export type PullRequestTabFocusTarget = 'checks' | 'activity' | `check:${string}`
+type PullRequestTabFocusTarget = 'checks' | 'activity' | `check:${string}`
 
-export type OpenPullRequestTabOptions = {
+type OpenPullRequestTabOptions = {
   toSide?: boolean
   focus?: PullRequestTabFocusTarget
   resolveTargetGroupId?: () => string | undefined
@@ -59,7 +59,7 @@ function selectPullRequestTabScope(
   return { ...scope, repo: scope.repo }
 }
 
-export function getPullRequestTabLabel(
+function getPullRequestTabLabel(
   worktreeId: string,
   state: AppState = useAppStore.getState(),
   executionHostId?: ExecutionHostId
@@ -112,7 +112,7 @@ export function getPullRequestTabLabel(
   return translate('pullRequestTab.title', 'Pull Request')
 }
 
-export type ChecksPanelHostOptions = {
+type ChecksPanelHostOptions = {
   worktreeId: string
   hostVisible: boolean
 }
@@ -166,7 +166,7 @@ export function usePinnedChecksPanelHostTarget(
   }
 }
 
-export function isPullRequestTabVisibleForWorktree(
+function isPullRequestTabVisibleForWorktree(
   state: Pick<AppState, 'activeWorktreeId' | 'groupsByWorktree' | 'unifiedTabsByWorktree'>,
   worktreeId: string | null
 ): boolean {

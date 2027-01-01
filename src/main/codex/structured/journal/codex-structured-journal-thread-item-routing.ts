@@ -17,7 +17,7 @@ import type { CodexStructuredSessionEvent } from '../session-lifecycle/codex-str
 type ThreadItemEvent = Extract<CodexStructuredSessionEvent, { type: 'notification' }>
 
 /** Null means no arm claimed the item; the caller falls back to a generic row. */
-export type CodexThreadItemRouting = CodexJournalTranslationAdmission | null
+type CodexThreadItemRouting = CodexJournalTranslationAdmission | null
 
 export function createCodexThreadItemRouter(input: {
   deps: Pick<CodexJournalTranslatorDeps, 'dispatchRequestOrigin' | 'onUserMessageEcho'>

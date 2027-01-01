@@ -29,7 +29,7 @@ export type StructuredAgentSessionLeftoverSettlementInput = {
   finalizingOwner?: () => void
 }
 
-export type StructuredAgentSessionLeftoverSettlement =
+type StructuredAgentSessionLeftoverSettlement =
   | { ok: true; planned: number }
   | { ok: false; error: unknown }
 

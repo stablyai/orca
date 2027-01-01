@@ -80,7 +80,7 @@ export type ChatWorkerRunLiveness = (
 
 /** Lets a restart that failed on a proven-ended agent settle its Dispatch instead of reporting a rest.
  *  `settledRun` is read as the failure arrives: a lease adjudicated later does not explain this refusal. */
-export type ChatWorkerRestartFailure = {
+type ChatWorkerRestartFailure = {
   runtimeId: string
   /** The lease's run fence once adjudicated with no handoff under way; null otherwise. */
   settledRun: (sessionId: string) => number | null

@@ -4,14 +4,9 @@ import {
   forgetSettledBotOfferRead,
   sharedBotOfferRead,
   type BotOfferReadEntry
-} from '../../../../src/shared/bots/requests/bot-offer-agent-read-cache'
-import type { BotNewChatAgent } from '../../../../src/shared/bots/settings/bot-agent-choices'
-import {
-  BOT_AGENTS,
-  BOT_NEW_AGENT_PRIORITY,
-  isBotAgent,
-  type BotAgent
-} from '../../../../src/shared/bot-types'
+} from '#shared/bots/requests/bot-offer-agent-read-cache'
+import type { BotNewChatAgent } from '#shared/bots/settings/bot-agent-choices'
+import { BOT_AGENTS, BOT_NEW_AGENT_PRIORITY, isBotAgent, type BotAgent } from '#shared/bot-types'
 import { readAcrossReconnect } from '../../transport/rpc/read-across-reconnect'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'

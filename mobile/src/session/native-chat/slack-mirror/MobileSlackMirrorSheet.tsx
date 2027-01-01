@@ -6,11 +6,8 @@ import { ListRow } from '../../../components/list/ListGroup'
 import { SwitchRow } from '../../../host-screen/workspace-options/workspace-option-rows'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { openExternalLink } from '../../../platform/external-links/external-link'
-import type { SlackMirrorStatus } from '../../../../../src/shared/connectors/connector-slack-mirror-contract'
-import {
-  slackMirrorView,
-  slackThreadUrl
-} from '../../../../../src/shared/connectors/slack-mirror-state'
+import type { SlackMirrorStatus } from '#shared/connectors/connector-slack-mirror-contract'
+import { slackMirrorView, slackThreadUrl } from '#shared/connectors/slack-mirror-state'
 import type { MobileSlackMirror } from './use-mobile-slack-mirror'
 import { useMobileSlackMirrorCopy } from './mobile-slack-mirror-copy'
 

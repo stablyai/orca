@@ -24,3 +24,9 @@ it('sorts Brazilian real amounts by value when the currency symbol includes a le
     2, 3, 1
   ])
 })
+
+it('sorts space-padded dollar amounts by value', () => {
+  // Why: column-aligned reports pad `$  5.00`, and one padded cell made the whole column sort as text.
+  const rows = [['amount'], ['$  5.00'], ['$-25.00'], ['$ 10.00']]
+  expect(csvInspectionRows(rows, '', { column: 0, direction: 'ascending' })).toEqual([2, 1, 3])
+})

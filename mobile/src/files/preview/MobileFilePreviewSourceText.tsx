@@ -33,6 +33,7 @@ import {
   computeExpandedCodeColumns,
   nextExpandedLineLimits
 } from '../session-documents/mobile-code-line-display'
+import { useCodeLineMetrics } from '../session-documents/use-code-line-metrics'
 import { formatPreviewByteLength } from './mobile-file-preview-response'
 import {
   MOBILE_FILE_PREVIEW_LINE_HEIGHT,
@@ -91,8 +92,7 @@ export function MobileFilePreviewSourceText({
     () => createMobileFilePreviewDocument(relativePath, content, language),
     [content, language, relativePath]
   )
-  const [charWidth, setCharWidth] = useState(0)
-  const [measuredLineHeight, setMeasuredLineHeight] = useState(0)
+  const { charWidth, lineHeight: measuredLineHeight, measure } = useCodeLineMetrics()
   const [viewport, setViewport] = useState({ width: 0, height: 0 })
   const [highlightRevision, setHighlightRevision] = useState(0)
   const effectiveLineHeight =
@@ -122,8 +122,9 @@ export function MobileFilePreviewSourceText({
   )
   const rowFrame = useMemo<ViewStyle>(
     () =>
-      Platform.OS === 'web' && charWidth > 0
+      Platform.OS === 'web'
         ? {
+            minWidth: '100%',
             width: Math.max(
               viewport.width,
               mobileCodeRowWidth(
@@ -189,7 +190,15 @@ export function MobileFilePreviewSourceText({
   )
 
   // Rows are drawn from here at once, so a file opened part way down never shows its top first.
-  const [firstOffset] = useState(() => resolveOffset(0, MOBILE_FILE_PREVIEW_LINE_HEIGHT))
+  const [firstOffset] = useState(() => {
+    const offset = resolveOffset(0, effectiveLineHeight)
+    // Coloured before they are first drawn; the rest of the file follows after that paint.
+    const shown = visibleHighlightBlockRange(document, offset, 0, LIST_TOP, effectiveLineHeight)
+    for (let block = shown?.startBlock ?? 0; block <= (shown?.endBlock ?? -1); block += 1) {
+      document.highlightBlock(block, true)
+    }
+    return offset
+  })
   const measured = viewport.height > 0 && measuredLineHeight > 0
   useLayoutEffect(() => {
     if (firstOffset > 0) {
@@ -302,10 +311,7 @@ export function MobileFilePreviewSourceText({
               )}
         </Text>
       ) : null}
-      <MobileDiffReviewCharWidthProbe
-        onCharWidth={setCharWidth}
-        onLineHeight={setMeasuredLineHeight}
-      />
+      <MobileDiffReviewCharWidthProbe onMeasure={measure} />
       <VirtualizedList
         ref={listRef}
         data={document}
@@ -325,7 +331,7 @@ export function MobileFilePreviewSourceText({
         // Only until measured: a list that keeps its first index draws nothing when it jumps to its top.
         initialScrollIndex={
           firstOffset > LIST_TOP && !measured
-            ? (firstOffset - LIST_TOP) / MOBILE_FILE_PREVIEW_LINE_HEIGHT
+            ? (firstOffset - LIST_TOP) / effectiveLineHeight
             : undefined
         }
         onLayout={(event) => {

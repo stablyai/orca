@@ -23,7 +23,7 @@ type CodexRestart = {
   result: Promise<AgentPaneRestartResult | null>
 }
 
-export type PaneRestartAdmissionHost = {
+type PaneRestartAdmissionHost = {
   readonly terminals: {
     get(ptyId: string): RuntimePtyWorktreeRecord | undefined
     paneOf(pty: PtyPaneSource | null | undefined): PtyPane

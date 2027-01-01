@@ -10,7 +10,7 @@ import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-add
 
 // The partial idx_dispatch_active_creator_orca_session holds only running dispatches, keyed by
 // creator: the check seeks this chat's own, reading neither its finished ones nor other chats'.
-export const ACTIVE_DISPATCH_SQL = `SELECT 1 FROM dispatch_contexts INDEXED BY idx_dispatch_active_creator_orca_session
+const ACTIVE_DISPATCH_SQL = `SELECT 1 FROM dispatch_contexts INDEXED BY idx_dispatch_active_creator_orca_session
   WHERE creator_orca_session_id IN (?, ?) AND status IN ('pending', 'dispatched') LIMIT 1`
 
 const ACTIVE_RUN_DISPATCH_SQL = `SELECT 1 FROM runs r CROSS JOIN dispatch_contexts d ON d.run_id = r.id

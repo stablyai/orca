@@ -11,7 +11,7 @@ export type RecentlyClosedTabPosition = {
 }
 
 /** Share worktree position index across bulk closes; per-tab order/group rescans make close-all cubic. */
-export type RecentlyClosedTabPositionIndex = {
+type RecentlyClosedTabPositionIndex = {
   positionFor: (entityId: string, tabId?: string) => RecentlyClosedTabPosition | undefined
 }
 
@@ -128,7 +128,7 @@ export function survivingTabIndex(
   return kept
 }
 
-export function insertTabAtRecentlyClosedPosition(
+function insertTabAtRecentlyClosedPosition(
   order: readonly string[],
   tabId: string,
   position?: RecentlyClosedTabPosition

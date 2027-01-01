@@ -33,7 +33,7 @@ export type RoutedOrchestrationMailbox = {
   types: string[]
 }
 
-export type DetachedMailboxRoutingPage = {
+type DetachedMailboxRoutingPage = {
   mailboxes: RoutedOrchestrationMailbox[]
   hasMore: boolean
 }

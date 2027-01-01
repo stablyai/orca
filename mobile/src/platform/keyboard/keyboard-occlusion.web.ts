@@ -1,7 +1,12 @@
 import { useSyncExternalStore } from 'react'
+import { hostOs } from '../host-os.web'
+
+const IOS_KEYBOARD_MOTION_MS = 250
 
 export type ShellKeyboardSource = {
   read: () => number
+  /** How long the keyboard takes to reach `read`; undefined from apps that do not say. */
+  motionMs: () => number | undefined
   subscribe: (listener: (height: number) => void) => () => void
 }
 
@@ -25,7 +30,13 @@ function visualViewport(): VisualViewport | undefined {
   return window.visualViewport ?? undefined
 }
 
-// Duration is zero because shell/browser measurements arrive after the keyboard moves.
+// Where the app does not say, iOS always takes the same time, and Android lands at once.
+export function keyboardMotionMs(): number {
+  return shellKeyboard === null
+    ? 0
+    : (shellKeyboard.motionMs() ?? (hostOs() === 'ios' ? IOS_KEYBOARD_MOTION_MS : 0))
+}
+
 export function subscribeSoftKeyboard(
   onShow: (height: number, duration: number) => void,
   onHide: (duration: number) => void
@@ -34,10 +45,10 @@ export function subscribeSoftKeyboard(
   const read = (height: number): void => {
     if (height > 0) {
       open = true
-      onShow(height, 0)
+      onShow(height, keyboardMotionMs())
     } else if (open) {
       open = false
-      onHide(0)
+      onHide(keyboardMotionMs())
     }
   }
   if (shellKeyboard !== null) {
@@ -78,9 +89,4 @@ function subscribeKeyboardHeight(onChange: () => void): () => void {
 // Read on first render too, so a view that mounts under an open keyboard paints in place.
 export function useKeyboardOcclusion(): number {
   return useSyncExternalStore(subscribeKeyboardHeight, currentSoftKeyboardHeight)
-}
-
-export function useSoftKeyboard(): { readonly height: number; readonly visible: boolean } {
-  const height = useKeyboardOcclusion()
-  return { height, visible: height > 0 }
 }

@@ -1,4 +1,4 @@
-import { readSparsePresetDirectories } from '../../../../src/shared/worktree/creation/sparse-preset-draft-rules'
+import { readSparsePresetDirectories } from '#shared/worktree/creation/sparse-preset-draft-rules'
 import type { Translate } from '../../i18n/mobile-i18n'
 
 type SparsePresetDirectoryParseResult = {

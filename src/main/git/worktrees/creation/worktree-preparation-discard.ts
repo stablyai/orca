@@ -113,7 +113,7 @@ async function verifyDiscardPreparationOwner(
 
 export type PreparationRemovalOutcome = 'removed' | 'skipped' | 'ownership-lost' | 'revoked'
 
-export type PreparationLocation = 'hidden' | 'target' | 'removed' | 'ownership-lost' | 'unknown'
+type PreparationLocation = 'hidden' | 'target' | 'removed' | 'ownership-lost' | 'unknown'
 
 /** Both pointers and the original marker must agree before failed finalization can remove a path. */
 export async function reconcilePreparationLocation(

@@ -17,7 +17,7 @@ const preparingEnvironmentIds = new Set<string>()
 const environmentIdsAwaitingRepreparation = new Map<string, BrowserClientHostPlacementPreference>()
 
 /** What a reclaim reads again on every attempt: this window's handles, and whether the host answers. */
-export type BrowserClientHostReclaimSource = {
+type BrowserClientHostReclaimSource = {
   readState(): RestoredBrowserHandleSource
   /** A host out of contact is left alone: its return is a contact edge, which reclaims by itself. */
   isInContact(environmentId: string): boolean

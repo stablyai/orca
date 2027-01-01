@@ -10,7 +10,7 @@ import type { BridgeNativeVerb } from '../native-capabilities/bridge-native-verb
 import type { PageBackConsumer, PageBackHold } from '../page-lifecycle/page-back-consumers'
 import type { BridgeClearableRouteParam } from '../page-lifecycle/bridge-route-update'
 import type { createBridgeClientTerminalKeys } from './bridge-client-terminal-keys'
-import type { ConnectorLinkSource } from '../../../../../src/shared/connectors/connector-return-link-url'
+import type { ConnectorLinkSource } from '#shared/connectors/connector-return-link-url'
 import type { BridgeChatDismissZone } from '../page-geometry/bridge-chat-dismiss-zone'
 import type { BridgeBackSwipe } from '../native-capabilities/bridge-back-swipe'
 
@@ -35,8 +35,8 @@ export type BridgeRpcClient = RpcClient &
     claimTerminalKeyRail: ReturnType<typeof createBridgeClientTerminalKeys>['claim']
     /** Each step of the iOS edge swipe, for the page's stack to follow; only a shell granted `backSwipeProgress` sends them. */
     followBackSwipe: (follower: (swipe: BridgeBackSwipe) => void) => () => void
-    /** Whether that swipe's Back would only pop the page's stack, so the stack may follow the finger. */
-    backSwipePopsStack: () => boolean
+    /** Whether that swipe's Back would only pop the page's stack off its top screen `scope`, so the stack may follow the finger. */
+    backSwipePopsStack: (scope: string | null) => boolean
     getShellSession: () => BridgeShellSession | null
     // False without navigate lets tap handlers fall back safely instead of throwing into uncaught UI callbacks.
     notifyNavigate: (href: string, replace?: boolean) => boolean
@@ -68,7 +68,7 @@ export type BridgeRpcClient = RpcClient &
     notifyStorageWrite: (key: string, value: string | null) => boolean
     notifyHaptics: (kind: BridgeHapticsKind) => boolean
     // Never throw from error-boundary reporting. False means no frame left; shell load recovery covers reports that cannot be sent, without retrying this fault.
-    notifyPageFault: (error: unknown, componentStack?: string | null) => boolean
+    notifyPageFault: (error: unknown, componentStack?: string | null, contained?: true) => boolean
     // After applying a one-shot param, ask its holder to clear that value. A failed clear is repaired when init delivers the still-held request again.
     clearRouteParam: (param: BridgeClearableRouteParam, value: string) => boolean
   }

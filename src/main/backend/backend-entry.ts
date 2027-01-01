@@ -1,3 +1,4 @@
+import type { AgentSessionResumeTrigger } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import type { ElectronRequestFactory } from '../host/electron-client-request-fetch'
 import { BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD } from '#shared/backend/backend-document-ipc'
 import { randomUUID } from 'node:crypto'
@@ -76,7 +77,7 @@ const documents = new BackendDocumentPeers(
           method === BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD) &&
         process.parentPort
       ) {
-        return runtimeHost.invokeControl(method, params, signal)
+        return runtimeHost.invokeControl(method, params, signal, binding)
       }
       return runtimeHost.invokeDocument(binding, method, params, signal)
     }
@@ -104,7 +105,7 @@ const bootstrapDeadline =
 
 const DOCUMENT_STOP_DRAIN_DEADLINE_MS = 1_500
 
-function stop(): Promise<void> {
+function stop(reason: AgentSessionResumeTrigger = 'quit'): Promise<void> {
   stopping ??= (async () => {
     clearTimeout(bootstrapDeadline)
     const deadline = setTimeout(() => process.exit(1), ORCAD_SHUTDOWN_DEADLINE_MS)
@@ -115,7 +116,7 @@ function stop(): Promise<void> {
         : documents.closeAll()
       abort.abort(new Error('Backend is stopping.'))
       await startup?.catch(() => {})
-      await Promise.all([lifetime.stop(), draining])
+      await Promise.all([lifetime.stop(reason), draining])
       parent!.postMessage({ type: 'stopped', incarnation })
       clearTimeout(deadline)
       process.exit(0)
@@ -323,7 +324,7 @@ parent.on('message', (event) => {
   }
   if (message?.type === 'stop') {
     port?.close()
-    void stop()
+    void stop(message.reason === 'update' ? 'update' : 'quit')
     return
   }
   if (message?.type === 'bootstrap' && port && !stopping) {

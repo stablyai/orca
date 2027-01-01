@@ -81,6 +81,8 @@ export type MobileNativeChatCardProps = {
   onOpenHint?: string
   /** The main one first. */
   actions?: readonly MobileNativeChatCardMaybeAction[]
+  /** Which buttons it takes is still being read: their line is kept for them. */
+  actionsUnread?: boolean
   /** No button is what the card waits for. */
   quiet?: boolean
   /** What answering it left, in the card's place. */
@@ -205,6 +207,7 @@ function CardFace({
   onOpen,
   onOpenHint,
   actions,
+  actionsUnread = false,
   quiet,
   filled,
   onClose,
@@ -272,12 +275,16 @@ function CardFace({
         <CardProblem problem={problem} underIcon={Boolean(icon)} fontScale={fontScale} />
       ) : null}
       {children}
-      <MobileNativeChatCardActions
-        actions={actions}
-        filled={filled}
-        quiet={quiet}
-        fontScale={fontScale}
-      />
+      {actionsUnread ? (
+        <View style={styles.actions} />
+      ) : (
+        <MobileNativeChatCardActions
+          actions={actions}
+          filled={filled}
+          quiet={quiet}
+          fontScale={fontScale}
+        />
+      )}
     </View>
   )
 }

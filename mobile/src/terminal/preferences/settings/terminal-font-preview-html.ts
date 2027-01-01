@@ -47,7 +47,7 @@ export const TERMINAL_FONT_PREVIEW_SAMPLE = [
 
 /** `scope` holds the sample; its size, weight and font come from the `--f`, `--s`, `--w` and `--bw` it is given. */
 export const terminalFontPreviewCss = (scope: string): string => `
-${scope}{margin:0;padding:10px 12px;color:${theme.foreground};white-space:pre;font-family:var(--f);font-size:var(--s);font-weight:var(--w)}
+${scope}{margin:0;padding:10px 12px;color:${theme.foreground};white-space:pre;-webkit-text-size-adjust:100%;font-family:var(--f);font-size:var(--s);font-weight:var(--w)}
 ${scope} b{font-weight:var(--bw)}${scope} i{font-style:normal}
 ${scope} .g{color:${theme.green}}${scope} .b{color:${theme.blue}}${scope} .m{color:${theme.magenta}}${scope} .y{color:${theme.yellow}}${scope} .r{color:${theme.red}}${scope} .d{color:${theme.brightBlack}}
 ${scope} .cur{background:${theme.cursor}}`

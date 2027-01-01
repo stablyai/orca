@@ -31,7 +31,7 @@ export const NEW_WORKSPACE_PROJECT_GROUP_OPTION_PREFIX = 'project-group:'
 const NEW_WORKSPACE_PROJECT_CHECKOUT_OPTION_PREFIX = 'project-checkout:'
 
 /** One of several same-host checkouts of a project; the sidebar shows each as its own section. */
-export type NewWorkspaceProjectCheckout = {
+type NewWorkspaceProjectCheckout = {
   projectHostSetupId: string
   hostId: ExecutionHostId
   repoId: string
@@ -61,7 +61,7 @@ export type NewWorkspaceProjectOption =
       connectionId: string | null
     }
 
-export const NEW_WORKSPACE_PROJECT_OPTION_QUERY_MAX_BYTES = 2 * 1024
+const NEW_WORKSPACE_PROJECT_OPTION_QUERY_MAX_BYTES = 2 * 1024
 
 export function isNewWorkspaceProjectOptionQueryTooLarge(
   query: string,

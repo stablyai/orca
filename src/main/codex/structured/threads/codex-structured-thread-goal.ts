@@ -21,7 +21,7 @@ type CodexThreadGoalRequest = {
   params: Record<string, unknown>
 }
 
-export function codexThreadGoalRequests(
+function codexThreadGoalRequests(
   threadId: string,
   change: AgentSessionThreadGoalChange,
   replacesGoal: boolean

@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { salvagedOptional, salvagingArray } from '../../../../src/shared/validation/zod-salvage'
+import { salvagedOptional, salvagingArray } from '#shared/validation/zod-salvage'
 import { prMergeMethodSettings } from '../../source-control/review/github-operations/github-pr-entity-reply-schema'
 import { linearIssueRowSchema } from '../item-detail/task-item-detail-reply-schema'
 

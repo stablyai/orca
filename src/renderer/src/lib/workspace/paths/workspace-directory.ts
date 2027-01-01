@@ -14,7 +14,7 @@ export type WorkspaceDirectoryState = WorkspaceRecordState &
 
 const NO_DETECTED_WORKTREES: AppState['detectedWorktreesByRepo'] = {}
 
-export type WorkspaceDirectories = {
+type WorkspaceDirectories = {
   worktreePath: string
   taskFolderRoot: string | null
 }

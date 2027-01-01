@@ -14,7 +14,7 @@ const availability = defineRpcOperation({
   read: rpcResultVariant('artifact-availability', z.boolean())
 })
 
-export async function checkArtifactAvailability(client: RpcClient) {
+async function checkArtifactAvailability(client: RpcClient) {
   const connectedAt = client.getLastConnectedAt()
   const generation = client.getGeneration?.()
   const reply = await runRpcOperation(client, availability, undefined, {
@@ -27,7 +27,7 @@ export async function checkArtifactAvailability(client: RpcClient) {
 export type ArtifactOffer = {
   hosts: HostProfile[]
   allCurrent: () => boolean
-  isCurrent: (id: string, expected?: RpcClient) => boolean
+  isCurrent: (id: string) => boolean
 }
 
 export function useArtifactHosts(
@@ -89,10 +89,7 @@ export function useArtifactHosts(
         const latest = getClients()
         return offering.every(({ id }) => matches(id, latest.get(id)))
       },
-      isCurrent: (id, expected) => {
-        const client = getClients().get(id)
-        return (!expected || expected === client) && matches(id, client)
-      }
+      isCurrent: (id) => matches(id, getClients().get(id))
     }
   }
   const listing = getClients()

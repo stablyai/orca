@@ -23,7 +23,7 @@ export const sameSession = (a: string, b: string): boolean =>
 
 /** Who asks: the host itself (a run's final result it delivers), or a request with the session Orca
  *  verified it came from; `undefined` when it verified none (a paired client, or no evidence). */
-export type BotTurnCaller = 'host' | { verifiedSessionId: string | undefined }
+type BotTurnCaller = 'host' | { verifiedSessionId: string | undefined }
 
 /** `known`: the running turn, when the caller already read it. */
 export async function botTurnFor(

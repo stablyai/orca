@@ -16,6 +16,7 @@ import type { UpdateStatusPublisher } from '../lifecycle/update-status-publisher
 import * as installerSessionRelease from '../lifecycle/updater-installer-session-release'
 import type { UpdaterSettings } from '../lifecycle/updater-settings'
 import {
+  isLocalWindowInstall,
   MAC_DEFERRED_STAGING_TIMEOUT_MS,
   recordUpdaterOutcome,
   type UpdateInstallTrigger
@@ -149,7 +150,10 @@ export class UpdateInstaller {
         await preparation.runBeforeQuitCleanup()
         preparingProfile = false
         span.addEvent('pre_quit_cleanup_done')
-        if (trigger !== 'manual' && !(await preparation.prepareRenderer(pendingVersion))) {
+        if (
+          !isLocalWindowInstall(trigger) &&
+          !(await preparation.prepareRenderer(pendingVersion))
+        ) {
           this.recordOutcome('failed', 'prepare_failed')
           return
         }
@@ -219,7 +223,7 @@ export class UpdateInstaller {
         installerSessionRelease.freezeWindowListForInstaller()
         // Invoke before destroying PTYs/close guards so synchronous failure leaves the app usable.
         const supervisorOwnsRelaunch = settings.installMode === 'supervised-headless-serve'
-        const silent = trigger !== 'manual' || supervisorOwnsRelaunch
+        const silent = !isLocalWindowInstall(trigger) || supervisorOwnsRelaunch
         runWithLaunchPath(() => feed.autoUpdater().quitAndInstall(silent, !supervisorOwnsRelaunch))
         span.addEvent('native_quit_and_install_invoked')
 

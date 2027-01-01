@@ -1,12 +1,12 @@
 import { useCallback, type Dispatch, type SetStateAction } from 'react'
 import { translate } from '../../../i18n/mobile-i18n'
-import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { useClipboardWriter } from '../../../platform/clipboard/clipboard'
 import { triggerError, triggerSelection } from '../../../platform/haptics/haptics'
-import { formatDiffComments } from '../../../../../src/shared/file-review/diff-comments-format'
-import { TERMINAL_AGENT_STATUS_NO_RETRY_RUNTIME_CAPABILITY } from '../../../../../src/shared/terminal/runtime-policy/terminal-runtime-capabilities'
+import { formatDiffComments } from '#shared/file-review/diff-comments-format'
+import { TERMINAL_AGENT_STATUS_NO_RETRY_RUNTIME_CAPABILITY } from '#shared/terminal/runtime-policy/terminal-runtime-capabilities'
 import { clearSentMobileDiffComments } from '../review-notes/mobile-diff-comment-edit'
 import {
   reviewTerminalAwaitsAnswer,
@@ -23,6 +23,7 @@ import { interpretOrThrowRefusalMessage } from '../../../transport/rpc/rpc-refus
 import { healMobileNativeChatStaleInput } from '../../../session/native-chat/composer/delivery/mobile-native-chat-stale-input'
 import type { ReviewScreenState } from '../diff-state/mobile-diff-review-screen-model'
 import type { ReviewSheetIntents } from './mobile-diff-review-sheets'
+import { offlineRefusal } from '../../../query/offline-refusal'
 
 const NO_NOTES: readonly DiffComment[] = []
 
@@ -114,7 +115,7 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
       )
       try {
         if (!client || connState !== 'connected') {
-          throw new Error(translate('common.waitingForHost', 'Waiting for host…'))
+          throw new Error(offlineRefusal())
         }
         triggerSelection()
         setActionError(translate('session.useDiffReviewSendActions.sending', 'Sending…'))
@@ -179,7 +180,7 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
       // Report instead of throwing because the sheet drops the promise.
       if (!client || connState !== 'connected') {
         triggerError()
-        setActionError(translate('common.waitingForHost', 'Waiting for host…'))
+        setActionError(offlineRefusal())
         return
       }
       const comments = claimNotes(requested)
@@ -227,7 +228,7 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
 
   const openSendSheet = useCallback(async () => {
     if (!client || connState !== 'connected') {
-      setActionError(translate('common.waitingForHost', 'Waiting for host…'))
+      setActionError(offlineRefusal())
       return
     }
     openSheet({ kind: 'send', load: { kind: 'loading' } })
@@ -261,7 +262,7 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
 
   const loadTerminals = useCallback(async () => {
     if (!client || connState !== 'connected') {
-      throw new Error(translate('common.waitingForHost', 'Waiting for host…'))
+      throw new Error(offlineRefusal())
     }
     const response = await reviewTerminalListRead.request(client, {
       worktree: `id:${worktreeId}`

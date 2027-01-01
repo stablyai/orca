@@ -6,6 +6,7 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { scopeRpcClientToExecutionHost } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import type { AgentListRow } from '../agent-list-rows'
 import { reopenThread } from './reopen-thread'
+import { failToast } from '../../components/feedback/fail-toast'
 
 /** Opens a thread whose tab is gone, unless the user has left or picked another by the time it is back. */
 export function useReopenThread(
@@ -52,7 +53,7 @@ export function useReopenThread(
         return
       }
       if (result.kind === 'failed') {
-        showToast(result.message)
+        failToast(showToast, result.message)
         return
       }
       openMobileSession({

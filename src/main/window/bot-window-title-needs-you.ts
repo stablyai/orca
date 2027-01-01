@@ -14,7 +14,7 @@ import type { WindowTitleStatusCoordinator } from './window-title-status'
 
 const BOT_NEEDS_YOU_PREFIX = 'bot-needs-you/'
 
-export type BotWindowTitleNeedsYouRuntime = {
+type BotWindowTitleNeedsYouRuntime = {
   readonly parts: {
     readonly events: { readonly clientEvents: Pick<RuntimeEvents['clientEvents'], 'on'> }
     readonly bots: Pick<RuntimeBotsPart, 'onBotsWritten'> & {

@@ -78,7 +78,8 @@ export async function submitPRReview(
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<{ ok: true } | CodeHostFailure> {
-  const body = input.body.trim()
+  // Why: trimming the sent text dropped the first line's indentation, breaking a pasted indented code block.
+  const body = input.body.trim() ? input.body : ''
   if (prReviewNeedsBody(input.event) && !body) {
     return codeHostFailure('github.reviewBodyRequired')
   }

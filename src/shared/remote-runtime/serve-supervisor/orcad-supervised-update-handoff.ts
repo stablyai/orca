@@ -49,6 +49,8 @@ export type OrcadPendingActivationIntent = {
   fromVersion: string
   requestedAt: string
   incumbentPid: number
+  /** Set only by a supervisor leaving an update that keeps crashing; never read from the file. */
+  goingBack?: true
 }
 
 /** Left by the supervisor for whichever server runs next, so a client waiting on `targetVersion` learns it failed. */

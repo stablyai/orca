@@ -15,12 +15,12 @@ import {
   type TerminalHandleTarget
 } from './terminal-handle-target'
 
-export type TerminalHandleFocusState = Pick<
+type TerminalHandleFocusState = Pick<
   AppState,
   'tabsByWorktree' | 'ptyIdsByTabId' | 'terminalLayoutsByTabId'
 >
 
-export function findTerminalHandleTarget(
+function findTerminalHandleTarget(
   handle: string,
   state: TerminalHandleFocusState,
   runtimeEnvironmentId?: string | null

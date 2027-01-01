@@ -10,7 +10,7 @@ import {
 } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import { UnfoldVertical } from 'lucide-react-native'
-import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import {
@@ -28,6 +28,9 @@ import {
   measureMobileDiffLineMetrics,
   nextExpandedLineLimits
 } from '../../../files/session-documents/mobile-code-line-display'
+import { useCodeLineMetrics } from '../../../files/session-documents/use-code-line-metrics'
+import { useDiffLineColours } from '../../../files/session-documents/use-diff-line-colours'
+import { resolveMobileSyntaxLanguage } from '../../../files/session-documents/mobile-file-syntax'
 import type { ReviewDiffLine } from '../diff-state/mobile-diff-review-screen-model'
 import {
   buildMobileDiffReviewRows,
@@ -55,6 +58,7 @@ export type LineRange = { startLine: number; line: number }
 // Keyed by file, so folds the reader opened close again on the next file.
 export function MobileDiffReviewLines({
   lines,
+  filePath,
   truncated,
   commentsByLine,
   staleCommentIds,
@@ -68,6 +72,8 @@ export function MobileDiffReviewLines({
   onEditNote
 }: {
   lines: ReviewDiffLine[]
+  /** Names the language of the lines past the ones the load coloured. */
+  filePath: string
   truncated: boolean
   commentsByLine: ReadonlyMap<number, DiffComment[]>
   staleCommentIds: ReadonlySet<string>
@@ -105,9 +111,9 @@ export function MobileDiffReviewLines({
   }
 
   // Long lines run on one line and the whole file scrolls sideways, so every row is as wide as the longest (capped for layout safety).
-  const [charWidth, setCharWidth] = useState(0)
-  const [lineHeight, setLineHeight] = useState(0)
-  const [viewportWidth, setViewportWidth] = useState(0)
+  const { charWidth, lineHeight, viewportWidth, measure } = useCodeLineMetrics()
+  const language = useMemo(() => resolveMobileSyntaxLanguage(filePath), [filePath])
+  const { coloured, onViewableItemsChanged } = useDiffLineColours(language, lines, rows)
   // Parent-owned per-line display limits keep row truncation and frame width in sync across virtualization; resets on reload.
   const [expanded, setExpanded] = useState<{
     lines: ReviewDiffLine[]
@@ -135,7 +141,7 @@ export function MobileDiffReviewLines({
   const gutterWidth = mobileDiffReviewGutterWidth(numberWidth)
   const hasNotes = commentsByLine.size > 0
   const rowWidth =
-    Platform.OS === 'web' && charWidth > 0
+    Platform.OS === 'web'
       ? Math.max(
           viewportWidth,
           mobileCodeRowWidth(gutterWidth, effectiveColumns, charWidth) +
@@ -143,7 +149,10 @@ export function MobileDiffReviewLines({
             (hasLongLines ? EXPAND_LINE_BUTTON_WIDTH : 0)
         )
       : 0
-  const rowFrame = useMemo<ViewStyle>(() => (rowWidth > 0 ? { width: rowWidth } : {}), [rowWidth])
+  const rowFrame = useMemo<ViewStyle>(
+    () => (rowWidth > 0 ? { width: rowWidth, minWidth: '100%' } : {}),
+    [rowWidth]
+  )
   // Folds, threads and the footer hold still in the viewport while the code slides under them.
   const viewportRow = useMemo<ViewStyle>(
     () =>
@@ -312,9 +321,11 @@ export function MobileDiffReviewLines({
       <View
         ref={frameRef}
         style={styles.diffListFrame}
-        onLayout={(event) => setViewportWidth(event.nativeEvent.layout.width)}
+        onLayout={({ nativeEvent: { layout } }) =>
+          layout.width > 0 && measure({ viewportWidth: layout.width })
+        }
       >
-        <MobileDiffReviewCharWidthProbe onCharWidth={setCharWidth} onLineHeight={setLineHeight} />
+        <MobileDiffReviewCharWidthProbe onMeasure={measure} />
         <FlatList<MobileDiffReviewRow<ReviewDiffLine>>
           ref={listRef}
           data={rows}
@@ -326,6 +337,7 @@ export function MobileDiffReviewLines({
           windowSize={7}
           updateCellsBatchingPeriod={32}
           getItemLayout={getLineItemLayout}
+          onViewableItemsChanged={onViewableItemsChanged}
           onScrollToIndexFailed={(info) => {
             scrollFailedRef.current = true
             listRef.current?.scrollToOffset({
@@ -388,7 +400,7 @@ export function MobileDiffReviewLines({
                 </View>
               ) : (
                 <MobileDiffReviewLine
-                  line={row.line}
+                  line={coloured?.get(row.lineIndex) ?? row.line}
                   comments={commentsByLine.get(row.line.newLineNumber ?? -1) ?? NO_LINE_NOTES}
                   staleCommentIds={staleCommentIds}
                   numberWidth={numberWidth}

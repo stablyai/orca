@@ -14,7 +14,7 @@ function rosterResult(bots: Bot[], purposes?: Record<string, string>): Record<st
 }
 
 /** A fixture's view of the bot RPCs it stubs: more methods to answer, and each call as it arrives. */
-export type StubBotCalls = {
+type StubBotCalls = {
   results?: Record<string, unknown>
   handlers?: Record<string, (params: unknown) => unknown>
   record?: (call: { method: string; params?: unknown }) => void

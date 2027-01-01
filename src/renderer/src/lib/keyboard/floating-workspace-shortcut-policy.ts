@@ -13,7 +13,7 @@ type FloatingWorkspaceShortcutEvent = Partial<
   Pick<KeyboardEvent, 'target'> & { doubleTapModifier?: PhysicalModifierToken }
 
 // Why the tab strips: they are the floating panel's titlebar, so panel shortcuts apply there too.
-export const FLOATING_WORKSPACE_SHORTCUT_SURFACE_SELECTOR =
+const FLOATING_WORKSPACE_SHORTCUT_SURFACE_SELECTOR =
   '[data-floating-terminal-shortcut-surface], [data-floating-terminal-panel] [data-tab-group-strip-id]'
 const FLOATING_WORKSPACE_PANEL_SHORTCUT_ACTIONS = [
   'tab.newTerminal',
@@ -54,12 +54,12 @@ export function matchFloatingWorkspacePanelOwnedAction(
   )
 }
 
-export type FloatingWorkspacePanelShortcutMatch =
+type FloatingWorkspacePanelShortcutMatch =
   | { readonly kind: 'action'; readonly action: KeybindingActionId }
   | { readonly kind: 'index'; readonly index: number }
 
 /** Absent = inactive: maximize/minimize stay inert unless main published them as live. */
-export type FloatingWorkspaceChromeShortcutGate = { floatingWorkspaceShortcutsActive?: boolean }
+type FloatingWorkspaceChromeShortcutGate = { floatingWorkspaceShortcutsActive?: boolean }
 
 /** Share chrome claims across dispatch/preflight/App yield; workspace indexes precede tab indexes, while chrome actions use their own context options. */
 export function matchFloatingWorkspacePanelShortcut(

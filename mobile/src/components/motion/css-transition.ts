@@ -6,6 +6,7 @@ export type TransitionedProperty =
   | 'backgroundColor'
   | 'width'
   | 'height'
+  | 'top'
   | 'opacity'
   | 'filter'
 

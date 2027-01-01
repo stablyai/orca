@@ -157,6 +157,7 @@ export class TelegramBridge {
     if (seam.receipts.known(key, deliveryId)) {
       return
     }
+    const sentBefore = this.deps.stateStore.postsBefore(telegramBotId, target.chatId, msgId)
     const ack = client
       .setMessageReaction({ chatId: target.chatId, messageId: msgId, emoji: '👀' })
       .then(() => ({ chatId: target.chatId, messageId: msgId }))
@@ -180,10 +181,14 @@ export class TelegramBridge {
         this.deps.host(),
         key,
         deliveryId,
-        buildTelegramStartInput(routed, text, images),
+        { ...buildTelegramStartInput(routed, text, images), sentBefore },
         routed.isNewThread
       )
-      if (res.outcome !== 'accepted') {
+      // The chat has them, or was cleared after them; a command it refused leaves them for the next message.
+      if (res.outcome === 'accepted' && (!res.answered || res.cleared)) {
+        this.deps.stateStore.forgetPostsBefore(telegramBotId, target.chatId, msgId)
+      }
+      if (res.outcome !== 'accepted' || res.answered) {
         if (slot) {
           await this.turnUi.finishSlot(externalId, slot)
         }

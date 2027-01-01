@@ -99,7 +99,7 @@ export type RepositoryApi = {
   onChanged: (callback: () => void) => () => void
 }
 
-export type SetProjectSecretBindingArgs =
+type SetProjectSecretBindingArgs =
   | { projectId: string; name: string; kind: 'host-vault'; literalValue: string }
   | {
       projectId: string

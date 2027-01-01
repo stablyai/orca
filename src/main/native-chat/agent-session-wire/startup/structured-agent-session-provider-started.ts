@@ -62,10 +62,7 @@ export type StructuredAgentSessionProviderStartedContext = {
 
 /** A failure is the adapter's verdict on required provider work or on this child ending before it
  *  was ready, or Orca refusing what the open answered; `stale` retires only this owner. */
-export type StructuredAgentSessionProviderStartedOutcome =
-  | 'ready'
-  | 'stale'
-  | AgentSessionStartFailure
+type StructuredAgentSessionProviderStartedOutcome = 'ready' | 'stale' | AgentSessionStartFailure
 
 export async function settleStructuredAgentSessionProviderStarted(
   context: StructuredAgentSessionProviderStartedContext,

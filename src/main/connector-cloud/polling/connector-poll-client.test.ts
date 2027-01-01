@@ -16,6 +16,46 @@ const h = pollClientHarness()
 const { startClient, poll } = h
 
 describe('ConnectorPollClient', () => {
+  it('hears what the cloud offers by the time it said hello again', async () => {
+    const { client } = startClient()
+    await settle()
+    h.fake.features = ['slack.ownerSignIn']
+    const asked = client.sayAgain().then(() => client.cloudFeatures?.has('slack.ownerSignIn'))
+    await settle(1_000)
+    await expect(asked).resolves.toBe(true)
+    // It couldn't be asked: what it offered before says nothing now.
+    h.fake.online = false
+    const unasked = client.sayAgain()
+    await settle(12_000)
+    await expect(unasked).resolves.toBe(false)
+    client.stop()
+  })
+
+  it('ends the wait a dropped connection left, only for somebody who waits', async () => {
+    const { client } = startClient()
+    await settle()
+    // The held poll drops, and its first retry waits up to 20 seconds.
+    h.fake.answerPoll({ status: 409, body: { error: 'hello_required' } })
+    await settle(100)
+    expect(client.hasActiveHello()).toBe(false)
+    void client.helloTaken()
+    await settle(1_000)
+    expect(client.hasActiveHello()).toBe(false)
+    void client.helloTaken(true)
+    await settle(1_000)
+    expect(client.hasActiveHello()).toBe(true)
+    // The same when the network went, and hellos failed meanwhile.
+    h.fake.answerPoll({ status: 409, body: { error: 'hello_required' } })
+    h.fake.online = false
+    await settle(60_000)
+    expect(client.hasActiveHello()).toBe(false)
+    h.fake.online = true
+    void client.helloTaken(true)
+    await settle(1_000)
+    expect(client.hasActiveHello()).toBe(true)
+    client.stop()
+  })
+
   it('says a share only once saved, and holds only what the cloud names, else what it took', async () => {
     const { client, machine } = startClient()
     h.fake.features = ['bots.shares']

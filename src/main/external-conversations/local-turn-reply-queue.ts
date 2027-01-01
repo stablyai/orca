@@ -17,6 +17,7 @@ import {
 import { conversationPane } from './external-conversation-types'
 import { enqueueLocalFilledReply } from '../local-connectors/disconnect-replies'
 import { localReplyAccount, localTurnReplyEntry } from './local-connector-replies'
+import { noteLarkReport } from '../lark/lark-own-answers'
 
 const RETRY_BASE_MS = 1_000
 const RETRY_MAX_MS = 30_000
@@ -64,6 +65,7 @@ export class LocalTurnReplyQueue {
     if (!entry) {
       return false
     }
+    noteLarkReport(event)
     const key = `${entry.account}\0${entry.deliveryId}`
     if (this.queuedKeys.has(key)) {
       return true
@@ -91,6 +93,7 @@ export class LocalTurnReplyQueue {
     if (!entry) {
       return false
     }
+    noteLarkReport(event)
     try {
       if (await enqueueLocalFilledReply(journal, entry)) {
         if (!this.disposed) {

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ActivityIndicator, Animated, Easing, StyleSheet, Text, View } from 'react-native'
 import type { Translate } from '../../i18n/mobile-i18n'
+import { BOT_SETTINGS_OPEN_PANE_KEY } from '../../bots/items/bot-items-page-host'
 import { ITEM_ONLY_PARAM } from '../../navigation/host-stack-navigation'
 import type { BridgeInitRoute } from '../bridge/protocol/bridge-init-route'
 import { spacing, typography } from '../../theme/mobile-theme'
@@ -11,6 +12,9 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 const SHELL_PAGE_COVER_FADE_MS = 100
 
 export function shellOpeningLabel(route: BridgeInitRoute, t: Translate): string {
+  if (route.params?.paneKey === BOT_SETTINGS_OPEN_PANE_KEY) {
+    return t('common.loading', 'Loading…')
+  }
   return route.params?.[ITEM_ONLY_PARAM] === '1'
     ? t('session.routeScreen.openingItem', 'Opening item')
     : t('webShell.shellStateScreen.openingWorkspace', 'Opening workspace')

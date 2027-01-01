@@ -11,7 +11,7 @@ import {
   type PageState
 } from './browser-client-host-command-state'
 
-export type PageAdmission = {
+type PageAdmission = {
   page: PageState
   commit: () => void
 }

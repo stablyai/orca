@@ -1,5 +1,5 @@
 import { ActivityIndicator } from 'react-native'
-import { Check, CircleAlert, Copy, ExternalLink } from 'lucide-react-native'
+import { Check, CircleAlert, ExternalLink } from 'lucide-react-native'
 import { agentCliManualUpdate } from '../../../../../src/shared/agent-launch/installation/agent-cli-update'
 import type { AgentCliUpdateHostRow } from '../../../../../src/shared/agent-launch/installation/agent-cli-update-runs'
 import { AGENT_CLI_PRODUCT_NAMES } from '../../../../../src/shared/agent-launch/installation/agent-cli-product-names'
@@ -9,6 +9,7 @@ import { MobileBotTextButton } from '../../../bots/core/MobileBotTextButton'
 import { openExternalLink } from '../../../platform/external-links/external-link'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
+import { CopyIcon } from '../../../components/code-presentation/CopyIcon'
 
 /** One agent CLI on the computer: what's out, its update as it runs, or how to update it by hand. */
 export function HostAgentCliUpdateRow(props: {
@@ -118,7 +119,6 @@ export function HostAgentCliUpdateRow(props: {
   if (manual) {
     const { command } = manual
     const copied = command === props.copiedCommand
-    const CopyIcon = copied ? Check : Copy
     // People read a command before they run it, so it wraps instead of truncating.
     return (
       <ListRow
@@ -133,7 +133,7 @@ export function HostAgentCliUpdateRow(props: {
             ? t('common.copied', 'Copied')
             : t('host.updates.copyCommand', 'Copy {{command}}', { command })
         }
-        accessory={<CopyIcon size={17} color={colors.textSecondary} />}
+        accessory={<CopyIcon copied={copied} size={17} color={colors.textSecondary} />}
       />
     )
   }

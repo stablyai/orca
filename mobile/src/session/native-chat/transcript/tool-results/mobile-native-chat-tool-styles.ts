@@ -116,9 +116,6 @@ export const toolStylesSheet = themedStyleSheet((colors, scheme) => ({
     color: colors.textMuted,
     fontVariant: ['tabular-nums']
   },
-  caretOpen: {
-    transform: [{ rotate: '90deg' }]
-  },
   // Every disclosure chevron sits at its row's end, past the words.
   rowEnd: {
     marginLeft: 'auto'

@@ -79,7 +79,7 @@ type FindApprovedPlugin = (
 ) => ValidDiscoveredPlugin | null
 
 /** Admission snapshot plus a live re-check: same install, same manifest, still approved. */
-export function createPluginHostCallScope(
+function createPluginHostCallScope(
   admitted: ValidDiscoveredPlugin,
   findApprovedPlugin: FindApprovedPlugin,
   caller: PluginHostCaller | undefined,

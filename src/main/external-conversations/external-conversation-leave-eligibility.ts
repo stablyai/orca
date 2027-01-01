@@ -121,7 +121,8 @@ export function askedInThread(
   }
   return (
     isLocalGroupThread(conversation) &&
-    asker.place?.kind === (conversation.source === 'lark' ? 'channel' : 'group_message')
+    (asker.place?.kind === 'group_message' ||
+      (conversation.source === 'lark' && asker.place?.kind === 'channel'))
   )
 }
 

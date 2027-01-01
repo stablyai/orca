@@ -69,7 +69,7 @@ function projectRemoteTab(tab: PublishedTab, resolve: RemotePaneHandleResolver):
   return changed ? { ...tab, terminal: { ...tab.terminal, panes } } : tab
 }
 
-export function projectRemoteWorkspaceLayout(
+function projectRemoteWorkspaceLayout(
   layout: PublishedWorkspaceLayout,
   resolve: RemotePaneHandleResolver,
   groupIds?: ReadonlySet<string>

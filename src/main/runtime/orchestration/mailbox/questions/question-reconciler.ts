@@ -96,6 +96,12 @@ export class QuestionReconciler {
     }
   }
 
+  /** A chat changed while a decision read it, so that decision tells nothing: the chat's next
+   *  observation decides, as when it starts running during the read. */
+  chatReadOvertaken(sessionId: string): void {
+    this.changed(`running:${this.deps.sessionParty(sessionId)}`)
+  }
+
   terminalChanged(party: string | null, working: boolean): void {
     if (party && this.watching()) {
       if (working) {

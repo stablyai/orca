@@ -9,15 +9,15 @@ export type WorktreeSymlinkPathSuggestion = {
   isDirectory: boolean
 }
 
-export type WorktreeSymlinkPathFilterState<T extends WorktreeSymlinkPathSuggestion> = {
+type WorktreeSymlinkPathFilterState<T extends WorktreeSymlinkPathSuggestion> = {
   queryTrimmed: string
   filtered: T[]
   showLiteralItem: boolean
   isQueryTooLarge: boolean
 }
 
-export const WORKTREE_SYMLINK_PATH_QUERY_MAX_BYTES = 2 * 1024
-export const WORKTREE_SYMLINK_PATH_MAX_SUGGESTIONS = 50
+const WORKTREE_SYMLINK_PATH_QUERY_MAX_BYTES = 2 * 1024
+const WORKTREE_SYMLINK_PATH_MAX_SUGGESTIONS = 50
 
 function isWorktreeSymlinkPathQueryTooLarge(
   query: string,

@@ -114,14 +114,17 @@ export class ConnectorCloud {
 
   /**
    * Holds the connection while `run` needs the cloud to know this machine's bots, e.g. to set up a
-   * bot's first Slack app: the cloud learns bots only from a hello.
+   * bot's first Slack app: the cloud learns bots only from a hello. `attended`: a person waits for it.
    */
-  async withConnection<T>(run: () => Promise<T>, { temporary = false } = {}): Promise<T> {
+  async withConnection<T>(
+    run: () => Promise<T>,
+    { temporary = false, attended = false } = {}
+  ): Promise<T> {
     const hold = temporary ? 'provisional' : 'required'
     this.holds[hold]++
     try {
       this.reconcile()
-      await this.client?.helloTaken()
+      await this.client?.helloTaken(attended)
       return await run()
     } finally {
       this.holds[hold]--
@@ -357,8 +360,9 @@ export class ConnectorCloud {
   /** What the cloud's last hello answer listed; null until one arrives or while no client runs. */
   readonly cloudFeatures = (): ReadonlySet<string> | null => this.client?.cloudFeatures ?? null
 
-  /** Asks the cloud now what it offers, rather than at the next hello. */
-  readonly refreshCloudFeatures = (): void => this.client?.sayAgain()
+  /** Asks the cloud now what it offers, rather than at the next hello; false when it couldn't be asked. */
+  readonly refreshCloudFeatures = async (): Promise<boolean> =>
+    (await this.client?.sayAgain()) ?? false
 
   /** Whether this host currently holds an active connector hello. */
   readonly hasActiveHello = (): boolean => this.client?.hasActiveHello() === true

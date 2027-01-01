@@ -76,6 +76,7 @@ export type MobileNativeChatViewProps = MobileNativeChatSendProps &
     getSendCompletionGeneration: () => number
     getComposerEditGeneration: () => number
     pending: MobileNativeChatPendingItem[]
+    onWithdrawPending?: (id: string) => void
     // Retain local preview URIs after authoritative image messages replace optimistic rows.
     imagePreviewsByMessageId?: Record<string, string[]>
     composerScopeKey?: string | null

@@ -1,3 +1,4 @@
+import { registerBackendEmulatorHandlers } from './backend-emulator-ipc-registration'
 import { installBackendNotifications } from './backend-notifications'
 import type {
   BackendStatusBarVisibilitySnapshot,
@@ -13,6 +14,7 @@ import { registerBackendAccountsIpcHandlers } from './backend-accounts-ipc-regis
 import { registerBackendCatalogIpcHandlers } from './backend-catalog-ipc-registration'
 import type { BackendCoreIpcHost } from './backend-core-ipc-host'
 import { registerBackendCoreIpcHandlers } from './backend-core-ipc-registration'
+import { registerBackendUninstall } from './backend-uninstall-ipc-registration'
 import { registerBackendDesktopCoreCalls } from './backend-desktop-core-ipc-registration'
 import { registerBackendDesktopStateIpcHandlers } from './backend-desktop-state-ipc-registration'
 import { installBackendDesktopSync } from './backend-desktop-sync'
@@ -55,7 +57,7 @@ export type RegisterBackendIpcRowsOptions = {
     channel: BackendCoreIpcHostSendChannel,
     args: unknown[]
   ) => Promise<void>
-  callHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>
+  callHost: (params: BackendRuntimeCoreIpcHostParams, signal?: AbortSignal) => Promise<unknown>
   notifyHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<void>
   setWindowSurface: (surface: BackendDesktopWindowSurface | null) => void
   applyStatusBarVisibility?: (next: BackendStatusBarVisibilitySnapshot) => void
@@ -137,6 +139,7 @@ export async function registerBackendIpcRows(
     }
   })
   registerCleanup(registerBackendOrcaProfilesIpcHandlers(ipcOptions))
+  registerCleanup(registerBackendEmulatorHandlers(ipcOptions))
   registerBackendSkillsIpcHandlers(ipcOptions)
   registerCleanup(registerBackendNativeChatIpcHandlers(ipcOptions))
   registerCleanup(registerBackendTerminalServiceIpcHandlers({ ...ipcOptions, desktopPid }))
@@ -171,6 +174,7 @@ export async function registerBackendIpcRows(
   registerCleanup(windowHost.dispose)
   await windowHost.installed
   registerCleanup(registerBackendDesktopCoreCalls(ipcOptions))
+  registerBackendUninstall(ipcOptions)
   if (telemetry) {
     registerCleanup(
       registerBackendTelemetryIpcHandlers({ store, registrar: coreIpcHost.registrar, telemetry })

@@ -64,7 +64,7 @@ export function getConfigPath(settings = CLAUDE_HOOK_SETTINGS, configDir?: strin
   return join(configDir ?? hookDefaultConfigDir(settings), 'settings.json')
 }
 
-export function getStatusLineScriptBaseName(settings = CLAUDE_HOOK_SETTINGS): string {
+function getStatusLineScriptBaseName(settings = CLAUDE_HOOK_SETTINGS): string {
   return settings.scriptBaseName.replace(/-hook$/, '-statusline')
 }
 
@@ -74,7 +74,7 @@ export function getStatusLineScriptFileName(settings = CLAUDE_HOOK_SETTINGS): st
     : getPosixStatusLineScriptFileName(settings)
 }
 
-export function getPosixStatusLineScriptFileName(settings = CLAUDE_HOOK_SETTINGS): string {
+function getPosixStatusLineScriptFileName(settings = CLAUDE_HOOK_SETTINGS): string {
   return `${getStatusLineScriptBaseName(settings)}.sh`
 }
 
@@ -266,7 +266,7 @@ export function applyManagedHooks(
   return { ...config, hooks: nextHooks }
 }
 
-export type StatusLineSlotState = 'managed' | 'user' | 'empty'
+type StatusLineSlotState = 'managed' | 'user' | 'empty'
 
 // An empty slot after a prior install is a user opt-out, distinct from a fresh empty slot.
 export function getStatusLineSlotState(

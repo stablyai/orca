@@ -13,7 +13,7 @@ type ResolveRepositoryGitHubAvatarOptions = {
   forceLive?: boolean
 }
 
-export type RepositoryGitHubAvatarResolution = {
+type RepositoryGitHubAvatarResolution = {
   repoIcon: RepoIcon | null
   upstream: GitHubRepositoryIdentity | null
 }

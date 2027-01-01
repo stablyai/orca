@@ -6,7 +6,7 @@ import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 import { isLogicalClientCutoverError } from '../transport/connection/logical-client-cutover-error'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import { CUTOVER_RETRY_DELAY_MS, isHostNotConnectedError } from './host-query-errors'
-import { hostReadClient } from './host-read-client'
+import { hostWriteClient } from './host-read-client'
 
 /**
  * What a write does while its host is unreachable:
@@ -85,7 +85,7 @@ function writeClient(context: HostMutationContext, failFast: boolean): RpcClient
   if (!routed) {
     throw new HostRouteUnreachableError()
   }
-  return failFast ? hostReadClient(routed) : routed
+  return failFast ? hostWriteClient(routed) : routed
 }
 
 async function applyOptimistic<TVars>(

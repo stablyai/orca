@@ -17,7 +17,7 @@ import type { RuntimeWorktreeRecord } from '#shared/worktree/catalog/runtime-wor
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { ShownWorktree } from '#shared/rpc-contract/workspaces/worktree-rpc-results'
 
-export function normalizePathKey(rawPath: string, cwd = process.cwd()): string {
+function normalizePathKey(rawPath: string, cwd = process.cwd()): string {
   const resolved = path.resolve(cwd, rawPath)
   if (process.platform === 'win32') {
     return resolved.replace(/[/\\]+$/, '').toLowerCase()

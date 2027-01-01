@@ -14,6 +14,8 @@ import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-ty
 import { structuredChatDisplayName } from '#shared/agent-session/view/structured-chat-row-name'
 import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { Bot } from '#shared/bot-types'
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import { isStructuredWorkerSession } from '../../addressing/orchestration-party'
 import { homeBotName } from '../../../../bots/chats/bot-session-tabs'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type {
@@ -315,17 +317,36 @@ export function orchestrationSenderAgent(
   }
 }
 
+/** Whether a worker runs in this chat, whatever its task's state; false when that can't be read. */
+function isWorkerChat(
+  sessionId: string,
+  { db, records }: Partial<Pick<SenderNamingSources, 'db' | 'records'>>
+): boolean {
+  try {
+    return Boolean(
+      db &&
+      isOrcaSessionId(sessionId) &&
+      isStructuredWorkerSession(sessionId, db, records ?? undefined)
+    )
+  } catch {
+    return false
+  }
+}
+
 /** A chat's own name (the person's rename, else its saved name), the name it signs mail with (in a bot's
- *  home, the bot's) and the label its tab falls back to. */
+ *  home, the bot's, unless a worker runs in it) and the label its tab falls back to. */
 export function structuredChatNaming(
   sessionId: string,
-  sources: Pick<SenderNamingSources, 'records' | 'chatTab' | 'store'>
+  sources: Pick<SenderNamingSources, 'records' | 'chatTab' | 'store'> &
+    Partial<Pick<SenderNamingSources, 'db'>>
 ): {
   ownName: string | null
   chatName: string | null
   fallback: string
   agent: AgentType
   bot: boolean
+  /** The bot whose home this worker's chat is in. */
+  workerOfBot: string | null
 } | null {
   const running = resolveLineageRunningSession(sources.records, sessionId)
   const record = running.kind === 'here' ? running.record : null
@@ -336,7 +357,9 @@ export function structuredChatNaming(
   const tab = sources.chatTab(location.workspaceId, record.sessionId)
   const fallback = tab?.label.trim() || defaultAgentChatLabel(provider)
   const shown = sources.records ? agentSessionRecordShownName(sources.records, record) : null
-  const botName = homeBotName(sources.store, location.workspaceId)
+  const homeName = homeBotName(sources.store, location.workspaceId)
+  const workerOfBot = homeName && isWorkerChat(record.sessionId, sources) ? homeName : null
+  const botName = workerOfBot ? null : homeName
   const chatName =
     structuredChatDisplayName(tab?.customLabel, shown, '', conversationNameSource) || null
   return {
@@ -344,6 +367,7 @@ export function structuredChatNaming(
     chatName,
     fallback,
     agent: provider,
-    bot: Boolean(botName)
+    bot: Boolean(botName),
+    workerOfBot
   }
 }

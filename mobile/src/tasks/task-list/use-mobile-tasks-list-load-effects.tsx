@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { scopeGitHubTaskSearch } from '../../../../src/shared/work-items/task-github-search'
+import { scopeGitHubTaskSearch } from '#shared/work-items/task-github-search'
 import { translate } from '../../i18n/mobile-i18n'
 import type { TaskPaginationActionsModel } from './use-mobile-tasks-task-pagination-actions'
 

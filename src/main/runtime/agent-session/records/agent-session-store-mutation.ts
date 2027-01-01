@@ -32,7 +32,7 @@ import {
   type AgentSessionRecordCommand
 } from './agent-session-record-command'
 
-export type AgentSessionOperationMutation =
+type AgentSessionOperationMutation =
   | (AgentSessionOperationAcceptance & { outcome: AgentSessionOperationOutcome })
   | Parameters<typeof settleAgentSessionOperationInto>[1]
 

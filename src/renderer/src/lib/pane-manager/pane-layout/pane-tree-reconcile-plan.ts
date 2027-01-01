@@ -2,7 +2,7 @@ import type { TerminalPaneLayoutNode } from '#shared/workspace-layout/terminal-t
 import type { ManagedPaneInternal } from '../pane-manager-types'
 import { findPaneChildren } from './pane-tree-equalization'
 
-export type DomLeafNode = {
+type DomLeafNode = {
   kind: 'leaf'
   el: HTMLElement
   leafId: string
@@ -20,7 +20,7 @@ export type DomSplitNode = {
 
 export type DomTreeNode = DomLeafNode | DomSplitNode
 
-export type SplitAlignment = 'normal' | 'keep-first-as-second' | 'keep-second-as-first'
+type SplitAlignment = 'normal' | 'keep-first-as-second' | 'keep-second-as-first'
 
 type AlignmentScore = {
   stationary: number

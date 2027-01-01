@@ -47,7 +47,7 @@ type QueuedInput = {
   files: ReturnType<typeof captureNativeChatStagedInput>
 }
 
-export type PendingCreationQueuedChatDelivery = {
+type PendingCreationQueuedChatDelivery = {
   /** Lets go of the staged files when the messages will not be delivered. */
   release: () => void
   /** The first message's images, as its send takes them. */
@@ -128,7 +128,7 @@ export function batchPendingChatMessages(
  *  Codex, which inject on every session, and only where their host does not list them otherwise;
  *  other agents may settle steering once their session starts, and without it a mid-turn send
  *  cancels the running prompt. */
-export function agentJoinsTurn(
+function agentJoinsTurn(
   agent: string | null | undefined,
   registered?: { capabilities: { steering: string } }
 ): boolean {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouteHandoff } from '../../navigation/route-handoff'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { Translate } from '../../i18n/mobile-i18n'
@@ -24,7 +24,14 @@ import {
   terminalPointsLabel
 } from '../../terminal/preferences/settings/TerminalFontSettings'
 import { terminalFontPxForScale } from '../../terminal/preferences/terminal-text-scales'
-import { SettingsEmptyRow, SettingsScreen, SettingsSection } from '../settings-screen-frame'
+import { Presence } from '../../components/motion/AutoHeight'
+import { triggerError } from '../../platform/haptics/haptics'
+import {
+  SettingsEmptyRow,
+  SettingsNote,
+  SettingsScreen,
+  SettingsSection
+} from '../settings-screen-frame'
 
 type RestoreValue = 'indefinite' | '60s' | '5m' | '30m'
 
@@ -40,7 +47,7 @@ function autoRestoreFitOptions(
   return [
     {
       value: 'indefinite',
-      label: t('app.terminalSettings.phoneSize', 'Phone size'),
+      label: t('app.terminalSettings.phoneSize', 'Never'),
       ms: null
     },
     { value: '60s', label: restoreAfterMinutes(t, 1), ms: 60_000 },
@@ -93,12 +100,14 @@ function autoRestoreSummary(ms: number | null | undefined, t: Translate): string
 
 function HostFitRow({
   host,
-  client,
+  connected,
+  offline,
   ms,
   onPress
 }: {
   host: HostProfile
-  client: RpcClient | null
+  connected: boolean
+  offline: boolean
   ms: number | null | undefined
   onPress: () => void
 }): React.JSX.Element {
@@ -109,10 +118,10 @@ function HostFitRow({
   return (
     <ListRow
       title={host.name}
-      value={client ? autoRestoreSummary(ms, t) : t('app.terminalSettings.offline', 'Offline')}
+      value={offline ? t('app.terminalSettings.offline', 'Offline') : autoRestoreSummary(ms, t)}
       leading={<MachineGlyph kind={display.machineKind} size={18} color={colors.textSecondary} />}
-      picker={client !== null}
-      onPress={client ? onPress : undefined}
+      picker={connected}
+      onPress={connected ? onPress : undefined}
     />
   )
 }
@@ -124,15 +133,25 @@ export default function TerminalSettingsScreen() {
   const router = useRouteHandoff()
   const hosts = useShownHosts() ?? NO_HOSTS
   const hostIds = useMemo(() => hosts.map((h) => h.id), [hosts])
-  const { clients: hostClients } = useFocusedSettingsHostClients(hostIds)
+  const { clients: hostClients, offline } = useFocusedSettingsHostClients(hostIds)
   const hostClientsById = useMemo(
-    () => new Map(hostClients.map((entry) => [entry.hostId, entry.client])),
+    () =>
+      new Map<string, RpcClient>(
+        hostClients
+          .filter((entry) => entry.state === 'connected')
+          .map((entry) => [entry.hostId, entry.client])
+      ),
     [hostClients]
   )
 
   // Keep host values/picker at screen root: row-nested PickerModal clips drawer backdrop to ScrollView content.
   const [hostMs, setHostMs] = useState<Record<string, number | null | undefined>>({})
   const [pickerHostId, setPickerHostId] = useState<string | null>(null)
+  // What was asked for when a save failed; the note goes once the row shows it after all.
+  const [unsavedMs, setUnsavedMs] = useState<Record<string, number | null | undefined>>({})
+  const latestPicks = useRef(new Map<string, number>())
+  // What each computer last said, which a choice still on its way may not match.
+  const confirmedMs = useRef(new Map<string, number | null>())
 
   const fontSettings = useTerminalFontSettings()
   const predictiveEchoSettings = useTerminalPredictiveEchoSettings()
@@ -142,6 +161,12 @@ export default function TerminalSettingsScreen() {
     t
   )}`
 
+  const readConfirmed = useCallback(async (hostId: string, client: RpcClient) => {
+    const ms = await readTerminalAutoRestoreFitMs(client)
+    confirmedMs.current.set(hostId, ms)
+    return ms
+  }, [])
+
   useEffect(() => {
     let cancelled = false
     for (const host of hosts) {
@@ -149,8 +174,8 @@ export default function TerminalSettingsScreen() {
       if (!client) {
         continue
       }
-      void readTerminalAutoRestoreFitMs(client)
-        .catch(() => null)
+      void readConfirmed(host.id, client)
+        .catch(() => confirmedMs.current.get(host.id) ?? null)
         .then((value) => {
           if (!cancelled) {
             // Preserve object identity on repeated reconnect/status values to avoid rerendering every row.
@@ -161,31 +186,51 @@ export default function TerminalSettingsScreen() {
     return () => {
       cancelled = true
     }
-  }, [hosts, hostClientsById])
+  }, [hosts, hostClientsById, readConfirmed])
 
   async function selectValue(hostId: string, value: RestoreValue) {
     const client = hostClientsById.get(hostId) ?? null
-    if (!client) {
-      return
-    }
     const opt = autoRestoreFitOptions(t).find((o) => o.value === value)
     if (!opt) {
       return
     }
-    setHostMs((prev) => setTerminalAutoRestoreFitMsForHost(prev, hostId, opt.ms))
+    const failed = () => {
+      triggerError()
+      setUnsavedMs((prev) => ({ ...prev, [hostId]: opt.ms }))
+    }
+    if (!client) {
+      failed()
+      return
+    }
+    const pick = (latestPicks.current.get(hostId) ?? 0) + 1
+    latestPicks.current.set(hostId, pick)
+    const isLatest = () => pick === latestPicks.current.get(hostId)
+    const show = (ms: number | null | undefined) => {
+      if (isLatest()) {
+        setHostMs((prev) => setTerminalAutoRestoreFitMsForHost(prev, hostId, ms))
+      }
+    }
+    setUnsavedMs((prev) => ({ ...prev, [hostId]: undefined }))
+    show(opt.ms)
     try {
       const saved = await saveTerminalAutoRestoreFitMs(client, opt.ms)
-      setHostMs((prev) => setTerminalAutoRestoreFitMsForHost(prev, hostId, saved))
+      confirmedMs.current.set(hostId, saved)
+      show(saved)
     } catch {
-      try {
-        const current = await readTerminalAutoRestoreFitMs(client)
-        setHostMs((prev) => setTerminalAutoRestoreFitMsForHost(prev, hostId, current))
-      } catch {
-        // give up silently — the next mount retries
+      // A lost reply may still have saved it.
+      const current = await readConfirmed(hostId, client).catch(() =>
+        confirmedMs.current.get(hostId)
+      )
+      show(current)
+      if (isLatest() && current !== opt.ms) {
+        failed()
       }
     }
   }
 
+  const unsavedHosts = hosts.filter(
+    ({ id }) => unsavedMs[id] !== undefined && unsavedMs[id] !== hostMs[id]
+  )
   const pickerHost = pickerHostId ? hosts.find((h) => h.id === pickerHostId) : null
 
   return (
@@ -233,9 +278,29 @@ export default function TerminalSettingsScreen() {
         title={t('app.terminalSettings.leaveAppHeading', 'When you leave the app')}
         separatorInset={LIST_LEADING_INSET}
         footer={
-          hosts.length > 0
-            ? t('app.terminalSettings.leaveAppFooter', 'Timers restore desktop size.')
-            : undefined
+          <>
+            {hosts.length > 0 ? (
+              <SettingsNote>
+                {t(
+                  'app.terminalSettings.leaveAppFooter',
+                  'When terminals go back to your computer’s size. “Never” keeps the phone size.'
+                )}
+              </SettingsNote>
+            ) : null}
+            <Presence>
+              {unsavedHosts.length === 0
+                ? null
+                : unsavedHosts.map(({ id, name }) => (
+                    <SettingsNote key={id} error>
+                      {t(
+                        'app.terminalSettings.leaveAppSaveFailed',
+                        'Your choice for {{name}} wasn’t saved. Try again.',
+                        { name }
+                      )}
+                    </SettingsNote>
+                  ))}
+            </Presence>
+          </>
         }
       >
         {hosts.length === 0 ? (
@@ -247,7 +312,8 @@ export default function TerminalSettingsScreen() {
             <HostFitRow
               key={host.id}
               host={host}
-              client={hostClientsById.get(host.id) ?? null}
+              connected={hostClientsById.has(host.id)}
+              offline={offline.has(host.id)}
               ms={hostMs[host.id]}
               onPress={() => setPickerHostId(host.id)}
             />

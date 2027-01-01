@@ -39,10 +39,7 @@ const derived = new WeakMap<object, { name: string; record: object }>()
 
 /** The record as readers see it: a teammate's Home bears its title unless the owner named it. The
  *  same object back for the same record and title, so readers comparing records see no change. */
-export function withTeammateHomeName<R extends NamedRecord>(
-  record: R,
-  home: TeammateHome | undefined
-): R {
+function withTeammateHomeName<R extends NamedRecord>(record: R, home: TeammateHome | undefined): R {
   if (
     !home ||
     (record.conversationNameSource === 'user' &&

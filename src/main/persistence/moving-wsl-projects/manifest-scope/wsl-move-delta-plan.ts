@@ -60,7 +60,7 @@ export type WslMoveHostHolding = {
   repos: readonly { id: string; path: string }[]
 }
 
-export type WslMovePlanRefusal =
+type WslMovePlanRefusal =
   /** Another move of this distro has not finished; it resumes or resets first. */
   | 'wsl_move_already_in_flight'
   /** Every selected project is already on the host, unchanged or not. */
@@ -94,7 +94,7 @@ export type WslMovePlan = {
   stayingFolders?: WslMoveStayingFolder[]
 }
 
-export type WslMovePlanResult =
+type WslMovePlanResult =
   | { outcome: 'ready'; plan: WslMovePlan }
   | {
       outcome: 'refused'

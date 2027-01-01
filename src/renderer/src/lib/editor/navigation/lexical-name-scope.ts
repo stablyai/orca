@@ -69,7 +69,7 @@ export function findNameNodeAtCursor(
   )
 }
 
-export type NameBinding = { node: Node; scope: Node }
+type NameBinding = { node: Node; scope: Node }
 
 /** TypeScript, JavaScript and Python nodes that bind `name` where `user` stands; imports are left out. */
 export function findNameBindings(sourceText: string, name: string, user: Node): NameBinding[] {

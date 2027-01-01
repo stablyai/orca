@@ -57,7 +57,7 @@ type ItemRead = Pick<
 > &
   Partial<Pick<BotItem, 'chat' | 'question'>>
 
-export type BotItemInChat = { number: number; key: string; chatId: string }
+type BotItemInChat = { number: number; key: string; chatId: string }
 
 /** `since`: the event that put it In progress, 0 when it was added so. */
 export type BotIdleItemInChat = BotItemInChat & { uid: string; since: number }

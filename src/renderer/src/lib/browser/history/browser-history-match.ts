@@ -11,7 +11,7 @@ import {
 } from '#shared/quick-open/quick-open-path-search'
 
 /** Compared before frecency, so "the site you meant" always beats "appears somewhere". */
-export type BrowserHistoryMatchTier = 'host-prefix' | 'host-substring' | 'title' | 'url-tail'
+type BrowserHistoryMatchTier = 'host-prefix' | 'host-substring' | 'title' | 'url-tail'
 
 const TIER_RANK: Record<BrowserHistoryMatchTier, number> = {
   'host-prefix': 0,
@@ -38,7 +38,7 @@ export type PreparedBrowserHistoryEntry = {
   frecencyBase: number
 }
 
-export type BrowserHistoryMatch = {
+type BrowserHistoryMatch = {
   entry: BrowserHistoryEntry
   tier: BrowserHistoryMatchTier
   score: number

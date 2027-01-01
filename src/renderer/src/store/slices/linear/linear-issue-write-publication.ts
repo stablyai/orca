@@ -22,7 +22,7 @@ export type IssueOwner = {
   fields: Map<Field, FieldGroup>
 }
 export const pendingLinearIssueWrites = new Map<string, Map<string, IssueOwner>>()
-export type LinearIssuePublication = {
+type LinearIssuePublication = {
   <T extends Delta>(previous: T): T
   fields: readonly Field[]
   patch: Delta

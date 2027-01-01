@@ -42,11 +42,11 @@ export function subscribeStructuredReadOwner(
 
 // Why: reopening a chat soon after its view was released paints this kept transcript at once and resumes from its
 // cursor, instead of re-reading history behind a spinner. Only the newest few are kept, so memory stays bounded.
-export const KEPT_RELEASED_READ_OWNERS = 6
+const KEPT_RELEASED_READ_OWNERS = 6
 // Only the most-recent released scrolled-up chats keep deep parked history; older kept ones trim to the first page.
-export const KEPT_PARKED_RELEASED_READ_OWNERS = 2
+const KEPT_PARKED_RELEASED_READ_OWNERS = 2
 // Retain compact byte-bounded warm tails across the former 16-chat working set so recent chats still reopen warm.
-export const KEPT_WARM_WORKING_SET_READ_OWNERS = 16
+const KEPT_WARM_WORKING_SET_READ_OWNERS = 16
 const KEPT_WARM_TAIL_SNAPSHOTS = KEPT_WARM_WORKING_SET_READ_OWNERS - KEPT_RELEASED_READ_OWNERS
 const MAX_WARM_SNAPSHOT_TOTAL_BYTES = 4 * 1024 * 1024
 const TARGET_WARM_SNAPSHOT_SHARE_BYTES = Math.floor(
@@ -140,7 +140,7 @@ export function getOrCreateSpeculativeStructuredReadOwner(
   return create(warmSnapshots.peek(key)?.snapshot)
 }
 /** Returns the canonical live owner for `key`, adopting `owner` if no live owner currently holds `key`. */
-export function adoptStructuredReadOwner(
+function adoptStructuredReadOwner(
   key: string,
   owner: StructuredAgentSessionReadOwner
 ): StructuredAgentSessionReadOwner {

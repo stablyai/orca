@@ -166,6 +166,13 @@ function findDeclarationInScope(user: Node): Node | null {
       node = node.parent
       continue
     }
+    if (node.parent.type === 'type_parameter_list') {
+      const declared = findDeclaredName(node.parent, name)
+      if (declared) {
+        return declared
+      }
+      continue
+    }
     const { id } = node
     const siblings = node.parent.namedChildren
     const visible = siblings.slice(0, siblings.findIndex((sibling) => sibling?.id === id) + 1)

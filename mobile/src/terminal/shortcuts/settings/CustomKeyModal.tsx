@@ -18,7 +18,7 @@ import {
   terminalSpecialKeyAccessibilityLabel
 } from '../../key-input/terminal-key-definitions'
 import { customKeyModalStylesSheet } from './CustomKeyModal.styles'
-import { sliceAtCodeUnitLimit } from '../../../../../src/shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { updateStoredCustomKeys, type CustomKey } from '../../key-input/terminal-custom-keys'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -226,9 +226,10 @@ export function CustomKeyModal({ visible, onClose, onKeysChanged }: Props) {
             title={t('components.customKeyModal.title', 'Add a key')}
             // What the new key will read, kept as a line even when empty so switching kinds doesn't move the title.
             subtitle={kind === 'combo' ? (shortcut?.label ?? '') : macroName}
-            leading={{ label: t('common.cancel', 'Cancel'), onPress: onClose }}
+            leading={{ label: t('common.cancel', 'Cancel'), symbol: 'close', onPress: onClose }}
             trailing={{
               label: t('components.customKeyModal.add', 'Add'),
+              symbol: 'check',
               onPress: add,
               disabled: !canAdd
             }}

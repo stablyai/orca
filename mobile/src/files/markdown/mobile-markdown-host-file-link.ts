@@ -1,8 +1,8 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   isRuntimePathAbsolute,
   isWindowsAbsolutePathLike
-} from '../../../../src/shared/file-access/cross-platform-path'
+} from '#shared/file-access/cross-platform-path'
 import { workspaceRouteParams } from '../../navigation/workspace-execution-host'
 import { translate } from '../../i18n/mobile-i18n'
 import {
@@ -15,7 +15,7 @@ import {
   type MobileFilePreviewHref,
   type MobileFilePreviewRouteParams
 } from '../preview/mobile-file-preview-route'
-import { isRecord } from '../../../../src/shared/validation/record'
+import { isRecord } from '#shared/validation/record'
 
 const TIMEOUT_PATTERN = /timed?\s*out|\bETIMEDOUT\b/i
 const RAW_TRANSPORT_DETAIL_PATTERN =

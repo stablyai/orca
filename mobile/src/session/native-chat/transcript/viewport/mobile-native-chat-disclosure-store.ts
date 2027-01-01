@@ -8,7 +8,7 @@ import {
   useState,
   useSyncExternalStore
 } from 'react'
-import { setBoundedScopeCacheEntry } from '../../../../../../src/shared/native-chat/input/composer/native-chat-scope-cache'
+import { setBoundedScopeCacheEntry } from '#shared/native-chat/input/composer/native-chat-scope-cache'
 import {
   createMobileNativeChatOpenCards,
   type MobileNativeChatOpenCards
@@ -16,7 +16,7 @@ import {
 import { MobileNativeChatScrollRoots } from './mobile-native-chat-scroll-roots'
 import { MAX_CACHED_TRANSCRIPTS } from '../persistence/mobile-native-chat-transcript-cache'
 import type { MobileNativeChatRootPosition } from './mobile-native-chat-scroll-root-handle'
-import { subscribeToNothing } from '../../../../../../src/shared/collections/subscribe-to-nothing'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 type MobileNativeChatRunScroll = MobileNativeChatRootPosition
 
@@ -24,8 +24,6 @@ export type MobileNativeChatDisclosureStore = {
   read: (key: string) => boolean | undefined
   write: (key: string, open: boolean) => void
   subscribeKey?: (key: string, listener: () => void) => () => void
-  // Keep scroll offsets outside React state so scrolling a run cannot rerender the transcript.
-  runScroll: Map<string, MobileNativeChatRunScroll>
   roots: MobileNativeChatScrollRoots
   /** The cards waiting on the reader; absent where a list draws no bot cards. */
   cards?: MobileNativeChatOpenCards
@@ -37,7 +35,7 @@ export const MobileNativeChatDisclosureContext =
 /** The transcript row a Markdown body draws in, so reader choices inside it outlive the row's mount. */
 export const MobileNativeChatMarkdownRowKeyContext = createContext<string | undefined>(undefined)
 
-export const MAX_DISCLOSURES = 512
+const MAX_DISCLOSURES = 512
 
 type ScopedDisclosures = {
   scopeKey: string
@@ -100,7 +98,6 @@ function chatDisclosuresOf(kept: KeptDisclosures, scopeKey: string): ScopedDiscl
         }
       }
     },
-    runScroll,
     roots,
     cards: createMobileNativeChatOpenCards()
   }

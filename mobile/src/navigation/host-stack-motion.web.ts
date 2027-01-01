@@ -101,6 +101,8 @@ export function settleStackDrag(
   const timing = releaseTiming(-drag.velocity, drag.progress * drag.width)
   const motions: ReturnType<typeof runPageMotion>[] = []
   let done = false
+  // The top screen takes taps again at once; the one beneath stays covered until it hides.
+  screens.under.appendChild(screens.shield)
   // One task, so the screen beneath hides as the motions let go and nothing shows at rest.
   const finish = (handOnUnder = true) => {
     if (done) {

@@ -19,7 +19,7 @@ export function NotificationDisplayTest({ onTroubleshoot }: { onTroubleshoot: ()
   const onFailed = useCallback(
     () =>
       setMessage(
-        t('settings.notificationDisplayTest.loadFailed', 'Could not load paired desktops.')
+        t('settings.notificationDisplayTest.loadFailed', 'Could not load your computers.')
       ),
     [t]
   )

@@ -1,9 +1,6 @@
 import * as z from 'zod'
-import type {
-  GitLabMRUpdate,
-  GitLabProjectRef
-} from '../../../../../src/shared/gitlab/gitlab-types'
-import type { GitHubPRMergeMethod } from '../../../../../src/shared/github/pull-requests/pull-request-types'
+import type { GitLabMRUpdate, GitLabProjectRef } from '#shared/gitlab/gitlab-types'
+import type { GitHubPRMergeMethod } from '#shared/github/pull-requests/pull-request-types'
 import { translate } from '../../../i18n/mobile-i18n'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../../transport/rpc/rpc-operation-result-reader'

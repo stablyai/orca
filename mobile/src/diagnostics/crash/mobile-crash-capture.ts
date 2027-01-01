@@ -19,7 +19,7 @@ import {
   type MobileCrashReport
 } from './mobile-crash-report'
 import { createMobileCrashStore, MAX_MOBILE_CRASH_REPORTS } from './mobile-crash-store'
-import { isRecord } from '../../../../src/shared/validation/record'
+import { isRecord } from '#shared/validation/record'
 
 function environment(): MobileCrashEnvironment {
   const platform = Platform.OS === 'ios' ? 'ios' : 'android'

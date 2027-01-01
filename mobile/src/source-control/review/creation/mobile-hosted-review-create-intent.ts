@@ -5,7 +5,7 @@ import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../../
 import { getMobilePrEligibilityReadiness } from './mobile-open-pr-prefill'
 import { resolveMobileHostedReviewPrefill as resolveMobilePrPrefill } from './mobile-hosted-review-service'
 import type { MobileHostedReviewPrefill as MobilePrPrefill } from './mobile-hosted-review-service'
-import { isBehindOnlyUpstream } from '../../../../../src/shared/git/remotes/git-upstream-status'
+import { isBehindOnlyUpstream } from '#shared/git/remotes/git-upstream-status'
 import {
   commitMobileHostedReviewStagedChanges,
   fastForwardMobileHostedReviewBranch,

@@ -40,7 +40,7 @@ export type ExecFileCaptureOptions = Omit<ExecFileOptions, 'timeout'> &
     gitEnvRecipe?: GitEnvRecipe
   }
 
-export type ExitDrainOptions = { boundOutputAfterExit?: boolean }
+type ExitDrainOptions = { boundOutputAfterExit?: boolean }
 
 type CaptureOptions = {
   cwd?: string | URL

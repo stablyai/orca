@@ -8,7 +8,7 @@ import { forEachWithConcurrency } from '#shared/concurrency/map-with-concurrency
 /** The process table's own reader takes about this many reads at once. */
 const WRITER_PROBE_CONCURRENCY = 8
 
-export type CliWriterHost = {
+type CliWriterHost = {
   rows: () => AgentStatusIpcPayload[]
   observation: (row: AgentStatusIpcPayload) => CliWriterObservation | null
   /** Resolves the host PTY a pane key names now, so a row under an older key still matches its

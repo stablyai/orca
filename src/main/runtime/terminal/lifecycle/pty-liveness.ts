@@ -1,9 +1,9 @@
 import type { TerminalIdentitySource } from '../identity/terminal-identity-source'
 import type { PtyLivenessVerdict } from '#shared/terminal/pty/lifecycle/pty-liveness-verdict'
 
-export type TrackedPtyLiveness = { verdict: PtyLivenessVerdict; observedAt: number }
+type TrackedPtyLiveness = { verdict: PtyLivenessVerdict; observedAt: number }
 
-export type PtyLivenessHost = {
+type PtyLivenessHost = {
   hasPane(ptyId: string): boolean
   /** Contact is back: ask again whether the agent a hook reported still runs. */
   recheckAgentPresence(ptyId: string): Promise<unknown>

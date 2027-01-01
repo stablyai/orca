@@ -11,17 +11,14 @@ import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 
 /** Which Orca answered: `local`, a saved environment, or a one-off pairing-code connection (id null). */
-export type WorkspaceEnvironment = { id: string | null; name: string | null }
+type WorkspaceEnvironment = { id: string | null; name: string | null }
 
 /** A copyable route to one workspace; `environment` is the exact `--environment` value. */
-export type WorkspaceAddress = { environment: string; worktree: string; line: string }
+type WorkspaceAddress = { environment: string; worktree: string; line: string }
 
-export type AddressUnavailableReason =
-  | 'one-off-connection'
-  | 'unverifiable-row'
-  | 'duplicate-folder-id'
+type AddressUnavailableReason = 'one-off-connection' | 'unverifiable-row' | 'duplicate-folder-id'
 
-export type WorkspaceParentAnnotation = {
+type WorkspaceParentAnnotation = {
   state: 'known' | 'unknown-environment'
   selector: string
   environment: WorkspaceEnvironment | null
@@ -36,7 +33,7 @@ export type WorkspaceAnnotation = {
 }
 
 /** The row facts an address needs, from a `worktree ps` row or a `worktree show` record. */
-export type AddressableRow = {
+type AddressableRow = {
   id: string
   hostId?: string | null
   identityKey?: string
@@ -45,7 +42,7 @@ export type AddressableRow = {
   crossStoreParent?: CrossStoreParentRef | null
 }
 
-export type AddressContext = {
+type AddressContext = {
   environment: WorkspaceEnvironment
   /** The caller's own store, read only when some row has a parent in another store. */
   localInstallationId?: string
@@ -70,7 +67,7 @@ export async function describeClientEnvironment(
   return saved ? { id: saved.id, name: saved.name } : { id: selector, name: selector }
 }
 
-export async function readAddressContext(
+async function readAddressContext(
   client: RuntimeClient,
   rows: readonly AddressableRow[],
   readLocalInstallationId: () => Promise<string | undefined>
@@ -286,7 +283,7 @@ export function addressableOfShowRecord(record: ShowRecordFacts): AddressableRow
 }
 
 /** The JSON fields one row gains; `addressUnavailable` appears only beside a null address. */
-export function annotationFields(annotation: WorkspaceAnnotation): WorkspaceAnnotation {
+function annotationFields(annotation: WorkspaceAnnotation): WorkspaceAnnotation {
   return {
     environment: annotation.environment,
     parent: annotation.parent,

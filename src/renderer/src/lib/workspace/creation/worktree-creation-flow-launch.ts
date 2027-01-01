@@ -18,7 +18,7 @@ import { prepareCreatedWorktreeActivation } from '@/lib/workspace/creation/workt
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { OwnershipWorktreeCreationLaunchPayload } from '#shared/window-ownership/window-ownership-contracts'
 
-export type CreatedWorktreeLaunchOutcome = {
+type CreatedWorktreeLaunchOutcome = {
   readonly ok: boolean
   readonly message?: string
 }

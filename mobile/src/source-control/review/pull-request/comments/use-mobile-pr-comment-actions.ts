@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
-import type { PRComment } from '../../../../../../src/shared/github/comments/comment-types'
+import { useQueryClient } from '@tanstack/react-query'
+import type { PRComment } from '#shared/github/comments/comment-types'
 import type { ConnectionState } from '../../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import type { GitHubPrRepoSlug } from '../../github-operations/github-pr-repo-slug'
@@ -13,13 +14,19 @@ import {
   buildReplyParams,
   buildResolveParams
 } from './pr-comment-actions'
-import { prCommentTarget, prCommentWrite, type PrCommentWrite } from './pr-comment-writes'
+import {
+  forgetPrCommentWrite,
+  prCommentTarget,
+  prCommentWrite,
+  type PrCommentWrite
+} from './pr-comment-writes'
 import type { PrQueryScope } from '../mobile-pr-queries'
 import { workspaceDraftRowKey } from '../../../../drafts/durable-draft-rows'
 import { useWorkspaceExecutionHost } from '../../../../navigation/workspace-execution-host'
-import type { GitLabProjectRef } from '../../../../../../src/shared/gitlab/gitlab-types'
+import type { GitLabProjectRef } from '#shared/gitlab/gitlab-types'
 import type { PrSidebarProvider } from '../mobile-pr-sidebar-state'
 import type { PrThreadActions } from './PrThreadRow'
+import { usePendingPrPosts } from './use-pending-pr-posts'
 
 type PrCommentActionsInput = {
   provider?: PrSidebarProvider
@@ -49,30 +56,17 @@ function deleteKey(commentId: number): string {
 }
 const ROOT_KEY = 'root'
 
-export function useMobilePrCommentActions(input: PrCommentActionsInput) {
-  const t = useMobileTranslation()
-  const {
-    provider = 'github',
-    hostId,
-    client,
-    connState,
-    worktreeId,
-    prNumber,
-    prRepo,
-    gitlabProject = null,
-    queries
-  } = input
-  const [busyKeys, setBusyKeys] = useState<ReadonlySet<string>>(() => new Set())
-  const [error, setError] = useState<string | { kind: 'actionFailed' } | null>(null)
-  const [postedIds, setPostedIds] = useState<readonly number[]>([])
-  // Guard against overlapping fires of the same key (double-tap before the write settles).
-  const inFlightRef = useRef<Set<string>>(new Set())
-  const { mutate, blockedOffline } = useHostMutation(prCommentWrite, { hostId, client })
-  const ready = client !== null && connState === 'connected' && !blockedOffline
-  const target = useMemo(() => prCommentTarget(queries), [queries])
+// A fork's #N and upstream #N keep separate drafts; null is a new root comment.
+function usePrCommentDraftKey({
+  provider = 'github',
+  hostId,
+  worktreeId,
+  prNumber,
+  prRepo,
+  gitlabProject = null
+}: PrCommentActionsInput) {
   const executionHost = useWorkspaceExecutionHost()
-  // A fork's #N and upstream #N keep separate drafts; null is a new root comment.
-  const draftKey = useCallback(
+  return useCallback(
     (replyTo: number | null): string | null => {
       if (prNumber <= 0) {
         return null
@@ -93,6 +87,32 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
     },
     [executionHost, gitlabProject, hostId, prNumber, prRepo, provider, worktreeId]
   )
+}
+
+export function useMobilePrCommentActions(input: PrCommentActionsInput) {
+  const t = useMobileTranslation()
+  const {
+    provider = 'github',
+    hostId,
+    client,
+    connState,
+    worktreeId,
+    prNumber,
+    prRepo,
+    gitlabProject = null,
+    queries
+  } = input
+  const [busyKeys, setBusyKeys] = useState<ReadonlySet<string>>(() => new Set())
+  const [error, setError] = useState<string | { kind: 'actionFailed' } | null>(null)
+  const [postedIds, setPostedIds] = useState<readonly number[]>([])
+  // Guard against overlapping fires of the same key (double-tap before the write settles).
+  const inFlightRef = useRef<Set<string>>(new Set())
+  const queryClient = useQueryClient()
+  const { mutate, blockedOffline } = useHostMutation(prCommentWrite, { hostId, client })
+  const ready = client !== null && connState === 'connected' && !blockedOffline
+  const target = useMemo(() => prCommentTarget(queries), [queries])
+  const draftKey = usePrCommentDraftKey(input)
+  const { pendingPosts, showPending } = usePendingPrPosts(draftKey(null))
 
   const setBusy = useCallback((key: string, busy: boolean) => {
     setBusyKeys((prev) => {
@@ -115,31 +135,61 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
       setBusy(key, true)
       setError(null)
       triggerSelection()
+      const pending = showPending(change)
       try {
-        const { commentId } = await mutate({
+        const { commentId, comments } = await mutate({
           provider,
           worktreeId,
           prNumber,
           prRepo: prRepo ?? null,
           gitlabProject,
           target,
-          write: change
+          write: change,
+          onPosted: pending?.posted
         })
         if (commentId !== undefined) {
           setPostedIds((ids) => [...ids, commentId])
         }
+        if (pending && target && !comments?.length) {
+          // Posted, but its re-read failed: it stays drawn until the full read that follows.
+          void queryClient
+            .refetchQueries({ queryKey: target.key, exact: true }, { cancelRefetch: false })
+            .finally(() => {
+              // If that failed too, its id lets the real comment take its place whenever a read brings it.
+              const missing = queryClient.getQueryState(target.key)?.isInvalidated === true
+              if (commentId === undefined || !missing) {
+                pending.end()
+              }
+            })
+        } else {
+          pending?.end()
+        }
         return true
       } catch (err) {
+        pending?.end()
         // Contain refusals as false with feedback; callers rely on the boolean contract.
         triggerError()
         setError(err instanceof Error ? err.message : { kind: 'actionFailed' })
         return false
       } finally {
+        forgetPrCommentWrite(target, change)
         inFlightRef.current.delete(key)
         setBusy(key, false)
       }
     },
-    [gitlabProject, mutate, prNumber, prRepo, provider, ready, setBusy, target, worktreeId]
+    [
+      gitlabProject,
+      mutate,
+      prNumber,
+      prRepo,
+      provider,
+      queryClient,
+      ready,
+      setBusy,
+      showPending,
+      target,
+      worktreeId
+    ]
   )
 
   const reply = useCallback(
@@ -222,7 +272,8 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
       isEditBusy,
       isDeleteBusy,
       draftKey,
-      postedIds
+      postedIds,
+      pendingPosts
     }),
     [
       reply,
@@ -234,7 +285,8 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
       isEditBusy,
       isDeleteBusy,
       draftKey,
-      postedIds
+      postedIds,
+      pendingPosts
     ]
   )
 
@@ -249,6 +301,7 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
     isRootBusy: busyKeys.has(ROOT_KEY),
     /** The person's own new comments and replies, oldest first. */
     postedIds,
+    pendingPosts,
     draftKey,
     addRootComment,
     toggleResolve,

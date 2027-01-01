@@ -26,7 +26,7 @@ import { releasingWorkspacesByTransferId } from '@/runtime/window-ownership/rele
 import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
 
 // Bound renderer flush inside main's 1 s quiesce timeout so ownership:released still delivers heldInput.
-export const RENDERER_DRAFT_FLUSH_BUDGET_MS = 850
+const RENDERER_DRAFT_FLUSH_BUDGET_MS = 850
 
 type ReleaseScope = {
   readonly groupIds?: readonly string[]

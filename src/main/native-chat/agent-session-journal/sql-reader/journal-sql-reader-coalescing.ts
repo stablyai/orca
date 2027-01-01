@@ -34,7 +34,7 @@ type ReaderDispatch = (
 ) => Promise<JournalSqlReaderResult>
 
 /** Point reads with main-thread side effects or writer backfill loops stay uncoalesced. */
-export function isCoalescablePointRead(operation: JournalSqlPointRead['operation']): boolean {
+function isCoalescablePointRead(operation: JournalSqlPointRead['operation']): boolean {
   return (
     operation.kind !== 'codex-replies' &&
     operation.kind !== 'conversation-outline' &&

@@ -16,7 +16,7 @@ import { resolveCreationTarget } from '../../tabs/tab-group-state'
 import type { EditorSlice } from '../types/editor-slice'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
-export type UntitledFileCreationContext = {
+type UntitledFileCreationContext = {
   worktreePath: string
   worktreeId: string
   connectionId: string | undefined

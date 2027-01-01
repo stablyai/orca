@@ -13,7 +13,7 @@ import type { VisibleChatTabs } from './visible-chat-tabs'
 import type { WorkspaceChatRecords } from './workspace-chat-records'
 import type { WorkspaceLayouts } from '../../workspace-layout/workspace-layouts-contract'
 
-export type RestoredChatTabsHost = {
+type RestoredChatTabsHost = {
   readonly startup: StructuredSessionStartup
   readonly workspaceChatRecords: WorkspaceChatRecords
   readonly visibleTabs: VisibleChatTabs

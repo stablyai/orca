@@ -4,7 +4,7 @@ import { isPaletteCurrentWorktree } from '../palette-repo-resolution'
 import { compareWorktreeDisplayName } from '#shared/worktree/display-name-order'
 import { getWorktreeVisitTimestamp } from '../../activation/worktree-visit-recency'
 
-export type OrderEmptyQueryInputs = {
+type OrderEmptyQueryInputs = {
   visibleWorktrees: readonly Worktree[]
   activeWorktreeId: string | null
   /** Host of the active workspace. Omit to fall back to bare-id matching (STA-4343). */
@@ -12,7 +12,7 @@ export type OrderEmptyQueryInputs = {
   lastVisitedAtByWorktreeId: Record<string, number>
 }
 
-export type OrderEmptyQueryResult = {
+type OrderEmptyQueryResult = {
   /** Keep current workspace in visibility/empty-state counts even though switchable rows exclude it. */
   visibleWorktreesForState: readonly Worktree[]
   /** Switchable rows exclude current workspace; order by visit tier/recency, activity fallback and resolved display label. */

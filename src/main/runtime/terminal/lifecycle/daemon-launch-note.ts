@@ -21,7 +21,7 @@ import {
   type LaunchEvidence
 } from '../launch/launch-evidence'
 
-export type DaemonLaunchNotesHost = {
+type DaemonLaunchNotesHost = {
   getPtyController(): Pick<RuntimePtyController, 'setLaunchNote'> | null
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   getLeavesForPty(ptyId: string): readonly RuntimeLeafRecord[]

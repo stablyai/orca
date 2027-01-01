@@ -34,6 +34,10 @@ export function editCsvTextCells(
       changed.set(edit.row, [...document.rows[edit.row]!])
     }
     const row = changed.get(edit.row)!
+    // A short row shows blank cells without storing the extra separators.
+    if (edit.value === (row[edit.column] ?? '')) {
+      continue
+    }
     while (row.length <= edit.column) {
       row.push('')
     }

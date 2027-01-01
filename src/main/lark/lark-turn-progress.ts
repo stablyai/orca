@@ -1,5 +1,8 @@
 // Live turn-activity state and turn-end status/reply resolution for Lark.
-import type { JournalConnectorReplyOutcome } from '#shared/agent-session/journal/journal-connector-reply'
+import {
+  isSystemNote,
+  type JournalConnectorReplyOutcome
+} from '#shared/agent-session/journal/journal-connector-reply'
 import { connectorReplyTurnOutcome } from '#shared/agent-session/journal/journal-connector-reply-turn'
 import type { ConnectorFailure } from '#shared/connectors/connector-cloud-contract'
 import type {
@@ -50,7 +53,7 @@ export function recordLarkTurnActivity(
 }
 
 export function resolveLarkSettledStatusKind(outcome: string): 'done' | 'failed' | 'stopped' {
-  if (outcome === 'stop_covered') {
+  if (outcome === 'stop_covered' || outcome === 'cancelled') {
     return 'stopped'
   }
   if (
@@ -65,13 +68,13 @@ export function resolveLarkSettledStatusKind(outcome: string): 'done' | 'failed'
 }
 
 export function resolveLarkSettledTurnFields(
-  fill: { tookMs?: number; filledAt: number },
+  fill: { tookMs?: number; filledAt: number; turnStartedAt?: number },
   claimed?: { createdAt?: number }
 ): { tookMs?: number } {
+  // A group's card comes late in its turn.
+  const startedAt = (isSystemNote(fill) ? undefined : fill.turnStartedAt) ?? claimed?.createdAt
   const derivedMs =
-    claimed?.createdAt !== undefined && fill.filledAt > claimed.createdAt
-      ? fill.filledAt - claimed.createdAt
-      : undefined
+    startedAt !== undefined && fill.filledAt > startedAt ? fill.filledAt - startedAt : undefined
   const tookMs = fill.tookMs ?? derivedMs
   return tookMs !== undefined ? { tookMs } : {}
 }

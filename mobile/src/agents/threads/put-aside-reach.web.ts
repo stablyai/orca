@@ -7,6 +7,7 @@ import {
   announceThreadPutAside,
   latestThreadPutAside,
   onThreadPutAside,
+  takeThreadPutAside as takePutAsideHere,
   type PutAsideHere
 } from './put-aside-notices'
 import type { TellBeneath } from './put-aside-reach'
@@ -17,10 +18,27 @@ const never = (): (() => void) => () => {}
 let fromApp: ThreadPutAsideNotice | null = null
 function putAsideInApp(): ThreadPutAsideNotice | null {
   const next = readPageComputers()?.facts().putAside ?? null
-  if (next?.at !== fromApp?.at) {
+  if (next?.expect !== fromApp?.expect) {
     fromApp = next
   }
-  return fromApp
+  return fromApp?.expect === shownForApp ? null : fromApp
+}
+
+// An app from before `put-aside-shown` goes on sending what this page has shown.
+let shownForApp: string | undefined
+export function takeThreadPutAside(notice: ThreadPutAsideNotice): boolean {
+  if (takePutAsideHere(notice)) {
+    return true
+  }
+  const { expect } = notice
+  if (putAsideInApp()?.expect !== expect) {
+    return false
+  }
+  shownForApp = expect
+  void readPageComputers()
+    ?.act({ action: 'put-aside-shown', expect })
+    .catch(() => undefined)
+  return true
 }
 
 /** From this page's own sessions, or, on one of the app's pages, from the app. */

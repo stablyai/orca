@@ -26,7 +26,7 @@ export function chatAssigneeSessionId(
   return assigneeHandle ? parseOrcaSessionAddress(assigneeHandle) : null
 }
 
-export type ChatAssigneeObservation =
+type ChatAssigneeObservation =
   /** `session` is the conversation's live session: its `/clear` successor, if it has one. */
   | { status: 'live'; session: AgentSessionConversationView }
   | { status: 'exited'; reason: string }
@@ -75,7 +75,7 @@ export function observeChatAssignee(
 }
 
 /** A worker whose chat closed: its mailbox handle and, for a worker Orca started, its pane. */
-export type ClosedChatWorker = { handle: string; paneKey: string | null }
+type ClosedChatWorker = { handle: string; paneKey: string | null }
 
 /** Workers whose chat is this hidden session, once its exit is proven: chat assignees with an unsettled
  *  Dispatch, and the worker Orca started in it. Other closes may roll back; a /clear successor keeps the work. */

@@ -21,7 +21,7 @@ export type BrowserPageConversionTarget =
 /** Default conversion starts two-entry history. Back consumes convertedFrom and records convertedTo; Forward consumes convertedTo and restores convertedFrom. */
 export type BrowserPageConversionLeg = 'history-return' | 'history-advance'
 
-export type BrowserPageConversionPlan = {
+type BrowserPageConversionPlan = {
   oldPage: BrowserPage
   newPage: BrowserPage
   workspace: BrowserWorkspace

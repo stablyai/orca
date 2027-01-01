@@ -8,7 +8,7 @@ import type { Dispatch, SetStateAction } from 'react'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { HostKindIcon } from '../../components/icons/HostKindIcon'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
 import type { Translate } from '../../i18n/mobile-i18n'

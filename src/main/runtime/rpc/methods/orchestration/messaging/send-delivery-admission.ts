@@ -109,7 +109,7 @@ export function assertGroupRecipientsReachable(warnings: readonly SendRecipientW
 }
 
 /** Async live-only admission for `--delivery immediate`; caller re-asserts dispatch state synchronously before insert. */
-export async function admitImmediateDispatchDelivery(
+async function admitImmediateDispatchDelivery(
   ctx: { runtime: OrcaRuntimeService; revalidateLegacyCoordinator?: () => string },
   to: string,
   type: string,

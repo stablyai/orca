@@ -11,6 +11,7 @@ import { triggerMediumImpact, triggerSelection } from '../../platform/haptics/ha
 import { feedback, spacing, type, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { useSystemTextScale } from '../../theme/use-system-text-scale'
 import { MiddleEllipsisText } from '../text/MiddleEllipsisText'
 
 // Imported only through ListGroup, so it shares ListGroup's page chunk.
@@ -22,6 +23,9 @@ export const LIST_LEADING_INSET = LIST_ROW_PADDING + LIST_LEADING_SLOT + spacing
 export const LIST_FACE_SLOT = 32
 /** Where hairlines and text start in a group whose rows lead with a face. */
 export const LIST_FACE_INSET = LIST_ROW_PADDING + LIST_FACE_SLOT + spacing.md
+
+/** Past this a 180 pt value can leave the title less than one word's width. */
+const NARROW_VALUE_TEXT_SCALE = 1.4
 
 type ListRowProps = {
   title: string
@@ -123,7 +127,7 @@ export function ListRow({
   leading,
   leadingAlign = 'center',
   value,
-  valueLines = 1,
+  valueLines: askedValueLines = 1,
   valueColor,
   valueIcon,
   accessory,
@@ -150,6 +154,10 @@ export function ListRow({
 }: ListRowProps) {
   const colors = useMobileColors()
   const listRowStyles = useThemedStyles(listRowStylesSheet)
+  // Larger text wraps rather than cutting off what fits at the normal size.
+  const textScale = useSystemTextScale()
+  const fewestLines = textScale > 1 ? 2 : 1
+  const valueLines = Math.max(askedValueLines, fewestLines)
   const inertState = { disabled: disabled || busy, ...(busy && { busy }) }
   const rowStyle = [
     listRowStyles.row,
@@ -169,7 +177,7 @@ export function ListRow({
       {titleEllipsis && !wrapTitle && titlePrefix === undefined ? (
         <MiddleEllipsisText style={titleStyle} text={title} email={titleEllipsis === 'email'} />
       ) : (
-        <Text style={titleStyle} numberOfLines={wrapTitle ? titleLines : 1}>
+        <Text style={titleStyle} numberOfLines={wrapTitle ? titleLines : fewestLines}>
           {titlePrefix !== undefined ? (
             <Text style={listRowStyles.titlePrefix}>{`${titlePrefix} `}</Text>
           ) : null}
@@ -227,6 +235,9 @@ export function ListRow({
             style={[
               listRowStyles.value,
               valueLines > 1 && listRowStyles.valueWrapped,
+              textScale > NARROW_VALUE_TEXT_SCALE &&
+                valueIcon === undefined &&
+                listRowStyles.valueNarrow,
               compactText && listRowStyles.valueCompact,
               valueColor !== undefined && { color: valueColor }
             ]}
@@ -346,7 +357,7 @@ function WithIcon({
 
 const listRowStylesSheet = themedStyleSheet((colors) => ({
   row: {
-    minHeight: 48,
+    minHeight: 56,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
@@ -374,10 +385,20 @@ const listRowStylesSheet = themedStyleSheet((colors) => ({
   titleStrong: { fontWeight: '600' },
   titleDestructive: { color: colors.statusRed },
   titleAccent: { color: colors.accentBlue },
-  subtitle: { ...type.rowSubtitle, color: colors.textSecondary, flexShrink: 1 },
+  subtitle: {
+    ...type.rowSubtitle,
+    color: colors.textSecondary,
+    flexShrink: 1
+  },
   subtitleMono: { fontFamily: typography.monoFamily },
-  value: { ...type.rowValue, color: colors.textSecondary, flexShrink: 1, maxWidth: 180 },
+  value: {
+    ...type.rowValue,
+    color: colors.textSecondary,
+    flexShrink: 1,
+    maxWidth: 180
+  },
   valueWrapped: { textAlign: 'right' },
+  valueNarrow: { maxWidth: '40%' },
   valueCompact: {
     fontSize: type.chatRow.fontSize,
     lineHeight: type.chatRow.lineHeight,

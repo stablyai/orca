@@ -144,7 +144,6 @@ export function useAutomationPageStack(onDetailOpen: () => void, onLeave?: () =>
     detailCovered,
     detailVisit,
     openDetail,
-    closeDetail,
     leaveDetail: onLeave ?? closeDetail,
     openRun,
     openDetailRun,

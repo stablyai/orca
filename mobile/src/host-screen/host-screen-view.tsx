@@ -11,6 +11,7 @@ import { HostScreenHeader } from './host-screen-header'
 import { HostScreenOverlays } from './host-screen-overlays'
 import { HostWorkspaceList } from './workspace-list/host-workspace-list'
 import { useHostScreenController, type HostScreenController } from './use-host-screen-controller'
+import type { OnRowPatched } from './workspace-actions/use-host-worktree-row-writes'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { useMobileBotGroupEditor } from '../bots/use-mobile-bot-group-editor'
 import { useThemedStyles } from '../theme/themed-styles'
@@ -98,6 +99,8 @@ export function HostScreenView({ controller }: { controller: HostScreenControlle
         <HostScreenHeader controller={controller} />
       </SafeAreaView>
       <HostWorkspaceListWhenVisible
+        // Each computer has its own first open.
+        key={controller.hostId}
         hidden={controller.hidden}
         controller={controller}
         botGroupEditor={botGroupEditor}
@@ -137,8 +140,9 @@ export function HostRowSheets(props: {
   bottomInset: number
   onOpenChange: (hostId: string, open: boolean) => void
   onRowTaken: (hostId: string, row: Worktree, taken: boolean | 'deleted') => void
+  onRowPatched: (hostId: string, ...patched: Parameters<OnRowPatched>) => ReturnType<OnRowPatched>
 }) {
-  const { press, paused, onOpenChange, onRowTaken } = props
+  const { press, paused, onOpenChange, onRowTaken, onRowPatched } = props
   const { hostId } = press
   const controller = useHostScreenController({
     hostId,
@@ -146,6 +150,10 @@ export function HostRowSheets(props: {
     onRowTaken: useCallback(
       (row: Worktree, taken: boolean | 'deleted') => onRowTaken(hostId, row, taken),
       [hostId, onRowTaken]
+    ),
+    onRowPatched: useCallback<OnRowPatched>(
+      (...patched) => onRowPatched(hostId, ...patched),
+      [hostId, onRowPatched]
     )
   })
   const { actions, state } = controller

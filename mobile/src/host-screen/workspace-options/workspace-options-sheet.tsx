@@ -12,7 +12,7 @@ import {
   getShownWorkspaceViewSections,
   type WorkspaceViewOptionKey,
   type WorkspaceViewSection
-} from '../../../../src/shared/workspace-view/workspace-view-options'
+} from '#shared/workspace-view/workspace-view-options'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { hostScreenStylesSheet as stylesSheet } from '../host-screen-styles'
@@ -191,7 +191,11 @@ function WorkspaceOptionsContent({
       : null
   )
   const title = t('hostScreen.workspaceOptionsSheet.workspaceOptions', 'Workspace options')
-  const done = { label: t('hostScreen.workspaceOptionsSheet.done', 'Done'), onPress: onDone }
+  const done = {
+    label: t('hostScreen.workspaceOptionsSheet.done', 'Done'),
+    symbol: 'check' as const,
+    onPress: onDone
+  }
   const page =
     pageOption && pageControl?.kind === 'page' ? (
       <>
@@ -214,6 +218,7 @@ function WorkspaceOptionsContent({
         subtitle={model.pendingLine ?? undefined}
         leading={{
           label: t('hostScreen.workspaceOptionsSheet.reset', 'Reset'),
+          symbol: 'reset',
           onPress: settings.clearFilters,
           disabled: model.activeFilterCount === 0
         }}

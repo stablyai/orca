@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { PersistedTrustedOrcaHooks } from '../../../../src/shared/workspace-setup/orca-yaml-hook-types'
-import { ARCHIVE_HOOK_FAILED_REMOVAL_CODE } from '../../../../src/shared/worktree/removal/archive-hook-removal-gate'
+import type { PersistedTrustedOrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
+import { ARCHIVE_HOOK_FAILED_REMOVAL_CODE } from '#shared/worktree/removal/archive-hook-removal-gate'
 import { translate } from '../../i18n/mobile-i18n'
 
 export function removeHostErrorMessage(unavailable: boolean): string {
@@ -19,7 +19,7 @@ import {
   HookTrustUnansweredError,
   persistOrcaHookTrustApproval
 } from '../../new-workspace/creation/setup-hook-trust'
-import { triggerError, triggerMediumImpact } from '../../platform/haptics/haptics'
+import { triggerError } from '../../platform/haptics/haptics'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import { requestWorktreeRemove } from './worktree-remove-request'
@@ -44,7 +44,7 @@ function sameConnectionCheck(client: RpcClient): () => boolean {
 
 function unreachableError(): Error {
   return new Error(
-    translate('common.loadError.unreachable', "Couldn't reach the desktop. Try again.")
+    translate('common.loadError.unreachable', "Couldn't reach your computer. Try again.")
   )
 }
 
@@ -304,10 +304,6 @@ export function useHostWorktreeDelete(args: {
       } else if (!rowClient) {
         reportUnreachable(item, { desktopClient: client }, rowUnreachableError(client))
       } else {
-        // The confirm press; the row hides at once, so a later success would buzz on nothing.
-        if (sameConnectionCheck(client)()) {
-          triggerMediumImpact()
-        }
         await deleteWithArchiveTrust(item, { rowClient, desktopClient: client }, {})
       }
     },

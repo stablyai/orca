@@ -47,7 +47,7 @@ function stripAntigravityCaret(row: string): string {
 }
 
 /** Antigravity's cursor-anchored framed `>` composer text: '' when empty, null outside the composer. */
-export function readAntigravityComposerDraft(
+function readAntigravityComposerDraft(
   context: TerminalCursorContext | null | undefined
 ): string | null {
   if (!context || context.rows.length === 0) {

@@ -12,7 +12,9 @@ export type MobileSessionTabStop = {
 }
 
 /** Whether closing an agent in this state stops it mid-turn or mid-question; failed or finished agents just close. */
-function mobileSessionTabStopKind(state: AgentDotState | undefined): 'working' | 'waiting' | null {
+export function mobileSessionTabStopKind(
+  state: AgentDotState | undefined
+): 'working' | 'waiting' | null {
   switch (state) {
     case 'working':
     case 'monitoring':
@@ -30,6 +32,19 @@ function mobileSessionTabStopKind(state: AgentDotState | undefined): 'working' |
     case undefined:
       return null
   }
+}
+
+/** Chats whose close only hides the tab (the host's `runsForBot`). */
+export function mobileSessionTabKeepsRunning(
+  client: RpcClient | null,
+  tab: MobileSessionTab
+): boolean {
+  return (
+    tab.type === 'agent-session' &&
+    client !== null &&
+    mobileStructuredSessionStatusFeed(client).getSnapshot().get(tab.sessionId)
+      ?.keepRunningOnClose === true
+  )
 }
 
 /** Whether closing these tabs stops an active agent; returns the stop-confirm payload or null. */
@@ -59,12 +74,5 @@ export function useMobileSessionKeepRunningOnClose(
         : undefined,
     [client, hasAgentSessionTab]
   )
-  return useCallback(
-    (tab: MobileSessionTab) =>
-      tab.type === 'agent-session' &&
-      client !== null &&
-      mobileStructuredSessionStatusFeed(client).getSnapshot().get(tab.sessionId)
-        ?.keepRunningOnClose === true,
-    [client]
-  )
+  return useCallback((tab: MobileSessionTab) => mobileSessionTabKeepsRunning(client, tab), [client])
 }

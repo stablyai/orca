@@ -22,7 +22,7 @@ type SyncDependencies = {
 }
 
 /** Tab ids or names changed. Title churn replaces one bucket, so only changed buckets are read. */
-export function terminalTabNamesChanged(current: AppState, previous: AppState): boolean {
+function terminalTabNamesChanged(current: AppState, previous: AppState): boolean {
   if (current.tabsByWorktree === previous.tabsByWorktree) {
     return false
   }
@@ -62,7 +62,7 @@ export function terminalTabNamesChanged(current: AppState, previous: AppState): 
 }
 
 /** Tabs in `previous` gone from `current` whose session name the last pass has not settled. */
-export function unsettledTerminalTabsClosed(current: AppState, previous: AppState): Set<string> {
+function unsettledTerminalTabsClosed(current: AppState, previous: AppState): Set<string> {
   const unsettled = new Set<string>()
   const changes = readTabMapChanges(current.tabsByWorktree, previous.tabsByWorktree)
   if (changes?.kind === 'addressed') {
@@ -100,7 +100,7 @@ export function unsettledTerminalTabsClosed(current: AppState, previous: AppStat
 const sessionIdOf = (entry: { providerSession?: { id?: string } }) => entry.providerSession?.id
 
 /** Which session runs in which pane changed, for any agent; status heartbeats leave this false. */
-export function agentSessionBindingsChanged(current: AppState, previous: AppState): boolean {
+function agentSessionBindingsChanged(current: AppState, previous: AppState): boolean {
   const statuses = current.agentStatusByPaneKey
   const priorStatuses = previous.agentStatusByPaneKey
   if (

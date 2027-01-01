@@ -1,5 +1,5 @@
-import { isFinalAgentSessionReadRefusal } from '../../../../../src/shared/agent-session/failures/structured-agent-session-read-refusal'
-import type { StructuredAgentSessionState } from '../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
+import { isFinalAgentSessionReadRefusal } from '#shared/agent-session/failures/structured-agent-session-read-refusal'
+import type { StructuredAgentSessionState } from '#shared/agent-session/view/live-read/structured-agent-session-reducer'
 import { useHostUpdateToast } from '../../../host-update-notice/HostUpdateNotice'
 import { agentSessionReadRefusalText } from './mobile-structured-agent-session-rpc'
 

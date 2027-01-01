@@ -2,7 +2,7 @@ import type { HostStatusReply } from '../../transport/hosts/host-status-reply-sc
 import type {
   ConnectorLinkDeepLink,
   ConnectorLinkSource
-} from '../../../../src/shared/connectors/connector-return-link-url'
+} from '#shared/connectors/connector-return-link-url'
 import type {
   BridgeTerminalToolbar,
   BridgeTerminalKeyId,
@@ -73,7 +73,7 @@ type MobileWebShellBridgeView = {
   readonly publishStorage: () => void
   readonly publishRoute: (route: BridgeInitRoute) => void
   readonly publishSafeAreaInsets: (insets: BridgeSafeAreaInsets) => void
-  readonly publishKeyboardInset: (height: number) => void
+  readonly publishKeyboardInset: BridgeHost['publishKeyboardInset']
   /** Hands the mounted host a moved fold; dropped with no host, as the insets are. */
   readonly publishFoldDivision: (division: BridgeFoldDivision | null) => void
   /** Tells the mounted host the key rail shows or hides; dropped with no host. */
@@ -103,6 +103,7 @@ export type MobileWebShellBridgeArgs = {
   /** What the first `init` of a new host carries; later moves go through `publishTerminalKeyRail`. */
   terminalKeyRail: BridgeTerminalKeyRail
   colorScheme: BridgeColorScheme
+  fontScale: number
   uiLocale: BridgeUiLocale
   /** The route patterns the page keeps for itself; everything else comes back as `navigate`. */
   pageRoutes: readonly string[]
@@ -191,6 +192,7 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
       foldDivision: latest.foldDivision,
       terminalKeyRail: latest.terminalKeyRail,
       colorScheme: latest.colorScheme,
+      fontScale: latest.fontScale,
       uiLocale: latest.uiLocale,
       pageRoutes: latest.pageRoutes,
       pageRouteGrants: latest.pageRouteGrants,
@@ -237,17 +239,18 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
     }
   }, [buildId, client, sessionId, snapshot, args.pageGeometry])
 
-  // A rebuilt host already starts from the latest scheme, language and verdict; each publish re-sends init only when its value changed under a live page.
-  const { colorScheme, uiLocale } = args
+  // A rebuilt host already starts from the latest scheme, text size, language and verdict; each publish re-sends init only when its value changed under a live page.
+  const { colorScheme, fontScale, uiLocale } = args
   const verdictOpen = args.hostStatus != null
   useEffect(() => {
     const mounted = hostRef.current
     if (mounted !== null && mounted.sessionId === sessionId) {
       mounted.host.publishColorScheme(colorScheme)
+      mounted.host.publishFontScale(fontScale)
       mounted.host.publishUiLocale(uiLocale)
       mounted.host.publishHostStatus()
     }
-  }, [colorScheme, uiLocale, verdictOpen, sessionId])
+  }, [colorScheme, fontScale, uiLocale, verdictOpen, sessionId])
 
   // Fenced on the session like Back, so a host left from a past session hears nothing.
   usePageAppPresence(args.hostId, (frame) => {
@@ -276,7 +279,8 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
           publishRoute: (route: BridgeInitRoute) => current()?.publishRoute(route),
           publishSafeAreaInsets: (insets: BridgeSafeAreaInsets) =>
             current()?.publishSafeAreaInsets(insets),
-          publishKeyboardInset: (height: number) => current()?.publishKeyboardInset(height),
+          publishKeyboardInset: (height: number, motionMs?: number) =>
+            current()?.publishKeyboardInset(height, motionMs),
           publishFoldDivision: (division: BridgeFoldDivision | null) =>
             current()?.publishFoldDivision(division),
           publishTerminalKeyRail: (keys: BridgeTerminalKeyRail) =>

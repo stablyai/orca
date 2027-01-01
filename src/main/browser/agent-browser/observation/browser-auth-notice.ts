@@ -169,7 +169,7 @@ function buildNotice(
 }
 
 /** Classifies a settled page into a factual auth notice without probing normal 200 pages. */
-export async function detectBrowserAuthNotice(input: {
+async function detectBrowserAuthNotice(input: {
   guest: WebContents
   url: string
   httpStatus: number | null

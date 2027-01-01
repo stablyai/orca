@@ -62,12 +62,12 @@ export type HostWorktreeInfo = {
   agents?: readonly HomeAgentEntry[]
   /** This connection's rows and folder records from its latest list read, for its bots' workers. */
   rows?: readonly Worktree[]
-  deletesSeen?: number
+  writesSeen?: number
   botHomeWorktreeIds?: readonly string[]
   lineageStores?: MobileLineageStores
   wslWorkspaces?: readonly {
     hostId: MobileRelayHost['hostId']
-    deletesSeen?: number
+    writesSeen?: number
     rows: readonly Worktree[]
   }[]
   /** The hosts listed here through it whose threads it passes changes on to. */
@@ -143,7 +143,7 @@ export type HomeWorktreeRead = {
     | {
         totalWorktrees: number
         activeCount: number
-        deletesSeen?: number
+        writesSeen?: number
         agents: readonly HomeAgentEntry[]
         unreadWorktreeIds?: readonly string[]
         botHomeWorktreeIds?: readonly string[]
@@ -175,7 +175,8 @@ export function homeWorktreeInfo(
       ? { hostId, totalWorktrees: 0, activeCount: 0, catalogUnavailable: true }
       : undefined
   }
-  const live = isLive(hostId, read.dataUpdatedAt)
+  // A stored copy keeps counts alone, so even one written on this connection lists no agents.
+  const live = isLive(hostId, read.dataUpdatedAt) ? data.catalog : undefined
   const agents = data.agents.length > 0 ? data.agents : undefined
   return {
     hostId,
@@ -183,10 +184,10 @@ export function homeWorktreeInfo(
     activeCount: data.activeCount,
     ...(live ? { agents: data.agents } : agents ? { lastSeenAgents: agents } : {}),
     ...(live && data.unreadWorktreeIds ? { unreadWorktreeIds: data.unreadWorktreeIds } : {}),
-    ...(live && data.catalog
+    ...(live
       ? {
-          rows: failed ? withoutEmptyChatRows(data.catalog.worktrees) : data.catalog.worktrees,
-          deletesSeen: data.deletesSeen,
+          rows: failed ? withoutEmptyChatRows(live.worktrees) : live.worktrees,
+          writesSeen: data.writesSeen,
           botHomeWorktreeIds: data.botHomeWorktreeIds
         }
       : {}),

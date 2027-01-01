@@ -29,7 +29,7 @@ export type BotHomeOpenOptions = {
   rpc?: Parameters<typeof callRuntimeRpc>[3]
 }
 
-export type SharedBotPendingOpen = { hostId: ExecutionHostId; botId: string }
+type SharedBotPendingOpen = { hostId: ExecutionHostId; botId: string }
 
 let pending: SharedBotPendingOpen | null = null
 let pendingRevision = 0

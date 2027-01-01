@@ -93,7 +93,7 @@ export function roster(state: EvalHostState): { bots: BotRosterEntry[] } {
 }
 
 /** Mail to `bot:<name>`, checked and stored as the runtime does; the receipt is the runtime's. */
-export function sendToBot(
+function sendToBot(
   state: EvalHostState,
   params: Record<string, unknown>
 ): { receipt: unknown; verdict: unknown } {

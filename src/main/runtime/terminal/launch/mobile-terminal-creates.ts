@@ -25,7 +25,7 @@ import type { ClientTabNavigation } from '../../client/navigation/client-tab-nav
 // Allow lost-response reconnect retries for one minute; later intentional resumes fork fresh.
 const MOBILE_TERMINAL_CREATE_RESULT_TTL_MS = 60_000
 
-export type MobileSessionTerminalCreateRequest = {
+type MobileSessionTerminalCreateRequest = {
   afterTabId?: string
   sourceChatFork?: { sessionId: string }
   targetGroupId?: string
@@ -58,7 +58,7 @@ export type MobileSessionTerminalCreateRequest = {
   signal?: AbortSignal
 }
 
-export type MobileTerminalCreatesHost = {
+type MobileTerminalCreatesHost = {
   getStore(): RuntimeStore | null
   getExplicitWorktreeId(selector: string): string | null
   resolveWorkspace(selector: string): Promise<{ id: string }>

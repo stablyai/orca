@@ -24,7 +24,7 @@ export type UsageLimitFacts = Partial<ChatWorkerUsageLimit> & {
 }
 
 /** Wait for an automatic account switch that may take over this usage-limit turn; null when none runs. */
-export async function awaitChatWorkerLimitSwitch(
+async function awaitChatWorkerLimitSwitch(
   sessionId: string,
   turnItemId: string
 ): Promise<'moved' | 'stays' | null> {

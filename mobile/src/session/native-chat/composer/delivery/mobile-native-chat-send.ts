@@ -57,6 +57,10 @@ export type MobileNativeChatSendIntent = {
   onCreated?: (clientMessageId: string) => void
   /** Runs when an unconfirmed send's text goes back to the composer, so its attachments can follow. */
   onHandBack?: () => void
+  /** Runs when the offline queue takes the message instead of sending it. */
+  onQueued?: () => void
+  /** A terminal chat's images, pasted into the agent's prompt ahead of the text; false when they didn't go in. */
+  pasteImages?: () => Promise<boolean>
   /** Runs when a goal is refused because the agent's own config turns goals off. */
   onGoalsDisabled?: () => void
   /** The chips this send carries, saved with it so a kill mid-send can return them. */
@@ -68,16 +72,18 @@ export type MobileNativeChatSendIntent = {
   targetSelection?: StructuredAgentSessionTargetSelection
   /** Sent by the offline queue's drain, so a send cut off by a restart goes back to that queue. */
   fromOfflineQueue?: true
-  /** A message the phone queued offline: it carries its own inputs and the send never touches the composer. */
-  // Spelled out, not taken from the queue module: this type is read by programs that must not load the page's storage.
-  queued?: {
-    id: string
-    images: readonly PendingNativeChatImage[]
-    files: readonly PendingNativeChatFile[]
-    skills: readonly AgentJournalSkillRef[]
-    skillOrigin: string | null
-    targetSelection?: StructuredAgentSessionTargetSelection
-  }
+  /** A message the phone queued offline, or one sent again: it carries its own inputs and the send never touches the composer. */
+  queued?: MobileNativeChatOwnInputs
+}
+
+// Spelled out, not taken from the queue module: this type is read by programs that must not load the page's storage.
+export type MobileNativeChatOwnInputs = {
+  id: string
+  images: readonly PendingNativeChatImage[]
+  files: readonly PendingNativeChatFile[]
+  skills: readonly AgentJournalSkillRef[]
+  skillOrigin: string | null
+  targetSelection?: StructuredAgentSessionTargetSelection
 }
 
 export type MobileNativeChatWriteOutcome = Exclude<MobileNativeChatSendOutcome, 'queued'>

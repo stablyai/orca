@@ -26,7 +26,7 @@ function confirmStructuredLaunchFirstMessagePublication(
 }
 
 /** `executionHostId` published the chat; only the host its launch was sent to settles it. */
-export function markStructuredAgentSessionLaunchPublished(
+function markStructuredAgentSessionLaunchPublished(
   worktreeId: string,
   sessionId: string,
   executionHostId: ExecutionHostId

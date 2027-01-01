@@ -35,7 +35,7 @@ export type MainLayoutCloseHost = {
   }
 }
 
-export type MainLayoutCloseTarget = {
+type MainLayoutCloseTarget = {
   worktreeId: string
   tabId: string
   leafId: string

@@ -18,7 +18,7 @@ export type SessionTabCloseTarget = {
   list: () => Promise<RuntimeMobileSessionTabsResult>
 }
 
-export type UnattributedSessionTabCloseHost = {
+type UnattributedSessionTabCloseHost = {
   homeTabListOf(person: TabPerson, worktreeId: string): 'host' | TeammateTabListKey
   /** The client's own list frame, projected for its picks; null when the client reads the host's. */
   ownProjectedFrame(

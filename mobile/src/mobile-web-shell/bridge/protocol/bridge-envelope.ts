@@ -1,12 +1,12 @@
 import * as z from 'zod'
-import { salvagedOptional } from '../../../../../src/shared/validation/zod-salvage'
+import { salvagedOptional } from '#shared/validation/zod-salvage'
 import { BridgeInitHostSchema } from './bridge-init-host'
 import { BRIDGE_APP_INACTIVE_FRAME } from '../page-lifecycle/bridge-app-inactive'
 import { BRIDGE_APP_RESUMED_FRAME } from '../page-lifecycle/bridge-app-resumed'
 import { BRIDGE_CONNECTOR_RETURN_FRAME_FIELDS } from '../page-lifecycle/bridge-connector-return'
-import { SUPPORTED_UI_LOCALES } from '../../../../../src/shared/i18n/ui-locale'
+import { SUPPORTED_UI_LOCALES } from '#shared/i18n/ui-locale'
 import { RpcEnvelopeFieldsSchema } from '../../../transport/rpc/rpc-envelope-fields'
-import { isRpcResponse } from '../../../../../src/shared/remote-runtime/rpc/rpc-response-shape'
+import { isRpcResponse } from '#shared/remote-runtime/rpc/rpc-response-shape'
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
 import { BridgeConnectionSnapshotSchema } from './bridge-connection-snapshot'
 import { BridgeAppFactsSchema } from '../app-page/bridge-app-page'
@@ -14,7 +14,10 @@ import { BridgeErrorCaptureSchema } from './bridge-error-capture'
 import { BridgeInitRouteSchema } from './bridge-init-route'
 import { BridgePageRouteGrantsSchema } from './bridge-page-route-grants'
 import { BridgeSafeAreaInsetsSchema } from '../page-geometry/bridge-safe-area-insets'
-import { BridgeKeyboardInsetSchema } from '../page-geometry/bridge-keyboard-inset'
+import {
+  BridgeKeyboardInsetSchema,
+  BridgeKeyboardMotionMsSchema
+} from '../page-geometry/bridge-keyboard-inset'
 import { BridgePageGeometrySchema } from '../page-geometry/bridge-page-geometry'
 import { BridgeFoldDivisionSchema } from '../page-geometry/bridge-fold-division'
 import { BridgeNotifySchema } from './bridge-notify-envelope'
@@ -264,8 +267,11 @@ const BridgeHostMessageSchema = z.union([
     route: BridgeInitRouteSchema.optional(),
     safeAreaInsets: BridgeSafeAreaInsetsSchema.optional(),
     keyboardInset: BridgeKeyboardInsetSchema.optional(),
+    keyboardMotionMs: salvagedOptional('keyboardMotionMs', BridgeKeyboardMotionMsSchema).optional(),
     // Older pages strip this key; salvage an unknown future scheme so it cannot invalidate the whole init.
     colorScheme: salvagedOptional('colorScheme', BridgeColorSchemeSchema).optional(),
+    /** The phone's text size, for a page whose WebView does not zoom its own text; absent reads as 1. */
+    fontScale: salvagedOptional('fontScale', z.number().positive()).optional(),
     /** The fold splitting the page on a partially folded device; absent reads as none. Salvaged so a
      *  value this page cannot read drops the field, not `init`. */
     pageGeometry: salvagedOptional('pageGeometry', BridgePageGeometrySchema).optional(),

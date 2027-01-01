@@ -43,7 +43,7 @@ import {
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { getResolvedExecutionHostIdForWorktree } from '../../../workspace/ownership/resolved-worktree-execution-host'
 
-export type ChatProgramObservation = AgentSessionChatProgram | 'unlearned'
+type ChatProgramObservation = AgentSessionChatProgram | 'unlearned'
 
 function hostContext(
   statuses: RuntimeStatuses,
@@ -123,7 +123,7 @@ export function readChatProgram(
             : 'missing'
 }
 
-export function chatProgramOffered(program: ChatProgramObservation): boolean {
+function chatProgramOffered(program: ChatProgramObservation): boolean {
   return program === 'available' || program === 'installable'
 }
 

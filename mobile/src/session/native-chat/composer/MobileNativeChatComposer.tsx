@@ -173,6 +173,7 @@ export function MobileNativeChatComposer({
     roomMentions,
     mentionBots,
     onNeedFiles,
+    focused,
     fileReference,
     skillDiscovery,
     onNeedSkills,
@@ -381,6 +382,7 @@ export function MobileNativeChatComposer({
                   onAttachFiles={structured?.onAttachFiles}
                   structured={structured !== null}
                   isAttaching={isAttaching}
+                  field={{ focused, ref: fieldRef }}
                   disabled={disabled || offline}
                   menu={menu}
                   plan={modes.plan}

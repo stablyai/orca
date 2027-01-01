@@ -23,7 +23,7 @@ export const outageReasonScenario = (encodedWorktree) => ({
     }
     // Said once, in the header; the composer says what it means for the message.
     const saidOnce = async (reason) => {
-      await shown(reason).waitFor({ timeout: 2_000 })
+      await shown(`${reason} — tap to retry`).waitFor({ timeout: 2_000 })
       const said = await page.getByText(reason).locator('visible=true').count()
       if (said !== 1) {
         throw new Error(`"${reason}" is on the page ${said} times`)
@@ -31,11 +31,17 @@ export const outageReasonScenario = (encodedWorktree) => ({
       // The header's button holds it, so a screen reader that lands there hears it.
       await page.getByRole('button', { name: reason }).waitFor({ timeout: 2_000 })
       await shown('Sends when Mock Mac is back').waitFor({ timeout: 2_000 })
-      const nudged = once(ctx.calls, 'notify.foreground')
-      await page.getByRole('button', { name: 'Reconnect', exact: true }).click()
-      const [{ reason: nudge }] = await nudged
-      if (nudge !== 'app-resume') {
-        throw new Error(`Reconnect asked the shell for "${nudge}"`)
+      // The composer's Reconnect and the header's line both redial, since a terminal has only the header.
+      for (const button of [
+        page.getByRole('button', { name: 'Reconnect', exact: true }),
+        page.getByRole('button', { name: reason })
+      ]) {
+        const nudged = once(ctx.calls, 'notify.foreground')
+        await button.click()
+        const [{ reason: nudge }] = await nudged
+        if (nudge !== 'app-resume') {
+          throw new Error(`Reconnect asked the shell for "${nudge}"`)
+        }
       }
     }
     await shown('why is my deploy failing?').waitFor()
@@ -44,7 +50,7 @@ export const outageReasonScenario = (encodedWorktree) => ({
     await post({ ...lost, reconnectAttempt: 1, relayHostReachability: 'host-offline' })
     await saidOnce('Mock Mac is offline')
     await post({ reconnectAttempt: 0 })
-    await shown('Mock Mac is offline').waitFor({ state: 'detached' })
+    await page.getByText('Mock Mac is offline').waitFor({ state: 'detached' })
     // Past the hold after an outage, in which the next drop would count as the same one.
     await page.waitForTimeout(3_500)
 

@@ -1,145 +1,111 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
-import type { SectionList, SectionListData } from 'react-native'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useWindowDimensions, type SectionList, type SectionListData } from 'react-native'
 
 type WithId = { row: { worktreeId: string; isActive?: boolean } }
 
-type ScrollToIndexFailure = {
-  averageItemLength: number
-  highestMeasuredFrameIndex: number
-  index: number
+type ScrollToIndexFailure = { averageItemLength: number; index: number }
+
+const ROW_HEIGHT = 63
+// The bars above and below the rows.
+const CHROME_HEIGHT = 200
+// The list shows wherever it is by then: unmeasured rows never hold it back longer.
+const PLACE_WITHIN_MS = 300
+
+/** Where the active row sits, or null when the list's first screen already shows it. */
+function activeRowBelow(
+  sections: readonly { data: readonly WithId[] }[],
+  firstScreen: number
+): string | null {
+  let above = 0
+  for (const section of sections) {
+    const at = section.data.findIndex((item) => item.row.isActive)
+    if (at !== -1) {
+      return above + at + 1 > firstScreen ? section.data[at]!.row.worktreeId : null
+    }
+    above += section.data.length + 1
+  }
+  return null
 }
 
-// Caps consecutive attempts that measure no new rows; a long list needs many attempts to reach its end.
-const MAX_STALLED_SCROLL_RETRIES = 6
-
-// Scroll only when the active workspace changes; revealing the same workspace after search/unfold must not yank the list. Retry unmeasured variable-height rows.
+/**
+ * Opens the list on the active workspace when that starts off screen, before the list is seen. Once per
+ * mount: from then on only the person moves it.
+ */
 export function useActiveWorktreeScroll<T extends WithId, S>(
   sections: readonly (SectionListData<T, S> & { data: readonly T[] })[],
-  collapsedGroups?: ReadonlySet<string>,
-  enabled = true
+  enabled: boolean
 ): {
   sectionListRef: React.RefObject<SectionList<T, S> | null>
   onScrollToIndexFailed: (info: ScrollToIndexFailure) => void
   cancelScrollRetry: () => void
+  /** The list is still on its way to its first place, so it stays unseen. */
+  placing: boolean
 } {
   const sectionListRef = useRef<SectionList<T, S>>(null)
-  const lastScrolledActiveIdRef = useRef<string | null>(null)
-  // The last workspace highlighted, scrolled to or not: a hidden row coming back is no change.
-  const seenActiveIdRef = useRef<string | null>(null)
-  const collapsedGroupsRef = useRef(collapsedGroups)
-  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const enabledRef = useRef(enabled)
-  const retryProgressRef = useRef({ stalledRetries: 0, highestMeasuredFrameIndex: 0 })
-
-  const cancelScrollRetry = useCallback(() => {
-    lastScrolledActiveIdRef.current = null
-    if (retryTimerRef.current !== null) {
-      clearTimeout(retryTimerRef.current)
-      retryTimerRef.current = null
-    }
-  }, [])
-
-  useEffect(() => {
-    enabledRef.current = enabled
-    if (!enabled && retryTimerRef.current !== null) {
-      clearTimeout(retryTimerRef.current)
-      retryTimerRef.current = null
-      // Resume an unfinished retry once the list becomes visible again.
-      if (seenActiveIdRef.current === lastScrolledActiveIdRef.current) {
-        seenActiveIdRef.current = null
-      }
-    }
-  }, [enabled])
-
-  useEffect(() => cancelScrollRetry, [cancelScrollRetry])
-
-  const activeWorktreeId = useMemo(() => {
-    for (const section of sections) {
-      const match = section.data.find((item) => item.row.isActive)
-      if (match) {
-        return match.row.worktreeId
-      }
-    }
-    return null
-  }, [sections])
-
-  // Use the current active id to reject deferred retries after selection changes.
-  const activeWorktreeIdRef = useRef<string | null>(activeWorktreeId)
-  activeWorktreeIdRef.current = activeWorktreeId
-
-  const scrollToWorktree = useCallback(
-    (worktreeId: string): void => {
-      for (let sectionIndex = 0; sectionIndex < sections.length; sectionIndex++) {
-        const rowIndex = sections[sectionIndex].data.findIndex(
-          (item) => item.row.worktreeId === worktreeId
-        )
-        if (rowIndex !== -1) {
-          // React Native reports an unmeasured row before scrollToLocation returns, so record the retry target first.
-          lastScrolledActiveIdRef.current = worktreeId
-          sectionListRef.current?.scrollToLocation({
-            sectionIndex,
-            // Item 0 is the section header.
-            itemIndex: rowIndex + 1,
-            viewPosition: 0.5,
-            animated: true
-          })
-          return
-        }
-      }
-    },
-    [sections]
+  const { height } = useWindowDimensions()
+  const [opened, setOpened] = useState<{ target: string | null } | null>(null)
+  if (enabled && opened === null && sections.some((section) => section.data.length > 0)) {
+    const firstScreen = Math.floor((height - CHROME_HEIGHT) / ROW_HEIGHT)
+    setOpened({ target: activeRowBelow(sections, firstScreen) })
+  }
+  const target = enabled ? (opened?.target ?? null) : null
+  const settle = useCallback(
+    () => setOpened((last) => (last?.target ? { target: null } : last)),
+    []
   )
 
-  // Update with the list's own commit: a retry firing before a passive effect could use an old index past the end, which throws.
-  const scrollToWorktreeRef = useRef(scrollToWorktree)
+  // The list's own commit: an index past its end throws.
+  const sectionsRef = useRef(sections)
   useLayoutEffect(() => {
-    scrollToWorktreeRef.current = scrollToWorktree
-  }, [scrollToWorktree])
-
+    sectionsRef.current = sections
+  }, [sections])
+  const missed = useRef(false)
   useEffect(() => {
-    const folded = collapsedGroupsRef.current !== collapsedGroups
-    collapsedGroupsRef.current = collapsedGroups
-    if (!enabled || !activeWorktreeId || activeWorktreeId === seenActiveIdRef.current) {
+    if (target === null) {
       return
     }
-    seenActiveIdRef.current = activeWorktreeId
-    if (!folded) {
-      retryProgressRef.current = { stalledRetries: 0, highestMeasuredFrameIndex: 0 }
-      scrollToWorktree(activeWorktreeId)
+    const until = Date.now() + PLACE_WITHIN_MS
+    let frame = 0
+    const place = () => {
+      const rowsOf = sectionsRef.current
+      const sectionIndex = rowsOf.findIndex(({ data }) =>
+        data.some((item) => item.row.worktreeId === target)
+      )
+      const row = rowsOf[sectionIndex]?.data.findIndex((item) => item.row.worktreeId === target)
+      missed.current = false
+      if (row !== undefined) {
+        sectionListRef.current?.scrollToLocation({
+          sectionIndex,
+          // Item 0 is the section header.
+          itemIndex: row + 1,
+          viewPosition: 0.5,
+          animated: false
+        })
+      }
+      if (missed.current && Date.now() < until) {
+        frame = requestAnimationFrame(place)
+      } else {
+        settle()
+      }
     }
-  }, [collapsedGroups, activeWorktreeId, scrollToWorktree, enabled])
+    frame = requestAnimationFrame(place)
+    return () => cancelAnimationFrame(frame)
+  }, [target, settle])
 
   const onScrollToIndexFailed = useCallback((info: ScrollToIndexFailure) => {
-    const target = lastScrolledActiveIdRef.current
-    if (!target || !enabledRef.current) {
-      return
-    }
-    const progress = retryProgressRef.current
-    if (info.highestMeasuredFrameIndex > progress.highestMeasuredFrameIndex) {
-      progress.highestMeasuredFrameIndex = info.highestMeasuredFrameIndex
-      progress.stalledRetries = 0
-    }
-    if (progress.stalledRetries >= MAX_STALLED_SCROLL_RETRIES) {
-      return
-    }
-    progress.stalledRetries += 1
-    // An unmeasured row is outside the render window, so move the window there before retrying.
+    missed.current = true
+    // An unmeasured row is outside the render window, so move the window there first.
     if (info.averageItemLength > 0) {
       sectionListRef.current
         ?.getScrollResponder()
         ?.scrollTo({ y: info.averageItemLength * info.index, animated: false })
     }
-    if (retryTimerRef.current !== null) {
-      clearTimeout(retryTimerRef.current)
-    }
-    // Wait for layout even when nothing is measured yet, so the retry cap is not spent in one tick.
-    retryTimerRef.current = setTimeout(() => {
-      retryTimerRef.current = null
-      if (enabledRef.current && activeWorktreeIdRef.current === target) {
-        scrollToWorktreeRef.current(target)
-      }
-    }, 120)
   }, [])
 
-  return { sectionListRef, onScrollToIndexFailed, cancelScrollRetry }
+  return {
+    sectionListRef,
+    onScrollToIndexFailed,
+    cancelScrollRetry: settle,
+    placing: target !== null
+  }
 }

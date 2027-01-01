@@ -16,7 +16,7 @@ export const MAX_TOTAL_ROWS_PER_SESSION = 50
 export const ADMISSION_CAP_ROWS_PER_SESSION = 60
 const MAX_TIMEOUT_CACHE = 128
 export const TIMEOUT_STREAK_SKIP_THRESHOLD = 2
-export const TIMEOUT_COOLDOWN_MS = 5 * 60_000
+const TIMEOUT_COOLDOWN_MS = 5 * 60_000
 
 export function unavailableReasonForCheckpointStatus(
   status: 'capturing' | 'ready' | 'missing' | 'error' | 'stale' | 'deleting'
@@ -147,7 +147,7 @@ export class CheckpointTimeoutTracker {
   }
 }
 
-export type GroupedCheckpointRefs = {
+type GroupedCheckpointRefs = {
   cwd: string
   wslDistro: string | null
   gitCommonDir: string | null

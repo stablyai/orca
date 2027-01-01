@@ -1,4 +1,4 @@
-import { parseTerminalKittyKeyboardFlags } from '../../../../../src/shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
+import { parseTerminalKittyKeyboardFlags } from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
 import { resetSmoothScrollOffset } from '../viewport/normal-buffer-smooth-scroll'
 import { stopSurfaceTouchGestures } from '../surface-input/surface-touch-gesture-stop'
 import { clearLongPress } from '../surface-input/tap-dispatch'
@@ -14,8 +14,8 @@ import type { TerminalDocumentTerminal } from '../document-terminal-shape'
 import { scheduleDocumentFrame } from '../document-frame-registry'
 import { applyFitScale } from '../viewport/fit-scale'
 import { resizeTerminal } from '../viewport/resize-terminal'
-import { MOVED_PANE_SUBSCRIBE_SCROLLBACK_ROWS } from '../../../../../src/shared/terminal/replay/terminal-scrollback-policy'
-import { isTerminalOscLinkRanges } from '../../../../../src/shared/terminal/links/terminal-osc-link-ranges'
+import { MOVED_PANE_SUBSCRIBE_SCROLLBACK_ROWS } from '#shared/terminal/replay/terminal-scrollback-policy'
+import { isTerminalOscLinkRanges } from '#shared/terminal/links/terminal-osc-link-ranges'
 import { setDocumentPredictiveInitReplaying } from './predictive-echo'
 import {
   isAltScreenActive,
@@ -41,7 +41,7 @@ import {
   pumpWrites,
   resetWriteQueue
 } from './write-queue'
-import { activateOrcaTerminalUnicodeProvider } from '../../../../../src/shared/terminal/appearance/terminal-unicode-provider'
+import { activateOrcaTerminalUnicodeProvider } from '#shared/terminal/appearance/terminal-unicode-provider'
 
 function openTerminal(scope: TerminalDocumentScope, cols: number, rows: number) {
   const term = scope.createTerminal({
@@ -291,6 +291,7 @@ export function init(
       // Hidden renderers may not paint yet; report the available box at ready too.
       reportLaidOutCellBox(scope)
       notify(scope, { type: 'ready', cols, rows })
+      scope.onInitShown?.()
     })
   })
 }
@@ -305,7 +306,8 @@ export function write(scope: TerminalDocumentScope, data: string) {
     scope.firstDataPending = false
     const gen = scope.terminalGeneration
     afterWritesDrained(scope, function () {
-      if (gen !== scope.terminalGeneration) {
+      // Resized text waiting for the host's grid is fitted when that lands.
+      if (gen !== scope.terminalGeneration || scope.resizeHoldTimer !== null) {
         return
       }
       applyFitScale(scope, 'first-data')

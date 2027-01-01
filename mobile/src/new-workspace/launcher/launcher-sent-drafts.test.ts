@@ -81,8 +81,23 @@ it('puts back a branch picked without text only along with its project', async (
     forkPushWarning: null
   }
   const app = await launchApp()
-  const { hasRestoredSource } = await import('./launcher-restored-source')
+  const { hasRestoredSource, holdLauncherSource } = await import('./launcher-restored-source')
   const blank = { prompt: '', note: '', attachments: '' }
+  const release = holdLauncherSource(row.key)
+  await app.sendLauncherDraft(row, blank, 'project A', source).finish({ restore: 'all' })
+  // The open form's branch was typed for another project.
+  expect(saved()).toBeUndefined()
+  expect(hasRestoredSource(row.key)).toBe(false)
+
+  // Without its project, the text would be saved under whichever one the open form shows.
+  const task = { prompt: 'fix the bug', note: '', attachments: '' }
+  await app.sendLauncherDraft(row, task, 'project A', source).finish({ restore: 'all' })
+  expect(saved()).toEqual({ project: 'project A', prompt: 'fix the bug' })
+  expect(hasRestoredSource(row.key)).toBe(false)
+  app.type('project', '')
+  app.type('prompt', '')
+  release()
+
   await app.sendLauncherDraft(row, blank, 'project A', source).finish({ restore: 'all' })
   expect(saved()).toEqual({ project: 'project A' })
   expect(hasRestoredSource(row.key)).toBe(true)

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { View } from 'react-native'
-import type { SessionOptionDescriptor } from '../../../../src/shared/native-chat/input/native-chat-session-options'
+import type { SessionOptionDescriptor } from '#shared/native-chat/input/native-chat-session-options'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { LIST_LEADING_INSET, ListGroup, ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
@@ -153,7 +153,7 @@ export function LauncherModelPicker(props: {
           {...(page === 'home'
             ? {}
             : { onBack: { label: t('common.back', 'Back'), onPress: goHome } })}
-          trailing={{ label: t('common.done', 'Done'), onPress: onClose }}
+          trailing={{ label: t('common.done', 'Done'), symbol: 'check', onPress: onClose }}
         />
         <View style={styles.pageTop} />
         <RisenSheetRows style={searchesModels && styles.results}>

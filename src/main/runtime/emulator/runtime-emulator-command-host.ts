@@ -6,7 +6,7 @@ import type { EmulatorTabSplit } from '#shared/emulator/emulator-tab-contracts'
 import type { EmulatorTabsHost } from './emulator-tabs'
 import { getRuntimeDesktopSurface } from '../construction/runtime-desktop-surface'
 
-export type EmulatorHostSettings = Pick<
+type EmulatorHostSettings = Pick<
   GlobalSettings,
   | 'mobileEmulatorEnabled'
   | 'mobileEmulatorDefaultDeviceUdid'

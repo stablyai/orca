@@ -1,5 +1,5 @@
-import { formatBotTaskHandoff, type BotTask } from '../../../../src/shared/bots/bot-task-handoff'
-import { readAgentSessionErrorRefusal } from '../../../../src/shared/agent-session/failures/agent-session-write-failure'
+import { formatBotTaskHandoff, type BotTask } from '#shared/bots/bot-task-handoff'
+import { readAgentSessionErrorRefusal } from '#shared/agent-session/failures/agent-session-write-failure'
 import { translate } from '../../i18n/mobile-i18n'
 import { mobileAgentSessionRefusalText } from '../../session/native-chat/agent-session/mobile-agent-session-refusal-text'
 import { sendMobileStructuredAgentSessionMessage } from '../../session/native-chat/agent-session/mobile-structured-agent-session-send'

@@ -46,11 +46,13 @@ export function LauncherDetailsSheet(props: {
           title={t('newWorkspace.launcher.details', 'Workspace settings')}
           leading={{
             label: t('common.done', 'Done'),
+            symbol: 'close',
             onPress: props.onClose,
             disabled: submit.busy
           }}
           trailing={{
             label: submit.label,
+            symbol: 'check',
             onPress: submit.onPress,
             disabled: !submit.enabled,
             busy: submit.busy

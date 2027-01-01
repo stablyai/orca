@@ -110,6 +110,18 @@ export function isRelativeSpecifier(specifier: string): boolean {
   )
 }
 
+const MAX_ANCESTOR_DEPTH = 64
+
+/** The directories above a worktree-relative file, nearest first, ending with the root (`''`). */
+export function listAncestorDirectories(relativePath: string): string[] {
+  const parts = normalizePosixUnderRoot(relativePath)?.split('/').slice(0, -1) ?? []
+  const dirs: string[] = []
+  for (let depth = parts.length; depth > 0 && dirs.length < MAX_ANCESTOR_DEPTH; depth -= 1) {
+    dirs.push(parts.slice(0, depth).join('/'))
+  }
+  return [...dirs, '']
+}
+
 /** Normalizes a POSIX relative path under the worktree root, rejecting null bytes, absolute/UNC/drive paths, and escapes above root. */
 export function normalizePosixUnderRoot(
   rawPath: string,

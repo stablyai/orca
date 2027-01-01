@@ -21,7 +21,7 @@ export function isWindowsRendererRuntime(): boolean {
   return typeof navigator !== 'undefined' && navigator.userAgent.includes('Windows')
 }
 
-export function isAllowedRemoteWindowsTerminalShell(shell: string | undefined): boolean {
+function isAllowedRemoteWindowsTerminalShell(shell: string | undefined): boolean {
   return (
     shell === 'powershell.exe' ||
     shell === 'pwsh.exe' ||

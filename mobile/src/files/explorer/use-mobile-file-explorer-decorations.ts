@@ -1,14 +1,14 @@
 import { useCallback, useMemo } from 'react'
 import type { UseQueryResult } from '@tanstack/react-query'
-import type { GitFileStatus } from '../../../../src/shared/git/status/git-status-types'
+import type { GitFileStatus } from '#shared/git/status/git-status-types'
 import {
   buildFolderStatusMap,
   buildIgnoredSet,
   buildStatusMap,
   getPathDecoration,
   shouldShowIgnoredDecoration
-} from '../../../../src/shared/git/status/git-path-decoration'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
+} from '#shared/git/status/git-path-decoration'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { defineHostQuery, useHostQueries, useHostQuery } from '../../query/host-query'
 import type { HostQueryTarget } from '../../query/host-query-key'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'

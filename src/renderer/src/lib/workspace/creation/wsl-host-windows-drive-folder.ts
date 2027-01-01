@@ -55,10 +55,7 @@ export async function addWslHostWindowsDriveFolder(
   })
 }
 
-export function wslHostWindowsDriveFolderUpdateCopy(
-  distro: string,
-  t: Translate = translate
-): string {
+function wslHostWindowsDriveFolderUpdateCopy(distro: string, t: Translate = translate): string {
   return t(
     'wslHostWindowsDriveFolder.updateHost',
     'Update Orca in {{distro}} to run agents on a Windows-drive folder there.',

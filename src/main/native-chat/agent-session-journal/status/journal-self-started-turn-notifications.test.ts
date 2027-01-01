@@ -77,7 +77,7 @@ function openAlertedChat(db: Database) {
       [
         'chat',
         {
-          journal: { cursor: () => ({ epoch: 'epoch', sequence }) },
+          journal: { cursor: () => ({ epoch: 'epoch', sequence }), isClosed: false },
           params: {
             location: {
               executionHostId: 'local',
@@ -90,6 +90,7 @@ function openAlertedChat(db: Database) {
       ]
     ]),
     now: () => 1,
+    reobserve: () => {},
     readStatusState: async () => readState(),
     readChildWork: () => childWork
   })

@@ -6,7 +6,7 @@ import {
 import { parseFileUriPath } from './osc7-file-uri'
 import { extractOscScanTail, scanOsc7Uris } from './osc7-uri-extraction'
 
-export type TerminalOscCwdTitleScannerOptions = {
+type TerminalOscCwdTitleScannerOptions = {
   pathFlavor?: 'posix' | 'win32'
   remotePosixAuthority?: boolean
   wslDistro?: string

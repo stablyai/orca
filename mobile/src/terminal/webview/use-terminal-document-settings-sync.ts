@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
-import type { RuntimeMobileTerminalTheme } from '../../../../src/shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { RuntimeMobileTerminalTheme } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import {
   DEFAULT_PREDICTIVE_ECHO_MODE,
   DEFAULT_PREDICTIVE_ECHO_STYLE
-} from '../../../../src/shared/terminal/predictive-echo/settings'
+} from '#shared/terminal/predictive-echo/settings'
 import { useTerminalPredictiveEchoSettings } from '../preferences/use-terminal-predictive-echo-settings'
 import type { TerminalFontStyle } from '../preferences/terminal-font-style'
 import type {

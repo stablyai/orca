@@ -2,6 +2,10 @@ import { ScanQrCode, Settings, UserRound } from 'lucide-react-native'
 import { Text, useWindowDimensions, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { OrcaLogo } from '../../components/icons/OrcaLogo'
+import { MotionView } from '../../components/motion/css-transition'
+import { MOTION_ROLES } from '../../components/motion/motion-roles'
+import { useMotionState } from '../../components/motion/page-motion'
+import { EASE_OUT } from '../../components/motion/sheet-motion-values'
 import { NAV_BAR_HEIGHT } from '../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { MobileHomeTabHeader, useMobileHomeTabTitle } from '../../home/tabs/MobileHomeTabHeader'
@@ -15,6 +19,8 @@ import { AccountButton } from './AccountButton'
 import { AccountPageFrame } from './AccountPageFrame'
 import { accountTextStylesSheet } from './account-text-styles'
 
+const SIGN_IN_FADE = { duration: MOTION_ROLES.contentSwap.crossfadeMs, curve: EASE_OUT }
+
 /** Home for a phone with no computer and no account. */
 export function AccountStartScreen() {
   const t = useMobileTranslation()
@@ -25,9 +31,9 @@ export function AccountStartScreen() {
   const tabTitle = useMobileHomeTabTitle()
   const largeText = useWindowDimensions().fontScale > 1.3
   const state = usePhoneAccountState()
-  if (state === 'unknown') {
-    return <View style={styles.waiting} />
-  }
+  // Scanning works before the service has said whether this phone can sign in.
+  const known = state !== 'unknown'
+  const signIn = useMotionState({ opacity: known ? 1 : 0 }, SIGN_IN_FADE)
   const signedOut = accountOn(state)?.signedOutByService
   return (
     <AccountPageFrame
@@ -62,15 +68,23 @@ export function AccountStartScreen() {
           <>
             <AccountButton
               tone="primary"
-              icon={<ScanQrCode size={18} color={colors.bgBase} strokeWidth={2.2} />}
+              icon={<ScanQrCode size={18} color={colors.onAccent} strokeWidth={2.2} />}
               label={t('account.start.scan', 'Scan QR code')}
               onPress={() => router.push('/pair-scan')}
             />
-            <Text style={styles.or}>{t('account.start.or', 'or')}</Text>
-            <AccountButton
-              label={t('account.signIn.title', 'Sign in to Orca')}
-              onPress={() => router.push('/sign-in')}
-            />
+            <MotionView
+              ref={signIn.ref}
+              style={signIn.style}
+              pointerEvents={known ? 'auto' : 'none'}
+              accessibilityElementsHidden={!known}
+              importantForAccessibility={known ? 'auto' : 'no-hide-descendants'}
+            >
+              <Text style={styles.or}>{t('account.start.or', 'or')}</Text>
+              <AccountButton
+                label={t('account.signIn.title', 'Sign in to Orca')}
+                onPress={() => router.push('/sign-in')}
+              />
+            </MotionView>
           </>
         )
       }
@@ -97,7 +111,6 @@ export function AccountStartScreen() {
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  waiting: { flex: 1, backgroundColor: colors.groupedPage },
   title: { marginTop: spacing.xl },
   // As tall as the header, so the logo sits in the middle of the screen.
   headerBalance: { height: NAV_BAR_HEIGHT + spacing.xs + spacing.xsm },

@@ -1,0 +1,206 @@
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { flushSync } from 'react-dom'
+import type { HostInstance, ViewStyle } from 'react-native'
+import {
+  isInteractiveKeyboardDragActive,
+  LIVE_KEYBOARD_INSET_CSS_VAR,
+  LIVE_KEYBOARD_TRANSITION_CSS_VAR,
+  startKeyboardRide,
+  subscribeInteractiveKeyboardDragSettled,
+  takeDraggedKeyboardInset
+} from '../../mobile-web-shell/bridge/page-geometry/bridge-chat-dismiss-zone'
+import { keyboardMotionMs } from '../../platform/keyboard/keyboard-occlusion'
+import { KEYBOARD_CURVE } from './keyboard-follow'
+import type { KeyboardRideRest } from './keyboard-ride'
+import { KEYBOARD_RIDE_LAID } from './keyboard-ride-laid'
+import { cubicBezierCss } from './sheet-motion-values'
+
+const EASING = cubicBezierCss(KEYBOARD_CURVE)
+
+// A finger dragging the keyboard sets its live height from the window's bottom, for the column it lifted.
+const paddingBottom = (pad: number, floor: number, below: number, lifted = pad > floor): string =>
+  lifted
+    ? `max(calc(var(${LIVE_KEYBOARD_INSET_CSS_VAR}, ${pad + below}px) - ${below}px), ${floor}px)`
+    : `${pad}px`
+
+const translatedY = (element: Element): number =>
+  new DOMMatrixReadOnly(getComputedStyle(element).transform).m42
+
+/** The column's first child, what scrolls in it (or all of it), and the first thing drawn there. */
+function readingPartsOf(column: HTMLElement) {
+  const child = column.firstElementChild
+  const body = child instanceof HTMLElement ? child : column
+  const walker = document.createTreeWalker(body, NodeFilter.SHOW_ELEMENT)
+  let scroller: HTMLElement | null = null
+  for (let node: Node | null = body; node !== null; node = walker.nextNode()) {
+    if (!(node instanceof HTMLElement)) {
+      continue
+    }
+    if (scroller === null && /auto|scroll/.test(getComputedStyle(node).overflowY)) {
+      scroller = node
+    } else if (node.firstElementChild === null && node.offsetHeight > 0) {
+      return { body, scroller: scroller ?? body, first: node }
+    }
+  }
+  return { body, scroller: scroller ?? body, first: null }
+}
+
+/**
+ * Moves a column (its box, and the transcript above it) with the keyboard as one compositor
+ * transform and one layout: laid out over the keyboard once it is up, and at the bottom before it
+ * leaves, so whatever the slide uncovers is already drawn.
+ */
+function createKeyboardRide(
+  column: HTMLElement,
+  { pad, floor, below, isFollowing }: KeyboardRideRest & { below: number }
+) {
+  let target = { pad, floor, below }
+  /** The padding laid out now. */
+  let laid = pad
+  let lifted = pad > floor
+  let body = column
+  let scroller = column
+  let following = true
+  let first: Element | null = null
+  let motions: Animation[] = []
+  let release: (() => void) | null = null
+
+  const announce = () => scroller.dispatchEvent(new Event(KEYBOARD_RIDE_LAID, { bubbles: true }))
+  const writePadding = () => {
+    // Until a finger is done taking the keyboard away, the column follows it down.
+    lifted = laid > target.floor || (lifted && isInteractiveKeyboardDragActive())
+    column.style.paddingBottom = paddingBottom(laid, target.floor, target.below, lifted)
+  }
+  const lay = (next: number) => {
+    const scrolledTo = scroller.scrollTop + next - laid
+    const resized = next !== laid
+    laid = next
+    writePadding()
+    // A list that keeps its own place does so when told, below.
+    if (following && resized && !isFollowing) {
+      scroller.scrollTop = scrolledTo
+    }
+    announce()
+  }
+  const stop = () => {
+    motions.forEach((motion) => motion.cancel())
+    motions = []
+    body.style.overflow = ''
+  }
+  const settle = () => {
+    stop()
+    release?.()
+    release = null
+  }
+  const land = () => {
+    lay(target.pad)
+    // Again once React has drawn what the first one changed, such as a card's height.
+    queueMicrotask(announce)
+    settle()
+  }
+  const slide = (element: HTMLElement, from: number, to: number, duration: number) => {
+    const motion = element.animate(
+      [{ transform: `translateY(${from}px)` }, { transform: `translateY(${to}px)` }],
+      { duration, easing: EASING, fill: 'both' }
+    )
+    motions.push(motion)
+    return motion
+  }
+  /** Where the transcript is drawn, in the column's own points: the tabs sidebar scales the page as it opens. */
+  const transcriptTop = () => {
+    const scale = column.getBoundingClientRect().height / column.offsetHeight
+    return (first?.getBoundingClientRect().top ?? 0) / scale
+  }
+  /** Where it is once the keyboard has stopped. */
+  const endOf = (now: number, lift: number): number => {
+    if (!following || lift === 0) {
+      return now
+    }
+    if (scroller.scrollHeight > scroller.clientHeight) {
+      return now + lift
+    }
+    // Too short to fill the screen, it hangs from the top until the keyboard needs its room.
+    const before = laid
+    lay(target.pad)
+    const at = transcriptTop()
+    lay(before)
+    return at
+  }
+  const to = (next: { pad: number; floor: number; below: number }) => {
+    const dragged = takeDraggedKeyboardInset()
+    if (next.pad === target.pad && next.floor === target.floor && next.below === target.below) {
+      return
+    }
+    target = next
+    const duration = keyboardMotionMs()
+    const shown =
+      dragged === null ? laid - translatedY(column) : Math.max(dragged - next.below, next.floor)
+    const parts = readingPartsOf(column)
+    first = parts.first
+    scroller = parts.scroller
+    following =
+      isFollowing?.() ?? scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop < 2
+    if (
+      duration === 0 ||
+      shown === next.pad ||
+      isInteractiveKeyboardDragActive() ||
+      column.offsetHeight === 0
+    ) {
+      land()
+      return
+    }
+    const drawn = transcriptTop()
+    stop()
+    body = parts.body
+    if (next.pad < laid) {
+      lay(next.pad)
+    }
+    const from = laid - shown
+    const lift = laid - next.pad
+    const now = transcriptTop()
+    const scrollerFrom = drawn - now - from
+    const scrollerTo = endOf(now, lift) - now - lift
+    if (Math.abs(scrollerFrom) >= 0.5 || Math.abs(scrollerTo) >= 0.5) {
+      body.style.overflow = scroller === body ? '' : 'hidden'
+      slide(scroller, scrollerFrom, scrollerTo, duration)
+    }
+    slide(column, from, lift, duration).onfinish = () => flushSync(land)
+    release ??= startKeyboardRide(land)
+  }
+  return { to, settle, dragSettled: writePadding }
+}
+
+/** The style of a column whose first child is a transcript and last its box; its parent clips it. */
+export function useKeyboardRide(
+  columnRef: RefObject<HostInstance | null>,
+  { pad, floor, below = 0, isFollowing }: KeyboardRideRest
+): ViewStyle {
+  const ride = useRef<ReturnType<typeof createKeyboardRide> | null>(null)
+  useLayoutEffect(() => {
+    const column: unknown = columnRef.current
+    if (column instanceof HTMLElement) {
+      ride.current ??= createKeyboardRide(column, { pad, floor, below, isFollowing })
+      ride.current.to({ pad, floor, below })
+    }
+  }, [columnRef, pad, floor, below, isFollowing])
+  useLayoutEffect(() => {
+    const offSettled = subscribeInteractiveKeyboardDragSettled(() => ride.current?.dragSettled())
+    return () => {
+      offSettled()
+      ride.current?.settle()
+      ride.current = null
+    }
+  }, [])
+  // The ride writes the padding from here on, so React always names the first one.
+  const [style] = useState(
+    () =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: react-native-web forwards CSS var() and transition strings directly to inline styles.
+      ({
+        paddingBottom: paddingBottom(pad, floor, below),
+        transitionProperty: 'padding-bottom',
+        transitionDuration: `var(${LIVE_KEYBOARD_TRANSITION_CSS_VAR}, 0ms)`,
+        transitionTimingFunction: EASING
+      }) as unknown as ViewStyle
+  )
+  return style
+}

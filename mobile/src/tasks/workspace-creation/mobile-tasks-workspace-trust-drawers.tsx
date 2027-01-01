@@ -54,11 +54,13 @@ export function renderMobileTasksWorkspaceSparseDrawer(model: WorkspaceCreationS
             }
             leading={{
               label: t('common.cancel', 'Cancel'),
+              symbol: 'close',
               onPress: () => updateForm({ sparseDraft: null }),
               disabled: form.sparseSaving
             }}
             trailing={{
               label: t('common.save', 'Save'),
+              symbol: 'check',
               onPress: () => void saveWorkspaceSparsePreset(),
               disabled: !canSaveWorkspaceSparseDraft,
               busy: form.sparseSaving
@@ -124,20 +126,19 @@ export function renderMobileTasksSetupTrustDrawer(model: WorkspaceCreationSheets
     >
       {setupPrompt ? (
         <View>
-          <View style={styles.sheetHeader}>
-            <Text style={styles.sheetTitle}>
-              {t('tasks.workspaceTrustDrawers.setupTitle', 'Run Setup Script?')}
-            </Text>
-            <Text style={styles.sheetSubtitle}>
-              {t(
-                'tasks.workspaceTrustDrawers.setupSubtitle',
-                '{{name}} requires a setup choice before creating this workspace.',
-                {
-                  name: setupPrompt.repoName
-                }
-              )}
-            </Text>
-          </View>
+          <SheetHeader
+            title={t('tasks.workspaceTrustDrawers.setupTitle', 'Run Setup Script?')}
+            onClose={() => setSetupPrompt(null)}
+          />
+          <Text style={styles.sheetNote}>
+            {t(
+              'tasks.workspaceTrustDrawers.setupSubtitle',
+              '{{name}} requires a setup choice before creating this workspace.',
+              {
+                name: setupPrompt.repoName
+              }
+            )}
+          </Text>
 
           <View style={styles.setupPromptBox}>
             <View style={styles.detailSectionHeader}>
@@ -225,9 +226,8 @@ export function renderMobileTasksOrcaYamlTrustDrawer(model: WorkspaceCreationShe
           notice = createdSetupRunFailed()
           return
         }
-        // The prompt stays up after a failed save, so it may be approved again.
-        actedPrompts.delete(prompt)
-        setOrcaYamlTrustPrompt(prompt)
+        // The reason shows in the sheet under this question, whose Create asks it again.
+        setOrcaYamlTrustPrompt(null)
         setError(
           err instanceof Error
             ? err.message

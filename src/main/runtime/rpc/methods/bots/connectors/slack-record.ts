@@ -16,7 +16,7 @@ function nextSlackApps(bot: Pick<Bot, 'slack' | 'slackApps'>, set: BotSlackApp):
     : [...apps, set]
 }
 
-export type SlackRecordChange =
+type SlackRecordChange =
   | { set: BotSlackApp }
   | { pending: string; accountChanged: () => boolean }
   /** `before`: the bot as it was when the state was asked for. */

@@ -114,15 +114,21 @@ function SourcesSection({
     <>
       <SectionHeader title={t('tasks.filterSheet.sources', 'Sources')} />
       <ListGroup style={styles.group}>
-        {model.connectedSources.map((source) => (
-          <ListRow
-            key={source}
-            title={PROVIDER_LABELS[source]}
-            selected={model.shownSources.includes(source)}
-            accessibilityRole="checkbox"
-            onPress={() => toggleTaskSource(model, source)}
-          />
-        ))}
+        {model.connectedSources
+          // Beside others it can still be turned off.
+          .filter(
+            (source) =>
+              source !== 'github' || !model.githubNeedsSetup || model.connectedSources.length > 1
+          )
+          .map((source) => (
+            <ListRow
+              key={source}
+              title={PROVIDER_LABELS[source]}
+              selected={model.shownSources.includes(source)}
+              accessibilityRole="checkbox"
+              onPress={() => toggleTaskSource(model, source)}
+            />
+          ))}
         {connectable.length > 0 ? (
           <ListRow
             key="connect"

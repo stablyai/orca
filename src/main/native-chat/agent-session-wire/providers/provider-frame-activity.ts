@@ -14,7 +14,7 @@ import { isCodexConnectionFailure, isCodexServerOverloaded } from './codex-retry
 import { mapProviderRetryTurnActivity, parseRetryAttemptRatio } from './provider-retry-activity'
 import { asPlainRecord } from '#shared/validation/plain-record'
 
-export const MAX_PROVIDER_ACTIVITY_LENGTH = 160
+const MAX_PROVIDER_ACTIVITY_LENGTH = 160
 
 type ActivityText = string | null | undefined
 
@@ -45,7 +45,7 @@ function reasoningHeadline(text: string | null | undefined): ActivityText {
   return /^\s*\*\*/.test(line) && !/\*\*.+\*\*/.test(line) ? undefined : line
 }
 
-export function providerActivityText(value: unknown): string | null {
+function providerActivityText(value: unknown): string | null {
   const normalized = normalizeOptionalField(value, MAX_PROVIDER_ACTIVITY_LENGTH + 1)
   if (!normalized) {
     return null
@@ -94,7 +94,7 @@ const CODEX_ITEM_ACTIVITY: Readonly<Record<string, string>> = {
   hookPrompt: 'Processing workspace guidance'
 }
 
-export function codexProviderFrameActivity(
+function codexProviderFrameActivity(
   method: string,
   payload: unknown,
   reasoningText?: string | null,
@@ -170,7 +170,7 @@ function isClaudeRetryClearingFrameKind(kind: string): boolean {
 }
 
 /** Claude status tokens add no useful narration; task prose belongs to spawned work. Compaction and provider retries explain a wait. */
-export function claudeProviderFrameActivity(
+function claudeProviderFrameActivity(
   kind: string,
   payload: unknown,
   observedAt?: number

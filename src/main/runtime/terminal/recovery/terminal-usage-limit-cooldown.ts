@@ -58,7 +58,7 @@ export function offHostLimitRecorder(
   }
 }
 
-export function isFreshTerminalLimit(
+function isFreshTerminalLimit(
   adapter: AutomaticSwitchAdapter,
   ended: number,
   reset: number,

@@ -10,7 +10,7 @@ import {
 } from './claude-relay-continuation'
 
 /** Recorded with each Claude relay; this build reattaches it. */
-export const CLAUDE_RELAY_AGENT = 'claude-code'
+const CLAUDE_RELAY_AGENT = 'claude-code'
 registerReattachableProviderRelayAgent(CLAUDE_RELAY_AGENT, { provider: 'claude' })
 
 const SESSION = [['session_id']]

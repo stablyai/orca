@@ -5,17 +5,14 @@ import {
   type BotChatTreeChat,
   type BotChatTreeRead,
   type BotChatTreeWorker
-} from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
-import {
-  botChatTreeCursor,
-  mergeShownFinished
-} from '../../../../src/shared/bots/chat-tree/bot-chat-tree-model'
+} from '#shared/bots/chat-tree/bot-chat-tree'
+import { botChatTreeCursor, mergeShownFinished } from '#shared/bots/chat-tree/bot-chat-tree-model'
 import {
   BotChatSearchResultSchema,
   BotChatTreeReadSchema
-} from '../../../../src/shared/bots/chat-tree/bot-chat-tree-schema'
-import type { BotChatSearchAsk } from '../../../../src/shared/bots/chats/use-bot-chat-search'
-import { startUnrefTimeout } from '../../../../src/shared/timers/unref-timeout'
+} from '#shared/bots/chat-tree/bot-chat-tree-schema'
+import type { BotChatSearchAsk } from '#shared/bots/chats/use-bot-chat-search'
+import { startUnrefTimeout } from '#shared/timers/unref-timeout'
 import {
   type HostMethodReply,
   readHostMethodReply

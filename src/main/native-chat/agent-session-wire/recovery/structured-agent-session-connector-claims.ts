@@ -3,7 +3,7 @@ import type { JournalConnectorReplyCut } from '#shared/agent-session/journal/jou
 
 /** What a continuation about to be sent for a cut claims of the connector requests the cut owed:
  *  the reply outbox's recovery answers it, when connectors run. */
-export type ConnectorClaimSource = (
+type ConnectorClaimSource = (
   sessionId: string,
   cut: JournalConnectorReplyCut
 ) => Promise<AgentJournalConnectorClaim | undefined>

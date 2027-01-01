@@ -7,7 +7,7 @@ import {
 } from '#shared/app-lifecycle/shutdown/renderer-shutdown-events'
 import { recordRendererCrashBreadcrumb } from '../../diagnostics/crash-reporting/crash-breadcrumb-recorder'
 
-export type ShutdownCheckpointGuard = {
+type ShutdownCheckpointGuard = {
   persistOnce: () => boolean
   abortAfterCheckpointFailure: () => void
   abandonAttempt: () => void

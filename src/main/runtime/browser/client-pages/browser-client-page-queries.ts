@@ -19,7 +19,7 @@ import type { RuntimeBrowserCommandHost } from '../commands/browser-command-cont
 type BrowserProfileLabel = { id: string; label: string }
 
 // Engine-free hosts still list/select desktop-hosted pages.
-export type BrowserClientPageQueryHost = Pick<
+type BrowserClientPageQueryHost = Pick<
   RuntimeBrowserCommandHost,
   | 'getAgentBrowserBridge'
   | 'resolveBrowserWorkspace'

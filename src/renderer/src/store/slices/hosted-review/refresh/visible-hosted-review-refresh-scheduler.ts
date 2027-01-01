@@ -22,7 +22,7 @@ export type VisibleHostedReviewRefreshTarget = {
   ) => Promise<VisibleHostedReviewRefreshResult>
 } & OwningHostCadence
 
-export type VisibleHostedReviewRefreshResult =
+type VisibleHostedReviewRefreshResult =
   | boolean
   // retryDisabledUntil: the host's own hold on this request after a failed read (a Retry-After).
   | { succeeded: boolean; retryAfterMs?: number; retryDisabledUntil?: number }

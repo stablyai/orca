@@ -4,7 +4,7 @@ import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent
 import { isWorkspaceSleepRecord } from '#shared/workspace/lifecycle/workspace-sleep'
 
 /** A mail wake main started for a slept pane: kept in the orchestration database, never on the sleep record. */
-export type MailWakeCustody = {
+type MailWakeCustody = {
   id: string
   startedAt: number
   attempt?: { ptyId: string; incarnationId: string; launchToken: string; startedAt: number }

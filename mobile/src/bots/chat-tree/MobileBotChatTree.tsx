@@ -5,6 +5,7 @@ import { ChevronDown, CircleAlert } from 'lucide-react-native'
 import { MobileNoMatchState, MobileStateView } from '../../components/feedback/MobileStateView'
 import { DisclosureChevron } from '../../components/list/DisclosureChevron'
 import { ListRow, SectionHeader } from '../../components/list/ListGroup'
+import { MovingRows } from '../../components/list/moving-rows'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { pressedStyle, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -16,7 +17,7 @@ import {
   chatFoldSummary,
   type BotChatTreeChat,
   type BotChatTreeWorker
-} from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
+} from '#shared/bots/chat-tree/bot-chat-tree'
 import {
   BOT_CHAT_TREE_FIRST_SHOWN,
   botChatIsOpen,
@@ -28,12 +29,12 @@ import {
   nextFinishedStep,
   type BotChatSearchHit,
   type BotChatTreeShown
-} from '../../../../src/shared/bots/chat-tree/bot-chat-tree-view'
+} from '#shared/bots/chat-tree/bot-chat-tree-view'
 import { setBotChatFold, useBotChatFold } from './bot-chat-fold-store'
 import {
   createBotChatSearchHook,
   type BotChatSearchAsk
-} from '../../../../src/shared/bots/chats/use-bot-chat-search'
+} from '#shared/bots/chats/use-bot-chat-search'
 import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import { ChatBadgedIcon, useMobileBotChatLabel } from './MobileBotChatLeading'
 import { MobileBotChatAge } from '../items/MobileBotItemRow'
@@ -219,40 +220,46 @@ const ChatGroup = memo(function ChatGroup({
           />
         )}
       </MobileBotChatMenu>
-      {open ? slice.running.map(worker) : null}
-      {open && slice.moreRunning > 0 ? (
-        <StepLink
-          label={
-            botChatTreeStepIsPartial(slice.moreRunning)
-              ? t('bots.chats.moreRunningStep', 'Show 8 more · {{count}} more running', {
-                  count: slice.moreRunning
-                })
-              : t('bots.chats.moreRunning', 'Show {{count}} more running', {
-                  count: slice.moreRunning
-                })
-          }
-          onPress={() => setShown({ ...shown, running: shown.running + CHAT_TREE_CAPS.step })}
-        />
-      ) : null}
-      {open ? slice.finished.map(worker) : null}
-      {open && slice.earlier > 0 ? (
-        <StepLink
-          label={
-            botChatTreeStepIsPartial(slice.earlier)
-              ? t('bots.chats.earlierStep', 'Show 8 more · {{count}} earlier', {
-                  count: slice.earlier
-                })
-              : t('bots.chats.earlier', 'Show {{count}} earlier', { count: slice.earlier })
-          }
-          onPress={showEarlier}
-        />
-      ) : null}
-      {open && slice.stepped ? (
-        <StepLink
-          label={t('bots.chats.showFewer', 'Show fewer')}
-          onPress={() => setShown(BOT_CHAT_TREE_FIRST_SHOWN)}
-        />
-      ) : null}
+      {/* What a search types in or out lands at once. */}
+      <MovingRows taps scope={matches ? [...matches].join() : ''}>
+        {open ? slice.running.map(worker) : null}
+        {open && slice.moreRunning > 0 ? (
+          <StepLink
+            key="more-running"
+            label={
+              botChatTreeStepIsPartial(slice.moreRunning)
+                ? t('bots.chats.moreRunningStep', 'Show 8 more · {{count}} more running', {
+                    count: slice.moreRunning
+                  })
+                : t('bots.chats.moreRunning', 'Show {{count}} more running', {
+                    count: slice.moreRunning
+                  })
+            }
+            onPress={() => setShown({ ...shown, running: shown.running + CHAT_TREE_CAPS.step })}
+          />
+        ) : null}
+        {open ? slice.finished.map(worker) : null}
+        {open && slice.earlier > 0 ? (
+          <StepLink
+            key="earlier"
+            label={
+              botChatTreeStepIsPartial(slice.earlier)
+                ? t('bots.chats.earlierStep', 'Show 8 more · {{count}} earlier', {
+                    count: slice.earlier
+                  })
+                : t('bots.chats.earlier', 'Show {{count}} earlier', { count: slice.earlier })
+            }
+            onPress={showEarlier}
+          />
+        ) : null}
+        {open && slice.stepped ? (
+          <StepLink
+            key="fewer"
+            label={t('bots.chats.showFewer', 'Show fewer')}
+            onPress={() => setShown(BOT_CHAT_TREE_FIRST_SHOWN)}
+          />
+        ) : null}
+      </MovingRows>
     </>
   )
 })

@@ -1,4 +1,4 @@
-import { queuedEditTextForKeptImages } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
+import { queuedEditTextForKeptImages } from '#shared/native-chat/input/queued-messages/queued-message-edit'
 import { draftTextHash } from '../../../../drafts/durable-draft-rows'
 import {
   isPathCleared,
@@ -498,11 +498,23 @@ export function fitSavedDrafts<Encoded>(
   // What waits for a closed chat never takes the room of an open one; the last closed comes first.
   const closed = [...all].filter(([, draft]) => draft.closedAt !== undefined)
   closed.sort(([, a], [, b]) => (b.closedAt ?? 0) - (a.closedAt ?? 0))
+  // What was to be sent stays before the text of any of them.
+  for (const [tabId, draft] of closed) {
+    const sends = deliveryOnlyFallback(draft)
+    if (sends) {
+      tryKeep(tabId, { ...sends, closedAt: draft.closedAt })
+    }
+  }
   for (const [tabId, draft] of closed) {
     const saved = persisted?.get(tabId)
     const before = saved && fallbackSavedDraft(saved, draft, clearedText?.has(tabId) ?? false)
     if (!tryKeep(tabId, draft) && before) {
-      tryKeep(tabId, { ...before, closedAt: draft.closedAt })
+      const { closedAt, inFlight, queued } = draft
+      const keptWithSends = tryKeep(tabId, { ...before, closedAt, inFlight, queued })
+      // With nothing to send, that was all of it.
+      if (!keptWithSends && !kept.has(tabId) && deliveryOnlyFallback(draft)) {
+        tryKeep(tabId, { ...before, closedAt })
+      }
     }
   }
   for (const [tabId, draft] of drafts) {

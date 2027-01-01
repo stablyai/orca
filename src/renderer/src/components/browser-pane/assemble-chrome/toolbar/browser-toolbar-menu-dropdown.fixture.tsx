@@ -239,6 +239,7 @@ export const importPickerProfiles = defineFixture({
   render: () => <Toolbar detectedBrowsers={[chrome(8)]} />,
   interact: async (frame) => {
     await openImportPicker(frame)
+    frame.ownerDocument.querySelector<HTMLButtonElement>('[data-import-row]')?.click()
     await settle()
   }
 })

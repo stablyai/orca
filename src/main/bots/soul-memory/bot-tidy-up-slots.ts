@@ -14,7 +14,7 @@ export function refuseWhileHostShutsDown(): void {
 export const TIDY_UP_CONCURRENCY = 2
 
 /** A run's claim on a slot; `now` is a Tidy now, which goes ahead of scheduled runs. */
-export type TidyUpTurn = { now: boolean }
+type TidyUpTurn = { now: boolean }
 
 export class BotTidyUpSlots {
   private readonly semaphore = new PrioritySemaphore(TIDY_UP_CONCURRENCY)

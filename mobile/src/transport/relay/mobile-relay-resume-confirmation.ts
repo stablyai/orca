@@ -1,7 +1,7 @@
 import {
   PairingGetEndpointsResultSchema,
   type DeviceResumeConfirmed
-} from '../../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
+} from '#shared/remote-runtime/relay/mobile-relay-credential-contract'
 import { settleMobileRuntimeCapabilities } from '../connection/mobile-runtime-capability-negotiation'
 import type { RpcResponse } from '../rpc/rpc-wire-types'
 import type { ShowPass } from '../../account/computers/phone-pass'

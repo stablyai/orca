@@ -120,7 +120,7 @@ export async function runBrowserDataImport(args: {
   pageRoute?: BrowserPageCookieImportRoute
   sshTargetId?: string
   cookiesOnlyRemote: boolean
-  runId?: string
+  runId: string
   extensionIds?: string[]
   sourceStep?: BrowserDataImportRequest['sourceStep']
   /** Registrable domains to import cookies for; undefined imports every site. */

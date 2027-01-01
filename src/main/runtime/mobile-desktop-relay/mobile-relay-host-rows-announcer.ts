@@ -14,9 +14,9 @@ import { HeldNotices, type HeldNotice, type RowNoticeGate } from './mobile-relay
 const ROWS_FLUSH_MS = 500
 const ROWS_MAX_WAIT_MS = 2000
 // An active Home observer re-reads within its 3 s floor; no follow-up read means no phone is watching.
-export const UNACKNOWLEDGED_NOTICE_RELEASE_MS = 15_000
+const UNACKNOWLEDGED_NOTICE_RELEASE_MS = 15_000
 // A phone without row notices polls a server's rows every 3 s; this spans one missed poll.
-export const PLAIN_POLL_WINDOW_MS = 10_000
+const PLAIN_POLL_WINDOW_MS = 10_000
 
 /** The phone connection reading a server's rows, and where its release runs when it closes. */
 export type RelayPhoneReader = {

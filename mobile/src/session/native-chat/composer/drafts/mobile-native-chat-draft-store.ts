@@ -172,20 +172,14 @@ export function setMobileNativeChatDraftText(
   }
 }
 
-/** Drops an attached image and, with `renumber`, its `[Image #N]`; the later ones count down. */
-export function takeMobileNativeChatDraftImage(
-  draftKey: string,
-  id: string,
-  renumber: boolean
-): void {
+/** Drops an attached image and its `[Image #N]`; the later ones count down. */
+export function takeMobileNativeChatDraftImage(draftKey: string, id: string): void {
   const from = readMobileNativeChatDraftInputs(draftKey).images.map((image) => image.id)
   const to = from.filter((kept) => kept !== id)
   if (to.length === from.length) {
     return
   }
-  if (renumber) {
-    setMobileNativeChatDraftText(draftKey, (text) => queuedEditTextForKeptImages(text, from, to))
-  }
+  setMobileNativeChatDraftText(draftKey, (text) => queuedEditTextForKeptImages(text, from, to))
   removeMobileNativeChatDraftImages(draftKey, [id])
 }
 
@@ -251,7 +245,7 @@ export function returnMobileNativeChatInFlightSend(id: string): boolean {
   }
   const returnedText = returnMobileNativeChatDraftAttachments(
     destination,
-    restoredImages(images),
+    entry.carriedImages?.length ? entry.carriedImages : restoredImages(images),
     restoredFiles(files),
     text
   )

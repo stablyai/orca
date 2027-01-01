@@ -128,7 +128,7 @@ function LinkedAccountsSection({
       rawDiscordTrip && !discordLinkAllowed
         ? { ...rawDiscordTrip, canLink: false }
         : rawDiscordTrip,
-    // Linked by pressing "It's me" in Teams, never from here.
+    // Linked by pressing "Link Orca account" in Teams, never from here.
     teams: null
   } satisfies Record<ConnectorLinkSource, LinkedAccountsTrip>
 

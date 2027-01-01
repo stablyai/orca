@@ -15,7 +15,7 @@ import { forEachWithConcurrency } from '#shared/concurrency/map-with-concurrency
 
 const SSH_RPC_TIMEOUT_MS = 15_000
 // Decorative reads share the host’s 8-slot foreground lane; bound concurrency to cut N×15s stalls without starving interactions.
-export const SSH_STATE_READ_CONCURRENCY = 3
+const SSH_STATE_READ_CONCURRENCY = 3
 
 function environmentTarget(environmentId: string): { kind: 'environment'; environmentId: string } {
   return { kind: 'environment', environmentId }

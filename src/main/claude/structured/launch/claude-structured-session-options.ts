@@ -125,7 +125,7 @@ export function observeClaudeFastModeFacts(session: ClaudeSession, value: unknow
 }
 
 /** Prefer fresh reports, then held options, older reports and applied values; never catalog defaults. */
-export function readClaudeCurrentModel(session: ClaudeSession): {
+function readClaudeCurrentModel(session: ClaudeSession): {
   id: string | undefined
   confirmed: boolean
 } {

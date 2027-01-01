@@ -22,6 +22,8 @@ it('opens the Go parameter or local variable a name means, not a same-named one 
     'func run(p any) {\n\tswitch ^opts := p.(type) {\n\tcase int:\n\t\tuse(|opts)\n\t}\n}',
     'func run() {\n\tselect {\n\tcase ^opts := <-all:\n\t\tuse(|opts)\n\t}\n}',
     'func run[^opts any](p |opts) {}',
+    'func run[S ~[]|opts, ^opts any](s S) {}',
+    'func run[^opts interface{ Equal(|opts) bool }](x opts) {}',
     'func run(^|opts int) {}',
     'func run(^opts string) {\n\tuse(map[string]int{|opts: 1})\n}',
     'func run(opts string) {\n\tuse(Config{|opts: 1})\n}',

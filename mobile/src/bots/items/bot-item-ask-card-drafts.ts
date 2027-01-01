@@ -1,13 +1,9 @@
 import {
   botItemHostWaitingAsk,
   botItemQuestionPairing
-} from '../../../../src/shared/bots/items/bot-item-question-answers'
-import {
-  parseBotItemEventId,
-  type BotItem,
-  type BotItemEvent
-} from '../../../../src/shared/bots/items/bot-items'
-import { stripHiddenCharactersFromEdit } from '../../../../src/shared/text/prompt-hidden-characters'
+} from '#shared/bots/items/bot-item-question-answers'
+import { parseBotItemEventId, type BotItem, type BotItemEvent } from '#shared/bots/items/bot-items'
+import { stripHiddenCharactersFromEdit } from '#shared/text/prompt-hidden-characters'
 import {
   insertDictationText,
   type MobileDictationAnchor
