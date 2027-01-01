@@ -251,3 +251,129 @@ describe.each(['current', 'older'] as const)('capacity held for a phone (%s clie
     expect(phoneReleases).toEqual([...new Set(phoneReleases)])
   })
 })
+
+describe('per-host connection cap under concurrent admissions', () => {
+  it('rejects excess concurrent phones with 4429 without acquiring extra activity leases', async () => {
+    const cell = await startCell()
+    const host = await cell.connectHost()
+    const originalAcquire = cell.relay.assignments.acquireActivity.bind(cell.relay.assignments)
+    let releaseGate!: () => void
+    const gate = new Promise<void>((resolve) => {
+      releaseGate = resolve
+    })
+    let acquireCalls = 0
+    cell.relay.assignments.acquireActivity = async (owner, input) => {
+      acquireCalls += 1
+      await gate
+      return await originalAcquire(owner, input)
+    }
+
+    const invites = await Promise.all(
+      Array.from({ length: 12 }, (_, index) =>
+        cell.relay.store.createInvite(cell.identity, `device-${index + 1}`)
+      )
+    )
+    const closedCodes: number[] = []
+    const phones = invites.map((invite) => {
+      const peer = dial(`${cell.origin}/v1/connect/${cell.identity.relayHostId}`, {
+        authorization: `Bearer ${invite.inviteToken}`
+      })
+      peer.socket.once('close', (code) => closedCodes.push(code))
+      return peer
+    })
+
+    await vi.waitFor(() => {
+      expect(acquireCalls).toBe(8)
+      expect(closedCodes).toHaveLength(4)
+    }, 5_000)
+    expect(closedCodes).toEqual([4429, 4429, 4429, 4429])
+
+    releaseGate()
+    const opened: string[] = []
+    for (let i = 0; i < 8; i++) {
+      opened.push((await host.next('conn-open')).connId)
+    }
+    expect(new Set(opened).size).toBe(8)
+    expect(acquireCalls).toBe(8)
+
+    // Closing one waiting phone frees its slot so a new dial is admitted.
+    const openPhone = phones.find((phone) => phone.socket.readyState === WebSocket.OPEN)!
+    openPhone.socket.close()
+    await vi.waitFor(() => expect(closedCodes).toHaveLength(5), 5_000)
+    const replacementInvite = await cell.relay.store.createInvite(cell.identity, 'device-13')
+    const replacement = dial(`${cell.origin}/v1/connect/${cell.identity.relayHostId}`, {
+      authorization: `Bearer ${replacementInvite.inviteToken}`
+    })
+    expect((await host.next('conn-open')).connId).toBeTruthy()
+    expect(replacement.socket.readyState).toBe(WebSocket.OPEN)
+  })
+
+  it('releases reserved slots when activity acquisition fails or a phone hangs up mid-wait', async () => {
+    const cell = await startCell()
+    const host = await cell.connectHost()
+    const originalAcquire = cell.relay.assignments.acquireActivity.bind(cell.relay.assignments)
+    let failRemaining = 8
+    cell.relay.assignments.acquireActivity = async (owner, input) => {
+      if (failRemaining > 0) {
+        failRemaining -= 1
+        throw new Error('injected activity failure')
+      }
+      return await originalAcquire(owner, input)
+    }
+
+    const failingInvites = await Promise.all(
+      Array.from({ length: 8 }, (_, index) =>
+        cell.relay.store.createInvite(cell.identity, `fail-device-${index + 1}`)
+      )
+    )
+    const failedCodes: number[] = []
+    for (const invite of failingInvites) {
+      const peer = dial(`${cell.origin}/v1/connect/${cell.identity.relayHostId}`, {
+        authorization: `Bearer ${invite.inviteToken}`
+      })
+      peer.socket.once('close', (code) => failedCodes.push(code))
+    }
+    await vi.waitFor(() => expect(failedCodes).toHaveLength(8), 5_000)
+    expect(failedCodes).toEqual(Array(8).fill(4429))
+
+    // One phone disconnects mid-acquireActivity; its slot must also be released.
+    let releaseAbandonedGate!: () => void
+    let enteredAbandoned = false
+    const abandonedGate = new Promise<void>((resolve) => {
+      releaseAbandonedGate = resolve
+    })
+    cell.relay.assignments.acquireActivity = async (owner, input) => {
+      if (!enteredAbandoned) {
+        enteredAbandoned = true
+        await abandonedGate
+      }
+      return await originalAcquire(owner, input)
+    }
+    const abandonedInvite = await cell.relay.store.createInvite(cell.identity, 'abandoned-device')
+    const abandonedPhone = dial(`${cell.origin}/v1/connect/${cell.identity.relayHostId}`, {
+      authorization: `Bearer ${abandonedInvite.inviteToken}`
+    })
+    await vi.waitFor(() => expect(enteredAbandoned).toBe(true), 5_000)
+    abandonedPhone.socket.close()
+    await vi.waitFor(() => expect(abandonedPhone.socket.readyState).toBe(WebSocket.CLOSED), 5_000)
+    releaseAbandonedGate()
+
+    // All 8 slots should be available again after the failures and abandoned wait.
+    cell.relay.assignments.acquireActivity = originalAcquire
+    const retryInvites = await Promise.all(
+      Array.from({ length: 8 }, (_, index) =>
+        cell.relay.store.createInvite(cell.identity, `retry-device-${index + 1}`)
+      )
+    )
+    for (const invite of retryInvites) {
+      dial(`${cell.origin}/v1/connect/${cell.identity.relayHostId}`, {
+        authorization: `Bearer ${invite.inviteToken}`
+      })
+    }
+    const opened: string[] = []
+    for (let i = 0; i < 8; i++) {
+      opened.push((await host.next('conn-open')).connId)
+    }
+    expect(new Set(opened).size).toBe(8)
+  })
+})

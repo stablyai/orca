@@ -36,6 +36,7 @@ type CloseSplice = (code?: number, reason?: string) => void
 // One host's phones: waiting for the data leg, attached, and spliced.
 export class SessionConnections {
   private readonly pending = new Map<string, PendingConnection>()
+  private readonly reserving = new Set<string>()
   private readonly attached = new Set<string>()
   private readonly splices = new Map<string, CloseSplice>()
   // Capture before teardown drains maps or control-close logs report zero destroyed work.
@@ -47,6 +48,18 @@ export class SessionConnections {
 
   get pendingCount(): number {
     return this.pending.size
+  }
+
+  tryReserveAdmission(connId: string, limit: number): boolean {
+    if (this.attached.size + this.pending.size + this.reserving.size >= limit) {
+      return false
+    }
+    this.reserving.add(connId)
+    return true
+  }
+
+  releaseAdmission(connId: string): void {
+    this.reserving.delete(connId)
   }
 
   get spliceCount(): number {

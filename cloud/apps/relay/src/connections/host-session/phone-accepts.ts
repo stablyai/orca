@@ -20,6 +20,9 @@ import { databaseCause } from './phone-confirmations.js'
 import { rejectPhone } from './phone-rejection.js'
 import type { SeatDemotions } from './seat-demotions.js'
 
+// Per-host cap on this relay; relay-edge enforces its own 32-connection limit.
+const MAX_CONNECTIONS_PER_HOST = 8
+
 // Admits phones by credential and asks their host to dial the data leg.
 export class PhoneAccepts {
   constructor(
@@ -131,67 +134,83 @@ export class PhoneAccepts {
       reject(RELAY_CLOSE_CODE.HOST_OFFLINE, this.hostCloseReasons.read(sessionKey))
       return
     }
-    if (session.connections.attachedCount + session.connections.pendingCount >= 8) {
+    const controlSocket = session.socket
+    const connId = randomUUID()
+    if (!session.connections.tryReserveAdmission(connId, MAX_CONNECTIONS_PER_HOST)) {
       capacityReservation?.release()
       await store.failReservation(reservation)
       reject(RELAY_CLOSE_CODE.LIMIT_EXCEEDED)
       return
     }
-    const controlSocket = session.socket
-    const connId = randomUUID()
-    const connTicket = randomBytes(32).toString('base64url')
-    const identity = { userId: reservation.userId, relayHostId: hostId }
-    const activityKind = reservation.credentialKind === 'invite' ? 'invite' : 'confirmation'
-    const credentialActivityId =
-      config.role === 'cell' && !memoryReservation ? `${activityKind}:${connId}` : null
-    if (credentialActivityId) {
-      try {
-        await assignments.acquireActivity(identity, {
-          activityId: credentialActivityId,
-          kind: activityKind,
-          cellId: config.cellId
-        })
-      } catch {
+    try {
+      const connTicket = randomBytes(32).toString('base64url')
+      const identity = { userId: reservation.userId, relayHostId: hostId }
+      const activityKind = reservation.credentialKind === 'invite' ? 'invite' : 'confirmation'
+      const credentialActivityId =
+        config.role === 'cell' && !memoryReservation ? `${activityKind}:${connId}` : null
+      if (credentialActivityId) {
+        try {
+          await assignments.acquireActivity(identity, {
+            activityId: credentialActivityId,
+            kind: activityKind,
+            cellId: config.cellId
+          })
+        } catch {
+          session.connections.releaseAdmission(connId)
+          capacityReservation?.release()
+          await store.failReservation(reservation)
+          reject(RELAY_CLOSE_CODE.LIMIT_EXCEEDED)
+          return
+        }
+      }
+      const releaseLeases = (): void => {
+        failReservationBestEffort(this.context, reservation)
+        if (credentialActivityId) {
+          void releaseActivitySettled(this.context, identity, credentialActivityId)
+        }
+      }
+      if (stages.abandoned('activity', releaseLeases)) {
+        return
+      }
+      // Admission may have crossed a drain or control replacement while persisting activity.
+      if (
+        this.drains.hasToldHost(hostId) ||
+        this.sessions.at(sessionKey) !== session ||
+        session.state !== 'active' ||
+        session.socket !== controlSocket ||
+        controlSocket.readyState !== controlSocket.OPEN
+      ) {
         capacityReservation?.release()
-        await store.failReservation(reservation)
+        releaseLeases()
+        reject(RELAY_CLOSE_CODE.WRONG_CELL)
+        return
+      }
+      session.connections.releaseAdmission(connId)
+      // Recheck after awaiting activity persistence in case another path added a connection.
+      if (
+        session.connections.attachedCount + session.connections.pendingCount >=
+        MAX_CONNECTIONS_PER_HOST
+      ) {
+        capacityReservation?.release()
+        releaseLeases()
         reject(RELAY_CLOSE_CODE.LIMIT_EXCEEDED)
         return
       }
+      stages.finish('activity')
+      this.pendingConnections.open(session, {
+        dial,
+        controlSocket,
+        reservation,
+        credentialActivityId,
+        phonePath: memoryReservation ? 'memory' : 'db',
+        connId,
+        connTicket,
+        stages,
+        releaseLeases
+      })
+    } finally {
+      session.connections.releaseAdmission(connId)
     }
-    const releaseLeases = (): void => {
-      failReservationBestEffort(this.context, reservation)
-      if (credentialActivityId) {
-        void releaseActivitySettled(this.context, identity, credentialActivityId)
-      }
-    }
-    if (stages.abandoned('activity', releaseLeases)) {
-      return
-    }
-    // Admission may have crossed a drain or control replacement while persisting activity.
-    if (
-      this.drains.hasToldHost(hostId) ||
-      this.sessions.at(sessionKey) !== session ||
-      session.state !== 'active' ||
-      session.socket !== controlSocket ||
-      controlSocket.readyState !== controlSocket.OPEN
-    ) {
-      capacityReservation?.release()
-      releaseLeases()
-      reject(RELAY_CLOSE_CODE.WRONG_CELL)
-      return
-    }
-    stages.finish('activity')
-    this.pendingConnections.open(session, {
-      dial,
-      controlSocket,
-      reservation,
-      credentialActivityId,
-      phonePath: memoryReservation ? 'memory' : 'db',
-      connId,
-      connTicket,
-      stages,
-      releaseLeases
-    })
   }
 
   // Today's credential path: invites, and every resume while the phone path is db. `deviceMissed`:
