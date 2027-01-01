@@ -7,7 +7,7 @@ import {
   AutomaticAccountSwitchingSetting,
   type useAutomaticAccountSwitching
 } from './providers/AutomaticAccountSwitchingSetting'
-import { AccountSwitchingOrderSetting } from './account-switching-order-setting'
+import { AccountSwitchingOrderSetting } from './AccountSwitchingOrderSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 
 export function AccountSwitchingBehavior({

@@ -3,7 +3,6 @@ import type {
   RateLimitWindow
 } from '../agent-usage/rate-limits/rate-limit-types'
 import { validResetAt } from '../agent-usage/rate-limits/rate-limit-reset-format'
-import type { AccountQuotaDemand } from './next-account-in-order'
 
 const HOUR_MS = 60 * 60_000
 /** Below this an account would soon stop the chat again, so it waits behind the others. */
@@ -43,13 +42,12 @@ function compareKeys(a: readonly number[], b: readonly number[]): number {
 export function accountsByWeeklyReset<T>(
   accounts: readonly T[],
   readingOf: (account: T) => ProviderRateLimits | null,
-  demand: AccountQuotaDemand,
+  countFable: boolean,
   now: number
 ): T[] {
   const ranked = accounts.map((account) => {
     const reading = readingOf(account)
-    const fable =
-      demand.provider === 'claude' && demand.scope !== 'ordinary' ? reading?.fableWeekly : null
+    const fable = countFable ? reading?.fableWeekly : null
     const longLimits = [reading?.weekly, reading?.monthly, fable].flatMap((window) =>
       currentLimit(window, now)
     )

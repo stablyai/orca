@@ -320,6 +320,7 @@ export type BotRequestNoticeWhy =
   | 'ended'
   | 'failed'
   | 'failed-continues'
+  | 'usage-limit'
   | (typeof BOT_REQUEST_DROP_REASONS)[number]
 
 /** Why a request came back with no answer, for the sender to act on. */
@@ -332,6 +333,10 @@ export function botRequestUnansweredText(
   wasRead = false
 ): string {
   const bot = record.toBotName
+  // Only the fact: whether to wait or do the work itself is the sender's choice.
+  if (why === 'usage-limit') {
+    return `${bot} hit its usage limit before answering.${failure ? ` ${failure}` : ''}`
+  }
   const failedTurn = `${bot}'s turn failed${failure ? `: ${failure}` : ' with an error.'}`
   // Orca continues the turn itself after the reset: redoing it now would do the work twice.
   if (why === 'failed-continues') {

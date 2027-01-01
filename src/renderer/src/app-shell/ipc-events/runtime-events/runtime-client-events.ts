@@ -1,3 +1,4 @@
+import { forgetSessionSearchConsent } from '@/runtime/hosts/connections/session-search-consent'
 import type {
   RuntimeClientEvent,
   RuntimeClientEventStreamMessage
@@ -131,6 +132,9 @@ function handleRuntimeClientEventResponse(
   if (message.type === 'settingsChanged') {
     if (Array.isArray(message.keys) && message.keys.includes('prAutoRefresh')) {
       void readHostPRAutoRefreshCadence(environmentId)
+    }
+    if (Array.isArray(message.keys) && message.keys.includes('aiVaultSearch')) {
+      forgetSessionSearchConsent(environmentId)
     }
     if (
       Array.isArray(message.keys) &&

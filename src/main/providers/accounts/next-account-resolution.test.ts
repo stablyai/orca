@@ -439,6 +439,13 @@ it('with resets-first, picks the eligible account whose week resets soonest, wha
       await expect(pick({ soon, late: fable }, NOW, 'claude-fable-5')).resolves.toMatchObject({
         id: 'late'
       })
+      // A chat that reported no model may be spending it.
+      await expect(pick({ soon, late: fable })).resolves.toMatchObject({ id: 'late' })
+      // A signed-out account can't take over, so its earlier reset must not split the other two.
+      await rm(join(homeOf('low'), '.credentials.json'))
+      await expect(
+        pick({ low: { used: 0, resets: 30 }, small: small(50), soon: { used: 0, resets: 60 } })
+      ).resolves.toMatchObject({ id: 'soon' })
     }
   )
 })

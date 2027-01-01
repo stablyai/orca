@@ -95,8 +95,16 @@ export type IGitProvider = {
     scope?: GitStageWorktreeScope
   ): Promise<void>
   bulkUnstageFiles(worktreePath: string, filePaths: string[]): Promise<void>
-  discardChanges(worktreePath: string, filePath: string): Promise<void>
-  bulkDiscardChanges(worktreePath: string, filePaths: string[]): Promise<BulkDiscardResult>
+  discardChanges(
+    worktreePath: string,
+    filePath: string,
+    otherProjects?: readonly string[]
+  ): Promise<void>
+  bulkDiscardChanges(
+    worktreePath: string,
+    filePaths: string[],
+    otherProjects?: readonly string[]
+  ): Promise<BulkDiscardResult>
   discardStagedChanges(worktreePath: string, filePaths: string[]): Promise<DiscardStagedResult>
   detectConflictOperation(worktreePath: string): Promise<GitConflictOperation>
   abortMerge(worktreePath: string, request?: GitAbortOperationRequest): Promise<void>

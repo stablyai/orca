@@ -2,6 +2,7 @@ import {
   isTestRelayRuntimeDevice,
   runtimeRelayPairingTestSwitchOn
 } from '#shared/remote-runtime/pairing/runtime-relay-endpoint'
+import { sameRelayAccount } from '../../../mobile-cloud-relay/authentication/same-relay-account'
 import type { RelayDeviceBinding } from '../../../mobile-cloud-relay/pairing/relay-revoke-outbox'
 import type { HostPairingIdentity } from './host-pairing-identity'
 import type { RelayPairingLink } from './relay-pairing-link'
@@ -46,7 +47,7 @@ export class RelayDeviceBindings {
     if (
       current.relayBinding &&
       (current.relayBinding.relayHostId !== binding.relayHostId ||
-        current.relayBinding.ownerIdentityKey !== binding.ownerIdentityKey) &&
+        !sameRelayAccount(current.relayBinding.ownerIdentityKey, binding.ownerIdentityKey)) &&
       !this.host.credentials.queueRelayRevoke(current.relayBinding)
     ) {
       return false

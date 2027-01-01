@@ -20,7 +20,6 @@ const DOWN_GRACE_MS = 10_000
 const MAX_FAILED_CONNECTS = 3
 const BACKOFF_BASE_MS = 1_000
 const BACKOFF_MAX_MS = 60_000
-const MAX_RETRY_AFTER_MS = 5 * 60_000
 // A wake's poll holds briefly; every other poll here (safety, follow-up, catch-up) returns at once.
 const WAKE_POLL_HOLD_MS = Math.min(2_000, CONNECTOR_WAKE_MAX_HOLD_MS)
 
@@ -303,7 +302,7 @@ export class ConnectorWakeChannel {
       return
     }
     if (end.retryAfterMs !== null) {
-      this.retryFloor.extend(Math.min(end.retryAfterMs, MAX_RETRY_AFTER_MS))
+      this.retryFloor.extend(end.retryAfterMs)
     }
     if (isBackgroundRefreshSuspended()) {
       this.notify()
@@ -322,10 +321,7 @@ export class ConnectorWakeChannel {
       this.attempt = 0
     }
     const cap = Math.min(BACKOFF_MAX_MS, BACKOFF_BASE_MS * 2 ** this.attempt++)
-    const delayMs =
-      end.retryAfterMs === null
-        ? this.deps.random() * cap
-        : Math.min(end.retryAfterMs, MAX_RETRY_AFTER_MS)
+    const delayMs = end.retryAfterMs ?? this.deps.random() * cap
     this.scheduleRedial(Math.max(delayMs, this.retryFloor.remainingMs()))
     this.notify()
   }
