@@ -16,6 +16,7 @@ import { useWebSessionTabsSync } from '../web-session-tabs-sync/use-web-session-
 import { resetWebSessionTabsSyncTestState } from '../web-session-tabs-sync/testing/web-session-tabs-sync.test-fixture'
 import { clearRuntimeCompatibilityCache } from '../rpc/compatibility/runtime-compatibility-cache'
 import { reorderTabInGroup } from '../workspace-layout/commands/tab-group-layout-owner-commands'
+import { moveTabToNewPaneColumn } from '@/components/tab-bar/pane-actions/tab-move-to-pane-column'
 import { useTeammateViewLifetime } from './teammate-view-lifetime'
 import { endTeammateView, viewTeammateWorkspace } from './teammate-view-owner'
 import {
@@ -435,6 +436,19 @@ describe("a teammate's workspace, viewed as one more of their devices", () => {
     expect(group(K).tabOrder).toEqual([first, second])
     await vi.waitFor(() => expect(group(K).tabOrder).toEqual([second, first]))
     expect(moves()).toHaveLength(2)
+
+    act(() => {
+      moveTabToNewPaneColumn({
+        unifiedTabId: first!,
+        groupId: group(K).id,
+        worktreeId: K,
+        direction: 'right'
+      })
+    })
+    expect(useAppStore.getState().groupsByWorktree[K]!.map(({ tabOrder }) => tabOrder)).toEqual([
+      [second],
+      [first]
+    ])
     expect(group(HOME).tabOrder).toEqual(own)
     window.unmount()
   })

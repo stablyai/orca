@@ -196,7 +196,11 @@ export function applyTabDropAsToday(worktreeId: string, drop: TabDrop): boolean 
   }
   if (drop.kind === 'split') {
     const splitDirection = drop.direction
-    const moved = state.dropUnifiedTab(tabId, { groupId: targetGroupId, splitDirection })
+    const moved = state.dropUnifiedTab(tabId, {
+      worktreeId,
+      groupId: targetGroupId,
+      splitDirection
+    })
     if (moved) {
       mirrorWebRuntimeTabMove({ kind: 'split', worktreeId, tabId, targetGroupId, splitDirection })
     }
