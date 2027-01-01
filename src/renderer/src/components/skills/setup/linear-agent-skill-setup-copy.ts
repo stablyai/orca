@@ -2,13 +2,6 @@ import type { LocalAgentRuntime } from '../../../lib/skills/runtime/skill-runtim
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
-export function getLinearAgentSkillSetupMissingLabel(t: Translate = translate): string {
-  return t(
-    'auto.components.sidebar.LinearAgentSkillSetupPrompt.missingSkill',
-    'Linear agent skill is missing.'
-  )
-}
-
 export function getLinearAgentSkillSetupToastTitle(t: Translate = translate): string {
   return t(
     'auto.components.sidebar.LinearAgentSkillSetupPrompt.toastMissingSkill',
@@ -43,28 +36,5 @@ function getLinearAgentSkillSetupToastBaseDescription(t: Translate = translate):
   return t(
     'auto.components.sidebar.LinearAgentSkillSetupPrompt.toastInstallSkillDescription',
     'Install the Linear skill to enable your agents to read and edit Linear tasks through the Orca CLI.'
-  )
-}
-
-export function getLinearAgentSkillSetupInlineRuntimeCopy(
-  remote: boolean,
-  agentRuntime: LocalAgentRuntime,
-  t: Translate = translate
-): string {
-  if (remote) {
-    return t(
-      'auto.components.sidebar.LinearAgentSkillSetupPrompt.remoteCopy',
-      'This installs host setup; remote agent environments may need separate setup.'
-    )
-  }
-  if (agentRuntime.runtime === 'wsl') {
-    return t(
-      'auto.components.sidebar.LinearAgentSkillSetupPrompt.wslCopy',
-      'Install it for WSL agent handoffs from linked Linear work.'
-    )
-  }
-  return t(
-    'auto.components.sidebar.LinearAgentSkillSetupPrompt.hostCopy',
-    'Install it for host agent handoffs from linked Linear work.'
   )
 }
