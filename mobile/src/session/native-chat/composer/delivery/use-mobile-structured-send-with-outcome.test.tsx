@@ -37,7 +37,9 @@ let renderer: ReactTestRenderer | undefined
 afterEach(() => {
   act(() => renderer?.unmount())
   renderer = undefined
-  sendMessage.mockClear()
+  state.working = undefined
+  sendMessage.mockReset()
+  sendMessage.mockImplementation(async () => 'accepted' as const)
 })
 
 function mountSender(options: {
@@ -159,4 +161,51 @@ it('aborts without sending when mode switch is refused, unknown, superseded, ove
   expect(await pending.send('/plan describe the architecture')).toBe('rejected')
   expect(pending.setOption).not.toHaveBeenCalled()
   expect(sendMessage).not.toHaveBeenCalled()
+})
+
+it('draws a follow-up as sent only while the chat is idle', async () => {
+  let finish: (outcome: 'accepted' | 'queued') => void = () => {}
+  sendMessage.mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve
+      })
+  )
+  const flush = () =>
+    act(async () => {
+      await Promise.resolve()
+    })
+
+  state.working = true
+  const busy = mountSender({ queueCapable: true, queueFollowUps: true })
+  const busySend = busy.send('wait for this turn')
+  await flush()
+  expect(busy.accept).not.toHaveBeenCalled()
+  await act(async () => {
+    finish('queued')
+    await busySend
+  })
+  expect(busy.accept).not.toHaveBeenCalled()
+  act(() => renderer?.unmount())
+
+  state.working = undefined
+  const idle = mountSender({ queueCapable: true, queueFollowUps: true })
+  const idleSend = idle.send('start this turn')
+  await flush()
+  expect(idle.accept).toHaveBeenCalledOnce()
+  await act(async () => {
+    finish('accepted')
+    expect(await idleSend).toBe('accepted')
+  })
+
+  state.working = true
+  const steer = mountSender({ queueCapable: true, queueFollowUps: false })
+  const steerSend = steer.send('send into the turn')
+  await flush()
+  expect(steer.accept).toHaveBeenCalledOnce()
+  await act(async () => {
+    finish('accepted')
+    await steerSend
+  })
+  state.working = undefined
 })

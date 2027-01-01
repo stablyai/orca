@@ -308,12 +308,13 @@ export function useMobileStructuredSendWithOutcome(args: {
       ) {
         return 'rejected'
       }
+      const workingNow = mobileStructuredAgentSessionWorking(stateRef.current) || queueSendsNext
       const sendControl = resolveMobileStructuredSendControl({
         ...a,
         switchCapable,
         state: stateRef.current,
         alternate: intent?.alternate,
-        isWorking: mobileStructuredAgentSessionWorking(stateRef.current) || queueSendsNext,
+        isWorking: workingNow,
         isOrdinaryComposerSend: !intent?.usageLimitContinuationOfTurnItemId && !intent?.message,
         pinActiveAgent: Boolean(intent?.message),
         explicitTarget,
@@ -329,7 +330,11 @@ export function useMobileStructuredSendWithOutcome(args: {
         afterSequence: stateRef.current.cursor?.sequence,
         ...(stopping ? { sentWhileStopping: true as const } : {})
       }
-      accept(send, images)
+      // A busy chat already queues this. Drawing it as sent, then pulling it when the host answers, flashes Sent.
+      const landsInQueue = workingNow && sendControl.delivery === 'queue-if-active'
+      if (!landsInQueue) {
+        accept(send, images)
+      }
       intent?.onCreated?.(send.clientMessageId)
       const outcome = await sendsOut.trackSend(sendMobileStructuredAgentSessionMessage)({
         client,
@@ -351,7 +356,14 @@ export function useMobileStructuredSendWithOutcome(args: {
       if (outcome === 'rejected' || outcome === 'queued') {
         reject(send.clientMessageId)
       } else if (outcome === 'unknown') {
+        // A lost reply still has to be held; only a known queue skips the sent echo.
+        if (landsInQueue) {
+          accept(send, images)
+        }
         holdUnconfirmed(send.clientMessageId, () => onSendError(sendCopy.unconfirmedSendMessage()))
+      } else if (landsInQueue) {
+        // The turn finished before this left, so the host took it now rather than queueing it.
+        accept(send, images)
       }
       return outcome
     },
