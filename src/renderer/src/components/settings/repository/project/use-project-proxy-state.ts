@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
@@ -14,6 +14,17 @@ import {
 } from '@/lib/project-proxy/project-proxy-host-client'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+
+type Settled<T> = { ok: true; value: T } | { ok: false; error: unknown }
+
+/** react-compiler 不接受组件内的 try/finally，把等待结果收敛到模块级函数。 */
+async function settle<T>(promise: Promise<T>): Promise<Settled<T>> {
+  try {
+    return { ok: true, value: await promise }
+  } catch (error) {
+    return { ok: false, error }
+  }
+}
 
 export type ProjectProxyTarget = {
   id: ExecutionHostId
@@ -86,7 +97,9 @@ export function useProjectProxyState(project: Project | null) {
     projectId: project?.id ?? null,
     hostId: activeHostId
   })
-  activeIdentityRef.current = { projectId: project?.id ?? null, hostId: activeHostId }
+  useLayoutEffect(() => {
+    activeIdentityRef.current = { projectId: project?.id ?? null, hostId: activeHostId }
+  }, [project?.id, activeHostId])
 
   const applyLoaded = useCallback((settings: ProjectProxySettings | null): void => {
     const url = settings?.httpProxyUrl ?? ''
@@ -117,28 +130,24 @@ export function useProjectProxyState(project: Project | null) {
     setSaving(false)
     setLoadError(null)
     setSaveError(null)
-    try {
-      const settings = await getProjectProxySettings(project.id, activeHostId)
-      if (seqRef.current !== seq) {
-        return
-      }
-      applyLoaded(settings)
+    const result = await settle(getProjectProxySettings(project.id, activeHostId))
+    if (seqRef.current !== seq) {
+      return
+    }
+    if (result.ok) {
+      applyLoaded(result.value)
       setUnsupportedHostId((prev) => (prev === activeHostId ? null : prev))
-    } catch (error) {
-      if (seqRef.current !== seq) {
-        return
-      }
+    } else {
       applyLoaded(null)
-      if (isProjectProxyMethodUnsupportedError(error)) {
+      if (isProjectProxyMethodUnsupportedError(result.error)) {
         setUnsupportedHostId(activeHostId)
       } else {
         setUnsupportedHostId((prev) => (prev === activeHostId ? null : prev))
-        setLoadError(readIpcErrorDetail(error) ?? String(error))
+        setLoadError(readIpcErrorDetail(result.error) ?? String(result.error))
       }
-    } finally {
-      if (seqRef.current === seq) {
-        setLoading(false)
-      }
+    }
+    if (seqRef.current === seq) {
+      setLoading(false)
     }
   }, [project, activeHostId, applyLoaded])
 
@@ -178,35 +187,29 @@ export function useProjectProxyState(project: Project | null) {
       activeIdentityRef.current.hostId === hostId
     setSaving(true)
     setSaveError(null)
-    try {
-      const settings = await setProjectProxySettings(projectId, input, hostId)
-      if (!isCurrent()) {
-        return null
-      }
-      if (urlDraftRef.current === submittedUrl && bypassDraftRef.current === submittedBypass) {
-        applyLoaded(settings)
-      } else {
-        // 保存期间用户继续编辑了草稿：只更新已保存值，不覆盖新输入。
-        setSaved(settings)
-      }
-      setUnsupportedHostId((prev) => (prev === hostId ? null : prev))
-      return { settings }
-    } catch (error) {
-      if (!isCurrent()) {
-        return null
-      }
-      if (isProjectProxyMethodUnsupportedError(error)) {
+    const result = await settle(setProjectProxySettings(projectId, input, hostId))
+    if (!isCurrent()) {
+      return null
+    }
+    setSaving(false)
+    if (!result.ok) {
+      if (isProjectProxyMethodUnsupportedError(result.error)) {
         setUnsupportedHostId(hostId)
         return null
       }
-      const detail = readIpcErrorDetail(error) ?? String(error)
+      const detail = readIpcErrorDetail(result.error) ?? String(result.error)
       setSaveError(detail)
-      throw error
-    } finally {
-      if (isCurrent()) {
-        setSaving(false)
-      }
+      throw result.error
     }
+    const settings = result.value
+    if (urlDraftRef.current === submittedUrl && bypassDraftRef.current === submittedBypass) {
+      applyLoaded(settings)
+    } else {
+      // 保存期间用户继续编辑了草稿：只更新已保存值，不覆盖新输入。
+      setSaved(settings)
+    }
+    setUnsupportedHostId((prev) => (prev === hostId ? null : prev))
+    return { settings }
   }
 
   return {

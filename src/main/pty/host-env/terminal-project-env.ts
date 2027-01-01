@@ -103,6 +103,42 @@ export async function resolveTerminalProjectEnv(
 
 const PROXY_ENV_KEY_SET = new Set(PROXY_ENVIRONMENT_KEYS.map((key) => key.toUpperCase()))
 
+/** 显式代理变量的大小写别名保持一致；只显式给出一个别名时，另一个别名跟随它。 */
+function applyExplicitProxyAliases(
+  target: Record<string, string> | undefined,
+  explicitEnv: Readonly<Record<string, string>> | undefined
+): void {
+  if (!target || !explicitEnv) {
+    return
+  }
+  const explicit = new Map<string, string>()
+  for (const [key, value] of Object.entries(explicitEnv)) {
+    const upper = key.toUpperCase()
+    if (PROXY_ENV_KEY_SET.has(upper) && !explicit.has(key)) {
+      explicit.set(key, value)
+    }
+  }
+  if (explicit.size === 0) {
+    return
+  }
+  const uppers = new Set([...explicit.keys()].map((key) => key.toUpperCase()))
+  for (const upper of uppers) {
+    const aliases = PROXY_ENVIRONMENT_KEYS.filter((key) => key.toUpperCase() === upper)
+    const fallback = [...explicit.entries()].find(([key]) => key.toUpperCase() === upper)?.[1]
+    if (fallback === undefined) {
+      continue
+    }
+    for (const key of Object.keys(target)) {
+      if (key.toUpperCase() === upper) {
+        delete target[key]
+      }
+    }
+    for (const alias of aliases) {
+      target[alias] = explicit.get(alias) ?? fallback
+    }
+  }
+}
+
 /** 项目代理要覆盖宿主机环境里生成的全局代理默认值；启动请求显式传入的代理变量仍然优先。 */
 function overrideProjectProxyEnv(
   projectEnv: Record<string, string>,
@@ -145,6 +181,8 @@ export function injectTerminalProjectEnv(
   env: Record<string, string>,
   explicitEnv?: Readonly<Record<string, string>>
 ): void {
+  applyExplicitProxyAliases(spawnOptions.env, explicitEnv)
+  applyExplicitProxyAliases(env, explicitEnv)
   mergeProjectEnvDefaults(projectEnv, spawnOptions, env)
   overrideProjectProxyEnv(projectEnv, spawnOptions.env, explicitEnv)
   overrideProjectProxyEnv(projectEnv, env, explicitEnv)

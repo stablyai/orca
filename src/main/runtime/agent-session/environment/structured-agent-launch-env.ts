@@ -1,5 +1,8 @@
 import { withoutFullAccessEnv } from '../../../../shared/agent-launch/permissions/agent-full-access-args'
-import { buildLaunchProxyEnv } from '../../../../shared/network/network-proxy'
+import {
+  buildLaunchProxyEnv,
+  PROXY_ENVIRONMENT_KEYS
+} from '../../../../shared/network/network-proxy'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { resolveTuiAgentLaunchEnv } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { expandHomeEnv } from '#shared/shell/command-resolution/node-cli-command-resolution'
@@ -48,10 +51,26 @@ export function structuredAgentLaunchEnv(
   // 标记真正来自 agent/账号覆盖层的键；buildLaunchProxyEnv 生成的全局代理默认值不算显式覆盖，
   // 这样项目代理可以替换全局代理，而用户显式设置的代理变量仍然优先。
   Object.defineProperty(env, EXPLICIT_LAUNCH_ENV_KEYS, {
-    value: Object.keys(explicit),
+    value: explicitProvenanceKeys(explicit),
     enumerable: false
   })
   return env
+}
+
+/** buildLaunchProxyEnv 会把显式代理变量补齐为大小写两个别名，两个别名都属于显式覆盖。 */
+function explicitProvenanceKeys(explicit: Readonly<Record<string, string>>): string[] {
+  const keys = new Set(Object.keys(explicit))
+  for (const key of Object.keys(explicit)) {
+    const upper = key.toUpperCase()
+    if (PROXY_ENVIRONMENT_KEYS.some((proxyKey) => proxyKey.toUpperCase() === upper)) {
+      for (const alias of PROXY_ENVIRONMENT_KEYS) {
+        if (alias.toUpperCase() === upper) {
+          keys.add(alias)
+        }
+      }
+    }
+  }
+  return [...keys]
 }
 
 /** 返回由 structuredAgentLaunchEnv 标记的显式键；普通对象返回 undefined，调用方按全部键视为显式。 */

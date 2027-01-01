@@ -138,6 +138,7 @@ it('keeps an account proxy variable explicit over the project proxy', () => {
   )
 
   expect(merged.env.HTTP_PROXY).toBe('http://account.example.com:9000')
+  expect(merged.env.http_proxy).toBe('http://account.example.com:9000')
   expect(merged.env.HTTPS_PROXY).toBe('http://project.example.com:3128')
-  expect(merged.env.http_proxy).toBe('http://project.example.com:3128')
+  expect(merged.env.https_proxy).toBe('http://project.example.com:3128')
 })

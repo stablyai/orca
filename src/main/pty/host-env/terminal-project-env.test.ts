@@ -45,7 +45,24 @@ it('keeps a launch-request proxy variable over the project proxy', () => {
   })
 
   expect(spawnOptions.env?.HTTP_PROXY).toBe('http://launch.example.com:9000')
+  expect(spawnOptions.env?.http_proxy).toBe('http://launch.example.com:9000')
   expect(env.HTTP_PROXY).toBe('http://launch.example.com:9000')
+  expect(env.http_proxy).toBe('http://launch.example.com:9000')
   expect(spawnOptions.env?.HTTPS_PROXY).toBe('http://project.example.com:3128')
+  expect(env.HTTPS_PROXY).toBe('http://project.example.com:3128')
+})
+
+it('mirrors a single explicit proxy alias to the other spelling before project defaults merge', () => {
+  const spawnOptions = { env: { ...globalProxy } }
+  const env = { ...globalProxy }
+
+  injectTerminalProjectEnv(projectProxy, spawnOptions, env, {
+    HTTP_PROXY: 'http://launch.example.com:9000'
+  })
+
+  expect(spawnOptions.env?.HTTP_PROXY).toBe('http://launch.example.com:9000')
+  expect(spawnOptions.env?.http_proxy).toBe('http://launch.example.com:9000')
+  expect(env.HTTP_PROXY).toBe('http://launch.example.com:9000')
+  expect(env.http_proxy).toBe('http://launch.example.com:9000')
   expect(env.HTTPS_PROXY).toBe('http://project.example.com:3128')
 })
