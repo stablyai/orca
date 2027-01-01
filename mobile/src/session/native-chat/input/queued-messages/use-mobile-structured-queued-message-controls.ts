@@ -126,12 +126,14 @@ export function useMobileStructuredQueuedMessageControls(args: {
   const failureItems = returned ? args.journalItems : undefined
   const statedFailures = useMemo(() => failureFacts(failureItems), [failureFacts, failureItems])
   const hostUpdate = useHostUpdateToast().message
+  const { chatAgent, nextWhileMonitoring, queueing } = args
+  const queueFacts = useMemo(
+    () => ({ agentWorking, chatAgent, nextWhileMonitoring, queuePaused }),
+    [agentWorking, chatAgent, nextWhileMonitoring, queuePaused]
+  )
   const allCards = useMemo(() => {
     const visibleCards = mobileQueuedMessageCards(queuedMessages, submissions, t, {
-      agentWorking,
-      chatAgent: args.chatAgent,
-      nextWhileMonitoring: args.nextWhileMonitoring,
-      queuePaused,
+      ...queueFacts,
       agentName: args.agentName,
       statedFailures,
       hostUpdate
@@ -146,44 +148,25 @@ export function useMobileStructuredQueuedMessageControls(args: {
       return message.limitHeld ? { ...card, limitHeld: true as const } : card
     })
   }, [
-    agentWorking,
     args.agentName,
-    args.chatAgent,
-    args.nextWhileMonitoring,
     statedFailures,
     hostUpdate,
     orderedMessages,
-    queuePaused,
+    queueFacts,
     queuedMessages,
     submissions,
     t
   ])
   const heldCards = useQueuedCommandStop(args, allCards)
-  const { chatAgent, nextWhileMonitoring, queueing } = args
   const cards = useMemo(
     () =>
       queueing?.length
         ? [
             ...heldCards,
-            ...mobileSendingQueuedMessageCards(queueing, queuedMessages, submissions, t, {
-              agentWorking,
-              chatAgent,
-              nextWhileMonitoring,
-              queuePaused
-            })
+            ...mobileSendingQueuedMessageCards(queueing, queuedMessages, submissions, t, queueFacts)
           ]
         : heldCards,
-    [
-      agentWorking,
-      chatAgent,
-      heldCards,
-      nextWhileMonitoring,
-      queuePaused,
-      queuedMessages,
-      queueing,
-      submissions,
-      t
-    ]
+    [heldCards, queueFacts, queuedMessages, queueing, submissions, t]
   )
   const resolved = useCallback(
     (accepted: boolean): boolean => {
