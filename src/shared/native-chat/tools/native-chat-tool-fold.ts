@@ -200,6 +200,14 @@ function joinTurn(
   recordFoldedPosition(target, message)
 }
 
+/** The latest end, as overlapping tools can finish out of row order; unknown while the newest tool's is. */
+export function foldedToolEnd(
+  end: number | undefined,
+  { completedAt }: NativeChatMessage
+): number | undefined {
+  return completedAt === undefined ? undefined : Math.max(end ?? completedAt, completedAt)
+}
+
 /** Fold consecutive tool-only messages into their preceding assistant turn. */
 export function foldToolMessages(
   messages: readonly NativeChatMessage[],
@@ -226,6 +234,10 @@ export function foldToolMessages(
     ) {
       const blocks = kind === 'tool' ? message.blocks : message.blocks.filter(isToolResultBlock)
       joinTurn(output, sources, open, message, blocks, kind === 'tool' ? undefined : output.length)
+      if (kind === 'tool') {
+        const target = output[open.index]!
+        target.completedAt = foldedToolEnd(target.completedAt, message)
+      }
       if (open.calls) {
         indexRunCalls(open.calls, blocks)
       }
