@@ -134,7 +134,7 @@ function projectTerminalTab(
       getHookRowsForPane
     )
   const { projectedTurnCompletedAt, ...framedStatus } = frameAgentStatus(
-    agentStatus,
+    host.withShownQuestion?.(paneKey, agentStatus) ?? agentStatus,
     snapshot.worktree,
     terminalPty,
     () => host.paneResumeRetired?.(paneKey) === true

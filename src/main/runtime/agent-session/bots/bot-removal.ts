@@ -12,6 +12,7 @@ import type {
 import { loadBotSubsystems } from '../../construction/bot-subsystems-slot'
 import type { LazyBotShareServices } from '../../orca-runtime-bot-shares'
 import type { RuntimeBotsDeps } from '../runtime-bots-contract'
+import type { BotWishes } from '../../../bots/wishes/bot-wishes'
 import type { BotWorkStores } from './bot-work-stores'
 
 /** The chat apps a bot may be connected to; each is null until this host runs it. */
@@ -30,6 +31,7 @@ type BotLeftovers = {
   lookAround: BotLookAroundStore
   unsettledSessions: UnsettledBotSessions
   work: BotWorkStores
+  wishes: Pick<BotWishes, 'forget'>
   messaging: BotMessagingHosts
 }
 
@@ -46,7 +48,7 @@ export async function leaveBotGroups(
 /** Clears what a deleted bot leaves behind. The delete waits for its items and its teammates' access only. */
 export async function forgetDeletedBot(
   { host, workspaceRemoval }: RuntimeBotsDeps,
-  { bots, shares, lookAround, unsettledSessions, work, messaging }: BotLeftovers,
+  { bots, shares, lookAround, unsettledSessions, work, wishes, messaging }: BotLeftovers,
   botId: string
 ): Promise<void> {
   const pendingPicks = shares.picks()
@@ -54,6 +56,7 @@ export async function forgetDeletedBot(
   lookAround.forget(botId)
   unsettledSessions.forget(botId)
   void work.botWork.forgetBot(botId)
+  void wishes.forget(botId).catch(() => undefined)
   await work.botItems.forgetBot(botId)
   bots.memory.removed(botId)
   const salvage = hostSalvageStore()
