@@ -3,9 +3,10 @@ import {
   orcadUpdateAnywayConfirmation,
   orcadUpdateConsent,
   type OrcadManagedPastLiveTerminals
-} from '../../../../../src/shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import { hasReachedAppVersion } from '../../../../../src/shared/app-lifecycle/identity/app-version'
+import { hasReachedAppVersion } from '#shared/app-lifecycle/identity/app-version'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   managedServerStatusRead,
   managedServerUpdate,
@@ -14,7 +15,7 @@ import {
 import { createKeyedUpdateListeners } from './keyed-update-listeners'
 
 /** One SSH-managed server's update, as the phone follows it through the computer that runs it. */
-export type ManagedServerUpdate = {
+type ManagedServerUpdate = {
   status: ManagedServerUpdateStatus | null
   run:
     | { phase: 'idle' }
@@ -165,7 +166,7 @@ export async function runManagedServerUpdate(
     }
   } catch (error) {
     // A lost reply proves nothing: the desktop may still have updated it, so the read below decides.
-    lost = { phase: 'failed', reason: error instanceof Error ? error.message : String(error) }
+    lost = { phase: 'failed', reason: errorMessage(error) }
     const failed = lost
     write(key, owner, (update) => ({ ...update, run: failed }))
   }
@@ -228,7 +229,7 @@ export function useManagedServerUpdate(key: string): ManagedServerUpdate {
   return useSyncExternalStore(subscribeToKey, snapshot, snapshot)
 }
 
-export function managedServerUpdateDue(update: ManagedServerUpdate): boolean {
+function managedServerUpdateDue(update: ManagedServerUpdate): boolean {
   return (
     update.run.phase !== 'idle' ||
     (Boolean(update.status?.availableUpdate) && update.status?.held !== true)

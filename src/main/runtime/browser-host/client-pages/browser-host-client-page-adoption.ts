@@ -1,17 +1,17 @@
-import type { BrowserClientHostedPageInventory } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserClientHostedPageInventory } from '#shared/browser/client-hosting/browser-client-host-protocol'
 import type { BrowserClientPageExecutionHostGrant } from './browser-host-client-page-creation'
 import type { BrowserHostLeaseState } from '../leases/browser-host-lease-records'
 import type {
   RuntimeBrowserClientPlacement,
   RuntimeBrowserPlacement
-} from '../../../../shared/browser/client-hosting/runtime-browser-placement'
+} from '#shared/browser/client-hosting/runtime-browser-placement'
 import type { BrowserHostRuntimePageIntent } from '../reconciliation/browser-host-page-reconciliation-plan'
 
 /** Restart-adoptable inventory requires the workspace needed by its runtime record. */
 export type AdoptableClientHostedPage = BrowserClientHostedPageInventory &
   Readonly<{ workspaceId: string }>
 
-export type ClientHostedPageAdoptionCandidacy = {
+type ClientHostedPageAdoptionCandidacy = {
   inventory: readonly BrowserClientHostedPageInventory[]
   browserHostClientId: string
   /** This process's id. An entry already naming it was placed by us, not by a predecessor. */
@@ -41,12 +41,12 @@ export function selectAdoptableClientHostedPages(
   })
 }
 
-export type ClientHostedPageAdoptionAuthority = {
+type ClientHostedPageAdoptionAuthority = {
   authorityRuntimeId: string
   authorityEpoch: string
 }
 
-export type ClientHostedPageAdoptionLease = {
+type ClientHostedPageAdoptionLease = {
   browserHostClientId: string
   browserHostGeneration: number
 }
@@ -98,7 +98,7 @@ export type BrowserHostClientPageAdoptionOptions = {
   onAdopted?(id: string, placement: RuntimeBrowserClientPlacement): void
 }
 
-export type BrowserHostClientPageAdoptionDependencies = {
+type BrowserHostClientPageAdoptionDependencies = {
   state: BrowserHostLeaseState
   reconciliations: {
     adopt(

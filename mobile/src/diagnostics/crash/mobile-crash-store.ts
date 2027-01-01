@@ -1,4 +1,4 @@
-import { sanitizeCrashReportDetails } from '../../../../src/shared/crash-reporting/crash-report-redaction'
+import { sanitizeCrashReportDetails } from '#shared/crash-reporting/crash-report-redaction'
 import {
   isContainedMobileCrash,
   mobileCrashBuild,
@@ -7,6 +7,7 @@ import {
   type MobileCrashReport,
   type MobileCrashReportInput
 } from './mobile-crash-report'
+import { isRecord } from '#shared/validation/record'
 
 /** How many reports are kept; an importer with a backlog leaves the unsent ones their place. */
 export const MAX_MOBILE_CRASH_REPORTS = 5
@@ -33,12 +34,12 @@ type CrashFile = {
 }
 
 /** Synchronous on purpose: a fatal error ends the process as soon as its handler returns. */
-export type MobileCrashStoreFile = {
+type MobileCrashStoreFile = {
   read: () => string | null
   write: (text: string) => void
 }
 
-export type MobileCrashStore = {
+type MobileCrashStore = {
   /** Null for a crash this build was already asked about. */
   record: (input: MobileCrashReportInput, options?: { hold?: boolean }) => MobileCrashReport | null
   /** Newest first, without the held ones. */
@@ -65,10 +66,6 @@ const HELD_OFFER_WINDOW_MS = 2 * 60 * 1000
 
 function seenKeyOf(report: MobileCrashReport): string | null {
   return report.signature === null ? null : `${mobileCrashBuild(report)} ${report.signature}`
-}
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 function isStoredReport(value: unknown): value is MobileCrashReport {
@@ -252,11 +249,7 @@ export function createMobileCrashStore(deps: {
           ({ at, build }) =>
             at >= match.from &&
             at <= match.to &&
-            (build === null ||
-              match.build === undefined ||
-              build === match.build ||
-              // A caller sure only of the build number passes that alone.
-              build.endsWith(` ${match.build}`))
+            (build === null || match.build === undefined || build === match.build)
         )
         if (echo === -1) {
           return false

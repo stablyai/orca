@@ -1,13 +1,13 @@
-import { parseRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
-import type { RuntimeTerminalClose } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { findUnifiedTerminalTabs } from '../../../../shared/workspace-session/workspace-session-terminal-tab-close'
+import { parseRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import type { RuntimeTerminalClose } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { findUnifiedTerminalTabs } from '#shared/workspace-session/workspace-session-terminal-tab-close'
 
 const PAIRED_HOST_TERMINAL_CLOSE_TIMEOUT_MS = 15_000
 
 export type PairedHostTerminal = { environmentId: string; handle: string }
 
-export type PairedHostTerminalCall = (
+type PairedHostTerminalCall = (
   environmentId: string,
   method: 'terminal.close' | 'terminal.closeTab',
   params: { terminal: string },
@@ -15,7 +15,7 @@ export type PairedHostTerminalCall = (
 ) => Promise<unknown>
 
 /** The paired runtime that runs this PTY, or null when the PTY is not a paired runtime's. */
-export function getPairedHostTerminal(ptyId: string | null | undefined): PairedHostTerminal | null {
+function getPairedHostTerminal(ptyId: string | null | undefined): PairedHostTerminal | null {
   const parsed = ptyId ? parseRemoteRuntimePtyId(ptyId) : null
   const environmentId = parsed?.environmentId?.trim()
   return parsed && environmentId && parsed.handle ? { environmentId, handle: parsed.handle } : null
@@ -51,7 +51,7 @@ function errorCode(error: unknown): string | null {
 }
 
 /** Only the owning runtime can attest a stop. Unreachable owners reject so callers retain visible mirrors for retry. */
-export async function closeTerminalOnPairedHost(
+async function closeTerminalOnPairedHost(
   call: PairedHostTerminalCall,
   terminal: PairedHostTerminal,
   method: 'terminal.close' | 'terminal.closeTab'

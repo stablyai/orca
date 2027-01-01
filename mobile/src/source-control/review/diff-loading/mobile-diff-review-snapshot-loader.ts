@@ -6,7 +6,12 @@ import {
 import { normalizeMobileDiffComments } from '../review-notes/mobile-diff-comments'
 import { reviewWorktreeMetadataRead } from './mobile-diff-review-operations'
 import { canOpenMobileBranchCompareDiff } from '../../branches/mobile-branch-compare'
-import type { MobileBranchCompareTarget } from '../../branches/mobile-branch-base-ref'
+import {
+  baseRefReads,
+  type MobileBaseRefReads,
+  type MobileBranchCompareTarget
+} from '../../branches/mobile-branch-base-ref'
+import type { SourceControlReviewBase } from '#shared/source-control/decisions/source-control-base-ref-resolution'
 import type { GitStatusRead } from '../../changes/mobile-git-status-query'
 import { refusedRpcMessageOrFallback } from '../../../transport/rpc/rpc-refusal-message'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
@@ -20,11 +25,14 @@ import {
   type MobileBranchCompareCache
 } from './mobile-diff-review-loaders'
 
-export type MobileDiffReviewSnapshotInput = {
+type MobileDiffReviewSnapshotInput = {
   // The shared `git.status` read Changes also shows.
   status: Promise<GitStatusRead>
   // Compare against the same base the Changes list just showed.
   compareAgainstUpstream: boolean
+  review?: SourceControlReviewBase | null
+  // The bases Changes already read; without them they are read here.
+  baseRefs?: MobileBaseRefReads | null
   cacheBranchCompare?: MobileBranchCompareCache
 }
 
@@ -34,7 +42,7 @@ export function startMobileDiffReviewSnapshot(
   worktreeId: string,
   input: MobileDiffReviewSnapshotInput
 ): { snapshot: Promise<ReviewScreenState>; branch: Promise<BranchCompareLoadResult> } {
-  // One worktree read serves both the notes and the compare base.
+  // One worktree read serves the notes and, when Changes has not read it, the compare base.
   const worktreeShow = reviewWorktreeMetadataRead.request(client, { worktree: `id:${worktreeId}` })
   const status = input.status
   // The compare base waits for status only when it is the branch's upstream.
@@ -43,16 +51,19 @@ export function startMobileDiffReviewSnapshot(
         read.kind === 'ready'
           ? {
               compareAgainstUpstream: true,
-              upstreamName: read.status.upstreamStatus?.upstreamName
+              review: input.review,
+              upstreamName: read.status.upstreamStatus?.hasUpstream
+                ? read.status.upstreamStatus.upstreamName
+                : undefined
             }
           : null
       )
-    : Promise.resolve({ compareAgainstUpstream: false })
+    : Promise.resolve({ compareAgainstUpstream: false, review: input.review })
   const branch = compareTarget.then(
     (compare): Promise<BranchCompareLoadResult> | BranchCompareLoadResult =>
       compare
         ? loadMobileDiffReviewBranchCompare(client, worktreeId, compare, {
-            worktreeShow,
+            baseRefs: input.baseRefs ?? baseRefReads(client, worktreeId, worktreeShow),
             head: () => status.then((read) => (read.kind === 'ready' ? read.status.head : null)),
             cache: input.cacheBranchCompare
           })
@@ -119,6 +130,13 @@ export function withMobileDiffReviewBranch(
   if (state.kind !== 'ready') {
     return state
   }
+  const summary = branch.result?.summary
+  const branchError =
+    branch.error ??
+    (summary && summary.status !== 'ready'
+      ? summary.errorMessage ||
+        translate('sourceControl.fileRows.committedUnavailable', 'Committed changes unavailable.')
+      : undefined)
   const branchEntries =
     branch.result && canOpenMobileBranchCompareDiff(branch.result.summary)
       ? (branch.result.entries ?? [])
@@ -135,21 +153,11 @@ export function withMobileDiffReviewBranch(
   return {
     ...state,
     branchCompare: branch.result,
-    branchError: branch.error,
+    branchError,
     reviewState: mergeMobileDiffReviewState(
       state.reviewState,
       queue.flatMap((item) => reviewDescriptorFromItem(item) ?? []),
       Date.now()
     )
   }
-}
-
-export async function loadMobileDiffReviewSnapshot(
-  client: RpcClient,
-  worktreeId: string,
-  input: MobileDiffReviewSnapshotInput
-): Promise<ReviewScreenState> {
-  const { snapshot, branch } = startMobileDiffReviewSnapshot(client, worktreeId, input)
-  const [state, loaded] = await Promise.all([snapshot, branch])
-  return withMobileDiffReviewBranch(state, loaded, worktreeId)
 }

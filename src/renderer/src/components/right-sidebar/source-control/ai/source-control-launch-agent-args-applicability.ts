@@ -1,12 +1,11 @@
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import '@/lib/agent-session/launch/routing/agent-launch-route-input'
-import { workspaceKindForWorktreeId } from '../../../../../../shared/agent-launch/contracts/workspace-launch-kind'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { workspaceKindForWorktreeId } from '#shared/agent-launch/contracts/workspace-launch-kind'
 import type { ProspectiveWorkspace } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import { resolveAgentSessionLaunchRoute } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import { useAppStore } from '@/store/index'
 
-export type SourceControlLaunchAgentArgsApplicabilityInput = {
+type SourceControlLaunchAgentArgsApplicabilityInput = {
   agent: TuiAgent | null
   preferredSurface?: 'chat'
   worktreeId?: string | null
@@ -15,7 +14,7 @@ export type SourceControlLaunchAgentArgsApplicabilityInput = {
 }
 
 /** The workspace a source-control launch targets, which may not exist yet. */
-export function sourceControlLaunchWorkspace(
+function sourceControlLaunchWorkspace(
   input: Omit<SourceControlLaunchAgentArgsApplicabilityInput, 'agent'>
 ): ProspectiveWorkspace {
   if (input.worktreeId) {

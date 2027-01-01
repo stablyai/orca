@@ -1,11 +1,12 @@
 import { afterWritesDrained, disposeTermObservers } from './write-queue'
 import { cancelDocumentFrame, scheduleDocumentFrame } from '../document-frame-registry'
 import { paintBottomRowBackdrop } from '../viewport/bottom-row-backdrop'
+import { followNewestRows } from '../viewport/desktop-grid-pan'
 import { reportScrolledUp, updateScrollIndicator } from '../viewport/viewport-transform'
 import type { TerminalDocumentScope } from '../document-scope'
 import { observeRowMoves } from '../selection/selection-state-and-eviction'
 import { repositionOverlay } from '../selection/selection-overlay'
-import { applyXtermSelection } from '../selection/selection-range'
+import { applyXtermSelection, selectionColumnsChanged } from '../selection/selection-range'
 import {
   emitKeyboardAvoidanceMetrics,
   scheduleKeyboardAvoidanceMetrics
@@ -49,7 +50,7 @@ function resetObserverVisualSync(scope: TerminalDocumentScope) {
 function flushObserverVisualSync(scope: TerminalDocumentScope, sync: ObserverVisualSync) {
   const needsIndicator = sync.needsIndicator
   const needsBackdrop = sync.needsBackdrop
-  const needsSelection = sync.needsSelection
+  const needsSelection = sync.needsSelection || selectionColumnsChanged(scope)
   sync.needsIndicator = false
   sync.needsBackdrop = false
   sync.needsSelection = false
@@ -66,6 +67,7 @@ function flushObserverVisualSync(scope: TerminalDocumentScope, sync: ObserverVis
     repositionOverlay(scope)
   }
   if (needsBackdrop) {
+    followNewestRows(scope)
     paintBottomRowBackdrop(scope)
   }
 }

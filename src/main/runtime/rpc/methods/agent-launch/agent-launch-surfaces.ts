@@ -1,3 +1,4 @@
+import { isAgentCommand } from '../../callers/agent-command'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
 /** Use ordinary user-facing terminal/chat creation; worker factories add redrive, mailbox and background-tab behavior.
  * The executor selects surface and prompt delivery; this factory supplies the wire-shaped runtime calls. */
@@ -38,6 +39,7 @@ import {
   trackTerminalSpawnDispatch,
   type TerminalSpawnDispatch
 } from '../../../../agent-launch/agent-launch-not-started'
+import { withWindowsOnlyAgentCode } from '../../../../agent-launch/windows-only-agent-launch-refusal'
 import { AgentLaunchTabClosedError } from '../../../../../shared/agent-launch/contracts/agent-launch-tab-closed'
 import {
   agentLaunchMovesHostWindow,
@@ -82,7 +84,7 @@ export function agentLaunchSurfaceFactory(
           ? supportedStructuredSeedOptions(
               agent,
               structuredLaunchModelSeedOptions(
-                context.runtime.requireStore().getSettings(),
+                context.runtime.parts.host.requireStore().getSettings(),
                 agent,
                 { ...supported, model: supported.model }
               )
@@ -98,8 +100,10 @@ export function agentLaunchSurfaceFactory(
             true)
       const created = await createStructuredAgentSessionForWorktree({
         runtime: context.runtime,
+        // A person's chat without a picked model starts on the last one, as in agentSession.create.
+        seedSource: isPersonRpcCaller(context) && !seeded?.model ? 'chat' : 'configured',
         ensureHost: async () => {
-          await context.runtime.ensureStructuredAgentSessionHost()
+          await context.runtime.parts.chatHost.ensureStructuredAgentSessionHost()
           const host = requireInstalledHost()
           // An older client's create starts the agent itself, with no step between admission and launch.
           if (!atRest && isPersonRpcCaller(context)) {
@@ -144,10 +148,7 @@ export function agentLaunchSurfaceFactory(
         if (requested && created.refusal.code === 'agent_session_conflict') {
           throw new AgentLaunchSessionAlreadyExistsError()
         }
-        throw new AgentLaunchStructuredSessionRefusedError(
-          created.refusal.code,
-          created.refusal.message
-        )
+        throw new AgentLaunchStructuredSessionRefusedError(created.refusal)
       }
       return {
         sessionId: created.value.sessionId,
@@ -169,10 +170,11 @@ export function agentLaunchSurfaceFactory(
       options,
       viewMode,
       accountEnv,
+      listedEfforts,
       signal
     }) => {
       assertActive?.()
-      const launchPreferences = toAgentLaunchPreferences(options, agent)
+      const launchPreferences = toAgentLaunchPreferences(options, agent, listedEfforts)
       const sessionOptions = toTerminalSessionOptionValues(options, agent)
       const attributedLaunchSource = callerLaunchSource(context, launchSource)
       // Plugin CLI prompts go through the programmatic prompt hook after the agent starts.
@@ -185,11 +187,15 @@ export function agentLaunchSurfaceFactory(
         // The user closed its tab while it waited: nothing is spawned, and that is the answer.
         terminalSpawn.rethrow(new AgentLaunchTabClosedError())
       }
-      const holder = await context.runtime.tabListHolderOf(`id:${worktreeId}`, context.callerScope)
-      const created = context.runtime.createTerminal(`id:${worktreeId}`, {
+      const holder = await context.runtime.parts.tabs.callerTabLists.holderOf(
+        `id:${worktreeId}`,
+        context.callerScope
+      )
+      const byAgent = await isAgentCommand(context)
+      const created = context.runtime.parts.launches.createTerminal(`id:${worktreeId}`, {
         ...(holder ? { holder } : {}),
-        // An agent launch the caller asked for (CLI, window or paired client) is the user's act.
-        wslUserAct: true,
+        // A launch a person asked for (CLI, window or paired client) is the user's act.
+        ...(byAgent ? {} : { wslUserAct: true as const }),
         ...(signal ? { signal } : {}),
         // Let the runtime build the configured launcher: agent ids are not commands (cursor uses cursor-agent).
         startupAgent: agent,
@@ -227,14 +233,19 @@ export function agentLaunchSurfaceFactory(
           : {}),
         onPtySpawnDispatched: terminalSpawn.onPtySpawnDispatched
       })
-      const terminal = await created.catch(terminalSpawn.rethrow)
+      const terminal = await created.catch((error: unknown) =>
+        terminalSpawn.rethrow(withWindowsOnlyAgentCode(error))
+      )
       if (earlyTab?.closedByUser()) {
         // Close a terminal created after its tab was closed before pasting; command-line prompts may already have reached it.
-        await context.runtime.closeTerminal(terminal.handle).catch(() => {})
+        await context.runtime.parts.tabClose.closeTerminal(terminal.handle).catch(() => {})
         throw new AgentLaunchTabClosedError()
       }
-      if (startupDraft && typeof context.runtime.deliverStartupDraft === 'function') {
-        context.runtime.deliverStartupDraft(terminal.handle, { agent, content: startupDraft })
+      if (startupDraft) {
+        context.runtime.parts.startupPrompts.deliverStartupDraft(terminal.handle, {
+          agent,
+          content: startupDraft
+        })
       }
       return {
         handle: terminal.handle,
@@ -259,10 +270,11 @@ export function agentLaunchSurfaceFactory(
     }) => {
       const { runtime } = context
       assertActive?.()
-      const launchStarting = freshLaunch || runtime.isTerminalLaunchStarting(handle, agent)
+      const launchStarting =
+        freshLaunch || runtime.parts.records.isTerminalLaunchStarting(handle, agent)
       // A stdin-after-start prompt cannot ride a Windows launch line, so it needs the startup path's Windows proof (#10336).
-      if (launchStarting && typeof runtime.deliverStartupFollowup === 'function') {
-        return runtime.deliverStartupFollowup(
+      if (launchStarting) {
+        return runtime.parts.startupPrompts.deliverStartupFollowup(
           handle,
           { agent, prompt: prompt.text },
           {
@@ -277,7 +289,7 @@ export function agentLaunchSurfaceFactory(
         runtime,
         handle,
         agent,
-        freshLaunch,
+        freshLaunch: false,
         terminalCreation,
         text: prompt.text,
         ...(assertActive ? { assertBeforePromptWrite: assertActive } : {}),

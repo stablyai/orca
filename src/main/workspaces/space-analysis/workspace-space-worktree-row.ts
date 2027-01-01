@@ -1,14 +1,15 @@
 import { posix, win32 } from 'node:path'
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { Worktree } from '../../../shared/worktree/types'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
 import type {
   WorkspaceSpaceDirectoryScanResult,
   WorkspaceSpaceItem,
   WorkspaceSpaceScanStatus,
   WorkspaceSpaceWorktree
-} from '../../../shared/workspace-disk-space/workspace-space-types'
-import type { WorkspaceSpaceEntryScan } from '../../../shared/workspace-disk-space/workspace-space-directory-frame'
-import { getWorktreeExecutionHostId } from '../../../shared/execution-host/execution-host'
+} from '#shared/workspace-disk-space/workspace-space-types'
+import type { WorkspaceSpaceEntryScan } from '#shared/workspace-disk-space/workspace-space-directory-frame'
+import { getWorktreeExecutionHostId } from '#shared/execution-host/execution-host'
 
 export function basenameWorkspaceFilesystemPath(pathValue: string): string {
   return looksLikeWindowsPath(pathValue) ? win32.basename(pathValue) : posix.basename(pathValue)
@@ -37,6 +38,7 @@ function createBaseWorktreeRow(repo: Repo, worktree: Worktree, scannedAt: number
     path: worktree.path,
     branch: worktree.branch,
     isMainWorktree: worktree.isMainWorktree,
+    ...(isFolderRepo(repo) ? { isFolder: true } : {}),
     isRemote: Boolean(repo.connectionId),
     isSparse: worktree.isSparse === true,
     canDelete: !worktree.isMainWorktree && !worktree.locked,

@@ -1,5 +1,5 @@
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import type { DaemonReplaceReason } from '../../../shared/telemetry/daemon-lifecycle-telemetry'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import type { DaemonReplaceReason } from '#shared/telemetry/daemon-lifecycle-telemetry'
 import { migrateLegacyDaemonScope } from '../process-scopes/daemon-cgroup-scope'
 import * as tasksMax from '../process-scopes/daemon-scope-tasks-max'
 import { isDaemonStaleForCurrentBundle } from './daemon-bundle-staleness'
@@ -13,6 +13,7 @@ import { cleanupDaemonForProtocol } from './daemon-protocol-cleanup'
 import { getDaemonPidPath, type DaemonProcessHandle } from './daemon-spawner'
 import type { ReplacementPreflightOptions } from './daemon-spawner-types'
 export type { DaemonLaunchPolicy } from './daemon-spawner-types'
+import { mayChangeDaemonRuntime } from './daemon-wanted-runtime'
 import { killStaleDaemon } from './daemon-stale-kill'
 import * as preflightGuard from './daemon-preflight-guard'
 import { waitForUnattributedObservedExit } from './daemon-guard-liveness'
@@ -20,10 +21,14 @@ import * as staleReplacement from './daemon-stale-replacement'
 export const reclaimPreviousBootDaemonPid = staleReplacement.reclaimPreviousBootDaemonPid
 import { getMacDaemonTccAttributionHealth } from '../permissions/daemon-tcc-attribution'
 import { inspectDaemonHostImage } from '../executable-host/linux/daemon-host-image'
+import {
+  DaemonConnectTimeoutError,
+  DaemonHelloTimeoutError
+} from '../protocol/daemon-connection-error'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 
 // Cap rapid hello-reset retries as well as elapsed time to prevent a hot loop.
-export const WEDGED_DAEMON_GRACE_RETRIES = 11
+const WEDGED_DAEMON_GRACE_RETRIES = 11
 
 export async function prepareDaemonReplacement(
   options: ReplacementPreflightOptions
@@ -97,11 +102,15 @@ export async function prepareDaemonReplacement(
     }
     const { pid, startedAtMs, launchNonce } = target
     const expected = { pid, startedAtMs, launchNonce }
-    if (reason === 'different_app_path' || reason === 'stale_bundle') {
+    if (
+      reason === 'different_app_path' ||
+      reason === 'stale_bundle' ||
+      reason === 'runtime_changed'
+    ) {
       return staleReplacement.replaceStaleOrMismatchedDaemon(
         {
           runtimeDir,
-          stalePackagedBundle: reason === 'stale_bundle',
+          reason,
           expectedOwner: expected,
           pidRecordPid: pid,
           isCanceled: () => !mayReplace(),
@@ -211,6 +220,10 @@ export async function prepareDaemonReplacement(
     if (identity === 'mismatch' || stalePackagedBundle) {
       return retireIdle(stalePackagedBundle ? 'stale_bundle' : 'different_app_path')
     }
+    const running = { runtimeDir, socketPath, tokenPath, runtime: adoptionIdentity?.runtime }
+    if (await mayChangeDaemonRuntime(running, options.wantedRuntime)) {
+      return retireIdle('runtime_changed')
+    }
     if ((await getMacDaemonTccAttributionHealth(runtimeDir, socketPath, tokenPath)) === 'severed') {
       return retireIdle('severed_tcc_attribution')
     }
@@ -218,6 +231,15 @@ export async function prepareDaemonReplacement(
   }
 
   // Health checks can time out on live daemons; ask for sessions before replacing.
+  let isSilent: boolean | undefined
+  const noteCountFailure = (error: unknown): void => {
+    // A connect timeout means silence only until a real verdict: the last attempt may have had no time left to connect.
+    if (error instanceof DaemonConnectTimeoutError) {
+      isSilent ??= true
+    } else {
+      isSilent = error instanceof DaemonHelloTimeoutError
+    }
+  }
   const { liveSessionCount, graceRetry } = await preflightGuard.countDaemonSessionsWithGrace({
     countSessions: () =>
       launchPaths.getAliveDaemonSessionCount(
@@ -225,7 +247,8 @@ export async function prepareDaemonReplacement(
         tokenPath,
         recoveryDeadlineMs,
         undefined,
-        noteProbeOwner
+        noteProbeOwner,
+        noteCountFailure
       ),
     probeSocket: (timeoutMs) => launchPaths.probeDaemonSocket(socketPath, timeoutMs),
     probeTimeoutMs: launchPaths.DAEMON_SOCKET_PROBE_TIMEOUT_MS,
@@ -247,7 +270,7 @@ export async function prepareDaemonReplacement(
   }
   if (liveSessionCount !== null || graceRetry > 0 || health === 'rejected') {
     console.warn(
-      `[daemon] Replacing daemon that failed the health check (health=${health}, liveSessions=${liveSessionCount ?? 'unverifiable'}, graceRetries=${graceRetry})`
+      `[daemon] Daemon failed the health check (health=${health}, liveSessions=${liveSessionCount ?? 'unverifiable'}, graceRetries=${graceRetry})`
     )
   }
   if (liveSessionCount === 0) {
@@ -300,6 +323,9 @@ export async function prepareDaemonReplacement(
           options.restartOwner,
           expectedOwner
         ),
+        // Keep only a daemon that accepts no connection or never answers: it may just be slow, and a confirmed Restart can stop no other kind.
+        preserveHostedWork:
+          options.preserveUnresponsiveWork === true && !options.restartOwner && isSilent === true,
         onOwnerConfirmedAbsent
       }),
     reprobeOwner,

@@ -1,20 +1,20 @@
 // Compares TerminalSurfaceIndex, WorkspaceSurfaceCache, MainOwnedSessionRows, and republish caches against full recomputes.
 
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   diffJsonValues,
   diffStringSets,
   MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
-} from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
-import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
+} from '#shared/workspace-layout/layout-cache-oracle-diff'
+import type { LoadedWorkspaceLayoutRead } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
 import { withMainRowFacts } from '../../session-tabs/layout/main-session-tab-rows'
 import { withMainTabOrder } from '../../session-tabs/layout/main-session-tab-order'
 import { mobileSnapshotUnchanged } from '../../session-tabs/publication/mobile-session-snapshot-equality'
 import {
   failMainLayoutCacheOracle,
   isMainLayoutCacheOracleEnabled
-} from './layout-cache-oracle-gate'
+} from '../../../persistence/terminal-topology/layout-cache-oracle-gate'
 import type { MainTerminalSurfacesHost } from './main-terminal-surfaces-host'
 import {
   projectedWorkspacesByWorktree,
@@ -240,7 +240,7 @@ export function verifyMainOwnedSessionRowsState(args: {
 }
 
 /** Verify cached republish state matches freshly projected surfaces. */
-export function verifyInstalledMainSurfaces(
+function verifyInstalledMainSurfaces(
   installed: MainTerminalSurfaces,
   fresh: MainTerminalSurfaces,
   context: string

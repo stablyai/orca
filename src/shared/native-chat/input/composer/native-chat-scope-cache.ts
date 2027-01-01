@@ -1,6 +1,6 @@
 // Bound pane-keyed draft/image caches: TUI/chat toggles need retention, but removed panes are never revisited.
 // Delete-then-set keeps edited scopes recent; evict only the oldest untouched drafts.
-export const NATIVE_CHAT_COMPOSER_SCOPE_CACHE_MAX = 128
+const NATIVE_CHAT_COMPOSER_SCOPE_CACHE_MAX = 128
 
 export function setBoundedScopeCacheEntry<T>(
   cache: Map<string, T>,

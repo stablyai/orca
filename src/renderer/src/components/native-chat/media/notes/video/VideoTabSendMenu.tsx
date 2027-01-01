@@ -1,5 +1,5 @@
 import { toast } from 'sonner'
-import { AGENT_SESSION_WRITE_NOTICE_COPY } from '../../../../../../../shared/agent-session/failures/agent-session-write-notice-copy'
+import { AGENT_SESSION_WRITE_NOTICE_COPY } from '#shared/agent-session/failures/agent-session-write-notice-copy'
 import { ChevronDown } from 'lucide-react'
 import { Suspense, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
@@ -9,6 +9,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { DropdownMenuLateItemsFocus } from '@/components/ui/dropdown-menu-late-items-focus'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { editorTabWorkspace } from '@/store/slices/editor/tabs/workspace-editor-files'
@@ -17,7 +18,7 @@ import { preventAgentSendTargetOutsideDismiss } from '@/components/browser-pane/
 import {
   hiddenCharacterRemovalNotice,
   stripHiddenPromptCharacters
-} from '../../../../../../../shared/text/prompt-hidden-characters'
+} from '#shared/text/prompt-hidden-characters'
 import type { NativeChatMediaViewerProps } from '../native-chat-media-viewer-props'
 import type { NativeChatMediaNote } from '../native-chat-media-notes'
 import { videoNotesText } from './video-tab-notes-text'
@@ -108,6 +109,7 @@ export function VideoTabSendMenu({
                 )
               }}
             />
+            <DropdownMenuLateItemsFocus />
           </Suspense>
         </DropdownMenuContent>
       )}

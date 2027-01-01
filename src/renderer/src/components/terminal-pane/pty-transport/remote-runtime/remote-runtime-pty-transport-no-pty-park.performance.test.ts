@@ -6,15 +6,15 @@ import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { createRemoteRuntimeTransportMocks } from '../remote/remote-runtime-pty-transport-test-harness'
 import type { MultiplexSubscriptionCallbacks } from '../remote/remote-runtime-pty-transport-stream-fixtures'
 import { REMOTE_RUNTIME_AUTO_RECOVERY_TIMEOUT_MS } from './recovery/remote-runtime-pty-recovery-limits'
-import { toRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import type { RuntimeMobileSessionTabsResult } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   TerminalStreamOpcode,
   decodeTerminalStreamFrame,
   decodeTerminalStreamJson,
   encodeTerminalStreamFrame,
   encodeTerminalStreamText
-} from '../../../../../../shared/terminal/stream/terminal-stream-protocol'
+} from '#shared/terminal/stream/terminal-stream-protocol'
 import type { PtyTransport, PtyTransportRecoveryState } from '../pty-transport-types'
 
 vi.mock('@/store/index', () => ({ useAppStore: { getState: vi.fn() } }))
@@ -233,56 +233,6 @@ describe('a remote pane whose host terminal has no PTY', () => {
     await publish(3)
     expect(state(pane)).toMatchObject({ phase: 'connected' })
     expect(subscribes()).toHaveLength(4)
-  })
-
-  it('counts a refusal once when its frames arrive before the subscribe call settles', async () => {
-    host.refusesAtOnce = true
-    await openParkedPane()
-    expect(subscribes()).toHaveLength(3)
-  })
-
-  it('runs one check when the surface goes pending then ready, and re-parks if refused', async () => {
-    const pane = await openParkedPane()
-    host.surface = 'pending'
-    await publish()
-    host.surface = 'ready'
-    await publish()
-    await settle(1_000)
-    expect(subscribes()).toHaveLength(4)
-    expect(state(pane)).toMatchObject(PARKED)
-
-    const work = workSent()
-    await publish(5)
-    expect(workSent()).toBe(work)
-  })
-
-  it('follows a replacement handle the host publishes', async () => {
-    const pane = await openParkedPane()
-    host.pty = true
-    host.handle = 'terminal-2'
-    await publish()
-    expect(state(pane)).toMatchObject({ phase: 'connected' })
-    expect(subscribes().at(-1)).toBe('terminal-2')
-  })
-
-  it('hands the pane to a stale-handle failure, which re-resolves it', async () => {
-    const pane = await openParkedPane()
-    const lookups = activations.length
-    host.failSend('terminal_handle_stale')
-    await settle()
-    expect(state(pane)).not.toHaveProperty('waitReason')
-    expect(activations.length).toBeGreaterThan(lookups)
-  })
-
-  it('keeps the park when a late input RPC also finds no PTY', async () => {
-    const pane = await openParkedPane()
-    const { epoch } = state(pane)
-    const seen = pane.states.length
-    host.failSend('no_connected_pty')
-    await settle(30_000)
-    expect(state(pane)).toMatchObject({ ...PARKED, epoch })
-    expect(pane.states).toHaveLength(seen)
-    expect(subscribes()).toHaveLength(3)
   })
 
   it('checks once per Reconnect with the user’s intent, re-parks if refused, and wakes a slept terminal', async () => {

@@ -1,12 +1,12 @@
 import { quotePosixShell } from '../launch/shell-argument-quoting'
 
-export type PosixCommandPathLookupTarget =
+type PosixCommandPathLookupTarget =
   | { kind: 'literal'; value: string }
   | { kind: 'shell-variable'; name: string }
 
 const SHELL_VARIABLE_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/
 
-export type PosixCommandPathLookupOptions = {
+type PosixCommandPathLookupOptions = {
   /** Skip Windows-mounted PATH entries during WSL search, not after the first hit: otherwise a Windows CLI masks a later guest CLI.
    * Use mount metadata, not /mnt spelling, because automount roots vary and ordinary Linux may use /mnt. */
   skipWindowsMountDirs?: boolean
@@ -24,14 +24,25 @@ export function buildPosixCommandPathLookupScript(
   // Builtins only: minimal distros ship no awk (#65477).
   const mountPrelude = options.skipWindowsMountDirs
     ? [
-        `[ "\${_orca_win_mounts+set}" = set ] || { _orca_win_mounts=; while read -r _orca_mount_source _orca_mount_dir _orca_mount_type _orca_mount_rest; do case "$_orca_mount_type" in drvfs | 9p | virtiofs) _orca_win_mounts="$_orca_win_mounts $_orca_mount_dir" ;; esac; done < ${quotePosixShell(options.mountTable ?? '/proc/mounts')}; } 2>/dev/null || :`
+        `[ "\${_orca_win_mounts+set}" = set ] || { _orca_win_mounts=; while IFS=' ' read -r _orca_mount_source _orca_mount_dir _orca_mount_type _orca_mount_rest; do case "$_orca_mount_type" in drvfs | 9p | virtiofs) _orca_win_mounts="\${_orca_win_mounts}\${_orca_win_mounts:+ }$_orca_mount_dir" ;; esac; done < ${quotePosixShell(options.mountTable ?? '/proc/mounts')}; } 2>/dev/null || :`
       ]
     : []
   const skipMountComponent = options.skipWindowsMountDirs
     ? [
-        '      for _orca_win_mount in $_orca_win_mounts; do',
+        '      _orca_win_rest=$_orca_win_mounts',
+        '      while [ -n "$_orca_win_rest" ]; do',
+        '        case "$_orca_win_rest" in',
+        "          *' '*)",
+        '            _orca_win_mount=${_orca_win_rest%% *}',
+        '            _orca_win_rest=${_orca_win_rest#* }',
+        '            ;;',
+        '          *)',
+        '            _orca_win_mount=$_orca_win_rest',
+        '            _orca_win_rest=',
+        '            ;;',
+        '        esac',
         '        case "$_orca_lookup_component/" in',
-        '          "$_orca_win_mount"/*) _orca_lookup_component= ;;',
+        '          "$_orca_win_mount"/*) _orca_lookup_component=; break ;;',
         '        esac',
         '      done',
         '      if [ -z "$_orca_lookup_component" ]; then',
@@ -48,10 +59,17 @@ export function buildPosixCommandPathLookupScript(
     'case "$_orca_lookup_command" in',
     '  */*)',
     '    case "$_orca_lookup_command" in',
+    '      "~/"*)',
+    '        if [ -n "${HOME-}" ]; then',
+    '          _orca_lookup_candidate=${HOME%/}/${_orca_lookup_command#"~/"}',
+    '        else',
+    '          _orca_lookup_candidate=',
+    '        fi',
+    '        ;;',
     '      /*) _orca_lookup_candidate=$_orca_lookup_command ;;',
     '      *) _orca_lookup_candidate=${PWD%/}/$_orca_lookup_command ;;',
     '    esac',
-    '    if [ -x "$_orca_lookup_candidate" ] && [ ! -d "$_orca_lookup_candidate" ]; then',
+    '    if [ -n "$_orca_lookup_candidate" ] && [ -x "$_orca_lookup_candidate" ] && [ ! -d "$_orca_lookup_candidate" ]; then',
     '      resolved=$_orca_lookup_candidate',
     '    fi',
     '    ;;',

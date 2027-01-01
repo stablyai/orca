@@ -1,9 +1,9 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { parseJsonWithoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 
-export const PI_DEFAULT_RESERVE_TOKENS = 16_384
-export const PI_BACKGROUND_COMPACTION_TRIGGER_RATIO = 0.65
+const PI_DEFAULT_RESERVE_TOKENS = 16_384
+const PI_BACKGROUND_COMPACTION_TRIGGER_RATIO = 0.65
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -27,7 +27,7 @@ function readModelOverrideReserve(
 
 /** Resolves Pi's auto-compaction trigger threshold (`contextWindow - reserveTokens`) using Pi's
  *  recursive global + project settings precedence; returns null when disabled or too small. */
-export function resolvePiCompactionPoint(input: {
+function resolvePiCompactionPoint(input: {
   contextWindow: number
   modelKey?: string
   globalSettings?: unknown

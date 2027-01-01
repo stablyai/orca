@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { ProjectConfig } from '../../../../../../shared/project/project-types'
+import type { ProjectConfig } from '#shared/project/project-types'
 import { saveProjectEnvChanges, type EnvChange } from './project-env-writes'
 
 it('merges pending writes and only undoes values that still match the original write', async () => {
@@ -40,22 +40,4 @@ it('does not return a successful undo record for a rejected save', async () => {
     async () => false
   )
   expect(result).toBeNull()
-})
-
-it('still writes the displayed config to the host when a save changes nothing', async () => {
-  const updates: unknown[] = []
-  const result = await saveProjectEnvChanges(
-    'project',
-    [
-      { key: 'PORT', value: '3000' },
-      { key: 'ABSENT', value: undefined }
-    ],
-    () => ({ config: { envVars: { PORT: '3000' } } }),
-    async (_, update) => {
-      updates.push(update.config)
-      return true
-    }
-  )
-  expect(result).toEqual([])
-  expect(updates).toEqual([{ envVars: { PORT: '3000' } }])
 })

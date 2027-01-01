@@ -1,4 +1,4 @@
-import { LoaderCircle, SlidersHorizontal, X } from 'lucide-react'
+import { ListFilter, LoaderCircle, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -36,11 +36,11 @@ export function WorktreeCardsIntroNoticeBody(): React.JSX.Element | null {
     const finish = (showHint: boolean): void => {
       store().setWorktreeCardsMinimalDisplayIntroOpen(false)
       if (showHint) {
-        trackWorktreeCardsIntroAction('kept', 'v2', 'v2')
+        trackWorktreeCardsIntroAction('kept', 'v2', 'v2', identityScope === 'folder')
         store().setWorktreeCardsIntroKeptHintOpen(true)
         return
       }
-      trackWorktreeCardsIntroAction('dismissed', 'v2', 'v2')
+      trackWorktreeCardsIntroAction('dismissed', 'v2', 'v2', identityScope === 'folder')
       toast(
         t(
           'sidebar.worktreeCardsIntroNotice.minimalLaterToast',
@@ -94,7 +94,7 @@ export function WorktreeCardsIntroNoticeBody(): React.JSX.Element | null {
             onClick={() => finish(true)}
             className="-ml-1.5 inline-flex h-[26px] cursor-pointer items-center gap-1.5 rounded-md px-1.5 text-xs text-muted-foreground transition-colors hover:bg-foreground/[0.05] hover:text-foreground dark:text-foreground/70 dark:hover:bg-foreground/[0.08] dark:hover:text-foreground"
           >
-            <SlidersHorizontal aria-hidden="true" className="size-3 shrink-0" />
+            <ListFilter aria-hidden="true" className="size-3 shrink-0" />
             <span>
               {t(
                 'auto.components.sidebar.SidebarWorkspaceOptionsMenu.9919ae1082',
@@ -186,7 +186,7 @@ export function WorktreeCardsIntroNoticeBody(): React.JSX.Element | null {
       <WorktreeCardDisplayTiles identityScope={identityScope} disabled={saving} />
       <div className="mt-3.5 flex items-center justify-between gap-2.5">
         <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground dark:text-foreground/70">
-          <SlidersHorizontal aria-hidden="true" className="size-3 shrink-0" />
+          <ListFilter aria-hidden="true" className="size-3 shrink-0" />
           <span>
             {t(
               'auto.components.sidebar.SidebarWorkspaceOptionsMenu.9919ae1082',

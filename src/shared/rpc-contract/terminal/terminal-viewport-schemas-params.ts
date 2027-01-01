@@ -36,7 +36,7 @@ export const TerminalSetDisplayMode = lazyZodSchema(() =>
 export const TerminalUnsubscribe = lazyZodSchema(() =>
   z.object({
     subscriptionId: requiredString('Missing subscription ID'),
-    // Rebuild terminal:clientId cleanup keys for older bare subscription IDs (docs/mobile-presence-lock.md).
+    // Rebuild terminal:clientId cleanup keys for older bare subscription IDs.
     client: z
       .object({
         id: requiredString('Missing client ID')
@@ -47,7 +47,7 @@ export const TerminalUnsubscribe = lazyZodSchema(() =>
   })
 )
 
-// Update in place: resubscribe flashed lock banners and stranded phone dimensions (docs/mobile-presence-lock.md).
+// Update in place: resubscribe flashed lock banners and stranded phone dimensions.
 export const TerminalUpdateViewport = lazyZodSchema(() =>
   TerminalHandle.extend({
     client: z.object({
@@ -62,7 +62,7 @@ export const TerminalUpdateViewport = lazyZodSchema(() =>
   })
 )
 
-// Why: phone-fit auto-restore preference (docs/mobile-fit-hold.md); `null` = Indefinite, finite ms clamped to [5_000, 60min] server-side.
+// Why: phone-fit auto-restore preference; `null` = Indefinite, finite ms clamped to [5_000, 60min] server-side.
 export const TerminalSetAutoRestoreFit = lazyZodSchema(() =>
   z.object({
     ms: z.number().nullable()

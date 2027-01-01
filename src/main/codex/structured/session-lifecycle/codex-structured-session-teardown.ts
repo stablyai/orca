@@ -1,6 +1,5 @@
 import type { AgentSessionCloseObserver } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-stop'
-import '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import { AgentSessionAcquisitionRootExitObservedError } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-acquisition-errors'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import {
@@ -14,7 +13,7 @@ import type {
   CodexStructuredSessionEvent
 } from './codex-structured-session-state'
 
-export type CodexStructuredSessionTeardownDeps = {
+type CodexStructuredSessionTeardownDeps = {
   sessions: Map<string, CodexSession>
   acquisitions: CodexAcquisitionRegistry
   onEvent?: (event: CodexStructuredSessionEvent) => void

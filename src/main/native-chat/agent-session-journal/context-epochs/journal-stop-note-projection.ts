@@ -1,9 +1,9 @@
-import type { JournalKeyedRead } from '../journal-keyed-storage'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { JournalKeyedRead } from '../in-memory/journal-keyed-storage'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   isStructuredAgentSessionStopNote,
   STOP_NOTE_CANCELLATION_REQUESTED
-} from '../../../../shared/agent-session/view/structured-agent-session-stop-note-identity'
+} from '#shared/agent-session/view/structured-agent-session-stop-note-identity'
 
 /** The recorded turn end supersedes the earlier unconfirmed Stop for display only. */
 export function projectJournalStopNote(

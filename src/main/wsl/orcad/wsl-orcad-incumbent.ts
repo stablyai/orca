@@ -1,12 +1,12 @@
-/** E1: open a temporary bridge for incumbent census before activation. Unproven state is unverifiable, never zero; WSL has no standing deploy tunnel. */
-import { pairedRuntimeConnectionFromOffer } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import { parsePairingCode } from '../../../shared/remote-runtime/pairing/pairing'
-import type { PairingOffer } from '../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
-import { ORCAD_MANAGED_REMOTE_PORT } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+/** Open a temporary bridge for incumbent census before activation. Unproven state is unverifiable, never zero; WSL has no standing deploy tunnel. */
+import { pairedRuntimeConnectionFromOffer } from '#shared/remote-runtime/pairing/paired-runtime-connection'
+import { parsePairingCode } from '#shared/remote-runtime/pairing/pairing'
+import type { PairingOffer } from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+import { ORCAD_MANAGED_REMOTE_PORT } from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import {
   type OrcadTerminalCensus,
   UNVERIFIABLE_ORCAD_TERMINAL_CENSUS
-} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import type { ServeReadiness } from '../../server/serve-readiness'
 import { probeActiveOrcadReadiness } from '../../managed-server/activation/orcad-active-readiness'
 import { orcadBoundPort } from '../../managed-server/lifecycle/orcad-managed-bound-port'
@@ -17,7 +17,7 @@ import {
   slotProvenStopped,
   type OrcadSlotOptions
 } from '../../managed-server/activation/orcad-recovery-slot'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { readRemoteOrcadBuildHash } from '../../managed-server/install/orcad-remote-build-hash'
 import {
   requestOrcadTerminalCensus,
@@ -29,7 +29,7 @@ import type { StartedPortForward } from '../../ssh/port-forwarding/ssh-port-forw
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
 import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
 import { listenWslOrcadStdioBridge } from './wsl-orcad-stdio-bridge'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import {
   orcadLaunchBlockedCause,
   type OrcadLaunchBlockedError
@@ -55,6 +55,7 @@ type IncumbentArgs = {
   /** The staged candidate, whose runtime can read owner records if the incumbent's broke (#52171). */
   candidateVersion?: string
   assessChatRestart?: boolean
+  keepRunningTurns?: boolean
 }
 
 const UNREADABLE: WslOrcadIncumbent = {
@@ -161,7 +162,8 @@ export async function readWslOrcadIncumbent(
   const counts = updateTerminalCounts((options) =>
     countIncumbentTerminals(args, readiness, activatedAt, dependencies, {
       ...options,
-      assessChatRestart: args.assessChatRestart && options.closeAdmissionForMs !== 0
+      assessChatRestart: args.assessChatRestart && options.closeAdmissionForMs !== 0,
+      keepRunningTurns: args.keepRunningTurns
     })
   )
   return {
@@ -221,7 +223,7 @@ async function stoppedIncumbent(
 const LAUNCH_FAILURE_SUMMARY_MAX_CHARS = 240
 
 /** The deferral reason reaches the UI; keep the first line, never the appended orcad.log tail. */
-export function launchFailureSummary(error: unknown): string {
+function launchFailureSummary(error: unknown): string {
   const first = errorMessage(error).split(/\r?\n/u)[0]?.trim() ?? ''
   return first.length > LAUNCH_FAILURE_SUMMARY_MAX_CHARS
     ? `${sliceAtCodeUnitLimit(first, LAUNCH_FAILURE_SUMMARY_MAX_CHARS - 1)}…`

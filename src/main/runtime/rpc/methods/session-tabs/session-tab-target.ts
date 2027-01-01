@@ -1,6 +1,6 @@
 // The one owner/target resolution for session.tabs.* and markdown.* RPC methods.
-import { isPersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { isPersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   callerTabPerson,
   isTeammateTabList,
@@ -39,9 +39,11 @@ export async function resolveSessionTabTarget(
     if (callerScope?.kind === 'bot-share' && !options?.allowTeammateWatched) {
       throw Object.assign(new Error('forbidden'), { code: 'forbidden' })
     }
-    const viewed = await runtime.listViewedSessionTabs(params.worktree, params.person, {
-      includeAgentSenders: false
-    })
+    const viewed = await runtime.parts.tabs.clientTabLists.readViewed(
+      params.worktree,
+      params.person,
+      { includeAgentSenders: false }
+    )
     const person: TabPerson = viewed.list === 'host' ? 'owner' : viewed.list
     const selector = isTeammateTabList(viewed.list)
       ? `id:${tabListOfPty({ worktreeId: viewed.frame.worktree, holder: viewed.list })}`
@@ -54,20 +56,20 @@ export async function resolveSessionTabTarget(
     }
   }
   if (callerScope?.kind === 'bot-share') {
-    const explicitId = runtime.getExplicitSessionWorktreeIdSelector(params.worktree)
+    const explicitId = runtime.parts.catalog.getExplicitSessionWorktreeIdSelector(params.worktree)
     if (explicitId && isPersonWorkspaceKey(explicitId)) {
       throw Object.assign(new Error('forbidden'), { code: 'forbidden' })
     }
   }
   let own: Promise<RuntimeMobileSessionTabsResult> | undefined
-  const selector = await runtime.tabListSelectorOf(params.worktree, callerScope)
+  const selector = await runtime.parts.tabs.callerTabLists.selectorOf(params.worktree, callerScope)
   return {
     person: callerTabPerson(callerScope),
     selector,
     watched: false,
     ...(pairedDeviceId ? { clientNavigationId: pairedDeviceId } : {}),
     list: () =>
-      (own ??= runtime.listMobileSessionTabs(params.worktree, pairedDeviceId, {
+      (own ??= runtime.parts.tabs.listMobileSessionTabs(params.worktree, pairedDeviceId, {
         includeAgentSenders: false
       }))
   }

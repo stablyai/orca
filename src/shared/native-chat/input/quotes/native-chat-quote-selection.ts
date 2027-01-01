@@ -5,6 +5,11 @@ import {
   trimZeroOverlapFormulaEndpoints
 } from '../../../markdown/markdown-math-selection'
 import {
+  selectedTextEntersListItem,
+  selectedTextTouchesCodeBlock,
+  type SelectionTextOptions
+} from '../../../markdown/selection-list-markers'
+import {
   clampSelectionForCopy,
   trimmedOvershootSelectionText
 } from './selection-boundary-overshoot'
@@ -60,6 +65,8 @@ export { selectedTextEdges, selectionContentBelongsToRoot }
 export const NATIVE_CHAT_QUOTE_SOURCE_PROPS = { 'data-native-chat-quote-source': '' } as const
 /** The same attribute as react-native-web's `dataSet`, for the phone's chat page. */
 export const NATIVE_CHAT_QUOTE_SOURCE_DATASET = { nativeChatQuoteSource: '' } as const
+/** Marks the phone's code text as code, for its chat page. */
+export const NATIVE_CHAT_CODE_DATASET = { nativeChatCodeContent: '' } as const
 
 const QUOTE_SOURCE_SELECTOR = '[data-native-chat-quote-source]'
 
@@ -74,7 +81,11 @@ export const NATIVE_CHAT_SECRET_PROPS = {
 const SECRET_SELECTOR = '[data-native-chat-secret]'
 
 /** The selection's text as the transcript reads it, with any secret-bearing control left out. */
-export function nativeChatSelectionText(selection: Selection, root: Element): string {
+export function nativeChatSelectionText(
+  selection: Selection,
+  root: Element,
+  options: SelectionTextOptions = {}
+): string {
   const range = selection.rangeCount > 0 ? selection.getRangeAt(0) : null
   const common = range?.commonAncestorContainer
   const commonElement = common instanceof Element ? common : (common?.parentElement ?? null)
@@ -85,11 +96,12 @@ export function nativeChatSelectionText(selection: Selection, root: Element): st
   const secrets = range
     ? [...root.querySelectorAll(SECRET_SELECTOR)].filter((node) => range.intersectsNode(node))
     : []
-  if (range && secrets.length > 0) {
+  // The selection's own text has no list markers; CSS draws them.
+  if (range && (options.listMarkers || options.codeFences || secrets.length > 0)) {
     const bounded = root.contains(range.commonAncestorContainer)
       ? range
       : (boundedRangeInRoot(range, root) ?? range)
-    return serializeVisibleRangeText(bounded, root)
+    return serializeVisibleRangeText(bounded, root, options)
   }
   if (!range) {
     return selection.toString()
@@ -230,12 +242,25 @@ export function readNativeChatQuotableSelection(
       return null
     }
   } else if (root.contains(range.commonAncestorContainer)) {
-    const text = nativeChatSelectionText(selection, root).trim()
+    const text = nativeChatSelectionText(selection, root, {
+      listMarkers: selectedTextEntersListItem(edges),
+      codeFences: selectedTextTouchesCodeBlock(edges)
+    }).trim()
     return text === '' ? null : { text, range }
   }
   const clamped = clampRangeTo(range, source)
-  const text = serializeVisibleRangeText(clamped, source).trim()
+  const text = nativeChatRangeText(clamped, source)
   return text === '' ? null : { text, range: clamped }
+}
+
+/** The part of `range` inside `root` as a quote reads it, with list markers and code fences. */
+export function nativeChatRangeText(range: Range, root: Element): string {
+  const clamped = clampRangeTo(range, root)
+  const edges = selectedTextEdges(clamped)
+  return serializeVisibleRangeText(clamped, root, {
+    listMarkers: selectedTextEntersListItem(edges),
+    codeFences: selectedTextTouchesCodeBlock(edges)
+  }).trim()
 }
 
 /** Clamping a selection that ends in or crosses another reply would drop reply text the user selected. */

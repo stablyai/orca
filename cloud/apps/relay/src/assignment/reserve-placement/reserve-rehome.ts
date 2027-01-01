@@ -5,16 +5,16 @@ import { hostCohortBucket } from '../host-cohort-bucket.js'
 // Rehome only on an existing reconnect outside the requested region; failed rules retain sticky answer, never force disconnect/503.
 
 // Require 10% target headroom above the 0% spill line so spilled hosts return only with real room.
-export const RESERVE_REHOME_TARGET_FREE_SHARE = 0.1
+const RESERVE_REHOME_TARGET_FREE_SHARE = 0.1
 // Two installs sharing one identity replace each other with PEER_DROPPED.
-export const RESERVE_REHOME_PEER_DROPPED_MS = 10 * 60_000
-export const RESERVE_REHOME_HOST_COOLDOWN_MS = 24 * 60 * 60_000
+const RESERVE_REHOME_PEER_DROPPED_MS = 10 * 60_000
+const RESERVE_REHOME_HOST_COOLDOWN_MS = 24 * 60 * 60_000
 const RESERVE_REHOME_MOVED_MAX = 100_000
 // Per director: 5 directors move at most 1.25% of a cell in 5 minutes, under the watcher's 5%.
-export const RESERVE_REHOME_SOURCE_SHARE_PER_MINUTE = 0.0005
+const RESERVE_REHOME_SOURCE_SHARE_PER_MINUTE = 0.0005
 // The kill switch is re-read this often; an answer older than the stale bound reads as off.
-export const RESERVE_REHOME_SWITCH_POLL_MS = 30_000
-export const RESERVE_REHOME_SWITCH_STALE_MS = 2 * 60_000
+const RESERVE_REHOME_SWITCH_POLL_MS = 30_000
+const RESERVE_REHOME_SWITCH_STALE_MS = 2 * 60_000
 
 export type RehomeSkip =
   | 'switch'
@@ -69,7 +69,9 @@ export class ReserveRehome {
     }
     if (
       input.leaves.some(
-        (leave) => leave.closeCode === RELAY_CLOSE_CODE.PEER_DROPPED && now - leave.at <= RESERVE_REHOME_PEER_DROPPED_MS
+        (leave) =>
+          leave.closeCode === RELAY_CLOSE_CODE.PEER_DROPPED &&
+          now - leave.at <= RESERVE_REHOME_PEER_DROPPED_MS
       )
     ) {
       return 'peer-dropped'
@@ -80,7 +82,8 @@ export class ReserveRehome {
       return 'unknown-leave-region'
     }
     const movedAt = this.moved.get(hostKey(identity))
-    const movedByThisDirector = movedAt !== undefined && now - movedAt < RESERVE_REHOME_HOST_COOLDOWN_MS
+    const movedByThisDirector =
+      movedAt !== undefined && now - movedAt < RESERVE_REHOME_HOST_COOLDOWN_MS
     if (leftRegions.size > 1 || movedByThisDirector) {
       return 'moved-recently'
     }
@@ -121,7 +124,10 @@ export class ReserveRehome {
       this.budgets.set(cellId, budget)
     }
     const minutes = Math.max(0, now - budget.refilledAt) / 60_000
-    budget.tokens = Math.min(1, budget.tokens + minutes * controls * RESERVE_REHOME_SOURCE_SHARE_PER_MINUTE)
+    budget.tokens = Math.min(
+      1,
+      budget.tokens + minutes * controls * RESERVE_REHOME_SOURCE_SHARE_PER_MINUTE
+    )
     budget.refilledAt = now
     return budget
   }
@@ -146,7 +152,10 @@ export class ReserveRehomeSwitch {
   isOpen(now: number): boolean {
     const last = this.last
     return (
-      last !== null && last.enabled && last.notBefore <= now && now - last.readAt <= RESERVE_REHOME_SWITCH_STALE_MS
+      last !== null &&
+      last.enabled &&
+      last.notBefore <= now &&
+      now - last.readAt <= RESERVE_REHOME_SWITCH_STALE_MS
     )
   }
 

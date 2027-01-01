@@ -5,26 +5,25 @@ import { ChevronRight } from 'lucide-react'
 export function SettingsNavigationRow({
   icon,
   title,
+  titleAccessory,
   description,
   path,
   wrapPath,
   value,
-  expanded,
   onClick
 }: {
   icon?: React.ReactNode
   title: string
+  titleAccessory?: React.ReactNode
   description?: string
   path?: string
   wrapPath?: boolean
   value?: string
-  expanded?: boolean
   onClick: () => void
 }): React.JSX.Element {
   return (
     <button
       type="button"
-      aria-expanded={expanded}
       data-settings-row=""
       data-settings-row-hover=""
       onClick={onClick}
@@ -39,7 +38,16 @@ export function SettingsNavigationRow({
       ) : null}
       <span className="flex min-w-0 flex-1 flex-col gap-1 @xs/nav-row:flex-row @xs/nav-row:items-center @xs/nav-row:gap-3.5">
         <span className="min-w-0 flex-1">
-          <span className="block wrap-anywhere text-sm font-medium text-foreground">{title}</span>
+          {titleAccessory ? (
+            <span className="flex min-w-0 items-center gap-2 text-sm font-medium text-foreground">
+              <span className="min-w-0 truncate" title={title}>
+                {title}
+              </span>
+              {titleAccessory}
+            </span>
+          ) : (
+            <span className="block wrap-anywhere text-sm font-medium text-foreground">{title}</span>
+          )}
           {path ? (
             <span
               className={cn(
@@ -66,13 +74,7 @@ export function SettingsNavigationRow({
           </span>
         ) : null}
       </span>
-      <ChevronRight
-        className={cn(
-          'size-4 shrink-0 text-muted-foreground',
-          expanded !== undefined && 'transition-transform',
-          expanded && 'rotate-90'
-        )}
-      />
+      <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
     </button>
   )
 }

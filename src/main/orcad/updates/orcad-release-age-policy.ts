@@ -1,5 +1,5 @@
-import { isPerfPrereleaseAppVersion } from '../../../shared/app-lifecycle/identity/app-version'
-import { MAIN_RELEASE_REPO, normalizeTagToVersion } from '../../../shared/updater/release-channel'
+import { isPerfPrereleaseAppVersion } from '#shared/app-lifecycle/identity/app-version'
+import { MAIN_RELEASE_REPO, normalizeTagToVersion } from '#shared/updater/release-channel'
 import {
   compareVersions,
   isPrereleaseVersion,
@@ -9,6 +9,8 @@ import { resolveOrcadReleaseBaseUrl } from './orcad-release-source'
 
 const RELEASE_AGE_FETCH_TIMEOUT_MS = 8_000
 const RELEASE_LIST_PAGE_SIZE = 50
+/** One page is about three weeks of releases; a delay can be up to 90 days. */
+const AGED_RELEASE_PAGE_LIMIT = 6
 const GITHUB_API_HEADERS = { Accept: 'application/vnd.github+json', 'User-Agent': 'Orca' }
 
 export type OrcadUpdatePolicyFetch = (input: string, init?: RequestInit) => Promise<Response>
@@ -68,10 +70,11 @@ export async function fetchOrcadReleasePublishedAtMs(
 export async function fetchQualifyingOrcadReleases(
   includePrerelease: boolean,
   fetchFn: OrcadUpdatePolicyFetch,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  page = 1
 ): Promise<DatedOrcadRelease[] | null> {
   const body = await fetchGithubJson(
-    `/repos/${MAIN_RELEASE_REPO}/releases?per_page=${RELEASE_LIST_PAGE_SIZE}`,
+    `/repos/${MAIN_RELEASE_REPO}/releases?per_page=${RELEASE_LIST_PAGE_SIZE}${page > 1 ? `&page=${page}` : ''}`,
     fetchFn,
     signal
   )
@@ -95,6 +98,31 @@ export async function fetchQualifyingOrcadReleases(
     releases.push({ version, publishedAtMs })
   }
   return releases
+}
+
+/** The newest stable release that has been public for `delayMs`: null when none has, undefined when
+ *  GitHub didn't say. Waiting for the newest of all to age would never end while releases keep coming. */
+export async function fetchNewestAgedOrcadRelease(
+  delayMs: number,
+  fetchFn: OrcadUpdatePolicyFetch,
+  signal?: AbortSignal
+): Promise<string | null | undefined> {
+  for (let page = 1; page <= AGED_RELEASE_PAGE_LIMIT; page += 1) {
+    const releases = await fetchQualifyingOrcadReleases(false, fetchFn, signal, page)
+    if (!releases) {
+      return undefined
+    }
+    const aged = releases.filter((release) => Date.now() - release.publishedAtMs >= delayMs)
+    if (aged.length > 0) {
+      return aged.reduce((newest, release) =>
+        compareVersions(release.version, newest.version) > 0 ? release : newest
+      ).version
+    }
+    if (releases.length === 0) {
+      break
+    }
+  }
+  return null
 }
 
 /** Matches desktop's minimumVersion delay bypass: allow the lowest release >= minimum when none has aged out. */

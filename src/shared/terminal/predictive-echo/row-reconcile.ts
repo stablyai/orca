@@ -149,7 +149,7 @@ export function isLiveRowUnchangedFromBaseline(
   return matchesLiveRangeFromBaseline(liveLine, baseline.chars, liveCursorX, 0, maxCol, scratch)
 }
 
-export function buildPredictedCells(
+function buildPredictedCells(
   baseline: RowBaseline,
   sim: RowSimState,
   viewportRow: number
@@ -173,7 +173,7 @@ export function buildPredictedCells(
   return cells
 }
 
-export function samePredictedCells(
+function samePredictedCells(
   left: readonly PredictedCell[],
   right: readonly PredictedCell[]
 ): boolean {

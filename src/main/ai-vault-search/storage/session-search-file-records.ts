@@ -4,12 +4,12 @@ import {
   type SessionSearchFileIdentity,
   type SessionSearchIndexedFile
 } from './session-search-file-cursor'
-import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import type { TranscriptSessionIdentity } from '../../ai-vault/transcripts/session-transcript-consumers'
 import { fileVersionStamp, type SessionFileCandidate } from '../../ai-vault/session-scanner-types'
 import type SyncDatabase from '../../sqlite/sync-database'
 import { EMPTY_CONTENT_HASH, type SessionContentHash } from './session-search-content-hash'
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { bumpIndexGeneration } from './session-search-index-generation'
 import type {
   AntigravityColumnUpdate,
@@ -77,10 +77,13 @@ export class SessionSearchFileRecords {
       return null
     }
     // Older indexes can carry half-pairs; only a complete identity can prove replacement.
-    if (identity && row.dev !== null && row.ino !== null) {
-      if (row.dev !== identity.dev || row.ino !== identity.ino) {
-        return null
-      }
+    if (
+      identity &&
+      row.dev !== null &&
+      row.ino !== null &&
+      (row.dev !== identity.dev || row.ino !== identity.ino)
+    ) {
+      return null
     }
     return {
       byteOffset: row.byte_offset === PARTIAL_FILE_CURSOR ? null : row.byte_offset,
@@ -163,7 +166,7 @@ export class SessionSearchFileRecords {
   updateSession(session: AiVaultSession, rowId: number, contentHash: SessionContentHash): void {
     this.updateSessionStmt ??= this.db.prepare(
       `UPDATE sessions SET agent = ?, session_id = ?, file_path = ?, codex_home = ?, title = ?,
-        cwd = ?, cwd_key = ?, branch = ?, created_at = ?, updated_at = ?, message_count = ?, resume_command = ?,
+        cwd = ?, cwd_key = ?, branch = ?, created_at = ?, updated_at = ?, message_count = ?, subagent_source = ?, resume_command = ?,
         content_hash = ?, content_hash_count = ? WHERE id = ?`
     )
     this.updateSessionStmt.run(
@@ -178,6 +181,7 @@ export class SessionSearchFileRecords {
       session.createdAt,
       session.updatedAt ?? (session.agent === 'cursor' ? session.modifiedAt : null),
       session.messageCount,
+      session.subagentSource ?? null,
       session.resumeCommand,
       contentHash.hash,
       contentHash.count,

@@ -1,6 +1,6 @@
 import type { RateLimitKnownError } from './rate-limit-user-facing-error-types'
 
-// Why: hosts send these provider sentences verbatim; rate-limit-provider-error-catalog.test.ts pins each one.
+// Why: hosts send these provider sentences verbatim.
 // Every regex is anchored with one unbounded group per slot, so matching stays linear in the message length.
 export const KNOWN_RATE_LIMIT_ERRORS_C: RateLimitKnownError[] = [
   {
@@ -95,6 +95,12 @@ export const KNOWN_RATE_LIMIT_ERRORS_C: RateLimitKnownError[] = [
     test: 'Muse usage is unavailable. Muse did not report a subscription allowance.',
     key: 'auto.lib.rateLimits.errors.museAllowanceNotReported',
     fallback: 'Muse usage is unavailable. Muse did not report a subscription allowance.'
+  },
+  {
+    test: 'Muse has not reported usage in this window yet. Usage appears after you next use Muse.',
+    key: 'auto.lib.rateLimits.errors.museUsageNotReported',
+    fallback:
+      'Muse has not reported usage in this window yet. Usage appears after you next use Muse.'
   },
   {
     test: /^OpenCode Go usage request failed \((\d+)\)$/,
@@ -236,6 +242,12 @@ export const KNOWN_RATE_LIMIT_ERRORS_C: RateLimitKnownError[] = [
     key: 'auto.lib.rateLimits.errors.antigravitySignedOut',
     fallback:
       'Antigravity usage is not available. Sign in with `agy` to report this account’s quota.'
+  },
+  {
+    test: 'Antigravity usage is not available. Orca could not confirm which account it belongs to. Refresh usage to try again.',
+    key: 'auto.lib.rateLimits.errors.antigravityAccountUnconfirmed',
+    fallback:
+      'Antigravity usage is not available. Orca could not confirm which account it belongs to. Refresh usage to try again.'
   },
   {
     test: 'Antigravity usage refresh was cancelled.',

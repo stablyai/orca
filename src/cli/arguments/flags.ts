@@ -1,12 +1,12 @@
 import { RuntimeClientError } from '../runtime/connection/types'
 import { REPEATED_FLAG_SEPARATOR } from './args'
 import { describeQuoteStrippedJsonFlag } from './quote-stripped-json-flag'
-import type { RepoKind } from '../../shared/repository/repo-types'
+import type { RepoKind } from '#shared/repository/repo-types'
 import {
   BROWSER_MOUSE_BUTTONS,
   isBrowserMouseButton,
   type BrowserMouseButton
-} from '../../shared/browser/browser-mouse-buttons'
+} from '#shared/browser/browser-mouse-buttons'
 
 export function getOptionalRepoKind(flags: Map<string, string | boolean>): RepoKind | undefined {
   // Why: callers default to git when kind is absent, so an empty --kind must fail instead of falling back.
@@ -267,16 +267,4 @@ export function getRequiredFiniteNumber(
     throw new RuntimeClientError('invalid_argument', `--${name} must be a valid number`)
   }
   return value
-}
-
-export function getOptionalNullableNumberFlag(
-  flags: Map<string, string | boolean>,
-  name: string
-): number | null | undefined {
-  const value = flags.get(name)
-  rejectValuelessFlag(value, name)
-  if (value === 'null') {
-    return null
-  }
-  return getOptionalNumberFlag(flags, name)
 }

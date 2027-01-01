@@ -5,7 +5,7 @@ description: Edit Markdown in Orca with a rich WYSIWYG editor, slash menu, GitHu
 
 import { ImagePlaceholder } from '@/components/docs/prose'
 
-Markdown files open in a rich editor by default — slash menu, toolbar, inline previews for images and code, internal link autocomplete. Choose your default Markdown view in Settings, or right-click the view switcher to set it. Toggle to raw Monaco whenever you want with `Cmd-Shift-M`.
+Markdown files open in a rich editor by default — slash menu, toolbar, inline previews for images and code, internal link autocomplete. Choose your default Markdown view in Settings, or right-click the view switcher to set it. Select **Source** in the editor header’s view switcher to edit raw Markdown in Monaco.
 
 Orca registers Markdown files as an available **Open With** app on macOS, Windows, and Linux without taking over your existing default editor. Choose Orca from your operating system's file association menu when you want to open a file in the rich editor.
 
@@ -38,13 +38,15 @@ In-editor markdown search respects rendered text, not raw markdown — so search
 
 When you're reviewing markdown in Orca's rich editor, select rendered text to add an annotation without switching back to raw markdown. Orca keeps the note tied to the selected source range so it can show the comment while you continue editing the rendered document.
 
-**Add Review Note** is a remappable shortcut (`Cmd+Shift+A` / `Ctrl+Shift+A` by default under [Settings → Shortcuts](/docs/settings)).
+**Add review note** is a remappable shortcut (`Cmd+Shift+A` / `Ctrl+Shift+A` by default under [Settings → Keyboard shortcuts](/docs/settings)).
 
 ## Front matter
 
-YAML and TOML front matter is shown in the rich editor and rendered preview by default so docs and static-site posts expose their metadata without switching to raw markdown. Open the editor's **More actions** (`…`) menu and choose **Hide front matter** when you want the body-only view; the same menu toggles it back to **Show front matter**. The toggle is per-file, so hiding it on one document doesn't hide it on the rest.
+YAML and TOML front matter is shown in the rich editor and rendered preview by default so docs and static-site posts expose their metadata without switching to raw markdown. Open the editor's **More actions** (`…`) menu and clear **Front Matter** when you want the body-only view; the same menu turns it back on. The toggle is per-file, so hiding it on one document doesn't hide it on the rest.
 
 ## Tables
+
+Paste copied spreadsheet cells into the rich editor to create an editable table.
 
 In rich markdown tables:
 
@@ -57,7 +59,9 @@ In rich markdown tables:
 
 Use **Shift-Tab** to unindent a list item or the selected lines of a code block.
 
-When the caret is in a table, the rich-editor toolbar shows one-click **row and column insert/delete** controls. Right-click a table cell for the same structure commands in the context menu (the Table submenu only appears when the target is a table cell).
+When the caret is in a table, the rich-editor toolbar shows one-click **row and column insert/delete** controls. Right-click a table cell for the same structure commands in the context menu (the Table submenu only appears when the target is a table cell). You can also add or remove checkboxes inside Markdown table cells from the toolbar and checklist commands; click a checkbox to check or uncheck it.
+
+In Markdown preview, wide tables size columns from their text and scroll sideways instead of squashing their columns.
 
 ## Table of contents
 
@@ -65,4 +69,4 @@ For long documents, click the **Table of Contents** button (tree icon) in the ed
 
 ## Share as artifact
 
-From the editor header, **Share as artifact** publishes the open Markdown file as a public view link through your signed-in Orca account. Files up to **10 MiB** are supported. Requires **Settings → Artifacts → Allow publishing public artifact links** (on by default for new profiles). Republish updates the same link when Orca still has the mapping; manage or delete links from the sidebar **Artifacts** page. Agents and scripts can use `orca artifacts share|update|list|delete` — see [CLI reference → Artifacts](/docs/cli/reference#artifacts).
+From the editor header, **Share as artifact** publishes the open Markdown file as a public view link through your signed-in Orca account. Files up to **10 MiB** are supported. Requires **Settings → Sharing → Artifacts → Allow publishing public artifact links** (on by default for new profiles). Republish updates the same link when Orca still has the mapping; manage or delete links from the sidebar **Artifacts** page. Agents and scripts can use `orca artifacts share|update|list|delete` — see [CLI reference → Artifacts](/docs/cli/reference#artifacts).

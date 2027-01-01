@@ -1,4 +1,4 @@
-import { isDirectorResolutionFailure } from '../../../../src/shared/remote-runtime/relay/client/relay-director-fallback'
+import { isDirectorResolutionFailure } from '#shared/remote-runtime/relay/client/relay-director-fallback'
 import { ReplacementAuthenticationTimeoutError } from './replacement-session-authentication'
 
 /** The phone's director-class failures: the shared ones, plus a replacement session that went quiet. */

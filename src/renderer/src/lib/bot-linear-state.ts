@@ -1,12 +1,9 @@
 // Each host account's Linear links as Orca Cloud reports them, read on demand and shared by every
 // Linear surface for that host (createConnectorHostState).
-import {
-  BOT_LINEAR_OFF,
-  type ConnectorLinearState
-} from '../../../shared/connector-bot-linear-contract'
-import { BOT_SLACK_DESKTOP_ERRORS } from '../../../shared/connector-bot-slack-contract'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { botLinearWorkspaces } from '../../../shared/bot-types'
+import { BOT_LINEAR_OFF, type ConnectorLinearState } from '#shared/connector-bot-linear-contract'
+import { BOT_SLACK_DESKTOP_ERRORS } from '#shared/connector-bot-slack-contract'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { botLinearWorkspaces } from '#shared/bot-types'
 import { botsExpect } from './bot-catalog-snapshot'
 import { botLinearCalls } from './bot-connector-host-calls'
 import { connectorReturnUrl } from './browser-return-watch'
@@ -78,4 +75,3 @@ export const awaitLinearChange = linear.awaitChange
 export const useBotLinearRead = linear.useRead
 export const useBotLinear = linear.useView
 export const useLinearAwait = linear.useAwait
-export const readLinearAwait = linear.readAwait

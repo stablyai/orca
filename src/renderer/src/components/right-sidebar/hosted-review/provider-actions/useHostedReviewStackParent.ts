@@ -1,23 +1,24 @@
 import { useEffect, useState } from 'react'
-import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { HostedReviewInfo } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import {
   hostedReviewBaseNeedsRemoteNames,
   normalizeHostedReviewBaseRef,
   normalizeHostedReviewHeadRef
-} from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
+} from '#shared/source-control/hosted-review/hosted-review-refs'
 
 export type HostedReviewStackParent = Pick<HostedReviewInfo, 'number' | 'url'>
 
 type FetchHostedReviewForBranch = (
   repoPath: string,
   branch: string,
-  options?: { repoId?: string; active?: boolean }
+  options?: { repoId?: string; repoOwnerExecutionHostId?: string; active?: boolean }
 ) => Promise<HostedReviewInfo | null>
 
 type UseHostedReviewStackParentOptions = {
   enabled: boolean
   repoPath: string
   repoId?: string | null
+  repoOwnerExecutionHostId?: string | null
   base: string
   /** Only the repo default skips stack lookup; a child worktree’s own base remains a valid stack parent. */
   repoDefaultBase?: string | null
@@ -36,6 +37,7 @@ export function useHostedReviewStackParent({
   enabled,
   repoPath,
   repoId,
+  repoOwnerExecutionHostId,
   base,
   repoDefaultBase,
   head,
@@ -51,7 +53,9 @@ export function useHostedReviewStackParent({
     normalizedBase.length > 0 &&
     normalizedBase !== normalizedDefault &&
     normalizedBase !== normalizedHead
-  const lookupKey = canLookup ? `${repoId ?? repoPath}:${normalizedBase}` : null
+  const lookupKey = canLookup
+    ? `${repoOwnerExecutionHostId ?? ''}:${repoId ?? repoPath}:${normalizedBase}`
+    : null
   const [settled, setSettled] = useState<SettledLookup | null>(null)
 
   useEffect(() => {
@@ -62,6 +66,7 @@ export function useHostedReviewStackParent({
     const timer = setTimeout(() => {
       void fetchHostedReviewForBranch(repoPath, normalizedBase, {
         ...(repoId ? { repoId } : {}),
+        ...(repoOwnerExecutionHostId ? { repoOwnerExecutionHostId } : {}),
         active: true
       }).then(
         (review) => {
@@ -86,7 +91,14 @@ export function useHostedReviewStackParent({
       cancelled = true
       clearTimeout(timer)
     }
-  }, [fetchHostedReviewForBranch, lookupKey, normalizedBase, repoId, repoPath])
+  }, [
+    fetchHostedReviewForBranch,
+    lookupKey,
+    normalizedBase,
+    repoId,
+    repoOwnerExecutionHostId,
+    repoPath
+  ])
 
   return lookupKey && settled?.key === lookupKey ? settled.review : null
 }

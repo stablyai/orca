@@ -3,8 +3,7 @@
 import { useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
 import { ShieldAlert, TriangleAlert } from 'lucide-react-native'
-import type { BotShareFlagSpot } from '../../../../src/shared/bots/bot-share-flag-spots'
-import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
+import type { BotShareFlagSpot } from '../../../../src/shared/bots/sharing/bot-share-flag-spots'
 import { ListRow } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { SettingsNote } from '../../settings/settings-screen-frame'
@@ -14,6 +13,7 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { botShareErrorMessage, botShareFlagLabel, botShareFlagWhere } from './bot-share-copy'
 import { botShareView, type PhoneSharePartFile } from './bot-share-operations'
+import { WaitSpinner } from '../../components/feedback/WaitSpinner'
 
 /** A flag's line under an item: red for a secret, amber otherwise. */
 export function FlagLine(props: { secret: boolean; children: string }) {
@@ -83,11 +83,7 @@ export function SharePartFiles(props: {
     return <SettingsNote error>{error}</SettingsNote>
   }
   if (!files) {
-    return (
-      <View style={styles.loading}>
-        <LoadingSpinner size={18} color={colors.textMuted} />
-      </View>
-    )
+    return <WaitSpinner color={colors.textMuted} style={styles.loading} />
   }
   return <ShareFileList files={files} showNames={props.showNames} />
 }
@@ -167,7 +163,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   binary: { fontSize: 13, color: colors.textMuted, paddingHorizontal: spacing.xs },
   box: {
     backgroundColor: colors.sheetGroup,
-    borderRadius: radii.surface,
+    borderRadius: radii.group,
     borderWidth: 1,
     borderColor: colors.borderSubtle,
     padding: spacing.md

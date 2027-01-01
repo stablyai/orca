@@ -1,26 +1,35 @@
 import type { Dirent } from 'node:fs'
 import { lstat, readdir, readFile, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
-import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { isPathInsideOrEqual } from '../../../../shared/file-access/cross-platform-path'
-import { resolveGitMetadataPath } from '../../../../shared/git/metadata/git-metadata-path'
-import { parseGitdirMarkerPayload } from '../../../../shared/git/metadata/gitdir-marker-payload'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
+import { resolveGitMetadataPath } from '#shared/git/metadata/git-metadata-path'
+import { parseGitdirMarkerPayload } from '#shared/git/metadata/gitdir-marker-payload'
+import { CHECKPOINT_REFS_PREFIX } from '../../../native-chat/checkpoints/git/git-checkpoint-env'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import type { GitExecOptions } from '../../command-runner/git-exec-options'
 import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import { isValidGitDirectory } from '../../source-control/resolve-git-dir'
 import { getErrorCode } from '../worktree-operation-options'
+import { isHiddenTrackedFile } from './hidden-tracked-edits'
 
 // Bounds the Git processes one removal check runs at once across submodules.
 export const SUBMODULE_CHECK_CONCURRENCY = 4
 // Past this many submodule directories the scan gives up and Git's refusal stands.
 const MAX_SCANNED_DIRECTORIES = 10_000
+// A deinitialized parent removes nested checkouts, so never chdir to a recorded core.worktree.
+const GIT_DIR_ARGS = ['--git-dir=.', '--work-tree=.'] as const
 
 type RepositoryScan = { repositories: Set<string>; directories: number }
 
+export type SubmoduleCheckout = { path: string; hasHiddenFiles: boolean }
+
 /** What `git worktree remove --force` would delete beyond the worktree's own files. */
-type WorktreeSubmodules = { checkouts: string[]; repositories: Set<string> }
+type WorktreeSubmodules = {
+  checkouts: SubmoduleCheckout[]
+  repositories: Set<string>
+}
 
 /**
  * Every checked-out submodule, and every submodule repository under the worktree's admin directory
@@ -38,18 +47,21 @@ export async function readWorktreeSubmodules(
     return null
   }
   // Repositories embedded in, or relocated by, a checkout are reachable only through its gitlinks.
-  const checkouts: string[] = []
+  const checkouts: SubmoduleCheckout[] = []
   let level = [checkoutRoot]
   while (level.length > 0) {
-    const found = await mapWithConcurrency(level, SUBMODULE_CHECK_CONCURRENCY, (checkout) =>
-      readCheckedOutSubmodules(checkout, execution)
-    )
+    const found = await mapWithConcurrency(level, SUBMODULE_CHECK_CONCURRENCY, async (checkout) => {
+      const { gitlinks, hasHiddenFiles } = await readCheckoutIndex({ ...execution, cwd: checkout })
+      if (checkout !== checkoutRoot) {
+        checkouts.push({ path: checkout, hasHiddenFiles })
+      }
+      return readCheckedOutSubmodules(checkout, gitlinks, execution.wslDistro)
+    })
     level = []
     for (const { submodule, repository } of found.flat()) {
       if (++scan.directories > MAX_SCANNED_DIRECTORIES) {
         return null
       }
-      checkouts.push(submodule)
       level.push(submodule)
       if (
         deletedRoots.some((root) => isPathInsideOrEqual(root, repository)) &&
@@ -65,19 +77,17 @@ export async function readWorktreeSubmodules(
 /**
  * True when a non-tag ref (HEAD, branches, stash, notes, tool refs) or an entry of the HEAD, refs/stash
  * or local branch reflogs is not reachable from the remote-tracking refs. Known limit: a commit only a
- * local tag reaches is not protected.
+ * local tag reaches is not protected. A chat checkpoint that adds nothing to its parent counts as that parent.
  */
 export async function hasUnpushedLocalCommits(
   repository: string,
   execution: GitExecOptions
 ): Promise<boolean> {
-  // A deinitialized parent removes nested checkouts, so never chdir to a recorded core.worktree.
   const repositoryExecution = { ...execution, cwd: repository }
-  const gitDirArgs = ['--git-dir=.', '--work-tree=.']
   // A glob without wildcards implies a trailing /*, so the bracket matches refs/stash exactly.
   const { stdout: reflogCommits } = await gitExecFileAsync(
     [
-      ...gitDirArgs,
+      ...GIT_DIR_ARGS,
       'rev-list',
       '--walk-reflogs',
       'HEAD',
@@ -87,32 +97,91 @@ export async function hasUnpushedLocalCommits(
     ],
     repositoryExecution
   )
+  if (!(await reachesUnpushedCommit(reflogCommits, [], repositoryExecution))) {
+    return false
+  }
+  const checkpointHistory = await readCheckpointHistory(repositoryExecution)
+  return (
+    checkpointHistory === null ||
+    reachesUnpushedCommit(
+      `${checkpointHistory.join('\n')}\n${reflogCommits}`,
+      [`--exclude=${CHECKPOINT_REFS_PREFIX}/*`],
+      repositoryExecution
+    )
+  )
+}
+
+async function reachesUnpushedCommit(
+  commits: string,
+  excludeArgs: readonly string[],
+  execution: GitExecOptions
+): Promise<boolean> {
   const { stdout } = await gitExecFileAsync(
     [
-      ...gitDirArgs,
+      ...GIT_DIR_ARGS,
       'rev-list',
       '--stdin',
       '--max-count=1',
       '--exclude=refs/tags/*',
+      ...excludeArgs,
       '--all',
       '--not',
       '--remotes'
     ],
-    { ...repositoryExecution, stdin: reflogCommits }
+    { ...execution, stdin: commits }
   )
   return stdout.trim() !== ''
+}
+
+/**
+ * Every checkpoint commit, with its single parent in place of one that has the parent's tree;
+ * null when there is none to replace.
+ */
+async function readCheckpointHistory(execution: GitExecOptions): Promise<string[] | null> {
+  const { stdout } = await gitExecFileAsync(
+    [
+      ...GIT_DIR_ARGS,
+      'for-each-ref',
+      '--format=%(objectname) %(tree) %(parent)',
+      CHECKPOINT_REFS_PREFIX
+    ],
+    execution
+  )
+  const checkpoints = stdout
+    .split(/\r?\n/)
+    .filter(Boolean)
+    .map((line) => {
+      const [commit = '', tree = '', parent = '', ...otherParents] = line.split(' ')
+      return { commit, tree, parent: otherParents.length === 0 ? parent : '' }
+    })
+  const children = checkpoints.filter(({ tree, parent }) => tree && parent)
+  if (children.length === 0) {
+    return null
+  }
+  const { stdout: parentTrees } = await gitExecFileAsync(
+    [...GIT_DIR_ARGS, 'cat-file', '--batch-check=%(objectname)'],
+    { ...execution, stdin: children.map(({ parent }) => `${parent}^{tree}\n`).join('') }
+  )
+  const trees = parentTrees.split(/\r?\n/)
+  const parentOfUnchanged = new Map(
+    children
+      .filter(({ tree }, index) => tree === trees[index])
+      .map(({ commit, parent }) => [commit, parent])
+  )
+  return parentOfUnchanged.size === 0
+    ? null
+    : checkpoints.map(({ commit }) => parentOfUnchanged.get(commit) ?? commit)
 }
 
 /** The checkout's checked-out gitlinks and their repositories; the marker reads run together. */
 async function readCheckedOutSubmodules(
   checkout: string,
-  execution: GitExecOptions
+  gitlinks: string[],
+  wslDistro: string | undefined
 ): Promise<{ submodule: string; repository: string }[]> {
-  const submodules = (await readGitlinkPaths({ ...execution, cwd: checkout })).map((gitlink) =>
-    join(checkout, gitlink)
-  )
+  const submodules = gitlinks.map((gitlink) => join(checkout, gitlink))
   const repositories = await Promise.all(
-    submodules.map((submodule) => readSubmoduleRepository(submodule, execution.wslDistro))
+    submodules.map((submodule) => readSubmoduleRepository(submodule, wslDistro))
   )
   return submodules.flatMap((submodule, index) => {
     const repository = repositories[index]
@@ -198,17 +267,22 @@ async function readDirectoryEntries(directory: string): Promise<Dirent[]> {
   }
 }
 
-/** Stream the index keeping only gitlinks; a large repository's full listing exceeds the buffered cap. */
-export async function readGitlinkPaths(execution: GitExecOptions): Promise<string[]> {
+/** Detect hidden entries during the gitlink scan so ordinary checkouts need no extra Git child. */
+export async function readCheckoutIndex(
+  execution: GitExecOptions
+): Promise<{ gitlinks: string[]; hasHiddenFiles: boolean }> {
   const { cwd, env, wslDistro, signal, admissionTier, timeout } = execution
   const gitlinks: string[] = []
-  const keepGitlink = (entry: string): void => {
-    if (entry.startsWith('160000 ')) {
+  let hasHiddenFiles = false
+  const readEntry = (entry: string): void => {
+    if (entry.startsWith('160000 ', 2)) {
       gitlinks.push(entry.slice(entry.indexOf('\t') + 1))
+    } else if (!hasHiddenFiles && isHiddenTrackedFile(entry)) {
+      hasHiddenFiles = true
     }
   }
   let carry = ''
-  await gitStreamStdout(['ls-files', '--stage', '-z'], {
+  await gitStreamStdout(['ls-files', '-v', '--stage', '-z'], {
     cwd,
     env,
     wslDistro,
@@ -221,9 +295,9 @@ export async function readGitlinkPaths(execution: GitExecOptions): Promise<strin
     onStdout: (chunk) => {
       const entries = (carry + chunk).split('\0')
       carry = entries.pop() ?? ''
-      entries.forEach(keepGitlink)
+      entries.forEach(readEntry)
     }
   })
-  keepGitlink(carry)
-  return gitlinks
+  readEntry(carry)
+  return { gitlinks, hasHiddenFiles }
 }

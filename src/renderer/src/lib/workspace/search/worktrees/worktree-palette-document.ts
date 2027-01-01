@@ -1,14 +1,11 @@
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { issueCacheKey as getIssueCacheKey } from '@/store/github/cache/cache-identity'
-import { getWorktreeGitHubIssueRepository } from '../../../../../../shared/worktree/github-issue-repository'
-import {
-  buildPaletteDocument,
-  type PaletteDocument
-} from '../../../../../../shared/palette-match/palette-document'
-import type { PaletteComposedEvidence } from '../../../../../../shared/palette-match/evidence-composer'
+import { getWorktreeGitHubIssueRepository } from '#shared/worktree/github-issue-repository'
+import { buildPaletteDocument, type PaletteDocument } from '#shared/palette-match/palette-document'
+import type { PaletteComposedEvidence } from '#shared/palette-match/evidence-composer'
 import {
   buildWorktreeAttachmentEvidence,
   buildWorktreeAutomationEvidence,
@@ -23,12 +20,12 @@ import {
   resolveWorktreeBranchLabel,
   resolveWorktreeDisplayName
 } from '../../display/worktree-default-display-name'
-import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import { getWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
-import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import { isGitHubPRSuppressed } from '../../../../../../shared/worktree/hosted-review/github-pr-suppression'
+import type { HostedReviewInfo } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import type { Repo } from '#shared/repository/repo-types'
+import { getWorkspaceAttachments } from '#shared/workspace-attachments/workspace-attachments'
+import { getWorkspaceAttachmentKey } from '#shared/workspace-attachments/workspace-attachment-normalization'
+import type { Worktree } from '#shared/worktree/types'
+import { isGitHubPRSuppressed } from '#shared/worktree/hosted-review/github-pr-suppression'
 import {
   getPaletteWorktreeIdentity,
   resolvePaletteRepoForWorktree
@@ -39,16 +36,16 @@ export const WORKTREE_PALETTE_BRANCH_FIELD_ID = 'branch'
 export const WORKTREE_PALETTE_REPO_FIELD_ID = 'repo'
 export const WORKTREE_PALETTE_HOST_FIELD_ID = 'host'
 
-export type PRCacheEntry = { data?: { number: number; title: string } | null } | undefined
-export type IssueCacheEntry = { data?: { number: number; title: string } | null } | undefined
+type PRCacheEntry = { data?: { number: number; title: string } | null } | undefined
+type IssueCacheEntry = { data?: { number: number; title: string } | null } | undefined
 
 /**
  * `board` is the Kanban profile: cards may only be filtered by text printed on
  * them, so palette-only evidence such as ports and reviews is excluded.
  */
-export type WorktreePaletteEvidencePolicy = 'palette' | 'board'
+type WorktreePaletteEvidencePolicy = 'palette' | 'board'
 
-export type WorktreePaletteDocumentSources = {
+type WorktreePaletteDocumentSources = {
   repoMap: ReadonlyMap<string, Repo>
   repoMapByHostIdentity?: ReadonlyMap<string, Repo>
   prCache?: Record<string, PRCacheEntry> | null
@@ -106,16 +103,15 @@ function resolveIssueTitle(
   if (worktree.linkedIssue == null || !repo || !sources.issueCache) {
     return ''
   }
-  const key = getIssueCacheKey(
-    repo.path,
-    repo.id,
-    worktree.linkedIssue,
-    undefined,
-    repo.connectionId,
-    repo.executionHostId,
-    false,
-    getWorktreeGitHubIssueRepository(worktree)
-  )
+  const key = getIssueCacheKey({
+    repoPath: repo.path,
+    repoId: repo.id,
+    issueNumber: worktree.linkedIssue,
+    connectionId: repo.connectionId,
+    executionHostId: repo.executionHostId,
+    hasRepoOwner: false,
+    ownerRepo: getWorktreeGitHubIssueRepository(worktree)
+  })
   return sources.issueCache[key]?.data?.title ?? ''
 }
 
@@ -160,7 +156,7 @@ function buildEvidence(
   return units.filter((unit): unit is PaletteComposedEvidence => unit !== null)
 }
 
-export function buildWorktreePaletteDocument(
+function buildWorktreePaletteDocument(
   worktree: Worktree,
   sources: WorktreePaletteDocumentSources
 ): PaletteDocument {

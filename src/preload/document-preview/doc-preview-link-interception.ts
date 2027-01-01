@@ -1,10 +1,7 @@
 // Runs in the isolated world so page scripts cannot access the link reporter or its listeners.
-import type { DocPreviewLinkModifiers } from '../../shared/document-preview/doc-preview-scheme'
+import type { DocPreviewLinkModifiers } from '#shared/document-preview/doc-preview-scheme'
 
-export type DocPreviewExternalLinkReporter = (
-  url: string,
-  modifiers: DocPreviewLinkModifiers
-) => void
+type DocPreviewExternalLinkReporter = (url: string, modifiers: DocPreviewLinkModifiers) => void
 
 // Keep this literal: shared imports emit chunk requires the sandboxed preload cannot load.
 export const PRELOAD_DOC_PREVIEW_LINK_CLICK_CHANNEL = 'docPreview:linkClick'
@@ -96,10 +93,29 @@ function isSameSchemeAsDocument(href: string): boolean {
   }
 }
 
-export function handleDocPreviewLinkClick(
-  event: Event,
-  report: DocPreviewExternalLinkReporter
-): void {
+function opensNewWindow(element: EventTarget): boolean {
+  return (
+    readAttribute(element, 'target')?.trim().toLowerCase() === '_blank' &&
+    readAttribute(element, 'download') === null
+  )
+}
+
+// The guest policy denies every new window, so a sibling meant for a new tab opens here instead.
+function openInPlaceUnlessCanceled(click: Event, href: string): void {
+  // Added per click so it runs after every page handler, including those on window.
+  window.addEventListener(
+    'click',
+    (event) => {
+      if (event === click && !event.defaultPrevented) {
+        event.preventDefault()
+        window.location.assign(href)
+      }
+    },
+    { once: true }
+  )
+}
+
+function handleDocPreviewLinkClick(event: Event, report: DocPreviewExternalLinkReporter): void {
   // Only user clicks may open external links.
   if (!event.isTrusted) {
     return
@@ -114,6 +130,9 @@ export function handleDocPreviewLinkClick(
   }
   // Let the guest navigate sibling preview documents to preserve its history.
   if (isSameSchemeAsDocument(anchor.href)) {
+    if (opensNewWindow(anchor.element)) {
+      openInPlaceUnlessCanceled(event, anchor.href)
+    }
     return
   }
   event.preventDefault()
@@ -124,7 +143,7 @@ export function handleDocPreviewLinkClick(
   })
 }
 
-export function handleDocPreviewLinkAuxClick(event: MouseEvent): void {
+function handleDocPreviewLinkAuxClick(event: MouseEvent): void {
   if (!event.isTrusted || event.button !== 1) {
     return
   }

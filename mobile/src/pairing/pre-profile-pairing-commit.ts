@@ -1,8 +1,8 @@
-import type { PairingOffer } from '../../../src/shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+import type { PairingOffer } from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import type {
   DeviceCredentialInstalled,
   MobileRelayEndpoint
-} from '../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
+} from '#shared/remote-runtime/relay/mobile-relay-credential-contract'
 import type { savePairedHost } from '../host-catalog/host-store'
 import type { activateHostDeviceKey } from '../host-credentials/host-device-key-store'
 import type { HostStatusReply } from '../transport/hosts/host-status-reply-schema'
@@ -67,6 +67,7 @@ export async function commitDirectPairingResult(args: {
   offer: PairingOffer
   hostId: string
   hostName: string
+  openedBy?: string
   now: number
   client: PairingCandidateClient
   status: HostStatusReply | null
@@ -92,7 +93,10 @@ export async function commitDirectPairingResult(args: {
   })
   assertPairingActive(args.isDisposed)
   await commitPairedHostWithDeviceKey({
-    host: { ...directHost(args.offer, args.hostId, args.hostName, args.now), deviceToken },
+    host: {
+      ...directHost(args.offer, args.hostId, args.hostName, args.now, args.openedBy),
+      deviceToken
+    },
     registeredKey,
     activateDeviceKey: args.dependencies.activateDeviceKey,
     savePairedHost: args.dependencies.savePairedHost

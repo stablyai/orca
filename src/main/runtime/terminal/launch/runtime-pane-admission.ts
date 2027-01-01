@@ -1,36 +1,40 @@
-import { paneSessionPartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import { paneSessionPartition } from '#shared/workspace-session/teammate-homes-session-partition'
 import type { TerminalCreateOptions } from './terminal-create-options'
 import {
   isAgentLaunchHoldingPane,
   trackRunningAgentLaunchPane
 } from '../../../agent-launch/agent-launch-pane-attachment'
-import { PaneOwnerContentionError } from '../../../ipc/pty/pane/pane-spawn-operation'
+import { PaneOwnerContentionError } from '../../../providers/pty/pane-owner-contention-error'
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { collectLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+} from '#shared/execution-host/execution-host'
+import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import {
+  trackSplitRatios,
+  type SplitRollback
+} from '../../../persistence/terminal-topology/pane-admission/pending-split-ratios'
 import type {
   TerminalPaneAdmission,
   TerminalPaneAdmissionOutcome
 } from '../../../persistence/terminal-topology/pane-admission/terminal-pane-admission'
-import type { LayoutRefusalCode } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import type { LayoutRefusalCode } from '#shared/workspace-layout/workspace-layout-command-types'
 import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import type { PaneResumeOutcome } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { PaneResumeOutcome } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import {
   paneStartFailure,
   type PaneResumeOutcomes,
   type PaneStartStatuses
 } from '../surface/pane-start-statuses'
-import { TERMINAL_PANE_CLOSED } from '../../../../shared/workspace-layout/closed-pane-spawn-refusal'
+import { TERMINAL_PANE_CLOSED } from '#shared/workspace-layout/closed-pane-spawn-refusal'
 import { noteCallerOpenedTerminal } from '../../rpc/server/pairing/paired-terminal-creators'
 import { tabListOfPty } from '../../session-tabs/person/person-workspace-target'
 
 type Spawn = NonNullable<RuntimePtyController['spawn']>
 type PaneStartStatusSink = Pick<PaneStartStatuses, 'set' | 'clear'>
 /** Main-owned/keepOnFailure panes retain failed start status. Each start clears prior resume outcome; only resumesSleepingRecord publishes a new one. */
-export type PaneStartArgs = {
+type PaneStartArgs = {
   startStatus?: {
     sink: PaneStartStatusSink
     keepOnFailure: boolean
@@ -41,18 +45,20 @@ export type PaneStartArgs = {
   }
 }
 type AdmittedSpawnArgs = Parameters<Spawn>[0] & {
+  splitRollback?: SplitRollback
   worktreeId: string
   tabId: string
   leafId: string
   /** The group a new tab joins; a split stays in its parent's. */
   groupId?: string
   afterTabId?: string
+  index?: number
 }
 /** Spawn inputs looked up only once the pane is written, so main's frame shows it without waiting on them. */
 type AfterAdmission = () => Promise<Partial<Parameters<Spawn>[0]>>
 
 /** The pane its placement names: a new tab, or a split beside its parent pane. */
-function admissionFor(args: AdmittedSpawnArgs): TerminalPaneAdmission {
+function admissionFor(args: AdmittedSpawnArgs, equalize?: boolean): TerminalPaneAdmission {
   const { tabId, leafId, placement } = args
   const workspace = tabListOfPty(args)
   if (placement?.kind === 'split') {
@@ -63,6 +69,8 @@ function admissionFor(args: AdmittedSpawnArgs): TerminalPaneAdmission {
       tabId,
       leafId: parentLeafId,
       direction,
+      ...(equalize ? { equalize } : {}),
+      ...(args.splitRollback ? { splitRollback: args.splitRollback } : {}),
       newLeafId: leafId
     }
   }
@@ -74,6 +82,7 @@ function admissionFor(args: AdmittedSpawnArgs): TerminalPaneAdmission {
     leafId,
     ...(args.groupId ? { groupId: args.groupId } : {}),
     ...(args.afterTabId ? { afterTabId: args.afterTabId } : {}),
+    ...(args.index !== undefined ? { index: args.index } : {}),
     ...(row?.viewMode ? { viewMode: row.viewMode } : {}),
     ...(row?.customTitle ? { title: row.customTitle } : {}),
     ...(args.cwd || args.launchAgent || args.launchRuntime?.pty.shellOverride
@@ -94,7 +103,7 @@ function paneStillWritten(
   store: RuntimeStore | null | undefined,
   args: AdmittedSpawnArgs
 ): boolean {
-  const layout = store?.getWorkspaceSession?.(hostIdOf(args))?.terminalLayoutsByTabId?.[args.tabId]
+  const layout = store?.getWorkspaceSession(hostIdOf(args)).terminalLayoutsByTabId?.[args.tabId]
   return collectLeafIds(layout?.root).includes(args.leafId)
 }
 
@@ -112,7 +121,7 @@ export async function withdrawRuntimePane(
 }
 
 /** Withdrawal is not user close and stops no launch; stillStarting preserves already-bound or starting panes. */
-export async function withdrawAdmittedPane(
+async function withdrawAdmittedPane(
   store: RuntimeStore | null | undefined,
   admission: TerminalPaneAdmission,
   hostId: string | undefined,
@@ -123,22 +132,25 @@ export async function withdrawAdmittedPane(
     type: 'closePane' as const,
     workspace: admission.workspace,
     tabId: admission.tabId,
+    ...(admission.type === 'splitPane' && admission.splitRollback
+      ? { splitRollback: admission.splitRollback }
+      : {}),
     leafId
   }
-  return store?.withdrawTerminalPane?.(pane, hostId, stillStarting)
+  return store?.parts.ptyBindings?.withdrawTerminalPane?.(pane, hostId, stillStarting)
 }
 
 /** Writes a pane the runtime asks for into main's copy; what fills it is the caller's. */
-export async function admitRuntimePane(
+async function admitRuntimePane(
   store: RuntimeStore | null | undefined,
   admission: TerminalPaneAdmission,
   hostId: string | undefined
 ): Promise<TerminalPaneAdmissionOutcome | undefined> {
-  return store?.admitTerminalPane?.(admission, hostId)
+  return store?.parts.ptyBindings?.admitTerminalPane?.(admission, hostId)
 }
 
-/** Admit before starting (design 4.1); withdraw failed newly admitted panes unless keepOnFailure retains the error surface. */
-export async function startInAdmittedPane<T>(
+/** Admit before starting; withdraw failed newly admitted panes unless keepOnFailure retains the error surface. */
+async function startInAdmittedPane<T>(
   store: RuntimeStore | null | undefined,
   admission: TerminalPaneAdmission,
   hostId: string | undefined,
@@ -146,6 +158,10 @@ export async function startInAdmittedPane<T>(
   keepOnFailure = false
 ): Promise<{ outcome: TerminalPaneAdmissionOutcome | undefined; result: T }> {
   const outcome = await admitRuntimePane(store, admission, hostId)
+  const finish =
+    outcome === 'admitted' && store && admission.type === 'splitPane' && admission.splitRollback
+      ? trackSplitRatios(store, hostId, admission, admission.splitRollback)
+      : undefined
   try {
     return { outcome, result: await start(outcome) }
   } catch (error) {
@@ -153,6 +169,8 @@ export async function startInAdmittedPane<T>(
       await withdrawAdmittedPane(store, admission, hostId)
     }
     throw error
+  } finally {
+    finish?.()
   }
 }
 
@@ -174,11 +192,21 @@ export async function spawnInAdmittedPane(
   controller: Pick<RuntimePtyController, 'spawn'>,
   {
     startStatus,
+    equalize,
     afterAdmission,
     ...args
-  }: AdmittedSpawnArgs & PaneStartArgs & { afterAdmission?: AfterAdmission }
+  }: AdmittedSpawnArgs & PaneStartArgs & { afterAdmission?: AfterAdmission; equalize?: boolean }
 ): ReturnType<Spawn> {
-  const { groupId: _groupId, afterTabId: _afterTabId, ...spawnArgs } = args
+  if (equalize && args.placement?.kind === 'split') {
+    args.splitRollback ??= {}
+  }
+  const {
+    groupId: _groupId,
+    afterTabId: _afterTabId,
+    index: _index,
+    splitRollback: _splitRollback,
+    ...spawnArgs
+  } = args
   const paneKey = `${args.tabId}:${args.leafId}`
   let admittedAs: TerminalPaneAdmissionOutcome | undefined
   startStatus?.sink.set(paneKey, { status: 'starting' })
@@ -243,7 +271,7 @@ export async function spawnInAdmittedPane(
         ? { outcome: undefined, result: await start(undefined) }
         : await startInAdmittedPane(
             store,
-            admissionFor(args),
+            admissionFor(args, equalize),
             hostIdOf(args),
             start,
             startStatus?.keepOnFailure
@@ -267,7 +295,8 @@ export async function spawnInAdmittedPane(
       (disposition === 'retained' ||
         ((startStatus.keepOnFailure || admittedAs === 'exists') && paneStillWritten(store, args)))
     ) {
-      startStatus.sink.set(paneKey, paneStartFailure(shown))
+      const automatic = spawnArgs.spawnIntent === 'automatic-restore'
+      startStatus.sink.set(paneKey, paneStartFailure(shown, automatic))
     } else {
       startStatus?.sink.clear(paneKey)
     }

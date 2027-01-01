@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { salvagedOptional } from '../../../../src/shared/validation/zod-salvage'
+import { salvagedOptional } from '#shared/validation/zod-salvage'
 
 // Ownership routes writes: unreadable routing members must fail, since salvaging them to absent could send a remote mutation locally.
 

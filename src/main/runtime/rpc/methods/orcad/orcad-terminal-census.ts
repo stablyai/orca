@@ -1,12 +1,13 @@
 import type { z } from 'zod'
-import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import type { RuntimeAutomationCommands } from '../../../integrations/automations/runtime-automation-commands'
 import { defineMethod } from '../../core'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import {
   ORCAD_TERMINAL_CENSUS_METHOD,
   OrcadTerminalCensusParamsSchema,
   type OrcadTerminalCensus
-} from '../../../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 const UNVERIFIABLE: OrcadTerminalCensus = {
@@ -20,17 +21,19 @@ export const ORCAD_TERMINAL_CENSUS_METHODS = [
     name: ORCAD_TERMINAL_CENSUS_METHOD,
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: OrcadTerminalCensusParamsSchema,
     handler: async (params, { runtime }) => {
       if (params.closeAdmissionForMs === undefined) {
         return withChatSessions(
           runtime,
           await countTerminals(params, runtime),
-          params.assessChatRestart ? 'preview' : undefined
+          params.assessChatRestart ? 'preview' : undefined,
+          params.keepRunningTurns
         )
       }
       // Before counting: a terminal admitted after the count would die with the stop, uncounted.
-      const drained = await runtime.terminalUpdateAdmission.closeAndCount(
+      const drained = await runtime.parts.ptyHost.terminalUpdateAdmission.closeAndCount(
         {
           durationMs: params.closeAdmissionForMs,
           fenceId: params.admissionFenceId,
@@ -42,7 +45,8 @@ export const ORCAD_TERMINAL_CENSUS_METHODS = [
             await countTerminals(params, runtime),
             params.assessChatRestart && params.closeAdmissionForMs
               ? { stillFenced, recheckBeforeStop }
-              : undefined
+              : undefined,
+            params.keepRunningTurns
           )
       )
       return drained.settled
@@ -57,7 +61,8 @@ async function withChatSessions(
   census: OrcadTerminalCensus,
   mode?:
     | 'preview'
-    | { stillFenced: () => boolean; recheckBeforeStop: (check: () => boolean) => void }
+    | { stillFenced: () => boolean; recheckBeforeStop: (check: () => boolean) => void },
+  keepRunningTurns = false
 ): Promise<OrcadTerminalCensus> {
   const host = getStructuredAgentSessionHost()
   let active = true
@@ -67,7 +72,8 @@ async function withChatSessions(
     }
     const stillFenced = mode === 'preview' ? undefined : () => active && mode.stillFenced()
     const resumeEnabled = () =>
-      runtime.requireStore().getSettings().nativeChatResumeWorkOnRestart === true
+      !keepRunningTurns &&
+      runtime.parts.host.requireStore().getSettings().nativeChatResumeWorkOnRestart === true
     const assessment = host
       ? await withTimeout(host.assessUpdateChats(stillFenced, resumeEnabled()), 5_000, null)
       : { blockedIds: [], needsRelay: false }
@@ -110,7 +116,11 @@ async function withChatSessions(
 
 async function countTerminals(
   params: z.infer<typeof OrcadTerminalCensusParamsSchema>,
-  runtime: Pick<OrcaRuntimeService, 'releaseFinishedAutomationRunTerminals'>
+  runtime: {
+    parts: {
+      commands: { automations: Pick<RuntimeAutomationCommands, 'releaseFinishedRunTerminals'> }
+    }
+  }
 ): Promise<OrcadTerminalCensus> {
   // Import lazily: daemon modules install xterm's global window and must not contaminate every dispatcher process.
   const { collectOrcadTerminalCensus } =
@@ -119,7 +129,7 @@ async function countTerminals(
     return collectOrcadTerminalCensus(params.activatedAt)
   }
   const before = await collectOrcadTerminalCensus(params.activatedAt)
-  const released = await runtime.releaseFinishedAutomationRunTerminals()
+  const released = await runtime.parts.commands.automations.releaseFinishedRunTerminals()
   return settledCensus(
     () => collectOrcadTerminalCensus(params.activatedAt),
     before.liveSessions === null ? null : before.liveSessions - released

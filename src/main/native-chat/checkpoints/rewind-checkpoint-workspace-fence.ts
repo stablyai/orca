@@ -1,11 +1,10 @@
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import {
   ACTIVE_RESTORE_SCOPE_TIMEOUT_MS,
   ACTIVE_RESTORE_WAIT_TIMEOUT_MS,
   canReuseCachedScope,
   createRestoreFenceDeadline,
   isWorkspaceRestoreWaitTimeoutError,
-  normalizeWorkspaceWslDistro,
   resolveWorkspaceScope,
   WORKSPACE_RESTORE_WAIT_TIMEOUT_MESSAGE,
   workspaceScopesOverlap,
@@ -17,10 +16,8 @@ export {
   ACTIVE_RESTORE_SCOPE_TIMEOUT_MS,
   ACTIVE_RESTORE_WAIT_TIMEOUT_MS,
   isWorkspaceRestoreWaitTimeoutError,
-  normalizeWorkspaceWslDistro,
   resolveWorkspaceScope,
   WORKSPACE_RESTORE_WAIT_TIMEOUT_MESSAGE,
-  workspaceScopesOverlap,
   WorkspaceRestoreWaitTimeoutError,
   type WorkspaceScope
 }
@@ -37,14 +34,14 @@ type ActiveWorkspaceRestore = {
   done: Promise<void>
 }
 
-export type WorkspaceRestoreFenceOptions = {
+type WorkspaceRestoreFenceOptions = {
   scope?: WorkspaceScope | null
   scopeHasWslRealPath?: boolean
   timeoutMs?: number
   onScope?: (scope: WorkspaceScope) => void
 }
 
-export type WorkspaceOverlapCheckOptions = WorkspaceRestoreFenceOptions & {
+type WorkspaceOverlapCheckOptions = WorkspaceRestoreFenceOptions & {
   signal?: AbortSignal
   workspaceId?: string
 }

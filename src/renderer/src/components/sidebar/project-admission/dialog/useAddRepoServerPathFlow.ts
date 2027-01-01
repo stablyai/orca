@@ -1,29 +1,38 @@
 import { useCallback, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { track } from '@/diagnostics/telemetry/telemetry'
-import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
+import { isGitRepoKind } from '#shared/repository/repo-kind'
 import {
   buildNestedRepoScanTelemetry,
   createNestedRepoTelemetryAttemptId,
   type NestedRepoTelemetryRuntimeKind
-} from '../../../../../../shared/telemetry/nested-repo-telemetry'
-import type { AddRepoExistingWorkspaceSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
-import type { NestedRepoScanResult } from '../../../../../../shared/project/groups/project-group-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+} from '#shared/telemetry/nested-repo-telemetry'
+import type { AddRepoExistingWorkspaceSource } from '#shared/telemetry/schemas/telemetry-property-schemas'
+import type { NestedRepoScanResult } from '#shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { WorktreeFetchOptions } from '@/store/slices/worktrees/listing/worktree-fetch-options'
 import { createNestedRepoScanId } from './add-repo-dialog-types'
 import { worktreeRefreshOptions } from '../host-selection/add-repo-runtime-owner'
 import {
+  getRepoExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   wslHostWindowsDriveRefusalForLinuxPath,
+  wslHostWindowsDriveRefusalForPickedPath,
   type WslHostWindowsDriveRefusal
-} from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
 import { getWindowsPathAccess } from '@/lib/files/os-open/windows-path-access'
+import { withoutStrayTrailingSpaceOnHost } from '@/runtime/files/reads/runtime-server-directory-browser'
+import { typedPathForHostOrRefuse } from '@/runtime/hosts/wsl/typed-wsl-host-path-refusal'
+import { withoutPastedWindowsPathWrapping } from '#shared/file-access/typed-wsl-host-path'
 import type { AddRepoPathOptions } from '@/store/repos/repo-state'
 import { addRepoBusyLabels } from './add-repo-busy-labels'
 import { runWithFinally } from '@/lib/run-with-finally'
+import type {
+  FolderConfirmation,
+  FolderHandoff
+} from '../host-selection/use-add-repo-hosted-controller'
 
 type ShowNestedRepoReview = (args: {
   scan: NestedRepoScanResult
@@ -38,7 +47,9 @@ type ShowNestedRepoReview = (args: {
 
 export function useAddRepoServerPathFlow({
   addRepoPath,
+  folderConfirmation,
   addNonGitFolder,
+  folderHandoff,
   activeRuntimeEnvironmentId,
   closeModal,
   fetchWorktrees,
@@ -56,6 +67,8 @@ export function useAddRepoServerPathFlow({
     kind?: 'git' | 'folder',
     options?: AddRepoPathOptions
   ) => Promise<Repo | null>
+  folderConfirmation: FolderConfirmation
+  folderHandoff?: FolderHandoff
   addNonGitFolder: (path: string, options?: AddRepoPathOptions) => Promise<Repo | null>
   activeRuntimeEnvironmentId: string | null
   closeModal: () => void
@@ -86,7 +99,7 @@ export function useAddRepoServerPathFlow({
   isAddingServerPath: boolean
   setServerPath: Dispatch<SetStateAction<string>>
   resetServerPathFlow: () => void
-  handleAddServerPath: (kind: 'git' | 'folder') => Promise<void>
+  handleAddServerPath: (kind: 'git' | 'folder', typedPath?: string) => Promise<void>
 } {
   const [serverPath, setServerPath] = useState('')
   const [isAddingServerPath, setIsAddingServerPath] = useState(false)
@@ -99,19 +112,27 @@ export function useAddRepoServerPathFlow({
   }, [])
 
   const handleAddServerPath = useCallback(
-    async (kind: 'git' | 'folder'): Promise<void> => {
-      const path = serverPath.trim()
-      if (!path) {
+    async (kind: 'git' | 'folder', input = serverPath): Promise<void> => {
+      if (!input.trim()) {
         return
       }
+      const hostId = activeRuntimeEnvironmentId
+        ? toRuntimeExecutionHostId(activeRuntimeEnvironmentId)
+        : null
+      const access = getWindowsPathAccess(hostId)
+      const typedPath = withoutPastedWindowsPathWrapping(input.trimStart())
       // A WSL host refuses /mnt/<drive> up front, before a slow drvfs scan; the host re-checks by mount.
-      const driveRefusal =
-        activeRuntimeEnvironmentId &&
-        getWindowsPathAccess(toRuntimeExecutionHostId(activeRuntimeEnvironmentId))
-          ? wslHostWindowsDriveRefusalForLinuxPath(path)
-          : null
+      // A path pasted from Explorer is checked and mapped as the folder picker does.
+      const driveRefusal = access
+        ? (wslHostWindowsDriveRefusalForPickedPath(typedPath) ??
+          wslHostWindowsDriveRefusalForLinuxPath(typedPath))
+        : null
       if (driveRefusal) {
         onWindowsDriveRefusal(driveRefusal)
+        return
+      }
+      const hostPath = typedPathForHostOrRefuse(typedPath, hostId)
+      if (hostPath === null) {
         return
       }
       const gen = ++serverAddGenRef.current
@@ -123,6 +144,10 @@ export function useAddRepoServerPathFlow({
       )
       await runWithFinally(
         async () => {
+          const path = await withoutStrayTrailingSpaceOnHost(activeRuntimeEnvironmentId, hostPath)
+          if (gen !== serverAddGenRef.current) {
+            return
+          }
           if (kind === 'git') {
             const attemptId = createNestedRepoTelemetryAttemptId()
             const runtimeKind = getNestedRepoRuntimeKind(null)
@@ -190,13 +215,18 @@ export function useAddRepoServerPathFlow({
           setAddProjectBusyLabel(
             kind === 'git' ? addRepoBusyLabels.openingProject() : addRepoBusyLabels.openingFolder()
           )
-          const options = {
+          const options: AddRepoPathOptions = {
             runtimeEnvironmentId: activeRuntimeEnvironmentId,
-            onWindowsDriveRefusal
+            onNonGitFolder: folderConfirmation(() => gen === serverAddGenRef.current),
+            onWindowsDriveRefusal: (refusal) => {
+              if (gen === serverAddGenRef.current) {
+                onWindowsDriveRefusal(refusal)
+              }
+            }
           }
           const repo =
             kind === 'folder'
-              ? await addNonGitFolder(path, options)
+              ? await addNonGitFolder(path, { ...options, activateFolder: !folderHandoff })
               : await addRepoPath(path, kind, options)
           if (gen !== serverAddGenRef.current) {
             return
@@ -211,6 +241,7 @@ export function useAddRepoServerPathFlow({
             await onGitRepoReady(repo.id, 'runtime_server_path', ownerOptions.executionHostId)
           } else if (repo) {
             closeModal()
+            await folderHandoff?.onProjectAdded(repo.id, getRepoExecutionHostId(repo))
           }
         },
         () => {
@@ -225,7 +256,9 @@ export function useAddRepoServerPathFlow({
     },
     [
       addRepoPath,
+      folderConfirmation,
       addNonGitFolder,
+      folderHandoff,
       activeRuntimeEnvironmentId,
       closeModal,
       fetchWorktrees,

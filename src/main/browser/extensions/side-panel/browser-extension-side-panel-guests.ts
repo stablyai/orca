@@ -3,7 +3,7 @@
  * can ask without importing it: a panel is an extension view, and tabs.*, webNavigation and
  * commands must never see it as a tab.
  */
-export type BrowserExtensionSidePanelGuestOwner = {
+type BrowserExtensionSidePanelGuestOwner = {
   panelId: string
   profileId: string
   extensionId: string
