@@ -3422,8 +3422,8 @@
         "useTool": "{{tool}} kullanmak istiyor"
       },
       "moreWaiting": "{{count}} tane daha bekliyor",
-      "previousAsk": "Seni bekleyen önceki",
-      "nextAsk": "Seni bekleyen sonraki",
+      "previousAsk": "Sizi bekleyen önceki",
+      "nextAsk": "Sizi bekleyen sonraki",
       "askPosition": "{{at}} / {{count}}"
     },
     "bottomBar": {
