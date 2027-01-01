@@ -137,11 +137,12 @@ function redactLine(line: string): string {
 
 /** Call it on whole text, before it is formatted, cut or split. */
 export function redactPostText(text: string): string {
-  return text
+  const masked = text
     .replace(PRIVATE_KEY, '[private key removed]')
     .replace(WEBHOOK_URL, '[orca webhook URL]')
     .replace(WEBHOOK_KEY, '[orca webhook key]')
-    .replace(/.+/g, redactLine)
+  // Going line by line is slow on many short lines.
+  return masked.search(ESCAPED) < 0 ? redactKeys(masked) : masked.replace(/.+/g, redactLine)
 }
 
 /** Every string in plain data, but not its ids, which answers are matched by. */
