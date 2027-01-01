@@ -1,6 +1,7 @@
 import { rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { afterEach, expect, it, vi } from 'vitest'
+import { AGENT_STATUS_STALE_AFTER_MS } from '#shared/agent-status/contracts/agent-status-freshness'
 import {
   createBoundRun,
   createDatabase,
@@ -67,13 +68,13 @@ it.each([
 })
 
 /** Claude with CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1: no title and no OSC 7501, only its hooks and screen. */
-async function untitledClaude(launchAgent: 'claude' | null = 'claude') {
+async function untitledClaude(start: 'mid-turn' | 'no-hooks' | 'at-shell' = 'mid-turn') {
   vi.useFakeTimers()
   const db = createDatabase('orca-claude-untitled-mail-')
   const { store, runtimeOptions, hook } = createPaneHookRow('claude')
-  const foreground = { name: 'claude' }
+  const foreground = { name: start === 'at-shell' ? 'zsh' : 'claude' }
   const { runtime, write } = await createRuntime(db, {
-    launchAgent,
+    launchAgent: start === 'at-shell' ? null : 'claude',
     foregroundProcess: async () => foreground.name,
     confirmForegroundProcess: async () => foreground.name,
     ...runtimeOptions,
@@ -85,8 +86,10 @@ async function untitledClaude(launchAgent: 'claude' | null = 'claude') {
     await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
   }
   await runtime.parts.queries.listTerminals()
-  hook('UserPromptSubmit')
-  await print(composer())
+  if (start === 'mid-turn') {
+    hook('UserPromptSubmit')
+    await print(composer())
+  }
   const run = createBoundRun(db, 'Untitled Claude')
   return {
     foreground,
@@ -109,16 +112,33 @@ async function untitledClaude(launchAgent: 'claude' | null = 'claude') {
 const enters = (write: { mock: { calls: unknown[][] } }): number =>
   write.mock.calls.filter(([, payload]) => payload === '\r').length
 
-it('types one notice into an untitled Claude once its turn ends, however silent the turn is', async () => {
+it('types one notice into an untitled Claude once its turn ends, however long and silent the turn is', async () => {
   const claude = await untitledClaude()
   claude.send()
-  await vi.advanceTimersByTimeAsync(60_000)
+  await vi.advanceTimersByTimeAsync(AGENT_STATUS_STALE_AFTER_MS + 60_000)
   expect(claude.write).not.toHaveBeenCalled()
 
   claude.hook('Stop')
   await vi.advanceTimersByTimeAsync(10_000)
   expect(pointerCount(claude.write)).toBe(1)
   expect(enters(claude.write)).toBe(1)
+  claude.close()
+})
+
+// Claude 2.1.358 with prefersReducedMotion prints nothing for 9 s while it waits for its model.
+it.each([
+  ['its footer', `${composer()}\x1b[24;1H  auto mode on · esc to interrupt\x1b[22;3H`],
+  ['its status, as vim keys hide the footer', `${composer()}\x1b[19;1H● Inferring… (19s)\x1b[22;3H`]
+])('holds mail for an untitled Claude without hooks whose turn shows in %s', async (_, screen) => {
+  const claude = await untitledClaude('no-hooks')
+  await claude.print(screen)
+  claude.send()
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(claude.write).not.toHaveBeenCalled()
+
+  await claude.print(`${composer()}\x1b[19;1H✻ Churned for 25s · done 6:29 PM\x1b[22;3H`)
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(pointerCount(claude.write)).toBe(1)
   claude.close()
 })
 
@@ -155,13 +175,13 @@ it('holds mail over what a person typed or opened after an untitled Claude ended
 })
 
 it('offers mail that waited at a shell to an untitled Claude a person starts there', async () => {
-  const claude = await untitledClaude(null)
-  claude.foreground.name = 'zsh'
+  const claude = await untitledClaude('at-shell')
   claude.send()
   await vi.advanceTimersByTimeAsync(60_000)
   expect(claude.write).not.toHaveBeenCalled()
 
   claude.foreground.name = 'claude'
+  await claude.print(composer())
   claude.hook('Stop')
   await vi.advanceTimersByTimeAsync(10_000)
   expect(pointerCount(claude.write)).toBe(1)
