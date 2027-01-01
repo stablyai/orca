@@ -224,6 +224,28 @@ it('does not post by name while it cannot tell whether another place has that na
   expect(chats()).toEqual(['garden-2', 'garden-2'])
 })
 
+// Else a post meant for a closed group goes to an open one whose name only looks the same.
+it('posts to a place that only looks like the written name when no other one does', async () => {
+  group('ops-brackets', '[Ops]')
+  group('ops-plain', 'Ops')
+  inside = { 'ops-plain': ['noor'], team: ['noor'] }
+  expect(await act('post', '[Ops]')).toBe('no_permission')
+  expect(await act('post', 'O\u200bps')).toBe('no_permission')
+  expect(chats()).toEqual([])
+  expect(await act('post', 'Ops')).toMatchObject({ target: {} })
+  inside = { 'ops-brackets': ['noor'], team: ['noor'] }
+  expect(await act('post', 'Ops')).toBe('no_permission')
+  inside['ops-plain'] = ['noor']
+  expect(await act('post', 'Ops')).toBe('ambiguous')
+  expect(await act('post', '[Ops]')).toMatchObject({ target: {} })
+  group('team', '[Te\u200bam]')
+  expect(await act('post', 'Team')).toMatchObject({ target: {} })
+  group('team-2', '[Team]')
+  inside['team-2'] = ['noor']
+  expect(await act('post', 'Team')).toBe('ambiguous')
+  expect(chats()).toEqual(['ops-plain', 'ops-brackets', 'team'])
+})
+
 /** A second account of the bot; each answers for itself. */
 function twoAccounts(answers: Record<string, () => ChatDone>) {
   const other = `${ID}-2`
@@ -276,6 +298,11 @@ it('does not wait for a signed out account, but knows the groups it had', async 
   expect(await act('post', 'New')).toBe('ambiguous')
   expect(await act('post', `plugin:${ID}:new:group`)).toMatchObject({ target: {} })
   expect(chats()).toEqual(['new', 'new'])
+  group('solo', 'Solo')
+  inside.solo = ['noor']
+  state.isGroup(other, { id: 'old-solo', kind: 'group', name: '[Solo]' })
+  expect(await act('post', 'Solo')).toBe('ambiguous')
+  expect(chats()).toEqual(['new', 'new'])
 })
 
 it('does not wait for an account whose groups the one who asked cannot reach', async () => {
@@ -284,6 +311,17 @@ it('does not wait for an account whose groups the one who asked cannot reach', a
   whom = { kind: 'person', source: 'plugin', userId: 'ben', workspaceId: ID, role: 'member' }
   expect(await act('post', 'New')).toMatchObject({ target: {} })
   expect(chats()).toEqual(['new'])
+})
+
+it('takes no look-alike for a group of an account that the one who asked cannot reach', async () => {
+  inside = { ours: ['noor', 'ben'] }
+  const other = twoAccounts({ first: () => ({ kind: 'done' }), second: () => ({ kind: 'done' }) })
+  group('ours', '[New]')
+  whom = { kind: 'person', source: 'plugin', userId: 'ben', workspaceId: ID, role: 'member' }
+  expect(await act('post', 'New')).toMatchObject({ target: {} })
+  state.isGroup(other, { id: 'theirs', kind: 'group', name: 'New' })
+  expect(await act('post', 'New')).toBe('refused')
+  expect(chats()).toEqual(['ours'])
 })
 
 // Else the ones that were never looked at make the first look like the only one.

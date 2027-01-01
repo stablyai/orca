@@ -38,8 +38,14 @@ export async function deliverPeerMailToBot(
   senderSnapshot: string | undefined,
   teammate: MailingTeammate | null,
   /** Mail a server this Orca dials queued for it: its conversation names that server, and
-   *  `alsoOnAdmitted` commits with the request's admission. */
-  pulled?: { environmentId: string; serverName: string; alsoOnAdmitted: () => void }
+   *  `alsoOnAdmitted` commits with the request's admission. `sharedBy`: the server is the host of an
+   *  agent shared with this account, so its mail is that person's ask. */
+  pulled?: {
+    environmentId: string
+    serverName: string
+    sharedBy?: BotRequestPerson
+    alsoOnAdmitted: () => void
+  }
 ): Promise<'delivered' | { to: string; body?: string }> {
   const db = runtime.parts.orchestration.getOrchestrationDb()
   const named = sent.chat !== undefined || sent.item !== undefined
@@ -68,13 +74,14 @@ export async function deliverPeerMailToBot(
     return { to: params.to }
   }
   db.peerMail.assertPeerMailConversation(params.conversationId, peerFingerprint)
+  const teammateAsker = teammate ? teammateMailAsker(runtime, teammate) : pulled?.sharedBy
   const link = () => {
     db.peerMail.linkPeerMailMessage({
       conversationId: params.conversationId,
       peerFingerprint,
       messageId: params.messageId,
       senderLabel: params.senderLabel,
-      ...(teammate ? { teammateAsker: teammateMailAsker(runtime, teammate) } : {}),
+      ...(teammateAsker ? { teammateAsker } : {}),
       ...(pulled ? { environmentId: pulled.environmentId } : {})
     })
     pulled?.alsoOnAdmitted()
@@ -116,9 +123,15 @@ export async function deliverPeerMailToBot(
         routing: { run: undefined },
         messageId: params.messageId,
         senderSnapshot,
-        carriedAskers: readPeerMailAskers(params.askers ?? []),
-        carriedIsFor: readPeerMailAskers(params.isFor ?? []),
-        ...(teammate ? { teammate: { accountId: teammate.accountId } } : {}),
+        carriedAskers: readPeerMailAskers(params.askers ?? [], !teammateAsker),
+        carriedIsFor: readPeerMailAskers(params.isFor ?? [], !teammateAsker),
+        ...(teammate
+          ? {
+              teammate: { accountId: teammate.accountId },
+              requireChat: (chat) => requireSharedBot(runtime, db, chat, sender, teammate)
+            }
+          : {}),
+        ...(pulled?.sharedBy ? { sharedBy: pulled.sharedBy } : {}),
         // Who it is from, either side of the pairing: a server this computer pulls from by this
         // computer's catalog name for it, a client by its Orca's name for itself. It grants nothing here.
         pairedSender: {

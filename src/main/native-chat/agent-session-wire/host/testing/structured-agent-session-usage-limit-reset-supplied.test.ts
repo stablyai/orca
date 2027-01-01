@@ -1,4 +1,5 @@
 import { afterEach, expect, it } from 'vitest'
+import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   HOST_TEST_NOW as NOW,
@@ -169,3 +170,73 @@ it('continues once when only a requested reading reveals room after the original
   expect(sent).toHaveLength(1)
   expect(await pass(51 * HOUR)).toEqual(sent)
 })
+
+it.each(['claude', 'codex'] as const)(
+  'continues %s after switching to another account and back to a renewed account, while still waiting on the other account',
+  async (provider) => {
+    let clock = NOW
+    let selected = 'a'
+    let floor = 0
+    const home = (): AgentSessionAccountHome => ({
+      variable: provider === 'claude' ? 'CLAUDE_CONFIG_DIR' : 'CODEX_HOME',
+      path: `/fixture/${provider}/${selected}`
+    })
+    rig = await createQueuedMessageTestRig({
+      now: () => clock,
+      restartable: true,
+      ...(provider === 'claude' ? { agent: 'claude' as const } : {}),
+      accountKey: () => selected,
+      acquiredAccountHome: home,
+      attach: { accountHome: home() },
+      hostDeps: { launchAccountHome: async () => home() },
+      usageLimitAutoContinue: {
+        isEnabled: () => true,
+        isAutomaticAccountSwitchingOn: () => false,
+        isWorkspaceAsleep: () => false,
+        subscribe: () => () => {},
+        manualSwitchAt: () => floor,
+        automaticSwitchAdapters: new Map([
+          [
+            provider,
+            {
+              provider,
+              label: provider,
+              after: () => floor,
+              idle: () => true,
+              stateKey: () => selected,
+              switch: async () => undefined,
+              isRenewed: (account) => account === 'a'
+            }
+          ]
+        ])
+      }
+    })
+    const cur = rig
+    await eventually(() =>
+      expect(cur.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+    )
+    await cur.store.setSessionTabVisibility(SESSION, true)
+    const { journal } = await cur.host.conversation(SESSION)
+    const fence = cur.store.getRecord(SESSION)!.lease.runtimeFence
+    await appendUsageLimitedTurn(journal, { fence, resetsAt: NOW + HOUR })
+    const origins = async () =>
+      (await journal.reads.pendingSubmissions()).map(({ origin }) => origin)
+    const tickAt = async (offset: number) => {
+      clock = NOW + offset
+      await cur.host.usageLimitContinue.tick()
+    }
+
+    selected = 'b'
+    floor = NOW + 1_000
+    await tickAt(1_000)
+    await tickAt(30_000)
+    expect(await origins()).toEqual([])
+
+    selected = 'a'
+    floor = NOW + 40_000
+    await tickAt(40_000)
+    await tickAt(60_000)
+    expect(await origins()).toEqual(['host'])
+    expect(cur.store.getRecord(SESSION)?.launchedAccount?.accountId).toBe('a')
+  }
+)

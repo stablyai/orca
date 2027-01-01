@@ -6,6 +6,7 @@ import type { ClientSessionTabSelectionStore } from '../../client/navigation/cli
 import { holdAgentSessionInventory } from '../inventory/structured-agent-session-inventory-hold'
 import type { SessionTabsInventoryPublication } from '../inventory/session-tabs-inventory-publication'
 import type { ClientReadRuns } from '../person/client-read-runs'
+import type { ViewedHomeRow } from '../person/viewed-home-row'
 import type { ClientTabListReads } from '../person/client-tab-list-reads'
 import type { HeadlessTabHydration } from '../restoration/headless-tab-hydration'
 import type { PairedRendererTerminals } from '../restoration/paired-renderer-terminals'
@@ -27,6 +28,7 @@ type FrameSources = {
   readonly hostedPages: ClientHostedPageReconciliationWindow
   readonly clientTabLists: ClientTabListReads
   readonly readRuns: ClientReadRuns
+  readonly viewedHome: ViewedHomeRow
 }
 
 /** One workspace's tab list as one client sees it. */
@@ -61,14 +63,17 @@ export class WorkspaceTabFrames {
     )
   }
 
-  /** Adds the runs this client only reads, and marks rows it must not drop yet, since main cannot vouch for what is missing. */
+  /** Adds the runs this client only reads and the Home of the person it views, and marks rows it must not drop yet, since main cannot vouch for what is missing. */
   withHolds(
     frame: RuntimeMobileSessionTabsResult,
     clientNavigationId?: string
   ): RuntimeMobileSessionTabsResult {
     const held = this.sources.hostedPages.holdFor(frame, clientNavigationId, Date.now())
     return holdAgentSessionInventory(
-      this.sources.readRuns.withRows(held, clientNavigationId),
+      this.sources.viewedHome.withRow(
+        this.sources.readRuns.withRows(held, clientNavigationId),
+        clientNavigationId
+      ),
       this.deps.chats().structuredSessionStartup.inventoryUnverifiable
     )
   }

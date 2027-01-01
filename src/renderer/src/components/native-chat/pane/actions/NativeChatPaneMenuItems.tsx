@@ -1,4 +1,5 @@
-import { Maximize2, Minimize2, Rows2, PanelsTopLeft, Columns2, X } from 'lucide-react'
+import { PaneMenuEndItems } from '@/components/pane-header/PaneExpandAndClose'
+import { Rows2, PanelsTopLeft, Columns2 } from 'lucide-react'
 import {
   DropdownMenuItem,
   DropdownMenuSeparator,
@@ -39,14 +40,6 @@ export function NativeChatPaneMenuItems({
           {t('auto.components.terminal.pane.TerminalContextMenu.06c2b0f043', 'Equalize Panes')}
         </DropdownMenuItem>
       ) : null}
-      {actions.canExpandPane ? (
-        <DropdownMenuItem onSelect={actions.onToggleExpand}>
-          {actions.isPaneExpanded ? <Minimize2 /> : <Maximize2 />}
-          {actions.isPaneExpanded
-            ? t('auto.components.terminal.pane.TerminalContextMenu.df766809e0', 'Collapse Pane')
-            : t('auto.components.terminal.pane.TerminalContextMenu.925f49f210', 'Expand Pane')}
-        </DropdownMenuItem>
-      ) : null}
       <DropdownMenuSeparator />
       <CopyIdSubmenu>
         {actions.canCopyAgentSessionId ? (
@@ -64,15 +57,7 @@ export function NativeChatPaneMenuItems({
           {t('auto.components.terminal.pane.TerminalContextMenu.2cf85a6a55', 'Copy Pane ID')}
         </DropdownMenuItem>
       </CopyIdSubmenu>
-      {actions.canClosePane ? (
-        <>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem variant="destructive" onSelect={actions.onClosePane}>
-            <X />
-            {t('auto.components.terminal.pane.TerminalContextMenu.8c17d6786d', 'Close Pane')}
-          </DropdownMenuItem>
-        </>
-      ) : null}
+      <PaneMenuEndItems expansion={actions.expansion} close={actions.close} />
     </>
   )
 }

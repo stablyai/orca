@@ -1,5 +1,5 @@
 import { ConnectorBotPurposes } from './connector-bot-purposes'
-import { withTeamOffers } from '../bots/team-share/team-offers'
+import { toldTeamOf, withTeamOffers } from '../bots/team-share/team-offers'
 import { onTeamSharingSwitched, teamSharingOn } from '../bots/team-share/team-sharing-switch'
 import type { ConnectorBotGoogle } from './connector-bot-google'
 import {
@@ -36,6 +36,7 @@ import { cancelConnectorConnectsForAccountChange } from './connector-connect'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { handleThreadMute, type ThreadMuteDeps } from './connector-thread-mute'
 import { threadMuteSaves, threadMuteSaving } from './connector-thread-mute-saves'
+import { answerOffer, dropAllOffers } from '../bots/connectors/bot-offered-files'
 import { readThreadMute } from '../external-conversations/external-conversation-link-writes'
 import { backfillOpaqueSlackPlaces } from '../external-conversations/external-conversation-slack-place-backfill'
 import type { ExternalConversationLinkStore } from '../external-conversations/external-conversation-links'
@@ -172,14 +173,16 @@ export function createConnectorCloud({
           ids,
           features,
           (botId) => purposes.of(botId),
-          (botId) => google.works(botId)
+          (botId) => google.works(botId),
+          (botId) => toldTeamOf(runtime.parts.bots.records.shareRoles, botId)
         )
     }
   }
   const slackDrain = installRuntimeBotItemSlackDrain(runtime)
+  const origin = resolveConnectorOrigin(process.env, environment.isPackaged())
   return new ConnectorCloud({
     userDataPath,
-    origin: resolveConnectorOrigin(process.env, environment.isPackaged()),
+    origin,
     isFenced,
     account: () => connectorAccount(userDataPath),
     ...desktopConnectorCredentials(auth.config, userDataPath),
@@ -187,6 +190,9 @@ export function createConnectorCloud({
     onAccountSwitched: () => {
       cancelConnectorConnectsForAccountChange()
       slackDrain.resetForSwitch()
+      void dropAllOffers().catch((error: unknown) =>
+        console.warn('[bots] files offered in Teams stayed', error)
+      )
     },
     replyJournal: () => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null,
     onRepliesSettled: (externalId) => slackDrain.onConversationSettled(externalId),
@@ -241,6 +247,13 @@ export function createConnectorCloud({
           ? handleThreadMute(muteDeps, delivery, record, carriedBefore)
           : null,
       webhookNotice: async (delivery) => webhooks.notice(delivery),
+      fileWanted: (delivery) =>
+        answerOffer(delivery, {
+          origin,
+          isDeleted: ({ botId, sessionId }) =>
+            !runtime.parts.bots.records.list().some(({ id }) => id === botId) ||
+            getStructuredAgentSessionHost()?.deps.store.deletedChats.hasSession(sessionId) === true
+        }),
       prEvent: (delivery) => prWaker.handle(delivery.deliveryId, delivery.event),
       // A name for somebody of the team who has not answered: the team's list has it.
       shareResolved: async (delivery) =>

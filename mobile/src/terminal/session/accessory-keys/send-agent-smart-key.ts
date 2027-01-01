@@ -1,13 +1,22 @@
 import type { MobileSessionGroups } from '../../../session/mobile-session-groups'
-import { useLayoutEffect, useRef } from 'react'
-import { hookRowAgentPhase } from '#shared/agent-status/lifecycle/agent-transitions'
+import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
+import {
+  hookRowAgentPhase,
+  isTransientAuthBlockStatus
+} from '#shared/agent-status/lifecycle/agent-transitions'
 import {
   AGENT_SMART_KEY_STEP_MS,
   type AgentSmartKey,
   type AgentSmartKeySet
 } from '#shared/terminal/input/agent-smart-keys'
 import type { MobileSessionTab } from '../../../session/tabs/mobile-session-tabs'
-import { noteTerminalQuestion } from '../../input-delivery/terminal-question'
+import type { TerminalResumeState } from '../streaming/terminal-stream-resume'
+import { resolveMobileTerminalTabAgentId } from '../../../session/tabs/mobile-terminal-tab-agent'
+import {
+  noteTerminalAgent,
+  noteTerminalInFront,
+  noteTerminalQuestion
+} from '../../input-delivery/terminal-question'
 
 // By then the agent has taken an answer, or asks the same thing still.
 const ANSWER_LANDS_MS = 2_000
@@ -15,16 +24,26 @@ const ANSWER_LANDS_MS = 2_000
 /** What the terminal's agent waits on a person for; the same command in a later wait is another question. */
 export function terminalAgentAsk(tab: MobileSessionTab | null | undefined): string | null {
   const status = tab?.type === 'terminal' ? tab.agentStatus : null
-  return status && hookRowAgentPhase(status) === 'needs-you'
+  return status && hookRowAgentPhase(status) === 'needs-you' && !isTransientAuthBlockStatus(status)
     ? JSON.stringify([tab?.id, status.stateStartedAt, status.interactivePrompt])
     : null
 }
 
 /** Notes what the agent of the terminal in front asks, for all that is sent there. */
-export function useNotedTerminalQuestion(tab: MobileSessionTab | null | undefined): void {
+export function useNotedTerminalQuestion(
+  tab: MobileSessionTab | null | undefined,
+  behindChat: boolean,
+  resume: TerminalResumeState
+): void {
   const ask = terminalAgentAsk(tab)
   const { terminal, agentStatus } = tab?.type === 'terminal' ? tab : {}
   const prompt = ask === null ? undefined : agentStatus?.interactivePrompt
+  const hasAgent = tab?.type === 'terminal' && resolveMobileTerminalTabAgentId(tab) !== null
+  useLayoutEffect(() => {
+    if (terminal) {
+      noteTerminalAgent(terminal, hasAgent)
+    }
+  }, [terminal, hasAgent])
   useLayoutEffect(() => {
     if (!terminal) {
       return
@@ -39,6 +58,24 @@ export function useNotedTerminalQuestion(tab: MobileSessionTab | null | undefine
     )
     return () => cancelAnimationFrame(frame)
   }, [terminal, ask, prompt])
+  // Until it has caught up it shows what it did when it was left.
+  const behind = useSyncExternalStore(
+    resume.subscribe,
+    () =>
+      terminal != null &&
+      (resume.isCatchingUp(terminal) || resume.firstOutputWait(terminal) !== null)
+  )
+  useLayoutEffect(() => {
+    if (!terminal) {
+      return
+    }
+    noteTerminalInFront(terminal, behindChat ? null : Infinity)
+    if (behindChat || behind) {
+      return
+    }
+    const frame = requestAnimationFrame(() => noteTerminalInFront(terminal, performance.now()))
+    return () => cancelAnimationFrame(frame)
+  }, [terminal, behindChat, behind])
 }
 
 /** Sends the agent's keys. One that answers goes only to the question it was pressed on, and once. */

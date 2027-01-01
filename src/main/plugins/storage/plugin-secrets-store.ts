@@ -10,7 +10,7 @@ import {
 import {
   PLUGIN_STORAGE_KEY_LIMIT,
   PLUGIN_STORAGE_TOTAL_MAX_BYTES
-} from '../../../shared/plugins/workers/plugin-host-api-storage-schemas'
+} from '#shared/plugins/workers/plugin-host-api-storage-schemas'
 import { pluginDataDir, PluginStoreFile } from './plugin-storage-store'
 
 // SafeStorage vault writes fail without OS encryption; never fall back to plaintext.
@@ -26,16 +26,20 @@ export type PluginSecretsResult<T> = { ok: true; value: T } | { ok: false; error
 const UNREADABLE_VAULT_ERROR = 'secret vault exists but could not be read; refusing to overwrite it'
 
 function isPersistedSecretsFile(parsed: unknown): parsed is PersistedSecretsFile {
-  return (
-    isPlainRecord(parsed) &&
-    parsed.version === 1 &&
-    parsed.format === 'electron-safe-storage-v1' &&
-    isPlainRecord(parsed.ciphertexts)
-  )
-}
-
-function isNewerSecretsFile(parsed: unknown): boolean {
-  return isPlainRecord(parsed) && typeof parsed.version === 'number' && parsed.version > 1
+  if (
+    !isPlainRecord(parsed) ||
+    parsed.version !== 1 ||
+    parsed.format !== 'electron-safe-storage-v1' ||
+    !isPlainRecord(parsed.ciphertexts)
+  ) {
+    return false
+  }
+  for (const key in parsed.ciphertexts) {
+    if (Object.hasOwn(parsed.ciphertexts, key) && typeof parsed.ciphertexts[key] !== 'string') {
+      return false
+    }
+  }
+  return true
 }
 
 /** At-rest protection plugin secrets get; backs the `secrets.protection` host method. */
@@ -56,8 +60,7 @@ export class PluginSecretsStore {
     this.file = new PluginStoreFile(
       this.filePath,
       () => ({ version: 1, format: 'electron-safe-storage-v1', ciphertexts: {} }),
-      isPersistedSecretsFile,
-      isNewerSecretsFile
+      isPersistedSecretsFile
     )
   }
 
@@ -75,11 +78,11 @@ export class PluginSecretsStore {
 
   get(key: string): Promise<PluginSecretsResult<string | null>> {
     return this.inOrder<PluginSecretsResult<string | null>>(async (store) => {
-      const file = this.file.read()?.held
+      const file = this.file.read()
       if (!file) {
         return { ok: false, error: UNREADABLE_VAULT_ERROR }
       }
-      const ciphertext = file.ciphertexts[key]
+      const ciphertext = Object.hasOwn(file.ciphertexts, key) ? file.ciphertexts[key] : undefined
       if (typeof ciphertext !== 'string') {
         return { ok: true, value: null }
       }
@@ -111,11 +114,10 @@ export class PluginSecretsStore {
             'OS keyring is unavailable (Linux basic_text backend); secret not stored. Install and unlock gnome-keyring or kwallet, then restart Orca.'
         }
       }
-      const stored = this.file.read()
-      if (!stored) {
+      const file = this.file.read()
+      if (!file) {
         return { ok: false, error: UNREADABLE_VAULT_ERROR }
       }
-      const file = stored.held
       if (
         !Object.hasOwn(file.ciphertexts, key) &&
         Object.keys(file.ciphertexts).length >= PLUGIN_STORAGE_KEY_LIMIT
@@ -134,23 +136,20 @@ export class PluginSecretsStore {
       if (Buffer.byteLength(nextFile, 'utf8') > PLUGIN_STORAGE_TOTAL_MAX_BYTES) {
         return { ok: false, error: `secret vault exceeds ${PLUGIN_STORAGE_TOTAL_MAX_BYTES} bytes` }
       }
-      if (!this.file.write(nextFile, stored.corrupt)) {
-        return { ok: false, error: UNREADABLE_VAULT_ERROR }
-      }
+      this.file.write(nextFile)
       return { ok: true, value: true }
     })
   }
 
   delete(key: string): Promise<void> {
     return this.inOrder(async () => {
-      const file = this.file.read()?.held
+      const file = this.file.read()
       if (!file) {
-        // Rewriting what we could not read would drop every other secret in the vault.
-        return
+        throw new Error(UNREADABLE_VAULT_ERROR)
       }
       if (Object.hasOwn(file.ciphertexts, key)) {
         delete file.ciphertexts[key]
-        this.file.write(JSON.stringify(file, null, 2), false)
+        this.file.write(JSON.stringify(file, null, 2))
       }
     })
   }

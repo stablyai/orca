@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { useShallow } from '@/store/shallow'
 import { useAppStoreFields, useAppStoreEntry } from '@/store/use-app-store-keys'
-import { worktreeUsesRemoteConnection } from '@/store/terminals/tabs/creation/terminal-workspace-routing'
+import {
+  WORKTREE_ROUTING_STATE_FIELDS,
+  worktreeUsesRemoteConnection
+} from '@/store/terminals/tabs/creation/terminal-workspace-routing'
 import { hasRemoteRuntimePtyForTab } from './tab-agent-remote-pty-selector'
 import {
   selectLiveTabAgentPanes,
@@ -113,9 +116,8 @@ export function useTabAgentIdentity(tab: TerminalTab) {
     (entry) => entry?.agent ?? null
   )
 
-  const isRemoteWorktree = useAppStoreFields(
-    ['folderWorkspaces', 'projectGroups', 'repos', 'worktreesByRepo'],
-    (s) => worktreeUsesRemoteConnection(s, tab.worktreeId)
+  const isRemoteWorktree = useAppStoreFields(WORKTREE_ROUTING_STATE_FIELDS, (s) =>
+    worktreeUsesRemoteConnection(s, tab.worktreeId)
   )
   const isRemoteLike = isRemoteWorktree || hasRemoteRuntimePty
 

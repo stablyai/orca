@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { MobileTerminalInputSender } from './mobile-terminal-input-sender'
-import { noteTerminalQuestion } from './terminal-question'
+import { noteTerminalQuestion, noteTerminalScreen } from './terminal-question'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 
 afterEach(() => {
@@ -156,15 +156,20 @@ it('keeps issued receipts after a later refusal while cancellation still retires
 
 // 1 is a yes in Claude and y in Codex: a sentence being typed must not allow a command nobody has read.
 it('sends nothing to a terminal whose question just came up, then says which one was read', async () => {
+  vi.useFakeTimers({ toFake: ['performance'] })
   const sent: unknown[] = []
   const host = {
     getState: () => 'connected',
     getLastConnectedAt: () => 1,
     sendRequest: async (
       _method: string,
-      params: { text: string; interactivePromptSeen?: string | null }
+      params: {
+        text: string
+        interactivePromptSeen?: string | null
+        screenQuestionSeen?: string | null
+      }
     ) => {
-      sent.push([params.text, params.interactivePromptSeen])
+      sent.push([params.text, params.interactivePromptSeen, params.screenQuestionSeen])
       return { id: 'r', ok: true, result: { send: { handle: 'asks', accepted: true } } }
     }
   }
@@ -179,22 +184,33 @@ it('sends nothing to a terminal whose question just came up, then says which one
   const refused = { result: { send: { accepted: false } } }
 
   await type('a')
-  noteTerminalQuestion('asks', performance.now() - 100, 'git push --force')
+  noteTerminalQuestion('asks', performance.now(), 'git push --force')
+  vi.advanceTimersByTime(300)
   for (const reply of [await type('y'), await paste('1'), await type('typing on')]) {
     expect(reply).toMatchObject(refused)
   }
-  noteTerminalQuestion('asks', performance.now() - 1_000, 'git push --force')
+  vi.advanceTimersByTime(1_000)
   // A finger that came down before the question was up.
-  await expect(type('\x1b[<0;1;1M', performance.now() - 700)).resolves.toMatchObject(refused)
-  noteTerminalQuestion('asks', performance.now() - 1_000, 'git push --force')
+  await expect(type('\x1b[<0;1;1M', performance.now() - 1_200)).resolves.toMatchObject(refused)
+  vi.advanceTimersByTime(400)
   await type('1')
-  noteTerminalQuestion('asks', null)
-  await type('b')
-
   const digest = '3075ad321adde596001cd5aa4285cc0af9584f04a2a4f91a099cfec16747ec4c'
+  expect(sent.splice(0)).toEqual([
+    ['a', null, undefined],
+    ['1', digest, undefined]
+  ])
+
+  // The next one waiting takes its place on the screen, and no status tells.
+  noteTerminalScreen('asks', 'rm-rfbuild', true)
+  vi.advanceTimersByTime(300)
+  await expect(type('1')).resolves.toMatchObject(refused)
+  vi.advanceTimersByTime(400)
+  await type('1')
+  // Claude's message box still takes the keys though it asks.
+  noteTerminalScreen('asks', null, true)
+  await type('b')
   expect(sent).toEqual([
-    ['a', null],
-    ['1', digest],
-    ['b', digest]
+    ['1', digest, 'a6b7af6e722819c59ddc2630e3fdb7cb9dae456c149f821e86f6ab80882085d2'],
+    ['b', digest, null]
   ])
 })

@@ -14,7 +14,8 @@ export function toolCompanionEvents(
   update: ToolCallUpdate,
   body: AgentJournalToolCallItem,
   dialect: AcpDialect,
-  join: ProviderTimelineJoin
+  join: ProviderTimelineJoin,
+  keepsOpenText: boolean
 ): ProviderTimelineEvent[] {
   const blocks = update.content ?? []
   const diffCount = blocks.filter((content) => content.type === 'diff').length
@@ -34,7 +35,8 @@ export function toolCompanionEvents(
           path: content.path,
           patch: journalPayload(boundedPatch(content.path, oldText, content.newText))
         },
-        join
+        join,
+        ...(keepsOpenText ? { keepsOpenText } : {})
       })
     } else if (
       content.type === 'terminal' ||
@@ -44,7 +46,8 @@ export function toolCompanionEvents(
         type: 'provider.frame',
         frameKind: `tool-content:${content.type}`,
         payload: content,
-        join
+        join,
+        ...(keepsOpenText ? { keepsOpenText } : {})
       })
     }
   }
