@@ -1609,6 +1609,9 @@
         "undoAction": "撤销",
         "nothingToUndo": "没有可撤销的内容：这些行之后已被更改",
         "empty": "还没有更改",
+        "approved": "批准者：{{name}}，请求者：{{asker}}",
+        "theOwner": "所有者",
+        "somebody": "某人",
         "tidied_one": "整理了 {{count}} 行"
       },
       "notifyNeedsPermission": "需要权限",
@@ -24652,6 +24655,7 @@
         "unread": "等待读取"
       },
       "duration": {
+        "hoursMinutes": "{{hours}} 小时 {{minutes}} 分",
         "hoursMinutesSeconds": "{{hours}} 小时 {{minutes}} 分 {{seconds}} 秒",
         "minutesSeconds": "{{minutes}} 分 {{seconds}} 秒",
         "seconds": "{{seconds}} 秒"
@@ -28397,6 +28401,11 @@
       "loading": "正在加载子模块更改…",
       "empty": "子模块中没有更改",
       "loadFailed": "无法加载子模块更改"
+    },
+    "detachedHead": {
+      "sidebarLabel": "分离 HEAD @ {{head}}",
+      "label": "分离 HEAD · {{head}}",
+      "tooltip": "分离 HEAD 位于 {{head}}"
     },
     "branchPicker": {
       "switch": "切换分支：{{branch}}",

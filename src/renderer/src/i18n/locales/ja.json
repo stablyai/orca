@@ -1548,6 +1548,9 @@
         "undoAction": "元に戻す",
         "nothingToUndo": "元に戻せるものはありません: それらの行はその後変更されています。",
         "empty": "まだ変更はありません。",
+        "approved": "承認: {{name}}、依頼: {{asker}}",
+        "theOwner": "所有者",
+        "somebody": "誰か",
         "tidied_one": "{{count}} 行を整理しました"
       },
       "muteNotifications": "通知をミュート",
@@ -24769,6 +24772,7 @@
         "showServer": "{{server}} のアプリを表示"
       },
       "duration": {
+        "hoursMinutes": "{{hours}}時間 {{minutes}}分",
         "hoursMinutesSeconds": "{{hours}}時間 {{minutes}}分 {{seconds}}秒",
         "minutesSeconds": "{{minutes}}分 {{seconds}}秒",
         "seconds": "{{seconds}}秒"
