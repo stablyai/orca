@@ -33,12 +33,18 @@ function hungChat(stopCaller: string) {
   const moveUnresponsive = vi.fn(async () => 'sent' as const)
   const cancel = vi.fn(async () => ({ ok: true }))
   const mayStopHungTurn = vi.fn(async () => true)
+  const marks: (() => void)[] = []
+  const expectMove = () => {
+    const decided = vi.fn()
+    marks.push(decided)
+    return decided
+  }
   const host = {
     mutations: { cancel },
     reads: { sleepingUntil: () => sleep.until },
     deps: { store: { requireWritableRecord: () => ({ lease: { runtimeFence: 1 } }) } },
     usageLimitContinue: {
-      fallback: { hasNextAgent: () => true, mayStopHungTurn, moveUnresponsive }
+      fallback: { hasNextAgent: () => true, mayStopHungTurn, moveUnresponsive, expectMove }
     },
     conversation: async () => ({
       journal: {
@@ -54,7 +60,15 @@ function hungChat(stopCaller: string) {
     isBotChat: () => true,
     journal
   })
-  return { hung, cancel, moveUnresponsive, mayStopHungTurn, sleep, emit: () => emit([turn]) }
+  return {
+    hung,
+    cancel,
+    moveUnresponsive,
+    mayStopHungTurn,
+    marks,
+    sleep,
+    emit: () => emit([turn])
+  }
 }
 
 it.each([
@@ -75,13 +89,16 @@ it.each([
 )
 
 it('retries a failed Stop of a still-silent turn after another stretch, three times at most', async () => {
-  const { hung, cancel, emit } = hungChat('bot-chat-stall')
+  const { hung, cancel, marks, emit } = hungChat('bot-chat-stall')
   cancel.mockResolvedValue({ ok: false })
   hung.statusChanged(SESSION, 'working')
   await vi.advanceTimersByTimeAsync(11 * 60_000)
   expect(cancel).toHaveBeenCalledTimes(1)
   await vi.advanceTimersByTimeAsync(60 * 60_000)
   expect(cancel).toHaveBeenCalledTimes(3)
+  // No run waits on a move whose Stop failed.
+  expect(marks).toHaveLength(3)
+  marks.forEach((decided) => expect(decided).toHaveBeenCalledTimes(1))
   // Activity of the same turn starts another silent stretch, not another three tries.
   emit()
   await vi.advanceTimersByTimeAsync(60 * 60_000)
@@ -111,5 +128,22 @@ it('does not stop a turn whose planned sleep starts as the stop is decided, but 
   expect(cancel).not.toHaveBeenCalled()
   await vi.advanceTimersByTimeAsync(2 * 60_000)
   expect(cancel).toHaveBeenCalledTimes(1)
+  hung.dispose()
+})
+
+it('leaves no run waiting on a Stop that was taken but left its turn running', async () => {
+  const { hung, cancel, marks, emit } = hungChat('desktop')
+  hung.statusChanged(SESSION, 'working')
+  await vi.advanceTimersByTimeAsync(11 * 60_000)
+  expect(cancel).toHaveBeenCalledTimes(1)
+  emit()
+  await vi.advanceTimersByTimeAsync(11 * 60_000)
+  expect(cancel).toHaveBeenCalledTimes(2)
+  const [first, second] = marks
+  expect(first).toHaveBeenCalledTimes(1)
+  expect(second).not.toHaveBeenCalled()
+  hung.turnEnded(SESSION, 't1')
+  await vi.advanceTimersByTimeAsync(0)
+  expect(second).toHaveBeenCalledTimes(1)
   hung.dispose()
 })

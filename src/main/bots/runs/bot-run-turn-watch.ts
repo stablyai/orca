@@ -136,16 +136,25 @@ async function readRunTurn(
 ): Promise<
   | BotTurnEnd
   | (BackgroundWaitScope & { undecidedIn?: string })
-  | { fallback: NonNullable<Awaited<ReturnType<typeof runFallbackMove>>>; end: BotTurnEnd }
+  | {
+      fallback: NonNullable<Awaited<ReturnType<typeof runFallbackMove>>>
+      end: BotTurnEnd
+      shared: boolean
+    }
   | null
 > {
-  /** A usage limit that moves the chat to a fallback agent hands the run's work on with it. */
-  const withFallbackMove = async (end: BotTurnEnd | BackgroundWaitScope) => {
-    if (!('outcome' in end) || end.outcome !== 'failure' || end.turnItemId === undefined) {
+  /** A limit, crash or hang that moves the chat to a fallback agent hands the run's work on with it.
+   *  Any other end, as a person's Stop, has no such move. */
+  const withFallbackMove = async (
+    end: BotTurnEnd | BackgroundWaitScope,
+    turnItemId = 'outcome' in end ? end.turnItemId : undefined,
+    shared = false
+  ) => {
+    if (!('outcome' in end) || end.outcome === 'success' || turnItemId === undefined) {
       return end
     }
-    const fallback = await runFallbackMove(host, send.sessionId, end.turnItemId)
-    return fallback ? { fallback, end } : end
+    const fallback = await runFallbackMove(host, send.sessionId, turnItemId)
+    return fallback ? { fallback, end, shared } : end
   }
   const liveWork = () => host.reads?.readBackgroundWork?.(send.sessionId)
   // Work that ends during the journal read may open a follow-up turn that read missed.
@@ -214,7 +223,11 @@ async function readRunTurn(
   }
   if (!outcome) {
     return sent.turn.state === 'interrupted'
-      ? { outcome: 'failure', message: '', interrupted: true }
+      ? withFallbackMove(
+          { outcome: 'failure', message: '', interrupted: true },
+          sent.itemId,
+          shared
+        )
       : unavailable('unread')
   }
   if (waitForBackground && !shared && !cut && outcome === 'success') {
@@ -242,15 +255,15 @@ async function readRunTurn(
         }
       : {})
   }
-  return withFallbackMove(end)
+  return withFallbackMove(end, sent.itemId, shared)
 }
 
 type RunTurnRead = Awaited<ReturnType<typeof readRunTurn>>
 
 const splitFallbackMove = (read: RunTurnRead) =>
   read && 'fallback' in read
-    ? { move: read.fallback, end: read.end }
-    : { move: undefined, end: read }
+    ? { move: read.fallback, end: read.end, movedShared: read.shared }
+    : { move: undefined, end: read, movedShared: false }
 
 const endedShared = (end: RunTurnRead): boolean =>
   end !== null && 'shared' in end && end.shared === true
@@ -387,10 +400,10 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
             bgWait.expired(),
             undecidedIn
           ).catch(() => unavailable('unread'))
-          const { move, end } = splitFallbackMove(read)
+          const { move, end, movedShared } = splitFallbackMove(read)
           if (move?.kind === 'moved') {
             // The move's turn is the run's now; a limit there may move it again.
-            shared ||= endedShared(end)
+            shared ||= movedShared
             // In place: a chat closing on its own turn is marked on this object.
             send.clientMessageId = move.clientMessageId
             undecidedIn = undefined

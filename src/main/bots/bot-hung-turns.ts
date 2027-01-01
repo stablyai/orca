@@ -19,7 +19,9 @@ export function createBotHungTurns(deps: {
   isBotChat: (sessionId: string) => boolean
   journal?: ChatModelWaitJournal
 }) {
-  const stopped = new Map<string, HungBotTurn>()
+  /** `decided` ends the mark that the stopped turn's move is due. */
+  type Stop = { turn: HungBotTurn; decided: () => void }
+  const stopped = new Map<string, Stop>()
   /** Each chat's failed Stops of its latest silent turn, kept until that turn ends. */
   const failures = new Map<string, { turnItemId: string; count: number }>()
   const failedStops = (sessionId: string, turn: HungBotTurn): number => {
@@ -27,8 +29,9 @@ export function createBotHungTurns(deps: {
     return failed?.turnItemId === turn.turnItemId ? failed.count : 0
   }
   /** A failed Stop leaves the turn running: try again later, a few times at most. */
-  const stopFailed = (sessionId: string, turn: HungBotTurn): void => {
-    if (stopped.get(sessionId) === turn) {
+  const stopFailed = (sessionId: string, turn: HungBotTurn, attempt?: Stop): void => {
+    attempt?.decided()
+    if (attempt && stopped.get(sessionId) === attempt) {
       stopped.delete(sessionId)
     }
     const count = failedStops(sessionId, turn) + 1
@@ -51,25 +54,37 @@ export function createBotHungTurns(deps: {
     ) {
       return
     }
-    stopped.set(sessionId, turn)
-    const result = await host.mutations.cancel(
-      { callerKey: HUNG_STOP_CALLER },
-      {
-        envelope: {
-          sessionId,
-          clientOperationId: mintAgentSessionOperationId(Date.now()),
-          expectedRuntimeFence: host.deps.store.requireWritableRecord(sessionId).lease.runtimeFence,
-          payloadFingerprint: structuredAgentSessionPayloadFingerprint({
-            method: 'agentSession.cancel',
+    // Marked before an earlier Stop that left the turn running gives up its own mark.
+    const attempt = {
+      turn,
+      decided: host.usageLimitContinue.fallback.expectMove(sessionId, turn.turnItemId)
+    }
+    stopped.get(sessionId)?.decided()
+    stopped.set(sessionId, attempt)
+    try {
+      const result = await host.mutations.cancel(
+        { callerKey: HUNG_STOP_CALLER },
+        {
+          envelope: {
             sessionId,
-            fields: { turnId: turn.turnId }
-          })
-        },
-        turnId: turn.turnId
+            clientOperationId: mintAgentSessionOperationId(Date.now()),
+            expectedRuntimeFence:
+              host.deps.store.requireWritableRecord(sessionId).lease.runtimeFence,
+            payloadFingerprint: structuredAgentSessionPayloadFingerprint({
+              method: 'agentSession.cancel',
+              sessionId,
+              fields: { turnId: turn.turnId }
+            })
+          },
+          turnId: turn.turnId
+        }
+      )
+      if (!result.ok) {
+        stopFailed(sessionId, turn, attempt)
       }
-    )
-    if (!result.ok) {
-      stopFailed(sessionId, turn)
+    } catch (error) {
+      stopFailed(sessionId, turn, attempt)
+      console.warn('[bots] could not stop a hung chat turn', error)
     }
   }
   /** Moves the chat only when the Stop in force is the watchdog's: a person's Stop of the same
@@ -103,14 +118,14 @@ export function createBotHungTurns(deps: {
     /** The turn Orca stopped as hung ended: the chat moves to its next fallback agent. */
     turnEnded: (sessionId: string, turnId: string) => {
       failures.delete(sessionId)
-      const turn = stopped.get(sessionId)
+      const { turn, decided } = stopped.get(sessionId) ?? {}
       if (!turn || (turn.turnId !== turnId && turn.turnItemId !== turnId)) {
         return
       }
       stopped.delete(sessionId)
-      void moveAfterOwnStop(sessionId, turn).catch((error: unknown) =>
-        console.warn('[bots] could not move a hung chat', error)
-      )
+      void moveAfterOwnStop(sessionId, turn)
+        .catch((error: unknown) => console.warn('[bots] could not move a hung chat', error))
+        .finally(() => decided?.())
     },
     dispose: () => watch.dispose()
   }

@@ -348,7 +348,7 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
 export function moveBotChatOffUnresponsiveAgent(
   failure: Pick<
     StructuredAgentSessionRequestFailure,
-    'sessionId' | 'kind' | 'clientMessageId' | 'death'
+    'sessionId' | 'kind' | 'id' | 'clientMessageId' | 'death'
   >,
   host: Pick<StructuredAgentSessionHost, 'usageLimitContinue' | 'serialize'> | null
 ): Promise<UsageLimitFallbackOutcome> {
@@ -357,19 +357,21 @@ export function moveBotChatOffUnresponsiveAgent(
   if (!host || (failure.kind === 'refused-send' && !refusedSend)) {
     return Promise.resolve('none')
   }
+  const { fallback } = host.usageLimitContinue
+  // Marked at once: a run on this turn may read its end before the move is decided.
+  const decided =
+    failure.kind === 'turn' ? fallback.expectMove(failure.sessionId, failure.id) : undefined
   // A crash is reported before its exit cleanup saves the interrupted turn the cut reads.
   const exitSaved = failure.death
     ? host.serialize(failure.sessionId, async () => {})
     : Promise.resolve()
   return exitSaved
     .then(() =>
-      host.usageLimitContinue.fallback.moveUnresponsive(
-        failure.sessionId,
-        refusedSend ? { refusedSend } : undefined
-      )
+      fallback.moveUnresponsive(failure.sessionId, refusedSend ? { refusedSend } : undefined)
     )
     .catch((error: unknown) => {
       console.warn('[bots] could not move a chat to its fallback agent', error)
-      return 'none'
+      return 'none' as const
     })
+    .finally(() => decided?.())
 }

@@ -1,4 +1,4 @@
-// A run whose turn hit a usage limit follows its chat to the fallback agent that takes the work on.
+// A run whose turn hit a usage limit, crashed or hung follows its chat to the fallback agent that takes the work on.
 import type { UsageLimitFallbackMoveOf } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-fallback-move-of'
 
 export type RunFallbackHost = {
@@ -12,7 +12,7 @@ export const RUN_FALLBACK_WAIT_MS = 10 * 60_000
 /** A refused or postponed move changes no journal row, so a waiting run asks again this often. */
 export const RUN_FALLBACK_RECHECK_MS = 10_000
 
-/** The move the usage limit that ended `turnItemId` led to; an unreadable answer is none. */
+/** The move that the end of `turnItemId` led to; an unreadable answer is none. */
 export async function runFallbackMove(
   host: RunFallbackHost | null,
   sessionId: string,
