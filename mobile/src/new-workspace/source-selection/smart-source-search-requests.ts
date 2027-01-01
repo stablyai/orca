@@ -57,7 +57,7 @@ export async function searchGitLabItems(
   repoId: string,
   query: string,
   state: MrStateFilter
-): Promise<GitLabWorkItem[]> {
+): Promise<{ items: GitLabWorkItem[]; error: Error | null }> {
   const reply = await gitlabWorkItemSearchRead.request(client, {
     repo: `id:${repoId}`,
     state,
@@ -66,11 +66,14 @@ export async function searchGitLabItems(
     query: query.trim() || undefined
   })
   const envelope = gitlabWorkItemSearchRead.interpret(reply)
-  if (envelope.error?.type && envelope.error.type !== 'not_found') {
-    throw new Error(envelope.error.message ?? '')
-  }
+  // Issues and MRs are fetched separately, so a failed list can accompany usable rows.
+  const error =
+    envelope.error?.type && envelope.error.type !== 'not_found'
+      ? new Error(envelope.error.message ?? '')
+      : null
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: same row rule as the GitHub search above, against `GitLabWorkItem`.
-  return envelope.items.map((item) => ({ ...item, repoId })) as GitLabWorkItem[]
+  const items = envelope.items.map((item) => ({ ...item, repoId })) as GitLabWorkItem[]
+  return { items, error }
 }
 
 export async function searchLinearIssues(

@@ -5,7 +5,7 @@ import { isRetryAfterActive } from './failure-backoff'
 import type { FetchCycles } from './fetch-cycles'
 import { pruneInactiveUsage } from './inactive-account-readings'
 import type { ProviderUsageGate } from './provider-usage-gate'
-import { applyStalePolicy } from './service-result-policy'
+import { applyStalePolicy, keepKnownFullReading } from './service-result-policy'
 import {
   INACTIVE_CODEX_PROBE_STAGGER_MS,
   INACTIVE_FETCH_DEBOUNCE_MS,
@@ -203,7 +203,8 @@ export class InactiveCodexUsage {
         return
       }
       const cached = this.cache.get(account.id) ?? null
-      const applied = applyStalePolicy(fresh, cached)
+      const merged = applyStalePolicy(fresh, cached)
+      const applied = plain ? keepKnownFullReading(merged, cached) : merged
       if (plain && fresh.status === 'ok' && fresh.rateLimitResetCredits === undefined) {
         applied.rateLimitResetCredits = cached?.rateLimitResetCredits
       }

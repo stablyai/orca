@@ -17,6 +17,7 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import {
   localFile,
   newPostId,
+  refuseOutWithoutDownload,
   saveDownload,
   uploadArgs,
   uploadFile
@@ -247,6 +248,7 @@ export function createChatAppHandlers<ExtraVerb extends string = never>(
         : getRequiredStringFlag(flags, refFlag)
       // find takes a name, and a channel may be called ENG-42.
       refuseWrongSource(reg.source, ref, { findsNames: verb === 'find' })
+      refuseOutWithoutDownload(flags)
       const out = getPresentStringFlag(flags, 'out')
       const args = reg.actionArgs
         ? await reg.actionArgs(verb, flags, cwd)
