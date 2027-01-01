@@ -5,6 +5,7 @@ import { EmptyFileExplorer } from './file-explorer/panel/EmptyFileExplorer'
 import { lazyWithPreload as lazy } from '@/app-shell/startup/lazy-with-retry'
 import type { ActiveRightSidebarTab } from '../../../../shared/ui-chrome/ui-chrome-types'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
+import { useBotGroupForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { FileExplorer, rightSidebarPanelLoaders } from './right-sidebar-panel-loaders'
 import { RightSidebarPanelLoadingState } from './RightSidebarPanelLoadingState'
 
@@ -20,6 +21,7 @@ const BotActivityPanel = lazy(rightSidebarPanelLoaders.botActivity)
 const BotConnectorsPanel = lazy(rightSidebarPanelLoaders.botConnectors)
 const BotChatsPanel = lazy(rightSidebarPanelLoaders.botChats)
 const BotPeoplePanel = lazy(rightSidebarPanelLoaders.botPeople)
+const BotGroupManagementTab = lazy(rightSidebarPanelLoaders.botGroupManagement)
 
 function ExplorerPanel({
   fallback,
@@ -86,6 +88,10 @@ export function RightSidebarPanelContent({
   focusVaultSearch,
   onVaultSearchFocusHandled
 }: RightSidebarPanelContentProps): React.JSX.Element {
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
+  const managementGroup = useBotGroupForWorkspace(
+    effectiveTab === 'bot-group-management' ? activeWorktreeId : null
+  )
   const isFolderWorkspace = useAppStoreKey('activeWorkspaceKey', (activeWorkspaceKey) =>
     activeWorkspaceKey ? physicalWorkspaceOf(activeWorkspaceKey).startsWith('folder:') : false
   )
@@ -129,6 +135,9 @@ export function RightSidebarPanelContent({
         />
       )}
       {effectiveTab === 'bot-activity' && <BotActivityPanel.WithFallback {...loading} />}
+      {effectiveTab === 'bot-group-management' && managementGroup && (
+        <BotGroupManagementTab.WithFallback {...loading} group={managementGroup} />
+      )}
       {effectiveTab === 'bot-connectors' && <BotConnectorsPanel.WithFallback {...loading} />}
       {effectiveTab === 'bot-chats' && <BotChatsPanel.WithFallback {...loading} />}
       {effectiveTab === 'bot-people' && <BotPeoplePanel.WithFallback {...loading} />}

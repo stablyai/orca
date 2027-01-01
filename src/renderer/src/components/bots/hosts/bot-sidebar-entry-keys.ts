@@ -4,6 +4,7 @@ import type { BotGroup } from '#shared/bots/groups/bot-group'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   getBotSidebarEntries,
+  botsWithoutGroupMembers,
   type BotSidebarEntry
 } from '#shared/bots/sidebar/bot-sidebar-entries'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
@@ -48,7 +49,8 @@ export function getHostKeyedBotSidebarEntries(
   bots: readonly Bot[],
   groups: readonly BotGroup[],
   workspaces: readonly FolderWorkspace[],
-  sharedHosts: readonly SharedBotHostView[] = readSharedBotHosts()
+  sharedHosts: readonly SharedBotHostView[] = readSharedBotHosts(),
+  hideGroupMembers = true
 ): BotSidebarEntry<Bot, BotGroup, FolderWorkspace>[] {
   const sharedOf = createSharedHostLookup(sharedHosts)
   const viewedBots =
@@ -60,8 +62,9 @@ export function getHostKeyedBotSidebarEntries(
             : bot
         })
       : bots
+  const listedBots = hideGroupMembers ? botsWithoutGroupMembers(viewedBots, groups) : viewedBots
   return getBotSidebarEntries(
-    viewedBots,
+    listedBots,
     groups,
     workspaces,
     sharedOf ? (owner) => sharedOf(owner.hostId)?.placedAt : undefined
@@ -74,12 +77,13 @@ export function getHostKeyedBotSidebarEntries(
 export function useHostKeyedBotSidebarEntries(
   bots: readonly Bot[],
   groups: readonly BotGroup[],
-  workspaces: readonly FolderWorkspace[]
+  workspaces: readonly FolderWorkspace[],
+  hideGroupMembers = true
 ): BotSidebarEntry<Bot, BotGroup, FolderWorkspace>[] {
   const sharedHosts = useSharedBotHosts()
   return useMemo(
-    () => getHostKeyedBotSidebarEntries(bots, groups, workspaces, sharedHosts),
-    [bots, groups, workspaces, sharedHosts]
+    () => getHostKeyedBotSidebarEntries(bots, groups, workspaces, sharedHosts, hideGroupMembers),
+    [bots, groups, workspaces, sharedHosts, hideGroupMembers]
   )
 }
 

@@ -8,6 +8,7 @@ import {
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import { BOTS_GROUP_KEY } from '#shared/sidebar-list/sections/group-keys'
+import { botsWithoutGroupMembers } from '#shared/bots/sidebar/bot-sidebar-entries'
 import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import type {
   BotsListEndLine,
@@ -23,11 +24,15 @@ import {
 } from './host-bot-listing'
 import {
   drawHostBotEntries,
+  combinedHostBotCatalog,
   hostGroupHomeIdentities,
+  type CombinedHostBotCatalog,
   type BotHostNames,
   type DrawnBotEntry,
   type HostBotSectionInputs
 } from './host-bot-entries'
+import { botHomeWorktreeId } from './core/host-bots-read'
+import { botHostKey } from '#shared/bots/hosts/bot-host-key'
 import { lazyHostBotLineage } from './work/host-bot-worker-lines'
 import type { Translate } from '../i18n/mobile-i18n'
 import { capHostBotEntries, type HostBotsCap } from './host-bots-cap'
@@ -45,6 +50,35 @@ export type HostBotSections = {
 }
 
 const NO_BOTS: HostBotSections = { sections: [], listedIdentities: new Set() }
+
+function markGroupedBotRows(
+  listedIdentities: Set<string>,
+  rows: readonly Worktree[],
+  hostOf: (row: Worktree) => ExecutionHostId,
+  catalog: CombinedHostBotCatalog
+): void {
+  const listedKeys = new Set(
+    botsWithoutGroupMembers(catalog.bots, catalog.groups).map((bot) =>
+      botHostKey(bot.hostId, bot.id)
+    )
+  )
+  const groupedBots = catalog.bots.filter((bot) => !listedKeys.has(botHostKey(bot.hostId, bot.id)))
+  const groupedBotHomeKeys = new Set(
+    groupedBots.map((bot) => botHostKey(bot.hostId, botHomeWorktreeId(bot)))
+  )
+  for (const row of rows) {
+    const rowHost = hostOf(row)
+    const groupedHome =
+      row.botHome === true && groupedBotHomeKeys.has(botHostKey(rowHost, row.worktreeId))
+    const groupedWorker =
+      row.botOwner !== undefined &&
+      !row.botOwner.released &&
+      !listedKeys.has(botHostKey(rowHost, row.botOwner.botId))
+    if (groupedHome || groupedWorker) {
+      listedIdentities.add(composeWorktreeHostIdentity(rowHost, row.worktreeId))
+    }
+  }
+}
 
 /** The computer "+" makes a bot on first: this one, else the first that takes one. */
 function defaultNewBotHostId(listings: readonly HostBotListing[]): ExecutionHostId | null {
@@ -117,6 +151,8 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
       ? { sections: [botsSection(t, { count: 0, lines: endLines, data: [] })], listedIdentities }
       : { sections: [], listedIdentities }
   }
+  const catalog = combinedHostBotCatalog(listings)
+  markGroupedBotRows(listedIdentities, inputs.rows, hostOf, catalog)
   const lineageOf = lazyHostBotLineage(
     inputs.rows,
     inputs.lineageStores,

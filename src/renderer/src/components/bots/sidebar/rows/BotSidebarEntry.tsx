@@ -66,7 +66,8 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
   selection,
   asks,
   elsewhere,
-  onReview
+  onReview,
+  menuFooterExtra = null
 }: {
   bot: Bot
   home: FolderWorkspace
@@ -85,6 +86,8 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
   asks?: number
   elsewhere?: BotWorkspaceLiveCounts
   onReview?: (bot: Bot) => void
+  /** Extra context-menu actions supplied by a specialized row surface. */
+  menuFooterExtra?: React.ReactNode
 }): React.JSX.Element {
   // A disconnected server's row keeps its place in a drag but can't start one: nothing can save it.
   const offline = useBotHostOffline(bot.hostId)
@@ -151,6 +154,7 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
         asks={asks}
         elsewhere={elsewhere}
         onReview={onReview}
+        menuFooterExtra={menuFooterExtra}
         windowMarkerKey={windowMarkerKey}
         windowMarkerCounts={liveCounts}
         dragHandle={dragIndex !== undefined && !offline}

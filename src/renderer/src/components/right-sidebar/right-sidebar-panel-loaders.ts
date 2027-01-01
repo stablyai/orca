@@ -13,7 +13,8 @@ export const rightSidebarPanelLoaders = {
   botActivity: () => import('../bots/panel/BotActivityPanel'),
   botConnectors: () => import('../bots/connectors/BotConnectorsPanel'),
   botChats: () => import('../bots/chats/BotChatsPanel'),
-  botPeople: () => import('../bots/people/BotPeoplePanel')
+  botPeople: () => import('../bots/people/BotPeoplePanel'),
+  botGroupManagement: () => import('../bots/groups/BotGroupManagementTab')
 } as const
 
 export const FileExplorer = lazyWithPreload(rightSidebarPanelLoaders.explorer)
@@ -61,6 +62,9 @@ export function preloadRightSidebarPanel(
       break
     case 'bot-people':
       void rightSidebarPanelLoaders.botPeople().catch(ignore)
+      break
+    case 'bot-group-management':
+      void rightSidebarPanelLoaders.botGroupManagement().catch(ignore)
       break
     case 'bot-automations':
     default:
