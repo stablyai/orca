@@ -16,7 +16,7 @@ import type { BrowserClientRetainedPage } from './browser-client-page-retained-s
 import { updateBrowserClientPageInventoryCurrentUrl } from './browser-client-page-inventory'
 import { markBrowserClientPageUnavailable } from './browser-client-page-availability'
 
-export async function switchBrowserClientPageProfile(input: {
+type ProfileSwitchInput = {
   event: BrowserClientHostCommandEvent
   signal: AbortSignal
   switches: BrowserClientProfileSwitches
@@ -25,12 +25,100 @@ export async function switchBrowserClientPageProfile(input: {
   assertAvailable(): void
   commit(page: BrowserClientRetainedPage): void
   cleanup(page: BrowserClientRetainedPage, releaseUploads: boolean): Promise<void>
-}): Promise<void> {
-  const { event, signal, dependencies, switches } = input
+}
+
+/** The replacement guest, and what undoing the switch has to take back. */
+type StagedReplacement = {
+  page?: BrowserClientRetainedPage
+  /** Set when the guest failed to mount and could not be cleaned up either. */
+  failedCleanup?: () => Promise<void>
+  bindingAttempted: boolean
+}
+
+export async function switchBrowserClientPageProfile(input: ProfileSwitchInput): Promise<void> {
+  const { event, dependencies, switches } = input
+  const { old, profile, nextGeneration, bindReplacement } = admitProfileSwitch(input)
+  const create: BrowserClientHostCommandEvent = {
+    ...event,
+    pageHostGeneration: nextGeneration,
+    command: {
+      type: 'createPage',
+      browserProfileId: profile.id,
+      profile,
+      executionHostKey: old.inventory.executionHostKey,
+      ...(old.inventory.workspaceId ? { workspaceId: old.inventory.workspaceId } : {})
+    }
+  }
+  const staged: StagedReplacement = { bindingAttempted: false }
+  old.reconciling = true
+  switches.stagedPages.set(event.browserPageId, null)
+  try {
+    await stageReplacementGuest(input, old, staged, create)
+    const page = staged.page
+    if (!page || page.registration.partition === old.registration.partition) {
+      throw new BrowserClientPageCommandError('browser_client_page_profile_partition_conflict')
+    }
+    assertSwitchStillWanted(input, old)
+    await dependencies.retireAutomation({
+      keepGuestBinding: true,
+      browserPageId: event.browserPageId,
+      pageHostGeneration: old.generation,
+      registration: old.registration
+    })
+    // Fencing during automation retirement must stop the staged guest before navigation.
+    assertSwitchStillWanted(input, page)
+    staged.bindingAttempted = true
+    bindReplacement({
+      registration: page.registration,
+      browserProfileId: profile.id
+    })
+    const url = old.inventory.currentUrl
+    if (url && url !== 'about:blank') {
+      if (!(await dependencies.routeWebContents.navigateGuest(page.lifecycleClaim, url))) {
+        throw new BrowserClientPageCommandError('browser_client_page_navigation_failed')
+      }
+      page.inventory = updateBrowserClientPageInventoryCurrentUrl(page.inventory, url)
+    }
+    assertSwitchStillWanted(input, page)
+    if (
+      input.pages.get(event.browserPageId) !== old ||
+      !old.lifecycleClaim.isCurrent() ||
+      !page.lifecycleClaim.isCurrent()
+    ) {
+      throw new BrowserClientPageCommandError('browser_client_page_generation_stale')
+    }
+    input.commit(page)
+  } catch (error) {
+    const oldAlive = old.lifecycleClaim.isCurrent()
+    try {
+      if (staged.bindingAttempted && oldAlive) {
+        // Rebind first: releasing the staged binding would otherwise cancel the page's downloads.
+        dependencies.guestBinding.bind({
+          registration: old.registration,
+          browserProfileId: old.inventory.browserProfileId
+        })
+      }
+      const cleanup = retainStagedCleanup(input, staged, error)
+      if (cleanup) {
+        await cleanup()
+        switches.retainedCleanups.delete(cleanup)
+      }
+    } finally {
+      returnPageToOldGuest(input, old)
+    }
+    throw error
+  }
+  switches.stagedPages.delete(event.browserPageId)
+  old.reconciling = false
+  await switches.retire(old, (page) => input.cleanup(page, true))
+}
+
+/** Refuses a switch of a page that is gone, busy or newer, and one that would change nothing. */
+function admitProfileSwitch({ event, pages, dependencies }: ProfileSwitchInput) {
   if (event.command.type !== 'switchProfile') {
     throw new BrowserClientPageCommandError('browser_client_page_command_invalid')
   }
-  const old = input.pages.get(event.browserPageId)
+  const old = pages.get(event.browserPageId)
   if (
     !old ||
     old.retiring ||
@@ -48,125 +136,82 @@ export async function switchBrowserClientPageProfile(input: {
   if (profile.id === old.inventory.browserProfileId) {
     throw new BrowserClientPageCommandError('browser_client_page_profile_switch_redundant')
   }
-  const create: BrowserClientHostCommandEvent = {
-    ...event,
-    pageHostGeneration: event.command.nextPageHostGeneration,
-    command: {
-      type: 'createPage',
-      browserProfileId: profile.id,
-      profile,
-      executionHostKey: old.inventory.executionHostKey,
-      ...(old.inventory.workspaceId ? { workspaceId: old.inventory.workspaceId } : {})
-    }
-  }
-  let staged: BrowserClientRetainedPage | undefined
-  let stagedCleanup: (() => Promise<void>) | undefined
-  let bindingAttempted = false
-  old.reconciling = true
-  switches.stagedPages.set(event.browserPageId, null)
-  try {
-    await createReservedBrowserClientPage(
-      {
-        ...dependencies,
-        // Keep the replacement guest in the window currently displaying this page when it is still live.
-        selectRenderer: () =>
-          old.renderer.isCurrent()
-            ? old.renderer
-            : pickPageRenderer(dependencies.selectRenderer, old.renderer.rendererWebContentsId),
-        retainFailedCleanup: (cleanup) => {
-          stagedCleanup = cleanup
-        },
-        // A profile switch cannot change the execution route or supersede the old guest.
-        retireSupersededExecutionHostPages: async () => {},
-        guestBinding: { bind: () => {}, release: () => {} }
+  const nextGeneration = event.command.nextPageHostGeneration
+  return { old, profile, nextGeneration, bindReplacement }
+}
+
+function assertSwitchStillWanted(input: ProfileSwitchInput, page: BrowserClientRetainedPage): void {
+  assertBrowserClientPageCommandNotAborted(input.signal)
+  input.assertAvailable()
+  assertCurrentBrowserClientPageRenderer(page.renderer)
+}
+
+/** Mounts the replacement beside the old guest, which keeps the page until the switch commits. */
+function stageReplacementGuest(
+  input: ProfileSwitchInput,
+  old: BrowserClientRetainedPage,
+  staged: StagedReplacement,
+  create: BrowserClientHostCommandEvent
+): Promise<BrowserClientRetainedPage> {
+  const { dependencies } = input
+  return createReservedBrowserClientPage(
+    {
+      ...dependencies,
+      // Keep the replacement guest in the window currently displaying this page when it is still live.
+      selectRenderer: () =>
+        old.renderer.isCurrent()
+          ? old.renderer
+          : pickPageRenderer(dependencies.selectRenderer, old.renderer.rendererWebContentsId),
+      retainFailedCleanup: (cleanup) => {
+        staged.failedCleanup = cleanup
       },
-      create,
-      signal,
-      input.assertAvailable,
-      (page) => {
-        staged = page
-        switches.stagedPages.set(event.browserPageId, page)
-      }
-    )
-    if (!staged || staged.registration.partition === old.registration.partition) {
-      throw new BrowserClientPageCommandError('browser_client_page_profile_partition_conflict')
+      // A profile switch cannot change the execution route or supersede the old guest.
+      retireSupersededExecutionHostPages: async () => {},
+      guestBinding: { bind: () => {}, release: () => {} }
+    },
+    create,
+    input.signal,
+    input.assertAvailable,
+    (page) => {
+      staged.page = page
+      input.switches.stagedPages.set(create.browserPageId, page)
     }
-    assertBrowserClientPageCommandNotAborted(signal)
-    input.assertAvailable()
-    assertCurrentBrowserClientPageRenderer(old.renderer)
-    await dependencies.retireAutomation({
-      keepGuestBinding: true,
-      browserPageId: event.browserPageId,
-      pageHostGeneration: old.generation,
-      registration: old.registration
-    })
-    // Fencing during automation retirement must stop the staged guest before navigation.
-    assertBrowserClientPageCommandNotAborted(signal)
-    input.assertAvailable()
-    assertCurrentBrowserClientPageRenderer(staged.renderer)
-    bindingAttempted = true
-    bindReplacement({
-      registration: staged.registration,
-      browserProfileId: profile.id
-    })
-    const url = old.inventory.currentUrl
-    if (url && url !== 'about:blank') {
-      if (!(await dependencies.routeWebContents.navigateGuest(staged.lifecycleClaim, url))) {
-        throw new BrowserClientPageCommandError('browser_client_page_navigation_failed')
-      }
-      staged.inventory = updateBrowserClientPageInventoryCurrentUrl(staged.inventory, url)
-    }
-    assertBrowserClientPageCommandNotAborted(signal)
-    input.assertAvailable()
-    assertCurrentBrowserClientPageRenderer(staged.renderer)
-    if (
-      input.pages.get(event.browserPageId) !== old ||
-      !old.lifecycleClaim.isCurrent() ||
-      !staged.lifecycleClaim.isCurrent()
-    ) {
-      throw new BrowserClientPageCommandError('browser_client_page_generation_stale')
-    }
-    input.commit(staged)
-  } catch (error) {
-    const oldAlive = old.lifecycleClaim.isCurrent()
-    try {
-      if (bindingAttempted && oldAlive) {
-        // Rebind first: releasing the staged binding would otherwise cancel the page's downloads.
-        dependencies.guestBinding.bind({
-          registration: old.registration,
-          browserProfileId: old.inventory.browserProfileId
-        })
-      }
-      if (staged) {
-        const page = staged
-        const cleanup = () => input.cleanup(page, false)
-        switches.retainedCleanups.add(cleanup)
-        await cleanup()
-        switches.retainedCleanups.delete(cleanup)
-      } else if (stagedCleanup) {
-        switches.retainedCleanups.add(stagedCleanup)
-      } else if (isBrowserClientPageCleanupFailure(error)) {
-        // Retain staging failures so close() reports unreleased resources.
-        const unresolved = async () => {
-          throw error
-        }
-        switches.retainedCleanups.add(unresolved)
-      }
-    } finally {
-      switches.stagedPages.delete(event.browserPageId)
-      old.reconciling = false
-      if (!old.lifecycleClaim.isCurrent()) {
-        // Reconciliation suppressed the original loss notification; report it now.
-        markBrowserClientPageUnavailable(input.pages, old.registration, (id, generation) =>
-          dependencies.onPageUnavailable?.(id, generation)
-        )
-      }
-    }
-    throw error
+  )
+}
+
+/** Keeps what the switch must still release for close(), and returns it if it can be tried now. */
+function retainStagedCleanup(
+  input: ProfileSwitchInput,
+  { page, failedCleanup }: StagedReplacement,
+  error: unknown
+): (() => Promise<void>) | undefined {
+  const { switches } = input
+  if (page) {
+    const cleanup = () => input.cleanup(page, false)
+    switches.retainedCleanups.add(cleanup)
+    return cleanup
   }
-  switches.stagedPages.delete(event.browserPageId)
+  if (failedCleanup) {
+    switches.retainedCleanups.add(failedCleanup)
+  } else if (isBrowserClientPageCleanupFailure(error)) {
+    // Retain staging failures so close() reports unreleased resources.
+    const unresolved = async () => {
+      throw error
+    }
+    switches.retainedCleanups.add(unresolved)
+  }
+  return undefined
+}
+
+function returnPageToOldGuest(input: ProfileSwitchInput, old: BrowserClientRetainedPage): void {
+  input.switches.stagedPages.delete(input.event.browserPageId)
   old.reconciling = false
-  await switches.retire(old, (page) => input.cleanup(page, true))
+  if (!old.lifecycleClaim.isCurrent()) {
+    // Reconciliation suppressed the original loss notification; report it now.
+    markBrowserClientPageUnavailable(input.pages, old.registration, (id, generation) =>
+      input.dependencies.onPageUnavailable?.(id, generation)
+    )
+  }
 }
 
 export class BrowserClientProfileSwitches {
