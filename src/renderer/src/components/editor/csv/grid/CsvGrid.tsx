@@ -12,6 +12,7 @@ import { CsvGridRowCells } from './CsvGridCell'
 import { CsvRowWindowControls } from './CsvRowWindowControls'
 import { CSV_ROW_HEIGHT, SCROLL_WINDOW_ROWS, useCsvRowWindow } from './useCsvRowWindow'
 import { useCsvFocusedCellScroll } from './useCsvFocusedCellScroll'
+import { useCsvDragSelection } from './useCsvDragSelection'
 import type { CsvGridInteraction } from './csv-grid-interaction'
 import {
   DEFAULT_COLUMN_WIDTH,
@@ -53,7 +54,6 @@ export function CsvGrid({
   const scrollRef = useRef<HTMLDivElement>(null)
   const gridRef = useRef<HTMLDivElement>(null)
   const gridId = useId()
-  const dragging = useRef(false)
   const focusGrid = useCallback(() => gridRef.current?.focus({ preventScroll: true }), [])
   useViewerPendingFocus(focusPane, gridRef)
   const { savedScroll, observeRect, windowStart, setWindowStart, saveScroll, moveWindow } =
@@ -139,35 +139,7 @@ export function CsvGrid({
     scrollRef,
     gridRef
   })
-  useEffect(() => {
-    const finish = (): void => {
-      dragging.current = false
-    }
-    window.addEventListener('pointerup', finish)
-    window.addEventListener('pointercancel', finish)
-    window.addEventListener('blur', finish)
-    return () => {
-      window.removeEventListener('pointerup', finish)
-      window.removeEventListener('pointercancel', finish)
-      window.removeEventListener('blur', finish)
-    }
-  }, [])
-  const pointerCell = (event: React.PointerEvent): { row: number; column: number } | null => {
-    if (
-      !(event.target instanceof Element) ||
-      event.target.closest('a,textarea,[role="separator"]')
-    ) {
-      return null
-    }
-    const cell = event.target.closest('[data-csv-row]')
-    if (!cell) {
-      return null
-    }
-    const row = Number(cell.getAttribute('data-csv-row'))
-    const column = Number(cell.getAttribute('data-csv-column'))
-    return Number.isInteger(row) && Number.isInteger(column) ? { row, column } : null
-  }
-
+  const dragSelection = useCsvDragSelection(interaction, focusGrid)
   const totalWidth = columns.getTotalSize()
   const gridTemplate = `${rowNumberWidth}px ${Math.max(0, (virtualColumns[0]?.start ?? rowNumberWidth) - rowNumberWidth)}px ${virtualColumns.map((column) => `${column.size}px`).join(' ')} ${Math.max(0, totalWidth - (virtualColumns.at(-1)?.end ?? rowNumberWidth))}px`
   return (
@@ -194,23 +166,7 @@ export function CsvGrid({
           onKeyDown={(event) => interaction?.keyDown(event, () => moveWindow(0))}
           onCopy={interaction?.copy}
           onPaste={interaction?.paste}
-          onPointerDown={(event) => {
-            const cell = pointerCell(event)
-            if (!interaction || !cell || event.button !== 0) {
-              return
-            }
-            event.preventDefault()
-            if (interaction.select(cell.row, cell.column, event.shiftKey)) {
-              dragging.current = true
-              focusGrid()
-            }
-          }}
-          onPointerMove={(event) => {
-            const cell = pointerCell(event)
-            if (interaction && dragging.current && cell) {
-              interaction.select(cell.row, cell.column, true)
-            }
-          }}
+          {...dragSelection}
           aria-rowcount={rowCount + 1}
           aria-colcount={columnCount + 1}
           className="relative min-w-full outline-none"
