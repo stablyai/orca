@@ -19,7 +19,7 @@ import type { StructuredAgentRegistry } from '../providers/structured-agent-regi
 import type { StructuredAgentSessionMutationContext } from './structured-agent-session-mutation-context'
 
 /** Provider open-work evidence decides admission; stored views only word the refusal. */
-export type ConversationCommandChildWork = {
+type ConversationCommandChildWork = {
   views: readonly AgentChildWorkView[] | undefined
   open: boolean
 }

@@ -1,5 +1,5 @@
-import { delayUnlessAborted } from '../../../shared/concurrency/abort-aware-delay'
-import type { ProviderRateLimits as Limits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { delayUnlessAborted } from '#shared/concurrency/abort-aware-delay'
+import type { ProviderRateLimits as Limits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settings-proxy'
 import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-account-usage'
 import { getClaudeUsageHostDenialSeq } from '../providers/claude/claude-usage-admission'
@@ -7,11 +7,12 @@ import type { ClaudeUsageAdmissionOutcome as Out } from '../providers/claude/cla
 import { isIdenticalClaudeObservation } from './service-claude-freshness'
 import {
   noteSweepRetry,
-  rotateHeldBadRequests,
+  rotateAfter,
   type ActivePass,
   type Def,
   type InactiveClaudeCoordinatorState
 } from './service-inactive-claude-coordination'
+import { keepKnownFullReading } from './service-result-policy'
 import { INACTIVE_FETCH_DEBOUNCE_MS } from './service-types'
 
 export const INACTIVE_CLAUDE_PACING_MS = 2_000
@@ -176,7 +177,8 @@ export async function runInactiveClaudeAccountsPass(
   const allAccounts = host.resolveAccounts()
   const currentIds = new Set(allAccounts.map((a) => a.id))
   const pruned = pruneInactiveMaps(host, currentIds)
-  const due = allAccounts.filter(
+  const ordered = only ? allAccounts : rotateAfter(allAccounts, host.coord.lastDeniedId)
+  const due = ordered.filter(
     (a) => (!only || only.has(a.id)) && !host.isRetryAfterActive(host.cache.get(a.id) ?? null)
   )
   const held = retryOnly ? due.filter((a) => unretriedIds.has(a.id)) : []
@@ -243,7 +245,7 @@ export async function runInactiveClaudeAccountsPass(
         }
         // The held answers above are in the old map; a retry needs its own reads.
         ;[retrying, batchMarked, readsByHome] = [true, false, new Map()]
-        accounts.push(...rotateHeldBadRequests(host.coord, held))
+        accounts.push(...rotateAfter(held, host.coord.lastDeniedRetryId))
       }
       const account = accounts[i]!
       currentIndex = i
@@ -284,6 +286,9 @@ export async function runInactiveClaudeAccountsPass(
           held.push(account)
         }
         if (outcome === 'cached-429-hold' || outcome === 'fresh-http-denial') {
+          if (!retrying && !only) {
+            host.coord.lastDeniedId = account.id
+          }
           const isRl =
             outcome === 'cached-429-hold' || fresh.usageMetadata?.failureKind === 'rate-limited'
           void (isRl && noteSweepRetry(host.coord, retryAt ?? fresh.usageMetadata?.retryAtMs))
@@ -294,10 +299,11 @@ export async function runInactiveClaudeAccountsPass(
         if (!pacedAbort && !(outcome === 'pre-dispatch-error' && hasDenial())) {
           const current = host.cache.get(account.id) ?? null
           const isHeld = outcome === 'cached-auth-or-400-hold' || outcome === 'cached-429-hold'
-          const applied =
+          const merged =
             isHeld && sameCachedError(current, fresh)
               ? current
               : host.mergeFetch(fresh, before, current, startedAt)
+          const applied = only && merged ? keepKnownFullReading(merged, current) : merged
           if (applied && !isIdenticalClaudeObservation(current, applied)) {
             void (host.cache.set(account.id, applied), host.recordReading(applied, account.id))
             rowChanged = true

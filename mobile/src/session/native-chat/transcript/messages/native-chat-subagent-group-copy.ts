@@ -1,7 +1,7 @@
 import type {
   NativeChatSubagentGroupCopyId,
   NativeChatSubagentGroupSay
-} from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-group-header'
+} from '#shared/native-chat/transcript/subagents/native-chat-subagent-group-header'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 
 export function mobileNativeChatSubagentGroupSay(t: Translate): NativeChatSubagentGroupSay {

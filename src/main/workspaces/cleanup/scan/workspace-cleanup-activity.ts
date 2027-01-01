@@ -41,7 +41,7 @@ export type WorkspaceCleanupFsActivityCache = Map<string, Promise<FsActivity>>
 /** `activityUnreadable`: the files that date its last use could not be read, so its age is a guess. */
 export type WorkspaceCleanupActivity = { worktree: Worktree; activityUnreadable: boolean }
 
-export async function resolveWorkspaceCleanupActivityWorktree(
+async function resolveWorkspaceCleanupActivityWorktree(
   route: WorkspaceCleanupGitRoute,
   worktree: Worktree,
   statPath: StatPath = statLocalPath,

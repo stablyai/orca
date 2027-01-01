@@ -72,6 +72,8 @@ const accountSchema = lazyZodSchema(() =>
     members: z.array(z.tuple([z.string(), z.string()])).default([]),
     groups: z.array(z.string()),
     directs: z.array(z.string()).optional(),
+    /** Chats of two that somebody joined. */
+    closed: z.array(z.string()).default([]),
     /** Of direct chats: who is there with the bot. */
     partners: z.array(z.tuple([z.string(), z.string()])).default([]),
     chatNames: z.array(z.tuple([z.string(), z.string()])).default([]),
@@ -104,6 +106,7 @@ class AccountState {
   readonly members: Map<string, string>
   readonly groups: Set<string>
   readonly directs: Set<string>
+  readonly closed: Set<string>
   readonly partners: Map<string, string>
   readonly chatNames: Map<string, string>
   /** Threads that the app opened for a post of ours, and the conversation that went on there. */
@@ -130,6 +133,7 @@ class AccountState {
     this.directs = new Set(
       saved?.directs ?? saved?.last.map(([chat]) => chat).filter((chat) => !this.groups.has(chat))
     )
+    this.closed = new Set(saved?.closed)
     this.partners = new Map(saved?.partners)
     this.chatNames = new Map(saved?.chatNames)
     this.threads = new Map(saved?.threads)
@@ -150,6 +154,7 @@ class AccountState {
       members: [...this.members],
       groups: [...this.groups],
       directs: [...this.directs],
+      closed: [...this.closed],
       partners: [...this.partners],
       chatNames: [...this.chatNames],
       threads: [...this.threads],
@@ -196,6 +201,10 @@ export class ChatAppStateStore {
     })
   }
 
+  get isReady(): boolean {
+    return this.file.loaded
+  }
+
   /** Rejects while the file cannot be read: without it a message could be answered twice. */
   async ready(): Promise<void> {
     await this.file.load()
@@ -217,6 +226,21 @@ export class ChatAppStateStore {
     this.file.close()
   }
 
+  isClosed = (account: string, chat: string): boolean =>
+    this.accounts.get(account)?.closed.has(chat) ?? false
+
+  /** For good: others may read there from now on. False for a group, and when it is closed already. */
+  closeChat(account: string, chat: string): boolean {
+    const { closed, groups, partners } = this.of(account)
+    if (groups.has(chat) || closed.has(chat)) {
+      return false
+    }
+    closed.add(chat)
+    partners.delete(chat)
+    this.file.changed()
+    return true
+  }
+
   /** The kind of a chat never changes, so what it was first stays, whatever is said later. */
   isGroup(account: string, chat: ChatIncoming['chat']): boolean {
     const { groups, directs } = this.of(account)
@@ -225,7 +249,8 @@ export class ChatAppStateStore {
       return groups.has(chat.id)
     }
     const isGroup = chat.kind === 'group'
-    if (groups.size + directs.size < MAX_CHATS) {
+    // Each chat of two, or nobody would notice that somebody joins it.
+    if (!isGroup || groups.size + directs.size < MAX_CHATS) {
       const known = isGroup ? groups : directs
       known.add(chat.id)
       this.file.changed()
@@ -257,6 +282,14 @@ export class ChatAppStateStore {
       .map((id) => this.group(account, id))
   }
 
+  /** Also the groups that only a search brought. */
+  knownGroups(account: string): ChatIncoming['chat'][] {
+    const { groups, chatNames, directs } = this.accounts.get(account) ?? {}
+    return [...new Set([...(groups ?? []), ...(chatNames?.keys() ?? [])])]
+      .filter((id) => !directs?.has(id) && this.chatNow(account, id) === id)
+      .map((id) => this.group(account, id))
+  }
+
   isDirect = (account: string, chat: string): boolean =>
     this.accounts.get(account)?.directs.has(chat) ?? false
 
@@ -269,8 +302,8 @@ export class ChatAppStateStore {
   /** False when it is not known as a chat of two, or is somebody else's: whoever was there first stays
    *  its partner. */
   isWith(account: string, chat: string, person: string): boolean {
-    const { directs, partners } = this.of(account)
-    if (!directs.has(chat)) {
+    const { directs, partners, closed } = this.of(account)
+    if (!directs.has(chat) || closed.has(chat)) {
       return false
     }
     const known = partners.get(chat)
@@ -295,8 +328,12 @@ export class ChatAppStateStore {
   /** False when it changes nothing. Only from a group that Orca knows to an id that it never saw:
    *  so nobody gets into another chat, and no chat of two becomes a group. */
   moved(account: string, from: string, to: string): boolean {
-    const { moved, groups, directs, last, chatNames } = this.of(account)
-    const isNew = !groups.has(to) && !directs.has(to) && groups.size + directs.size < MAX_CHATS
+    const { moved, groups, directs, closed, last, chatNames } = this.of(account)
+    const isNew =
+      !groups.has(to) &&
+      !directs.has(to) &&
+      !closed.has(to) &&
+      groups.size + directs.size < MAX_CHATS
     const home = firstGroupId(moved, from)
     const isTooOften = moved.filter(([, first]) => first === home).length >= MAX_MOVES
     if (!isNew || isTooOften || !groups.has(from) || !noteMovedGroup(moved, from, to)) {

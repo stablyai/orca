@@ -9,7 +9,7 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from './automation-caller-chat'
 
 /** Why the automation can't be linked to this item, or null: it must be the bot's own open item. */
-export function automationItemRefusal(
+function automationItemRefusal(
   item: Pick<BotItem, 'number' | 'status' | 'owner'>,
   botId: string
 ): string | null {

@@ -17,7 +17,11 @@ it('routes PR-only GitHub filters to pull requests without rewriting them', () =
     'review:changes_requested',
     'review:approved',
     'user-review-requested:@me',
-    'team-review-requested:acme/dev'
+    'team-review-requested:acme/dev',
+    // Why: commit status only matches PRs, so these must not stay scoped to issues.
+    'status:failure',
+    'status:success',
+    'status:pending'
   ]) {
     const query = `is:open ${filter}`
     expect(scopeGitHubTaskSearch(query, 'issues')).toBe(`is:pr ${query}`)
@@ -33,6 +37,7 @@ it('routes PR-only GitHub filters to pull requests without rewriting them', () =
     'is:open NOT ( review:approved )',
     'review:later',
     'draft:maybe',
+    'status:500',
     'base:',
     'head:',
     'draft:true OR label:bug',
@@ -40,6 +45,21 @@ it('routes PR-only GitHub filters to pull requests without rewriting them', () =
   ]) {
     expect(scopeGitHubTaskSearch(text, 'issues')).toBe(`is:issue ${text}`)
   }
+})
+
+it('routes linked:pr to issues from the pull requests tab', () => {
+  // Why: GitHub's linked:pr matches issues linked to a pull request, never pull requests.
+  expect(scopeGitHubTaskSearch('is:open linked:pr', 'prs')).toBe('is:issue is:open linked:pr')
+  expect(getGitHubTaskKind(null, 'is:open linked:pr')).toBe('issues')
+  expect(scopeGitHubTaskSearch('linked:pr OR label:bug', 'prs')).toBe(
+    'is:pr linked:pr OR label:bug'
+  )
+})
+
+it('routes issue-only closure reasons to issues from the pull requests tab', () => {
+  // Why: no pull request matches these reasons, so scoping them to pull requests found nothing.
+  expect(scopeGitHubTaskSearch('reason:duplicate', 'prs')).toBe('is:issue reason:duplicate')
+  expect(scopeGitHubTaskSearch('reason:"not planned"', 'prs')).toBe('is:issue reason:"not planned"')
 })
 
 it('round-trips a Boolean group while stripping a top-level repo filter', () => {

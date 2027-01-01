@@ -41,7 +41,7 @@ type RetiredAgentSessionLeaseFields = {
   journalCheckpoint?: unknown
 }
 
-export function withoutRetiredLeaseLatches(lease: AgentSessionLease): AgentSessionLease {
+function withoutRetiredLeaseLatches(lease: AgentSessionLease): AgentSessionLease {
   const {
     processlessAt: _processlessAt,
     settlementRetryRequired: _settlementRetryRequired,

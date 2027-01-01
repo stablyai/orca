@@ -6,14 +6,14 @@ import {
   PLUGIN_MANIFEST_FILENAME,
   isQualifiedPluginKey,
   type PluginManifest
-} from '../../../shared/plugins/manifest/plugin-manifest'
+} from '#shared/plugins/manifest/plugin-manifest'
 import {
   PLUGIN_COMMIT_PATTERN,
   pluginInstallSourceSchema,
   type PluginLockEntry
-} from '../../../shared/plugins/installation/plugin-install-lockfile'
-import { isSafePluginGitUrl } from '../../../shared/plugins/installation/plugin-git-url'
-import type { PluginCatalogRelease } from '../../../shared/plugins/catalog/plugin-catalog-release'
+} from '#shared/plugins/installation/plugin-install-lockfile'
+import { isSafePluginGitUrl } from '#shared/plugins/installation/plugin-git-url'
+import type { PluginCatalogRelease } from '#shared/plugins/catalog/plugin-catalog-release'
 import { readPluginLockfile } from './plugin-install-lockfile-store'
 import { serializePluginMutation } from './plugin-mutation-queue'
 import {
@@ -29,9 +29,9 @@ import { publishPluginInstall } from './plugin-install-publication'
 import {
   gitUrlPluginPublisher,
   localPluginPublisher
-} from '../../../shared/plugins/installation/plugin-publisher-derivation'
-import { isSameGitRepository } from '../../../shared/plugins/catalog/plugin-marketplace'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/plugins/installation/plugin-publisher-derivation'
+import { isSameGitRepository } from '#shared/plugins/catalog/plugin-marketplace'
+import { errorMessage } from '#shared/errors/error-message'
 import { pluginCatalogTakeoverError, type RegisteredCatalogs } from './plugin-catalog-install-guard'
 import { declaredPublisher, installedPublisherFor } from './plugin-install-publisher'
 

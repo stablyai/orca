@@ -3,7 +3,7 @@ import { Settings } from 'lucide-react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
-import type { OrcaProfileCloudSummary } from '../../../../shared/orca-profiles/orca-profiles'
+import type { OrcaProfileCloudSummary } from '#shared/orca-profiles/orca-profiles'
 import { useTranslate } from '@/i18n/use-translate'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -14,7 +14,7 @@ import type {
 } from '@/components/sidebar/chrome/help-menu-controller'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/hooks/use-latched-open'
-import { getTitlebarSidebarToggle } from '@/app-shell/chrome/titlebar-sidebar-toggle-ref'
+import { getTitlebarSidebarToggle } from './titlebar-sidebar-toggle-ref'
 import { APP_RAIL_ICON_SIZE, APP_RAIL_ICON_STROKE_WIDTH, AppRailButton } from './AppRailButton'
 
 const LazyAppRailAccountMenuContent = lazyWithRetry(
@@ -36,7 +36,7 @@ const LazyOrcaProfileSignOutConfirmDialog = lazyWithRetry(
 export type AppRailAccount = { name: string; email: string | undefined; initial: string }
 
 /** How the signed-in account reads on the rail: its name (else email, else `fallbackName`) and that name's initial. */
-export function appRailAccount(
+function appRailAccount(
   cloud: OrcaProfileCloudSummary | undefined,
   fallbackName: string
 ): AppRailAccount {

@@ -1,4 +1,4 @@
-import type { TerminalInputKind } from '../../../../../../shared/terminal/input/terminal-input-kind'
+import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-kind'
 
 export const TERMINAL_INPUT_COALESCE_MAX_CODE_UNITS = 4096
 export const PTY_INPUT_WRITE_QUEUE_MAX_PENDING_REPLIES = 64
@@ -34,15 +34,15 @@ export type PtyInputWriteQueue = {
 export type PtyInputWriteQueueDeps = {
   isWritable: (id: string) => boolean
   write: (id: string, data: string, inputKind: TerminalInputKind) => void
-  writeAccepted?: (id: string, data: string, inputKind: TerminalInputKind) => Promise<boolean>
-  writeAcceptedBatch?: (
+  writeAccepted: (id: string, data: string, inputKind: TerminalInputKind) => Promise<boolean>
+  writeAcceptedBatch: (
     id: string,
     chunks: readonly string[],
     inputKind: TerminalInputKind
   ) => Promise<boolean>
-  isHeldForOwnershipRelease?: (id: string) => boolean
+  isHeldForOwnershipRelease: (id: string) => boolean
   yieldBetweenWrites?: () => Promise<void>
-  onDrainFailure?: (id: string) => void
+  onDrainFailure: (id: string) => void
 }
 
 export function isCoalesciblePtyInput(input: PendingPtyInputWrite): boolean {

@@ -16,8 +16,8 @@ import type { OfflineRuntimeAdmission } from './status/status'
 import { projectRemoteAppStatus } from '../../shared/remote-runtime/session-graph/cli-app-status-projection'
 import { RuntimeRestartWait } from './connection/runtime-restart-wait'
 import { sendLocalRuntimeRequest } from './connection/local-runtime-send'
-import { attachMutationRecovery } from './connection/client-error-recovery'
-import { RuntimeClientError, RuntimeRpcFailureError } from './connection/types'
+import { attachMutationRecovery, localRefusal } from './connection/client-error-recovery'
+import { RuntimeClientError } from './connection/types'
 import type { OrchestrationContractProbe, RuntimeCallOptions } from './connection/types'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
@@ -210,7 +210,7 @@ export class RuntimeClient {
         throw recover(error, null)
       }
       if (response.ok === false) {
-        throw recover(new RuntimeRpcFailureError(response), null)
+        throw recover(remoteCompat.refusal(response, method), null)
       }
       return response
     }
@@ -227,7 +227,7 @@ export class RuntimeClient {
       recover
     })
     if (response.ok === false) {
-      throw recover(new RuntimeRpcFailureError(response), metadata.runtimeId ?? null)
+      throw recover(localRefusal(response), metadata.runtimeId ?? null)
     }
     return response
   }

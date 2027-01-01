@@ -63,11 +63,12 @@ export async function mint(
   key: KeyLike,
   relayHostId: string,
   issuer = ISSUER,
-  expiresIn = '5m'
+  expiresIn = '5m',
+  userId = USER
 ): Promise<string> {
   return new SignJWT({ purpose: 'host-control', prof: `prof-${USER}`, relayHostId })
     .setProtectedHeader({ alg: 'ES256', kid: REMOTE ? 'spike' : 'mvp' })
-    .setSubject(USER)
+    .setSubject(userId)
     .setIssuer(issuer)
     .setAudience('orca-relay')
     .setIssuedAt()
@@ -86,6 +87,7 @@ export function control(
     drop?: (frame: string) => boolean
     caps?: string
     rebind?: { previousGeneration: number; controlResumeSecret: string }
+    userId?: string
   } = {}
 ) {
   const events = {
@@ -103,7 +105,7 @@ export function control(
     relayJwt: jwt,
     relayHostId: host.relayHostId,
     assignmentEpoch: epoch,
-    identity: { userId: USER, profileId: `prof-${USER}`, organizationId: '' },
+    identity: { userId: opts.userId ?? USER, profileId: `prof-${USER}`, organizationId: '' },
     keypair: host.keypair as never,
     appVersion: 'mvp',
     ...opts.rebind,
@@ -194,7 +196,7 @@ export async function phoneOutcome(relayHostId: string, credential: string) {
 // Local only: the edge's second accepted director key (ADMIN_SIGNING_KEY_NEXT), for rotation.
 export const NEXT_SIGNING_KEY = randomBytes(36).toString('base64url')
 // `jti: null` signs without one (directors before single-use tokens); default: a fresh one.
-export type AdminOpts = {
+type AdminOpts = {
   key?: string
   issuer?: string
   tokenOp?: string

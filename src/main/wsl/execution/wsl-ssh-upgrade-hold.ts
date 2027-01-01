@@ -25,7 +25,7 @@ const HOLD_SCRIPT = [
 type WslSshUpgradeHold = { release(): void }
 
 /** ssh-config imports store the resolved HostName in `host`, so aliases to loopback match too. */
-export function isLoopbackSshHost(host: string): boolean {
+function isLoopbackSshHost(host: string): boolean {
   const normalized = host.trim().toLowerCase()
   return LOOPBACK_HOSTS.has(normalized) || /^127(?:\.\d{1,3}){3}$/u.test(normalized)
 }
@@ -96,7 +96,7 @@ async function tryHoldWslForSshUpgrade(
   return null
 }
 
-export async function startWslSshUpgradeHold(
+async function startWslSshUpgradeHold(
   distro: string,
   { boot, namespace }: { boot: string; namespace: string },
   signal?: AbortSignal
@@ -123,7 +123,7 @@ export async function startWslSshUpgradeHold(
   return await waitForWslSshUpgradeHold(child, signal)
 }
 
-export function waitForWslSshUpgradeHold(
+function waitForWslSshUpgradeHold(
   child: ChildProcessWithoutNullStreams,
   signal?: AbortSignal
 ): Promise<WslSshUpgradeHold | null> {

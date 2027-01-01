@@ -14,7 +14,7 @@ import type { AgentSessionStartFailure } from '../startup/structured-agent-sessi
 import {
   AgentSessionRefusalError,
   agentSessionRefusalError
-} from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
 import { createJournalOpenReadRefusals } from '../../agent-session-journal/replay/journal-open-failure'
 import { releaseLeaseOfEndedStructuredAgentSessionChild } from './structured-agent-session-child-close'
 import {
@@ -38,7 +38,7 @@ import { AGENT_SESSION_NOT_ATTACHED } from '../operations/structured-agent-sessi
 import { deferredStructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
 import { stopClosedChat } from './structured-agent-session-closed-chat-stop'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { confirmStructuredAgentSessionIdle } from './structured-agent-session-detached-jobs'
 import {
   stopWorkspaceSleepChat,
@@ -97,6 +97,9 @@ export function createStructuredAgentSessionConversationLifetime(
       })
     }
     const result = await stop()
+    if (result === 'reopened') {
+      return result
+    }
     finishClose?.()
     try {
       await closeConversation(sessionId)
@@ -315,6 +318,8 @@ export function createStructuredAgentSessionConversationLifetime(
       if (!admit) {
         cutClosingStructuredAgentSession(host, sessionId)
       }
+      // Read before queueing, so a chat reopened while this waits keeps its agent.
+      const closedWhenAsked = deps().store.isSessionExplicitlyClosed(sessionId)
       return serialize(sessionId, async () => {
         if (admit) {
           await admitClosingStructuredAgentSession(host, sessionId, admit, {
@@ -327,7 +332,11 @@ export function createStructuredAgentSessionConversationLifetime(
           host.context().runtimeState.acquireAborts.abort(sessionId, 'closed while starting')
         }
         await holdStopClose(sessionId, () =>
-          stopClosedChat(host.context(), serialize, sessionId, cause, evictedBy)
+          stopClosedChat(host.context(), serialize, sessionId, {
+            cause,
+            evictedBy,
+            closedWhenAsked
+          })
         )
       })
     }

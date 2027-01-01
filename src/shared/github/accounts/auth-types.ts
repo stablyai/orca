@@ -43,7 +43,7 @@ export type GhAccountBindingInventory = {
   accounts: GhAuthAccount[]
 }
 
-export type GhAccountBindingValidationError =
+type GhAccountBindingValidationError =
   | 'gh_multi_account_unsupported'
   | 'gh_multi_account_capability_unknown'
   | 'gh_bound_account_unavailable'

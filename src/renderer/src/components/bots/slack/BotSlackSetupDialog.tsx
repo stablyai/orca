@@ -4,15 +4,16 @@ import { SlackIcon } from '@/components/icons/SlackIcon'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { toast } from 'sonner'
 import { signedOutHere } from '@/lib/host-copy/bot-host-copy'
-import { BOT_SLACK_DESKTOP_ERRORS } from '../../../../../shared/connector-bot-slack-contract'
-import { slackOrcaWorkspace } from '../../../../../shared/bots/slack-orca-setup'
+import { BOT_SLACK_DESKTOP_ERRORS } from '#shared/connector-bot-slack-contract'
+import { SLACK_APP_LIMIT, slackOrcaWorkspace } from '#shared/bots/slack-orca-setup'
 import { botSlackErrorMessage } from './bot-slack-copy'
 import { slackTeamState } from '@/lib/bot-slack-state'
 import { focusOpenedBrowserLink } from '@/lib/browser/navigation/browser-link-focus'
-import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
+import { connectorBrowserChoices } from '@/lib/bots/connectors/connector-page-browser-policy'
 import { ConnectorPageBrowserPicker } from '../connectors/ConnectorPageBrowserPicker'
 import { SlackTryItPreview } from './SlackTryItPreview'
 import {
@@ -387,7 +388,9 @@ function BotSlackSetupFlow({
         }
         return (
           <div className="space-y-4">
-            <p className="text-sm text-destructive">{botSlackErrorMessage(step, hostName)}</p>
+            <p className={cn('text-sm', step.detail !== SLACK_APP_LIMIT && 'text-destructive')}>
+              {botSlackErrorMessage(step, hostName)}
+            </p>
             <DialogFooter className={limit ? 'items-center' : undefined}>
               {limit ? (
                 <SlackConnectOnlyButton
@@ -402,7 +405,14 @@ function BotSlackSetupFlow({
               {step.code === BOT_SLACK_DESKTOP_ERRORS.signedOut ? (
                 <BotHostSignInButton bot={bot} onClose={onClose} />
               ) : (
-                <Button onClick={() => void retry()}>
+                <Button
+                  onClick={() =>
+                    // The app is made by now, so starting over would lose the workspace.
+                    void (limit && step.detail === SLACK_APP_LIMIT
+                      ? setUp(limit.teamId, limit.sharedAccountId)
+                      : retry())
+                  }
+                >
                   {t('bots.slack.setup.retry', 'Try again')}
                 </Button>
               )}

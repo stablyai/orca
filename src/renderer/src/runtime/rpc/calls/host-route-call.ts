@@ -1,11 +1,11 @@
-import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
+import type { RpcMethodName } from '#shared/rpc-contract/rpc-params-catalog.generated'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type {
   TypedCallRest,
   TypedReplyMethod,
   UntypedReplyMethod
 } from '#shared/rpc-contract/rpc-typed-call'
-import { getHostOperationOwnership } from '../../../../../shared/execution-host/host-operation-ownership'
+import { getHostOperationOwnership } from '#shared/execution-host/host-operation-ownership'
 import { callRuntimeRpc } from './runtime-rpc-call'
 import type { HostRoute } from '../targets/runtime-client-target'
 import {
@@ -15,7 +15,7 @@ import {
 import { translate } from '@/i18n/i18n'
 
 /** The host behind the route changed while the call was in flight; it may or may not have run. */
-export class HostRouteUnverifiableError extends Error {
+class HostRouteUnverifiableError extends Error {
   readonly verdict = 'unverifiable'
   constructor(readonly method: string) {
     super(

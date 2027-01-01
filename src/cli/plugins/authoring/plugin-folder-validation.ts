@@ -36,7 +36,7 @@ import {
 } from '../../../shared/plugins/manifest/plugin-manifest'
 import { errorMessage } from '../../../shared/errors/error-message'
 
-export type PluginFolderSummary = {
+type PluginFolderSummary = {
   pluginKey: string
   name: string
   version: string

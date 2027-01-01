@@ -3,7 +3,8 @@ import type { AgentSessionModelCatalogResult } from '#shared/agent-session/agent
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   forgetHostModelCatalogSnapshots,
-  recordHostModelCatalogSnapshot
+  recordHostModelCatalogSnapshot,
+  subscribeHostModelCatalogSnapshots
 } from '@/runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
 import {
   prefetchSavedAgentPickerAnswers,
@@ -63,6 +64,31 @@ it('prefers a workspace unavailable answer over an account fallback snapshot unt
   const recovered = catalog('workspace-model')
   rememberAgentPickerAnswer(LOCAL, 'claude', 'id:wt-unavail', recovered)
   expect(savedAgentPickerAnswer(LOCAL, 'claude', 'id:wt-unavail')).toEqual(recovered)
+})
+
+// The chat and the picker each write this cache; a chat's later sign-in success must win.
+it('clears a cached workspace sign-in failure after a successful direct chat catalog write', () => {
+  const signedOut: AgentSessionModelCatalogResult = {
+    origin: 'unknown',
+    unavailable: { reason: 'notSignedIn' }
+  }
+  rememberAgentPickerAnswer(LOCAL, 'claude', 'id:wt-recovered', signedOut)
+
+  recordHostModelCatalogSnapshot(LOCAL, 'claude', 'id:wt-elsewhere', catalog('sonnet'))
+  expect(savedAgentPickerAnswer(LOCAL, 'claude', 'id:wt-recovered')).toEqual(signedOut)
+
+  // Closed pickers re-read inside the change notification, so the failure must be gone by then.
+  let seenDuringNotify: AgentSessionModelCatalogResult | undefined
+  const unsubscribe = subscribeHostModelCatalogSnapshots(() => {
+    seenDuringNotify = savedAgentPickerAnswer(LOCAL, 'claude', 'id:wt-recovered')
+  })
+  const recovered = catalog('opus')
+  try {
+    recordHostModelCatalogSnapshot(LOCAL, 'claude', 'id:wt-recovered', recovered)
+  } finally {
+    unsubscribe()
+  }
+  expect(seenDuringNotify).toEqual(recovered)
 })
 
 it('rejects a delayed prefetch after a definitive unknown foreground answer', async () => {

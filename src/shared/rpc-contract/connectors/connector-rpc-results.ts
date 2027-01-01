@@ -1,10 +1,11 @@
+import type { BotGitHubSignIn } from '../../bots/connectors/bot-github-sign-in'
 import type { BotResultPlaces } from '../../bots/connectors/bot-result-places'
 import type {
   ConnectorPluginClaim,
   ConnectorPluginRefusal,
   ConnectorPluginSignIn,
   ConnectorPluginState
-} from '#shared/connector-bot-plugin-contract'
+} from '../../connector-bot-plugin-contract'
 import type {
   ConnectorDiscordDisconnectResponse,
   ConnectorDiscordGuildsResponse,
@@ -113,6 +114,7 @@ export type ConnectorRpcResults = {
   'bots.discord.setDefaultBot': BotSlackResult<undefined>
   'bots.discord.unlink': BotSlackResult<undefined>
   'bots.github.setDefaultBot': BotSlackResult<undefined>
+  'bots.github.signIn': BotGitHubSignIn
   'bots.github.state': BotSlackResult<ConnectorGitHubState>
   'bots.github.unlink': BotSlackResult<undefined>
   'bots.github.users': BotSlackResult<ConnectorGitHubUsersResponse>
@@ -147,7 +149,6 @@ export type ConnectorRpcResults = {
   'bots.slack.saveGrant': BotSlackResult<{ teamId: string }>
   'bots.slack.setPostAs': BotSlackResult<ConnectorBotSlackPostAsResponse | undefined>
   'bots.slack.setUpApp': BotSlackResult<ConnectorBotSlackViaOrcaResponse>
-  'bots.slack.ownerSignInOffered': BotSlackResult<undefined>
   'bots.slack.state': BotSlackResult<ConnectorBotSlackStateResponse>
   'bots.plugin.claimState': BotSlackResult<ConnectorPluginClaim | null>
   'bots.plugin.connect': BotSlackResult<

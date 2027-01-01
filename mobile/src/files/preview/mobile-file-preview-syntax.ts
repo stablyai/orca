@@ -30,7 +30,8 @@ export type MobileFilePreviewDocument = {
   readonly highlightable: boolean
   getLine(index: number): MobileHighlightedDiffLine<MobileDiffLine>
   isBlockHighlighted(blockIndex: number): boolean
-  highlightBlock(blockIndex: number): boolean
+  /** `alone`: only this block, for the first paint; otherwise the start of the file is coloured in one go. */
+  highlightBlock(blockIndex: number, alone?: boolean): boolean
 }
 
 const MAX_WHOLE_DOC_HIGHLIGHT_LINES = 2_500
@@ -188,11 +189,13 @@ export function createMobileFilePreviewDocument(
   const blockEndOffset = (blockIndex: number): number =>
     endOffsetForLineCount(Math.min(lineCount, (blockIndex + 1) * PREVIEW_HIGHLIGHT_BLOCK_LINES))
 
+  // A block coloured alone near the start still waits for that start, which knows what it opens inside of.
   const isBlockHighlighted = (blockIndex: number): boolean =>
-    blockSpans.has(blockIndex) ||
+    (blockSpans.has(blockIndex) &&
+      (wholeDocChecked || blockIndex * PREVIEW_HIGHLIGHT_BLOCK_LINES >= prefixEndLine)) ||
     (wholeDocChecked && blockEndOffset(blockIndex) <= wholeDocCoveredEnd)
 
-  const highlightBlock = (blockIndex: number): boolean => {
+  const highlightBlock = (blockIndex: number, alone = false): boolean => {
     if (
       !highlightableState ||
       blockIndex < 0 ||
@@ -209,7 +212,7 @@ export function createMobileFilePreviewDocument(
       }
     }
     const startLine = blockIndex * PREVIEW_HIGHLIGHT_BLOCK_LINES
-    if (prefixEndLine > 0 && !wholeDocChecked && startLine < prefixEndLine) {
+    if (!alone && prefixEndLine > 0 && !wholeDocChecked && startLine < prefixEndLine) {
       wholeDocChecked = true
       wholeDocSpans = buildBlockHighlightSpanIndex(
         text,
