@@ -285,7 +285,7 @@ export const ConnectorDeliverySchema = z.discriminatedUnion('kind', [
     kind: z.literal('file_wanted'),
     offerId: OpaqueIdSchema,
     url: z.string().url().max(2_048).optional(),
-    ticket: z.string().min(1).max(16_384).optional()
+    ticket: z.string().min(1).max(8_192).optional()
   }),
   // Sent only to a machine that lists bots.shares, on the share's conversation (share-messages.ts).
   z
