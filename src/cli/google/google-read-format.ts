@@ -179,7 +179,7 @@ export function formatGmailSearch(
   )
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
   return [
-    `${view.threads.length} thread${view.threads.length === 1 ? '' : 's'} for ${view.account}${about}, times in ${zone}; \`${resolveInvokedCliCommand()} gmail read <ref>\` opens one.`,
+    `${view.threads.length} thread${view.threads.length === 1 ? '' : 's'} for ${view.account}${about}, times in ${zone}; \`${resolveInvokedCliCommand()} gmail read <ref>${accountFlag(view.account, serverFlag)}\` opens one.`,
     cappedUntrusted(
       'senders, subjects and snippets as the mail has them',
       lines.join('\n'),
@@ -271,7 +271,7 @@ export function formatCalendarList(view: CalendarListView, serverFlag?: string):
       view.events.map((event) => eventLine(event, clock)).join('\n'),
       'Pick a shorter window with --from/--to.'
     ),
-    `\`${resolveInvokedCliCommand()} calendar get <ref>\` shows one in full.`,
+    `\`${resolveInvokedCliCommand()} calendar get <ref>${accountFlag(view.account, serverFlag)}\` shows one in full.`,
     ...(view.nextPageToken
       ? [
           `Next page: ${resolveInvokedCliCommand()} calendar list ${cliFlagArgument('calendar', view.calendar.id)} --from ${quoteCliCommandArgument(view.from)} --to ${quoteCliCommandArgument(view.to)} ${pageFlags(view.nextPageToken, view.account, undefined, serverFlag)}`
