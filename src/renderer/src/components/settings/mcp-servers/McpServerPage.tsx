@@ -204,8 +204,16 @@ export function McpServerPage({
   const t = useTranslate()
   const confirm = useConfirmationDialog()
   const target = useStableMcpTarget(given)
-  const { list, problems, error, checkingProblems, reload, checkProblems, forgetProblem } =
-    useMcpServers(target)
+  const {
+    list,
+    problems,
+    error,
+    checkingProblems,
+    reload,
+    checkProblems,
+    forgetProblem,
+    applyServerEnabled
+  } = useMcpServers(target)
   const agents = useMcpServerAgents(target)
   const { workspaces, closedThreadKeys } = useMcpHostWorkspaces(
     target,
@@ -273,6 +281,7 @@ export function McpServerPage({
     setToggling(true)
     void setMcpServerEnabled(target, server.id, nextEnabled)
       .then(() => {
+        applyServerEnabled(server.id, nextEnabled)
         forgetProblem(server.id)
         setCheckedServer(null)
         return showMcpServerChangeToast(

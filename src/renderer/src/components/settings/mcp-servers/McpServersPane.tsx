@@ -82,7 +82,8 @@ export function McpServersPane({
     checkingProblems,
     refresh,
     checkProblems,
-    forgetProblem
+    forgetProblem,
+    applyServerEnabled
   } = useMcpServers(target, true)
   const agents = useMcpServerAgents(target)
   const { workspaces } = useMcpHostWorkspaces(target, list?.projectBoundBotHomeKeys)
@@ -128,6 +129,7 @@ export function McpServersPane({
     setTogglingIds((current) => new Set([...current, server.id]))
     void setMcpServerEnabled(target, server.id, enabled)
       .then(() => {
+        applyServerEnabled(server.id, enabled)
         forgetProblem(server.id)
         void checkProblems()
         return showMcpServerChangeToast(
