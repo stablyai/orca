@@ -1,5 +1,14 @@
 import { pluginBlockCopy } from '../presentation/plugin-block-copy'
-import { ArrowUpCircle, Copy, FileText, Hash, Loader2, RotateCcw, Trash2 } from 'lucide-react'
+import {
+  ArrowUpCircle,
+  Copy,
+  FileText,
+  FolderSync,
+  Hash,
+  Loader2,
+  RotateCcw,
+  Trash2
+} from 'lucide-react'
 import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -24,6 +33,7 @@ export type InstalledRowHandlers = {
   onRestart: (pluginKey: string) => void
   onViewLogs: (pluginKey: string) => void
   onCheckUpdate: (entry: PluginListEntry) => void
+  onReinstallFromFolder: (path: string) => void
   onRollbackRequest: (pluginKey: string) => void
   onRemoveRequest: (pluginKey: string) => void
 }
@@ -66,6 +76,7 @@ export function installedPluginControls(
     t
   )
   const needsReview = pluginNeedsReview(plugin)
+  const folder = removable && plugin.source?.kind === 'local-path' ? plugin.source.reference : null
 
   let description: React.ReactNode = entry.description ?? ''
   let tone: 'default' | 'destructive' = 'default'
@@ -216,6 +227,15 @@ export function installedPluginControls(
           <DropdownMenuItem onSelect={() => handlers.onCheckUpdate(entry)}>
             <ArrowUpCircle />
             {t('auto.components.settings.PluginManagerRows.checkUpdate', 'Check for update')}
+          </DropdownMenuItem>
+        ) : null}
+        {folder ? (
+          <DropdownMenuItem onSelect={() => handlers.onReinstallFromFolder(folder)}>
+            <FolderSync />
+            {t(
+              'auto.components.settings.PluginManagerRows.reinstallFromFolder',
+              'Reinstall from folder…'
+            )}
           </DropdownMenuItem>
         ) : null}
         {plugin.source?.kind === 'marketplace' || removable || plugin.bundled || requiredByTeam ? (
