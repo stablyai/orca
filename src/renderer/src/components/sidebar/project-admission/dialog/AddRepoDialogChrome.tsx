@@ -46,6 +46,15 @@ export function AddRepoDialogChrome({
         onCloseAutoFocus={onCloseAutoFocus}
         // Closing the dialog aborts the clone; require an explicit close while it runs.
         data-unsaved-draft={isCloning || hasUnsavedDraft || undefined}
+        onEscapeKeyDown={(event) => {
+          // Let RemoteFileBrowser's filter input handle staged Escape (clear filter, then back to form).
+          if (
+            event.target instanceof Element &&
+            event.target.closest('[data-remote-file-browser-filter]')
+          ) {
+            event.preventDefault()
+          }
+        }}
         onInteractOutside={preventOutsideDismissWhenDirty(() => isCloning || hasUnsavedDraft)}
         className={`min-w-0 overflow-hidden sm:max-w-lg [&>*]:min-w-0 ${
           step === 'nested' ? 'max-h-[calc(100vh-2rem)] grid-rows-[auto_auto_minmax(0,1fr)]' : ''
