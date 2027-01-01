@@ -1,10 +1,16 @@
+// @vitest-environment happy-dom
+
 import { MarkdownManager } from '@tiptap/markdown'
 import StarterKit from '@tiptap/starter-kit'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import CommentMarkdown from '../../comment-markdown/CommentMarkdown'
-import { resolveDocumentCarouselSrc } from './markdown-image-carousel-export'
+import {
+  expandMarkdownImageCarouselsForExport,
+  markdownImageCarouselExports,
+  resolveDocumentCarouselSrc
+} from './markdown-image-carousel-export'
 import { RichMarkdownCodeBlockLowlight } from '../rich-markdown/code-blocks/rich-markdown-lowlight'
 
 describe('Markdown image carousel integration', () => {
@@ -75,5 +81,31 @@ describe('Markdown image carousel integration', () => {
     expect(resolveDocumentCarouselSrc('./forest.png', { filePath: '/workspace/doc.md' })).toBe(
       './forest.png'
     )
+  })
+
+  it('exports the original slides when a later carousel changes during export', async () => {
+    const subtree = document.createElement('div')
+    const first = document.createElement('div')
+    const second = document.createElement('div')
+    const imageContext = { filePath: '' }
+    const original = 'https://example.com/second.png'
+    for (const [carousel, src] of [
+      [first, 'https://example.com/first.png'],
+      [second, original]
+    ] as const) {
+      carousel.dataset.orcaImageCarousel = 'true'
+      subtree.append(carousel)
+      markdownImageCarouselExports.set(carousel, { images: [{ src, alt: '' }], imageContext })
+    }
+
+    const clone = document.importNode(subtree, true)
+    const expansion = expandMarkdownImageCarouselsForExport(subtree, clone, async (src) => src)
+    markdownImageCarouselExports.set(second, {
+      images: [{ src: 'https://example.com/edited.png', alt: '' }],
+      imageContext
+    })
+    await expansion
+
+    expect(clone.querySelectorAll('img')[1]?.src).toBe(original)
   })
 })

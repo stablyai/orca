@@ -7,12 +7,7 @@ export function useTaskPageJiraCreationState(
   groups: Pick<TaskPageGroups, 'providerStatus' | 'newLinearIssue'>
 ) {
   const { providerRuntimeContextKey } = groups.providerStatus
-  const {
-    newLinearIssueOpen,
-    resetNewLinearIssue,
-    setNewLinearIssueProjects,
-    setNewLinearIssueProjectsLoading
-  } = groups.newLinearIssue
+  const { resetNewLinearIssue } = groups.newLinearIssue
   const [newJiraIssueOpen, setNewJiraIssueOpen] = useState(false)
   const [newJiraIssueTitle, setNewJiraIssueTitle] = useState('')
   const [newJiraIssueBody, setNewJiraIssueBody] = useState('')
@@ -47,10 +42,6 @@ export function useTaskPageJiraCreationState(
     }
     previousProviderRuntimeContextKeyRef.current = providerRuntimeContextKey
     resetNewLinearIssue()
-    if (newLinearIssueOpen) {
-      setNewLinearIssueProjects([])
-      setNewLinearIssueProjectsLoading(false)
-    }
     if (newJiraIssueOpen) {
       setNewJiraIssueOpen(false)
       setNewJiraIssueTitle('')
@@ -68,14 +59,7 @@ export function useTaskPageJiraCreationState(
       setNewJiraIssueCustomFieldValues({})
       setNewJiraIssueSubmitting(false)
     }
-  }, [
-    newJiraIssueOpen,
-    newLinearIssueOpen,
-    resetNewLinearIssue,
-    providerRuntimeContextKey,
-    setNewLinearIssueProjectsLoading,
-    setNewLinearIssueProjects
-  ])
+  }, [newJiraIssueOpen, resetNewLinearIssue, providerRuntimeContextKey])
   return {
     jiraCreateOptions: {
       availableJiraIssueTypes,

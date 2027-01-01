@@ -69,6 +69,7 @@ export async function removeOrphanOrFolderWorktree({
   removalTarget,
   cleanupHostId,
   removalHostId,
+  approvedArchiveHash,
   repo,
   force = false,
   allowUnverifiedPtyStop = false,
@@ -82,6 +83,7 @@ export async function removeOrphanOrFolderWorktree({
   removalTarget: RuntimeWorktreeRemovalTarget
   cleanupHostId?: ExecutionHostId
   removalHostId?: ExecutionHostId
+  approvedArchiveHash: string | undefined
   repo?: Repo
   force?: boolean
   allowUnverifiedPtyStop?: boolean
@@ -191,6 +193,7 @@ export async function removeOrphanOrFolderWorktree({
     displayName: existingMeta?.displayName ?? repo.displayName,
     ...(existingMeta?.taskFolderRoot ? { workspacePath: existingMeta.taskFolderRoot } : {}),
     runArchive: archive.runHooks,
+    approvedArchiveHash,
     allowFailure: archive.allowFailedArchiveHook,
     // The archive script could have written since the check above; nothing is stopped yet.
     ...(keepCompanionChanges ? { afterArchive: assertCompanionsClean } : {}),

@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store/index'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import type { ActivateAndRevealResult } from '@/lib/workspace/activation/worktree-activation-outcome'
 import { ensureWorktreeHasInitialTerminal } from '@/lib/workspace/activation/initial-surface/worktree-initial-terminal-seeding'
@@ -98,7 +99,7 @@ export async function launchCreatedWorktreeInWindow(args: {
         try {
           ensureWebRuntimeWorktreeTerminalAfterWake(worktree.id, {
             startup: startupOpt,
-            agent: windowStartup.agent,
+            agent: isTuiAgent(windowStartup.agent) ? windowStartup.agent : null,
             unknownHostCountIsEmpty: true
           })
         } catch (recoveryError) {
@@ -243,7 +244,7 @@ export async function launchCreatedWorktreeFromCrossWindowPayload(
       isPinned: false,
       sortOrder: 0,
       lastActivityAt: 0,
-      ...(payload.agent ? { createdWithAgent: payload.agent } : {})
+      ...(isTuiAgent(payload.agent) ? { createdWithAgent: payload.agent } : {})
     },
     ...(payload.setup ? { setup: payload.setup } : {}),
     ...(payload.defaultTabs ? { defaultTabs: payload.defaultTabs } : {})

@@ -25,6 +25,7 @@ export type ConnectorMessageAsker = Pick<
   | 'via'
   | 'app'
   | 'viaAccount'
+  | 'sharedAccount'
   | 'appName'
 > & { source: ConnectorSource; noAccess?: ConnectorNoAccessLine[] }
 
@@ -43,6 +44,7 @@ export function storedConnectorAsker(
     via,
     app,
     viaAccount,
+    sharedAccount,
     appName
   }: ConnectorAsker
 ): ConnectorMessageAsker | undefined {
@@ -62,6 +64,7 @@ export function storedConnectorAsker(
     via,
     ...(app ? { app } : {}),
     ...(viaAccount ? { viaAccount } : {}),
+    ...(sharedAccount ? { sharedAccount } : {}),
     ...(appName ? { appName } : {})
   })
 }
@@ -144,6 +147,7 @@ const askerSchema = lazyZodSchema(() =>
       via: ConnectorAskerVia,
       app: z.literal(true).optional().catch(undefined),
       viaAccount: z.string().min(1).max(128).optional().catch(undefined),
+      sharedAccount: z.string().min(1).max(128).optional().catch(undefined),
       appName: z.string().min(1).max(120).optional().catch(undefined),
       // Unreadable lines are left out one by one; the tag never depends on them.
       noAccess: z
