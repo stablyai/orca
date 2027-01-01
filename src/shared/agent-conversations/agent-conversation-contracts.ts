@@ -2,6 +2,7 @@ import type {
   AgentStatusState,
   AgentWorkingMode
 } from '../agent-status/contracts/agent-status-types'
+import type { AgentTurnOutcome } from '../agent-status/lifecycle/agent-turn-outcome'
 import type { RuntimeListingHostScope } from '../execution-host/runtime-listing-host-scope'
 
 export type AgentConversationKind = 'chat' | 'terminal'
@@ -16,6 +17,8 @@ export type AgentConversationRow = {
   state: AgentStatusState
   /** The lead agent's state, even when background work keeps the combined state working. */
   mainAgentState?: AgentStatusState
+  /** How the lead turn ended. Older hosts and turns without a known outcome omit it. */
+  mainAgentOutcome?: AgentTurnOutcome
   /** The host's working mode, when known. */
   workingMode?: AgentWorkingMode
   worktreeId: string

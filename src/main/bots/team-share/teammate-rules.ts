@@ -5,8 +5,9 @@
 //  1. Methods. A teammate calls only what is declared for them: the workspace tier by the method's
 //     `callers.teammate` class (`scoped` | `filtered` | `own`; undeclared is `refused`), read from
 //     declared-rpc-callers.generated.ts; a chats-only teammate by its `share` rule. `teammateMethodClass`.
-//     A teammate reaches every chat of the shared agent, whoever it is for (`botShareReachesSession`);
-//     whose a chat is decides only how it lists.
+//     A teammate reaches every chat of the shared agent, whoever it is for; a team's Member their own
+//     and those shared with them (bot-chat-shares.ts), wherever chats list, stream, open or take mail (`botShareReachesSession`). Items stay one
+//     shared list, and open no chat.
 //  2. Workspaces. Every list and stream a teammate reads is kept to the shared agent's workspaces (its
 //     Home and its workers' worktrees): `filtered` methods, through `withTeammateLists` or their
 //     handlers (`TEAMMATE_HANDLER_FILTERED`, teammate-workspace-view.ts).
@@ -37,7 +38,7 @@
 //     their own workspace's); other `homeTabs.hostList` methods (incl. sleeping the workspace) are
 //     refused at admission when they name the teammate's Home.
 //     Reads and streams use the device's list (`tabOwnerOf`), or the list a read names
-//     (`viewedTabListOf`): anyone may watch anyone's list in the Home; watching writes nothing, and
+//     (`viewedTabListOf`): anyone but a Member may watch anyone's list in the Home; watching writes nothing, and
 //     closing a tab there names that list's person. The census test checks every write's person source.
 //     A view of a teammate's workspace (the owner's window's, or another workspace teammate's
 //     connection naming them, teammate-peer-view-request.ts) is one more device of theirs: its writes
@@ -83,6 +84,11 @@ const REACH_OF: ReadonlyMap<string, RpcTeammateReach> = new Map(
 
 export function teammateMethodClass(methodName: string): TeammateMethodClass {
   return REACH_OF.get(methodName)?.class ?? 'refused'
+}
+
+/** Whether a team Member reaches it; a method that doesn't say so is refused. */
+export function memberMayCall(methodName: string): boolean {
+  return REACH_OF.get(methodName)?.member === true
 }
 
 /** Every agent method a teammate reaches is held to the shared agent: any agent, webhook or chat it

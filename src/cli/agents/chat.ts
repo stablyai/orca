@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getPresentNonBlankStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
@@ -49,7 +50,7 @@ function explainRenameRefusal(error: unknown, sessionId: string): unknown {
   }
   if (
     error.message === 'structured_agent_session_unsupported' ||
-    error.code === 'method_not_found'
+    isMethodMissing(error, HOSTS_BEFORE.v1_4_241)
   ) {
     return new RuntimeClientError(
       'incompatible_runtime',

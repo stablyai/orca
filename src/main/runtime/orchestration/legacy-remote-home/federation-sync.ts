@@ -2,7 +2,7 @@ import { federationRelayPrefix } from '../federation/relay/federation-relay-pref
 import { federationRelayWireItem } from '../legacy-remote/federation-relay-wire'
 import type { FederationRuntime } from '../federation/federation-runtime'
 import type { FederatedLifecycleSettlement } from '../legacy-remote/federation-lifecycle-settlement'
-import { ORCHESTRATION_FEDERATION_LIFECYCLE_SETTLEMENT_PROTOCOL_VERSION } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { ORCHESTRATION_FEDERATION_LIFECYCLE_SETTLEMENT_PROTOCOL_VERSION } from '#shared/orchestration/orchestration-runtime-capabilities'
 import { OrchestrationError } from '../orchestration-error'
 import {
   acquireFederationAckLease,
@@ -195,8 +195,7 @@ async function syncFederatedDispatchPages(
     acknowledgmentCursor >
       Math.max(getFederationAckedThrough(ackLease, ackIdentity), durableAcknowledgedThrough)
   ) {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unchanged ack receipt cast; the gate flags it only because this diff adds the autoRelease opt-in inside its span.
-    const delivered = (await runtime.parts.orchestration.callOrchestrationWorkerServer(
+    const delivered = await runtime.parts.orchestration.callOrchestrationWorkerServer(
       federated.environment_id,
       'orchestration.federationAck',
       {
@@ -212,7 +211,7 @@ async function syncFederatedDispatchPages(
       15_000,
       { orchestrationRequestId: `relay_ack_${dispatchId}_${cursor}` },
       { expectedEnvironmentPairingRevision: currentServer.pairingRevision }
-    )) as { acknowledgedThrough: number }
+    )
     const keepRelayEligible =
       pulled.items.length === FEDERATION_PULL_PAGE_SIZE && remainingPages === 1
     const locallyAcknowledgedThrough = keepRelayEligible
@@ -252,8 +251,7 @@ async function syncFederatedDispatchPages(
   let sent = 0
   while (outgoing.length > 0 && isCurrent()) {
     let sentThrough = outgoing.at(-1)!.sequence
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: federationImport returns this receipt; the acknowledgment is validated below.
-    const delivered = (await runtime.parts.orchestration.callOrchestrationWorkerServer(
+    const delivered = await runtime.parts.orchestration.callOrchestrationWorkerServer(
       federated.environment_id,
       'orchestration.federationImport',
       { dispatchId, items: outgoing },
@@ -265,7 +263,7 @@ async function syncFederatedDispatchPages(
           sentThrough = last
         })
       }
-    )) as { acknowledgedThrough: number }
+    )
     if (!isCurrent()) {
       break
     }

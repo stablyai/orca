@@ -78,7 +78,7 @@ export function buildComposerCardProps(groups: ComposerGroups) {
   const { detectedAgentIds, groupSetup, sparseCheckout } = groups
   const { onConnectSelectedProjectGroup, onConnectSelectedRepo } = groups.sshConnectActions
   const { handleBranchNameOverrideChange, handleNameValueChange } = groups.sourceIdentityActions
-  const { handleFolderSourceRepoChange, handleProjectHostSetupChange, handleRepoChange } =
+  const { handleFolderSourceRepoChange, handleHostRepoChange, handleProjectHostSetupChange } =
     groups.targetChangeActions
   const { handleProjectChange } = groups.projectTargetActions
   const { handleBaseBranchChange } = groups.branchStartPointActions
@@ -128,7 +128,7 @@ export function buildComposerCardProps(groups: ComposerGroups) {
     projectOptions,
     selectedProjectId,
     selectedRepoIsGit: isProjectGroupTarget ? true : selectedRepoIsGit,
-    onRepoChange: isProjectGroupTarget ? handleFolderSourceRepoChange : handleRepoChange,
+    onRepoChange: isProjectGroupTarget ? handleFolderSourceRepoChange : handleHostRepoChange,
     onProjectChange: handleProjectChange,
     projectHostSetupOptions: isProjectGroupTarget ? [] : projectHostSetupOptions,
     selectedProjectHostSetupId: isProjectGroupTarget ? null : selectedProjectHostSetupId,
@@ -163,6 +163,7 @@ export function buildComposerCardProps(groups: ComposerGroups) {
     smartNameMode,
     smartNameSelection,
     onClearSmartNameSelection: handleClearSmartNameSelection,
+    githubNumberChoice: groups.githubSubmitResolution.numberChoice,
     reuseEligibleBranch: isProjectGroupTarget ? null : reuseEligibleBranch,
     canReuseSelectedBranch:
       !isProjectGroupTarget &&
@@ -224,6 +225,7 @@ export function buildComposerCardProps(groups: ComposerGroups) {
       : selectedRepoIsGit && !selectedRepo?.connectionId,
     sparsePresets: isProjectGroupTarget ? [] : sparseCheckout.presets,
     sparseSelectedPresetId: isProjectGroupTarget ? null : sparseCheckout.selectedPresetId,
+    sparseSelectedPresetName: isProjectGroupTarget ? null : sparseCheckout.selectedPresetName,
     onSparseSelectPreset: isProjectGroupTarget ? () => {} : sparseCheckout.select,
     branchesEnabled: !isProjectGroupTarget,
     setupControlsEnabled: !isProjectGroupTarget || groupSetup.support === 'supported',

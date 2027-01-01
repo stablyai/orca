@@ -1,4 +1,4 @@
-import type { RuntimeClientEventStreamMessage } from '../../../../src/shared/remote-runtime/session-graph/runtime-client-events'
+import type { RuntimeClientEventStreamMessage } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import type { RpcClient } from '../rpc/rpc-client-contract'
 import { readViewBase } from '../../query/host-read-client'
 import { hostConnectionEpoch } from '../../query/host-status-query'

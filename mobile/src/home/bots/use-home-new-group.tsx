@@ -3,7 +3,7 @@ import type { useRouter } from 'expo-router'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { canCreateBotGroup } from '../../bots/bot-group-menu-actions'
 import { botGroupRouteHref } from '../../bots/bot-group-room-host'
 import { readHostBots } from '../../bots/core/host-bots-read'
@@ -62,7 +62,7 @@ function groupHostCandidates(
       pairedHostId: computer.pairedHostId,
       executionHost: computer.executionHost,
       label: input.bots.labels.get(computer.key) || host.name,
-      subtitle: own ? hostEndpointLabel(host.endpoint, t) : host.name
+      subtitle: own ? hostEndpointLabel(host, t) : host.name
     })
   }
   // Disambiguate colliding label+subtitle rows (same-named pairings or same-named servers under one desktop).

@@ -31,7 +31,7 @@ const CATALOG_SESSION_IDLE_MS = 30_000
 // Why a pause: offline, every picture scrolled into view would otherwise start another Git read.
 const CATALOG_READ_RETRY_MS = 30_000
 
-export type CatalogImageSlot = { image: CatalogImage; kind: PluginImageKind }
+type CatalogImageSlot = { image: CatalogImage; kind: PluginImageKind }
 
 const slotsByCatalog = new WeakMap<PluginMarketplace, Map<string, Map<string, CatalogImageSlot>>>()
 

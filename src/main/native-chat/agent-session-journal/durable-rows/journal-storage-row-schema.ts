@@ -1,9 +1,9 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
-  AgentJournalProducerLinkageFields,
+  agentJournalProducerLinkageFields,
   AgentJournalTurnScopeSchema
-} from '../../../../shared/agent-session/journal/agent-session-journal-schemas'
+} from '#shared/agent-session/journal/agent-session-journal-schemas'
 import type { JournalRow } from './journal-row-schema'
 import {
   storedFailureFact,
@@ -32,7 +32,7 @@ const createEnvelope = () => ({
   ts: value,
   recovered: value,
   turnScope: AgentJournalTurnScopeSchema.optional(),
-  ...AgentJournalProducerLinkageFields
+  ...agentJournalProducerLinkageFields()
 })
 const provenance = { ownerFence: value, executionOwner: value, echoOf: value }
 const legacyOptions = lazyZodSchema(() => z.record(z.string(), z.unknown()).optional())
@@ -48,7 +48,7 @@ const createItemMutation = () => ({
   turnScope: AgentJournalTurnScopeSchema.optional(),
   observedAt: value,
   ...provenance,
-  ...AgentJournalProducerLinkageFields
+  ...agentJournalProducerLinkageFields()
 })
 const createTombstoneMutation = () => ({
   kind: z.literal('tombstone'),

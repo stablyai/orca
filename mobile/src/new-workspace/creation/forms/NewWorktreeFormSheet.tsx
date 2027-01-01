@@ -1,105 +1,79 @@
-import type { useWorkspaceRepos } from './WorkspaceRepoPicker'
-import type { AddProjectFlow } from '../../../project-admission/use-add-project-flow'
-import {
-  AddProjectView,
-  addProjectViewBusy,
-  addProjectViewFills
-} from '../../../project-admission/AddProjectView'
+import type { ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import { FolderGit2 } from 'lucide-react-native'
-import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import type { SetupDecision as WorkspaceCreateSetupDecision } from '../../../../../src/shared/worktree/create-types'
-import type { WorkspaceSshGate } from '../workspace-ssh-gate'
-import type { useMobileComposerSource } from '../../source-selection/use-mobile-composer-source'
-import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
-import { MobileLoadErrorState, MobileStateView } from '../../../components/feedback/MobileStateView'
-import { MobileAgentIcon } from '../../../components/icons/MobileAgentIcon'
-import {
-  LIST_LEADING_INSET,
-  ListGroup,
-  SectionHeader,
-  ListRow
-} from '../../../components/list/ListGroup'
-import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
-import type { NewWorktreeAgentOption } from '../runtime/new-worktree-agent-selection'
-import { newWorktreeFormStylesSheet } from './new-worktree-form-styles'
-import type { SetupRunPolicy } from './new-worktree-modal-types'
-import { NewWorktreeFormOptions } from './NewWorktreeFormOptions'
-import { NewWorktreeProjectTargetFields } from './NewWorktreeProjectTargetFields'
-import { NewWorkspaceSshConnectionField } from './NewWorkspaceSshConnectionField'
-import { SheetPrimaryButton } from '../../../components/sheets/SheetPrimaryButton'
-import { SmartWorkspaceSourceField } from '../../source-selection/presentation/SmartWorkspaceSourceField'
-import { useThemedStyles } from '../../../theme/themed-styles'
-import { HostUpdateNotice } from '../../../host-update-notice/HostUpdateNotice'
-import { BRANCH_CHOICE_NEEDS_NEWER_HOST } from '../worktree-create-retry'
 import { parseExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
+import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
+import {
+  MobileLoadErrorState,
+  MobileStateDetails,
+  MobileStateView
+} from '../../../components/feedback/MobileStateView'
+import { ListGroup, ListRow } from '../../../components/list/ListGroup'
+import { HostUpdateNotice } from '../../../host-update-notice/HostUpdateNotice'
+import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { AddProjectChoices, type AddProjectWay } from '../../../project-admission/AddProjectChoices'
-
-type Composer = ReturnType<typeof useMobileComposerSource>
-type Selection = { label: string; detail?: string }
+import { AddProjectView, addProjectViewHeld } from '../../../project-admission/AddProjectView'
+import type { AddProjectFlow } from '../../../project-admission/use-add-project-flow'
+import { useThemedStyles } from '../../../theme/themed-styles'
+import type { WorkspaceSshGate } from '../workspace-ssh-gate'
+import { describeCreateError, newerHostFeature } from '../create-error-words'
+import { useLauncherFrame } from '../../launcher/launcher-frame'
+import { LauncherMachineLabel } from '../../launcher/LauncherWhereRow'
+import { useLauncherOpenHeight, WHERE_ROW_HEIGHT } from '../../launcher/use-launcher-text-lines'
+import type { useLauncherDraft } from '../../launcher/use-launcher-draft'
+import { newWorktreeFormStylesSheet } from './new-worktree-form-styles'
+import { NewWorkspaceSshConnectionField } from './NewWorkspaceSshConnectionField'
 
 export function NewWorktreeFormSheet(props: {
   visible: boolean
   interactive: boolean
+  draft: Pick<ReturnType<typeof useLauncherDraft>, 'status' | 'retry' | 'notice'>
   loading: boolean
+  /** Its computer is out, which the box says itself. */
+  away: boolean
   hasRepos: boolean
   loadError: string | null
   onRetryLoad: () => void
+  /** Null where the computer can't start without one. */
+  onWithoutProject: (() => void) | null
   /** Add project, shown in this drawer in place of the form (one drawer, never a sheet over it). */
   addFlow: AddProjectFlow<undefined> | null
   /** Set when this computer takes new projects from the phone: the empty state offers the ways. */
   onAddProject: ((way: AddProjectWay) => void) | null
-  repoSelection: ReturnType<typeof useWorkspaceRepos>
-  project: Selection | null
-  runTarget: (Selection & { hostId: string }) | null
-  projectBadgeColor: string | null
-  selectedRepoIsGit: boolean
-  selectedRepoConnectionId: string | null
-  selectedRepoName: string
-  sshGate: WorkspaceSshGate
-  composer: Composer
-  selectedAgent: NewWorktreeAgentOption
-  agentDetectionNotice?: string
-  showAdvanced: boolean
-  note: string
-  setupCommand: string | null
-  setupSource: string | null
-  setupRunPolicy: SetupRunPolicy
-  setupDecisionChoice: Exclude<WorkspaceCreateSetupDecision, 'inherit'> | null
-  runSetup: boolean
-  waitForSetup: boolean | null
+  /** Set while bots can be talked to without any project. */
+  onMessageBot: (() => void) | null
+  /** Set while the picked project's SSH computer has to be connected first. */
+  ssh: { repoName: string; gate: WorkspaceSshGate; onConnect: () => void } | null
+  /** The paired computer, for a notice that names it. */
+  hostId: string | undefined
+  runTarget: { label: string; hostId: string } | null
+  notice: string | null
   error: string
-  creating: boolean
-  canCreate: boolean
-  /** False for a group's workspace, which takes no branch, note or repo setup. */
-  optionsAvailable: boolean
+  /** Leaving now would keep the sent text in the box, ready to be sent a second time. */
+  sendingTask: boolean
+  menuOpen: boolean
+  /** Closing would drop what is being said. */
+  listening: boolean
   onClose: () => void
-  onOpenExternalUrl: (url: string) => void
-  onOpenProject: () => void
-  /** Absent while a project group is picked: the group fixes where it runs. */
-  onOpenRunTarget: (() => void) | undefined
-  onOpenSource: () => void
-  onClearError: () => void
-  onConnect: () => void
-  onOpenAgent: () => void
-  onShowAdvancedChange: (show: boolean) => void
-  onNoteChange: (note: string) => void
-  onSetupDecisionChange: (decision: Exclude<WorkspaceCreateSetupDecision, 'inherit'>) => void
-  onRunSetupChange: (run: boolean) => void
-  onWaitForSetupChange: (wait: boolean) => void
-  onCreate: () => void
+  /** The launcher, given what belongs under its toolbar. */
+  children: (below: ReactNode) => ReactNode
 }) {
-  const fills = props.addFlow !== null && addProjectViewFills(props.addFlow.page)
+  const frame = useLauncherFrame()
   return (
     <BottomDrawer
       visible={props.visible}
+      position={frame?.position}
       interactive={props.interactive}
       onClose={props.onClose}
-      dismissible={!(props.addFlow && addProjectViewBusy(props.addFlow))}
-      // The folder browser fills the drawer, as bot import's does.
-      fillAvailable={fills}
-      contentScrollable={!fills}
-      dragContentToDismiss={!fills}
+      dismissible={
+        !frame?.machine?.switching &&
+        !props.sendingTask &&
+        !props.listening &&
+        !props.menuOpen &&
+        !frame?.machine?.open &&
+        props.interactive &&
+        !(props.addFlow && addProjectViewHeld(props.addFlow))
+      }
     >
       {props.addFlow ? (
         <AddProjectView flow={props.addFlow} />
@@ -113,156 +87,139 @@ export function NewWorktreeFormSheet(props: {
 function NewWorktreeFormContent(props: Parameters<typeof NewWorktreeFormSheet>[0]) {
   const styles = useThemedStyles(newWorktreeFormStylesSheet)
   const t = useMobileTranslation()
-  const gated = props.sshGate.requiresConnection
-  // One name with the + that opens it; the project row says whether it makes a worktree.
-  const title = t('components.newWorktreeFormSheet.newWorkspace', 'New workspace')
-  const agentLabel = gated
-    ? t('components.newWorktreeFormSheet.connectTargetFirst', 'Connect target first')
-    : (props.agentDetectionNotice ?? props.selectedAgent.label)
+  // The computer's label stands where the project row will.
+  const openHeight = useLauncherOpenHeight() - (useLauncherFrame()?.machine ? WHERE_ROW_HEIGHT : 0)
+  // A notice has a line for each send it tells of.
+  const errors =
+    props.error === props.draft.notice ? new Set(props.error.split('\n')) : [props.error]
+  const messageBot = props.onMessageBot ? (
+    <ListGroup style={styles.field}>
+      <ListRow
+        key="bot"
+        title={t('newWorkspace.launcher.messageABot', 'Message a bot')}
+        navigates
+        onPress={props.onMessageBot}
+      />
+    </ListGroup>
+  ) : null
   return (
     <>
-      <View style={styles.header}>
-        <SheetHeader
-          title={title}
-          leading={{
-            label: t('common.cancel', 'Cancel'),
-            onPress: props.onClose,
-            disabled: props.creating
-          }}
-        />
-      </View>
-
-      {props.loading ? (
+      {props.draft.status === 'loaded' ? null : <LauncherMachineLabel />}
+      {props.draft.status === 'failed' ? (
         <View style={styles.formPlaceholder}>
           <MobileStateView
-            loading
-            title={t('components.newWorktreeFormSheet.loadingProjects', 'Loading projects…')}
+            title={t('newWorkspace.launcher.draftLoadFailed', 'Couldn’t load your draft')}
+            action={{ label: t('common.retry', 'Retry'), onPress: props.draft.retry }}
           />
         </View>
+      ) : props.draft.status === 'loading' ? (
+        <View style={{ minHeight: openHeight }}>
+          <MobileStateView loading title={t('common.loading', 'Loading…')} />
+        </View>
+      ) : props.loading || (props.away && props.loadError !== null) ? (
+        // A read the outage failed runs again once it ends.
+        props.children(null)
       ) : props.loadError !== null ? (
-        <View style={styles.formPlaceholder}>
-          <MobileLoadErrorState error={props.loadError} onRetry={props.onRetryLoad} />
-        </View>
+        props.children(
+          <>
+            <View style={styles.formPlaceholder}>
+              <MobileLoadErrorState error={props.loadError} onRetry={props.onRetryLoad} />
+            </View>
+            {messageBot}
+          </>
+        )
       ) : !props.hasRepos ? (
-        props.onAddProject ? (
-          <MobileStateView
-            icon={FolderGit2}
-            title={t('components.newWorktreeFormSheet.noProjectsYet', 'No projects yet')}
-          >
-            <AddProjectChoices onPick={props.onAddProject} />
-          </MobileStateView>
-        ) : (
-          <MobileStateView
-            icon={FolderGit2}
-            title={t('components.newWorktreeFormSheet.noProjectsFound', 'No projects found')}
-          />
+        props.children(
+          <>
+            <NoProjects onAddProject={props.onAddProject} />
+            {props.onWithoutProject ? (
+              <ListGroup style={styles.field}>
+                <ListRow
+                  key="noProject"
+                  title={t('newWorkspace.launcher.startWithoutProject', 'Start without a project')}
+                  navigates
+                  onPress={props.onWithoutProject}
+                />
+              </ListGroup>
+            ) : null}
+            {messageBot}
+          </>
         )
       ) : (
-        <>
-          <NewWorktreeProjectTargetFields
-            creating={props.creating}
-            repoSelection={props.repoSelection}
-            project={props.project}
-            runTarget={props.runTarget}
-            projectBadgeColor={props.projectBadgeColor}
-            onOpenProject={props.onOpenProject}
-            onOpenRunTarget={props.onOpenRunTarget}
-          />
-
-          {props.selectedRepoConnectionId ? (
-            <NewWorkspaceSshConnectionField
-              repoName={props.selectedRepoName}
-              sshGate={props.sshGate}
-              onConnect={props.onConnect}
-            />
-          ) : null}
-
-          <SmartWorkspaceSourceField
-            composer={props.composer}
-            label={
-              props.selectedRepoIsGit
-                ? t('components.newWorktreeFormSheet.startFrom', 'Start from')
-                : t('components.newWorktreeFormSheet.workspaceName', 'Workspace name')
-            }
-            disabled={gated}
-            interactive={props.interactive}
-            onOpenExternalUrl={props.onOpenExternalUrl}
-            onBeforeOpen={props.onClearError}
-            onOpenDrawer={props.onOpenSource}
-          />
-
-          {props.composer.forkPushWarning ? (
-            <Text style={styles.notice}>{props.composer.forkPushWarning}</Text>
-          ) : null}
-
-          <SectionHeader title={t('components.newWorktreeFormSheet.agent', 'Agent')} />
-          <ListGroup separatorInset={LIST_LEADING_INSET}>
-            <ListRow
-              key="agent"
-              title={agentLabel}
-              leading={
-                props.agentDetectionNotice ? undefined : (
-                  <MobileAgentIcon agentId={props.selectedAgent.id} size={20} />
-                )
-              }
-              picker
-              disabled={gated}
-              onPress={props.onOpenAgent}
-              accessibilityLabel={`${t('components.newWorktreeFormSheet.agent', 'Agent')}, ${agentLabel}`}
-            />
-          </ListGroup>
-
-          {props.optionsAvailable ? (
-            <NewWorktreeFormOptions
-              expanded={props.showAdvanced}
-              composer={props.composer}
-              selectedRepoIsGit={props.selectedRepoIsGit}
-              note={props.note}
-              setupCommand={props.setupCommand}
-              setupSource={props.setupSource}
-              setupRunPolicy={props.setupRunPolicy}
-              setupDecisionChoice={props.setupDecisionChoice}
-              runSetup={props.runSetup}
-              waitForSetup={props.waitForSetup}
-              onExpandedChange={props.onShowAdvancedChange}
-              onNoteChange={props.onNoteChange}
-              onSetupDecisionChange={props.onSetupDecisionChange}
-              onRunSetupChange={props.onRunSetupChange}
-              onWaitForSetupChange={props.onWaitForSetupChange}
-            />
-          ) : null}
-
-          {props.error === BRANCH_CHOICE_NEEDS_NEWER_HOST ? (
-            <ListGroup>
-              <HostUpdateNotice
-                variant="row"
-                feature={t(
-                  'components.newWorktreeFormSheet.branchChoiceNeedsNewerOrca',
-                  'Choosing a branch needs a newer version.'
-                )}
-                {...(props.runTarget &&
-                parseExecutionHostId(props.runTarget.hostId)?.kind === 'runtime'
-                  ? { serverName: props.runTarget.label }
-                  : {})}
+        props.children(
+          <>
+            {props.ssh ? (
+              <NewWorkspaceSshConnectionField
+                repoName={props.ssh.repoName}
+                sshGate={props.ssh.gate}
+                onConnect={props.ssh.onConnect}
               />
-            </ListGroup>
-          ) : props.error ? (
-            <Text style={styles.error}>{props.error}</Text>
-          ) : null}
-          <View style={styles.footer}>
-            <SheetPrimaryButton
-              label={
-                gated
-                  ? t('components.newWorktreeFormSheet.connectTarget', 'Connect target')
-                  : t('components.newWorktreeFormSheet.create', 'Create')
-              }
-              busy={props.creating}
-              disabled={!props.canCreate}
-              onPress={props.onCreate}
-            />
-          </View>
-        </>
+            ) : null}
+            {props.notice ? (
+              <Text style={[styles.notice, styles.underTask]}>{props.notice}</Text>
+            ) : null}
+            {[...errors].filter(Boolean).map((error) => (
+              <StartError
+                key={error}
+                error={error}
+                hostId={props.hostId}
+                runTarget={props.runTarget}
+              />
+            ))}
+          </>
+        )
       )}
     </>
+  )
+}
+
+/** Why the last start failed; one an update would fix says so by the computer's name. */
+function StartError({
+  error,
+  hostId,
+  runTarget
+}: { error: string } & Pick<Parameters<typeof NewWorktreeFormSheet>[0], 'hostId' | 'runTarget'>) {
+  const styles = useThemedStyles(newWorktreeFormStylesSheet)
+  const t = useMobileTranslation()
+  const feature = newerHostFeature(error, t)
+  if (feature !== null) {
+    return (
+      <ListGroup style={styles.field}>
+        <HostUpdateNotice
+          variant="row"
+          {...(hostId ? { hostId } : {})}
+          feature={feature}
+          {...(runTarget && parseExecutionHostId(runTarget.hostId)?.kind === 'runtime'
+            ? { serverName: runTarget.label }
+            : {})}
+        />
+      </ListGroup>
+    )
+  }
+  const { message, details } = describeCreateError(error, t)
+  return (
+    <View style={[styles.startError, styles.underTask]}>
+      <Text style={styles.startErrorText} accessibilityRole="alert">
+        {message}
+      </Text>
+      {details ? <MobileStateDetails details={details} style={styles.startErrorDetails} /> : null}
+    </View>
+  )
+}
+
+function NoProjects({ onAddProject }: { onAddProject: ((way: AddProjectWay) => void) | null }) {
+  const t = useMobileTranslation()
+  return onAddProject ? (
+    <MobileStateView
+      icon={FolderGit2}
+      title={t('components.newWorktreeFormSheet.noProjectsYet', 'No projects yet')}
+    >
+      <AddProjectChoices onPick={onAddProject} />
+    </MobileStateView>
+  ) : (
+    <MobileStateView
+      icon={FolderGit2}
+      title={t('components.newWorktreeFormSheet.noProjectsFound', 'No projects found')}
+    />
   )
 }

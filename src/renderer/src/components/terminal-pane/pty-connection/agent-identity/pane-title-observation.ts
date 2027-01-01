@@ -1,7 +1,7 @@
 import { resolvePaneTitleDecision } from '../../titles/terminal-title-evidence'
 import { resolvePaneRendererPolicy } from '../../render-health/terminal-renderer-policy'
 import { useAppStore } from '@/store'
-import { resolveExplicitTerminalTitleAgentType } from '../../../../../../shared/agent-status/title/terminal-title-agent-type'
+import { resolveExplicitTerminalTitleAgentType } from '#shared/agent-status/title/terminal-title-agent-type'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PaneAgentTurn, PaneSessionBase } from '../pane-session-field-groups'
 

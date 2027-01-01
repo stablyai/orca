@@ -89,14 +89,33 @@ export function isDockedTabStripElement(strip: HTMLElement, el: Element): boolea
   return dock !== null && dock.contains(el) && getSlotOffscreenSide(strip, dock) !== null
 }
 
-/** The first slot missing from `knownIds` whose place in the tab order is off screen. */
+/** The first slot missing from `knownIds` that is off screen or covered by the active dock. */
 export function findOffscreenOpenedTabStripSlot(
   strip: HTMLElement,
   knownIds: ReadonlySet<string>
 ): HTMLElement | undefined {
-  return getSlots(strip).find(
-    (slot) => !knownIds.has(getSlotId(slot)) && getSlotOffscreenSide(strip, slot) !== null
-  )
+  const dock = getActiveTabDock(strip)
+  return getSlots(strip).find((slot) => {
+    if (knownIds.has(getSlotId(slot))) {
+      return false
+    }
+    if (getSlotOffscreenSide(strip, slot) !== null) {
+      return true
+    }
+    if (!dock || dock === slot) {
+      return false
+    }
+    const dockSide = getSlotOffscreenSide(strip, dock)
+    if (!dockSide) {
+      return false
+    }
+    const { gap } = readStripMetrics(strip)
+    const dockRect = dock.getBoundingClientRect()
+    const slotRect = slot.getBoundingClientRect()
+    return dockSide === 'start'
+      ? slotRect.left < dockRect.right + gap - 1
+      : slotRect.right > dockRect.left - gap + 1
+  })
 }
 
 /** Reveal natural slot geometry instead of its sticky dock; reserve room for the active dock when both cannot fit. */

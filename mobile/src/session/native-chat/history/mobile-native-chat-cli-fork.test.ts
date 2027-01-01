@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { RUNTIME_CAPABILITIES } from '../../../../../src/shared/remote-runtime/protocol/protocol-version'
+import { RUNTIME_CAPABILITIES } from '#shared/remote-runtime/protocol/protocol-version'
 import { hostSupportsMobileChatFork } from '../../../terminal/session/creation/mobile-chat-fork-create-feedback'
 import { canOfferMobileNativeChatCliFork } from './mobile-native-chat-cli-fork'
 

@@ -33,12 +33,9 @@ function changedKeys(cache: Cache, before: Cache) {
 export function createThreadReviewSelector(
   repos: Map<string, Repo>,
   active: readonly SidebarThread[],
-  current: Worktree | undefined
+  workspaces: ReadonlySet<Worktree>
 ) {
-  const worktrees = new Set(active.map((row) => row.worktree))
-  if (current) {
-    worktrees.add(current)
-  }
+  const worktrees = new Set([...active.map((row) => row.worktree), ...workspaces])
   const owners = new Map<string, Worktree[]>()
   for (const worktree of worktrees) {
     const repo = reviewRepositoryOf(repos, worktree) ?? undefined

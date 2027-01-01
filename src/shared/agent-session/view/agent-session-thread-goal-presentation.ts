@@ -1,3 +1,5 @@
+import { englishTranslate, type CopyTranslate } from '../../i18n/english-translate'
+import { formatNativeChatDuration } from '../../native-chat/transcript/turns/native-chat-duration'
 import type { AgentJournalThreadGoalStatus } from '../journal/agent-session-journal-types'
 
 export type AgentSessionThreadGoalStatusLabel =
@@ -27,12 +29,21 @@ export function agentSessionThreadGoalStatusLabel(
   }
 }
 
-export function formatAgentSessionThreadGoalElapsed(totalSeconds: number): string {
+/** From an hour up, the seconds are dropped. */
+export function formatAgentSessionThreadGoalElapsed(
+  totalSeconds: number,
+  t: CopyTranslate = englishTranslate
+): string {
   const seconds = Math.max(0, Math.floor(totalSeconds))
   const hours = Math.floor(seconds / 3600)
   const minutes = Math.floor((seconds % 3600) / 60)
-  if (hours > 0) {
-    return `${hours}h ${minutes}m`
-  }
-  return minutes > 0 ? `${minutes}m ${seconds % 60}s` : `${seconds}s`
+  const elapsed =
+    hours > 0
+      ? t('components.native-chat.duration.hoursMinutes', '{{hours}}h {{minutes}}m', {
+          hours,
+          minutes
+        })
+      : formatNativeChatDuration(seconds, t)
+  // The open goal wraps; don't let it break at the space between a number and its unit.
+  return elapsed.replace(/(\d) /g, '$1\u00a0')
 }

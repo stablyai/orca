@@ -1,5 +1,6 @@
 // Each bot's Google setup run as its setup cards read it. One read per bot however many cards it has
 // in the chat; the host's bots-changed notice (sent on every run change) has it read again.
+import { isRefusedByHost } from '#shared/older-versions/hosts-before'
 import { useEffect, useSyncExternalStore } from 'react'
 import { openBotHomeTab } from '@/lib/bot-catalog'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
@@ -12,7 +13,6 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import { hasRuntimeRpcErrorCode } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import type { Bot } from '../../../../../../shared/bot-types'
 import type {
   GOOGLE_SETUP_STARTED_FROM,
@@ -212,9 +212,7 @@ export async function stopGoogleSetup(bot: BotRef, runId: string): Promise<void>
   })
 }
 
-export type HostKeyImport =
-  | { found: true }
-  | { found: false; candidates: GoogleSetupKeyCandidate[] }
+type HostKeyImport = { found: true } | { found: false; candidates: GoogleSetupKeyCandidate[] }
 
 /** Import file for a bot on another host: that host imports the key its Orca browser saved in the
  *  bot's home, or lists the files to pick from (`file` is the pick). Null for a local bot, or a host
@@ -234,7 +232,7 @@ export async function importGoogleSetupKeyOnHost(
     })
     return reply.found ? { found: true } : { found: false, candidates: reply.candidates ?? [] }
   } catch (error) {
-    if (hasRuntimeRpcErrorCode(error, 'method_not_found')) {
+    if (isRefusedByHost(error)) {
       return null
     }
     throw error

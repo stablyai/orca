@@ -4,10 +4,10 @@ import {
   recordChunkOnlyAntigravityLogsDir
 } from './antigravity-transcript-candidates'
 import { recordAntigravityArtifactPath } from './antigravity-session-artifacts'
-import { ANTIGRAVITY_HISTORY_ROOTS } from '../../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
+import { ANTIGRAVITY_HISTORY_ROOTS } from '#shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import type { AiVaultScanIssue } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultScanIssue } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   isAntigravityTranscriptPath,
   shouldDescendAntigravityBrainDirectory,
@@ -21,7 +21,7 @@ import { scopeWalksAgentFiles } from '../../scope/session-scope-cwd'
 import type { PreparedOrcaJournalDiscovery } from '../orca-journal/session-scanner-orca-journal-sources'
 import { discoverAntigravitySessionSlotRoot } from './antigravity-slot-discovery'
 
-export function antigravityBrainRootDirs(
+function antigravityBrainRootDirs(
   options: AiVaultScanOptions,
   wslHomeDirs: readonly string[]
 ): string[] {

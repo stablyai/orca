@@ -15,7 +15,7 @@ export type JournalOutcomeReadOptions = {
 
 // The key index orders each key's records newest first, so a range seek past the last key read lands
 // on the next key's newest record: one indexed seek per key, whatever its revisions number.
-export const JOURNAL_NEWEST_OUTCOME_SQL = `SELECT seq, field, entry_key, format, ordinal, value_json,
+const JOURNAL_NEWEST_OUTCOME_SQL = `SELECT seq, field, entry_key, format, ordinal, value_json,
   deleted FROM journal_outcomes WHERE generation = ? AND (field, entry_key) > (?, ?) AND seq <= ?
   ORDER BY field, entry_key, seq DESC LIMIT 1`
 

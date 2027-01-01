@@ -6,7 +6,7 @@ import { botConnectorRowKey, openBotConnectorPage } from '@/lib/bots/settings/bo
 import { botWorkChoicesRowId } from '@/lib/bots/settings/bot-work-choices-row-id'
 import type { BotWorkTopic } from '#shared/bots/settings/bot-work-intro'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   type BotSettingsHost,
   type BotSettingsPage,
@@ -51,10 +51,14 @@ export function openBotSettingsPage(botKey: string, place?: BotSettingsPlace): v
   openSettingsPage()
 }
 
-/** Settings › Bots at the rows on how a computer's bots work: both, or the one `topic` names. */
-export function openBotWorkSettings(hostId: ExecutionHostId, topic?: BotWorkTopic): void {
+/** Settings › Bots at the rows on how a computer's bots work: both, or the one `topic` names.
+ *  False when the person stays on the bot page. */
+export function openBotWorkSettings(
+  hostId: ExecutionHostId,
+  topic?: BotWorkTopic
+): Promise<boolean> {
   // Settings covers the panel, which drops its open page.
-  void leaveBotSettingsPanelThen(() => {
+  return leaveBotSettingsPanelThen(() => {
     const { openSettingsTarget, openSettingsPage } = useAppStore.getState()
     openSettingsTarget({
       pane: 'bots',

@@ -1,5 +1,5 @@
 import type { BrowserChromeShortcutScope } from '../describe-page/browser-page-types'
-import type { BrowserPageConversionOrigin } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserPageConversionOrigin } from '#shared/browser/workspaces/browser-workspace-types'
 
 export type HtmlDocPreviewProps = {
   previewId: string

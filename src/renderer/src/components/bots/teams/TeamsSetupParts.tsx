@@ -9,7 +9,7 @@ import { DialogDisclosure } from '@/components/ui/dialog-parts'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { botTeamsCalls } from '@/lib/bot-connector-host-calls'
-import { refreshBotTeams } from '@/lib/bot-teams-state'
+import { refreshBotTeams } from '@/lib/bots/connectors/bot-teams-state'
 import type { Bot } from '#shared/bot-types'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { botTeamsErrorMessage } from './bot-teams-copy'
@@ -41,6 +41,29 @@ export function TeamsAdminMessage({
         {text(link ? shortLink(link) : '')}
       </p>
     </section>
+  )
+}
+
+/** Asks the admin to allow Orca for the company, at Microsoft's `link`. */
+export function TeamsConsentMessage({
+  name,
+  link
+}: {
+  name: string
+  link: string
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <TeamsAdminMessage
+      link={link}
+      text={(shown) =>
+        t(
+          'bots.teams.consent.message',
+          'Orca is an app for AI assistants. I’d like mine, {{name}}, in our Teams.\nPlease allow Orca once for our company: {{link}}\nOrca can then set up assistants for approval, but not read messages.',
+          { name, link: shown }
+        )
+      }
+    />
   )
 }
 

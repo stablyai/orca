@@ -1,8 +1,8 @@
 import { readEnvironmentRegistryFile } from './runtime-environment-store-observation'
 
 const MAX_CACHED_KEYS = 8
-export type CachedFile = { path: string; maxBytes: number }
-export type SecureFileContentCache<T> = {
+type CachedFile = { path: string; maxBytes: number }
+type SecureFileContentCache<T> = {
   read: <R>(
     key: string,
     directory: string,

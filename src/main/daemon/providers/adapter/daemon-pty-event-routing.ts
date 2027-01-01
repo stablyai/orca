@@ -1,3 +1,8 @@
+import type { PtyAttachScreen } from '../../../providers/pty/events'
+import type { DaemonCreateOrAttachResult } from '../../protocol/daemon-create-or-attach-result'
+import { STREAM_INGEST_TURN_BYTES } from '../../transport/framing/daemon-stream-ingest-turn-bound'
+import { STREAM_ENTRY_OVERHEAD_BYTES } from '../../transport/stream/daemon-stream-entry-accounting'
+import { daemonAttachScreen } from './daemon-spawn-result-identity'
 import { isProvenProcessExit } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { supportsMode2031UnsubscribeFact } from '../../protocol/daemon-protocol-version'
 import type { DaemonEvent } from '../../protocol/daemon-stream-events'
@@ -11,18 +16,67 @@ import type { DaemonPtySessions } from './daemon-pty-sessions'
 
 type EventRoutingParts = {
   client: Pick<DaemonClient, 'protocolVersion'>
-  sessions: Pick<DaemonPtySessions, 'inputClosed' | 'inventory' | 'wslBootIdentity' | 'wslDistros'>
+  sessions: Pick<
+    DaemonPtySessions,
+    'incarnations' | 'inputClosed' | 'inventory' | 'wslBootIdentity' | 'wslDistros'
+  >
   events: Pick<DaemonPtyEventSubscriptions, 'eachDataListener' | 'emitBackgroundStreamEvent'>
   focusTracker: Pick<DaemonPtyFocusTracker, 'invalidate'>
   pendingSpawns: Pick<DaemonPtyPendingSpawns, 'noteExit'>
   exits: Pick<DaemonPtySessionExits, 'finishObservedExit' | 'finishWslBridgeExit'>
-  input: Pick<DaemonPtySessionInput, 'reportClosedInput'>
+  input: Pick<DaemonPtySessionInput, 'reportClosedInput' | 'acknowledge'>
   markSessionDirty: (sessionId: string) => void
 }
 
 /** Hands each event on the daemon's stream to whoever owns it. */
 export class DaemonPtyEventRouting {
+  private readonly held = new Map<string, { events: DaemonEvent[]; bytes: number }>()
+
   constructor(private readonly parts: EventRoutingParts) {}
+
+  // The stream socket can beat the control socket carrying the screen that precedes it.
+  async screenFirst(
+    id: string,
+    connection: number | undefined,
+    request: () => Promise<DaemonCreateOrAttachResult>,
+    claimRequested: boolean
+  ): Promise<DaemonCreateOrAttachResult> {
+    if (this.parts.sessions.incarnations.has(id) || this.held.has(id)) {
+      return request()
+    }
+    const queue = { events: new Array<DaemonEvent>(), bytes: 0 }
+    this.held.set(id, queue)
+    let screen
+    try {
+      const reply = await request()
+      screen = daemonAttachScreen(id, reply, connection, claimRequested)
+      return reply
+    } finally {
+      if (this.held.get(id) === queue) {
+        this.release(id, queue.events, screen)
+      }
+    }
+  }
+
+  releaseAll(): void {
+    this.held.forEach((queue, id) => this.release(id, queue.events))
+  }
+
+  private release(id: string, events: DaemonEvent[], screen?: PtyAttachScreen): void {
+    this.held.delete(id)
+    for (const event of screen ? [screen, ...events] : events) {
+      try {
+        if ('event' in event) {
+          this.dispatch(event)
+        } else {
+          this.parts.events.emitBackgroundStreamEvent({ kind: 'attachScreen', id, screen: event })
+        }
+      } catch (error) {
+        console.warn('[daemon] Held terminal event failed:', id, error)
+      }
+    }
+    events.length = 0
+  }
 
   handle(raw: unknown): void {
     const event = raw as DaemonEvent
@@ -30,6 +84,20 @@ export class DaemonPtyEventRouting {
       return
     }
 
+    const queue = this.held.get(event.sessionId)
+    if (queue) {
+      const data = event.event === 'data' ? event.payload.data : JSON.stringify(event.payload)
+      queue.bytes += STREAM_ENTRY_OVERHEAD_BYTES + Buffer.byteLength(data)
+      if (event.event !== 'exit' && queue.bytes < STREAM_INGEST_TURN_BYTES) {
+        queue.events.push(event)
+        return
+      }
+      this.release(event.sessionId, queue.events)
+    }
+    this.dispatch(event)
+  }
+
+  private dispatch(event: DaemonEvent): void {
     if (event.event === 'data') {
       this.parts.markSessionDirty(event.sessionId)
       this.parts.events.eachDataListener((listener) =>
@@ -78,6 +146,8 @@ export class DaemonPtyEventRouting {
         kind: 'transientFact',
         fact: event.payload
       })
+    } else if (event.event === 'inputAck') {
+      this.parts.input.acknowledge(event.sessionId, event.payload)
     } else if (event.event === 'inputClosed') {
       // Kept per incarnation: the report can land before its own spawn reply.
       this.parts.sessions.inputClosed.record(event.sessionId, event.payload.incarnationId)

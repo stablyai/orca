@@ -1,34 +1,34 @@
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   projectNativeChatTranscript,
   type NativeChatSubagentRow,
   type NativeChatTranscriptProjection
-} from '../../../../../../shared/native-chat/transcript/native-chat-transcript-projection'
+} from '#shared/native-chat/transcript/native-chat-transcript-projection'
 import {
   hostStatesTurnScopes,
   type NativeChatTurnJournal
-} from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-membership'
+} from '#shared/native-chat/transcript/turns/native-chat-turn-membership'
 import {
   compareNativeChatDisplayMessages as compareMessages,
   nativeChatDisplaySortRank,
   orderNativeChatDisplayMessages as orderMessages
-} from '../../../../../../shared/native-chat/transcript/messages/native-chat-message-order'
+} from '#shared/native-chat/transcript/messages/native-chat-message-order'
 import {
   buildNativeChatFoldUnits,
   type NativeChatFoldUnit
-} from '../../../../../../shared/native-chat/transcript/folding/native-chat-fold-units'
+} from '#shared/native-chat/transcript/folding/native-chat-fold-units'
 import {
   nativeChatToolFoldKind,
   type NativeChatToolFoldKind
-} from '../../../../../../shared/native-chat/tools/native-chat-tool-fold'
-import { foldSubagentItems } from '../../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-items'
-import { stripNoiseMessages } from '../../../../../../shared/native-chat/transcript/messages/native-chat-noise'
-import { agentJournalItemSubagentId } from '../../../../../../shared/agent-session/journal/agent-session-journal-producer'
+} from '#shared/native-chat/tools/native-chat-tool-fold'
+import { foldSubagentItems } from '#shared/native-chat/transcript/subagents/native-chat-subagent-items'
+import { stripNoiseMessages } from '#shared/native-chat/transcript/messages/native-chat-noise'
+import { agentJournalItemSubagentId } from '#shared/agent-session/journal/agent-session-journal-producer'
 import {
   noteStreamedTextStage,
   projectionBesideStreamedText,
   rowsBesideStreamedText
-} from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+} from '#shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import { reuseUnits } from './native-chat-message-list-reuse'
 import { subagentTurnKeys } from './native-chat-message-list-turns'
 import {

@@ -1,3 +1,4 @@
+import type { AgentCliUpdateRunResult } from '#shared/agent-launch/installation/agent-cli-update'
 import type { AgentSessionOrcaStopCause } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-orca-stop'
 import type { AgentSessionResumeTrigger } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import type { createInterruptedContinuation } from './structured-agent-session-interrupted-continuation'
@@ -85,6 +86,11 @@ export type StructuredAgentSessionRestartResume = {
     ) => void
   ) => void
   onAgentStarted: (sessionId: string) => void
+  continueAfterClaudeUpdate: (
+    id: string,
+    update: Promise<AgentCliUpdateRunResult>,
+    retry?: string
+  ) => Promise<void>
   /** Continue a cut reply with or without an offer. */
   continueInterrupted: ReturnType<typeof createInterruptedContinuation>
 }

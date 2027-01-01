@@ -25,7 +25,8 @@ import type { MobileBotAvatarSource } from '../host-bot-row-facts'
 import { MobileNativeChatMarkdown } from '../../session/native-chat/transcript/message-content/MobileNativeChatMarkdown'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { INLINE_TEXT_SELECTION } from '../../platform/text-selection/inline-text-selection'
-import { radii, spacing, type } from '../../theme/mobile-theme'
+import { pressedStyle, radii, spacing, type } from '../../theme/mobile-theme'
+import { ReadFirst } from '../../components/bottom-drawer/ReadFirst'
 import { LIST_ROW_PADDING } from '../../components/list/ListGroup'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import {
@@ -186,7 +187,7 @@ export function MobileBotItemCommentCard({
           <SendingNote key={notice.showAt} showAt={notice.showAt} />
         ) : null}
         {notice?.kind === 'failure' ? (
-          <View style={styles.failed}>
+          <ReadFirst style={styles.failed}>
             <CircleAlert size={ICON} color={colors.statusRed} />
             <Text style={[styles.line, styles.notSent]}>
               {notice.canRetry
@@ -194,16 +195,26 @@ export function MobileBotItemCommentCard({
                 : t('bots.items.activity.mayHaveArrived', 'May have arrived.')}
             </Text>
             {notice.canRetry ? (
-              <Pressable onPress={onRetry} accessibilityRole="button" hitSlop={8}>
+              <Pressable
+                onPress={onRetry}
+                accessibilityRole="button"
+                hitSlop={8}
+                style={({ pressed }) => pressed && pressedStyle}
+              >
                 <Text style={[styles.line, styles.retry]}>
                   {t('bots.items.activity.retry', 'Retry')}
                 </Text>
               </Pressable>
             ) : null}
-            <Pressable onPress={onDiscard} accessibilityRole="button" hitSlop={8}>
+            <Pressable
+              onPress={onDiscard}
+              accessibilityRole="button"
+              hitSlop={8}
+              style={({ pressed }) => pressed && pressedStyle}
+            >
               <Text style={styles.line}>{t('bots.items.activity.discard', 'Discard')}</Text>
             </Pressable>
-          </View>
+          </ReadFirst>
         ) : null}
       </View>
       {!showSender ? (
@@ -269,7 +280,7 @@ export const botItemCommentCardStyles = themedStyleSheet((colors) => ({
     marginVertical: CARD_GAP / 2,
     paddingVertical: spacing.md,
     paddingHorizontal: LIST_ROW_PADDING,
-    borderRadius: radii.surface,
+    borderRadius: radii.group,
     backgroundColor: colors.sheetGroup
   },
   body: { flex: 1, minWidth: 0, gap: spacing.sm },

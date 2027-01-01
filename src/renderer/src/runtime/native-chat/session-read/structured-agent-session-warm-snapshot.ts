@@ -1,13 +1,13 @@
-import { AGENT_SESSION_INITIAL_HISTORY_LIMIT } from '../../../../../shared/agent-session/agent-session-wire'
-import { agentSessionTranscriptRows } from '../../../../../shared/agent-session/conversation-context/agent-session-context-clear'
-import { currentRequestsState } from '../../../../../shared/agent-session/requests/agent-session-current-requests'
-import { trimStructuredAgentSessionHistory } from '../../../../../shared/agent-session/view/live-read/structured-agent-session-history-retention'
-import type { StructuredAgentSessionState } from '../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
-import { runningStructuredAgentSessionTurnId } from '../../../../../shared/agent-session/view/structured-agent-session-live-turn'
-import { pendingStructuredSessionPrompts } from '../../../../../shared/agent-session/view/structured-agent-session-message-projection'
-import { isNativeChatOrcaCard } from '../../../../../shared/native-chat/native-chat-orca-card'
-import { projectNativeChatTranscriptMessages } from '../../../../../shared/native-chat/transcript/native-chat-transcript-projection'
-import { nativeChatRowRendersContent } from '../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
+import { AGENT_SESSION_INITIAL_HISTORY_LIMIT } from '#shared/agent-session/agent-session-wire'
+import { agentSessionTranscriptRows } from '#shared/agent-session/conversation-context/agent-session-context-clear'
+import { currentRequestsState } from '#shared/agent-session/requests/agent-session-current-requests'
+import { trimStructuredAgentSessionHistory } from '#shared/agent-session/view/live-read/structured-agent-session-history-retention'
+import type { StructuredAgentSessionState } from '#shared/agent-session/view/live-read/structured-agent-session-reducer'
+import { runningStructuredAgentSessionTurnId } from '#shared/agent-session/view/structured-agent-session-live-turn'
+import { pendingStructuredSessionPrompts } from '#shared/agent-session/view/structured-agent-session-message-projection'
+import { isNativeChatOrcaCard } from '#shared/native-chat/native-chat-orca-card'
+import { projectNativeChatTranscriptMessages } from '#shared/native-chat/transcript/native-chat-transcript-projection'
+import { nativeChatRowRendersContent } from '#shared/native-chat/transcript/row-content/native-chat-row-content'
 import { projectStructuredAgentSessionMessages } from './structured-agent-session-message-projection'
 import { NATIVE_CHAT_INITIAL_LIMIT } from './native-chat-pagination'
 import { countsTowardInitialHistory } from './structured-agent-session-read-hydrate'
@@ -72,12 +72,14 @@ function warmTranscript(state: StructuredAgentSessionState): StructuredAgentSess
     status: state.status,
     hostClock: state.hostClock,
     subagentRoster: state.subagentRoster,
+    askers: state.askers,
     latestTurn: state.latestTurn,
     ...currentRequestsState(state),
     actionablePromptIds: state.actionablePromptIds,
     working: state.working,
     backgroundTasks: state.backgroundTasks,
-    unloadedTurnRevisions: state.unloadedTurnRevisions
+    unloadedTurnRevisions: state.unloadedTurnRevisions,
+    transcriptGeneration: state.transcriptGeneration
   }
 }
 
@@ -94,7 +96,8 @@ function hasVisibleTranscript({ items, submissions }: StructuredAgentSessionStat
 
 export function buildCompactWarmReadSnapshot(
   current: StructuredAgentSessionReadSnapshot,
-  maxBytes = MAX_WARM_SNAPSHOT_ENTRY_BYTES
+  maxBytes = MAX_WARM_SNAPSHOT_ENTRY_BYTES,
+  preferredOwnLimit?: number
 ): WarmReadSnapshot | null {
   const { state, providerSession, preserveInitialPage } = current
   if (
@@ -118,12 +121,18 @@ export function buildCompactWarmReadSnapshot(
   // A shorter tail would put bookmarks beyond the three-page restore budget. Prefer cold hydration.
   const legacy = state.latestTurn === undefined && state.working === undefined
   const initialLimit = legacy ? NATIVE_CHAT_INITIAL_LIMIT : AGENT_SESSION_INITIAL_HISTORY_LIMIT
-  const steps = preserveInitialPage ? [initialLimit] : WARM_SNAPSHOT_OWN_ITEM_STEPS
+  const baseSteps: readonly number[] = preserveInitialPage
+    ? [initialLimit]
+    : WARM_SNAPSHOT_OWN_ITEM_STEPS
+  const steps =
+    preferredOwnLimit !== undefined && preferredOwnLimit > baseSteps[0]!
+      ? [preferredOwnLimit, ...baseSteps]
+      : baseSteps
   for (const ownLimit of steps) {
     const trimmed = trimStructuredAgentSessionHistory(state, ownLimit)
     if (preserveInitialPage && trimmed.hasOlder) {
       const restored = legacy ? trimmed.items.filter(countsTowardInitialHistory) : trimmed.items
-      if (restored.length < ownLimit) {
+      if (restored.length < initialLimit) {
         return null
       }
     }

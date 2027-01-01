@@ -1,7 +1,7 @@
 // Upstream also reads letters and roman numerals as markers, which turns prose like "A. Smith" into a list.
 export const ORDERED_LIST_MARKER_PATTERN = String.raw`\d+`
 
-export const listCodeFence = /^(?:```|~~~)/
+export const listCodeFence = /^[ \t]*(`{3,}(?=[^`]*$)|~{3,})/
 export const listThematicBreak = /^(?:(?:-[ \t]*){3,}|(?:_[ \t]*){3,}|(?:\*[ \t]*){3,})$/
 const heading = /^#{1,6}(?:\s|$)/
 const bulletItem = /^[-+*]\s+/
@@ -13,7 +13,7 @@ const paragraphInterrupters = [heading, bulletItem, listCodeFence, blockMath, li
 const orderedListMarker = new RegExp(`^(\\s*)(${ORDERED_LIST_MARKER_PATTERN})[.)]`)
 const lineTerminator = /[\n\r\u2028\u2029]/
 
-export type OrderedListItemLine = {
+type OrderedListItemLine = {
   indent: number
   number: number
   prefix: string

@@ -14,7 +14,7 @@ import {
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 
-export type ClientHostedBrowserPageSavesHost = {
+type ClientHostedBrowserPageSavesHost = {
   getStore(): RuntimeStore | null
   getRegistry(): ReturnType<typeof getRuntimeBrowserPageRegistry>
   getWorkspaceSession(list: string): WorkspaceSessionState | null

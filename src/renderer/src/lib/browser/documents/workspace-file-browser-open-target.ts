@@ -21,7 +21,7 @@ export function twinFileBrowserUnsupportedMessage(): string {
   )
 }
 
-export type WorkspaceFileBrowserOpenTarget =
+type WorkspaceFileBrowserOpenTarget =
   | {
       status: 'ready'
       url: string

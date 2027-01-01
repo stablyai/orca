@@ -5,19 +5,23 @@ import { emitCmdJRowIndexJump } from '@/lib/workspace/search/palette/cmd-j-row-i
 import { getVisibleWorktreeShortcutTargets } from '@/components/sidebar/worktree-list/listing/visible-worktrees'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { focusWindowByKey } from '@/lib/workspace/ownership/window-ownership-client'
-import { isGitRepoKind } from '../../../../shared/repository/repo-kind'
+import { isGitRepoKind } from '#shared/repository/repo-kind'
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
 import { useAppStore } from '@/store/index'
 import { leaveRailPageForWorkspaces } from '@/components/app-rail/app-rail-navigation'
-import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
+import { isWorkspaceBoardAvailable } from '#shared/settings/workspace-board-availability'
 import { toggleAgentDashboardFromShortcut } from './agent-dashboard-command'
 import { openNewWorkspaceFromShortcut } from './new-workspace-command'
 import { toggleQuickOpenFromShortcut } from './quick-open-command'
 import {
+  requestStartPageProjectShortcut,
+  START_PAGE_PROJECT_DIGITS
+} from '@/lib/workspace/creation/start-page-project-shortcut'
+import {
   selectGroupIdBehindStartPage,
   selectPendingCreationShown
 } from '@/lib/workspace/creation/worktree-creation-surface'
-import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
+import { selectStartPageShown, shownStartPage } from '@/store/slices/ui/start-page-state'
 import { canNavigateWorktreeHistory } from '@/app-shell/chrome/titlebar-worktree-history-controls'
 import { registerUnmountedWorkspaceCycleShortcutListener } from './unmounted-workspace-cycle-shortcut'
 import { moveActiveTabToNewWindow } from '@/lib/workspace/ownership/move-active-tab-to-new-window'
@@ -29,7 +33,11 @@ export function toggleQuickCommandsMenuFromShortcut(): void {
 
 export function openWorkspaceBoardFromShortcut(): void {
   const store = useAppStore.getState()
-  if (store.activeView === 'settings' || !isWorkspaceBoardAvailable(store.settings)) {
+  if (
+    store.activeView === 'settings' ||
+    isModalBackdropShown() ||
+    !isWorkspaceBoardAvailable(store.settings)
+  ) {
     return
   }
   runBuiltInOrReplacement('workspace.openBoard', () => {
@@ -46,7 +54,11 @@ export function toggleAgentDashboardFromWindowShortcut(): void {
 
 export function openTasksFromShortcut(): void {
   const store = useAppStore.getState()
-  if (store.activeView === 'settings' || !store.repos.some((repo) => isGitRepoKind(repo))) {
+  if (
+    store.activeView === 'settings' ||
+    isModalBackdropShown() ||
+    !store.repos.some((repo) => isGitRepoKind(repo))
+  ) {
     return
   }
   runBuiltInOrReplacement('view.tasks', () => store.openTaskPage())
@@ -61,6 +73,10 @@ export function jumpToWorktreeIndexFromShortcut(index: number): void {
   }
   // Why: main already consumed the key, so a dialog can't claim it; don't switch workspaces behind it.
   if (store.activeView !== 'terminal' || isModalBackdropShown()) {
+    return
+  }
+  const digit = START_PAGE_PROJECT_DIGITS[index]
+  if (digit && requestStartPageProjectShortcut(shownStartPage(store.startPages), digit)) {
     return
   }
   const visibleTargets = getVisibleWorktreeShortcutTargets()
@@ -101,7 +117,11 @@ export function jumpToTabIndexFromShortcut(index: number): void {
 export function navigateWorktreeHistoryFromShortcut(direction: 'back' | 'forward'): void {
   const store = useAppStore.getState()
   // Why: mirror the title-bar arrows and in-renderer shortcut availability across all platforms.
-  if (selectPendingCreationShown(store) || !canNavigateWorktreeHistory(store)) {
+  if (
+    selectPendingCreationShown(store) ||
+    !canNavigateWorktreeHistory(store) ||
+    isModalBackdropShown()
+  ) {
     return
   }
   if (direction === 'back') {
@@ -120,8 +140,8 @@ export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void
   )
   unsubs.push(window.api.ui.onToggleQuickCommandsMenu(toggleQuickCommandsMenuFromShortcut))
   unsubs.push(
-    window.api.ui.onOpenNewWorkspace(() => {
-      openNewWorkspaceFromShortcut(useAppStore.getState())
+    window.api.ui.onOpenNewWorkspace((startInChat) => {
+      openNewWorkspaceFromShortcut(useAppStore.getState(), startInChat)
     })
   )
   if (window.api.ui.onOpenWorkspaceBoard) {

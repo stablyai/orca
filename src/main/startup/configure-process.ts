@@ -1,4 +1,5 @@
 import { app } from 'electron'
+import { BROWSER_PROXY_HOST } from '../browser/network/tunnels/browser-proxy-host'
 import { installBestEffortSocketTypeOfService } from '../network/best-effort-socket-type-of-service'
 import { guardExternalOpensInE2E } from './testing/e2e-external-open-guard'
 import { quitProcess } from './quit/process-quit-request'
@@ -14,7 +15,6 @@ import { isWindowsAppendOnlySeedDir } from '../../shared/shell/command-resolutio
 import { applyWindowsAppPath } from '../pty/environment/windows-app-path'
 import { getMainE2EConfig } from './testing/e2e-config'
 import { isDesktopCoreOwnerBackend } from '../../shared/backend/desktop-core-owner-switch'
-import { animationOffloadChromiumFeatures } from './animation-offload/animation-offload'
 import { disabledChromiumFeatures } from './chromium-policy/disabled-chromium-features'
 import { readHttp1CompatibilityMarker } from './network-compatibility/http1-compatibility-marker'
 import { checkServeUserDataPath } from './serve-launch/serve-user-data-path-guard'
@@ -92,7 +92,13 @@ export function configureElectronNetworkCompatibility(
 
 export function configureDisabledChromiumFeatures(): void {
   const existing = app.commandLine.getSwitchValue('disable-features')
-  let features = disabledChromiumFeatures(isDesktopCoreOwnerBackend())
+  const backend = isDesktopCoreOwnerBackend()
+  if (backend) {
+    const rules = app.commandLine.getSwitchValue('host-resolver-rules')
+    const mapping = `MAP ${BROWSER_PROXY_HOST} 127.0.0.1`
+    app.commandLine.appendSwitch('host-resolver-rules', rules ? `${mapping},${rules}` : mapping)
+  }
+  let features = disabledChromiumFeatures(backend)
   if (existing) {
     const extra = existing
       .split(',')
@@ -173,7 +179,10 @@ export function patchPackagedProcessPath(): void {
         join(home, '.opencode/bin'),
         join(home, '.vite-plus/bin'),
         join(home, '.grok/bin'),
-        join(home, '.minimax-code/bin')
+        join(home, '.minimax-code/bin'),
+        join(home, '.kimi-code/bin'),
+        join(home, '.kilo/bin'),
+        join(home, '.mimocode/bin')
       )
     }
 
@@ -362,7 +371,6 @@ export function enableMainProcessGpuFeatures(): void {
   const features = [
     // Use conservative GPU-channel flags; xterm acceleration needs WebGL rather than global Vulkan/Graphite/WebGPU.
     ...(waylandSession ? [] : ['EarlyEstablishGpuChannel', 'EstablishGpuChannelAsync']),
-    ...animationOffloadChromiumFeatures(),
     existingFeatures
   ]
     .filter(Boolean)

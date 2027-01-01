@@ -5,7 +5,7 @@ import { spacing } from '../../theme/mobile-theme'
 import { MobileSessionTabMark } from './MobileSessionTabMark'
 import type { MobileSessionTabSummary } from './mobile-session-tab-rows'
 import { MobileSessionTabSummariesContext } from './use-mobile-session-tab-summaries'
-import { subscribeToNothing } from '../../../../src/shared/collections/subscribe-to-nothing'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 const PANE_MARK_SIZE = 14
 const NO_SUMMARIES: readonly MobileSessionTabSummary[] = []

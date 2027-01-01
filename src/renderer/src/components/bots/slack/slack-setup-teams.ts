@@ -6,10 +6,10 @@ import {
   readBotSlackOnDemand,
   slackTeamState,
   type BotSlackView
-} from '@/lib/bot-slack-state'
-import { botSlackApps, type Bot } from '../../../../../shared/bot-types'
-import { otherSlackTeams } from '../../../../../shared/bots/connectors/bot-slack-setup-teams'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+} from '@/lib/bots/connectors/bot-slack-state'
+import { botSlackApps, type Bot } from '#shared/bot-types'
+import { otherSlackTeams } from '#shared/bots/connectors/bot-slack-setup-teams'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 
 /** Prefer the bot's own host. The desktop can supply candidates only for the same account. */
 export async function setupTeams(

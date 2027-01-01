@@ -1,7 +1,7 @@
 import type { ClientHostedBrowserRow } from '#shared/browser/client-hosting/client-hosted-browser-rows'
 import type { RuntimeBrowserClientPage } from './runtime-browser-page-registry'
 
-export type ClientHostedBrowserRowSources = {
+type ClientHostedBrowserRowSources = {
   /** False once the lease that placed the page is gone — the page is retained but undriveable. */
   hasLivePlacement(browserPageId: string): boolean
   resolveDeviceName(pairedDeviceId: string): string | null

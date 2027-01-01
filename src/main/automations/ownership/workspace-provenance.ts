@@ -15,12 +15,12 @@ import {
   releaseAutomationDispatchTokenUse
 } from './dispatch-tokens'
 
-export type AutomationWorkspaceProvenanceAuthority = {
-  showAutomation: (id: string) => Automation
-  listAutomationRuns: (automationId?: string) => readonly AutomationRun[]
+type AutomationWorkspaceProvenanceAuthority = {
+  show: (id: string) => Automation
+  listRuns: (automationId?: string) => readonly AutomationRun[]
 }
 
-export function invalidAutomationProvenanceRequest(): never {
+function invalidAutomationProvenanceRequest(): never {
   throw new z.ZodError([
     {
       code: z.ZodIssueCode.custom,
@@ -57,7 +57,7 @@ export function resolveAutomationWorkspaceProvenance(args: {
 
   let automation: Automation
   try {
-    automation = authority.showAutomation(request.automationId)
+    automation = authority.show(request.automationId)
   } catch (error) {
     // Why: an older desktop sends its own unverifiable token (#34433); store failures still surface.
     if (args.ignoreUnknownAutomation) {
@@ -69,7 +69,7 @@ export function resolveAutomationWorkspaceProvenance(args: {
     invalidAutomationProvenanceRequest()
   }
   const run = authority
-    .listAutomationRuns(request.automationId)
+    .listRuns(request.automationId)
     .find((entry) => entry.id === request.automationRunId)
   const expectedRepoId = run?.runContext?.repoId ?? getAutomationRunRepoId(automation)
 
@@ -99,7 +99,7 @@ export function resolveAutomationWorkspaceProvenance(args: {
 
 /** Label a workspace with another owner's run, never one this host holds; a label grants nothing here. */
 export function resolveClientAutomationWorkspaceProvenance(args: {
-  authority: Pick<AutomationWorkspaceProvenanceAuthority, 'showAutomation'>
+  authority: Pick<AutomationWorkspaceProvenanceAuthority, 'show'>
   provenance: unknown
 }): AutomationWorkspaceProvenance | undefined {
   if (args.provenance === undefined) {
@@ -112,7 +112,7 @@ export function resolveClientAutomationWorkspaceProvenance(args: {
   }
   const provenance = parsed.data
   try {
-    args.authority.showAutomation(provenance.automationId)
+    args.authority.show(provenance.automationId)
     // Why: a host-held automation is proven only by its own dispatch token.
     return undefined
   } catch (error) {

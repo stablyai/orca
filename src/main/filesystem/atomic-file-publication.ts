@@ -10,9 +10,9 @@ import { dirname } from 'node:path'
 import { grantDirAcl } from '../windows/windows-directory-acl'
 import { isPermissionError } from './permission-errors'
 import { isHardLinkUnsupported } from './hard-link-unsupported-error'
-import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
-import { nodeFileContentsEqualSync } from '../../shared/file-content/node-file-content-equality'
-import { renameFileWithWindowsRetry } from '../../shared/file-write/windows-retry-file-operations'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { nodeFileContentsEqualSync } from '#shared/file-content/node-file-content-equality'
+import { renameFileWithWindowsRetry } from '#shared/file-write/windows-retry-file-operations'
 import { assertGuardedFileCurrent, recordGuardedPublication } from './concurrent-file-edit-guard'
 
 export function writeFileAtomically(

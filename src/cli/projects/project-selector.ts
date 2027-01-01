@@ -1,11 +1,31 @@
-import { normalizeExecutionHostId } from '../../shared/execution-host/execution-host'
-import type { Project, ProjectHostSetup } from '../../shared/project/project-types'
-import { normalizeTypedName } from '../../shared/text/typed-name-normalization'
+import { normalizeExecutionHostId } from '#shared/execution-host/execution-host'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import type { Project, ProjectHostSetup } from '#shared/project/project-types'
+import { normalizeTypedName } from '#shared/text/typed-name-normalization'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 
 function matchesName(value: string | undefined, selector: string): boolean {
   return value !== undefined && normalizeTypedName(value) === normalizeTypedName(selector)
+}
+
+export const foldTypedName = (value: string): string => normalizeTypedName(foldSearchText(value))
+
+function matchesFoldedName(value: string | undefined, selector: string): boolean {
+  return value !== undefined && foldTypedName(value) === foldTypedName(selector)
+}
+
+function findNamedProjects(projects: readonly Project[], projectSelector: string): Project[] {
+  const exact = projects.filter((project) => matchesName(project.displayName, projectSelector))
+  if (exact.length > 0) {
+    assertProjectNameUnambiguous(exact, projectSelector)
+    return exact
+  }
+  const folded = projects.filter((project) =>
+    matchesFoldedName(project.displayName, projectSelector)
+  )
+  assertProjectNameUnambiguous(folded, projectSelector)
+  return folded
 }
 
 export function setupHostId(setup: ProjectHostSetup): string {
@@ -21,16 +41,12 @@ export async function findProjectSetups(
   if (byId.length > 0) {
     return byId
   }
-  const projects = await listProjectsUnlessUnsupported(client)
-  if (projects === null) {
-    return legacyNameMatchedSetups(setups, projectSelector)
-  }
+  const { projects } = (await client.call('project.list')).result
   // An exact id must not fall through to another project whose name equals it.
   if (projects.some((project) => project.id === projectSelector)) {
     return []
   }
-  const named = projects.filter((project) => matchesName(project.displayName, projectSelector))
-  assertProjectNameUnambiguous(named, projectSelector)
+  const named = findNamedProjects(projects, projectSelector)
   const matchedId = named[0]?.id
   return matchedId === undefined
     ? []
@@ -52,8 +68,7 @@ export async function resolveProjectIdSelector(
   if (projects.some((project) => project.id === projectSelector)) {
     return projectSelector
   }
-  const named = projects.filter((project) => matchesName(project.displayName, projectSelector))
-  assertProjectNameUnambiguous(named, projectSelector)
+  const named = findNamedProjects(projects, projectSelector)
   return named[0]?.id ?? projectSelector
 }
 
@@ -69,38 +84,4 @@ function assertProjectNameUnambiguous(named: readonly Project[], projectSelector
       nextSteps: named.map((project) => `Use --project ${project.id} for ${project.displayName}.`)
     }
   )
-}
-
-// Older servers expose only setup display names, which name repos rather than projects.
-function legacyNameMatchedSetups(
-  setups: readonly ProjectHostSetup[],
-  projectSelector: string
-): ProjectHostSetup[] {
-  const matched = setups.filter((candidate) => matchesName(candidate.displayName, projectSelector))
-  const projectIds = [...new Set(matched.map((candidate) => candidate.projectId))]
-  // Repo folder names can collide across projects; never guess between them.
-  if (projectIds.length <= 1) {
-    return matched
-  }
-  throw new RuntimeClientError(
-    'invalid_argument',
-    `Ambiguous --project ${projectSelector}: ${projectIds.length} projects have a setup named that. Use the project id.`,
-    {
-      knownProjects: projectIds.map((id) => ({ id })),
-      nextSteps: projectIds.map((id) => `Use --project ${id}.`)
-    }
-  )
-}
-
-/** Null when the server has no project.list at all, as opposed to no matching project. */
-async function listProjectsUnlessUnsupported(client: RuntimeClient): Promise<Project[] | null> {
-  try {
-    return (await client.call('project.list')).result.projects
-  } catch (error) {
-    // Only a version gap permits the weaker name match; propagate network and permission failures.
-    if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
-      return null
-    }
-    throw error
-  }
 }

@@ -50,12 +50,16 @@ function ansiSegmentStyle(
   const resolve = (color: AnsiColor | undefined): string | undefined =>
     typeof color === 'number' ? palette[color] : color
   let color = resolve(segment.fg)
-  let backgroundColor = resolve(segment.bg)
+  // Why: the light palette is ink for a white page; text on a block of it cannot be read.
+  let backgroundColor = typeof segment.bg === 'number' ? ANSI_PALETTES.dark[segment.bg] : segment.bg
   if (segment.inverse) {
     ;[color, backgroundColor] = [
       backgroundColor ?? 'var(--editor-surface)',
       color ?? 'var(--foreground)'
     ]
+  } else if (typeof segment.bg === 'number') {
+    // Both blacks get white text, every other block black text.
+    color ??= ANSI_PALETTES.dark[segment.bg % 8 === 0 ? 15 : 0]
   }
   if (segment.dim) {
     color = `color-mix(in srgb, ${color ?? 'currentColor'} 50%, transparent)`

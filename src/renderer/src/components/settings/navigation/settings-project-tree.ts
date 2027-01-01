@@ -3,22 +3,22 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import { getFolderWorkspaceHostIdentity } from '#shared/folder-workspaces/folder-workspace-worktree'
 import { folderWorkspaceActivityAt } from '#shared/sidebar-list/folders/folder-workspace-order'
-import { isProjectsHiddenHost } from '../../../../../shared/project/catalog/hidden-projects'
-import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { ProjectOrderBy } from '../../../../../shared/ui-chrome/ui-chrome-types'
-import { walkProjectGroupTree } from '../../../../../shared/sidebar-list/sections/project-group-tree'
-import type { ProjectSectionEntry } from '../../../../../shared/sidebar-list/sections/project-section-grouping'
+import { isProjectsHiddenHost } from '#shared/project/catalog/hidden-projects'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { ProjectOrderBy } from '#shared/ui-chrome/ui-chrome-types'
+import { walkProjectGroupTree } from '#shared/sidebar-list/sections/project-group-tree'
+import type { ProjectSectionEntry } from '#shared/sidebar-list/sections/project-section-grouping'
 import {
   getLogicalRepoOrderRankById,
   type ActivityItem
-} from '../../../../../shared/sidebar-list/sections/project-section-order'
-import type { Worktree } from '../../../../../shared/worktree/types'
-import { projectGroupHookOwner } from '../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
+} from '#shared/sidebar-list/sections/project-section-order'
+import type { Worktree } from '#shared/worktree/types'
+import { projectGroupHookOwner } from '#shared/workspace-setup/hooks/workspace-hook-owner'
 import {
   selectWorkspaceLastActivityAt,
   type ActivityStamps
@@ -30,7 +30,7 @@ import {
 import type { SettingsProject } from './settings-project-list'
 import type { SettingsProjectNavSection } from './SettingsProjectNavRow'
 
-export const SETTINGS_NAV_BASE_PADDING = 12
+const SETTINGS_NAV_BASE_PADDING = 12
 export const SETTINGS_CHECKOUT_EXTRA_INDENT = 24
 
 const EMPTY_FOLDER_COUNTS: ReadonlyMap<string, number> = new Map()

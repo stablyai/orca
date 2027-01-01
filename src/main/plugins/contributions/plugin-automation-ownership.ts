@@ -12,8 +12,8 @@ type PluginStateSource = {
 }
 
 type AutomationSource = {
-  listAutomationsForScope(params: Record<string, never>): { automations: readonly Automation[] }
-  updateAutomations(
+  listForScope(params: Record<string, never>): { automations: readonly Automation[] }
+  updateMany(
     entries: readonly {
       id: string
       updates: Pick<AutomationUpdateInput, 'enabled' | 'createdBy'>
@@ -27,7 +27,7 @@ type AutomationSource = {
  * uninstall itself count; a plugin missing from a discovery (an unreadable folder, a failed scan)
  * keeps its automations.
  */
-export function pluginOwnershipEnded(
+function pluginOwnershipEnded(
   options: PluginStateSource['options'],
   removedAt: ReadonlyMap<string, number>,
   automation: Pick<Automation, 'createdAt'> & { createdBy: { pluginKey: string } }
@@ -65,7 +65,7 @@ export function installPluginAutomationOwnershipEnd(
     try {
       do {
         again = false
-        const ended = automations.listAutomationsForScope({}).automations.filter(
+        const ended = automations.listForScope({}).automations.filter(
           (automation) =>
             automation.createdBy?.kind === 'plugin' &&
             automation.createdBy.endedAt === undefined &&
@@ -80,7 +80,7 @@ export function installPluginAutomationOwnershipEnd(
         const endedAt = Date.now()
         // Why one batch: per-row updates rewrite and persist the whole list once per automation.
         const results = await automations
-          .updateAutomations(
+          .updateMany(
             ended.map((automation) => ({
               id: automation.id,
               updates: {

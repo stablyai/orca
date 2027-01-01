@@ -3,7 +3,11 @@ import type { AgentSessionThreadGoalChange } from '#shared/agent-session/thread-
 import type { AgentChildWorkStopAcknowledgement } from '#shared/agent-status/child-work/agent-child-work-stop-targets'
 import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { ZcodeAppServerConnection } from '../../app-server/zcode-app-server-connection-types'
-import { isZcodeSessionNotFound } from '../../app-server/zcode-app-server-errors'
+import {
+  isZcodeSessionNotFound,
+  ZcodeAppServerRequestError,
+  ZcodeAppServerUnwrittenError
+} from '../../app-server/zcode-app-server-errors'
 import type { ZcodeStructuredResolvedLaunch } from '../launch/zcode-structured-launch-resolution'
 import { zcodeModeOfPermissionMode } from '../options/zcode-collaboration-modes'
 import {
@@ -39,6 +43,7 @@ export async function changeZcodeThreadGoal(input: {
 }): Promise<{ ok: true } | { ok: false; rejected: string }> {
   const { connection, providerSessionId, lane, change, signal } = input
   const now = Date.now()
+  let result: Record<string, unknown>
   try {
     const action =
       change.kind === 'set'
@@ -46,57 +51,71 @@ export async function changeZcodeThreadGoal(input: {
         : change.kind === 'status'
           ? { action: change.status === 'paused' ? 'pause' : 'resume' }
           : { action: 'clear' }
-    const result = await connection.request<Record<string, unknown>>(
+    result = await connection.request<Record<string, unknown>>(
       'session/goal',
       { sessionId: providerSessionId, ...action },
-      { timeoutMs: OPTION_TIMEOUT_MS, signal }
+      { timeoutMs: OPTION_TIMEOUT_MS, signal, abortBeforeWriteOnly: true }
     )
-    const goal = asRecord(result?.goal) ?? asRecord(asRecord(result?.projection)?.target)
-    if (change.kind === 'clear' || !goal) {
-      lane.apply({
-        type: 'item.close',
-        item: `goal:${now}`,
-        join: { thread: providerSessionId },
-        body: {
-          kind: 'status',
-          text: 'Cleared thread goal',
-          threadGoal: { state: 'cleared' }
-        }
-      })
-    } else {
-      const paused = change.kind === 'status' && change.status === 'paused'
-      const resumed = change.kind === 'status' && change.status === 'active'
-      lane.apply({
-        type: 'item.close',
-        item: `goal:${now}`,
-        join: { thread: providerSessionId },
-        body: {
-          kind: 'status',
-          text: paused
-            ? 'Paused thread goal'
-            : resumed
-              ? 'Resumed thread goal'
-              : `Set thread goal: ${readString(goal.objective) ?? ''}`,
-          threadGoal: {
-            state: 'set',
-            goal: {
-              objective:
-                readString(goal.objective) ?? (change.kind === 'set' ? change.objective : ''),
-              status: parseGoalStatus(readString(goal.status), paused),
-              tokenBudget: typeof goal.tokenBudget === 'number' ? goal.tokenBudget : null,
-              tokensUsed: typeof goal.tokensUsed === 'number' ? goal.tokensUsed : 0,
-              timeUsedSeconds: typeof goal.timeUsedSeconds === 'number' ? goal.timeUsedSeconds : 0,
-              createdAt: typeof goal.createdAt === 'number' ? goal.createdAt : now,
-              updatedAt: typeof goal.updatedAt === 'number' ? goal.updatedAt : now
-            }
+  } catch (error) {
+    if (
+      error instanceof ZcodeAppServerRequestError ||
+      error instanceof ZcodeAppServerUnwrittenError
+    ) {
+      return { ok: false, rejected: errorMessage(error) }
+    }
+    throw error
+  }
+  const snapshot = asRecord(result?.snapshot) ?? result
+  const projection = asRecord(snapshot?.projection)
+  const goal = asRecord(projection?.target) ?? asRecord(snapshot?.goal)
+  if (!goal) {
+    if (change.kind !== 'clear' || (projection?.target !== null && snapshot?.goal !== null)) {
+      throw new Error('ZCode did not confirm the updated thread goal')
+    }
+    lane.apply({
+      type: 'item.close',
+      item: `goal:${now}`,
+      join: { thread: providerSessionId },
+      body: {
+        kind: 'status',
+        text: 'Cleared thread goal',
+        threadGoal: { state: 'cleared' }
+      }
+    })
+  } else {
+    if (change.kind === 'clear') {
+      return { ok: false, rejected: 'ZCode did not clear the thread goal' }
+    }
+    const paused = change.kind === 'status' && change.status === 'paused'
+    const resumed = change.kind === 'status' && change.status === 'active'
+    lane.apply({
+      type: 'item.close',
+      item: `goal:${now}`,
+      join: { thread: providerSessionId },
+      body: {
+        kind: 'status',
+        text: paused
+          ? 'Paused thread goal'
+          : resumed
+            ? 'Resumed thread goal'
+            : `Set thread goal: ${readString(goal.objective) ?? ''}`,
+        threadGoal: {
+          state: 'set',
+          goal: {
+            objective:
+              readString(goal.objective) ?? (change.kind === 'set' ? change.objective : ''),
+            status: parseGoalStatus(readString(goal.status), paused),
+            tokenBudget: typeof goal.tokenBudget === 'number' ? goal.tokenBudget : null,
+            tokensUsed: typeof goal.tokensUsed === 'number' ? goal.tokensUsed : 0,
+            timeUsedSeconds: typeof goal.timeUsedSeconds === 'number' ? goal.timeUsedSeconds : 0,
+            createdAt: typeof goal.createdAt === 'number' ? goal.createdAt : now,
+            updatedAt: typeof goal.updatedAt === 'number' ? goal.updatedAt : now
           }
         }
-      })
-    }
-    return { ok: true }
-  } catch (error) {
-    return { ok: false, rejected: errorMessage(error) }
+      }
+    })
   }
+  return { ok: true }
 }
 
 export async function stopZcodeBackgroundTasks(input: {
@@ -276,6 +295,8 @@ export async function openZcodeProviderSession(input: {
   const baseCreatePayload = {
     workspace,
     mode: initialMode,
+    // ZCode persists a draft before entering the v4 input ledger on its first turn.
+    persistence: 'deferred',
     ...(launch.initialEffort ? { thoughtLevel: launch.initialEffort } : {}),
     ...(mcpServers ? { mcpServers } : {}),
     ...(toolAllowlist !== undefined ? { toolAllowlist } : {})
@@ -357,9 +378,14 @@ export async function openZcodeProviderSession(input: {
   options.adoptSnapshot(snapshot)
 
   if (deferredInitialModel) {
-    await options
-      .writeOption(connection, providerSessionId, 'model', deferredInitialModel, OPTION_TIMEOUT_MS)
-      .catch(() => {})
+    await options.writeOption(
+      connection,
+      providerSessionId,
+      'model',
+      deferredInitialModel,
+      OPTION_TIMEOUT_MS,
+      signal
+    )
   }
 
   // Apply requested permission mode on resumed sessions (session/resume does not take `mode`),

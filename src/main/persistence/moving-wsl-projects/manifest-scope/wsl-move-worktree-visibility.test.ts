@@ -1,6 +1,7 @@
 import { tmpdir } from 'node:os'
 import { expect, it } from 'vitest'
 import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
 import type { Repo, WorktreeVisibilityDefaults } from '#shared/repository/repo-types'
 import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { isLegacyRepoForExternalWorktreeVisibility } from '#shared/worktree/visibility/external-worktree-visibility'
@@ -14,6 +15,7 @@ import {
 } from '#shared/worktree/visibility/visibility-sources'
 import { WORKTREE_META_PERSISTED_DEFAULTS } from '#shared/worktree/metadata/meta-persisted-defaults'
 import { shouldShowWorktree } from '#shared/worktree/visibility/worktree-visibility-resolution'
+import { wslMoveHostHolding } from '../../../ipc/wsl/wsl-move-host-holding'
 import { Store } from '../../loading-store/store'
 import { exportRequestOf } from '../execution/wsl-move-driver-plan-export'
 import { planWslMove } from './wsl-move-delta-plan'
@@ -37,13 +39,15 @@ const repo: Repo = {
 function storeWith(
   defaults: WorktreeVisibilityDefaults,
   repos: Repo[] = [],
-  tabsByWorktree: Record<string, TerminalTab[]> = {}
+  tabsByWorktree: Record<string, TerminalTab[]> = {},
+  projectGroups: Partial<ProjectGroup>[] = []
 ): Store {
   const state = getDefaultPersistedState('/home/dev')
   return new Store({
     serializedState: JSON.stringify({
       ...state,
       repos,
+      projectGroups,
       workspaceSession: { ...state.workspaceSession, tabsByWorktree },
       settings: { ...state.settings, worktreeVisibilityDefaults: defaults }
     })
@@ -240,7 +244,7 @@ async function listedOnceItsDriveIsBack(options: {
     exportRequestOf(
       {
         plan: planned.plan,
-        host: { environmentId: 'wsl:Ubuntu' }
+        host: { environmentId: 'wsl:Ubuntu', capabilities: [] }
       },
       'm1',
       now()
@@ -261,4 +265,35 @@ it('lets the host list a workspace that stays here once its drive is back', asyn
   expect(await listedOnceItsDriveIsBack({ defaults: folderRule })).toBe(true)
   expect(await listedOnceItsDriveIsBack({ createdByOrca: true })).toBe(true)
   expect(await listedOnceItsDriveIsBack({})).toBe(false)
+})
+
+it('moves a second project into a group the host already has and both sides changed since', () => {
+  const repos = ['a', 'b'].map((id) => ({
+    ...repo,
+    id,
+    path: `${UNC_HOME}\\${id}`,
+    projectGroupId: 'g'
+  }))
+  const desktop = storeWith({ external: 'hide' }, repos, {}, [{ id: 'g', name: 'Work' }])
+  const host = storeWith({ external: 'hide' })
+  const move = (id: string): void => {
+    const projectGroups = host.getProjectGroups()
+    const holding = wslMoveHostHolding([], { folderWorkspaces: [], projectGroups })
+    const catalog = { repos: desktop.getRepos(), folderWorkspaces: [], projectGroups: [] }
+    const selection = { repoIds: [id], folderWorkspaceIds: [] }
+    const planned = planWslMove(tmpdir(), catalog, 'Ubuntu', holding, selection)
+    if (planned.outcome !== 'ready') {
+      throw new Error(planned.code)
+    }
+    const to = { plan: planned.plan, host: { environmentId: 'wsl:Ubuntu', capabilities: [] } }
+    const { manifest } = exportWslMoveManifest(desktop, exportRequestOf(to, `m-${id}`, now()))
+    host.parts.orcadCatalogImports.stageOrcadMigrationCatalog(manifest, { now })
+    host.parts.orcadCatalogImports.commitStagedOrcadMigrationCatalog(manifest, { now })
+  }
+  move('a')
+  host.updateProjectGroup('g', { name: 'On the host' })
+  desktop.updateProjectGroup('g', { tabOrder: 7 })
+  move('b')
+  expect(host.getRepos().map((row) => row.projectGroupId)).toEqual(['g', 'g'])
+  expect(host.getProjectGroups().map((g) => [g.id, g.name])).toEqual([['g', 'On the host']])
 })

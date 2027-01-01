@@ -1,4 +1,4 @@
-export type MobileDriverOverlayCollapseState = {
+type MobileDriverOverlayCollapseState = {
   driverClientId: string | null
   collapsed: boolean
 }

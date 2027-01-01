@@ -2,7 +2,7 @@
 import {
   readFetchResponseBytesWithinLimit,
   readFetchResponseTextWithinLimit
-} from '../../shared/network/fetch-response-body'
+} from '#shared/network/fetch-response-body'
 
 const ERROR_BODY_LIMIT = 64 * 1024
 

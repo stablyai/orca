@@ -1,6 +1,6 @@
-import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { RuntimeEnvironmentStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { getPairedDeviceIdsByEnvironment } from '../../../../../shared/workspace-view/workspace-creator-visibility'
+import type { PublicKnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import { getPairedDeviceIdsByEnvironment } from '#shared/workspace-view/workspace-creator-visibility'
 import type { HostStatusReplacement } from './host-status-transaction-draft'
 
 /** Resolved on first read, so a catalog write reads no host list until something counts pairings. */
@@ -9,7 +9,7 @@ export type PairedDeviceIds = {
   readonly isResolved: () => boolean
 }
 
-export type PairedDeviceIdState = {
+type PairedDeviceIdState = {
   runtimeEnvironments: readonly PublicKnownRuntimeEnvironment[]
   runtimeStatusByEnvironmentId: Map<string, RuntimeEnvironmentStatus>
   pairedDeviceIdByEnvironmentId: PairedDeviceIds
