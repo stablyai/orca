@@ -10,11 +10,25 @@ import {
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { useSharedFallbackLists } from './use-shared-fallback-lists'
 
-type FakeHost = { settings: Record<string, unknown>; replies: (() => void)[]; readable: boolean }
-const host = vi.hoisted((): FakeHost => ({ settings: {}, replies: [], readable: true }))
+type FakeHost = {
+  settings: Record<string, unknown>
+  replies: (() => void)[]
+  readable: boolean
+  refuses: boolean
+}
+const host = vi.hoisted((): FakeHost => ({
+  settings: {},
+  replies: [],
+  readable: true,
+  refuses: false
+}))
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: async (_target: unknown, method: string, updates: object) => {
     if (method === 'settings.update') {
+      if (host.refuses) {
+        await new Promise<void>((reply) => host.replies.push(reply))
+        throw new Error('host refused the write')
+      }
       Object.assign(host.settings, sharedFallbackSettingsUpdate(updates, host.settings))
       const settings = { ...host.settings }
       await new Promise<void>((reply) => host.replies.push(reply))
@@ -29,6 +43,7 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
 
 afterEach(() => {
   cleanup()
+  Object.assign(host, { settings: {}, replies: [], readable: true, refuses: false })
   vi.restoreAllMocks()
 })
 
@@ -70,4 +85,30 @@ it('keeps the workers’ copy and both edits when two lists are saved at once', 
     sharedFallbackAgents: ['grok'],
     sharedWorkerFallbackAgents: ['codex', 'gemini', 'kimi']
   })
+})
+
+it('keeps a saved chat list when a later worker save and its re-read both fail', async () => {
+  Object.assign(host.settings, {
+    sharedFallbackAgents: ['codex'],
+    sharedFallbackEntries: [],
+    sharedWorkerFallbackAgents: ['gemini'],
+    sharedWorkerFallbackEntries: []
+  })
+  const hostScope: SettingsHostScope = {
+    target: { kind: 'environment', environmentId: 'env-1' },
+    available: true
+  }
+  const settings = getDefaultSettings('/fixture')
+  const { result } = renderHook(() => useSharedFallbackLists(settings, hostScope))
+  await act(async () => {})
+  host.readable = false
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+
+  await act(async () => result.current.chat.edit(list('kiro')))
+  host.refuses = true
+  await act(async () => result.current.worker.edit(list('kimi')))
+  await act(async () => host.replies[0]!())
+  await act(async () => host.replies[1]!())
+  expect(result.current.chat.list).toEqual(list('kiro'))
+  expect(result.current.worker.list).toEqual(list('gemini'))
 })
