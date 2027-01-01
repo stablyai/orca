@@ -218,17 +218,26 @@ export async function seedAndReadAntigravitySwitchSnapshot(options: {
   stillOwnsTarget: () => boolean
 }): Promise<AntigravityAccountUsage[] | null> {
   const { recorder, target, outgoingId, previous, refusal, stillOwnsTarget } = options
-  if (
-    outgoingId &&
-    previous?.status === 'ok' &&
-    previous.usageMetadata?.account?.id === outgoingId
-  ) {
+  const refused = refusal?.accountId === outgoingId ? refusal : undefined
+  const active =
+    previous?.status === 'ok' && previous.usageMetadata?.account?.id === outgoingId
+      ? previous
+      : undefined
+  if (outgoingId && (active || refused)) {
     try {
+      // Before the first active reading, the refusal still corrects the one saved earlier.
       const reading =
-        refusal?.accountId === outgoingId
-          ? withRefusedAntigravityBucket(previous, refusal)
-          : previous
-      await recorder.seedCachedUsage(target, outgoingId, reading)
+        active ??
+        (await recorder.readSnapshot(target)).accounts.find(
+          (account) => account.accountId === outgoingId
+        )?.rateLimits
+      if (reading) {
+        await recorder.seedCachedUsage(
+          target,
+          outgoingId,
+          refused ? withRefusedAntigravityBucket(reading, refused) : reading
+        )
+      }
     } catch {
       // Caching is best-effort; still refresh for the new account.
     }
