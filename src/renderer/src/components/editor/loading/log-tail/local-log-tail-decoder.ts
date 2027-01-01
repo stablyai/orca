@@ -1,5 +1,5 @@
 import type { LocalLogTailReadResult } from '#shared/file-content/local-log-tail-types'
-import { decodeBase64Bytes } from '@/lib/base64-bytes'
+import { decodeBase64Bytes } from '#shared/text/base64-bytes'
 
 const LOCAL_LOG_TAIL_MAX_BYTES = 50 * 1024 * 1024
 
