@@ -1,6 +1,7 @@
 // Orca's own copies of agent CLIs, for hosts without the user's own; the user's install always wins.
 
 import { basename, delimiter, dirname } from 'node:path'
+import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
 import type { ManagedAgentCli } from '../node-runtime/managed-runtime-release'
 import {
   CLAUDE_MANAGED_RUNTIME,
@@ -140,6 +141,12 @@ export function installedManagedAgentVersion(agent: ManagedAgentCliId): string |
   return folder ? basename(folder) : null
 }
 
+/** Whether `program` lives under Orca's managed folder for `agent`. */
+export function isManagedAgentCommand(agent: ManagedAgentCliId, program: string): boolean {
+  const folder = installedFolders.get(agent)
+  return folder !== undefined && isPathInsideOrEqual(dirname(folder), program)
+}
+
 /** Orca's installed copy of `agent` on this host, used only when the user has none of their own. */
 export function managedAgentCommand(agent: ManagedAgentCliId): string | null {
   const folder = installedFolders.get(agent)
@@ -150,21 +157,11 @@ export function managedAgentCommand(agent: ManagedAgentCliId): string | null {
   return MANAGED_AGENT_CLIS[agent].executable(folder)
 }
 
-type ManagedAgentUseListener = (
-  agent: ManagedAgentCliId,
-  options?: { installIfMissing?: boolean }
-) => void
+let managedUseListener: ((agent: ManagedAgentCliId) => void) | null = null
 
-let managedUseListener: ManagedAgentUseListener | null = null
-
-/** Told each time a launch resolves to Orca's copy (or wants one fetched when own is too old). */
-export function onManagedAgentUse(listener: ManagedAgentUseListener): void {
+/** Told each time a launch resolves to Orca's copy, so updates follow real use instead of a timer. */
+export function onManagedAgentUse(listener: (agent: ManagedAgentCliId) => void): void {
   managedUseListener = listener
-}
-
-/** A chat start on an eligible older own install asks the updater to fetch Orca's copy in the background. */
-export function requestManagedAgentCopy(agent: ManagedAgentCliId): void {
-  managedUseListener?.(agent, { installIfMissing: true })
 }
 
 type AppendAgentFallbackDirsOptions = {

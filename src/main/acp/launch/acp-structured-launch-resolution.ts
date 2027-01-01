@@ -114,19 +114,10 @@ async function readAcpLaunchInvocation(
     deps.chat !== undefined &&
     acpSpecRelays(spec) &&
     keptRunningProviderRelayPid(deps.chat) !== null
-  let invocation: StructuredAgentCommand & {
-    version?: string
-    mayMarkPrivateLoginReady?: boolean
-    kept?: contract.AcpKeptLaunch
-  }
+  let invocation: StructuredAgentCommand & { version?: string; kept?: contract.AcpKeptLaunch }
   try {
     invocation = {
-      ...(await resolveAcpLaunchCommand(spec, resolved.env, {
-        ...deps,
-        commandSettings,
-        countUse: true,
-        wantManagedCopy: deps.chat !== undefined
-      })),
+      ...(await resolveAcpLaunchCommand(spec, resolved.env, { ...deps, commandSettings })),
       ...(kept ? { kept: 'running' } : {})
     }
   } catch (error) {

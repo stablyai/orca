@@ -12,7 +12,6 @@ import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { findHostProgram, resolveAcpLaunchCommand } from '../../../../acp/launch/acp-launch-command'
-import { chooseAntigravityHostProgram } from '../../../../managed-agent-cli/managed-agent-cli-choice'
 import { readWindowsDiscoveryPath } from '../../../../pty/environment/windows-app-path'
 import type { ManagedRuntimeProgram } from '#shared/agent-launch/installation/managed-runtime-install'
 import { ManagedRuntimeInstallation } from '../../../../node-runtime/managed-runtime-installation'
@@ -51,6 +50,7 @@ import {
 } from './managed-runtime-install-stream'
 import { noteManagedReleasesRead, provideManagedAgentDetection } from './managed-copy-detection'
 import { hasExplicitTuiLaunchCommand } from '#shared/agent-launch/startup/tui-agent-launch-command-override'
+import { agentSessionInstallCommand } from '#shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
@@ -101,8 +101,14 @@ function selectedInstallation(
   return installationOf(agent, selected, runtime)
 }
 
+// An older client may still offer Install for agy, which Orca no longer downloads.
 function noRuntimeError(agent: string): Error {
-  return new Error(`Orca installs no runtime for ${agent}.`)
+  const command = agent === 'antigravity' && agentSessionInstallCommand(agent, process.platform)
+  return new Error(
+    command
+      ? `Orca no longer installs agy. Install it with: ${command}`
+      : `Orca installs no runtime for ${agent}.`
+  )
 }
 
 function managedRuntimeUpdatePolicy(
@@ -194,10 +200,6 @@ function agentCliInstallation(
     const homePath = env.HOME ?? env.USERPROFILE ?? homedir()
     const dirs = spec?.installDirectories({ env, homePath }) ?? []
     const found = await findHostProgram(spec?.command ?? agent, env, dirs)
-    if (agent === 'antigravity') {
-      const choice = await chooseAntigravityHostProgram({ ownCommand: found, env, dataDirectory })
-      return choice.source === 'own'
-    }
     if (found === null || isPathInsideOrEqual(managedRuntime.root(dataDirectory), found)) {
       return false
     }
@@ -258,15 +260,11 @@ let autoUpdatesStarted = false
 const lastUseCheck = new Map<string, number>()
 
 /** Use is the signal a copy matters; the installation's own backoff decides whether it downloads. */
-function checkForUpdateOnUse(
-  key: string,
-  trigger?: UpdateTrigger,
-  installIfMissing?: boolean
-): void {
+function checkForUpdateOnUse(key: string, trigger?: UpdateTrigger): void {
   const now = Date.now()
   if (now - (lastUseCheck.get(key) ?? 0) >= AUTO_UPDATE_USE_THROTTLE_MS) {
     lastUseCheck.set(key, now)
-    checkForUpdate(key, trigger, installIfMissing)
+    checkForUpdate(key, trigger)
   }
 }
 
@@ -324,18 +322,11 @@ const trackManagedAgentUpdate =
       sample_rate: HEALTH_SAMPLE_RATE
     })
 
-function checkForUpdate(
-  key: string,
-  trigger: UpdateTrigger = 'ordinary',
-  installIfMissing = false
-): void {
+function checkForUpdate(key: string, trigger: UpdateTrigger = 'ordinary'): void {
   const agent = TRACKED_KEYS[key]
   void installations
     .get(key)
-    ?.updateIfBehind(
-      agent ? trackManagedAgentUpdate(agent, trigger) : undefined,
-      installIfMissing ? { installIfMissing: true } : undefined
-    )
+    ?.updateIfBehind(agent ? trackManagedAgentUpdate(agent, trigger) : undefined)
     .catch((error: unknown) => console.warn(`[managed-runtime] ${key} update check failed:`, error))
 }
 
@@ -355,12 +346,10 @@ export function startManagedRuntimeAutoUpdates(): void {
     onManagedServerUse((agent) => checkForUpdateOnUse(`server:${agent}`))
   }, AUTO_UPDATE_FIRST_CHECK_MS).unref()
   // The release lookup itself is cached for an hour.
-  onManagedAgentUse((agent, options) =>
-    options?.installIfMissing
-      ? checkForUpdateOnUse(`cli:${agent}`, 'first_install', true)
-      : agent === 'claude' || agent === 'codex'
-        ? void checkModelsThenUpdate(agent)
-        : checkForUpdateOnUse(`cli:${agent}`)
+  onManagedAgentUse((agent) =>
+    agent === 'claude' || agent === 'codex'
+      ? void checkModelsThenUpdate(agent)
+      : checkForUpdateOnUse(`cli:${agent}`)
   )
 }
 

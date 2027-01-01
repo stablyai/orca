@@ -371,7 +371,7 @@ describe('Antigravity managed copy lifecycle', () => {
     expect(agyManifestPlatform('linux', 'x64', false)).toBe('linux_amd64')
   })
 
-  it('waits 7 days before auto-updating a copy meeting minimumVersion, updates below minimum at once, and supports installIfMissing', async () => {
+  it('waits 7 days before auto-updating a copy meeting minimumVersion and updates below minimum at once', async () => {
     const next = serverPin('1.6.8')
     const current = serverPin('1.6.7')
     let livePin: ManagedRuntimePin | null = next.pin
@@ -384,26 +384,19 @@ describe('Antigravity managed copy lifecycle', () => {
       autoUpdateCooldown: { intervalMs: 7 * 24 * 60 * 60_000, minimumVersion: () => minimum }
     })
 
-    // First install when missing while an older own copy is external.
-    const first = installation(fetcher, { runtime: latestRuntime, external: true })
-    await first.updateIfBehind(undefined, { installIfMissing: true })
-    expect((await settled(first)).installedVersion).toBe('1.6.8')
-    expect(fetcher).toHaveBeenCalledTimes(1)
-
-    // Replace with 1.6.7 (fresh receipt < 7 days old, >= minimum 1.6.5): skips auto-update.
-    await rm(root, { recursive: true, force: true })
+    // Fresh 1.6.7 receipt (< 7 days old, >= minimum 1.6.5): skips auto-update.
     await seedRelease(current)
     const cool = installation(fetcher, { runtime: latestRuntime })
     await cool.updateIfBehind()
     expect((await cool.status(false)).operation).toBeNull()
-    expect(fetcher).toHaveBeenCalledTimes(1)
+    expect(fetcher).toHaveBeenCalledTimes(0)
 
     // Receipt older than 7 days: auto-updates.
     const eightDaysAgo = new Date(Date.now() - 8 * 24 * 60 * 60_000)
     await utimes(join(root, '1.6.7', RUNTIME_RELEASE_RECEIPT), eightDaysAgo, eightDaysAgo)
     await cool.updateIfBehind()
     expect((await settled(cool)).installedVersion).toBe('1.6.8')
-    expect(fetcher).toHaveBeenCalledTimes(2)
+    expect(fetcher).toHaveBeenCalledTimes(1)
 
     // Fresh receipt below raised minimum (1.6.8): updates at once.
     await rm(root, { recursive: true, force: true })
@@ -412,7 +405,7 @@ describe('Antigravity managed copy lifecycle', () => {
     const urgent = installation(fetcher, { runtime: latestRuntime })
     await urgent.updateIfBehind()
     expect((await settled(urgent)).installedVersion).toBe('1.6.8')
-    expect(fetcher).toHaveBeenCalledTimes(3)
+    expect(fetcher).toHaveBeenCalledTimes(2)
   })
 
   it('classifies lookup_failed, did_not_start, wrong_version and timed_out failures', async () => {
@@ -440,7 +433,7 @@ describe('Antigravity managed copy lifecycle', () => {
       { kind: 'timeout' as const, timeoutMs: 60_000 }
     ]) {
       const subject = failing(failure)
-      await subject.updateIfBehind(record, { installIfMissing: true })
+      subject.install({ onSettled: record })
       expect((await settled(subject)).operation?.phase).toBe('failed')
     }
     expect(kinds).toEqual(['did_not_start', 'wrong_version', 'timed_out'])

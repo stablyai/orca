@@ -1,16 +1,16 @@
 // Which program an ACP chat runs: its Command setting, Orca's managed release, PATH, or a host backend.
 
 import { delimiter, isAbsolute } from 'node:path'
-import { hasReachedAppVersion } from '#shared/app-lifecycle/identity/app-version'
 import { resolveCliCommandAsync } from '#shared/shell/command-resolution/node-cli-command-async-resolution'
 import { homedir } from 'node:os'
 import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { resolveCliCommand } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import { hasExplicitTuiLaunchCommand } from '#shared/agent-launch/startup/tui-agent-launch-command-override'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
-import { ANTIGRAVITY_HOST_ACP_MINIMUM_VERSION } from '../../antigravity/acp/antigravity-host-acp'
-import { chooseAntigravityHostProgram } from '../../managed-agent-cli/managed-agent-cli-choice'
-import { installedManagedAgentVersion } from '../../managed-agent-cli/managed-agent-cli-registry'
+import {
+  installedManagedAgentCommand,
+  isManagedAgentCli
+} from '../../managed-agent-cli/managed-agent-cli-registry'
 import {
   resolveStructuredAgentCommandAsync,
   type StructuredAgentCommand,
@@ -66,10 +66,8 @@ export async function resolveAcpLaunchCommand(
     homePath?: string
     dataDirectory: string | null
     operation?: { signal?: AbortSignal }
-    countUse?: boolean
-    wantManagedCopy?: boolean
   }
-): Promise<StructuredAgentCommand & { version?: string; mayMarkPrivateLoginReady?: boolean }> {
+): Promise<StructuredAgentCommand & { version?: string }> {
   const homePath = env.HOME ?? env.USERPROFILE ?? options.homePath ?? homedir()
   const pathEnv = acpSearchPath(spec, env, homePath)
   const settings = spec.ignoreAgentCommandSetting ? {} : (options.commandSettings ?? {})
@@ -90,33 +88,6 @@ export async function resolveAcpLaunchCommand(
     )
   const { managedRuntime } = spec
   const explicit = isTuiAgent(spec.agent) && hasExplicitTuiLaunchCommand(settings, spec.agent)
-  if (!managedRuntime && !explicit && spec.agent === 'antigravity') {
-    const ownCommand = await findHostProgram(
-      spec.command,
-      env,
-      spec.installDirectories({ env, homePath }),
-      lookup ? { resolveCommand: lookup } : undefined
-    )
-    const choice = await chooseAntigravityHostProgram({
-      ownCommand,
-      env,
-      ...options,
-      signal: options.operation?.signal
-    })
-    if (choice.source === 'own' && choice.command) {
-      await assertNotAntigravityIde(choice.command, pathEnv)
-    }
-    const version =
-      choice.source === 'managed'
-        ? (installedManagedAgentVersion('antigravity') ?? undefined)
-        : undefined
-    return {
-      command: choice.command ?? spec.command,
-      prefixArgs: [],
-      ...(version && { version }),
-      mayMarkPrivateLoginReady: choice.mayMarkPrivateLoginReady
-    }
-  }
   if (!managedRuntime || explicit) {
     // A Command setting names the user's own program; only the stock name has namesakes.
     if (spec.refusedVersionIsAnotherProgram && !explicit) {
@@ -243,13 +214,8 @@ export async function findHostProgram(
   return isWslGuest && WINDOWS_DRIVE_MOUNT.test(resolved) ? null : resolved
 }
 
-/** `startsProgram`: someone is using the agent, so answering may start its program.
- *  `preferOlderOwn`: shared sign-in stays on an older own agy (>= 1.5.5) so terminals share its slot. */
-export type AcpHostQuestion = {
-  startsProgram?: boolean
-  inherited?: NodeJS.ProcessEnv
-  preferOlderOwn?: boolean
-}
+/** `startsProgram`: someone is using the agent, so answering may start its program. */
+export type AcpHostQuestion = { startsProgram?: boolean; inherited?: NodeJS.ProcessEnv }
 
 /** What the host backend weighs for a new chat; its command is bare when nothing resolves. */
 export async function acpHostBackendInput(
@@ -257,7 +223,7 @@ export async function acpHostBackendInput(
   shellEnv: Readonly<Record<string, string>>,
   stateDirectory: string,
   settings: AcpHostBackendSettings,
-  { startsProgram = false, inherited = process.env, preferOlderOwn = false }: AcpHostQuestion = {}
+  { startsProgram = false, inherited = process.env }: AcpHostQuestion = {}
 ): Promise<AcpHostBackendInput | null> {
   const backend = spec.hostBackend
   if (!backend) {
@@ -300,22 +266,12 @@ export async function acpHostBackendInput(
       env,
       backend.spec.installDirectories({ env, homePath })
     )
-    if (backend.spec.agent === 'antigravity') {
-      const choice = await chooseAntigravityHostProgram({
-        ownCommand: found,
-        env,
-        dataDirectory: stateDirectory
-      })
-      const useOlderOwn =
-        preferOlderOwn &&
-        choice.olderOwnPresent &&
-        choice.ownCommand !== null &&
-        choice.ownVersion !== null &&
-        hasReachedAppVersion(choice.ownVersion, ANTIGRAVITY_HOST_ACP_MINIMUM_VERSION)
-      resolvedCommand = (useOlderOwn ? choice.ownCommand : choice.command) ?? command
-    } else {
-      resolvedCommand = found ?? command
-    }
+    resolvedCommand =
+      found ??
+      (isManagedAgentCli(backend.spec.agent)
+        ? installedManagedAgentCommand(backend.spec.agent)
+        : null) ??
+      command
   }
   return {
     command: resolvedCommand,

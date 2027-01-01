@@ -158,15 +158,8 @@ export class ManagedRuntimeInstallation {
     }
   }
 
-  updateIfBehind(
-    onSettled?: AutomaticInstall['onSettled'],
-    options?: { installIfMissing?: boolean }
-  ): Promise<void> {
-    return this.autoUpdater.updateIfBehind(
-      () => runtimeReleaseMayBePublished(this.root),
-      onSettled,
-      options
-    )
+  updateIfBehind(onSettled?: AutomaticInstall['onSettled']): Promise<void> {
+    return this.autoUpdater.updateIfBehind(() => runtimeReleaseMayBePublished(this.root), onSettled)
   }
 
   /** Turned off mid-download: stop the automatic install before it publishes, without declining it. */
