@@ -8,6 +8,7 @@ import {
   exportTerminalHostHandover,
   detachTerminalHostSessionsForHandover
 } from './terminal-host-handover'
+import { exportPreparedRecord, preparedSessions } from './terminal-host-handover-ownership'
 
 const controllers: { current: unknown; receiver: unknown; adopted: boolean } = vi.hoisted(() => ({
   current: undefined,
@@ -212,6 +213,27 @@ describe.skipIf(process.platform === 'win32')('private lifecycle handover', () =
       detachTerminalHostSessionsForHandover(f.oldAccess)
       expect(existsSync(dirname(f.path!))).toBe(false)
     } finally {
+      await f.dispose()
+    }
+  })
+
+  it('keeps the in-flight record tracked when a storage retry races with abort', async () => {
+    const f = await fixture()
+    const pending = Promise.withResolvers<null>()
+    const prepared = { sessions: [f.oldSession] }
+    const sessions = f.oldAccess.sessions
+    preparedSessions.set(sessions, prepared)
+    const record = vi.spyOn(f.oldSession, 'exportHandoverRecord').mockReturnValue(pending.promise)
+    try {
+      const first = exportPreparedRecord(f.oldAccess, prepared, f.oldSession)
+      const retry = exportPreparedRecord(f.oldAccess, prepared, f.oldSession)
+      preparedSessions.delete(sessions)
+      pending.resolve(null)
+      await Promise.all([first, retry])
+      expect(record).toHaveBeenCalledTimes(1)
+    } finally {
+      pending.resolve(null)
+      record.mockRestore()
       await f.dispose()
     }
   })

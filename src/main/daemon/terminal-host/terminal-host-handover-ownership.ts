@@ -13,13 +13,17 @@ export async function exportPreparedRecord(
   prepared: PreparedExport,
   session: Session
 ) {
+  // A storage retry may start while the previous attempt is still exporting a record.
+  if (prepared.pendingRecord) {
+    await prepared.pendingRecord.catch(() => {})
+  }
   if (preparedSessions.get(access.sessions) !== prepared) {
-    return { record: null, cancelled: true }
+    return null
   }
   prepared.pendingRecord = session.exportHandoverRecord()
   try {
     const record = await prepared.pendingRecord
-    return { record, cancelled: preparedSessions.get(access.sessions) !== prepared }
+    return preparedSessions.get(access.sessions) === prepared ? record : null
   } finally {
     prepared.pendingRecord = undefined
   }

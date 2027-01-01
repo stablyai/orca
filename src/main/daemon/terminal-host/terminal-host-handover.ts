@@ -114,8 +114,37 @@ export async function exportTerminalHostHandover(
     await abortTerminalHostHandover(rustClient, access)
     return { ok: false, reason: 'provider_relays_active' }
   }
+  let cancelled = false
+  const result = await writePreparedHandover(access, bundleDir, handoverId, fenced, prepared, {
+    endpoint: rustClient.endpoint,
+    abortHandover: async () => {
+      cancelled = preparedSessions.get(access.sessions) !== prepared
+      if (!cancelled) {
+        await abortTerminalHostHandover(rustClient, access)
+      }
+    }
+  })
+  if (!result.ok && cancelled) {
+    return { ok: false, reason: 'handover_aborted' }
+  }
+  return result
+}
+
+async function writePreparedHandover(
+  access: TerminalHostHandoverAccess,
+  bundleDir: string,
+  handoverId: string,
+  fenced: boolean,
+  prepared: PreparedExport,
+  rustClient: { endpoint: RustPtyHostEndpoint; abortHandover(): Promise<void> }
+): Promise<ExportHandoverStateResult & { handoverId?: string }> {
+  const liveSessions = prepared.sessions.map((session) => ({
+    sessionId: session.sessionId,
+    shellLifecycle: session.shellLifecycle,
+    exportHandoverRecord: () => exportPreparedRecord(access, prepared, session)
+  }))
   if (access.pendingCreations.size > 0) {
-    await abortTerminalHostHandover(rustClient, access)
+    await rustClient.abortHandover()
     return { ok: false, reason: 'spawns_in_flight' }
   }
   const bundlePath = join(bundleDir, `.ho-bundle-${randomBytes(8).toString('hex')}.json`)
@@ -133,14 +162,11 @@ export async function exportTerminalHostHandover(
   try {
     await writeAllHandoverText(handle, `${JSON.stringify(header)}\n`)
     for (const session of liveSessions) {
-      const { record, cancelled } = await exportPreparedRecord(access, prepared, session)
-      if (!record || cancelled) {
+      const record = await session.exportHandoverRecord()
+      if (!record) {
         await handle.close().catch(() => {})
         await removeExportedBundle(bundlePath)
-        if (cancelled) {
-          return { ok: false, reason: 'handover_aborted' }
-        }
-        await abortTerminalHostHandover(rustClient, access)
+        await rustClient.abortHandover()
         return { ok: false, reason: 'session_export_incomplete' }
       }
       await writeAllHandoverText(handle, `${JSON.stringify(record)}\n`)
