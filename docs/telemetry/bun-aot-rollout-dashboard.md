@@ -146,8 +146,8 @@ launchd starts the daemon on macOS, so the app never sees its exit code. Before 
 ```sql
 SELECT version, arch, runtime,
   round(sum(weight)) AS sessions,
-  sum(seen) AS ends_seen, sum(found) AS ends_found,
-  round(1000 * (sum(seen) + sum(found)) / nullIf(sum(weight), 0), 2) AS ends_per_1000_sessions
+  sum(seen) AS ends_seen, sum(found_same) AS ends_found, sum(found_other) AS ends_found_other_version,
+  round(1000 * (sum(seen) + sum(found_same)) / nullIf(sum(weight), 0), 2) AS ends_per_1000_sessions
 FROM (
   SELECT properties.session_id AS session, properties.app_version AS version, properties.arch AS arch,
     properties.runtime_mode AS runtime,
@@ -156,7 +156,10 @@ FROM (
     multiIf(starts > 0, 1, adoptions > 0, 1 / ifNull(max(toFloat(properties.sample_rate)), 1), 0) AS weight,
     countIf(properties.daemon_job = 'stopped' AND properties.phase = 'exited'
       AND (properties.exit_signal IS NOT NULL OR toString(properties.exit_code) != '0')) AS seen,
-    countIf(properties.daemon_job = 'stopped' AND properties.phase = 'found_ended') AS found
+    countIf(properties.daemon_job = 'stopped' AND properties.phase = 'found_ended'
+      AND properties.daemon_app_version_match = 'same') AS found_same,
+    countIf(properties.daemon_job = 'stopped' AND properties.phase = 'found_ended'
+      AND ifNull(properties.daemon_app_version_match, 'unknown') != 'same') AS found_other
   FROM events
   WHERE event = 'bun_aot_runtime_health'
     AND properties.platform = 'darwin'
@@ -168,6 +171,9 @@ FROM (
 GROUP BY version, arch, runtime
 ORDER BY version DESC, arch, runtime
 ```
+
+- `version` is the app that reports. Only `ends_found` (`daemon_app_version_match = 'same'`) belongs to that version's daemon. `ends_found_other_version` is about a daemon from another or an unknown version, so the rate leaves it out. `exited` rows don't carry that field, so `ends_seen` can include a daemon that an older version started.
+- A session that only found an ended daemon has the weight 0, because that daemon ran in an earlier session, which is counted under its own runtime. So the rate is empty if the window has no session on that runtime, and an end near the start of the window can lack its session.
 
 **How they ended**, in plain counts:
 
