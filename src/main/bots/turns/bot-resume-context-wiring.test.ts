@@ -307,11 +307,12 @@ async function setupWiredBotChat(options?: {
   }
 
   const idleEvict = async () => {
+    const { runtimeState, lifetime, sessions } = rig!.host.collaboratorsForTests()
+    // The sweep keeps an agent whose last message is still being filed, after its reply and receipt.
+    await eventually(() => expect(runtimeState.hasDeliveryWork(SESSION)).toBe(false))
     now += 31 * 60_000
-    await rig!.host.collaboratorsForTests().lifetime.idleSweep.tick()
-    await eventually(() =>
-      expect(rig!.host.collaboratorsForTests().sessions.get(SESSION)?.child).toBeUndefined()
-    )
+    await lifetime.idleSweep.tick()
+    await eventually(() => expect(sessions.get(SESSION)?.child).toBeUndefined())
   }
 
   const restartOrca = async () => {

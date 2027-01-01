@@ -1,3 +1,4 @@
+import { validateTerminalViewAttributes } from '../terminal/protocol/queries/terminal-view-attributes'
 import { BackendWindowRestoreSchema } from './backend-window-host-contract'
 import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
@@ -81,6 +82,13 @@ export const UsageCallParams = lazyZodSchema(() =>
 
 const BackendServiceSchema = lazyZodSchema(() => z.enum(['usage', 'runtime']))
 
+export const BackendPluginShortcutsSchema = lazyZodSchema(() =>
+  z.object({
+    overrides: z.record(z.string(), z.array(z.string()).optional()),
+    floating: z.boolean()
+  })
+)
+
 export const BackendBootstrapSchema = lazyZodSchema(() =>
   z
     .object({
@@ -94,11 +102,16 @@ export const BackendBootstrapSchema = lazyZodSchema(() =>
       appPath: z.string().min(1),
       isPackaged: z.boolean(),
       systemPrefersDark: z.boolean().optional(),
+      terminalViewAttributes: z
+        .unknown()
+        .transform((value) => validateTerminalViewAttributes(value) ?? undefined)
+        .optional(),
       windowRestoresTerminals: z.boolean().optional(),
       desktopPid: z.number().int().positive().optional(),
       agentHookEndpointNamespace: z.string().min(1).max(256).optional(),
       orcaRootTrace: z.enum(['absent', 'present', 'unknown']).optional(),
       // Shared by all runtime children of one desktop process.
+      pluginShortcuts: BackendPluginShortcutsSchema.partial({ floating: true }).optional(),
       sshHolds: z.unknown().optional(),
       windowRestore: BackendWindowRestoreSchema.optional(),
       desktopLaunchId: z.string().uuid().optional(),

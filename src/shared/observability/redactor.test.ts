@@ -548,6 +548,92 @@ describe('redactor — URL userinfo', () => {
       expect(redactProviderTokens(input)).toBe(expected)
     }
   )
+
+  it.each([
+    [
+      'connect ECONNREFUSED postgres://admin:s3cret@db.internal:5432/app',
+      'connect ECONNREFUSED postgres://[redacted]@db.internal:5432/app'
+    ],
+    [
+      'redis://:s3cret@cache:6379 mysql://root:pa#ss@db/app ssh://deploy:p@ss@host/repo.git',
+      'redis://[redacted]@cache:6379 mysql://[redacted]@db/app ssh://[redacted]@host/repo.git'
+    ],
+    ['smtp://me@gmail.com:s3cret@smtp.gmail.com:587', 'smtp://[redacted]@smtp.gmail.com:587'],
+    [
+      'redis://app:12.s3cret@cache:6379 mysql://root:2024!s3cret@db/app postgres://admin:s3cret@sha256:5432/db redis://[redacted:github-token]:s3cret@cache',
+      'redis://[redacted]@cache:6379 mysql://[redacted]@db/app postgres://[redacted]@sha256:5432/db redis://[redacted]@cache'
+    ],
+    [
+      'ssh://git@github.com:22/o/r.git {"url":"redis://cache:6379","email":"alice@corp.com"} ws://localhost:8080?to=alice@corp.com',
+      'ssh://git@github.com:22/o/r.git {"url":"redis://cache:6379","email":"alice@corp.com"} ws://localhost:8080?to=alice@corp.com'
+    ],
+    [
+      "'redis://cache:6379',alice@corp.com redis://[::1]:6379,alice@corp.com docker://redis:7@sha256:abc file://C:\\logs\\alice@corp.com\\app.log",
+      "'redis://cache:6379',alice@corp.com redis://[::1]:6379,alice@corp.com docker://redis:7@sha256:abc file://C:\\logs\\alice@corp.com\\app.log"
+    ],
+    [
+      'redis://u:pa@ss#word@cache:6379 amqp://u:pa@ss?word@rabbit/v smtp://u:pa?s@s#word@mail',
+      'redis://[redacted]@cache:6379 amqp://[redacted]@rabbit/v smtp://[redacted]@mail'
+    ],
+    [
+      'redis://[redacted:openai-key]:pa@ss#word@cache amqp://[REDACTED_SECRET]:s3cret@rabbit ws://[internal]:next@corp.com smtp://u:pw@mail?to=alice@corp.com amqp://u:pw@mq;k=v?x@corp.com',
+      'redis://[redacted]@cache amqp://[redacted]@rabbit ws://[internal]:next@corp.com smtp://[redacted]@mail?to=alice@corp.com amqp://[redacted]@mq;k=v?x@corp.com'
+    ]
+  ])(
+    'redacts user:password in other URL schemes and keeps a bare user, a port or an image tag %#',
+    (input, expected) => {
+      expect(redactString(input)).toBe(expected)
+      expect(redactString(expected)).toBe(expected)
+      expect(redactProviderTokens(input)).toBe(expected)
+    }
+  )
+})
+
+describe('redactor — secret passed as its own argument', () => {
+  const key = 'abc123DEF456ghi7'
+  const mark = '[redacted:labeled-kv]'
+  // Each is one character or one kind of character away from a token.
+  const short = 'abc123DEF456ghi'
+  const noDigit = 'abcdefghijklmnop'
+  const noLetter = '1234567890123456'
+
+  it.each([
+    [
+      `mytool --token ${key} --api-key "${key}=="; (x --secret '${key}')`,
+      `mytool --token ${mark} --api-key "${mark}"; (x --secret '${mark}')`
+    ],
+    [
+      `--password ${short} --password ${noDigit} --password ${noLetter} --password ${key}`,
+      `--password ${short} --password ${noDigit} --password ${noLetter} --password ${mark}`
+    ],
+    [
+      `--no-token ${key} --with-token ${key} x--token ${key} --author ${key} --token ${key}`,
+      `--no-token ${key} --with-token ${key} x--token ${key} --author ${key} --token ${mark}`
+    ],
+    [
+      `--secret ${key}/a --secret ${key}:b --token ${key}"c --token "${key} d" --token ${key}`,
+      `--secret ${key}/a --secret ${key}:b --token ${key}"c --token "${key} d" --token ${mark}`
+    ],
+    [
+      `--token ${key}.x --token -${key} --token ~${key} --token "+${key}" --token "-${key}" --token "--${key}" --token _${key}`,
+      `--token ${key}.x --token -${key} --token ${mark} --token "${mark}" --token "${mark}" --token "--${key}" --token ${mark}`
+    ],
+    [
+      `sh -c 'tool --token ${key}' || echo "x --token ${key}": failed`,
+      `sh -c 'tool --token ${mark}' || echo "x --token ${mark}": failed`
+    ],
+    [
+      String.raw`"cmd":"x --token ${key}\" y" --token ${key}\path`,
+      String.raw`"cmd":"x --token ${mark}\" y" --token ${key}\path`
+    ],
+    [
+      String.raw`x --token \"${key}\" y --token '${key}'\''z'`,
+      String.raw`x --token \"${mark}\" y --token '${key}'\''z'`
+    ]
+  ])('hides only a whole token-shaped value after a credential flag %#', (input, expected) => {
+    expect(redactString(input)).toBe(expected)
+    expect(redactString(expected)).toBe(expected)
+  })
 })
 
 describe('redactor — Slack tokens', () => {

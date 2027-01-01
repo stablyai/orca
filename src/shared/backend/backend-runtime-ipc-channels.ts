@@ -1,3 +1,8 @@
+import {
+  SPEECH_REPLAY_CHANNELS,
+  SPEECH_IPC_CHANNELS,
+  SPEECH_PUSH_CHANNELS
+} from './backend-document-ipc'
 import { BACKEND_EMULATOR_INVOKES, BACKEND_EMULATOR_PUSHES } from './backend-emulator-ipc-channels'
 import { ORCA_UNINSTALL_IPC_CHANNELS } from '../uninstall/orca-uninstall-types'
 import {
@@ -13,6 +18,11 @@ import {
   BACKEND_SSH_IPC_INVOKE_CHANNELS,
   BACKEND_SSH_HOST_SEND_CHANNELS
 } from './backend-ssh-ipc-channels'
+import {
+  BACKEND_PLUGIN_IPC_INVOKE_CHANNELS,
+  BACKEND_PLUGIN_HOST_SEND_CHANNELS,
+  BACKEND_PLUGIN_WRITES
+} from './backend-plugin-ipc-channels'
 import { OWNERSHIP_CREATED_ELSEWHERE_CHANNEL } from '../window-ownership/window-ownership-channels'
 import {
   BACKEND_DESKTOP_STATE_HOST_SEND_CHANNELS,
@@ -20,7 +30,8 @@ import {
 } from './backend-desktop-state-ipc-channels'
 import {
   BACKEND_FILESYSTEM_HOST_SEND_CHANNELS,
-  BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS
+  BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS,
+  BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS
 } from './backend-filesystem-ipc-channels'
 import { BACKEND_INTEGRATION_IPC_INVOKE_CHANNELS } from './backend-integration-ipc-channels'
 import {
@@ -56,6 +67,11 @@ import {
 } from './backend-worktree-ipc-channels'
 
 import { STAR_NAG_IPC_CHANNELS } from '../feature-education/star-nag/star-nag-channels'
+
+export const UNINTERRUPTED_WRITE_CHANNELS = new Set<string>([
+  ...BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS,
+  ...BACKEND_PLUGIN_WRITES
+])
 
 export const BACKEND_CORE_IPC_INVOKE_CHANNELS = [
   ...ORCA_UNINSTALL_IPC_CHANNELS,
@@ -106,10 +122,13 @@ export const BACKEND_CORE_IPC_INVOKE_CHANNELS = [
   ...BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS,
   ...NOTEBOOK_IPC_CHANNELS,
   'app:holdsStructuredAgentSessions',
+  ...SPEECH_IPC_CHANNELS,
+  ...SPEECH_REPLAY_CHANNELS,
   ...BACKEND_EMULATOR_INVOKES,
   ...BACKEND_NATIVE_CHAT_IPC_INVOKE_CHANNELS,
   ...BACKEND_ORCA_PROFILES_IPC_INVOKE_CHANNELS,
   ...BACKEND_SSH_IPC_INVOKE_CHANNELS,
+  ...BACKEND_PLUGIN_IPC_INVOKE_CHANNELS,
   ...BACKEND_MOBILE_IPC_INVOKE_CHANNELS,
   ...BACKEND_SKILLS_IPC_INVOKE_CHANNELS,
   ...BACKEND_TELEMETRY_IPC_INVOKE_CHANNELS,
@@ -121,6 +140,7 @@ export type BackendCoreIpcInvokeChannel = (typeof BACKEND_CORE_IPC_INVOKE_CHANNE
 
 /** Allow-listed renderer push channels the backend may ask main to deliver via `runtime-ipc.host`. */
 export const BACKEND_CORE_IPC_HOST_SEND_CHANNELS = [
+  ...SPEECH_PUSH_CHANNELS,
   'bun-aot-runtime:progress',
   ...BACKEND_EMULATOR_PUSHES,
   'orcaUninstall:progress',
@@ -147,6 +167,7 @@ export const BACKEND_CORE_IPC_HOST_SEND_CHANNELS = [
   ...BACKEND_DESKTOP_STATE_HOST_SEND_CHANNELS,
   ...BACKEND_LOCAL_TOOLS_HOST_SEND_CHANNELS,
   ...BACKEND_FILESYSTEM_HOST_SEND_CHANNELS,
+  ...BACKEND_PLUGIN_HOST_SEND_CHANNELS,
   ...BACKEND_ORCA_PROFILES_HOST_SEND_CHANNELS,
   ...BACKEND_SKILLS_HOST_SEND_CHANNELS,
   ...BACKEND_SSH_HOST_SEND_CHANNELS,

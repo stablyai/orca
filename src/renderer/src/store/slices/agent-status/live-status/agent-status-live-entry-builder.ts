@@ -26,6 +26,7 @@ import {
 import { liveEntryChildFields } from './agent-status-live-entry-children'
 import {
   inheritedWorkingPrompt,
+  replacedHostRow,
   resolveLiveEntryBoundary,
   resolveLiveEntryConnection,
   resolveLiveEntryModel,
@@ -170,6 +171,7 @@ export function buildAgentStatusLiveEntry(
     ...resolveLiveEntryConnection(args, existing),
     // This client's own bytes for a mirrored pane still describe its server's agent.
     ...(existing?.mirroredFromHostId ? { mirroredFromHostId: existing.mirroredFromHostId } : {}),
+    ...replacedHostRow(existing),
     tabId: statusTabId,
     terminalTitle: effectiveTitle,
     stateHistory: history,

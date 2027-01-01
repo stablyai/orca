@@ -4,7 +4,7 @@ import { SSH_CREDENTIAL_TIMEOUT_MS } from '../connection/ssh-connection-timing'
 const MAX_PROMPTS_PER_WINDOW = 8
 const PROMPT_WINDOW_MS = 60_000
 
-export type AdmittedAskpassPrompt = {
+type AdmittedAskpassPrompt = {
   askedAt: number
   sshPid: number | null
   prompt: string

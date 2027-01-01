@@ -75,6 +75,7 @@ export async function runCheckpointGit(
     allowNonZeroExit?: boolean
     maxBuffer?: number
     terminationBarrier?: boolean
+    terminationGraceMs?: number
   } = {}
 ): Promise<CheckpointGitResult> {
   const wslDistro = checkpointWslDistro(target.cwd, target.wslDistro)
@@ -92,6 +93,9 @@ export async function runCheckpointGit(
       ...(options.maxBuffer !== undefined ? { maxBuffer: options.maxBuffer } : {}),
       ...(options.terminationBarrier
         ? { terminationBarrier: process.platform === 'win32' ? true : 'wait-for-posix-group' }
+        : {}),
+      ...(options.terminationGraceMs !== undefined
+        ? { terminationGraceMs: options.terminationGraceMs }
         : {}),
       // Observed rather than passed on as a barrier, which would start Git on the main thread.
       ...(target.terminationBarrier

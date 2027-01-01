@@ -37,6 +37,8 @@ export function MobileMcpServerPage(props: {
   list: PhoneMcpServerList
   agents: readonly string[] | null
   agentsFailed: boolean
+  /** Null while they are read again. */
+  onRetryAgents: (() => void) | null
   workspaceNames: ReadonlyMap<string, string> | null
   online: boolean
   banner?: ReactNode
@@ -212,6 +214,7 @@ export function MobileMcpServerPage(props: {
         server={server}
         agents={agents}
         agentsFailed={props.agentsFailed}
+        onRetry={props.onRetryAgents}
         agentProblems={list.agentProblems}
         locked={locked}
         actions={actions}

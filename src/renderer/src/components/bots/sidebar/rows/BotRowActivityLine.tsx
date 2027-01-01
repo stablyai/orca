@@ -39,7 +39,11 @@ import {
   botRowLineText,
   botRowReplyingAt
 } from '../../../../../../shared/bots/sidebar/bot-row-line'
-import { countLiveBotWorkspaces } from '../../../../../../shared/bots/sidebar/bot-sidebar-workspaces'
+import { useBotsWorkersElsewhere } from '../../work/use-bot-workers-elsewhere'
+import {
+  countLiveBotWorkspaces,
+  type BotWorkspaceLiveCounts
+} from '../../../../../../shared/bots/sidebar/bot-sidebar-workspaces'
 import {
   useBotStatusWorkerWorkspaces,
   useLiveWorkspaceStatuses
@@ -71,6 +75,8 @@ export function useBotRowLine(
     readonly skipHostReads?: boolean
     readonly skipIdleTicks?: boolean
     readonly asks?: number
+    /** Its workers in workspaces that aren't its own, as the list counts them; left out, read here. */
+    readonly elsewhere?: BotWorkspaceLiveCounts
   }
 ): {
   line: BotRowLine | null
@@ -159,7 +165,20 @@ export function useBotRowLine(
     [bot.paused, home.id, workerIds]
   )
   const [stop] = useBotUsageLimitStops(bot, stopWorkspaces)
-  const workers = useMemo(() => countLiveBotWorkspaces(workerStatuses.values()), [workerStatuses])
+  const given = options?.elsewhere
+  const readsElsewhere = !given && !skipHostReads && !bot.paused
+  const [found] = useBotsWorkersElsewhere(
+    useMemo(() => (readsElsewhere ? [{ bot, home }] : []), [readsElsewhere, bot, home]),
+    useMemo(() => [statusWorkers], [statusWorkers])
+  )
+  const workers = useMemo(
+    () =>
+      countLiveBotWorkspaces(
+        [...workerStatuses.values(), ...(found ?? []).map((worker) => worker.status)],
+        given
+      ),
+    [workerStatuses, found, given]
+  )
   // Sidebar ages tick separately. The panel also needs the clock for its next scheduled action.
   const now = useNow(
     60_000,

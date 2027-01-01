@@ -133,6 +133,13 @@ export class EdgeMoveDeferredError extends Error {
   }
 }
 
+// Another account holds the host on the edge. Never retried, and never at another epoch.
+export class EdgeOwnerConflictError extends Error {
+  constructor() {
+    super('relay_edge_owner_conflict')
+  }
+}
+
 export type Identity = { userId: string; relayHostId: string }
 
 type EpochSource = {

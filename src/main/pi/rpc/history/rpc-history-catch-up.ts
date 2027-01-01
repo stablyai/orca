@@ -21,10 +21,10 @@ import {
 import type { PiRpcConnection } from '../rpc-session'
 import { readPiSessionLastEntryId } from './rpc-session-file-tail'
 
-export const PI_HISTORY_CATCH_UP_TIMEOUT_MS = 30_000
+const PI_HISTORY_CATCH_UP_TIMEOUT_MS = 30_000
 
 /** A claim at Pi's current leaf permits ongoing capture; a carried claim does not. */
-export type PiHistoryCatchUp = { claim: PiHistoryClaim | null; current: boolean }
+type PiHistoryCatchUp = { claim: PiHistoryClaim | null; current: boolean }
 
 /** `get_entries`, whose oversized answer fails only this read. */
 export async function readPiEntries(

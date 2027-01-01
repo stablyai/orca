@@ -193,7 +193,7 @@ export async function parseSessionCandidates(args: {
   return [...sessions.values()]
 }
 
-export async function parseSessionCandidate(
+async function parseSessionCandidate(
   candidate: SessionFileCandidate,
   context: {
     platform: NodeJS.Platform

@@ -233,12 +233,14 @@ export function MobileLoadErrorState({
   title,
   onRetry,
   action,
+  secondaryAction,
   bottomInset
 }: {
   error: unknown
   title?: string
   onRetry?: (() => void) | null
   action?: MobileStateAction | null
+  secondaryAction?: MobileStateAction | null
   bottomInset?: number
 }) {
   const t = useMobileTranslation()
@@ -256,6 +258,7 @@ export function MobileLoadErrorState({
             ? { label: t('common.retry', 'Retry'), onPress: onRetry }
             : null
       }
+      secondaryAction={secondaryAction}
       bottomInset={bottomInset}
     />
   )

@@ -270,7 +270,7 @@ export async function createWebRuntimeSessionTerminalResult(
       )
     }
     return {
-      outcome: { status: 'created' },
+      outcome: { status: 'created', ...(createdLeafId ? { leafId: createdLeafId } : {}) },
       ...(createdTabId ? { hostTabId: createdTabId } : {})
     }
   } catch (error) {
@@ -295,7 +295,9 @@ export async function createWebRuntimeSessionTerminalResult(
     }
     // Accepted creation must not report failure and invite duplicate agent retries with new operation IDs.
     return {
-      outcome: hostCreated ? { status: 'created' } : { status: 'failed', message },
+      outcome: hostCreated
+        ? { status: 'created', ...(createdLeafId ? { leafId: createdLeafId } : {}) }
+        : { status: 'failed', message },
       ...(createdTabId ? { hostTabId: createdTabId } : {}),
       ...(hostCreated ? {} : { hostFailed: true as const })
     }

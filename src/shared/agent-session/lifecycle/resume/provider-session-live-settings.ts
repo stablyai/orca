@@ -25,7 +25,7 @@ export function normalizeProviderSessionLiveSettings(record: Record<string, unkn
   }
 }
 
-function normalizeProviderSessionModel(value: unknown): string | undefined {
+export function normalizeProviderSessionModel(value: unknown): string | undefined {
   if (typeof value !== 'string') {
     return undefined
   }

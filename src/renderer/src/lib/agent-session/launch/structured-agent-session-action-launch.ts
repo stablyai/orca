@@ -211,7 +211,7 @@ function placeReplacementAfterSource(
   worktreeId: string,
   replacement: Tab,
   source: Tab,
-  /** Main answered the move as today: pin this window's copy now, before the insert reads it. */
+  /** Main left the move to this window: pin this window's copy now, before the insert reads it. */
   layoutOwnerHandled = false
 ): void {
   const state = useAppStore.getState()

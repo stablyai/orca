@@ -135,6 +135,8 @@ export type AgentSessionHistoryPage = {
   /** Names the subagents with rows on the page whose roster row is older than it; bounded.
    *  Absent from older hosts, and when every such roster row is on the page. */
   subagentRoster?: AgentSessionSubagentRosterEntry[]
+  /** The latest people who asked through a chat app, by id as tagged; bounded. Absent from older hosts. */
+  askers?: { id: string; name?: string }[]
   /** As of the page's read; a client applies it only from a page that replaces its state. */
   latestTurn?: AgentSessionLatestTurn | null
 } & AgentSessionCurrentWorkFields

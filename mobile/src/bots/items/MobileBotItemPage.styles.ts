@@ -6,7 +6,6 @@ export const mobileBotItemPageStyles = themedStyleSheet((colors) => ({
   page: { flex: 1, backgroundColor: colors.sheetSurface },
   // As chat caps its card: the activity stays in view and a tall card scrolls inside.
   askDock: { flexShrink: 1, minHeight: 0, maxHeight: '60%' },
-  askDockTyping: { maxHeight: '100%' },
   // The card's own inset is the chat's screen edge; here the page already has one, so its edge meets the groups'.
   askSlot: { flexShrink: 1, minHeight: 0, marginHorizontal: -spacing.sm },
   scroll: { flex: 1 },

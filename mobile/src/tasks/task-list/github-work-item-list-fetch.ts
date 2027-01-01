@@ -19,6 +19,7 @@ import {
 } from '../hosted-review/github-work-item-source-errors'
 import { createGitHubTask, mapWithConcurrency } from '../item-detail/mobile-tasks-item-mapping'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
+import type { UnreadRepo } from '../screen-state/task-queries'
 import type {
   GitHubRepoSources,
   GitHubWorkItem,
@@ -52,6 +53,7 @@ type GitHubRepoQueryOutcome = {
   sources?: GitHubRepoSources
   errorTypes?: ClassifiedError['type'][]
   incomplete?: boolean
+  unread?: UnreadRepo[]
   sourceError?: GitHubIssueSourceError | null
   sourceFallback?: GitHubIssueSourceFallback | null
   error?: string
@@ -62,11 +64,30 @@ export type GitHubItemsPageResult = {
   failedRepoIds: string[]
   // Repos whose rows for this page may still load on a retry.
   incompleteRepoIds: string[]
+  unread: UnreadRepo[]
   firstError?: string
   errorTypes: ClassifiedError['type'][]
   sourcesByRepoId: Record<string, GitHubRepoSources>
   sourceErrors: GitHubIssueSourceError[]
   sourceFallbacks: GitHubIssueSourceFallback[]
+}
+
+// Past GitHub's search window there are no more rows to read.
+const hidesRows = (errors: unknown): boolean =>
+  getWorkItemPageErrorTypes(errors).some((type) => type !== 'validation_error')
+
+function unreadParts(repoId: string, errors: unknown): UnreadRepo[] {
+  if (typeof errors !== 'object' || errors === null) {
+    return hidesRows(errors) ? [{ repoId }] : []
+  }
+  const parts: UnreadRepo[] = []
+  if ('issues' in errors && hidesRows({ issues: errors.issues })) {
+    parts.push({ repoId, type: 'issue' })
+  }
+  if ('prs' in errors && hidesRows({ prs: errors.prs })) {
+    parts.push({ repoId, type: 'pr' })
+  }
+  return parts
 }
 
 function decodeRepoQueryOutcome(
@@ -79,13 +100,12 @@ function decodeRepoQueryOutcome(
   },
   rawErrors: unknown
 ): GitHubRepoQueryOutcome {
-  const errorTypes = getWorkItemPageErrorTypes(rawErrors)
   return {
     items: envelope.items.map((item) => createGitHubTask(repo, item)),
     sources: envelope.sources,
-    errorTypes,
-    // Past GitHub's search window there are no more rows to read.
-    incomplete: errorTypes.some((type) => type !== 'validation_error'),
+    errorTypes: getWorkItemPageErrorTypes(rawErrors),
+    incomplete: hidesRows(rawErrors),
+    unread: unreadParts(repo.id, rawErrors),
     sourceError: extractGitHubIssueSourceError(repo, envelope),
     sourceFallback: extractGitHubIssueSourceFallback(repo, envelope),
     repoId: repo.id
@@ -104,6 +124,7 @@ function repoFetchFailureOutcome(repo: RepoSummary, err: unknown): GitHubRepoQue
     items: [],
     repoId: repo.id,
     incomplete: !isExpectedSshSkip,
+    unread: [{ repoId: repo.id }],
     error:
       err instanceof Error
         ? err.message
@@ -133,6 +154,7 @@ function aggregateGitHubOutcomes(results: GitHubRepoQueryOutcome[]): GitHubItems
     ),
     failedRepoIds: results.filter((result) => result.error).map((result) => result.repoId),
     incompleteRepoIds: results.filter((result) => result.incomplete).map((result) => result.repoId),
+    unread: results.flatMap((result) => result.unread ?? []),
     firstError: results.find((result) => result.error)?.error,
     errorTypes: results.flatMap((result) => result.errorTypes ?? []),
     sourcesByRepoId,

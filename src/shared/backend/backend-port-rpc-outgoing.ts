@@ -17,6 +17,7 @@ type PendingCall = {
 }
 
 type WaitingCall = {
+  transfer?: MessagePort
   method: string
   params: unknown
   bucket: string
@@ -104,7 +105,16 @@ export class BackendRpcOutgoing {
     const idleExempt: true | undefined = options?.idleExempt === true ? true : undefined
     if (bucket !== null) {
       return new Promise((resolve, reject) => {
-        const call = { bucket, method, params, signal, idleExempt, resolve, reject }
+        const call = {
+          bucket,
+          method,
+          params,
+          signal,
+          idleExempt,
+          resolve,
+          reject,
+          transfer: options?.transfer
+        }
         if (!this.sendAcquired(call) && !this.hooks.isClosed()) {
           this.releaseOrDrain(bucket)
         }
@@ -139,6 +149,7 @@ export class BackendRpcOutgoing {
         this.waiting.set(channel, queue)
       }
       const entry: WaitingCall = {
+        transfer: options?.transfer,
         method,
         params,
         bucket: channel,
@@ -228,7 +239,7 @@ export class BackendRpcOutgoing {
       this.hooks.onTrackedAdded()
     }
     try {
-      this.port.postMessage({ id, method, params })
+      this.port.postMessage({ id, method, params }, req.transfer)
     } catch (error) {
       this.pending.delete(id)
       if (!idleExempt) {
@@ -277,14 +288,16 @@ export class BackendRpcOutgoing {
         return
       }
       this.dequeueWaiter(queue, next)
-      const { method, params, signal, waitSignal, idleExempt, resolve, reject } = next
+      const { method, params, signal, waitSignal, idleExempt, resolve, reject, transfer } = next
       const alreadyAborted = signal?.aborted === true || waitSignal?.aborted === true
       this.cleanupWaiter(next)
       if (alreadyAborted) {
         reject(cancelled())
         continue
       }
-      if (this.sendAcquired({ bucket, method, params, signal, idleExempt, resolve, reject })) {
+      if (
+        this.sendAcquired({ bucket, method, params, signal, idleExempt, resolve, reject, transfer })
+      ) {
         return
       }
     }

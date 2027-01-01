@@ -8,7 +8,7 @@ import type { PersistedState } from '#shared/orca-profiles/persisted-state-types
 import { isPlainRecord } from '#shared/validation/plain-record'
 import { isNonEmptyString } from '#shared/validation/non-empty-string'
 
-export type ProfileProjectDomainDigest = { domain: string; hash: string }
+type ProfileProjectDomainDigest = { domain: string; hash: string }
 
 export type ProfileProjectDomainChanges = {
   expectedRevision: number

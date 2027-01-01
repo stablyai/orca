@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest'
+import { applyStalePolicy } from '../../service/service-result-policy'
 import type * as GrokCliUsageModule from './grok-cli-usage'
 import type * as GrokAuthModule from './grok-auth'
 import { fetchGrokRateLimits } from './grok-fetcher'
@@ -158,4 +159,111 @@ it('returns unavailable when the reread finds Grok auth missing', async () => {
     error: 'Not signed in to Grok — run grok login'
   })
   expect(fetchMock).not.toHaveBeenCalled()
+})
+
+const cursor = grokSession(null, 'cursor', freshSessionAtMs)
+const mixed = {
+  status: 'ok' as const,
+  session: grokSession(null, 'B', expiredSessionAtMs),
+  freshCursorSession: cursor
+}
+
+function grokCli(stderr: string, stdout = '', code = 1): GrokCliUsageModule.GrokCliCommandOptions {
+  return {
+    resolveCommand: async () => 'grok',
+    resolveEnvironment: async () => ({}),
+    resolveCwd: () => process.cwd(),
+    runCommand: async ({ args }) => ({
+      signal: null,
+      timedOut: false,
+      ...(args?.[0] === '--help'
+        ? { code: 0, stdout: 'Commands:\n  usage\n  models\n', stderr: '' }
+        : { code, stdout, stderr })
+    })
+  }
+}
+
+const refusal = "Error: `grok usage` can't show your plan's usage here yet."
+
+it('refreshes mixed Grok logins for missing usage support but not a plan refusal (#83090)', async () => {
+  rereadMocks.refreshGrokCliSession.mockClear()
+  rereadMocks.readGrokAuthSessionAsync.mockResolvedValue({ status: 'missing' })
+  const failure = await fetchGrokRateLimits({
+    authReadResult: mixed,
+    ...grokCli('', 'can’t show your \x1b[31mplan’s\x1b[0m usage here yet')
+  })
+  const previous = {
+    ...failure,
+    status: 'ok' as const,
+    weekly: {
+      usedPercent: 64,
+      windowMinutes: 10080,
+      resetsAt: freshSessionAtMs,
+      resetDescription: null
+    },
+    usageMetadata: { loginIdentity: 'B' }
+  }
+  expect(
+    applyStalePolicy(failure, { ...previous, usageMetadata: { loginIdentity: 'A' } }).weekly
+  ).toBeNull()
+  expect(applyStalePolicy(failure, { ...previous, usageMetadata: {} }).weekly).toBeNull()
+  expect(applyStalePolicy(failure, previous).weekly?.usedPercent).toBe(64)
+  expect(
+    applyStalePolicy(failure, { ...previous, weekly: { ...previous.weekly, resetsAt: 1 } }).weekly
+  ).toBeNull()
+  expect(failure.usageMetadata?.failureKind).toBe('delegated-refresh-required')
+  expect(rereadMocks.refreshGrokCliSession).not.toHaveBeenCalled()
+
+  rereadMocks.readGrokAuthSessionAsync.mockResolvedValueOnce({
+    status: 'ok',
+    session: grokSession(null, 'B', freshSessionAtMs)
+  })
+  fetchMock.mockResolvedValueOnce(Response.json({ creditUsagePercent: 22 }))
+  const legacy = await fetchGrokRateLimits({
+    authReadResult: mixed,
+    ...grokCli(''),
+    runCommand: async () => ({
+      code: 0,
+      signal: null,
+      timedOut: false,
+      stdout: 'Commands:\n  models\n',
+      stderr: ''
+    })
+  })
+  expect(legacy).toMatchObject({
+    weekly: { usedPercent: 22 },
+    usageMetadata: { loginIdentity: 'B' }
+  })
+})
+
+it('drops Cursor usage when xAI has the same email but neither login has a user ID', async () => {
+  const email = 'shared@example.com'
+  const authReadResult = {
+    status: 'ok' as const,
+    session: grokSession(email, null, expiredSessionAtMs),
+    freshCursorSession: grokSession(email, null, freshSessionAtMs)
+  }
+  const reading = await fetchGrokRateLimits({
+    authReadResult,
+    ...grokCli('', '{"status":"ok","usedPercent":64}', 0)
+  })
+  const previous = applyStalePolicy(reading, null)
+  expect(previous.weekly?.usedPercent).toBe(64)
+
+  const failure = await fetchGrokRateLimits({ authReadResult, ...grokCli(refusal) })
+  expect(applyStalePolicy(failure, previous).weekly).toBeNull()
+})
+
+it('treats a Cursor-only Grok plan refusal as unavailable for that login', async () => {
+  const authReadResult = { status: 'ok' as const, session: cursor, cursorIssued: true as const }
+  const refused = await fetchGrokRateLimits({ authReadResult, ...grokCli(refusal) })
+  expect(refused).toMatchObject({
+    status: 'unavailable',
+    usageMetadata: { unsupportedUsage: true }
+  })
+  const next = await fetchGrokRateLimits({
+    authReadResult,
+    ...grokCli('', '{"status":"ok","usedPercent":32}', 0)
+  })
+  expect(next.weekly?.usedPercent).toBe(32)
 })

@@ -31,7 +31,7 @@ import { wslLocalPtyPresence } from '../../../agent-hooks/wsl-relay/wsl-local-pt
 import { providerSnapshotLead } from '../../../runtime/terminal/output/provider-sequence-reconciliation'
 import { provenSpawnResponse } from '../../../../shared/terminal/pty/lifecycle/terminal-spawn-response'
 import { matchEarlyAttachOutput } from '../spawn/early-attach-output'
-import { ptySizes } from '../delivery/visibility-state'
+import { ptySizes } from '../../../pty/delivery/visibility-state'
 import {
   resolveCommittedPtySize,
   reflowHeadlessTerminalToCommittedGrid

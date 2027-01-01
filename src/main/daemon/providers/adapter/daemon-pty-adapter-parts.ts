@@ -91,7 +91,6 @@ export function createDaemonPtyAdapterParts(
       auditContext: {
         protocolGeneration: client.protocolVersion,
         provider: 'local-daemon',
-        endpoint: opts.socketPath,
         tokenPath: opts.tokenPath,
         endpointKind: process.platform === 'win32' ? 'windows-named-pipe' : 'unix-socket',
         profileScope: opts.profileScope ?? ''

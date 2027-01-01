@@ -195,8 +195,14 @@ export function createBotTurnContext(
     if (said.length === 0 && !unanswered && !(entry.recovery && home.contextKeys)) {
       return withOrcaRules(sessionId, entry, held, null, id)
     }
+    const [soulNow] = home.updates
     const plan: TurnPlan = {
       text: said.join('\n\n'),
+      ...(soulNow
+        ? {
+            standing: { text: soulNow, rest: said.filter((part) => part !== soulNow).join('\n\n') }
+          }
+        : {}),
       ...(home.note ? { note: home.note } : {}),
       ...(keys.botContextKeys ? { botContextKeys: keys.botContextKeys } : {}),
       uncertain: () => {

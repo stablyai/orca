@@ -163,6 +163,15 @@ function flatten(node: ReactNode): ReactNode[] {
   )
 }
 
+/** Whether a bar's side needs room for one button at most; a component of unknown width counts as more. */
+export function fitsOneButton(side: ReactNode): boolean {
+  const [first, ...rest] = flatten(side)
+  return (
+    rest.length === 0 &&
+    (first === undefined || (isValidElement(first) && barButtonTypes.has(first.type)))
+  )
+}
+
 /** A bar's side: two or more buttons share one capsule of glass, as iOS groups them; anything else stands alone. */
 export function NavBarButtonGroup({ children }: { children: ReactNode }) {
   const styles = useThemedStyles(stylesSheet)

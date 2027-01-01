@@ -166,11 +166,11 @@ function makeInMemoryStore(init?: {
     },
     getWorkspaceLineage: (key: WorkspaceKey) => workspaceLineage[key],
     getAllWorkspaceLineage: () => workspaceLineage,
+    getCrossStoreWorkspaceLineage: () => undefined,
     setFolderParentLineage: (_target: unknown, row: WorkspaceLineage) => {
       workspaceLineage[row.childWorkspaceKey] = row
       return row
     },
-    getAllCrossStoreWorkspaceLineage: () => ({}),
     getActiveWslProjectMove: () => null,
     getRetiredWorktreeNames: () => [],
     addRetiredWorktreeName: () => {}

@@ -4,6 +4,7 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { RisenSheetRows } from '../components/bottom-drawer/second-tap-guard'
 import { MovingRows, useDockRoom } from '../components/list/moving-rows'
+import { MotionView } from '../components/motion/css-transition'
 import { MobileNativeChatPermission } from '../session/native-chat/input/prompts/MobileNativeChatPermission'
 import { MobileNativeChatQuestion } from '../session/native-chat/input/prompts/MobileNativeChatQuestion'
 import { mobileChatPermissionKey } from '../session/native-chat/input/prompts/mobile-native-chat-permission'
@@ -34,6 +35,8 @@ export function MobileBotGroupApprovalDock({
   bots,
   sessions,
   composer,
+  keyboardLift,
+  floor,
   onShownSession
 }: {
   group: Pick<BotGroup, 'members'>
@@ -50,6 +53,9 @@ export function MobileBotGroupApprovalDock({
     photos: { images: readonly unknown[]; uploading: boolean }
     mic: { micActive?: boolean; micStarting?: boolean; micProcessing?: boolean }
   }
+  /** As the room's column rides the keyboard. */
+  keyboardLift: number
+  floor: number
   onShownSession?: (sessionId: string | null) => void
 }) {
   const styles = useThemedStyles(groupStylesSheet)
@@ -91,8 +97,8 @@ export function MobileBotGroupApprovalDock({
   const { width, height } = useWindowDimensions()
   const keepFocusRef = useKeyboardPersistingTaps('always')
   // As in the chat, a typed answer may take the whole conversation area.
-  const answering = keyboardOpen && !composerFocused && !request?.permission
-  const { room, probe } = useDockRoom(answering ? 1 : 0.6)
+  const answering = keyboardLift > 0 && !composerFocused && !request?.permission
+  const { room, cap, probe } = useDockRoom({ typing: answering, pad: floor + keyboardLift })
   // In a browser, useWindowDimensions already leaves the keyboard out; innerHeight still counts it.
   const windowHeight = Platform.OS === 'web' ? window.innerHeight : height
   const folded =
@@ -167,7 +173,7 @@ export function MobileBotGroupApprovalDock({
           />
         </View>
       ) : null}
-      <View testID="group-approval-dock" style={[styles.dock, answering && styles.dockAnswering]}>
+      <MotionView testID="group-approval-dock" style={[styles.dock, cap]}>
         <MovingRows room={room}>
           {card ? (
             <View key="card" style={styles.dockCard}>
@@ -175,7 +181,7 @@ export function MobileBotGroupApprovalDock({
             </View>
           ) : null}
         </MovingRows>
-      </View>
+      </MotionView>
       <ActionSheetModal
         visible={listing}
         title={t('bots.groups.pendingRequests', 'Pending requests')}

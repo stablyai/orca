@@ -101,8 +101,14 @@ export function CreateFromPicker({
   const inputRef = React.useRef<HTMLInputElement | null>(null)
   const focusFrameRef = React.useRef<number | null>(null)
   const [query, setQuery] = React.useState('')
-  const { defaultBaseRef, searchResults, isSearching, refusedWslDistro, retryStartingWslDistro } =
-    useCreateFromPickerRefs({ repoHostId, repoId, open, query })
+  const {
+    defaultBaseRef,
+    searchResults,
+    isSearching,
+    searchFailed,
+    refusedWslDistro,
+    retryStartingWslDistro
+  } = useCreateFromPickerRefs({ repoHostId, repoId, open, query })
   const listId = React.useId()
   const effectiveDefault =
     repo?.worktreeBaseRef ?? probedDefaultBranchRef(defaultBaseRef, searchResults)
@@ -320,18 +326,30 @@ export function CreateFromPicker({
                         : t('common.retry', 'Retry')}
                     </Button>
                   </div>
+                ) : searchFailed ? (
+                  <div
+                    role="alert"
+                    className="border-b border-border px-2 py-1.5 text-xs text-destructive last:border-b-0"
+                  >
+                    {t(
+                      'auto.components.right.sidebar.CreatePullRequest.branchDiscoveryFailed',
+                      'Branch discovery failed.'
+                    )}
+                  </div>
                 ) : null}
-                <CommandEmpty>
-                  {isSearching
-                    ? t(
-                        'auto.components.automations.CreateFromPicker.9ce96621f4',
-                        'Searching branches...'
-                      )
-                    : t(
-                        'auto.components.automations.CreateFromPicker.79512f22a7',
-                        'No branches found.'
-                      )}
-                </CommandEmpty>
+                {searchFailed ? null : (
+                  <CommandEmpty>
+                    {isSearching
+                      ? t(
+                          'auto.components.automations.CreateFromPicker.9ce96621f4',
+                          'Searching branches...'
+                        )
+                      : t(
+                          'auto.components.automations.CreateFromPicker.79512f22a7',
+                          'No branches found.'
+                        )}
+                  </CommandEmpty>
+                )}
                 {renderBranchContextMenu(
                   effectiveDefault ?? '',
                   <CommandItem

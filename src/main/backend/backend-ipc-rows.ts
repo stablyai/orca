@@ -10,10 +10,12 @@ import type {
 } from '#shared/backend/backend-runtime-contract'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { registerBackendPluginHandlers } from './backend-plugins-ipc-registration'
 import { registerBackendAccountsIpcHandlers } from './backend-accounts-ipc-registration'
 import { registerBackendCatalogIpcHandlers } from './backend-catalog-ipc-registration'
 import type { BackendCoreIpcHost } from './backend-core-ipc-host'
 import { registerBackendCoreIpcHandlers } from './backend-core-ipc-registration'
+import { registerBackendSpeech } from './backend-desktop-groups-ipc-registration'
 import { registerBackendUninstall } from './backend-uninstall-ipc-registration'
 import { registerBackendDesktopCoreCalls } from './backend-desktop-core-ipc-registration'
 import { registerBackendDesktopStateIpcHandlers } from './backend-desktop-state-ipc-registration'
@@ -101,6 +103,9 @@ export async function registerBackendIpcRows(
 
   registerCleanup(installBackendTeamRulesFeed(notifyHost))
   registerCleanup(installBackendWindowBroadcast(hostSend))
+  if (services.plugins) {
+    registerBackendPluginHandlers(services.plugins, store, coreIpcHost.registrar)
+  }
   registerCleanup(installBackendWslReask({ ...ipcOptions, notifyHost }))
   registerCleanup(registerBackendAccountsIpcHandlers({ ...ipcOptions, notifyHost }))
   registerCleanup(registerBackendLimitsIpcHandlers(ipcOptions))
@@ -138,6 +143,7 @@ export async function registerBackendIpcRows(
     }
   })
   registerCleanup(registerBackendOrcaProfilesIpcHandlers(ipcOptions))
+  registerBackendSpeech(ipcOptions)
   registerCleanup(registerBackendEmulatorHandlers(ipcOptions))
   registerBackendMobileIpcHandlers(coreIpcHost.registrar, services.rpc)
   registerBackendSkillsIpcHandlers(ipcOptions)
@@ -173,7 +179,14 @@ export async function registerBackendIpcRows(
   })
   registerCleanup(windowHost.dispose)
   await windowHost.installed
-  registerCleanup(registerBackendDesktopCoreCalls(ipcOptions))
+  registerCleanup(
+    registerBackendDesktopCoreCalls({
+      ...ipcOptions,
+      notifyHost: async (snapshot) => {
+        await callHost(snapshot)
+      }
+    })
+  )
   registerBackendUninstall(ipcOptions)
   if (telemetry) {
     registerCleanup(

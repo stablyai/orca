@@ -33,6 +33,7 @@ import { isTerminalPhoneDisplayMode } from '../terminal/session/pane-layout/term
 import { getMobileTerminalActionSheetActions } from '../terminal/session/tab-actions/mobile-terminal-action-sheet-actions'
 import { useSessionThreadActions, type SessionThreadScope } from './use-session-thread-actions'
 import { useMobileWorkerKeepOpenActions, workerSubjectOf } from './tabs/mobile-worker-auto-close'
+import { mobileNativeChatHoldsUnsent } from './native-chat/composer/drafts/mobile-native-chat-unsent'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
 import type { MobileSessionTabSummary } from './tabs/mobile-session-tab-rows'
 import {
@@ -372,7 +373,8 @@ function useHeaderClose(
     }
     const stop = mobileSessionTabStopPrompt(
       tabs.filter((row) => row.tab.id === tab.id),
-      keepsRunningOnClose
+      keepsRunningOnClose,
+      (closing) => mobileNativeChatHoldsUnsent(controller.route, closing.id)
     )
     return controller.bulkClose.closeWithBulkActions(tab, stop ? () => ask(stop) : undefined)
   }

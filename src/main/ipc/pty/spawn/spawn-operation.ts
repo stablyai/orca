@@ -203,7 +203,7 @@ async function runTrackedPtySpawn<State extends PtySpawnOperationState>(
     if (outcome.kind === 'committed' && !ctx.result.isReattach) {
       plugins.publish?.(ctx.result.id)
     }
-    // Runtime hidden P2 follows the awaited prompt-intent wrapper and never an exited result.
+    // After the commit: hidden-terminal delivery needs the PTY's owner recorded. Never for a process that already exited.
     if (outcome.kind !== 'registration-exited') {
       adapter.onCommitted?.()
     }

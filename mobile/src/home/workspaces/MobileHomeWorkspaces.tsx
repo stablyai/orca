@@ -16,6 +16,7 @@ import { worktreeReadStateWrite } from '../../host-screen/workspace-actions/work
 import { useOpenMobileSession } from '../../session/use-open-mobile-session'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useRowDeletes } from '../../worktree/catalog/row-deletes'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { MobileHomeData } from '../use-mobile-home-data'
 import { MobileHomeTabEmpty } from '../tabs/MobileHomeTabEmpty'
@@ -55,16 +56,17 @@ export function MobileHomeWorkspaces(props: {
   const styles = useThemedStyles(stylesSheet)
   const { data, search } = props
   const { edits, onRowPatched, pressRow } = props.rowPresses
+  const deletes = useRowDeletes()
   const hosts = data.sortedHosts
   const editedInfo = useMemo(
     () =>
       Object.fromEntries(
         Object.entries(data.keptWorkspaces).map(([id, info]) => [
           id,
-          edits[id] ? withRowEdits(info, edits[id]) : info
+          withRowEdits(info, edits[id], deletes.get(id))
         ])
       ),
-    [data.keptWorkspaces, edits]
+    [data.keptWorkspaces, edits, deletes]
   )
   const orderHold = useOrderHold(props.active, props.tabTitle.scrollProps.onScroll)
   const worktreeInfo = useStillWhileHeld(

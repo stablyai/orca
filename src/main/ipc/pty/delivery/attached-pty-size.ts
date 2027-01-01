@@ -1,6 +1,6 @@
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import type { HeadlessScreensPart } from '../../../runtime/terminal/output/headless-screens-part'
-import { ptySizes } from './visibility-state'
+import { ptySizes } from '../../../pty/delivery/visibility-state'
 
 export type PtyGrid = { cols: number; rows: number }
 

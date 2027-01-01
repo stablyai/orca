@@ -63,7 +63,7 @@ export async function writeRuntimeFile(
   beforeSend?: (provenRuntimeId?: string) => void,
   options?: {
     /**
-     * A staged save whose commit reply is lost reads the file back and counts as written when the
+     * A save whose reply is lost reads the file back and counts as written when the
      * host holds the sent text. Not for a restore whose reversal deletes the file: matching text
      * is no proof that it wrote it.
      */
@@ -81,6 +81,7 @@ export async function writeRuntimeFile(
           content,
           connectionId: context.connectionId,
           ...localAccess(context.connectionId, access),
+          ...(options?.recoverLostReply && { recoverLostReply: true }),
           ...(diskPrecondition ? { diskPrecondition } : {})
         })
       )

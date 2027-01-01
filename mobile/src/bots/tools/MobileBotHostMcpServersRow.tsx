@@ -1,6 +1,6 @@
 // Settings › Tools' first row: whether the bot's sessions also take its host's MCP servers, named
 // under it. Shown only by a host that serves MCP servers (its tools read says so).
-import { useEffect, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
 import { Server } from 'lucide-react-native'
 import {
   isMcpServerOnInWorkspace,
@@ -18,6 +18,7 @@ import { mcpServerTitle } from '../../mcp-servers/mcp-server-words'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useRouteRelaysCapability } from '../../worktree/execution-hosts/workspace-server-context'
+import { BotHostConnectedContext } from '../panel/bot-host-connected'
 import { botToolSetHostMcpServers } from './bot-tool-operations'
 import { failToast } from '../../components/feedback/fail-toast'
 
@@ -36,6 +37,7 @@ export function MobileBotHostMcpServersRow(props: {
   const colors = useMobileColors()
   const relayed = useRouteRelaysCapability(MCP_SERVERS_RUNTIME_CAPABILITY)
   const { client, workspaceKey } = props
+  const connected = useContext(BotHostConnectedContext)
   const canonicalAgent = normalizeMcpAgentId(props.agent)
   const [loaded, setLoaded] = useState<{
     client: RpcClient
@@ -55,7 +57,7 @@ export function MobileBotHostMcpServersRow(props: {
   const loadedForCurrent = names !== null
   useEffect(() => {
     // Skip when workspaceKey is unknown (shared view or older host) so we never show a `later`-only list.
-    if (!relayed || !client || !props.online || workspaceKey === null || loadedForCurrent) {
+    if (!relayed || !client || !connected || workspaceKey === null || loadedForCurrent) {
       return undefined
     }
     let live = true
@@ -80,7 +82,7 @@ export function MobileBotHostMcpServersRow(props: {
     return () => {
       live = false
     }
-  }, [relayed, client, props.online, canonicalAgent, workspaceKey, loadedForCurrent])
+  }, [relayed, client, connected, canonicalAgent, workspaceKey, loadedForCurrent])
   if (!relayed) {
     return null
   }

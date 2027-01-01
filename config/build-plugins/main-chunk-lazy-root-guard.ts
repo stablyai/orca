@@ -78,6 +78,18 @@ const ISOLATED_LAZY_CHUNKS = [
     ],
     rootsName: 'the link-preview rule in MAIN_LAZY_DOMAIN_RULES',
     why: "A link's first hover card must not load unrelated feature code."
+  },
+  {
+    name: 'main-lazy-browser',
+    roots: ['/src/main/browser/hub/browser-hub.ts'],
+    rootsName: 'the browser rule in MAIN_LAZY_DOMAIN_RULES',
+    allowed: new Set([
+      'main-lazy-backend-ready',
+      'main-lazy-boot',
+      'main-lazy-deferred',
+      'packed-backend-lazy-browser-shared'
+    ]),
+    why: 'Opening the first tab must not load unrelated desktop features.'
   }
 ] as const
 

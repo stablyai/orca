@@ -9,7 +9,7 @@ export type GitRemoteIdentity = {
   canonicalKey: string
   remoteName: string
   remoteUrl: string
-  /** Set when an SSH remote's web UI is not at `https://<host>`. */
+  /** Set when an SSH remote's web UI is not at `https://<host>`, or confirms a dotless host. */
   webOrigin?: string
 }
 

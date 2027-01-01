@@ -47,6 +47,15 @@ it('routes PR-only GitHub filters to pull requests without rewriting them', () =
   }
 })
 
+it('routes linked:pr to issues from the pull requests tab', () => {
+  // Why: GitHub's linked:pr matches issues linked to a pull request, never pull requests.
+  expect(scopeGitHubTaskSearch('is:open linked:pr', 'prs')).toBe('is:issue is:open linked:pr')
+  expect(getGitHubTaskKind(null, 'is:open linked:pr')).toBe('issues')
+  expect(scopeGitHubTaskSearch('linked:pr OR label:bug', 'prs')).toBe(
+    'is:pr linked:pr OR label:bug'
+  )
+})
+
 it('round-trips a Boolean group while stripping a top-level repo filter', () => {
   // Why: extracting an operand from the group changes the meaning of the GitHub search.
   const query = parseTaskQuery(

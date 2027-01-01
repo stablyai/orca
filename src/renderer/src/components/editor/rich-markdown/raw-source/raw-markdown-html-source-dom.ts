@@ -12,7 +12,7 @@ type RawMarkdownSourceDomConfig = {
   className?: string
 }
 
-function isHtmlLineBreak(value: string): boolean {
+export function isHtmlLineBreak(value: string): boolean {
   return /^<br\s*\/?>$/i.test(value.trim())
 }
 

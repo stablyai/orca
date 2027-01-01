@@ -381,6 +381,16 @@ final class MobileWebShellDocument: NSObject, WKNavigationDelegate, WKUIDelegate
           forMainFrameOnly: true
         )
       )
+      // WebKit on iPhone answers no media query for it.
+      if UIAccessibility.isReduceTransparencyEnabled {
+        controller.addUserScript(
+          WKUserScript(
+            source: "globalThis.__orcaReduceTransparency=true",
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: true
+          )
+        )
+      }
     } else {
       controller.removeScriptMessageHandler(forName: MobileWebShellBridge.handlerName)
       controller.removeAllUserScripts()

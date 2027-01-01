@@ -62,6 +62,25 @@ function withFallbackPrefixLine(
   return location.line === null ? link : { ...link, ...location }
 }
 
+// Python's configparser pads single-digit line numbers in "While reading from 'path' [line  3]:".
+const CONFIGPARSER_LINE_SUFFIX_REGEX = /(["']) \[line {1,2}(\d+)\]:/y
+
+function withConfigParserLine(
+  link: ParsedTerminalFileLink,
+  lineText: string
+): ParsedTerminalFileLink {
+  if (link.line !== null) {
+    return link
+  }
+  CONFIGPARSER_LINE_SUFFIX_REGEX.lastIndex = link.endIndex
+  const match = CONFIGPARSER_LINE_SUFFIX_REGEX.exec(lineText)
+  if (!match || !lineText.endsWith(`While reading from ${match[1]}`, link.startIndex)) {
+    return link
+  }
+  const location = parseLineColumn(match[2], undefined)
+  return location.line === null ? link : { ...link, ...location }
+}
+
 function withQuotedLineSuffix(
   link: ParsedTerminalFileLink,
   lineText: string
@@ -201,6 +220,10 @@ const SCRIPT_HOST_LINE_SUFFIX_REGEX = /(?<=\.(?:vb[es]|jse?|ws[cf]))\((\d+), (\d
 // `path(line, column) template/generic instantiation from here`. The text is any proc name or expression, so the Nim
 // extension anchors it.
 const NIM_LINE_SUFFIX_REGEX = /(?<=\.nim(?:s|ble)?)\((\d+)(?:, (\d+))?\)(?= +\S)/iy
+
+// Simplified Chinese .NET Framework prints `位置 path:行号 12` and Windows PowerShell `在 f、path 中: 第 12 行`.
+const ZH_CN_LINE_SWALLOWED_REGEX = /:行号$/
+const ZH_CN_LINE_SUFFIX_REGEX = /(?::行号 | 中: 第 (?=\d+ 行))(\d+)(?!\w)/y
 
 function withEnclosedLineSuffix(
   link: ParsedTerminalFileLink,
@@ -430,6 +453,12 @@ export function createTerminalLineSuffixReader(
       PAREN_LINE_SWALLOWED_REGEX,
       NIM_LINE_SUFFIX_REGEX
     )
+    resolved = withEnclosedLineSuffix(
+      resolved,
+      lineText,
+      ZH_CN_LINE_SWALLOWED_REGEX,
+      ZH_CN_LINE_SUFFIX_REGEX
+    )
     resolved = withToolLineSuffix(resolved, lineText)
     resolved = withFileLabelLocation(resolved, lineText)
     resolved = withMessageLocationSuffix(resolved, lineText, lineEnd)
@@ -437,6 +466,7 @@ export function createTerminalLineSuffixReader(
     resolved = withFortranLine(resolved, lineText)
     resolved = withRSourceReferenceLine(resolved, lineText)
     resolved = withTrailingColumnSuffix(resolved, lineText)
+    resolved = withConfigParserLine(resolved, lineText)
     return withFallbackPrefixLine(resolved, lineText)
   }
 }
