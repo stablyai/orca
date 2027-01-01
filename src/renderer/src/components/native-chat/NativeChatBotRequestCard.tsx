@@ -5,6 +5,7 @@ import { callBotRpc } from '@/lib/bot-hosts'
 import { useEffect, useState } from 'react'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { openBotHomeTab, useBots } from '@/lib/bot-catalog'
 import { openBotSession } from '../bots/chats/bot-session-open'
 import { useWorktreeActivityStatus } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-status'
@@ -142,6 +143,7 @@ function KnownBotRequestCard({
   cardId: string
   timestamp: number | null
 }): React.JSX.Element {
+  const t = useTranslate()
   const status = useWorktreeActivityStatus(folderWorkspaceKey(bot.folderWorkspaceId))
   const reading = useOutcome(bot, card.messageId, status, timestamp)
   // The chat the request went to, unless that is Home now; Home until it's known.
@@ -152,11 +154,11 @@ function KnownBotRequestCard({
   const subject = view.sent ? card.subject : ''
   // Bot chats fold reply mail into this card; project chats already show the reply separately.
   const answer = view.dot === 'done' && reading.mailIds?.length ? view.answer : null
-  const answered = answer && translate('components.native-chat.botRequest.answered', 'answered')
+  const answered = answer && t('components.native-chat.botRequest.answered', 'answered')
   const line = answer ? agentMessagePreviewLine(answer).line : subject
   const state =
     view.dot === 'interrupted'
-      ? translate('components.native-chat.clientAsk.notAnswered', 'Not answered')
+      ? t('components.native-chat.clientAsk.notAnswered', 'Not answered')
       : null
   const words = answered ? `${bot.name} ${answered}` : `${view.heading} ${bot.name}`
   return (
