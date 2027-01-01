@@ -299,7 +299,7 @@ describe('paired host orca.yaml hook trust isolation and persistence (#72334)', 
   it('files a folder group approval under the name its host uses, for that host only', async () => {
     const approved = { all: { approvedAt: 1 } }
     const hosts: Record<string, PersistedTrustedOrcaHooks> = {
-      'srv-1': {},
+      'srv-1': { 'group-hooks:["runtime:srv-1","team"]': approved },
       'srv-2': {
         'group-hooks:["runtime:srv-2","team"]': approved,
         'group-hooks:["runtime:srv-1","team"]': approved,
@@ -321,7 +321,10 @@ describe('paired host orca.yaml hook trust isolation and persistence (#72334)', 
       action: 'alwaysTrust',
       repoId: 'group-hooks:["runtime:srv-1","team"]'
     })
-    expect(Object.keys(hosts['srv-1']!)).toEqual(['group-hooks:["local","team"]'])
+    expect(Object.keys(hosts['srv-1']!)).toEqual([
+      'group-hooks:["runtime:srv-1","team"]',
+      'group-hooks:["local","team"]'
+    ])
     expect(Object.keys((await readPairedHostOrcaHookTrust('runtime:srv-1'))!)).toEqual([
       'group-hooks:["runtime:srv-1","team"]'
     ])

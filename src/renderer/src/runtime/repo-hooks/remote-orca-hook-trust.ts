@@ -237,6 +237,9 @@ export function mutatePairedHostOrcaHookTrust(
     return Promise.reject(new Error('This folder group belongs to another host'))
   }
   const mutation = { ...requested, repoId }
+  // Older versions of this app filed and still read a group under its own name: revoke that too.
+  const mutations =
+    requested.action === 'clear' && repoId !== requested.repoId ? [requested, mutation] : [mutation]
   // Bump synchronously so any concurrent ui.get already in flight discards its pre-write snapshot.
   pairedTrustAdmittedWriteSeqByEnv.set(
     envId,
@@ -246,9 +249,12 @@ export function mutatePairedHostOrcaHookTrust(
   const next = prior.then(async () => {
     pairing.assertCurrent()
     try {
-      const saved = await callRuntimeRpc(pairing.target, 'ui.mutateOrcaHookTrust', mutation, {
-        timeoutMs: 15_000
-      })
+      let saved: { ui?: { trustedOrcaHooks?: unknown } } | undefined
+      for (const each of mutations) {
+        saved = await callRuntimeRpc(pairing.target, 'ui.mutateOrcaHookTrust', each, {
+          timeoutMs: 15_000
+        })
+      }
       return recordWrittenPairedTrust(
         envId,
         readHostTrust(envId, saved?.ui?.trustedOrcaHooks),
@@ -264,7 +270,7 @@ export function mutatePairedHostOrcaHookTrust(
       })
       pairing.assertCurrent()
       const current = sanitizeTrustedOrcaHooks(response?.ui?.trustedOrcaHooks)
-      const updated = applyOrcaHookTrustMutation(current, mutation)
+      const updated = mutations.reduce(applyOrcaHookTrustMutation, current)
       if (updated === current) {
         return recordWrittenPairedTrust(envId, readHostTrust(envId, current), pairing)
       }
