@@ -47,7 +47,8 @@ export class PluginContentVerifier {
 
   /** Re-hashes the tree on every load; concurrent loads of the same tree share one hash. */
   async verify(
-    plugin: HashAddressedPluginContent & { pluginKey: string } & Partial<Pick<ValidDiscoveredPlugin, 'manifest' | 'isDev'>>
+    plugin: HashAddressedPluginContent & { pluginKey: string } &
+      Partial<Pick<ValidDiscoveredPlugin, 'manifest' | 'isDev'>>
   ): Promise<PluginContentEvidence> {
     const identity = JSON.stringify([plugin.pluginKey, plugin.rootDir, plugin.contentHash])
     let verification = this.inFlight.get(identity)

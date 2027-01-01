@@ -4,7 +4,11 @@ import { basename, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PluginContentVerifier } from './artifacts/plugin-content-integrity'
 import { PluginService } from './plugin-service'
-import { installTestPlugin, testPluginManifest, type InstalledTestPlugin } from './plugin-service.test-fixture'
+import {
+  installTestPlugin,
+  testPluginManifest,
+  type InstalledTestPlugin
+} from './plugin-service.test-fixture'
 import type { PluginWorkerFactory } from './workers/worker-supervision/plugin-worker-startup'
 import type * as PluginContainedArtifact from './artifacts/plugin-contained-artifact'
 import { createHash } from 'node:crypto'
