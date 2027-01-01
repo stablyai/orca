@@ -20,7 +20,48 @@ import { onRuntimeEnvironmentTransportGenerationRetired } from '../runtime/envir
 import { getRuntimeEnvironmentStatusSnapshot } from '../runtime/environments/connections/runtime-environment-request-connections'
 import { getRuntimeEnvironmentStatus } from '../runtime/environments/status/runtime-environment-status-probe'
 import { answersTeammateViewHere } from '../runtime/environments/teammate-view/teammate-view-channel'
-import { linkTeammateView } from '../runtime/environments/teammate-view/teammate-view-browser-host'
+import { isTeammateViewOwner } from '#shared/workspace/identity/teammate-view-owner-name'
+import { pairedTeammateViewHost } from '#shared/remote-runtime/pairing/paired-teammate-views'
+import {
+  SHARED_HOST_PAIRING_REVISION,
+  sharedHostsReady,
+  sharedHostKey,
+  keptSharedHostEnvironmentIds
+} from '#shared/remote-runtime/pairing/shared-host-keys'
+import {
+  areActiveTeamCapabilitiesKnown,
+  isActiveTeamSessionUnreadable
+} from '../orca-profiles/cloud-auth/active-team-capabilities'
+import { teamSharingOn } from '../bots/team-share/team-sharing-switch'
+import {
+  linkTeammateView,
+  VIEW_PAIRING_REVISION
+} from '../runtime/environments/teammate-view/teammate-view-browser-host'
+
+function sessionLoading() {
+  return !areActiveTeamCapabilitiesKnown() || isActiveTeamSessionUnreadable()
+}
+
+async function restoringHost({ environmentId, pairingRevision }: HostedServer) {
+  if (pairingRevision === SHARED_HOST_PAIRING_REVISION) {
+    await sharedHostsReady()
+    if (sharedHostKey(environmentId)) {
+      return false
+    }
+    const kept = await keptSharedHostEnvironmentIds()
+    return (
+      !kept || (sessionLoading() && (kept.has(environmentId) || isTeammateViewOwner(environmentId)))
+    )
+  }
+  if (!isTeammateViewOwner(environmentId)) {
+    return false
+  }
+  if (pairingRevision === VIEW_PAIRING_REVISION) {
+    return sessionLoading()
+  }
+  // The window rebinds each paired view separately after the backend announces readiness.
+  return !pairedTeammateViewHost(environmentId) && (sessionLoading() || teamSharingOn())
+}
 
 type Handle = {
   abort: AbortController
@@ -77,6 +118,8 @@ export function createHostedBrowserSockets(root: string, control: BackendPortRpc
         break
       case 'lease':
         break
+      case 'suspend':
+        return current?.route?.suspend()
       case 'close':
         return close(id)
       case 'request':
@@ -143,6 +186,13 @@ export function createHostedBrowserSockets(root: string, control: BackendPortRpc
       // Placement normally establishes the host's protocol and relay link. A fresh core has neither.
       const { timeoutMs } = call
       const started = performance.now()
+      if (await restoringHost(call)) {
+        throw new RemoteRuntimeClientError(
+          'remote_runtime_unavailable',
+          'Browser host is being restored'
+        )
+      }
+      abort.signal.throwIfAborted()
       let connection = await resolve(call, abort.signal)
       if (
         !answersTeammateViewHere(environmentId) &&

@@ -22,7 +22,7 @@ import {
   openTeammateViewStream
 } from './teammate-view-channel'
 
-const VIEW_PAIRING_REVISION = 1
+export const VIEW_PAIRING_REVISION = 1
 
 /** The view as a paired host's record names it: no socket, its one link is the view. */
 function viewEnvironment(selector: string, name: string): KnownRuntimeEnvironment {

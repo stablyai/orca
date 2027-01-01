@@ -19,7 +19,7 @@ export type HostedCall = { id: string } & (
       executionHost: BrowserNetworkExecutionHost
     } & HostedServer)
   | { op: 'request'; method: string; params: unknown; timeoutMs: number; idlePassive?: boolean }
-  | { op: 'close' }
+  | { op: 'close' | 'suspend' }
 )
 
 export type HostedEvent = { id: string } & (

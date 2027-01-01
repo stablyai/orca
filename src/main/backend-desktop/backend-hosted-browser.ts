@@ -186,7 +186,7 @@ function hostedRoute(
     const owner = (handle ??= openHostedHandle(
       backend,
       (event) => {
-        if (event.op === 'unavailable' || event.op === 'closed') {
+        if ((event.op === 'unavailable' && opening) || event.op === 'closed') {
           unavailable(new Error(event.op === 'closed' ? 'Browser route closed' : event.message))
         }
       },
@@ -226,6 +226,9 @@ function hostedRoute(
     reconnect: start,
     suspend() {
       opening = undefined
+      if (backend.getConnectionState().connected) {
+        void handle?.call({ op: 'suspend' }).catch(() => {})
+      }
     },
     async close() {
       closed = true
