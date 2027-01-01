@@ -86,11 +86,12 @@ function tryBotNumberShortcut(
   ) {
     return false
   }
-  if (hasVisibleOverlay()) {
-    return true
-  }
+  // Unassigned workspace digits keep their normal route even behind an overlay.
   if (kind === 'workspace' && !slots[index]) {
     return false
+  }
+  if (hasVisibleOverlay()) {
+    return true
   }
   const bot = kind === 'workspace' ? bots.find((item) => botRefKey(item) === slots[index]) : current
   if (!bot || isBotHostDown(bot.hostId)) {
