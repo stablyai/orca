@@ -132,8 +132,8 @@ function cappedUntrusted(label: string, text: string, hint: string): string {
 }
 
 export function cliFlagArgument(flag: string, value: string): string {
-  // Why: `--flag --val` reads `--val` as another flag; `--flag=--val` stays one value, quoted whole for PowerShell.
-  return value.startsWith('--')
+  // A separate -h requests help and -- starts another flag. Quote the assignment whole for PowerShell.
+  return value.startsWith('--') || value === '-h'
     ? quoteCliCommandArgument(`--${flag}=${value}`)
     : `--${flag} ${quoteCliCommandArgument(value)}`
 }
