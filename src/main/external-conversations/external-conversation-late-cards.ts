@@ -10,27 +10,37 @@ type LateCard = { conversation: string; answers: unknown[]; rest?: string; shown
 const late = new Map<string, LateCard>()
 const MAX_LATE = 200
 
+/** `openId`: the turn's question, while the cloud hasn't said that it has the card. */
 export function expectCard(
   { news, ended }: Pick<ChatTurnEnd, 'news' | 'ended'>,
   link: ExternalConversationLink,
-  promptId: string
+  openId: string | null
 ): ChatTurnEnd['news'] {
+  const conversation = conversationId(link)
   // Asked in an earlier turn: that turn's answer holds it.
-  if (late.has(promptId)) {
-    return news
-  }
-  const card: LateCard = { conversation: conversationId(link), answers: [] }
-  late.set(promptId, card)
-  if (late.size > MAX_LATE) {
-    late.delete(late.keys().next().value!)
+  const promptId = openId && !late.has(openId) ? openId : null
+  const card: LateCard = { conversation, answers: [] }
+  if (promptId) {
+    late.set(promptId, card)
+    if (late.size > MAX_LATE) {
+      late.delete(late.keys().next().value!)
+    }
   }
   const readTurn = async () => {
     const turn = await news.readTurn()
-    const rest = turn.withoutAsyncQuestions?.(new Set([promptId]))
+    const deliveries: unknown[] = (turn.stamps ?? []).map((stamp) => stamp.deliveryId)
+    // The chat went on for the same message: nothing kept of the turn before may touch this answer.
+    for (const [id, old] of late) {
+      const isSame = old !== card && old.conversation === conversation
+      if (isSame && old.answers.some((answer) => deliveries.includes(answer))) {
+        late.delete(id)
+      }
+    }
+    const rest = promptId && turn.withoutAsyncQuestions?.(new Set([promptId]))
     if (rest) {
       const words = (link.bot ? rest.turnBotProse : rest.turnProse) ?? ''
       card.rest = connectorReplyWords(words, { bot: Boolean(link.bot) }) || undefined
-      card.answers = [ended.turnId, ...(turn.stamps ?? []).map((stamp) => stamp.deliveryId)]
+      card.answers = [ended.turnId, ...deliveries]
     }
     return turn
   }
@@ -46,8 +56,7 @@ export function lateCardOf(event: ConnectorEvent): LateCard | undefined {
   }
   const conversation = conversationId(event.conversation)
   const answer = event.kind === 'reply' ? event.answerDeliveryId : event.turnId
-  // A turn that goes on after a usage limit answers the same message again: the newest is meant.
-  return [...late.values()].findLast(
+  return [...late.values()].find(
     (card) => card.conversation === conversation && card.answers.includes(answer)
   )
 }
