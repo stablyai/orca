@@ -184,7 +184,9 @@ export function MobileSharedAgentChat() {
                     page.live
                       ? null
                       : {
-                          ...(view.holds ? { holdsSends: true as const } : {}),
+                          ...(view.holds
+                            ? { holdsSends: true as const, tellsSends: true as const }
+                            : {}),
                           text: sharedAgentOfflineText(t, view)
                         }
                   }

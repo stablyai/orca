@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react'
 import type { StructuredAgentSessionCommandRefusalCause } from '#shared/agent-session/view/structured-agent-session-composer'
+import type { NativeChatFollowUpBehavior } from '#shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import { triggerError } from '../../../../platform/haptics/haptics'
 
 // Keep command-refusal causes only while the chat still shows the work that caused them.
@@ -21,10 +22,13 @@ export type MobileNativeChatCommandRefusalCauses = Readonly<
 const NATIVE_CHAT_SEND_ERROR_HOLD_MS = 4000
 const NATIVE_CHAT_SEND_ERROR_TOAST_MS = 1600
 
+/** A message the box got back: what the box held, and whether it was to queue or steer. */
+type MobileNativeChatUnsentMessage = { box: string; sentAs: NativeChatFollowUpBehavior | null }
+
 export type MobileNativeChatFailedSend = {
-  /** The send handed the draft back, so its error stays until sent again or dismissed. */
-  unsent: boolean
-  keepUnsent: () => void
+  /** Its error stays until the next send or a dismissal. */
+  unsent: MobileNativeChatUnsentMessage | null
+  keepUnsent: (message: MobileNativeChatUnsentMessage) => void
 }
 
 // Show failures beside the composer because the keyboard covers toasts; scope banners per terminal so tab switches cannot misattribute them.
@@ -42,7 +46,7 @@ export function useMobileNativeChatSendError(args: {
     | ({
         scopeKey: string | null
         message: string
-        unsent?: true
+        unsent?: MobileNativeChatUnsentMessage
       } & MobileNativeChatSendErrorDetails)
     | null
   >(null)
@@ -103,12 +107,15 @@ export function useMobileNativeChatSendError(args: {
     },
     [clearTimer]
   )
-  const keepUnsent = useCallback(() => {
-    if (liveScopeRef.current === scopeKey) {
-      clearTimer()
-      setError((current) => current && { ...current, unsent: true })
-    }
-  }, [clearTimer, scopeKey])
+  const keepUnsent = useCallback(
+    (unsent: MobileNativeChatUnsentMessage) => {
+      if (liveScopeRef.current === scopeKey) {
+        clearTimer()
+        setError((current) => current && { ...current, unsent })
+      }
+    },
+    [clearTimer, scopeKey]
+  )
   const keepWhile = (causes: MobileNativeChatCommandRefusalCauses | null) => {
     // Drop ended causes permanently; their later recurrence does not revive this refusal.
     const refusedWhile = visibleError?.refusedWhile
@@ -118,7 +125,7 @@ export function useMobileNativeChatSendError(args: {
   }
   return {
     message: visibleError?.message ?? null,
-    unsent: visibleError?.unsent === true,
+    unsent: visibleError?.unsent ?? null,
     keepUnsent,
     show,
     clear,

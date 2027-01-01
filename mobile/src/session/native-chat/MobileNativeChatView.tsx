@@ -243,8 +243,9 @@ export function MobileNativeChatView({
   })
 
   const dictating = Boolean(micActive || micStarting || micProcessing)
+  const again = useMobileNativeChatSendAgain(handleSend, draftKey, sendFollowUp ?? null, failedSend)
   const questionAnswer = useMobileBotQuestionAnswering(
-    handleSend,
+    again.send,
     { scope: sendSurfaceId, agent, draftKey, inputRef, hasAttachments, dictating },
     !promptOwnsInput && !offlineQueue.composerHidden
   )
@@ -367,8 +368,6 @@ export function MobileNativeChatView({
     <MobileNativeChatEmptyStateView copy={emptyState} onRetry={onRetryRead} />
   )
 
-  const draft = { key: draftKey, hasAttachments }
-  const again = useMobileNativeChatSendAgain(questionAnswer.send, draft, failedSend)
   const stateCard = (
     <MobileNativeChatComposerNotices
       {...{ lockReason: offlineQueue.lockReason, waitingText: composerPlaceholder, hostOutage }}
@@ -385,7 +384,10 @@ export function MobileNativeChatView({
       <MobileNativeChatPromptStrip prompt={workerApproval.strip} />
       <MobileNativeChatQueueAbovePromptContext value={promptShown || workerApproval.card !== null}>
         {trayContent}
-        <MobileNativeChatOfflineQueue queue={offlineQueue} agent={agent} sessionId={sessionId} />
+        <MobileNativeChatOfflineQueue
+          queue={offlineQueue}
+          {...{ agent, sessionId, told: hostOutage?.tellsSends === true }}
+        />
       </MobileNativeChatQueueAbovePromptContext>
       {stateCard}
       {workerApproval.card}
@@ -408,8 +410,9 @@ export function MobileNativeChatView({
           draftScopeKey={composerScopeKey}
           structured={structuredActivityUi ? structured : null}
           {...{ draftKey, sendSurfaceId, readOnly: member }}
-          {...{ onChangeText: onComposerTextChange, ...again.composer }}
+          {...{ onChangeText: onComposerTextChange, onSend: questionAnswer.send }}
           {...{ getSendCompletionGeneration, getComposerEditGeneration, inputRef, sendFollowUp }}
+          sendRef={again.sendRef}
           {...{ steerHead: tray.steerHead, agent, sessionOptions, contextUsage }}
           {...{ onAttachImage, onPasteImages, attachments, onRemoveAttachment }}
           {...{ isAttaching, onMicPress, micActive, micStarting, micProcessing }}
