@@ -15,18 +15,15 @@ export function MiddleCutFileName({ name, style }: { name: string; style: StyleP
       </Text>
     )
   }
-  let split = sliceAtGraphemeCodeUnitLimit(name, name.length - keep).length
-  // A space at the edge of a piece is not drawn, so the cut moves into the word before it.
-  while (split > 1 && /\s/.test(name.slice(split - 1, split + 1))) {
-    split = sliceAtGraphemeCodeUnitLimit(name, split - 1).length
-  }
+  const split = sliceAtGraphemeCodeUnitLimit(name, name.length - keep).length
   return (
     <View style={styles.name}>
+      {/* A plain space at the edge of a piece is not drawn. */}
       <Text style={[style, styles.nameStart]} numberOfLines={1}>
-        {name.slice(0, split)}
+        {name.slice(0, split).replace(/ $/, '\u00a0')}
       </Text>
       <Text style={[style, styles.nameEnd]} numberOfLines={1}>
-        {name.slice(split)}
+        {name.slice(split).replace(/^ /, '\u00a0')}
       </Text>
     </View>
   )
