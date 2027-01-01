@@ -102,7 +102,9 @@ it('recovers only verified rooms and preserves unreadable rows until repair', as
 it('ends the move of the bot that a post asks, and sends it once the bot stays', async () => {
   const leaving = new Set(['scout'])
   const turnsAway = vi.fn(() => true)
-  const list = () => [{ id: 'scout', name: 'Scout', avatar: null, agent: 'claude' }]
+  const list = () => [
+    { id: 'scout', name: 'Scout', avatar: null, agent: 'claude', hostId: 'local' }
+  ]
   const departures = { leaving: () => leaving, turnsAway }
   const { groups, store } = setup({
     bots: { records: { departures, assertEnabled: () => {}, enabled: () => true, list } }

@@ -37,9 +37,10 @@ function setup() {
   const turnsAway = vi.fn(() => true)
   const bots = [makeTestBot({ id: 'scout' }), makeTestBot({ id: 'wren' })]
   // By its channel: the chat host isn't there yet, so only the link says whose chat it is.
-  const links = new Map([
+  const links = new Map<string, object>([
     ['C1', { sessionId: 'gone', worktreeId: 'none', bot: { kind: 'bot-chat', botId: 'scout' } }],
-    ['C2', { sessionId: 'one', worktreeId: 'none', bot: { kind: 'bot', botId: 'wren' } }]
+    ['C2', { sessionId: 'one', worktreeId: 'none', bot: { kind: 'bot', botId: 'wren' } }],
+    ['C3', { sessionId: 'plain', worktreeId: 'repo::tree' }]
   ])
   const runtime = {
     parts: {
@@ -49,7 +50,7 @@ function setup() {
         getExternalConversationSeam() {
           return {
             linkedChat: ({ externalId }: { externalId: string }) =>
-              this.links.get(externalId.split(':')[1]!)
+              this.links.get(externalId.split(':')[1]!) ?? null
           }
         }
       }
@@ -106,6 +107,35 @@ it('confirms nothing for a bot that is being moved, and takes it when it comes a
   expect(confirmed()).toEqual(['first', 'follow-up', 'linked', ...others, 'share'])
   // The follow-up goes in the turn of its start.
   expect(taken().sort()).toEqual(['first', 'linked', 'other', 'other-linked'])
+  acks.stop()
+})
+
+// Held, pull request events would keep every bot from ever moving.
+it('takes what is for no bot, and ends no move for it', async () => {
+  const { turnsAway, acks, poll, sent } = setup()
+  poll(
+    { ...message('start', 'C6', 'wren'), placeId: 'no-bot' },
+    message('follow-up', 'C6'),
+    message('linked', 'C3'),
+    {
+      ...message('pull-request', 'C5'),
+      kind: 'pr_event',
+      event: {
+        key: 'one',
+        type: 'check_failed',
+        ref: 'github:1:2:3',
+        repo: { id: '2', fullName: 'acme/shop' },
+        number: 3,
+        headRef: 'fix',
+        headSha: 'abc',
+        occurredAt: 1
+      }
+    }
+  )
+  await vi.waitFor(() => expect(acks.settled).toBe(true))
+  const confirmed = new Set(sent.map(({ deliveryId }) => deliveryId))
+  expect(confirmed).toEqual(new Set(['start', 'follow-up', 'linked', 'pull-request']))
+  expect(turnsAway).not.toHaveBeenCalled()
   acks.stop()
 })
 
