@@ -8,10 +8,14 @@ import {
   updateNativeChatComposerDraft,
   subscribeToNativeChatComposerDraft
 } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
-import { queuedMessageWithEdit } from '#shared/native-chat/input/queued-messages/queued-message-edit'
+import {
+  queuedEditStanding,
+  queuedMessageWithEdit
+} from '#shared/native-chat/input/queued-messages/queued-message-edit'
 import {
   nativeChatQueuedEditInput,
   nativeChatQueuedEditHeld,
+  nativeChatQueuedEditReplacesMessage,
   handBackNativeChatQueuedEdit,
   type NativeChatQueuedEditDraft
 } from './native-chat-queued-edit-draft'
@@ -101,7 +105,15 @@ export type NativeChatQueuedEditSession = NativeChatQueuedEditDraft & {
     promptOpen: boolean
   }
   lease: QueuedEditLease
+  /** The card's Delete as last admitted: a closed chat can admit none. */
+  remove: () => Promise<void>
 }
+
+/** Ends an edit; its message may be sent again once `after` has settled. */
+export type CloseNativeChatQueuedEdit = (
+  edit?: NativeChatQueuedEditSession | null,
+  after?: Promise<unknown>
+) => void
 
 /**
  * The open edit, what its editor shows, and a pending reopen, kept with the chat tab: a view released mid-edit
@@ -125,19 +137,42 @@ export function useKeptNativeChatQueuedEdit() {
 // The tab-close hand-back of an edit whose view was released, by the kept edit ref it belongs to.
 const keptQueuedEditRelease = new WeakMap<object, () => void>()
 
-/** Ends an edit, handing unsaved typing back to its chat; a Save in flight closes it once it settles. */
+/**
+ * Ends an edit, handing unsaved typing back to its chat; a Save in flight closes it once it settles. The queued message
+ * goes once the chat box has all of it stored, or the agent would get the old text after the new one. It stays held
+ * until then, and stays queued if it can't go.
+ */
 function windUpQueuedEdit(
   edit: NativeChatQueuedEditSession,
-  close: (edit?: NativeChatQueuedEditSession | null) => void
+  close: CloseNativeChatQueuedEdit
 ): void {
   if (nativeChatQueuedEditSaving(edit)) {
     edit.pendingClose = true
     return
   }
-  if (handBackNativeChatQueuedEdit(edit, edit.uncertain)) {
+  const replaces = nativeChatQueuedEditReplacesQueued(edit)
+  const { moved, stored } = handBackNativeChatQueuedEdit(edit, { force: edit.uncertain, replaces })
+  if (moved) {
     toast.error(queuedEditReturnedNotice())
   }
-  close(edit)
+  close(edit, replaces && stored ? edit.remove() : undefined)
+}
+
+/** Only the person's own message to this agent, unchanged since the edit began, that this edit still holds. */
+function nativeChatQueuedEditReplacesQueued(edit: NativeChatQueuedEditSession): boolean {
+  const { baseFingerprint, messageId, sessionId, view } = edit
+  const card = view.cards.find((entry) => entry.messageId === messageId)
+  // The chat box keeps neither who else wrote a message nor which other agent it was for.
+  if (!card || card.from || card.itemOwner || card.typist || card.targetsOtherAgent) {
+    return false
+  }
+  return (
+    !edit.acquiring &&
+    !edit.uncertain &&
+    !edit.leaseLoss &&
+    queuedEditStanding(view, sessionId, messageId, baseFingerprint) === 'holds' &&
+    nativeChatQueuedEditReplacesMessage(edit)
+  )
 }
 
 export function useNativeChatQueuedEditLifetime({
@@ -152,7 +187,7 @@ export function useNativeChatQueuedEditLifetime({
   shownScope: string | undefined
   active: { current: NativeChatQueuedEditSession | null }
   reopen: { current: { scope: string; messageId: string; stale: string } | null }
-  close: (edit?: NativeChatQueuedEditSession | null) => void
+  close: CloseNativeChatQueuedEdit
   render: (edit: NativeChatQueuedEditSession | null) => void
 }) {
   const viewTab = useContext(NativeChatViewTabContext)
@@ -247,6 +282,8 @@ export type StructuredQueuedEditArgs = {
   promptOpen: boolean
   /** The card's own Delete, which saving an emptied message runs. */
   remove: (messageId: string) => Promise<void>
+  /** The same Delete, admitted now to run later, when the chat may be closed. */
+  admitRemove: (messageId: string) => () => Promise<void>
 }
 
 export function nativeChatQueuedEditEditor(

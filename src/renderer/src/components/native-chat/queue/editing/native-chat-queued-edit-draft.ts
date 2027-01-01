@@ -71,7 +71,8 @@ export function createNativeChatQueuedEditDraft(
   destination: string
 ): NativeChatQueuedEditDraft {
   const scopeKey = `queued-edit:${createUuidV4()}`
-  const kept = queuedEditKeptImages(body)
+  // Ids of their own: the chat box may take the pictures of more than one edited message.
+  const kept = queuedEditKeptImages(body).map(({ block }) => ({ id: createUuidV4(), block }))
   // The card's reply quote is edited as a reply strip on this scope and put back on save.
   const { rest, target: reply } = nativeChatReplyTargetFromSentText(
     queuedMessageEditableText(body) ?? ''
@@ -144,17 +145,22 @@ export function nativeChatQueuedEditHeld(
   )
 }
 
-/** Move only draft-owned additions; card-owned images remain with the accepted message. */
+/**
+ * Move only draft-owned additions; card-owned images remain with the accepted message, unless the edit `replaces` it.
+ * `stored` once the chat box keeps all of it, also through a crash.
+ */
 export function handBackNativeChatQueuedEdit(
   edit: NativeChatQueuedEditDraft,
-  force = false
-): boolean {
+  { force = false, replaces = false } = {}
+): { moved: boolean; stored: boolean } {
   const draft = readNativeChatComposerDraft(edit.scopeKey)
   let text = draft.text
   let document = draft.document
-  const kept = edit.kept.filter((entry) =>
-    draft.images.some((image) => sameQueuedEditImage(entry.image, image))
-  )
+  const kept = replaces
+    ? []
+    : edit.kept.filter((entry) =>
+        draft.images.some((image) => sameQueuedEditImage(entry.image, image))
+      )
   for (const { id } of kept) {
     text = withoutImageReference(text, id)
     if (document) {
@@ -180,7 +186,7 @@ export function handBackNativeChatQueuedEdit(
   }
   releaseNativeChatReplyScope(edit.scopeKey)
   const pending = nativeChatPendingAttachmentSnapshot(edit.scopeKey)
-  appendToNativeChatComposerDraft(edit.destination, {
+  const stored = appendToNativeChatComposerDraft(edit.destination, {
     text,
     document,
     images,
@@ -195,7 +201,17 @@ export function handBackNativeChatQueuedEdit(
       operation.scopeKey = edit.destination
     }
   }
-  return text !== '' || images.length > 0 || pending.length > 0
+  const moved = text !== '' || images.length > 0 || pending.length > 0
+  return { moved, stored: moved && stored && pending.length === 0 }
+}
+
+/** Whether the chat box could hold all there is: the changed text, its own pictures and the message's. */
+export function nativeChatQueuedEditReplacesMessage(edit: NativeChatQueuedEditDraft): boolean {
+  return (
+    nativeChatQueuedEditDirty(edit) &&
+    !nativeChatQueuedEditHeld(edit, true) &&
+    edit.kept.every(({ block }) => block.path !== undefined)
+  )
 }
 
 export function discardNativeChatQueuedEdit(edit: NativeChatQueuedEditDraft): void {

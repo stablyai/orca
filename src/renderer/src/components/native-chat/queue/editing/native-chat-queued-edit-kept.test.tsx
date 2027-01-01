@@ -8,6 +8,11 @@ import {
   NativeChatViewTabContext,
   releaseNativeChatViewTabs
 } from '../../pane/ownership/native-chat-view-memory'
+import {
+  readNativeChatComposerDraft,
+  updateNativeChatComposerDraft
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { createNativeChatQueuedEditDraft } from './native-chat-queued-edit-draft'
 import {
   useKeptNativeChatQueuedEdit,
@@ -54,11 +59,12 @@ it('a chat released mid-edit keeps the edit open for its next view, and the tab 
     role: 'user' as const,
     blocks: [{ type: 'text' as const, text: 'draft' }]
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hand-back reads the draft fields, scope and lease only.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hand-back reads the draft fields, scope, cards and lease only.
   const edit = {
     ...createNativeChatQueuedEditDraft(body, 'chat-draft'),
     scope: 'scope',
     uncertain: false,
+    view: { cards: [] },
     lease: { end: () => {} }
   } as unknown as NativeChatQueuedEditSession
   const first = view()
@@ -70,7 +76,7 @@ it('a chat released mid-edit keeps the edit open for its next view, and the tab 
   again.unmount()
   setTabs([])
   releaseNativeChatViewTabs([TAB.tabId])
-  expect(close).toHaveBeenCalledWith(edit)
+  expect(close).toHaveBeenCalledWith(edit, undefined)
 })
 
 it('an edit left in a released chat is handed back on reload, and kept when its tab moves workspace', () => {
@@ -100,11 +106,12 @@ it('an edit left in a released chat is handed back on reload, and kept when its 
     role: 'user' as const,
     blocks: [{ type: 'text' as const, text: 'draft' }]
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hand-back reads the draft fields, scope and lease only.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hand-back reads the draft fields, scope, cards and lease only.
   const edit = {
     ...createNativeChatQueuedEditDraft(body, 'chat-draft'),
     scope: 'scope',
     uncertain: false,
+    view: { cards: [] },
     lease: { end: () => {} }
   } as unknown as NativeChatQueuedEditSession
   const first = mount(TAB)
@@ -115,5 +122,55 @@ it('an edit left in a released chat is handed back on reload, and kept when its 
   first.unmount()
   expect(close).not.toHaveBeenCalled()
   window.dispatchEvent(new Event('pagehide'))
-  expect(close).toHaveBeenCalledWith(edit)
+  expect(close).toHaveBeenCalledWith(edit, undefined)
+})
+
+it.each([
+  ['goes once the chat box has its changed text stored', true],
+  ['stays queued when that text could not be stored', false]
+])('the message of an unsaved edit %s', (_, storable) => {
+  const body = {
+    kind: 'message' as const,
+    role: 'user' as const,
+    blocks: [{ type: 'text' as const, text: 'Delete the old tests' }]
+  }
+  const destination = `chat-draft-${storable}`
+  const remove = vi.fn(async () => {})
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: winding an edit up reads only these fields.
+  const edit = {
+    ...createNativeChatQueuedEditDraft(body, destination),
+    scope: 'scope',
+    sessionId: 'session',
+    messageId: 'queued',
+    baseFingerprint: agentSessionSendBodyFingerprint('session', body),
+    view: {
+      messages: [{ messageId: 'queued', position: 0, body, state: 'waiting' }],
+      cards: [{ messageId: 'queued' }],
+      submissions: []
+    },
+    remove
+  } as unknown as NativeChatQueuedEditSession
+  updateNativeChatComposerDraft(edit.scopeKey, { text: 'Do NOT touch the old tests' }, 'immediate')
+  const full = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+    if (!storable) {
+      throw new DOMException('full', 'QuotaExceededError')
+    }
+  })
+  const close = vi.fn()
+  const { unmount } = renderHook(() =>
+    useNativeChatQueuedEditLifetime({
+      scope: 'scope',
+      shownScope: undefined,
+      active: { current: edit },
+      reopen: { current: null },
+      close,
+      render: () => {}
+    })
+  )
+  unmount()
+  full.mockRestore()
+  expect(readNativeChatComposerDraft(destination).text).toBe('Do NOT touch the old tests')
+  expect(remove).toHaveBeenCalledTimes(storable ? 1 : 0)
+  // The queue may have the message again only after its removal has settled.
+  expect(close).toHaveBeenCalledWith(edit, storable ? expect.any(Promise) : undefined)
 })

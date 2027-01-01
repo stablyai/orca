@@ -8,7 +8,8 @@ const QUEUED_EDIT_LEASE_RENEW_MS = 30_000
 
 export type QueuedEditLease = {
   acquired: Promise<AgentSessionQueuedMessageEditHoldResult>
-  end: () => void
+  /** Lets the queue have the message again, once `after` has settled. */
+  end: (after?: Promise<unknown>) => void
 }
 
 export type QueuedEditLeaseLoss = {
@@ -68,13 +69,15 @@ export function startQueuedEditLease(args: {
   void acquired.then(keepAlive, failed)
   const lease: QueuedEditLease = {
     acquired,
-    end: () => {
+    end: (after) => {
       if (ended) {
         return
       }
       ended = true
       clearTimeout(timer)
       chain = chain
+        .then(() => after)
+        .catch(() => undefined)
         .then(() => call('release'))
         .catch((error: unknown) => {
           console.warn('[queued-message-edit] edit hold release failed', error)
