@@ -25101,7 +25101,10 @@
       "modeLatestStatus": "最新の状況（推奨）",
       "modeFullTranscript": "完全なトランスクリプト",
       "modeFullCost": "時間がかかり、プランや API クレジットを多く消費します。",
-      "startSessionSentence": "セッションを開始"
+      "startSessionSentence": "セッションを開始",
+      "sentShort": "{{agent}} にコンテキストを送信しました",
+      "openWorkspaceNamed": "{{workspace}} を開く",
+      "openWorkspace": "開く"
     },
     "terminalPane": {
       "TerminalContextMenu": {
@@ -28385,6 +28388,11 @@
       "loading": "サブモジュールの変更を読み込み中…",
       "empty": "サブモジュールに変更はありません",
       "loadFailed": "サブモジュールの変更を読み込めませんでした"
+    },
+    "detachedHead": {
+      "sidebarLabel": "分離 HEAD @ {{head}}",
+      "label": "分離 HEAD · {{head}}",
+      "tooltip": "{{head}} にある分離 HEAD"
     },
     "branchPicker": {
       "switch": "ブランチを切り替え: {{branch}}",
@@ -36870,6 +36878,15 @@
     "loading": "読み込み中…",
     "choose": "選択…",
     "automaticHelp": "セッションの合間に対応する CLI を更新",
+    "automaticDefaultHelp": "Claude Code を更新します。さらに追加するには、もう一度選択してください。",
+    "autoHelpLabel": "Agent CLI の自動更新について",
+    "autoHelpTitle": "「自動更新」の対象",
+    "autoHelpScope": "ペアリング済みのサーバーを含め、macOS と Linux でセッションの合間に実行されます。",
+    "autoHelpDefaultLabel": "デフォルト",
+    "autoHelpDefaultBody": "ネイティブインストールの Claude Code。",
+    "autoHelpExplicitLabel": "「自動更新」を選択した後",
+    "autoHelpExplicitBody": "検証済みの OpenCode 2 のインストール、macOS の Claude Code アプリバンドル、Apple シリコン搭載 Mac で npm を使って ~/.local にインストールした Codex も対象です。",
+    "autoHelpManualNote": "その他の CLI、パッケージマネージャーによるその他のインストール、Windows 上のインストールは手動で更新してください。",
     "automaticOnceChosen": "自動的に更新するには、設定で「{{mode}}」をもう一度選択してください: {{clis}}",
     "veto": "{{host}} では自動更新を利用できません",
     "saved": "保存済み",
