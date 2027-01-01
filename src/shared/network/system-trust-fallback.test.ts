@@ -1,4 +1,5 @@
 import { generateKeyPairSync, sign, type KeyPairKeyObjectResult } from 'node:crypto'
+import { once } from 'node:events'
 import { createServer as createHttpServer } from 'node:http'
 import {
   createServer as createHttpsServer,
@@ -244,33 +245,42 @@ describe('cancelling an open handshake closes it and dials no more', () => {
       }
     ],
     ['target behind a proxy', (silent) => tunnelTo(`http://127.0.0.1:${silent}`, ignore)]
-  ])('%s', async (_name, start) => {
-    let connections = 0
-    let closed = ignore
-    let heard = ignore
-    const sawHandshake = new Promise<void>((resolve) => (heard = resolve))
-    const sawClose = new Promise<void>((resolve) => (closed = resolve))
-    const silent = createServer((socket) => {
-      connections += 1
-      socket.on('error', ignore).on('close', closed)
-      socket.on('data', (data) => {
-        if (data.toString('latin1').startsWith('CONNECT')) {
-          socket.write('HTTP/1.1 200 OK\r\n\r\n')
-        } else {
-          heard()
-        }
+  ])(
+    '%s',
+    async (_name, start) => {
+      let connections = 0
+      let closed = ignore
+      let heard = ignore
+      const sawHandshake = new Promise<void>((resolve) => (heard = resolve))
+      const sawClose = new Promise<void>((resolve) => (closed = resolve))
+      const silent = createServer((socket) => {
+        connections += 1
+        socket.on('error', ignore).on('close', closed)
+        socket.on('data', (data) => {
+          if (data.toString('latin1').startsWith('CONNECT')) {
+            socket.write('HTTP/1.1 200 OK\r\n\r\n')
+          } else {
+            heard()
+          }
+        })
       })
-    })
-    await new Promise<void>((resolve) => silent.listen(0, '127.0.0.1', resolve))
-    const address = silent.address()
-    const cancel = start(typeof address === 'object' && address ? address.port : 0)
-    await sawHandshake
-    cancel()
-    await sawClose
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(connections).toBe(1)
-    silent.close()
-  })
+      await new Promise<void>((resolve) => silent.listen(0, '127.0.0.1', resolve))
+      const address = silent.address()
+      const silentPort = typeof address === 'object' && address ? address.port : 0
+      const cancel = start(silentPort)
+      await sawHandshake
+      cancel()
+      await sawClose
+      // A second dial would have started before the close was seen, so it would be accepted before this one.
+      const last = connect(silentPort, '127.0.0.1')
+      await once(silent, 'connection')
+      expect(connections).toBe(2)
+      last.destroy()
+      silent.close()
+      // Well below the 15 seconds after which a forgotten dial ends by itself.
+    },
+    5_000
+  )
 })
 
 it('opens secure WebSockets that need the system list, direct and through both kinds of proxy', async () => {
