@@ -1,3 +1,5 @@
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import { Server } from 'lucide-react'
 import { usePublishedMachineName } from '@/components/machine-identity/use-published-machine-name'
 import { cn } from '@/lib/class-names'
@@ -35,14 +37,32 @@ function Computer({
       {name}
     </span>
   )
-  return chat ? (
-    <NativeChatMoveButton chat={chat} repoId={repoId} name={name}>
-      {text}
-    </NativeChatMoveButton>
-  ) : (
+  const label = (
     <span className={cn('min-w-0 max-w-40 shrink items-center gap-1', hiddenWhenNarrow)}>
       <Server className="size-3 shrink-0" aria-hidden />
       {text}
     </span>
   )
+  return chat ? (
+    <ChatMoveWorkerGuard sessionId={chat.sessionId} label={label}>
+      <NativeChatMoveButton chat={chat} repoId={repoId} name={name}>
+        {text}
+      </NativeChatMoveButton>
+    </ChatMoveWorkerGuard>
+  ) : (
+    label
+  )
+}
+
+function ChatMoveWorkerGuard({
+  sessionId,
+  label,
+  children
+}: {
+  sessionId: string
+  label: React.JSX.Element
+  children: React.JSX.Element
+}): React.JSX.Element {
+  const worker = useAppStoreEntry('runtimeAgentOrchestrationByPaneKey', chatPaneKey(sessionId))
+  return worker ? label : children
 }

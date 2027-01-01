@@ -1,14 +1,17 @@
 // @vitest-environment happy-dom
 import { render, cleanup } from '@testing-library/react'
 import { createElement, Fragment } from 'react'
+import type * as React from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { useMovableStructuredChat } from './use-movable-structured-chat'
-import { useMovableChat } from './NativeChatMoveButton'
+import { NativeChatMoveContext } from './native-chat-move-context'
+import { NativeChatComposerComputer } from '../composer/controls/NativeChatComposerComputer'
 import { createChatMoveChecks } from './chat-move-checks'
 
 import { NativeChatMoveHosts } from './NativeChatMoveHosts'
 const work = vi.hoisted(() => ({
-  selectors: 0,
+  workerReads: 0,
+  paired: false,
   classifications: 0,
   environments: Array.from({ length: 10 }, () => ({
     get sshAccess() {
@@ -17,15 +20,25 @@ const work = vi.hoisted(() => ({
     }
   }))
 }))
-vi.mock('@/store/use-app-store-keys', () => ({
-  useAppStoreKeyWhen: (enabled: boolean) => (enabled ? work.environments : null),
-  useAppStoreEntry: (_field: string, id: string | null) => {
-    if (id !== null) {
-      work.selectors++
-    }
+// Sample one client snapshot per render, independent of React's development rechecks.
+vi.mock('react', async (load) => ({
+  ...(await load<typeof React>()),
+  useSyncExternalStore: (_subscribe: unknown, read: () => unknown) => read()
+}))
+vi.mock('@/store', () => ({
+  useAppStore: {
+    getState: () => ({
+      runtimeEnvironments: work.paired ? [{ id: 'desktop' }] : work.environments,
+      get runtimeAgentOrchestrationByPaneKey() {
+        work.workerReads++
+        return {}
+      }
+    })
   }
 }))
-vi.mock('@/app-shell/platform/web-client-location', () => ({ isWebClientLocation: () => false }))
+vi.mock('@/components/machine-identity/use-published-machine-name', () => ({
+  usePublishedMachineName: () => 'Laptop'
+}))
 vi.mock('@/app-shell/startup/lazy-with-retry', () => ({ lazyWithRetry: () => null }))
 vi.mock('@/i18n/use-translate', () => ({ useTranslate: () => () => '' }))
 afterEach(cleanup)
@@ -34,32 +47,43 @@ function Pane() {
     pane: { sessionId: 'chat-test', target: { kind: 'local' }, agent: 'claude' },
     stays: true
   })
-  const footer = useMovableChat(true)
-  return chat || footer ? 'offered' : null
+  return createElement(
+    NativeChatMoveContext,
+    { value: chat },
+    createElement(NativeChatComposerComputer, {
+      hostId: 'local',
+      name: 'Laptop',
+      repoId: undefined,
+      canMove: true,
+      hiddenWhenNarrow: ''
+    })
+  )
 }
 it.each([10, 100])('does no per-pane eligibility work without a move host at %i panes', (count) => {
-  work.selectors = work.classifications = 0
-  const panes = createElement(
-    Fragment,
-    null,
-    ...Array.from({ length: count }, (_, key) => createElement(Pane, { key }))
-  )
-  const view = render(createElement(NativeChatMoveHosts, { enabled: false }, panes))
-  expect(work).toMatchObject({ selectors: 0, classifications: 0 })
-  view.rerender(createElement(NativeChatMoveHosts, { enabled: true }, panes))
-  expect(work).toMatchObject({ selectors: 0, classifications: 10 })
-  work.classifications = 0
-  view.rerender(
+  work.paired = false
+  work.workerReads = work.classifications = 0
+  const panes = () =>
     createElement(
-      NativeChatMoveHosts,
-      {
-        enabled: true
-      },
-      createElement(Fragment, { key: 'new' }, panes)
+      Fragment,
+      null,
+      ...Array.from({ length: count }, (_, key) => createElement(Pane, { key }))
     )
-  )
-  expect.soft(view.container.textContent).toBe('')
-  expect(work).toMatchObject({ selectors: 0, classifications: 0 })
+  const view = render(createElement(NativeChatMoveHosts, { enabled: false }, panes()))
+  expect.soft(work.workerReads, 'disabled').toBe(0)
+  expect(work.classifications).toBe(0)
+  work.workerReads = 0
+  view.rerender(createElement(NativeChatMoveHosts, { enabled: true }, panes()))
+  expect.soft(work.workerReads, 'unpaired').toBe(0)
+  expect(work.classifications).toBe(10)
+  work.classifications = 0
+  work.workerReads = 0
+  view.rerender(createElement(NativeChatMoveHosts, { enabled: true }, panes()))
+  expect(work.classifications).toBe(0)
+  expect.soft(work.workerReads).toBe(0)
+  work.paired = true
+  work.workerReads = 0
+  view.rerender(createElement(NativeChatMoveHosts, { enabled: true }, panes()))
+  expect(work.workerReads).toBe(count)
 })
 
 it.each([10, 100])(
