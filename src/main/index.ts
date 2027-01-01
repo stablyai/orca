@@ -224,7 +224,7 @@ if (preflightReady) {
   configureRemoteRuntimeE2EEV2HostLatch(app.getPath('userData'))
   // A launch restore is passive: it never boots a WSL host's distro, so drop the old wake list.
   if (process.platform === 'win32') {
-    void import('./wsl/host-lifecycle/wsl-host-early-wake').then(
+    void import('./wsl/host-lifecycle/connecting/wsl-host-early-wake').then(
       ({ deleteLegacyWslHostWakeList }) => deleteLegacyWslHostWakeList(app.getPath('userData'))
     )
     // Sync WSL readers wait on this verdict instead of spawning wsl.exe; answer it early.

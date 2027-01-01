@@ -6,7 +6,7 @@ import { repairPaneWebglCanvasDpr } from '@/lib/pane-manager/terminal-rendering/
 import { requestStablePaneFit } from '@/lib/pane-manager/terminal-fit/pane-fit-resize-observer'
 import { recordTerminalFreezeBreadcrumb } from '@/lib/pane-manager/render-health/terminal-freeze-breadcrumbs'
 import type { IDisposable } from '@xterm/xterm'
-import { watchDevicePixelRatio } from '@/lib/device-pixel-ratio-watch'
+import { watchDevicePixelRatio } from '@/lib/dom/device-pixel-ratio-watch'
 import {
   isDocumentVisibilityProvenStale,
   isWindowNativelyHidden,

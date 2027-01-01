@@ -16,7 +16,7 @@ import type {
 } from './external-conversation-reply-fill'
 import type { AgentJournalItemBody } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import type { ConnectorWorkLink } from '../../shared/connector-work-link-contract'
+import type { ConnectorWorkLink } from '../../shared/connectors/connector-work-link-contract'
 import { BOT_QUIET_MARKER } from '../../shared/bot-quiet-result'
 import { connectorReplyWords } from '../../shared/agent-session/journal/journal-connector-reply-turn'
 import { isSlackDirectMessage } from '../../shared/connectors/slack-direct-message'

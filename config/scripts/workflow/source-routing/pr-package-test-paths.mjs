@@ -201,6 +201,7 @@ export const WINDOWS_PACKAGE_PREFIXES = [
 
 // The package tests (windows) job's "Test Windows-specific boundaries" step runs exactly these files.
 export const WINDOWS_BOUNDARY_TESTS = [
+  'src/main/bots/github/bot-github-stand-in.test.ts',
   'src/main/windows/windows-job-suspended-child-pipe-access.win32.test.ts',
   'src/main/git/command-runner/git-inherited-output.win32.test.ts',
   'src/main/git/command-runner/git-worker-loss-fences.win32.test.ts',
@@ -250,7 +251,7 @@ export const WINDOWS_BOUNDARY_TESTS = [
   'src/main/daemon/executable-host/windows/testing/daemon-host-relocation.test.ts',
   'src/main/filesystem/open-file-check.test.ts',
   'src/main/grok/windows-grok-hook-script.test.ts',
-  'src/main/managed-server/install/remote-install-lock-holder-commands.test.ts',
+  'src/main/managed-server/install/install-lock/remote-install-lock-holder-commands.test.ts',
   'src/main/providers/shell-launch/windows/shell-fallback-chain.test.ts',
   'src/main/pty/shell-startup/omp-shell-wrapper.test.ts',
   'src/shared/shell/launch/powershell-native-argument.windows.test.ts'
@@ -308,7 +309,7 @@ const WINDOWS_BOUNDARY_PREFIXES = [
   'src/main/external-editors/external-editor-launch',
   'src/main/filesystem/open-file-check',
   'src/main/grok/windows-grok-hook-script',
-  'src/main/managed-server/install/remote-install-lock-',
+  'src/main/managed-server/install/install-lock/remote-install-lock-',
   'src/main/managed-server/install/remote-windows-script-file',
   'src/main/orca-profiles/',
   'src/main/persistence/profile-state/',

@@ -44,7 +44,7 @@ vi.mock('../../managed-server/migration/linking/orcad-server-repositories', () =
   listRemoteOrcadRepositories: vi.fn(async () => [])
 }))
 vi.mock('../../managed-server/migration/linking/orcad-server-folder-workspaces', () => ({
-  listRemoteOrcadFolderCatalog: vi.fn(async () => ({ folderWorkspaces: [] }))
+  listRemoteOrcadFolderCatalog: vi.fn(async () => ({ folderWorkspaces: [], projectGroups: [] }))
 }))
 
 it('expects the server that answered, not the one the host ran before this connect', async () => {

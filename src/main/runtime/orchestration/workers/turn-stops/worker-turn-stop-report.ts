@@ -68,7 +68,7 @@ export type WorkerTurnStop = {
    *  is still not ready; a reused terminal's start waits however long the person takes. */
   blockedStart?: { screen: string; readyBy?: number }
   /** For `start-unconfirmed`: where the brief waits, which decides how to check it. */
-  startSurface?: 'terminal' | 'chat'
+  startSurface?: 'terminal' | 'chat' | 'argv'
   /** For `start-unconfirmed`: when the brief and its Enter went in, and what the terminal showed since. */
   startEvidence?: UnconfirmedStartEvidence
   /** How its going away settled the Dispatch; absent while the Dispatch stays open. */
@@ -103,6 +103,8 @@ export type WorkerRequestError = {
   kind?: string
   /** Minimum CLI release from `modelUnavailableUpdate`, when the error sentence already advises updating. */
   agentUpdate?: string
+  /** Claude's gateway refused the model, so updating the CLI would not help. */
+  gatewayModelRefusal?: true
   /** A usage limit's reset and, when Orca continues the worker by itself, when (epoch ms). */
   usageLimit?: UsageLimitFacts
   /** Orca automatically continued this worker once after the error; normal status notice, not an action alert. */

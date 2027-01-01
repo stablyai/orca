@@ -4,6 +4,7 @@ import { createMobileNativeChatReadingHold } from '../transcript/viewport/mobile
 import { connectMobileNativeChatScrollGesture } from '../transcript/viewport/mobile-native-chat-scroll-gesture'
 import {
   externalAllowance,
+  pinStateCard,
   composerGroupOf as groupOf,
   fittingComposerSurface,
   revealComposerSurface,
@@ -71,13 +72,17 @@ export function connectMobileNativeChatLowerScroll(
       lastMaximum = maximum()
     }
   }
+  const measure = () => {
+    const allowance = externalAllowance(root)
+    onGeometry(viewport.clientHeight, allowance - pinStateCard(viewport, allowance))
+  }
   const reconcile = () => {
     frame = null
     if (disposed || gatedLayout.active()) {
       return
     }
     observeOuterMovement()
-    onGeometry(viewport.clientHeight, externalAllowance(root))
+    measure()
     if (gesture.active() || settling || viewport.scrollTop < 0 || viewport.scrollTop > maximum()) {
       return
     }
@@ -280,7 +285,7 @@ export function connectMobileNativeChatLowerScroll(
   viewport.addEventListener('input', onInput)
   viewport.addEventListener('scroll', onScroll, true)
   viewport.addEventListener('scrollend', onScrollEnd)
-  onGeometry(viewport.clientHeight, externalAllowance(root))
+  measure()
   ;(focused() ? reveal : schedule)()
   return {
     reveal,
