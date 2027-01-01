@@ -109,6 +109,7 @@ export function useMobileStructuredSendWithOutcome(args: {
   accept: MobileStructuredSends['accept']
   acknowledge: MobileStructuredSends['acknowledge']
   reject: MobileStructuredSends['reject']
+  acknowledgeQueued: MobileStructuredSends['acknowledgeQueued']
   holdUnconfirmed: MobileStructuredSends['holdUnconfirmed']
   commandPending: { current: boolean }
   onClearSent: () => () => void
@@ -164,8 +165,8 @@ export function useMobileStructuredSendWithOutcome(args: {
       if (a.client !== originClient || a.sessionId !== originSessionId) {
         return 'rejected'
       }
-      const { accept, acknowledge, agent, client, enabled, reject, holdUnconfirmed, onSendError } =
-        a
+      const { accept, acknowledge, acknowledgeQueued, reject, holdUnconfirmed } = a
+      const { agent, client, enabled, onSendError } = a
       const { commandPending, commandsWait, controller, onClearSent, sendsOut, sessionCommands } = a
       const { queueSendsNext, sessionId, stateRef, stopping, hostSupport } = a
       const switchCapable = hostSupport?.switchProvider === true
@@ -324,6 +325,8 @@ export function useMobileStructuredSendWithOutcome(args: {
         clientMessageId: intent?.clientMessageId ?? structuredSessionOperationId(),
         body,
         queuedAt: Date.now(),
+        delivery: sendControl.delivery,
+        targetAgent: sendControl.targetSelection?.agent,
         options: sendControl.options,
         selection: sendControl.selection,
         afterSequence: stateRef.current.cursor?.sequence,
@@ -348,8 +351,10 @@ export function useMobileStructuredSendWithOutcome(args: {
         onError: onSendError,
         hostUpdate
       })
-      if (outcome === 'rejected' || outcome === 'queued') {
+      if (outcome === 'rejected') {
         reject(send.clientMessageId)
+      } else if (outcome === 'queued') {
+        acknowledgeQueued(send.clientMessageId)
       } else if (outcome === 'unknown') {
         holdUnconfirmed(send.clientMessageId, () => onSendError(sendCopy.unconfirmedSendMessage()))
       }
