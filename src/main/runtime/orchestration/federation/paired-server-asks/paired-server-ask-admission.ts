@@ -1,5 +1,6 @@
-// An ask a paired server's agent sent an agent here is admitted as the owner's own mail, through
-// the peer-mail bot path, once allowed or approved; the waiting row goes in the admission's write.
+// An ask a paired server's agent sent an agent here is admitted through the peer-mail bot path, once
+// allowed or approved, as the owner's own mail, or as that of whoever shared the server's agent with
+// them; the waiting row goes in the admission's write.
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { OrchestrationError } from '../../orchestration-error'
 import { ClientAskPayload } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
@@ -14,6 +15,8 @@ import {
   type PairedServerAskRow
 } from '../../db/federation/paired-server-asks-store'
 import { declineHeldPairedServerAsk, safeJson } from './paired-server-ask-import'
+import { sharedHostKey } from '#shared/remote-runtime/pairing/shared-host-keys'
+import type { BotRequestPerson } from '#shared/bots/access/bot-acts-for'
 import { toSafeDisplayLine } from '../../../../../shared/text/display-text-safety'
 import { pairedServerLabel } from './paired-server-display-name'
 
@@ -21,6 +24,21 @@ import { pairedServerLabel } from './paired-server-display-name'
 const admitting = new Set<string>()
 
 class AskNoLongerAdmitted extends Error {}
+
+/** Whoever shared the agent of a shared host. Their account is not known here, so the share names them. */
+function sharerOf(environmentId: string): BotRequestPerson {
+  const name = toSafeDisplayLine(sharedHostKey(environmentId)?.ownerName ?? '')
+  return {
+    kind: 'person',
+    source: 'orca',
+    userId: environmentId,
+    ...(name ? { name } : {}),
+    workspaceId: null,
+    role: 'member',
+    relayed: true,
+    asked: true
+  }
+}
 
 async function admit(runtime: OrcaRuntimeService, row: PairedServerAskRow): Promise<void> {
   const db = runtime.parts.orchestration.getOrchestrationDb()
@@ -70,11 +88,12 @@ async function admit(runtime: OrcaRuntimeService, row: PairedServerAskRow): Prom
         verifiedHostId,
         teammate: stripBotIdentity
       }),
-      // Asks a server sends this computer are admitted as its own bot mail is, whoever's they are.
       null,
       {
         environmentId: row.environment_id,
         serverName,
+        // A server no longer known may have been a shared host, so it isn't read as the owner's.
+        ...(stripBotIdentity ? { sharedBy: sharerOf(row.environment_id) } : {}),
         alsoOnAdmitted: () => {
           if (dropped) {
             return

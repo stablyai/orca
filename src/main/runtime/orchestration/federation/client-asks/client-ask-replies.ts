@@ -11,6 +11,8 @@ type SentClientAsk = {
   threadId: string | null
   /** Only a question awaits word; `open` until it is settled. */
   question: { open: boolean } | null
+  /** Sent to a paired server, which took it at once (`send --on`). */
+  delivered: boolean
 }
 
 const text = (value: unknown): string | null => (typeof value === 'string' ? value : null)
@@ -20,10 +22,16 @@ type SentClientItem = SentClientAsk | { repliedTo: string | null }
 /** A question or handoff this Orca sent, the two that have cards, or its reply to returned mail. */
 function sentClientItem(db: OrchestrationDb, messageId: string): SentClientItem | null {
   const question = db.db
-    .prepare('SELECT thread_id, awaiting FROM peer_questions_out WHERE message_id = ?')
+    .prepare(
+      'SELECT thread_id, awaiting, environment_id FROM peer_questions_out WHERE message_id = ?'
+    )
     .get(messageId)
   if (question) {
-    return { threadId: text(question.thread_id), question: { open: question.awaiting === 1 } }
+    return {
+      threadId: text(question.thread_id),
+      question: { open: question.awaiting === 1 },
+      delivered: !isClientEnvironment(text(question.environment_id))
+    }
   }
   // CROSS JOIN keeps the order: each conversation's index probe, never a scan of every relayed item.
   const item = db.db
@@ -43,7 +51,7 @@ function sentClientItem(db: OrchestrationDb, messageId: string): SentClientItem 
   }
   return item.kind === 'client_reply'
     ? { repliedTo: text(item.reply_to) }
-    : { threadId: text(item.thread_id), question: null }
+    : { threadId: text(item.thread_id), question: null, delivered: false }
 }
 
 /** The ask a named message is or continues, back through this Orca's replies and the mail each
@@ -94,7 +102,7 @@ export function requestNamed(replyTo: unknown, payload: string | null): string |
 export function clientAskReplies(
   db: OrchestrationDb,
   messageId: string
-): { question: { open: boolean } | null; replies: ClientAskReply[] } {
+): Pick<SentClientAsk, 'question' | 'delivered'> & { replies: ClientAskReply[] } {
   // A reset forgets handoffs but keeps their replies, so one without a record still reads its thread.
   const sent = sentClientItem(db, messageId)
   const ask = sent && !('repliedTo' in sent) ? sent : null
@@ -112,7 +120,7 @@ export function clientAskReplies(
     .all(messageId, ask?.threadId ?? messageId)
     .filter((row) => {
       // Orca's own notice that a question's pairing ended came over no conversation.
-      if (!question && !isClientEnvironment(text(row.environment_id))) {
+      if (!question && row.environment_id === null) {
         return false
       }
       const named = requestNamed(row.reply_to, text(row.payload))
@@ -125,6 +133,8 @@ export function clientAskReplies(
     })
   return {
     question,
+    // Only a question or an ask a computer pulls is kept here, so a handoff with neither was delivered.
+    delivered: ask?.delivered ?? true,
     replies: replies.map((row) => ({
       id: String(row.id),
       body: String(row.body),
