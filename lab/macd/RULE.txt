@@ -676,3 +676,7 @@ EARLY   Added before its run, asked for by the coordinator. Explains the two una
           Lost requests: 0 of 20 on v1.4.329, 1 of 20 on 1501 (block 5, 0). There "front" stayed in front with its text, and a click brought "live" up. Under 3 on both, so the lost case is
           undecided on both by the rule. In 7 (v1.4.329) and 10 (1501) relaunches the first request wasn't confirmed and came back after about 10 s; the script asked again, which the rule
           didn't say. What the first one answered was not recorded.
+
+ENDS HOURLY, result  Run 53181497293 (43ff572553a3), job 164686177961, macOS 15.8.3 arm64: every judged line held in both rounds, no FAIL line, every service on Bun under launchd. The app log has the
+          line exactly 4 times in the whole run, one for each SIGKILL (2 found=live, 2 found=next_start). The next service was on Node after all 4, the existing fallback.
+          Not covered: that telemetry accepts the row, macOS 26, Intel, the time to a usable terminal on Bun.
