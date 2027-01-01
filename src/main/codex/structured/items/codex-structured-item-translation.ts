@@ -286,7 +286,7 @@ export function codexItemBody(item: CodexThreadItem): AgentJournalItemBody | nul
   return codexJournalItem(item).body
 }
 
-export function codexStreamingMessageBody(text: string): AgentJournalItemBody {
+function codexStreamingMessageBody(text: string): AgentJournalItemBody {
   return {
     kind: 'message',
     role: 'assistant',

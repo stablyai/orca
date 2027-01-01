@@ -59,14 +59,12 @@ function GroupHooksEditor({
   support: ProjectGroupHookSupport
 }): React.JSX.Element | null {
   const hostId = getRepoExecutionHostId(group)
-  const { inspection, saving, fieldset, updateHookSettings } = useGroupHookSettings(
+  const { hookSettings, inspection, saving, updateHookSettings } = useGroupHookSettings(
     group,
     hostId,
     support
   )
-  const owner = projectGroupHookOwner(
-    inspection ? { ...group, hookSettings: inspection.hookSettings } : group
-  )
+  const owner = projectGroupHookOwner({ ...group, hookSettings })
   const [repos, groups, platform] = useAppStoreWithHostStatuses((state, statuses) => {
     const facts = getFolderWorkspaceAgentLaunchFact(state, statuses, group)
     return [
@@ -94,11 +92,7 @@ function GroupHooksEditor({
   return (
     <div className="min-w-0 space-y-5">
       {canUpgradeToMultiRepoProject ? <MultiRepoUpgradeBanner group={group} /> : null}
-      <fieldset
-        ref={fieldset}
-        disabled={support.pending || !inspectionReady || saving}
-        className="min-w-0"
-      >
+      <fieldset disabled={support.pending || !inspectionReady || saving} className="min-w-0">
         <RepositoryHooksSection
           repo={owner}
           showArchive={yamlPresentation.archive}

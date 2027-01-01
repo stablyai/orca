@@ -1,4 +1,5 @@
 import type { Translate } from '../../i18n/mobile-i18n'
+import { missingMethodText } from '../../transport/rpc/mobile-method-unavailable'
 
 export type LoadErrorDescription = {
   message: string
@@ -84,7 +85,8 @@ export function describeLoadError(
     }
   }
   if (isRaw(raw, longest)) {
-    return { message: systemErrorOf(raw, t) ?? generic, details: raw }
+    const known = missingMethodText(error, t) ?? systemErrorOf(raw, t)
+    return { message: known ?? generic, details: raw }
   }
   return { message: raw, details: null }
 }

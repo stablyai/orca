@@ -193,7 +193,7 @@ export function disarmSupervised(entry: Supervised): void {
 }
 
 /** An idle stop waits only for the user; any other stop also for a running distro (#46567). */
-export function deferSupervisedUntilRunning(
+function deferSupervisedUntilRunning(
   entry: Supervised,
   deps: Pick<WslOrcadLivenessDependencies, 'wasIdleStopped' | 'deferUntilRunning'>,
   verify: () => unknown

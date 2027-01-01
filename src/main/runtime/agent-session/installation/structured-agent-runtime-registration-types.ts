@@ -99,7 +99,7 @@ export type StructuredAgentModelCatalogContext = {
   environment: StructuredAgentAdapterContext['environment']
 }
 
-export type StructuredAgentLaunchCheck = {
+type StructuredAgentLaunchCheck = {
   /** The binary and env a launch from `env` runs; throws the launch's own pre-spawn refusal. */
   resolveLaunch: (
     env: Record<string, string>,

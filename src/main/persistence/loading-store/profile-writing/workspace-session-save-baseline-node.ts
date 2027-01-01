@@ -25,7 +25,7 @@ export function isPlainContainer(value: unknown): value is Record<string, unknow
   )
 }
 
-export function serializableKeys(value: Record<string, unknown>): string[] {
+function serializableKeys(value: Record<string, unknown>): string[] {
   const keys: string[] = []
   for (const key of Object.keys(value)) {
     const child = value[key]

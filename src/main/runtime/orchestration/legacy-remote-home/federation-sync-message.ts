@@ -14,7 +14,7 @@ import {
   PROVIDER_TURN_FAILURE_KINDS
 } from '../db/dispatch-context/dispatch-worker-result'
 
-export type RelayedMessage = {
+type RelayedMessage = {
   from: string
   subject: string
   body: string

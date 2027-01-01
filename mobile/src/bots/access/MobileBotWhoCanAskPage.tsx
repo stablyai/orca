@@ -3,18 +3,18 @@
 // gives it asks first.
 import { useState, type ReactNode } from 'react'
 import { View } from 'react-native'
-import { BOT_MAX_MEMBERS, botMemberSource, type BotMember } from '../../../../src/shared/bot-types'
-import { newBotMembers } from '../../../../src/shared/bots/access/bot-access-request'
+import { BOT_MAX_MEMBERS, botMemberSource, type BotMember } from '#shared/bot-types'
+import { newBotMembers } from '#shared/bots/access/bot-access-request'
 import {
   botMemberKey,
   type BotMemberChanges,
   type BotMemberTicks
-} from '../../../../src/shared/bots/access/bot-member-ticks'
-import { readBotMembersFull } from '../../../../src/shared/bots/access/bot-member-capacity'
-import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
-import type { BotUpdateParams } from '../../../../src/shared/rpc-contract/bots-params'
+} from '#shared/bots/access/bot-member-ticks'
+import { readBotMembersFull } from '#shared/bots/access/bot-member-capacity'
+import type { ConnectorAccessRequest } from '#shared/connector-bot-access-contract'
+import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
-import { CONNECTOR_SOURCE_NAMES } from '../../../../src/shared/connectors/external-conversation-link'
+import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
 import { ListGroup, SectionHeader } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
@@ -24,7 +24,7 @@ import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-t
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { botSharedApproves } from '../../../../src/shared/bots/access/bot-access-grant'
+import { botSharedApproves } from '#shared/bots/access/bot-access-grant'
 import type { PhoneAccessBot } from './bot-access-request-copy'
 import { MobileBotAccessDecisionContent } from './MobileBotAccessDecision'
 import { botUpdate, memberRemoval, type SheetBot } from '../core/bot-sheet-operations'

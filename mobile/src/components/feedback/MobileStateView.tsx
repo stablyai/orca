@@ -2,7 +2,6 @@ import { useState, type ReactNode } from 'react'
 import {
   ActivityIndicator,
   Pressable,
-  StyleSheet,
   Text,
   View,
   type StyleProp,
@@ -174,6 +173,14 @@ export function MobileStateButton({
   )
 }
 
+// A finger's 44 pt around one small line; the page ignores hitSlop.
+const detailsTarget = {
+  paddingVertical: 13,
+  marginVertical: -13,
+  paddingHorizontal: 12,
+  marginHorizontal: -12
+} as const
+
 export function MobileStateDetails({
   details,
   style
@@ -187,9 +194,8 @@ export function MobileStateDetails({
   return (
     <>
       <Pressable
-        style={({ pressed }) => pressed && pressedStyle}
+        style={({ pressed }) => [detailsTarget, pressed && pressedStyle]}
         onPress={() => setOpen(!open)}
-        hitSlop={8}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
       >
@@ -342,27 +348,23 @@ const stylesSheet = themedStyleSheet((colors) => ({
   detailsInLine: { maxWidth: undefined, textAlign: 'left' },
   action: {
     marginTop: spacing.sm,
-    minHeight: 32,
+    minHeight: 44,
     justifyContent: 'center',
-    paddingHorizontal: 14,
-    borderRadius: radii.control,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle,
-    backgroundColor: colors.bgRaised
+    paddingHorizontal: spacing.xl,
+    borderRadius: radii.button,
+    backgroundColor: colors.translucentFill
   },
   actionTarget: {
     marginTop: spacing.sm - ACTION_TARGET_PADDING,
     paddingVertical: ACTION_TARGET_PADDING
   },
   actionInTarget: { marginTop: 0 },
-  // bgRaised is a dark group's own fill, so the edge alone draws it there, as a line button.
-  actionInRow: { marginTop: 0, borderColor: colors.floatingCardBorder },
+  actionInRow: { marginTop: 0 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: spacing.sm },
   actionPressed: { opacity: feedback.pressedOpacity },
   actionDisabled: { opacity: 0.5 },
   actionText: {
-    color: colors.textPrimary,
-    fontSize: 13,
-    fontWeight: '600'
+    ...type.button,
+    color: colors.textPrimary
   }
 }))

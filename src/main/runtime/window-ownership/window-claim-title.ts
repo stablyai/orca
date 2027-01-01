@@ -29,7 +29,7 @@ import type { CatalogBotGroupRef } from './runtime-window-ownership-bot-catalog'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import type { PairedServerRowsProducer } from '../sidebar-inputs/workspace-rows/paired-server-rows-producer'
 
-export type DescribeWindowClaimTitleOptions = {
+type DescribeWindowClaimTitleOptions = {
   readonly floatingTerminalLabel?: string
 }
 

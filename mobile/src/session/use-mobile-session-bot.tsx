@@ -4,11 +4,8 @@ import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import {
   BOTS_ITEMS_RUNTIME_CAPABILITY,
   BOTS_MOBILE_RUNTIME_CAPABILITY
-} from '../../../src/shared/bot-runtime-capabilities'
-import {
-  botItemPaneKey,
-  botItemUidOfPaneKey
-} from '../../../src/shared/bots/chats/bot-notification-pane-keys'
+} from '#shared/bot-runtime-capabilities'
+import { botItemPaneKey, botItemUidOfPaneKey } from '#shared/bots/chats/bot-notification-pane-keys'
 import type { BotPanelOpen } from '../bots/panel/MobileBotPanel'
 import {
   BOT_ITEMS_OPEN_PANE_KEY,
@@ -24,14 +21,14 @@ import {
 import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
 import { botHomeChatReset, botSessionStart } from '../bots/core/bot-sheet-operations'
 import { mobileAgentSessionRefusalText } from './native-chat/agent-session/mobile-agent-session-refusal-text'
-import { readAgentSessionErrorRefusal } from '../../../src/shared/agent-session/failures/agent-session-write-failure'
+import { readAgentSessionErrorRefusal } from '#shared/agent-session/failures/agent-session-write-failure'
 import { readHostNewChatAgents } from '../bots/create/new-bot-host-reads'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { isBotAgent, type BotAgent } from '../../../src/shared/bot-types'
+import { isBotAgent, type BotAgent } from '#shared/bot-types'
 import {
   hostBotSideChatAgents,
   type BotNewChatAgent
-} from '../../../src/shared/bots/settings/bot-agent-choices'
+} from '#shared/bots/settings/bot-agent-choices'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { botStatusLine } from '../bots/host-bot-row-facts'
 import { botHomeWorktreeId, hostBotsKey } from '../bots/core/host-bots-read'

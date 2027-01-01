@@ -3,8 +3,8 @@ import {
   MOBILE_RELAY_HOST_ROWS_SERVER_DELTA_RUNTIME_CAPABILITY,
   MOBILE_RELAY_HOST_ROWS_TOO_LARGE_RUNTIME_CAPABILITY,
   MOBILE_RELAY_HOST_WORKTREE_DELTAS_RUNTIME_CAPABILITY
-} from '../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
-import { THREAD_RECORDS_RUNTIME_CAPABILITY } from '../../../src/shared/remote-runtime/protocol/mobile-runtime-capabilities'
+} from '#shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import { THREAD_RECORDS_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/mobile-runtime-capabilities'
 import { noteRowSnoozes } from '../agents/threads/thread-snooze-deadlines'
 import type { NO_HOST_LIST_INPUT } from '../host-screen/catalog/host-list-queries'
 import { defineHostQuery } from '../query/host-query'

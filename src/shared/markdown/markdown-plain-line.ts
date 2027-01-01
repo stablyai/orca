@@ -1,3 +1,4 @@
+import { isGitHubCalloutMarker } from './github-callout-marker-line'
 import { GLOB_DOUBLE_STAR_PATTERN, replaceQuotedGlobs } from './markdown-glob-stars'
 import { replaceInlineCodeSpans } from './markdown-inline-code-spans'
 import { findDunderEnd } from './markdown-plain-delimiters'
@@ -205,7 +206,7 @@ function plainLine(
 /** The first line of `text` with words, as plain words, or ''. `lineLimit` bounds the Markdown pass on one
  *  huge line; `skipLine` passes over lines that hold only structure; `inline` replaces the link, `**`, `__`,
  *  single `*` and `_` pass; `codeSpans` replaces the code-span pass; `blockMarks` replaces the
- *  leading quote, heading and list mark strip. */
+ *  leading quote, heading and list mark strip; `keepAlertMarker` keeps an alert's marker line. */
 export function firstMarkdownPlainLine(
   text: string,
   {
@@ -213,20 +214,24 @@ export function firstMarkdownPlainLine(
     skipLine,
     inline,
     codeSpans = replaceInlineCodeSpans,
-    blockMarks = stripBlockMarks
+    blockMarks = stripBlockMarks,
+    keepAlertMarker = false
   }: {
     lineLimit?: number
     skipLine?: RegExp
     inline?: (line: string) => string
     codeSpans?: CodeSpanPass
     blockMarks?: (line: string) => string
+    keepAlertMarker?: boolean
   } = {}
 ): string {
-  // plainLine trims a CRLF's '\r'.
-  for (const line of text.split('\n')) {
-    const plain = skipLine?.test(line)
-      ? ''
-      : plainLine(line.slice(0, lineLimit), inline, codeSpans, blockMarks)
+  const lines = text.split(/\r?\n/)
+  for (const [index, line] of lines.entries()) {
+    // An alert draws its marker as a title, so its words start on the next line.
+    const plain =
+      skipLine?.test(line) || (!keepAlertMarker && isGitHubCalloutMarker(lines, index))
+        ? ''
+        : plainLine(line.slice(0, lineLimit), inline, codeSpans, blockMarks)
     if (plain) {
       return plain
     }

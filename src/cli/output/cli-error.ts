@@ -105,7 +105,7 @@ export function formatCliError(error: unknown, context: CliErrorContext = {}): s
     return formatRuntimeUnavailableError(message, error)
   }
   // Match before generic recovery; flattened errors may retain only the conflict token.
-  const conflict = automationOwnerConflictRecovery(matchAutomationOwnerConflict(error))
+  const conflict = automationOwnerConflictRecovery(matchAutomationOwnerConflict(error), message)
   if (conflict) {
     return formatMessageWithNextSteps(stripAutomationOwnerConflictCode(message), conflict.nextSteps)
   }
@@ -224,7 +224,7 @@ function cliErrorJsonResponse(
 
 function withAutomationOwnerConflictRecovery(response: RuntimeRpcFailure): RuntimeRpcFailure {
   const code = matchAutomationOwnerConflict(response)
-  const conflict = automationOwnerConflictRecovery(code)
+  const conflict = automationOwnerConflictRecovery(code, response.error.message)
   if (!conflict || !code) {
     return response
   }
@@ -303,7 +303,10 @@ function localCliErrorData(error: unknown, context: CliErrorContext): unknown {
   if (selector) {
     return selector
   }
-  const conflict = automationOwnerConflictRecovery(matchAutomationOwnerConflict(error))
+  const conflict = automationOwnerConflictRecovery(
+    matchAutomationOwnerConflict(error),
+    readableCliErrorMessage(error)
+  )
   if (conflict) {
     return conflict
   }

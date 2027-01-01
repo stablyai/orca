@@ -3,8 +3,8 @@ import {
   BOT_TOOL_HEADER_NAME_PATTERN,
   type BotToolDetails,
   type BotToolInput
-} from '../../../src/shared/bot-tools'
-import { createNonSecureContextUuid as createUuid } from '../../../src/shared/identifiers/non-secure-context-uuid'
+} from '#shared/bot-tools'
+import { createNonSecureContextUuid as createUuid } from '#shared/identifiers/non-secure-context-uuid'
 import type { PhoneMcpServer } from './mcp-server-operations'
 import { mcpCatalogEntryOf } from './mcp-server-words'
 

@@ -1,5 +1,5 @@
 import { launcherAddMenu } from './launcher-add-menu'
-import { AGENT_LAUNCH_PROMPT_CARRY_RUNTIME_CAPABILITY } from '../../../../src/shared/agent-launch/contracts/agent-launch-runtime-capability'
+import { AGENT_LAUNCH_PROMPT_CARRY_RUNTIME_CAPABILITY } from '#shared/agent-launch/contracts/agent-launch-runtime-capability'
 import { Keyboard } from 'react-native'
 import { MobileBotAvatar } from '../../bots/avatars/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../../bots/host-bot-row-facts'

@@ -8,7 +8,7 @@ import {
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import type { Repo } from '#shared/repository/repo-types'
-import { isFolderRepo } from '#shared/repository/repo-kind'
+import { getRepoKind, isFolderRepo } from '#shared/repository/repo-kind'
 import { awaitWindowsHostGitEnvironmentReady } from '../../git/command-runner/host-routing/windows-host-git-environment'
 import { getRepoName } from '../../git/repositories/repository-name'
 import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
@@ -209,11 +209,12 @@ export class RuntimeRepositoryRegistrationController {
     const targetPath = join(trimmedParentPath, trimmedName)
     let targetPathKeys = await getSavedProjectPathKeys(targetPath)
     // Qualify by host: identical SSH paths name another machine's directory.
-    const findLocalAtTarget = (): Repo | undefined =>
+    const findLocalAtTarget = (kind?: 'git' | 'folder'): Repo | undefined =>
       store
         .getRepos()
         .find(
           (repo) =>
+            (!kind || getRepoKind(repo) === kind) &&
             runtimeRepoIsRegistrationCandidate(repo) &&
             targetPathKeys.includes(getClonePathComparisonKey(repo.path))
         )
@@ -278,6 +279,11 @@ export class RuntimeRepositoryRegistrationController {
       kind: repoKind,
       executionHostId: LOCAL_EXECUTION_HOST_ID
     })
+    // Another add of the same project can finish during detection.
+    const lateWinner = findLocalAtTarget(repoKind)
+    if (lateWinner) {
+      return { repo: lateWinner }
+    }
     const repo: Repo = {
       id: randomUUID(),
       path: repoPath,

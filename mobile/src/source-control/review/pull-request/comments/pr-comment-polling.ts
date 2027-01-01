@@ -1,5 +1,5 @@
 import { skipToken, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import type { GitHubWorkItemDetails } from '../../../../../../src/shared/github/work-items/work-item-types'
+import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
 import { hostQueryKey, type HostQueryTarget } from '../../../../query/host-query-key'
 import { hostReadClient } from '../../../../query/host-read-client'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'

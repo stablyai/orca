@@ -10,7 +10,10 @@ import { HiddenCommentFold } from '@/components/github/HiddenCommentFold'
 import { gitHubSlugApiForTarget } from '@/runtime/repository-github/github-slug-owner-api'
 import { getCommentBodySubmitState } from '@/lib/source-control/review/comments/comment-body-submit-state'
 import type { PRComment } from '../../../../../shared/github/comments/comment-types'
-import { useUnsentReviewText } from '@/lib/source-control/review/comments/use-unsent-review-text'
+import {
+  savedReviewTextKey,
+  useUnsentReviewText
+} from '@/lib/source-control/review/comments/use-unsent-review-text'
 import { projectViewSourceScope } from '@/store/github/cache/cache-identity'
 import { githubWorkItemTargetKey } from '#shared/github/work-items/work-item-target'
 import type { GitHubWorkItemProjectOrigin } from '@/components/github/github-work-item-identity'
@@ -200,7 +203,10 @@ export function NewCommentForm({
     sending: submitting,
     send
   } = useUnsentReviewText(
-    `github-project\0${projectViewSourceScope(sourceTarget)}\0${item}\0comment`
+    savedReviewTextKey(
+      `github-project\0${projectViewSourceScope(sourceTarget)}\0${item}`,
+      'comment'
+    )
   )
   const field = useCommentField(draft)
   const draftLabel = t(

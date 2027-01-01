@@ -10,6 +10,12 @@ const QUEUE_BATCH_COPY = path.join(
   'requests',
   'agent-session-queued-message-wire.ts'
 )
+const HOST_ACCOUNT_SIGN_IN_FAILURE_COPY = path.join(
+  'src',
+  'shared',
+  'agent-accounts',
+  'host-account-sign-in-failure-copy.ts'
+)
 const GOOGLE_HOST_COPY = path.join('src', 'shared', 'google', 'google-host-copy-text.ts')
 const TOOL_INPUT_HOST_COPY = path.join('src', 'shared', 'host-copy', 'tool-input-host-copy.ts')
 const REPORTED_SKILL_COPY = path.join(
@@ -106,6 +112,7 @@ export const LOCALIZATION_SURFACES = {
       USAGE_STATUS_COPY_ROOT,
       CLI_LOGIN_LABEL,
       QUEUE_BATCH_COPY,
+      HOST_ACCOUNT_SIGN_IN_FAILURE_COPY,
       GOOGLE_HOST_COPY,
       TOOL_INPUT_HOST_COPY,
       ...NATIVE_CHAT_SHARED_FORMATTERS,
@@ -190,6 +197,7 @@ export const LOCALIZATION_SURFACES = {
       USAGE_STATUS_COPY_ROOT,
       CLI_LOGIN_LABEL,
       QUEUE_BATCH_COPY,
+      HOST_ACCOUNT_SIGN_IN_FAILURE_COPY,
       GOOGLE_HOST_COPY,
       TOOL_INPUT_HOST_COPY,
       ...NATIVE_CHAT_SHARED_FORMATTERS

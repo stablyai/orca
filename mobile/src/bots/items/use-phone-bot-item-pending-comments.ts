@@ -7,20 +7,21 @@ import {
   BOTS_ITEM_COMMENT_QUESTION_ID_RUNTIME_CAPABILITY,
   BOTS_ITEM_COMMENT_REQUEST_ID_RUNTIME_CAPABILITY,
   BOTS_ITEM_COMMENT_SKILLS_RUNTIME_CAPABILITY
-} from '../../../../src/shared/bot-runtime-capabilities'
+} from '#shared/bot-runtime-capabilities'
 import {
   BotItemCommentMayHaveArrived,
   botItemPendingCommentText,
   createBotItemPendingCommentsHook
-} from '../../../../src/shared/bots/items/bot-item-pending-comments'
-import type { Bot } from '../../../../src/shared/bot-types'
-import { botSharePersonName } from '../../../../src/shared/bots/chats/bot-home-of'
-import type { BotItemEvent } from '../../../../src/shared/bots/items/bot-items'
-import { rereadBotItemViews } from '../../../../src/shared/bots/items/bot-item-view-rereads'
-import { errorMessage } from '../../../../src/shared/errors/error-message'
+} from '#shared/bots/items/bot-item-pending-comments'
+import type { Bot } from '#shared/bot-types'
+import { botSharePersonName } from '#shared/bots/chats/bot-home-of'
+import type { BotItemEvent } from '#shared/bots/items/bot-items'
+import { rereadBotItemViews } from '#shared/bots/items/bot-item-view-rereads'
+import { errorMessage } from '#shared/errors/error-message'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
+import { useKeptBotItemComments } from './bot-item-kept-comments'
 import { commentOnBotItem } from './bot-item-operations'
 import { botItemWriteFailure } from './use-bot-item-moves'
 import { phoneBotItemReturnText } from './phone-bot-item-refused-reply'
@@ -50,6 +51,7 @@ export function usePhoneBotItemPendingComments({
   shareViewer?: Bot['shareViewer']
 }) {
   const t = useMobileTranslation()
+  useKeptBotItemComments(key)
   const requestIds = useRouteCapability(BOTS_ITEM_COMMENT_REQUEST_ID_RUNTIME_CAPABILITY)
   const skills = useRouteCapability(BOTS_ITEM_COMMENT_SKILLS_RUNTIME_CAPABILITY)
   const questionIds = useRouteCapability(BOTS_ITEM_COMMENT_QUESTION_ID_RUNTIME_CAPABILITY)

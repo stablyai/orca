@@ -6,7 +6,7 @@ import {
   INTERACTIVE_REDRAW_MAX_CHARS
 } from './constants'
 
-export function isLikelyInteractiveRedraw(data: string): boolean {
+function isLikelyInteractiveRedraw(data: string): boolean {
   if (data.length <= INTERACTIVE_OUTPUT_MAX_CHARS) {
     return true
   }

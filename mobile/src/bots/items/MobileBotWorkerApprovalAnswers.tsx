@@ -10,9 +10,9 @@ import {
   useSyncExternalStore
 } from 'react'
 import { Text } from 'react-native'
-import { approvalRecordTool } from '../../../../src/shared/agent-session/requests/prompts/agent-session-approval-tool'
-import { workerApprovalOfferedDecisions } from '../../../../src/shared/orchestration/approvals/worker-approval-payload'
-import type { BotChatTreeWorker } from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
+import { approvalRecordTool } from '#shared/agent-session/requests/prompts/agent-session-approval-tool'
+import { workerApprovalOfferedDecisions } from '#shared/orchestration/approvals/worker-approval-payload'
+import type { BotChatTreeWorker } from '#shared/bots/chat-tree/bot-chat-tree'
 import { RisenSheetRows } from '../../components/bottom-drawer/second-tap-guard'
 import { LIST_ROW_PADDING } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'

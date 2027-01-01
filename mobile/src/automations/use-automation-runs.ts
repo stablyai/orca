@@ -4,8 +4,8 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import {
   toAutomationOwnerPrecondition,
   type AutomationOwnerPrecondition
-} from '../../../src/shared/automations/ownership/automation-owner-precondition'
-import { compareAutomationRunsNewestFirst } from '../../../src/shared/automations/history/automation-run-cursor'
+} from '#shared/automations/ownership/automation-owner-precondition'
+import { compareAutomationRunsNewestFirst } from '#shared/automations/history/automation-run-cursor'
 import { automationRunsRead } from './automation-operations'
 import { automationErrorMessage } from './automation-error'
 import {

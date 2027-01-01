@@ -146,8 +146,8 @@ function useHeroSize(wordsHeight: number): { width: number; height: number; scal
 const stylesSheet = themedStyleSheet(() => ({
   hero: {
     overflow: 'hidden',
-    borderTopLeftRadius: radii.floating,
-    borderTopRightRadius: radii.floating,
+    borderTopLeftRadius: radii.sheet,
+    borderTopRightRadius: radii.sheet,
     backgroundColor: '#0b1530'
   },
   art: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },

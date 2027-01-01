@@ -71,7 +71,7 @@ function launchCustomCliAgentInNewTab(
     pendingStartup: {
       ...(args.trustWorktreeId ? { trustWorktreeId: args.trustWorktreeId } : {}),
       command: plan.launchCommand,
-      ...(plan.env ? { env: plan.env } : {}),
+      env: plan.env,
       launchConfig: plan.launchConfig
     }
   })

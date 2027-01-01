@@ -1,6 +1,6 @@
 import { hashKey, type QueryClient } from '@tanstack/react-query'
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import type { TaskProvider } from '../../../../src/shared/work-items/task-providers'
+import type { TaskProvider } from '#shared/work-items/task-providers'
 import { translate } from '../../i18n/mobile-i18n'
 import { holdsRestoredHostQueryData } from '../../query/host-query-persistence'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'

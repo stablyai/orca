@@ -75,7 +75,7 @@ export async function scanAutomaticPaneHolders(
   return { panes, snapshot }
 }
 
-export function classifySnapshotShared(
+function classifySnapshotShared(
   snapshot: AutomaticPaneHolderSnapshot | undefined,
   terminal: AutomaticSwitchTerminalAdapter,
   pane: AutomaticSwitchTerminalPane,
@@ -122,7 +122,7 @@ export function classifySnapshotShared(
   return 'unique'
 }
 
-export function noteHolderSnapshotRestarted(
+function noteHolderSnapshotRestarted(
   snapshot: AutomaticPaneHolderSnapshot | undefined,
   previousPtyId: string,
   nextPtyId: string,
@@ -153,7 +153,7 @@ export function noteHolderSnapshotRestarted(
 }
 
 /** Removes a retired PTY from the snapshot; returns true if the snapshot is now empty. */
-export function noteHolderSnapshotPtyExited(
+function noteHolderSnapshotPtyExited(
   snapshot: AutomaticPaneHolderSnapshot,
   ptyId: string
 ): boolean {

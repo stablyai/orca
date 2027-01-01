@@ -3,13 +3,13 @@ import { Users } from 'lucide-react-native'
 import {
   BOTS_GROUP_COMPACT_RUNTIME_CAPABILITY,
   BOTS_GROUP_MENTION_PUNCTUATION_RUNTIME_CAPABILITY
-} from '../../../src/shared/bot-runtime-capabilities'
-import type { Bot } from '../../../src/shared/bot-types'
-import type { BotGroup } from '../../../src/shared/bots/groups/bot-group'
+} from '#shared/bot-runtime-capabilities'
+import type { Bot } from '#shared/bot-types'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
 import {
   botGroupDraftAudience,
   formatBotGroupAudience
-} from '../../../src/shared/bots/groups/bot-group-mentions'
+} from '#shared/bots/groups/bot-group-mentions'
 import { useHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { MobileBotAvatar } from './avatars/MobileBotAvatar'

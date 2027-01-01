@@ -1,4 +1,5 @@
 import { translate } from '../../../i18n/mobile-i18n'
+import { lostWriteText } from '../../../query/offline-refusal'
 import type { MobileHostedReviewEligibilityReply } from './hosted-review-reply-schema'
 import { getRepoIdFromWorktreeId } from '../../../../../src/shared/worktree/id'
 import type { RpcSendParams } from '../../../../../src/shared/rpc-contract/rpc-send-params'
@@ -303,12 +304,13 @@ export async function createMobileHostedReview(
     return {
       ok: false,
       error:
-        err instanceof Error
+        lostWriteText(err) ??
+        (err instanceof Error
           ? err.message
           : translate(
               'sourceControl.hostedReviewService.createFailed',
               'Failed to create pull request'
-            )
+            ))
     }
   }
 }

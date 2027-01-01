@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Platform, type LayoutChangeEvent } from 'react-native'
-import { agentJournalSubmissionKey } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { MobileNativeChatRowToggle } from './mobile-native-chat-leave-tail-context'
 import { forgetMobileNativeChatPlace } from './use-mobile-native-chat-place-keeper'
 import { useMobileNativeChatPinnedTurn } from './use-mobile-native-chat-pinned-turn'
@@ -58,8 +58,9 @@ export type MobileNativeChatListHandle = {
   sentRowAnswered?: (messageId?: string) => void
   /** Lists anchored at their end keep the reader's place only once it is noted. */
   notePlace?: () => void
-  /** Lists that slide rows to their new places note where they are before a change. */
-  markRows?: () => void
+  /** Lists that slide rows to their new places note where they are before a change, and return
+   *  the element the rows scroll in. */
+  markRows?: () => unknown
   /** Lists anchored at their end measure the reader's distance from it; others use the viewport's. */
   fromEnd?: () => number | null
 }
@@ -89,6 +90,7 @@ export type MobileNativeChatTailFollow = {
   sendWithPin: (send: () => Promise<boolean>) => Promise<boolean>
   onStructuredSendSettled: (clientMessageId: string) => void
   releaseFollow: () => void
+  markRows: () => unknown
   /** Before the reader opens or closes text in a row; see MobileNativeChatLeaveTailContext. */
   onRowToggle: MobileNativeChatRowToggle
   beginUserScroll: () => void
@@ -163,6 +165,8 @@ export function useMobileNativeChatTailFollow(args: {
   const attachList = useCallback((list: MobileNativeChatListHandle | null) => {
     listRef.current = list
   }, [])
+
+  const markRows = useCallback(() => listRef.current?.markRows?.(), [])
 
   const [viewport] = useState(createMobileNativeChatTailViewport)
 
@@ -406,6 +410,7 @@ export function useMobileNativeChatTailFollow(args: {
     sendWithPin,
     onStructuredSendSettled,
     releaseFollow,
+    markRows,
     onRowToggle,
     beginUserScroll,
     endUserDrag,

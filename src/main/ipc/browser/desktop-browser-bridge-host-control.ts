@@ -56,7 +56,7 @@ export function noticeDesktopBrowserBridgeHostControl(
 }
 
 /** Detaches the host now, cancelling its queued and running commands, until restart or re-enable. */
-export function stopDesktopBrowserBridgeHost(
+function stopDesktopBrowserBridgeHost(
   targetId: string,
   deps: Pick<DesktopBrowserBridgeHostControlDeps, 'endHostActivity'>
 ): void {
@@ -65,7 +65,7 @@ export function stopDesktopBrowserBridgeHost(
 }
 
 /** Turns the host's setting off; hosts Orca created itself are only stopped. */
-export function disallowDesktopBrowserBridgeHost(
+function disallowDesktopBrowserBridgeHost(
   targetId: string,
   deps: DesktopBrowserBridgeHostControlDeps
 ): boolean {

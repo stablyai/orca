@@ -27,7 +27,7 @@ import {
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 
 // Cap rapid hello-reset retries as well as elapsed time to prevent a hot loop.
-export const WEDGED_DAEMON_GRACE_RETRIES = 11
+const WEDGED_DAEMON_GRACE_RETRIES = 11
 
 export async function prepareDaemonReplacement(
   options: ReplacementPreflightOptions

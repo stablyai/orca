@@ -38,7 +38,7 @@ export function redactedMobilePushNotificationId(notificationId: string): string
   return `${REDACTED_MOBILE_PUSH_NOTIFICATION_ID_PREFIX}${createHash('sha256').update(notificationId).digest('hex')}`
 }
 
-export function agentPushTurnId(request: NotificationDispatchRequest): string | undefined {
+function agentPushTurnId(request: NotificationDispatchRequest): string | undefined {
   const at = request.agentAttentionAt
   if (!at || !Number.isSafeInteger(at)) {
     return

@@ -1,6 +1,6 @@
 import type { MobileSessionGroups } from '../../../session/mobile-session-groups'
 import { useEffect, useCallback, useMemo, useRef, useState } from 'react'
-import { formatDiffComments } from '../../../../../src/shared/file-review/diff-comments-format'
+import { formatDiffComments } from '#shared/file-review/diff-comments-format'
 import { translate } from '../../../i18n/mobile-i18n'
 import { useClipboardWriter } from '../../../platform/clipboard/clipboard'
 import { interpretOrThrowRefusalMessage } from '../../../transport/rpc/rpc-refusal-message'
@@ -15,18 +15,18 @@ import {
   removeMobileDiffComments,
   sendableMobileDiffComments
 } from './mobile-diff-comments'
-import { mergeDiffCommentMutation } from '../../../../../src/shared/file-review/diff-comment-mutation'
+import { mergeDiffCommentMutation } from '#shared/file-review/diff-comment-mutation'
 import {
   createReviewNotesSync,
   enqueueReviewNotesRequest,
   reviewNotesView,
   type ReviewNotesSync
 } from './mobile-review-notes-sync'
-import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import type { DiffNotesDelivery } from './mobile-review-comment-state'
 import { useReviewNoteAnnouncement } from './use-review-note-announcement'
 import { recomputeOn } from '../../../hooks/recompute-on'
-import { offlineRefusal } from '../../../query/offline-refusal'
+import { lostWriteText, offlineRefusal } from '../../../query/offline-refusal'
 
 // Why: a queued request must not wait untimed for a reconnect and stall the notes behind it.
 const NOTES_REQUEST_OPTIONS: SendRequestOptions = { failWhenDisconnected: true }
@@ -181,9 +181,10 @@ export function useMobileSessionDiffComments(
       } catch (err) {
         triggerError()
         showToast(
-          err instanceof Error
-            ? err.message
-            : translate('session.useDiffComments.saveNoteFailed', 'Failed to save note'),
+          lostWriteText(err) ??
+            (err instanceof Error
+              ? err.message
+              : translate('session.useDiffComments.saveNoteFailed', 'Failed to save note')),
           1600
         )
         return false
@@ -219,9 +220,10 @@ export function useMobileSessionDiffComments(
       } catch (err) {
         triggerError()
         showToast(
-          err instanceof Error
-            ? err.message
-            : translate('session.useDiffComments.deleteNoteFailed', 'Failed to delete note'),
+          lostWriteText(err) ??
+            (err instanceof Error
+              ? err.message
+              : translate('session.useDiffComments.deleteNoteFailed', 'Failed to delete note')),
           1600
         )
       } finally {

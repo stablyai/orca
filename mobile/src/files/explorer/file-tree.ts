@@ -1,6 +1,6 @@
-import { MEDIA_FILE_MIME_TYPES } from '../../../../src/shared/file-preview/media-mime-types'
+import { MEDIA_FILE_MIME_TYPES } from '#shared/file-preview/media-mime-types'
 import { OFFICE_DOCUMENT_MIME_TYPES } from '../media/mobile-file-media'
-import { compareFileNames } from '../../../../src/shared/file-listing/file-name-sort'
+import { compareFileNames } from '#shared/file-listing/file-name-sort'
 import type { UploadNode } from './mobile-file-explorer-upload-rows'
 
 export type MobileDirEntry = {

@@ -2,7 +2,7 @@ import {
   createFileNameFilterMatcher,
   foldFinalSigma,
   lowerFileNameFilterText
-} from '../../../../src/shared/file-listing/file-name-filter-tokens'
+} from '#shared/file-listing/file-name-filter-tokens'
 import {
   getDirectoryCacheState,
   getMobileFileKind,

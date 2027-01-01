@@ -8,7 +8,7 @@ const NEW_CHAT_FINGERPRINT = 'bot-share:new-chat'
 const Opened = lazyZodSchema(() => z.object({ sessionId: z.string().min(1) }))
 
 /** The owner uses null for their own list, distinct from every teammate account. */
-export type BotShareNewChatKey = {
+type BotShareNewChatKey = {
   botId: string
   accountId: string | null
   newChatId: string

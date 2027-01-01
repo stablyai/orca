@@ -6,8 +6,8 @@ import {
   isMcpServerOnInWorkspace,
   MCP_SERVERS_RUNTIME_CAPABILITY,
   normalizeMcpAgentId
-} from '../../../../src/shared/mcp-servers/mcp-servers'
-import { errorMessage } from '../../../../src/shared/errors/error-message'
+} from '#shared/mcp-servers/mcp-servers'
+import { errorMessage } from '#shared/errors/error-message'
 import { MobileSwitch } from '../../components/controls/MobileSwitch'
 import { ListRow } from '../../components/list/ListGroup'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'

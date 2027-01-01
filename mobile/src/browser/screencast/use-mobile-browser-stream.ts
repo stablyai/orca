@@ -227,8 +227,6 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
       }
       return
     }
-    busyRef.current = true
-    setBusy(true)
     // The subscription stays open after the timeout, so a late first frame clears the notice.
     let timedOut = false
     let answered = false

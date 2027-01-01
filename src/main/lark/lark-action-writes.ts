@@ -4,6 +4,7 @@ import type {
   ConnectorActionResponse
 } from '#shared/connector-action-contract'
 import type { LocalActionContext } from '../local-connectors/chat-actions'
+import { noteConnectorPost } from '../external-conversations/connector-post-note'
 import { replyPreferringThread } from './lark-bridge-delivery'
 import { prepareAnswerDelivery } from './lark-cards'
 import type { LarkMessageResult, LarkRestClient } from './lark-rest-client'
@@ -17,6 +18,7 @@ import {
   stripNothingSent,
   type ParsedLarkRef
 } from './lark-action-refs'
+import { larkConversationExternalId } from './lark-message-text'
 import { larkChatIsGroup } from './lark-chat-members'
 import { larkMentionText } from './lark-mentions'
 import { checkNotLarkWaking } from './lark-action-waking-guard'
@@ -136,6 +138,28 @@ export function larkPostedRef(dest: ParsedLarkRef, sent: LarkMessageResult): str
     : `lark:${dest.appId}:${chatId}`
 }
 
+export async function noteLarkPost(
+  { stateStore }: LarkActionHost,
+  { appId }: ParsedLarkRef,
+  target: ResolvedLarkDeliveryTarget,
+  { threadId, chatId, messageId }: LarkMessageResult,
+  text: string,
+  { bot, sessionId: from }: LocalActionContext
+): Promise<void> {
+  // Where the group refuses topics, a reply carries no thread of its own.
+  const rootMessageId = target.kind === 'reply' ? target.replyId : undefined
+  const containerId =
+    threadId ??
+    (rootMessageId && stateStore.findThread(appId, { rootMessageId })?.threadId) ??
+    chatId
+  if (containerId && messageId) {
+    await noteConnectorPost(
+      { source: 'lark', externalId: larkConversationExternalId(appId, containerId) },
+      { id: messageId, botId: bot.id, text, at: Date.now(), from }
+    )
+  }
+}
+
 export async function handleLarkPost(
   host: LarkActionHost,
   dest: ParsedLarkRef,
@@ -209,6 +233,7 @@ export async function handleLarkPost(
         everyone
       )
       recordLarkSentReply(sent.messageId, text.plain)
+      await noteLarkPost(host, dest, target, sent, text.plain, context)
       return { ok: true, result: { target: { ref: larkPostedRef(dest, sent), label } } }
     }
     const uploaded = await client.uploadFile({
@@ -229,7 +254,7 @@ export async function handleLarkPost(
     }
     // Send the full file first so a summary card never goes out claiming an attachment that failed.
     writeAttempted = true
-    await sendLarkToDestination(
+    const textFile = await sendLarkToDestination(
       host,
       client,
       target,
@@ -239,6 +264,7 @@ export async function handleLarkPost(
       context.signal
     )
     fileAlreadySent = true
+    await noteLarkPost(host, dest, target, textFile, text.plain, context)
     if (context.signal?.aborted) {
       throw new LarkActionAbortedError()
     }

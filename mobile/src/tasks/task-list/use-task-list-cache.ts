@@ -9,7 +9,7 @@ import {
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { type HostQueryKey, type HostQueryParams, hostScopeKey } from '../../query/host-query-key'
 import { persistedHostQueryKey, restoreStoredHostQueries } from '../../query/host-query-persistence'
-import type { TaskRepo } from '../../../../src/shared/work-items/task-repo-selection'
+import type { TaskRepo } from '#shared/work-items/task-repo-selection'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
 import {

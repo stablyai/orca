@@ -3,7 +3,7 @@ import { translate } from '../../i18n/mobile-i18n'
 import {
   textGenerationFailureCodeFields,
   type TextGenerationFailureFields
-} from '../../../../src/shared/text-generation/text-generation-failure-copy'
+} from '#shared/text-generation/text-generation-failure-copy'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 

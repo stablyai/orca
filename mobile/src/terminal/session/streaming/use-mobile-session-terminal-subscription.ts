@@ -1,7 +1,7 @@
 import type { MobileSessionTerminalSubscriptionScope } from './mobile-session-terminal-subscription-scope'
 import { useCallback } from 'react'
 import { releaseCreatedTabOnExit } from '../../../session/tabs/unlisted-created-tab'
-import { isTerminalOscLinkRanges } from '../../../../../src/shared/terminal/links/terminal-osc-link-ranges'
+import { isTerminalOscLinkRanges } from '#shared/terminal/links/terminal-osc-link-ranges'
 import * as nativeChatTerminalStream from '../../../session/native-chat/conversation/mobile-native-chat-terminal-stream'
 import {
   armMobileTerminalSubscription,

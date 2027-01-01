@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { View } from 'react-native'
 import { FileText, ListChecks } from 'lucide-react-native'
-import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import { MobileLoadErrorState, MobileStateView } from '../../../components/feedback/MobileStateView'
 import { MobileOfflineState } from '../../../components/host-connection/MobileOfflineState'
 import { mobileStatusReadError } from '../../changes/mobile-status-read-error'
@@ -72,7 +72,8 @@ export function MobileDiffReviewBody({
   onBack
 }: Props) {
   const t = useMobileTranslation()
-  if (screenState.kind === 'loading') {
+  // A file known before the review's own reads land draws its diff meanwhile.
+  if (screenState.kind === 'loading' && !currentItem) {
     return (
       <MobileStateView
         loading
@@ -92,7 +93,7 @@ export function MobileDiffReviewBody({
       />
     )
   }
-  if (screenState.kind === 'error') {
+  if (screenState.kind === 'error' && !currentItem) {
     return offline ? (
       <MobileOfflineState />
     ) : (
@@ -103,7 +104,7 @@ export function MobileDiffReviewBody({
       />
     )
   }
-  if (filteredCount === 0) {
+  if (screenState.kind === 'ready' && filteredCount === 0) {
     const readError = filter === 'branch' ? undefined : mobileStatusReadError(screenState.status)
     const branchError =
       filter === 'branch' || filter === 'all' ? screenState.branchError : undefined
@@ -186,6 +187,7 @@ export function MobileDiffReviewBody({
       <MobileDiffReviewLines
         key={diffState.itemKey}
         lines={diffState.lines}
+        filePath={currentItem?.filePath ?? ''}
         truncated={diffState.truncated}
         commentsByLine={commentsByLine}
         staleCommentIds={staleCommentIds}

@@ -22,7 +22,7 @@ import { useTerminalTextFieldSubmitBinding } from '../../live-input/use-terminal
 import { useAgentSendKeyboardDismissal } from './use-agent-send-keyboard-dismissal'
 import type { TerminalLiveInputSender } from '../../live-input/terminal-live-input-sender'
 import { useOptionalHostProtocolGates } from '../../../components/host-connection/host-protocol-gates-context'
-import { classifyPredictiveInput } from '../../../../../src/shared/terminal/predictive-echo/policy'
+import { classifyPredictiveInput } from '#shared/terminal/predictive-echo/policy'
 
 export function useMobileSessionTerminalSendActions(
   scope: Pick<

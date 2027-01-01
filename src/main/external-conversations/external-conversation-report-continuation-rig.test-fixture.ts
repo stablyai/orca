@@ -15,6 +15,7 @@ import type { ConversationEvent } from './external-conversation-events'
 import type { ExternalConversationHost } from './external-conversation-host'
 import { conversationReplyFill } from './external-conversation-reply-fill'
 import { usageLimitReplyPause } from './external-conversation-reply-pause'
+import { restoreSlackPause } from './external-conversation-restart-cuts'
 import { ConnectorReplyRecovery } from './external-conversation-reply-recovery'
 import { ExternalConversationSeam } from './external-conversation-seam'
 import { quietSeamDeps } from './external-conversation-seam-deps.test-fixture'
@@ -142,6 +143,7 @@ export function createReportContinuationRig() {
       fillTurn: fill,
       filled: () => {},
       usageLimitDisposition,
+      restorePause: restoreSlackPause(backing.store, (end) => seam.tellTurnEnd(end)),
       continuationsSettled: Promise.resolve()
     })
     setConnectorClaimSource((id, cut) => recovery.claimFor(id, cut, backing.store))
@@ -285,6 +287,7 @@ export function createReportContinuationRig() {
   }
 
   return {
+    recover: () => recovery.boot(),
     journalDb: backing.journalDb,
     admitMessage,
     buildRealWorkerDoneBody: backing.buildRealWorkerDoneBody,

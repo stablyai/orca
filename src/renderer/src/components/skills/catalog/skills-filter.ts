@@ -2,7 +2,7 @@ import type { DiscoveredSkill, SkillSourceKind } from '#shared/skills/discovery/
 import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
-  composeQuickOpenText,
+  includesComposedSearchText,
   toComposedSearchQuery
 } from '#shared/quick-open/quick-open-path-search'
 import { skillMatchesAgent } from './skill-agent-filter'
@@ -27,18 +27,6 @@ function normalize(value: string): string {
   return foldSearchText(value.trim())
 }
 
-// Keyed by the catalog's skill objects, so each name is composed once per load, not per keystroke.
-const composedSkillNames = new WeakMap<DiscoveredSkill, string>()
-
-function composedSkillName(skill: DiscoveredSkill): string {
-  let composed = composedSkillNames.get(skill)
-  if (composed === undefined) {
-    composed = composeQuickOpenText(foldSearchText(skill.name))
-    composedSkillNames.set(skill, composed)
-  }
-  return composed
-}
-
 export function filterSkills(
   skills: readonly DiscoveredSkill[],
   filters: SkillsFilterState,
@@ -49,8 +37,8 @@ export function filterSkills(
     return []
   }
   const query = normalize(filters.query)
-  // Why: macOS can store a skill folder's name decomposed (NFD) while typed text is composed (NFC).
-  const { composed: composedQuery } = toComposedSearchQuery(query)
+  // Why: macOS can store names and paths decomposed (NFD) while typed text is composed (NFC).
+  const searchQuery = toComposedSearchQuery(query)
   return skills.filter((skill) => {
     if (filters.sourceKind !== 'all' && skill.sourceKind !== filters.sourceKind) {
       return false
@@ -71,10 +59,7 @@ export function filterSkills(
         skill.providers.join(' ')
       ].join(' ')
     )
-    return (
-      haystack.includes(query) ||
-      (composedQuery !== null && composedSkillName(skill).includes(composedQuery))
-    )
+    return includesComposedSearchText(haystack, searchQuery)
   })
 }
 

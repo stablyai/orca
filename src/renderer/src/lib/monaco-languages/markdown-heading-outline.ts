@@ -32,9 +32,14 @@ const NON_PARAGRAPH_START = /^ {0,3}(?:[-+*>|]|\d{1,9}[.)]|#{1,6}(?:[ \t]|$)|<)|
 // "1.2.3" and "**Bold**" only look like list markers; they are text only when unindented at a block start.
 const MARKER_LIKE_TEXT = /^(?:\d{1,9}[.)]|\*{1,3})[^ \t*]/
 
-function isFenceClose(line: string, fence: string): boolean {
+// Why: the fence of a list item is indented, and there a tab before the closer can be the item's own indent.
+function isFenceClose(line: string, fence: string, isFenceIndented: boolean): boolean {
   const trimmed = line.trimStart()
-  if (line.length - trimmed.length > 3 || !trimmed.startsWith(fence)) {
+  const indent = line.length - trimmed.length
+  if (indent > 3 || !trimmed.startsWith(fence)) {
+    return false
+  }
+  if (!isFenceIndented && !line.startsWith(' '.repeat(indent))) {
     return false
   }
   const run = trimmed.match(fence[0] === '`' ? /^`+/ : /^~+/)?.[0] ?? ''
@@ -106,13 +111,14 @@ function startsBlock(
 function scanHeadings(lines: readonly string[]): FlatHeading[] {
   const headings: FlatHeading[] = []
   let fence: string | null = null
+  let isFenceIndented = false
   let htmlBlockClose: RegExp | null = null
   let previousIsParagraph = false
   const firstLine = frontMatterEnd(lines)
   for (let index = firstLine; index < lines.length; index += 1) {
     const line = lines[index]
     if (fence) {
-      if (isFenceClose(line, fence)) {
+      if (isFenceClose(line, fence, isFenceIndented)) {
         fence = null
       }
       previousIsParagraph = false
@@ -133,6 +139,7 @@ function scanHeadings(lines: readonly string[]): FlatHeading[] {
     const fenceOpen = line.match(FENCE_OPEN)?.[1]
     if (fenceOpen) {
       fence = fenceOpen
+      isFenceIndented = line.startsWith(' ')
       previousIsParagraph = false
       continue
     }

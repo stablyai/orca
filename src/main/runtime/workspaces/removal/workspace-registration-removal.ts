@@ -1,5 +1,6 @@
 import { assertWslBridgePathOnline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import { assertWorktreeRemovalOnline } from '../../../workspaces/removal/local-worktree-removal-admission'
+import { shouldDeleteWorkspaceBranch } from '../../../workspaces/removal/should-delete-workspace-branch'
 import type { RuntimeHostPart } from '../../construction/runtime-host-part'
 import type { RuntimeCommands } from '../../construction/runtime-commands-contract'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
@@ -240,7 +241,7 @@ export async function removeOrphanOrFolderWorktree({
         discardSubmoduleWork: allowUnverifiedPtyStop,
         keepCompanionChanges,
         force,
-        deleteBranch: existingMeta.preserveBranchOnDelete !== true,
+        deleteBranch: shouldDeleteWorkspaceBranch(existingMeta),
         onRemainingMembers: (taskFolderMembers) => {
           store.setWorktreeMeta(hostWorktreeTargetForRepo(removalTarget.id, repo), {
             taskFolderMembers

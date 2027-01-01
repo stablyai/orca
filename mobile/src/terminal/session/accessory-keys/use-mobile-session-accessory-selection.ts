@@ -1,7 +1,7 @@
 import type { MobileSessionGroups } from '../../../session/mobile-session-groups'
 import { useRef, useCallback, useEffect, useState } from 'react'
 import { useFocusEffect } from 'expo-router'
-import { getRepoIdFromWorktreeId } from '../../../../../src/shared/worktree/id'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { AppState, Keyboard, type HostInstance } from 'react-native'
 import {
   createTerminalAccessoryRepeatController,
@@ -27,7 +27,7 @@ import {
 } from '../../webview/terminal-webview-contract'
 import type { createTerminalLiveAccessoryInput } from '../../live-input/terminal-live-accessory-input'
 import { clearTerminalLiveInputFocusTimer } from '../../live-input/terminal-live-input'
-import { stripTerminalSelectionGutter } from '../../../../../src/shared/terminal/output/terminal-selection-gutter'
+import { stripTerminalSelectionGutter } from '#shared/terminal/output/terminal-selection-gutter'
 import { useTerminalCopyTrimsGutter } from '../../preferences/terminal-copy-gutter-preference'
 import { failToast } from '../../../components/feedback/fail-toast'
 

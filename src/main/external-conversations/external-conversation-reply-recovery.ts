@@ -77,6 +77,7 @@ export class ConnectorReplyRecovery {
       filled: () => void
       /** Whether a usage-limit cut's requests still wait for its automatic continue. */
       usageLimitDisposition?: (sessionId: string, turnItemId: string) => Promise<string | undefined>
+      restorePause?: (sessionId: string, turnItemId: string, rows: Unfilled[]) => void
       /** Settles once this start continued what the last run cut, or left it to a person. */
       continuationsSettled?: Promise<unknown>
       /** Rows held for an empty turn's retry still being sent: its send settles them. */
@@ -184,7 +185,7 @@ export class ConnectorReplyRecovery {
       // Opening runs death settlement, so a turn the quit cut short reads interrupted.
       await chat.conversation(sessionId)
     }
-    const view = await readReplyEvidence(chat, sessionId, unfilled, (submission) =>
+    const view = await readReplyEvidence(journal, chat, sessionId, unfilled, (submission) =>
       this.rejectionOf(sessionId, submission)
     )
     const { snapshot } = view
@@ -215,6 +216,8 @@ export class ConnectorReplyRecovery {
       // Ambiguous with the row unclaimed: the continue was never admitted (a claim commits with it).
       if (disposition === 'ended' || disposition === 'ambiguous') {
         endedCuts.add(turnItemId)
+      } else if (open && disposition === 'pending' && idle) {
+        this.deps.restorePause?.(sessionId, turnItemId, left)
       }
     }
     const facts = {

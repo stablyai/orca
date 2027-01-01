@@ -2,20 +2,16 @@
 // like the desktop's BotToolsSection, with each tool on a page of its own.
 import { useEffect, useState, type ReactNode } from 'react'
 import { Plus, Wrench } from 'lucide-react-native'
-import {
-  botToolsLine,
-  botToolSubtitle,
-  botToolTitle
-} from '../../../../src/shared/bots/tools/bot-tool-labels'
-import { botToolSignInFace } from '../../../../src/shared/bots/tools/bot-tool-sign-in-face'
-import { COMPOSIO_SESSION_MCP_URL } from '../../../../src/shared/composio/composio-apps'
-import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../../../src/shared/mcp-servers/mcp-servers'
+import { botToolsLine, botToolSubtitle, botToolTitle } from '#shared/bots/tools/bot-tool-labels'
+import { botToolSignInFace } from '#shared/bots/tools/bot-tool-sign-in-face'
+import { COMPOSIO_SESSION_MCP_URL } from '#shared/composio/composio-apps'
+import { MCP_SERVERS_RUNTIME_CAPABILITY } from '#shared/mcp-servers/mcp-servers'
 import {
   botToolProblemOwnWords,
   botToolProblemText,
   maySetUpBotTools,
   type BotToolProblem
-} from '../../../../src/shared/bot-tools'
+} from '#shared/bot-tools'
 import { LIST_LEADING_INSET, ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { DrillRow } from '../../host-screen/workspace-options/workspace-option-rows'

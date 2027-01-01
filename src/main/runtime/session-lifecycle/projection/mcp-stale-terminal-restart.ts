@@ -29,7 +29,7 @@ const STALE_CHECKS_AT_ONCE = 2
 // Each restart stops one terminal and starts its replacement; a few at a time keeps the host responsive.
 const RESTARTS_AT_ONCE = 3
 
-export type McpStaleTerminalsHost = {
+type McpStaleTerminalsHost = {
   getSettings(): ReturnType<RuntimeStore['getSettings']> | undefined
   readClaudeAccounts(): Promise<ClaudeRateLimitAccountsState | undefined>
   claudeRestartNoteOf(

@@ -1,12 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { FlatList, Pressable, Text, View, type TextInputInstance } from 'react-native'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import type { JiraSite, JiraSiteSelection } from '../../../../../src/shared/jira/jira-types'
+import type { JiraSite, JiraSiteSelection } from '#shared/jira/jira-types'
 import {
   isBlockingJiraUrlIntent,
   type SmartWorkspaceSourceRow as SourceRow,
   type SmartNameMode
-} from '../../../../../src/shared/new-workspace/smart-workspace-source-results'
+} from '#shared/new-workspace/smart-workspace-source-results'
 import {
   MR_STATE_FILTER_OPTIONS,
   resolveAvailableSmartModes,
@@ -267,8 +267,8 @@ export function SmartWorkspaceSourceDrawer({
             }
             trailing={
               page
-                ? { label: t('common.cancel', 'Cancel'), onPress: () => onClose() }
-                : { label: t('common.done', 'Done'), onPress: finish }
+                ? { label: t('common.cancel', 'Cancel'), symbol: 'close', onPress: () => onClose() }
+                : { label: t('common.done', 'Done'), symbol: 'check', onPress: finish }
             }
           />
         </View>

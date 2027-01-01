@@ -18,7 +18,7 @@ describe('diffFromToolCall', () => {
     const lines = diffFromToolCall('apply_patch', {
       changes: [
         { path: 'a.ts', kind: { type: 'update' }, diff: '@@ -1 +1 @@\n-old a\n+new a' },
-        { path: 'two\nlines.md', kind: { type: 'add' }, diff: '- Build\n- Test' },
+        { path: 'two\nlines.md', kind: { type: 'add' }, diff: '- Build\n- Test\n' },
         { path: 'c.md', kind: 'delete', diff: '+ pending' },
         { path: 'd.ts', kind: { type: 'update' }, diff: '@@ -1 +1 @@\n-old\n+new' }
       ]
@@ -26,11 +26,11 @@ describe('diffFromToolCall', () => {
     expect(lines?.slice(5)).toEqual([
       { kind: 'meta', text: '--- "two\\nlines.md"' },
       { kind: 'meta', text: '+++ "two\\nlines.md"' },
-      { kind: 'context', text: '- Build' },
-      { kind: 'context', text: '- Test' },
+      { kind: 'add', text: '- Build' },
+      { kind: 'add', text: '- Test' },
       { kind: 'meta', text: '--- c.md' },
       { kind: 'meta', text: '+++ c.md' },
-      { kind: 'context', text: '+ pending' },
+      { kind: 'del', text: '+ pending' },
       { kind: 'meta', text: '--- d.ts' },
       { kind: 'meta', text: '+++ d.ts' },
       { kind: 'meta', text: '@@ -1 +1 @@' },

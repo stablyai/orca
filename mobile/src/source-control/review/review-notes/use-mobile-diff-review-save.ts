@@ -1,9 +1,6 @@
 import { useCallback, useRef, type Dispatch, type SetStateAction } from 'react'
 import { translate } from '../../../i18n/mobile-i18n'
-import type {
-  DiffComment,
-  MobileDiffReviewState
-} from '../../../../../src/shared/file-review/diff-comment-types'
+import type { DiffComment, MobileDiffReviewState } from '#shared/file-review/diff-comment-types'
 import { triggerError } from '../../../platform/haptics/haptics'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { persistMobileDiffReview, type ViewedWrite } from './mobile-review-notes-operations'
@@ -17,7 +14,7 @@ import {
   reviewDescriptorFromItem,
   type ReviewScreenState
 } from '../diff-state/mobile-diff-review-screen-model'
-import { offlineRefusal } from '../../../query/offline-refusal'
+import { lostWriteText, offlineRefusal } from '../../../query/offline-refusal'
 
 type ReviewSaveInput = {
   client: RpcClient | null
@@ -112,9 +109,13 @@ export function useMobileDiffReviewSave(input: ReviewSaveInput) {
         }
         triggerError()
         setActionError(
-          err instanceof Error
-            ? err.message
-            : translate('session.useDiffReviewCommentActions.saveFailed', 'Failed to save review')
+          lostWriteText(err) ??
+            (err instanceof Error
+              ? err.message
+              : translate(
+                  'session.useDiffReviewCommentActions.saveFailed',
+                  'Failed to save review'
+                ))
         )
         throw err
       }

@@ -242,7 +242,6 @@ export function AppPageScreen({
     colorScheme,
     fontScale,
     uiLocale,
-    keyboardInset,
     fold,
     route: { pathname, params: params ?? {} }
   })

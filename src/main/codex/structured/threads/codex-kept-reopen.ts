@@ -288,7 +288,7 @@ function legacyMcpElicitationIdentity(
 }
 
 /** Tombstone orphaned pending MCP elicitations from other fences before replay opens the live card. */
-export async function healLegacyKeptCodexMcpElicitations(input: {
+async function healLegacyKeptCodexMcpElicitations(input: {
   relayId: string
   journal: { reads: Pick<StructuredAgentSessionHistoryJournal['reads'], 'visitItems'> }
   translator: Pick<CodexJournalTranslator, 'tombstonePrompts'>

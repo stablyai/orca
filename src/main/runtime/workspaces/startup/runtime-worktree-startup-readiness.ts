@@ -148,7 +148,7 @@ export async function waitForWorktreeStartupFollowup(
   return fail(!!lastForeground?.trim() && isShellProcess(lastForeground))
 }
 
-export type StartupDraftReadinessOptions = {
+type StartupDraftReadinessOptions = {
   timeoutMs?: number
   requireComposerMarker?: boolean
   signal?: AbortSignal

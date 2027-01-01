@@ -24,7 +24,8 @@ export type MobileNativeChatTurnDisclosureInput = {
   activityText?: string | null
   retry?: AgentSessionTurnRetryActivity | null
   stopping?: boolean
-  lineYields?: boolean
+  /** A question, ask or permission is waiting on the person. */
+  waitingOnYou?: boolean
   receipts?: ReadonlyMap<string, NativeChatResolvedPrompt> | null
   scopeKey: string
   /** The reader scrolled up or opened a row, so a turn that ends under them stays open. */

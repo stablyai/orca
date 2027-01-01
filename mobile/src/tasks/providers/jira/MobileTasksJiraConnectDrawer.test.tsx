@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement, useRef, type ReactNode } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY } from '../../../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import { MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY } from '#shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
 import {
@@ -35,6 +35,9 @@ vi.mock('../../../components/composer-input/TextField', () => ({
 vi.mock('../../../components/list/ListGroup', () => ({
   ListGroup: ({ children }: { children: ReactNode }) => createElement('ListGroup', null, children),
   ListRow: (props: Record<string, unknown>) => createElement('ListRow', props)
+}))
+vi.mock('../../../components/host-connection/RouteOfflineBanner', () => ({
+  RouteOfflineBanner: () => null
 }))
 vi.mock('../../../components/nav-bar/SheetHeader', () => ({
   SheetHeader: (props: Record<string, unknown>) => createElement('SheetHeader', props)
@@ -133,7 +136,6 @@ function LiveDrawer({ client, shown, binding }: LiveSetup) {
   })
   return renderMobileTasksJiraConnectDrawer({
     ...actions,
-    jiraConnectSupported: true,
     setShowFilterSheet: () => {},
     showJiraConnect: shown.open,
     setShowJiraConnect: () => {

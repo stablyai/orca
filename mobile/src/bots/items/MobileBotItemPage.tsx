@@ -64,7 +64,8 @@ import { MobileBotItemStepRow } from './MobileBotItemStepRow'
 import { useBotItemPageTitleScroll } from './use-bot-item-page-title-scroll'
 import { MobileBotItemDescription } from './MobileBotItemDescription'
 import { usePhoneBotItemPendingComments } from './use-phone-bot-item-pending-comments'
-import { useBotItemCommentDraftEmpty } from './bot-item-comment-drafts'
+import { botItemCommentDraftKey, useSavedBotItemCommentDrafts } from './bot-item-comment-drafts'
+import { useMobileNativeChatDraftHasText } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-store'
 import { useMobileNativeChatDraftInputs } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
 import { useBotItemQuestionSteps } from './use-phone-bot-item-question-steps'
 import { MobileNativeChatRidingColumn } from '../../session/native-chat/composer/menus/MobileNativeChatRidingColumn'
@@ -139,6 +140,8 @@ export function MobileBotItemPage({
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   // One item on one host: its view, its pending comments and its asks' held answers.
   const itemKey = botItemAskCardKey(hostKey, bot.id, uid)
+  const draftKey = botItemCommentDraftKey(itemKey)
+  useSavedBotItemCommentDrafts(draftKey)
   const row = rowOf(uid)
   const view = usePhoneBotItemView({ client, itemKey, uid, row, reads })
   const closes = useHeldItemCloses(hostKey)
@@ -159,7 +162,7 @@ export function MobileBotItemPage({
     events: view.events,
     hostName,
     showToast,
-    draftKey: itemKey,
+    draftKey,
     shareViewer: bot.shareViewer
   })
   // Its newest activity comes first only while the owner hasn't seen it, and a question is docked in sight.
@@ -193,9 +196,9 @@ export function MobileBotItemPage({
   }
   // `waitingLine`: the question the comment box names, until a reply is on its way.
   // Its words and photos, as the comment box keeps them: a draft's start takes the line named then.
-  const noWords = useBotItemCommentDraftEmpty(itemKey)
-  const photos = useMobileNativeChatDraftInputs(uid, 'images')
-  const boxEmpty = noWords && photos.length === 0
+  const hasWords = useMobileNativeChatDraftHasText(draftKey)
+  const photos = useMobileNativeChatDraftInputs(draftKey, 'images')
+  const boxEmpty = !hasWords && photos.length === 0
   const { sent, quick, fromBox, waitingLine, replyMark } = useBotItemQuestionSteps(
     itemKey,
     view.askKnown ? view.item : null,
@@ -443,6 +446,7 @@ export function MobileBotItemPage({
           </View>
           <MobileBotItemDock
             asking={askShown}
+            typing={keyboardUp}
             card={ask.card}
             strip={ask.strip}
             stepRow={stepRow}

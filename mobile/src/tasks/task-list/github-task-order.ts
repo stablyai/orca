@@ -1,9 +1,9 @@
-import { sortWorkItemsByRecency } from '../../../../src/shared/work-items/work-item-order'
+import { sortWorkItemsByRecency } from '#shared/work-items/work-item-order'
 import {
   CROSS_REPO_DISPLAY_LIMIT,
   PER_REPO_FETCH_LIMIT,
   getTaskPagePerRepoLimit
-} from '../../../../src/shared/work-items/work-item-pagination'
+} from '#shared/work-items/work-item-pagination'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 
 /** Rows one page asks each repo for. */

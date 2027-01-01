@@ -1,6 +1,6 @@
 import { useCallback } from 'react'
 import { translate } from '../../i18n/mobile-i18n'
-import type { GitPushTarget } from '../../../../src/shared/worktree/types'
+import type { GitPushTarget } from '#shared/worktree/types'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { SendMobileGitRequest } from '../git/mobile-git-request'
 import { offlineRefusal } from '../../query/offline-refusal'

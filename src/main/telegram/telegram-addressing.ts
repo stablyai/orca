@@ -222,13 +222,20 @@ export function addressesOther(msg: TelegramMessage, botId: string, username: st
   if (msg.forward_origin) {
     return false
   }
-  const text = msg.text ?? msg.caption ?? ''
+  // A folded album opens with its first caption, but keeps only its first item's entities.
+  const opening = msg.album?.find((item) => item.caption?.trim()) ?? msg
+  const text = opening.text ?? opening.caption ?? ''
   const trimmed = text.trimStart()
+  const offset = text.length - trimmed.length
+  const entities = opening.entities ?? opening.caption_entities
+  // A person without a @username is mentioned by name.
+  const byName = entities?.find((e) => e.type === 'text_mention' && e.offset === offset)
+  if (byName) {
+    return String(byName.user?.id) !== botId
+  }
   let target = /^@(\w+)/.exec(trimmed)?.[1]
   if (trimmed.startsWith('/')) {
-    const entities = msg.entities ?? msg.caption_entities
     if (entities) {
-      const offset = text.length - trimmed.length
       const command = entities.find((e) => e.type === 'bot_command' && e.offset === offset)
       if (!command) {
         return false
@@ -248,7 +255,8 @@ export function findStrippableMentions(
   entities: readonly TelegramMessageEntity[] = []
 ): { at: number; end: number }[] {
   const mentionRe = new RegExp(
-    `(?<![a-z0-9_/])@${escapeRegex(username)}(?![a-z0-9_])(?<!://\\S*)`,
+    // Telegram writes the bot onto a command picked in a group: `/compact@bot`.
+    `(?:(?<![a-z0-9_/])|(?<=^\\s*/(?:new|compact)))@${escapeRegex(username)}(?![a-z0-9_])(?<!://\\S*)`,
     'gi'
   )
   const code = entities.filter(({ type }) => type === 'code' || type === 'pre')

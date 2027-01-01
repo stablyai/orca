@@ -4,7 +4,8 @@ import {
   putBackBotItemReplyTarget,
   sessionBotItemReplyTargets
 } from '../../../../src/shared/bots/items/bot-item-reply-target'
-import { botItemCommentDrafts, returnBotItemCommentDraft } from './bot-item-comment-drafts'
+import { readMobileNativeChatDraftText } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-store'
+import { returnBotItemCommentDraft } from './bot-item-comment-drafts'
 import { readPhoneBotItemHeldAnswers } from './use-phone-bot-item-question-steps'
 
 /** A replaced question's reply, dropped: what its ask's held answers don't keep goes to the item's
@@ -14,7 +15,7 @@ export function phoneBotItemReturnText(key: string, draftKey: string) {
     const held = intent ? readPhoneBotItemHeldAnswers(key, intent.askId) : ''
     const words = botItemRefusedReplyText(intent, text, held)
     // Into an empty box, the words answer no question; after a draft, they take the draft's.
-    if (words.trim() && !botItemCommentDrafts.get(draftKey)?.trim()) {
+    if (words.trim() && !readMobileNativeChatDraftText(draftKey).trim()) {
       putBackBotItemReplyTarget(sessionBotItemReplyTargets, key)
     }
     returnBotItemCommentDraft(draftKey, words)

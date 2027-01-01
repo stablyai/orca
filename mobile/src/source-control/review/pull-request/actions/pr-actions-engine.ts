@@ -1,7 +1,4 @@
-import type {
-  GitHubPRMergeMethod,
-  PRState
-} from '../../../../../../src/shared/github/pull-requests/pull-request-types'
+import type { GitHubPRMergeMethod, PRState } from '#shared/github/pull-requests/pull-request-types'
 import { classifyPrSidebarFailure } from '../mobile-pr-sidebar-state'
 import { createOptimisticField, type OptimisticField } from './optimistic-write-sequence'
 import type { GitHubPrMutationOutcome } from '../../github-operations/github-pr-mutation-outcome'
@@ -159,7 +156,7 @@ export class PrActionsEngine {
     this.setError(outcome.error)
   }
 
-  /** `expectedHeadSha`: the PR head the user saw; the host refuses if it moved, except a GitLab rebase.
+  /** `expectedHeadSha`: the PR head the user saw; the host refuses if it moved; a GitLab rebase checks just before.
    *  `onDone` runs as the host says yes, to the merge or to a queued one; the promise also waits for the reread. */
   async merge(
     method?: GitHubPRMergeMethod,

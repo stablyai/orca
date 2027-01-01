@@ -269,7 +269,7 @@ export async function runUsageLimitContinueSweep(args: {
       continue
     }
     const now = deps.now()
-    const readiness = holds.readiness(id, cut, now, retryAt)
+    const readiness = holds.readiness(id, cut, now, { retryAt })
     if (readiness === 'ready') {
       due.push({ kind: 'continue', id, cut, at: attempt?.at ?? 0 })
     } else {

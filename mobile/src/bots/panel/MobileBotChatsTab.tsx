@@ -64,6 +64,7 @@ export function MobileBotChatsTab({
   const insets = useSafeAreaInsets()
   const [query, setQuery] = useState('')
   const [barHeight, setBarHeight] = useState(0)
+  const cannotRefresh = tree.refreshFailed || tree.chatsUnread
   const treeChats = tree.kind === 'tree' ? tree.chats : null
   const ownChats = useMemo(() => (treeChats ? botOwnChats(treeChats) : []), [treeChats])
   if (tree.kind !== 'tree' || ownChats.length === 0) {
@@ -73,7 +74,7 @@ export function MobileBotChatsTab({
     if (tree.kind === 'loading') {
       return <MobileStateView loading title={t('bots.chats.loading', 'Loading chats…')} />
     }
-    if (tree.kind === 'failed' || tree.refreshFailed) {
+    if (tree.kind === 'failed' || cannotRefresh) {
       return (
         <MobileLoadErrorState
           error={null}
@@ -106,7 +107,7 @@ export function MobileBotChatsTab({
         showsVerticalScrollIndicator={false}
       >
         <RouteOfflineBanner host={{ name: hostName, client, online }} />
-        {online && tree.refreshFailed ? (
+        {online && cannotRefresh ? (
           <ListGroup style={styles.failed}>
             <ListRow
               title={t('bots.chats.refreshFailed', 'Couldn’t refresh chats')}

@@ -7,6 +7,7 @@ import {
   GIT_NETWORK_ERROR_MESSAGE,
   GIT_NO_UPSTREAM_MESSAGE,
   PUSH_TRACKING_FAILURE_PREFIX,
+  REBASE_STOP_LINE_PATTERN,
   formatSubmodulePushFailureDetail,
   stripCredentialsFromMessage
 } from '../../../../../shared/git/remotes/git-remote-error'
@@ -208,12 +209,15 @@ export function resolveRemoteOperationErrorMessage(
 
   const pullLikeOperation = requestedOperation(options, PULL_LIKE_OPERATION_PRECEDENCE) ?? 'pull'
 
-  if (UNCONCLUDED_MERGE_ERROR_PATTERN.test(message)) {
-    return unconcludedMergeMessage(pullLikeOperation)
+  // Checked first: a conflict line quotes file names and commit subjects.
+  if (FRESH_MERGE_CONFLICT_ERROR_PATTERN.test(message)) {
+    return mergeConflictsMessage(
+      REBASE_STOP_LINE_PATTERN.test(message) ? 'rebase' : pullLikeOperation
+    )
   }
 
-  if (FRESH_MERGE_CONFLICT_ERROR_PATTERN.test(message)) {
-    return mergeConflictsMessage(pullLikeOperation)
+  if (UNCONCLUDED_MERGE_ERROR_PATTERN.test(message)) {
+    return unconcludedMergeMessage(pullLikeOperation)
   }
 
   const operation = requestedOperation(options, OPERATION_PRECEDENCE)

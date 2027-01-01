@@ -138,7 +138,7 @@ export function resolveAcpPermissionModeSpec(
 
 /** Reconciles a version-gated permission selector against `initialize` and `configOptions`
  *  when pre-launch version probing was inconclusive or skipped for a kept agent. */
-export function reconcileAcpHandshakePermissionMode(input: {
+function reconcileAcpHandshakePermissionMode(input: {
   spec: AcpLaunchSpec
   launchVersion: string | undefined
   agentVersion: string | undefined

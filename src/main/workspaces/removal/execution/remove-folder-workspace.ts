@@ -29,6 +29,7 @@ import {
 import { getLocalProjectWorktreeGitOptions } from '../../execution-host/project-runtime-git-options'
 import { hasEffectiveArchiveScriptAsync } from '../../../workspace-hooks/archive-hook-config-lookup'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { shouldDeleteWorkspaceBranch } from '../should-delete-workspace-branch'
 import {
   assertCompanionMembersCleanForRemoval,
   cleanupCompanionMembersForWorktree
@@ -114,7 +115,7 @@ export async function removeFolderWorkspace(
         worktreeId: args.worktreeId,
         discardSubmoduleWork: args.allowUnverifiedPtyStop,
         force: args.force,
-        deleteBranch: existingMeta.preserveBranchOnDelete !== true,
+        deleteBranch: shouldDeleteWorkspaceBranch(existingMeta),
         onRemainingMembers: (taskFolderMembers) => {
           store.setWorktreeMeta(hostWorktreeTargetForRepo(args.worktreeId, repo), {
             taskFolderMembers

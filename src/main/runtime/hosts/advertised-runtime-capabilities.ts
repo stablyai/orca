@@ -89,7 +89,7 @@ import {
 type Capabilities = NonNullable<RuntimeStatus['capabilities']>
 
 /** What only the runtime knows of itself; the rest of a capability answer comes from installed slots. */
-export type AdvertisedCapabilityFacts = {
+type AdvertisedCapabilityFacts = {
   hasRenderer: boolean
   hasOffscreen: boolean
   hasUsageRateLimits: boolean

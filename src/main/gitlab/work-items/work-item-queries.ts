@@ -8,11 +8,7 @@ import type {
 import type { IssueSourcePreference } from '#shared/repository/repo-types'
 import { mapIssueToWorkItem, mapMRToWorkItem } from '../requests/gitlab-response-mapping'
 import { acquire, release } from '../requests/glab-request-admission'
-import {
-  classifyListFetchError,
-  isGlabSignedOutFailure,
-  isRejectedGlabToken
-} from '../requests/glab-error-classification'
+import { classifyListFetchError, isRejectedGlabToken } from '../requests/glab-error-classification'
 import { isWslDistroNotRunningRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { getGlabKnownHosts, type LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import { resolveAuthorizedGlabProjectRef } from '../projects/glab-host-trust'
@@ -291,10 +287,6 @@ export async function listTodos(
       state: t.state === 'done' ? 'done' : 'pending'
     }))
   } catch (err) {
-    // Signed out still reads as no todos; anything else must not pass for "all caught up".
-    if (isGlabSignedOutFailure(err)) {
-      return []
-    }
     // A stopped-distro refusal keeps its text: it is the contract the Retry copy rests on.
     throw isWslDistroNotRunningRefusal(err)
       ? err

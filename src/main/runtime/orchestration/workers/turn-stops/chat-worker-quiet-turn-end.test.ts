@@ -361,9 +361,16 @@ it.each([false, true])('reports each approval of a burst once, mail wait %s', as
   }
   const feed = new StructuredAgentSessionTurnCompletionFeed({
     sessions: new Map([
-      [SESSION, { journal: { cursor: () => ({ epoch: 'e', sequence: 0 }) }, params: { location } }]
+      [
+        SESSION,
+        {
+          journal: { cursor: () => ({ epoch: 'e', sequence: 0 }), isClosed: false },
+          params: { location }
+        }
+      ]
     ]),
     now: () => HOST_TEST_NOW,
+    reobserve: () => {},
     readStatusState: async () => null,
     readChildWork: () => undefined
   })

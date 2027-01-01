@@ -1,8 +1,8 @@
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native'
+import { Platform, Pressable, Text, View } from 'react-native'
 import { CircleAlert, WifiOff } from 'lucide-react-native'
 import { currentWebViewProvider } from '../../../modules/orca-mobile-web-shell/src/index'
 import { ProtocolBlockScreen } from '../../components/host-connection/ProtocolBlockScreen'
-import { feedback, radii, spacing, typography } from '../../theme/mobile-theme'
+import { feedback, radii, spacing, typography, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { Translate } from '../../i18n/mobile-i18n'
@@ -310,17 +310,15 @@ const stylesSheet = themedStyleSheet((colors) => ({
     marginBottom: spacing.md
   },
   failedMessage: {
+    ...type.emptyTitle,
     maxWidth: 320,
-    fontSize: 15,
-    fontWeight: '600',
     color: colors.textPrimary,
     textAlign: 'center',
     marginBottom: spacing.xs
   },
   failedDetail: {
+    ...type.emptyBody,
     maxWidth: 320,
-    fontSize: typography.bodySize,
-    lineHeight: 20,
     color: colors.textSecondary,
     textAlign: 'center',
     marginTop: spacing.xs
@@ -328,12 +326,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
   errorBox: {
     maxWidth: 320,
     marginTop: spacing.md,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.control,
-    backgroundColor: colors.bgPanel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radii.group,
+    backgroundColor: colors.translucentFill
   },
   errorText: {
     fontFamily: typography.monoFamily,
@@ -350,35 +346,21 @@ const stylesSheet = themedStyleSheet((colors) => ({
     marginTop: spacing.lg
   },
   retryButton: {
-    minHeight: 44,
+    minHeight: 48,
     justifyContent: 'center',
-    backgroundColor: colors.bgRaised,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle,
-    paddingVertical: spacing.sm + 2,
-    paddingHorizontal: spacing.lg,
-    borderRadius: radii.control
+    backgroundColor: colors.accentBlue,
+    paddingHorizontal: spacing.xl,
+    borderRadius: radii.button
   },
-  retryLabel: {
-    fontSize: typography.bodySize,
-    fontWeight: '600',
-    color: colors.textPrimary
-  },
+  retryLabel: { ...type.button, color: colors.onAccent },
   secondaryButton: {
-    minHeight: 44,
+    minHeight: 48,
     justifyContent: 'center',
-    backgroundColor: 'transparent',
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    paddingVertical: spacing.sm + 2,
-    paddingHorizontal: spacing.lg,
-    borderRadius: radii.control
+    backgroundColor: colors.translucentFill,
+    paddingHorizontal: spacing.xl,
+    borderRadius: radii.button
   },
-  secondaryLabel: {
-    fontSize: typography.bodySize,
-    fontWeight: '600',
-    color: colors.textSecondary
-  },
+  secondaryLabel: { ...type.button, color: colors.textPrimary },
   pressed: {
     opacity: feedback.pressedOpacity
   }

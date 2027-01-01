@@ -13,12 +13,12 @@ import { createRuntimeRendererNotificationSender } from './renderer-relays/runti
 import type { RuntimeNotifierWindowsPort } from './runtime-notifier/runtime-notifier-targets'
 import { registerRendererDocumentNavigation } from './security/renderer-document-navigation'
 
-export type TrackedRuntimeWindow = {
+type TrackedRuntimeWindow = {
   window: BrowserWindow
   notifications: ReturnType<typeof createRuntimeRendererNotificationSender>
 }
 
-export type RuntimeTrackedWindowSet = {
+type RuntimeTrackedWindowSet = {
   bindMainWindow: (
     mainWindow: BrowserWindow,
     callbacks: { isActive: () => boolean; onAllClosed: () => void }

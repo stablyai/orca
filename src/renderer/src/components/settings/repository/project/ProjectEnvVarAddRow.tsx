@@ -60,6 +60,9 @@ export function ProjectEnvVarAddRow({
             }
           }}
           onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) {
+              return
+            }
             if (e.key === 'Enter') {
               e.preventDefault()
               valueInputRef.current?.focus()

@@ -2,9 +2,9 @@ import type { TerminalFontStyle } from '../preferences/terminal-font-style'
 import type {
   PredictiveEchoMode,
   PredictiveEchoStyle
-} from '../../../../src/shared/terminal/predictive-echo/contracts'
-import type { RuntimeMobileTerminalTheme } from '../../../../src/shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type { TerminalOscLinkRange } from '../../../../src/shared/terminal/links/terminal-osc-link-ranges'
+} from '#shared/terminal/predictive-echo/contracts'
+import type { RuntimeMobileTerminalTheme } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { TerminalOscLinkRange } from '#shared/terminal/links/terminal-osc-link-ranges'
 
 export type TerminalFrame = { width: number; height: number }
 

@@ -5,7 +5,7 @@ import type { DeferredStructuredAgentSessionEventSink } from '../journal-ingress
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 
-export type StructuredAgentSessionEvictionContext = {
+type StructuredAgentSessionEvictionContext = {
   sessionId: string
   eventSink: Pick<DeferredStructuredAgentSessionEventSink, 'drained' | 'unbind' | 'close'>
   logger: StructuredAgentSessionLogger
@@ -17,7 +17,7 @@ export type StructuredAgentSessionEvictionContext = {
 /** Advisory resume snapshots must not block child shutdown. */
 export const SNAPSHOT_DRAIN_TIMEOUT_MS = 1_000
 
-export type StructuredAgentSessionEvictionStep = {
+type StructuredAgentSessionEvictionStep = {
   name: string
   run: (context: StructuredAgentSessionEvictionContext) => Promise<void> | void
 }
@@ -38,14 +38,13 @@ export async function snapshotBeforeStructuredAgentSessionStop(
   }
 }
 
-export const STRUCTURED_AGENT_SESSION_EVICTION_STEPS: readonly StructuredAgentSessionEvictionStep[] =
-  [
-    { name: 'stop-publishing', run: (context) => context.eventSink.unbind() },
-    { name: 'close-sink', run: (context) => context.eventSink.close() },
-    // Discard closed cached sinks or reopened chats would inherit a permanently closed writer.
-    { name: 'discard-sink', run: (context) => context.discardSink() },
-    { name: 'acknowledge-release', run: (context) => context.acknowledgeRelease() }
-  ]
+const STRUCTURED_AGENT_SESSION_EVICTION_STEPS: readonly StructuredAgentSessionEvictionStep[] = [
+  { name: 'stop-publishing', run: (context) => context.eventSink.unbind() },
+  { name: 'close-sink', run: (context) => context.eventSink.close() },
+  // Discard closed cached sinks or reopened chats would inherit a permanently closed writer.
+  { name: 'discard-sink', run: (context) => context.discardSink() },
+  { name: 'acknowledge-release', run: (context) => context.acknowledgeRelease() }
+]
 
 export class StructuredAgentSessionEvictionError extends Error {
   constructor(

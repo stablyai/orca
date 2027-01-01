@@ -1,5 +1,5 @@
 import { useCallback, type Dispatch, type SetStateAction } from 'react'
-import type { MobileDiffReviewState } from '../../../../../src/shared/file-review/diff-comment-types'
+import type { MobileDiffReviewState } from '#shared/file-review/diff-comment-types'
 import { triggerSelection } from '../../../platform/haptics/haptics'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { addMobileDiffComment, removeMobileDiffComments } from './mobile-diff-comments'

@@ -117,6 +117,11 @@ export function diffCommentOwnerKey(owner: DiffCommentOwner): string {
   )
 }
 
+/** Where a note's card keeps the text typed into its edit box; the text outlives the card. */
+export function diffCommentEditKey(owner: DiffCommentOwner | null, commentId: string): string {
+  return `note-edit:${owner ? diffCommentOwnerKey(owner) : ''}:${commentId}`
+}
+
 /** A captured folder copy's catalog record, only while the captured endpoint still serves it: reads, mutations, the queue and rollback all use this one lookup. */
 export function findOwnedFolder(
   state: DiffCommentSelectorState,

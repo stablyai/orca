@@ -1,6 +1,6 @@
 import type { MobileSessionGroups } from './mobile-session-groups'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
-import { View } from 'react-native'
+import { View, type HostInstance } from 'react-native'
 import { stylesSheet } from './mobile-session-styles'
 import { useThemedStyles } from '../theme/themed-styles'
 import {
@@ -20,6 +20,7 @@ import {
   BotPanelOpenContext
 } from '../bots/items/bot-item-open'
 import { openBotChatTab, type BotChatTabScope } from './bot-chat-tab-open'
+import { KeyboardYieldingHeader } from '../components/nav-bar/KeyboardYieldingHeader'
 import { useResponsiveLayout } from '../layout/responsive-layout'
 import {
   MobileSessionSidebar,
@@ -92,6 +93,7 @@ export function MobileSessionSurface({
   const sidebar = useMobileSessionSidebar(layout.isWideLayout)
   const summaries = useMobileSessionTabSummaryChannel()
   const motion = useSessionPageMotion()
+  const columnRef = useRef<HostInstance>(null)
   // A notification naming a tab here lands on that tab, not behind the sidebar.
   const paneRequest = useSessionRouteRequest('paneKey', SESSION_PANE_INTENT_PARAM)
   const { open: sidebarOpen, docked: sidebarDocked, close: closeSidebar } = sidebar
@@ -152,13 +154,15 @@ export function MobileSessionSurface({
           tabId={controller.tabState.activeSessionTabId}
           step={controller.fileActions.chatReturn.stepRef}
         >
-          <MobileSessionHeader
-            controller={controller}
-            summaries={summaries}
-            sidebar={sidebar}
-            motion={motion}
-            connectionIssue={connectionIssue}
-          />
+          <KeyboardYieldingHeader column={columnRef} keeps={controller.screenLayout.insets.top}>
+            <MobileSessionHeader
+              controller={controller}
+              summaries={summaries}
+              sidebar={sidebar}
+              motion={motion}
+              connectionIssue={connectionIssue}
+            />
+          </KeyboardYieldingHeader>
           <MobileWorkerAutoCloseStrip controller={controller} />
           {/* A chat's item chips and `item:<n>` links open the item's page in the bot panel. */}
           <BotItemOpenContext.Provider value={openItem}>
@@ -170,6 +174,7 @@ export function MobileSessionSurface({
                     <MobileSessionTabSummariesContext.Provider value={summaries}>
                       <MobileSessionContentRow
                         controller={controller}
+                        columnRef={columnRef}
                         motion={motion}
                         connectionIssue={connectionIssue}
                       />

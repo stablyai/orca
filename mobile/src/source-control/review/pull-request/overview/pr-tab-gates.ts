@@ -1,17 +1,14 @@
-import { isCompletePRCheckOwner } from '../../../../../../src/shared/github/checks/complete-pr-check-owner'
+import { isCompletePRCheckOwner } from '#shared/github/checks/complete-pr-check-owner'
 import {
   getProviderChecksOutcome,
   summarizeProviderChecks
-} from '../../../../../../src/shared/source-control/checks/provider-check-summary'
-import type { PRCheckDetail } from '../../../../../../src/shared/github/checks/check-types'
-import type { PRInfo } from '../../../../../../src/shared/github/pull-requests/pull-request-types'
-import type { GitHubWorkItemDetails } from '../../../../../../src/shared/github/work-items/work-item-types'
-import type {
-  GitLabAssignableUser,
-  GitLabMRApprovalState
-} from '../../../../../../src/shared/gitlab/gitlab-types'
-import { groupPRComments } from '../../../../../../src/shared/source-control/review-comments/pr-comment-groups'
-import { isBotPRComment } from '../../../../../../src/shared/source-control/review-comments/pr-comment-audience'
+} from '#shared/source-control/checks/provider-check-summary'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
+import type { GitLabAssignableUser, GitLabMRApprovalState } from '#shared/gitlab/gitlab-types'
+import { groupPRComments } from '#shared/source-control/review-comments/pr-comment-groups'
+import { isBotPRComment } from '#shared/source-control/review-comments/pr-comment-audience'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { isPrSidebarDetailsPlaceholder } from '../mobile-pr-sidebar-state'
 import { checkNeedsAction, checkOutcome, summarizePRChecks } from '../checks/pr-checks-presentation'

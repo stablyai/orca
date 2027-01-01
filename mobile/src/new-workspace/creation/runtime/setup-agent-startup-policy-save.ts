@@ -4,7 +4,7 @@ import { translate } from '../../../i18n/mobile-i18n'
 import {
   buildSetupAgentStartupHookSettings,
   getRepoSetupAgentStartupPolicy
-} from '../../../../../src/shared/workspace-setup/repo-hook-settings-defaults'
+} from '#shared/workspace-setup/repo-hook-settings-defaults'
 import { newWorkspaceRepoHookSettingsWrite } from './new-workspace-operations'
 import type { MobileWorkspaceRepo } from '../forms/new-worktree-modal-types'
 import { listHostRepos } from '../../../worktree/repositories/server-repos'

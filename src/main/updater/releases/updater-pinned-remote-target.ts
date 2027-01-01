@@ -16,11 +16,13 @@ import {
   releaseSelectionPolicy,
   type TeamUpdatePolicy
 } from './updater-release-policy'
-import type { RemoteServerUpdateInstallMode } from '#shared/remote-runtime/host-catalog/remote-server-update'
+import type {
+  RemoteServerUpdateDistribution,
+  RemoteServerUpdateInstallMode
+} from '#shared/remote-runtime/host-catalog/remote-server-update'
 import {
   getPlatformManifestStatus,
-  isLinuxHeadlessServerTarget,
-  ORCA_SERVER_SHA256SUMS_ASSET,
+  getRemoteServerRequiredAsset,
   type PlatformManifestStatus
 } from './updater-release-readiness'
 
@@ -40,6 +42,7 @@ export async function isPinnedInstallAllowedByDelay(options: {
   expectedVersion: string
   hostPlatform?: NodeJS.Platform
   installMode?: RemoteServerUpdateInstallMode
+  distribution?: RemoteServerUpdateDistribution
   team: TeamUpdatePolicy | undefined
   memberChannel: ReleaseChannel | null
   getUpdateDelayDays: (() => number) | null
@@ -80,6 +83,7 @@ export async function isTagOldEnoughForDelay(options: {
   minimumVersion?: string
   hostPlatform?: NodeJS.Platform
   installMode?: RemoteServerUpdateInstallMode
+  distribution?: RemoteServerUpdateDistribution
   fetchReleaseTags?: typeof fetchNewerReleaseTagsWithReadiness
   now?: () => number
   signal?: AbortSignal
@@ -87,9 +91,7 @@ export async function isTagOldEnoughForDelay(options: {
   const { tag, minimumVersion } = options
   const now = (options.now ?? Date.now)()
   const minReleaseAgeMs = updateDelayDaysToMs(options.delayDays)
-  const requiredAsset = isLinuxHeadlessServerTarget(options)
-    ? ORCA_SERVER_SHA256SUMS_ASSET
-    : undefined
+  const requiredAsset = getRemoteServerRequiredAsset(options)
   const fetchTags = options.fetchReleaseTags ?? fetchNewerReleaseTagsWithReadiness
   const result = await fetchTags(options.currentVersion, 1, {
     includePrerelease: options.includePrerelease,

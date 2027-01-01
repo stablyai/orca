@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from 'react'
-import { githubProjectIdentityKey } from '../../../../src/shared/github/projects/project-identity'
+import { githubProjectIdentityKey } from '#shared/github/projects/project-identity'
 import { useAskedRefresh } from '../../components/list/use-asked-refresh'
 import type { TaskPaginationActionsModel } from '../task-list/use-mobile-tasks-task-pagination-actions'
 import { dropFailedGitHubRepoSlugEntries } from './github-project-repo-match'

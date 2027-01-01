@@ -62,10 +62,7 @@ export type StructuredAgentSessionProviderStartedContext = {
 
 /** A failure is the adapter's verdict on required provider work or on this child ending before it
  *  was ready, or Orca refusing what the open answered; `stale` retires only this owner. */
-export type StructuredAgentSessionProviderStartedOutcome =
-  | 'ready'
-  | 'stale'
-  | AgentSessionStartFailure
+type StructuredAgentSessionProviderStartedOutcome = 'ready' | 'stale' | AgentSessionStartFailure
 
 export async function settleStructuredAgentSessionProviderStarted(
   context: StructuredAgentSessionProviderStartedContext,
@@ -287,10 +284,14 @@ function saveCommandSelection(
           context.sessions.get(sessionId)?.child !== child ||
           child.close ||
           childHasResetLaunchOptions(child) ||
-          input?.clientMessageId !== change.clientMessageId ||
+          !input ||
+          (input.clientMessageId !== change.clientMessageId &&
+            !input.earlier?.includes(change.clientMessageId)) ||
           !saved?.model ||
           saved.model !== previous.model ||
-          (saved.effort !== undefined && saved.effort !== previous.effort)
+          ('effort' in change.previous &&
+            saved.effort !== undefined &&
+            saved.effort !== previous.effort)
         ) {
           return
         }

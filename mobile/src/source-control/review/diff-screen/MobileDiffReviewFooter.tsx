@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { Pressable, View } from 'react-native'
 import { Check, ChevronLeft, ChevronRight, MessageSquare, Plus, X } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -9,6 +10,7 @@ import { mobileDiffReviewStylesSheet } from './mobile-diff-review-screen-styles'
 import { canMarkMobileDiffReviewItemViewed } from './MobileDiffReviewFileSummary'
 import type { LineRange } from './MobileDiffReviewLines'
 import { useThemedStyles } from '../../../theme/themed-styles'
+import { SECOND_TAP_MS } from '../../../components/motion/sheet-motion-values'
 import { SheetPrimaryButton } from '../../../components/sheets/SheetPrimaryButton'
 
 type Props = {
@@ -37,6 +39,15 @@ export function MobileDiffReviewFooter({
   const colors = useMobileColors()
   const styles = useThemedStyles(mobileDiffReviewStylesSheet)
   const insets = useSafeAreaInsets()
+  // The next file comes up under the finger: a double tap's second half must not stage or mark it unseen.
+  const restUntil = useRef(0)
+  const once = (press: () => void) => () => {
+    const now = performance.now()
+    if (now >= restUntil.current) {
+      restUntil.current = now + SECOND_TAP_MS
+      press()
+    }
+  }
   // A conflicted or submodule-only change can't be staged here, so it just moves on.
   const stages = item.scope === 'unstaged' && item.canStage
   const primary = stages
@@ -44,7 +55,7 @@ export function MobileDiffReviewFooter({
         icon: Plus,
         label: t('components.diffReviewFooter.stageNext', 'Stage · next file'),
         disabled: busyAction !== null,
-        onPress: onStageAndOpenNext
+        onPress: once(onStageAndOpenNext)
       }
     : item.isReviewed || !canMarkMobileDiffReviewItemViewed(item)
       ? {
@@ -57,7 +68,7 @@ export function MobileDiffReviewFooter({
           icon: Check,
           label: t('components.diffReviewFooter.viewedNext', 'Viewed · next file'),
           disabled: false,
-          onPress: onMarkViewed
+          onPress: once(onMarkViewed)
         }
   if (selection) {
     const label =

@@ -4,13 +4,15 @@ import type { createOrcadStartupTiming } from '../orcad/diagnostics/orcad-startu
 export async function prepareBackendDaemon(
   loginEnvironment: Promise<unknown>,
   timed: ReturnType<typeof createOrcadStartupTiming>['time'],
-  registerCleanup: (cleanup: BackendServiceCleanup) => void
+  registerCleanup: (cleanup: BackendServiceCleanup) => void,
+  beforeDaemonSpawn?: () => Promise<void>
 ) {
   const { startOrcadDaemon, stopOrcadDaemon } =
     await import('../orcad/daemon/orcad-daemon-supervision')
-  // The daemon and its PTYs inherit the adopted login env and nothing later startup writes, so it
-  // spawns as soon as that lands, alongside imports, stores and hooks. Rejects only when supervised.
-  const daemonStartup = loginEnvironment.then(() => timed('daemon', () => startOrcadDaemon()))
+  // Adoption overlaps profile loading. Only a new daemon needs the desktop runtime choice.
+  const daemonStartup = loginEnvironment.then(() =>
+    timed('daemon', () => startOrcadDaemon(process.platform, beforeDaemonSpawn))
+  )
   // Observed now: an early abort may never reach the await below.
   void daemonStartup.catch(() => {})
   // Registered first, so it runs last (cleanups run in reverse) and covers an import that throws

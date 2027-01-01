@@ -13,6 +13,7 @@ const SETTLED_MS = 60
 
 export function MobileBotItemDock({
   asking,
+  typing,
   card,
   strip,
   stepRow,
@@ -22,6 +23,8 @@ export function MobileBotItemDock({
 }: {
   /** The card is up; the comment box waits folded, its draft kept. */
   asking: boolean
+  /** The keyboard is up: as in the chat, a typed answer may take all the room above it. */
+  typing: boolean
   card: ReactNode
   strip: MobileNativeChatCollapsedPrompt | null
   stepRow: ReactElement | null
@@ -38,11 +41,11 @@ export function MobileBotItemDock({
   }
   const below = stepRow ? stepRowHeight : 0
   // As the dock's own cap leaves the card.
-  const { room, probe } = useDockRoom(0.6, below)
+  const { room, probe } = useDockRoom(typing ? 1 : 0.6, below)
   return (
     <>
       {probe}
-      <View style={asking ? styles.askDock : undefined} onLayout={onLayout}>
+      <View style={asking && [styles.askDock, typing && styles.askDockTyping]} onLayout={onLayout}>
         <View style={styles.askSlot}>
           <KeptFold
             open={asking}

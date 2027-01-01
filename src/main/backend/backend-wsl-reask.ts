@@ -1,6 +1,6 @@
 import {
   BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL,
-  BACKEND_WSL_WINDOW_FOCUSED_NOTIFY_CHANNEL
+  BACKEND_WINDOW_FOCUSED_NOTIFY_CHANNEL
 } from '#shared/backend/backend-control-lane'
 import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-runtime-contract'
 import { setShownVisibleWindowChecker } from '../host/full-window-broadcast-port'
@@ -40,7 +40,7 @@ export function installBackendWslReask(options: InstallBackendWslReaskOptions): 
     pruneReadWaits: pruneUnwantedReasks
   })
   const onWindowFocused = (): void => {
-    if (!disposed) {
+    if (!disposed && process.platform === 'win32') {
       void focusRecheck().catch(() => {})
     }
   }
@@ -75,7 +75,7 @@ export function installBackendWslReask(options: InstallBackendWslReaskOptions): 
     }
   })
 
-  registrar.on(BACKEND_WSL_WINDOW_FOCUSED_NOTIFY_CHANNEL, onWindowFocused)
+  registrar.on(BACKEND_WINDOW_FOCUSED_NOTIFY_CHANNEL, onWindowFocused)
   registrar.on(BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL, onDistroLaunched)
 
   return () => {
@@ -85,7 +85,7 @@ export function installBackendWslReask(options: InstallBackendWslReaskOptions): 
     disposed = true
     setShownVisibleWindowChecker(null)
     stopGateNotes()
-    registrar.removeListener?.(BACKEND_WSL_WINDOW_FOCUSED_NOTIFY_CHANNEL, onWindowFocused)
+    registrar.removeListener?.(BACKEND_WINDOW_FOCUSED_NOTIFY_CHANNEL, onWindowFocused)
     registrar.removeListener?.(BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL, onDistroLaunched)
     disposeWslDeferredRunningRecheck()
   }

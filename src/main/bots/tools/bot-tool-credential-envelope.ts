@@ -38,7 +38,7 @@ const CredentialsFile = lazyZodSchema(() =>
     olderLayout: OlderLayout.optional()
   })
 )
-export type OlderCredentialsLayout = z.infer<typeof OlderLayout>
+type OlderCredentialsLayout = z.infer<typeof OlderLayout>
 /** An entry as read: its envelope, kept as written, and what it holds, null when it doesn't open here. */
 export type Slot = { envelope: string; entry: Entry | null }
 export type Stored = Record<string, Slot>

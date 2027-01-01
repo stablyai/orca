@@ -4,7 +4,7 @@ import { readCodexAutoReviewDenial } from '#shared/agent-session/requests/approv
 import type { ClaudeStreamJsonFrameKind } from './claude-stream-json-frame-schema'
 import { isPlainRecord } from '#shared/validation/plain-record'
 
-export type ProviderFrameClassification =
+type ProviderFrameClassification =
   | 'timeline-substantive'
   | 'stream-into-item'
   | 'status-chrome'
@@ -192,7 +192,7 @@ export function isUnmodeledClaudeSystemFrame(kind: string): boolean {
   )
 }
 
-export function isDeltaProviderFrameKind(kind: string): boolean {
+function isDeltaProviderFrameKind(kind: string): boolean {
   return notificationKind(kind).toLowerCase().endsWith('delta')
 }
 

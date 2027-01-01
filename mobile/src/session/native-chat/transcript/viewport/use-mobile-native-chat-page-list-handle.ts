@@ -83,7 +83,10 @@ export function useMobileNativeChatPageListHandle<
           slide.still(() => notePlace(s))
         }
       },
-      markRows: slide.mark,
+      markRows: () => {
+        slide.mark()
+        return scroller()
+      },
       scrollToOffset: ({ offset }) => {
         const s = scroller()
         if (s) {

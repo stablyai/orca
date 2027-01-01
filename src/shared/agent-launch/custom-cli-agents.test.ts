@@ -5,8 +5,30 @@ import {
   normalizeCustomCliAgents,
   type CustomCliAgentConfig
 } from './custom-cli-agents'
+import { buildAgentResumeStartupPlan } from './startup/tui-agent-resume-startup'
 
 describe('normalizeCustomCliAgents', () => {
+  it('drops "Copy as path" quotes from a Windows command path and keeps other quotes', () => {
+    const typed = [
+      '"C:\\Program Files\\Agent\\agent.exe"',
+      '"\\\\server\\share\\agent.exe"',
+      '"agent"',
+      '"C:\\Agent\\agent.exe" --dir "C:\\work"',
+      '"/usr/local/bin/agent"'
+    ]
+    const agents = normalizeCustomCliAgents(
+      typed.map((command, index) => ({ id: `agent-${index}`, name: `Agent ${index}`, command }))
+    )
+
+    expect(agents.map((agent) => agent.command)).toEqual([
+      'C:\\Program Files\\Agent\\agent.exe',
+      '\\\\server\\share\\agent.exe',
+      '"agent"',
+      '"C:\\Agent\\agent.exe" --dir "C:\\work"',
+      '"/usr/local/bin/agent"'
+    ])
+  })
+
   it('filters reserved, invalid, and duplicate custom CLI agents while preserving valid entries', () => {
     const normalized = normalizeCustomCliAgents([
       {
@@ -115,6 +137,42 @@ describe('buildCustomCliStartupPlan', () => {
     expect(launch('%LOCALAPPDATA%\\node@20\\agent.exe', 'cmd')).toBe(
       '%LOCALAPPDATA%\\node@20\\agent.exe'
     )
+  })
+
+  it('leaves the home folder of the command and arguments to the shell, never one in the prompt', () => {
+    const launch = (shell: 'posix' | 'powershell'): string =>
+      buildCustomCliStartupPlan(
+        {
+          ...base,
+          command: '~/bin/agent',
+          args: ['--dir', "~/it's here", 'a~/b'],
+          promptInjectionMode: 'argv'
+        },
+        { platform: 'darwin', shell, prompt: '~/notes is broken' }
+      ).launchCommand
+
+    expect(launch('posix')).toBe(
+      `~/'bin/agent' '--dir' ~/'it'"'"'s here' 'a~/b' '~/notes is broken'`
+    )
+    expect(launch('powershell')).toContain("& '~/bin/agent'")
+  })
+
+  it('resumes a conversation as the same custom agent, so it keeps its own account folder', () => {
+    const { launchConfig } = buildCustomCliStartupPlan(
+      { ...base, env: { CLAUDE_CONFIG_DIR: '~/.claude-work' } },
+      { platform: 'darwin' }
+    )
+    const resumed = buildAgentResumeStartupPlan({
+      agent: 'claude',
+      providerSession: { key: 'session_id', id: 'session-1' },
+      cmdOverrides: {},
+      platform: 'darwin',
+      ...launchConfig
+    })
+    expect(resumed?.env).toMatchObject({
+      CLAUDE_CONFIG_DIR: '~/.claude-work',
+      ORCA_CUSTOM_CLI_AGENT_ID: 'openhands'
+    })
   })
 
   it('derives expectedProcess from expectedProcess, detectCmd, or command basename', () => {

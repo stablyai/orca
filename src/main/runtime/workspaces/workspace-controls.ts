@@ -18,7 +18,7 @@ type WorkspaceActions = {
   ): Promise<RuntimeWorktreeRemovalTarget>
 }
 
-export type WorkspaceControls = {
+type WorkspaceControls = {
   activation: ManagedWorktreeActivation
   provisionedTabs: ProvisionedTabLayout
   metadataUpdates: ManagedWorktreeMetadataUpdates

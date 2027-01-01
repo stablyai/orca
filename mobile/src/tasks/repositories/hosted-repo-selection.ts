@@ -1,11 +1,8 @@
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../src/shared/github/repositories/repository-identity'
-import { githubRepoIdentityKey } from '../../../../src/shared/github/repositories/repository-identity-key'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
 import type { GitHubRepoSources } from '../mobile-tasks-provider-detail-types'
 import { hostRepoId } from './twin-repo-ids'
-import {
-  getTaskProjectPickerGroups,
-  type TaskRepo
-} from '../../../../src/shared/work-items/task-repo-selection'
+import { getTaskProjectPickerGroups, type TaskRepo } from '#shared/work-items/task-repo-selection'
 import { createRecordedHostedRepoClassifier } from './hosted-repo-classifier'
 
 export {

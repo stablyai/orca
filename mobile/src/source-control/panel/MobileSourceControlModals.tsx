@@ -20,10 +20,8 @@ export function MobileSourceControlModals({ state }: Props) {
     localBranchesError,
     status,
     loadLocalBranches,
-    createdPrUrl,
-    setCreatedPrUrl,
-    createdPrWarning,
-    setCreatedPrWarning,
+    createdPr,
+    setCreatedPr,
     checkoutBranch,
     runGitAction
   } = state
@@ -82,31 +80,30 @@ export function MobileSourceControlModals({ state }: Props) {
       />
 
       <ConfirmModal
-        visible={createdPrUrl !== null}
-        title={t('sourceControl.modals.prCreatedTitle', 'Pull request created')}
+        visible={createdPr !== null}
+        title={
+          (createdPr?.existing && createdPr.warning) ||
+          t('sourceControl.modals.prCreatedTitle', 'Pull request created')
+        }
         message={
-          createdPrWarning
+          createdPr?.warning && !createdPr.existing
             ? t(
                 'sourceControl.modals.openPrWithWarning',
                 'Open it in your browser?\n\n{{warning}}',
                 {
-                  warning: createdPrWarning
+                  warning: createdPr.warning
                 }
               )
             : t('sourceControl.modals.openPrMessage', 'Open it in your browser?')
         }
         confirmLabel={t('common.open', 'Open')}
         onConfirm={() => {
-          if (createdPrUrl) {
-            openMobilePrUrl(createdPrUrl)
+          if (createdPr) {
+            openMobilePrUrl(createdPr.url)
           }
-          setCreatedPrUrl(null)
-          setCreatedPrWarning(null)
+          setCreatedPr(null)
         }}
-        onCancel={() => {
-          setCreatedPrUrl(null)
-          setCreatedPrWarning(null)
-        }}
+        onCancel={() => setCreatedPr(null)}
       />
     </>
   )

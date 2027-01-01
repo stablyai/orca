@@ -95,7 +95,7 @@ type SpoolFileReplay = SpoolReplay & {
  * again. 'lost' means a record the client still needs was not sent: the file was unreadable, cut
  * short or corrupt there.
  */
-export async function replaySpoolFileRecords(
+async function replaySpoolFileRecords(
   replay: SpoolFileReplay
 ): Promise<{ outcome: 'done' | 'stale' | 'lost'; highest: number }> {
   let highest = replay.after
@@ -137,7 +137,7 @@ type MemoryTailReplay = {
 }
 
 /** Sends memory records after `after`, waiting for the socket after each; null once superseded. */
-export async function replayMemoryTail(replay: MemoryTailReplay): Promise<number | null> {
+async function replayMemoryTail(replay: MemoryTailReplay): Promise<number | null> {
   let { after } = replay
   let memory = replay.memory()
   let index = replay.head

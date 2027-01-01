@@ -12,12 +12,12 @@ import type { MobileNativeChatNoticeView } from './mobile-native-chat-notice-con
 import type { MobileNativeChatUsageLimit } from '../../status/use-mobile-native-chat-usage-limit'
 import { Text, View } from 'react-native'
 import { PickerListDrawer } from '../../../../components/sheets/PickerListDrawer'
-import { cliLoginLabel } from '../../../../../../src/shared/agent-accounts/cli-login-label'
-import { getManagedAccountPrimaryLabel } from '../../../../../../src/shared/agent-accounts/managed-account-display-names'
-import { getProviderDisplayName } from '../../../../../../src/shared/agent-usage/display/usage-provider-windows'
+import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
+import { getManagedAccountPrimaryLabel } from '#shared/agent-accounts/managed-account-display-names'
+import { getProviderDisplayName } from '#shared/agent-usage/display/usage-provider-windows'
 import { getActiveCodexAccountIdForRateLimitTarget } from '../../../../accounts/usage/codex-reset-credit'
 import { accountSignedOut } from '../../../../accounts/sign-in/use-accounts-screen-sign-in'
-import { getCodexAccountDisplayDetail } from '../../../../../../src/shared/agent-accounts/codex-account-display-label'
+import { getCodexAccountDisplayDetail } from '#shared/agent-accounts/codex-account-display-label'
 import { useMobileAccountsSnapshot } from '../../../../accounts/use-mobile-accounts-snapshot'
 import {
   accountPlace,
@@ -29,8 +29,8 @@ import {
   getAccountUsageReadings,
   type ProviderKey
 } from '../../../../accounts/usage/usage-selectors'
-import { usageAfterReset } from '../../../../../../src/shared/agent-usage/display/usage-after-reset'
-import { spentLimitWindowsUntil } from '../../../../../../src/shared/agent-usage/rate-limits/rate-limit-spent-windows'
+import { usageAfterReset } from '#shared/agent-usage/display/usage-after-reset'
+import { spentLimitWindowsUntil } from '#shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import { usageBarFill } from '../../../../accounts/usage/UsageBar'
 import { useUsagePercentageDisplay } from '../../../../accounts/usage/usage-percentage-display-preference'
 import type { ProviderRateLimits } from '../../../../accounts/accounts-snapshot'

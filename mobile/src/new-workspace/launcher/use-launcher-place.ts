@@ -1,8 +1,5 @@
 import { useLayoutEffect, useMemo, useState } from 'react'
-import {
-  getRepoExecutionHostId,
-  type ExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   HOST_LIST_TARGET,
   hostServerWorkspacesInput,

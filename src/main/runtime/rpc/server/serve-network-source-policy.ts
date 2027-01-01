@@ -20,7 +20,7 @@ export type ServeNetworkSourceOptions = {
   pairingAddress: string | null
 }
 
-export type ServeNetworkSourcePolicy =
+type ServeNetworkSourcePolicy =
   | { kind: 'local-only'; forced?: true }
   | { kind: 'public-allowed'; reason: 'flag' | 'paired-public' | 'pairing-address' }
   | { kind: 'grandfathered'; devices: number }
@@ -65,7 +65,7 @@ function advertisesNonLocalAddress(pairingAddress: string | null): boolean {
   return kind === 'public' || kind === 'custom'
 }
 
-export function describeServeNetworkSourcePolicy(
+function describeServeNetworkSourcePolicy(
   policy: ServeNetworkSourcePolicy,
   pairingAddress: string | null
 ): string {

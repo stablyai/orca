@@ -5,11 +5,11 @@ import {
   type NativeChatBackgroundTaskBlock,
   type NativeChatBlock,
   type NativeChatMessage
-} from '../../../../../../src/shared/native-chat/native-chat-types'
+} from '#shared/native-chat/native-chat-types'
 import {
   normalizeBackgroundTaskState,
   withoutBackgroundTaskRows
-} from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-background-task-row'
+} from '#shared/native-chat/input/task-lists/native-chat-background-task-row'
 
 /** A failed task (the durable record settles it as blocked) or one whose status was lost keeps its
  *  own row: both have news its step's row doesn't tell. */

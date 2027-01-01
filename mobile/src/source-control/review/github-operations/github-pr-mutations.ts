@@ -1,4 +1,5 @@
 import type { GitHubPRMergeMethod } from '../../../../../src/shared/github/pull-requests/pull-request-types'
+import type { GitHubDescriptionEdit } from '#shared/work-items/issue-mutation-types'
 import {
   githubPrAutoMergeSet,
   githubPrBodySet,
@@ -76,9 +77,13 @@ export function fetchUpdatePRTitle(
 export function fetchUpdatePRBody(
   client: UnvalidatedRpcRequestPort,
   worktreeId: string,
-  args: { prNumber: number; body: string; prRepo?: GitHubPrRepoSlug | null }
+  args: {
+    prNumber: number
+    updates: { body: string } & GitHubDescriptionEdit
+    prRepo?: GitHubPrRepoSlug | null
+  }
 ): Promise<GitHubPrMutationOutcome> {
-  const params = { prNumber: args.prNumber, updates: { body: args.body } }
+  const params = { prNumber: args.prNumber, updates: args.updates }
   const method = githubPrBodySet.operation.method
   return settleGithubPrMutation(githubPrBodySet, () =>
     githubPrBodySet.request(

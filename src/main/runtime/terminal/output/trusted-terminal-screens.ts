@@ -9,7 +9,7 @@ export type TrustedTerminalScreen = {
   tailRows?: readonly RuntimeTerminalRowMetadata[]
 }
 
-export type TrustedTerminalScreensHost = {
+type TrustedTerminalScreensHost = {
   getModel(ptyId: string): RuntimeHeadlessTerminal | undefined
   /** Main's model holds only part of this terminal, so only the provider's frame counts. */
   prefersProvider(ptyId: string): boolean

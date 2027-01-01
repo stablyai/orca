@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
-import type { PRComment } from '../../../../../../src/shared/github/comments/comment-types'
+import type { PRComment } from '#shared/github/comments/comment-types'
 import type { PrCommentWrite } from './pr-comment-writes'
 
 /** A comment or reply on its way: drawn at once, until its answer. */

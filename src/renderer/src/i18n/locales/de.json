@@ -2793,6 +2793,7 @@
       "onlyForBot": "Nur für {{name}}",
       "permissionDefaultTooltipTeamDisabled": "Dein Team hat „{{configured}}“ deaktiviert. Der Bot startet deshalb im Modus „{{mode}}“.",
       "fileChangedOnDisk": "{{file}} wurde auf dem Datenträger geändert.",
+      "soulEditKept": "Deine Änderung bleibt erhalten. Öffne die Seele erneut, um sie zu speichern.",
       "pictureCurrent": "Aktuelles Bild",
       "agent": "Agent",
       "agentModelDescription": "Gilt für Bot-Chats und Automatisierungen. Bestehende Home-Chats und Gruppen werden mit der nächsten Nachricht aktualisiert.",
@@ -4851,15 +4852,15 @@
         "cookie": {
           "import": {
             "toast": {
-              "undecryptableAppBound": "Orca kann {{value0}} der Cookies dieses Browsers nicht entschlüsseln, da sie eine an die App gebundene Verschlüsselung verwenden. Cookies können über „Cookie-Datei…“ aus einer Datei importiert werden.",
-              "undecryptableAppBoundMixed": "Orca kann {{value0}} der Cookies dieses Browsers nicht entschlüsseln, da sie eine an die App gebundene Verschlüsselung verwenden; bei {{value1}} weiteren schlug die Entschlüsselung aus einem anderen Grund fehl. Cookies können über „Cookie-Datei…“ aus einer Datei importiert werden.",
+              "undecryptableAppBound": "Orca kann {{value0}} der Cookies dieses Browsers nicht entschlüsseln, da sie eine an die App gebundene Verschlüsselung verwenden. Cookies können über „Exportierte Datei“ aus einer Datei importiert werden.",
+              "undecryptableAppBoundMixed": "Orca kann {{value0}} der Cookies dieses Browsers nicht entschlüsseln, da sie eine an die App gebundene Verschlüsselung verwenden; bei {{value1}} weiteren schlug die Entschlüsselung aus einem anderen Grund fehl. Cookies können über „Exportierte Datei“ aus einer Datei importiert werden.",
               "undecryptableKeyring_one": "{{value0}} Cookie konnte nicht entschlüsselt werden, da der Systemschlüsselbund nicht verfügbar war. Den Anmeldeschlüsselbund entsperren (oder einen Secret-Service-Anbieter wie gnome-keyring installieren) und erneut importieren.",
               "undecryptableKeyring_other": "{{value0}} Cookies konnten nicht entschlüsselt werden, da der Systemschlüsselbund nicht verfügbar war. Den Anmeldeschlüsselbund entsperren (oder einen Secret-Service-Anbieter wie gnome-keyring installieren) und erneut importieren.",
               "undecryptableKeyringMixed_one": "{{value0}} Cookie konnte nicht entschlüsselt werden, da der Systemschlüsselbund nicht verfügbar war; bei {{value1}} weiteren schlug die Entschlüsselung aus einem anderen Grund fehl. Den Anmeldeschlüsselbund entsperren (oder einen Secret-Service-Anbieter wie gnome-keyring installieren) und erneut importieren.",
               "undecryptableKeyringMixed_other": "{{value0}} Cookies konnten nicht entschlüsselt werden, da der Systemschlüsselbund nicht verfügbar war; bei {{value1}} weiteren schlug die Entschlüsselung aus einem anderen Grund fehl. Den Anmeldeschlüsselbund entsperren (oder einen Secret-Service-Anbieter wie gnome-keyring installieren) und erneut importieren.",
               "secretToolMissing": "Orca konnte {{count}} der verschlüsselten Cookies von {{browser}} nicht lesen, da secret-tool nicht installiert ist. libsecret-tools (oder das entsprechende Paket der verwendeten Distribution) installieren und erneut importieren.",
               "cookieKeyLocked": "Orca konnte {{count}} der verschlüsselten Cookies von {{browser}} nicht lesen, da der Zugriff auf den Systemschlüsselbund gesperrt war oder verweigert wurde. Den Anmeldeschlüsselbund entsperren, auf Nachfrage den Zugriff erlauben und erneut importieren.",
-              "cookieKeyUnavailable": "Orca konnte {{count}} der verschlüsselten Cookies von {{browser}} nicht lesen, da der Cookie-Verschlüsselungsschlüssel nicht gelesen werden konnte. Den Import erneut versuchen, Cookies über „Cookie-Datei…“ importieren oder direkt in Orca anmelden.",
+              "cookieKeyUnavailable": "Orca konnte {{count}} der verschlüsselten Cookies von {{browser}} nicht lesen, da der Cookie-Verschlüsselungsschlüssel nicht gelesen werden konnte. Den Import erneut versuchen, Cookies über „Exportierte Datei“ importieren oder direkt in Orca anmelden.",
               "otherUndecryptableCookies_one": "{{count}} weiterer Cookie konnte aus einem anderen Grund nicht entschlüsselt werden.",
               "otherUndecryptableCookies_other": "{{count}} weitere Cookies konnten aus einem anderen Grund nicht entschlüsselt werden.",
               "undecryptableUnknown_one": "{{value0}} Cookie konnte nicht entschlüsselt werden und wurde übersprungen. Den Quellbrowser vollständig schließen und den Import erneut versuchen.",
@@ -6702,7 +6703,7 @@
         "pr": {
           "merge": {
             "state": {
-              "a80132573b": "GitHub ermittelt noch den Merge-Status dieses Pull Requests",
+              "a80132573b": "GitHub prüft, ob dieser Pull Request gemergt werden kann. Aktualisieren Sie, um erneut zu prüfen.",
               "f958920f3a": "Wird geprüft",
               "9bd983ce8f": "Laut GitHub ist ein Merge dieses PRs möglich, aber es laufen noch Checks",
               "4e2507176b": "Checks ausstehend",
@@ -7423,7 +7424,7 @@
           "TerminalSessionStateSaveFailureDialog": {
             "6bee0c8f17": "Speicheranalyse",
             "ae20d0ffc2": "Schließen",
-            "38c282a2c4": "Die Analyse lässt sich direkt hier öffnen. Sie kann auch später über das Werkzeugmenü unten links mit „Speicherplatzanalyse“ geöffnet werden."
+            "38c282a2c4": "Die Analyse lässt sich direkt hier öffnen. Sie kann auch später über die Statusleiste geöffnet werden: Ressourcenverwaltung > Bereinigung > Speicherplatz."
           },
           "zcode": {
             "missing": {
@@ -11203,7 +11204,7 @@
         "AppearancePane": {
           "b707773a0d": "Beim Schließen des Fensters läuft Orca im Infobereich weiter. Unter Linux minimiert Orca sich, wenn kein Infobereich erkannt wird.",
           "0cd9b8228f": "Erscheint im Dock und im Fensterwechsler.",
-          "61d842eca0": "Orca Mobile bleibt im Werkzeugkasten verfügbar, wenn es in der Seitenleiste ausgeblendet ist.",
+          "61d842eca0": "Orca Mobile bleibt unter Einstellungen > Mobilgeräte verfügbar, wenn es in der Seitenleiste ausgeblendet ist.",
           "dc29f3cc0d": "Seitenleiste",
           "ef89200c1f": "außerhalb eines Terminal-Bereichs.",
           "fd89b5487c": "Hell",
@@ -11620,7 +11621,7 @@
           "3f6892f307": "Ein",
           "5195f0b9ef": "Rechtschreibfehler und Vorschläge im Rich-Text-Editor anzeigen.",
           "9b18de6eea": "Lange Zeilen in Datei-Editoren umbrechen, um horizontales Scrollen zu vermeiden.",
-          "collapseUnchangedDescription": "Änderungen mit umgebenden Zeilen anzeigen. Versteckte Zeilen bei Bedarf aufklappen. „Alle Änderungen anzeigen“ klappt unveränderte Zeilen immer ein.",
+          "collapseUnchangedDescription": "Änderungen mit umgebenden Zeilen anzeigen. Versteckte Zeilen bei Bedarf aufklappen. „Alle anzeigen“ klappt unveränderte Zeilen immer ein.",
           "a37865966c": "Dateien automatisch speichern",
           "8b3f8e6b83": "Markdown-Review-Notizen",
           "89ba15b474": "Verzögerung beim automatischen Speichern",
@@ -13912,7 +13913,7 @@
             "4497e2e2bb": "Rechtschreibfehler und Vorschläge im Rich-Text-Editor anzeigen.",
             "005be5c699": "Lange Zeilen in Datei-Editoren umbrechen, um horizontales Scrollen zu vermeiden.",
             "editorFontFamilyDesc": "Gilt für Editoren, Diffs und Markdown-Code. Leer lassen, um die Terminalschrift zu verwenden.",
-            "collapseUnchangedDesc": "Änderungen mit umgebenden Zeilen anzeigen. Versteckte Zeilen bei Bedarf aufklappen. „Alle Änderungen anzeigen“ klappt unveränderte Zeilen immer ein.",
+            "collapseUnchangedDesc": "Änderungen mit umgebenden Zeilen anzeigen. Versteckte Zeilen bei Bedarf aufklappen. „Alle anzeigen“ klappt unveränderte Zeilen immer ein.",
             "collapseUnchangedKw": "Einklappen",
             "hideUnchangedKw": "Unverändertes ausblenden",
             "foldKw": "Einklappen",
@@ -21487,7 +21488,7 @@
             "756bfc25c9": "Öffnen",
             "09a9489aa5": "Anzeigen",
             "2a4c4b8e1f": "Kopieren",
-            "fileUrlUnsupported": "Dieser Browser-Tab kann keine lokalen Dateien öffnen. Stattdessen bei der Datei „Vorschau seitlich öffnen“ verwenden.",
+            "fileUrlUnsupported": "Dieser Browser-Tab kann keine lokalen Dateien öffnen. Stattdessen bei der Datei „Im Orca-Browser öffnen“ verwenden.",
             "addToDictionary": "Zum Wörterbuch hinzufügen",
             "undo": "Rückgängig machen",
             "redo": "Wiederholen",
@@ -24726,6 +24727,8 @@
         "percentLabel": "Kontext zu {{percent}} % genutzt",
         "title": "Kontext",
         "estimated": "Anhand der letzten Antwort geschätzt.",
+        "reportedFor": "Zuletzt gemeldet für {{model}}",
+        "unknownModel": "Zuletzt gemeldete Nutzung (Modell unbekannt)",
         "onDemand": "Bei Bedarf, nicht mitgezählt",
         "categories": {
           "systemPrompt": "Systemprompt",
@@ -28384,9 +28387,12 @@
     },
     "projectSecrets": {
       "checkFailedTitle": "Erforderliche Secrets konnten auf diesem Host nicht geprüft werden",
-      "missingTitle": "Erforderliche Secrets nicht gebunden: {{count}}",
-      "failedTitle": "Erforderliche Secrets konnten nicht aufgelöst werden: {{count}}",
-      "attentionTitle": "Erforderliche Secrets mit Handlungsbedarf: {{count}}",
+      "missingTitle_one": "Erforderliche Secrets nicht gebunden: {{count}}",
+      "missingTitle_other": "Erforderliche Secrets nicht gebunden: {{count}}",
+      "failedTitle_one": "Erforderliche Secrets konnten nicht aufgelöst werden: {{count}}",
+      "failedTitle_other": "Erforderliche Secrets konnten nicht aufgelöst werden: {{count}}",
+      "attentionTitle_one": "Erforderliche Secrets mit Handlungsbedarf: {{count}}",
+      "attentionTitle_other": "Erforderliche Secrets mit Handlungsbedarf: {{count}}",
       "configure": "Konfigurieren"
     }
   },
@@ -30467,7 +30473,8 @@
       "driveProjectRefusalPaired": "Dieser Arbeitsbereich befindet sich in {{distro}} auf einem anderen Computer, wo Orca ihn nicht mehr von Windows aus öffnet. Entferne ihn dort aus Orca (seine Dateien bleiben in {{distro}}) oder öffne ihn über ein WSL-Terminal.",
       "driveRefusalPaired": "Projekte auf Windows-Laufwerken, die über {{distro}} auf einem anderen Computer geöffnet wurden, sind offline. Öffne sie dort unter ihrem Windows-Laufwerkspfad oder entferne sie dort aus Orca.",
       "refusalPaired": "Projekte in {{distro}}, die auf einem anderen Computer von Windows aus geöffnet wurden, sind offline. Verschiebe sie dort auf den Host {{distro}} oder entferne sie dort aus Orca. Wenn {{distro}} WSL 1 verwendet, konvertiere es dort zuerst: {{command}}",
-      "removeNotInstalled": "Dies entfernt nur {{name}} aus Orca. Seine Dateien lagen in {{distro}}, das WSL nicht mehr als installiert auflistet."
+      "removeNotInstalled": "Dies entfernt nur {{name}} aus Orca. Seine Dateien lagen in {{distro}}, das WSL nicht mehr als installiert auflistet.",
+      "terminalsKeepWorking": "Terminals, die noch laufen, funktionieren weiter, bis du sie schließt."
     },
     "typingLock": {
       "title": "Projektverschiebung wird abgeschlossen…",
@@ -31202,14 +31209,14 @@
       "selfPairingCode": "Dieser Kopplungscode gehört zu dieser Orca-Instanz selbst. Den Code stattdessen auf dem anderen Computer erzeugen.",
       "managedDeployment": "Orca betreibt diesen Server für dich auf einem SSH-Host; seine Kopplung kann hier nicht ersetzt oder entfernt werden. Zur Stilllegung `orca environment stop --environment <name> --yes` ausführen oder Einstellungen > Orca auf SSH-Hosts verwenden; falls der Host nicht mehr vorhanden ist, `orca environment forget --environment <name> --yes` ausführen.",
       "wslHostDeployment": "Orca betreibt diesen Server für dich in einer WSL-Distribution; seine Kopplung kann hier nicht ersetzt oder entfernt werden. Den WSL-Host in Orca entfernen oder `orca environment forget --environment <name> --yes` ausführen, um ihn ohne Verbindung zu seiner Distribution zu entfernen.",
-      "sshAccessChangePending": "Die Änderung des SSH-Zugriffs für diesen Server wurde nicht abgeschlossen. Unter Einstellungen > Entfernte Orca-Server > SSH-Zugriff für gekoppelte Server erneut versuchen oder abbrechen, bevor die Kopplung ersetzt oder der Server entfernt wird.",
-      "sshAccessLinked": "Die Verknüpfung des SSH-Zugriffs für diesen Server unter Einstellungen > Entfernte Orca-Server > SSH-Zugriff für gekoppelte Server aufheben, bevor die Kopplung ersetzt oder der Server entfernt wird.",
+      "sshAccessChangePending": "Die Änderung des SSH-Zugriffs für diesen Server wurde nicht abgeschlossen. Unter Einstellungen > Entfernte Orca-Server erneut versuchen oder abbrechen, bevor die Kopplung ersetzt oder der Server entfernt wird.",
+      "sshAccessLinked": "Unter Einstellungen > Entfernte Orca-Server das Menü dieses Servers öffnen und „SSH-Route…“, dann „SSH-Nutzung beenden“ wählen, bevor die Kopplung ersetzt oder der Server entfernt wird.",
       "alreadyPairedCloudWorkspace": "Dieser Server ist bereits als „{{name}}“ gekoppelt. Er gehört zu einem Cloud-Arbeitsbereich, der ihn beim Fortsetzen erneut koppelt.",
       "alreadyPairedCloudIdentity": "Dieser Server ist bereits als „{{name}}“ gekoppelt. Der Server des Cloud-Arbeitsbereichs verwendet die Identität dieses Servers erneut und wurde daher nicht gespeichert.",
       "alreadyPairedWslHost": "Dieser Server ist bereits als „{{name}}“ gekoppelt. Orca verwaltet ihn als WSL-Host, daher kann seine Kopplung hier nicht ersetzt werden.",
       "alreadyPairedManagedDeployment": "Dieser Server ist bereits als „{{name}}“ gekoppelt. Orca betreibt diesen Server für dich auf einem SSH-Host; seine Kopplung kann hier nicht ersetzt oder entfernt werden. Zur Stilllegung `orca environment stop --environment <name> --yes` ausführen oder Einstellungen > Orca auf SSH-Hosts verwenden; falls der Host nicht mehr vorhanden ist, `orca environment forget --environment <name> --yes` ausführen.",
-      "alreadyPairedSshAccessChangePending": "Dieser Server ist bereits als „{{name}}“ gekoppelt. Die Änderung des SSH-Zugriffs für diesen Server wurde nicht abgeschlossen. Unter Einstellungen > Entfernte Orca-Server > SSH-Zugriff für gekoppelte Server erneut versuchen oder abbrechen, bevor die Kopplung ersetzt oder der Server entfernt wird.",
-      "alreadyPairedSshAccessLinked": "Dieser Server ist bereits als „{{name}}“ gekoppelt. Die Verknüpfung des SSH-Zugriffs für diesen Server unter Einstellungen > Entfernte Orca-Server > SSH-Zugriff für gekoppelte Server aufheben, bevor die Kopplung ersetzt oder der Server entfernt wird.",
+      "alreadyPairedSshAccessChangePending": "Dieser Server ist bereits als „{{name}}“ gekoppelt. Die Änderung des SSH-Zugriffs für diesen Server wurde nicht abgeschlossen. Unter Einstellungen > Entfernte Orca-Server erneut versuchen oder abbrechen, bevor die Kopplung ersetzt oder der Server entfernt wird.",
+      "alreadyPairedSshAccessLinked": "Dieser Server ist bereits als „{{name}}“ gekoppelt. Unter Einstellungen > Entfernte Orca-Server das Menü dieses Servers öffnen und „SSH-Route…“, dann „SSH-Nutzung beenden“ wählen, bevor die Kopplung ersetzt oder der Server entfernt wird.",
       "alreadyPairedAddAgain": "Dieser Server ist bereits als „{{name}}“ gekoppelt. Zum Aktualisieren seiner Verbindung unter Einstellungen > Remote-Hosts > Entfernte Orca-Server erneut hinzufügen.",
       "alreadyPairedUnreadable": "Dieser Server ist bereits als „{{name}}“ gekoppelt, dessen gespeicherte Einstellungen diese Orca-Version nicht lesen kann.",
       "nameTaken": "Ein Server namens „{{name}}“ ist bereits vorhanden.",
@@ -35634,11 +35641,11 @@
       "connection": {
         "installedBy": "installiert von {{name}}",
         "yourDefaultHere": "Dein Standard hier: {{name}}",
-        "removeSharedNote": "Personen auf {{server}} können {{name}} nichts mehr fragen. Die für diesen Bot hinterlegten Discord-Personen und -Rollen werden hier entfernt. Dein Konto bleibt mit {{server}} verbunden. Wenn kein anderer Computer die Verbindung nutzt, kannst du sie unter „Einstellungen › Discord“ trennen.",
+        "removeSharedNote": "Personen auf {{server}} können {{name}} nichts mehr fragen. Die für diesen Bot hinterlegten Discord-Personen und -Rollen werden hier entfernt. Dein Konto bleibt mit {{server}} verbunden. Wenn kein anderer Computer die Verbindung nutzt, kannst du sie unter „Einstellungen › Bots › Discord“ trennen.",
         "removeTeammateNote": "Personen auf {{server}} können {{name}} nichts mehr fragen. Die für diesen Bot hinterlegten Discord-Personen und -Rollen werden hier entfernt.",
         "removeLastNote": "Personen auf {{server}} können {{name}} nichts mehr fragen. Die für diesen Bot hinterlegten Discord-Personen und -Rollen werden hier entfernt. Orca trennt {{server}} von deinem Konto und bleibt in Discord, falls ein anderes Orca-Konto den Server noch nutzt.",
         "removeConfirm": "Entfernen",
-        "disconnectRetryHint": "{{error}} Du kannst unter „Einstellungen › Discord“ erneut versuchen, die Verbindung zu {{server}} zu trennen.",
+        "disconnectRetryHint": "{{error}} Du kannst unter „Einstellungen › Bots › Discord“ erneut versuchen, die Verbindung zu {{server}} zu trennen.",
         "finishSetup": "Einrichtung abschließen",
         "unlinked": "Verknüpfe dein Discord-Konto, damit Orca auf {{server}} antworten kann.",
         "notInstalled": "Orca ist auf {{server}} nicht installiert.",
@@ -35672,7 +35679,7 @@
         "yourDefaultHere": "Dein Standard auf diesem Server",
         "serverDefaultLabel": "Dein Standard auf {{server}}",
         "linkFromApp": "Verknüpfe Discord in Orca auf einem Computer, der mit {{host}} gekoppelt ist.",
-        "unlinked": "Füge Discord unter „Konnektoren“ oder „Einstellungen › Konten › Verknüpfte Konten“ hinzu, um dein Konto zu verknüpfen."
+        "unlinked": "Füge Discord unter „Konnektoren“ oder „Einstellungen › Orca-Konto › Verknüpfte Konten“ hinzu, um dein Konto zu verknüpfen."
       },
       "signOut": {
         "title": "Als @{{username}} bei Discord abmelden?",
@@ -36553,7 +36560,7 @@
       "european": "25 europäische Sprachen",
       "cjk": "CJK + Englisch",
       "allLanguages": "Alle ~100 Sprachen",
-      "advanced": "Einstellungen → Spracheingabe · Cloud und erweitert",
+      "advanced": "Einstellungen → Chat und Sprache → Spracheingabe · Cloud und erweitert",
       "ready": "Diktieren ist bereit. Drücke <kbd></kbd>",
       "readyNoShortcut": "Diktieren ist bereit.",
       "failed": "Download abgebrochen. Prüfe deine Verbindung.",

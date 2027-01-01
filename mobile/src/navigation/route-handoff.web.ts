@@ -15,6 +15,7 @@ import { readPageComputers } from '../mobile-web-shell/bridge/app-page/page-comp
 import { matchesRoutePattern } from '../mobile-web-shell/routing/page-route-policy'
 import type { BridgeRpcClient } from '../mobile-web-shell/bridge/client-state/bridge-rpc-client-contract'
 import { usePageBridgeClient } from '../transport/connection/client-context.web'
+import { forgetLastPush, repeatsLastPush } from './repeated-push'
 import { stringifyRouteHref, type RouterHref } from './route-href'
 import { useBackClaim } from './use-back-claim.web'
 import { leaveHostRoute } from '../host-route-exit'
@@ -203,8 +204,14 @@ export function useRouteHandoff(): RouteHandoff {
     return {
       ...router,
       push: (href, options) => {
-        if (handOff(href) === 'local') {
+        if (repeatsLastPush(stringifyRouteHref(href))) {
+          return
+        }
+        const outcome = handOff(href)
+        if (outcome === 'local') {
           router.push(workspacePeerHref(href, peer), options)
+        } else if (outcome === 'refused') {
+          forgetLastPush()
         }
       },
       // Native handoff uses push; Expo’s existing-screen collapse applies only within this document.

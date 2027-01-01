@@ -2,7 +2,7 @@ import {
   buildActiveCodexResetCreditExpectedScope,
   getActiveCodexAccountIdForRateLimitTarget,
   type CodexResetCreditExpectedScope
-} from '../../../../src/shared/agent-accounts/codex/codex-reset-credit-scope'
+} from '#shared/agent-accounts/codex/codex-reset-credit-scope'
 import {
   codexResetCreditConsume,
   type MobileCodexResetCreditRpcSender,

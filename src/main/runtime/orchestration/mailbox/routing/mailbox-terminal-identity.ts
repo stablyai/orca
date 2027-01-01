@@ -6,7 +6,7 @@ import type {
 } from '../../../terminal/records/runtime-terminal-state-records'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 
-export type OrchestrationMailboxTerminalsHost = {
+type OrchestrationMailboxTerminalsHost = {
   identity: Pick<
     TerminalIdentitySource,
     'ptys' | 'handles' | 'reverse' | 'incarnations' | 'leafHandles' | 'leaves'

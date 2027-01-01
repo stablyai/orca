@@ -4,7 +4,7 @@ import {
   type BotGroupTranscript,
   type BotGroupTranscriptAction,
   type ReadRoom
-} from '../../../src/shared/bots/groups/bot-group-transcript'
+} from '#shared/bots/groups/bot-group-transcript'
 import type { OlderPagePhase } from '../session/native-chat/transcript/ingestion/use-mobile-older-page-loader'
 import type { LoadEarlier } from './use-mobile-bot-group-question-jump'
 

@@ -21,6 +21,7 @@ import { keybindingMatchesAction } from '#shared/keybindings/matching'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { tryHandleFileExplorerDotfilesShortcut } from './file-explorer-dotfiles-shortcut'
+import { tryHandleEditorCopyPathShortcut } from './file-explorer-editor-copy-path'
 import {
   tryHandleFileExplorerUndoShortcut,
   tryHandleUndoAfterFileOperation
@@ -39,7 +40,7 @@ export function shouldIgnoreFileExplorerKeyTarget(target: EventTarget | null): b
   )
 }
 
-/** Scope all explorer shortcuts to its focused container so editor/terminal input remains untouched. */
+/** Only Copy Path also works in the selected file's editor; the rest need explorer focus so typing stays untouched. */
 export function useFileExplorerKeys(opts: {
   containerRef: React.RefObject<HTMLDivElement | null>
   rowProjection: FileExplorerRowProjection
@@ -163,6 +164,13 @@ export function useFileExplorerKeys(opts: {
       if (
         rightSidebarExplorerView !== 'files' ||
         tryHandleUndoAfterFileOperation({ event: e, platform, keybindings }) ||
+        tryHandleEditorCopyPathShortcut({
+          event: e,
+          platform,
+          keybindings,
+          activeWorktreeId: activeWorktreeIdRef.current,
+          selectedPaths: selectedPathsRef.current
+        }) ||
         shouldIgnoreFileExplorerKeyTarget(e.target)
       ) {
         return

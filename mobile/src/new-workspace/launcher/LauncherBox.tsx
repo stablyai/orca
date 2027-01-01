@@ -190,7 +190,9 @@ export function LauncherBox({
         ) : machine || project || place || details ? (
           <LauncherWhereRow model={model} anchors={anchors} leaving={leaving} />
         ) : null}
-        {setupAsk ? <LauncherSetupAsk ask={setupAsk} locked={locked} /> : null}
+        {setupAsk && !(typingSideways && setupAsk.decision) ? (
+          <LauncherSetupAsk ask={setupAsk} locked={locked} />
+        ) : null}
       </View>
 
       <View style={styles.field}>

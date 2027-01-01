@@ -1,5 +1,6 @@
 import * as z from 'zod'
-import { catalogRuntimeId } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
+import { catalogRuntimeId } from '#shared/remote-runtime/relay/mobile-relay-hosts-contract'
+import { isRecord } from '#shared/validation/record'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { Worktree } from '../workspace-list/workspace-list-types'
 import { worktreeCatalogRead } from './worktree-catalog-operations'
@@ -11,7 +12,12 @@ type WorktreeCatalogAdmission<T> =
   | { kind: 'full'; snapshotId: string | null; worktrees: T[] }
   | { kind: 'unchanged'; snapshotId: string }
   // Entries are rows, or indexes into the catalog the caller holds under baseSnapshotId.
-  | { kind: 'delta'; snapshotId: string; baseSnapshotId: string; rowsFromBase: (number | T)[] }
+  | {
+      kind: 'delta'
+      snapshotId: string | null
+      baseSnapshotId: string
+      rowsFromBase: (number | T)[]
+    }
   | { kind: 'invalid' }
 
 type PendingWorktreeCatalog = {
@@ -39,18 +45,40 @@ export function isWorktreeCatalogRow(row: unknown): row is Worktree {
   )
 }
 
-const catalogRowSchema = z.custom<Worktree>(isWorktreeCatalogRow)
+const isText = (value: unknown): boolean => value == null || typeof value === 'string'
 
-// One unreadable row fails the whole reply: dropping it would shift later deltas' base indexes.
+/** Lists build every row before drawing any, so an agent missing its key would take them all down. */
+function isReadableAgent(agent: unknown): boolean {
+  if (!isRecord(agent)) {
+    return false
+  }
+  const { thread } = agent
+  return (
+    typeof agent.paneKey === 'string' &&
+    isText(agent.agentType) &&
+    isText(agent.conversationName) &&
+    (!isRecord(thread) || (typeof thread.id === 'string' && isText(thread.title)))
+  )
+}
+
+/** A row every list can build, or none. */
+function readableRow(row: unknown): Worktree[] {
+  if (!isWorktreeCatalogRow(row)) {
+    return []
+  }
+  const agents: unknown = row.agents
+  if (agents == null || (Array.isArray(agents) && agents.every(isReadableAgent))) {
+    return [row]
+  }
+  return [{ ...row, agents: Array.isArray(agents) ? agents.filter(isReadableAgent) : [] }]
+}
+
 const catalogReplySchema = z.looseObject({
-  worktrees: z.array(catalogRowSchema).optional().catch(undefined),
+  worktrees: z.array(z.unknown()).optional().catch(undefined),
   snapshotId: snapshotIdSchema.optional().catch(undefined),
   unchanged: z.boolean().optional().catch(undefined),
   baseSnapshotId: snapshotIdSchema.optional().catch(undefined),
-  rowsFromBase: z
-    .array(z.union([z.number(), catalogRowSchema]))
-    .optional()
-    .catch(undefined)
+  rowsFromBase: z.array(z.unknown()).optional().catch(undefined)
 })
 
 export function admitWorktreeCatalogResponse(
@@ -61,22 +89,36 @@ export function admitWorktreeCatalogResponse(
   if (!parsed.success) {
     return { kind: 'invalid' }
   }
-  const { worktrees, unchanged, baseSnapshotId, rowsFromBase } = parsed.data
+  const { worktrees: sentRows, unchanged, baseSnapshotId, rowsFromBase: sentEntries } = parsed.data
   const snapshotId = parsed.data.snapshotId ?? null
-  // Rows identify a full response; a future unchanged field must not reclassify one.
-  if (worktrees) {
-    return { kind: 'full', snapshotId, worktrees }
+  // Leaving a row out shifts the base indexes of a later delta, so the next read asks for the full catalog.
+  const tokenFor = (kept: readonly unknown[], sent: readonly unknown[]): string | null =>
+    kept.length === sent.length ? snapshotId : null
+  const worktrees = sentRows?.flatMap(readableRow)
+  // Rows identify a full response; a future unchanged field must not reclassify one. None readable is no catalog.
+  if (sentRows && worktrees && (worktrees.length > 0 || sentRows.length === 0)) {
+    return { kind: 'full', snapshotId: tokenFor(worktrees, sentRows), worktrees }
   }
   if (unchanged === true && snapshotId && snapshotId === requestedSnapshotId) {
     return { kind: 'unchanged', snapshotId }
   }
+  const rowsFromBase = sentEntries?.flatMap((entry): (number | Worktree)[] =>
+    typeof entry === 'number' ? [entry] : readableRow(entry)
+  )
   if (
     snapshotId &&
     requestedSnapshotId !== null &&
     baseSnapshotId === requestedSnapshotId &&
-    rowsFromBase
+    sentEntries &&
+    rowsFromBase &&
+    (rowsFromBase.length > 0 || sentEntries.length === 0)
   ) {
-    return { kind: 'delta', snapshotId, baseSnapshotId, rowsFromBase }
+    return {
+      kind: 'delta',
+      snapshotId: tokenFor(rowsFromBase, sentEntries),
+      baseSnapshotId,
+      rowsFromBase
+    }
   }
   return { kind: 'invalid' }
 }

@@ -9,7 +9,7 @@ import {
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
 
-export type HostedReviewCheckoutSources = {
+type HostedReviewCheckoutSources = {
   requireStore(): RuntimeStore
   resolveRepo(selector: string): Promise<Repo>
   resolveGitWorktree(selector: string): Promise<ResolvedWorktree>

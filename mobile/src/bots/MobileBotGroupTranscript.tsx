@@ -17,7 +17,7 @@ import {
   type ScrollViewInstance
 } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
-import { folderWorkspaceKey } from '../../../src/shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   MobileNativeChatPinchZoom,
   useMobileNativeChatPinchGesture
@@ -34,7 +34,7 @@ import { MobileNativeChatFloatingControls } from '../session/native-chat/lower-r
 import { MobileNativeChatEmptyStateView } from '../session/native-chat/transcript/viewport/MobileNativeChatEmptyStateView'
 import { MobileNativeChatRowOverlaysHost } from '../session/native-chat/transcript/message-actions/MobileNativeChatRowOverlaysHost'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import type { BotGroupTranscript } from '../../../src/shared/bots/groups/bot-group-transcript'
+import type { BotGroupTranscript } from '#shared/bots/groups/bot-group-transcript'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { registerStatusBarTapScroller } from '../platform/status-bar/status-bar-tap-scrollers'
 import { groupStylesSheet } from './mobile-bot-group-styles'

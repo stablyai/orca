@@ -7,7 +7,7 @@ import {
   getFittedPanZoomView,
   getPanZoomViewOffset,
   zoomViewAt
-} from '../../../../../src/shared/document-preview/pan-zoom-view'
+} from '#shared/document-preview/pan-zoom-view'
 import { EDGE_GIVE } from './pan-zoom-motion'
 
 export type PanZoomGeometry = {

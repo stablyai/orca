@@ -14,7 +14,7 @@ import type { RuntimeDeviceGrant } from '../../callers/rpc-method-permission'
 export const MOBILE_PAIRING_OFFER_TTL_MS = 10 * 60_000
 export const RUNTIME_PAIRING_OFFER_TTL_MS = 60 * 60_000
 // A phone mid-scan keeps the old offer while re-advertisement mints a fresh one.
-export const PAIRING_OFFER_REUSE_MARGIN_MS = 60_000
+const PAIRING_OFFER_REUSE_MARGIN_MS = 60_000
 
 /** Unscanned offers, excluding rows that authenticated this session but failed to persist it. */
 export function pendingPairingOffers(

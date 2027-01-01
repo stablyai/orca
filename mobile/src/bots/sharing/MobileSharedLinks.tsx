@@ -3,10 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { View, type HostInstance } from 'react-native'
 import { Copy, Ellipsis, Link2Off, RefreshCw } from 'lucide-react-native'
-import {
-  botPackageName,
-  type BotOwnedShare
-} from '../../../../src/shared/bots/sharing/bot-share-status'
+import { botPackageName, type BotOwnedShare } from '#shared/bots/sharing/bot-share-status'
 import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
 import { ListRow } from '../../components/list/ListGroup'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'

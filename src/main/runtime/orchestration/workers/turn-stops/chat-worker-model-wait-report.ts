@@ -27,7 +27,7 @@ export function clearChatWorkerModelWaitStalls(state: ChatWorkerModelWaitReportS
   state.clearStalls.clear()
 }
 
-export type ChatWorkerModelWaitElapsedState = ChatWorkerModelWaitReportState & {
+type ChatWorkerModelWaitElapsedState = ChatWorkerModelWaitReportState & {
   turnKey: string
   turnItemId?: string
   activityAt: number

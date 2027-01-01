@@ -52,7 +52,7 @@ import {
 // Live append and replay share this fold. Revisions change content, preserving creation position
 // and unspecified producer linkage; queued/rejected submissions use their handoff/settlement positions.
 
-export const MAX_JOURNAL_APPLIED_SETTLEMENT_IDS = 4_096
+const MAX_JOURNAL_APPLIED_SETTLEMENT_IDS = 4_096
 
 export type JournalReducerState = {
   queries: JournalStateQueries
@@ -281,10 +281,7 @@ function applyJournalRowFacts(
   applyJournalDispatchRow(state, row)
 }
 
-export function rememberAppliedSettlementId(
-  state: JournalReducerState,
-  settlementId: string
-): void {
+function rememberAppliedSettlementId(state: JournalReducerState, settlementId: string): void {
   state.appliedSettlementIds.add(settlementId)
   while (state.appliedSettlementIds.size > MAX_JOURNAL_APPLIED_SETTLEMENT_IDS) {
     const oldest = state.queries.oldestAppliedSettlementId(state)

@@ -11,7 +11,7 @@ import {
   useSyncExternalStore
 } from 'react'
 import { createKeyedUpdateListeners } from '../../../../host-screen/identity/updates/keyed-update-listeners'
-import { subscribeToNothing } from '../../../../../../src/shared/collections/subscribe-to-nothing'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export const mobileNativeChatCardKey = (row: string, card: string): string => `card:${row}:${card}`
 

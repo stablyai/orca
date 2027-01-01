@@ -1,3 +1,4 @@
+import type { RuntimeSystemAppearancePort } from '../../host/runtime-desktop-host-ports'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
@@ -21,6 +22,7 @@ export function registerHeadlessPtyRuntime(
   store?: Store,
   prepareCodexSessionResume?: PrepareCodexSessionResume,
   lifecycle?: {
+    systemAppearance?: RuntimeSystemAppearancePort
     onInstalled?: (
       session: ReturnType<typeof installPtyIpc>,
       hooks: {
@@ -43,7 +45,12 @@ export function registerHeadlessPtyRuntime(
     getSettings,
     prepareClaudeAuth,
     store,
-    options: { prepareCodexSessionResume, ...lifecycle }
+    options: {
+      prepareCodexSessionResume,
+      ...lifecycle,
+      systemPrefersDark: lifecycle?.systemAppearance?.prefersDark,
+      onSystemThemeChanged: lifecycle?.systemAppearance?.onUpdated
+    }
   })
   lifecycle?.onInstalled?.(session, {
     admitOwnership: admitPtySpawnOwnership,

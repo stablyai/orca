@@ -82,7 +82,10 @@ const RENDERER_KEYS = [
   'doc_preview_recover_ok',
   'doc_preview_recover_fail',
   'editor_save_wake_ok',
-  'editor_save_owner_changed'
+  'editor_save_owner_changed',
+  'client_hosted_page_recover_ok',
+  'client_hosted_page_recover_host_unavailable',
+  'client_hosted_page_recover_wake_failed'
 ] as const
 
 const SOURCES = ['ssh_managed', 'supervised_orcad', 'interactive', 'unknown'] as const

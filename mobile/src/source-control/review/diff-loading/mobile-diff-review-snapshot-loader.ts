@@ -11,7 +11,7 @@ import {
   type MobileBaseRefReads,
   type MobileBranchCompareTarget
 } from '../../branches/mobile-branch-base-ref'
-import type { SourceControlReviewBase } from '../../../../../src/shared/source-control/decisions/source-control-base-ref-resolution'
+import type { SourceControlReviewBase } from '#shared/source-control/decisions/source-control-base-ref-resolution'
 import type { GitStatusRead } from '../../changes/mobile-git-status-query'
 import { refusedRpcMessageOrFallback } from '../../../transport/rpc/rpc-refusal-message'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
