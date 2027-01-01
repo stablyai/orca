@@ -284,7 +284,7 @@ export class ChatAppActions {
     const isNamed = ({ names }: Pick<ChatAppDest, 'names'>) =>
       names.some((name) => Boolean(name) && asShown(name ?? '') === wanted)
     const people = lives.flatMap((live) => this.reach.people(live))
-    if (wanted === 'owner') {
+    if (written.toLowerCase() === 'owner') {
       return { named: people.filter(({ isOwner }) => isOwner) }
     }
     const asked = await Promise.all(
