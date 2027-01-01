@@ -1,6 +1,10 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useRef } from 'react'
 import * as z from 'zod'
-import { flushDurableDraftFields, useDurableDraftField } from '../../drafts/durable-draft-fields'
+import {
+  flushDurableDraftFields,
+  readDurableDraftFields,
+  useDurableDraftField
+} from '../../drafts/durable-draft-fields'
 
 const sentCommitSchema = z.object({ id: z.string(), message: z.string() })
 export type SentCommit = z.infer<typeof sentCommitSchema>
@@ -27,28 +31,48 @@ export function useSentCommit(draftKey: string, requests: Requests) {
   const { sendCommitRequest: send, recoverCommitRequest: recover } = requests
   const [saved, setSaved] = useDurableDraftField(draftKey, 'sent')
   const sentCommit = useMemo(() => readSentCommit(saved), [saved])
+  // This screen already waits for that answer, so it must not ask again.
+  const awaitedIdRef = useRef<string | null>(null)
+  // A later commit may have replaced it, and that one keeps its own id.
+  const forgetSentCommit = useCallback(
+    (id: string): boolean => {
+      const isCurrent = readSentCommit(readDurableDraftFields(draftKey).sent ?? '')?.id === id
+      if (isCurrent) {
+        setSaved('')
+      }
+      return isCurrent
+    },
+    [draftKey, setSaved]
+  )
   const sendCommitRequest = useCallback(
     async (message: string): CommitReply => {
+      let sentId: string | null = null
       try {
         return await send(message, async (id) => {
+          sentId = id
+          awaitedIdRef.current = id
           setSaved(JSON.stringify({ id, message } satisfies SentCommit))
           await flushDurableDraftFields(draftKey)
         })
       } finally {
-        setSaved('')
+        if (sentId !== null) {
+          forgetSentCommit(sentId)
+        }
       }
     },
-    [draftKey, send, setSaved]
+    [draftKey, forgetSentCommit, send, setSaved]
   )
+  /** True only when that commit was made and no later one took its place. */
   const recoverCommitRequest = useCallback(
     async (id: string): Promise<boolean> => {
-      try {
-        return await recover(id)
-      } finally {
-        setSaved('')
+      if (awaitedIdRef.current === id) {
+        return false
       }
+      awaitedIdRef.current = id
+      const wasMade = await recover(id)
+      return forgetSentCommit(id) && wasMade
     },
-    [recover, setSaved]
+    [forgetSentCommit, recover]
   )
   return { sentCommit, sendCommitRequest, recoverCommitRequest }
 }

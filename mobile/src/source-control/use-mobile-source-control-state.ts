@@ -206,8 +206,7 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
     sendGitRequest,
     sendCommitRequest,
     recoverCommitRequest,
-    unansweredCommit:
-      client && connState === 'connected' && status && !busyAction ? sentCommit : null,
+    unansweredCommit: client && connState === 'connected' && status ? sentCommit : null,
     runGitSyncSteps,
     loadStatus,
     mountedRef,

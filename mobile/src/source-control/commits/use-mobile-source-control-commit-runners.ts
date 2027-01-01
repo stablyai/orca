@@ -34,7 +34,7 @@ type Params = {
   sendGitRequest: SendMobileGitRequest
   sendCommitRequest: (message: string) => Promise<{ recovered: boolean }>
   recoverCommitRequest: (clientWriteId: string) => Promise<boolean>
-  /** Sent before the app or this screen was closed; null while an action runs or the computer is away. */
+  /** Sent before the app or this screen was closed; null while the computer is away. */
   unansweredCommit: SentCommit | null
   cancelGenerateCommitMessage: () => void
   runGitSyncSteps: (pushTarget?: GitPushTarget) => Promise<void>
@@ -108,18 +108,19 @@ export function useMobileSourceControlCommitRunners(params: Params) {
     )
   }, [commitMessage, recordCommitFailure, runGitWorkflow, sendCommitRequest, stagedEntries])
 
-  // Its hooks may still run, so it shows as running; only a commit that was made changes anything.
-  const recoverCommit = useEffectEvent(
-    ({ id, message }: SentCommit) =>
-      void runGitWorkflow('commit', async () => {
-        if (await recoverCommitRequest(id)) {
-          setCommitMessage((current) => (current.trim() === message ? '' : current))
-        }
-      })
-  )
+  // Its hooks may run for minutes, so the screen stays usable; only a commit that was made changes anything.
+  const recoverCommit = useEffectEvent(async ({ id, message }: SentCommit) => {
+    if (!(await recoverCommitRequest(id))) {
+      return
+    }
+    setCommitMessage((current) => (current.trim() === message ? '' : current))
+    if (mountedRef.current) {
+      await loadStatus({ force: true, clearActionErrorOnSuccess: false })
+    }
+  })
   useEffect(() => {
     if (unansweredCommit) {
-      recoverCommit(unansweredCommit)
+      void recoverCommit(unansweredCommit)
     }
   }, [unansweredCommit])
 
