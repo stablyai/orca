@@ -235,11 +235,17 @@ export function MobileBotImportSheet(props: {
             hostLabel={props.hostLabel}
             pickedKey={pick && pickKey(pick)}
             onPick={(key) => {
+              if (props.creating) {
+                return
+              }
               setPickedKey(key)
               setTypedName(null)
               setCopying(false)
             }}
             onOtherApp={() => {
+              if (props.creating) {
+                return
+              }
               setTypedName(null)
               setView('export')
             }}
