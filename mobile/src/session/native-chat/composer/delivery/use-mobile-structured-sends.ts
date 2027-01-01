@@ -41,6 +41,22 @@ type MobileStructuredSend = StructuredAgentSessionOptimisticMessage & {
 const NO_SENDS: readonly MobileStructuredSend[] = []
 const NO_IMAGE_PREVIEWS: Record<string, string[]> = {}
 
+/** While the chat works, a send bound for its queue is drawn there instead of in the transcript. */
+function splitQueueingSends(
+  sends: readonly MobileStructuredSend[],
+  onRecord: (clientMessageId: string) => boolean
+) {
+  const queues = (send: MobileStructuredSend) =>
+    send.delivery === 'queue-if-active' && send.phase === undefined
+  return sends.some(queues)
+    ? {
+        optimistic: sends.filter((send) => !queues(send)),
+        // The host's own card or row can arrive a commit before this copy is forgotten.
+        queueing: sends.filter((send) => queues(send) && !onRecord(send.clientMessageId))
+      }
+    : { optimistic: sends, queueing: NO_SENDS }
+}
+
 function settleRecordedSend(id: string): void {
   const entry = readMobileNativeChatInFlightSend(id)
   if (entry) {
@@ -382,14 +398,8 @@ export function useMobileStructuredSends(args: {
   const loaded = cursor != null
   const { optimistic, queueing } = useMemo(() => {
     const shown = loaded ? sends : sends.filter((send) => send.queuedAt !== null)
-    const waits = (send: MobileStructuredSend) =>
-      sendsWait && send.delivery === 'queue-if-active' && send.phase === undefined
-    return shown.some(waits)
-      ? {
-          optimistic: shown.filter((send) => !waits(send)),
-          // The host's own card or row can arrive a commit before this copy is forgotten.
-          queueing: shown.filter((send) => waits(send) && !onRecord.has(send.clientMessageId))
-        }
+    return sendsWait
+      ? splitQueueingSends(shown, onRecord.has)
       : { optimistic: shown, queueing: NO_SENDS }
   }, [loaded, onRecord, sends, sendsWait])
 
