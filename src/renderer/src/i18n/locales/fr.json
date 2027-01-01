@@ -28481,7 +28481,8 @@
         "failed": "Impossible d’enregistrer la nouvelle barre latérale. Réessayez.",
         "laterTitle": "Essayez la vue Fils à tout moment"
       }
-    }
+    },
+    "agentElsewhere": "dans {{workspace}}"
   },
   "editor": {
     "recoveredText": {
@@ -37309,6 +37310,7 @@
     },
     "wish": {
       "you": "vous",
+      "about": "{{what}}, demandé par {{name}}",
       "working": "{{name}} y travaille",
       "saving": "Orca ne peut pas encore dire si cela a été enregistré",
       "approvedBy": "Approuvé par {{name}}",

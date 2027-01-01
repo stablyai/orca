@@ -478,7 +478,8 @@
         "failed": "Die neue Seitenleiste konnte nicht gespeichert werden. Versuche es erneut.",
         "laterTitle": "Threads-Ansicht jederzeit testen"
       }
-    }
+    },
+    "agentElsewhere": "in {{workspace}}"
   },
   "app": {
     "saving": {
@@ -36494,6 +36495,7 @@
     },
     "wish": {
       "you": "dir",
+      "about": "{{what}}, angefragt von {{name}}",
       "working": "{{name}} arbeitet daran",
       "saving": "Orca kann noch nicht erkennen, ob dies gespeichert wurde",
       "approvedBy": "Genehmigt von {{name}}",

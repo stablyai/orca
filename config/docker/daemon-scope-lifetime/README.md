@@ -3,7 +3,7 @@
 Run from the repository root with Docker running:
 
 ```sh
-ORCA_BACKGROUND_LAUNCH=1 node config/scripts/run-daemon-scope-lifetime-docker.mjs --baseline <git-ref>
+ORCA_BACKGROUND_LAUNCH=1 node config/scripts/runtime-verification/daemon-lifecycle/run-daemon-scope-lifetime-docker.mjs --baseline <git-ref>
 ```
 
 This starts real systemd and a user manager in a temporary Linux container. Docker must support privileged containers and a writable cgroup v2 mount. On Docker Desktop this uses its Linux VM. The runner removes its container and image afterward.

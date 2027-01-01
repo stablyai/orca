@@ -27750,7 +27750,8 @@
         "failed": "新しいサイドバーを保存できませんでした。もう一度お試しください。",
         "laterTitle": "いつでもスレッドビューへ"
       }
-    }
+    },
+    "agentElsewhere": "{{workspace}} 内"
   },
   "editor": {
     "recoveredText": {
@@ -36675,6 +36676,7 @@
     },
     "wish": {
       "you": "あなた",
+      "about": "{{what}}（{{name}} の依頼）",
       "working": "{{name}} が作業中",
       "saving": "保存されたかどうか、Orca ではまだ確認できません",
       "approvedBy": "{{name}} が承認しました",
