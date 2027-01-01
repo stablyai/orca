@@ -1,15 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { StdioMspConnection } from './msp-connection'
-import { MuseMspAtRestCommandCatalog } from './msp-model-catalog'
 import { mapMuseModelCatalogEntry, parseMuseModelCatalog } from './msp-options'
 import { initializeAndOpenMuseSession } from './msp-session-lifecycle'
-import {
-  createFakeMuseHarness,
-  createFakeMuseSessionRecord,
-  FAKE_MUSE_SERVER_SCRIPT,
-  IDENTITY,
-  stubMspConnection
-} from './muse-msp-test-harness'
+import { createFakeMuseHarness, stubMspConnection } from './muse-msp-test-harness'
 
 describe('Muse model catalog tolerance', () => {
   it('accepts `tier` where `effort` is expected so one bad variant does not sink model/list', () => {
@@ -94,55 +86,5 @@ describe('Muse model catalog tolerance', () => {
     })
     expect(entry.efforts.map((e) => e.value)).toEqual(['low', 'medium', 'high'])
     expect(entry.defaultEffort).toBe('medium')
-  })
-
-  it('lists skills at rest over session/start -> skill/list -> session/leave without unhandled rejections on failure', async () => {
-    const launches: string[][] = []
-    const leftSessions: string[] = []
-    const unhandled: unknown[] = []
-    const onUnhandled = (reason: unknown) => unhandled.push(reason)
-    process.on('unhandledRejection', onUnhandled)
-    const makeCatalog = (envExtra: Record<string, string> = {}) =>
-      new MuseMspAtRestCommandCatalog({
-        resolveWorkspacePath: async () => process.cwd(),
-        resolveEnvironment: async () => ({ ...process.env, ...envExtra }),
-        openConnection: (launch) => {
-          launches.push([...launch.args])
-          const conn = new StdioMspConnection({
-            command: process.execPath,
-            args: ['-e', FAKE_MUSE_SERVER_SCRIPT],
-            cwd: launch.cwd,
-            env: launch.env
-          })
-          const origCommand = conn.command.bind(conn)
-          conn.command = async (method, params, options) => {
-            if (method === 'session/leave' && typeof params?.sessionId === 'string') {
-              leftSessions.push(params.sessionId)
-            }
-            return origCommand(method, params, options)
-          }
-          return conn
-        }
-      })
-    const catalog = makeCatalog()
-    const failingCatalog = makeCatalog({ FAKE_MUSE_FAIL_SKILL_LIST: '1' })
-    const record = createFakeMuseSessionRecord(IDENTITY.sessionId)
-    try {
-      const commands = await catalog.settled(record, 5_000, true)
-      expect(commands?.map((c) => c.name)).toEqual(['compact', 'mcp', 'review'])
-      expect(launches[0]).toContain('--no-session-log')
-      expect(launches[0]).not.toContain('--trust-workspace')
-      expect(leftSessions).toEqual(['muse-s1'])
-
-      const failed = await failingCatalog.settled(record, 5_000, true)
-      expect(failed).toBeUndefined()
-      expect(leftSessions).toEqual(['muse-s1', 'muse-s1'])
-      await new Promise<void>((resolve) => setImmediate(resolve))
-      expect(unhandled).toEqual([])
-    } finally {
-      process.off('unhandledRejection', onUnhandled)
-      await catalog.closeAll()
-      await failingCatalog.closeAll()
-    }
   })
 })

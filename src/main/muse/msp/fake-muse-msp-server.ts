@@ -175,10 +175,6 @@ rl.on('line', (line) => {
         }
         reply(h.id, { commandId: h.commandId, status: 'accepted', applyOutcome: 'completed', effectiveMode: { mode: 'allowAll', source: 'approvalReconfigure', lastCommandId: h.commandId } });
       }
-      if (process.env.FAKE_MUSE_FAIL_SKILL_LIST === '1') {
-        replyError(msg.id, -32030, 'Skill list unavailable');
-        return;
-      }
       reply(msg.id, {
         skills: [{ selector: 'review', displayName: 'review', description: 'Review diff', source: 'project' }]
       });

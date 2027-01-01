@@ -173,10 +173,11 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     skillPrefix: '/',
     skillSourceOwner: 'codebuddy'
   },
-  // Muse loads skills from `~/.config/muse/skills` and shared `.agents/skills`.
+  // Muse loads skills from `~/.config/muse/skills`, `.agents/skills`, and `.claude/skills`.
   muse: {
     skillPrefix: '/',
-    skillSourceOwner: 'muse'
+    skillSourceOwner: 'muse',
+    readsSkillFoldersOf: ['claude']
   },
   // DSH's ACP has no slash protocol, but its own pre-step expands a `/name` from the message text.
   dsh: {
