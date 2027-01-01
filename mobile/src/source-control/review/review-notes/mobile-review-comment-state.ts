@@ -2,6 +2,7 @@ import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import type { MobileDiffLine } from '../diff-state/mobile-diff-lines'
 import type { NewMobileDiffComment } from './mobile-diff-comments'
 import type { MobileHighlightedDiffLine } from '../../../files/session-documents/mobile-file-syntax'
+import type { FileDocState } from '../../../files/session-documents/session-document-state'
 
 export type RenderableDiffLine = MobileHighlightedDiffLine<MobileDiffLine>
 
@@ -14,10 +15,12 @@ export type DiffCommentActions = {
   comments: DiffComment[]
   sendingCommentIds: ReadonlySet<string>
   busy: boolean
-  /** A note is being started, so the diff is read again: most edits send no event. */
-  onStart: () => void
+  /** Reads the diff again, when a note is started and before it is saved: most edits send no event. */
+  readAgain: () => Promise<FileDocState | null>
   onAdd: (
-    note: Pick<NewMobileDiffComment, 'id' | 'filePath' | 'lineNumber' | 'pickedAt' | 'body'>
+    note: Pick<NewMobileDiffComment, 'id' | 'filePath' | 'pickedAt' | 'body'>,
+    /** The note's line now; null once it is gone. */
+    readLine: () => Promise<number | null>
   ) => Promise<boolean>
   onDelete: (commentId: string) => Promise<void>
   onCopyAll: () => Promise<boolean>

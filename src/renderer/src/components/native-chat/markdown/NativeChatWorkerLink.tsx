@@ -5,6 +5,7 @@ import { chatWorkerGroup, chatWorkerGroupLabel } from '@/components/bots/work/ch
 import { InsideMarkdownAnchorContext } from '@/components/comment-markdown/comment-markdown-github-attachment-media'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 import { useTranslate } from '@/i18n/use-translate'
+import { useChatOpensAgentAt } from '@/lib/bots/use-bot-member-limit'
 import { sessionWorkerNeverStarted } from '#shared/orchestration-session-workers'
 import { useNativeChatWorkers } from '../native-chat-workers-context'
 import { useOpenChatWorker } from '../workers/use-open-chat-worker'
@@ -19,10 +20,17 @@ export function NativeChatWorkerLink({
 }): React.JSX.Element {
   const t = useTranslate()
   const openWorker = useOpenChatWorker()
+  const opensAt = useChatOpensAgentAt()
   // Raw HTML can wrap a title in its own link, which wins.
   const insideLink = useContext(InsideMarkdownAnchorContext)
   const worker = useNativeChatWorkers().find((each) => each.dispatchId === dispatchId)
-  if (insideLink || !worker || !openWorker || sessionWorkerNeverStarted(worker)) {
+  if (
+    insideLink ||
+    !worker ||
+    !openWorker ||
+    sessionWorkerNeverStarted(worker) ||
+    !opensAt({ worktreeId: worker.worktreeId, sessionId: worker.chatSessionId })
+  ) {
     return <>{children}</>
   }
   const open = (): void => openWorker(worker)

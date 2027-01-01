@@ -11,7 +11,8 @@ import {
   threadKey,
   threadTurn,
   type ThreadChoice,
-  type ThreadIdentity
+  type ThreadIdentity,
+  type ThreadRecord
 } from '#shared/threads/thread-record'
 import type { ThreadChangeRefusal, ThreadsChangeResult } from '#shared/threads/thread-wire'
 import {
@@ -19,6 +20,7 @@ import {
   snoozeBaseline,
   type ThreadRow
 } from '../push/notifications/thread-notification-snoozes'
+import type { DeletedChats } from '../../native-chat/chat-deletion/deleted-chats'
 import type { ThreadClose } from './close-thread-pane'
 import { canReopen } from './closed-thread-list'
 import type { ThreadRecordStore } from './thread-record-store'
@@ -37,6 +39,13 @@ type SavedState = {
   /** Done by a week without activity, not by the person. */
   settled?: true
   snooze?: ThreadNotificationSnooze
+}
+
+/** The chat that holds a terminal's conversation now. */
+export type AdoptingChat = {
+  thread: ThreadIdentity
+  /** Nothing else tells how the chat looks once its status is gone. */
+  needsLook: boolean
 }
 
 type Change = {
@@ -111,6 +120,54 @@ export class ThreadChanges {
     }
   }
 
+  /** Nothing can open a deleted chat again, so no device may go on listing it. */
+  dropDeletedChats(deleted: Pick<DeletedChats, 'hasSession'> | undefined): void {
+    const { store } = this.deps
+    const gone = Object.values(store.records()).filter(
+      ({ chat, choice }) => chat && choice?.state !== 'deleted' && deleted?.hasSession(chat)
+    )
+    store.batch(() => gone.forEach((record) => this.retire(record)))
+  }
+
+  /** `chatOf` answers only for a thread that no terminal has open. */
+  dropAdoptedTerminals(chatOf: (record: ThreadRecord) => AdoptingChat | undefined): void {
+    const { store } = this.deps
+    const adopted = Object.values(store.records()).flatMap((record) => {
+      // A desktop that reports a later turn gives a deleted thread its look back.
+      const isRetired = record.choice?.state === 'deleted' && !record.last
+      const chat = record.chat || isRetired ? undefined : chatOf(record)
+      return chat ? [{ record, chat }] : []
+    })
+    // Read before the writes: a full store can drop a chat's deletion while it takes in the looks.
+    const listed = adopted.filter(
+      ({ chat }) => findThreadRecord(store.records(), chat.thread)?.choice?.state !== 'deleted'
+    )
+    store.batch(() => {
+      // Retired first, so a full store drops those rows and not the chats' looks.
+      adopted.forEach(({ record }) => this.retire(record))
+      listed.forEach(({ record, chat }) => this.handLook(record, chat))
+    })
+  }
+
+  /** Without a look, a chat that nobody has used yet would be listed nowhere after a restart. */
+  private handLook({ last }: ThreadRecord, { thread, needsLook }: AdoptingChat): void {
+    const { store } = this.deps
+    const known = findThreadRecord(store.records(), thread)
+    const isNewer = last && last.at > (known?.last?.at ?? -Infinity)
+    if (isNewer && needsLook) {
+      store.put({ ...known, ...thread, last })
+    }
+  }
+
+  private retire({ choice: _choice, last: _last, ...thread }: ThreadRecord): void {
+    this.markDeleted(thread)
+  }
+
+  private markDeleted(thread: ThreadIdentity, turn?: number): void {
+    this.choose(thread, { state: 'deleted', turn })
+    this.endSnooze(thread, undefined, false)
+  }
+
   private async apply(request: ThreadsChangeRequest): Promise<ThreadsChangeResult> {
     const { store, locate, markRead } = this.deps
     if (request.action === 'undo') {
@@ -141,9 +198,8 @@ export class ThreadChanges {
         if (hasTab && (await this.close(thread, () => true, false)) !== 'closed') {
           refuse('thread_close_failed')
         }
-        this.choose(thread, { state: 'deleted', turn })
+        this.markDeleted(thread, turn)
         this.deps.forgetResumes(thread)
-        this.endSnooze(thread, undefined, false)
         // Nothing takes a delete back: this names no change to undo.
         return { change: randomUUID() }
       case 'reopen':

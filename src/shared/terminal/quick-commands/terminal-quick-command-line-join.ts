@@ -42,7 +42,10 @@ const DOUBLE_BRACKET_OPEN_RE =
 // but zsh reads `${x//'/}` as text, so a pattern can be misread for zsh.
 const PARAMETER_DEFAULT_START_RE = /\$\{\w+(?:\[[^\]]*\])?:?[-+=?]/y
 const DOUBLE_BRACKET_CLOSE_RE = /(?<=^|[\s)])\]\](?=[\s;&|)<>`]|$)/y
-const OPENS_CASE_RE = /(?:^|[;&|({])\s*(?:(?:then|do|else)\s+)?case\s(?:(?!\sin\s).)*\sin$/
+// A header can include a first pattern, but not a command after it such as 'x=$(build)'.
+// (?=\S) keeps a long gap after in from being retried as part of the pattern.
+const CASE_HEADER_RE =
+  /(?:^|[;&|({])\s*(?:(?:then|do|else)\s+)?case\s(?:(?!\sin\s).)*\sin(?:\s+(?=\S)\(?[^()]*\))?$/
 // `for x`, `select x` or `case x` with its `in` on the next line. Stops at a later `; case`, which matches itself.
 const IN_ON_NEXT_LINE_RE =
   /(?:^|[;&|(]|\(\))\s*(?:(?:then|do|else|if|elif|while|until|time|!|\{)\s+)*(?:(?:for|select)\s+\w+|(case)\s(?:(?!\sin\s|[;&|(]\s*case[^\S\n]).)+)\nin(?=[\s;]|$)/
@@ -527,7 +530,7 @@ export function joinShellLines(
   )
   const opensCase = lines.map(
     (line, index) =>
-      OPENS_CASE_RE.test(line) ||
+      (line.endsWith('in') && CASE_HEADER_RE.test(line)) ||
       splitHeaders[index]?.[1] !== undefined ||
       (line === 'in' && splitHeaders[index - 1]?.[1] !== undefined)
   )
@@ -556,6 +559,12 @@ export function joinShellLines(
               openSyntax[index] === '`' &&
               ENDS_WITH_BACKTICK_RE.test(line)) ||
             casePatternLines[index] ||
+            (readsSplitHeaders &&
+              openSyntax[index] === 'case' &&
+              line.endsWith(')') &&
+              CASE_HEADER_RE.test(line.replace(QUOTED_TEXT_RE, 'x')) &&
+              // Quotes nested in `$(...)` can leave quoted text that only looks like a header.
+              findOpenSyntax([line], undefined, readsQuotedDefaults)[0] === 'case') ||
             FUNCTION_BODY_ON_NEXT_LINE_RE.test(`${line}\n${lines[index + 1]}`)))
       return `${line}${rejectsSemicolon ? ' ' : '; '}`
     })

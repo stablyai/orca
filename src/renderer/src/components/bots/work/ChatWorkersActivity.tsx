@@ -1,6 +1,7 @@
 import { useRef } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useFocusedChatWorkers } from '@/lib/focused-chat-workers'
+import { useOpensAgentAt } from '@/lib/bots/use-bot-member-limit'
 import { openOrchestrationWorker } from '@/lib/open-orchestration-worker'
 import { canStopOrchestrationWorker } from '@/lib/stop-orchestration-worker'
 import { selectWorkerChatBeside } from '@/lib/worker-chat-beside'
@@ -40,6 +41,7 @@ export function ChatWorkersActivity(): React.JSX.Element | null {
     ['unifiedTabsByWorktree', 'groupsByWorktree', 'activeWorktreeId'],
     (state) => selectWorkerChatBeside(state, openedWorker)
   )
+  const opensAt = useOpensAgentAt(tab?.worktreeId ?? null)
   if (!tab || workers.length === 0) {
     return null
   }
@@ -60,6 +62,9 @@ export function ChatWorkersActivity(): React.JSX.Element | null {
       />
     )
   }
+  const canOpen = (worker: OrchestrationSessionWorker): boolean =>
+    !sessionWorkerNeverStarted(worker) &&
+    opensAt({ worktreeId: worker.worktreeId, sessionId: worker.chatSessionId })
   const chatName = tab.customLabel ?? tab.label
   const origin = t('bots.activity.startedIn', 'Started in {{name}}', { name: chatName })
   const row = (worker: OrchestrationSessionWorker): React.JSX.Element => (
@@ -84,17 +89,13 @@ export function ChatWorkersActivity(): React.JSX.Element | null {
         }
       }}
       onOpen={
-        sessionWorkerNeverStarted(worker)
-          ? undefined
-          : () => openWorkerBesideChat(tab.entityId, worker, target)
+        canOpen(worker) ? () => openWorkerBesideChat(tab.entityId, worker, target) : undefined
       }
     />
   )
   const groups = groupChatWorkers(search.shown, pinned)
   const openFirst = (): void => {
-    const first = CHAT_WORKER_GROUPS.flatMap((group) => groups[group]).find(
-      (worker) => !sessionWorkerNeverStarted(worker)
-    )
+    const first = CHAT_WORKER_GROUPS.flatMap((group) => groups[group]).find(canOpen)
     if (first) {
       openWorkerBesideChat(tab.entityId, first, target)
     }

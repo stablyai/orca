@@ -15,6 +15,11 @@ const EMPTY_PROMPT_BEFORE_CURSOR_RE = /^\s*[>*]\s*$/
 // suggestion from a draft: most themes paint both in custom hex colors. The status row right-aligns it
 // with nothing before it once idle, so transcript prose ending in it isn't a match.
 const EMPTY_BUFFER_HINT_RE = new RegExp(`^\\s+${QODER_EMPTY_BUFFER_HINT}\\s*$`)
+const CHINESE_PLACEHOLDER_LINE_RE =
+  /^\s*(?:[>*]\s*)?\u8f93\u5165\u6d88\u606f\u6216 @path\/to\/file\s*$/i
+const CHINESE_TRUST_EXIT_LINE_RE =
+  /^\s*(?:[>\u276f*]\s*)?2\.\s*\u4e0d\u4fe1\u4efb\u5e76\u9000\u51fa\s*$/
+const ACTIVE_PROMPT_DRAFT_LINE_RE = /^\s*[>*]\s+\S/
 
 // The status row sits on the composer's top frame, or on the rule above the mode banner (up to three rows
 // in a narrow terminal). Any rule higher up belongs to the transcript.
@@ -36,6 +41,30 @@ function cursorRestsInEmptyFramedComposer(cursor: TerminalCursorContext | null):
   )
 }
 
+function showsActiveChineseComposerPlaceholder(nonBlankLines: readonly string[]): boolean {
+  const tailStart = Math.max(0, nonBlankLines.length - 6)
+  for (let i = nonBlankLines.length - 1; i >= tailStart; i -= 1) {
+    if (!CHINESE_PLACEHOLDER_LINE_RE.test(nonBlankLines[i])) {
+      continue
+    }
+    const below = nonBlankLines.slice(i + 1)
+    const rulesBelow = below.filter((row) => COMPOSER_FRAME_LINE.test(row)).length
+    return rulesBelow <= 1 && !below.some((row) => ACTIVE_PROMPT_DRAFT_LINE_RE.test(row))
+  }
+  return false
+}
+
+function showsActiveChineseTrustDialog(nonBlankLines: readonly string[]): boolean {
+  const tailStart = Math.max(0, nonBlankLines.length - 4)
+  for (let i = nonBlankLines.length - 1; i >= tailStart; i -= 1) {
+    if (!CHINESE_TRUST_EXIT_LINE_RE.test(nonBlankLines[i])) {
+      continue
+    }
+    return !nonBlankLines.slice(i + 1).some((row) => COMPOSER_FRAME_LINE.test(row))
+  }
+  return false
+}
+
 // Captured Qoder 1.1.64 paints its idle OSC title even while the trust menu owns input.
 export function isQoderComposerReady(
   screenLines: readonly string[] | null,
@@ -45,10 +74,13 @@ export function isQoderComposerReady(
     return false
   }
   const screen = screenLines.join('\n').toLowerCase()
+  const nonBlankLines = screenLines.filter((line) => line.trim().length > 0)
   return (
     // Why the placeholder too: screen-reader mode draws the composer without rules.
     (screen.includes('type your message or @path/to/file') ||
+      showsActiveChineseComposerPlaceholder(nonBlankLines) ||
       cursorRestsInEmptyFramedComposer(readCursor(COMPOSER_CURSOR_ROWS))) &&
-    !screen.includes("don't trust and exit")
+    !screen.includes("don't trust and exit") &&
+    !showsActiveChineseTrustDialog(nonBlankLines)
   )
 }

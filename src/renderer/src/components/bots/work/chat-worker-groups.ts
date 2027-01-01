@@ -1,4 +1,4 @@
-import { sessionWorkerLook } from '@/lib/orchestration-session-worker-status'
+import { sessionWorkerLook } from './orchestration-session-worker-status'
 import {
   sessionWorkerIsRunning,
   type OrchestrationSessionWorker

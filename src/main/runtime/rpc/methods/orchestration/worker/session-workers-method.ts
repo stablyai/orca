@@ -129,7 +129,7 @@ async function readSelectedWorkers(
   const now = Date.now()
   // Off the runtime's thread: wide worker, Task, federated, party and projected attention rows for every listed Dispatch.
   const reader = orchestrationReader()
-  const { rows, attentionFacts, federatedDispatches, chatParties } = await reader.read(
+  const { rows, attentionFacts, federatedDispatches, chatParties, paired } = await reader.read(
     db,
     'dispatchWorkerListing',
     { ...selector, now },
@@ -137,7 +137,7 @@ async function readSelectedWorkers(
   )
   signal?.throwIfAborted()
   if (rows.length === 0) {
-    return []
+    return paired?.workers ?? []
   }
   const rowIds = rows.map((row) => row.dispatchId)
   const parties = chatParties.length > 0 ? prefetchedSessionParties(db, chatParties) : undefined
@@ -204,9 +204,14 @@ async function readSelectedWorkers(
     }
   }
   signal?.throwIfAborted()
-  return options.lostTerminalsEnded
-    ? projectTerminalPresence(runtime, reads)
+  const local = options.lostTerminalsEnded
+    ? await projectTerminalPresence(runtime, reads)
     : reads.map(({ read }) => read)
+  if (!paired) {
+    return local
+  }
+  const byId = new Map([...paired.workers, ...local].map((worker) => [worker.dispatchId, worker]))
+  return paired.order.flatMap((id) => byId.get(id) ?? [])
 }
 
 /** The fleet projection of these rows: this machine's statuses, session records and paired hosts' verdicts. */
