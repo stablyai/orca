@@ -19,6 +19,7 @@ import { githubWorkItemTargetKey } from '#shared/github/work-items/work-item-tar
 import type { GitHubWorkItemProjectOrigin } from '@/components/github/github-work-item-identity'
 import { useTranslate } from '@/i18n/use-translate'
 import { projectViewErrorMessage } from '../auth-errors/project-view-error-copy'
+import { rejectedProjectEdit } from '../auth-errors/rejected-project-edit'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import { useCountUnsavedEdit } from './use-count-unsaved-edit'
 
@@ -55,13 +56,15 @@ export function CommentsList({
             comment={c}
             unsavedEditsRef={unsavedEditsRef}
             onDelete={async () => {
-              const res = await gitHubSlugApiForTarget(sourceTarget).deleteIssueCommentBySlug({
-                owner,
-                repo,
-                ...(host ? { host } : {}),
-                commentId: c.id,
-                wakeWslDistro: true
-              })
+              const res = await gitHubSlugApiForTarget(sourceTarget)
+                .deleteIssueCommentBySlug({
+                  owner,
+                  repo,
+                  ...(host ? { host } : {}),
+                  commentId: c.id,
+                  wakeWslDistro: true
+                })
+                .catch(rejectedProjectEdit)
               if (!res.ok) {
                 toast.error(projectViewErrorMessage(res.error))
                 return
@@ -154,8 +157,12 @@ function CommentRow({
           <div className="flex gap-2">
             <Button
               size="sm"
-              disabled={saving}
+              disabled={saving || !draft.trim()}
               onClick={() => {
+                if (draft === comment.body) {
+                  setEditing(false)
+                  return
+                }
                 setSaving(true)
                 void onEdit(draft).then((saved) => {
                   setSaving(false)
@@ -235,14 +242,16 @@ export function NewCommentForm({
               return
             }
             await send(async () => {
-              const res = await gitHubSlugApiForTarget(sourceTarget).addIssueCommentBySlug({
-                owner,
-                repo,
-                ...(host ? { host } : {}),
-                number,
-                body: bodyState.body,
-                wakeWslDistro: true
-              })
+              const res = await gitHubSlugApiForTarget(sourceTarget)
+                .addIssueCommentBySlug({
+                  owner,
+                  repo,
+                  ...(host ? { host } : {}),
+                  number,
+                  body: bodyState.body,
+                  wakeWslDistro: true
+                })
+                .catch(rejectedProjectEdit)
               if (!res.ok) {
                 toast.error(projectViewErrorMessage(res.error))
                 return false

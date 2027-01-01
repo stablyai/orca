@@ -18,7 +18,7 @@ import type { StructuredAgentSessionAdapter } from '../providers/structured-agen
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
 import type { MutationPlan } from './structured-agent-session-mutation-plans'
 import type { StructuredAgentSessionMutationContext } from './structured-agent-session-mutation-context'
-import { assertUpdateAllowsSend } from '../termination/structured-agent-session-update-admission'
+import { assertChatTakesSend } from '../termination/structured-agent-session-update-admission'
 import {
   agentSessionAttachmentExpiredRefusal,
   type AgentSessionTurnContext,
@@ -59,7 +59,7 @@ export function prepareThreadGoalAgent(
   agent: string | undefined
 ) {
   if (startsGoalWork(params.change)) {
-    assertUpdateAllowsSend(context, params.envelope.sessionId, false)
+    assertChatTakesSend(context, params.envelope.sessionId, false)
   }
   return refuseThreadGoalUnsupported(context.deps.adapter, context.deps.agents, agent)
 }

@@ -1,4 +1,6 @@
 import type { BackendCoreHost } from '../../backend/core-runtime'
+import { agentHookMasterPatch } from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { readAgentHookAdmissionPhase } from '#shared/agent-hook-listener/configuration/agent-hook-consent'
 import { createProfileStateStoreForStartup } from '../../persistence/profile-state/startup/profile-state-startup-authority'
 import type { ProfileStateStoreFactoryResult } from '../../persistence/profile-state/startup/profile-state-store-factory'
 import { ensureActiveOrcaProfile } from '../../orca-profiles/profile-index-store'
@@ -53,9 +55,13 @@ type OrcadProfileStateStartup = {
 export async function createOrcadProfileStateStartup(
   userDataPath: string,
   {
+    onPersistenceFailure,
     onPersistenceSaveDelayChanged,
     desktopProfile = false
-  }: Pick<BackendCoreHost, 'onPersistenceSaveDelayChanged' | 'desktopProfile'> = {}
+  }: Pick<
+    BackendCoreHost,
+    'onPersistenceFailure' | 'onPersistenceSaveDelayChanged' | 'desktopProfile'
+  > = {}
 ): Promise<OrcadProfileStateStartup> {
   const wsl = desktopCoreWslStartup
   initOrcaProfilePaths()
@@ -84,8 +90,10 @@ export async function createOrcadProfileStateStartup(
     runtime: 'orcad',
     storageAuthority: 'runtime',
     leaveUsageSharingUnset: !desktopProfile,
+    desktopProfile,
     serverProfile: !desktopProfile,
-    writerIdleStopMs: orcadProfileWriterIdleStopMs(),
+    writerIdleStopMs: desktopProfile ? undefined : orcadProfileWriterIdleStopMs(),
+    onPersistenceFailure,
     ...(onPersistenceSaveDelayChanged ? { onPersistenceSaveDelayChanged } : {})
   })
   const authority = {
@@ -99,6 +107,18 @@ export async function createOrcadProfileStateStartup(
     // A paired client can change the desktop's pending sidebar choices while sharing is off.
     if (!desktopProfile && result.store.getSettings().telemetry?.sidebarChoices) {
       recordSharingAtLaunch(result.store)
+    }
+    const saved = result.store.getSettings()
+    // Only a profile no desktop has opened lacks a sharing choice; a desktop's own setup ends its wait.
+    if (
+      !desktopProfile &&
+      saved.telemetry?.optedIn === undefined &&
+      readAgentHookAdmissionPhase(saved) === 'waiting'
+    ) {
+      // Save what `orca agent hooks on` saves. A person's off is 'settled'.
+      await result.store
+        .updateSettingsAndFlush(agentHookMasterPatch(saved.agentHookAdmission, true))
+        .catch((error) => console.warn('[agent-hooks] could not end the setup wait:', error))
     }
     // Before any scan, sweep or restore reads a project's drive: only a known WSL letter is gated.
     await classifyProjectDrives(result.store)

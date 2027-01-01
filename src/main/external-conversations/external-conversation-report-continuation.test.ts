@@ -3,10 +3,11 @@ import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-se
 import { readJournalConnectorReplies } from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies-read'
 import { StructuredAgentSessionUsageLimitContinue } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-continue'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { continuationEnvelopeOf } from '../native-chat/agent-session-wire/recovery/structured-agent-session-restart-continuation-envelope'
 import { usageLimitContinueMutation } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-continue-message'
+import { endAdoptedTurn } from './external-conversation-turn-ends'
 import { conversationHeardTurn } from './external-conversation-restart-cuts'
 import {
   LINK,
@@ -65,6 +66,339 @@ describe('report turn continuation keeps its connector thread link', () => {
     rig = null
   })
 
+  it.each(['off', 'unknown reset', 'moved', 'superseded', 'unavailable'])(
+    'ends an adopted Slack turn at a real limit (%s)',
+    async (mode) => {
+      const usageLimit = mode === 'off' ? { resetsAt: RESETS_AT } : {}
+      const cut = { turnItemId: 't1', turnEndedAt: NOW, chain: 0, ...usageLimit }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only local cut eligibility and the published reset are read.
+      const limit = new StructuredAgentSessionUsageLimitContinue({
+        now: () => NOW + 1,
+        sessions: new Map([[SESSION_ID, {}]]),
+        readLoadedCut: async () => cut,
+        host: {
+          store: {
+            hostId: 'local',
+            getRecord: () => ({ provider: 'claude', location: { executionHostId: 'local' } }),
+            isSessionTabVisible: () => true
+          },
+          usageLimitAutoContinue: { isEnabled: () => mode !== 'off' }
+        }
+      } as never)
+      const events: unknown[] = []
+      await endAdoptedTurn(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this adopted turn has already been read.
+        {
+          ended: { conversation: THREAD, stopReason: 'failure' },
+          news: { outcome: 'failure', sessionId: SESSION_ID },
+          agent: 'claude',
+          current: () => true,
+          workersChecked: async () => {},
+          turnFor: () => ({}),
+          emit: (event: unknown) => events.push(event),
+          slackNotice:
+            mode === 'off' || mode === 'unknown reset' ? limit.noticeAt : async () => mode
+        } as never,
+        () => true,
+        { turnItemId: 't1', failure: agentSessionFailureFact('usageLimitReached', { usageLimit }) }
+      )
+      expect(events).toMatchObject([
+        { adopted: true, stopReason: 'failure', failure: { category: 'usage_limit' } }
+      ])
+    }
+  )
+
+  async function startLocal(mode: string) {
+    const r = rig!
+    const body: AgentJournalMessageItem = {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: 'hello' }]
+    }
+    if (mode === 'event') {
+      const event = { source: 'slack', event: 'message', occurredAt: NOW, conversation: THREAD }
+      body.origin = 'automation-run'
+      body.automationRun = {
+        runId: 'run',
+        trigger: 'event',
+        instructionsLength: 5,
+        automation: {
+          id: 'auto',
+          name: 'Watch',
+          enabled: true,
+          updatedAt: NOW,
+          nextRunAt: NOW,
+          dtstart: NOW,
+          rrule: '',
+          workspaceId: WORKTREE_ID,
+          bot: { botId: 'agent-example' }
+        },
+        event: { ...event, source: 'slack' }
+      }
+      Object.assign(r.store, {
+        getAutomationRunsSnapshot: () => [
+          { id: 'run', chatSessionId: SESSION_ID, resultsTo: 'thread', trigger: 'event', event }
+        ]
+      })
+      r.seam().adoptRun(
+        THREAD,
+        { worktreeId: WORKTREE_ID, sessionId: SESSION_ID, agent: 'antigravity', bot: LINK.bot },
+        'Watch'
+      )
+    }
+    const opener = r.admitMessage('owner', body)
+    if (mode === 'mirror') {
+      r.setLinks([{ ...LINK, mirror: true, mirrorChosen: true }])
+      r.mirror().admitted({
+        workspaceId: WORKTREE_ID,
+        sessionId: SESSION_ID,
+        clientMessageId: 'owner',
+        body,
+        joinsRunningTurn: false
+      })
+      await vi.waitFor(() => expect(r.link()?.mirrorPosts?.[opener.itemId]?.state).toBe('posted'))
+    }
+    r.startTurn(opener, NOW)
+    return opener
+  }
+
+  it.each(['muted', 'blocked'])('preserves an ordinary %s mirror reply', async (mode) => {
+    const r = rig!
+    const opener = await startLocal('mirror')
+    const blocked = mode === 'blocked'
+    r.setLinks([
+      {
+        ...r.link()!,
+        ...(blocked
+          ? {
+              mirrorBlocked: 'not_in_channel' as const,
+              mirrorPosts: {
+                [opener.itemId]: { state: 'failed' as const, at: NOW, error: 'not_in_channel' }
+              }
+            }
+          : { muted: true as const })
+      }
+    ])
+    await r.endTurn({
+      turnItemId: 't1',
+      opener,
+      outcome: 'success',
+      at: NOW + 1000,
+      assistantText: 'answer'
+    })
+    if (blocked) {
+      expect(r.postedThreadReplies().turnEndedEvents).toEqual([])
+      r.mirror().dismiss(SESSION_ID, opener.itemId)
+    }
+    expect(r.postedThreadReplies().turnEndedMessages).toEqual(['answer'])
+  })
+
+  it.each(['mirror', 'event'])(
+    'keeps a partial %s answer with a final usage failure',
+    async (mode) => {
+      const r = rig!
+      const opener = await startLocal(mode)
+      await r.endTurn({
+        turnItemId: 't1',
+        opener,
+        outcome: 'failure',
+        at: NOW + 1000,
+        usageLimit: true,
+        assistantText: 'First half https://example.test/pull/1'
+      })
+      expect(r.postedThreadReplies().turnEndedEvents).toMatchObject([
+        {
+          stopReason: 'failure',
+          failure: { category: 'usage_limit' },
+          lastAssistantMessage: 'First half https://example.test/pull/1'
+        }
+      ])
+    }
+  )
+
+  it.each(
+    ['mirror', 'event'].flatMap((mode) =>
+      [
+        'restart',
+        'quit',
+        'quit during read',
+        'superseded',
+        'manual',
+        ...(mode === 'event' ? ['steered', 'steered Continue'] : [])
+      ].map((action) => ({ mode, action }))
+    )
+  )('settles a held $mode turn on $action', async ({ mode, action }) => {
+    const r = rig!
+    const opener = await startLocal(mode)
+    if (action.startsWith('steered')) {
+      r.admitMessage(
+        'steer',
+        { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'private' }] },
+        { answeredInTurn: { turnItemId: action === 'steered' ? 't1' : 't2', via: 'steer' } }
+      )
+    }
+    let notice: 'held' | 'superseded' | 'moved' | undefined =
+      action === 'manual' ? undefined : action.startsWith('steered') ? 'moved' : 'held'
+    const first = Promise.withResolvers<undefined>()
+    const noticeAt = async () => (action === 'quit during read' ? first.promise : notice)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the switch verdict is read.
+    setStructuredAgentSessionHost({ usageLimitContinue: { noticeAt } } as never)
+    try {
+      await r.endTurn({
+        turnItemId: 't1',
+        opener,
+        outcome: 'failure',
+        at: NOW + 1000,
+        usageLimit: true
+      })
+      if (notice === 'held') {
+        expect(r.postedThreadReplies().turnEndedEvents).toEqual([])
+      }
+      if (action.startsWith('quit')) {
+        r.seam().flushSlackHolds()
+        expect(r.postedThreadReplies().turnEndedEvents).toHaveLength(1)
+        first.resolve(undefined)
+        await new Promise((resolve) => setImmediate(resolve))
+      } else if (action === 'superseded') {
+        notice = 'superseded'
+        r.statusChanged()
+        await new Promise((resolve) => setImmediate(resolve))
+      } else {
+        if (action === 'restart') {
+          r.simulateRestartAfterCut()
+        }
+        const c = await usageLimitContinue('t1', NOW + 1100)
+        const next = r.admitMessage(c.envelope.clientOperationId, c.body, {
+          origin: action === 'manual' ? 'client' : 'host',
+          continuesTurnItemId: c.usageLimitContinuationOfTurnItemId
+        })
+        r.startTurn(next, NOW + 1200)
+        await r.endTurn({
+          turnItemId: 't2',
+          opener: next,
+          outcome: 'success',
+          at: NOW + 1500,
+          assistantText: 'answer'
+        })
+      }
+      if (action === 'steered Continue') {
+        expect(r.postedThreadReplies().turnEndedMessages).toEqual([])
+      }
+      expect(r.postedThreadReplies().turnEndedEvents).toMatchObject([
+        action === 'restart'
+          ? { stopReason: 'success', lastAssistantMessage: 'answer' }
+          : { stopReason: 'failure', failure: { category: 'usage_limit' } }
+      ])
+    } finally {
+      setStructuredAgentSessionHost(null)
+    }
+  })
+
+  const outcomes = [
+    // Outcome, final notice, owed reply, worker report
+    ['moved', 'moved', 'answer', 'answer'],
+    ['held then moved', 'moved', 'answer', 'answer'],
+    ['held then reset', RESETS_AT, 'pause', 'pause'],
+    ['held then ended', undefined, 'outbox', 'failure'],
+    ['held then stopped', 'held', 'outbox', 'failure'],
+    ['held then replaced', 'superseded', 'silent', 'silent'],
+    ['read failed', undefined, 'silent', 'failure']
+  ] as const
+  it.each([
+    ...outcomes.flatMap(([mode, final, reply, report]) => [
+      { mode, final, owed: true, expected: reply },
+      { mode, final, owed: false, expected: report }
+    ]),
+    { mode: 'held across restart', final: 'moved', owed: true, expected: 'answer' }
+  ] as const)('$mode with owed reply $owed', async ({ mode, final, owed, expected }) => {
+    const r = rig!
+    let notice: 'held' | 'moved' | 'superseded' | number | undefined =
+      mode === 'moved' ? 'moved' : 'held'
+    try {
+      const opener = owed
+        ? r.admitMessage('ask', slackDelivery('d1', 'hello'))
+        : r.admitMessage('msg-worker-done', r.buildRealWorkerDoneBody())
+      r.startTurn(opener, NOW)
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the notice for this cut is read.
+      setStructuredAgentSessionHost({
+        usageLimitContinue: {
+          noticeAt: async () => {
+            if (mode === 'read failed') {
+              throw new Error('unavailable')
+            }
+            return notice
+          }
+        }
+      } as never)
+      await r.endTurn({
+        turnItemId: 't1',
+        opener,
+        outcome: 'failure',
+        at: NOW + 1000,
+        usageLimit: true
+      })
+      const flush = () => new Promise((resolve) => setImmediate(resolve))
+      if (mode === 'held across restart') {
+        r.simulateRestartAfterCut()
+        await r.recover()
+      }
+      await flush()
+      const failures = () => r.postedThreadReplies().turnEndedEvents.filter((e) => e.failure)
+      const rows = () => readJournalConnectorReplies(r.journalDb).map((row) => row.fill)
+      expect(rows()).toEqual(owed ? [undefined] : [])
+      if (mode.startsWith('held')) {
+        expect(r.postedThreadReplies().turnEndedEvents).toEqual([])
+        notice = final
+        if (mode.startsWith('held then') && final !== RESETS_AT) {
+          r.setDisposition('ended', 't1')
+        }
+        r.statusChanged()
+        await flush()
+        r.statusChanged()
+        await flush()
+      }
+      if (expected === 'pause') {
+        expect(failures()).toEqual([expectUsageLimitPausedEnd()])
+      } else if (expected === 'failure') {
+        expect(r.postedThreadReplies().turnEndedEvents).toMatchObject([
+          { stopReason: 'failure', failure: { category: 'usage_limit' } }
+        ])
+        expect(failures()[0].paused).toBeUndefined()
+      } else {
+        expect(failures()).toEqual([])
+        if (expected === 'outbox') {
+          await r.recover()
+          expect(rows()).toMatchObject([
+            { outcome: 'failed', failure: { category: 'usage_limit' } }
+          ])
+        }
+        if (expected === 'answer') {
+          const c = await usageLimitContinue('t1', NOW + 1100)
+          const next = r.admitMessage(c.envelope.clientOperationId, c.body)
+          setStructuredAgentSessionHost(null)
+          r.startTurn(next, NOW + 1200)
+          await r.endTurn({
+            turnItemId: 't2',
+            opener: next,
+            outcome: 'success',
+            at: NOW + 1500,
+            assistantText: 'Done.'
+          })
+          expect(failures()).toEqual([])
+          if (owed) {
+            expect(r.postedThreadReplies().outboxAnswers).toEqual([
+              { deliveryId: 'd1', outcome: 'answered', prose: 'Done.' }
+            ])
+          } else {
+            expect(r.postedThreadReplies().turnEndedMessages).toEqual(['Done.'])
+          }
+        }
+      }
+    } finally {
+      setStructuredAgentSessionHost(null)
+    }
+  })
+
   const waits = ['restart', 'signed out', 'missing failure', 'reset after refusal', 'read error']
   it.each(waits)('ends the Slack wait after a %s', async (mode) => {
     const r = rig!
@@ -105,8 +439,14 @@ describe('report turn continuation keeps its connector thread link', () => {
       expect(turnEndedEvents).toEqual([
         mode !== 'signed out' && mode !== 'read error'
           ? expectUsageLimitPausedEnd()
-          : expect.objectContaining({ stateOnly: true, stopReason: 'failure' })
+          : expect.objectContaining({
+              stateOnly: true,
+              stopReason: mode === 'read error' ? null : 'failure'
+            })
       ])
+      if (mode === 'read error') {
+        expect(turnEndedEvents[0].failure).toBeUndefined()
+      }
       if (mode === 'signed out') {
         expect(turnEndedEvents[0].failure).toEqual({ category: 'signed_out' })
         expect(turnEndedEvents[0].resumes).toBeUndefined()

@@ -154,6 +154,7 @@ async function fetchWithAuthFallback(
   options: {
     signal?: AbortSignal
     networkProxySettings?: NetworkProxySettings
+    asked?: boolean
   }
 ): Promise<ProviderRateLimits> {
   const initialSession = sessionRef.current
@@ -189,8 +190,14 @@ async function fetchWithAuthFallback(
     // Fallback reads never re-prompt keyring/Keychain: the initial read already retried on force.
     const fallback = await readCursorAuthSession({
       retryLinuxKeyringError: false,
+      asked: options.asked,
       excludeTokens: triedTokens
     })
+    // The IDE login may still work, so ask for a click instead of a new CLI sign-in.
+    if (fallback.status === 'error' && fallback.failureKind === 'keychain-permission-needed') {
+      sessionRef.current = initialSession
+      return credentialFailure(fallback) ?? firstRejected
+    }
     if (
       fallback.status !== 'ok' ||
       isCursorSessionTokenExpired(fallback.session.token) ||
@@ -214,6 +221,8 @@ export async function fetchCursorRateLimits(
     onSessionFallback?: (session: CursorAuthSession) => void
     networkProxySettings?: NetworkProxySettings
     retryLinuxKeyringError?: boolean
+    /** A person asked, so a fallback to the IDE login may ask for its Keychain entry. */
+    asked?: boolean
   } = {}
 ): Promise<ProviderRateLimits> {
   if (options.retryLinuxKeyringError) {

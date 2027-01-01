@@ -1,5 +1,5 @@
 import { toast } from 'sonner'
-import { readIpcErrorDetailOrName } from '@/runtime/errors/ipc-error'
+import { uncodedFailureToastText, readIpcErrorDetailOrName } from '@/runtime/errors/ipc-error'
 import { useAppStore } from '@/store'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { translate } from '@/i18n/i18n'
@@ -161,14 +161,16 @@ export function runWorktreeDeleteWithToast(
         void showFailureToast(description, retryState)
         return
       }
-      toast.error(
+      const [title, words] = uncodedFailureToastText(
         retry.failedTitle ??
           translate(
             'auto.components.sidebar.delete.worktree.flow.ae57cbf6e4',
             'Failed to delete workspace'
           ),
-        { description, ...viewAction }
+        description,
+        worktreeName
       )
+      toast.error(title, { ...words, ...viewAction })
     }
     // Why: edits made since the first attempt would close unlisted; refuse until saved or closed.
     if (
@@ -234,11 +236,14 @@ export function runWorktreeDeleteWithToast(
     })
     .catch((err: unknown) => {
       toast.error(
-        translate(
-          'auto.components.sidebar.delete.worktree.flow.ae57cbf6e4',
-          'Failed to delete workspace'
-        ),
-        { description: readIpcErrorDetailOrName(err) }
+        ...uncodedFailureToastText(
+          translate(
+            'auto.components.sidebar.delete.worktree.flow.ae57cbf6e4',
+            'Failed to delete workspace'
+          ),
+          readIpcErrorDetailOrName(err),
+          worktreeName
+        )
       )
       return false
     })

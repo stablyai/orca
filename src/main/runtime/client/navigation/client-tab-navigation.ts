@@ -150,16 +150,17 @@ export class ClientTabNavigation {
     clientNavigationId: string
   ): Promise<boolean> {
     const resolvedWorktreeId = this.host.resolveChatRowsKey(worktreeId)
-    const snapshot = await this.host.readListOfClient(resolvedWorktreeId, clientNavigationId)
+    const snapshot = this.host.withHolds(
+      await this.host.readListOfClient(resolvedWorktreeId, clientNavigationId),
+      clientNavigationId
+    )
     const tab = snapshot.tabs.find(
       (candidate) => candidate.type === 'agent-session' && candidate.sessionId === sessionId
     )
     if (!tab) {
       return false
     }
-    const projected = this.host
-      .getSelections()
-      .reopen(this.host.withHolds(snapshot, clientNavigationId), clientNavigationId, tab.id)
+    const projected = this.host.getSelections().reopen(snapshot, clientNavigationId, tab.id)
     if (!projected.tabs.some((candidate) => candidate.id === tab.id)) {
       return false
     }

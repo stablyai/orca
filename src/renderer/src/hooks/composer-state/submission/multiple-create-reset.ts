@@ -1,25 +1,46 @@
 import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 
 export function useMultipleCreateReset(
   groups: Pick<ComposerGroups, 'sourceContextState' | 'asyncComposerState' | 'issueSourceActions'>
 ) {
-  const { setAgentPrompt, setName, setNote } = groups.sourceContextState
-  const { lastAutoNameRef, nameInputRef, setCreateError } = groups.asyncComposerState
+  const { agentPrompt, name, note, setAgentPrompt, setName, setNote } = groups.sourceContextState
+  const { lastAutoNameRef, lastAutoNoteRef, nameInputRef, setCreateError } =
+    groups.asyncComposerState
   const { handleClearSmartNameSelection } = groups.issueSourceActions
+  const readFields = useLatestHandler(() => ({ agentPrompt, name, note }))
+  // The submit holds the callback of its own render, so these are the texts it sent.
   const resetForNextCreate = useCallback(() => {
+    const now = readFields()
+    const nameIsNext = now.name !== name && now.name !== lastAutoNameRef.current
+    const promptIsNext = now.agentPrompt !== agentPrompt
+    const noteIsNext = now.note !== note && now.note !== lastAutoNoteRef.current
     // Clear the checkout source too, so a PR's resolved SHA cannot become the next selection.
     handleClearSmartNameSelection()
-    setName('')
-    setAgentPrompt('')
+    if (!nameIsNext) {
+      setName('')
+    }
+    if (!promptIsNext) {
+      setAgentPrompt('')
+    }
     lastAutoNameRef.current = ''
-    setNote('')
+    if (!noteIsNext) {
+      setNote('')
+    }
     setCreateError(null)
-    requestAnimationFrame(() => nameInputRef.current?.focus())
+    if (!nameIsNext && !promptIsNext && !noteIsNext) {
+      requestAnimationFrame(() => nameInputRef.current?.focus())
+    }
   }, [
+    agentPrompt,
     handleClearSmartNameSelection,
     lastAutoNameRef,
+    lastAutoNoteRef,
+    name,
     nameInputRef,
+    note,
+    readFields,
     setCreateError,
     setName,
     setAgentPrompt,

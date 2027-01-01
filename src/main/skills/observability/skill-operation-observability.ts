@@ -56,17 +56,17 @@ type SkillPhaseOutcome = {
   truncated?: boolean
 }
 
-export type SkillPhaseOperationSpan = {
+type SkillPhaseOperationSpan = {
   complete(outcome?: SkillPhaseOutcome): void
   fail(error: unknown): void
 }
 
-export type SkillInstallOperationSpan = {
+type SkillInstallOperationSpan = {
   complete(result: SkillInstallResult): void
   fail(error: unknown): void
 }
 
-export type SkillBundleInstallOperationSpan = {
+type SkillBundleInstallOperationSpan = {
   complete(result: SkillBundleInstallResult): void
   fail(error: unknown): void
 }
@@ -86,7 +86,7 @@ function platformLabel(destination?: SkillInstallDestination): string {
   return ['darwin', 'linux', 'win32'].includes(process.platform) ? process.platform : 'other'
 }
 
-export function skillInstallDestinationLabel(destination: SkillInstallDestination): string {
+function skillInstallDestinationLabel(destination: SkillInstallDestination): string {
   if (destination.scope === 'workspace') {
     return 'workspace'
   }

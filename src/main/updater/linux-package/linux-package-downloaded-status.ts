@@ -8,7 +8,7 @@ import { getLinuxPackageType } from './linux-update-package-type'
 import type { LinuxPackageArtifact } from './linux-package-update-recovery'
 import { updaterCodedMessage } from '#shared/updater/updater-failure-copy'
 
-export function createLinuxPackageManualInstallStatus(
+function createLinuxPackageManualInstallStatus(
   artifact: Pick<LinuxPackageArtifact, 'packageType' | 'version'>
 ): UpdateStatus {
   return {

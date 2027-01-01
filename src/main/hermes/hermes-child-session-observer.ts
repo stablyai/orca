@@ -38,7 +38,7 @@ const DEFAULT_TIMING = {
 const MAX_BACKOFF_MS = 10_000
 const MAX_CONSECUTIVE_FAILURES = 5
 
-export type HermesChildObserverOptions = Partial<typeof DEFAULT_TIMING> & {
+type HermesChildObserverOptions = Partial<typeof DEFAULT_TIMING> & {
   dbPath?: string
   readSubagents?: (query: HermesSubagentsQuery) => Promise<HermesSubagentsReadResult>
 }
@@ -107,7 +107,7 @@ class HermesChildSessionObserver implements AcpChildSessionObserver {
     this.readSubagents = options.readSubagents ?? readHermesSubagentsLazy
     this.timing = { ...DEFAULT_TIMING, ...options }
     this.attachedAtSec = input.now() / 1000
-    this.roster = new HermesChildRoster(input.providerSessionId, (payload) => this.enqueue(payload))
+    this.roster = new HermesChildRoster(input, (payload) => this.enqueue(payload))
     if (this.needsSeed) {
       this.seedPromise = this.seed()
     }
@@ -385,13 +385,13 @@ class HermesChildSessionObserver implements AcpChildSessionObserver {
         seedPass &&
         isTerminalHermesChildState(child.state) &&
         (child.endedAt ?? child.startedAt) < this.attachedAtSec
-      if (skippedByWorker && this.liveChildIds.has(child.id)) {
+      if (skippedByWorker && this.liveChildIds.has(child.subagentId ?? child.id)) {
         // Live completion raced with seedBeforeSec: let the next non-seed poll read its transcript.
         needsFollowUp = true
         changed = true
         continue
       }
-      if (this.roster.applySnapshot(child, skippedByWorker)) {
+      if (this.roster.applySnapshot(child, skippedByWorker, seedPass)) {
         changed = true
       }
     }

@@ -139,14 +139,16 @@ export function useWorkspaceSpaceManagerProjection(args: ProjectionArgs) {
 
   const inspectGitStatus = useWorkspaceSpaceGitQueue(args, t)
 
-  const zoomedWorktree =
+  const zoomTarget =
     sourceRows.find(
       (row) =>
         getWorkspaceSpaceWorktreeIdentity(row) === nextTreemapZoomWorktreeId && row.status === 'ok'
     ) ?? null
+  // Saved scans have no folder details to draw, but the breakdown still follows the clicked tile.
+  const zoomedWorktree = zoomTarget?.topLevelItems.length ? zoomTarget : null
   const inspectedWorktree =
     rows.find((row) => getWorkspaceSpaceWorktreeIdentity(row) === nextInspectedWorktreeId) ??
-    zoomedWorktree ??
+    zoomTarget ??
     rows.find((row) => row.status === 'ok') ??
     null
   const selectedDeletableRows = useMemo(

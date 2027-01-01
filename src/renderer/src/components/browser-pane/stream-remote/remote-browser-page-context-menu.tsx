@@ -121,7 +121,7 @@ export function useRemoteBrowserPageContextMenu({
     event.preventDefault()
     imageRef.current?.focus()
     setPaneNotice(null)
-    setContextMenu({
+    const opened: RemoteBrowserPageContextMenuState = {
       x: event.clientX,
       y: event.clientY,
       pagePoint: point,
@@ -132,7 +132,8 @@ export function useRemoteBrowserPageContextMenu({
       editable: null,
       image: null,
       fromHost: false
-    })
+    }
+    setContextMenu(opened)
     enqueueRemoteInput(async () => {
       const operationToken = createRemoteOperationToken(pageId)
       if (!operationToken || !isCurrentRemoteOperationToken(operationToken)) {
@@ -151,8 +152,9 @@ export function useRemoteBrowserPageContextMenu({
         )
         const parsed = readRemoteContextMenuResult(result)
         if (parsed && mountedRef.current && isCurrentRemoteOperationToken(operationToken)) {
+          // Why: a newer menu, or the host's own report, must not take this probe's elements.
           setContextMenu((current) =>
-            current
+            current === opened
               ? { ...current, ...parsed, pageUrl: redactKagiSessionToken(parsed.pageUrl) }
               : current
           )

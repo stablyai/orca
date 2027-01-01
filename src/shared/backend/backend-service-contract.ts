@@ -82,6 +82,13 @@ export const UsageCallParams = lazyZodSchema(() =>
 
 const BackendServiceSchema = lazyZodSchema(() => z.enum(['usage', 'runtime']))
 
+export const BackendPluginShortcutsSchema = lazyZodSchema(() =>
+  z.object({
+    overrides: z.record(z.string(), z.array(z.string()).optional()),
+    floating: z.boolean()
+  })
+)
+
 export const BackendBootstrapSchema = lazyZodSchema(() =>
   z
     .object({
@@ -104,10 +111,12 @@ export const BackendBootstrapSchema = lazyZodSchema(() =>
       agentHookEndpointNamespace: z.string().min(1).max(256).optional(),
       orcaRootTrace: z.enum(['absent', 'present', 'unknown']).optional(),
       // Shared by all runtime children of one desktop process.
+      pluginShortcuts: BackendPluginShortcutsSchema.partial({ floating: true }).optional(),
       sshHolds: z.unknown().optional(),
       windowRestore: BackendWindowRestoreSchema.optional(),
       desktopLaunchId: z.string().uuid().optional(),
       backendRestarted: z.boolean().optional(),
+      coreReadyAt: z.number().int().optional(),
       restartElevatedTerminals: z.boolean().optional(),
       preferredSystemLanguages: z.array(z.string().max(64)).max(32).optional(),
       // Runtime role: main's resolved WSL hosts gate, so the backend core never re-reads the disk.
@@ -116,6 +125,13 @@ export const BackendBootstrapSchema = lazyZodSchema(() =>
           state: z.enum(['open', 'serve-only', 'closed']),
           policy: z.enum(['allow', 'block', 'missing']).nullable(),
           movedProjects: z.enum(['keep', 'bring-back']),
+          autoMove: z
+            .object({
+              atLaunch: z.number().min(0).max(100),
+              confirmed: z.boolean(),
+              liveCap: z.number().min(0).max(100).nullable()
+            })
+            .optional(),
           bridgeOffline: z.boolean().optional()
         })
         .optional(),

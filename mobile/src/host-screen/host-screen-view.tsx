@@ -31,7 +31,7 @@ function HostNoticeToast({
 }) {
   const { noticeParam, routeNotice, dismissRouteNotice, state } = controller
   // The update notice takes this spot while it shows.
-  const hidden = controller.hidden || controller.actions.deleteFailure?.hostUpdate === true
+  const hidden = controller.hidden || controller.actions.hostUpdateFailure !== null
   const { actionError, serverNotice, setActionError, setServerNotice } = state
   const sheetOpen =
     state.showWorkspaceOptions || state.actionTarget !== null || state.showNewWorktree
@@ -133,24 +133,20 @@ export type RowPress = { row: Worktree; hostId: string; computer?: string; swipe
 /** This screen's controller and row sheets without its list, for Home. */
 export function HostRowSheets(props: {
   press: RowPress
+  failureComputer?: string
   /** The press is still waiting for its sheet. */
   asked: boolean
   /** Nothing of this computer's shows or reads: another one's sheet is up, or the list is out of sight. */
   paused: boolean
   bottomInset: number
   onOpenChange: (hostId: string, open: boolean) => void
-  onRowTaken: (hostId: string, row: Worktree, taken: boolean | 'deleted') => void
   onRowPatched: (hostId: string, ...patched: Parameters<OnRowPatched>) => ReturnType<OnRowPatched>
 }) {
-  const { press, paused, onOpenChange, onRowTaken, onRowPatched } = props
+  const { press, paused, onOpenChange, onRowPatched } = props
   const { hostId } = press
   const controller = useHostScreenController({
     hostId,
     hidden: paused,
-    onRowTaken: useCallback(
-      (row: Worktree, taken: boolean | 'deleted') => onRowTaken(hostId, row, taken),
-      [hostId, onRowTaken]
-    ),
     onRowPatched: useCallback<OnRowPatched>(
       (...patched) => onRowPatched(hostId, ...patched),
       [hostId, onRowPatched]
@@ -167,7 +163,7 @@ export function HostRowSheets(props: {
     [
       state.actionTarget,
       actions.archiveTrustRequest,
-      actions.archiveHookFailure,
+      actions.hostUpdateFailure,
       actions.deleteFailure
     ].some(Boolean) || state.actionError !== ''
   // Told again for each press: one may land while something already shows.
@@ -178,6 +174,7 @@ export function HostRowSheets(props: {
         controller={controller}
         bottomBarHeight={props.bottomInset}
         computer={press.computer}
+        failureComputer={props.failureComputer}
         confirmOnly={press.swiped}
       />
       <HostNoticeToast controller={controller} bottomBarHeight={props.bottomInset} />

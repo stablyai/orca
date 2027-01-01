@@ -1,5 +1,7 @@
 import React, { useState } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import { getTitlebarSidebarToggle } from '@/components/app-rail/titlebar-sidebar-toggle-ref'
+import { useDialogFocusReturn } from '@/components/dismiss/use-dialog-focus-return'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import { restartOrcaFromUi } from '@/lib/app-restart/restart-orca-from-ui'
@@ -34,6 +36,10 @@ export function useHelpMenuController(
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   // Retain the mounted dialog through its closing animation.
   const [feedbackDialogMounted, setFeedbackDialogMounted] = useState(false)
+  const returnFeedbackFocus = useDialogFocusReturn(feedbackOpen, {
+    fallback: getTitlebarSidebarToggle,
+    matchLabel: false
+  })
   const t = useTranslate()
   const [isRestartingOrca, setIsRestartingOrca] = useState(false)
   const lastShowOnboardingAtRef = React.useRef(0)
@@ -77,7 +83,11 @@ export function useHelpMenuController(
       <>
         {feedbackDialogMounted ? (
           <React.Suspense fallback={null}>
-            <SidebarFeedbackDialog open={feedbackOpen} onOpenChange={setFeedbackOpen} />
+            <SidebarFeedbackDialog
+              open={feedbackOpen}
+              onOpenChange={setFeedbackOpen}
+              onCloseAutoFocus={returnFeedbackFocus}
+            />
           </React.Suspense>
         ) : null}
       </>

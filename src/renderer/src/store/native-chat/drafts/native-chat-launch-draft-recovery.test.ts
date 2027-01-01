@@ -159,6 +159,67 @@ it('holds writes made after the transaction read until the merged draft is durab
   expect(storage.drafts.get(to)?.text).toBe('Typed\n\nNote 1: move the arrow')
 })
 
+it('does not delete a launch source whose targetSelection changed at the same savedAt', async () => {
+  const cases = [
+    {
+      name: 'selection options changed',
+      initial: {
+        agent: 'codex' as const,
+        options: { model: 'small' },
+        pickedOnHost: 'ssh:box' as const
+      },
+      competing: {
+        agent: 'codex' as const,
+        options: { model: 'large' },
+        pickedOnHost: 'ssh:box' as const
+      }
+    },
+    {
+      name: 'selection host changed',
+      initial: {
+        agent: 'codex' as const,
+        options: { model: 'small' },
+        pickedOnHost: 'ssh:box' as const
+      },
+      competing: {
+        agent: 'codex' as const,
+        options: { model: 'small' },
+        pickedOnHost: 'local' as const
+      }
+    },
+    {
+      name: 'selection added where none existed',
+      initial: undefined,
+      competing: { agent: 'claude' as const, pickedOnHost: 'ssh:box' as const }
+    }
+  ]
+
+  for (const { name, initial, competing } of cases) {
+    const disk = memory()
+    const initialDraft = {
+      text: 'Note 1: move the arrow',
+      images: [image],
+      ...(initial ? { targetSelection: initial } : {}),
+      savedAt: 1,
+      launchMoveTarget
+    }
+    disk.drafts.set(from, initialDraft)
+    await start(disk, null)
+
+    const competingDraft = { ...initialDraft, targetSelection: competing }
+    const { update } = disk
+    disk.update = (scopeKey, apply, retire, receipts) => {
+      disk.drafts.set(from, competingDraft)
+      return update(scopeKey, apply, retire, receipts)
+    }
+
+    setNativeChatComposerDraftOwnerResolver((key) => (key === to ? owner : undefined))
+    await recoverLoadedLaunchDrafts()
+    expect(disk.drafts.get(from), name).toEqual(competingDraft)
+    expect(disk.drafts.has(to), name).toBe(false)
+  }
+})
+
 // Catches room messages lost, or saved once per room, when the window leaves before their answers.
 it.each([1, 2])('returns the waiting messages of %i rooms in one save', async (count) => {
   const disk = memory()

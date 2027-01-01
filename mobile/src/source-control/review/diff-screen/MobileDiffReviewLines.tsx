@@ -9,12 +9,13 @@ import {
   type ViewStyle
 } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { UnfoldVertical } from 'lucide-react-native'
 import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
+import { DIFF_LINE_ID_PREFIX } from '../diff-state/mobile-diff-format'
 import {
-  DIFF_LINE_ID_PREFIX,
   MobileDiffReviewCharWidthProbe,
   MobileDiffReviewLine,
   mobileCodeRowWidth,
@@ -38,9 +39,10 @@ import {
 } from '../diff-state/mobile-diff-review-rows'
 import {
   carryOpenedLines,
+  mobileDiffLineMoves,
   type LineRange,
   type OpenedLines
-} from '../diff-state/mobile-diff-line-moves'
+} from '../diff-state/mobile-diff-line-changes'
 import { mobileDiffReviewStylesSheet } from './mobile-diff-review-screen-styles'
 import type { MobileDiffReviewThread } from '../diff-actions/mobile-diff-review-github'
 import { MobileDiffReviewThreadRow } from './MobileDiffReviewThreadRow'
@@ -49,6 +51,8 @@ import type { PrThreadActions } from '../pull-request/comments/PrThreadRow'
 import { useNow } from '../../../hooks/use-now'
 import { triggerSelection } from '../../../platform/haptics/haptics'
 import { useThemedStyles } from '../../../theme/themed-styles'
+import { spacing } from '../../../theme/mobile-theme'
+import { useNavRailHasRoom } from '../../../layout/nav-rail'
 
 const RANGE_PICK_LONG_PRESS_MS = 350
 const MAX_SCROLL_ATTEMPTS = 10
@@ -94,6 +98,9 @@ export function MobileDiffReviewLines({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const now = useNow(60_000, threadsByLine.size > 0)
+  const insets = useSafeAreaInsets()
+  // The review's footer stands in the side strip there, so the last line needs no room for it.
+  const inRail = useNavRailHasRoom()
   // What the reader opened stays open when an agent's edit brings new lines.
   const [opened, setOpened] = useState<OpenedLines>(() => ({
     lines,
@@ -423,7 +430,10 @@ export function MobileDiffReviewLines({
               )}
             </View>
           )}
-          contentContainerStyle={styles.diffListContent}
+          contentContainerStyle={[
+            styles.diffListContent,
+            inRail && { paddingBottom: insets.bottom + spacing.lg }
+          ]}
           ListFooterComponentStyle={rowFrame}
           ListFooterComponent={
             truncated ? (
@@ -433,7 +443,13 @@ export function MobileDiffReviewLines({
             ) : undefined
           }
         />
-        <DiffReadingPlace list={listRef} lines={lines} rows={rows} lineHeight={lineHeight} />
+        <DiffReadingPlace
+          list={listRef}
+          lines={lines}
+          rows={rows}
+          lineHeight={lineHeight}
+          movesOf={mobileDiffLineMoves}
+        />
       </View>
     </GestureDetector>
   )

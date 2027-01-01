@@ -68,6 +68,8 @@ function fakeConnection(handler: (method: string, params: unknown) => unknown) {
     notify: () => {},
     respond: () => {},
     respondWithError: () => {},
+    pauseReading: () => {},
+    resumeReading: () => {},
     close: async () => true,
     forceClose: async () => true
   }
@@ -566,10 +568,7 @@ describe('ZCode startup permission mode reconciliation (STA-37820)', () => {
     let serverMode = 'build'
     let modeAtSend: string | null = null
     let releaseSetMode!: () => void
-    let markSetModeStarted!: () => void
-    const setModeStarted = new Promise<void>((resolve) => {
-      markSetModeStarted = resolve
-    })
+    const setModeStarted = Promise.withResolvers<void>()
     const { connection, calls } = fakeConnection(async (method, params) => {
       if (method === 'session/create') {
         serverMode = readModeParam(params) || 'build'
@@ -580,7 +579,7 @@ describe('ZCode startup permission mode reconciliation (STA-37820)', () => {
       }
       if (method === 'session/setMode') {
         const nextMode = readModeParam(params)
-        markSetModeStarted()
+        setModeStarted.resolve()
         await new Promise<void>((resolve) => {
           releaseSetMode = resolve
         })
@@ -599,7 +598,7 @@ describe('ZCode startup permission mode reconciliation (STA-37820)', () => {
     expect(openResult.startupPermissionMode).toBe('accept-edits')
 
     const applying = session.applyPermissionMode('ask')
-    await setModeStarted
+    await setModeStarted.promise
     const dispatched = session.dispatch(userDispatch('c1', [{ type: 'text', text: 'First turn' }]))
     await new Promise<void>((resolve) => setImmediate(resolve))
     expect(calls.some((c) => c.method === 'session/send')).toBe(false)
