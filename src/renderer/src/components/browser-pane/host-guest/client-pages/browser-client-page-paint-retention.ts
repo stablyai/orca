@@ -82,26 +82,36 @@ export function syncBrowserClientPagePaintRetention(page: BrowserClientRetainedR
         'border-bottom-right-radius': rounded ? bottomRight : '',
         'border-bottom-left-radius': rounded ? bottomLeft : ''
       }
-  for (const [property, value] of Object.entries(style)) {
-    if (page.host.style.getPropertyValue(property) !== value) {
-      page.host.style.setProperty(property, value)
-    }
-  }
-  const revealed = interactive && page.host.inert
-  if (page.host.inert !== !interactive) {
-    page.host.inert = !interactive
-  }
-  if (interactive) {
-    if (page.host.hasAttribute('aria-hidden')) {
-      page.host.removeAttribute('aria-hidden')
-    }
-  } else if (page.host.getAttribute('aria-hidden') !== 'true') {
-    page.host.setAttribute('aria-hidden', 'true')
-  }
+  applyHostStyle(page.host, style)
+  const revealed = setHostInteractive(page.host, interactive)
   if (revealed) {
     // Attachment assigns the webview ref just after the initial paint sync returns.
     queueMicrotask(() => notifyBrowserAgentPageRevealed(page.identity.browserPageId))
   }
+}
+
+function applyHostStyle(host: HTMLElement, style: Record<string, string>): void {
+  for (const [property, value] of Object.entries(style)) {
+    if (host.style.getPropertyValue(property) !== value) {
+      host.style.setProperty(property, value)
+    }
+  }
+}
+
+/** Returns whether this made an inert page interactive. */
+function setHostInteractive(host: HTMLElement, interactive: boolean): boolean {
+  const revealed = interactive && host.inert
+  if (host.inert !== !interactive) {
+    host.inert = !interactive
+  }
+  if (interactive) {
+    if (host.hasAttribute('aria-hidden')) {
+      host.removeAttribute('aria-hidden')
+    }
+  } else if (host.getAttribute('aria-hidden') !== 'true') {
+    host.setAttribute('aria-hidden', 'true')
+  }
+  return revealed
 }
 
 function innerCornerRadius(radius: string, borderWidth: string): string {
