@@ -66,14 +66,16 @@ export function formatWhenWithYear(epochMs: number, timeZone?: string): string {
 export function calendarClock({ now, timeZone }: Pick<CalendarListView, 'now' | 'timeZone'>) {
   const { year, day, time } = parts(now, timeZone)
   const when = (value: string) => parts(Date.parse(value), timeZone, year)
-  const interval = (from: string, to: string, compact: boolean) => {
+  const interval = (from: string, to: string, kind: 'range' | 'window') => {
     const start = when(from)
     const end = when(to)
     // A clock change can make a meeting look backwards or an hour longer than it is.
     const showOffsets = start.offset !== end.offset
-    const timeOf = (at: typeof start) =>
-      showOffsets ? `${at.exactTime} ${at.offset}` : at.exactTime
-    if (compact && start.day === end.day) {
+    const timeOf = (at: typeof start) => {
+      const value = kind === 'range' ? at.exactTime : at.time
+      return showOffsets ? `${value} ${at.offset}` : value
+    }
+    if (kind === 'range' && start.day === end.day) {
       const separator = showOffsets ? ' – ' : '–'
       return `${start.day} ${timeOf(start)}${separator}${timeOf(end)}`
     }
@@ -82,8 +84,8 @@ export function calendarClock({ now, timeZone }: Pick<CalendarListView, 'now' | 
   return {
     nowLine: `Now: ${day} ${time} ${timeZone}`,
     date: (value: string) => parts(Date.parse(`${value}T12:00:00Z`), 'UTC', year).day,
-    window: (from: string, to: string) => interval(from, to, false),
-    range: (from: string, to: string) => interval(from, to, true)
+    window: (from: string, to: string) => interval(from, to, 'window'),
+    range: (from: string, to: string) => interval(from, to, 'range')
   }
 }
 
