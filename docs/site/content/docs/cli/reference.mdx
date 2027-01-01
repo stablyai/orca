@@ -321,7 +321,7 @@ In `agent list --json` and `agent show --json`, `state` describes the whole sess
 
 ## Bots
 
-Bot commands run against the host selected by the current runtime. See [Bots quickstart](/docs/bots) for the app flow.
+Most bot commands run against the host selected by the current runtime. Group thread creation runs locally. See [Bots quickstart](/docs/bots) for the app flow.
 
 ```bash
 orca bot list --json
@@ -346,6 +346,18 @@ Check `result.bot` for the selected bot's name. In `result.chats`, look for the 
 Use this for routing only. A child process can inherit the same session context. Neither the selected bot nor a matching row proves who invoked the CLI. If the lookup fails, the match is missing or ambiguous, or an older host omits `homeOf`, treat the caller's role as unknown. For an owner-only action, require independent authorization or decline the action.
 
 `orca bot set` changes an existing bot's model, reasoning effort, or both. Omit a flag to keep its current value; pass `--model`, `--effort`, or both. On hosts that sync bot settings to open chats, chats using the bot's defaults pick up the change on their next turn.
+
+### Start a thread in an existing bot group
+
+Run this command from the owner's terminal on the computer that hosts the group. Use the group ID or its exact name. If several groups share a name, the error lists the IDs you can use.
+
+```bash
+orca bot group-thread create --group "Review" --title "Release check" --json
+```
+
+Orca starts a fresh session for each current member without sending a message. The JSON reply includes `result.groupId`, `result.threadId` and `result.title`. The title follows the same whitespace and length rules as a name entered in the app.
+
+Each run starts a new thread by default. For a retry, use the same group ID, title and `--request-id <uuid>`. If the connection drops before the reply arrives, use the request ID from the error. Orca returns the saved thread if its title still matches and refuses a conflicting title.
 
 ## Chats
 

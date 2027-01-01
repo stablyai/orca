@@ -11,6 +11,7 @@ import {
 import { UsageCallParams } from '../backend/backend-service-contract'
 import {
   BotGroupCreate,
+  BotGroupCreateThread,
   BotGroupDelete,
   BotGroupNewThread,
   BotGroupRead,
@@ -20,7 +21,7 @@ import {
   BotGroupStop,
   BotGroupTurnRows,
   BotGroupUpdate
-} from '../bots/groups/bot-group'
+} from '../bots/groups/bot-group-command-schemas'
 import { BotOfferAnswerParams } from '../bots/requests/bot-offer-answers'
 import {
   BotShareProvisionPhoneParams,
@@ -1643,6 +1644,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.googleSetup.start': GoogleSetupStart,
   'bots.googleSetup.write': GoogleSetupWrite,
   'bots.groups.create': BotGroupCreate,
+  'bots.groups.createThread': BotGroupCreateThread,
   'bots.groups.delete': BotGroupDelete,
   'bots.groups.list': null,
   'bots.groups.newThread': BotGroupNewThread,

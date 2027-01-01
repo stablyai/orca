@@ -86,6 +86,14 @@ export const BotGroupNewThread = lazyZodSchema(() =>
   GroupId.extend({ openTab: z.boolean().optional() })
 )
 
+export const BotGroupCreateThread = lazyZodSchema(() =>
+  z.object({
+    group: z.string().trim().min(1, 'Missing group name or ID'),
+    title: ThreadName,
+    requestId: z.string().uuid('Use a UUID for --request-id').toLowerCase()
+  })
+)
+
 /** A thread named by hand. */
 export const BotGroupRenameThread = lazyZodSchema(() =>
   Room.required({ threadId: true }).extend({ title: ThreadName })

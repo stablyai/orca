@@ -30,6 +30,7 @@ import { retryBotGroupRecovery } from './bot-group-recovery'
 import {
   createBotGroup,
   createBotGroupThread,
+  type NamedBotGroupThread,
   deleteBotGroup,
   removeBotFromGroups,
   updateBotGroup
@@ -261,13 +262,15 @@ export class BotGroupRuntime {
   removeBot = (botId: string) => removeBotFromGroups(this, botId)
   send = (input: z.infer<typeof BotGroupSend>, options?: SendBotGroupMessageOptions) =>
     sendBotGroupMessage(this, input, options)
-  newThread = async (groupId: string, options?: BotGroupRoomTabOptions) => {
-    const made = await createBotGroupThread(this, groupId)
-    const group = this.named(made.group)
+  newThread = async (
+    groupId: string,
+    options?: BotGroupRoomTabOptions & { named?: NamedBotGroupThread }
+  ) => {
+    const made = await createBotGroupThread(this, groupId, options?.named)
     if (options?.openTab) {
-      await openGroupRoomTabs(this, group, made.threadId)
+      await openGroupRoomTabs(this, made.group, made.threadId)
     }
-    return { ...made, group }
+    return made
   }
   renameThread = (input: z.infer<typeof BotGroupRenameThread>) =>
     renameBotGroupThread(this, input).then(this.named)

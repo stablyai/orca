@@ -7,15 +7,17 @@ import {
   BotGroupStop,
   BotGroupDelete,
   BotGroupNewThread,
+  BotGroupCreateThread,
   BotGroupRenameThread,
   BotGroupReorder
-} from '../../../../../../shared/bots/groups/bot-group'
+} from '#shared/bots/groups/bot-group-command-schemas'
 import { discoverStoredBotGroups } from '../../../../../bots/groups/bot-group-runtime-registry'
 import { loadBotSubsystems } from '../../../../construction/bot-subsystems-slot'
 import { loadOrchestrationDbClass } from '../../../../orchestration/db/orchestration-db-class'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
-import { defineMethod, type RpcContext } from '../../../core'
+import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
 import { rememberClientWrite } from '../../client-writes/client-write-answers'
+import { fromOwnersTerminal } from '../access/owner-turn'
 
 async function botGroups(runtime: OrcaRuntimeService) {
   // Room storage may create the orchestration DB synchronously.
@@ -170,6 +172,44 @@ export const BOT_GROUP_METHODS = [
       return {
         results: await groups.stop(params.groupId, params.botId, params.threadId)
       }
+    }
+  }),
+  defineMethod({
+    name: 'bots.groups.createThread',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: BotGroupCreateThread,
+    handler: async ({ group, title, requestId }, context) => {
+      const evidence = context.orchestrationCompatibilityEvidence
+      if (
+        context.callerScope?.kind !== 'owner' ||
+        context.caller?.kind !== 'local-cli' ||
+        context.caller.unconfirmed ||
+        evidence?.agentSessionId ||
+        evidence?.host ||
+        !(await fromOwnersTerminal(context))
+      ) {
+        throw new InvalidArgumentError("Run this command from the group owner's local terminal.")
+      }
+      context.runtime.parts.bots.records.assertEnabled()
+      const groups = await botGroups(context.runtime)
+      const all = groups.store.list({ strict: true })
+      const byId = all.find((item) => item.id === group)
+      const matches = byId ? [byId] : all.filter((item) => item.name === group)
+      if (!matches.length) {
+        throw new InvalidArgumentError(
+          `No local bot group matches ${JSON.stringify(group)}. Check the group name or ID in Orca.`
+        )
+      }
+      if (matches.length > 1) {
+        throw new InvalidArgumentError(
+          `Several groups are named ${JSON.stringify(group)}. Use --group with one of these IDs instead. ${matches.map((item) => item.id).join(', ')}`
+        )
+      }
+      const groupId = matches[0].id
+      const { threadId } = await groups.newThread(groupId, { named: { title, requestId } })
+      return { groupId, threadId, title }
     }
   }),
   defineMethod({

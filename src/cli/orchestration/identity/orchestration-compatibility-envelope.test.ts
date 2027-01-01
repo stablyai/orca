@@ -68,6 +68,7 @@ describe('the session a connector call names', () => {
   it('names the assistant or worker behind a change only the owner may make, a new worktree or a start in a distro', () => {
     const opts = { remote: false, mutation: true, requestId: undefined }
     for (const method of [
+      'bots.groups.createThread',
       'bots.update',
       'settings.update',
       'worktree.create',

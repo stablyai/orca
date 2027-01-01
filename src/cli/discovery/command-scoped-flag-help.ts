@@ -19,6 +19,11 @@ const SKILLS_FORCE_FLAG_HELP =
   '--force                Replace skipped copies where possible, moving each to ~/.agents/.orca-skill-backups first.'
 
 const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
+  'bot group-thread create': {
+    group: '--group <id|name>      Existing bot group ID or exact name',
+    title: '--title <text>         Name of the new thread',
+    'request-id': '--request-id <uuid>    Reuse this ID to retry the same creation in this group'
+  },
   'bot item add': {
     title: BOT_ITEM_TITLE_HELP,
     for: '--for bot:<name>       Make the item for another bot'

@@ -207,6 +207,7 @@ export type BotRpcResults = {
   'bots.groups.create': { group: BotGroup }
   'bots.groups.delete': { deleted: boolean }
   'bots.groups.list': { groups: BotGroup[] }
+  'bots.groups.createThread': { groupId: string; threadId: string; title: string }
   'bots.groups.newThread': { group: BotGroup; threadId: string }
   'bots.groups.read': BotGroupTranscript
   'bots.groups.renameThread': { group: BotGroup }
