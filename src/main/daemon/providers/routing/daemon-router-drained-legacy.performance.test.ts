@@ -241,6 +241,8 @@ describe('DaemonPtyRouter drained legacy daemon retirement contract', () => {
     router.dispose()
   })
 
+  // Regression guard for #101461 / #101463: the tests below verify drained legacy daemons retry
+  // retirement with backoff after transient refusals or inventory errors and stop when inactive/routed.
   it('retries drained legacy daemon retirement after a transient busy refusal or inventory error', async () => {
     vi.useFakeTimers()
 
@@ -389,11 +391,16 @@ describe('DaemonPtyRouter drained legacy daemon retirement contract', () => {
     for (const outcome of cases) {
       for (const action of actions) {
         let active = true
+        let eligible = true
+        let eligibleCalls = 0
         const release = Promise.withResolvers<void>()
         const target = { id: `${outcome}-${action}` }
         const monitor = new DrainedLegacyRetirementMonitor<typeof target>({
           isActive: () => active,
-          isEligible: () => true,
+          isEligible: () => {
+            eligibleCalls += 1
+            return eligible
+          },
           alwaysMonitorRecheck: true,
           listSessionsAndRelays: async () => {
             if (outcome === 'error') {
@@ -425,7 +432,16 @@ describe('DaemonPtyRouter drained legacy daemon retirement contract', () => {
         await checking
         await flushMicrotasks()
 
-        expect(Reflect.get(monitor, 'relayMonitored')).toEqual(new Set())
+        expect(vi.getTimerCount()).toBe(0)
+        // Public-behavior check: after forget, a later ineligible check must not restart a timer
+        // loop; after dispose, check() exits without probing or arming timers.
+        active = true
+        eligible = false
+        const callsBefore = eligibleCalls
+        await monitor.check(target)
+        expect(eligibleCalls).toBe(action === 'forget' ? callsBefore + 1 : callsBefore)
+        await vi.advanceTimersByTimeAsync(30 * 60_000)
+        await flushMicrotasks()
         expect(vi.getTimerCount()).toBe(0)
         monitor.dispose()
       }
@@ -475,7 +491,6 @@ describe('DaemonPtyRouter drained legacy daemon retirement contract', () => {
         await checking
         await flushMicrotasks()
 
-        expect(Reflect.get(monitor, 'relayMonitored')).toEqual(new Set())
         expect(vi.getTimerCount()).toBe(0)
 
         // Later becoming ineligible with canMonitorRecheck true must not start a timer loop.
