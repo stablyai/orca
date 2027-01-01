@@ -3144,6 +3144,7 @@
       "planChanged": "The uninstall plan changed. Review it and confirm again."
     },
     "notifications": {
+      "systemSoundVolume": "Your system sets the volume of this sound. Choose another sound to set its volume here.",
       "dockUnreadBadge": {
         "label": "Unread count on Dock icon",
         "taskbarLabel": "Unread count on taskbar icon",
