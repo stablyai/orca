@@ -36,8 +36,7 @@ import {
 import { registerWslMoveLocalAutomationsStore } from './wsl-move-local-automations-rewrite'
 import { registerWslMoveMainRewriteStores } from './wsl-move-main-rewrite-stores'
 
-vi.mock('electron', async (original) => ({
-  ...(await original<object>()),
+vi.mock('electron', async () => ({
   ipcMain: new (await import('node:events')).EventEmitter()
 }))
 
@@ -46,7 +45,8 @@ const text = (path: string, inSession: boolean): WslMoveUnsavedFile => ({
   worktreeId: 'repo-2::/w',
   fileKey: path,
   path,
-  inSession
+  inSession,
+  ...(inSession ? { text: 'typed' } : {})
 })
 
 /** The page's side of the lock, behind the real window adapter and relay. */
@@ -63,11 +63,13 @@ function fakeWindow() {
     state.locked ||= locks
     const saved = !locks || state.saves
     const { requestId } = request
+    // A look sends no text the lock's own save stores.
+    const looked = state.unsaved.map((file) => ({ ...file, text: undefined }))
     queueMicrotask(() =>
       ipcMain.emit(
         WSL_MOVE_TYPING_LOCK_RESPONSE_CHANNEL,
         { sender: contents },
-        { requestId, saved, unsavedFiles: state.unsaved }
+        { requestId, saved, unsavedFiles: locks ? state.unsaved : looked }
       )
     )
   }
@@ -141,7 +143,9 @@ beforeEach(async () => {
   second = fakeWindow()
   open = [main, second]
   // As in the app: every call wraps the windows anew.
-  setWslMoveReloadableWindows(() => open.map(({ contents }) => wslMoveReloadableWindow(contents)))
+  setWslMoveReloadableWindows(() =>
+    open.map(({ contents }) => wslMoveReloadableWindow(contents, ipcMain))
+  )
   onFlush = async () => {
     onFlush = async () => {}
     throw new Error('disk full')

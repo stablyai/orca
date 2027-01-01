@@ -17,7 +17,7 @@ type FileState = string | null
 type NewFolderFile = { entry: Dirent; path: string; state: FileState }
 
 /** A new folder as it was before any check: only this, and only while unchanged, is ever deleted. */
-export type NewFolderContent = {
+type NewFolderContent = {
   files: NewFolderFile[]
   /** Deepest first, with the folder itself last. */
   folders: string[]

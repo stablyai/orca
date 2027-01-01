@@ -8,11 +8,7 @@ import { readSleptAgentTerminal } from '../recovery/slept-agent-terminal-read'
 import { getTerminalState } from '../wait/terminal-wait-results'
 import type { PaintedTerminalReads } from './painted-terminal-reads'
 import type { RuntimeProviderSnapshotReadOptions } from './provider-snapshot-read-options'
-import {
-  buildVisibleSnapshotReadFallback,
-  labelTerminalReadSource,
-  readTerminalTail
-} from './tail/terminal-tail-read'
+import { labelTerminalReadSource, readTerminalTail } from './tail/terminal-tail-read'
 import {
   applyRestoredTerminalTailSeedToTargets,
   restoredTerminalTailSeedAllowed
@@ -95,6 +91,7 @@ export class TerminalReads {
       partialLine: leaf.tailPartialLine,
       completedLineCount: leaf.tailLinesTotal,
       bufferTruncated: leaf.tailTruncated,
+      cutLineNumbers: leaf.tailCutLineNumbers,
       cursor: opts.cursor,
       limit: opts.limit
     })
@@ -120,12 +117,6 @@ export class TerminalReads {
     if (projection.lines.length === 0) {
       return { ...read, source: 'screen-unavailable' }
     }
-    return buildVisibleSnapshotReadFallback(
-      read,
-      projection.lines,
-      opts.limit,
-      projection.draft,
-      projection.tailRows
-    )
+    return this.painted.overScreen(ptyId, read, projection, opts.limit)
   }
 }

@@ -4,19 +4,20 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'r
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   BOTS_CHAT_MENTIONS_RUNTIME_CAPABILITY,
   BOTS_MOBILE_RUNTIME_CAPABILITY
-} from '../../../../../../src/shared/bot-runtime-capabilities'
-import type { BotChatRow } from '../../../../../../src/shared/bots/chats/bot-chat-row'
-import { botHostKey } from '../../../../../../src/shared/bots/hosts/bot-host-key'
-import { botMentionOffersChat } from '../../../../../../src/shared/bots/turns/bot-mention-context'
+} from '#shared/bot-runtime-capabilities'
+import type { BotChatRow } from '#shared/bots/chats/bot-chat-row'
+import { botHostKey } from '#shared/bots/hosts/bot-host-key'
+import { botMentionOffersChat } from '#shared/bots/turns/bot-mention-context'
 import {
+  collidingBotMentionNames,
   createScopedBotLookup,
   orderActiveHostMentionBots
-} from '../../../../../../src/shared/bots/chats/bot-mention-targets'
-import { botTemplateText } from '../../../../../../src/shared/bots/create/bot-template-text'
+} from '#shared/bots/chats/bot-mention-targets'
+import { botTemplateText } from '#shared/bots/create/bot-template-text'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useListedHostBots } from '../../../../bots/core/host-bot-store'
 import { botChatsRead } from '../../../../bots/core/host-bots-operations'
@@ -39,9 +40,9 @@ import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { useMobileBotCardHost } from '../../transcript/bot-cards/mobile-bot-card-host'
 import { MobileNativeChatBotIdentityContext } from '../../mobile-native-chat-bot-identity'
 
-export const mentionBotKey = botHostKey
+const mentionBotKey = botHostKey
 
-export type MentionBotTarget = {
+type MentionBotTarget = {
   client: RpcClient | null
   hostKey: string
   pairedHostId: string
@@ -67,7 +68,7 @@ export type MentionBot = {
   hostOffline?: boolean
 }
 
-export type MentionBotChats =
+type MentionBotChats =
   | { status: 'loading' }
   | { status: 'error' }
   | { status: 'ready'; chats: readonly BotChatRow[] }
@@ -82,10 +83,13 @@ export type MentionBots = {
   opened: (open: boolean) => void
   /** O(1) scoped lookup for mention pills by `(id, server?, client?)`. */
   findPillBot?: (id: string, server?: string, client?: string) => MentionBot | undefined
+  /** Normalized bot names shared across two or more distinct hosts (O(1) lookup per pill). */
+  collidingNames?: ReadonlySet<string>
 }
 
 const EMPTY_READS: ReadonlyMap<string, MentionBotChats> = new Map()
 const NO_BOTS: readonly MentionBot[] = []
+const EMPTY_COLLIDING_NAMES: ReadonlySet<string> = new Set()
 
 export function useMobileNativeChatMentionBots(
   enabled: boolean,
@@ -182,7 +186,7 @@ export function useMobileNativeChatMentionBots(
       const o = hostQueryOptions(botPurposesQuery, client, pairedHostId, k, pOpt)
       if (!queryClient.isFetching({ queryKey: o.queryKey, exact: true })) {
         await queryClient
-          .prefetchQuery({ ...o, queryFn: () => readHostBotPurposesRaw(client) })
+          .prefetchQuery({ ...o, queryFn: () => readHostBotPurposesRaw(client, executionHost) })
           .catch(() => {})
       }
     }
@@ -206,6 +210,37 @@ export function useMobileNativeChatMentionBots(
     () => createScopedBotLookup(new Map(localBots.map((bot) => [bot.id, bot])), remote.slices),
     [localBots, remote.slices]
   )
+  const remoteRoster = remote.roster
+  const remoteBotsFallback = remoteRoster ? undefined : remote.bots
+  const collidingNames = useMemo(() => {
+    const hasRemote = remoteRoster ? remoteRoster.length > 0 : Boolean(remoteBotsFallback?.length)
+    if (!hasRemote) {
+      return EMPTY_COLLIDING_NAMES
+    }
+    const activeHostKey = hostKey ?? ''
+    const entries: { name: string; hostKey: string }[] = []
+    if (listing) {
+      for (const bot of listing) {
+        entries.push({ name: bot.name, hostKey: activeHostKey })
+      }
+    }
+    if (remoteRoster) {
+      for (const host of remoteRoster) {
+        for (const bot of host.bots) {
+          entries.push({ name: bot.name, hostKey: host.hostKey })
+        }
+      }
+    } else if (remoteBotsFallback) {
+      for (const bot of remoteBotsFallback) {
+        const sep = bot.key.indexOf('\0')
+        entries.push({
+          name: bot.name,
+          hostKey: sep !== -1 ? bot.key.slice(0, sep) : (bot.server ?? bot.client ?? '')
+        })
+      }
+    }
+    return collidingBotMentionNames(entries)
+  }, [listing, hostKey, remoteRoster, remoteBotsFallback])
 
   const readChats = useCallback(
     (botKey: string) => {
@@ -255,10 +290,11 @@ export function useMobileNativeChatMentionBots(
             chats: (botKey: string) => reads.get(readKey(callerSessionId, botKey)),
             readChats,
             opened: setOpen,
-            findPillBot
+            findPillBot,
+            collidingNames
           }
         : undefined,
-    [listsBots, bots, chatPicks, reads, readChats, callerSessionId, findPillBot]
+    [listsBots, bots, chatPicks, reads, readChats, callerSessionId, findPillBot, collidingNames]
   )
 }
 

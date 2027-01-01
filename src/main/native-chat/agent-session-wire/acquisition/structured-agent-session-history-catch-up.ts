@@ -1,10 +1,10 @@
 // Stage bounded external-history catch-up without blocking provider open; agents supply only history/view logic.
 
 import { setImmediate } from 'node:timers/promises'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
-import { agentSessionHostStatusBody } from '../../../../shared/agent-session/view/agent-session-host-status-rows'
-import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { agentSessionHostStatusBody } from '#shared/agent-session/view/agent-session-host-status-rows'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type {
   StructuredAgentSessionEventSink,
   StructuredAgentSessionSinkBarrier
@@ -25,9 +25,7 @@ export {
   type HistoryCatchUpPlan
 } from './structured-agent-session-history-catch-up-batch'
 
-export function continuedOutsideRecordId(anchor: string): string {
-  return `continued-outside:${anchor}`
-}
+export { continuedOutsideRecordId } from '../../agent-session-journal/items/continued-outside-record-id'
 
 export function continuedOutsideNotice(rewound: boolean): AgentJournalItemBody {
   return agentSessionHostStatusBody(rewound ? 'continued-outside-rewound' : 'continued-outside')
@@ -39,12 +37,18 @@ export type HistoryCatchUpJournalView = { physicalCursor: AgentJournalCursor }
 export async function captureHistoryCatchUpView<View>(
   history: StructuredAgentSessionHistoryJournal,
   read: (physicalCursor: AgentJournalCursor) => Promise<View>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  options?: { keepOrder?: boolean }
 ): Promise<View & HistoryCatchUpJournalView> {
   signal?.throwIfAborted()
-  return await history.readInOrder(async () => {
-    signal?.throwIfAborted()
-    const physicalCursor = await history.reads.physicalCursor(signal)
+  const capture = async (): Promise<View & HistoryCatchUpJournalView> => {
+    const firstCursor = async () => {
+      signal?.throwIfAborted()
+      return await history.reads.physicalCursor(signal)
+    }
+    const physicalCursor = options?.keepOrder
+      ? await firstCursor()
+      : await history.readInOrder(firstCursor)
     signal?.throwIfAborted()
     const view = await read(physicalCursor)
     signal?.throwIfAborted()
@@ -53,7 +57,9 @@ export async function captureHistoryCatchUpView<View>(
       throw new StaleHistoryError()
     }
     return { ...view, physicalCursor }
-  })
+  }
+  // Keep chat order across the read when the caller delivers view leads before commit.
+  return options?.keepOrder ? await history.readInOrder(capture) : await capture()
 }
 
 export type HistoryCatchUpContext<View> = {

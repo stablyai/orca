@@ -1,30 +1,29 @@
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import type { PaneAgentsPart } from '../../agent-session/status/pane-agents-part'
 import type { TerminalOutputPart } from '../output/terminal-output-part'
 import type { LaunchedAgentForeground } from './launched-agent-foreground-verdict'
 
 const SHELL_RETURN_MARKERS = ['\x1b[?2004', '\x1b]133;'] as const
 const MARKER_CARRY_CHARS = Math.max(...SHELL_RETURN_MARKERS.map((marker) => marker.length)) - 1
 
-export type LaunchedAgentWriteGuardRuntime = Pick<
-  OrcaRuntimeService,
-  'readLaunchedAgentForeground'
-> & {
-  parts: { output: Pick<TerminalOutputPart, 'subscribeToTerminalData'> }
-} & Partial<
-    Pick<
-      OrcaRuntimeService,
+export type LaunchedAgentWriteGuardRuntime = {
+  parts: {
+    agents: Pick<
+      PaneAgentsPart,
       | 'launchedAgentHostProvesAgent'
       | 'launchedAgentHostProvesShellAlone'
       | 'launchedAgentTerminalIdentity'
+      | 'readLaunchedAgentForeground'
     >
-  >
+    output: Pick<TerminalOutputPart, 'subscribeToTerminalData'>
+  }
+}
 
 /** refuse: write only on agent proof. write-unless-shell: permit unknown. write-if-shell-provable: permit unknown only where a lone shell is provable. */
 export type UnprovableHostPolicy = 'refuse' | 'write-unless-shell' | 'write-if-shell-provable'
 
-export type LaunchedAgentWriteGuard = {
+type LaunchedAgentWriteGuard = {
   beforeWrite: (ptyId: string) => Promise<void>
   dispose: () => void
 }
@@ -44,6 +43,7 @@ export function createLaunchedAgentWriteGuard(
     ) => void
   } = {}
 ): LaunchedAgentWriteGuard {
+  const { agents, output } = runtime.parts
   let disposed = false
   let current: {
     ptyId: string
@@ -66,7 +66,7 @@ export function createLaunchedAgentWriteGuard(
     if (disposed) {
       throw new Error('request_aborted')
     }
-    const identity = runtime.launchedAgentTerminalIdentity?.(ptyId)
+    const identity = agents.launchedAgentTerminalIdentity(ptyId)
     const incarnation =
       identity && typeof identity === 'object' && 'incarnationId' in identity
         ? identity.incarnationId
@@ -92,7 +92,7 @@ export function createLaunchedAgentWriteGuard(
     }
     current = watch
     // Subscribe before probing so shell return during the read cannot be missed.
-    watch.unsubscribe = runtime.parts.output.subscribeToTerminalData(ptyId, (data) => {
+    watch.unsubscribe = output.subscribeToTerminalData(ptyId, (data) => {
       const window = carry + data
       carry = window.slice(-MARKER_CARRY_CHARS)
       if (SHELL_RETURN_MARKERS.some((marker) => window.includes(marker))) {
@@ -100,14 +100,14 @@ export function createLaunchedAgentWriteGuard(
       }
     })
     try {
-      const foreground: LaunchedAgentForeground = await runtime.readLaunchedAgentForeground(
+      const foreground: LaunchedAgentForeground = await agents.readLaunchedAgentForeground(
         ptyId,
         agent
       )
       if (
         disposed ||
         current !== watch ||
-        runtime.launchedAgentTerminalIdentity?.(ptyId) !== identity ||
+        agents.launchedAgentTerminalIdentity(ptyId) !== identity ||
         (identity &&
           typeof identity === 'object' &&
           'incarnationId' in identity &&
@@ -124,9 +124,9 @@ export function createLaunchedAgentWriteGuard(
       if (
         foreground === 'shell' ||
         unprovableHost === 'refuse' ||
-        runtime.launchedAgentHostProvesAgent?.(ptyId) !== false ||
+        agents.launchedAgentHostProvesAgent(ptyId) !== false ||
         (unprovableHost === 'write-if-shell-provable' &&
-          runtime.launchedAgentHostProvesShellAlone?.(ptyId) !== true)
+          agents.launchedAgentHostProvesShellAlone(ptyId) !== true)
       ) {
         onHold?.(foreground === 'shell' ? 'launch_foreground_shell' : 'launch_foreground_unknown')
         throw new Error('agent_not_in_foreground')

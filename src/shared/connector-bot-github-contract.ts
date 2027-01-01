@@ -2,6 +2,7 @@
 // Every route acts as the caller's Orca account: confirm and set-default touch only that account's
 // own link and default, and a link token is single use.
 import * as z from 'zod'
+import type { ConnectorWorksAs } from './connectors/connector-works-as'
 import { lazyZodSchema } from './schema/lazy-zod-schema'
 
 /** How people ask a bot on GitHub: "@orca-bots ranger …" in an issue or pull request comment. */
@@ -33,6 +34,14 @@ const GitHubLinkedAccount = lazyZodSchema(() =>
   })
 )
 export type ConnectorGitHubLinkedAccount = z.infer<typeof GitHubLinkedAccount>
+
+const WorksAs: z.ZodType<ConnectorWorksAs> = lazyZodSchema(() =>
+  z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('account'), name: z.string() }),
+    z.object({ kind: z.literal('stopped'), name: z.string() }),
+    z.object({ kind: z.literal('bot'), canSignIn: z.boolean() })
+  ])
+)
 
 // GET `${github}/state`: the GitHub users this Orca account is linked as, and the Orca app's
 // installations they can see.
@@ -69,7 +78,13 @@ export const ConnectorGitHubState = lazyZodSchema(() =>
     defaultBotId: z.string().nullable(),
     /** gh's sign-in on the host that answered, which its bots act through; set by the host, never
      *  by the cloud. Absent from an older host; a value this build doesn't know reads as absent. */
-    gh: z.enum(['signed-in', 'signed-out', 'missing']).optional().catch(undefined)
+    gh: z.enum(['signed-in', 'signed-out', 'missing']).optional().catch(undefined),
+    /** Whose name each bot works under, set by the host as `gh` is; absent while the account isn't on
+     *  for it. */
+    worksAs: z
+      .array(z.object({ botId: z.string(), as: WorksAs }))
+      .optional()
+      .catch(undefined)
   })
 )
 export type ConnectorGitHubState = z.infer<typeof ConnectorGitHubState>
@@ -105,12 +120,18 @@ export function gitHubLinkedAccounts(state: ConnectorGitHubState): ConnectorGitH
     : []
 }
 
-/** The linked user an installation's row names: the first linked one that sees it. */
-export function gitHubLoginFor(state: ConnectorGitHubState, installationId: string): string | null {
+/** The linked user an installation's row names: the first linked one that sees it, else the first. A
+ *  teammate is sent only the users this names. */
+export function gitHubUserFor(
+  state: ConnectorGitHubState,
+  installationId: string | undefined
+): ConnectorGitHubLinkedAccount | null {
   const accounts = gitHubLinkedAccounts(state)
   return (
-    accounts.find((entry) => entry.installations.includes(installationId))?.login ??
-    state.account?.login ??
+    accounts.find(
+      (entry) => installationId !== undefined && entry.installations.includes(installationId)
+    ) ??
+    accounts[0] ??
     null
   )
 }
@@ -118,6 +139,23 @@ export function gitHubLoginFor(state: ConnectorGitHubState, installationId: stri
 /** gh is signed out on the host that answered, so its bots can't act on GitHub as their owner. */
 export function ghSignedOut(state: ConnectorGitHubState | null): boolean {
   return state?.gh === 'signed-out'
+}
+
+/** Whose name that bot works under there; undefined while its host doesn't say. */
+export function gitHubWorksAsOf(
+  state: ConnectorGitHubState | null,
+  botId: string
+): ConnectorWorksAs | undefined {
+  return state?.worksAs?.find((entry) => entry.botId === botId)?.as
+}
+
+/** The account the bot works as on GitHub, as it is written there; undefined where its host doesn't say. */
+export function gitHubAccountWorkedAs(
+  state: ConnectorGitHubState | null,
+  botId: string
+): string | undefined {
+  const worksAs = gitHubWorksAsOf(state, botId)
+  return worksAs?.kind === 'bot' ? 'orca-bots' : worksAs && `@${worksAs.name}`
 }
 
 /** Linked, with an installation: a bot turned on for GitHub answers there. */

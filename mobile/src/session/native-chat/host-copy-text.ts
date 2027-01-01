@@ -1,6 +1,8 @@
-import { HOST_COPY, hostCopyStatusRowCode } from '../../../../src/shared/host-copy/host-copy'
+import { HOST_COPY, hostCopyStatusRowCode } from '#shared/host-copy/host-copy'
 import { translate, type Translate } from '../../i18n/mobile-i18n'
-import { googleHostCopyText } from '../../../../src/shared/google/google-host-copy-text'
+import { googleHostCopyText } from '#shared/google/google-host-copy-text'
+import { toolInputHostCopyText } from '#shared/host-copy/tool-input-host-copy'
+import { accountSignInHostCopyText } from './account-sign-in-host-copy-text'
 
 /** A host's fixed sentence in the phone's language; any other text is shown as the host sent it. */
 export function hostCopyMessageText(message: string, t: Translate = translate): string {
@@ -65,10 +67,18 @@ export function hostCopyCodeText(
             account: params.account
           })
         : null
+    case 'folderInaccessible':
+      return typeof params?.path === 'string'
+        ? t('hostCopy.folderInaccessible', HOST_COPY.folderInaccessible, { path: params.path })
+        : null
     case 'claudeAccountAlreadyAdded':
       return t('hostCopy.claudeAccountAlreadyAdded', HOST_COPY.claudeAccountAlreadyAdded)
     default:
-      return googleHostCopyText(code, t)
+      return (
+        accountSignInHostCopyText(code, t, params) ??
+        googleHostCopyText(code, t) ??
+        toolInputHostCopyText(code, t)
+      )
   }
 }
 

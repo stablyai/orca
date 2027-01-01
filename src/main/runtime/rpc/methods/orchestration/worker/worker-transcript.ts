@@ -13,7 +13,7 @@ import {
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 
 /** The log of the conversation the worker's terminal last reported, when it ran on this computer. */
-export function readWorkerTranscript(
+function readWorkerTranscript(
   db: OrchestrationDb | null,
   dispatchId: string
 ): OrchestrationWorkerTranscript | null {
@@ -37,7 +37,10 @@ export const ORCHESTRATION_WORKER_TRANSCRIPT_METHODS = [
     params: WorkerTranscriptParams,
     // Read only: opening a worker whose terminal is gone shows what it did, never restarts it.
     handler: (params, { runtime }): OrchestrationWorkerTranscriptResult => ({
-      transcript: readWorkerTranscript(runtime.getOrchestrationDb(), params.dispatch)
+      transcript: readWorkerTranscript(
+        runtime.parts.orchestration.getOrchestrationDb(),
+        params.dispatch
+      )
     })
   })
 ]

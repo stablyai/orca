@@ -1,10 +1,7 @@
+import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import { app } from 'electron'
-import {
-  SKILL_BUNDLE_INSTALL_CAPABILITY,
-  SKILL_INSTALL_CAPABILITY,
-  SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE
-} from '#shared/skills/capabilities/skill-install-capability'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE } from '#shared/skills/capabilities/skill-install-capability'
 import type {
   SkillBundleInstallProgress,
   SkillBundleInstallRequest,
@@ -16,10 +13,10 @@ import type {
 } from '#shared/skills/installation/skill-install-contract'
 import type { SkillCloudDownloadGrant } from '#shared/skills/sharing/skill-cloud-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { takingOverSkills } from '../host-takeover/known-skill-digests'
 import { installHandingOverSkillReceipts } from '../host-takeover/wsl-host-skill-takeover'
 import { skillInstallFailureFromError } from '../install/skill-install-operation-error'
-import { getSkillRuntimeCapabilities } from '../runtime-transfer/skill-runtime-capability'
-import { recordSkillCapabilityAbsence } from '../observability/skill-operation-observability'
+import { throwIfSkillTransferCancelled } from '../runtime-transfer/skill-transfer-rpc-retry'
 import {
   installSkillBundleOnRemoteRuntime,
   installSkillOnRemoteRuntime
@@ -83,8 +80,9 @@ export async function installSkillBundleCloudGrant(
   if (!('skills' in manifest)) {
     throw new Error('skill-bundle-cloud-manifest-required')
   }
+  // Late host cancellation must never address a retry with the same desktop ID.
   const request: SkillBundleInstallRequest = {
-    operationId: input.operationId,
+    operationId: input.environmentId ? randomUUID() : input.operationId,
     package: {
       packageId: grant.version.packageId,
       versionId: grant.version.versionId,
@@ -103,37 +101,30 @@ export async function installSkillBundleCloudGrant(
     if (!environmentId) {
       return {
         status: 'ok' as const,
-        value: await runtime.installSharedSkillBundleRequest(request, undefined, onProgress)
+        value: await runtime.installSharedSkillBundleRequest(request, signal, onProgress)
       }
     }
-    const userDataPath = app.getPath('userData')
-    const capabilities = await getSkillRuntimeCapabilities(userDataPath, environmentId)
-    if (!capabilities.includes(SKILL_BUNDLE_INSTALL_CAPABILITY)) {
-      recordSkillCapabilityAbsence({
-        capability: SKILL_BUNDLE_INSTALL_CAPABILITY,
-        destination: 'remote-runtime'
-      })
-      return { status: 'unsupported' as const, message: SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE }
+    const userDataPath = getAppEnvironment().getPath('userData')
+    const skills = {
+      stateDirectory: join(userDataPath, 'skill-installs'),
+      environmentId,
+      scope: request.destination.scope,
+      names: manifest.skills
+        .filter((skill) => request.selectedSkillIds.includes(skill.id))
+        .map((skill) => skill.name)
     }
+    const handedOver = await takingOverSkills(skills, request)
+    throwIfSkillTransferCancelled(signal)
     return {
       status: 'ok' as const,
       value: await installHandingOverSkillReceipts(
-        {
-          stateDirectory: join(userDataPath, 'skill-installs'),
-          environmentId,
-          operationId: request.operationId,
-          scope: request.destination.scope,
-          names: manifest.skills
-            .filter((skill) => request.selectedSkillIds.includes(skill.id))
-            .map((skill) => skill.name)
-        },
+        { ...skills, operationId: request.operationId },
         () =>
           installSkillBundleOnRemoteRuntime({
             userDataPath,
             environmentId,
-            request,
-            capabilities,
-            requireHttps: app.isPackaged,
+            request: handedOver,
+            requireHttps: getAppEnvironment().isPackaged(),
             signal,
             onProgress
           })
@@ -158,7 +149,7 @@ export async function installSkillCloudGrant(
   signal?: AbortSignal
 ) {
   const request: SkillInstallRequest = {
-    operationId: input.operationId,
+    operationId: input.environmentId ? randomUUID() : input.operationId,
     package: {
       packageId: grant.version.packageId,
       versionId: grant.version.versionId,
@@ -178,34 +169,30 @@ export async function installSkillCloudGrant(
   const { environmentId } = input
   try {
     if (!environmentId) {
-      return { status: 'ok' as const, value: await runtime.installSharedSkillRequest(request) }
+      return {
+        status: 'ok' as const,
+        value: await runtime.installSharedSkillRequest(request, signal)
+      }
     }
-    const userDataPath = app.getPath('userData')
-    const capabilities = await getSkillRuntimeCapabilities(userDataPath, environmentId)
-    if (!capabilities.includes(SKILL_INSTALL_CAPABILITY)) {
-      recordSkillCapabilityAbsence({
-        capability: SKILL_INSTALL_CAPABILITY,
-        destination: 'remote-runtime'
-      })
-      return { status: 'unsupported' as const, message: SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE }
+    const userDataPath = getAppEnvironment().getPath('userData')
+    const skills = {
+      stateDirectory: join(userDataPath, 'skill-installs'),
+      environmentId,
+      scope: request.destination.scope,
+      names: [grant.version.name]
     }
+    const handedOver = await takingOverSkills(skills, request)
+    throwIfSkillTransferCancelled(signal)
     return {
       status: 'ok' as const,
       value: await installHandingOverSkillReceipts(
-        {
-          stateDirectory: join(userDataPath, 'skill-installs'),
-          environmentId,
-          operationId: request.operationId,
-          scope: request.destination.scope,
-          names: [grant.version.name]
-        },
+        { ...skills, operationId: request.operationId },
         () =>
           installSkillOnRemoteRuntime({
             userDataPath,
             environmentId,
-            request,
-            capabilities,
-            requireHttps: app.isPackaged,
+            request: handedOver,
+            requireHttps: getAppEnvironment().isPackaged(),
             signal
           })
       )

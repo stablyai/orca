@@ -19,14 +19,22 @@ import {
   claudeProviderResumedTurnTimingAnchor,
   type ClaudeCurrentTurn
 } from './claude-turn-lifecycle-item'
-import { claudeStreamTurnSource, isRootClaudeFrame } from './claude-turn-opening'
+import {
+  claudeStreamTurnSource,
+  isRootClaudeFrame,
+  mergeClaudeOriginCalls,
+  type ClaudeTurnOrigin
+} from './claude-turn-opening'
 
 const ANSWER_WAIT_MS = 10 * 60_000
 
-type Pending = {
-  launch: string | undefined
-  call: string | undefined
-  merged?: true
+type Launched = { launch: string | undefined; call: string | undefined }
+type Pending = Launched & { merged?: true }
+
+/** Empty when any call is unknown. */
+const callsOf = (tasks: readonly Launched[]): string[] => {
+  const calls = tasks.flatMap(({ call }) => (call ? [call] : []))
+  return calls.length === tasks.length ? [...new Set(calls)] : []
 }
 
 /** What a user or result frame says about the pending answers. */
@@ -40,8 +48,8 @@ type AnswerFrame = {
 /** Claude can queue a finished task's notification behind the current turn. */
 export class ClaudeUnansweredResults {
   private readonly pending = new Map<string, Pending>()
-  /** Launch turns of the lines without a run id in the current reply; undefined is an unknown one. */
-  private readonly lines = new Set<string | undefined>()
+  /** What launched the lines without a run id in the current reply. */
+  private lines: Launched[] = []
   private reply?: ClaudeCurrentTurn
   private heardAt = 0
   private changed = false
@@ -57,7 +65,7 @@ export class ClaudeUnansweredResults {
     this.origins.rememberTurn(turn)
     this.reply = turn
     if (!this.resumed) {
-      this.lines.clear()
+      this.lines = []
     }
   }
 
@@ -96,16 +104,20 @@ export class ClaudeUnansweredResults {
     ) {
       return
     }
+    const call = taskAliasId(frame.tool_use_id) ?? task?.toolUseId ?? this.callOf(id)
+    const source = claudeStreamTurnSource(frame)
     // Claude's notice of an expired Monitor omits the run id. One it stopped itself gets no notice.
     if (!run || (task?.monitor && stopped)) {
       const wasOpen = this.turn.isOpen
-      this.turn.ensureOpen(frame, claudeStreamTurnSource(frame), at, this.soleOrigin(launch))
+      this.turn.ensureOpen(frame, source, at, this.soleOrigin({ launch, call }))
+      if (wasOpen && frame.subtype === 'task_notification') {
+        this.turn.addOriginCalls(call ? [call] : [])
+      }
       if (ending && ((!run && this.pending.size > 0) || (!wasOpen && this.turn.isOpen))) {
-        this.lines.add(launch)
+        this.lines.push({ launch, call })
       }
       return
     }
-    const call = taskAliasId(frame.tool_use_id) ?? task?.toolUseId
     const previous = this.pending.get(run)
     if (previous) {
       previous.call ??= call
@@ -115,8 +127,11 @@ export class ClaudeUnansweredResults {
     }
     this.heardAt = performance.now()
     this.changed = true
-    this.turn.ensureOpen(frame, claudeStreamTurnSource(frame), at, this.soleOrigin(launch))
+    this.turn.ensureOpen(frame, source, at, this.soleOrigin({ launch, call }))
   }
+
+  private callOf = (id: string | undefined): string | undefined =>
+    id ? (this.invocations.get(id)?.toolUseId ?? this.invocations.savedLaunch(id)) : undefined
 
   private rootsOf = (launch: string | undefined): readonly (string | undefined)[] =>
     launch ? this.origins.rootsOf(launch) : [undefined]
@@ -126,10 +141,12 @@ export class ClaudeUnansweredResults {
     return new Set(roots.filter((root) => root !== undefined))
   }
 
-  private soleOrigin(launch: string | undefined): string | undefined {
+  private soleOrigin({ launch, call }: Launched): ClaudeTurnOrigin {
     const launches = [launch, ...[...this.pending.values()].map((task) => task.launch)]
     const [root, ...others] = new Set(launches.flatMap(this.rootsOf))
-    return others.length ? undefined : root
+    return others.length || !root
+      ? {}
+      : { originTurnItemId: root, originCallIds: callsOf([{ launch, call }]) }
   }
 
   /** Monitor lines have no run id. Their text names the task. */
@@ -137,9 +154,9 @@ export class ClaudeUnansweredResults {
     for (const part of content.length ? content : [undefined]) {
       const text = claudeText(claudeRecord(part)?.text)
       const task = text && readClaudeTaskNotification(text)?.taskId
-      this.lines.add(
-        task ? this.origins.launchOf(task, this.invocations.get(task)?.toolUseId) : undefined
-      )
+      const call = this.callOf(task || undefined)
+      this.lines.push({ launch: task ? this.origins.launchOf(task, call) : undefined, call })
+      this.turn.addOriginCalls(call ? [call] : [])
     }
   }
 
@@ -168,7 +185,7 @@ export class ClaudeUnansweredResults {
     const scope = this.turn.turnScope
     const own = scope.kind === 'turn' ? [scope.turnItemId] : []
     if (idle) {
-      this.lines.clear()
+      this.lines = []
       if (waiting) {
         // Prose without a result cannot confirm the run's answer or its recipient.
         if (this.resumed) {
@@ -201,6 +218,7 @@ export class ClaudeUnansweredResults {
     // A foreground call takes its own result. A folded notification shares this turn's reply.
     if (matched) {
       matched.merged = true
+      this.turn.addOriginCalls(callsOf([matched]))
     } else if (notice) {
       this.noteLines(content)
     }
@@ -235,14 +253,14 @@ export class ClaudeUnansweredResults {
       matched.merged = true
       return
     }
-    const launches = [...this.lines]
-    this.lines.clear()
+    const settled: Launched[] = this.lines
+    this.lines = []
     // A result can omit its run id when a Monitor line opened the reply.
-    const named = matched !== undefined || (notice && !run && launches.length > 0)
+    const named = matched !== undefined || (notice && !run && settled.length > 0)
     let answered = false
     for (const [id, task] of this.pending) {
       if (id === run || task.merged) {
-        launches.push(task.launch)
+        settled.push(task)
         this.pending.delete(id)
         this.changed = answered = true
       }
@@ -253,7 +271,7 @@ export class ClaudeUnansweredResults {
     if (!waiting || (!run && !userInput && !answered)) {
       return
     }
-    const sources = new Set(launches.flatMap(this.rootsOf))
+    const sources = new Set(settled.flatMap((task) => this.rootsOf(task.launch)))
     if (this.turn.isOpen && this.reply?.originTurnItemId) {
       sources.add(this.reply.originTurnItemId)
     }
@@ -263,9 +281,21 @@ export class ClaudeUnansweredResults {
     const onlyTasks =
       named && !userInput && roots.length === sources.size && (!this.turn.isOpen || this.resumed)
     const root = onlyTasks && roots.length === 1 ? roots[0] : undefined
+    const originCallIds = settled.length ? callsOf(settled) : undefined
+    // A turn kept across a restart never reached opened().
+    if (originCallIds && !this.reply) {
+      this.turn.addOriginCalls(originCallIds)
+    }
     if (root && !this.turn.isOpen && frame.is_error === true) {
-      this.turn.ensureOpen(frame, claudeStreamTurnSource(frame), at, root)
+      const origin = { originTurnItemId: root, originCallIds }
+      this.turn.ensureOpen(frame, claudeStreamTurnSource(frame), at, origin)
     } else if (roots.length > 0) {
+      if (this.reply && originCallIds && this.turn.id === this.reply.turnId) {
+        // Set before the origin, whose absence means no notice opened the turn.
+        this.reply.originCallIds = this.reply.originTurnItemId
+          ? mergeClaudeOriginCalls(this.reply.originCallIds, originCallIds)
+          : originCallIds
+      }
       // The journal origin can route prose to Slack. Only an unambiguous answer can supply it.
       this.attribute(root, root ? undefined : [...roots, ...(onlyTasks ? [] : own)])
     }

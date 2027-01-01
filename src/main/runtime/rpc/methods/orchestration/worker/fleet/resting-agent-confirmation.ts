@@ -2,16 +2,19 @@ import { AGENT_STATUS_STALE_AFTER_MS } from '#shared/agent-status/contracts/agen
 import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import type { FleetAgentStatusEvidence } from '#shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
-import type { OrcaRuntimeService } from '../../../../../orca-runtime'
+import type { RuntimeOrchestrationPart } from '../../../../../orchestration/runtime-orchestration-part'
+import type { PaneAgentsPart } from '../../../../../agent-session/status/pane-agents-part'
 
 /** Worker reads share an answer this long, so the 10 s connector poll does not probe each time. */
 const ANSWER_REUSE_MS = 60_000
 const PROBE_CONCURRENCY = 4
 
-type AgentPresenceRuntime = Pick<
-  OrcaRuntimeService,
-  'checkTerminalAgentPresence' | 'getOrchestrationFleetAgentStatusSnapshot'
->
+type AgentPresenceRuntime = {
+  parts: {
+    orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationFleetAgentStatusSnapshot'>
+    agents: Pick<PaneAgentsPart, 'checkTerminalAgentPresence'>
+  }
+}
 type PresenceAnswer = { live: boolean; checkedAt: number }
 
 const answersByRuntime = new WeakMap<AgentPresenceRuntime, Map<string, PresenceAnswer>>()
@@ -79,7 +82,7 @@ export async function confirmRestingAgents(
       async ([key, { handle, reportedAt }]) => {
         // The process read runs on this thread, so many resting workers must not read back to back.
         await yieldToEventLoop()
-        const presence = await runtime
+        const presence = await runtime.parts.agents
           .checkTerminalAgentPresence(handle, reportedAt)
           .catch(() => 'unverifiable' as const)
         return { key, live: presence === 'live' }
@@ -87,7 +90,7 @@ export async function confirmRestingAgents(
     )
     // The check reads whatever the pane runs by then, so it answers only for a report still current.
     const current = new Set(
-      runtime
+      runtime.parts.orchestration
         .getOrchestrationFleetAgentStatusSnapshot()
         .map((evidence) => restingReport(evidence, now)?.key)
     )

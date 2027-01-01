@@ -12,7 +12,11 @@ import {
 } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-store'
 import { appendReturnedDraftText } from '../../../src/shared/native-chat/input/drafts/returned-draft-text'
 import { draftTextHash } from '../drafts/durable-draft-rows'
-import { loadMobileNativeChatDrafts } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-persistence'
+import {
+  loadMobileNativeChatDrafts,
+  saveMobileNativeChatDraft
+} from '../session/native-chat/composer/drafts/mobile-native-chat-draft-persistence'
+import type { MobileNativeChatUnconfirmedPost } from '../session/native-chat/composer/drafts/mobile-native-chat-saved-drafts'
 
 // A group's rooms keep their drafts as chat tabs (mobileNativeChatScopeKey's shape) of a workspace named
 // for the group, which no worktree id takes; one row per group, so a page deleting one rewrites no other's.
@@ -71,24 +75,34 @@ export function useMobileBotGroupDraft(
       return draftTextHash(restored.trim())
     },
     /** Takes a post `restoreRefused` put back out again, keeping words typed before it; false when edited since. */
-    clearReturned: (sent: string, restoredHash?: string): boolean => {
+    clearReturned: (
+      returned: Pick<MobileNativeChatUnconfirmedPost, 'textHash' | 'textLength' | 'restoredHash'>
+    ): boolean => {
       let taken = false
+      let remaining = ''
       setMobileNativeChatDraftText(key, (current) => {
         const trimmed = current.trim()
-        const returned = sent.trim()
-        const unchanged = restoredHash
-          ? draftTextHash(trimmed) === restoredHash
-          : trimmed === returned
+        const unchanged = returned.restoredHash
+          ? draftTextHash(trimmed) === returned.restoredHash
+          : trimmed.length === returned.textLength && draftTextHash(trimmed) === returned.textHash
         if (!unchanged) {
           return current
         }
         const kept = current.trimEnd()
-        const before = kept.slice(0, kept.length - returned.length)
+        if (kept.length < returned.textLength) {
+          return current
+        }
+        const before = kept.slice(0, kept.length - returned.textLength)
+        const suffix = kept.slice(kept.length - returned.textLength)
         const words = before.trimEnd()
         const startsParagraph = words === '' || before.slice(words.length).includes('\n\n')
-        taken = kept.endsWith(returned) && startsParagraph
+        taken = draftTextHash(suffix) === returned.textHash && startsParagraph
+        remaining = words
         return taken ? words : current
       })
+      if (taken && remaining !== '') {
+        saveMobileNativeChatDraft(key, 'immediate', true, true)
+      }
       return taken
     }
   }

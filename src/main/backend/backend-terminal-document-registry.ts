@@ -1,5 +1,5 @@
 import { windowHearsPty } from '../runtime/client/events/window-relay-guard'
-import { resolvePtyHolderWindow } from '../ipc/pty/delivery/pty-window-holder-bridge'
+import { resolvePtyHolderWindow } from '../runtime/terminal/pty/pty-window-holder-bridge'
 import type { TerminalSideEffectBatch } from '#shared/terminal/output/terminal-side-effect-facts'
 import { EventEmitter } from 'node:events'
 import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
@@ -27,6 +27,7 @@ type Entry = {
 export class BackendTerminalDocumentRegistry implements WindowOwnershipPtyPort {
   private readonly windowsByKey = new Map<string, Entry>()
   private readonly bySender = new Map<number, Entry>()
+  private readonly pendingAdmissions = new Map<number, Set<() => void>>()
 
   constructor(
     private readonly session: PtyIpcSession,
@@ -76,9 +77,32 @@ export class BackendTerminalDocumentRegistry implements WindowOwnershipPtyPort {
       holders.removeSlot(previous.slot)
     }
     if (windowKey !== MAIN_WINDOW_KEY) {
-      this.session.runtime?.windowOwnership.syncWindowPtyHolders(windowKey)
+      this.session.runtime?.parts.window.windowOwnership.syncWindowPtyHolders(windowKey)
     }
     this.adopted?.recordAll()
+    this.pendingAdmissions.get(webContentsId)?.forEach((finish) => finish())
+  }
+
+  whenAdmitted(senderId: number, signal: AbortSignal): Promise<void> {
+    if (this.bySender.has(senderId) || signal.aborted) {
+      return Promise.resolve()
+    }
+    return new Promise((resolve) => {
+      const pending = this.pendingAdmissions.get(senderId) ?? new Set<() => void>()
+      this.pendingAdmissions.set(senderId, pending)
+      const finish = (): void => {
+        clearTimeout(timer)
+        signal.removeEventListener('abort', finish)
+        pending.delete(finish)
+        if (pending.size === 0) {
+          this.pendingAdmissions.delete(senderId)
+        }
+        resolve()
+      }
+      const timer = setTimeout(finish, 5_000)
+      pending.add(finish)
+      signal.addEventListener('abort', finish, { once: true })
+    })
   }
 
   onRetire(binding: BackendDocumentBinding, reason: BackendDocumentRetirement['reason']): void {
@@ -113,6 +137,10 @@ export class BackendTerminalDocumentRegistry implements WindowOwnershipPtyPort {
       return undefined
     }
     return entry?.slot.webContents
+  }
+
+  getSettings() {
+    return this.session.store?.getSettings()
   }
 
   windowKeyOfSender(sender: PtyWebContents): string | null {
@@ -163,15 +191,20 @@ export class BackendTerminalDocumentRegistry implements WindowOwnershipPtyPort {
   }
 
   dispose(): void {
+    for (const pending of this.pendingAdmissions.values()) {
+      pending.forEach((finish) => finish())
+    }
     for (const entry of this.windowsByKey.values()) {
       this.onRetire(entry.binding, 'closed')
     }
   }
 }
 
-export function sendTerminalSideEffects(batch: TerminalSideEffectBatch): void {
+export function sendTerminalSideEffects(batch: TerminalSideEffectBatch): boolean {
   if (!windowHearsPty(batch.ptyId)) {
-    return
+    return false
   }
-  resolvePtyHolderWindow(batch.ptyId)?.webContents.send('pty:sideEffect', batch)
+  const window = resolvePtyHolderWindow(batch.ptyId)
+  window?.webContents.send('pty:sideEffect', batch)
+  return !!window
 }

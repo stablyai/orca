@@ -7,22 +7,35 @@ import {
   useRef,
   useState
 } from 'react'
-import { Paperclip } from 'lucide-react'
-import { useTranslate } from '@/i18n/use-translate'
+import {
+  isAgentConvertibleImagePath,
+  isAgentInlineImagePath
+} from '#shared/native-chat/input/composer/agent-inline-image-types'
+import { NATIVE_FILE_DROP_MAX_PATHS } from '#shared/file-import/native-file-drop'
 import { toast } from 'sonner'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import {
   createOsFileDropSequence,
+  type OsFileDropSequence,
   useOsFileDropOwner
 } from '@/lib/files/drop/use-os-file-drop-owner'
 import { getNativeFileDropRejectionMessage } from '@/lib/files/drop/native-file-drop-rejection-message'
+import { nativeChatDockFitActive } from '../../pane/dock/native-chat-dock-fit'
+import { captureImageDropMotion } from './native-chat-image-drop-motion'
+import {
+  NativeChatFileDropHintContext,
+  NativeChatPaneFileDropOverlay,
+  type NativeChatFileDropHint
+} from './NativeChatFileDropHint'
 import {
   makeNativeChatPaneFileDropHandlers,
+  draggedImageCount,
   type NativeChatPaneDropClaim,
   type CapturedNativeChatDrop
 } from './native-chat-pane-file-drop'
 
 /** Read the mounted composer’s claim at event time so guard changes apply to the current drag. */
-export type NativeChatPaneDropRegistration = {
+type NativeChatPaneDropRegistration = {
   getClaim: () => NativeChatPaneDropClaim
   destinationKey: string
   focusScopeKey?: string
@@ -34,8 +47,36 @@ type RegisterPaneDropClaim = ((registration: NativeChatPaneDropRegistration) => 
 
 const NativeChatPaneFileDropContext = createContext<RegisterPaneDropClaim | null>(null)
 
+type Destination = {
+  key: string
+  drop: CapturedNativeChatDrop
+  hint?: NativeChatFileDropHint
+  onImageReserved?: (id: string) => void
+}
+const PreparingDrops = createContext<readonly Destination[]>([])
+
+// The same pane can host multiple drafts. Order drops within each, even across a remount.
+function createDraftDropSequences() {
+  const queues = new Map<string, { last: Destination; sequence: OsFileDropSequence }>()
+  const sequence = (destination?: Destination): OsFileDropSequence => {
+    if (!destination) {
+      return createOsFileDropSequence()
+    }
+    const { key } = destination
+    const queue = queues.get(key)?.sequence ?? createOsFileDropSequence()
+    queues.set(key, { last: destination, sequence: queue })
+    return queue
+  }
+  const release = (destination: Destination): void => {
+    if (queues.get(destination.key)?.last === destination) {
+      queues.delete(destination.key)
+    }
+  }
+  return { sequence, release }
+}
+
 /** Publish the composer’s claim so the whole pane accepts its file drops. */
-export function useNativeChatPaneFileDropClaim(claim: NativeChatPaneDropClaim): void {
+export function useNativeChatPaneFileDropClaim(claim: NativeChatPaneDropClaim): boolean {
   const register = useContext(NativeChatPaneFileDropContext)
   const claimRef = useRef(claim)
   useLayoutEffect(() => {
@@ -53,6 +94,93 @@ export function useNativeChatPaneFileDropClaim(claim: NativeChatPaneDropClaim): 
   )
   // A guard transition ends the current hover before the next paint.
   useLayoutEffect(() => register?.(registration), [register, registration])
+  return useContext(PreparingDrops).some(({ key }) => key === destinationKey)
+}
+
+/** A tight dock can still preview another square tile without growing or moving the text. */
+function canPreviewImageDrop(pane: HTMLElement | null, scope?: string): boolean {
+  const composer =
+    scope && pane?.querySelector(`[data-native-chat-composer-scope="${CSS.escape(scope)}"]`)
+  if (!composer || !nativeChatDockFitActive(composer)) {
+    return true
+  }
+  const row = composer.querySelector('[data-native-chat-composer-attachments]')
+  const last = row?.lastElementChild
+  if (!row || !last) {
+    return false
+  }
+  const bounds = row.getBoundingClientRect()
+  const tile = last.getBoundingClientRect()
+  const style = getComputedStyle(row)
+  const room = style.direction === 'rtl' ? tile.left - bounds.left : bounds.right - tile.right
+  return (
+    room >=
+    tile.height + Number.parseFloat(style.columnGap) + Number.parseFloat(style.paddingInlineEnd)
+  )
+}
+
+function usePaneDropHover(ownerRef: React.RefObject<HTMLElement | null>) {
+  const [hover, setHover] = useState<NativeChatFileDropHint | null>(null)
+  const cursor = useRef<HTMLElement | undefined>(undefined)
+  const clearHover = useCallback(() => {
+    cursor.current?.remove()
+    cursor.current = undefined
+    setHover(null)
+  }, [])
+  const showHover = useLatestHandler((claim: NativeChatPaneDropClaim, event: DragEvent) => {
+    const marker = claim.scopeEditor?.()?.positionFileDrop?.(event, cursor.current)
+    if (marker !== cursor.current) {
+      cursor.current?.remove()
+      cursor.current = marker
+    }
+    const scope = claim.focusScopeKey
+    const current = hover?.scope === scope ? hover : null
+    // Keep the decision stable while the preview itself changes the dock height.
+    let count = current?.count ?? 0
+    if (!current && claim.imageSlot && canPreviewImageDrop(ownerRef.current, scope)) {
+      count = draggedImageCount(event.dataTransfer?.items)
+    }
+    const kind = count ? 'image' : marker ? 'inline' : 'file'
+    if (kind !== current?.kind) {
+      setHover({ scope, kind, count })
+    }
+  })
+  // End hover even when the gesture finishes outside this pane.
+  const dragging = Boolean(hover)
+  useLayoutEffect(() => {
+    if (!dragging) {
+      return
+    }
+    const droppedOutside = (event: DragEvent): void => {
+      if (!(event.target instanceof Node) || !ownerRef.current?.contains(event.target)) {
+        clearHover()
+      }
+    }
+    const escape = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        clearHover()
+      }
+    }
+    const resume = (event: PointerEvent): void => {
+      if (!event.buttons) {
+        clearHover()
+      }
+    }
+    const controller = new AbortController()
+    const options = { capture: true, signal: controller.signal }
+    document.addEventListener('drop', droppedOutside, options)
+    document.addEventListener('dragend', clearHover, options)
+    document.addEventListener('pointerdown', clearHover, options)
+    document.addEventListener('pointermove', resume, options)
+    document.addEventListener('keydown', escape, options)
+    window.addEventListener('blur', clearHover, { signal: controller.signal })
+    return () => {
+      controller.abort()
+      cursor.current?.remove()
+    }
+  }, [dragging, clearHover, ownerRef])
+
+  return { hover, showHover, clearHover }
 }
 
 export function NativeChatPaneFileDropSurface({
@@ -85,11 +213,16 @@ export function NativeChatPaneFileDropSurface({
     },
     [registration, registrations]
   )
-  const [isDragActive, setIsDragActive] = useState(false)
+  const [preparing, setPreparing] = useState<Destination[]>([])
   const ownerRef = useRef<HTMLElement | null>(null)
-  const [sequence] = useState(createOsFileDropSequence)
-  const attachOwner = useOsFileDropOwner<CapturedNativeChatDrop | undefined>(ownerRef, {
-    consumer: (destination) => destination?.preparationConsumer ?? 'agent',
+  const { hover, showHover, clearHover } = usePaneDropHover(ownerRef)
+  const hints = useMemo(() => {
+    const pending = preparing.flatMap(({ hint }) => hint ?? [])
+    return hover ? [hover, ...pending] : pending
+  }, [hover, preparing])
+  const [{ sequence, release }] = useState(createDraftDropSequences)
+  const attachOwner = useOsFileDropOwner<Destination | undefined>(ownerRef, {
+    consumer: (destination) => destination?.drop.preparationConsumer ?? 'agent',
     // A paired server's chat uploads the bytes; any other owner refuses with a notice.
     acceptsBrowserFiles: true,
     sequence,
@@ -97,18 +230,55 @@ export function NativeChatPaneFileDropSurface({
       const claim = claimForTarget(event.target)
       return Boolean(claim && !claim.disabled)
     },
-    captureDestination: (event) => claimForTarget(event.target)?.captureExternalDrop(),
+    captureDestination: (event) => {
+      const claim = claimForTarget(event.target)
+      if (!claim) {
+        return
+      }
+      const files = event.dataTransfer?.files
+      const accepted = files?.length && files.length <= NATIVE_FILE_DROP_MAX_PATHS
+      if (accepted) {
+        claim.scopeEditor?.()?.positionFileDrop?.(event)
+      }
+      const destination: Destination = {
+        key: claim.destinationKey,
+        drop: claim.captureExternalDrop()
+      }
+      if (
+        claim.imageSlot &&
+        accepted &&
+        Array.from(files).every(
+          ({ name }) => isAgentInlineImagePath(name) || isAgentConvertibleImagePath(name)
+        )
+      ) {
+        if (hover?.kind === 'image' && hover.scope === claim.focusScopeKey) {
+          destination.hint = { scope: claim.focusScopeKey, kind: 'preparing', count: files.length }
+        }
+        if (files.length === 1 && ownerRef.current) {
+          destination.onImageReserved = captureImageDropMotion(ownerRef.current, event)
+        }
+      }
+      clearHover()
+      // Send must wait through path preparation, before the first pending chip exists.
+      setPreparing((current) => [...current, destination])
+      return destination
+    },
     // An accepted drop belongs to the composer captured at drop time, which settles or reports it even if this pane is gone.
     isDestinationLive: ({ destination }) => destination !== undefined,
     onDrop: async (prepared, { destination }) => {
-      setIsDragActive(false)
       for (const failure of prepared.failures) {
         const message = getNativeFileDropRejectionMessage(failure)
         toast.error(message.title, { description: message.description })
       }
-      await (prepared.storedChatImagePaths?.length
-        ? destination?.(prepared.paths, { storedChatImagePaths: prepared.storedChatImagePaths })
-        : destination?.(prepared.paths))
+      if (!destination) {
+        return
+      }
+      const attached = destination.drop(prepared.paths, {
+        storedChatImagePaths: prepared.storedChatImagePaths,
+        onImageReserved: destination.onImageReserved
+      })
+      setPreparing((current) => current.filter((entry) => entry !== destination))
+      await attached.finally(() => release(destination))
     }
   })
   const register = useMemo<RegisterPaneDropClaim>(
@@ -118,35 +288,22 @@ export function NativeChatPaneFileDropSurface({
           setRegistrations((current) => [...current, next])
           return () => {
             setRegistrations((current) => current.filter((entry) => entry !== next))
-            setIsDragActive(false)
+            clearHover()
           }
         },
-        { clearHover: () => setIsDragActive(false) }
+        { clearHover }
       ),
-    []
+    [clearHover]
   )
   const handlers = useMemo(
     () =>
       makeNativeChatPaneFileDropHandlers({
         getClaim: (event) => claimForTarget(event.target ?? null),
-        setDragActive: setIsDragActive
+        clearHover,
+        hover: showHover
       }),
-    [claimForTarget]
+    [claimForTarget, clearHover, showHover]
   )
-  // End hover even when the gesture finishes outside this pane.
-  useLayoutEffect(() => {
-    if (!registration) {
-      return
-    }
-    const clear = (): void => setIsDragActive(false)
-    document.addEventListener('drop', clear, true)
-    document.addEventListener('dragend', clear, true)
-    return () => {
-      document.removeEventListener('drop', clear, true)
-      document.removeEventListener('dragend', clear, true)
-    }
-  }, [registration])
-
   return (
     <NativeChatPaneFileDropContext.Provider value={register}>
       <div
@@ -169,40 +326,15 @@ export function NativeChatPaneFileDropSurface({
           }
         }}
       >
-        {children}
-        {isDragActive ? <NativeChatPaneFileDropOverlay /> : null}
+        <PreparingDrops.Provider value={preparing}>
+          <NativeChatFileDropHintContext.Provider value={hints}>
+            {children}
+          </NativeChatFileDropHintContext.Provider>
+        </PreparingDrops.Provider>
+        {hover?.kind === 'file' ? (
+          <NativeChatPaneFileDropOverlay queuedMessage={hover.scope?.startsWith('queued-edit:')} />
+        ) : null}
       </div>
     </NativeChatPaneFileDropContext.Provider>
-  )
-}
-
-export function NativeChatPaneFileDropOverlay({
-  queuedMessage = false
-}: {
-  queuedMessage?: boolean
-}): React.JSX.Element {
-  const t = useTranslate()
-  return (
-    <div
-      data-native-chat-drop-overlay="true"
-      className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-chat-canvas/80"
-    >
-      <div className="flex flex-col items-center gap-1 rounded-xl border border-dashed border-foreground/30 bg-card px-8 py-5 text-center shadow-floating">
-        <span className="mb-1 flex size-9 items-center justify-center rounded-full bg-foreground/10">
-          <Paperclip className="size-4.5" />
-        </span>
-        <span className="text-sm font-medium">
-          {queuedMessage
-            ? t('components.native-chat.drop.messageTitle', 'Drop to attach to this message')
-            : t('components.native-chat.drop.title', 'Drop to attach to this chat')}
-        </span>
-        <span className="text-xs text-muted-foreground">
-          {t(
-            'components.native-chat.drop.subtitle',
-            'Files are added to your message as paths the agent can read.'
-          )}
-        </span>
-      </div>
-    </div>
   )
 }

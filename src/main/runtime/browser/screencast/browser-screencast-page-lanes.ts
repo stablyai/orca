@@ -90,15 +90,19 @@ export function screencastLaneViewers(
   record: ScreencastPageMembers & Pick<ActiveBrowserScreencastPage, 'session'>,
   viewers: ReadonlySet<string>
 ): BrowserScreencastLaneViewers {
-  const onFrame: BrowserScreencastLaneViewers['onFrame'] = (bytes) => {
+  const onFrame: BrowserScreencastLaneViewers['onFrame'] = (bytes, stillImageBytes = 0) => {
     const lane = record.lanes.find((candidate) => candidate.subscriptionIds === viewers)
     if (lane) {
-      lane.lastFrame = bytes
+      if (stillImageBytes > (lane.appliedBudget.maxStillFrameBytes ?? 0)) {
+        return true
+      }
+      lane.lastFrame = { bytes, stillImageBytes }
     }
     const ghosts: string[] = []
     for (const subscriptionId of viewers) {
       const subscriber = record.subscribers.get(subscriptionId)
-      if (!subscriber) {
+      // A subscriber can join before its stricter limit has reached the encoder.
+      if (!subscriber || stillImageBytes > (subscriber.budget.maxStillFrameBytes ?? 0)) {
         continue
       }
       deliverScreencastSubscriberFrame(subscriber, bytes)
@@ -116,9 +120,32 @@ export function screencastLaneViewers(
   }
   return {
     onFrame,
-    // A held frame waits for frame credit or a backed-up socket.
-    isViewerBacklogged: () =>
-      Array.from(viewers).some((id) => record.subscribers.get(id)?.pendingFrame != null)
+    onLaneError: (message) => {
+      const session = record.session
+      if (!session || record.stopping) {
+        return
+      }
+      for (const id of Array.from(viewers)) {
+        record.subscribers.get(id)?.emit?.({ type: 'error', message })
+        leaveScreencastPage(record, id, session)
+      }
+    },
+    isViewerBacklogged: () => {
+      for (const id of viewers) {
+        const subscriber = record.subscribers.get(id)
+        if (!subscriber) {
+          continue
+        }
+        const congested = subscriber.frameCredit?.credit.isCongested?.()
+        if (
+          subscriber.pendingFrameRetry !== null ||
+          (congested ?? subscriber.pendingFrame !== null)
+        ) {
+          return true
+        }
+      }
+      return false
+    }
   }
 }
 
@@ -217,6 +244,10 @@ export async function applyScreencastLaneFrameBudget(
   page: Pick<ActiveBrowserScreencastPage, 'subscribers'>,
   lane: ActiveBrowserScreencastLane
 ): Promise<void> {
+  // Merge the latest requests against the settings Chromium actually accepted.
+  while (lane.budgetUpdate) {
+    await lane.budgetUpdate.catch(() => {})
+  }
   const merged = mergeBrowserScreencastFrameBudgets(
     Array.from(lane.subscriptionIds, (id) => page.subscribers.get(id)?.budget).filter(
       (budget) => budget !== undefined
@@ -225,8 +256,20 @@ export async function applyScreencastLaneFrameBudget(
   if (!merged || browserScreencastFrameBudgetsEqual(merged, lane.appliedBudget)) {
     return
   }
+  const previous = lane.appliedBudget
   lane.appliedBudget = merged
-  await (await lane.opened).updateFrameBudget(merged)
+  if (lane.lastFrame && lane.lastFrame.stillImageBytes > (merged.maxStillFrameBytes ?? 0)) {
+    lane.lastFrame = null
+  }
+  lane.budgetUpdate = lane.opened.then((opened) => opened.updateFrameBudget(merged))
+  try {
+    await lane.budgetUpdate
+  } catch (error) {
+    lane.appliedBudget = previous
+    throw error
+  } finally {
+    lane.budgetUpdate = undefined
+  }
 }
 
 /** Replays the lane's latest encoded frame to a reused-lane joiner that skipped re-emulation. */
@@ -240,9 +283,10 @@ export function replayScreencastLaneFrameToJoiner(
     page.subscribers.get(subscriptionId) === subscriber &&
     !subscriber.delivery.hasDeliveredFrame &&
     subscriber.pendingFrame === null &&
-    lane.lastFrame !== null
+    lane.lastFrame !== null &&
+    lane.lastFrame.stillImageBytes <= (subscriber.budget.maxStillFrameBytes ?? 0)
   ) {
-    deliverScreencastSubscriberFrame(subscriber, lane.lastFrame)
+    deliverScreencastSubscriberFrame(subscriber, lane.lastFrame.bytes)
   }
 }
 

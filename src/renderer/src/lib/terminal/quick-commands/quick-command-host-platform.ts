@@ -16,7 +16,7 @@ import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { resolveLocalWindowsTerminalShellOverrideForTab } from '#shared/shell/launch/local-windows-terminal-runtime'
 import { resolveHostAgentStartupShell } from '#shared/shell/launch/windows-terminal-shell'
 
-export type QuickCommandHostTarget = {
+type QuickCommandHostTarget = {
   hostPlatform: NodeJS.Platform | undefined
   /** Shell family when the executing host is Windows; undefined leaves unknown Windows shells untouched. */
   shellFamily: AgentStartupShell | undefined
@@ -24,7 +24,7 @@ export type QuickCommandHostTarget = {
   isReportedDefaultShell?: true
 }
 
-export type QuickCommandHostTargetOptions = {
+type QuickCommandHostTargetOptions = {
   /** The tab of an existing pane; absent for a new terminal. */
   tabId?: string
   liveShellOverride?: string | null

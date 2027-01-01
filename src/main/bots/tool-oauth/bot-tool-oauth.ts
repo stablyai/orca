@@ -40,7 +40,7 @@ export function requireSignInKeyring(): void {
 }
 
 /** Test seams; production uses Orca's HTTP client, the system resolver and the clock. */
-export type BotToolOAuthDeps = {
+type BotToolOAuthDeps = {
   fetch?: OAuthFetch
   /** Reads Orca's own client ID metadata document. */
   documentFetch?: OAuthFetch
@@ -64,7 +64,7 @@ export const ATTEMPT_TTL_MS = 5 * 60_000
 export const TOKEN_DEADLINE_MS = 15_000
 export const REVOKE_DEADLINE_MS = 5_000
 /** Refreshed this long before it expires, so a call that starts now doesn't carry a dying token. */
-export const REFRESH_MARGIN_MS = 60_000
+const REFRESH_MARGIN_MS = 60_000
 
 export const keyOf = (key: BotToolOAuthKey): string => `${key.folder}\0${key.credentialId}`
 

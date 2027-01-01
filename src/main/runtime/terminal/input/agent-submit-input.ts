@@ -43,19 +43,20 @@ function readClaudeAtPrompt(
   ptyId: string
 ): { paneKey: string; configDir: string } | null {
   const pty = records.ptysById.get(ptyId)
+  const agent = agents.getPtyAgent(ptyId)
   if (
     !pty ||
     pty.connectionId ||
     pty.isWsl ||
     isShellInFront(pty) ||
-    agents.getPtyAgent(ptyId) !== 'claude'
+    (agent !== 'claude' && agent !== 'claude-agent-teams')
   ) {
     return null
   }
   const row = agents.readPtyAgentStatusRow(ptyId, pty)
   // A question or permission dialog takes Enter whatever submits the prompt.
   if (
-    row?.agentType !== 'claude' ||
+    (row?.agentType !== 'claude' && row?.agentType !== 'claude-agent-teams') ||
     row.agentEnded ||
     row.state === 'blocked' ||
     row.state === 'waiting'

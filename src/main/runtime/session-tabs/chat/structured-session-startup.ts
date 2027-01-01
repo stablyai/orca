@@ -5,7 +5,7 @@ import { ensureStructuredAgentSessionHostAfterStartupOpen } from '../../agent-se
 import { hasPersistedStructuredAgentSessionStore } from '../../agent-session/records/agent-session-record-store-slot'
 import type { AgentSessionRecordStoreStartupOpen } from '../../agent-session/records/local-agent-session-record-store-startup-open'
 
-export type StructuredSessionStartupHost = {
+type StructuredSessionStartupHost = {
   ensureSessionHost: Parameters<typeof ensureStructuredAgentSessionHostAfterStartupOpen>[1]
   refreshPtyRecords(): Promise<unknown>
   continueAfterRestoration(restoration: Promise<void>): Promise<void>

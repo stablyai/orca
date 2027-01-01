@@ -3,7 +3,7 @@ import {
   type DiffCommentOwner
 } from '@/store/slices/diff-comments/diff-comment-owner'
 import type { DiffCommentDeliverySnapshot } from '@/store/slices/diff-comments/create-diff-comments-slice'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 // Hold submitted notes out of later sends until delivery settles; restore on failure and let the owner remove delivered notes.
 const holds = new Map<unknown, number>()
@@ -76,7 +76,7 @@ export function diffCommentSendKey(
     diffCommentOwnerKey(owner),
     note.id,
     note.body,
-    note.filePath,
+    note.source === 'markdown' ? null : note.filePath,
     note.lineNumber,
     note.startLine ?? null,
     note.selectedText ?? null,

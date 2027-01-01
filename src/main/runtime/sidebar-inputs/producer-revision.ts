@@ -1,5 +1,5 @@
 /** How a bump asks to be published; an urgent one skips the feed's coalescing delay. */
-export type ProducerChange = { urgent?: boolean }
+type ProducerChange = { urgent?: boolean }
 
 /** A producer's revision. Listeners hear each bump synchronously, possibly mid-change, so they read later. */
 export class ProducerRevision {

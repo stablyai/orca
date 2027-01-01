@@ -209,7 +209,7 @@ export function NativeChatComposerToolbar({
               <Button
                 ref={focusReturn.triggerRef}
                 type="button"
-                variant="ghost"
+                variant="chat-ghost"
                 size="icon-xs"
                 aria-label={t('components.native-chat.composer.moreControls', 'More chat controls')}
               >

@@ -1,5 +1,6 @@
 // Interactive MSP userInput questions and multi-stage approvals, mapped to Orca timeline prompts.
 
+import { errorMessage } from '#shared/errors/error-message'
 import type {
   AgentJournalApprovalItem,
   AgentJournalProducerLinkage,
@@ -17,6 +18,10 @@ import type {
   ProviderTimelineJoin,
   ProviderTimelineWithdrawalCause
 } from '../../native-chat/agent-session-timeline/provider-timeline-event'
+import {
+  AgentSessionPromptAnswerRejectedError,
+  AgentSessionPromptUnavailableError
+} from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { JsonlRpcTimelineLane } from '../../jsonl-rpc/timeline-lane'
 import type { MspConnection } from './msp-connection'
 import {
@@ -44,6 +49,7 @@ type OpenApproval = {
   kind: 'approval'
   requestKey: string
   approvalId: string
+  turnId?: string
   requirementId: MspApprovalRequirementRef
   choices: readonly MspApprovalChoice[]
   subagentId?: string
@@ -54,6 +60,7 @@ type OpenQuestion = {
   kind: 'question'
   requestKey: string
   userInputId: string
+  turnId?: string
   rawQuestions: readonly MspUserInputQuestion[]
   questions: readonly AgentJournalQuestion[]
   body: AgentJournalQuestionItem
@@ -133,10 +140,12 @@ export class MuseMspPrompts {
       options,
       resolution: PENDING_PROMPT_RESOLUTION
     }
+    const turnId = req.turnId ?? join.turn
     const entry: OpenApproval = {
       kind: 'approval',
       requestKey,
       approvalId: req.approvalId,
+      ...(turnId ? { turnId } : {}),
       requirementId: req.currentRequirementId,
       choices: req.availableChoices,
       ...(req.subagentOrigin?.subagentId ? { subagentId: req.subagentOrigin.subagentId } : {}),
@@ -221,10 +230,12 @@ export class MuseMspPrompts {
         .catch(() => undefined)
     }
     const { questions, body } = buildMspQuestionBody(req)
+    const turnId = req.turnId ?? join.turn
     const entry: OpenQuestion = {
       kind: 'question',
       requestKey,
       userInputId: req.userInputId,
+      ...(turnId ? { turnId } : {}),
       rawQuestions: req.questions,
       questions,
       body,
@@ -276,21 +287,25 @@ export class MuseMspPrompts {
     handedOff?: (itemIds: readonly string[]) => void
   }): Promise<void> {
     const entry = this.findByItemId(input.itemId)
-    if (!entry || entry.kind !== input.kind) {
-      throw new Error('Muse prompt is no longer pending')
+    if (!entry || entry.claimed) {
+      throw new AgentSessionPromptUnavailableError(input.itemId)
     }
-    if (entry.claimed) {
-      throw new Error('Muse prompt was already answered')
+    if (entry.kind !== input.kind) {
+      throw new AgentSessionPromptAnswerRejectedError(
+        `Muse prompt kind mismatch: expected ${entry.kind}, got ${input.kind}`
+      )
     }
 
     if (entry.kind === 'approval') {
       const response = input.response
       if (response.kind !== 'option') {
-        throw new Error('Muse approval requires a selected option')
+        throw new AgentSessionPromptAnswerRejectedError('Muse approval requires a selected option')
       }
       const choice = entry.choices.find((c) => c.choiceId === response.optionId)
       if (!choice) {
-        throw new Error(`Unsupported Muse approval option: ${response.optionId}`)
+        throw new AgentSessionPromptAnswerRejectedError(
+          `Unsupported Muse approval option: ${response.optionId}`
+        )
       }
       const feedback =
         choice.acceptsFeedback && response.feedback?.trim() ? response.feedback.trim() : undefined
@@ -321,9 +336,16 @@ export class MuseMspPrompts {
       answers = null
     }
     if (!answers || !isValidAgentSessionQuestionAnswers(entry.questions, answers)) {
-      throw new Error('Muse question answer does not match the offered questions')
+      throw new AgentSessionPromptAnswerRejectedError(
+        'Muse question answer does not match the offered questions'
+      )
     }
-    const mspAnswers = buildMspUserInputAnswers(entry.rawQuestions, entry.questions, answers)
+    let mspAnswers: Record<string, unknown>[]
+    try {
+      mspAnswers = buildMspUserInputAnswers(entry.rawQuestions, entry.questions, answers)
+    } catch (error) {
+      throw new AgentSessionPromptAnswerRejectedError(errorMessage(error))
+    }
     entry.claimed = true
     try {
       await input.commit()
@@ -381,13 +403,34 @@ export class MuseMspPrompts {
       .catch(() => undefined)
   }
 
-  /** Withdraw all unclaimed prompts on Stop or session close; optionally cancel on the wire. */
+  /** Withdraw unclaimed prompts belonging to `turnId` after its turn is interrupted. */
+  withdrawForTurn(
+    turnId: string,
+    cause?: ProviderTimelineWithdrawalCause,
+    sendWireCancel = false
+  ): ProviderTimelineEvent[] {
+    return this.withdrawMatching((entry) => entry.turnId === turnId, cause, sendWireCancel)
+  }
+
+  /** Withdraw all unclaimed prompts on session close; optionally cancel on the wire. */
   withdrawAll(
+    cause?: ProviderTimelineWithdrawalCause,
+    sendWireCancel = false
+  ): ProviderTimelineEvent[] {
+    this.reviewingApprovals.clear()
+    return this.withdrawMatching(() => true, cause, sendWireCancel)
+  }
+
+  private withdrawMatching(
+    matches: (entry: OpenPrompt) => boolean,
     cause?: ProviderTimelineWithdrawalCause,
     sendWireCancel = false
   ): ProviderTimelineEvent[] {
     const events: ProviderTimelineEvent[] = []
     for (const [key, entry] of this.open.entries()) {
+      if (!matches(entry)) {
+        continue
+      }
       this.open.delete(key)
       if (entry.claimed) {
         continue
@@ -418,7 +461,6 @@ export class MuseMspPrompts {
         }
       }
     }
-    this.reviewingApprovals.clear()
     return events
   }
 

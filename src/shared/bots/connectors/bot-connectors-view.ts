@@ -1,6 +1,8 @@
 // `orca bot connectors`: per service, the tool a bot uses, who it acts as, whether it is signed in on
 // this computer, and whether Orca Cloud wakes it there; with the workspaces it is in, as refs.
+import { LINEAR_OWN_NAME_COMMANDS, type BotOwnNames } from '../access/bot-own-names'
 import { botLinearWorkspaces, botSlackApps, type Bot } from '../../bot-types'
+import { isLocalChatTrigger } from '../../automation-event-triggers'
 import {
   CONNECTOR_SOURCE_NAMES,
   type ConnectorSource
@@ -12,6 +14,7 @@ import {
 } from './bot-connectors-chat'
 import type { GoogleAccountView, GoogleServiceReadiness } from '../../google/google-connect-types'
 import { GOOGLE_SERVICE_INFO } from '../../google/google-scopes'
+import type { LocalChatAppSource } from '../../connectors/chat-app-registry'
 import {
   botGoogleConnectState,
   type GoogleHostConnect
@@ -32,9 +35,15 @@ export const BOT_CONNECTOR_SOURCE_NAMES: Record<BotConnectorSource, string> = {
 
 export type BotConnectorService = {
   source: BotConnectorSource
+  /** A plugin's chat app only: its own name. */
+  name?: string
   tool: string
   /** Who what the tool does shows as: the bot's owner, or the bot itself. */
   actsAs: 'owner' | 'bot'
+  /** The name it shows as there, where that isn't the bot's own or just the owner. */
+  shownAs?: string
+  /** Nobody is named: it couldn't be read, or differs between workspaces. */
+  accountUnknown?: true
   signedIn: boolean
   connectionUnknown?: true
   /** The one line to tell the owner when it isn't signed in. */
@@ -68,9 +77,13 @@ export function ghSignedOutGap(server: string | null): string {
     ? `gh is signed out on ${server}. Ask your owner to run \`gh auth login\` on ${server}.`
     : 'gh is signed out on this computer. Ask your owner to run `gh auth login` here.'
 }
+const GH_MISSING_OWN_NAME =
+  "gh isn't installed on this computer. Pushing with git works without it; pull requests and issues need it."
 export const GH_MISSING = 'Install the GitHub CLI (gh) on this computer, then run `gh auth login`.'
 export const GH_UNREAD =
   "Orca couldn't read gh's sign-in on this computer; `gh auth status` shows it."
+const LINEAR_STOPPED =
+  'Its sign-in stopped working. Your owner has to sign in to Linear again in Settings › Integrations.'
 export const LINEAR_NO_KEY =
   'Connect Linear to your bot, or add a Linear API key in Settings › Integrations.'
 
@@ -81,7 +94,9 @@ export const LINEAR_NO_KEY =
 // gh: absent when gh's sign-in couldn't be read (a timeout, a locked keyring), so it isn't called signed out.
 // server: this host's name when it is a headless Orca server; null on a computer with Orca's window.
 export type LocalChatConnectorState = {
-  source: 'lark' | 'telegram' | 'imessage'
+  source: LocalChatAppSource
+  /** A plugin's chat app only: its own name. */
+  name?: string
   tool: string
   actsAs: 'owner' | 'bot'
   available: boolean
@@ -94,6 +109,9 @@ export type LocalChatConnectorState = {
 export type LocalSignIns = {
   gh?: 'signed-in' | 'signed-out' | 'missing'
   server?: string | null
+  ownNames?: BotOwnNames
+  /** The owner's GitHub logins, for a bot that isn't signed in as them there. */
+  ownerGitHubLogins?: readonly string[]
   cloudFailure?: string
   linear: boolean
   google?: readonly GoogleAccountView[]
@@ -184,6 +202,51 @@ export type CloudSource = {
   verbs?: Record<string, CloudSourceVerb>
 }
 
+function gitHubService(
+  bot: Pick<Bot, 'github'>,
+  { gh, ownNames, ownerGitHubLogins = [], server }: LocalSignIns
+): BotConnectorService {
+  const own = ownNames?.github === 'bot'
+  const signedIn = gh === 'signed-in' || (own && gh === 'signed-out')
+  const signedOutGap = gh === 'signed-out' ? ghSignedOutGap(server ?? null) : GH_UNREAD
+  return {
+    source: 'github',
+    tool: 'gh',
+    actsAs: own ? 'bot' : 'owner',
+    ...(own ? { shownAs: 'orca-bots' } : {}),
+    ...(ownNames && !ownNames.github ? { accountUnknown: true as const } : {}),
+    ...(own && ownerGitHubLogins.length > 0
+      ? {
+          detail: `Your owner is ${ownerGitHubLogins.map((login) => `@${login}`).join(' or ')} there.`
+        }
+      : {}),
+    signedIn,
+    ...(signedIn
+      ? {}
+      : { gap: gh === 'missing' ? (own ? GH_MISSING_OWN_NAME : GH_MISSING) : signedOutGap }),
+    wakes: bot.github !== null
+  }
+}
+
+function linearService(
+  bot: Pick<Bot, 'linear' | 'linearWorkspaces'>,
+  { linear, ownNames }: LocalSignIns
+): BotConnectorService {
+  const as = ownNames?.linear
+  const own = as === 'bot'
+  const signedIn = own || (as !== 'stopped' && linear)
+  return {
+    source: 'linear',
+    tool: 'orca linear',
+    actsAs: own ? 'bot' : 'owner',
+    ...(ownNames && !own && as !== 'owner' ? { accountUnknown: true as const } : {}),
+    signedIn,
+    ...(own ? { detail: `Under this name only \`${LINEAR_OWN_NAME_COMMANDS}\`.` } : {}),
+    ...(signedIn ? {} : { gap: as === 'stopped' ? LINEAR_STOPPED : LINEAR_NO_KEY }),
+    wakes: botLinearWorkspaces(bot).length > 0
+  }
+}
+
 /**
  * Each service's row, from the bot's links and what this computer is signed in to. `cloud`: Orca
  * Cloud's sources, when it answered; a local app record alone does not confirm an install.
@@ -193,7 +256,7 @@ export function botConnectorServices(
     Bot,
     'slack' | 'slackApps' | 'linear' | 'linearWorkspaces' | 'github' | 'google' | 'googleAccounts'
   > &
-    Partial<Pick<Bot, 'discordServers'>>,
+    Partial<Pick<Bot, 'discordServers' | 'teamsCompanies'>>,
   local: LocalSignIns,
   cloud?: readonly CloudSource[]
 ): BotConnectorService[] {
@@ -205,31 +268,8 @@ export function botConnectorServices(
   const slackCaps = slack ? summarizeCapabilities(cloudSlack.verbs) : {}
   const slackDetail = formatCapabilityDetail(slackCaps.verbs, slackCaps.restrictions)
   return [
-    {
-      source: 'github',
-      tool: 'gh',
-      actsAs: 'owner',
-      signedIn: local.gh === 'signed-in',
-      ...(local.gh === 'signed-in'
-        ? {}
-        : {
-            gap:
-              local.gh === 'missing'
-                ? GH_MISSING
-                : local.gh === 'signed-out'
-                  ? ghSignedOutGap(local.server ?? null)
-                  : GH_UNREAD
-          }),
-      wakes: bot.github !== null
-    },
-    {
-      source: 'linear',
-      tool: 'orca linear',
-      actsAs: 'owner',
-      signedIn: local.linear,
-      ...(local.linear ? {} : { gap: LINEAR_NO_KEY }),
-      wakes: botLinearWorkspaces(bot).length > 0
-    },
+    gitHubService(bot, local),
+    linearService(bot, local),
     {
       source: 'slack',
       tool: 'orca slack',
@@ -266,8 +306,9 @@ export function botConnectorServices(
 }
 
 function serviceLines(service: BotConnectorService, botName: string): string[] {
-  const name = BOT_CONNECTOR_SOURCE_NAMES[service.source]
-  const as = service.actsAs === 'owner' ? 'as your owner' : `as ${botName}`
+  const name = service.name ?? BOT_CONNECTOR_SOURCE_NAMES[service.source]
+  const shownAs = service.shownAs ?? (service.actsAs === 'owner' ? 'your owner' : botName)
+  const as = service.accountUnknown ? '' : `, as ${shownAs}`
   const state = service.connectionUnknown
     ? `Couldn’t check connection. ${service.gap ?? ''}`.trim()
     : service.signedIn
@@ -285,7 +326,7 @@ function serviceLines(service: BotConnectorService, botName: string): string[] {
         ? `  Connected: Orca wakes ${botName} on @mentions and watched events here.`
         : `  Not connected for wakes: \`orca bot connectors --offer ${service.source}\` to be @mentioned or to watch.`
   return [
-    `${name}: \`${service.tool}\`, ${as}. ${state}`,
+    `${name}: \`${service.tool}\`${as}. ${state}`,
     ...(service.detail ? [`  ${service.detail}`] : []),
     ...(wakes ? [wakes] : []),
     ...(service.approveUrl ? [`  Ask your owner to approve: ${service.approveUrl}`] : [])
@@ -293,6 +334,10 @@ function serviceLines(service: BotConnectorService, botName: string): string[] {
 }
 
 const AUTOMATION_WORKSPACE_SOURCES: ReadonlySet<string> = new Set(['slack', 'github', 'linear'])
+
+function isAutomationWorkspace(workspace: BotConnectorWorkspace): boolean {
+  return AUTOMATION_WORKSPACE_SOURCES.has(workspace.source) || isLocalChatTrigger(workspace)
+}
 
 function formatWorkspaceLines(workspaces: readonly BotConnectorWorkspace[]): string[] {
   return workspaces.flatMap((workspace) => [
@@ -302,11 +347,9 @@ function formatWorkspaceLines(workspaces: readonly BotConnectorWorkspace[]): str
 }
 
 export function formatBotConnectors(view: BotConnectorsView): string {
-  const automationPlaces = formatWorkspaceLines(
-    view.workspaces.filter((workspace) => AUTOMATION_WORKSPACE_SOURCES.has(workspace.source))
-  )
+  const automationPlaces = formatWorkspaceLines(view.workspaces.filter(isAutomationWorkspace))
   const otherPlaces = formatWorkspaceLines(
-    view.workspaces.filter((workspace) => !AUTOMATION_WORKSPACE_SOURCES.has(workspace.source))
+    view.workspaces.filter((workspace) => !isAutomationWorkspace(workspace))
   )
   const placeLines =
     automationPlaces.length > 0

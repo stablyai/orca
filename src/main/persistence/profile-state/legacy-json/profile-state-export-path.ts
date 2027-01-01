@@ -1,6 +1,7 @@
 import { existsSync, readdirSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
-import { escapeRegex } from '#shared/text/regex-escaping'
+
+const DIGITS_RE = /^\d+$/
 
 /** Immutable artifact from the initial transition to SQLite authority. */
 export function profileStateJsonExportPath(dataFile: string, revision: number): string {
@@ -22,17 +23,20 @@ export function profileStateJsonExportPaths(dataFile: string): readonly string[]
 function parseExportPaths(dataFile: string, entries: string[]): readonly string[] {
   const directory = dirname(dataFile)
   const prefix = `${basename(dataFile)}.sqlite-export.`
-  return entries
-    .flatMap((name) => {
-      const match = new RegExp(`^${escapeRegex(prefix)}(\\d+)\\.json$`).exec(name)
-      if (match === null) {
-        return []
-      }
-      const revision = Number(match[1])
-      return Number.isSafeInteger(revision) && revision > 0
-        ? [{ path: join(directory, name), revision }]
-        : []
-    })
-    .sort((left, right) => right.revision - left.revision)
-    .map(({ path }) => path)
+  const found: { path: string; revision: number }[] = []
+  for (const name of entries) {
+    if (!name.startsWith(prefix) || !name.endsWith('.json')) {
+      continue
+    }
+    const digits = name.slice(prefix.length, -'.json'.length)
+    if (!DIGITS_RE.test(digits)) {
+      continue
+    }
+    const revision = Number(digits)
+    if (Number.isSafeInteger(revision) && revision > 0) {
+      found.push({ path: join(directory, name), revision })
+    }
+  }
+  found.sort((left, right) => right.revision - left.revision)
+  return found.map(({ path }) => path)
 }

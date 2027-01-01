@@ -80,3 +80,43 @@ it('says an empty search left Spam and Trash out, and names a draft outside the 
     '[Orca: gmail:msg:d1 is a draft, not sent: gmail:draft:r-7; revise it with orca gmail draft --draft gmail:draft:r-7 --account ada@acme.dev]\n[Orca: gmail:msg:d1 (content'
   )
 })
+
+it('prints flag-like values as --flag=value, so the pasted command does not read them as flags', () => {
+  const account = 'ada@acme.dev'
+  const thread = {
+    ref: 'gmail:thread:t1',
+    at: NOW,
+    from: 'sam@acme.dev',
+    subject: 'Flags',
+    snippet: 'Use --json',
+    messages: 1,
+    unread: false
+  }
+  const nextPage = (query: string, nextPageToken: string) =>
+    formatGmailSearch({ account, threads: [thread], nextPageToken }, query)
+      .split('\n')
+      .at(-1)
+  expect(nextPage('--json', '--p2')).toBe(
+    "Next page: orca gmail search '--query=--json' '--page=--p2' --account ada@acme.dev"
+  )
+  expect(nextPage('-h', 'p2')).toBe(
+    "Next page: orca gmail search '--query=-h' --page p2 --account ada@acme.dev"
+  )
+  expect(nextPage('-in:chats', 'p2')).toBe(
+    'Next page: orca gmail search -in:chats --page p2 --account ada@acme.dev'
+  )
+})
+
+it('prints a subject with terminal controls as plain text', () => {
+  const thread = {
+    ref: 'gmail:thread:t1',
+    at: NOW,
+    from: 'sam@acme.dev',
+    subject: 'Hi \u001b]52;c;aGVsbG8=\u0007 there\n\nline\ttwo \u001b[2Kreport\u202egnp.exe',
+    snippet: 'Hi',
+    messages: 1,
+    unread: false
+  }
+  const text = formatGmailSearch({ account: 'ada@acme.dev', threads: [thread] }, 'hi')
+  expect(text.split('\n')).toContain('  Hi there line two reportgnp.exe')
+})

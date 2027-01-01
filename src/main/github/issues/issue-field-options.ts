@@ -7,6 +7,7 @@ import {
   type GitHubLabelListItem
 } from '../../../shared/github/work-items/label-colors'
 import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
+import type { HostedReviewLabel } from '#shared/rpc-contract/source-control/hosted-review-params'
 import type { LocalGitExecOptions } from '../repositories/github-repository-identity'
 import {
   resolveGitHubRepoExecution,
@@ -72,6 +73,53 @@ export async function listLabels(
       .filter((l) => l.length > 0)
   } catch (error) {
     throw new Error('Failed to load labels', { cause: error })
+  } finally {
+    release()
+  }
+}
+
+/** Every label in the repository, with colors; throws rather than return a partial list. */
+async function fetchRepoLabels(
+  ownerRepo: GitHubOwnerRepo,
+  ghOptions: Parameters<typeof ghExecFileAsync>[1]
+): Promise<HostedReviewLabel[]> {
+  const { stdout } = await ghExecFileAsync(
+    buildRepositoryLabelsApiArgs(ownerRepo.owner, ownerRepo.repo, true),
+    ghOptions
+  )
+  return stdout
+    .split('\n')
+    .filter((line) => line.trim())
+    .map((line) => {
+      const label: unknown = JSON.parse(line)
+      const name = label && typeof label === 'object' ? Reflect.get(label, 'name') : null
+      const color = label && typeof label === 'object' ? Reflect.get(label, 'color') : null
+      if (typeof name !== 'string' || !name) {
+        throw new Error('Could not read the repository labels.')
+      }
+      return { name, color: typeof color === 'string' ? color : '' }
+    })
+}
+
+/** Label choices for one exact pull request's base repository. */
+export async function readGitHubLabelCandidates(
+  repoPath: string,
+  prRepo: GitHubOwnerRepo,
+  connectionId: string | null,
+  localGitOptions?: LocalGitExecOptions
+): Promise<HostedReviewLabel[]> {
+  const { ownerRepo, ghOptions } = await resolveGitHubRepoExecution(
+    repoPath,
+    prRepo,
+    connectionId,
+    localGitOptions
+  )
+  if (!ownerRepo) {
+    throw new Error('Could not resolve the GitHub pull request repository.')
+  }
+  await acquire()
+  try {
+    return await fetchRepoLabels(ownerRepo, ghOptions)
   } finally {
     release()
   }
@@ -164,8 +212,8 @@ export async function listAssignableUsers(
       }
     }
     return users
-  } catch {
-    return []
+  } catch (error) {
+    throw new Error('Failed to load assignees', { cause: error })
   } finally {
     release()
   }

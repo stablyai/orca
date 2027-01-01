@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GoogleSetupRuns } from '../../../../../google/google-setup-runs'
-import type { GoogleClientView } from '../../../../../../shared/google/google-client-config'
-import type { GoogleAccountView } from '../../../../../../shared/google/google-connect-types'
+import type { GoogleClientView } from '#shared/google/google-client-config'
+import type { GoogleAccountView } from '#shared/google/google-connect-types'
 import type { RpcContext } from '../../../core'
 import type * as ChatCards from '../../../../../google/google-setup-chat-cards'
 
@@ -76,7 +76,7 @@ vi.mock('../../../../../google/google-card-reach', () => ({
   noWindowAnswersGoogleCards: () => false
 }))
 vi.mock('../../../../../google/google-setup-chat-cards', async (importOriginal) => {
-  const waiting = await import('../../../../../../shared/google/google-setup-waiting-card')
+  const waiting = await import('#shared/google/google-setup-waiting-card')
   const real = await importOriginal<typeof ChatCards>()
   return {
     ...real,
@@ -127,9 +127,15 @@ if (
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the write handler reads only bots and lookAround here.
 const context = {
   runtime: {
-    getRuntimeId: () => 'rt-test',
-    bots: { assertEnabled: () => {}, enabled: () => true, list: () => [BOT] },
-    lookAround: { botOfLook: () => null }
+    parts: {
+      bots: {
+        lookAround: { botOfLook: () => null },
+        records: { assertEnabled: () => {}, enabled: () => true, list: () => [BOT] }
+      },
+      host: {
+        getRuntimeId: () => 'rt-test'
+      }
+    }
   }
 } as unknown as RpcContext
 

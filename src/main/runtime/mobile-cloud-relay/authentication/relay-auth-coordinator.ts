@@ -15,12 +15,13 @@ import type { CoordinatedRelayBroker, RelayReadiness } from './relay-coordinated
 import * as relayIdentity from './relay-auth-identity'
 
 type RelayAuthCoordinatorOptions = {
-  readContext: () => Promise<relayIdentity.RelayAuthContext | null>
+  /** `rejectedAccessToken`: the server refused it, so it must not be answered again if avoidable. */
+  readContext: (rejectedAccessToken?: string) => Promise<relayIdentity.RelayAuthContext | null>
   hasDemand?: (context: relayIdentity.RelayAuthContext) => boolean
   openBroker: (input: {
     context: relayIdentity.RelayAuthContext
     isCurrent: () => boolean
-    refreshAccessToken: () => Promise<RelayAccessTokenRefresh>
+    refreshAccessToken: (rejectedAccessToken?: string) => Promise<RelayAccessTokenRefresh>
   }) => Promise<CoordinatedRelayBroker>
   onStatus: RelayStatus.MobileRelayStatusPublisher
   lingerMs?: number
@@ -116,7 +117,8 @@ export class RelayAuthCoordinator {
     this.options.onStatus(
       status,
       RelayStatus.relayStatusCellUrl(status, this.ownership?.broker?.endpoint?.cellUrl),
-      status === 'offline' || status === 'connecting' ? this.unavailable.clockOffsetMs : undefined
+      status === 'offline' || status === 'connecting' ? this.unavailable.clockOffsetMs : undefined,
+      status === 'offline' ? this.unavailable.reason : undefined
     )
   }
 
@@ -244,11 +246,12 @@ export class RelayAuthCoordinator {
           context,
           isCurrent,
           // Ownership, not the epoch: a reconcile that keeps this broker must not refuse its renewal.
-          refreshAccessToken: () =>
+          refreshAccessToken: (rejectedAccessToken) =>
             relayIdentity.resolveRelayAccessTokenRefresh(
               this.options.readContext,
               nextIdentityKey,
-              isCurrent
+              isCurrent,
+              rejectedAccessToken
             )
         })
       } finally {

@@ -60,6 +60,7 @@ export type DetectedWorktreeMetadataPrune = Readonly<{
 
 export type DetectedWorktreeScanResult = {
   gitWorktrees: GitWorktreeInfo[]
+  selectedCheckoutCanonicalPath?: string
   fresh: boolean
   /** Mutation overtook this scan; publishing its missing rows as authoritative would falsely delete new worktrees. */
   superseded: boolean
@@ -139,6 +140,9 @@ export async function listDetectedGitWorktrees(
   const authorityCurrent = (): boolean => isCurrentWorktreeCatalogObservation(observation)
   return {
     gitWorktrees,
+    ...(observation.selectedCheckoutCanonicalPath
+      ? { selectedCheckoutCanonicalPath: observation.selectedCheckoutCanonicalPath }
+      : {}),
     authorityCurrent,
     fresh: claim !== null,
     superseded: superseded || !generationCurrent,

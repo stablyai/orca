@@ -12,7 +12,7 @@ export type RemoteRuntimeRecoveryCause =
   | 'terminal-not-found'
   | 'reattaching'
 
-export type RemoteRuntimeRecoveryCopy = { title: string; body: string; retrying: boolean }
+type RemoteRuntimeRecoveryCopy = { title: string; body: string; retrying: boolean }
 
 export function paneRecoveryCause(
   state: Pick<VisiblePtyRecoveryState, 'cause' | 'waiting' | 'waitReason'>

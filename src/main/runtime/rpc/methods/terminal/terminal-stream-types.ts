@@ -1,11 +1,11 @@
-import type { TerminalOscLinkRange } from '../../../../../shared/terminal/links/terminal-osc-link-ranges'
-import type { TerminalSnapshotUnavailableReason } from '../../../../../shared/terminal/replay/terminal-snapshot-unavailability'
+import type { TerminalOscLinkRange } from '#shared/terminal/links/terminal-osc-link-ranges'
+import type { TerminalSnapshotUnavailableReason } from '#shared/terminal/replay/terminal-snapshot-unavailability'
 import type {
   TerminalOutputFrameChunk,
   TerminalOutputMeta
 } from '../../terminal/terminal-output-frame-chunks'
 import type { TerminalOutputBatcher } from './terminal-output-batcher'
-import type { TerminalReplyQueryScanState } from '../../../../../shared/terminal/protocol/queries/terminal-reply-query-scan'
+import type { TerminalReplyQueryScanState } from '#shared/terminal/protocol/queries/terminal-reply-query-scan'
 import type { YieldedTerminalQuery } from './terminal-multiplex-yielded-queries'
 
 export type SnapshotFrameOptions = {
@@ -97,6 +97,8 @@ export type TerminalMultiplexStream = {
   ackPendingOutput: TerminalOutputFrameChunk[]
   ackPendingOutputBytes: number
   ackPendingOutputOverflowed: boolean
+  /** Held output was dropped after the recovery image in flight was taken, so that image may miss it. */
+  ackRecoveryImageOutdated: boolean
   ackRecoverySnapshotInFlight: boolean
   // Output sent before the last recovery image and not yet acknowledged; the next image waits for it so images cannot stack up on a slow link.
   ackRecoveryAwaitedBytes: number

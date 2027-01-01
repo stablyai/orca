@@ -2,12 +2,14 @@ import { mintEdgeReceiptId } from '@orca-cloud/push-contract/edge-host-slot'
 import { PUSH_LIMITS } from '@orca-cloud/push-contract/push-limits'
 import type { PushNotification, PushSendResult } from '@orca-cloud/push-contract/send-messages'
 import { collapseIdFor } from '../../push/src/delivery/push-delivery-message'
-import { dismissalKey, shortHash, type ShardChange, type ShardState } from './shard-state'
+import type { SavedIds } from './saved-ids'
+import type { ShardChange, ShardState } from './shard-state'
 
 // Far above any real burst, and a small part of what a shard can hold.
 export const MAX_QUEUED_PER_HOST = 3000
 
-export type AcceptInput = {
+type AcceptInput = {
+  ids: SavedIds
   host: string
   registrationId: string
   notification: PushNotification
@@ -25,12 +27,12 @@ export function acceptAlert(
   input: AcceptInput,
   record: (change: ShardChange) => void
 ): PushSendResult {
-  const { host, registrationId, notification, hint, now } = input
+  const { ids, host, registrationId, notification, hint, now } = input
   const kind = notification.kind ?? 'alert'
-  const key = shortHash([host, kind, notification.notificationEpoch, notification.notificationSeq])
-  // Saved, so it leaves out the text: a hash of a short reply confirms a guess at it.
+  const key = ids.hash([host, kind, notification.notificationEpoch, notification.notificationSeq])
+  // Saved, so it leaves out the text, even though the hash is keyed.
   const { sound: _sound, kind: _kind, title: _title, body: _body, ...content } = notification
-  const print = shortHash({ kind, ...content })
+  const print = ids.hash({ kind, ...content })
   const saved = state.events.get(key)
   const refused = { registrationId, status: 'error' } as const
   if (saved && saved.print !== print) {
@@ -58,7 +60,7 @@ export function acceptAlert(
     }
   }
   const { notificationEpoch: epoch, notificationId } = notification
-  const dismissal = notificationId && dismissalKey(host, epoch, notificationId)
+  const dismissal = notificationId && ids.hash([host, epoch, notificationId])
   if (state.isDismissed({ notification, ...(dismissal && { dismissal }) })) {
     return { registrationId, status: 'queued' }
   }

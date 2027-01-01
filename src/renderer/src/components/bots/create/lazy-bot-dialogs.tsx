@@ -93,20 +93,26 @@ function BotDialogShell({
   children: (dismissRef: BotDialogDismissRef) => ReactNode
 }): React.JSX.Element {
   const [opener] = useState(botDialogOpener)
-  const dismissRef = useRef<(() => void) | null>(null)
+  const dismissRef: BotDialogDismissRef = useRef(null)
   return (
     <Dialog
       open
       onOpenChange={(open) => {
         if (!open) {
           // Loaded forms own draft cleanup and block dismissal while saving.
-          const dismiss = dismissRef.current ?? onClose
+          const dismiss = dismissRef.current?.dismiss ?? onClose
           dismiss()
         }
       }}
     >
       <DialogContent
         {...content}
+        onInteractOutside={(event) => {
+          // As `preventOutsideDismissWhenDirty`, which may not be handed a ref while rendering.
+          if (dismissRef.current?.hasUnsavedDraft) {
+            event.preventDefault()
+          }
+        }}
         onOpenAutoFocus={(event) => {
           if (
             event.target instanceof HTMLElement &&

@@ -10,12 +10,12 @@ import type {
 const line = (max: number) => z.string().trim().min(1).max(max)
 
 /** comes: as it is; changed: comes over with a change; already: a re-run found it here; stays: left behind. */
-export const BOT_IMPORT_PLAN_GROUPS = ['comes', 'changed', 'already', 'stays'] as const
+const BOT_IMPORT_PLAN_GROUPS = ['comes', 'changed', 'already', 'stays'] as const
 export type BotImportPlanGroup = (typeof BOT_IMPORT_PLAN_GROUPS)[number]
 
-export const BOT_IMPORT_PLAN_MAX_ITEMS = 40
+const BOT_IMPORT_PLAN_MAX_ITEMS = 40
 
-export const BotImportPlanItemSchema = lazyZodSchema(() =>
+const BotImportPlanItemSchema = lazyZodSchema(() =>
   z.object({
     group: z.enum(BOT_IMPORT_PLAN_GROUPS),
     /** What it is, in the owner's words: "3 schedules", "Who Molty is". */
@@ -39,14 +39,14 @@ export const BotImportPlanInputSchema = lazyZodSchema(() =>
     items: z.array(BotImportPlanItemSchema).min(1).max(BOT_IMPORT_PLAN_MAX_ITEMS)
   })
 )
-export type BotImportPlanInput = z.infer<typeof BotImportPlanInputSchema>
+type BotImportPlanInput = z.infer<typeof BotImportPlanInputSchema>
 
-export const BotImportPlanSchema = lazyZodSchema(() =>
+const BotImportPlanSchema = lazyZodSchema(() =>
   BotImportPlanInputSchema.extend({ botId: z.string().min(1) })
 )
 export type BotImportPlan = z.infer<typeof BotImportPlanSchema>
 
-export const BOT_IMPORT_DONE_KINDS = [
+const BOT_IMPORT_DONE_KINDS = [
   'soul',
   'memory',
   'abilities',
@@ -77,18 +77,18 @@ export const BotImportDoneInputSchema = lazyZodSchema(() =>
     paused: z.number().int().min(0).max(500)
   })
 )
-export type BotImportDoneInput = z.infer<typeof BotImportDoneInputSchema>
+type BotImportDoneInput = z.infer<typeof BotImportDoneInputSchema>
 
-export const BotImportDoneSchema = lazyZodSchema(() =>
+const BotImportDoneSchema = lazyZodSchema(() =>
   BotImportDoneInputSchema.extend({ botId: z.string().min(1) })
 )
 export type BotImportDone = z.infer<typeof BotImportDoneSchema>
 
-export const BOT_IMPORT_PLAN_PRESENTATION = 'bot-import-plan'
-export const BOT_IMPORT_DONE_PRESENTATION = 'bot-import-done'
+const BOT_IMPORT_PLAN_PRESENTATION = 'bot-import-plan'
+const BOT_IMPORT_DONE_PRESENTATION = 'bot-import-done'
 
 /** The plan as lines, for a client that can't draw the card; the bot reads its own plan back this way too. */
-export function botImportPlanText(plan: BotImportPlanInput): string {
+function botImportPlanText(plan: BotImportPlanInput): string {
   const items = (group: BotImportPlanGroup) =>
     plan.items
       .filter((item) => item.group === group)
@@ -107,7 +107,7 @@ export function botImportPlanText(plan: BotImportPlanInput): string {
   ].join('\n')
 }
 
-export function botImportDoneText(done: BotImportDoneInput): string {
+function botImportDoneText(done: BotImportDoneInput): string {
   return [
     `${done.name} came over from ${done.app}.`,
     ...done.created.map((entry) => `- ${entry.what}${entry.detail ? `: ${entry.detail}` : ''}`),

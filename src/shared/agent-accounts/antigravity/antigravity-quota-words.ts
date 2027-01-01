@@ -20,10 +20,11 @@ const EXECUTOR_PREFIX =
 export function isAntigravityModelQuotaStop(error: string): boolean {
   const line = error.replace(/^\u26a0 /, '')
   // The transport repeats the status after the message, even for transient failures.
-  const message = line.replace(EXECUTOR_PREFIX, '')
+  const message = line.replace(EXECUTOR_PREFIX, '').replace(EXECUTOR_429, '')
   return (
-    (EXECUTOR_429.test(line) || ANTIGRAVITY_QUOTA_SENTENCE.test(message)) &&
-    ANTIGRAVITY_QUOTA_WORDS.test(message) &&
+    (ANTIGRAVITY_QUOTA_SENTENCE.test(message) ||
+      (EXECUTOR_429.test(line) &&
+        /^(?:Quota exhausted for this model|You exceeded your current quota)\b/i.test(message))) &&
     !/(?:per[ _-]?minute|\/min(?:ute)?\b|\brpm\b)/i.test(line)
   )
 }

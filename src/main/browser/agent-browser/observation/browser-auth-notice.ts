@@ -2,12 +2,12 @@ import type { WebContents } from 'electron'
 import type {
   BrowserActionEffects,
   BrowserAuthNotice
-} from '../../../../shared/browser/runtime/runtime-browser-contracts'
+} from '#shared/browser/runtime/runtime-browser-contracts'
 import type {
   BrowserSessionProfile,
   BrowserSessionProfileSource
-} from '../../../../shared/browser/workspaces/browser-workspace-types'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+} from '#shared/browser/workspaces/browser-workspace-types'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { BrowserError } from '../../browser-error'
 import {
   matchSignInPageUrl,
@@ -169,7 +169,7 @@ function buildNotice(
 }
 
 /** Classifies a settled page into a factual auth notice without probing normal 200 pages. */
-export async function detectBrowserAuthNotice(input: {
+async function detectBrowserAuthNotice(input: {
   guest: WebContents
   url: string
   httpStatus: number | null

@@ -8,7 +8,7 @@ import {
 import { workspaceRouteHref } from '../../navigation/workspace-execution-host'
 import { taskRepoClient, taskRepoServer } from '../repositories/task-repo-host-routing'
 import { settingsRead } from '../../settings/mobile-settings-read-operations'
-import type { WorkspaceCreationForm } from './use-workspace-creation'
+import type { WorkspaceCreationModel } from './use-workspace-creation'
 import type { WorkspaceSshActions } from './use-mobile-tasks-workspace-ssh-state'
 import { connectionHostStatus } from '../../query/host-status-query'
 import { readAgentLaunchSupport } from '../../session/agent-launch/agent-launch-request'
@@ -22,16 +22,17 @@ import {
   pickWorkspaceAgent
 } from '../../new-workspace/creation/workspace-agent-selection'
 import { buildTaskWorkspaceCreateParams } from '../../new-workspace/creation/workspace-create-params'
-import { getUsableLinearBranchName } from '../../../../src/shared/new-workspace/workspace-source'
+import { getUsableLinearBranchName } from '#shared/new-workspace/workspace-source'
 import {
   createMayRunSetup,
   resolveCreateSetupApproval,
   type CreateSetupApproval
 } from '../../new-workspace/creation/setup-hook-trust'
 import { createdSetupReviewPrompt } from '../../new-workspace/creation/created-worktree-setup-review'
-import { setupHooksCreateSource } from '../../../../src/shared/worktree/setup-hooks-create-source'
+import { setupHooksCreateSource } from '#shared/worktree/setup-hooks-create-source'
 import { shouldResolveHostedReviewStartPoint } from '../../new-workspace/creation/hosted-review-start-point'
 import { useCallback } from 'react'
+import { taskItemResultKey } from '../item-detail/github-task-identity'
 import type { TaskWorkspaceCreateRequest } from '../mobile-tasks-project-workspace-types'
 import type { RuntimeTaskSettings } from '../mobile-tasks-view-state-types'
 import {
@@ -40,11 +41,12 @@ import {
 } from '../../new-workspace/source-selection/composer-source-base-resolve'
 
 export function useMobileTasksWorkspaceCreateActions(
-  model: WorkspaceCreationForm & WorkspaceSshActions
+  model: WorkspaceCreationModel & WorkspaceSshActions
 ) {
   const {
     client,
     ensureWorkspaceSshReady,
+    form,
     getWorkspaceTargetRepo,
     hostCapabilities,
     hostId,
@@ -55,21 +57,23 @@ export function useMobileTasksWorkspaceCreateActions(
     setActionItem,
     setCreatingKey,
     setError,
+    clearItemFailure,
+    setMergeMethodTaskItem,
     setOrcaYamlTrustPrompt,
+    setPendingHostedMerge,
+    setPendingHostedStateChange,
     setRuntimeTaskSettings,
     setSetupPrompt,
-    setWorkspaceAgent,
-    setWorkspaceAgentOverridden,
-    setWorkspaceCreateDraft,
+    setWorkspaceRepoPickerItem,
     taskStateHydrated,
     tasksSupported,
     trustedOrcaHooks,
-    workspaceDetectedAgentIds,
-    workspaceLastAutoName
+    updateForm,
+    workspaceDetectedAgentIds
   } = model
   const createWorkspace = useCallback(
     async (
-      request: TaskWorkspaceCreateRequest,
+      asked: TaskWorkspaceCreateRequest,
       approved?: { setup?: CreateSetupApproval; hostedStartPoint?: ComposerHostedBase }
     ): Promise<void> => {
       const {
@@ -82,17 +86,18 @@ export function useMobileTasksWorkspaceCreateActions(
         baseBranchOverride,
         branchNameOverride,
         sparseCheckoutOverride
-      } = request
+      } = asked
       if (!client || !tasksSupported || !taskStateHydrated) {
         return
       }
       setCreatingKey(item.key)
       setError('')
+      clearItemFailure(taskItemResultKey(item), 'create')
       try {
         const targetRepo = getWorkspaceTargetRepo(item, repoIdOverride)
         if (!targetRepo) {
           throw new Error(
-            item.provider === 'linear'
+            item.provider === 'linear' && !repoIdOverride
               ? translate(
                   'tasks.workspaceCreateDrawer.addRepository',
                   'Add a Git repository before creating a Linear workspace.'
@@ -100,6 +105,8 @@ export function useMobileTasksWorkspaceCreateActions(
               : translate('tasks.workspaceCreateDrawer.repositoryNotFound', 'Repository not found.')
           )
         }
+        // A setup question can outlive the repo list, so its answer goes to the repo it named or nowhere.
+        const request = { ...asked, repoIdOverride: targetRepo.id }
         await ensureWorkspaceSshReady(targetRepo)
         const readSetup = () => resolveCreateSetupDecision(targetRepo, setupOverride)
         const setupRead = readSetup()
@@ -130,8 +137,7 @@ export function useMobileTasksWorkspaceCreateActions(
           agentOverride !== 'blank' &&
           !isWorkspaceAgentEnabled(agentOverride, latestRuntimeTaskSettings.disabledTuiAgents)
         ) {
-          setWorkspaceAgent(selectedAgent)
-          setWorkspaceAgentOverridden(false)
+          updateForm({ agent: selectedAgent, agentOverridden: false })
           throw new Error('Selected agent is disabled. Choose an enabled agent before creating.')
         }
         // A dropped connection fails both reads; the retry waits for the reconnect.
@@ -149,7 +155,7 @@ export function useMobileTasksWorkspaceCreateActions(
         const setupDecision = setupResolution.decision
         const trimmedWorkspaceName = workspaceNameOverride?.trim() ?? ''
         const nameIsAutoManaged =
-          !trimmedWorkspaceName || trimmedWorkspaceName === workspaceLastAutoName
+          !trimmedWorkspaceName || trimmedWorkspaceName === form.lastAutoName
         let hostedStartPoint = approved?.hostedStartPoint
         if (
           !hostedStartPoint &&
@@ -171,7 +177,7 @@ export function useMobileTasksWorkspaceCreateActions(
         }
         const params = buildTaskWorkspaceCreateParams({
           item,
-          targetRepoId: targetRepo.id,
+          targetRepo,
           setupDecision,
           agent: selectedAgent,
           workspaceName: workspaceNameOverride,
@@ -186,7 +192,8 @@ export function useMobileTasksWorkspaceCreateActions(
               : hostedStartPoint?.branchNameOverride),
           pushTarget: hostedStartPoint?.pushTarget,
           sparseCheckout: sparseCheckoutOverride,
-          nameIsAutoManaged
+          nameIsAutoManaged,
+          jiraIssueKeyCasing: latestRuntimeTaskSettings.jiraIssueKeyCasing
         })
         let approvedSetup = approved?.setup
         // The checkout may lack setup the created branch has, so check whenever setup isn't skipped.
@@ -260,7 +267,13 @@ export function useMobileTasksWorkspaceCreateActions(
         }
         triggerSuccess()
         setActionItem(null)
-        setWorkspaceCreateDraft(null)
+        // Its page closes here, so an unanswered question about it would be left over the list.
+        setMergeMethodTaskItem(null)
+        setPendingHostedMerge(null)
+        setPendingHostedStateChange(null)
+        // This list is drawn above every screen, so it would cover the new session.
+        setWorkspaceRepoPickerItem(null)
+        updateForm({ target: null })
         setSetupPrompt(null)
         const open = (notice?: CreatedWorkspaceWarning) => {
           // Use the shared route builder so special characters in host ids are encoded for bridge validation.
@@ -294,13 +307,18 @@ export function useMobileTasksWorkspaceCreateActions(
         })
       } catch (err) {
         triggerError()
+        // The reason shows in the sheet under this question.
+        setSetupPrompt(null)
         setError(
           err instanceof Error
             ? err.message
-            : translate('tasks.worktreeCreateRetry.createFailed', 'Failed to create workspace')
+            : translate('tasks.worktreeCreateRetry.createFailed', 'Failed to create workspace'),
+          item,
+          'create'
         )
       } finally {
-        setCreatingKey(null)
+        // A newer create for another item may own the busy state by now.
+        setCreatingKey((key) => (key === item.key ? null : key))
       }
     },
     [
@@ -317,7 +335,7 @@ export function useMobileTasksWorkspaceCreateActions(
       tasksSupported,
       trustedOrcaHooks,
       workspaceDetectedAgentIds,
-      workspaceLastAutoName
+      form.lastAutoName
     ]
   )
   return { createWorkspace }

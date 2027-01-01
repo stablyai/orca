@@ -3,16 +3,19 @@ import type { StatusBarController } from '../composition/use-status-bar-controll
 
 export type StatusBarUsageView = Pick<
   StatusBarController,
+  | 'answeredUsageProviders'
   | 'anyFetching'
   | 'anyVisible'
   | 'availableUsageProviders'
-  | 'hasVisibleUsageMeters'
+  | 'expectedUsageProviders'
   | 'isEmptyUsageState'
   | 'isRefreshing'
+  | 'pendingUsageProviders'
   | 'remoteOwner'
   | 'rosterProviders'
   | 'showEmptyUsageCta'
   | 'statusBarUsageMode'
+  | 'usageLoading'
   | 'usageSurface'
   | 'usagePercentageDisplay'
 > & {

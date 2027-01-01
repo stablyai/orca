@@ -2,8 +2,8 @@ import { buildHookProcessCapture } from '../../agent-hooks/installation/scripts/
 import {
   buildPosixClaudeVSCodeHookGuardLines,
   buildWindowsClaudeVSCodeHookGuardLines
-} from '../../../shared/agent-launch/startup/claude-chat-entrypoint'
-import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
+} from '#shared/agent-launch/startup/claude-chat-entrypoint'
+import type { AgentHookSource } from '#shared/agent-hook-listener/transport/agent-hook-relay'
 import { buildWindowsAgentHookPostCommand } from '../../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import {
   buildPosixAgentHookPostCommand,
@@ -12,7 +12,7 @@ import {
 import {
   buildPosixScrubSafeEnvRestoreLines,
   buildWindowsScrubSafeEnvRestoreLines
-} from '../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
+} from '#shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import {
   buildPosixCursorReplayGuardLines,
   buildWindowsCursorReplayGuardLines
@@ -110,7 +110,14 @@ export function getManagedScript(
       : []),
     ...buildPosixClaudeBackgroundJobGuardLines(),
     ...buildPosixHookMetadataCacheLines(),
-    ...(source === 'claude' ? buildHookProcessCapture({ reuseOnToolEvents: decides }) : []),
+    ...(source === 'claude'
+      ? buildHookProcessCapture({
+          reuseOnToolEvents: decides,
+          // npm and pnpm installs name the macOS binary claude.exe.
+          agentExecutableGlob:
+            'claude|*/claude|claude.exe|*/claude.exe|claude-darwin-*|*/claude-darwin-*|*/claude/versions/[0-9]*'
+        })
+      : []),
     // Surviving PTYs need fresh endpoint coordinates; suppress errors and survive outer set -e.
     'if [ -n "$ORCA_AGENT_HOOK_ENDPOINT" ] && [ -r "$ORCA_AGENT_HOOK_ENDPOINT" ]; then',
     '  unset ORCA_AGENT_HOOK_TRANSPORT',

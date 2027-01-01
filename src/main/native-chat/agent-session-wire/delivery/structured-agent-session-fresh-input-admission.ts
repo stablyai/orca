@@ -1,8 +1,9 @@
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type {
-  LaunchToolsRefresh,
-  StructuredAgentSessionDeliveryLoopDeps
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
+import {
+  structuredAgentSessionPermissionRequiresAcquisition,
+  type LaunchToolsRefresh,
+  type StructuredAgentSessionDeliveryLoopDeps
 } from './structured-agent-session-delivery-loop-deps'
 import type { StructuredAgentSessionProviderChild } from '../host/structured-agent-session-host-types'
 import type {
@@ -53,8 +54,12 @@ export function createFreshInputAdmission(
       const mode = deps.immediatePermission?.(sessionId)
       if (
         mode &&
-        (deps.adapter.permissionModeRequiresAcquisition?.(sessionId, mode) ??
-          mode !== getBinding().permissionMode)
+        structuredAgentSessionPermissionRequiresAcquisition(
+          deps.adapter,
+          sessionId,
+          getBinding().permissionMode,
+          mode
+        )
       ) {
         return { kind: 'acquire' as const, reason: 'permission' as const }
       }

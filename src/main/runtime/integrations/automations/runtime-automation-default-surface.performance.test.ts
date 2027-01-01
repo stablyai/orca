@@ -50,7 +50,7 @@ it.each([
     return repos
   })
 
-  const created = await runtime.createAutomation({
+  const created = await runtime.parts.commands.automations.create({
     name: 'Check status',
     prompt: 'Check status',
     agentId: 'claude',

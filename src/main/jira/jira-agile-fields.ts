@@ -13,8 +13,10 @@ const discoveryExpiresAt = new Map<string, number>()
 const FAILED_DISCOVERY_RETRY_MS = 60_000
 const FIELD_CATALOG_TTL_MS = 10 * 60_000
 
-export function pickAgileFieldIds(fields: readonly JiraRecord[]): JiraAgileFieldIds {
+function pickAgileFieldIds(fields: readonly JiraRecord[]): JiraAgileFieldIds {
   const ids: JiraAgileFieldIds = {}
+  const currentEstimateIds: string[] = []
+  const otherEstimateIds: string[] = []
   for (const field of fields) {
     const custom = asString(asRecord(field.schema).custom)
     const id = asString(field.id)
@@ -24,15 +26,16 @@ export function pickAgileFieldIds(fields: readonly JiraRecord[]): JiraAgileField
     if (!ids.sprint && custom === SPRINT_FIELD_TYPE) {
       ids.sprint = id
     }
-    if (
-      custom === STORY_POINTS_TYPE ||
-      (custom === NUMBER_FIELD_TYPE && /story points?/i.test(asString(field.name)))
-    ) {
-      ids.storyPoints ??= []
-      if (!ids.storyPoints.includes(id)) {
-        ids.storyPoints.push(id)
-      }
+    const name = asString(field.name).trim()
+    const isNumber = custom === NUMBER_FIELD_TYPE
+    if (custom === STORY_POINTS_TYPE || (isNumber && /^story points?(?: estimate)?$/i.test(name))) {
+      currentEstimateIds.push(id)
+    } else if (isNumber && /story points?/i.test(name) && !/\boriginal\b/i.test(name)) {
+      otherEstimateIds.push(id)
     }
+  }
+  if (currentEstimateIds.length || otherEstimateIds.length) {
+    ids.storyPoints = [...new Set([...currentEstimateIds, ...otherEstimateIds])]
   }
   return ids
 }

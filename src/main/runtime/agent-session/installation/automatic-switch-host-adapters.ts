@@ -283,8 +283,9 @@ export function createHostAutomaticSwitchAdapters(
   // OpenCode and OpenCode 2 share one profile pool, so one adapter decides both.
   const openCode = dataAdapter('opencode', 'OpenCode')
   const devin = dataAdapter('devin', 'Devin')
+  const muse = dataAdapter('muse', 'Muse')
   onProfileSignIn((provider, id, signedIn) => {
-    const adapter = provider === 'opencode' ? openCode : devin
+    const adapter = provider === 'opencode' ? openCode : provider === 'devin' ? devin : muse
     if (signedIn) {
       adapter.signedIn(id)
     } else {
@@ -299,6 +300,7 @@ export function createHostAutomaticSwitchAdapters(
     ].map((adapter) => [adapter.provider, adapter] as const),
     ['opencode', openCode],
     ['opencode2', openCode],
-    ['devin', devin]
+    ['devin', devin],
+    ['muse', muse]
   ])
 }

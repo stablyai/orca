@@ -1,4 +1,4 @@
-import type { TerminalSnapshotUnavailableReason } from '../../../../../shared/terminal/replay/terminal-snapshot-unavailability'
+import type { TerminalSnapshotUnavailableReason } from '#shared/terminal/replay/terminal-snapshot-unavailability'
 
 export type RemoteRuntimeSnapshotImage = {
   data: string
@@ -24,7 +24,7 @@ export type RemoteRuntimeSnapshotHostRetryCause =
   | 'host-no-serializable-buffer'
 
 /** Transient causes decided entirely client-side: no request frame ever reached the host, so it answered nothing. */
-export type RemoteRuntimeSnapshotLocalRetryCause =
+type RemoteRuntimeSnapshotLocalRetryCause =
   | 'resync-in-flight'
   | 'stream-detached'
   | 'connection-not-ready'
@@ -37,7 +37,7 @@ export type RemoteRuntimeSnapshotRetryCause =
   | RemoteRuntimeSnapshotLocalRetryCause
 
 /** Final causes: the host answered and repeating this exact request cannot produce the buffer. */
-export type RemoteRuntimeSnapshotPermanentReason = 'exceeds-client-replay-limit'
+type RemoteRuntimeSnapshotPermanentReason = 'exceeds-client-replay-limit'
 
 export type RemoteRuntimeSnapshotAvailability =
   | { kind: 'snapshot' }
@@ -65,6 +65,7 @@ export type RemoteRuntimeSnapshotInfo = {
   terminalOwner?: 'shell'
   lastTitle?: string
   mode2031Subscribed?: boolean
+  pushedAfterOverflow: boolean
   requestId?: number
   truncated?: boolean
   unavailable?: TerminalSnapshotUnavailableReason

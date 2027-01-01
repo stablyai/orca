@@ -4,6 +4,8 @@ import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
 import { isAgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionBackgroundTaskStops } from '#shared/agent-status/child-work/agent-child-work-stop-targets'
+import { agentConversationCopyRefusal } from '../../native-chat/conversation-adoption/agent-conversation-copy-error'
+import { providerTimelineKeyPart } from '../../native-chat/agent-session-timeline/provider-timeline-identity'
 import * as providerErrors from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type {
   AgentSessionAcquisition,
@@ -25,11 +27,36 @@ import {
 import { listMuseMspMcpServers, runMuseMspMcpOperation } from './msp-mcp'
 import { isMspRecord, mintMspCommandId, mspSessionResumeResultSchema } from './msp-protocol'
 import { MuseMspSession, type MuseMspSessionDeps } from './msp-session'
+import { museResumeCursor } from './msp-session-lifecycle'
 
 const GENERATE_TEXT_TIMEOUT_MS = 45_000
 const FORK_TIMEOUT_MS = 30_000
 
-export type MuseMspSessionAdapterDeps = MuseMspSessionDeps & {
+function resolveMuseForkTurnId(providerSessionId: string, turnId?: string): string | null {
+  const raw = turnId?.trim()
+  if (!raw || raw.startsWith('m:')) {
+    return null
+  }
+  if (!raw.startsWith('p:')) {
+    return raw
+  }
+  const [, namespace, encoded, extra] = raw.split(':')
+  if (
+    extra !== undefined ||
+    namespace !== providerTimelineKeyPart(providerSessionId) ||
+    !encoded ||
+    encoded.includes('#')
+  ) {
+    return null
+  }
+  try {
+    return decodeURIComponent(encoded).trim() || null
+  } catch {
+    return null
+  }
+}
+
+type MuseMspSessionAdapterDeps = MuseMspSessionDeps & {
   resolveLaunch: (input: {
     identity: StructuredAgentSessionAcquireInput['identity']
     spawnToken: string
@@ -118,6 +145,7 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
     const session = this.requireSession(input.sessionId, input.fence)
     return session.open({
       signal: input.signal,
+      permissionMode: input.permissionMode,
       onStartingMcpServers: input.onStartingMcpServers
     })
   }
@@ -138,8 +166,14 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
       return { cancelled: false }
     }
     const turnId = (await input.resolveLiveTurnId?.()) ?? session.liveTurnId ?? input.turnId
-    const cancelled = await session.interruptTurn(turnId ?? undefined)
-    return { cancelled, ...(turnId ? { turnId } : {}) }
+    if (!turnId) {
+      return {
+        cancelled: false,
+        refusal: session.heldSends.size > 0 ? { turnMayOpen: true } : { turnNotRunning: true }
+      }
+    }
+    const cancelled = await session.interruptTurn(turnId)
+    return cancelled ? { cancelled: true, turnId } : { cancelled: false, refusal: {} }
   }
 
   supportsTurnInterrupt = (): boolean => true
@@ -147,19 +181,17 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
   interruptTurn: NonNullable<StructuredAgentSessionAdapter['interruptTurn']> = async (input) => {
     const session = this.requireSession(input.sessionId, input.fence)
     const cancelled = await session.interruptTurn(input.turnId)
-    return { cancelled, turnId: input.turnId }
+    return cancelled ? { cancelled: true, turnId: input.turnId } : { cancelled: false, refusal: {} }
   }
 
   routePromptCancel = (): { kind: 'dismiss' } => ({ kind: 'dismiss' })
 
-  answerPrompt: StructuredAgentSessionAdapter['answerPrompt'] = (input) => {
-    const session = this.requireSession(input.sessionId, input.fence)
-    return session.answerPrompt(input)
+  answerPrompt: StructuredAgentSessionAdapter['answerPrompt'] = async (input) => {
+    await this.requirePromptSession(input.sessionId, input.fence, input.itemId).answerPrompt(input)
   }
 
-  dismissPrompt: NonNullable<StructuredAgentSessionAdapter['dismissPrompt']> = (input) => {
-    const session = this.requireSession(input.sessionId, input.fence)
-    return session.dismissPrompt(input)
+  dismissPrompt: NonNullable<StructuredAgentSessionAdapter['dismissPrompt']> = async (input) => {
+    await this.requirePromptSession(input.sessionId, input.fence, input.itemId).dismissPrompt(input)
   }
 
   setOption: StructuredAgentSessionAdapter['setOption'] = (input) => {
@@ -181,9 +213,7 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
     if (!session) {
       return false
     }
-    // Switching between Ask (judge disabled) and Auto (judge enabled) requires a fresh process env.
-    const needsJudgeOff = mode === 'ask'
-    return needsJudgeOff !== session.launch.disableApprovalJudge
+    return session.requiresPermissionAcquisition(mode)
   }
 
   applyPermissionMode: NonNullable<StructuredAgentSessionAdapter['applyPermissionMode']> = async (
@@ -194,6 +224,8 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
   }
 
   runningPermissionMode = (sessionId: string) => this.sessions.get(sessionId)?.permissionMode
+  permissionReplacementUnverifiable = (sessionId: string): boolean =>
+    this.sessions.get(sessionId)?.permissionReplacementUnverifiable ?? false
 
   changeThreadGoal: NonNullable<StructuredAgentSessionAdapter['changeThreadGoal']> = async (
     input
@@ -206,7 +238,6 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
       connection: session.connection,
       sessionId: session.mspSessionId,
       change: input.change,
-      replacesGoal: input.replacesGoal,
       signal: input.signal
     })
   }
@@ -252,6 +283,19 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
   copyConversation: NonNullable<StructuredAgentSessionAdapter['copyConversation']> = async (
     input
   ) => {
+    input.signal?.throwIfAborted()
+    const lastTurnId = input.checkpoint
+      ? resolveMuseForkTurnId(input.providerSessionId, input.checkpoint.turnId)
+      : undefined
+    if (input.checkpoint && !lastTurnId) {
+      const refusal = agentConversationCopyRefusal(
+        'agent_session_operation_invalid',
+        { reason: 'savedConversationMissing' },
+        'Muse could not find the saved turn for this response. Open the chat again, then fork a response still in its history.'
+      )
+      refusal.refusal.createAttemptRefusedBeforeCommit = true
+      throw refusal
+    }
     const accountDir =
       isAgentSessionAccountHome(input.accountHome) && 'path' in input.accountHome
         ? input.accountHome.path
@@ -260,10 +304,15 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
     const connection =
       live && !live.connection.closed
         ? live.connection
-        : await this.openEphemeralConnection(accountDir, homedir(), true)
+        : await this.openEphemeralConnection(
+            accountDir,
+            homedir(),
+            true,
+            {},
+            { persistSessionLog: true }
+          )
     const ephemeral = !live || live.connection !== connection
     try {
-      const lastTurnId = input.checkpoint?.turnId
       const { result } = await connection.command(
         'session/fork',
         {
@@ -274,10 +323,13 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
         { timeoutMs: FORK_TIMEOUT_MS, signal: input.signal }
       )
       const parsed = mspSessionResumeResultSchema.parse(result)
+      await connection
+        .command('session/leave', { sessionId: parsed.session.sessionId }, { timeoutMs: 2_000 })
+        .catch(() => undefined)
       return {
         agent: 'muse',
         sessionId: parsed.session.sessionId,
-        resumeCursor: parsed.viewCursor
+        ...museResumeCursor(parsed.viewCursor)
       }
     } finally {
       if (ephemeral) {
@@ -433,11 +485,20 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
     return session
   }
 
+  private requirePromptSession(sessionId: string, fence: number, itemId: string): MuseMspSession {
+    const session = this.sessions.get(sessionId)
+    if (!session || session.input.fence !== fence || !session.mspSessionId) {
+      throw new providerErrors.AgentSessionPromptUnavailableError(itemId)
+    }
+    return session
+  }
+
   private async openEphemeralConnection(
     accountDir: string,
     cwd: string,
     experimentalApi: boolean,
-    handlers: Partial<Parameters<NonNullable<MuseMspSessionDeps['openConnection']>>[1]> = {}
+    handlers: Partial<Parameters<NonNullable<MuseMspSessionDeps['openConnection']>>[1]> = {},
+    options: { persistSessionLog?: boolean } = {}
   ): Promise<MspConnection> {
     const invocation = await resolveMuseMspInvocation({
       accountDir,
@@ -448,7 +509,11 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
     })
     const launch: ProviderProcessLaunch = {
       command: invocation.command,
-      args: [...invocation.prefixArgs, 'serve', '--no-session-log'],
+      args: [
+        ...invocation.prefixArgs,
+        'serve',
+        ...(options.persistSessionLog ? [] : ['--no-session-log'])
+      ],
       cwd,
       env: invocation.env
     }

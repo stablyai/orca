@@ -27,6 +27,8 @@ import {
   buildHeadlessSnapshotMetadata,
   buildHeadlessTerminalSnapshot
 } from './headless-emulator-snapshot'
+import { readReplySizedSnapshot, type ReplySnapshotOptions } from './reply-sized-snapshot'
+import { restoreOscLinks, type RestoredOscLinks } from './headless-osc-link-ranges'
 import { TerminalOscCwdTitleScanner } from './terminal-osc-cwd-title-scanner'
 import {
   installTerminalViewAttributeResponder,
@@ -36,6 +38,7 @@ import { installDeviceAttributesResponder } from './startup-device-attributes-re
 import type { TerminalSnapshot } from '../protocol/terminal-snapshot'
 import type { TerminalOscLinkRange } from '../../../shared/terminal/links/terminal-osc-link-ranges'
 import { readTerminalCursorLineContext } from '../../../shared/terminal/input/terminal-cursor-line-context'
+import type { TerminalPaneColumns } from '#shared/terminal/input/terminal-composer-draft'
 import type { TerminalGridReadOptions } from '../../../shared/terminal/viewport/terminal-line-applied-columns'
 import * as emulatorRows from './headless-terminal-rows'
 import { noteParsedOutput } from './quiet-output-memory-release'
@@ -81,7 +84,7 @@ export class HeadlessEmulator {
   private oscText: TerminalOscCwdTitleScanner
   private readonly pathFlavor?: 'posix' | 'win32'
   private readonly remotePosixFileUriAuthority: boolean
-  private restoredOscLinks: TerminalOscLinkRange[] = []
+  private restoredOscLinks?: RestoredOscLinks
   private disposed = false
   private pendingAsyncWrites = 0
   private writeGapGeneration = 0
@@ -328,7 +331,7 @@ export class HeadlessEmulator {
     if (this.disposed || (this.terminal.cols === cols && this.terminal.rows === rows)) {
       return
     }
-    this.restoredOscLinks = []
+    this.restoredOscLinks = undefined
     const writeSync = this.partialEscapeTail ? null : (data: string) => void this.writeSync(data)
     resizeLikeOwnPty(this.terminal, cols, rows, writeSync)
   }
@@ -355,8 +358,22 @@ export class HeadlessEmulator {
     )
   }
 
+  /** For daemon replies: drops the oldest rows that would push the reply over the wire limit. */
+  getReplySnapshot(opts: ReplySnapshotOptions = {}): TerminalSnapshot {
+    return readReplySizedSnapshot(
+      this.terminal,
+      this.serializer,
+      (scrollbackRows) => this.getSnapshot({ scrollbackRows }),
+      opts
+    )
+  }
+
   getSnapshotMetadata() {
     return buildHeadlessSnapshotMetadata(this.terminal, this.oscText.cwd, this.oscText.lastTitle)
+  }
+
+  get takesBracketedPaste(): boolean {
+    return this.terminal.modes.bracketedPasteMode
   }
 
   get isAlternateScreen(): boolean {
@@ -382,6 +399,16 @@ export class HeadlessEmulator {
 
   getVisibleRows(options?: TerminalGridReadOptions): emulatorRows.HeadlessTerminalRow[] {
     return emulatorRows.readHeadlessTerminalRows(this.terminal, undefined, options)
+  }
+
+  readPlaceholderPrefix(fromBottom: 0 | 1, expected: string): string | null {
+    return this.hasWriteGap
+      ? null
+      : emulatorRows.readHeadlessPlaceholderPrefix(this.terminal, fromBottom, expected)
+  }
+
+  getVisibleRowBesidePane(row: number, pane: TerminalPaneColumns, text: string): string {
+    return emulatorRows.readHeadlessTerminalRowBesidePane(this.terminal, row, pane, text)
   }
 
   getBufferTailRows(limit: number): emulatorRows.HeadlessTerminalRow[] {
@@ -433,11 +460,11 @@ export class HeadlessEmulator {
   }
 
   setRestoredOscLinks(links: TerminalOscLinkRange[] | undefined): void {
-    this.restoredOscLinks = links?.slice() ?? []
+    this.restoredOscLinks = restoreOscLinks(this.terminal, links)
   }
 
   clearScrollback(): void {
-    this.restoredOscLinks = []
+    this.restoredOscLinks = undefined
     this.terminal.clear()
   }
 

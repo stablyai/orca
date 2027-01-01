@@ -1,10 +1,12 @@
 // A group's Items filter, as a page in its drawer: which bots, which room (or all their work), and
 // Needs you only, as the desktop's group filter offers them.
-import { ScrollView, View } from 'react-native'
+import { useRef } from 'react'
+import { ScrollView, type ScrollViewInstance, View } from 'react-native'
 import { X } from 'lucide-react-native'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { MobileSwitch } from '../components/controls/MobileSwitch'
 import { FilterChip } from '../components/nav-bar/FilterChip'
+import { SheetTopFade } from '../components/bottom-drawer/sheet-top-fade'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { spacing } from '../theme/mobile-theme'
@@ -22,6 +24,7 @@ export function MobileBotGroupItemsFilter({
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const list = useRef<ScrollViewInstance>(null)
   const { members, botIds, setBotIds, needsYouOnly, setNeedsYouOnly, clearFilter } = read
   return (
     <View style={styles.page}>
@@ -29,11 +32,13 @@ export function MobileBotGroupItemsFilter({
         title={t('bots.items.filter.label', 'Filter items')}
         leading={{
           label: t('bots.items.filter.clearAll', 'Clear filters'),
+          symbol: 'reset',
           onPress: clearFilter
         }}
-        trailing={{ label: t('common.done', 'Done'), onPress: onDone }}
+        trailing={{ label: t('common.done', 'Done'), symbol: 'check', onPress: onDone }}
       />
-      <ScrollView style={styles.root} contentContainerStyle={styles.scrollContent}>
+      <SheetTopFade list={list} />
+      <ScrollView ref={list} style={styles.root} contentContainerStyle={styles.scrollContent}>
         <SectionHeader title={t('bots.groups.items.filterShow', 'Show items from')} first />
         <ListGroup>
           <ListRow
