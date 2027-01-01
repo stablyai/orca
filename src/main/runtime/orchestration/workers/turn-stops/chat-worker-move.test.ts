@@ -63,6 +63,9 @@ for (const waiting of [false, true]) {
         return
       }
       if (outcome === 'late acceptance') {
+        await eventually(async () =>
+          expect((await rig.submission(w.input.operationId))?.handedOverAt).toBeDefined()
+        )
         controller.abort()
         expect((await pending).outcome).toBe('interrupted-unconfirmed')
         expect(w.mail()).toEqual([])
