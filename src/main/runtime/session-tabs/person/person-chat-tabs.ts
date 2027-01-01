@@ -156,6 +156,15 @@ export class PersonChatTabs {
     return this.host.saveChanges(list, [{ close: sessionId, tabId }])
   }
 
+  /** Closes the chats a person may no longer see, opened while they saw them all. */
+  closeUnseen(list: PersonWorkspaceKey, sees: (sessionId: string) => boolean): void {
+    for (const sessionId of this.teammateHeldSessionIds()) {
+      if (this.holds(list, sessionId) && !sees(sessionId)) {
+        void this.close(list, sessionId)
+      }
+    }
+  }
+
   /** A person's own workspace in their agent's Home; null for the owner and everywhere else. */
   listOf(person: TabPerson, worktreeId: string): PersonWorkspaceKey | null {
     const list = personTabListOf(this.host.agents(), worktreeId, person)

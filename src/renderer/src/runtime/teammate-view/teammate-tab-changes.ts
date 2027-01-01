@@ -33,7 +33,8 @@ type TeammateTabChanges = {
 }
 
 /** What readers see: a fresh object per change, so a render keeps the one it read. */
-let published: TeammateTabChanges = { fresh: new Set(), changedAt: new Map() }
+const NO_CHANGES: TeammateTabChanges = { fresh: new Set(), changedAt: new Map() }
+let published = NO_CHANGES
 
 function publish(): void {
   published = { fresh: new Set(freshKeys), changedAt: new Map(changedAtByKey) }
@@ -179,7 +180,7 @@ function watch(key: PersonWorkspaceKey, target: RuntimeClientTarget): () => void
   }
 }
 
-/** Watches these workspaces while mounted. */
+/** Watches these workspaces while mounted; watching none says nothing of what was seen before. */
 export function useTeammateTabChanges(
   keys: readonly PersonWorkspaceKey[],
   target: RuntimeClientTarget
@@ -200,5 +201,5 @@ export function useTeammateTabChanges(
       }
     }
   }, [joined, host])
-  return useSyncExternalStore(listeners.subscribe, () => published)
+  return useSyncExternalStore(listeners.subscribe, () => (joined ? published : NO_CHANGES))
 }

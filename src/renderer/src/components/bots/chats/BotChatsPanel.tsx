@@ -95,6 +95,7 @@ export function BotChatsTab({
   const [savedPick, setPick] = useBotPersonFilter(`chats:${botRefKey(bot)}`)
   const picksPeople = seesOthersWorkspaces(bot)
   const picked = picksPeople ? savedPick : null
+  const picker = picksPeople ? entries : null
   // The viewer's own chats until another pick; a person no longer shared with falls back to it.
   const pick = botPersonPick(entries, picked)
   const own = entries?.[0] !== undefined && sameBotPersonPick(pick, entries[0].pick)
@@ -235,9 +236,7 @@ export function BotChatsTab({
               aria-label={searchLabel}
               density="compact"
               inset="leadingIcon"
-              adornment={
-                entries && query ? 'shortcutStatic' : entries || query ? 'trailing' : 'none'
-              }
+              adornment={picker && query ? 'shortcutStatic' : picker || query ? 'trailing' : 'none'}
               disabled={offline}
             />
             {query ? (
@@ -250,7 +249,7 @@ export function BotChatsTab({
                     aria-label={clearLabel}
                     className={cn(
                       'absolute top-1/2 size-5.5 -translate-y-1/2',
-                      entries ? 'right-6' : 'right-0.5'
+                      picker ? 'right-6' : 'right-0.5'
                     )}
                     onClick={clearSearch}
                   >
@@ -260,9 +259,9 @@ export function BotChatsTab({
                 <TooltipContent side="bottom">{clearLabel}</TooltipContent>
               </Tooltip>
             ) : null}
-            {entries && picksPeople ? (
+            {picker ? (
               <BotChatsPersonFilter
-                entries={entries}
+                entries={picker}
                 pick={pick}
                 onPick={(next) => {
                   if (!sameBotPersonPick(next, pick)) {

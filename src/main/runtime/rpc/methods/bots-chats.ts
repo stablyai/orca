@@ -35,7 +35,13 @@ const BOT_CHATS_METHOD = defineMethod({
       : (caller ?? (params.botId ? params.callerSessionId : undefined))
     const sees = scope
       ? scope.member && ((chat: BotChatRow) => botShareSeesChat(runtime, scope, chat.id))
-      : caller && callerBot && (await chatsOfMembersTurn(runtime, caller, callerBot.id))
+      : context.pairedDeviceId === undefined &&
+        (await chatsOfMembersTurn(
+          runtime,
+          caller,
+          callerBot?.id,
+          context.orchestrationCompatibilityEvidence
+        ))
     const chats = await readBotChats(
       runtime,
       bot,

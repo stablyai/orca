@@ -74,13 +74,26 @@ async function onlyHeldOfHelper(
 }
 
 /** Which chats a team's bot lists for its turn: null for all, when somebody who may see them all is
- *  known to have written it; else the asking chat, and those of the Members who wrote. */
+ *  known to have written it; else the asking chat, and those of the Members who wrote. A helper outside
+ *  any bot's home (no `botId`) gets a Member's alone only when it is known to work for them alone. */
 export async function chatsOfMembersTurn(
   runtime: OrcaRuntimeService,
-  sessionId: string,
-  botId: string
+  sessionId: string | undefined,
+  botId: string | undefined,
+  terminal?: OrchestrationCompatibilityEvidence
 ): Promise<((chat: BotChatRow) => boolean) | null> {
   const { shareRoles } = runtime.parts.bots.records
+  const seesOf = (people: readonly BotRequestPerson[]) => {
+    const accounts = people.flatMap((person) => accountOf(person, true) ?? [])
+    return (chat: BotChatRow) => {
+      const person = chat.homeOf ?? workPersonOfSession(runtime, chat.id)
+      return chat.self || accounts.some((accountId) => isWorkOf(person, { accountId }))
+    }
+  }
+  if (!sessionId || !botId) {
+    const held = await onlyHeldOfHelper(runtime, sessionId, terminal)
+    return held && seesOf(held.people)
+  }
   if (shareRoles.readable() && !shareRoles.teamOf(botId)) {
     return null
   }
@@ -91,11 +104,7 @@ export async function chatsOfMembersTurn(
   if (wrote.some((asker) => asker.kind !== 'unknown' && !held.has(asker))) {
     return null
   }
-  const accounts = people.flatMap((person) => accountOf(person, true) ?? [])
-  return (chat) => {
-    const person = chat.homeOf ?? workPersonOfSession(runtime, chat.id)
-    return chat.self || accounts.some((accountId) => isWorkOf(person, { accountId }))
-  }
+  return seesOf(people)
 }
 
 /** Everyone held to a Member's rule with any part in the chat's newest turn. Throws when it can't be read. */

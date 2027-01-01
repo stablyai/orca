@@ -35,9 +35,11 @@ export async function readTeammateWorkspaceSet(
   scope: BotShareCallerScope
 ): Promise<AgentWorkspaceSet> {
   const set = await catalog.readAgentWorkspaceSet(scope.botId)
-  return set && scope.member
-    ? { ...set, keys: new Set([set.homeKey]), repoIds: new Set() }
-    : (set ?? NO_WORKSPACES)
+  if (!set || !scope.member) {
+    return set ?? NO_WORKSPACES
+  }
+  const groupIds = new Set(set.homeGroupId ? [set.homeGroupId] : [])
+  return { homeKey: set.homeKey, keys: new Set([set.homeKey]), repoIds: new Set(), groupIds }
 }
 
 /** A tracker for the stream, read once; built before the stream listens so a new worker workspace is
