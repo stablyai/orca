@@ -29084,6 +29084,12 @@
       "openBrowser": "Open browser",
       "approveAccess": "Orca adds the account after you approve access.",
       "copyLinkDetail": "Open it in another browser.",
+      "downloadFailed": "Couldn't download {{agent}}",
+      "downloadNeedsSpace": "{{agent}} needs {{size}} of free disk space",
+      "downloadNetwork": "Check your network connection or proxy, then try again.",
+      "installFailed": "Couldn't install {{agent}} CLI",
+      "installing": "Installing {{agent}} CLI",
+      "installToContinue": "Install {{agent}} CLI to continue",
       "googleCode": "Enter the code from Google"
     },
     "automaticSwitchReason": {

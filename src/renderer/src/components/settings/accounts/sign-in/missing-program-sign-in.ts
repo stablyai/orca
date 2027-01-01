@@ -1,6 +1,9 @@
 import { createListenerSet } from '#shared/collections/listener-set'
+import { errorMessage } from '#shared/errors/error-message'
 import type { ManagedRuntimeInstallFailure } from '#shared/agent-launch/installation/managed-runtime-install'
 import type { HostAccountSignInProvider } from '#shared/agent-accounts/host-account-sign-in-types'
+import type { AccountSignInResultProps } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
+import { track } from '@/diagnostics/telemetry/telemetry'
 import {
   cancelManagedRuntimeInstall,
   installManagedRuntime,
@@ -10,15 +13,17 @@ import {
   type ManagedRuntimeInstallSubject
 } from '@/runtime/hosts/installation/managed-runtime-install-status'
 
+type DownloadFailure = { cause?: ManagedRuntimeInstallFailure }
+
 /** What Add does about a program this computer lacks. `download`: Orca's own copy, for an agent
  *  opened as a chat. `install`: the maker's installer, for one opened in a terminal. */
 export type MissingProgramStep =
-  | { kind: 'download'; failure?: { message: string; cause?: ManagedRuntimeInstallFailure } }
+  | { kind: 'download'; failure?: DownloadFailure }
   /** `attempt` tells one run of the installer from the next. */
   | { kind: 'install'; phase: 'offered' | 'running' | 'failed'; attempt: number }
 
 export type MissingProgramRun = {
-  step: MissingProgramStep | null
+  step: MissingProgramStep
   /** Install, or Try again. */
   proceed: () => void
   /** The installer's command ended; the next sign-in finds out whether it worked. */
@@ -42,55 +47,77 @@ export const programSubject = (agent: HostAccountSignInProvider): ManagedRuntime
 export async function signInGettingProgram<T>(input: {
   agent: HostAccountSignInProvider
   opensAsChat: boolean
+  way: AccountSignInResultProps['way']
   isMissing: (error: unknown) => boolean
   signIn: () => Promise<T>
-  show: (run: MissingProgramRun) => void
+  show: (run: MissingProgramRun | null) => void
   signal: AbortSignal
 }): Promise<T> {
   const { agent, signal, show } = input
   const presses = createListenerSet()
-  const ends = createListenerSet()
   const next = (listeners: typeof presses) =>
     untilAborted<void>(signal, (done) => listeners.subscribe(() => done()))
-  const present = (step: MissingProgramStep | null) =>
-    show({ step, proceed: presses.notify, installerEnded: ends.notify })
-  let tried = 0
-  for (;;) {
-    const found = tried > 0 ? setTimeout(() => present(null), FOUND_AFTER_MS) : undefined
+  let working = true
+  const present = (step: MissingProgramStep, installerEnded = () => {}): void => {
+    working = step.kind === 'download' ? !step.failure : step.phase === 'running'
+    show({ step, proceed: presses.notify, installerEnded })
+  }
+  const download = async (missedAgain: boolean): Promise<void> => {
+    // Orca's copy is there and still not found, which another look at the disk may repair.
+    let failure: DownloadFailure | null = missedAgain ? {} : await downloadProgram(agent, signal)
+    while (failure) {
+      const pressed = next(presses)
+      present({ kind: 'download', failure })
+      await pressed
+      present({ kind: 'download' })
+      failure = await downloadProgram(agent, signal)
+    }
+    show(null)
+  }
+  const install = async (attempt: number): Promise<void> => {
+    const pressed = next(presses)
+    present({ kind: 'install', phase: attempt > 1 ? 'failed' : 'offered', attempt: attempt - 1 })
+    await pressed
+    // Its own, so the end of an earlier terminal can't end this one.
+    const ends = createListenerSet()
+    const ended = next(ends)
+    present({ kind: 'install', phase: 'running', attempt }, ends.notify)
+    await ended
+  }
+  for (let attempt = 1; ; attempt += 1) {
+    const found =
+      attempt > 1 && !input.opensAsChat ? setTimeout(() => show(null), FOUND_AFTER_MS) : undefined
     try {
       return await input.signIn()
     } catch (error) {
-      if (signal.aborted || !input.isMissing(error)) {
-        throw error
-      }
-      if (input.opensAsChat && tried) {
-        // Orca's copy is there and still not found, so another download would not help.
+      if (!input.isMissing(error)) {
         throw error
       }
     } finally {
       clearTimeout(found)
     }
-    if (input.opensAsChat) {
-      for (;;) {
-        present({ kind: 'download' })
-        const failure = await downloadProgram(agent, signal)
-        if (!failure) {
-          break
+    try {
+      signal.throwIfAborted()
+      if (input.opensAsChat) {
+        if (attempt === 1) {
+          present({ kind: 'download' })
         }
-        const pressed = next(presses)
-        present({ kind: 'download', failure })
-        await pressed
+        await download(attempt > 1)
+      } else {
+        await install(attempt)
       }
-    } else {
-      const pressed = next(presses)
-      present({ kind: 'install', phase: tried ? 'failed' : 'offered', attempt: tried })
-      await pressed
-      const ended = next(ends)
-      present({ kind: 'install', phase: 'running', attempt: tried + 1 })
-      await ended
+      signal.throwIfAborted()
+    } catch (error) {
+      // Main leaves a miss uncounted because this goes on; it ends here instead.
+      track('account_sign_in_result', {
+        provider: agent,
+        kind: 'add',
+        way: input.way,
+        runtime: 'local',
+        ...(working ? { result: 'cancelled' } : { result: 'error', reason: 'cli_missing' })
+      })
+      throw error
     }
-    tried += 1
-    signal.throwIfAborted()
   }
 }
 
@@ -98,23 +125,35 @@ export async function signInGettingProgram<T>(input: {
 async function downloadProgram(
   agent: HostAccountSignInProvider,
   signal: AbortSignal
-): Promise<{ message: string; cause?: ManagedRuntimeInstallFailure } | null> {
+): Promise<DownloadFailure | null> {
   const subject = programSubject(agent)
   const read = () => {
     const snapshot = readManagedRuntimeInstall(subject)
     return snapshot.kind === 'known' ? snapshot.state.operation : null
   }
   const release = observeManagedRuntimeInstall(subject)
+  const ended = (
+    result: 'ok' | 'failed' | 'cancelled',
+    cause?: ManagedRuntimeInstallFailure
+  ): void =>
+    track('account_program_result', {
+      provider: agent,
+      program: 'orca_copy',
+      result,
+      ...(result === 'failed' && { reason: cause?.code ?? 'other' })
+    })
   try {
     const before = read()
     const running = before && !SETTLED.has(before.phase) ? before.id : null
-    let id: string | null
     try {
-      id = await installManagedRuntime(subject)
+      await installManagedRuntime(subject)
     } catch (error) {
       signal.throwIfAborted()
-      return { message: error instanceof Error ? error.message : String(error) }
+      console.warn(`[account-sign-in] ${agent} download refused:`, errorMessage(error))
+      ended('failed')
+      return {}
     }
+    const id = read()?.id
     // Someone else's download, joined from Settings or a chat, is theirs to cancel.
     const cancel = () => {
       if (id && id !== running) {
@@ -123,14 +162,13 @@ async function downloadProgram(
     }
     if (signal.aborted) {
       cancel()
-      signal.throwIfAborted()
     }
     signal.addEventListener('abort', cancel, { once: true })
     try {
-      const ended = await untilAborted<ReturnType<typeof read>>(signal, (done) => {
+      const last = await untilAborted<ReturnType<typeof read>>(signal, (done) => {
         const check = () => {
           const operation = read()
-          if (operation && (operation.id !== id || SETTLED.has(operation.phase))) {
+          if (!operation || operation.id !== id || SETTLED.has(operation.phase)) {
             done(operation)
           }
         }
@@ -138,12 +176,22 @@ async function downloadProgram(
         check()
         return stop
       })
-      return ended?.phase === 'succeeded'
-        ? null
-        : { message: ended?.error ?? '', ...(ended?.failure && { cause: ended.failure }) }
+      if (last?.phase === 'succeeded') {
+        ended('ok')
+        return null
+      }
+      if (last?.phase === 'cancelled') {
+        ended('cancelled')
+        return {}
+      }
+      ended('failed', last?.failure)
+      return last?.failure ? { cause: last.failure } : {}
     } finally {
       signal.removeEventListener('abort', cancel)
     }
+  } catch (error) {
+    ended('cancelled')
+    throw error
   } finally {
     release()
   }
@@ -153,8 +201,11 @@ function untilAborted<T>(
   signal: AbortSignal,
   wait: (done: (value: T) => void) => () => void
 ): Promise<T> {
-  signal.throwIfAborted()
   const { promise, resolve, reject } = Promise.withResolvers<T>()
+  if (signal.aborted) {
+    reject(signal.reason)
+    return promise
+  }
   const abort = () => reject(signal.reason)
   signal.addEventListener('abort', abort, { once: true })
   const stop = wait(resolve)

@@ -29130,6 +29130,12 @@
       "openBrowser": "브라우저 열기",
       "approveAccess": "액세스를 허용하면 Orca에 계정이 추가됩니다.",
       "copyLinkDetail": "다른 브라우저에서 엽니다.",
+      "downloadFailed": "{{agent}}을(를) 다운로드하지 못했습니다",
+      "downloadNeedsSpace": "{{agent}}에 {{size}}의 여유 디스크 공간이 필요합니다",
+      "downloadNetwork": "네트워크 연결이나 프록시를 확인한 후 다시 시도하세요.",
+      "installFailed": "{{agent}} CLI를 설치하지 못했습니다",
+      "installing": "{{agent}} CLI 설치 중",
+      "installToContinue": "계속하려면 {{agent}} CLI를 설치하세요",
       "googleCode": "Google에서 받은 코드 입력"
     },
     "mistralVibe": {

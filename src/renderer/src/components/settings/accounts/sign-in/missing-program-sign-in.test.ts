@@ -5,7 +5,7 @@ import { signInGettingProgram, type MissingProgramRun } from './missing-program-
 const host = vi.hoisted(() => ({
   operation: null as ManagedRuntimeOperation | null,
   listeners: new Set<() => void>(),
-  install: vi.fn<() => Promise<string | null>>(),
+  install: vi.fn<() => Promise<void>>(),
   cancel: vi.fn<(subject: unknown, id: string) => Promise<void>>(async () => {})
 }))
 vi.mock('@/runtime/hosts/installation/managed-runtime-install-status', () => ({
@@ -19,9 +19,16 @@ vi.mock('@/runtime/hosts/installation/managed-runtime-install-status', () => ({
   }
 }))
 
+const counted = vi.hoisted(() => vi.fn())
+vi.mock('@/diagnostics/telemetry/telemetry', () => ({ track: counted }))
+
 const missing = new Error('missing')
-const publish = (id: string, phase: ManagedRuntimeOperation['phase'], error?: string) => {
-  host.operation = { id, kind: 'install', phase, downloadedBytes: 0, totalBytes: null, error }
+const publish = (
+  id: string,
+  phase: ManagedRuntimeOperation['phase'],
+  failure?: ManagedRuntimeOperation['failure']
+) => {
+  host.operation = { id, kind: 'install', phase, downloadedBytes: 0, totalBytes: null, failure }
   host.listeners.forEach((listener) => listener())
 }
 
@@ -33,10 +40,11 @@ function start(opensAsChat: boolean, answers: ('missing' | 'ok')[]) {
     }
     return 'account'
   })
-  const shown: MissingProgramRun[] = []
+  const shown: (MissingProgramRun | null)[] = []
   const result = signInGettingProgram({
     agent: 'claude',
     opensAsChat,
+    way: 'copy_link',
     isMissing: (error) => error === missing,
     signIn,
     show: (run) => shown.push(run),
@@ -50,9 +58,9 @@ beforeEach(() => {
   host.operation = null
   host.install.mockReset().mockImplementation(async () => {
     publish('run', 'downloading')
-    return 'run'
   })
   host.cancel.mockClear()
+  counted.mockClear()
 })
 
 // Installs software on the person's computer, so it must wait for their press.
@@ -72,9 +80,9 @@ it('downloads for a chat agent, offers another try after a failure, then signs i
   const flow = start(true, ['missing', 'ok'])
   await vi.waitFor(() => expect(host.install).toHaveBeenCalledTimes(1))
   await vi.waitFor(() => expect(host.listeners.size).toBe(1))
-  publish('run', 'failed', 'offline')
+  publish('run', 'failed', { code: 'network' })
   await vi.waitFor(() =>
-    expect(flow.last()?.step).toMatchObject({ failure: { message: 'offline' } })
+    expect(flow.last()?.step).toMatchObject({ failure: { cause: { code: 'network' } } })
   )
   expect(flow.signIn).toHaveBeenCalledTimes(1)
   flow.last()?.proceed()
@@ -83,6 +91,11 @@ it('downloads for a chat agent, offers another try after a failure, then signs i
   publish('run', 'succeeded')
   await expect(flow.result).resolves.toBe('account')
   expect(flow.signIn).toHaveBeenCalledTimes(2)
+  // Main counts the sign-in that got an account, so the missed look must not count as well.
+  expect(counted.mock.calls.map(([name, props]) => [name, props.result])).toEqual([
+    ['account_program_result', 'failed'],
+    ['account_program_result', 'ok']
+  ])
 })
 
 it.each([

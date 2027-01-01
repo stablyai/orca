@@ -132,10 +132,14 @@ export class ClaudeAccountService {
     withClaudeSystemDefaultSignInStatus(state, () => this.runtimeAuth.router.systemDefaultHome())
 
   addAccount(
-    target: ClaudeAccountSelectionTarget = {},
+    target: ClaudeAccountSelectionTarget & { getsMissingProgram?: boolean } = {},
     copyLink = false
   ): Promise<ClaudeRateLimitAccountsState> {
-    return this.signInHidden({ runtime: target.runtime, wslDistro: target.wslDistro }, copyLink)
+    return this.signInHidden(
+      { runtime: target.runtime, wslDistro: target.wslDistro },
+      copyLink,
+      target.getsMissingProgram
+    )
   }
 
   reauthenticateAccount(
@@ -335,7 +339,8 @@ export class ClaudeAccountService {
 
   private signInHidden(
     request: ClaudeSignInRequest,
-    copyLink: boolean
+    copyLink: boolean,
+    getsMissingProgram = false
   ): Promise<ClaudeRateLimitAccountsState> {
     const attempt = this.signIn.begin()
     // Expose the link promise before queueing so the renderer can request it immediately.
@@ -355,7 +360,11 @@ export class ClaudeAccountService {
             signInLink?.resolve
           )
         })
-      return attempt.watch(copyLink ? 'copy_link' : 'browser', request, done)
+      return attempt.watch(
+        copyLink ? 'copy_link' : 'browser',
+        { ...request, getsMissingProgram },
+        done
+      )
     })
     return queued.finally(() => {
       attempt.end()

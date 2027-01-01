@@ -20,6 +20,8 @@ export type CodexAccountsApi = {
   list: () => Promise<CodexRateLimitAccountsState>
   add: (args?: {
     copyLink?: boolean
+    /** The caller gets a missing program itself and signs in again, so a miss is not the end. */
+    getsMissingProgram?: boolean
     runtime?: 'host' | 'wsl'
     wslDistro?: string | null
   }) => Promise<CodexRateLimitAccountsState>
@@ -62,6 +64,8 @@ export type ClaudeAccountsApi = {
     wslDistro?: string | null
     /** Copy the sign-in link instead of opening the default browser. */
     copyLink?: boolean
+    /** The caller gets a missing program itself and signs in again, so a miss is not the end. */
+    getsMissingProgram?: boolean
   }) => Promise<ClaudeRateLimitAccountsState>
   cancelPendingLogin: () => Promise<boolean>
   reauthenticate: (args: {

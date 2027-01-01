@@ -9,7 +9,7 @@ import { track } from './client'
 
 type Result = Props['result']
 export type SignInOutcome = Exclude<Result, 'ok'>
-type Target = { accountId?: string; runtime?: string }
+type Target = { accountId?: string; runtime?: string; getsMissingProgram?: boolean }
 type Stoppable = { signal: AbortSignal; stopped?: () => string | null }
 type AccountRow = { id: string; managedAuthRuntime?: string; managedHomeRuntime?: string }
 const EARLY = [CLAUDE_EARLY, codex.CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE]
@@ -132,8 +132,13 @@ export function createSignInTracker(
         attempt.finish('ok')
         return res
       } catch (err) {
+        const reason = signInReason(err)
+        // The window goes on to get the program, signs in again and counts an Add that ends before that.
+        if (t.getsMissingProgram && raw !== 'wsl' && reason === 'cli_missing') {
+          throw err
+        }
         const wasReplaced = replaced || ch?.signal.reason === SIGN_IN_REPLACED
-        attempt.finish(classifySignInError(err, wasReplaced, ch?.stopped?.()), signInReason(err))
+        attempt.finish(classifySignInError(err, wasReplaced, ch?.stopped?.()), reason)
         throw err
       }
     }

@@ -29974,6 +29974,12 @@
       "openBrowser": "Abrir navegador",
       "approveAccess": "O Orca adiciona a conta após você autorizar o acesso.",
       "copyLinkDetail": "Abra em outro navegador.",
+      "downloadFailed": "Não foi possível baixar {{agent}}",
+      "downloadNeedsSpace": "{{agent}} precisa de {{size}} de espaço livre em disco",
+      "downloadNetwork": "Verifique sua conexão de rede ou o proxy e tente novamente.",
+      "installFailed": "Não foi possível instalar o {{agent}} CLI",
+      "installing": "Instalando o {{agent}} CLI",
+      "installToContinue": "Instale o {{agent}} CLI para continuar",
       "googleCode": "Digite o código do Google"
     },
     "mistralVibe": {

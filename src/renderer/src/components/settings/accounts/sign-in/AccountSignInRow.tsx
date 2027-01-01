@@ -9,6 +9,7 @@ import { UserRoundPlus, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { ConnectorPageBrowserPicker } from '@/components/bots/connectors/ConnectorPageBrowserPicker'
 import { copySignInLink } from './copy-sign-in-link'
+import type { MissingProgramParts } from './MissingProgramStep'
 import { AccountRowActionButton } from '../provider-account-list'
 
 function Step({ children }: { children: ReactNode }) {
@@ -27,6 +28,7 @@ export function AccountSignInRow({
   onLinkUsed,
   codeForm,
   renewal = false,
+  program = null,
   verifying = false,
   cancelDisabled = false
 }: {
@@ -38,6 +40,8 @@ export function AccountSignInRow({
   onLinkUsed?: () => void
   codeForm?: ReactNode
   renewal?: boolean
+  /** The program this sign-in needs is being fetched first. */
+  program?: MissingProgramParts | null
   verifying?: boolean
   cancelDisabled?: boolean
 }) {
@@ -77,39 +81,42 @@ export function AccountSignInRow({
             {title}
           </div>
           {wideText && (
-            <p className="text-xs text-muted-foreground">
-              {t(
-                'accounts.directory.approveAccess',
-                'Orca adds the account after you approve access.'
-              )}
-            </p>
+            <div className="text-xs text-muted-foreground">
+              {program?.line ??
+                t(
+                  'accounts.directory.approveAccess',
+                  'Orca adds the account after you approve access.'
+                )}
+            </div>
           )}
         </div>
         <div className="flex min-w-0 items-center gap-2">
-          <ConnectorPageBrowserPicker
-            bot={null}
-            service={service}
-            label={t('accounts.directory.openBrowser', 'Open browser')}
-            choices={connectorBrowserChoices(codeForm ? 'paste' : 'loopback', {
-              hostId: 'local',
-              googleBacked: Boolean(codeForm)
-            })}
-            size="sm"
-            variant="default"
-            disabled={!url}
-            onChoose={open}
-            onCopyLink={() => {
-              if (url) {
-                void copySignInLink(url, t('bots.slack.setup.linkCopied', 'Link copied'))
+          {program?.button ?? (
+            <ConnectorPageBrowserPicker
+              bot={null}
+              service={service}
+              label={t('accounts.directory.openBrowser', 'Open browser')}
+              choices={connectorBrowserChoices(codeForm ? 'paste' : 'loopback', {
+                hostId: 'local',
+                googleBacked: Boolean(codeForm)
+              })}
+              size="sm"
+              variant="default"
+              disabled={!url}
+              onChoose={open}
+              onCopyLink={() => {
+                if (url) {
+                  void copySignInLink(url, t('bots.slack.setup.linkCopied', 'Link copied'))
+                }
+              }}
+              copyLinkDetail={
+                codeForm
+                  ? undefined
+                  : t('accounts.directory.copyLinkDetail', 'Open it in another browser.')
               }
-            }}
-            copyLinkDetail={
-              codeForm
-                ? undefined
-                : t('accounts.directory.copyLinkDetail', 'Open it in another browser.')
-            }
-            focusAfterChoice={onLinkUsed}
-          />
+              focusAfterChoice={onLinkUsed}
+            />
+          )}
         </div>
         <AccountRowActionButton
           className={cn(
@@ -136,11 +143,13 @@ export function AccountSignInRow({
         )}
       </div>
       <span role="status" className="sr-only">
-        {verifying
-          ? t('accounts.antigravity.chatVerifying', 'Finishing sign-in…')
-          : !url
-            ? t('accounts.antigravity.chatStarting', 'Starting sign-in…')
-            : null}
+        {program
+          ? program.spoken
+          : verifying
+            ? t('accounts.antigravity.chatVerifying', 'Finishing sign-in…')
+            : !url
+              ? t('accounts.antigravity.chatStarting', 'Starting sign-in…')
+              : null}
       </span>
     </div>
   )

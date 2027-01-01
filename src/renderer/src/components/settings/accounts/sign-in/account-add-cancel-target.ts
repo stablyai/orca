@@ -15,15 +15,15 @@ type Addition = {
   target: RuntimeClientTarget
   runtime: LocalAccountRuntime
   url: string | null
-  /** Set while the program the sign-in needs is being fetched, which leaving the page ends. */
+  /** Set while the program the sign-in needs is being fetched. */
   program: MissingProgramRun | null
   stop: AbortController
 }
 
 type AdditionProgress = {
   receive: (url: string) => void
-  showProgram: (run: MissingProgramRun) => void
-  /** Aborted by Cancel, or by leaving the page, while the program is being fetched. */
+  showProgram: (run: MissingProgramRun | null) => void
+  /** Aborted by Cancel or by leaving the page; a sign-in that is already open ignores it. */
   signal: AbortSignal
 }
 
@@ -62,7 +62,7 @@ export async function trackAccountAddition<T>(
     return await run({
       // The link means the program was found.
       receive: (url) => update({ url, program: null }),
-      showProgram: (program) => update({ program: program.step ? program : null }),
+      showProgram: (program) => update({ program }),
       signal: addition.stop.signal
     })
   } finally {
@@ -85,29 +85,23 @@ export function showHostCancelFailure(error: unknown): void {
   )
 }
 
-/** Ends an Add that is still fetching its program, so no browser opens later. */
-export function stopFetchingProgram(provider: HostAccountSignInProvider): boolean {
-  const addition = additions.get(provider)
-  if (!addition?.program) {
-    return false
-  }
-  addition.stop.abort(
-    new Error(
-      provider === 'codex' ? CODEX_LOGIN_CANCELLED_MESSAGE : 'Claude sign-in was cancelled.'
+/** Ends an Add that still needs its program, so no browser opens later. */
+export function stopFetchingProgram(provider: HostAccountSignInProvider): void {
+  additions
+    .get(provider)
+    ?.stop.abort(
+      new Error(
+        provider === 'codex' ? CODEX_LOGIN_CANCELLED_MESSAGE : 'Claude sign-in was cancelled.'
+      )
     )
-  )
-  return true
 }
 
 export function cancelAccountAddition(
   provider: HostAccountSignInProvider,
   cancelLocal: () => Promise<unknown>
 ): Promise<unknown> {
-  const addition = additions.get(provider)
-  if (stopFetchingProgram(provider)) {
-    return cancelLocal()
-  }
-  const target = addition?.target
+  const target = additions.get(provider)?.target
+  stopFetchingProgram(provider)
   return target?.kind === 'environment'
     ? cancelHostAccountSignIn(target, provider).catch(showHostCancelFailure)
     : cancelLocal()
