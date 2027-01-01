@@ -1,8 +1,10 @@
 import { randomBytes } from 'node:crypto'
 import { realpath, rename, stat, unlink } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { lstatIfPresent } from '../../../filesystem/merged-directory-link'
+import { startSpan } from '../../../observability/tracer'
 import { resolveSessionFilePath } from '../../../native-chat/session-file-resolver'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import {
@@ -18,15 +20,18 @@ import { prepareCodexAccountRestartResume } from './codex-legacy-session-resume'
 import { installCodexHistoryBases } from './codex-rollout-history-bases'
 
 async function replaceStaleTarget(targetPath: string, install: () => Promise<void>): Promise<void> {
-  const backup = join(
-    dirname(targetPath),
-    `.${basename(targetPath)}.replacing-${randomBytes(4).toString('hex')}`
-  )
+  const backupSuffix = `.replacing-${randomBytes(4).toString('hex')}`
+  const backup = join(dirname(targetPath), `.${basename(targetPath)}${backupSuffix}`)
   await rename(targetPath, backup)
   try {
     await install()
   } catch (error) {
-    await rename(backup, targetPath).catch(() => undefined)
+    await rename(backup, targetPath).catch((restoreError: unknown) => {
+      // Without the file's own name, which a person can have chosen.
+      startSpan('codex.threadMove.restore', { attributes: { keptAs: backupSuffix } }).fail(
+        errnoCodeOrUnknown(restoreError)
+      )
+    })
     throw error
   }
   await unlink(backup).catch(() => undefined)

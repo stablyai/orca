@@ -38,7 +38,11 @@ import { piStoredCredentialProviders } from '../../pi-stored-credential-provider
 import { endpointProfileLaunchEnv } from '../../../endpoint-profiles/endpoint-profile-launch-env'
 import { piEndpointProfileLaunch } from '../launch/pi-endpoint-profile'
 
-export type PiSessionlessProbeConnection = PiRpcRequester & { close(): Promise<unknown> }
+export type PiSessionlessProbeConnection = PiRpcRequester & {
+  close(): Promise<unknown>
+  readonly pid?: number | undefined
+  readonly spawned?: Promise<void>
+}
 
 const discoveryStateSchema = lazyZodSchema(() =>
   z.object({

@@ -4,7 +4,8 @@ import { useCallback, useMemo, useState } from 'react'
 import { ArrowUpRight, Check, Plus, Save, Settings } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
+import { getDetectedSetupScriptTextareaRows } from '@/components/script-editor/rows/script-textarea-rows'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isSameRepoTarget } from '@/store/repos/repo-host-identity'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
@@ -176,8 +177,11 @@ export function SetupScriptAction(): React.JSX.Element {
   return (
     <div className="space-y-4">
       <div className="grid max-w-2xl gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
-        <Input
+        <Textarea
           {...scriptField.props}
+          variant="code"
+          rows={getDetectedSetupScriptTextareaRows(setupScript)}
+          spellCheck={false}
           value={setupScript}
           disabled={saving}
           onChange={(event) => {
@@ -192,7 +196,6 @@ export function SetupScriptAction(): React.JSX.Element {
             'auto.components.feature.wall.FeatureWallSetupWorkflowActions.88469e926b',
             'Setup script'
           )}
-          className="font-mono text-sm"
         />
         <Button
           type="button"
