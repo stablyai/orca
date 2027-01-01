@@ -46,6 +46,36 @@ function readSectionChangeCheck(
       : !changedKeys || changedKeys.has(getUncommittedAreaPathKey({ area, path }))
 }
 
+/** If the file being read is gone, its place falls to one seen above it, else to the next one, or to the last. */
+function moveAnchorToNextSections(
+  anchor: NonNullable<VirtualizedScrollAnchor>,
+  previousSections: readonly DiffSection[],
+  nextSections: readonly DiffSection[]
+): void {
+  const previousKeys = previousSections.map((section) => section.key)
+  const anchorIndex = previousKeys.indexOf(anchor.key)
+  if (anchorIndex === -1) {
+    return
+  }
+  const { fallbackKeys = [], fallbackOffsets = [] } = anchor
+  const isSeenAbove = (_: unknown, index: number): boolean =>
+    index < fallbackOffsets.length && previousKeys.indexOf(fallbackKeys[index]) < anchorIndex
+  anchor.fallbackOffsets = fallbackOffsets.filter(isSeenAbove)
+  anchor.fallbackKeys = [
+    ...fallbackKeys.filter(isSeenAbove),
+    ...previousKeys.slice(anchorIndex + 1),
+    ...previousKeys.slice(0, anchorIndex).toReversed()
+  ]
+  // Staging gives a file a new key in the same position; it is still the file being read.
+  const sameRow = nextSections[anchorIndex]
+  if (
+    sameRow?.path === previousSections[anchorIndex].path &&
+    !nextSections.some((section) => section.key === anchor.key)
+  ) {
+    anchor.key = sameRow.key
+  }
+}
+
 export function useCombinedDiffViewRestore({
   entrySet,
   file,
@@ -259,28 +289,8 @@ export function useCombinedDiffViewRestore({
       restoringView: !initializedEntryState,
       treeMode
     })
-    // If the file being read is gone, its place falls to one seen above it, else to the next one, or to the last.
-    const anchor = scrollAnchorRef.current
-    const previousKeys = draftSourceSections.map((section) => section.key)
-    const anchorIndex = anchor ? previousKeys.indexOf(anchor.key) : -1
-    if (anchor && anchorIndex !== -1) {
-      const { fallbackKeys = [], fallbackOffsets = [] } = anchor
-      const isSeenAbove = (_: unknown, index: number): boolean =>
-        index < fallbackOffsets.length && previousKeys.indexOf(fallbackKeys[index]) < anchorIndex
-      anchor.fallbackOffsets = fallbackOffsets.filter(isSeenAbove)
-      anchor.fallbackKeys = [
-        ...fallbackKeys.filter(isSeenAbove),
-        ...previousKeys.slice(anchorIndex + 1),
-        ...previousKeys.slice(0, anchorIndex).toReversed()
-      ]
-      // Staging gives a file a new key in the same position; it is still the file being read.
-      const sameRow = nextSections[anchorIndex]
-      if (
-        sameRow?.path === draftSourceSections[anchorIndex].path &&
-        !nextSections.some((section) => section.key === anchor.key)
-      ) {
-        anchor.key = sameRow.key
-      }
+    if (scrollAnchorRef.current) {
+      moveAnchorToNextSections(scrollAnchorRef.current, draftSourceSections, nextSections)
     }
     setSections(nextSections)
     setSectionHeights({})
