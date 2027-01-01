@@ -146,12 +146,15 @@ export function splitPaneFirstSize(
 
 /** The columns that fit in half the pane beside a divider; undefined while the pane can't be measured. */
 function halfWidthCols(source: ManagedPane): number | undefined {
-  if (!canMeasurePaneForFit(source)) {
+  const terminalBox = source.terminal.element?.parentElement
+  if (!terminalBox || !canMeasurePaneForFit(source)) {
     return undefined
   }
-  const style = getComputedStyle(source.container)
+  // A split animation holds this box at its final width while the pane's own width still moves.
+  const style = getComputedStyle(terminalBox)
+  const paneWidth = Number.parseFloat(style.width) + 2 * Number.parseFloat(style.marginLeft)
   const divider =
     Number.parseFloat(style.getPropertyValue('--orca-terminal-divider-thickness')) ||
     DEFAULT_DIVIDER_THICKNESS_PX
-  return source.fitAddon.proposeColsNarrowedBy?.((Number.parseFloat(style.width) + divider) / 2)
+  return source.fitAddon.proposeColsNarrowedBy?.((paneWidth + divider) / 2)
 }
