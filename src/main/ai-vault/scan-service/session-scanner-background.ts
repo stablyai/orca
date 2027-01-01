@@ -27,7 +27,13 @@ import { ANTIGRAVITY_HISTORY_ROOTS } from '#shared/agent-session/lifecycle/provi
 import { isWslUncPath, parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { needsWslHostResolution } from '../../native-chat/transcript-discovery/host-readable-transcript-path'
 import type { OpenCodeWslRuntime } from '../scanners/opencode/reader-transport/session-scanner-opencode-wsl-runtime'
+import { throwIfAiVaultScanCancelled } from '../scan-lifecycle/ai-vault-scan-cancellation'
 import type { LocalAiVaultScanProgressHandle } from '../scan-lifecycle/ai-vault-local-scan-progress'
+import {
+  checkAiVaultSessionTitleAnswers,
+  clearAiVaultSessionTitleAnswers,
+  storeAiVaultSessionTitleAnswers
+} from '../session-titles/session-title-answers'
 
 const WSL_TITLE_HOMES_TTL_MS = 60_000
 const WSL_TITLE_READERS_TIMEOUT_MS = 2_000
@@ -62,7 +68,9 @@ export function scanAiVaultSessionsInBackground(
   signal?: AbortSignal,
   progress?: LocalAiVaultScanProgressHandle
 ): Promise<AiVaultListResult> {
-  return scanAiVaultSessionsInService(options, signal, progress)
+  return scanAiVaultSessionsInService(options, signal, progress).finally(
+    clearAiVaultSessionTitleAnswers
+  )
 }
 
 async function wslAntigravityTitleReaders(
@@ -114,18 +122,42 @@ export async function resolveAiVaultSessionTitlesInBackground(
   requests: AiVaultSessionTitleRequest[],
   signal?: AbortSignal
 ): Promise<AiVaultSessionTitlesResult> {
+  throwIfAiVaultScanCancelled(signal)
+  if (requests.length === 0) {
+    return { titles: [] }
+  }
+  const checked = await checkAiVaultSessionTitleAnswers(requests, signal)
+  const misses = checked.items.filter((item) => !item.hit)
+  if (misses.length === 0) {
+    return {
+      titles: checked.items.flatMap((item) => (item.cachedTitle ? [item.cachedTitle] : []))
+    }
+  }
+  const missedRequests = misses.map((item) => item.request)
   const needsWsl =
     process.platform === 'win32' &&
     !signal?.aborted &&
-    requests.some(
+    missedRequests.some(
       (r) =>
         r.agent === 'antigravity' &&
         Boolean(r.transcriptPath && needsWslHostResolution(r.transcriptPath))
     )
   const readers = needsWsl
-    ? await raceWslPrep(wslAntigravityTitleReaders(requests, signal), signal)
+    ? await raceWslPrep(wslAntigravityTitleReaders(missedRequests, signal), signal)
     : undefined
-  return resolveAiVaultSessionTitlesInService(requests, signal, readers)
+  const fetched = await resolveAiVaultSessionTitlesInService(missedRequests, signal, readers)
+  if (!signal?.aborted) {
+    storeAiVaultSessionTitleAnswers(checked.generation, checked.seq, misses, fetched.titles)
+  }
+  const fetchedById = new Map(fetched.titles.map((t) => [`${t.agent}\0${t.sessionId}`, t]))
+  return {
+    titles: checked.items.flatMap((item) => {
+      const title = item.hit
+        ? item.cachedTitle
+        : (fetchedById.get(`${item.request.agent}\0${item.request.sessionId}`) ?? null)
+      return title ? [title] : []
+    })
+  }
 }
 
 export function listAiVaultSubagentSessionsInBackground(
@@ -152,10 +184,12 @@ export async function readAiVaultFirstUserPromptInBackground(
 }
 
 export function invalidateAiVaultBackgroundCache(paths: string[]): Promise<void> {
+  clearAiVaultSessionTitleAnswers()
   return invalidateAiVaultServiceCache(paths)
 }
 
 export function resetAiVaultScannerBackgroundForTests(): void {
   cachedWslTitleHomes = null
+  clearAiVaultSessionTitleAnswers()
   resetAiVaultScannerServiceForTests()
 }

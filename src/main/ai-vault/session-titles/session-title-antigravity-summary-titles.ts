@@ -15,31 +15,49 @@ export type AntigravitySummaryTitleLookup = (
   sessionId: string
 ) => Promise<string | null>
 
-async function statSummaryDbSignature(
+export async function statAntigravitySummaryDb(
   dbPath: string,
   signal?: AbortSignal
-): Promise<string | null> {
+): Promise<{ signature: string; mtimeMs: number } | null> {
   if (signal?.aborted) {
     return null
   }
-  const part = async (filePath: string, optional: boolean): Promise<string | null> => {
+  const part = async (
+    filePath: string,
+    optional: boolean
+  ): Promise<{ sig: string; mtimeMs: number } | null> => {
     try {
       const s = await wslGatedStat(filePath, 'scan', signal)
       // Read-only WAL opens can create/remove a 0-byte -wal file; treat empty WAL as absent.
       if (!s.isFile() || (optional && s.size === 0)) {
-        return optional ? 'missing' : null
+        return optional ? { sig: 'missing', mtimeMs: -1 } : null
       }
-      return `${s.dev}:${s.ino}:${s.size}:${s.mtimeMs}:${s.ctimeMs}:${s.mode}`
+      return {
+        sig: `${s.dev}:${s.ino}:${s.size}:${s.mtimeMs}:${s.ctimeMs}:${s.mode}`,
+        mtimeMs: s.mtimeMs
+      }
     } catch (error) {
       const code =
         typeof error === 'object' && error !== null && 'code' in error ? error.code : null
-      return optional && (code === 'ENOENT' || code === 'ENOTDIR') ? 'missing' : null
+      return optional && (code === 'ENOENT' || code === 'ENOTDIR')
+        ? { sig: 'missing', mtimeMs: -1 }
+        : null
     }
   }
   const [dbPart, walPart] = await Promise.all([part(dbPath, false), part(`${dbPath}-wal`, true)])
-  return dbPart && dbPart !== 'missing' && walPart && !signal?.aborted
-    ? `${dbPart}|${walPart}`
+  return dbPart && dbPart.sig !== 'missing' && walPart && !signal?.aborted
+    ? {
+        signature: `${dbPart.sig}|${walPart.sig}`,
+        mtimeMs: Math.max(dbPart.mtimeMs, walPart.mtimeMs)
+      }
     : null
+}
+
+async function statSummaryDbSignature(
+  dbPath: string,
+  signal?: AbortSignal
+): Promise<string | null> {
+  return (await statAntigravitySummaryDb(dbPath, signal))?.signature ?? null
 }
 
 function lruSet<K, V>(map: Map<K, V>, key: K, value: V, max: number): void {
