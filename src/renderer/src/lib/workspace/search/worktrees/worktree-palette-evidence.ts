@@ -117,20 +117,6 @@ export function buildWorktreeAutomationEvidence(
   })
 }
 
-function resolveLinkedTaskIdentifier(worktree: Worktree): string {
-  const item = worktree.linkedWorkItem
-  if (item?.linearIdentifier) {
-    return item.linearIdentifier
-  }
-  if (item?.jiraIdentifier) {
-    return item.jiraIdentifier
-  }
-  if (item && item.number > 0) {
-    return `#${item.number}`
-  }
-  return worktree.linkedLinearIssue ?? ''
-}
-
 /**
  * Provider-neutral linked task. `linkedWorkItem` is authoritative; the legacy
  * Linear identifier is the fallback when no work item was persisted.
@@ -138,21 +124,26 @@ function resolveLinkedTaskIdentifier(worktree: Worktree): string {
 export function buildWorktreeLinkedTaskEvidence(
   worktree: Worktree
 ): PaletteComposedEvidence | null {
-  const identifier = resolveLinkedTaskIdentifier(worktree)
-  const title = worktree.linkedWorkItem?.title ?? ''
-  if (!identifier && !title) {
+  const item = worktree.linkedWorkItem
+  const key = item?.linearIdentifier || item?.jiraIdentifier
+  const number = !key && item && item.number > 0 ? item.number : null
+  const stableIdentifier = number === null ? key || worktree.linkedLinearIssue || '' : `#${number}`
+  const isNumber = number !== null && (item?.provider === 'github' || item?.provider === 'gitlab')
+  const sigil = item?.provider === 'gitlab' && item.type === 'mr' ? '!' : '#'
+  const title = item?.title ?? ''
+  if (!stableIdentifier && !title) {
     return null
   }
   return composePaletteEvidence({
-    id: `task:${identifier || title}`,
+    id: `task:${stableIdentifier || title}`,
     kind: 'task',
     accessibilityLabel: getPaletteSupportingAccessibilityLabel('task'),
     parts: [
       {
         key: 'identifier',
-        text: identifier,
+        text: isNumber ? `${sigil}${number}` : stableIdentifier,
         profile: 'identifier',
-        identifier: { kind: 'key' }
+        identifier: isNumber ? { kind: 'number', sigil } : { kind: 'key' }
       },
       { key: 'title', text: title, profile: 'prose' }
     ]
