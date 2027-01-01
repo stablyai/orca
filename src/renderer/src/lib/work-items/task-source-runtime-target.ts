@@ -14,3 +14,11 @@ export function taskSourceRuntimeTarget(
     ? { kind: 'environment', environmentId: parsed.environmentId }
     : { kind: 'local' }
 }
+
+/** The server whose account a row-less source uses; null is this app. Equal means the same host and account. */
+export function taskSourceEnvironmentId(
+  context: Pick<TaskSourceContext, 'hostId'> | null | undefined
+): string | null {
+  const target = taskSourceRuntimeTarget(context)
+  return target.kind === 'environment' ? target.environmentId : null
+}

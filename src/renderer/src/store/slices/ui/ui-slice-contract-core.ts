@@ -174,7 +174,12 @@ export type UISliceCore = {
   openTaskPage: (
     data?: UISliceCore['taskPageData'],
     /** inPage: a row or detail open from inside Tasks, which is no new entry into its list, so the list's own read stays passive. */
-    options?: { recordTasksInteraction?: boolean; inPage?: boolean }
+    options?: {
+      recordTasksInteraction?: boolean
+      inPage?: boolean
+      /** The list's own source. An opened issue's source is never used for the list: it may be another person's server. */
+      linearListContext?: TaskSourceContext | null
+    }
   ) => void
   /** The user's latest entry into Tasks and the source it shows; that source's first list pass may wake WSL. */
   taskOpenAct: { nonce: number; source: TaskProvider }

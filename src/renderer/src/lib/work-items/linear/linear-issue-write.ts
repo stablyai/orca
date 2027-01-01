@@ -1,6 +1,7 @@
 import { useAppStore } from '@/store/index'
 import type { LinearIssue } from '#shared/linear/issue-types'
 import type { RowLessSource as RuntimeLinearSettings } from '@/runtime/hosts/selection/default-creation-host'
+import { copyLinearIssueWriteToHost } from '@/store/slices/linear/linear-host-copies'
 import { getLinearSourceScope } from '@/store/slices/linear/linear-slice-scope'
 import {
   runLinearIssueWrite,
@@ -32,6 +33,8 @@ export function writeLinearIssue<T extends { ok: boolean }>(
       if (scope.isCurrentRuntime()) {
         useAppStore.getState().patchLinearIssue(issue.id, delta, { scope })
       }
-    }
+    },
+    confirm: (write) =>
+      useAppStore.setState((state) => copyLinearIssueWriteToHost(state, scope, write))
   })
 }

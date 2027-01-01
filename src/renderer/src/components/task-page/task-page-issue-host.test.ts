@@ -44,7 +44,11 @@ const status = {
 // Both hosts are in one Linear workspace as two people, so a save through the other host succeeds as the wrong person.
 it("keeps a server issue's own account from its card to a sub-issue and a new workspace", async () => {
   const saves: string[] = []
+  const listed = new Set<string>()
   const answer = (host: string, method: string, args: { id: string }) => {
+    if (/^(list|search)Issues$/.test(method)) {
+      listed.add(host)
+    }
     if (method === 'updateIssue') {
       saves.push(`${host} ${args.id}`)
       return { ok: true }
@@ -86,7 +90,8 @@ it("keeps a server issue's own account from its card to a sub-issue and a new wo
   markRuntimeEnvironmentCompatible('server')
   useAppStore.setState({
     settings: { ...getDefaultSettings('/home/me'), visibleTaskProviders: ['linear'] },
-    persistedUIReady: true
+    persistedUIReady: true,
+    taskResumeState: { linearQuery: 'private project' }
   })
   await useAppStore.getState().checkLinearConnection()
   const recorded: TaskSourceContext = {
@@ -132,6 +137,9 @@ it("keeps a server issue's own account from its card to a sub-issue and a new wo
   expect(useAppStore.getState().modalData).toMatchObject({
     taskSourceContext: { hostId: 'runtime:server' }
   })
+
+  // The saved search is this computer's own: another person's server must not get its text.
+  expect([...listed]).toEqual(['this computer'])
 
   // A server's window records its own account as `local`; its SSH project keeps an `ssh:` host here.
   card.rerender(

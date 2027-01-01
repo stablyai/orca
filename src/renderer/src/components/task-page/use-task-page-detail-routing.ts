@@ -1,6 +1,7 @@
 import type { TaskPageGroups } from './task-page-groups'
 import { appStoreActions } from '@/store/actions'
 import { useLinearCommittedState } from '@/lib/work-items/linear/linear-issue-committed-state'
+import { taskSourceEnvironmentId } from '@/lib/work-items/task-source-runtime-target'
 import { getLinearSourceScope } from '@/store/slices/linear/linear-slice-scope'
 import {
   projectLinearIssue,
@@ -32,19 +33,26 @@ export function useTaskPageDetailRouting(
   const { linearTaskSourceContext, jiraTaskSourceContext } = groups.sourceHosts
   const { setDialogWorkItem } = groups.codeHostDetail
   const { openTaskPage } = appStoreActions
-  const linearDetailSourceContext =
+  const openedContext =
     pageData.openLinearSourceContext?.provider === 'linear' && pageData.openLinearIssue
       ? pageData.openLinearSourceContext
+      : null
+  // On the list's own host the detail shares the list's scope, so an edit reaches the list.
+  const linearDetailSourceContext =
+    openedContext &&
+    taskSourceEnvironmentId(openedContext) !== taskSourceEnvironmentId(linearTaskSourceContext)
+      ? openedContext
       : linearTaskSourceContext
   const source = linearDetailSourceContext ?? defaultScopeSource(groups.taskPage.settings)
-  const scopeKey = useAppStore(() => getLinearSourceScope(source).contextKey)
+  // Keyed by the source it was opened with: a default host that changes and returns must not reopen it.
+  const openedKey = useAppStore(() => getLinearSourceScope(openedContext ?? source).contextKey)
   const scope = getLinearSourceScope(source)
   const signedOut = useAppStoreFields(
     ['linearStatusChecked', 'linearStatus'],
     (s) => s.linearStatusChecked && !s.linearStatus.connected
   )
   const target = JSON.stringify([
-    scopeKey,
+    openedKey,
     // A signed-out default host closes the issue; signing in again must bring it back.
     signedOut,
     pageData.openLinearIssue?.id,
@@ -115,6 +123,7 @@ export function useTaskPageDetailRouting(
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- Why: exact selection/source/occurrence owns the registration, saved edits do not.
   }, [
     target,
+    scope.contextKey,
     linearSelection.request,
     selectedLinearIssueId,
     selectedLinearIssueFallback?.workspaceId,
@@ -149,7 +158,7 @@ export function useTaskPageDetailRouting(
       })
     },
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- Why: publish captures the full source/runtime target; committed is the stable current reducer pointer.
-    [publish, committed]
+    [publish, committed, scope.contextKey]
   )
   const clearSelectedLinearIssue = useCallback(
     () => setSelectedLinearIssue(null),
@@ -172,7 +181,8 @@ export function useTaskPageDetailRouting(
         },
         {
           recordTasksInteraction: false,
-          inPage: true
+          inPage: true,
+          linearListContext: linearTaskSourceContext
         }
       )
     },

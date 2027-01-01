@@ -197,6 +197,14 @@ export function taskSourceCacheScopeHostId(scope: string): ExecutionHostId | nul
   }
 }
 
+/** The host whose rows a cache key holds; null when the key does not start with a scope. */
+export function taskSourceCacheKeyHostId(key: string): ExecutionHostId | null {
+  const [provider, encodedHostId] = key.split(':', 2)
+  return isTaskProvider(provider) && encodedHostId
+    ? normalizeExecutionHostId(decodeURIComponent(encodedHostId))
+    : null
+}
+
 export function buildWorkspaceRunContext(args: {
   projectId: string
   hostId: string | null | undefined

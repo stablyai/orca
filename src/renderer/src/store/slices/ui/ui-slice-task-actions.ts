@@ -218,8 +218,7 @@ export function createUiTaskActions(set: AppStoreSet, get: AppStoreGet): Partial
       if (resolvedSource === 'linear' && typeof state.prefetchLinearIssues === 'function') {
         const resume = state.taskResumeState
         const query = (resume?.linearQuery ?? '').trim()
-        const sourceContext =
-          data.openLinearSourceContext?.provider === 'linear' ? data.openLinearSourceContext : null
+        const sourceContext = options.linearListContext ?? null
         if (query) {
           state.prefetchLinearIssues(
             {

@@ -1,5 +1,6 @@
 import type { LinearIssue } from '#shared/linear/issue-types'
 import type { LinearWorkspace } from '#shared/linear/workspace-types'
+import type { ConfirmedLinearIssueWrite } from './linear-host-copies'
 import type { LinearReadScope } from './linear-slice-scope'
 import { reads, scopedReads, notifyPublication } from './linear-issue-read-lifecycle'
 
@@ -14,7 +15,7 @@ type Field =
   | 'project'
 type Delta = Partial<LinearIssue>
 type Contribution = { operation?: object; value: Delta }
-type FieldGroup = { base: Delta; contributions: Contribution[] }
+type FieldGroup = { base: Delta; startedAt: number; contributions: Contribution[] }
 export type IssueOwner = {
   id: string
   workspaceId?: string
@@ -178,6 +179,8 @@ export async function runLinearIssueWrite<T extends { ok: boolean }>(args: {
   patch: Delta
   organizationId?: string
   publish: (patch: Delta) => void
+  /** The last saved values, once no other write of these fields is out. */
+  confirm?: (write: ConfirmedLinearIssueWrite) => void
   mutate: () => Promise<T>
 }): Promise<T> {
   const { scope, issue, patch } = args
@@ -204,7 +207,7 @@ export async function runLinearIssueWrite<T extends { ok: boolean }>(args: {
     }
     let group = owner.fields.get(field)
     if (!group) {
-      group = { base: fieldValue(issue, field), contributions: [] }
+      group = { base: fieldValue(issue, field), startedAt: Date.now(), contributions: [] }
       owner.fields.set(field, group)
     }
     group.contributions.push({ operation, value: fieldValue(patch, field) })
@@ -225,6 +228,7 @@ export async function runLinearIssueWrite<T extends { ok: boolean }>(args: {
       retire(scope, issue.id)
     }
     const delta: Delta = {}
+    const confirmed = { id: issue.id, value: {}, base: {}, startedAt: Infinity }
     for (const [field, group] of owner.fields) {
       if (!enrolled.includes(group)) {
         continue
@@ -244,6 +248,11 @@ export async function runLinearIssueWrite<T extends { ok: boolean }>(args: {
       Object.assign(delta, value(group))
       if (!group.contributions.some((entry) => entry.operation)) {
         owner.fields.delete(field)
+        if (group.contributions.length) {
+          Object.assign(confirmed.value, value(group))
+          Object.assign(confirmed.base, group.base)
+          confirmed.startedAt = Math.min(confirmed.startedAt, group.startedAt)
+        }
       }
     }
     if (!owner.fields.size) {
@@ -256,6 +265,9 @@ export async function runLinearIssueWrite<T extends { ok: boolean }>(args: {
       if (attached) {
         notifyPublication(() => args.publish(delta))
         publishLocal(scope, issue.id, delta)
+        if (Object.keys(confirmed.value).length) {
+          notifyPublication(() => args.confirm?.(confirmed))
+        }
       }
     } finally {
       if (attached) {
