@@ -5,20 +5,15 @@ import { useTranslate } from '@/i18n/use-translate'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { Button } from '../../ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../../ui/dialog'
+import { CandidateRow, type UpdateCandidate } from '../review/PluginUpdateCandidate'
 import {
-  CandidateRow,
-  isCurrent,
-  updateNeedsApproval,
-  type UpdateCandidate
-} from '../review/PluginUpdateCandidate'
+  needsOwnApproval,
+  pluginUpdateChoice,
+  updatesToInstall
+} from '../review/plugin-update-choice'
 import { PluginUpdateReview } from '../review/PluginUpdateReview'
 import { installUpdates, loadUpdate, requiredNewerOrca } from '../state/plugin-update-approval'
 import type { PluginListEntry } from '../list/plugin-list-entries'
-
-/** Updates that change access or repository; they land only through their own review. */
-function needsOwnApproval(candidate: UpdateCandidate): boolean {
-  return candidate.preview !== null && updateNeedsApproval(candidate.preview)
-}
 
 function failureMessage(failed: readonly string[], updatedCount: number): string {
   return updatedCount === 0
@@ -104,21 +99,12 @@ export function PluginUpdateAllDialog({
     }
   }, [open, plugins])
 
-  const installable = (candidate: UpdateCandidate): boolean =>
-    Boolean(candidate.preview) &&
-    !candidate.preview?.blockedByKillList &&
-    !isCurrent(candidate.entry, candidate.preview) &&
-    !candidate.needsOrca &&
-    !updated.has(candidate.entry.pluginKey)
-  const approvals = (candidates ?? []).filter(
-    (candidate) => installable(candidate) && needsOwnApproval(candidate)
+  const { installable, picked, approvals, rows, chosen, alone } = pluginUpdateChoice(
+    candidates ?? [],
+    skipped,
+    updated
   )
-  const rows = (candidates ?? []).filter((candidate) => !approvals.includes(candidate))
-  const picked = (candidate: UpdateCandidate): boolean =>
-    installable(candidate) && !skipped.has(candidate.entry.pluginKey)
-  const chosen = (candidates ?? []).filter(picked)
   const approving = approvals.some(picked)
-  const alone = approvals.length === 1 && rows.length === 0 ? approvals[0] : null
   const setPicked = (pluginKey: string, checked: boolean): void =>
     setSkipped((current) => {
       const next = new Set(current)
@@ -136,17 +122,7 @@ export function PluginUpdateAllDialog({
     await runWithFinally(
       async () => {
         const { approved, held, failed } = await installUpdates(
-          chosen.flatMap(({ entry, preview }) =>
-            preview
-              ? [
-                  {
-                    preview,
-                    name: entry.name,
-                    reviewed: approvals.some((item) => item.entry === entry)
-                  }
-                ]
-              : []
-          )
+          updatesToInstall({ chosen, approvals })
         )
         const done = [...approved, ...held].map(({ preview }) => preview.pluginKey)
         setUpdated((current) => new Set([...current, ...done]))
