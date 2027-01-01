@@ -1,9 +1,9 @@
-import type { RelayedClientAudience } from '../../../shared/remote-runtime/relay/relayed-client-audience'
+import type { RelayedClientAudience } from '#shared/remote-runtime/relay/relayed-client-audience'
 import {
   DELEGATED_MOBILE_DEVICE_SYNC_MAX_PHONES,
   type DelegatedPhone
-} from '../../../shared/remote-runtime/pairing/delegated-mobile-device-contract'
-import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
+} from '#shared/remote-runtime/pairing/delegated-mobile-device-contract'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
 import { syncDelegatedPhoneGrants, type DelegatedPhoneGrants } from './delegated-phone-grants'
 import type { MobileDesktopRelayHost, MobileDesktopRelayHosts } from './mobile-desktop-relay-hosts'
 import type { RelayedPhoneServers } from './relayed-phone-servers'

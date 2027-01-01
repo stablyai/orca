@@ -2,12 +2,9 @@ import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
-import {
-  hasReachedAppVersion,
-  parseCliVersion
-} from '../../../../shared/app-lifecycle/identity/app-version'
+import { hasReachedAppVersion } from '#shared/app-lifecycle/identity/app-version'
 import { overlayEnvironmentVariables } from '#shared/shell/launch/environment-overlay'
 import { windowsLocalAppDataBinDirectories } from '../../../acp/launch/acp-windows-install-directories'
 import { resolveCommandOnLocalPath } from '../../../command-path/command-path-resolver'
@@ -32,7 +29,8 @@ import {
   ANTIGRAVITY_USAGE_MAX_OUTPUT_BYTES,
   ANTIGRAVITY_USAGE_PROXY_PROBE_URLS,
   ANTIGRAVITY_VERSION_ARGS,
-  ANTIGRAVITY_VERSION_TIMEOUT_MS
+  ANTIGRAVITY_VERSION_TIMEOUT_MS,
+  parseAntigravityVersionOutput
 } from './antigravity-usage-command'
 import {
   ANTIGRAVITY_CONFLICTING_SYSTEM_PROXY_REASON,
@@ -80,6 +78,7 @@ function antigravityInstallDirectories(
       ...(platform === 'win32'
         ? windowsLocalAppDataBinDirectories(definedEnv(env), homePath, 'agy')
         : []),
+      join(homePath, '.gemini', 'bin'),
       join(homePath, '.local', 'bin')
     ])
   ]
@@ -131,7 +130,7 @@ export function buildAntigravityHostProbeEnv(
   return env
 }
 
-/** Resolve host `agy` on PATH first, then in its native Windows/POSIX installer folders. */
+/** Resolve host `agy` on PATH first, then in `~/.gemini/bin` and the other installer folders. */
 export async function resolveAntigravityHostProgram(
   command: string,
   options: {
@@ -189,11 +188,7 @@ export async function verifyHostAntigravityVersion(
   if (cachedVersion) {
     return { supported: true, version: cachedVersion }
   }
-  const versionRun = await probeVersion()
-  const version =
-    versionRun.code === 0 && !versionRun.timedOut && !versionRun.signal
-      ? parseCliVersion(versionRun.stdout.trim() ? versionRun.stdout : versionRun.stderr)
-      : null
+  const version = parseAntigravityVersionOutput(await probeVersion())
   if (!version || !hasReachedAppVersion(version, ANTIGRAVITY_MIN_USAGE_VERSION)) {
     return { supported: false, version }
   }

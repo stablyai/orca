@@ -1,10 +1,11 @@
 import { useState } from 'react'
 
-import { migrationUnsupportedToAgentStatusEntry } from '../../../../../shared/agent-status/presentation/migration-unsupported-agent-entry'
+import { migrationUnsupportedToAgentStatusEntry } from '#shared/agent-status/presentation/migration-unsupported-agent-entry'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { createAgentStatusEpochSelector } from '@/lib/agent-status/evidence/agent-status-epoch-selector'
 import type { AppState } from '@/store/types'
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { agentAttentionTurnAt } from '#shared/agent-status/presentation/agent-turn-unread'
 
 import { freshActivityLiveAgentState, isHistoricalActivityState } from './activity-event-state'
 import { createOrphanedActivityRowCheck } from './activity-orphaned-chat'
@@ -35,7 +36,10 @@ export function countActivityUnread(source: ActivityUnreadCountSource, now = Dat
     const mutedAt = Math.max(ackAt, clearedAt)
     // Mirror the feed’s historical done/blocked/waiting event count.
     for (const history of entry.stateHistory) {
-      if (isHistoricalActivityState(history.state) && mutedAt < history.startedAt) {
+      if (
+        isHistoricalActivityState(history.state) &&
+        mutedAt < (history.attentionTurnAt ?? history.startedAt)
+      ) {
         count += 1
       }
     }
@@ -44,7 +48,7 @@ export function countActivityUnread(source: ActivityUnreadCountSource, now = Dat
       (isHistoricalActivityState(entry.state) ||
         (live && freshActivityLiveAgentState(entry, now) === 'working')) &&
       entry.sessionBoundary !== true &&
-      mutedAt < entry.stateStartedAt
+      mutedAt < agentAttentionTurnAt(entry)
     ) {
       count += 1
     }

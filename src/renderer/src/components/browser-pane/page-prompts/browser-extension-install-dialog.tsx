@@ -1,6 +1,6 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
-import type { BrowserExtensionInstallPromptRequest } from '../../../../../shared/browser/extensions/browser-extension-webstore'
+import type { BrowserExtensionInstallPromptRequest } from '#shared/browser/extensions/browser-extension-webstore'
 import { appStoreActions } from '@/store/actions'
 
 const BrowserExtensionInstallDialogSurface = lazy(() =>
@@ -13,6 +13,7 @@ const BrowserExtensionInstallDialogSurface = lazy(() =>
 export function BrowserExtensionInstallDialog(): React.JSX.Element | null {
   const [requests, setRequests] = useState<BrowserExtensionInstallPromptRequest[]>([])
   const [respondingRequestId, setRespondingRequestId] = useState<string | null>(null)
+  const [failedRequestId, setFailedRequestId] = useState<string | null>(null)
   const [hasOpened, setHasOpened] = useState(false)
   const requestsRef = useRef(requests)
   const setContextualToursBlockingSurfaceVisible =
@@ -30,6 +31,9 @@ export function BrowserExtensionInstallDialog(): React.JSX.Element | null {
 
   useEffect(() => {
     const stopRequests = window.api.browser.onExtensionInstallPrompt((request) => {
+      if (request.importReview) {
+        return
+      }
       setHasOpened(true)
       setRequests((current) => [...current, request])
     })
@@ -59,16 +63,19 @@ export function BrowserExtensionInstallDialog(): React.JSX.Element | null {
         return
       }
       setRespondingRequestId(request.requestId)
+      setFailedRequestId(null)
       void window.api.browser
         .respondExtensionInstallPrompt({ requestId: request.requestId, accepted })
+        .catch(() => false)
         .then((handled) => {
-          if (handled) {
+          // An unanswered request ends as a refusal in main, so backing out never keeps the dialog.
+          if (handled || !accepted) {
             removeRequest(request.requestId)
           } else {
             setRespondingRequestId(null)
+            setFailedRequestId(request.requestId)
           }
         })
-        .catch(() => setRespondingRequestId(null))
     },
     [removeRequest, respondingRequestId]
   )
@@ -82,6 +89,7 @@ export function BrowserExtensionInstallDialog(): React.JSX.Element | null {
       <BrowserExtensionInstallDialogSurface
         activeRequest={activeRequest}
         respondingRequestId={respondingRequestId}
+        failed={activeRequest !== null && failedRequestId === activeRequest.requestId}
         respond={respond}
       />
     </Suspense>

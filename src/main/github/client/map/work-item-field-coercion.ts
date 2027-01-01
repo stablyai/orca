@@ -15,7 +15,7 @@ export const WORK_ITEM_PR_LIST_JSON_FIELDS =
 
 // Keep first-paint reviewers in list payloads; defer costly checks, review decisions and merge metadata.
 export const WORK_ITEM_PR_DETAIL_JSON_FIELDS =
-  'number,title,state,url,labels,updatedAt,author,isDraft,headRefName,baseRefName,headRefOid,headRepositoryOwner,additions,deletions,changedFiles,reviewDecision,reviewRequests,latestReviews,assignees,mergeable,mergeStateStatus,autoMergeRequest,maintainerCanModify'
+  'number,title,state,url,labels,createdAt,updatedAt,author,isDraft,headRefName,baseRefName,headRefOid,headRepositoryOwner,additions,deletions,changedFiles,reviewDecision,reviewRequests,latestReviews,assignees,mergeable,mergeStateStatus,autoMergeRequest,maintainerCanModify'
 
 export function createdAtFromUnknown(
   item: Record<string, unknown>

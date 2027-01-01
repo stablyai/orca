@@ -1,9 +1,9 @@
 import type { MarkdownViewMode, OpenFile } from '@/store/slices/editor/types/open-file'
-import { isSvgFilePath } from '../../../../../shared/file-preview/svg-document'
+import { isSvgFilePath } from '#shared/file-preview/svg-document'
 import {
   normalizeMarkdownDefaultViewMode,
   type MarkdownDefaultViewMode
-} from '../../../../../shared/editor/markdown/markdown-default-view-mode'
+} from '#shared/editor/markdown/markdown-default-view-mode'
 
 export type MarkdownPreviewTarget = Pick<OpenFile, 'mode' | 'diffSource'> & {
   language: string
@@ -73,7 +73,7 @@ export function getDefaultMarkdownViewMode(
   return modes.includes('rich') ? 'rich' : 'source'
 }
 
-/** Only Monaco consumes line reveals; notebooks stay rich because their source is raw JSON. */
+/** Monaco shows a line, a notebook its cell; the other rich views know no lines. */
 export function lineRevealNeedsSourceView(filePath: string, language: string): boolean {
   const viewLanguage = getEditorViewLanguage(filePath, language)
   return (

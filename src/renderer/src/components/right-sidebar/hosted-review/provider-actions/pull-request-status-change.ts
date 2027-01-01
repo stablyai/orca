@@ -37,28 +37,40 @@ export async function runPullRequestStatusChange(deps: {
   write: () => Promise<WriteResult>
   refresh: () => Promise<boolean>
   setPending: (target: PullRequestStatusTarget | null) => void
+  release?: () => void
   onWriteFailed: (failure: { message: string | null; errorCode?: string }) => void
   onReadFailed: () => void
 }): Promise<'confirmed' | 'write-failed' | 'read-failed'> {
   deps.setPending(deps.target)
-  let result: WriteResult
+  let released = false
+  const release = (): void => {
+    if (!released) {
+      released = true
+      deps.release?.()
+    }
+  }
   try {
-    result = await deps.write()
-  } catch (error) {
-    result = { ok: false, error: error instanceof Error ? error.message : '' }
-  }
-  if (!result.ok) {
+    const result = await deps.write().catch((error): WriteResult => ({
+      ok: false,
+      error: error instanceof Error ? error.message : ''
+    }))
+    if (!result.ok) {
+      deps.setPending(null)
+      // The write may have landed before failing, so read confirmed state before releasing and offering Retry.
+      await deps.refresh().catch(() => false)
+      release()
+      deps.onWriteFailed({ message: result.error || null, errorCode: result.errorCode })
+      return 'write-failed'
+    }
+    const read = await deps.refresh().catch(() => false)
     deps.setPending(null)
-    deps.onWriteFailed({ message: result.error || null, errorCode: result.errorCode })
-    // The write may have landed before failing, so confirmed state is read either way.
-    await deps.refresh().catch(() => false)
-    return 'write-failed'
+    release()
+    if (!read) {
+      deps.onReadFailed()
+      return 'read-failed'
+    }
+    return 'confirmed'
+  } finally {
+    release()
   }
-  const read = await deps.refresh().catch(() => false)
-  deps.setPending(null)
-  if (!read) {
-    deps.onReadFailed()
-    return 'read-failed'
-  }
-  return 'confirmed'
 }

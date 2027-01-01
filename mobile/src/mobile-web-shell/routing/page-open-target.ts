@@ -3,7 +3,10 @@ import {
   SESSION_PANE_INTENT_PARAM,
   SESSION_REQUEST_PARAMS
 } from '../../session/session-pane-intent'
-import { useRecordedPageSession } from '../../navigation/restore/launch-place-session'
+import {
+  useRecordedPageSession,
+  useReopenedTrail
+} from '../../navigation/restore/launch-place-session'
 import {
   MOBILE_WEB_PAGE_VERSION_CLEARS_OPEN_INTENT,
   MOBILE_WEB_PAGE_VERSION_CLEARS_PANE_INTENT,
@@ -42,7 +45,8 @@ function stripOpenIntentParam(href: string): string {
 
 // What `open` the shown page gets. It waits for the build the shell activates: a page older than `open` gets the target pushed natively,
 // as it would hand back a route it doesn't serve. A document that replaces a lost one (renderer loss, retry) gets the stack its page last reported
-// to rebuild, so Back still returns through it, and reopens where that page last was when it can't.
+// to rebuild, so Back still returns through it, and reopens where that page last was when it can't. So does the first one after a launch
+// that reopens where the app was closed.
 export function usePageOpenTarget(args: {
   route: BridgeInitRoute
   sessionId: string | null
@@ -60,7 +64,10 @@ export function usePageOpenTarget(args: {
 } {
   const { route, sessionId, pageVersion } = args
   const recordPageSession = useRecordedPageSession()
-  const [located, setLocated] = useState<PageLocation | null>(null)
+  const reopenedTrail = useReopenedTrail()
+  const [located, setLocated] = useState<PageLocation | null>(
+    reopenedTrail ? { sessionId: '', href: route.pathname, trail: reopenedTrail } : null
+  )
   const [restore, setRestore] = useState<string | null>(null)
   const [openIntentOwner, setOpenIntentOwner] = useState<string | null>(null)
   if (sessionId !== null && located !== null && located.sessionId !== sessionId) {
@@ -130,7 +137,7 @@ export function usePageOpenTarget(args: {
     pageRoute,
     recordLocation: (rawHref, reportedTrail) => {
       const href = stripOpenIntentParam(rawHref)
-      recordPageSession(href)
+      recordPageSession(href, reportedTrail)
       if (sessionId !== null) {
         setLocated({ sessionId, href, trail: reportedTrail })
       }

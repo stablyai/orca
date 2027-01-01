@@ -3,13 +3,13 @@ import {
   PAIRED_TERMINAL_TAB_CLOSE_INTENT_MAX_AGE_MS,
   pairedTerminalTabCloseIntentKey,
   type PairedTerminalTabCloseIntent
-} from '../../../../../shared/workspace-layout/terminal-surfaces/paired-terminal-tab-close-intent'
+} from '#shared/workspace-layout/terminal-surfaces/paired-terminal-tab-close-intent'
 import {
   appendEnvironmentCloseIntents,
   removeEnvironmentCloseIntents,
   type EnvironmentCloseIntentList
 } from '../close-intents/environment-close-intent-list'
-import { isRelayedThroughAny } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { isRelayedThroughAny } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 
 export type PairedTerminalTabCloseIntentsByEnvironment = Record<
   string,

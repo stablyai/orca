@@ -70,7 +70,7 @@ describe('a teammate’s Activity on the shared bot', () => {
     expect(owners.upNext).toBeDefined()
 
     const alices = await readBotActivity(
-      botShareActivityHost(ownersHost, bot, [{ sessionId: chats.alice, title: 'Mine' }]),
+      botShareActivityHost(ownersHost, bot, [{ sessionId: chats.alice, title: 'Mine' }], []),
       bot.id
     )
     expect(alices.workers.map((row) => row.title)).toEqual(['alices-chat task'])

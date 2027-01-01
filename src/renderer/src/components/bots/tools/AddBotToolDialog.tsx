@@ -7,13 +7,9 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
-import type { Bot } from '../../../../../shared/bot-types'
-import type {
-  BotOwnTool,
-  BotToolContext,
-  BotToolDetails,
-  BotTools
-} from '../../../../../shared/bot-tools'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
+import type { Bot } from '#shared/bot-types'
+import type { BotOwnTool, BotToolContext, BotToolDetails, BotTools } from '#shared/bot-tools'
 import {
   botToolErrorMessage,
   readBotToolContext,
@@ -31,7 +27,8 @@ export function LoadedEditor({
   name,
   close,
   onSaved,
-  onSavingChange
+  onSavingChange,
+  onUnsavedChange
 }: {
   bot: Bot
   name?: string
@@ -40,6 +37,7 @@ export function LoadedEditor({
   /** After a save, with the tool as the host keeps it; defaults to close. */
   onSaved?: (tool: BotOwnTool) => void
   onSavingChange: (saving: boolean) => void
+  onUnsavedChange?: (unsaved: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
   // Names only, to keep a new one free: no check starts the servers.
@@ -105,6 +103,7 @@ export function LoadedEditor({
       taken={taken}
       onCancel={close}
       onSavingChange={onSavingChange}
+      onUnsavedChange={onUnsavedChange}
       onSave={async (config) => {
         const tool = await saveBotTool(
           bot,
@@ -137,6 +136,7 @@ export function AddBotToolDialog({
 }): React.JSX.Element {
   const t = useTranslate()
   const [saving, setSaving] = useState(false)
+  const [unsaved, setUnsaved] = useState(false)
   return (
     <Dialog
       open={open}
@@ -146,7 +146,12 @@ export function AddBotToolDialog({
         }
       }}
     >
-      <DialogContent surface="security" scrollable className="sm:max-w-lg">
+      <DialogContent
+        surface="security"
+        scrollable
+        className="sm:max-w-lg"
+        onInteractOutside={preventOutsideDismissWhenDirty(() => unsaved)}
+      >
         <DialogHeader>
           <DialogTitle>
             {name
@@ -169,6 +174,7 @@ export function AddBotToolDialog({
             close={() => onOpenChange(false)}
             onSaved={onSaved}
             onSavingChange={setSaving}
+            onUnsavedChange={setUnsaved}
           />
         ) : null}
       </DialogContent>

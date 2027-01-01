@@ -3,7 +3,7 @@ import type { SqliteRow } from '../../../sqlite/sqlite-statement'
 import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { hydrateJournalStoredItem } from '../items/journal-stored-output-rows'
 
-export type JournalSqlReadWork = { rows: number; decodedBytes: number }
+export type JournalSqlReadWork = { rows: number; decodedBytes: number; windowSequences?: number }
 export type JournalSqlIndexValues = {
   encode: (value: unknown, collection: string, key: string) => string
   decode: <T>(json: string) => T
@@ -11,6 +11,8 @@ export type JournalSqlIndexValues = {
 }
 
 export class JournalSqlScope {
+  readonly prefix: [string, string]
+
   constructor(
     readonly db: Database.Database,
     readonly sessionId: string,
@@ -19,10 +21,8 @@ export class JournalSqlScope {
     private readonly indexValues?: JournalSqlIndexValues,
     /** Fixed-size facts a read is handed stay in that read; only the writer saves them. */
     readonly snapshot = false
-  ) {}
-
-  get prefix(): [string, string] {
-    return [this.sessionId, this.epoch]
+  ) {
+    this.prefix = [sessionId, epoch]
   }
 
   examined(row: SqliteRow): SqliteRow {

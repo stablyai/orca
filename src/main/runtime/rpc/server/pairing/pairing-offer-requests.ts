@@ -1,14 +1,15 @@
 /** Pairing offers requested by this host's owner: the desktop's Settings and `orca pair` mint the same offers. */
-import type { MobilePairingConnectionMode } from '../../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
-import type { MobileRelayMintFailure } from '../../../../../shared/remote-runtime/relay/mobile-relay-mint-failure'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import type { MobilePairingConnectionMode } from '#shared/remote-runtime/pairing/mobile-pairing-connection-mode'
+import type { MobileRelayMintFailure } from '#shared/remote-runtime/relay/mobile-relay-mint-failure'
 import type { PairingAdminRpcContext } from '../../core'
-import type { DesktopPairingNotification } from '../../../../../shared/remote-runtime/pairing/desktop-pairing-notification'
+import type { DesktopPairingNotification } from '#shared/remote-runtime/pairing/desktop-pairing-notification'
 import type {
   PairingCreateOfferParams,
   PairingCreateOfferResult
-} from '../../../../../shared/remote-runtime/pairing/pairing-create-offer-contract'
-import { classifyRemotePairingHostname } from '../../../../../shared/remote-runtime/pairing/remote-pairing-address'
-import type { RuntimePairingReach } from '../../../../../shared/remote-runtime/pairing/runtime-pairing-reach'
+} from '#shared/remote-runtime/pairing/pairing-create-offer-contract'
+import { classifyRemotePairingHostname } from '#shared/remote-runtime/pairing/remote-pairing-address'
+import type { RuntimePairingReach } from '#shared/remote-runtime/pairing/runtime-pairing-reach'
 import { renderServePairingQr } from '../../../../server/serve-pairing-output'
 import { NETWORK_EXPOSURE_FAILED_GUIDANCE } from './network/network-exposure-guidance'
 import { resolveAdvertisedPairingHostname } from './network/pairing-endpoint'
@@ -214,7 +215,12 @@ export async function createOwnerPairingOffer(
         reason: offer.reason,
         guidance:
           ownerRelayGuidance(offer.relayFailure, isLoopbackPinned(server)) ?? offer.guidance,
-        ...(offer.relayFailure ? { relayFailure: offer.relayFailure } : {})
+        ...(offer.relayFailure
+          ? ({ relayFailure: offer.relayFailure } satisfies AddedReplyField<
+              Extract<PairingCreateOfferResult, { available: false }>,
+              'relayFailure'
+            >)
+          : {})
       }
     }
     return {

@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import '@/diagnostics/crash-reporting/crash-diagnostics'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { recordRendererCrashBreadcrumb } from '../../../../diagnostics/crash-reporting/crash-breadcrumb-recorder'
 import { activateWorktreeFromSidebar } from '@/lib/workspace/activation/sidebar-worktree-activation'
 import { hasTextSelectionInside } from '@/lib/dom/text-selection-containment'

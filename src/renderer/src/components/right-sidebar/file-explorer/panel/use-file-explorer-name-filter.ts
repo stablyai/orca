@@ -53,12 +53,14 @@ export function useFileExplorerNameFilter({
     enabled: hasNameFilterQuery && !queryTooLarge,
     worktreeId: activeWorktreeId,
     query,
+    hideDotfiles: !showDotfiles,
     // Why: a remote host returns only its top matches, so it has to know the folder.
     scopePath:
       (worktreePath && displayRootPath
         ? getRelativePathInsideRoot(displayRootPath, worktreePath)
         : null) || undefined,
     whenCapped: 'filter-on-host',
+    reloadWhenStale: true,
     refreshNonce
   })
   const [showAllQuery, setShowAllQuery] = useState<string | null>(null)

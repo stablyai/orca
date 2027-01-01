@@ -53,7 +53,7 @@ function resolve(
     primary && {
       label: primary.label,
       disabled: primary.disabled,
-      menu: primary.menu?.map((row) => (row === 'separator' ? '|' : row.label)) ?? null
+      menu: primary.menu?.map((row) => ('kind' in row ? '|' : row.label)) ?? null
     }
   )
 }
@@ -135,5 +135,168 @@ describe('resolvePullRequestPrimary', () => {
       menu: STATE_ROWS
     })
     expect(resolve(queued, withAction(null))).toMatchObject({ label: 'Queued', disabled: true })
+  })
+
+  it('keeps Disable auto-merge reachable on conflicts only while auto-merge is on', () => {
+    const disable = { kind: 'disable' as const, label: 'Disable auto-merge', tooltip: '' }
+    const enable = { kind: 'enable' as const, label: 'Enable auto-merge', tooltip: '' }
+    const withAutoMerge = (autoMergeAction: typeof disable | typeof enable | null) => ({
+      conflicts: AGENT,
+      merge: {
+        ...MERGE,
+        mergePresentation: { ...PRESENTATION, directMergeAvailable: false, autoMergeAction }
+      }
+    })
+    expect(
+      resolve({ mergeable: 'CONFLICTING', autoMergeEnabled: true }, withAutoMerge(disable))
+    ).toEqual({
+      label: 'Resolve conflicts',
+      disabled: false,
+      menu: ['Disable auto-merge', '|', ...STATE_ROWS]
+    })
+    expect(resolve({ mergeable: 'CONFLICTING' }, withAutoMerge(null))?.menu).toEqual(STATE_ROWS)
+    expect(resolve({ mergeable: 'CONFLICTING' }, withAutoMerge(enable))?.menu).toEqual(STATE_ROWS)
+  })
+
+  it('keeps conflicting files and commits behind on disabled Merge when AI actions are off', () => {
+    const primary = resolvePullRequestPrimary(
+      { ...OPEN, mergeable: 'CONFLICTING' },
+      ACCESS,
+      {
+        ...BLOCKERS,
+        conflictSummary: {
+          baseRef: 'main',
+          baseCommit: 'abc1234',
+          commitsBehind: 3,
+          files: ['a.ts', 'b.ts']
+        },
+        merge: {
+          ...MERGE,
+          mergePresentation: {
+            ...PRESENTATION,
+            directMergeAvailable: false,
+            tooltip: 'GitHub reports merge conflicts'
+          }
+        }
+      },
+      translate
+    )
+    expect(primary).toMatchObject({
+      label: 'Merge',
+      disabled: true,
+      tooltip: ['GitHub reports merge conflicts', 'a.ts', 'b.ts', '3 commits behind']
+    })
+  })
+
+  it('keeps conflicting files and commits behind on Disable auto-merge when AI actions are off', () => {
+    const primary = resolvePullRequestPrimary(
+      { ...OPEN, mergeable: 'CONFLICTING', autoMergeEnabled: true },
+      ACCESS,
+      {
+        ...BLOCKERS,
+        conflictSummary: {
+          baseRef: 'main',
+          baseCommit: 'abc1234',
+          commitsBehind: 3,
+          files: ['a.ts', 'b.ts']
+        },
+        merge: {
+          ...MERGE,
+          mergePresentation: {
+            ...PRESENTATION,
+            directMergeAvailable: false,
+            autoMergeAction: {
+              kind: 'disable',
+              label: 'Disable auto-merge',
+              tooltip: 'GitHub auto-merge is enabled for this pull request'
+            }
+          }
+        }
+      },
+      translate
+    )
+    expect(primary).toMatchObject({
+      label: 'Disable auto-merge',
+      disabled: false,
+      tooltip: [
+        'GitHub auto-merge is enabled for this pull request',
+        'a.ts',
+        'b.ts',
+        '3 commits behind'
+      ]
+    })
+  })
+
+  it('keeps conflicting files and commits behind on Ready for review for a conflicting draft when AI actions are off', () => {
+    const primary = resolvePullRequestPrimary(
+      { ...OPEN, state: 'draft', mergeable: 'CONFLICTING' },
+      ACCESS,
+      {
+        ...BLOCKERS,
+        conflictSummary: {
+          baseRef: 'main',
+          baseCommit: 'abc1234',
+          commitsBehind: 3,
+          files: ['a.ts', 'b.ts']
+        },
+        merge: {
+          ...MERGE,
+          mergePresentation: { ...PRESENTATION, directMergeAvailable: false }
+        }
+      },
+      translate
+    )
+    expect(primary).toMatchObject({
+      label: 'Ready for review',
+      disabled: false,
+      tooltip: ['a.ts', 'b.ts', '3 commits behind']
+    })
+  })
+
+  it('keeps commits behind when no conflicting files are known', () => {
+    const tooltipFor = (localMergeState?: 'clean') =>
+      resolvePullRequestPrimary(
+        { ...OPEN, state: 'draft', mergeable: 'CONFLICTING' },
+        ACCESS,
+        {
+          ...BLOCKERS,
+          conflictSummary: {
+            baseRef: 'main',
+            baseCommit: 'abc1234',
+            commitsBehind: 3,
+            files: [],
+            localMergeState
+          }
+        },
+        translate
+      )?.tooltip
+    expect(tooltipFor('clean')).toEqual([
+      expect.stringContaining('local Git did not reproduce them'),
+      '3 commits behind'
+    ])
+    expect(tooltipFor()).toEqual(['3 commits behind'])
+  })
+
+  it('separates merge methods from the auto-merge row in the merge menu', () => {
+    const enable = { kind: 'enable' as const, label: 'Enable auto-merge', tooltip: 'auto' }
+    expect(
+      resolve(
+        {},
+        {
+          merge: {
+            ...MERGE,
+            mergePresentation: {
+              ...PRESENTATION,
+              directMergeAvailable: false,
+              autoMergeAction: enable
+            }
+          }
+        }
+      )
+    ).toEqual({
+      label: 'Enable auto-merge',
+      disabled: false,
+      menu: [...METHODS, '|', 'Enable auto-merge', '|', ...STATE_ROWS]
+    })
   })
 })

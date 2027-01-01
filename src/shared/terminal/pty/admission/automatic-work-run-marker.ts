@@ -19,7 +19,7 @@ export type AutomaticWorkRunMarker = {
 
 const BOOT_TIME_TOLERANCE_MS = 120_000
 
-export function isSameBoot(a: BootIdentity, b: BootIdentity): boolean {
+function isSameBoot(a: BootIdentity, b: BootIdentity): boolean {
   if (a.bootId !== null && b.bootId !== null) {
     return a.bootId === b.bootId
   }

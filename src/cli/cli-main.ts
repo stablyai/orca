@@ -1,6 +1,15 @@
 // General Orca CLI dispatcher, lazy-loaded by `src/cli/index.ts` so lightweight subcommands like
 // `orca mcp stdio-bridge` never import command specs, host selectors, or environment stores.
 import {
+  BOT_GH_COMMAND,
+  BOT_GIT_CREDENTIAL_COMMAND
+} from '#shared/bots/connectors/bot-github-stand-in-env'
+import {
+  readInjectedAgentSessionId,
+  readInjectedBotToken
+} from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import type { AskSignIn } from './bot-github/bot-gh'
+import {
   findCommandSpec,
   isCommandGroup,
   normalizeCommandPositionals,
@@ -21,10 +30,13 @@ import {
   environmentFlag,
   followUpServerFlag
 } from './hosts/remote-server-selection'
+// Loaded up front: an app update can replace these files before a waiting command fails.
 import { cliErrorCode, reportCliError } from './output/cli-error'
 import { RuntimeClientError } from './runtime/connection/types'
 import { cliErrorExitCode } from './output/cli-exit-code'
 import { printHelp } from './discovery/help'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParamsExcept } from '#shared/rpc-contract/rpc-send-params'
 import type { RuntimeClient } from './runtime/client'
 import { COMMAND_SPECS } from './specs'
 import { resolveOrchestrationCliExecutable } from './orchestration/recovery/orchestration-recovery-command'
@@ -45,7 +57,7 @@ import { CLI_GLOBAL_FLAGS, CLI_GLOBAL_VALUE_FLAGS } from '#shared/cli/cli-argume
 import {
   closeAdmittedEnvironmentStore,
   useInlineEnvironmentStoreForCli
-} from '../shared/remote-runtime/host-store/runtime-environment-store-execution'
+} from '#shared/remote-runtime/host-store/runtime-environment-store-execution'
 
 const COMMAND_PATHS = COMMAND_SPECS.flatMap((spec) => specPaths(spec))
 
@@ -78,6 +90,10 @@ export async function runCliMain(
   if (argv[0] === 'agent-teams-tmux') {
     configureExecutable?.(['agent-teams-tmux'])
     await runAgentTeamsTmuxShim(argv.slice(1))
+    return
+  }
+  if (argv[0] === BOT_GH_COMMAND || argv[0] === BOT_GIT_CREDENTIAL_COMMAND) {
+    await runBotGitHub(argv)
     return
   }
   if (argv[0] === 'claude-teams') {
@@ -188,7 +204,7 @@ export async function runCliMain(
           listSshTargets: listSshTargetsForSuggestion,
           verifySshTargets: async () => {
             const client = await loadLocalRuntimeClient()
-            return (await fetchSshTargetSummaries<{ id: string; label: string }>(client)).targets
+            return (await fetchSshTargetSummaries(client)).targets
           },
           pairingCode: typeof pairingCode === 'string' ? pairingCode : null,
           environmentSelector:
@@ -307,15 +323,35 @@ async function runClaudeTeams(argv: string[], cwd: string): Promise<void> {
   }
 }
 
+/** `gh` and git's credential helper in the chats of a bot and its workers; their arguments are gh's and git's own. */
+async function runBotGitHub(argv: string[]): Promise<void> {
+  try {
+    const client = await loadLocalRuntimeClient()
+    const botToken = readInjectedBotToken()
+    const ask: AskSignIn = async (repository) =>
+      botToken || readInjectedAgentSessionId()
+        ? (await client.call('bots.github.signIn', { botToken, repository })).result
+        : { as: 'computer' }
+    if (argv[0] === BOT_GH_COMMAND) {
+      const { runBotGh } = await import('./bot-github/bot-gh.js')
+      process.exitCode = await runBotGh(argv.slice(1), ask)
+    } else {
+      const { runBotGitCredential } = await import('./bot-github/bot-git-credential.js')
+      await runBotGitCredential(argv[1] ?? '', ask)
+    }
+  } catch (error) {
+    reportCliError(error, false, { commandPath: [argv[0] ?? ''] })
+    process.exitCode = 1
+  }
+}
+
 // Serialized parallel teammate splits/respawns share a per-team queue, so leave headroom past one split.
 const AGENT_TEAMS_TMUX_SHIM_TIMEOUT_MS = 30_000
 
 async function runAgentTeamsTmuxShim(argv: string[]): Promise<void> {
   try {
     const client = new (await loadRuntimeClientClass())(undefined, AGENT_TEAMS_TMUX_SHIM_TIMEOUT_MS)
-    const response = await client.call<{
-      tmux: { stdout: string; stderr: string; exitCode: number }
-    }>(
+    const response = await client.call<RpcResultByMethod['agentTeams.tmuxCompat']>(
       'agentTeams.tmuxCompat',
       {
         teamId: process.env.ORCA_AGENT_TEAMS_TEAM_ID,
@@ -323,7 +359,7 @@ async function runAgentTeamsTmuxShim(argv: string[]): Promise<void> {
         envPane: process.env.TMUX_PANE,
         cwd: process.cwd(),
         argv
-      },
+      } satisfies RpcSendParamsExcept<'agentTeams.tmuxCompat', 'teamId' | 'token' | 'envPane'>,
       { timeoutMs: AGENT_TEAMS_TMUX_SHIM_TIMEOUT_MS }
     )
     process.stdout.write(response.result.tmux.stdout)

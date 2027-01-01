@@ -1,5 +1,4 @@
 import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
-import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { useCallback } from 'react'
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
@@ -11,6 +10,7 @@ import {
   mergeGitHubHostedReview,
   setGitHubHostedReviewAutoMerge
 } from './hosted-review-github-actions'
+import { getGitLabHostedReviewRepoSelector } from './hosted-review-gitlab-actions'
 import { translate } from '@/i18n/i18n'
 import { getHostedReviewStateChangeCopy } from './hosted-review-state-change-copy'
 import { buildGitHubPRStackMergeConfirmation } from './github-pr-stack-confirmation'
@@ -127,13 +127,10 @@ export function useHostedReviewActions({
       setMerging(true)
       setActionError(null)
       try {
-        const result = isGitLab
-          ? await gitLabApiFor({
-              repoPath: repo.path,
-              repoOwnerExecutionHostId: getRepoExecutionHostId(repo)
-            }).mergeMR({
-              repoPath: repo.path,
-              repoId: repo.id,
+        const selector = isGitLab ? getGitLabHostedReviewRepoSelector(repo) : null
+        const result = selector
+          ? await gitLabApiFor(selector).mergeMR({
+              ...selector,
               iid: review.number,
               projectRef: review.gitlabProject,
               method,
@@ -147,13 +144,15 @@ export function useHostedReviewActions({
               expectedHeadSha: githubPR?.headSha ?? null
             })
         if (!result.ok) {
+          setMerging(false)
           setActionError(codeHostErrorText(result))
         }
       } catch (err) {
+        setMerging(false)
         setActionError(readIpcErrorDetail(err) ?? 'Merge failed')
       } finally {
-        setMerging(false)
         await onRefreshReview().catch(() => {})
+        setMerging(false)
         writeLock.release()
       }
     },
@@ -194,13 +193,15 @@ export function useHostedReviewActions({
         prRepo: githubPR?.prRepo ?? review.githubRepository ?? null
       })
       if (!result.ok) {
+        setMerging(false)
         setActionError(codeHostErrorText(result))
       }
     } catch (err) {
+      setMerging(false)
       setActionError(readIpcErrorDetail(err) ?? 'Auto-merge update failed')
     } finally {
-      setMerging(false)
       await onRefreshReview().catch(() => {})
+      setMerging(false)
       writeLock.release()
     }
   }, [

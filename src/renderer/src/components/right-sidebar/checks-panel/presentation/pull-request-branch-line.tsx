@@ -4,10 +4,10 @@ import {
   issueCopiedMessage,
   issueCopyFailedMessage
 } from '@/components/clipboard/issue-copy-target-messages'
+import { MiddleTruncatedName } from '@/components/sidebar/workspace-creation/base-ref-update/local-base-ref-not-updated-card'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { MiddleTruncatedName } from '@/store/slices/worktrees/create/local-base-ref-not-updated-card'
 
 const LONG_BASE_LENGTH = 14
 

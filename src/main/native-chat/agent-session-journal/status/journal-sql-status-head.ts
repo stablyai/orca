@@ -1,20 +1,25 @@
 import { JOURNAL_SQL_ACCEPTED_INPUT_COLUMNS } from '../submissions/journal-sql-accepted-inputs'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 
-export function readJournalSqlStatusHead(scope: JournalSqlScope, work?: 'state' | 'input') {
+export function readJournalSqlStatusHead(
+  scope: JournalSqlScope,
+  work?: 'state' | 'input' | 'status'
+) {
   return scope.db
     .prepare(`SELECT context_boundary,last_sequence,last_activity_at,queue_latest_stop_json,
       (SELECT COALESCE(MAX(ordinal),-1)+1 FROM journal_submission_attempts
        WHERE session_id=+? AND epoch=+?) AS submission_count
       ${
-        work
-          ? `,(SELECT sequence FROM journal_items INDEXED BY journal_items_context_clear
+        work === 'status'
+          ? ',head.queue_revision,head.submissions_revision'
+          : work
+            ? `,(SELECT sequence FROM journal_items INDEXED BY journal_items_context_clear
         WHERE session_id=head.session_id AND epoch=head.epoch AND hidden=0 AND context_clear=1
         ORDER BY sequence DESC LIMIT 1) AS work_floor,
         (SELECT sequence FROM journal_items INDEXED BY journal_items_raw_context_clear
         WHERE session_id=head.session_id AND epoch=head.epoch AND context_clear=1
         ORDER BY sequence DESC LIMIT 1) AS raw_work_floor`
-          : ''
+            : ''
       }
       ${
         work === 'input'

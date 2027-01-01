@@ -1,9 +1,10 @@
-export type DurableMutationPhase = 'mutate' | 'rollback'
+type DurableMutationPhase = 'mutate' | 'rollback'
 
 /** Whether the profile still takes writes. Quit, maintenance, a freeze and a failed mutation each close it. */
 export class ProfileWriteAdmission {
   private frozen = false
   private maintenance = false
+  quitPending = false
   private quitFlush = false
   private failure: Error | null = null
   private phase: DurableMutationPhase | null = null

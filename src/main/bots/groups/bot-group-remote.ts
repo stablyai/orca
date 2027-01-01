@@ -20,7 +20,7 @@ import {
 import { OrchestrationError } from '../../runtime/orchestration/orchestration-error'
 import { botGroupRoomMailAddress } from '../../../shared/bots/groups/bot-group-room-mail'
 import type { BotGroupRuntime } from './bot-group-runtime'
-import { remoteQuestionSummary } from './bot-group-remote-question'
+import { remoteQuestionSummary, type RemoteAskBody } from './bot-group-remote-question'
 import { isRemoteServerUnreachable } from '../../runtime/orchestration/federation/remote-owned/remote-server-unreachable'
 import { parseRelayedWslHostEnvironmentId } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { errorMessage } from '../../../shared/errors/error-message'
@@ -29,6 +29,9 @@ type RemoteBots = NonNullable<z.infer<typeof BotGroupCreate>['remoteBots']>
 
 /** Asks whose mail is being handed to their computer now, by request id. */
 const sending = new Set<string>()
+
+/** By group: a post whose words wait for the chat host to start is not overtaken by a later one. */
+const preparingWords = new Map<string, Promise<void>>()
 
 /** Whether this ask's mail is being handed over now; one stored as sending that is not may or may
  *  not have reached its computer. */
@@ -161,7 +164,9 @@ async function requireRemoteComputer(groups: BotGroupRuntime, environmentId: str
   }
   let name = environmentId
   try {
-    name = (await groups.runtime.resolveOrchestrationWorkerServer(environmentId)).name
+    name = (
+      await groups.runtime.parts.orchestration.resolveOrchestrationWorkerServer(environmentId)
+    ).name
     return await requirePeerMailServer(groups.runtime, environmentId, true, 'question')
   } catch (error) {
     if (error instanceof OrchestrationError && error.code === 'server_mail_unsupported') {
@@ -182,7 +187,7 @@ export async function deliverRemoteAsks(
   groups: BotGroupRuntime,
   message: BotGroupMessage,
   /** The words of each ask of a post this call stored; null for a replayed send. */
-  bodies: ReadonlyMap<string, string> | null
+  bodies: ReadonlyMap<string, RemoteAskBody> | null
 ): Promise<void> {
   const asks = (message.remoteAsks ?? []).filter(
     (ask) => ask.state === 'sending' && bodies?.has(ask.requestId) && !sending.has(ask.requestId)
@@ -195,7 +200,20 @@ export async function deliverRemoteAsks(
   }
   try {
     const group = groups.store.get(message.groupId)
-    const machine = groups.runtime.readMachineName()
+    const machine = groups.runtime.parts.host.readMachineName()
+    const ensureHost = () =>
+      groups.runtime.parts.chatHost.ensureStructuredAgentSessionHost({ refuseDuringShutdown: true })
+    const words = await runKeyedSerializedOperation(preparingWords, message.groupId, async () => ({
+      summary: await remoteQuestionSummary(message, ensureHost),
+      bodies: new Map(
+        await Promise.all(
+          asks.map(
+            async ({ requestId }) =>
+              [requestId, await bodies?.get(requestId)?.(ensureHost)] as const
+          )
+        )
+      )
+    }))
     await Promise.all(
       [...Map.groupBy(asks, (ask) => ask.environmentId)].map(
         async ([environmentId, computerAsks]) => {
@@ -209,7 +227,7 @@ export async function deliverRemoteAsks(
             }
             return
           }
-          const conversation = groups.runtime
+          const conversation = groups.runtime.parts.orchestration
             .getOrchestrationDb()
             .peerMail.openHomePeerMailConversation({
               environmentId: server.environmentId,
@@ -226,8 +244,8 @@ export async function deliverRemoteAsks(
                   chat: ask.chatSessionId,
                   homeOnceClosed: true,
                   senderLabel: `${group.name} on ${machine}`,
-                  subject: `In ${group.name}: ${remoteQuestionSummary(message)}`,
-                  body: bodies?.get(ask.requestId),
+                  subject: `In ${group.name}: ${words.summary}`,
+                  body: words.bodies.get(ask.requestId),
                   type: 'question',
                   sender: { name: group.name, computer: machine }
                 })
@@ -241,7 +259,7 @@ export async function deliverRemoteAsks(
             }
           } finally {
             // Its answers come back on this conversation, even when only the acknowledgement was lost.
-            groups.runtime.ensureOrchestrationPeerMailRelay(server.environmentId)
+            groups.runtime.parts.mail.ensureOrchestrationPeerMailRelay(server.environmentId)
           }
         }
       )

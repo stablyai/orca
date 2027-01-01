@@ -6,10 +6,10 @@ import {
   ANTIGRAVITY_PREDICTION_PERMISSION_DENIED_FRAME_KIND,
   agentSessionFailureFact,
   providerDiagnostic
-} from '../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 
-import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
-import { BoundedMap } from '../../../shared/collections/bounded-map'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import type {
   ProviderTimelineEvent,
   ProviderTimelineJoin
@@ -54,6 +54,8 @@ export class AcpTurnFailures {
   has(turn: string): boolean {
     return this.rows.has(turn)
   }
+
+  usageLimited = (turn: string) => this.rows.peek(turn)?.usageLimited === true
 
   needsReset = (turn: string): boolean =>
     this.rows.peek(turn)?.usageLimited === true && !this.rows.peek(turn)?.usageLimit?.resetsAt

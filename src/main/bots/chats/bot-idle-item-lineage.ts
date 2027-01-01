@@ -4,7 +4,7 @@ import {
   type AgentSessionRecordReader
 } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 
-export type IdleItemLineageEnd = { id: string; unread?: true } | null
+type IdleItemLineageEnd = { id: string; unread?: true } | null
 type Subscription = NonNullable<AgentSessionRecordReader['onRecordsChanged']>
 type Entry = { end: IdleItemLineageEnd; path: string[]; dirtyFrom: number | null }
 type Watched = { next: string | null | undefined; entries: Map<Entry, number> }

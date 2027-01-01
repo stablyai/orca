@@ -1,3 +1,4 @@
+import { browserCallLifetime } from '../../rpc/callers/active-call'
 import { firefoxSourceLabel } from '../../../../shared/browser/import/firefox-profile-labels'
 import {
   BROWSER_FAMILY_LABELS,
@@ -56,15 +57,19 @@ export async function importCookiesIntoRuntimeProfile(
     return browserCookieImportFailure('invalidBrowserProfile')
   }
 
-  const [det, imp] = await Promise.all([
+  const [installed, det, imp] = await Promise.all([
+    import('../../../browser/cookies/sources/installed-browser-detection'),
     import('../../../browser/cookies/sources/browser-cookie-detection'),
     import('../../../browser/cookies/browser-cookie-import')
   ])
   const requestedFamily = resolveBrowserFamilyInput(params.browserFamily)
-  const browsers = await det.detectInstalledBrowsers()
+  const browsers = await installed.detectInstalledBrowsers()
   let browser = browsers.find((candidate) => candidate.family === requestedFamily)
   if (!browser) {
     return browserCookieImportFailure('browserNotFound')
+  }
+  if (browser.privacyDenied) {
+    return browserCookieImportFailure('macFullDiskAccess', { browser: browser.label })
   }
 
   if (params.browserProfile && params.browserProfile !== browser.selectedProfile) {
@@ -100,6 +105,7 @@ export async function importCookiesIntoRuntimeProfile(
     }
   }
 
+  browserCallLifetime()?.throwIfAborted()
   const result = await imp.importCookiesFromBrowser(browser, profile.partition, {
     canReportPartitionSkippedCookies: params.supportsPartitionSkippedCookies === true,
     ...(sites.sites ? { sites: sites.sites } : {})
@@ -169,6 +175,7 @@ export async function refreshCookiesInRuntimeProfile(
   }
   const { refreshBrowserCookies } =
     await import('../../../browser/cookies/refresh/browser-cookie-refresh-targets')
+  browserCallLifetime()?.throwIfAborted()
   const result = await refreshBrowserCookies(
     { profileId: params.profileId },
     params.includeChanged === true,

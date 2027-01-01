@@ -85,7 +85,7 @@ async function readUsage(folder: string, identity: boolean): Promise<ReleaseUsag
   return { records }
 }
 
-export type ReleaseUse = 'used' | 'unused'
+type ReleaseUse = 'used' | 'unused'
 
 /**
  * Whether a live process recorded itself in each folder, dropping records of exited processes.

@@ -1,8 +1,8 @@
 import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { PreloadApi } from '../../api-types'
-import { EPHEMERAL_VM_RUNTIMES_CHANGED_CHANNEL } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-events'
-import type { PendingVmCheckout } from '../../../shared/remote-runtime/ephemeral-vm-store/pending-vm-checkouts'
+import { EPHEMERAL_VM_RUNTIMES_CHANGED_CHANNEL } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-events'
+import type { PendingVmCheckout } from '#shared/remote-runtime/ephemeral-vm-store/pending-vm-checkouts'
 
 // Keep preload Zod-free; matches PENDING_VM_CHECKOUTS_CHANGED_CHANNEL in pending-vm-checkouts.ts.
 const PENDING_VM_CHECKOUTS_CHANGED_CHANNEL = 'ephemeralVm:pendingCheckoutsChanged'

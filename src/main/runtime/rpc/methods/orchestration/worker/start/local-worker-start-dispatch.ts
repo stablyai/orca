@@ -1,4 +1,3 @@
-import type { TuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import type { OrchestrationWorkerLaunchReceipt } from './launch/worker-launch-preferences'
 import type { WorkerStartInput } from './worker-start-input'
@@ -19,10 +18,12 @@ export function createLocalWorkerStartDispatch(
     coordinator,
     callerSession,
     callerScope,
+    startedFor,
     existingTask,
     orchestrationMutation,
     helperCreator,
     itemWaitEvent,
+    handoffMessageId,
     followUp,
     chatLineage
   }: Parameters<typeof startLocalWorker>[0],
@@ -42,7 +43,7 @@ export function createLocalWorkerStartDispatch(
     mode: WorkerStartModeReceipt
     resolvedWorktreeId: string | undefined
     repoSelector: string | undefined
-    agent: TuiAgent | undefined
+    agent: string | undefined
     launchReceipt: OrchestrationWorkerLaunchReceipt
   }
 ) {
@@ -102,8 +103,8 @@ export function createLocalWorkerStartDispatch(
       : 'existing_worktree'
   }
   const started = db.workerStarts.createStartingWorkerDispatch({
-    creator: startingDispatchCreator(runtime, params.from, callerSession, callerScope),
-    maxDepth: runtime.getNestedWorkerMaxDepth(),
+    creator: startingDispatchCreator(runtime, params.from, callerSession, callerScope, startedFor),
+    maxDepth: runtime.parts.orchestration.getNestedWorkerMaxDepth(),
     requiredCreatorDispatchId: helperCreator?.id,
     taskId: existingTask?.id,
     taskSpec: params.spec,
@@ -118,12 +119,13 @@ export function createLocalWorkerStartDispatch(
     taskCreatedByTerminalHandle: coordinator?.terminalHandle ?? undefined,
     taskCreatedByPaneKey: coordinator?.paneKey ?? undefined,
     taskCreatedByProcessIncarnation: coordinator?.terminalHandle
-      ? (runtime.getTerminalProcessIncarnation(coordinator.terminalHandle) ?? undefined)
+      ? (runtime.parts.records.getTerminalProcessIncarnation(coordinator.terminalHandle) ??
+        undefined)
       : undefined,
     taskCreatedByRunGeneration: run.consumer_generation,
     retryOf: params.retryOf,
     startOptions,
-    runtimeEpoch: runtime.getRuntimeId(),
+    runtimeEpoch: runtime.parts.host.getRuntimeId(),
     mutationReceipt: orchestrationMutation,
     followUpOf: followUp?.of,
     retainedChat: retained
@@ -139,6 +141,7 @@ export function createLocalWorkerStartDispatch(
     acceptedBy: followUp?.acceptedBy,
     takesMailOf: followUp?.takesMailOf,
     answersDispatch: followUp?.answersDispatch,
+    handoffMessageId,
     ...(params.origin ? { originRef: params.origin } : {}),
     ...(params.forQuestion
       ? { forMessageId: params.forQuestion, questionInferred: params.questionInferred }

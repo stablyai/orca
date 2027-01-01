@@ -1,6 +1,6 @@
 import type React from 'react'
-import type { KeybindingActionId } from '../../../../../shared/keybindings/types'
-import type { NewTabMenuArrangeable } from '../../../../../shared/new-tab-menu/new-tab-menu-layout'
+import type { KeybindingActionId } from '#shared/keybindings/types'
+import type { NewTabMenuArrangeable } from '#shared/new-tab-menu/new-tab-menu-layout'
 
 // Ids persisted in newTabMenuLayout; renaming one loses users' saved placement.
 export const CREATE_ROW_TERMINAL_ID = 'terminal'

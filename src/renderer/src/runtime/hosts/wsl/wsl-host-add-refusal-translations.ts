@@ -4,7 +4,7 @@ import {
   WSL_LIST_DISTROS_COMMAND,
   wslSetVersion2Command,
   type WslHostAddRefusalCode
-} from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import {
   getWslHostsPausedLabel,
   getWslHostServerFilesMissingLabel,
@@ -49,6 +49,22 @@ export const WSL_HOST_ADD_REFUSAL_TRANSLATIONS: Record<
     return distro === null
       ? null
       : translate('sidebar.wslHosts.addErrors.distroUnverifiable', ADD.distroUnverifiable, {
+          distro
+        })
+  },
+  setUpCommandFailed: ({ text }) => {
+    const distro = text('distro')
+    return distro === null
+      ? null
+      : translate('sidebar.wslHosts.addErrors.setUpCommandFailed', ADD.setUpCommandFailed, {
+          distro
+        })
+  },
+  setUpCommandUnanswered: ({ text }) => {
+    const distro = text('distro')
+    return distro === null
+      ? null
+      : translate('sidebar.wslHosts.addErrors.setUpCommandUnanswered', ADD.setUpCommandUnanswered, {
           distro
         })
   },
@@ -102,11 +118,34 @@ export const WSL_HOST_ADD_REFUSAL_TRANSLATIONS: Record<
       ? null
       : translate('sidebar.wslHosts.addErrors.diskFull', ADD.diskFull, { distro })
   },
-  sshManaged: ({ text }) => {
+  serverManagedOverSsh: ({ text }) => {
     const distro = text('distro')
     const server = text('server')
     return distro === null || server === null
       ? null
-      : translate('sidebar.wslHosts.addErrors.sshManaged', ADD.sshManaged, { distro, server })
+      : translate('sidebar.wslHosts.addErrors.serverManagedOverSsh', ADD.serverManagedOverSsh, {
+          distro,
+          server
+        })
+  },
+  serverPairedByLink: ({ text }) => {
+    const distro = text('distro')
+    const server = text('server')
+    return distro === null || server === null
+      ? null
+      : translate('sidebar.wslHosts.addErrors.serverPairedByLink', ADD.serverPairedByLink, {
+          distro,
+          server
+        })
+  },
+  serverSavedHere: ({ text }) => {
+    const distro = text('distro')
+    const server = text('server')
+    return distro === null || server === null
+      ? null
+      : translate('sidebar.wslHosts.addErrors.serverSavedHere', ADD.serverSavedHere, {
+          distro,
+          server
+        })
   }
 }

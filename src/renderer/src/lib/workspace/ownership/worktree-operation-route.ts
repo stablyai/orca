@@ -4,9 +4,9 @@ import {
   isRepoOnCatalogHost,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
+} from '#shared/execution-host/execution-host'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { resolveExactWorktreeRoute } from './worktree-owner-route'
 import {
   teammateViewOperationRoute,
@@ -23,6 +23,7 @@ import {
 import { findIndexedRepoOwnerForHost, resolveIndexedRepoOwner } from './repo-owner-index'
 import { resolveExplicitWorktreeOperationRouteResult } from './worktree-operation-catalog-route'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import type { Worktree } from '#shared/worktree/types'
 import type { WorktreeRemovalTarget } from '#shared/worktree/removal/removal'
 import { onPairedWebClientHost } from '../../../app-shell/platform/paired-web-client-host'
 import {
@@ -232,9 +233,13 @@ export function catalogRemovalHostId(
 
 export function toWorktreeRemovalTarget(
   state: Pick<WorktreeOperationRouteState, 'repos'>,
-  row: WorktreeOperationOwnerRecord
+  row: Worktree | (WorktreeOperationOwnerRecord & Pick<WorktreeRemovalTarget, 'checkoutId'>)
 ): WorktreeRemovalTarget {
-  return { id: row.id, executionHostId: catalogRemovalHostId(state, row) ?? null }
+  return {
+    id: row.id,
+    executionHostId: catalogRemovalHostId(state, row) ?? null,
+    checkoutId: row.checkoutId ?? null
+  }
 }
 
 /** Known owner hosts: multiple makes unqualified destructive routing ambiguous; none means legacy hydration lacks provenance. */

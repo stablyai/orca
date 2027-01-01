@@ -9,20 +9,19 @@ import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { onMcpServersChanged } from '@/lib/mcp-servers-changed-window-event'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   AgentSessionMcpOperation,
-  AgentSessionMcpResult,
   AgentSessionMcpServer
-} from '../../../../../shared/agent-session/options/protocol/agent-session-mcp'
-import type { AgentSessionMcpPanelState } from '../../../../../shared/agent-session/view/use-agent-session-mcp-panel'
+} from '#shared/agent-session/options/protocol/agent-session-mcp'
+import type { AgentSessionMcpPanelState } from '#shared/agent-session/view/use-agent-session-mcp-panel'
 import {
   groupAgentSessionMcpServers,
   uncheckedOrcaMcpServerIds,
   ORCA_MCP_SOURCE,
   withOrcaMcpProblems
-} from '../../../../../shared/agent-session/view/agent-session-mcp-server-presentation'
-import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../../../../shared/mcp-servers/mcp-servers'
+} from '#shared/agent-session/view/agent-session-mcp-server-presentation'
+import { MCP_SERVERS_RUNTIME_CAPABILITY } from '#shared/mcp-servers/mcp-servers'
 import { useStructuredAgentSessionHostCapability } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { openMcpServersSettings } from '@/components/settings/navigation/open-mcp-servers-settings'
 import {
@@ -73,7 +72,7 @@ export function NativeChatMcpTray({
   const hostId = getRuntimeTargetHostId(host)
   const call = useCallback(
     (operation: AgentSessionMcpOperation) =>
-      callStructuredAgentSession<AgentSessionMcpResult>(host, 'agentSession.mcp', {
+      callStructuredAgentSession(host, 'agentSession.mcp', {
         sessionId,
         operation
       }),

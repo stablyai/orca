@@ -8,7 +8,7 @@ import {
   WORKTREE_BRANCH_AUTO_RENAME_RETRY_CHANNELS,
   WORKTREE_HOST_CATALOG_CHANNELS,
   WORKTREE_METADATA_CHANNELS
-} from '../../shared/backend/backend-worktree-ipc-channels'
+} from '#shared/backend/backend-worktree-ipc-channels'
 import type {
   IpcHandleRegistrar,
   registerLazyIpcHandleGroup as lazyGroup

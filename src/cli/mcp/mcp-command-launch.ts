@@ -10,10 +10,10 @@ import {
   pathEnvRelativeTo,
   resolveCliCommand,
   withCliRuntimeOnPath
-} from '../../shared/shell/command-resolution/node-cli-command-resolution'
-import { ORCA_STRUCTURED_SESSION_ENV } from '../../shared/agent-launch/environment/structured-session-marker'
-import { overlayEnvironmentVariables } from '../../shared/shell/launch/environment-overlay'
-import { errorMessage } from '../../shared/errors/error-message'
+} from '#shared/shell/command-resolution/node-cli-command-resolution'
+import { ORCA_STRUCTURED_SESSION_ENV } from '#shared/agent-launch/environment/structured-session-marker'
+import { overlayEnvironmentVariables } from '#shared/shell/launch/environment-overlay'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type McpCommandLaunchInput = {
   command: string
@@ -32,6 +32,7 @@ const LAUNCHER_ENV = new Set([
   'ORCA_NODE_OPTIONS',
   'ORCA_NODE_REPL_EXTERNAL_MODULE',
   'ORCA_CLI_HANDOFF',
+  'ORCA_CLI_LAUNCH_REDIRECTED',
   'ORCA_CLI_ELECTRON_EXECUTABLE',
   'ORCA_CLI_APP_ROOT',
   'ORCA_APP_RESOURCES_PATH',

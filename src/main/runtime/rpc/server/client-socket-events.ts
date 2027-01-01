@@ -1,7 +1,10 @@
 import type { SidebarInputs } from '../../sidebar-inputs/sidebar-inputs-contract'
-import { AGENT_LAUNCH_RUNTIME_CAPABILITY } from '../../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
+import { AGENT_LAUNCH_RUNTIME_CAPABILITY } from '#shared/agent-launch/contracts/agent-launch-runtime-capability'
 import type { MobileDesktopRelay } from '../../mobile-desktop-relay/mobile-desktop-relay'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { RuntimeEvents } from '../../events/runtime-events-contract'
+import type { RuntimeBotsPart } from '../../agent-session/runtime-bots-part'
+import type { RuntimeHostPart } from '../../construction/runtime-host-part'
 import type { TerminalViewsPart } from '../../terminal/view/terminal-views-part'
 import type { AuthenticatedMobileSocket } from '../mobile/mobile-socket-wiring'
 import type { AuthenticatedSourceRecorder } from './network-source-policy-store'
@@ -31,13 +34,14 @@ type ClientSocketEventsHost = {
   placeUnshownTerminals: () => void
   forgetPeerViewPicks: (device: AuthenticatedMobileSocket['device']) => void
   sidebar: Pick<SidebarInputs, 'sidebarFacts'>
-  runtime: Pick<
-    OrcaRuntimeService,
-    | 'cleanupSubscriptionsForConnection'
-    | 'noteAgentLaunchClientReady'
-    | 'phoneAccess'
-    | 'stagedFileSaves'
-  > & { parts: { views: Pick<TerminalViewsPart, 'onClientDisconnected'> } }
+  runtime: Pick<OrcaRuntimeService, 'stagedFileSaves'> & {
+    parts: {
+      events: { subscriptions: Pick<RuntimeEvents['subscriptions'], 'cleanupForConnection'> }
+      bots: Pick<RuntimeBotsPart, 'phoneAccess'>
+      host: Pick<RuntimeHostPart, 'noteAgentLaunchClientReady'>
+      views: Pick<TerminalViewsPart, 'onClientDisconnected'>
+    }
+  }
 }
 
 /** What a client's sign-in starts on this host, and what its socket's end releases. */
@@ -56,7 +60,7 @@ export class ClientSocketEvents {
     }
     host.relayPairing.demandChanged()
     if (socket.clientCapabilities.includes(AGENT_LAUNCH_RUNTIME_CAPABILITY)) {
-      host.runtime.noteAgentLaunchClientReady?.()
+      host.runtime.parts.host.noteAgentLaunchClientReady()
     }
     // Publish every live host terminal as a tab on attach.
     host.placeUnshownTerminals()
@@ -76,7 +80,7 @@ export class ClientSocketEvents {
     host.serverRelay.relay?.closePhoneConnection(socket.connectionId)
     host.binaryStreams.closeChannels(socket.connectionId)
     // Stream cleanup is socket-scoped; disconnect state spans all transports for that device.
-    host.runtime.cleanupSubscriptionsForConnection(socket.connectionId)
+    host.runtime.parts.events.subscriptions.cleanupForConnection(socket.connectionId)
     // Optional: runtime stand-ins without staged saves must still close cleanly.
     void host.runtime.stagedFileSaves?.abortConnection(socket.connectionId)
     host.binaryStreams.dropHandlers(socket.connectionId)
@@ -96,7 +100,7 @@ export class ClientSocketEvents {
     { transport }: AuthenticatedMobileSocket,
     { accountPhone, deviceId, name, scope }: DeviceEntry
   ): void {
-    const tell = (): void =>
+    const tell = (): boolean =>
       this.host.notices.notifyDesktop({
         kind: 'device-paired',
         deviceId,
@@ -107,8 +111,7 @@ export class ClientSocketEvents {
         ...(accountPhone ? { viaAccount: true } : {})
       })
     if (accountPhone) {
-      const phones = this.host.runtime.phoneAccess?.phones
-      void phones?.announceOnce(accountPhone).then((first) => first && tell())
+      void this.host.runtime.parts.bots.phoneAccess?.phones.announceOnce(accountPhone, tell)
     } else {
       tell()
     }

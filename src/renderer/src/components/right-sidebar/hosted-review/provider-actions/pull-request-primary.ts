@@ -15,6 +15,17 @@ import {
 import type { HostedReviewActionInfo } from './use-hosted-review-actions'
 
 const MAX_TOOLTIP_FILES = 8
+type PullRequestMenuSection = { id: string; rows: PullRequestMenuRow[] }
+
+function joinMenuSections(...sections: PullRequestMenuSection[]): PullRequestMenuRow[] {
+  return sections
+    .filter((section) => section.rows.length > 0)
+    .flatMap((section, index) =>
+      index > 0
+        ? [{ kind: 'separator', id: `separator-${section.id}` }, ...section.rows]
+        : section.rows
+    )
+}
 
 export type PullRequestAction =
   | { kind: 'merge'; method: GitHubPRMergeMethod }
@@ -26,7 +37,7 @@ export type PullRequestAction =
 
 export type PullRequestMenuRow =
   | { action: PullRequestAction; label: string; disabled: boolean }
-  | 'separator'
+  | { kind: 'separator'; id: string }
 
 export type PullRequestPrimary = {
   action: PullRequestAction
@@ -64,33 +75,32 @@ export type PullRequestBlockers = {
 }
 
 function conflictTooltip(summary: PRConflictSummary | undefined, t: Translate): string[] {
-  if (summary?.localMergeState === 'clean') {
-    return [
-      t(
-        'auto.components.right.sidebar.checks.panel.content.f5bc5c4cf1',
-        'The hosting provider reports conflicts, but local Git did not reproduce them. Refresh the review or push the branch to recalculate mergeability.'
-      )
-    ]
-  }
-  if (!summary?.files.length) {
+  if (!summary) {
     return []
   }
   const hidden = summary.files.length - MAX_TOOLTIP_FILES
-  return [
-    ...summary.files.slice(0, MAX_TOOLTIP_FILES),
-    ...(hidden > 0
-      ? [t('pullRequestSidebar.moreConflictingFiles', '+{{count}} more', { count: hidden })]
-      : []),
-    ...(summary.commitsBehind > 0
+  const lines =
+    summary.localMergeState === 'clean'
       ? [
           t(
-            'auto.components.right.sidebar.checks.panel.content.commitsBehind',
-            '{{count}} commits behind',
-            { count: summary.commitsBehind, defaultValue_one: '{{count}} commit behind' }
+            'auto.components.right.sidebar.checks.panel.content.f5bc5c4cf1',
+            'The hosting provider reports conflicts, but local Git did not reproduce them. Refresh the review or push the branch to recalculate mergeability.'
           )
         ]
-      : [])
-  ]
+      : summary.files.slice(0, MAX_TOOLTIP_FILES)
+  if (hidden > 0) {
+    lines.push(t('pullRequestSidebar.moreConflictingFiles', '+{{count}} more', { count: hidden }))
+  }
+  if (summary.commitsBehind > 0) {
+    lines.push(
+      t(
+        'auto.components.right.sidebar.checks.panel.content.commitsBehind',
+        '{{count}} commits behind',
+        { count: summary.commitsBehind, defaultValue_one: '{{count}} commit behind' }
+      )
+    )
+  }
+  return lines
 }
 
 function isInMergeQueue(review: HostedReviewActionInfo): boolean {
@@ -146,7 +156,8 @@ export function resolvePullRequestPrimary(
   }
   const statusPrimary = (
     item: 'ready' | 'reopen',
-    menu: PullRequestPrimary['menu']
+    menu: PullRequestPrimary['menu'],
+    hint: string[] = []
   ): PullRequestPrimary => {
     // Only a known refusal blocks; until access is read, the host answers the write itself.
     const denied = access !== null && !allowed.includes(item)
@@ -161,9 +172,10 @@ export function resolvePullRequestPrimary(
               'pullRequestSidebar.writePermissionDenied',
               "You don't have permission to change this {{review}}.",
               { review: reviewLabel }
-            )
+            ),
+            ...hint
           ]
-        : [],
+        : hint,
       menu
     }
   }
@@ -186,30 +198,32 @@ export function resolvePullRequestPrimary(
 
   const { merge } = blockers
   const { directMergeAvailable, autoMergeAction, tooltip: mergeReason } = merge.mergePresentation
-  const mergeRows: PullRequestMenuRow[] =
-    isDraft || merge.viewerDenied
+  const methodRows: PullRequestMenuRow[] =
+    isDraft || merge.viewerDenied || merge.stackUsesMergeQueue
       ? []
-      : [
-          ...(merge.stackUsesMergeQueue ? [] : merge.mergeMethods.methods).map((method) => ({
-            action: { kind: 'merge' as const, method },
-            label: getPullRequestMergeMethodLabel(method, t),
-            disabled: !directMergeAvailable
-          })),
-          ...(autoMergeAction
-            ? [
-                {
-                  action: { kind: 'auto-merge' as const },
-                  label: autoMergeAction.label,
-                  disabled: false
-                }
-              ]
-            : [])
+      : merge.mergeMethods.methods.map((method) => ({
+          action: { kind: 'merge' as const, method },
+          label: getPullRequestMergeMethodLabel(method, t),
+          disabled: !directMergeAvailable
+        }))
+  const autoMergeRow: PullRequestMenuRow[] =
+    !isDraft && autoMergeAction && (!merge.viewerDenied || autoMergeAction.kind === 'disable')
+      ? [
+          {
+            action: { kind: 'auto-merge' as const },
+            label: autoMergeAction.label,
+            disabled: false
+          }
         ]
-  const mergeMenu = arrow([
-    ...mergeRows,
-    ...(mergeRows.length > 0 && stateRows.length > 0 ? (['separator'] as const) : []),
-    ...stateRows
-  ])
+      : []
+  const disableAutoMergeRow = autoMergeAction?.kind === 'disable' ? autoMergeRow : []
+  const mergeMenu = arrow(
+    joinMenuSections(
+      { id: 'methods', rows: methodRows },
+      { id: 'auto-merge', rows: autoMergeRow },
+      { id: 'status', rows: stateRows }
+    )
+  )
 
   const agentPrimary = (
     kind: 'resolve-conflicts' | 'fix-checks' | 'resolve-comments',
@@ -230,13 +244,20 @@ export function resolvePullRequestPrimary(
       menu
     }
   }
+  const isConflicting = review.mergeable === 'CONFLICTING' || review.mergeStateStatus === 'DIRTY'
+  const conflictLines = isConflicting ? conflictTooltip(blockers.conflictSummary, t) : []
   if (review.mergeable === 'CONFLICTING' && blockers.conflicts) {
     return agentPrimary(
       'resolve-conflicts',
       t('pullRequestSidebar.resolveConflicts', 'Resolve conflicts'),
       blockers.conflicts,
-      arrow(stateRows),
-      conflictTooltip(blockers.conflictSummary, t)
+      arrow(
+        joinMenuSections(
+          { id: 'auto-merge', rows: disableAutoMergeRow },
+          { id: 'status', rows: stateRows }
+        )
+      ),
+      conflictLines
     )
   }
   if (blockers.failingChecks) {
@@ -244,18 +265,20 @@ export function resolvePullRequestPrimary(
       'fix-checks',
       t('pullRequestSidebar.fixChecks', 'Fix checks'),
       blockers.failingChecks,
-      mergeMenu
+      mergeMenu,
+      conflictLines
     )
   }
   if (isDraft) {
-    return statusPrimary('ready', arrow(statusRows(['close'])))
+    return statusPrimary('ready', arrow(statusRows(['close'])), conflictLines)
   }
   if (review.reviewDecision === 'CHANGES_REQUESTED' && blockers.openThreads) {
     return agentPrimary(
       'resolve-comments',
       t('pullRequestSidebar.resolveComments', 'Resolve comments'),
       blockers.openThreads,
-      mergeMenu
+      mergeMenu,
+      conflictLines
     )
   }
   if (isInMergeQueue(review) && !directMergeAvailable) {
@@ -267,7 +290,7 @@ export function resolvePullRequestPrimary(
         : t('pullRequestSidebar.queued', 'Queued'),
       variant: 'outline',
       disabled: !canLeave,
-      tooltip: [t('pullRequestSidebar.inMergeQueue', 'In merge queue')],
+      tooltip: [t('pullRequestSidebar.inMergeQueue', 'In merge queue'), ...conflictLines],
       menu: arrow(stateRows)
     }
   }
@@ -277,7 +300,7 @@ export function resolvePullRequestPrimary(
       label: autoMergeAction.label,
       variant: 'merge',
       disabled: false,
-      tooltip: [autoMergeAction.tooltip],
+      tooltip: [autoMergeAction.tooltip, ...conflictLines].filter(Boolean),
       menu: mergeMenu
     }
   }
@@ -286,7 +309,10 @@ export function resolvePullRequestPrimary(
     label: t('auto.components.github.pr.merge.state.bd4f27b50e', 'Merge'),
     variant: 'merge',
     disabled: !directMergeAvailable,
-    tooltip: !directMergeAvailable || merge.isStack ? [mergeReason] : [],
+    tooltip:
+      !directMergeAvailable || merge.isStack
+        ? [mergeReason, ...conflictLines].filter(Boolean)
+        : conflictLines,
     menu: mergeMenu
   }
 }

@@ -18,7 +18,8 @@ import {
 import type {
   AgentModelCatalogLookup,
   AgentModelCatalogProbe,
-  AgentModelCatalogProgress
+  AgentModelCatalogProgress,
+  CatalogEnvironmentStatus
 } from '../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
 import type { AgentModelCatalogSuccess } from '../../native-chat/agent-model-catalog/agent-model-catalog-entry'
 import { agentModelCatalogInputStamp } from '../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
@@ -28,6 +29,7 @@ import {
   type AtRestCommandScan
 } from '../../native-chat/agent-session-wire/options/at-rest-command-catalog'
 import { supportsSupervisedProviderChildLocation } from '../../provider-process/supervised-provider-child-location'
+import type { SpawnTrackedTarget } from '../../provider-process/provider-child'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import { StdioMspConnection, type MspConnection } from './msp-connection'
 import { checkMuseMspVersion, resolveMuseMspInvocation } from './msp-launch'
@@ -96,8 +98,7 @@ export function mapMuseSkillsToCommands(raw: unknown): AgentSessionSlashCommand[
 }
 
 export type MuseMspCatalogProbeDeps = {
-  resolveEnvironment: () => Promise<NodeJS.ProcessEnv>
-  resolveSavedEnvironment?: () => Promise<NodeJS.ProcessEnv>
+  resolveEnvironment: (status?: CatalogEnvironmentStatus) => Promise<NodeJS.ProcessEnv>
   refreshEnvironmentAfterMiss?: (askedAt: number) => Promise<void>
   resolveCommandSettings?: () => StructuredAgentCommandSettings
   openConnection?: (launch: ProviderProcessLaunch) => MspConnection
@@ -112,7 +113,8 @@ async function openEphemeralMuseServe(
     cwd: string
     env: Record<string, string>
   },
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  holdTimeout?: (target: SpawnTrackedTarget) => void
 ): Promise<MspConnection> {
   const procLaunch: ProviderProcessLaunch = {
     command: launch.command,
@@ -123,13 +125,15 @@ async function openEphemeralMuseServe(
   const connection = deps.openConnection
     ? deps.openConnection(procLaunch)
     : new StdioMspConnection(procLaunch)
+  holdTimeout?.(connection)
   try {
     signal?.throwIfAborted()
     await connection.initialize({
       experimentalApi: false,
       userInputDialogs: false,
       requestedCapabilities: [],
-      timeoutMs: PROBE_TIMEOUT_MS
+      timeoutMs: PROBE_TIMEOUT_MS,
+      ...(signal ? { signal } : {})
     })
     return connection
   } catch (error) {
@@ -150,12 +154,10 @@ export function createMuseMspModelCatalogProbe(
     assertStructuredAgentResolutionCurrent(operation)
     const cwd = deps.homePath ?? homedir()
     const accountDir = requireLegacyAgentSessionAccountHome(accountHome).path
+    const status = { cachedOnly: lookup !== 'recover', stampPrefix: '' }
     const { env, command, prefixArgs } = await resolveMuseMspInvocation({
       accountDir,
-      resolveEnvironment:
-        lookup === 'recover'
-          ? deps.resolveEnvironment
-          : (deps.resolveSavedEnvironment ?? deps.resolveEnvironment),
+      resolveEnvironment: () => deps.resolveEnvironment(status),
       commandSettings: deps.resolveCommandSettings?.(),
       refreshEnvironmentAfterMiss:
         lookup === 'recover' ? deps.refreshEnvironmentAfterMiss : undefined,
@@ -167,7 +169,7 @@ export function createMuseMspModelCatalogProbe(
       : join(cwd, '.config', 'muse')
     return {
       identity: { command, prefixArgs, cwd },
-      inputStamp: JSON.stringify(
+      inputStamp: `${status.stampPrefix}${JSON.stringify(
         await agentModelCatalogInputStamp({
           command,
           prefixArgs,
@@ -175,7 +177,7 @@ export function createMuseMspModelCatalogProbe(
           env,
           configFiles: [join(configDir, 'settings.json')]
         })
-      ),
+      )}`,
       run: async (
         signal?: AbortSignal,
         runOperation = operation,
@@ -278,7 +280,8 @@ export class MuseMspAtRestCommandCatalog extends AtRestCommandCatalog {
               connection = await openEphemeralMuseServe(
                 deps,
                 { command, prefixArgs, cwd, env },
-                signal
+                signal,
+                (target) => demand.holdTimeout(target)
               )
               const raw = await connection.request(
                 'skill/list',

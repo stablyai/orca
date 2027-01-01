@@ -9,15 +9,10 @@ function harness(write: () => Promise<{ ok: true } | { ok: false; error: string 
   const events: string[] = []
   const deps = {
     target: 'closed' as const,
-    write: vi.fn(async () => {
-      events.push('write')
-      return write()
-    }),
-    refresh: vi.fn(async () => {
-      events.push('refresh')
-      return read
-    }),
+    write: vi.fn(async () => (events.push('write'), write())),
+    refresh: vi.fn(async () => (events.push('refresh'), read)),
     setPending: (next: string | null) => events.push(`pending:${next}`),
+    release: () => events.push('release'),
     onWriteFailed: ({ message }: { message: string | null }) =>
       events.push(`write-failed:${message}`),
     onReadFailed: () => events.push('read-failed')
@@ -29,18 +24,19 @@ describe('runPullRequestStatusChange', () => {
   it('holds the target until the confirmed read lands', async () => {
     const { deps, events } = harness(async () => ({ ok: true }))
     await expect(runPullRequestStatusChange(deps)).resolves.toBe('confirmed')
-    expect(events).toEqual(['pending:closed', 'write', 'refresh', 'pending:null'])
+    expect(events).toEqual(['pending:closed', 'write', 'refresh', 'pending:null', 'release'])
   })
 
-  it('reverts at once on a refused write, still reads, and never writes again by itself', async () => {
+  it('reverts at once on a refused write, finishes recovery read and release before reporting failure', async () => {
     const { deps, events } = harness(async () => ({ ok: false, error: 'Forbidden' }))
     await expect(runPullRequestStatusChange(deps)).resolves.toBe('write-failed')
     expect(events).toEqual([
       'pending:closed',
       'write',
       'pending:null',
-      'write-failed:Forbidden',
-      'refresh'
+      'refresh',
+      'release',
+      'write-failed:Forbidden'
     ])
     expect(deps.write).toHaveBeenCalledTimes(1)
   })
@@ -53,10 +49,17 @@ describe('runPullRequestStatusChange', () => {
     expect(events).toContain('write-failed:offline')
   })
 
-  it('reports a failed read after a landed write without replaying the write', async () => {
+  it('reports a failed read after release without replaying the write', async () => {
     const { deps, events } = harness(async () => ({ ok: true }), false)
     await expect(runPullRequestStatusChange(deps)).resolves.toBe('read-failed')
-    expect(events).toEqual(['pending:closed', 'write', 'refresh', 'pending:null', 'read-failed'])
+    expect(events).toEqual([
+      'pending:closed',
+      'write',
+      'refresh',
+      'pending:null',
+      'release',
+      'read-failed'
+    ])
     expect(deps.write).toHaveBeenCalledTimes(1)
   })
 })

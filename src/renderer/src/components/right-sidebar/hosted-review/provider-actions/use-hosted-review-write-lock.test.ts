@@ -1,42 +1,89 @@
-import { describe, expect, it } from 'vitest'
-import { createHostedReviewWriteLockStore } from './use-hosted-review-write-lock'
+import React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  createHostedReviewWriteLockStore,
+  resetHostedReviewWriteLockStore,
+  useHostedReviewWriteLock,
+  type HostedReviewWriteLock
+} from './use-hosted-review-write-lock'
+import {
+  ClosedReviewActions,
+  DraftReviewActions,
+  isHostedReviewWriteBusy
+} from './HostedReviewStateActions'
 
-describe('createHostedReviewWriteLockStore', () => {
-  it('admits only one synchronous write per review key until released', () => {
+afterEach(resetHostedReviewWriteLockStore)
+
+const readHookLock = (reviewKey: string): HostedReviewWriteLock => {
+  let lock!: HostedReviewWriteLock
+  const Probe = () => ((lock = useHostedReviewWriteLock(reviewKey)), null)
+  renderToStaticMarkup(React.createElement(Probe))
+  return lock
+}
+
+describe('useHostedReviewWriteLock and state action busy checks', () => {
+  it('shares admission and busy state across mounts and isolates keys with per-key listeners', () => {
     const store = createHostedReviewWriteLockStore()
-    const key = 'local::wt-1::github::42'
-    expect(store.isHeld(key)).toBe(false)
-    expect(store.take(key)).toBe(true)
-    expect(store.take(key)).toBe(false)
-    expect(store.isHeld(key)).toBe(true)
-    expect(store.snapshot().has(key)).toBe(true)
+    const [onA, onB] = [vi.fn(), vi.fn()]
+    const stopA = store.onKeyChange('local::wt::github::42', onA)
+    const stopB = store.onKeyChange('runtime:env-1::wt::github::42', onB)
+    expect([
+      store.take('local::wt::github::42'),
+      store.take('local::wt::github::42'),
+      store.take('runtime:env-1::wt::github::42')
+    ]).toEqual([true, false, true])
+    expect([onA.mock.calls.length, onB.mock.calls.length]).toEqual([1, 1])
+    stopA()
+    stopB()
 
-    expect(store.release(key)).toBe(true)
-    expect(store.release(key)).toBe(false)
-    expect(store.isHeld(key)).toBe(false)
-    expect(store.take(key)).toBe(true)
+    const key = 'host::wt::github::42'
+    const [ownerA, ownerB, other] = [
+      readHookLock(key),
+      readHookLock(key),
+      readHookLock('host::wt::github::99')
+    ]
+    expect([ownerA.take(), ownerA.take(), ownerB.take()]).toEqual([true, false, false])
+    expect([readHookLock(key).writing, other.take()]).toEqual([true, true])
+    ownerA.release()
+    expect([readHookLock(key).writing, ownerB.take(), readHookLock(key).writing]).toEqual([
+      false,
+      true,
+      true
+    ])
   })
 
-  it('isolates locks across reviews, worktrees, and execution hosts', () => {
-    const store = createHostedReviewWriteLockStore()
-    const prA = 'local::wt-1::github::42'
-    const prB = 'local::wt-2::github::99'
-    const remoteSamePr = 'runtime:env-1::wt-1::github::42'
-
-    expect(store.take(prA)).toBe(true)
-    expect(store.isHeld(prB)).toBe(false)
-    expect(store.isHeld(remoteSamePr)).toBe(false)
-
-    expect(store.take(prB)).toBe(true)
-    expect(store.take(remoteSamePr)).toBe(true)
-
-    const beforeRelease = store.snapshot()
-    expect(store.release(prA)).toBe(true)
-    expect(store.isHeld(prA)).toBe(false)
-    expect(store.isHeld(prB)).toBe(true)
-    expect(store.isHeld(remoteSamePr)).toBe(true)
-    // Snapshots stay immutable for React state updates.
-    expect(beforeRelease.has(prA)).toBe(true)
-    expect(store.snapshot().has(prA)).toBe(false)
+  it('keeps Draft Ready/Close and Closed Reopen disabled during slow post-write refresh', () => {
+    expect([
+      isHostedReviewWriteBusy({ readying: false, stateUpdating: null, writing: true }),
+      isHostedReviewWriteBusy({ readying: false, stateUpdating: null, writing: false })
+    ]).toEqual([true, false])
+    const noop = () => {}
+    const draftHtml = renderToStaticMarkup(
+      React.createElement(DraftReviewActions, {
+        shortLabel: 'PR',
+        reviewLabel: 'pull request',
+        isGitLab: false,
+        readying: false,
+        stateUpdating: null,
+        writing: true,
+        actionError: null,
+        onMarkReadyForReview: noop,
+        onCloseReview: noop
+      })
+    )
+    expect(draftHtml.match(/disabled=""/g)?.length).toBe(2)
+    const closed = (writing: boolean) =>
+      renderToStaticMarkup(
+        React.createElement(ClosedReviewActions, {
+          shortLabel: 'MR',
+          stateUpdating: null,
+          writing,
+          actionError: null,
+          onReopenReview: noop
+        })
+      )
+    expect(closed(true)).toContain('disabled=""')
+    expect(closed(false)).not.toContain('disabled=""')
   })
 })

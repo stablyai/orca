@@ -21,6 +21,8 @@ import { resolveAgentConversation } from '../../../agent-conversations/agent-con
 import { readAgentConversation } from '../../../agent-conversations/agent-conversation-read'
 import { sendToAgentConversation } from '../../../agent-conversations/agent-conversation-send'
 import { waitForAgentSend } from '../../../agent-conversations/agent-conversation-wait'
+import { agentsSeenBy } from '../../../../bots/team-share/bot-share-chats'
+import { MEMBER_FILTERED } from '../../callers/rpc-method-callers'
 
 // Listing reads every workspace's open agents, so no workspace page may hide one.
 const AGENT_LIST_WORKTREE_LIMIT = 10_000
@@ -33,17 +35,18 @@ export const AGENT_CONVERSATION_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     // Agent ids, chat records and transcripts live on the host that runs the agent.
-    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_FILTERED },
     params: AgentListParams,
-    handler: async (params, { runtime }): Promise<AgentListResult> =>
+    handler: async (params, context): Promise<AgentListResult> =>
       projectAgentConversationList(
-        await runtime.parts.overview.getWorktreePs(
+        await context.runtime.parts.overview.getWorktreePs(
           AGENT_LIST_WORKTREE_LIMIT,
           true,
           false,
           params.worktreeId,
           {
-            agentInventory: true
+            agentInventory: true,
+            seesAgent: agentsSeenBy(context)
           }
         ),
         params
@@ -56,7 +59,7 @@ export const AGENT_CONVERSATION_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: AgentShowParams,
     handler: async (params, { runtime }): Promise<AgentShowResult> => {
-      const resolved = await resolveAgentConversation(runtime, params.id)
+      const resolved = await resolveAgentConversation(runtime.parts.host, params.id)
       return {
         orcaSessionId: resolved.orcaSessionId,
         kind: resolved.kind,
@@ -71,7 +74,11 @@ export const AGENT_CONVERSATION_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: AgentReadParams,
     handler: async (params, ctx): Promise<AgentReadResult> =>
-      readAgentConversation(ctx, await resolveAgentConversation(ctx.runtime, params.id), params)
+      readAgentConversation(
+        ctx,
+        await resolveAgentConversation(ctx.runtime.parts.host, params.id),
+        params
+      )
   }),
   defineMethod({
     name: 'agent.send',
