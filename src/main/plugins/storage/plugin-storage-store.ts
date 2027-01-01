@@ -104,6 +104,15 @@ export class PluginKvStore {
     return this.file.read()?.held ?? {}
   }
 
+  /** As `getAll`, but a file that can't be read throws instead of reading as empty. */
+  getAllOrThrow(): Record<string, PluginJsonValue> {
+    const stored = this.file.read()
+    if (!stored) {
+      throw new Error('storage file exists but could not be read')
+    }
+    return stored.held
+  }
+
   keys(): string[] {
     return Object.keys(this.getAll())
   }
@@ -140,8 +149,10 @@ export class PluginKvStore {
     return { ok: true }
   }
 
-  delete(key: string): void {
-    this.deleteWhere((stored) => stored === key)
+  delete(key: string): PluginKvWriteResult {
+    return this.deleteWhere((stored) => stored === key)
+      ? { ok: true }
+      : { ok: false, error: UNREADABLE_STORE_ERROR }
   }
 
   /** Throws when nobody can tell what is stored: the caller promises that nothing is left. */

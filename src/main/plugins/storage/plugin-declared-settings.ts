@@ -6,12 +6,21 @@ import {
 } from '#shared/plugins/contributions/plugin-settings-values'
 import { getPluginsDataDir, type ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import { PluginKvStore } from './plugin-storage-store'
+import type { PluginService } from '../plugin-service'
 
 type SettingsHost = {
   findValidPlugin: (pluginKey: string) => ValidDiscoveredPlugin | null
   userDataPath: string
   /** Tells open panels and a running worker that `key` changed. */
   dataChanged: (pluginKey: string, key: string) => void
+}
+
+export function pluginDeclaredSettingsHost(service: PluginService): SettingsHost {
+  return {
+    findValidPlugin: (pluginKey) => service.findValidPlugin(pluginKey),
+    userDataPath: service.options.userDataPath,
+    dataChanged: (pluginKey, key) => service.panelBridge.dataChanged(pluginKey, 'settings', key)
+  }
 }
 
 function store(host: SettingsHost, pluginKey: string): PluginKvStore {
@@ -21,13 +30,17 @@ function store(host: SettingsHost, pluginKey: string): PluginKvStore {
 /** What Orca's Settings shows under a plugin; null when it declares none. */
 export function readPluginDeclaredSettings(
   host: SettingsHost,
-  pluginKey: string
+  pluginKey: string,
+  options?: { failWhenUnreadable: true }
 ): PluginDeclaredSettingsSnapshot | null {
   const settings = host.findValidPlugin(pluginKey)?.manifest.contributes.settings ?? []
   if (settings.length === 0) {
     return null
   }
-  const stored = store(host, pluginKey).getAll()
+  const settingsStore = store(host, pluginKey)
+  const stored = options?.failWhenUnreadable
+    ? settingsStore.getAllOrThrow()
+    : settingsStore.getAll()
   const values = pluginSettingDefaults(settings)
   for (const setting of settings) {
     if (Object.hasOwn(stored, setting.key)) {
@@ -52,7 +65,10 @@ export function writePluginDeclaredSetting(
   }
   const settings = store(host, pluginKey)
   if (value === null) {
-    settings.delete(key)
+    const deleted = settings.delete(key)
+    if (!deleted.ok) {
+      return deleted
+    }
   } else {
     const issue = pluginSettingValueIssue(setting, value)
     if (issue) {

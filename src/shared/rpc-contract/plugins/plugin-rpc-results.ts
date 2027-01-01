@@ -10,6 +10,8 @@ import type {
   PluginCliUpdateAllResult,
   PluginCliUpdateOutcome
 } from '../../plugins/installation/plugin-cli-replies'
+import type { PluginDeclaredSettingsSnapshot } from '../../plugins/contributions/plugin-settings-values'
+import type { PluginJsonValue } from '../../plugins/workers/plugin-host-api-storage-schemas'
 import type { PluginHostListEntry } from '../../plugins/plugin-list-entry'
 import type {
   PluginChromeShotResult,
@@ -33,6 +35,7 @@ export type PluginRpcResults = {
   'plugins.devLoad': PluginDevLoadResult & WithListEntry
   'plugins.devRequest': PluginDevRequestResult
   'plugins.devUnload': { path: string; pluginKey: string | null }
+  'plugins.getDeclaredSettings': PluginDeclaredSettingsSnapshot & { pluginKey: string }
   'plugins.getLogs': {
     pluginKey: string
     lines: { ts: number; level: 'info' | 'warn' | 'error'; line: string }[]
@@ -44,6 +47,7 @@ export type PluginRpcResults = {
   'plugins.open': PluginViewOpenResult
   'plugins.refresh': PluginHostListEntry[]
   'plugins.restart': { pluginKey: string } & WithListEntry
+  'plugins.setDeclaredSetting': { pluginKey: string; key: string; value: PluginJsonValue }
   'plugins.setEnabled': PluginHostListEntry[]
   'plugins.setSystemEnabled': { enabled: boolean; plugins: PluginHostListEntry[] }
   /** Only `ifShown: true` can be answered with `notShown`. */
