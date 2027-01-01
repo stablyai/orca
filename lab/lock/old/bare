@@ -1,0 +1,1 @@
+if mkdir /tmp/labd/.install-lock 2>/dev/null; then echo OK; else echo BUSY; fi

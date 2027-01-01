@@ -24,3 +24,16 @@ jobs:
           for sh in "/bin/sh" "/bin/bash" "/bin/zsh" "/bin/dash"; do bash lab/lock/posix.sh /Volumes/lab /tmp/c $sh || bad=1; done; exit $bad
       - if: runner.os == 'Windows'
         run: mkdir -p out; cp lab/lock/win32/* out/; powershell.exe -NoProfile -ExecutionPolicy Bypass -File lab/lock/windows.ps1
+  race:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - run: |
+          sudo apt-get install -y -qq busybox dash >/dev/null; . /etc/os-release; echo "$PRETTY_NAME"; mkdir --version | head -1
+          df -T /tmp | tail -1
+          all() { for c in old/bare old/create linux/create; do bash lab/lock/race.sh lab/lock/$c 1500 dash 20; done; }
+          echo "== as it comes"; all
+          d=$(mktemp -d); printf '#!/bin/sh\nexec busybox mkdir "$@"\n' > $d/mkdir; chmod +x $d/mkdir; echo "== busybox mkdir instead"; PATH=$d:$PATH all
+          ls /usr/bin/gnumkdir /usr/lib/cargo/bin/coreutils 2>/dev/null | head; if command -v gnumkdir; then g=$(mktemp -d); ln -s $(command -v gnumkdir) $g/mkdir; echo "== GNU mkdir instead"; PATH=$g:$PATH all; fi
