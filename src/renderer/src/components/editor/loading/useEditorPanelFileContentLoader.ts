@@ -279,7 +279,12 @@ export function useEditorPanelFileContentLoader({
           flushClosingEditorBuffers(state, [id])
         }
         setUnlessSuperseded((prev) => ({ ...prev, [id]: keepShownCsvPreview(prev[id], loaded) }))
-        stampCleanTabDiskBaseline(id, result, result.diskSignature)
+        stampCleanTabDiskBaseline(
+          id,
+          result,
+          result.diskSignature,
+          restoredOpenFile?.lastKnownDiskSignature
+        )
         noteExtOk('content', options, useAppStore.getState(), id, result, filePath)
       } catch (err) {
         if (!requestCurrent()) {

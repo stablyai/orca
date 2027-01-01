@@ -6,6 +6,7 @@ import { isEditorContentAtBaseline } from '../model-lifetime/buffer-text/editor-
 import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
 import type { FileContent } from '../loading/editor-panel-content-types'
 import {
+  editorModelDraftHolder,
   editorModelSiblingTabs,
   isEditorModelDirty,
   setEditorDiskBaseline
@@ -38,7 +39,9 @@ function clearDraftUnlessWhitespaceOnly(
 export function stampCleanTabDiskBaseline(
   id: string,
   result: FileContent,
-  utf8DiskSignature?: string
+  utf8DiskSignature?: string,
+  /** The version the tab was on when this read began. */
+  baselineAtReadStart?: string
 ): void {
   if (result.isBinary || result.loadError || result.csvPreview) {
     return
@@ -57,8 +60,13 @@ export function stampCleanTabDiskBaseline(
         (tab) => tab.lastKnownDiskSignature !== undefined
       )?.lastKnownDiskSignature
       if (modelBaseline !== undefined) {
-        setEditorDiskBaseline(state, id, modelBaseline)
-        if (diskSignature !== modelBaseline) {
+        // Why: disk holding exactly the unsaved text is no conflict; a read from before a save proves nothing.
+        const holder =
+          baselineAtReadStart === modelBaseline ? editorModelDraftHolder(state, loadedFile) : null
+        const baseline =
+          holder && state.editorDrafts[holder.id] === result.content ? diskSignature : modelBaseline
+        setEditorDiskBaseline(state, id, baseline)
+        if (diskSignature !== baseline) {
           setModelExternalMutation(state, id, 'changed')
         }
       }
