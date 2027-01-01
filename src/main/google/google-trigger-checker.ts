@@ -61,7 +61,10 @@ export class GoogleTriggerChecker {
   private readonly fired = new Set<string>()
   private readonly calendarEventsSeenBeforeStart = new Map<string, string>()
   /** Reminders whose bot is being moved: due until they ran, also once the meeting has started. */
-  private readonly owed = new Map<string, { target: GoogleRuleTarget<CalendarRule>; event: AutomationRunEvent }>()
+  private readonly owed = new Map<
+    string,
+    { target: GoogleRuleTarget<CalendarRule>; event: AutomationRunEvent }
+  >()
   private warnedUnreadableDefault = false
 
   constructor(private readonly deps: GoogleTriggerCheckerDeps) {}
@@ -116,7 +119,9 @@ export class GoogleTriggerChecker {
     this.dropStaleTimers(targets)
     this.schedules.prune(now)
     for (const [id, { target, event }] of this.owed) {
-      const current = targets.filter(isCalendarTarget).find((each) => timerTarget(each) === timerTarget(target))
+      const current = targets
+        .filter(isCalendarTarget)
+        .find((each) => timerTarget(each) === timerTarget(target))
       if (!current || (await this.fire(current, event))) {
         this.owed.delete(id)
       }
