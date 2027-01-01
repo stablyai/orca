@@ -24,7 +24,7 @@ const ERASURE_PROTECTED_KEYS: Record<Extract<RequiredKey<Worktree>, keyof Worktr
   lastActivityAt: true
 }
 
-export function withoutErasedRequiredWorktreeFields(
+function withoutErasedRequiredWorktreeFields(
   updates: Partial<WorktreeMeta>
 ): Partial<WorktreeMeta> {
   const erased = Object.keys(ERASURE_PROTECTED_KEYS).filter(

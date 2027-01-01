@@ -11,7 +11,7 @@ export type WslDriveWake = {
   confirmed?: string
 }
 
-export type WslMappedDriveChecks = {
+type WslMappedDriveChecks = {
   recheckInBackground: (path: string) => void
   sameShare: (left: string, right: string) => boolean
   pendingConfirmation: (letter: string) => string | null

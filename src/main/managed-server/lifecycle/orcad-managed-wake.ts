@@ -12,7 +12,7 @@ import {
   releaseOrcadActivationFence,
   withOrcadActivationLock
 } from '../activation/orcad-activation-lock'
-import { orcadLivenessProvenExited } from '../install/orcad-remote-launch'
+import { orcadLivenessProvenExited } from '../install/launch/orcad-remote-launch'
 import { readBoundedOrcadRemoteRecord } from '../install/orcad-remote-record-file'
 import { orcadActivationFenceLockDir } from '../activation/orcad-activation-transaction'
 import { joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'

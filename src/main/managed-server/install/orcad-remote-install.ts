@@ -3,23 +3,23 @@ import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 import { orcadStandaloneExecutable } from '#shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
 import { pinnedNodeRuntimeAsset } from '#shared/node-runtime/node-runtime-pin'
-import { ensureRemoteOrcadNodeRuntime } from './orcad-remote-node-runtime'
-import { recordedRemoteNodeRuntimeProbeCommand } from './orcad-remote-node-runtime-recorded-probe'
+import { ensureRemoteOrcadNodeRuntime } from './node-runtime/orcad-remote-node-runtime'
+import { recordedRemoteNodeRuntimeProbeCommand } from './node-runtime/orcad-remote-node-runtime-recorded-probe'
 import {
   isSshCommandExitError,
   isUnconfirmedSshCommandTermination
 } from '../../ssh/remote-exec/remote-exec-command'
 import type { OrcadHostTransport } from './orcad-host-transport'
 import { ORCAD_INSTALL_MODEL, ORCAD_STANDALONE_INSTALL_MODEL } from './remote-install-model'
-import type { InstallLockWait } from './remote-install-lock'
-import { INSTALL_LOCK_FENCE_EXIT_CODE } from './remote-install-lock-holder-commands'
-import { LOCAL_INSTALL_OWNER_PREFIX } from './remote-install-local-gate'
+import type { InstallLockWait } from './install-lock/remote-install-lock'
+import { INSTALL_LOCK_FENCE_EXIT_CODE } from './install-lock/remote-install-lock-holder-commands'
+import { LOCAL_INSTALL_OWNER_PREFIX } from './install-lock/remote-install-local-gate'
 import {
   isLinuxSshLockHost,
   startSshInstallLockHolder,
   type InstallLockHolder
-} from './remote-install-lock-holder'
-import { holdInstallLock } from './orcad-wsl-install-lock'
+} from './install-lock/remote-install-lock-holder'
+import { holdInstallLock } from './install-lock/orcad-wsl-install-lock'
 import { RELAY_INSTALL_LOCK_NAME } from '#shared/remote-runtime/relay/relay-install-lock-name'
 import { ORCAD_FENCE_OWNER_FILENAME } from '../activation/orcad-activation-fence-scope'
 import { forgetHeldOrcadFence, rememberHeldOrcadFence } from '../activation/orcad-held-fence-tokens'
@@ -29,7 +29,7 @@ import {
   OrcadInstallHolderLostError,
   OrcadInstallTakenOverError,
   publishRemoteOrcadInstall
-} from './orcad-remote-stage-install'
+} from './upload/orcad-remote-stage-install'
 import {
   acquireInstallLockOrReuse,
   checkCachedSlotReuseBeforeLock,
@@ -37,7 +37,7 @@ import {
   releaseInstallLockAfterAttempt,
   sweepLockedReusedSlotInstall,
   type InstallOrcadBundleOptions
-} from './orcad-remote-stage-reuse'
+} from './upload/orcad-remote-stage-reuse'
 import {
   fenceLocalInstall,
   publishLocalOrcadInstall,

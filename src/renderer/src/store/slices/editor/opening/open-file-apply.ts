@@ -228,15 +228,6 @@ export function applyOpenFileToState(
     if (existingPreviewIdx !== -1) {
       const replacedPreview = s.openFiles[existingPreviewIdx]
       // Why: reuse the shared eviction helper so per-file cursor/draft/visibility cleanup stays in one place.
-      const {
-        editorDrafts: nextEditorDrafts,
-        editorCursorLine: nextEditorCursorLine,
-        markdownViewMode: nextMarkdownViewMode,
-        markdownRichModeSizeOverride: nextMarkdownRichModeSizeOverride,
-        editorViewMode: nextEditorViewMode,
-        markdownFrontmatterVisible: nextMarkdownFrontmatterVisible,
-        markdownTableOfContentsVisible: nextMarkdownTableOfContentsVisible
-      } = removeEditorStateForReplacedPreview(s, replacedPreview, id)
       newFiles = s.openFiles.map((f, i) =>
         i === existingPreviewIdx
           ? {
@@ -271,13 +262,7 @@ export function applyOpenFileToState(
       return {
         ...splitState,
         openFiles: newFiles,
-        editorDrafts: nextEditorDrafts,
-        editorCursorLine: nextEditorCursorLine,
-        markdownViewMode: nextMarkdownViewMode,
-        markdownRichModeSizeOverride: nextMarkdownRichModeSizeOverride,
-        editorViewMode: nextEditorViewMode,
-        markdownFrontmatterVisible: nextMarkdownFrontmatterVisible,
-        markdownTableOfContentsVisible: nextMarkdownTableOfContentsVisible,
+        ...removeEditorStateForReplacedPreview(s, replacedPreview, id),
         ...recentlyClosedUpdate,
         ...previewTabBarUpdate,
         ...activeResult

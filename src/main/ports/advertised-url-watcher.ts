@@ -56,7 +56,7 @@ export type AdvertisedUrlListenerObservation = {
   creationTimeMs?: number
 }
 
-export type AdvertisedUrlWatcherOptions = {
+type AdvertisedUrlWatcherOptions = {
   now?: () => number
   maxCacheEntries?: number
 }
