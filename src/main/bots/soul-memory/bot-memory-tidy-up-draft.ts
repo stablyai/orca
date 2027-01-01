@@ -27,9 +27,6 @@ import {
   TIDY_UP_TARGET_FACTS
 } from './bot-memory-tidy-up'
 export const TIDY_UP_TOPIC_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/
-/** `memory/<name>.md` as a word of its own, with what joins it to the words before. */
-export const TIDY_UP_TOPIC_REFERENCE =
-  /(?<![\s:,;])[\s:,;]*(?<=^|[\s([`"'*])memory\/([\w-]+)\.md(?=[,;]|[)\]`"'*,;:!?.]*(?:\s|$))/gm
 // Models bold or backtick a marker or its name; only a whole line naming a known block counts.
 const TIDY_UP_DECORATED_MARKER =
   /^[*_`]*(BEGIN|END)[*_`]*\s+[*_`]*(MEMORY\.md|REPLACED|memory\/[^\s*`]+\.md)[*_`]*$/
@@ -122,9 +119,7 @@ const undatedKeys = (text: string): Set<string> =>
  */
 export function checkTidyUpDraft(
   before: string,
-  asked: TidyUpDraft,
-  /** Topics the draft's index names that have no file. */
-  missing: ReadonlySet<string> = new Set()
+  asked: TidyUpDraft
 ): { plan: TidyUpPlan } | { refused: string } {
   const { whole, refused } = namedLines(before)
   const given = asked.index.split('\n')
@@ -161,22 +156,29 @@ export function checkTidyUpDraft(
   // through the index's own change, the one History records and Undo reverts.
   const rows = before.split(/\r?\n/).map((line) => line.trimEnd())
   const undated = undatedKeys(before)
-  // Lines with the same words are one fact: filing one of several, an undated one or one the index
-  // keeps moves none.
+  // Lines with the same words are one fact: filing only some of them, an undated one or one the
+  // index keeps moves none. Filing them all moves each, as it is.
   const stays = new Set([...undated, ...kept])
-  const lineOf = new Map<string, string>()
+  const copies = new Map<string, string[]>()
   for (const { line } of parseBotMemoryFacts(before)) {
     const key = keyOf(rows[line]) ?? ''
-    if (lineOf.has(key)) {
+    copies.set(key, [...(copies.get(key) ?? []), rows[line]])
+  }
+  const asFiled = (line: string): string | undefined => {
+    const same = copies.get(keyOf(line) ?? '')
+    return same?.find((row) => row === line.trimEnd()) ?? same?.at(-1)
+  }
+  const filedRows = new Set([...draft.topics.values()].flat().map(asFiled))
+  for (const [key, same] of copies) {
+    if (same.some((row) => filedRows.has(row)) && !same.every((row) => filedRows.has(row))) {
       stays.add(key)
     }
-    lineOf.set(key, rows[line])
   }
   const unfiled = new Set<string>()
   const topics = new Map<string, string[]>()
   for (const [name, lines] of draft.topics) {
     const copied = lines.map((line, at) =>
-      at === 0 && line.startsWith('# ') ? line : lineOf.get(keyOf(line) ?? '')
+      at === 0 && line.startsWith('# ') ? line : asFiled(line)
     )
     if (copied.some((line) => line === undefined)) {
       return { refused: TIDY_UP_FAILURES.notCopied }
@@ -188,25 +190,10 @@ export function checkTidyUpDraft(
       moving.filter((line) => !stays.has(keyOf(line) ?? ''))
     )
   }
-  const filing = (lines: string[]): string[] => lines.filter((line) => !line.startsWith('# '))
-  topics.forEach((lines, name) => filing(lines).length === 0 && topics.delete(name))
-  // Before anything is counted: a new line keeps its words, which may be a decision, and loses only a
-  // reference to a file that isn't there and won't be made. What it was to replace stays too.
-  const added = new Set(botMemoryChange(before, index).added.map(({ line }) => line))
-  const unlinked = (line: string): string =>
-    line.replace(TIDY_UP_TOPIC_REFERENCE, (found, name: string) =>
-      missing.has(name) && !topics.has(name) ? '' : found
-    )
-  const cut = new Set([...added].filter((line) => unlinked(line) !== line))
-  index = index
-    .split('\n')
-    .map((line) => (cut.has(line) ? unlinked(line) : line))
-    // A date alone would read as a fact without a date, which no tidy-up may take out.
-    .filter((line) => !/^\s*(?:[-*]\s+)?\d{4}-\d{2}-\d{2}\s*$/.test(line))
-    .join('\n')
   // Past a night's limit, every topic files its first line, so every pointer to one has its file;
   // the rest of the room goes to the first lines, and the others stay in MEMORY.md for the next.
   const replacing = keysOf(draft.replaced)
+  const filing = (lines: string[]): string[] => lines.filter((line) => !line.startsWith('# '))
   let room =
     TIDY_UP_MAX_FILED - [...topics.values()].filter((lines) => filing(lines).length > 0).length
   if (room < 0) {
@@ -224,16 +211,25 @@ export function checkTidyUpDraft(
     }
     topics.set(name, [...lines.slice(0, lines.length - body.length), ...body.slice(0, take)])
   }
+  for (const [name, lines] of topics) {
+    // A copy past the limit keeps the others with the same words in MEMORY.md too.
+    const left = lines.filter((line) => !unfiled.has(keyOf(line) ?? ''))
+    if (filing(left).length > 0) {
+      topics.set(name, left)
+    } else {
+      topics.delete(name)
+    }
+  }
   const filedLines = [...topics.values()].flat()
-  const filed = keysOf(filedLines)
   const diff = botMemoryChange(before, index)
   const change = {
     added: diff.added,
     removed: diff.removed.filter(({ line }) => {
       const key = keyOf(line) ?? ''
-      return !undated.has(key) && !unfiled.has(key) && (cut.size === 0 || filed.has(key))
+      return !undated.has(key) && !unfiled.has(key)
     })
   }
+  const filed = keysOf(filedLines)
   const archived = change.removed.filter(({ line }) => !filed.has(keyOf(line) ?? ''))
   const facts = parseBotMemoryFacts(before).length
   if (archived.length > Math.max(Math.ceil(facts / 5), facts - TIDY_UP_TARGET_FACTS)) {

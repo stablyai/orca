@@ -18,7 +18,6 @@ import { parseTidyUpOps } from './bot-memory-ops-reply'
 import { TIDY_UP_FAILURES, type TidyUpApplied } from './bot-memory-tidy-up'
 import {
   checkTidyUpDraft,
-  TIDY_UP_TOPIC_REFERENCE,
   tidyUpChangeFor,
   tidyUpDraft,
   tidyUpFileLines,
@@ -68,26 +67,32 @@ export async function applyTidyUpDraft(
       : { learned: [], replaced: [], filed: [], moved: 0, merged: 0 }
   }
   const checked = draft
-    ? checkTidyUpDraft(run.memory, draft, await missingTopics(deps.fs, run.folder, draft.index))
+    ? checkTidyUpDraft(run.memory, draft)
     : { refused: TIDY_UP_FAILURES.noDraft }
-  return 'refused' in checked
-    ? { error: checked.refused, alerted: false }
+  if ('refused' in checked) {
+    return { error: checked.refused, alerted: false }
+  }
+  return (await namesMissingFile(deps.fs, run.folder, checked.plan))
+    ? { error: TIDY_UP_FAILURES.badTopic, alerted: false }
     : applyTidyUpPlan(deps, run, checked.plan)
 }
 
-/** The topics `index` names that have no file, spelled as it spells them. */
-async function missingTopics(
+/** `memory/<name>.md` as a word of its own: never part of a longer path or a web address. */
+const TOPIC_REFERENCE = /(?<=^|[\s([`"'*])memory\/([\w-]+)\.md(?=[,;]|[)\]`"'*,;:!?.]*(?:\s|$))/g
+
+/** Whether a new line names a topic file that isn't there and that the plan doesn't write. */
+async function namesMissingFile(
   fs: Pick<BotHomeFilesystem, 'fileMissing'>,
   folder: string,
-  index: string
-): Promise<Set<string>> {
-  const missing = new Set<string>()
-  for (const [, name] of index.matchAll(TIDY_UP_TOPIC_REFERENCE)) {
-    if (!missing.has(name) && (await fs.fileMissing(join(folder, 'memory', `${name}.md`)))) {
-      missing.add(name)
+  { change, topics }: TidyUpPlan
+): Promise<boolean> {
+  const named = change.added.flatMap(({ line }) => [...line.matchAll(TOPIC_REFERENCE)])
+  for (const [, name] of named) {
+    if (!topics.has(name) && (await fs.fileMissing(join(folder, 'memory', `${name}.md`)))) {
+      return true
     }
   }
-  return missing
+  return false
 }
 
 /** Ops on `memory` (MEMORY.md as the run's snapshot showed it, after `migration`), applied together
