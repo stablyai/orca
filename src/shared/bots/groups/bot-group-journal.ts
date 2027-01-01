@@ -87,15 +87,13 @@ function buildBotGroupJournalIndex(
     const providerId = submission?.providerItemId
     const prompt = items.get(promptKey) ?? (providerId ? items.get(providerId) : undefined)
     const rowTurn = prompt?.turnScope?.kind === 'turn' ? prompt.turnScope.turnItemId : undefined
-    const rowTurnAnchor = rowTurn !== undefined ? turnAnchors.get(rowTurn) : undefined
-    const opensRowTurn =
-      rowTurnAnchor !== undefined &&
-      (rowTurnAnchor === promptKey || (Boolean(providerId) && rowTurnAnchor === providerId))
+    const sitsInTurnItDidNotOpen = rowTurn !== undefined && turnAnchors.get(rowTurn) !== promptKey
     const turnId =
-      (opensRowTurn ? rowTurn : undefined) ??
+      (sitsInTurnItDidNotOpen ? undefined : rowTurn) ??
       openedBy.get(promptKey) ??
+      // A follow-up still waiting to be read must not show the running turn as its own.
+      (submission?.dispatchState === 'pending' ? undefined : rowTurn) ??
       (providerId ? openedBy.get(providerId) : undefined) ??
-      (rowTurnAnchor === undefined ? rowTurn : undefined) ??
       submission?.answeredInTurn?.turnItemId
     return { submission, prompt, turnId }
   }

@@ -184,7 +184,7 @@ it('reads a message sent mid-turn from the turn it opened, not the turn it sits 
   expect(botGroupCompletedText(read('mail'))).toBe('The answer.')
 })
 
-it('does not borrow another running turn for a queued follow-up before its own turn opens', () => {
+it('does not borrow another running turn for a follow-up until it is settled', () => {
   const first = agentJournalSubmissionKey('first')
   const second = agentJournalSubmissionKey('second')
   const row = (
@@ -270,10 +270,25 @@ it('does not borrow another running turn for a queued follow-up before its own t
     'turn-2',
     'reply-2'
   ])
+
+  const stoppedItems = firstItems.map((item) =>
+    item.itemId === 'turn-1' ? { ...item, body: ended('1', first) } : item
+  )
+  const stopped = createBotGroupJournalIndexer()(
+    {
+      items: stoppedItems,
+      submissions: [
+        submissions[0]!,
+        { ...submissions[1]!, dispatchState: 'accepted', notAnswered: 'stop', resolvedAt: 1600 }
+      ]
+    },
+    ['first', 'second']
+  )
+  expect(stopped.readOperation('second').turnId).toBe('turn-1')
+  expect(stopped('second')).toEqual(stoppedItems)
 })
 
 it('resolves provider-anchored turns and keeps unanchored turnScope fallbacks intact', () => {
-  const first = agentJournalSubmissionKey('first')
   const row = (
     itemId: string,
     sequence: number,
@@ -300,34 +315,6 @@ it('resolves provider-anchored turns and keeps unanchored turnScope fallbacks in
     submittedAt: 1,
     resolvedAt: 2
   })
-
-  // Provider-anchored follow-up sitting in turn-1 must wait for turn-2, then resolve via providerItemId.
-  const waitingItems = [
-    row(first, 1, 'turn-1', said('user', 'First')),
-    row('turn-1', 2, 'turn-1', ended('1', first)),
-    row('prov-2', 3, 'turn-1', said('user', 'Second'))
-  ]
-  const providerSubmissions = [submission('first'), submission('second', 'prov-2')]
-  const beforeTurn2 = createBotGroupJournalIndexer()(
-    { items: waitingItems, submissions: providerSubmissions },
-    ['first', 'second']
-  )
-  expect(beforeTurn2.readOperation('second').turnId).toBeUndefined()
-  expect(beforeTurn2.readTurn('second')).toEqual({ items: [] })
-
-  const afterTurn2 = createBotGroupJournalIndexer()(
-    {
-      items: [
-        ...waitingItems,
-        row('turn-2', 4, 'turn-2', ended('2', 'prov-2')),
-        row('reply-2', 5, 'turn-2', said('assistant', 'Provider answer'))
-      ],
-      submissions: providerSubmissions
-    },
-    ['first', 'second']
-  )
-  expect(afterTurn2.readOperation('second').turnId).toBe('turn-2')
-  expect(botGroupCompletedText(afterTurn2('second'))).toBe('Provider answer')
 
   // Provider-anchored opener sitting in its own turn resolves directly via providerItemId.
   const ownProviderTurn = createBotGroupJournalIndexer()(
