@@ -126,12 +126,9 @@ export function clientAskReplies(
       }
       const named = requestNamed(row.reply_to, text(row.payload))
       const about = named === null ? null : askContinued(db, named, known)
-      if (about === messageId) {
-        // A question's card shows its answer; what was said after it keeps its own row in the chat.
-        return named === messageId || !question
-      }
-      // One that names mail of no known ask keeps its own row too: no card would show it.
-      return named === null && row.thread_id === messageId
+      // A question's card shows its answer; what was said after it, and a reply that names no known
+      // ask, keep their own row in the chat: one seen twice is better than one not seen.
+      return about === messageId && (named === messageId || !question)
     })
   return {
     question,
