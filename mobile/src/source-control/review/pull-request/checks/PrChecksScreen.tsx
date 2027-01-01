@@ -142,10 +142,7 @@ export function PrChecksScreen({ tab, onBack, bottomInset = 0 }: ScreenProps) {
       {!data ? (
         <NotReady tab={tab} />
       ) : data.checksError ? (
-        <MobileLoadErrorState
-          error={data.checksError}
-          onRetry={() => tab.refetch({ includeDetails: true, refresh: true })}
-        />
+        <ChecksLoadError tab={tab} error={data.checksError} bottomInset={bottomInset} />
       ) : (
         <ScrollView contentContainerStyle={{ paddingBottom: bottomInset + spacing.lg }}>
           <ChecksSummary
@@ -316,6 +313,25 @@ function foldedNames(checks: PRCheckDetail[], t: Translate): string {
         count: rest
       })
     : shown.join(', ')
+}
+
+function ChecksLoadError({
+  tab,
+  error,
+  bottomInset
+}: Pick<ScreenProps, 'tab' | 'bottomInset'> & { error: string }) {
+  const t = useMobileTranslation()
+  // The tab keeps the error until checks arrive, so the wait is tracked here.
+  const [retrying, setRetrying] = useState(false)
+  const retry = () => {
+    setRetrying(true)
+    void tab.refetch({ includeDetails: true, refresh: true }).finally(() => setRetrying(false))
+  }
+  return retrying ? (
+    <MobileStateView loading title={t('common.loading', 'Loading…')} bottomInset={bottomInset} />
+  ) : (
+    <MobileLoadErrorState error={error} onRetry={retry} bottomInset={bottomInset} />
+  )
 }
 
 // A bar split by outcome, then the counts in words, so the state reads before any row.
