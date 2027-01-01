@@ -14,9 +14,9 @@ const READ_EVERY_MS = 5 * 60 * 1000
 const WINDOW_GAP_MS = 60 * 1000
 const TICK_MS = 60 * 1000
 /** "Not on that team" ends the sharing only when it still stands after this long. */
-export const NOT_ON_TEAM_ENDS_MS = 60 * 60 * 1000
+const NOT_ON_TEAM_ENDS_MS = 60 * 60 * 1000
 
-export type BotTeamEveryoneDeps = {
+type BotTeamEveryoneDeps = {
   records: Pick<BotController, 'list' | 'update' | 'shareRoles'>
   /** The signed-in account and the team active in its Orca; null signed out or on no team. */
   activeTeam: () => (SeenTeam & Pick<BotTeam, 'teamName'>) | null

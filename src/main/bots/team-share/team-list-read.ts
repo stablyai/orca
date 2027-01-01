@@ -42,7 +42,7 @@ export type TeamListRead = { at: number } & (
 type Answer = { status: number; body: unknown }
 
 /** The answer as said of `ownerId`; everybody but them. */
-export function teamListOf({ status, body }: Answer, ownerId: string, at: number): TeamListRead {
+function teamListOf({ status, body }: Answer, ownerId: string, at: number): TeamListRead {
   if (status === 403 && z.object({ error: z.literal('not_a_member') }).safeParse(body).success) {
     return { kind: 'not-on-it', at }
   }
