@@ -14,10 +14,12 @@ type StatusBarController = NonNullable<ReturnType<typeof useStatusBarController>
 /** The usage menu's roster and per-provider drill-ins; split out because the menu starts closed. */
 export function StatusBarUsageMenuPanel({
   controller,
+  onNavigate,
   loading
 }: {
   controller: StatusBarController
-  loading: UsageRosterLoading
+  onNavigate?: () => void
+  loading?: UsageRosterLoading
 }): React.JSX.Element {
   const t = useTranslate()
   const {
@@ -37,6 +39,10 @@ export function StatusBarUsageMenuPanel({
     usageMachine,
     usagePercentageDisplay
   } = controller
+  const navigate = (open: () => void): void => {
+    open()
+    onNavigate?.()
+  }
   return (
     <UsageRosterPanel
       // Why: a WSL distro's accounts are managed on this device, so its rows stay actionable.
@@ -46,7 +52,7 @@ export function StatusBarUsageMenuPanel({
         remoteOwner.wslDistro !== undefined
       }
       providers={answeredUsageProviders}
-      loading={loading}
+      loading={loading ?? { isLoading: controller.usageLoading, waiting: [] }}
       display={usagePercentageDisplay}
       machine={usageMachine}
       statusBarUsageMode={statusBarUsageMode}
@@ -54,11 +60,11 @@ export function StatusBarUsageMenuPanel({
       onRefresh={handleRefresh}
       isProviderRefreshing={isProviderRefreshing}
       onRefreshProvider={(provider) => void handleRefreshProvider(provider)}
-      onOpenProvider={handleOpenProviderAccounts}
-      onSignIn={handleOpenProviderAccounts}
+      onOpenProvider={(provider) => navigate(() => handleOpenProviderAccounts(provider))}
+      onSignIn={(provider) => navigate(() => handleOpenProviderAccounts(provider))}
       canSignIn={canSignInFromUsageRow}
-      onManageAccounts={handleManageAccounts}
-      onUsageDetails={handleUsageDetails}
+      onManageAccounts={() => navigate(handleManageAccounts)}
+      onUsageDetails={() => navigate(handleUsageDetails)}
       renderRow={(p, rowNode, renderRowWithAction) => {
         // Why: a placeholder has nothing to drill into; its row opens the host's accounts.
         if (isOwnerNotSetUpPlaceholder(p)) {

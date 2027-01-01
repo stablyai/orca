@@ -107,7 +107,7 @@ export function useWslOwnerUsage(
   distro: string | null,
   local: RateLimitState,
   ownerLabel: string,
-  options?: { includeAntigravity?: boolean }
+  options?: { includeAntigravity?: boolean; showUsageIndicators?: boolean }
 ): {
   state: OwnerUsageState | null
   /** Providers the distro has not answered for yet; the rest are settled. */
@@ -170,7 +170,8 @@ export function useWslOwnerUsage(
   const antigravity = useWslAntigravityOwnerUsage(
     distro,
     local,
-    options?.includeAntigravity ?? true
+    options?.includeAntigravity ?? true,
+    options?.showUsageIndicators ?? false
   )
   const selection = useMemo<WslProviderSelection>(
     () => ({
@@ -284,7 +285,6 @@ export function useWslOwnerUsage(
     claudeOAuthUsageOff,
     claudeEntry,
     codexEntry,
-    copilotEnabled,
     copilotKey,
     copilotEntry,
     grokKey,

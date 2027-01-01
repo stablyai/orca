@@ -1,3 +1,4 @@
+import { useUsageIndicatorReadings } from '@/components/usage-indicators/use-usage-indicator-providers'
 import type { NativeChatLaunchToolbar } from '../native-chat-composer-types'
 import { NativeChatComposerDraftNotSavedIcon } from '../../drafts/NativeChatComposerDraftNotSavedIcon'
 import { NativeChatRoomContext } from '../../native-chat-room-context'
@@ -30,6 +31,8 @@ import { NativeChatComposerGoalChip } from './NativeChatComposerGoalChip'
 import { NativeChatComposerPrimaryButton } from './NativeChatComposerPrimaryButton'
 import { NativeChatAttachButton } from './NativeChatAttachButton'
 import { NativeChatDictationButton } from './NativeChatDictationButton'
+import { ComposerUsageMeter } from '@/components/usage-indicators/ComposerUsageMeter'
+import { usageProviderForAgent } from '#shared/agent-usage/display/usage-pace'
 import { NativeChatContextUsageRing } from '../../usage/NativeChatContextUsageRing'
 import type { NativeChatContextUsageSummary } from '../../../../../../shared/native-chat/native-chat-context-usage-summary'
 import type { NativeChatOptionPickerRequest } from '../../session/options/controls/native-chat-option-picker-request'
@@ -236,6 +239,8 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
       onHoldEnd={onDictationHoldEnd}
     />
   )
+  const usageProvider = usageProviderForAgent(agent)
+  const { readings: usageReadings } = useUsageIndicatorReadings({ followMachinePick: false })
   if (typeof launchPrompt === 'object') {
     return (
       <NativeChatComposerToolbar
@@ -341,6 +346,9 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
         />
       )
     },
+    ...(usageReadings.some((reading) => reading.provider === usageProvider)
+      ? [{ id: 'plan-usage', priority: 0.5, content: <ComposerUsageMeter agent={agent} /> }]
+      : []),
     ...(contextUsage || room?.holdsContextUsage
       ? [
           {

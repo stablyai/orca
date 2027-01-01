@@ -17,6 +17,9 @@ import { useHelpMenuController } from '@/components/sidebar/chrome/help-menu-con
 import { useSetupGuideProgressSnapshot } from '@/components/setup-guide/setup-guide-progress-snapshot'
 import { nextAppRailFocusIndex } from './app-rail-roving-focus'
 import { WORKSPACE_LIST_REGION_ID, selectAppRailAutoHide } from './app-rail-layout'
+import { UsageRingStrip } from '../usage-indicators/UsageRingStrip'
+import { USAGE_RING_SIZE } from '../usage-indicators/UsageRing'
+import { useUsageIndicatorReadings } from '../usage-indicators/use-usage-indicator-providers'
 import { AppRailFrame } from './AppRailFrame'
 import { trackAppRailAutoHideToggled } from './app-rail-telemetry'
 import { activateListRailItem, navigateFromRail } from './app-rail-navigation'
@@ -57,13 +60,11 @@ import { getTitlebarSidebarToggle } from './titlebar-sidebar-toggle-ref'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
 /** Icon-only app navigation below the left titlebar; one tab stop, arrow keys move within it. */
-export function AppRail({
-  listVisible,
-  style
-}: {
+export function AppRail(props: {
   listVisible: boolean
   style?: React.CSSProperties
 }): React.JSX.Element {
+  const { listVisible, style } = props
   const t = useTranslate()
   const railListState = useAppStore(selectRailListState)
   const { workspacesActive, activityActive, listShowsWorkspaces, activityInbox } =
@@ -101,9 +102,18 @@ export function AppRail({
   }, [])
   // Focus ownership sampled at the moment a fold/unfold is about to commit; only that transition may recover it.
   const transitionOwnerRef = useRef<AppRailItemId | null>(null)
-  const capacity = useAppRailSlotCapacity(toolbar, () => {
-    transitionOwnerRef.current = toolbarRef.current ? railItemOwningFocus(toolbarRef.current) : null
-  })
+  const { readings } = useUsageIndicatorReadings()
+  // One ring's label, the strip's vertical padding, and its bottom margin need room too.
+  const usageViewportHeight = readings.length > 0 ? USAGE_RING_SIZE + 4 + 8 + 14 : 0
+  const capacity = useAppRailSlotCapacity(
+    toolbar,
+    () => {
+      transitionOwnerRef.current = toolbarRef.current
+        ? railItemOwningFocus(toolbarRef.current)
+        : null
+    },
+    usageViewportHeight
+  )
   // Customize can change the shown set with its menu open; sample focus before that commits, as for a fold.
   useLayoutEffect(
     () =>
@@ -417,6 +427,8 @@ export function AppRail({
             <AppRailCustomizeMenu rows={customizeRows} tabStop={tabStopItem === 'customize'} />
           )}
         </div>
+        {/* Usage rings sit just above the bottom group and scroll when more than fit. */}
+        <UsageRingStrip orientation="vertical" className="mt-auto mb-3.5 shrink" />
         <div className="flex flex-col items-center gap-3.5">
           {revealCurrentShown ? (
             <RevealCurrentRailButton tabStop={tabStopItem === 'revealCurrent'} />
