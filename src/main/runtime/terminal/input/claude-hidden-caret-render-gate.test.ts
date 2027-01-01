@@ -224,13 +224,23 @@ describe('Claude render gate with its simulated caret (#62583)', () => {
       pane.feed(
         '\x1b[?2004hAllow external CLAUDE.md file imports?\r\n  ❯ No, disable external imports\r\n  enter to confirm · esc to disable\r\n'
       )
-      const blocked = { status: 'rejected', reason: { message: 'agent_prompt_blocked' } }
-      expect(
-        await settle(Promise.allSettled([pane.send(PROMPT), pane.submit('fix the bug')]))
-      ).toMatchObject([blocked, blocked])
-      expect(pane.writes).toEqual([])
-      expect(await settle(pane.submit())).toMatchObject({ accepted: true })
-      expect(await settle(pane.submit('1'))).toMatchObject({ accepted: true })
+      await vi.advanceTimersByTimeAsync(2_500)
+      await pane.settleScreen()
+      const screenReads = vi.spyOn(pane.runtime.parts.screens.terminalScreens, 'readLines')
+      try {
+        const blocked = { status: 'rejected', reason: { message: 'agent_prompt_blocked' } }
+        expect(
+          await settle(Promise.allSettled([pane.send(PROMPT), pane.submit('fix the bug')]))
+        ).toMatchObject([blocked, blocked])
+        expect(pane.writes).toEqual([])
+        expect(screenReads).toHaveBeenCalledTimes(8)
+        screenReads.mockClear()
+        expect(await settle(pane.submit())).toMatchObject({ accepted: true })
+        expect(await settle(pane.submit('1'))).toMatchObject({ accepted: true })
+        expect(screenReads).toHaveBeenCalledTimes(0)
+      } finally {
+        screenReads.mockRestore()
+      }
       pane.setForeground('bash')
       pane.feed('\r\n$ ')
       const startedAt = Date.now()

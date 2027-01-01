@@ -104,9 +104,9 @@ export function watchLaunchComposer(
     cancel: () => stop.abort(),
     admit: async (isKey) => {
       if (
+        !settled &&
         !host.showsReadySign(ptyId) &&
         (await host.readHold(ptyId)) !== 'dialog' &&
-        !settled &&
         !(await ready) &&
         (await host.readForeground(ptyId, agent)) === 'shell'
       ) {
