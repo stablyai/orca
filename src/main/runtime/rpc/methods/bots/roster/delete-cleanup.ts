@@ -26,6 +26,7 @@ import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialize
 import { stopPausedBot } from '../../../../../bots/chats/bot-pause-stop'
 import { releaseHeldBotMail } from '../../../../../bots/chats/bot-paused-mail'
 import { readBotToolServers } from '../../../../../bots/tools/bot-tools-file'
+import { endBotToolSignIns } from '../../../../../bots/tools/bot-tools-sign-in'
 import { botHomeFolder } from '../../../../../bots/workspaces/bot-home'
 import {
   isGone,
@@ -187,6 +188,8 @@ async function deleteBotRecord(
     await forgetDeletedBotTools(runtime, bot, before?.tools)
   }
   const deleted = await runtime.parts.bots.records.delete(params)
+  // A Connect asked for while its tools were being forgotten.
+  await endBotToolSignIns(params.botId)
   const cleanup = googleSetupRuns()
     .forget(params.botId)
     .catch((error) => {

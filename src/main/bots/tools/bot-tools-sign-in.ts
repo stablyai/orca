@@ -30,6 +30,7 @@ const LoginStarted = lazyZodSchema(() => z.object({ authorizationUrl: z.string()
 // Time to finish signing in in the browser.
 const SIGN_IN_TIMEOUT_MS = 600_000
 const LINK_WAIT_MS = 30_000
+const SIGN_IN_END_WAIT_MS = 3_000
 
 type BotToolSignInStatus = 'pending' | 'done' | 'failed' | 'none'
 
@@ -55,6 +56,9 @@ function isLoopbackCallbackUrl(url: URL): boolean {
   )
 }
 
+/** Every sign-in whose CLI still runs, an earlier try of the same tool too. */
+const running = new Set<{ key: string; end: AbortController; ended: Promise<unknown> }>()
+
 function callbackOf(authorizationUrl: string | null): string | null {
   if (!authorizationUrl) {
     return null
@@ -78,13 +82,23 @@ export function botToolSignInStatus(botId: string, name: string): BotToolSignInS
   return signIns.get(signInKey(botId, name))?.status ?? 'none'
 }
 
-/** Drops a removed tool's sign-in, or every one of a deleted bot's. */
-export function forgetBotToolSignIns(botId: string, name?: string): void {
+/** Ends a removed tool's sign-in, or every one of a deleted bot's, so none is saved afterwards. */
+export async function endBotToolSignIns(botId: string, name?: string): Promise<void> {
+  const ends = (key: string) =>
+    name === undefined ? key.startsWith(`${botId}\0`) : key === signInKey(botId, name)
   for (const key of signIns.keys()) {
-    if (name === undefined ? key.startsWith(`${botId}\0`) : key === signInKey(botId, name)) {
+    if (ends(key)) {
       signIns.delete(key)
     }
   }
+  // One told to end before was waited for then.
+  const ending = [...running].filter(({ key, end }) => ends(key) && !end.signal.aborted)
+  ending.forEach(({ end }) => end.abort(new BotFailureError('toolSignInEnded')))
+  // A slow CLI isn't killed harder: it may be writing the owner's own login file.
+  await Promise.race([
+    Promise.all(ending.map(({ ended }) => ended)),
+    delay(SIGN_IN_END_WAIT_MS, undefined, { ref: false })
+  ])
 }
 
 /** Claude on a Windows host opens its own browser there, so its sign-in asked from another computer
@@ -108,11 +122,17 @@ export async function connectBotTool(
   // Pending from the start, replacing any earlier try: the CLI can take seconds to name its page,
   // and a client waiting on this must not read an earlier try's outcome, or none, meanwhile.
   const signIn: SignIn = { callback: null, status: 'pending' }
-  signIns.set(signInKey(botId, name), signIn)
+  const key = signInKey(botId, name)
+  signIns.set(key, signIn)
+  const end = new AbortController()
   const started = resolveCli().then(async (cli) => ({
     folder: cli.folder,
-    ...(await startLogin(cli, name, caller))
+    ...(await startLogin(cli, name, caller, end.signal))
   }))
+  const ended = started.then((login) => login.finished).catch(() => false)
+  const run = { key, end, ended }
+  running.add(run)
+  void ended.finally(() => running.delete(run))
   started.catch(() => {
     signIn.status = 'failed'
   })
@@ -174,7 +194,8 @@ export async function finishBotToolSignIn(
 async function startLogin(
   cli: BotToolsHome,
   name: string,
-  caller: RpcCallerIdentity | undefined
+  caller: RpcCallerIdentity | undefined,
+  signal: AbortSignal
 ): Promise<{ authorizationUrl: string | null; finished: Promise<boolean> }> {
   const servers = await readBotToolServers(cli.folder)
   const server = servers.find((entry) => entry.name === name)
@@ -188,16 +209,17 @@ async function startLogin(
     throw new BotFailureError('toolSignInAgentUnsupported', { name })
   }
   if (cli.agent === 'codex') {
-    return codexLogin(cli, servers, server)
+    return codexLogin(cli, servers, server, signal)
   }
   refuseHostBrowserSignIn(caller)
-  return claudeLogin(cli, servers, name)
+  return claudeLogin(cli, servers, name, signal)
 }
 
 async function codexLogin(
   cli: BotToolsCli,
   servers: readonly BotToolServer[],
-  server: BotToolServer
+  server: BotToolServer,
+  signal: AbortSignal
 ): Promise<{ authorizationUrl: string; finished: Promise<boolean> }> {
   const { name } = server
   const ownerStdioNames = await codexStdioToolNames(cli)
@@ -227,6 +249,7 @@ async function codexLogin(
     link.resolve(url)
     // The session must stay up until the browser reaches its callback.
     return await waitUntil(SIGN_IN_TIMEOUT_MS, async () => {
+      signal.throwIfAborted()
       const answer = await rpc.request('mcpServerStatus/list', {
         threadId,
         serverName: name,
@@ -257,9 +280,11 @@ const LINK_HELPER = `#!/bin/sh\nprintf '%s' "$1" > "$0.tmp" && mv "$0.tmp" "$0.l
 async function claudeLogin(
   cli: BotToolsCli,
   servers: readonly BotToolServer[],
-  name: string
+  name: string,
+  signal: AbortSignal
 ): Promise<{ authorizationUrl: string | null; finished: Promise<boolean> }> {
   const folder = await claudeSignInFolder(cli, servers)
+  signal.throwIfAborted()
   // Windows has no sh for the helper, so Claude opens the browser there itself.
   const capture = process.platform !== 'win32'
   const dir = await mkdtemp(join(tmpdir(), 'orca-bot-tool-sign-in-'))
@@ -280,6 +305,10 @@ async function claudeLogin(
   })
   const exited = new Promise<number>((resolve) => child.onExit(({ exitCode }) => resolve(exitCode)))
   const timer = setTimeout(() => child.kill(), SIGN_IN_TIMEOUT_MS)
+  signal.addEventListener('abort', () => child.kill(), { once: true })
+  if (signal.aborted) {
+    child.kill()
+  }
   void exited.finally(() => {
     clearTimeout(timer)
     void rm(dir, { recursive: true, force: true })
