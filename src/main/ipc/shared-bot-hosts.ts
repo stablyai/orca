@@ -112,7 +112,8 @@ export function registerSharedBotHostsHandlers(args: {
     'sharedBotHosts:accept',
     'sharedBotHosts:decline',
     'sharedBotHosts:dialHeldNow',
-    'sharedBotHosts:setSidebarOrder'
+    'sharedBotHosts:setSidebarOrder',
+    'sharedBotHosts:removeEnded'
   ]
   for (const channel of channels) {
     registrar.removeHandler?.(channel)
@@ -144,6 +145,9 @@ export function registerSharedBotHostsHandlers(args: {
       hosts.dialHeldNow(environmentId)
     }
   })
+  registrar.handle('sharedBotHosts:removeEnded', (_event, raw: unknown) =>
+    hosts.removeEnded(HostArgs.parse(raw).environmentId)
+  )
   registrar.handle('sharedBotHosts:setSidebarOrder', async (_event, raw: unknown) => {
     const { environmentId, sidebarOrder } = SidebarOrderArgs.parse(raw)
     if (!teamSharingOn()) {

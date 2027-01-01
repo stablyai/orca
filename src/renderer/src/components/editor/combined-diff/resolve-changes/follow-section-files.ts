@@ -100,8 +100,10 @@ export function followSectionFiles(
       if (!live || isUnsaved) {
         return entry
       }
-      // Like the files the tab was opened with, a row keeps its counts until its area changes.
-      return live.area === entry.area ? { ...live, ...entry } : live
+      // A row keeps its counts until Git compares it differently, as when an added file becomes a rename.
+      const isSameChange =
+        live.area === entry.area && live.status === entry.status && live.oldPath === entry.oldPath
+      return isSameChange ? { ...live, ...entry } : live
     })
   return [...snapshotEntries, ...keptEntries, ...pendingByPath.values()]
 }
