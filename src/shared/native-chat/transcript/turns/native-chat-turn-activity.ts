@@ -16,6 +16,7 @@ import {
 export type NativeChatTurnActivity = {
   kind: 'description'
   text: string
+  mcpProgressCallId?: string
   retry?: AgentSessionTurnRetryActivity
 }
 
@@ -132,6 +133,15 @@ export function selectStructuredAgentTurnActivity(
   })
   // Root-scoped: a subagent's tool label must not suppress the parent's own line.
   const turnItems = items.slice(Math.max(0, turnStartIndex)).filter(isRootAgentJournalItem)
+  const { mcpProgressCallId } = providerActivity
+  if (mcpProgressCallId) {
+    const call = turnItems.findLast(
+      ({ body }) => body.kind === 'tool-call' && body.state === 'running'
+    )
+    return call?.body.kind === 'tool-call' && call.body.callId === mcpProgressCallId
+      ? { kind: 'description', text, mcpProgressCallId }
+      : null
+  }
   return repeatsRecentToolLabel(text, recentToolActivityLabels(turnItems))
     ? null
     : { kind: 'description', text }
