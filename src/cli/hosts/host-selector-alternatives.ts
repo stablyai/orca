@@ -2,6 +2,7 @@ import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-metho
 import type { RuntimeClient } from '../runtime/client'
 import { normalizeTypedName } from '#shared/text/typed-name-normalization'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
+import { foldTypedName } from '../projects/project-selector'
 import { isLocalEnvironmentSelector } from './local-environment-selector'
 
 export type SshTargetSummary = {
@@ -33,6 +34,14 @@ type HostAlternatives = {
   environments: readonly EnvironmentSummary[]
 }
 
+export function isExactHostName(
+  host: SshTargetSummary | EnvironmentSummary,
+  selector: string
+): boolean {
+  const name = 'label' in host ? host.label : host.name
+  return host.id === selector || normalizeTypedName(name) === normalizeTypedName(selector)
+}
+
 export function findSshTargetByName(
   targets: readonly SshTargetSummary[],
   name: string
@@ -47,7 +56,12 @@ export function findSshTargetByName(
 
 function matchesByLabel(targets: readonly SshTargetSummary[], name: string): SshTargetSummary[] {
   const wanted = normalizeTypedName(name)
-  return targets.filter((target) => normalizeTypedName(target.label) === wanted)
+  const exact = targets.filter((target) => normalizeTypedName(target.label) === wanted)
+  if (exact.length > 0) {
+    return exact
+  }
+  const folded = foldTypedName(name)
+  return targets.filter((target) => foldTypedName(target.label) === folded)
 }
 
 export function ambiguousSshTargets(
@@ -75,7 +89,14 @@ function matchesByEnvironmentName(
   name: string
 ): EnvironmentSummary[] {
   const wanted = normalizeTypedName(name)
-  return environments.filter((environment) => normalizeTypedName(environment.name) === wanted)
+  const exact = environments.filter(
+    (environment) => normalizeTypedName(environment.name) === wanted
+  )
+  if (exact.length > 0) {
+    return exact
+  }
+  const folded = foldTypedName(name)
+  return environments.filter((environment) => foldTypedName(environment.name) === folded)
 }
 
 export function ambiguousEnvironments(

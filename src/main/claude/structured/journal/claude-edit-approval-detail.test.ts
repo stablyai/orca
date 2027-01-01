@@ -37,6 +37,17 @@ describe('an edit approval', () => {
     expect([change?.added, change?.removed]).toEqual(counts)
   })
 
+  it('keeps every changed line when the edit is longer than the preview', () => {
+    const old_string = Array.from({ length: 14 }, (_, line) => `old ${line}`).join('\n')
+    const new_string = Array.from({ length: 14 }, (_, line) => `new ${line}`).join('\n')
+    const detail = claudeEditApprovalDetail('Edit', { ...EDIT, old_string, new_string })
+    const change = readNativeChatApprovalChange(detail ?? '')
+    expect(change?.removed).toBe(14)
+    expect(change?.added).toBe(14)
+    expect(change?.lines).toHaveLength(28)
+    expect(change?.lines.at(-1)).toMatchObject({ kind: 'add', text: 'new 13' })
+  })
+
   it('drops a description that only names the file', () => {
     const change = readNativeChatApprovalChange(claudeEditApprovalDetail('Edit', EDIT) ?? '')
     expect(repeatsApprovalChangeFile('a.ts', change)).toBe(true)

@@ -184,6 +184,30 @@ describe('a share its teammate declined', () => {
     })
     expect(hello[0]?.sharedWith).toEqual([{ shareId: 'share-bob', email: 'bob@example.com' }])
   })
+
+  it('names the team of a bot, and that its Members see their own chats, only while somebody has it', () => {
+    const team = 'org_00000001-0000-4000-8000-000000000000'
+    const told = (shares: BotShare[], of: string | null = team) => {
+      const [bot] = connectorBots(
+        { getBots: () => [makeTestBot({ id: 'bot-1', shares })] },
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        () => of ?? undefined
+      )
+      return [bot?.sharedWithEveryoneOf, bot?.agentCard?.membersSeeOwnChats]
+    }
+    const bob: BotShare = {
+      kind: 'invite',
+      shareId: 'share-bob',
+      email: 'bob@example.com',
+      addedAt: 1
+    }
+    const nothing = [undefined, undefined]
+    expect([told([bob]), told([]), told([bob], null)]).toEqual([[team, true], nothing, nothing])
+  })
 })
 
 describe('invite resolved on the host', () => {
