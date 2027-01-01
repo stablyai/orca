@@ -85,7 +85,7 @@ describe('orchestration worker-start --fork-current', () => {
             turnId: 'parent-turn-active',
             userItemId: 'orca:parent-prompt',
             state: 'running',
-            startedAt: Date.now()
+            startedAt: 1_700_000_000_000
           },
           turnScope: AGENT_JOURNAL_THREAD_SCOPE
         }

@@ -48,11 +48,7 @@ import {
 } from '../../../../../orchestration/workers/launch/worker-start-card'
 import { rebindReusedStructuredWorker } from '../../structured-workers/orchestration-structured-worker-session'
 import { placedWorkerParty } from '../follow-up/worker-follow-up-placement'
-import {
-  FORK_CURRENT_START_MODE,
-  assertForkCurrentStructuredMode,
-  prepareForkCurrentLaunch
-} from './fork/worker-fork-current-source'
+import { prepareForkCurrentLaunch } from './fork/worker-fork-current-source'
 
 export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<WorkerStartReceipt> {
   const { runtime, db, coordinator, callerSession, orchestrationMutation, followUp } = args
@@ -85,19 +81,17 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
     })
   })
   const targetLabel = workerStartTargetLabel({ ...args.params, createsWorktree, requestedWorktree })
-  const forkPrepared = params.forkCurrent
-    ? await prepareForkCurrentLaunch({
-        runtime,
-        db,
-        caller: callerSession,
-        helperCreator: args.helperCreator,
-        params,
-        existingWorktree,
-        targetLabel
-      })
-    : undefined
-  const forkSource = forkPrepared?.forkSource
-  const launchParams = forkPrepared?.params ?? params
+  const forkPrepared = await prepareForkCurrentLaunch({
+    runtime,
+    db,
+    caller: callerSession,
+    helperCreator: args.helperCreator,
+    params,
+    existingWorktree,
+    targetLabel,
+    defaultMode: args.mode
+  })
+  const launchParams = forkPrepared.params
   const resolvedLaunch = await resolveLocalWorkerStartLaunch({
     params: launchParams,
     createsWorktree,
@@ -117,7 +111,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
     ? await creationTargetFor(coordinatorWorktreeId)
     : undefined
   const resolvedWorktree =
-    forkPrepared?.resolvedWorktree ??
+    forkPrepared.resolvedWorktree ??
     (await refuseUnmatchedWorkerSelector(targetLabel, () =>
       resolveExistingWorkerWorkspace(runtime, creationTarget, existingWorktree)
     ))
@@ -134,7 +128,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
   }
   const preflight = await preflightWorkerLaunchMode({
     ...args,
-    mode: forkSource ? FORK_CURRENT_START_MODE : args.mode,
+    mode: forkPrepared.preflightMode,
     params: launchParams,
     agent,
     resolvedWorktree,
@@ -143,7 +137,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
     reopensTerminal: followUp?.reopensTerminal,
     resolvedLaunch
   })
-  let mode = forkSource ? assertForkCurrentStructuredMode(preflight.mode) : preflight.mode
+  let mode = forkPrepared.finalizeMode(preflight.mode)
   const { warning: retryLaunchWarning } = preflight
   const isAway = await admitAwayFromComputersGitHub(args, mode.mode, workerAgent)
   if (followUp?.retainedChat) {
@@ -165,7 +159,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
     agent: workerAgent,
     launchReceipt: launch.receipt,
     isAway,
-    ...(forkSource ? { forkSourceSessionId: forkSource.sourceSessionId } : {})
+    ...forkPrepared.dispatchFields
   })
   releaseRetriedWorkerTerminal(runtime, db, params)
   if (params.terminal) {
@@ -224,7 +218,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
       agent,
       launch,
       effects,
-      ...(forkSource ? { forkSource } : {}),
+      ...forkPrepared.placementFields,
       onStage,
       followUp:
         retained && followUp && !terminal ? { ...followUp, reopen: retained.publish } : followUp

@@ -1,5 +1,17 @@
 import type { StructuredAgentLaunchBasis } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
-import type { NamedPreparation } from '../../../codex-accounts/runtime-home/routing/named-codex-launch-home'
+import type { TargetAccount } from '../../../runtime/agent-session/launch/structured-agent-account-route'
+import { provenAccountId } from '../../../runtime/agent-session/records/agent-session-account-move'
+import { mergeSessionEnvironment } from '../../../runtime/agent-session/environment/structured-session-child-env'
+import { resolveProviderChildEnv } from '../../../provider-process/provider-process-launch'
+import {
+  checkNamedEnvironment,
+  type NamedPreparation
+} from '../../../codex-accounts/runtime-home/routing/named-codex-launch-home'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import {
+  codexEnvironmentOverridesLogin,
+  codexUsesHostCredentials
+} from './codex-configured-launch-defaults'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { fileStatSignature } from '../../../filesystem/file-stat-signature'
 import { join } from 'node:path'
@@ -308,4 +320,77 @@ export function wantedCodexTarget(basis: StructuredAgentLaunchBasis) {
     accountId,
     current: () => start.current() && target.current() && target.accountId === accountId
   }
+}
+
+type PrepareLaunchAccountHome = (
+  record: AgentSessionRecord,
+  launchDirectory: string,
+  accountFence?: AgentSessionAccountHome,
+  targetAccount?: TargetAccount
+) => Promise<AgentSessionAccountHome | CodexPreparedLaunchAccount | null>
+
+/** Prepare and validate the launch account, preserving source account bindings on pinned forks. */
+export async function resolveCodexLaunchAccountSelection(
+  prepareLaunchAccountHome: PrepareLaunchAccountHome | undefined,
+  basis: StructuredAgentLaunchBasis,
+  launchDirectory: string,
+  environment: Record<string, string>
+) {
+  const { record } = basis
+  if (basis.targetAccount) {
+    const selection = await prepareLaunchAccountHome?.(
+      record,
+      launchDirectory,
+      basis.accountFence,
+      wantedCodexTarget(basis)
+    )
+    return resolvePreparedAccount(basis, selection, environment)
+  }
+  if (record.forkedFrom?.pinnedAccountHome === true) {
+    const provenId = provenAccountId(record)
+    const pinnedAccountId = provenId !== undefined ? provenId : record.forkedFrom.pinnedAccountId
+    if (pinnedAccountId !== undefined && prepareLaunchAccountHome) {
+      const pinnedBasis: StructuredAgentLaunchBasis = {
+        ...basis,
+        targetAccount: {
+          accountId: pinnedAccountId,
+          current: () => basis.start?.current() !== false
+        }
+      }
+      try {
+        await checkNamedEnvironment(pinnedBasis, environment)
+        const selection = await prepareLaunchAccountHome(
+          record,
+          launchDirectory,
+          basis.accountFence,
+          wantedCodexTarget(pinnedBasis)
+        )
+        if (selection !== null) {
+          return await resolvePreparedAccount(pinnedBasis, selection, environment)
+        }
+      } catch (error) {
+        if (pinnedAccountId === null) {
+          const recordHome = requireLegacyAgentSessionAccountHome(record.accountHome)
+          const session = await basis.sessionEnv?.(record)
+          const { env } = mergeSessionEnvironment(session ?? null, environment, [])
+          const resolvedEnv = resolveProviderChildEnv({ env }, process.env)
+          if (
+            codexEnvironmentOverridesLogin(resolvedEnv) ||
+            !(await codexUsesHostCredentials(recordHome.path, resolvedEnv))
+          ) {
+            return resolvePreparedAccount(basis, record.accountHome, environment)
+          }
+        }
+        throw error
+      }
+    }
+    return resolvePreparedAccount(basis, record.accountHome, environment)
+  }
+  const selection = await prepareLaunchAccountHome?.(
+    record,
+    launchDirectory,
+    basis.accountFence,
+    undefined
+  )
+  return resolvePreparedAccount(basis, selection, environment)
 }

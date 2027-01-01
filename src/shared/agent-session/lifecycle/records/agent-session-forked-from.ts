@@ -15,4 +15,6 @@ export type AgentSessionForkedFrom = {
   pinnedAccountHome?: true
   /** Managed account id (`string`) or system account (`null`) captured from the source worker when known. */
   pinnedAccountId?: string | null
+  /** System launch `CLAUDE_CONFIG_DIR` (`null` for unscoped default Keychain, `string` for explicit dir) captured from the source Claude worker. */
+  pinnedConfigDir?: string | null
 }

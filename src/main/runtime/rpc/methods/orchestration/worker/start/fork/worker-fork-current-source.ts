@@ -46,7 +46,7 @@ import {
 } from '../worker-start-selector-refusal'
 import type { WorkerStartInput } from '../worker-start-input'
 
-export const FORK_CURRENT_START_MODE: WorkerStartModeReceipt = {
+const FORK_CURRENT_START_MODE: WorkerStartModeReceipt = {
   mode: 'structured',
   preferred: 'structured',
   reason: 'requested',
@@ -61,6 +61,7 @@ export type ForkCurrentSource = {
   accountHome: AgentSessionAccountHome
   fallbackAccountHome?: AgentSessionAccountHome
   pinnedAccountId?: string | null
+  pinnedConfigDir?: string | null
   launchDirectory?: string
 }
 
@@ -147,6 +148,7 @@ function resolveForkSourceAccountHomes(
   accountHome: AgentSessionAccountHome
   fallbackAccountHome?: AgentSessionAccountHome
   pinnedAccountId?: string | null
+  pinnedConfigDir?: string | null
 } {
   const homeKey = (home: AgentSessionAccountHome) =>
     normalizeRuntimePathForLocalPlatform(agentSessionAccountHomePath(home) ?? '', process.platform)
@@ -157,13 +159,16 @@ function resolveForkSourceAccountHomes(
       const activeHome = agentSessionAccountHome(CLAUDE_STRUCTURED_AGENT, acquired.recipe.home)
       const acquiredAccountId =
         acquired.recipe.route === 'managed' ? acquired.recipe.accountId : null
-      return homeKey(activeHome) !== homeKey(record.accountHome)
-        ? {
-            accountHome: activeHome,
-            fallbackAccountHome: record.accountHome,
-            pinnedAccountId: acquiredAccountId
-          }
-        : { accountHome: activeHome, pinnedAccountId: acquiredAccountId }
+      const pinnedConfigDir =
+        acquired.recipe.route === 'system' ? acquired.recipe.configDir : undefined
+      return {
+        accountHome: activeHome,
+        ...(homeKey(activeHome) !== homeKey(record.accountHome)
+          ? { fallbackAccountHome: record.accountHome }
+          : {}),
+        pinnedAccountId: acquiredAccountId,
+        ...(pinnedConfigDir !== undefined ? { pinnedConfigDir } : {})
+      }
     }
   }
   const launchedHome = record.launchedAccount?.accountHome
@@ -179,9 +184,14 @@ function resolveForkSourceAccountHomes(
       ...(pinnedAccountId !== undefined ? { pinnedAccountId } : {})
     }
   }
+  const inheritedConfigDir =
+    provider === 'claude' && record.forkedFrom?.pinnedAccountHome === true
+      ? record.forkedFrom.pinnedConfigDir
+      : undefined
   return {
     accountHome: record.accountHome,
-    ...(pinnedAccountId !== undefined ? { pinnedAccountId } : {})
+    ...(pinnedAccountId !== undefined ? { pinnedAccountId } : {}),
+    ...(inheritedConfigDir !== undefined ? { pinnedConfigDir: inheritedConfigDir } : {})
   }
 }
 
@@ -300,7 +310,7 @@ async function resolveForkCurrentSource(args: {
   }
 }
 
-/** Resolve workspace, alias, and source session for `--fork-current` before launch preflight. */
+/** Resolve workspace, alias, and source session when `--fork-current` is requested. */
 export async function prepareForkCurrentLaunch(args: {
   runtime: OrcaRuntimeService
   db: OrchestrationDb
@@ -309,12 +319,26 @@ export async function prepareForkCurrentLaunch(args: {
   params: WorkerStartInput
   existingWorktree: string
   targetLabel: WorkerStartSelectorLabel
+  defaultMode: WorkerStartModeReceipt
 }): Promise<{
-  forkSource: ForkCurrentSource
   params: WorkerStartInput
-  resolvedWorktree: { id: string; repoId: string; path: string } | undefined
+  resolvedWorktree?: { id: string; repoId: string; path: string }
+  preflightMode: WorkerStartModeReceipt
+  finalizeMode: (mode: WorkerStartModeReceipt) => WorkerStartModeReceipt
+  dispatchFields: { forkSourceSessionId?: string }
+  placementFields: { forkSource?: ForkCurrentSource }
 }> {
-  const { runtime, db, caller, helperCreator, params, existingWorktree, targetLabel } = args
+  const { runtime, db, caller, helperCreator, params, existingWorktree, targetLabel, defaultMode } =
+    args
+  if (!params.forkCurrent) {
+    return {
+      params,
+      preflightMode: defaultMode,
+      finalizeMode: (mode) => mode,
+      dispatchFields: {},
+      placementFields: {}
+    }
+  }
   const resolvedWorktree = await refuseUnmatchedWorkerSelector(targetLabel, () =>
     resolveExistingWorkerWorkspace(runtime, undefined, existingWorktree)
   )
@@ -337,15 +361,16 @@ export async function prepareForkCurrentLaunch(args: {
     requestedAgent: resolvedAgentParams.agent
   })
   return {
-    forkSource,
     resolvedWorktree,
-    params: params.agent ? resolvedAgentParams : { ...params, agent: forkSource.provider }
+    params: params.agent ? resolvedAgentParams : { ...params, agent: forkSource.provider },
+    preflightMode: FORK_CURRENT_START_MODE,
+    finalizeMode: assertForkCurrentStructuredMode,
+    dispatchFields: { forkSourceSessionId: forkSource.sourceSessionId },
+    placementFields: { forkSource }
   }
 }
 
-export function assertForkCurrentStructuredMode(
-  mode: WorkerStartModeReceipt
-): WorkerStartModeReceipt {
+function assertForkCurrentStructuredMode(mode: WorkerStartModeReceipt): WorkerStartModeReceipt {
   if (mode.mode !== 'structured') {
     forkUnavailable(
       `Native session forking requires a structured chat session: ${mode.detail}`,

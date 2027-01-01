@@ -5,12 +5,18 @@ import { codexStructuredPermissionPolicy } from '#shared/agent-launch/permission
 import type * as Os from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi, onTestFinished } from 'vitest'
-import { agentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import {
+  agentSessionAccountHome,
+  type AgentSessionAccountHome
+} from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { agentSessionRecordFixture } from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { launchAccountFencedError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
+import { structuredAgentAccountRoute } from '../../../runtime/agent-session/launch/structured-agent-account-route'
+import { provenAccountId } from '../../../runtime/agent-session/records/agent-session-account-move'
 import { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
 import { NO_LINKED_SKILLS } from '../../../native-chat/native-chat-skill-roots'
 import { CODEX_STRUCTURED_AGENT } from './codex-structured-agent-definition'
-import { codexStructuredLaunchPart } from './codex-structured-launch-resolution'
+import { codexRunAccount, codexStructuredLaunchPart } from './codex-structured-launch-resolution'
 
 const state = vi.hoisted(() => {
   const reserved: readonly string[] = []
@@ -153,5 +159,162 @@ describe('codexStructuredLaunchPart', () => {
     writeFileSync(config, `[projects.${JSON.stringify(repo)}]\ntrust_level = "trusted"\n`)
     await expect(projects(false, repo)).resolves.toBeUndefined()
     await expect(projects(false, sub)).resolves.toBeUndefined()
+  })
+
+  it('preserves managed and system Codex account bindings when pinning a worker fork while desktop selection switched', async () => {
+    const { root, repo } = launchRoot()
+    const accountAHome = join(root, 'codex-acct-a')
+    const accountBHome = join(root, 'codex-acct-b')
+    const systemHome = join(root, 'codex-system')
+    mkdirSync(repo, { recursive: true })
+    mkdirSync(accountAHome, { recursive: true })
+    mkdirSync(accountBHome, { recursive: true })
+    mkdirSync(systemHome, { recursive: true })
+
+    const checkNamed = vi.fn(async () => {})
+    const prepareLaunchAccountHome = vi.fn(
+      async (
+        _record: unknown,
+        _dir: string,
+        _fence?: AgentSessionAccountHome,
+        target?: { accountId: string | null }
+      ) => {
+        if (!target) {
+          // Desktop selection switched to managed account B.
+          return {
+            home: agentSessionAccountHome(CODEX_STRUCTURED_AGENT, accountBHome),
+            route: 'managed' as const,
+            accountId: 'acct-b'
+          }
+        }
+        if (target.accountId === 'acct-a') {
+          return {
+            home: agentSessionAccountHome(CODEX_STRUCTURED_AGENT, accountAHome),
+            route: 'managed' as const,
+            accountId: 'acct-a',
+            checkNamed
+          }
+        }
+        if (target.accountId === null) {
+          return {
+            home: agentSessionAccountHome(CODEX_STRUCTURED_AGENT, systemHome),
+            route: 'system' as const,
+            checkNamed
+          }
+        }
+        throw launchAccountFencedError()
+      }
+    )
+
+    // 1. Pinned managed source account A keeps A's route + accountId and satisfies provenAccountId / account-move.
+    const managedForkRecord = {
+      ...agentSessionRecordFixture(),
+      provider: 'codex',
+      providerHandleChain: [],
+      accountHome: agentSessionAccountHome(CODEX_STRUCTURED_AGENT, accountAHome),
+      forkedFrom: {
+        sessionId: 'parent-codex-worker',
+        itemId: '',
+        childBoundary: { kind: 'start' as const },
+        plainName: true as const,
+        pinnedAccountHome: true as const,
+        pinnedAccountId: 'acct-a'
+      }
+    }
+    const managedLaunch = await resolveLaunch(
+      { accountHome: accountAHome, repo },
+      { prepareLaunchAccountHome },
+      { record: managedForkRecord }
+    )
+    expect(prepareLaunchAccountHome).toHaveBeenCalledTimes(1)
+    expect(prepareLaunchAccountHome.mock.calls[0]?.[3]?.accountId).toBe('acct-a')
+    expect(managedLaunch.codexHome).toBe(accountAHome)
+    expect(managedLaunch.launchAccount).toEqual({
+      route: 'managed',
+      accountId: 'acct-a',
+      codexHome: accountAHome
+    })
+    const proof = codexRunAccount(managedLaunch)
+    expect(proof).toMatchObject({
+      kind: 'fresh',
+      route: 'managed',
+      accountId: 'acct-a',
+      accountHome: agentSessionAccountHome(CODEX_STRUCTURED_AGENT, accountAHome)
+    })
+    const launchedRecord = {
+      ...managedForkRecord,
+      launchedAccount: {
+        accountHome: agentSessionAccountHome(CODEX_STRUCTURED_AGENT, accountAHome),
+        route: 'managed' as const,
+        accountId: 'acct-a',
+        fence: 1
+      }
+    }
+    expect(provenAccountId(launchedRecord)).toBe('acct-a')
+    expect(
+      structuredAgentAccountRoute(launchedRecord, {
+        executionHostId: launchedRecord.location.executionHostId,
+        provider: 'codex',
+        hostCredentials: true,
+        live: false,
+        selectedId: 'acct-b',
+        autoSwitch: false,
+        availability: new Map([
+          ['acct-a', 'available'],
+          ['acct-b', 'available']
+        ]),
+        attempt: { accountId: 'acct-b' }
+      })
+    ).toEqual({ kind: 'account', accountId: 'acct-b' })
+
+    // 2. Pinned System account (pinnedAccountId: null) prepares System without leaking B.
+    const systemForkRecord = {
+      ...managedForkRecord,
+      accountHome: agentSessionAccountHome(CODEX_STRUCTURED_AGENT, systemHome),
+      forkedFrom: { ...managedForkRecord.forkedFrom, pinnedAccountId: null }
+    }
+    const systemLaunch = await resolveLaunch(
+      { accountHome: systemHome, repo },
+      { prepareLaunchAccountHome },
+      { record: systemForkRecord }
+    )
+    expect(systemLaunch.codexHome).toBe(systemHome)
+    expect(systemLaunch.launchAccount).toEqual({
+      route: 'system',
+      codexHome: systemHome
+    })
+
+    // 3. Missing/unavailable pinned account fails closed instead of falling back to desktop B.
+    const missingForkRecord = {
+      ...managedForkRecord,
+      forkedFrom: { ...managedForkRecord.forkedFrom, pinnedAccountId: 'acct-deleted' }
+    }
+    await expect(
+      resolveLaunch(
+        { accountHome: accountAHome, repo },
+        { prepareLaunchAccountHome },
+        { record: missingForkRecord }
+      )
+    ).rejects.toThrow()
+
+    // 4. Unproven pinned fork (no pinnedAccountId) stays on source home without calling desktop selection.
+    prepareLaunchAccountHome.mockClear()
+    const unprovenForkRecord = {
+      ...managedForkRecord,
+      forkedFrom: {
+        sessionId: 'parent-codex-worker',
+        itemId: '',
+        childBoundary: { kind: 'start' as const },
+        plainName: true as const,
+        pinnedAccountHome: true as const
+      }
+    }
+    const unprovenLaunch = await resolveLaunch(
+      { accountHome: accountAHome, repo },
+      { prepareLaunchAccountHome },
+      { record: unprovenForkRecord }
+    )
+    expect(prepareLaunchAccountHome).not.toHaveBeenCalled()
+    expect(unprovenLaunch.codexHome).toBe(accountAHome)
   })
 })

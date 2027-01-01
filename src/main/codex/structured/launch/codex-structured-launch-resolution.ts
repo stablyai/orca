@@ -35,8 +35,7 @@ import {
   type AgentSessionAccountHome
 } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
-  resolvePreparedAccount,
-  wantedCodexTarget,
+  resolveCodexLaunchAccountSelection,
   type CodexPreparedLaunchAccount
 } from './codex-structured-launch-account'
 export { codexRunAccount } from './codex-structured-launch-account'
@@ -192,16 +191,12 @@ export function codexStructuredLaunchPart(
     const model = record.options?.model
     const visuals = await basis.visuals()
     const launchDirectory = await basis.launchDirectory()
-    const selection =
-      !basis.targetAccount && record.forkedFrom?.pinnedAccountHome === true
-        ? record.accountHome
-        : await deps.prepareLaunchAccountHome?.(
-            record,
-            launchDirectory,
-            basis.accountFence,
-            wantedCodexTarget(basis)
-          )
-    const prepared = await resolvePreparedAccount(basis, selection, environment)
+    const prepared = await resolveCodexLaunchAccountSelection(
+      deps.prepareLaunchAccountHome,
+      basis,
+      launchDirectory,
+      environment
+    )
     const { accountHome, codexHome, launchAccount, checkNamed } = prepared
     const current = () =>
       basis.start?.current() !== false && basis.targetAccount?.current() !== false

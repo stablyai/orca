@@ -22,9 +22,14 @@ import {
 } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
 import { findClaudeAccount } from '../../../claude-accounts/selection/runtime-selection'
+import {
+  CLAUDE_INJECTED_CONFIG_DIR_ENV,
+  CLAUDE_PROFILE_POINTER_ENV
+} from '#shared/agent-accounts/claude/claude-profile-routing'
 import { encodeClaudeProjectPaths } from '../../../ai-vault/scanners/claude/claude-project-dir-encoding'
 import { copyClaudeConversation } from '../../transcripts/claude-conversation-copy'
 import * as claudeRewindTranscript from '../../transcripts/claude-rewind-transcript'
+import { claudeSpawnEnvForLaunch } from './claude-launch-account'
 import { resolveClaudeLaunchPartFixture } from './claude-structured-launch-part.test-fixture'
 
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -406,6 +411,116 @@ it('pins checkpoint-free Claude worker-tip forks and their child launches to the
       home: systemHome
     })
     expect(systemLaunch.launch.options.resume).toBe(sysChildId)
+
+    // 5. System worker with unscoped Keychain login (configDir: null) keeps configDir: null even
+    // when the desktop overlay injects newly selected managed account B's CLAUDE_CONFIG_DIR.
+    const switchedDesktopOverlay = {
+      [CLAUDE_PROFILE_POINTER_ENV]: router.pointerPath,
+      CLAUDE_CONFIG_DIR: accountBHome,
+      [CLAUDE_INJECTED_CONFIG_DIR_ENV]: accountBHome
+    }
+    const unscopedSystemRecord = {
+      ...systemChildRecord,
+      sessionId: 'child-worker-sys-unscoped',
+      forkedFrom: {
+        ...systemChildRecord.forkedFrom,
+        pinnedConfigDir: null
+      }
+    }
+    const unscopedLaunch = await resolveClaudeLaunchPartFixture(unscopedSystemRecord, {
+      cwd: repo,
+      providerHandle: sysChildHandle,
+      launchEnv: switchedDesktopOverlay
+    })
+    expect(unscopedLaunch.launch.account).toBe('system')
+    expect(unscopedLaunch.launch.accountRecipe).toEqual({
+      route: 'system',
+      home: systemHome,
+      configDir: null
+    })
+    expect(unscopedLaunch.env.CLAUDE_CONFIG_DIR).toBeUndefined()
+    expect(unscopedLaunch.inheritedEnvToDelete).toContain('CLAUDE_CONFIG_DIR')
+    expect(
+      claudeSpawnEnvForLaunch(
+        unscopedLaunch.env,
+        unscopedLaunch.launch.claudeConfigDir,
+        unscopedLaunch.launch.accountRecipe
+      ).CLAUDE_CONFIG_DIR
+    ).toBeUndefined()
+
+    // Even a legacy pinned System fork without pinnedConfigDir ignores B's injected overlay dir.
+    const legacySystemLaunch = await resolveClaudeLaunchPartFixture(systemChildRecord, {
+      cwd: repo,
+      providerHandle: sysChildHandle,
+      launchEnv: switchedDesktopOverlay
+    })
+    expect(legacySystemLaunch.launch.accountRecipe).toEqual({
+      route: 'system',
+      home: systemHome,
+      configDir: null
+    })
+    expect(legacySystemLaunch.env.CLAUDE_CONFIG_DIR).toBeUndefined()
+
+    // 6. System worker with an explicit custom CLAUDE_CONFIG_DIR retains that dir under B's overlay.
+    const customDir = join(root, 'custom-claude-config')
+    const customChildId = 'worker-fork-custom-sys'
+    mkdirSync(join(customDir, 'projects', bucket), { recursive: true })
+    writeFileSync(
+      join(customDir, 'projects', bucket, `${customChildId}.jsonl`),
+      '{"type":"user","uuid":"u1","parentUuid":null}\n'
+    )
+    const customHandle = claudeProviderHandle(customChildId, null)
+    const customSystemRecord = {
+      ...systemChildRecord,
+      sessionId: 'child-worker-sys-custom',
+      accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: customDir },
+      providerHandleChain: [
+        {
+          linkId: 'adopted-custom-1',
+          origin: 'adopted' as const,
+          handle: customHandle,
+          mintedAtFence: 1,
+          observedAt: 1
+        }
+      ],
+      forkedFrom: {
+        ...systemChildRecord.forkedFrom,
+        pinnedConfigDir: customDir
+      }
+    }
+    const customLaunch = await resolveClaudeLaunchPartFixture(customSystemRecord, {
+      cwd: repo,
+      providerHandle: customHandle,
+      launchEnv: switchedDesktopOverlay
+    })
+    expect(customLaunch.launch.account).toBe('system')
+    expect(customLaunch.launch.accountRecipe).toEqual({
+      route: 'system',
+      home: customDir,
+      configDir: customDir
+    })
+    expect(customLaunch.env.CLAUDE_CONFIG_DIR).toBe(customDir)
+    expect(
+      claudeSpawnEnvForLaunch(
+        customLaunch.env,
+        customLaunch.launch.claudeConfigDir,
+        customLaunch.launch.accountRecipe
+      ).CLAUDE_CONFIG_DIR
+    ).toBe(customDir)
+
+    // 7. Managed account A fork stays on account A even when B's overlay is active.
+    const managedUnderOverlay = await resolveClaudeLaunchPartFixture(managedChildRecord, {
+      cwd: repo,
+      providerHandle: childHandle,
+      launchEnv: switchedDesktopOverlay
+    })
+    expect(managedUnderOverlay.launch.account).toBe('managed')
+    expect(managedUnderOverlay.launch.accountRecipe).toEqual({
+      route: 'managed',
+      accountId: 'acct-a',
+      home: accountAHome
+    })
+    expect(managedUnderOverlay.env.CLAUDE_CONFIG_DIR).toBe(accountAHome)
   } finally {
     materializeSpy.mockRestore()
   }

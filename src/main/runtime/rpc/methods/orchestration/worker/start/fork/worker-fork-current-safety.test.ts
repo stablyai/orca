@@ -277,4 +277,57 @@ describe('worker-start --fork-current security, retry, rewind, and cleanup safet
     ).rejects.toThrow('transient store failure')
     expect(existsSync(thrownFile)).toBe(true)
   })
+
+  it('carries a Claude System source worker configDir (null vs explicit) onto the forked child record', async () => {
+    const s = await scenario()
+    const parentRecord = s.current.store.requireWritableRecord(PARENT_SESSION)
+    const systemHome = { variable: 'CLAUDE_CONFIG_DIR', path: '/fixture/claude-system' } as const
+    const createdNull = await createForkedStructuredWorkerSession({
+      runtime: s.runtime,
+      worktreeId: WORKSPACE_ID,
+      dispatchId: 'ctx_claude_sys_null',
+      source: {
+        sourceSessionId: PARENT_SESSION,
+        provider: 'codex',
+        workspaceId: WORKSPACE_ID,
+        providerSessionId: '019fd532-7c11-7a90-b6de-4e1a2c3d5f60',
+        accountHome: parentRecord.accountHome,
+        pinnedAccountId: null,
+        pinnedConfigDir: null
+      },
+      parentPermission: undefined,
+      effects: [],
+      person: 'owner'
+    })
+    createdSessionIds.push(createdNull.identity.sessionId)
+    expect(s.current.store.getRecord(createdNull.identity.sessionId)?.forkedFrom).toMatchObject({
+      pinnedAccountHome: true,
+      pinnedAccountId: null,
+      pinnedConfigDir: null
+    })
+
+    const createdCustom = await createForkedStructuredWorkerSession({
+      runtime: s.runtime,
+      worktreeId: WORKSPACE_ID,
+      dispatchId: 'ctx_claude_sys_custom',
+      source: {
+        sourceSessionId: PARENT_SESSION,
+        provider: 'codex',
+        workspaceId: WORKSPACE_ID,
+        providerSessionId: '019fd532-7c11-7a90-b6de-4e1a2c3d5f60',
+        accountHome: parentRecord.accountHome,
+        pinnedAccountId: null,
+        pinnedConfigDir: systemHome.path
+      },
+      parentPermission: undefined,
+      effects: [],
+      person: 'owner'
+    })
+    createdSessionIds.push(createdCustom.identity.sessionId)
+    expect(s.current.store.getRecord(createdCustom.identity.sessionId)?.forkedFrom).toMatchObject({
+      pinnedAccountHome: true,
+      pinnedAccountId: null,
+      pinnedConfigDir: systemHome.path
+    })
+  })
 })

@@ -25,13 +25,17 @@ import { CLAUDE_STRUCTURED_AGENT } from '../claude-structured-agent-definition'
 import {
   defaultClaudeConfigDir,
   claudeConfigDirEnvPatch,
+  withClaudeConfigDirEnv,
   withoutInheritedClaudeConfigDir
 } from './claude-config-dir-pin'
 import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import type { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
 import { applyClaudeLaunchPreparation } from '../../../claude-accounts/runtime-auth/environment'
 import { resolveStructuredClaudeAccountHomePath } from '../../../runtime/agent-session/environment/structured-agent-account-home'
-import { CLAUDE_PROFILE_POINTER_ENV } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
+import {
+  CLAUDE_INJECTED_CONFIG_DIR_ENV,
+  CLAUDE_PROFILE_POINTER_ENV
+} from '#shared/agent-accounts/claude/claude-profile-routing'
 import { ORCAD_WSL_HOST_ENV } from '../../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { isWslGuestProcessAsync } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 
@@ -229,11 +233,25 @@ export async function prepareClaudeTarget(
   return recipe
 }
 
+function deleteEnvKey(
+  env: Record<string, string>,
+  name: string,
+  platform: NodeJS.Platform = process.platform
+): void {
+  const target = platform === 'win32' ? name.toUpperCase() : name
+  for (const key of Object.keys(env)) {
+    if ((platform === 'win32' ? key.toUpperCase() : key) === target) {
+      delete env[key]
+    }
+  }
+}
+
 export function claudeTargetEnv(
   env: Record<string, string>,
   recipe: ClaudeAccountRecipe
 ): Record<string, string> {
   const pinned = withoutInheritedClaudeConfigDir(env)
+  deleteEnvKey(pinned, CLAUDE_INJECTED_CONFIG_DIR_ENV)
   applyClaudeLaunchPreparation(
     pinned,
     recipe.route === 'managed'
@@ -241,6 +259,30 @@ export function claudeTargetEnv(
       : { provenance: 'system', envPatch: { CLAUDE_CONFIG_DIR: recipe.configDir ?? undefined } }
   )
   return pinned
+}
+
+/** Preserve an unscoped System Keychain identity (configDir: null) instead of pinning CLAUDE_CONFIG_DIR. */
+export function claudeSpawnEnvForLaunch(
+  env: Readonly<Record<string, string>> | undefined,
+  claudeConfigDir: string,
+  accountRecipe?: ClaudeAccountRecipe,
+  platform: NodeJS.Platform = process.platform
+): Record<string, string> {
+  if (accountRecipe?.route === 'system' && accountRecipe.configDir === null) {
+    const next = withoutInheritedClaudeConfigDir(env ?? {}, platform)
+    deleteEnvKey(next, CLAUDE_INJECTED_CONFIG_DIR_ENV, platform)
+    return next
+  }
+  return withClaudeConfigDirEnv(env, claudeConfigDir, platform)
+}
+
+export function claudeInheritedEnvToDelete(
+  base: readonly string[],
+  accountRecipe: ClaudeAccountRecipe
+): string[] {
+  return accountRecipe.route === 'system' && accountRecipe.configDir === null
+    ? [...new Set([...base, 'CLAUDE_CONFIG_DIR', CLAUDE_INJECTED_CONFIG_DIR_ENV])]
+    : [...base]
 }
 
 export async function claudeAccountProbe(
@@ -267,19 +309,34 @@ export async function prepareClaudePinnedAccount(
   router: ClaudeProfileRouter | undefined,
   sources: ClaudeChildEnvSources,
   recordHome: string,
-  pinnedAccountId: string | null | undefined
+  pinnedAccountId: string | null | undefined,
+  pinnedConfigDir?: string | null
 ): Promise<ClaudeAccountRecipe> {
-  const inheritedConfigDir =
-    readEnvironmentVariable(sources.overlay ?? {}, 'CLAUDE_CONFIG_DIR')?.trim() ||
-    readUserClaudeConfigDirAsSet(sources.inheritedEnv) ||
-    router?.userConfigDir() ||
-    null
-  if (!router) {
-    return { route: 'system', home: recordHome, configDir: inheritedConfigDir }
-  }
   const samePath = (left: string, right: string) =>
     normalizeRuntimePathForLocalPlatform(left, process.platform) ===
     normalizeRuntimePathForLocalPlatform(right, process.platform)
+  const fallbackSystemConfigDir = (): string | null => {
+    if (pinnedConfigDir !== undefined) {
+      return pinnedConfigDir === null ? null : pinnedConfigDir.trim() || null
+    }
+    const overlayConfigDir =
+      readEnvironmentVariable(sources.overlay ?? {}, 'CLAUDE_CONFIG_DIR')?.trim() || null
+    const injectedOverlayDir =
+      readEnvironmentVariable(sources.overlay ?? {}, CLAUDE_INJECTED_CONFIG_DIR_ENV)?.trim() || null
+    const overlayIsManaged =
+      overlayConfigDir !== null &&
+      ((injectedOverlayDir !== null && samePath(overlayConfigDir, injectedOverlayDir)) ||
+        (router?.accountHomes().some((home) => samePath(overlayConfigDir, home)) ?? false))
+    return (
+      (!overlayIsManaged ? overlayConfigDir : null) ||
+      readUserClaudeConfigDirAsSet(sources.inheritedEnv) ||
+      router?.userConfigDir() ||
+      null
+    )
+  }
+  if (!router) {
+    return { route: 'system', home: recordHome, configDir: fallbackSystemConfigDir() }
+  }
   const resolvedAccountId =
     pinnedAccountId !== undefined
       ? pinnedAccountId
@@ -292,8 +349,13 @@ export async function prepareClaudePinnedAccount(
     })
     return { route: 'managed', accountId: resolvedAccountId, home: prepared }
   }
-  const configDir = samePath(recordHome, router.systemDefaultHome())
-    ? inheritedConfigDir
-    : recordHome
+  const configDir =
+    pinnedConfigDir !== undefined
+      ? pinnedConfigDir === null
+        ? null
+        : pinnedConfigDir.trim() || null
+      : samePath(recordHome, router.systemDefaultHome())
+        ? fallbackSystemConfigDir()
+        : recordHome
   return { route: 'system', home: recordHome, configDir }
 }

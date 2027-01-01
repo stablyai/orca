@@ -285,6 +285,9 @@ export async function createForkedStructuredWorkerSession(args: {
         ...(source.pinnedAccountId !== undefined
           ? { pinnedAccountId: source.pinnedAccountId }
           : {}),
+        ...(source.pinnedConfigDir !== undefined
+          ? { pinnedConfigDir: source.pinnedConfigDir }
+          : {}),
         ...(copy.sourceKeepsSchedules ? { sourceKeepsSchedules: true as const } : {})
       },
       adopt: {
