@@ -183,7 +183,9 @@ export function unifiedPatchSections(text: string): {
     // A removed "-- " and added "++ " can be the last two rows before the next @@.
     // Without ranges, keep using the following @@ to identify bare file headers.
     const pairCompletesHunk =
-      oldRemaining === 1 && newRemaining === 1 && !headerPairNamesOneFile(rows, index)
+      oldRemaining === 1 &&
+      newRemaining === 1 &&
+      (current?.fromGitHeader === true || !headerPairNamesOneFile(rows, index))
     if (
       isFileHeaderPair(rows, index) &&
       (!inHunk || (!pairCompletesHunk && (rows[index + 2] ?? '').startsWith('@@')))
