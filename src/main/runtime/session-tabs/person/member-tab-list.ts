@@ -1,8 +1,8 @@
 import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { withoutSessionTabs } from '#shared/remote-runtime/session-graph/session-tabs-without'
 import { parsePersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 import { botShareSeesChat } from '../../../bots/team-share/bot-share-chats'
 import { isTeammateViewDevice } from '../../../bots/team-share/teammate-view-caller'
-import { projectWithoutClosedClientSessionTabs } from '../../client/navigation/client-session-tab-closed-selection'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 
 /** A Member's own list as their devices read it: without the chats they may not see, which someone
@@ -26,5 +26,5 @@ export function withoutUnseenChats(
   const unseen = frame.tabs.flatMap((tab) =>
     tab.type === 'agent-session' && !botShareSeesChat(runtime, scope, tab.sessionId) ? [tab.id] : []
   )
-  return projectWithoutClosedClientSessionTabs(frame, new Set(unseen)).snapshot
+  return unseen.length > 0 ? withoutSessionTabs(frame, new Set(unseen)) : frame
 }

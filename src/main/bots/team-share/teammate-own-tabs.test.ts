@@ -245,6 +245,16 @@ describe('a Member’s own tabs', () => {
     await chatTabCommandsSettled()
     expect((await order()).tabOrder).toEqual([homeTab, tabC, tabB])
     expect(r.mine().order).toEqual([home, C, O, B])
+
+    // With only that chat's tab left, nothing names it as the open or a recent one either.
+    for (const chat of [home, B, C]) {
+      await r.close('mate-member', chat)
+    }
+    await chatTabCommandsSettled()
+    expect(r.mine().chats).toEqual([O])
+    const emptied = await r.list('mate-member')
+    expect(emptied).toMatchObject({ tabs: [], activeTabId: null })
+    expect(JSON.stringify(emptied)).not.toContain(O)
   })
 
   it('refuses a Member a worker’s result from a chat they may not see', async () => {
