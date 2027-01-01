@@ -206,6 +206,8 @@ function PdfDocumentViewer({
         event.key !== 'Escape' ||
         event.repeat ||
         event.defaultPrevented ||
+        // Why: there Escape closes the annotation's own popup.
+        (event.target instanceof Element && event.target.closest('.annotationLayer')) ||
         isImeOwnedKeyboardEvent(event)
       ) {
         return
