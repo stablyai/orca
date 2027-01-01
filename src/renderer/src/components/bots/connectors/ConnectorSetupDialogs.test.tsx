@@ -141,7 +141,7 @@ it('ends a Feishu/Lark QR code that arrives after going back', async () => {
   await act(async () =>
     qr[0]({
       ok: true,
-      value: { ...session, region: 'feishu', intervalSec: 5, expiresAt: Date.now() + 600_000 }
+      value: { ...session, region: 'feishu', intervalSec: 5, expiresAt: 4_000_000_000_000 }
     })
   )
   expect(screen.getByRole('button', { name: /^Lark/ })).toBeTruthy()
