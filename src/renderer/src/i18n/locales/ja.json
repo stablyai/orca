@@ -27750,7 +27750,8 @@
         "failed": "新しいサイドバーを保存できませんでした。もう一度お試しください。",
         "laterTitle": "いつでもスレッドビューへ"
       }
-    }
+    },
+    "agentElsewhere": "{{workspace}} 内"
   },
   "editor": {
     "recoveredText": {

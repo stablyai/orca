@@ -28481,7 +28481,8 @@
         "failed": "Impossible d’enregistrer la nouvelle barre latérale. Réessayez.",
         "laterTitle": "Essayez la vue Fils à tout moment"
       }
-    }
+    },
+    "agentElsewhere": "dans {{workspace}}"
   },
   "editor": {
     "recoveredText": {

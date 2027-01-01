@@ -1089,7 +1089,8 @@
         "failed": "Não foi possível salvar a nova barra lateral. Tente novamente.",
         "laterTitle": "Experimente Threads quando quiser"
       }
-    }
+    },
+    "agentElsewhere": "em {{workspace}}"
   },
   "tray": {
     "openOrca": "Abrir Orca",
