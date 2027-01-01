@@ -124,6 +124,11 @@ function httpClient(open: Open, client: Socket) {
         }
       }
       const stream = await open({ host: hostname(url), port: Number(url.port || 80) })
+      stream.on('error', () => client.destroy())
+      if (stream.destroyed) {
+        res.destroy()
+        return
+      }
       if (client.destroyed) {
         stream.destroy()
         return
