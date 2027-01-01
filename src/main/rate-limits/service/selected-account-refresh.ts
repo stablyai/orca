@@ -190,7 +190,7 @@ export class SelectedAccountRefresh {
     }
     readings.set('claude', claude.usageWithoutOAuth())
     if (!claude.login) {
-      void queue.fetchClaude({ force: true })
+      void queue.fetchClaude({ force: true }).catch(() => {})
     }
   }
 

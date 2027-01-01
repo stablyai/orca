@@ -41,6 +41,9 @@ export class CodexUsageCycle {
     const codexTarget = this.deps.codex.target
     const codexGeneration = this.deps.codex.generation
     const codexHome = await this.deps.codex.resolveHome(codexTarget)
+    if (signal.aborted) {
+      return
+    }
     // Why: return before the "fetching" mark — a skipped cycle never settles it (#STA-4422).
     if (codexHome.skip) {
       if (codexGeneration !== this.deps.codex.generation) {
