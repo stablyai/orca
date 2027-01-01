@@ -25992,6 +25992,23 @@
         "replyingToYouLabel": "Replying to your message",
         "replyingToYouName": "Replying to <name>your message</name>"
       },
+      "switchHistory": {
+        "failed": "Test command failed",
+        "running": "Test running",
+        "unknown": "Result unconfirmed",
+        "passed": "Test command succeeded",
+        "none": "No test recorded",
+        "tryHigher": "For the {{time}} step, try one tier higher.",
+        "tryLower": "For the {{time}} step, try one tier lower.",
+        "unavailable": "Switch outside loaded history",
+        "up": "Higher tier",
+        "down": "Lower tier",
+        "title": "Model switches",
+        "previous": "Previous switch",
+        "next": "Next switch",
+        "noTime": "Time unknown",
+        "open": "Model switches and tests in loaded turns"
+      },
       "harnessSwitch": {
         "pendingNextTurn": "Switches to {{agent}} for your next message",
         "viaCli": "via CLI",

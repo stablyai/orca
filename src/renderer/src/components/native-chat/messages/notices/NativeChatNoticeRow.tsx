@@ -16,6 +16,7 @@ import { Globe, Notebook, Play } from 'lucide-react'
 import { NativeChatForkedFromRow } from './NativeChatForkedFromRow'
 import { NativeChatHookRow } from './NativeChatHookRow'
 import { NativeChatHarnessSwitchedRow } from './NativeChatHarnessSwitchedRow'
+import { NativeChatSwitchHistory } from './NativeChatSwitchHistory'
 import { NativeChatAutomaticSwitchRow } from '../reasoning/NativeChatSwitchingAccountsLine'
 import { NativeChatAutoReviewDenialRow } from './NativeChatAutoReviewDenialRow'
 import { NativeChatPullRequestEventLine } from './NativeChatPullRequestEventLine'
@@ -33,6 +34,7 @@ import type { NativeChatTextBlock } from '../../../../../../shared/native-chat/n
 import {
   NATIVE_CHAT_NOTICE_COPY,
   nativeChatNoticeLook,
+  type NativeChatNoticeLook,
   type NativeChatNoticeTone
 } from '../../../../../../shared/native-chat/transcript/notices/native-chat-notice'
 import { useNativeChatOrcaStopView } from './native-chat-orca-stop-context'
@@ -96,6 +98,30 @@ function planMarkdown(content: string, rowKey?: string): React.JSX.Element {
   )
 }
 
+function SwitchDivider({
+  look,
+  messageId
+}: {
+  look: Extract<NativeChatNoticeLook, { kind: 'harness-switched' }>
+  messageId?: string
+}) {
+  const divider = <NativeChatHarnessSwitchedRow look={look} />
+  if (
+    !messageId ||
+    !look.fromModel ||
+    !look.toModel ||
+    (look.sameAgent && look.fromModel === look.toModel)
+  ) {
+    return divider
+  }
+  return (
+    <div className="flex items-center gap-1">
+      <div className="min-w-0 flex-1">{divider}</div>
+      <NativeChatSwitchHistory messageId={messageId} />
+    </div>
+  )
+}
+
 export function NativeChatNoticeRow({
   block,
   messageId,
@@ -142,7 +168,7 @@ export function NativeChatNoticeRow({
     return <NativeChatForkedFromRow look={look} />
   }
   if (look.kind === 'harness-switched') {
-    return <NativeChatHarnessSwitchedRow look={look} />
+    return <SwitchDivider look={look} messageId={messageId} />
   }
   if (look.kind === 'automatic-switch') {
     return <NativeChatAutomaticSwitchRow look={look} />
@@ -203,6 +229,9 @@ export function NativeChatNoticeRow({
     return (
       <p className="min-w-0 max-w-full select-text text-sm text-chat-foreground-faint [overflow-wrap:anywhere]">
         {nativeChatSwitchNoticeText(look, t)}
+        {messageId && look.kind === 'model-fallback' && look.from !== look.to && (
+          <NativeChatSwitchHistory messageId={messageId} />
+        )}
       </p>
     )
   }
