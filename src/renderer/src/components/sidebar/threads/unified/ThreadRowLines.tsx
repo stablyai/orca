@@ -17,7 +17,9 @@ export function ThreadPlace({
       {name ? <span className="min-w-0 truncate">{name}</span> : null}
       {/* The workspace's own name gives way first. */}
       {elsewhere ? (
-        <span className={cn('truncate', name && 'max-w-2/3 shrink-0')}>{elsewhere}</span>
+        <span className={cn('truncate', name && 'max-w-2/3 shrink-0')}>
+          {name ? `· ${elsewhere}` : elsewhere}
+        </span>
       ) : null}
     </span>
   )
