@@ -64,20 +64,23 @@ function hasCustomGlobalDispatcher(): boolean {
   return current.some((value, index) => value !== startupGlobalDispatchers[index])
 }
 
-function resolveOsTrustCa(): readonly string[] | undefined {
+/** Node's bundled list, or undefined when a CA setting or another default list is in force. */
+export function getBundledCaWithoutPolicy(): readonly string[] | undefined {
   if (hasExplicitCaPolicy(process.env) || typeof tls.getCACertificates !== 'function') {
     return undefined
   }
+  const defaultCerts = tls.getCACertificates('default')
+  if (defaultCerts.length === 0) {
+    return undefined
+  }
+  const bundledCerts = tls.getCACertificates('bundled')
+  return isSameCertSet(defaultCerts, bundledCerts) ? bundledCerts : undefined
+}
+
+function resolveOsTrustCa(): readonly string[] | undefined {
   try {
-    const defaultCerts = tls.getCACertificates('default')
-    if (defaultCerts.length === 0) {
-      return undefined
-    }
-    const bundledCerts = tls.getCACertificates('bundled')
-    if (!isSameCertSet(defaultCerts, bundledCerts)) {
-      return undefined
-    }
-    if (sysFailed) {
+    const bundledCerts = getBundledCaWithoutPolicy()
+    if (!bundledCerts || sysFailed) {
       return undefined
     }
     sysCerts ??= tls.getCACertificates('system')

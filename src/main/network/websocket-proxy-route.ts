@@ -8,6 +8,7 @@ import {
   type WebSocketProxyResolver,
   type WebSocketRoute
 } from '../../shared/network/websocket/routed-websocket-agent'
+import { getDesktopOsTrustContext } from './desktop-os-trust-context'
 import { onProxySessionReadinessChanged } from './proxy-session-readiness-listeners'
 import { resolveConfiguredOrSystemProxyEnv } from './system-proxy-child-env'
 import { safeDefaultProxySession } from './system-proxy-lookup-cache'
@@ -158,7 +159,8 @@ export function createRoutedWebSocketAgentSelector(
   const secure = new RoutedWebSocketAgent({
     secure: true,
     resolveProxy,
-    lookup: chromiumHostLookup
+    lookup: chromiumHostLookup,
+    resolveTrust: getDesktopOsTrustContext
   })
   const plain = new RoutedWebSocketAgent({
     secure: false,

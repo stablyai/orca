@@ -37,6 +37,7 @@ export type WorkerThreadRole =
   | 'orca-screenshot-stitch'
   | 'orca-session-search'
   | 'orca-speech-migration'
+  | 'orca-system-ca'
   | 'orca-usage-scan'
   | 'orca-warp-theme-parser'
   | 'orca-workspace-space-scan'
