@@ -28,6 +28,7 @@ export type RuntimeServiceCommandSurface = {
   finishMobileDictation: RuntimeMobileDictationController['finish']
   cancelMobileDictation: RuntimeMobileDictationController['cancel']
   getDictationVocabulary: RuntimeDictationVocabularyController['getVocabulary']
+  scanDictationWorkspaceSymbols: RuntimeDictationVocabularyController['scanWorkspaceSymbols']
   getAllBrowserDrivers: RuntimeBrowserDriverController['getAll']
   reclaimBrowserForDesktop: RuntimeBrowserDriverController['reclaimForDesktop']
   waitForMessage: RuntimeMessageWaiters['wait']
@@ -95,6 +96,8 @@ export function installRuntimeServiceCommandSurface(
     cancelMobileDictation: (params) =>
       speechOwners.loadMobileDictation().then((dictation) => dictation.cancel(params)),
     getDictationVocabulary: dictationVocabulary.getVocabulary.bind(dictationVocabulary),
+    scanDictationWorkspaceSymbols:
+      dictationVocabulary.scanWorkspaceSymbols.bind(dictationVocabulary),
     getAllBrowserDrivers: browsers.getAll.bind(browsers),
     reclaimBrowserForDesktop: browsers.reclaimForDesktop.bind(browsers),
     waitForMessage: waiters.wait.bind(waiters),

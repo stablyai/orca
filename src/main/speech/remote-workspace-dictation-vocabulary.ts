@@ -11,30 +11,26 @@ import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-envi
 import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   extractConversationIdentifiers,
-  extractWorkspaceIdentifiers,
-  isExcludedDirectoryName,
   isSensitiveOrExcludedPath
 } from '#shared/speech/dictation/dictation-symbol-extractor'
-import type { WorkspaceSymbolCandidate } from '#shared/speech/dictation/dictation-vocabulary-types'
+import {
+  DICTATION_VOCABULARY_SCHEMA_VERSION,
+  type DictationVocabularyEntry,
+  type DictationVocabularySnapshot,
+  type DictationWorkspaceSymbolsResult,
+  type WorkspaceSymbolCandidate
+} from '#shared/speech/dictation/dictation-vocabulary-types'
 import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 
-const MAX_REMOTE_FILES = 12
-const MAX_REMOTE_OPEN_FILES = 8
 const MAX_REMOTE_OPEN_RELATIVE_PATHS = 20
-const MAX_REMOTE_BYTES_PER_FILE = 64 * 1024
-const REMOTE_READ_CONCURRENCY = 4
+const MAX_REMOTE_CANDIDATES = 400
 const DEFAULT_REMOTE_RPC_TIMEOUT_MS = 2_000
-const BINARY_PROBE_BYTES = 8 * 1024
-
-const SCORE_ACTIVE_OPEN_FILE = 100
-const SCORE_OPEN_FILE = 60
 const SCORE_CONVERSATION_TERM = 50
-const SCORE_REMOTE_DISCOVERED_FILE = 25
 const MAX_COUNT_BONUS = 20
 
 type RemoteRuntimeCallFn = (args: {
   environmentId: string
-  method: 'files.read' | 'files.readDir'
+  method: 'speech.dictation.workspaceSymbols' | 'speech.dictation.vocabulary'
   params: Record<string, unknown>
   timeoutMs: number
   signal?: AbortSignal
@@ -54,12 +50,6 @@ type RemoteWorkspaceScanInput = {
   deps?: RemoteWorkspaceVocabularyDeps
 }
 
-type RemoteDirEntryLike = {
-  name: string
-  isDirectory: boolean
-  isSymlink: boolean
-}
-
 function addWeightedIdentifiers(
   scores: Map<string, number>,
   counts: ReadonlyMap<string, number>,
@@ -75,6 +65,10 @@ function addWeightedIdentifiers(
   }
 }
 
+function toWorktreeIdSelector(worktreeId: string): string {
+  return worktreeId.startsWith('id:') ? worktreeId : `id:${worktreeId}`
+}
+
 function sanitizeRelativePath(raw: string): string | null {
   const normalized = raw.replace(/\\/g, '/').replace(/^\/+/, '').trim()
   if (!normalized || normalized.includes('\0')) {
@@ -85,45 +79,6 @@ function sanitizeRelativePath(raw: string): string | null {
     return null
   }
   return isSensitiveOrExcludedPath(normalized) ? null : normalized
-}
-
-function parseRemoteDirEntries(result: unknown): RemoteDirEntryLike[] {
-  const rawList = Array.isArray(result)
-    ? result
-    : result && typeof result === 'object' && 'entries' in result && Array.isArray(result.entries)
-      ? result.entries
-      : []
-  const entries: RemoteDirEntryLike[] = []
-  for (const item of rawList) {
-    if (!item || typeof item !== 'object') {
-      continue
-    }
-    const name = 'name' in item && typeof item.name === 'string' ? item.name : null
-    if (!name) {
-      continue
-    }
-    const isDirectory = 'isDirectory' in item && item.isDirectory === true
-    const isSymlink = 'isSymlink' in item && item.isSymlink === true
-    entries.push({ name, isDirectory, isSymlink })
-  }
-  return entries
-}
-
-function parseRemoteTextContent(result: unknown): string | null {
-  if (!result || typeof result !== 'object') {
-    return null
-  }
-  if ('isBinary' in result && result.isBinary === true) {
-    return null
-  }
-  if (!('content' in result) || typeof result.content !== 'string') {
-    return null
-  }
-  const bounded = result.content.slice(0, MAX_REMOTE_BYTES_PER_FILE)
-  if (bounded.slice(0, BINARY_PROBE_BYTES).includes('\0')) {
-    return null
-  }
-  return bounded
 }
 
 async function defaultResolveEnvironmentIdForHost(
@@ -151,88 +106,156 @@ async function defaultResolveEnvironmentIdForHost(
   return null
 }
 
-async function discoverRemoteRelativeFiles(args: {
-  environmentId: string
-  worktreeId: string
-  alreadySelected: ReadonlySet<string>
-  budget: number
-  timeoutMs: number
-  signal: AbortSignal
-  callRemoteRuntime: RemoteRuntimeCallFn
-}): Promise<string[]> {
-  if (args.budget <= 0 || args.signal.aborted) {
-    return []
+function raceWithAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T | null> {
+  if (signal.aborted) {
+    return Promise.resolve(null)
   }
-  const discovered: string[] = []
-  const inspectDir = async (dirRel: string, depth: number): Promise<void> => {
-    if (discovered.length >= args.budget || args.signal.aborted) {
-      return
-    }
-    const response = await args
-      .callRemoteRuntime({
-        environmentId: args.environmentId,
-        method: 'files.readDir',
-        params: {
-          worktree: args.worktreeId,
-          relativePath: dirRel,
-          followSymlinks: false
-        },
-        timeoutMs: args.timeoutMs,
-        signal: args.signal
+  return new Promise<T | null>((resolve) => {
+    const onAbort = (): void => resolve(null)
+    signal.addEventListener('abort', onAbort, { once: true })
+    promise
+      .then((value) => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(signal.aborted ? null : value)
       })
-      .catch(() => null)
-    if (!response?.ok) {
-      return
-    }
-    const entries = parseRemoteDirEntries(response.result)
-    const childDirs: string[] = []
-    for (const entry of entries) {
-      if (discovered.length >= args.budget) {
-        break
-      }
-      if (entry.isSymlink) {
-        continue
-      }
-      const nextRel = dirRel ? `${dirRel}/${entry.name}` : entry.name
-      if (entry.isDirectory) {
-        if (depth < 1 && !isExcludedDirectoryName(entry.name)) {
-          childDirs.push(nextRel)
-        }
-        continue
-      }
-      const cleanRel = sanitizeRelativePath(nextRel)
-      if (!cleanRel || args.alreadySelected.has(cleanRel) || discovered.includes(cleanRel)) {
-        continue
-      }
-      discovered.push(cleanRel)
-    }
-    if (depth < 1) {
-      // Prioritize common source roots first while bounding remote round trips.
-      const orderedDirs = childDirs.sort((left, right) => {
-        const leftSrc = left === 'src' || left === 'lib' || left === 'app' ? 0 : 1
-        const rightSrc = right === 'src' || right === 'lib' || right === 'app' ? 0 : 1
-        return leftSrc - rightSrc || (left < right ? -1 : left > right ? 1 : 0)
+      .catch(() => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(null)
       })
-      for (const childDir of orderedDirs.slice(0, 2)) {
-        if (discovered.length >= args.budget || args.signal.aborted) {
-          break
-        }
-        await inspectDir(childDir, depth + 1)
-      }
+  })
+}
+
+function parseRemoteWorkspaceSymbolsResult(
+  result: unknown
+): DictationWorkspaceSymbolsResult | null {
+  if (!result || typeof result !== 'object') {
+    return null
+  }
+  if (
+    !('candidates' in result) ||
+    !Array.isArray(result.candidates) ||
+    !('completed' in result) ||
+    typeof result.completed !== 'boolean'
+  ) {
+    return null
+  }
+  const candidates: WorkspaceSymbolCandidate[] = []
+  for (const item of result.candidates) {
+    if (candidates.length >= MAX_REMOTE_CANDIDATES) {
+      break
+    }
+    if (!item || typeof item !== 'object') {
+      continue
+    }
+    const term = 'term' in item && typeof item.term === 'string' ? item.term.trim() : ''
+    const score =
+      'score' in item && typeof item.score === 'number' && Number.isFinite(item.score)
+        ? item.score
+        : null
+    if (term && score !== null) {
+      candidates.push({ term, score })
     }
   }
-  await inspectDir('', 0)
-  return discovered
+  return { candidates, completed: result.completed }
+}
+
+function parseVocabularyEntry(raw: unknown): DictationVocabularyEntry | null {
+  if (!raw || typeof raw !== 'object') {
+    return null
+  }
+  const term = 'term' in raw && typeof raw.term === 'string' ? raw.term : null
+  const source =
+    'source' in raw && (raw.source === 'manual' || raw.source === 'workspace') ? raw.source : null
+  const aliases =
+    'aliases' in raw && Array.isArray(raw.aliases)
+      ? raw.aliases.filter((alias): alias is string => typeof alias === 'string')
+      : null
+  if (!term || !source || !aliases) {
+    return null
+  }
+  return { term, aliases, source }
+}
+
+function parseExternalVocabularySnapshot(result: unknown): DictationVocabularySnapshot | null {
+  if (!result || typeof result !== 'object') {
+    return null
+  }
+  if (
+    !('schemaVersion' in result) ||
+    result.schemaVersion !== DICTATION_VOCABULARY_SCHEMA_VERSION ||
+    !('shared' in result) ||
+    typeof result.shared !== 'boolean' ||
+    !('revision' in result) ||
+    typeof result.revision !== 'string' ||
+    !('generatedAt' in result) ||
+    typeof result.generatedAt !== 'string' ||
+    !('expiresAt' in result) ||
+    typeof result.expiresAt !== 'string' ||
+    !('entries' in result) ||
+    !Array.isArray(result.entries)
+  ) {
+    return null
+  }
+  const worktreeId =
+    'worktreeId' in result && (typeof result.worktreeId === 'string' || result.worktreeId === null)
+      ? result.worktreeId
+      : null
+  const repoId =
+    'repoId' in result && (typeof result.repoId === 'string' || result.repoId === null)
+      ? result.repoId
+      : null
+  const entries: DictationVocabularyEntry[] = []
+  for (const item of result.entries) {
+    const parsed = parseVocabularyEntry(item)
+    if (parsed) {
+      entries.push(parsed)
+    }
+  }
+  return {
+    schemaVersion: DICTATION_VOCABULARY_SCHEMA_VERSION,
+    worktreeId,
+    repoId,
+    revision: result.revision,
+    generatedAt: result.generatedAt,
+    expiresAt: result.expiresAt,
+    shared: result.shared,
+    entries: result.shared ? entries : []
+  }
+}
+
+function mergeScores(
+  ownerCandidates: readonly WorkspaceSymbolCandidate[],
+  conversationTexts?: readonly string[]
+): WorkspaceSymbolCandidate[] {
+  const scores = new Map<string, number>()
+  for (const candidate of ownerCandidates) {
+    const previous = scores.get(candidate.term) ?? 0
+    scores.set(candidate.term, Math.max(previous, candidate.score))
+  }
+  if (conversationTexts && conversationTexts.length > 0) {
+    addWeightedIdentifiers(
+      scores,
+      extractConversationIdentifiers(conversationTexts),
+      SCORE_CONVERSATION_TERM
+    )
+  }
+  return [...scores.entries()]
+    .map(([term, score]) => ({ term, score }))
+    .sort(
+      (left, right) =>
+        right.score - left.score || (left.term < right.term ? -1 : left.term > right.term ? 1 : 0)
+    )
 }
 
 /**
- * Resolves workspace file symbols ON the owning remote execution host (`runtime:<envId>` or
- * managed `ssh:<targetId>`) via bounded read-only RPCs (`files.read` / `files.readDir`).
- * Never reads the local desktop filesystem.
+ * Resolves workspace symbol candidates ON the owning remote execution host (`runtime:<envId>` or
+ * managed `ssh:<targetId>`) via `speech.dictation.workspaceSymbols`.
+ * Never reads the local desktop filesystem and never uses raw `files.read` symlink paths.
+ * Reports `completed: false` on abort, timeout, or transport failure so callers never cache it.
  */
 export async function scanRemoteWorkspaceSymbols(
   input: RemoteWorkspaceScanInput
-): Promise<WorkspaceSymbolCandidate[]> {
+): Promise<DictationWorkspaceSymbolsResult> {
   const resolveEnvId = input.deps?.resolveEnvironmentIdForHost ?? defaultResolveEnvironmentIdForHost
   const callRemoteRuntime = input.deps?.callRemoteRuntime
   const timeoutMs =
@@ -242,98 +265,110 @@ export async function scanRemoteWorkspaceSymbols(
   timer.unref?.()
 
   try {
-    const scores = new Map<string, number>()
-    if (input.conversationTexts && input.conversationTexts.length > 0) {
-      addWeightedIdentifiers(
-        scores,
-        extractConversationIdentifiers(input.conversationTexts),
-        SCORE_CONVERSATION_TERM
-      )
-    }
-
+    const fallbackCandidates = mergeScores([], input.conversationTexts)
     if (!callRemoteRuntime) {
-      return sortCandidates(scores)
+      return { candidates: fallbackCandidates, completed: false }
     }
-    const environmentId = await resolveEnvId(input.executionHostId)
+    const environmentId = await raceWithAbort(
+      resolveEnvId(input.executionHostId),
+      controller.signal
+    )
     if (!environmentId || controller.signal.aborted) {
-      return sortCandidates(scores)
+      return { candidates: fallbackCandidates, completed: false }
     }
 
-    const targets: { relativePath: string; score: number }[] = []
-    const seen = new Set<string>()
-    for (let index = 0; index < (input.openFileRelativePaths?.length ?? 0); index += 1) {
-      if (targets.length >= MAX_REMOTE_OPEN_FILES) {
+    const openFileRelativePaths: string[] = []
+    for (const rawPath of input.openFileRelativePaths ?? []) {
+      if (openFileRelativePaths.length >= MAX_REMOTE_OPEN_RELATIVE_PATHS) {
         break
       }
-      const clean = sanitizeRelativePath(input.openFileRelativePaths![index]!)
-      if (!clean || seen.has(clean)) {
-        continue
+      const clean = sanitizeRelativePath(rawPath)
+      if (clean && !openFileRelativePaths.includes(clean)) {
+        openFileRelativePaths.push(clean)
       }
-      seen.add(clean)
-      targets.push({
-        relativePath: clean,
-        score: index === 0 ? SCORE_ACTIVE_OPEN_FILE : SCORE_OPEN_FILE
-      })
     }
 
-    const remainingBudget = MAX_REMOTE_FILES - targets.length
-    if (remainingBudget > 0 && targets.length < MAX_REMOTE_OPEN_FILES) {
-      const discovered = await discoverRemoteRelativeFiles({
+    const response = await raceWithAbort(
+      callRemoteRuntime({
         environmentId,
-        worktreeId: input.worktreeId,
-        alreadySelected: seen,
-        budget: remainingBudget,
+        method: 'speech.dictation.workspaceSymbols',
+        params: {
+          worktree: toWorktreeIdSelector(input.worktreeId),
+          ...(openFileRelativePaths.length > 0 ? { openFileRelativePaths } : {})
+        },
         timeoutMs,
-        signal: controller.signal,
-        callRemoteRuntime
-      })
-      for (const relativePath of discovered) {
-        targets.push({ relativePath, score: SCORE_REMOTE_DISCOVERED_FILE })
-      }
+        signal: controller.signal
+      }),
+      controller.signal
+    )
+    if (!response?.ok || controller.signal.aborted) {
+      return { candidates: fallbackCandidates, completed: false }
     }
-
-    for (let offset = 0; offset < targets.length; offset += REMOTE_READ_CONCURRENCY) {
-      if (controller.signal.aborted) {
-        break
-      }
-      const batch = targets.slice(offset, offset + REMOTE_READ_CONCURRENCY)
-      const contents = await Promise.all(
-        batch.map(async (target) => {
-          const response = await callRemoteRuntime({
-            environmentId,
-            method: 'files.read',
-            params: { worktree: input.worktreeId, relativePath: target.relativePath },
-            timeoutMs,
-            signal: controller.signal
-          }).catch(() => null)
-          return {
-            score: target.score,
-            content: response?.ok ? parseRemoteTextContent(response.result) : null
-          }
-        })
-      )
-      for (const item of contents) {
-        if (item.content) {
-          addWeightedIdentifiers(scores, extractWorkspaceIdentifiers(item.content), item.score)
-        }
-      }
+    const parsed = parseRemoteWorkspaceSymbolsResult(response.result)
+    if (!parsed || !parsed.completed) {
+      return { candidates: fallbackCandidates, completed: false }
     }
-
-    return sortCandidates(scores)
+    return {
+      candidates: mergeScores(parsed.candidates, input.conversationTexts),
+      completed: true
+    }
   } catch {
-    return []
+    return { candidates: mergeScores([], input.conversationTexts), completed: false }
   } finally {
     clearTimeout(timer)
   }
 }
 
-function sortCandidates(scores: ReadonlyMap<string, number>): WorkspaceSymbolCandidate[] {
-  return [...scores.entries()]
-    .map(([term, score]) => ({ term, score }))
-    .sort(
-      (left, right) =>
-        right.score - left.score || (left.term < right.term ? -1 : left.term > right.term ? 1 : 0)
+/**
+ * Fetches an external-sharing vocabulary snapshot authoritatively from the owning remote host via
+ * `speech.dictation.vocabulary`, so the owning host itself enforces `dictationVocabularySharing`
+ * and scans its own worktree with race-safe containment (closing CWE-863 and CWE-22).
+ */
+export async function fetchRemoteExternalDictationVocabulary(args: {
+  executionHostId: ExecutionHostId
+  worktreeId: string
+  limit?: number
+  timeoutMs?: number
+  deps?: RemoteWorkspaceVocabularyDeps
+}): Promise<DictationVocabularySnapshot | null> {
+  const resolveEnvId = args.deps?.resolveEnvironmentIdForHost ?? defaultResolveEnvironmentIdForHost
+  const callRemoteRuntime = args.deps?.callRemoteRuntime
+  if (!callRemoteRuntime) {
+    return null
+  }
+  const timeoutMs =
+    args.timeoutMs && args.timeoutMs > 0 ? args.timeoutMs : DEFAULT_REMOTE_RPC_TIMEOUT_MS
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  timer.unref?.()
+
+  try {
+    const environmentId = await raceWithAbort(resolveEnvId(args.executionHostId), controller.signal)
+    if (!environmentId || controller.signal.aborted) {
+      return null
+    }
+    const response = await raceWithAbort(
+      callRemoteRuntime({
+        environmentId,
+        method: 'speech.dictation.vocabulary',
+        params: {
+          worktree: toWorktreeIdSelector(args.worktreeId),
+          ...(args.limit !== undefined ? { limit: args.limit } : {})
+        },
+        timeoutMs,
+        signal: controller.signal
+      }),
+      controller.signal
     )
+    if (!response?.ok || controller.signal.aborted) {
+      return null
+    }
+    return parseExternalVocabularySnapshot(response.result)
+  } catch {
+    return null
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 /** Collects worktree-relative paths matching `executionHostId`, prioritizing active/context files. */

@@ -101,6 +101,9 @@ describe('extractWorkspaceIdentifiers', () => {
       'const greeting = `HiddenTemplateValue ${PitchLimit}`',
       'api_secret: SuperSecretPhrase',
       'password = MyUnquotedSecret',
+      'password: LeakedBeforeEquals=SecretVal',
+      'secret: FooBarSecret=BazQuxSecret',
+      'token: BaseSixtyFourVal==',
       "databasePassword: Optional[str] = r'MyRawSecret'",
       'databasePassword: Optional[str] = f"TopSecretToken"',
       'const databasePassword: string = "HiddenPassphrase"',
@@ -120,6 +123,11 @@ describe('extractWorkspaceIdentifiers', () => {
       'HiddenTemplateValue',
       'SuperSecretPhrase',
       'MyUnquotedSecret',
+      'LeakedBeforeEquals',
+      'SecretVal',
+      'FooBarSecret',
+      'BazQuxSecret',
+      'BaseSixtyFourVal',
       'MyRawSecret',
       'TopSecretToken',
       'HiddenPassphrase',
@@ -136,8 +144,52 @@ describe('extractWorkspaceIdentifiers', () => {
     const unclosedDoubleComment = '// "unclosed double quote\nexport const WorkspaceScanner = 1\n'
 
     expect(extractWorkspaceIdentifiers(backtickComment).has('PitchLimit')).toBe(true)
+    expect(extractWorkspaceIdentifiers(backtickComment, 'src/audio.ts').has('PitchLimit')).toBe(
+      true
+    )
     expect(extractWorkspaceIdentifiers(blockComment).has('AudioBuffer')).toBe(true)
     expect(extractWorkspaceIdentifiers(unclosedDoubleComment).has('WorkspaceScanner')).toBe(true)
+  })
+
+  it('preserves Python floor division while applying language-aware comment rules', () => {
+    const pyFloorDiv = 'pitch_limit = frame_count // audio_buffer\n'
+    const extlessCounts = extractWorkspaceIdentifiers(pyFloorDiv)
+    expect(extlessCounts.has('pitch_limit')).toBe(true)
+    expect(extlessCounts.has('frame_count')).toBe(true)
+    expect(extlessCounts.has('audio_buffer')).toBe(true)
+
+    const pySource = [
+      '# The ` backtick and " quote inside a Python comment',
+      'pitch_limit = (',
+      '  frame_count',
+      '  // audio_buffer',
+      ')',
+      'def calc_pitch(): return pitch_limit'
+    ].join('\n')
+    const pyCounts = extractWorkspaceIdentifiers(pySource, 'src/audio.py')
+    expect(pyCounts.has('frame_count')).toBe(true)
+    expect(pyCounts.has('audio_buffer')).toBe(true)
+    expect(pyCounts.has('calc_pitch')).toBe(true)
+  })
+
+  it('recognizes JavaScript regex literals before block-comment detection while preserving real comments', () => {
+    const charClassRegex = 'const delimiter = /[/*]/;\nexport const PitchLimit = 1;\n'
+    const escapedRegex = 'const pattern = /foo\\/\\*bar/gi;\nexport const AudioBuffer = 1;\n'
+    const divisionThenComment =
+      "const ratio = totalCount / divisor; /* block comment with 'quote' and `backtick` */\nexport const SpeechEngine = 1;\n"
+    const keywordRegex = 'return /[/*]/g.test(input)\nexport const DictationCache = 1;\n'
+
+    expect(extractWorkspaceIdentifiers(charClassRegex).has('PitchLimit')).toBe(true)
+    expect(extractWorkspaceIdentifiers(charClassRegex, 'src/parser.ts').has('PitchLimit')).toBe(
+      true
+    )
+    expect(extractWorkspaceIdentifiers(escapedRegex, 'src/parser.js').has('AudioBuffer')).toBe(true)
+    const divCounts = extractWorkspaceIdentifiers(divisionThenComment, 'src/math.ts')
+    expect(divCounts.has('totalCount')).toBe(true)
+    expect(divCounts.has('SpeechEngine')).toBe(true)
+    expect(extractWorkspaceIdentifiers(keywordRegex, 'src/cache.ts').has('DictationCache')).toBe(
+      true
+    )
   })
 
   it('scans pathological repeated sensitive-word sequences in linear time without ReDoS', () => {
@@ -210,6 +262,9 @@ describe('extractConversationIdentifiers', () => {
       '{"password": "WinterIsComing"}',
       '{"password": "Secret,WithComma", "WorkspaceRouter": "ok"}',
       "{'api_key': 'SuperSecretToken', 'audio_buffer': 'ok'}",
+      'password: UnquotedPitchLimit=SecretVal',
+      'secret: FooBarSecret=BazQuxSecret',
+      'token: BaseSixtyFourVal==',
       "databasePassword: Optional[str] = r'MyAnnotatedSecret'",
       'databasePassword: Optional[str] = f"TopAnnotatedToken"'
     ])
@@ -230,6 +285,11 @@ describe('extractConversationIdentifiers', () => {
       'Secret',
       'WithComma',
       'SuperSecretToken',
+      'UnquotedPitchLimit',
+      'SecretVal',
+      'FooBarSecret',
+      'BazQuxSecret',
+      'BaseSixtyFourVal',
       'MyAnnotatedSecret',
       'TopAnnotatedToken'
     ]) {

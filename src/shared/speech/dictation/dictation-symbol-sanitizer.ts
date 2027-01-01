@@ -1,3 +1,16 @@
+import {
+  canRegexFollowPunct,
+  canRegexFollowWord,
+  detectSanitizerSyntax,
+  isLikelyFloorDivision,
+  supportsDashComments,
+  supportsHashComments,
+  supportsJsRegexLiterals,
+  supportsSlashComments,
+  tryConsumeJsRegexLiteral,
+  type SanitizerSyntax
+} from './dictation-symbol-syntax'
+
 const PEM_BLOCK_RE = /-----BEGIN [A-Z0-9 ]+-----(?:[\s\S]*?-----END [A-Z0-9 ]+-----|[\s\S]*$)/g
 const URL_RE = /\bhttps?:\/\/[^\s'"`<>()]+/gi
 const EMAIL_RE =
@@ -11,6 +24,7 @@ const SENSITIVE_KEY_RE =
   /(?:password|passwd|pwd|secret|token|api[-_]?key|private[-_]?key|credential|passphrase|auth|bearer|cookie|session[-_]?id|client[-_]?secret|access[-_]?key|signing[-_]?key)/i
 
 const WORD_CHAR_RE = /[\p{ID_Continue}]/u
+const IDENT_WORD_CHAR_RE = /[A-Za-z0-9_$]/
 const PYTHON_STRING_PREFIXES = new Set(['r', 'u', 'b', 'f', 'fr', 'rf', 'br', 'rb'])
 const MAX_QUOTED_KEY_LENGTH = 128
 const MAX_TYPE_ANNOTATION_SCAN_CHARS = 128
@@ -184,7 +198,7 @@ function matchQuotedKey(
 
 /**
  * Single-pass O(n) sensitive assignment redactor covering unquoted, quoted, and type-annotated
- * assignments without regex backtracking (guards against ReDoS and CWE-201 leaks).
+ * assignments without regex backtracking (guards against ReDoS and CWE-200/201 leaks).
  */
 function redactSensitiveAssignments(text: string): string {
   const out: string[] = []
@@ -225,17 +239,20 @@ function redactSensitiveAssignments(text: string): string {
     const isColon = delim === ':' && text[delimPos + 1] !== ':' && text[delimPos + 1] !== '/'
 
     if ((isEquals || isColon) && SENSITIVE_KEY_RE.test(key)) {
-      let valueStart = skipHorizontalSpaces(text, delimPos + 1)
+      const maskStart = skipHorizontalSpaces(text, delimPos + 1)
+      let rhsStart = maskStart
       if (isColon) {
-        const annotationEq = findTypeAnnotationEquals(text, valueStart)
+        const annotationEq = findTypeAnnotationEquals(text, maskStart)
         if (annotationEq !== -1) {
-          valueStart = skipHorizontalSpaces(text, annotationEq + 1)
+          rhsStart = skipHorizontalSpaces(text, annotationEq + 1)
         }
       }
-      const valueEnd = consumeAssignmentValueEnd(text, valueStart)
-      if (valueEnd > valueStart) {
-        out.push(text.slice(index, valueStart))
-        out.push(maskPreservingNewlines(text.slice(valueStart, valueEnd)))
+      // Redact from immediately after `:` or `=` through the full RHS so unquoted `key: A=B`
+      // values never leave `A` unmasked (CWE-200), while still consuming quoted RHS values after `=`.
+      const valueEnd = consumeAssignmentValueEnd(text, rhsStart)
+      if (valueEnd > maskStart) {
+        out.push(text.slice(index, maskStart))
+        out.push(maskPreservingNewlines(text.slice(maskStart, valueEnd)))
         index = valueEnd
         continue
       }
@@ -265,8 +282,12 @@ export function stripSensitivePatterns(text: string): string {
 }
 
 type StringScanState = {
+  syntax: SanitizerSyntax
   quote: '"' | "'" | '`' | null
   quoteLen: 1 | 3
+  inLineComment: boolean
+  inBlockComment: boolean
+  canStartRegex: boolean
   templateBraceDepths: number[]
 }
 
@@ -284,6 +305,7 @@ function advanceInsideQuote(
   if (state.quote === '`' && state.quoteLen === 1 && ch === '$' && text[index + 1] === '{') {
     state.templateBraceDepths.push(1)
     state.quote = null
+    state.canStartRegex = true
     out.push(' ', ' ')
     return index + 1
   }
@@ -291,15 +313,18 @@ function advanceInsideQuote(
     if (ch === state.quote && text[index + 1] === state.quote && text[index + 2] === state.quote) {
       state.quote = null
       state.quoteLen = 1
+      state.canStartRegex = false
       out.push(' ', ' ', ' ')
       return index + 2
     }
   } else if (ch === state.quote) {
     state.quote = null
+    state.canStartRegex = false
     out.push(' ')
     return index
   } else if (ch === '\n' && state.quote !== '`') {
     state.quote = null
+    state.canStartRegex = true
     out.push('\n')
     return index
   }
@@ -347,6 +372,7 @@ function tryAdvanceTemplateBrace(ch: string, state: StringScanState, out: string
   }
   if (ch === '{') {
     state.templateBraceDepths[state.templateBraceDepths.length - 1] = depth + 1
+    state.canStartRegex = true
     out.push(ch)
     return true
   }
@@ -358,6 +384,7 @@ function tryAdvanceTemplateBrace(ch: string, state: StringScanState, out: string
       out.push(' ')
     } else {
       state.templateBraceDepths[state.templateBraceDepths.length - 1] = depth - 1
+      state.canStartRegex = false
       out.push(ch)
     }
     return true
@@ -365,26 +392,92 @@ function tryAdvanceTemplateBrace(ch: string, state: StringScanState, out: string
   return false
 }
 
+function tryStartComment(
+  text: string,
+  index: number,
+  state: StringScanState,
+  out: string[]
+): number | null {
+  const ch = text[index]!
+  if (ch === '#' && supportsHashComments(state.syntax)) {
+    state.inLineComment = true
+    out.push(' ')
+    return index
+  }
+  if (ch === '-' && text[index + 1] === '-' && supportsDashComments(state.syntax)) {
+    state.inLineComment = true
+    out.push(' ', ' ')
+    return index + 1
+  }
+  if (ch === '/' && supportsSlashComments(state.syntax)) {
+    if (text[index + 1] === '/' && (index === 0 || text[index - 1] !== ':')) {
+      if (state.syntax === 'auto' && isLikelyFloorDivision(text, index)) {
+        return null
+      }
+      state.inLineComment = true
+      out.push(' ', ' ')
+      return index + 1
+    }
+    if (text[index + 1] === '*') {
+      state.inBlockComment = true
+      out.push(' ', ' ')
+      return index + 1
+    }
+  }
+  return null
+}
+
+function advanceCodeChar(
+  text: string,
+  index: number,
+  state: StringScanState,
+  out: string[]
+): number {
+  const ch = text[index]!
+  if (IDENT_WORD_CHAR_RE.test(ch)) {
+    let end = index + 1
+    while (end < text.length && IDENT_WORD_CHAR_RE.test(text[end]!)) {
+      end += 1
+    }
+    const word = text.slice(index, end)
+    out.push(word)
+    state.canStartRegex = canRegexFollowWord(word)
+    return end - 1
+  }
+  out.push(ch)
+  if (ch !== ' ' && ch !== '\t' && ch !== '\r' && ch !== '\n') {
+    state.canStartRegex = canRegexFollowPunct(ch)
+  }
+  return index
+}
+
 /**
- * Masks comments and string-literal static text (including Python prefixed and triple-quoted
- * strings) while preserving code identifiers and template `${...}` expressions.
+ * Masks language-appropriate comments, JS regex literals, and string-literal static text
+ * (including Python prefixed and triple-quoted strings) while preserving code identifiers and
+ * template `${...}` expressions.
  */
-export function stripQuotedStringLiterals(text: string): string {
+export function stripQuotedStringLiterals(text: string, filePath?: string): string {
   const out: string[] = []
-  const state: StringScanState = { quote: null, quoteLen: 1, templateBraceDepths: [] }
-  let inLineComment = false
-  let inBlockComment = false
+  const state: StringScanState = {
+    syntax: detectSanitizerSyntax(filePath),
+    quote: null,
+    quoteLen: 1,
+    inLineComment: false,
+    inBlockComment: false,
+    canStartRegex: true,
+    templateBraceDepths: []
+  }
 
   for (let index = 0; index < text.length; index += 1) {
     const ch = text[index]!
-    if (inLineComment) {
-      inLineComment = ch !== '\n'
+    if (state.inLineComment) {
+      state.inLineComment = ch !== '\n'
       out.push(ch === '\n' ? '\n' : ' ')
       continue
     }
-    if (inBlockComment) {
+    if (state.inBlockComment) {
       if (ch === '*' && text[index + 1] === '/') {
-        inBlockComment = false
+        state.inBlockComment = false
         out.push(' ', ' ')
         index += 1
       } else {
@@ -396,16 +489,18 @@ export function stripQuotedStringLiterals(text: string): string {
       index = advanceInsideQuote(text, index, state, out)
       continue
     }
-    if (ch === '/' && text[index + 1] === '/' && (index === 0 || text[index - 1] !== ':')) {
-      inLineComment = true
-      out.push(' ', ' ')
-      index += 1
-      continue
+    if (ch === '/' && state.canStartRegex && supportsJsRegexLiterals(state.syntax)) {
+      const regexEnd = tryConsumeJsRegexLiteral(text, index)
+      if (regexEnd !== null) {
+        out.push(' '.repeat(regexEnd - index + 1))
+        state.canStartRegex = false
+        index = regexEnd
+        continue
+      }
     }
-    if (ch === '/' && text[index + 1] === '*') {
-      inBlockComment = true
-      out.push(' ', ' ')
-      index += 1
+    const commentEnd = tryStartComment(text, index, state, out)
+    if (commentEnd !== null) {
+      index = commentEnd
       continue
     }
     if (tryAdvanceTemplateBrace(ch, state, out)) {
@@ -416,7 +511,7 @@ export function stripQuotedStringLiterals(text: string): string {
       index = openedAt
       continue
     }
-    out.push(ch)
+    index = advanceCodeChar(text, index, state, out)
   }
   return out.join('')
 }

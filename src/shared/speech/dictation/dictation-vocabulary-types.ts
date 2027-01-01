@@ -30,6 +30,12 @@ export type WorkspaceSymbolCandidate = {
   score: number
 }
 
+/** Owner-side symbol scan result with completion flag so callers never cache aborted scans. */
+export type DictationWorkspaceSymbolsResult = {
+  candidates: WorkspaceSymbolCandidate[]
+  completed: boolean
+}
+
 export function clampDictationVocabularyLimit(limit: number | undefined): number {
   if (typeof limit !== 'number' || !Number.isFinite(limit)) {
     return DEFAULT_DICTATION_VOCABULARY_LIMIT

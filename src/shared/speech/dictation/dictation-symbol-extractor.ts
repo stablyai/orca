@@ -118,13 +118,13 @@ function collectIdentifiersFromSanitizedText(sanitized: string, counts: Map<stri
 }
 
 /** Extracts compound technical identifiers from bounded source text, never literals, secrets, or keywords. */
-export function extractWorkspaceIdentifiers(text: string): Map<string, number> {
+export function extractWorkspaceIdentifiers(text: string, filePath?: string): Map<string, number> {
   const counts = new Map<string, number>()
   if (!text) {
     return counts
   }
   const withoutPem = stripPemBlocks(text)
-  const withoutStrings = stripQuotedStringLiterals(withoutPem)
+  const withoutStrings = stripQuotedStringLiterals(withoutPem, filePath)
   collectIdentifiersFromSanitizedText(stripSensitivePatterns(withoutStrings), counts)
   return counts
 }

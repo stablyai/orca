@@ -544,7 +544,7 @@ describe('resolveBuiltInDictationTerms', () => {
     expect(terms.map((entry) => entry.term)).not.toContain('WrongLocalHostSymbol')
   })
 
-  it('resolves remote runtime and managed SSH workspace file symbols on the owning host without scanning local disk', async () => {
+  it('resolves remote runtime and managed SSH workspace file symbols via owner-side RPC without scanning local disk', async () => {
     const localCollisionDir = await createTempDir('orca-remote-collision-')
     await writeFile(join(localCollisionDir, 'index.ts'), 'export const LocalCollisionSymbol = 1\n')
     const runtimeRepo = makeRepo({
@@ -568,13 +568,17 @@ describe('resolveBuiltInDictationTerms', () => {
       _meta: { runtimeId: 'remote-runtime-1' }
     })
 
-    const remoteCalls: { environmentId: string; method: string; relativePath: unknown }[] = []
+    const remoteCalls: {
+      environmentId: string
+      method: string
+      params: Record<string, unknown>
+    }[] = []
     const runtimeTerms = await resolveBuiltInDictationTerms(
       store,
       {
         worktreeId: runtimeWorktreeId,
         executionHostId: 'runtime:env-prod',
-        openFileRelativePaths: ['src/audio.ts'],
+        openFileRelativePaths: ['src/audio.ts', '.env', '../outside.ts'],
         conversationTerms: ['RemoteChatSymbol']
       },
       {
@@ -584,27 +588,15 @@ describe('resolveBuiltInDictationTerms', () => {
             method,
             params
           }): Promise<RuntimeRpcResponse<unknown>> => {
-            remoteCalls.push({ environmentId, method, relativePath: params.relativePath })
-            if (method === 'files.readDir' && params.relativePath === '') {
-              return rpcOk('1', [
-                { name: 'src', isDirectory: true, isSymlink: false },
-                { name: '.env', isDirectory: false, isSymlink: false },
-                { name: 'escape.ts', isDirectory: false, isSymlink: true }
-              ])
-            }
-            if (method === 'files.readDir' && params.relativePath === 'src') {
-              return rpcOk('2', [{ name: 'worker.ts', isDirectory: false, isSymlink: false }])
-            }
-            if (method === 'files.read' && params.relativePath === 'src/audio.ts') {
-              return rpcOk('3', {
-                content: 'export const RemotePitch = 1\nexport const RemoteAudioGraph = 2\n',
-                isBinary: false
-              })
-            }
-            if (method === 'files.read' && params.relativePath === 'src/worker.ts') {
-              return rpcOk('4', {
-                content: 'export const RemoteWorkerPool = 3\n',
-                isBinary: false
+            remoteCalls.push({ environmentId, method, params })
+            if (method === 'speech.dictation.workspaceSymbols') {
+              return rpcOk('1', {
+                candidates: [
+                  { term: 'RemotePitch', score: 120 },
+                  { term: 'RemoteAudioGraph', score: 100 },
+                  { term: 'RemoteWorkerPool', score: 80 }
+                ],
+                completed: true
               })
             }
             return { id: '5', ok: false, error: { code: 'not_found', message: 'not found' } }
@@ -614,10 +606,15 @@ describe('resolveBuiltInDictationTerms', () => {
     )
 
     const runtimeTermNames = runtimeTerms.map((entry) => entry.term)
-    expect(remoteCalls.length).toBeGreaterThan(0)
-    expect(remoteCalls.every((call) => call.environmentId === 'env-prod')).toBe(true)
-    expect(remoteCalls.some((call) => call.relativePath === '.env')).toBe(false)
-    expect(remoteCalls.some((call) => call.relativePath === 'escape.ts')).toBe(false)
+    expect(remoteCalls).toHaveLength(1)
+    expect(remoteCalls[0]).toMatchObject({
+      environmentId: 'env-prod',
+      method: 'speech.dictation.workspaceSymbols',
+      params: {
+        worktree: `id:${runtimeWorktreeId}`,
+        openFileRelativePaths: ['src/audio.ts']
+      }
+    })
     expect(runtimeTermNames).toContain('ManualOverrideTerm')
     expect(runtimeTermNames).toContain('RemoteAudioGraph')
     expect(runtimeTermNames).toContain('RemoteWorkerPool')
@@ -651,26 +648,67 @@ describe('resolveBuiltInDictationTerms', () => {
             hostId === 'ssh:prod-box' ? 'managed-ssh-env-1' : null,
           callRemoteRuntime: async ({
             environmentId,
-            method,
-            params
+            method
           }): Promise<RuntimeRpcResponse<unknown>> => {
             if (
               environmentId === 'managed-ssh-env-1' &&
-              method === 'files.read' &&
-              params.relativePath === 'src/ssh_service.ts'
+              method === 'speech.dictation.workspaceSymbols'
             ) {
               return rpcOk('ssh-1', {
-                content: 'export const ManagedSshSymbol = 42\n',
-                isBinary: false
+                candidates: [{ term: 'ManagedSshSymbol', score: 100 }],
+                completed: true
               })
             }
-            return rpcOk('ssh-2', [])
+            return { id: 'ssh-2', ok: false, error: { code: 'not_found', message: 'not found' } }
           }
         }
       }
     )
     expect(sshTerms.map((entry) => entry.term)).toContain('ManagedSshSymbol')
     expect(sshTerms.map((entry) => entry.term)).not.toContain('LocalCollisionSymbol')
+  })
+
+  it('delegates remote external sharing to the owning host and fails closed when owner disables sharing', async () => {
+    const repo = makeRepo({
+      id: 'repo-remote-share',
+      path: '/srv/remote-share',
+      executionHostId: 'runtime:env-share',
+      dictationVocabularySharing: true
+    })
+    const worktreeId = composeWorktreeId(repo.id, '/srv/remote-share')
+    const store = partialRuntimeStore({
+      getSettings: () => ({ voice: { ...getDefaultVoiceSettings(), enabled: false } }),
+      getRepo: (id) => (id === repo.id ? repo : undefined)
+    })
+
+    const methodsCalled: string[] = []
+    const disabled = await resolveExternalDictationVocabulary({
+      store,
+      worktreeId,
+      remoteDeps: {
+        callRemoteRuntime: async ({ method }): Promise<RuntimeRpcResponse<unknown>> => {
+          methodsCalled.push(method)
+          return {
+            id: 'share-off',
+            ok: true,
+            result: {
+              schemaVersion: 1,
+              worktreeId,
+              repoId: repo.id,
+              revision: '0000000000000000',
+              generatedAt: new Date(1_000).toISOString(),
+              expiresAt: new Date(301_000).toISOString(),
+              shared: false,
+              entries: [{ term: 'ShouldBeIgnoredWhenUnshared', aliases: [], source: 'workspace' }]
+            },
+            _meta: { runtimeId: 'remote-share-1' }
+          }
+        }
+      }
+    })
+    expect(methodsCalled).toEqual(['speech.dictation.vocabulary'])
+    expect(disabled.shared).toBe(false)
+    expect(disabled.entries).toEqual([])
   })
 
   it('skips remote-owned persisted open files in local session collection so remote drafts never leak locally', async () => {
@@ -728,5 +766,83 @@ describe('resolveBuiltInDictationTerms', () => {
     expect(names).toContain('GenuineLocalSymbol')
     expect(names).not.toContain('LeakedSshDraftSymbol')
     expect(names).not.toContain('LeakedRuntimeDraftSymbol')
+  })
+
+  it('does not cache timed-out remote scans so a later retry fetches remote symbols cleanly', async () => {
+    const repo = makeRepo({
+      id: 'repo-timeout',
+      path: '/srv/remote-timeout',
+      executionHostId: 'runtime:env-slow',
+      dictationTerms: [{ term: 'ManualFallbackTerm', heardAs: 'manual fallback' }]
+    })
+    const worktreeId = composeWorktreeId(repo.id, '/srv/remote-timeout')
+    const store = partialRuntimeStore({
+      getSettings: () => ({
+        voice: { ...getDefaultVoiceSettings(), enabled: true, dictationWorkspaceVocabulary: true }
+      }),
+      getRepo: (id) => (id === repo.id ? repo : undefined)
+    })
+
+    let rpcCalls = 0
+    const slowRemoteDeps = {
+      callRemoteRuntime: async ({
+        signal
+      }: {
+        environmentId: string
+        method: string
+        params: Record<string, unknown>
+        timeoutMs: number
+        signal?: AbortSignal
+      }): Promise<RuntimeRpcResponse<unknown>> => {
+        rpcCalls += 1
+        if (rpcCalls === 1) {
+          // Hang the first call until the startup timeout aborts its signal.
+          await new Promise<void>((resolveAbort) => {
+            if (signal?.aborted) {
+              resolveAbort()
+              return
+            }
+            signal?.addEventListener('abort', () => resolveAbort(), { once: true })
+          })
+          return { id: 'aborted', ok: false, error: { code: 'aborted', message: 'aborted' } }
+        }
+        return {
+          id: 'ok',
+          ok: true,
+          result: {
+            candidates: [{ term: 'RecoveredRemoteSymbol', score: 100 }],
+            completed: true
+          },
+          _meta: { runtimeId: 'remote-slow-1' }
+        }
+      }
+    }
+
+    const first = await resolveBuiltInDictationTerms(
+      store,
+      {
+        worktreeId,
+        executionHostId: 'runtime:env-slow',
+        openFileRelativePaths: ['src/audio.ts'],
+        conversationTerms: ['ConversationFallbackSymbol']
+      },
+      { timeoutMs: 30, remoteDeps: slowRemoteDeps }
+    )
+    expect(first.map((entry) => entry.term)).toContain('ManualFallbackTerm')
+    expect(first.map((entry) => entry.term)).toContain('ConversationFallbackSymbol')
+    expect(first.map((entry) => entry.term)).not.toContain('RecoveredRemoteSymbol')
+
+    const retry = await resolveBuiltInDictationTerms(
+      store,
+      {
+        worktreeId,
+        executionHostId: 'runtime:env-slow',
+        openFileRelativePaths: ['src/audio.ts'],
+        conversationTerms: ['ConversationFallbackSymbol']
+      },
+      { timeoutMs: 500, remoteDeps: slowRemoteDeps }
+    )
+    expect(rpcCalls).toBeGreaterThanOrEqual(2)
+    expect(retry.map((entry) => entry.term)).toContain('RecoveredRemoteSymbol')
   })
 })

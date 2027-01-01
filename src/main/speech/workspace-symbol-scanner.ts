@@ -6,7 +6,10 @@ import {
   isExcludedDirectoryName,
   isSensitiveOrExcludedPath
 } from '#shared/speech/dictation/dictation-symbol-extractor'
-import type { WorkspaceSymbolCandidate } from '#shared/speech/dictation/dictation-vocabulary-types'
+import type {
+  DictationWorkspaceSymbolsResult,
+  WorkspaceSymbolCandidate
+} from '#shared/speech/dictation/dictation-vocabulary-types'
 import {
   DEFAULT_SCANNER_FS_OPS,
   readVerifiedWorktreeTextFile,
@@ -148,14 +151,17 @@ async function collectRecentWorktreeFiles(
 }
 
 /**
- * Asynchronously extracts filtered symbol candidates from a worktree using strictly bounded I/O.
- * Rejects symlinks escaping the worktree root, secret/credential files, binaries, and build dirs.
+ * Asynchronously extracts filtered symbol candidates from a worktree using strictly bounded I/O,
+ * reporting whether the scan finished without aborting so callers never cache incomplete scans.
  */
-export async function scanWorkspaceSymbols(
+export async function scanWorkspaceSymbolsWithStatus(
   options: ScanWorkspaceSymbolsOptions
-): Promise<WorkspaceSymbolCandidate[]> {
-  if (!options.worktreePath || options.signal?.aborted) {
-    return []
+): Promise<DictationWorkspaceSymbolsResult> {
+  if (!options.worktreePath) {
+    return { candidates: [], completed: true }
+  }
+  if (options.signal?.aborted) {
+    return { candidates: [], completed: false }
   }
   const fsOps = options.fsOps ?? DEFAULT_SCANNER_FS_OPS
   const maxFiles = Math.max(1, Math.min(options.maxFiles ?? DEFAULT_MAX_FILES_SCANNED, 100))
@@ -168,7 +174,7 @@ export async function scanWorkspaceSymbols(
   try {
     worktreeRootRealPath = await fsOps.realpath(options.worktreePath)
   } catch {
-    return []
+    return { candidates: [], completed: false }
   }
 
   const scores = new Map<string, number>()
@@ -218,7 +224,7 @@ export async function scanWorkspaceSymbols(
     }
     addWeightedIdentifiers(
       scores,
-      extractWorkspaceIdentifiers(content),
+      extractWorkspaceIdentifiers(content, parsed.relativePath),
       openFile.active ? SCORE_ACTIVE_OPEN_FILE : SCORE_OPEN_FILE
     )
   }
@@ -259,15 +265,26 @@ export async function scanWorkspaceSymbols(
     )
     addWeightedIdentifiers(
       scores,
-      extractWorkspaceIdentifiers(content),
+      extractWorkspaceIdentifiers(content, file.relativePath),
       SCORE_RECENT_FILE_BASE + recencyBonus
     )
   }
 
-  return [...scores.entries()]
+  const candidates = [...scores.entries()]
     .map(([term, score]) => ({ term, score }))
     .sort(
       (left, right) =>
         right.score - left.score || (left.term < right.term ? -1 : left.term > right.term ? 1 : 0)
     )
+  return { candidates, completed: !options.signal?.aborted }
+}
+
+/**
+ * Asynchronously extracts filtered symbol candidates from a worktree using strictly bounded I/O.
+ * Rejects symlinks escaping the worktree root, secret/credential files, binaries, and build dirs.
+ */
+export async function scanWorkspaceSymbols(
+  options: ScanWorkspaceSymbolsOptions
+): Promise<WorkspaceSymbolCandidate[]> {
+  return (await scanWorkspaceSymbolsWithStatus(options)).candidates
 }

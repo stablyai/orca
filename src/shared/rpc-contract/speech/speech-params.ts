@@ -113,3 +113,10 @@ export const DictationVocabularyRead = lazyZodSchema(() =>
     })
     .optional()
 )
+
+export const DictationWorkspaceSymbolsScan = lazyZodSchema(() =>
+  z.object({
+    worktree: requiredString('Missing worktree selector'),
+    openFileRelativePaths: z.array(z.string().min(1).max(1024)).max(20).optional()
+  })
+)

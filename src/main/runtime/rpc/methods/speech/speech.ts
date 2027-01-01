@@ -5,6 +5,7 @@ import {
   DictationSetup,
   DictationStart,
   DictationVocabularyRead,
+  DictationWorkspaceSymbolsScan,
   OpenAiSpeechKeySet,
   SpeechModelAction,
   SpeechModelDelete,
@@ -102,9 +103,35 @@ export const SPEECH_METHODS = [
     params: DictationVocabularyRead,
     handler: async (
       params,
-      { runtime }
+      { runtime, callerScope }
     ): Promise<RpcResultByMethod['speech.dictation.vocabulary']> =>
-      runtime.getDictationVocabulary(params ?? {})
+      runtime.getDictationVocabulary(params ?? {}, {
+        allowRemoteForward: callerScope?.kind !== 'runtime-paired'
+      })
+  }),
+  defineMethod({
+    name: 'speech.dictation.workspaceSymbols',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: DictationWorkspaceSymbolsScan,
+    handler: async (
+      params,
+      context
+    ): Promise<RpcResultByMethod['speech.dictation.workspaceSymbols']> => {
+      // Only paired Orca desktop runtimes (never local CLI, plugins, phones, or bot-share)
+      // may request owner-side built-in dictation symbols; external tools must use
+      // speech.dictation.vocabulary (opt-in gated).
+      if (
+        context.callerScope?.kind !== 'runtime-paired' ||
+        context.clientKind !== 'runtime' ||
+        !context.pairedDeviceId ||
+        Boolean(context.plugin)
+      ) {
+        throw Object.assign(new Error('forbidden'), { code: 'forbidden' })
+      }
+      return context.runtime.scanDictationWorkspaceSymbols(params, context.signal)
+    }
   }),
   defineMethod({
     name: 'speech.openAiKey.status',
