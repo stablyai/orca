@@ -6,7 +6,12 @@ import {
   type BotExternalReachReason
 } from '#shared/bots/permissions/bot-external-reach-policy'
 import { botDeclaredPermissionModes } from '../bot-permission-mode'
-import { BotExternalReachTracker } from './bot-external-reach-queue'
+import {
+  BotExternalReachTracker,
+  buildHostExternalReach,
+  persistBotPendingAutoDowngradeSync,
+  reconcileStoredBotExternalReach
+} from './bot-external-reach-queue'
 import { withBotSharesEmailed } from '#shared/bots/sharing/bot-team-shares'
 import { botWorkChoices, type BotWorkChoices } from '#shared/bots/settings/bot-work-choices'
 import { notifyLocalBotOwnershipGone } from '../../persistence/window-ownership-item-gone'
@@ -190,15 +195,7 @@ export class BotController {
 
   /** Out-of-record external reach for host answers (never saved to disk). */
   hostExternalReachFor(botId: string): Bot['hostExternalReach'] {
-    const reach = this.deps.externalReachContext?.(botId)
-    const externalAutomations = reach?.hasExternalAutomations === true
-    const imessage = reach?.imessageConnected === true
-    return externalAutomations || imessage
-      ? {
-          ...(externalAutomations ? { externalAutomations: true } : {}),
-          ...(imessage ? { imessage: true } : {})
-        }
-      : undefined
+    return buildHostExternalReach(this.deps.externalReachContext?.(botId))
   }
 
   /** Marks or clears an in-flight out-of-record reach gain before its sync executes. */
@@ -211,7 +208,6 @@ export class BotController {
     botId: string,
     change: { gained?: BotExternalReachReason }
   ): Promise<Bot | null> {
-    // Avoid re-entering the serialized queue while `delete(botId)` is tearing down that bot's automations.
     if (this.deletingBotId === botId) {
       return Promise.resolve(null)
     }
@@ -231,43 +227,15 @@ export class BotController {
     botId: string,
     change: { gained?: BotExternalReachReason; allowDeleting?: boolean }
   ): Bot | null {
-    const stored = (change.allowDeleting ? store.getBotsIncludingPending() : store.getBots()).find(
-      (entry) => entry.id === botId
-    )
-    if (!stored || (!change.allowDeleting && stored.deleting)) {
-      this.externalReach.consumeGain(botId, change.gained)
-      return null
-    }
-    const { previousContext, nextContext } = this.externalReach.resolveSync(
+    return reconcileStoredBotExternalReach({
+      tracker: this.externalReach,
+      store,
       botId,
-      this.deps.externalReachContext?.(botId),
-      change.gained
-    )
-    const settings = store.getSettings?.() ?? null
-    const policy = evaluateExternalReachAutoDowngrade({
-      previous: stored,
-      next: stored,
-      settings,
-      declaredModes: botDeclaredPermissionModes(settings, stored.agent),
-      previousContext,
-      nextContext
+      change,
+      liveContext: this.deps.externalReachContext?.(botId),
+      notifyBotsWritten: this.deps.notifyBotsWritten,
+      botPermissionChanged: this.deps.botPermissionChanged
     })
-    const next = applyExternalReachPolicy(stored, policy)
-    const changed =
-      next.permissionMode !== stored.permissionMode ||
-      next.allowExternalFullAccess !== stored.allowExternalFullAccess ||
-      JSON.stringify(next.externalReachAutoDowngradeNotice) !==
-        JSON.stringify(stored.externalReachAutoDowngradeNotice)
-    if (!changed) {
-      return stored
-    }
-    const saved: Bot = { ...next, updatedAt: Date.now() }
-    store.saveBot(saved)
-    this.deps.notifyBotsWritten(false)
-    if (policy.downgraded) {
-      this.deps.botPermissionChanged?.(saved)
-    }
-    return saved
   }
 
   /** The list with what a client needs to draw it as this host's own sidebar does. */
@@ -517,6 +485,18 @@ export class BotController {
   /** Not a user edit: the mode each of Default bots' Home chats now follows, by bot. */
   setHomePermissionFollowed(changes: ReadonlyMap<string, BotHomeFollowChanges>): Promise<void> {
     return this.serialize(async () => saveHomePermissionFollowed(this.deps, changes))
+  }
+
+  /** Not a user edit: records or clears whether an auto-downgrade still has unverified Home/group chats. */
+  setPendingAutoDowngradePermissionSync(botId: string, pending: boolean): Promise<void> {
+    return this.serialize(async () =>
+      persistBotPendingAutoDowngradeSync(
+        this.deps.getStore(),
+        botId,
+        pending,
+        this.deps.notifyBotsWritten
+      )
+    )
   }
 
   /** For a delete: in the record only and on the disk, as its folder may be another bot's or gone. */

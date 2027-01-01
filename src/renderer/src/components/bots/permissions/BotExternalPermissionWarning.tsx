@@ -88,7 +88,7 @@ export function BotExternalFullAccessPill({
     }
     setSaving(true)
     const run = async (): Promise<boolean> => {
-      if (safeMode && bot.permissionMode !== safeMode) {
+      if (safeMode && (bot.permissionMode !== safeMode || bot.pendingAutoDowngradePermissionSync)) {
         await updateBot(bot, { permissionMode: safeMode })
       }
       if (sessionOptions?.surface && sessionSafeMode) {

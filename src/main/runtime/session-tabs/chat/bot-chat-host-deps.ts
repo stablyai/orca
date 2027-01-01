@@ -1,6 +1,8 @@
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { botHomes } from '#shared/bots/chats/bot-home-of'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { botStructuredSessionWiring } from '../../../bots/chats/bot-structured-session-wiring'
 import { botChatJournal } from '../../../bots/chats/bot-chat-reads'
 import { chatPaused } from '../../../bots/chats/bot-paused-mail'
@@ -49,17 +51,32 @@ export function botChatHostDeps(
     },
     assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
       mail.assertStructuredQueuedMessageAllowed(sessionId, messageId),
-    requiredQueuedAutomationPermission: (sessionId: string, body: AgentJournalMessageItem) =>
-      requiredAutomationChatPermissionMode(
+    requiredQueuedAutomationPermission: (sessionId: string, body: AgentJournalMessageItem) => {
+      const record = getStructuredAgentSessionHost()?.deps.store.getRecord(sessionId) ?? null
+      const botList = bots.records.list()
+      const fallbackBotId =
+        loadedBotGroupMemberBotId(host.key, sessionId) ??
+        botList.find(
+          (entry) =>
+            botHomes(entry).some((home) => home.sessionId === sessionId) ||
+            (record !== null &&
+              folderWorkspaceKey(entry.folderWorkspaceId) === record.location.workspaceId)
+        )?.id
+      return requiredAutomationChatPermissionMode(
         {
           getSettings: () => store().getSettings(),
-          listBots: () => bots.records.list(),
+          listBots: () => botList,
           listAutomations: () => store().listAutomations(),
-          getRecord: (id) => getStructuredAgentSessionHost()?.deps.store.getRecord(id) ?? null
+          getRecord: (id) =>
+            id === sessionId
+              ? record
+              : (getStructuredAgentSessionHost()?.deps.store.getRecord(id) ?? null)
         },
         sessionId,
-        body
-      ),
+        body,
+        fallbackBotId
+      )
+    },
     chatPaused: (sessionId: string, founding?: AgentSessionConversationView) =>
       chatPaused(host.service, sessionId, founding),
     restartContinued: () => chats().structuredAgentSessionLaunchContinuation.done,

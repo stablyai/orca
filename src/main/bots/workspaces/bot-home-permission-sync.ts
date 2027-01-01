@@ -6,7 +6,8 @@ import { botDeclaredPermissionModes } from '../bot-permission-mode'
 import type { BotHomeFollowChanges } from '../core/bot-controller-store'
 import {
   readBotGroupPermissionSessions,
-  type BotGroupPermissionLookup
+  type BotGroupPermissionLookup,
+  type BotGroupPermissionReceiptsDb
 } from '../groups/bot-group-permission-sessions'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import { botHomes } from '#shared/bots/chats/bot-home-of'
@@ -16,7 +17,7 @@ import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { RuntimeBotsPart } from '../../runtime/agent-session/runtime-bots-part'
-import type { RuntimeOrchestrationPart } from '../../runtime/orchestration/runtime-orchestration-part'
+import type { OrchestrationDatabase } from '../../runtime/orchestration/db/orchestration-database'
 import type { ChatHostRuntime } from '../../runtime/session-tabs/chat/structured-chat-host-contract'
 
 type HomePermissionHost = {
@@ -52,10 +53,15 @@ type HomePermissionHost = {
 type HomePermissionRuntime = {
   parts: {
     bots: {
-      records: Pick<RuntimeBotsPart['records'], 'list' | 'setHomePermissionFollowed'>
+      records: Pick<RuntimeBotsPart['records'], 'list' | 'setHomePermissionFollowed'> & {
+        setPendingAutoDowngradePermissionSync?: (botId: string, pending: boolean) => Promise<void>
+      }
     }
     host: { requireStore: () => { getSettings: () => NewChatPermissionSettings } }
-    orchestration: Pick<RuntimeOrchestrationPart, 'getExistingOrchestrationDbForReceipts'>
+    orchestration: {
+      getExistingOrchestrationDbForReceipts(): BotGroupPermissionReceiptsDb | null
+      orchestrationDatabase?: Pick<OrchestrationDatabase, 'fileExists' | 'closedForQuit'>
+    }
   }
 } & ChatHostRuntime
 
@@ -70,14 +76,32 @@ export function hasPendingBotHomePermissionSync(botId: string): boolean {
   return pendingAutoDowngradeSync.has(botId)
 }
 
+/** Exported for tests. */
+export function resetPendingBotHomePermissionSyncForTests(): void {
+  pendingAutoDowngradeSync.clear()
+}
+
 export function retryPendingBotHomePermission(
   runtime: HomePermissionRuntime,
   botId: string
 ): Promise<void> {
-  if (!pendingAutoDowngradeSync.has(botId)) {
+  const bot = botById(runtime.parts.bots.records, botId)
+  if (!pendingAutoDowngradeSync.has(botId) && !bot?.pendingAutoDowngradePermissionSync) {
     return Promise.resolve()
   }
   return syncBotHomePermission(runtime, botId, { retryOnFailure: true })
+}
+
+async function savePendingAutoDowngradeSync(
+  runtime: HomePermissionRuntime,
+  botId: string,
+  pending: boolean
+): Promise<void> {
+  try {
+    await runtime.parts.bots.records.setPendingAutoDowngradePermissionSync?.(botId, pending)
+  } catch (error: unknown) {
+    console.warn('[bots] could not update pending auto-downgrade sync state', botId, error)
+  }
 }
 
 function botById(
@@ -97,6 +121,7 @@ export function syncBotHomePermission(
 ) {
   syncRequests.set(botId, (syncRequests.get(botId) ?? 0) + 1)
   return runKeyedSerializedOperation(permissionSyncQueues, botId, async () => {
+    const request = syncRequests.get(botId)
     const bot = botById(runtime.parts.bots.records, botId)
     if (!bot || bot.deleting) {
       pendingAutoDowngradeSync.delete(botId)
@@ -111,14 +136,30 @@ export function syncBotHomePermission(
     )
     if (!bot.permissionMode) {
       pendingAutoDowngradeSync.delete(bot.id)
+      if (bot.pendingAutoDowngradePermissionSync) {
+        await savePendingAutoDowngradeSync(runtime, bot.id, false)
+      }
       await saveFollowed(runtime, new Map([[bot.id, changes]]))
     } else if (bot.permissionMode === 'full-access') {
       pendingAutoDowngradeSync.delete(bot.id)
-    } else if (options?.retryOnFailure || pendingAutoDowngradeSync.has(bot.id)) {
+      if (bot.pendingAutoDowngradePermissionSync) {
+        await savePendingAutoDowngradeSync(runtime, bot.id, false)
+      }
+    } else if (
+      options?.retryOnFailure ||
+      pendingAutoDowngradeSync.has(bot.id) ||
+      bot.pendingAutoDowngradePermissionSync
+    ) {
       if (incomplete) {
         pendingAutoDowngradeSync.add(bot.id)
-      } else {
+        if (!bot.pendingAutoDowngradePermissionSync) {
+          await savePendingAutoDowngradeSync(runtime, bot.id, true)
+        }
+      } else if (syncRequests.get(bot.id) === request) {
         pendingAutoDowngradeSync.delete(bot.id)
+        if (bot.pendingAutoDowngradePermissionSync) {
+          await savePendingAutoDowngradeSync(runtime, bot.id, false)
+        }
       }
     }
   })
@@ -141,7 +182,7 @@ async function applyBotPermission(
     entries: {},
     ...(groupLookup.readable ? { activeGroupSessionIds: groupSessionIds } : {})
   }
-  let incomplete = false
+  let incomplete = !groupLookup.readable
   try {
     const settings = runtime.parts.host.requireStore().getSettings()
     const host: HomePermissionHost | null =
@@ -385,8 +426,18 @@ async function defaultPass(
   runtime: HomePermissionRuntime,
   hostOverride?: HomePermissionHost
 ): Promise<void> {
-  // Retry any bots whose auto-downgrade Home/group sync previously failed transiently.
-  for (const botId of pendingAutoDowngradeSync) {
+  // Retry bots whose auto-downgrade Home/group sync failed or couldn't verify group seats, including across restarts.
+  const pendingIds = new Set<string>(pendingAutoDowngradeSync)
+  for (const bot of runtime.parts.bots.records.list()) {
+    if (
+      bot.pendingAutoDowngradePermissionSync &&
+      bot.permissionMode &&
+      bot.permissionMode !== 'full-access'
+    ) {
+      pendingIds.add(bot.id)
+    }
+  }
+  for (const botId of pendingIds) {
     await syncBotHomePermission(runtime, botId, { retryOnFailure: true, hostOverride })
   }
   const defaults = runtime.parts.bots.records.list().filter((bot) => !bot.permissionMode)

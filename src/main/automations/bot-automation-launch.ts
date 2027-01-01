@@ -216,7 +216,14 @@ export function createBotAutomationDispatcher(
           )
         : automationRunPrompt(automation.prompt, run.event, asker)
     const text = withAutomationRerunContext(prompt, run)
-    const automationRun = captureAutomationRunMessage(automation, run, text, asker)
+    const targetExplicitPermission = automationExplicitPermissionMode(automation, target.bot.agent)
+    const automationRun = captureAutomationRunMessage(automation, run, text, asker, {
+      botId: target.bot.id,
+      ...(targetExplicitPermission !== undefined
+        ? { explicitPermissionMode: targetExplicitPermission }
+        : {}),
+      ...(target.sourceBotAgent ? { ceilingAgent: target.sourceBotAgent } : {})
+    })
     const { runsIn } = target
     const chosenChat = automation.bot?.chat?.sessionId
     // A teammate's automation acts for them in every mode; the event stays content.
@@ -298,9 +305,11 @@ export function createBotAutomationDispatcher(
       if (runsIn === 'new' && route.kind === 'take' && !automation.bot?.agentSetup) {
         runBot = botForFreshRun(target, getStructuredAgentSessionHost()?.deps.store)
       }
+      const ceilingAgent =
+        target.sourceBotAgent ?? (runBot.agent !== target.bot.agent ? target.bot.agent : undefined)
       const permission: BotAutomationPermissionContext = {
         explicitPermissionMode: automationExplicitPermissionMode(automation, runBot.agent),
-        ...(target.sourceBotAgent ? { ceilingAgent: target.sourceBotAgent } : {})
+        ...(ceilingAgent ? { ceilingAgent } : {})
       }
       send =
         destination.kind === 'session'

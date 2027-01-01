@@ -94,7 +94,9 @@ export function resolveBotExternalReachRiskState(input: {
       ? defaultPermission.choice
       : null
   const effectiveMode = sessionPermissionMode ?? botEffectiveMode
-  const isRisky = isExternalFullAccessRisk(bot, { effectiveMode })
+  const isRisky =
+    isExternalFullAccessRisk(bot, { effectiveMode }) ||
+    (reach.hasExternalReach && bot.pendingAutoDowngradePermissionSync === true)
   const safeMode = resolveSafeApprovalPermissionMode(bot.agent, declaredModes)
   return {
     reach,

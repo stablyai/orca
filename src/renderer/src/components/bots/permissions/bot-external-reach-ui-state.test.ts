@@ -133,6 +133,27 @@ describe('bot external reach renderer risk and top-banner helpers', () => {
     })
     expect(settingsRisk.effectiveMode).toBe('ask')
     expect(settingsRisk.isRisky).toBe(false)
+
+    // While an auto-downgrade Home/group sync is still pending, Bot Settings and other chats still warn.
+    const pendingSyncBot = makeTestBot({
+      agent: 'claude',
+      permissionMode: 'ask',
+      google: true,
+      pendingAutoDowngradePermissionSync: true
+    })
+    expect(
+      resolveBotExternalReachRiskState({
+        bot: pendingSyncBot,
+        defaultPermission: { status: 'ready', choice: 'ask' },
+        sessionPermissionMode: 'ask'
+      }).isRisky
+    ).toBe(true)
+    expect(
+      resolveBotExternalReachRiskState({
+        bot: pendingSyncBot,
+        defaultPermission: { status: 'ready', choice: 'ask' }
+      }).isRisky
+    ).toBe(true)
   })
 
   it('flags unpinned custom ACP bots inheriting Full access when host declared modes are provided', () => {

@@ -1,9 +1,15 @@
 // Tracks out-of-record external-reach state across queued BotController operations so concurrent
 // source additions never mask a private -> external transition while legacy bots stay untouched.
-import type {
-  BotExternalReachContext,
-  BotExternalReachReason
+import type { Bot } from '#shared/bot-types'
+import {
+  applyExternalReachPolicy,
+  evaluateExternalReachAutoDowngrade,
+  type BotExternalReachContext,
+  type BotExternalReachReason
 } from '#shared/bots/permissions/bot-external-reach-policy'
+import { botDeclaredPermissionModes } from '../bot-permission-mode'
+import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
+import type { BotStore } from './bot-controller-store'
 
 type NormalizedExternalReach = {
   hasExternalAutomations: boolean
@@ -126,4 +132,86 @@ export class BotExternalReachTracker {
       imessageConnected: hideConnector ? false : live.imessageConnected
     }
   }
+}
+
+/** Out-of-record external reach for host answers (never saved to disk). */
+export function buildHostExternalReach(
+  reach: BotExternalReachContext | undefined
+): Bot['hostExternalReach'] {
+  const externalAutomations = reach?.hasExternalAutomations === true
+  const imessage = reach?.imessageConnected === true
+  return externalAutomations || imessage
+    ? {
+        ...(externalAutomations ? { externalAutomations: true } : {}),
+        ...(imessage ? { imessage: true } : {})
+      }
+    : undefined
+}
+
+/** Reconciles an out-of-record reach change against a stored bot inside `BotController`'s queue. */
+export function reconcileStoredBotExternalReach(input: {
+  tracker: BotExternalReachTracker
+  store: BotStore & Partial<Pick<RuntimeStore, 'getSettings'>>
+  botId: string
+  change: { gained?: BotExternalReachReason; allowDeleting?: boolean }
+  liveContext: BotExternalReachContext | undefined
+  notifyBotsWritten: (catalogChanged: boolean) => void
+  botPermissionChanged?: (bot: Bot) => void
+}): Bot | null {
+  const { tracker, store, botId, change, liveContext, notifyBotsWritten, botPermissionChanged } =
+    input
+  const stored = (change.allowDeleting ? store.getBotsIncludingPending() : store.getBots()).find(
+    (entry) => entry.id === botId
+  )
+  if (!stored || (!change.allowDeleting && stored.deleting)) {
+    tracker.consumeGain(botId, change.gained)
+    return null
+  }
+  const { previousContext, nextContext } = tracker.resolveSync(botId, liveContext, change.gained)
+  const settings = store.getSettings?.() ?? null
+  const policy = evaluateExternalReachAutoDowngrade({
+    previous: stored,
+    next: stored,
+    settings,
+    declaredModes: botDeclaredPermissionModes(settings, stored.agent),
+    previousContext,
+    nextContext
+  })
+  const next = applyExternalReachPolicy(stored, policy)
+  const changed =
+    next.permissionMode !== stored.permissionMode ||
+    next.allowExternalFullAccess !== stored.allowExternalFullAccess ||
+    next.pendingAutoDowngradePermissionSync !== stored.pendingAutoDowngradePermissionSync ||
+    JSON.stringify(next.externalReachAutoDowngradeNotice) !==
+      JSON.stringify(stored.externalReachAutoDowngradeNotice)
+  if (!changed) {
+    return stored
+  }
+  const saved: Bot = { ...next, updatedAt: Date.now() }
+  store.saveBot(saved)
+  notifyBotsWritten(false)
+  if (policy.downgraded) {
+    botPermissionChanged?.(saved)
+  }
+  return saved
+}
+
+/** Updates or clears the persisted `pendingAutoDowngradePermissionSync` flag on a stored bot. */
+export function persistBotPendingAutoDowngradeSync(
+  store: BotStore | null | undefined,
+  botId: string,
+  pending: boolean,
+  notifyBotsWritten: (catalogChanged: boolean) => void
+): void {
+  const bot = store?.getBots().find((entry) => entry.id === botId)
+  if (!store || !bot || (bot.pendingAutoDowngradePermissionSync === true) === pending) {
+    return
+  }
+  const { pendingAutoDowngradePermissionSync: _prev, ...rest } = bot
+  store.saveBot({
+    ...rest,
+    ...(pending ? { pendingAutoDowngradePermissionSync: true } : {}),
+    updatedAt: Date.now()
+  })
+  notifyBotsWritten(false)
 }

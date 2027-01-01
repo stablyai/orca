@@ -167,7 +167,8 @@ export function botAutomationSessions(
         actsFor,
         beforeFirstMessage,
         beforeDelivery,
-        explicitPermissionMode
+        explicitPermissionMode,
+        ceilingAgent
       }
     ) => {
       const clientMessageId = run?.messageId ?? randomUUID()
@@ -191,7 +192,10 @@ export function botAutomationSessions(
         actsFor,
         sessionId,
         { beforeFirstMessage, beforeDelivery: delivering },
-        { explicitPermissionMode }
+        {
+          ...(explicitPermissionMode !== undefined ? { explicitPermissionMode } : {}),
+          ...(ceilingAgent ? { ceilingAgent } : {})
+        }
       )
       return send
     },

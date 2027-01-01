@@ -189,7 +189,8 @@ describe('P1 auto-downgrade on external attach and one-time notice', () => {
         at: 1700000000000,
         previousMode: 'full-access',
         reason: 'connector'
-      }
+      },
+      pendingAutoDowngradePermissionSync: true
     })
   })
 
@@ -214,7 +215,8 @@ describe('P1 auto-downgrade on external attach and one-time notice', () => {
         at: 10,
         previousMode: 'full-access',
         reason: 'who-can-ask'
-      }
+      },
+      pendingAutoDowngradePermissionSync: true
     })
 
     expect(
@@ -234,7 +236,8 @@ describe('P1 auto-downgrade on external attach and one-time notice', () => {
         at: 20,
         previousMode: 'full-access',
         reason: 'automation'
-      }
+      },
+      pendingAutoDowngradePermissionSync: true
     })
   })
 
@@ -303,7 +306,8 @@ describe('P1 auto-downgrade on external attach and one-time notice', () => {
         at: 40,
         previousMode: 'full-access',
         reason: 'connector'
-      }
+      },
+      pendingAutoDowngradePermissionSync: true
     })
 
     const pinnedCustom = makeTestBot({ agent: 'custom-acp', permissionMode: 'full-access' })
@@ -322,7 +326,8 @@ describe('P1 auto-downgrade on external attach and one-time notice', () => {
         at: 50,
         previousMode: 'full-access',
         reason: 'connector'
-      }
+      },
+      pendingAutoDowngradePermissionSync: true
     })
     // Attaching the first external connector while also resetting permissionMode to Default (`null`)
     // clears any opt-in and continues gain evaluation, auto-downgrading under a Full-access default.
@@ -344,7 +349,8 @@ describe('P1 auto-downgrade on external attach and one-time notice', () => {
         at: 60,
         previousMode: 'full-access',
         reason: 'connector'
-      }
+      },
+      pendingAutoDowngradePermissionSync: true
     })
   })
 
@@ -556,7 +562,8 @@ describe('P4 explicit opt-in escape hatch and reset semantics', () => {
         at: 500,
         previousMode: 'full-access',
         reason: 'connector'
-      }
+      },
+      pendingAutoDowngradePermissionSync: true
     })
   })
 })

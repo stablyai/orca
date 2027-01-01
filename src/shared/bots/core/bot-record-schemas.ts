@@ -247,6 +247,9 @@ export const BotSchema = lazyZodSchema(() =>
       })
       .optional()
       .catch(undefined),
+    /** True while an auto-downgrade has not yet verified narrowing every Home chat and group seat
+     *  (persisted so retries survive host restarts and unreadable group lookups). Older hosts drop it. */
+    pendingAutoDowngradePermissionSync: z.literal(true).optional().catch(undefined),
     /** Only in a host's answers, never saved: out-of-record external reach (enabled external-input
      *  automations, host-local iMessage). An older host sends none. */
     hostExternalReach: z
