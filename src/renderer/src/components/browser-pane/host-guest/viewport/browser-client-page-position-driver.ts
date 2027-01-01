@@ -1,4 +1,4 @@
-import { watchDevicePixelRatio } from '@/lib/device-pixel-ratio-watch'
+import { watchDevicePixelRatio } from '@/lib/dom/device-pixel-ratio-watch'
 
 /** One wake-driven frame burst tracks pane moves for all hosts; an idle app schedules no frames. Trust Chromium rAF throttling, not macOS’s potentially stale hidden state; isolate host errors and always settle. */
 

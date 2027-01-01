@@ -16,7 +16,7 @@ import * as policy from './acp-text-task-policy'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
 import { isAcpToolWork } from '../session/acp-tool-free-run'
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
-import { grokTextTaskPreservesAccount, runGrokTextTask } from '../../grok/grok-text-task'
+import { grokTextTaskPreservesAccount, runGrokTextTask } from './grok-text-task'
 import { AcpWarmSidecarPool } from './acp-warm-sidecar-pool'
 
 type TextInput = Parameters<NonNullable<StructuredAgentSessionAdapter['generateText']>>[0]

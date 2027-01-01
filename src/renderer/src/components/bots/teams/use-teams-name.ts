@@ -2,7 +2,7 @@
 import { useContext, useEffect, useState } from 'react'
 import { botTeamsCalls } from '@/lib/bot-connector-host-calls'
 import { BotConnectorPageShown, BotConnectorRowKey } from '@/lib/bots/settings/bot-connector-page'
-import { askOfTeams } from '@/lib/bot-teams-state'
+import { askOfTeams } from '@/lib/bots/connectors/bot-teams-state'
 import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '#shared/bot-types'
 
