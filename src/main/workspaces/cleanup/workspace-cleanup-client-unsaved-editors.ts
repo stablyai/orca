@@ -1,3 +1,5 @@
+import { worktreeIdentityKey } from '#shared/worktree/id'
+
 export type ClientUnsavedEditorsRuntime = {
   readonly parts: {
     readonly events: {
@@ -55,4 +57,26 @@ export function listClientUnsavedEditorWorktreeIds(
     }
   }
   return ids
+}
+
+/** Whether any connected client reported unsaved editor or combined-diff buffers for `worktreeId`. */
+export function hasClientUnsavedEditorWorktree(
+  runtime: ClientUnsavedEditorsRuntime,
+  worktreeId: string
+): boolean {
+  const reports = reportsByRuntime.get(runtime)
+  if (!reports) {
+    return false
+  }
+  const targetKey = worktreeIdentityKey(worktreeId)
+  for (const byReporter of reports.values()) {
+    for (const reported of byReporter.values()) {
+      for (const id of reported) {
+        if (worktreeIdentityKey(id) === targetKey) {
+          return true
+        }
+      }
+    }
+  }
+  return false
 }

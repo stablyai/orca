@@ -30,68 +30,76 @@ import {
 
 type UnsavedReportState = WorktreeOperationRouteState & Pick<AppState, 'openFiles' | 'editorDrafts'>
 
-// This app's runtime; environment ids are UUIDs, so it can't collide with one.
-const LOCAL_HOST = '\0local'
+// This app's runtime; environment ids are UUIDs, so it can't collide with one. Exported for pure state tests.
+export const LOCAL_HOST = '\0local'
 
 function hostTarget(host: string): RuntimeClientTarget {
   return host === LOCAL_HOST ? { kind: 'local' } : { kind: 'environment', environmentId: host }
 }
 
 type HostReport = { worktreeIds: string[]; signature?: string }
-const NO_REPORT: HostReport = { worktreeIds: [], signature: '' }
+const NO_REPORT: HostReport = { worktreeIds: [], signature: '[]' }
 
-// Built at the first compare that gets past the skip gates, then reused by send and the completion recheck.
-function signatureOf(report: HostReport): string {
-  report.signature ??= report.worktreeIds.join('\n')
+// Built at the first compare that gets past the skip gates, then reused by send and the completion recheck. Exported for pure state tests.
+export function signatureOf(report: HostReport): string {
+  report.signature ??= JSON.stringify(report.worktreeIds)
   return report.signature
 }
 
-function recordUnsavedWorktree(
-  byHost: Map<string, Set<string>>,
+function addHostWorktree(byHost: Map<string, Set<string>>, host: string, worktreeId: string): void {
+  const ids = byHost.get(host) ?? new Set<string>()
+  ids.add(worktreeId)
+  byHost.set(host, ids)
+}
+
+function resolveUnsavedWorktreeHost(
   state: UnsavedReportState,
   hasLocalRuntime: boolean,
   worktreeId: string,
   runtimeEnvironmentId?: string | null
-): void {
-  // An empty id names no workspace, and the host would reject the whole list for it.
-  if (!worktreeId) {
-    return
-  }
+): string | null {
   // Restored tabs may lack the owner stamp; resolve it from the workspace like file operations do.
   const target = getRuntimeTargetForFileOwner(state, worktreeId, runtimeEnvironmentId)
   // The session keeps only edit-mode drafts, after a save delay; this app's cleanup sees diff buffers and fresh edits only here.
-  const host =
-    target?.kind === 'environment'
-      ? target.environmentId
-      : target?.kind === 'local' && hasLocalRuntime
-        ? LOCAL_HOST
-        : null
-  if (host !== null) {
-    const ids = byHost.get(host) ?? new Set<string>()
-    ids.add(worktreeId)
-    byHost.set(host, ids)
+  if (target?.kind === 'environment') {
+    return target.environmentId
   }
+  return target?.kind === 'local' && hasLocalRuntime ? LOCAL_HOST : null
 }
 
-function unsavedWorktreeIdsByHost(
+/** Exported for pure state tests. */
+export function unsavedWorktreeIdsByHost(
   state: UnsavedReportState,
   hasLocalRuntime: boolean
 ): Map<string, HostReport> {
   const byHost = new Map<string, Set<string>>()
   for (const file of state.openFiles) {
-    if (!file.isDirty && state.editorDrafts[file.id] === undefined) {
+    // An empty id names no workspace, and the host would reject the whole list for it.
+    if ((!file.isDirty && state.editorDrafts[file.id] === undefined) || !file.worktreeId) {
       continue
     }
-    recordUnsavedWorktree(
-      byHost,
+    const host = resolveUnsavedWorktreeHost(
       state,
       hasLocalRuntime,
       file.worktreeId,
       file.runtimeEnvironmentId
     )
+    if (host !== null) {
+      addHostWorktree(byHost, host, file.worktreeId)
+    }
   }
   for (const worktreeId of listUnsavedCombinedDiffWorktreeIds()) {
-    recordUnsavedWorktree(byHost, state, hasLocalRuntime, worktreeId)
+    if (!worktreeId) {
+      continue
+    }
+    const host = resolveUnsavedWorktreeHost(state, hasLocalRuntime, worktreeId)
+    if (host !== null) {
+      addHostWorktree(byHost, host, worktreeId)
+    }
+    // Desktop Sleep checks local client reports before phase: 'started'; combined-diff tabs carry isDirty: false remotely.
+    if (hasLocalRuntime && host !== LOCAL_HOST) {
+      addHostWorktree(byHost, LOCAL_HOST, worktreeId)
+    }
   }
   const reports = new Map<string, HostReport>()
   for (const [host, ids] of byHost) {
@@ -163,8 +171,8 @@ function windowReporterId(): string {
   }
 }
 
-/** Exported for unit tests. Reports changes per host, and again whenever contact with it is regained: a host drops a closed socket's report. */
-export function installUnsavedEditorHostReport(): () => void {
+/** Reports changes per host, and again whenever contact with it is regained: a host drops a closed socket's report. */
+function installUnsavedEditorHostReport(): () => void {
   // Defer sessionStorage read until first send so window mount avoids synchronous storage init.
   let reporterId: string | undefined
   // A web client's local target is its paired host, which already gets this window's report.

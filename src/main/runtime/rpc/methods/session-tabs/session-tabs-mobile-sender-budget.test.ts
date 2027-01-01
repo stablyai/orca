@@ -13,6 +13,7 @@ import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/sess
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcContext } from '../../core'
 import { SESSION_TAB_METHODS } from './session-tabs'
+import { reportClientUnsavedEditors } from '../../../../workspaces/cleanup/workspace-cleanup-client-unsaved-editors'
 
 const WORKTREE = 'repo::/Users/alice/dev/orca/worktree-fleet'
 const BRIDGE_ID = 'a'.repeat(22)
@@ -408,5 +409,30 @@ describe('mobile session.tabs agentSenderAssociations frame budget', () => {
     expect(partialListAll.snapshots[1]?.agentSenderAssociationsOmitted).toEqual(
       dropSenders.revision
     )
+  })
+
+  it('stamps hasClientUnsavedEditors on session.tabs.list when a connected client reported unsaved edits for the worktree', async () => {
+    const runtime = new BudgetTestRuntime([
+      buildTabsSnapshot(1, buildSenderPublication(1, 1), { worktree: WORKTREE })
+    ])
+    const list = getListMethod()
+    const read = () =>
+      list.handler(
+        { worktree: WORKTREE },
+        {
+          runtime,
+          requestId: 'req-client-unsaved',
+          pairedDeviceId: 'desktop-1',
+          clientKind: 'runtime'
+        }
+      )
+
+    expect((await read()).hasClientUnsavedEditors).toBeUndefined()
+
+    reportClientUnsavedEditors(runtime, 'conn-web', 'win-web', [WORKTREE])
+    expect((await read()).hasClientUnsavedEditors).toBe(true)
+
+    reportClientUnsavedEditors(runtime, 'conn-web', 'win-web', [])
+    expect((await read()).hasClientUnsavedEditors).toBeUndefined()
   })
 })

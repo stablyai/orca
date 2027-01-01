@@ -3,7 +3,7 @@ import type { AppState } from '@/store/types'
 
 let readUnsavedCombinedDiffWorktreeIds: (() => Iterable<string>) | null = null
 const unsavedCombinedDiffListeners = new Set<() => void>()
-let lastCombinedDiffDirtySignature = ''
+let lastCombinedDiffDirtySignature = '[]'
 let combinedDiffDirtyVersion = 0
 
 function readSortedCombinedDiffWorktreeIds(): string[] {
@@ -45,7 +45,7 @@ export function subscribeUnsavedCombinedDiffWorktreeIds(listener: () => void): (
 
 /** Notifies subscribers only when the sorted unique set of dirty combined-diff worktree IDs changes. */
 export function notifyUnsavedCombinedDiffWorktreeIdsChanged(): void {
-  const nextSignature = readSortedCombinedDiffWorktreeIds().join('\n')
+  const nextSignature = JSON.stringify(readSortedCombinedDiffWorktreeIds())
   if (nextSignature === lastCombinedDiffDirtySignature) {
     return
   }

@@ -14,7 +14,7 @@ import { worktreeIdentityKey } from '#shared/worktree/id'
 import type { WorkspaceSleepTarget } from '#shared/workspace/lifecycle/workspace-sleep'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
-  listClientUnsavedEditorWorktreeIds,
+  hasClientUnsavedEditorWorktree,
   type ClientUnsavedEditorsRuntime
 } from '../../../workspaces/cleanup/workspace-cleanup-client-unsaved-editors'
 import type { WorkspaceBeforeSuspendResult } from '../../../ephemeral-vm/workspace-before-suspend'
@@ -49,11 +49,14 @@ function inspectTabListActiveWork(value: unknown): {
   hasActiveChat: boolean
   hasUnsavedEdits: boolean
 } {
-  if (!isPlainRecord(value) || !Array.isArray(value.tabs)) {
+  if (!isPlainRecord(value)) {
     return { hasActiveChat: false, hasUnsavedEdits: false }
   }
   let hasActiveChat = false
-  let hasUnsavedEdits = false
+  let hasUnsavedEdits = value.hasClientUnsavedEditors === true
+  if (!Array.isArray(value.tabs)) {
+    return { hasActiveChat, hasUnsavedEdits }
+  }
   for (const tab of value.tabs) {
     if (!isPlainRecord(tab)) {
       continue
@@ -183,12 +186,8 @@ export function hasHostWorkspaceUnsavedEdits(
     return false
   }
   const targetKey = worktreeIdentityKey(target.worktreeId)
-  if (host.service) {
-    for (const reportedId of listClientUnsavedEditorWorktreeIds(host.service)) {
-      if (worktreeIdentityKey(reportedId) === targetKey) {
-        return true
-      }
-    }
+  if (host.service && hasClientUnsavedEditorWorktree(host.service, target.worktreeId)) {
+    return true
   }
   const hostIds =
     target.terminalHost.kind === 'environment'

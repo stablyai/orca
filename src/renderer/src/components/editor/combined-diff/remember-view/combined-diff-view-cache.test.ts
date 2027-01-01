@@ -1,8 +1,17 @@
 import { afterEach, expect, it } from 'vitest'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import {
+  getUnsavedCombinedDiffWorktreeIdsVersion,
   listUnsavedCombinedDiffWorktreeIds,
   subscribeUnsavedCombinedDiffWorktreeIds
 } from '@/lib/workspace/sleep/workspace-unsaved-edits'
+import {
+  LOCAL_HOST,
+  signatureOf,
+  unsavedWorktreeIdsByHost
+} from '@/runtime/workspace-cleanup/unsaved-editor-host-report'
+import { useAppStore } from '@/store/index'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 import { buildCombinedDiffSections } from './build-combined-diff-sections'
 import {
@@ -176,4 +185,113 @@ it('notifies combined-diff dirty worktree subscribers only when the dirty worktr
   } finally {
     stop()
   }
+})
+
+it('uses unambiguous dirty-ID signatures when worktree IDs contain embedded newlines', () => {
+  const first = 'r::/a\nr::/b'
+  const second = 'r::/a\nr::/b\nr::/a'
+  const renamed = 'r::/b\nr::/a'
+  const baseState = useAppStore.getInitialState()
+
+  const lease1 = claimCombinedDiffView('nl-1', first)
+  rememberCombinedDiffView(lease1, {
+    view: {
+      entrySignature: '',
+      gitStatusSignature: '',
+      sections: [loadedSection('a.ts', { dirty: true })],
+      sectionHeights: {},
+      loadedIndices: []
+    }
+  })
+  const lease2 = claimCombinedDiffView('nl-2', second)
+  rememberCombinedDiffView(lease2, {
+    view: {
+      entrySignature: '',
+      gitStatusSignature: '',
+      sections: [loadedSection('b.ts', { dirty: true })],
+      sectionHeights: {},
+      loadedIndices: []
+    }
+  })
+
+  const versionBefore = getUnsavedCombinedDiffWorktreeIdsVersion()
+  const beforeReport = unsavedWorktreeIdsByHost(baseState, true).get(LOCAL_HOST)
+  expect(beforeReport?.worktreeIds).toEqual([first, second])
+
+  const snapshots: (readonly string[])[] = []
+  const stop = subscribeUnsavedCombinedDiffWorktreeIds(() => {
+    snapshots.push(listUnsavedCombinedDiffWorktreeIds())
+  })
+  try {
+    renameCombinedDiffViewOwner(first, renamed)
+  } finally {
+    stop()
+  }
+
+  const versionAfter = getUnsavedCombinedDiffWorktreeIdsVersion()
+  const afterReport = unsavedWorktreeIdsByHost(baseState, true).get(LOCAL_HOST)
+  expect(afterReport?.worktreeIds).toEqual([second, renamed])
+  expect(snapshots).toEqual([[second, renamed]])
+  expect(versionAfter).toBe(versionBefore + 1)
+  expect(
+    beforeReport && afterReport && signatureOf(beforeReport) !== signatureOf(afterReport)
+  ).toBe(true)
+})
+
+it('reports environment-owned combined-diff drafts to both the environment host and local desktop host', () => {
+  const envId = 'env-remote-1'
+  const remoteHostId = toRuntimeExecutionHostId(envId)
+  const remoteWt = 'repo-remote::/remote/wt-1'
+  const base = useAppStore.getInitialState()
+  const state = {
+    ...base,
+    repos: [
+      {
+        id: 'repo-remote',
+        path: '/remote/repo',
+        displayName: 'Remote Repo',
+        badgeColor: '#000000',
+        addedAt: 1,
+        executionHostId: remoteHostId
+      }
+    ],
+    worktreesByRepo: {
+      'repo-remote': [makeWorktree({ id: remoteWt, repoId: 'repo-remote', path: '/remote/wt-1' })]
+    }
+  }
+
+  const lease = claimCombinedDiffView('remote-diff', remoteWt)
+  rememberCombinedDiffView(lease, {
+    view: {
+      entrySignature: '',
+      gitStatusSignature: '',
+      sections: [loadedSection('remote.ts', { dirty: true })],
+      sectionHeights: {},
+      loadedIndices: []
+    }
+  })
+
+  // Desktop window (hasLocalRuntime = true) reports to both the environment host and LOCAL_HOST.
+  const desktopReports = unsavedWorktreeIdsByHost(state, true)
+  expect(desktopReports.get(envId)?.worktreeIds).toEqual([remoteWt])
+  expect(desktopReports.get(LOCAL_HOST)?.worktreeIds).toEqual([remoteWt])
+
+  // Web client (hasLocalRuntime = false) reports only to the environment host.
+  const webReports = unsavedWorktreeIdsByHost(state, false)
+  expect(webReports.get(envId)?.worktreeIds).toEqual([remoteWt])
+  expect(webReports.has(LOCAL_HOST)).toBe(false)
+
+  // Clearing the dirty edit removes it from both hosts.
+  rememberCombinedDiffView(lease, {
+    view: {
+      entrySignature: '',
+      gitStatusSignature: '',
+      sections: [loadedSection('remote.ts', { dirty: false })],
+      sectionHeights: {},
+      loadedIndices: []
+    }
+  })
+  const cleanReports = unsavedWorktreeIdsByHost(state, true)
+  expect(cleanReports.has(envId)).toBe(false)
+  expect(cleanReports.has(LOCAL_HOST)).toBe(false)
 })

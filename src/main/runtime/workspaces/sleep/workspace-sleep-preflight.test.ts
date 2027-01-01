@@ -795,4 +795,35 @@ describe('beforeSuspendEphemeralVmWorkspace runtime integration and trust bounda
       }
     }
   })
+
+  it('refuses environment-workspace sleep before phase started when remote session.tabs.list reports hasClientUnsavedEditors on clean combined-diff tabs', async () => {
+    const { events, target, deps } = createHarness(
+      {
+        callEnvironment: () => async (method) => {
+          events.push(`env:${method}`)
+          if (method === 'session.tabs.list') {
+            return {
+              worktree: WS,
+              tabs: [{ type: 'file', id: 'combined-diff-1', isDirty: false }],
+              hasClientUnsavedEditors: true
+            }
+          }
+          return { stopped: 0, stoppedPtyIds: [], livePtyIds: [], postStopVerified: true }
+        }
+      },
+      {
+        terminalHost: { kind: 'environment', environmentId: 'vm-env-1' },
+        chatHosts: [{ kind: 'self' }, { kind: 'environment', environmentId: 'vm-env-1' }]
+      }
+    )
+
+    const outcome = await sleepWorkspace(deps, target, true, batchGate(), () => false)
+
+    expect(outcome.failureCode).toBe('sleepUnsavedEdits')
+    expect(events).toEqual(['env:session.tabs.list'])
+    expect(events).not.toContain('notify:started')
+    expect(deps.sleepOwnTerminals).not.toHaveBeenCalled()
+    expect(deps.stopOwnChats).not.toHaveBeenCalled()
+    expect(deps.suspendVm).not.toHaveBeenCalled()
+  })
 })
