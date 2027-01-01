@@ -3,10 +3,8 @@ import { useGitHubImagePending } from '@/components/github/use-github-image-uplo
 import { githubCommentImageUploadAddress } from '@/components/github/github-comment-image-upload-address'
 import { useUnsentGitHubText } from '@/components/github/use-unsent-github-text'
 import React, { useCallback, useEffect, useRef } from 'react'
-import { LoaderCircle, Send } from 'lucide-react'
 import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { CommentSendButton } from '@/components/github/comment-send-button'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { cn } from '@/lib/class-names'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
@@ -163,27 +161,12 @@ export function GHCommentComposer({
         wrapperClassName="flex min-h-20 w-full items-stretch"
         className="scrollbar-sleek block h-20 max-h-[240px] min-h-20 w-full resize-none overflow-y-auto rounded-md border border-input bg-card px-3 py-2 pb-12 pr-12 text-[13px] leading-5 placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
       />
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            type="button"
-            size="icon-sm"
-            onClick={handleSubmit}
-            disabled={!field.canSubmit || submitting || images.pending}
-            className="absolute bottom-3 right-3 shadow-sm"
-            aria-label={t('auto.components.PullRequestPage.161d91ef02', 'Send comment')}
-          >
-            {submitting ? (
-              <LoaderCircle className="size-4 animate-spin" />
-            ) : (
-              <Send className="size-4" />
-            )}
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>
-          {t('auto.components.PullRequestPage.161d91ef02', 'Send comment')}
-        </TooltipContent>
-      </Tooltip>
+      <CommentSendButton
+        label={t('auto.components.PullRequestPage.161d91ef02', 'Send comment')}
+        sending={submitting}
+        disabled={!field.canSubmit || submitting || images.pending}
+        onSend={handleSubmit}
+      />
     </div>
   )
 }
