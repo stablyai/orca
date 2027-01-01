@@ -1,11 +1,11 @@
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import type { BotGroup } from '#shared/bots/groups/bot-group'
 import { BotGroupManagementTab } from './BotGroupManagementTab'
 
 export type GroupView = 'home' | 'management'
 
-export function isGroupView(value: string): value is GroupView {
+function isGroupView(value: string): value is GroupView {
   return value === 'home' || value === 'management'
 }
 
@@ -16,13 +16,14 @@ export function GroupViewTabs({
   value: GroupView
   onChange: (value: GroupView) => void
 }): React.JSX.Element {
+  const t = useTranslate()
   return (
     <Tabs value={value} onValueChange={(next) => isGroupView(next) && onChange(next)}>
       <div className="h-9 border-b border-border px-2">
         <TabsList variant="line" size="header">
-          <TabsTrigger value="home">{translate('bots.tabs.homeTitle', 'Home')}</TabsTrigger>
+          <TabsTrigger value="home">{t('bots.tabs.homeTitle', 'Home')}</TabsTrigger>
           <TabsTrigger value="management">
-            {translate('bots.groups.managementTab', 'Management')}
+            {t('bots.groups.managementTab', 'Management')}
           </TabsTrigger>
         </TabsList>
       </div>

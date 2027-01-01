@@ -12,7 +12,7 @@ import { structuralValuesEqual } from '../../collections/structural-value-equali
 
 type ListedBotRef = { id: string; hostId?: string }
 
-export type BotGroupRemoteRosterEntry = Omit<BotGroupRemoteMember, 'computer' | 'joinedAfter'>
+type BotGroupRemoteRosterEntry = Omit<BotGroupRemoteMember, 'computer' | 'joinedAfter'>
 
 /** The group update roster after removing one host-qualified member. */
 export function botGroupRosterWithoutMember(
