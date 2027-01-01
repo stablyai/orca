@@ -7,16 +7,14 @@ import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translat
 import { useNowSnapshot } from '@/lib/window-activity/use-now'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { isTuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
-import {
-  harnessSwitchModelLabel,
-  type AgentSessionChangeSurface
-} from '../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import type { AgentSessionChangeSurface } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import {
   getNativeChatMessageDay,
   getNativeChatMessageTimeFormatter
 } from '../../../../../../shared/native-chat/transcript/messages/native-chat-message-time'
 import type { NativeChatNoticeLook } from '../../../../../../shared/native-chat/transcript/notices/native-chat-notice'
 import { NativeChatDividerRow } from '../../NativeChatDividerRow'
+import { nativeChatHarnessSwitchLabels } from './native-chat-switch-notice-text'
 
 type HarnessSwitchedLook = Extract<NativeChatNoticeLook, { kind: 'harness-switched' }>
 
@@ -71,18 +69,7 @@ export function NativeChatHarnessSwitchedRow({
   const botScope = useContext(BotChatSwitchScopeContext)
   const origin = look.changedBy
   const today = useNowSnapshot(30_000, getNativeChatMessageDay, origin !== undefined)
-  // Cross-agent dividers written before changes carried an origin keep naming agents only.
-  const endpoint = (agent: string, model?: string, modelLabel?: string): string =>
-    origin || look.sameAgent
-      ? harnessSwitchModelLabel(agent, model, modelLabel)
-      : structuredAgentLabel(agent)
-  const fromLabel = endpoint(look.fromAgent, look.fromModel, look.fromModelLabel)
-  const toLabel = endpoint(look.toAgent, look.toModel, look.toModelLabel)
-  const label = t(
-    'components.native-chat.notices.harnessSwitched',
-    'Switched from {{from}} to {{to}}',
-    { from: fromLabel, to: toLabel }
-  )
+  const { fromLabel, toLabel, label } = nativeChatHarnessSwitchLabels(look, t)
   // A bot-wide change made outside this chat did not stay in this chat.
   const thisChatOnly =
     botScope && (!origin || origin.via === 'composer')

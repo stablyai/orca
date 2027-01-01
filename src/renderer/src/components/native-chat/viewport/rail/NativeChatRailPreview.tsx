@@ -13,7 +13,7 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { shallow } from '@/store/shallow'
 import type { NativeChatRailItem } from './native-chat-message-rail-items'
-import { nativeChatRailItemLabel } from './native-chat-rail-item-label'
+import { nativeChatRailPrompt, nativeChatRailSwitchLabel } from './native-chat-rail-item-label'
 import { NativeChatRailSearch, type RailSearch } from './NativeChatRailSearch'
 import { nativeChatRailRowDisplay, type NativeChatRailResult } from './native-chat-rail-filter'
 
@@ -246,8 +246,8 @@ function PreviewReel({
     const trail = slides.slice(-TRAIL_SIZE).filter((slide) => slide.position !== position)
     setSlides([...trail, { item, index, reply, position }])
   }
-  const label = (row: NativeChatRailItem, rowIndex: number): React.ReactNode => {
-    const text = nativeChatRailItemLabel(row, t)
+  const prompt = (row: NativeChatRailItem, rowIndex: number): React.ReactNode => {
+    const text = nativeChatRailPrompt(row, t)
     const result = matches?.[rowIndex]
     if (!result?.match || result.item.id !== row.id) {
       return text
@@ -264,6 +264,28 @@ function PreviewReel({
           {display.text.slice(mark.start, mark.end)}
         </mark>
         {display.text.slice(mark.end)}
+      </>
+    )
+  }
+  const label = (row: NativeChatRailItem, rowIndex: number): React.ReactNode => {
+    const change = nativeChatRailSwitchLabel(row, t)
+    if (!change) {
+      return prompt(row, rowIndex)
+    }
+    return (
+      <>
+        <span className="sr-only">{change.label} </span>
+        <span
+          aria-hidden
+          dir="ltr"
+          className={cn(
+            'mr-1.5 inline-block truncate align-bottom text-xs font-medium text-theme-accent',
+            rowIndex === index ? 'max-w-full' : 'max-w-1/2'
+          )}
+        >
+          {change.text}
+        </span>
+        {prompt(row, rowIndex)}
       </>
     )
   }
