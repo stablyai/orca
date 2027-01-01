@@ -8,12 +8,12 @@ import {
   linearAssignedIssueListRead,
   linearIssueSearchRead
 } from '../providers/mobile-task-source-search-operations'
+import { throwLinearReadFailure } from '../providers/linear/linear-issue-read-failure'
 import { GITHUB_REPO_CONCURRENCY, GITLAB_PER_PAGE, LINEAR_LIMIT } from './mobile-tasks-options'
 import type { GitLabWorkItem, RepoSummary } from '../mobile-tasks-provider-detail-types'
 import { LINEAR_ISSUE_LIST_MAX_TEAM_IDS } from '../../../../src/shared/linear/issue-attribute-filter'
 import type { JiraIssueFilter } from '../../../../src/shared/jira/jira-types'
 import type { GitLabFilter, GitLabView, LinearFilter } from '../mobile-tasks-view-state-types'
-import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import { buildPartialRepositoryNotice } from '../repositories/mobile-tasks-repository-presentation'
 import {
   createGitLabTask,
@@ -24,7 +24,7 @@ import {
   taskTime
 } from '../item-detail/mobile-tasks-item-mapping'
 import { sortLinearIssues } from '../item-detail/mobile-tasks-reviewer-linear'
-import type { TaskListSnapshot } from '../screen-state/task-queries'
+import type { TaskListSnapshot, UnreadRepo } from '../screen-state/task-queries'
 import type { GitHubItemsPageResult } from './github-work-item-list-fetch'
 import { initialGitHubStreamPagination } from './task-stream-pagination'
 import {
@@ -167,7 +167,7 @@ export async function readTaskListRows(
     const workspaceId = input.selectedLinearWorkspaceId ?? undefined
     const teamIds = linearTeamIdsForHost(input)
     const filter = input.linearFilter
-    const issues = normalizedQuery
+    const { items: issues, errors } = normalizedQuery
       ? linearIssueSearchRead.interpret(
           await linearIssueSearchRead.request(client, {
             query: normalizedQuery,
@@ -180,6 +180,10 @@ export async function readTaskListRows(
       : await readLinearIssueList(input, signal)
     const teams = input.selectedLinearTeamIds
     const filtered = teams.size > 0 ? issues.filter((issue) => teams.has(issue.team.id)) : issues
+    // A failed refresh must leave the last good list in the query cache. Keep usable partial rows.
+    if (filtered.length === 0) {
+      throwLinearReadFailure(errors)
+    }
     return { items: sortLinearIssues(filtered, input.linearOrderBy).map(createLinearTask) }
   }
   if (provider === 'github') {
@@ -225,14 +229,16 @@ export async function readTaskListRows(
         items: Omit<GitLabWorkItem, 'repoId' | 'repoName'>[]
         error?: { type?: string; message: string }
       }
-      if (envelope.error?.type && envelope.error.type !== 'not_found') {
-        return { items: [], error: envelope.error.message }
-      }
-      return { items: envelope.items.map((item) => createGitLabTask(repo, item)) }
+      const items = envelope.items.map((item) => createGitLabTask(repo, item))
+      const error =
+        envelope.error?.type && envelope.error.type !== 'not_found'
+          ? envelope.error.message
+          : undefined
+      return { items, error }
     } catch (err) {
       console.warn(`[mobile tasks] failed to fetch ${provider} work items`, repo.id, err)
       return {
-        items: [] as TaskItem[],
+        items: [],
         error:
           err instanceof Error
             ? err.message
@@ -240,22 +246,28 @@ export async function readTaskListRows(
       }
     }
   })
-  const unread = repos.flatMap((repo, index) =>
-    results[index]?.error ? [{ repoId: repo.id }] : []
-  )
-  if (unread.length === repos.length) {
-    throw new Error(
-      results.find((result) => result.error)?.error ??
-        translate('tasks.listErrors.loadGitLabTasksFailed', 'Failed to load GitLab tasks')
-    )
+  const unread = repos.flatMap<UnreadRepo>(({ id: repoId }, index) => {
+    const result = results[index]
+    if (!result?.error) {
+      return []
+    }
+    // GitLab reports one error for both lists. Only the successful list returned rows.
+    const fetched = result.items[0]?.source.type
+    return fetched ? [{ repoId, type: fetched === 'issue' ? 'mr' : 'issue' }] : [{ repoId }]
+  })
+  const items = results.flatMap((result) => result.items)
+  const allReposError = unread.length === repos.length ? results[0]?.error : undefined
+  if (allReposError && items.length === 0) {
+    throw new Error(allReposError)
   }
   return {
-    items: results
-      .flatMap((result) => result.items)
+    items: items
       .map((item) => ({ item, updatedAt: taskTime(item.updatedAt) }))
       .sort((a, b) => b.updatedAt - a.updatedAt)
       .map(({ item }) => item),
     unread,
-    notice: unread.length > 0 ? buildPartialRepositoryNotice(unread.length, repos.length) : ''
+    notice:
+      allReposError ??
+      (unread.length > 0 ? buildPartialRepositoryNotice(unread.length, repos.length) : '')
   }
 }

@@ -207,4 +207,15 @@ export const wslUsageSnapshotSchema = lazyZodSchema(() =>
     .strict()
 )
 
+/** How the account delivery a ready WSL host starts ended; later selection changes send nothing. */
+export const wslAccountDeliverySchema = lazyZodSchema(() =>
+  z
+    .object({
+      outcome: z.enum(['delivered', 'distro_stopped', 'unverifiable', 'host_too_old', 'error']),
+      since_ready_bucket: z.enum(['lt_1s', '1s_5s', 'gt_5s'])
+    })
+    .strict()
+)
+
+export type WslAccountDeliveryOutcome = z.infer<typeof wslAccountDeliverySchema>['outcome']
 export type WslUsageSnapshotProps = z.infer<typeof wslUsageSnapshotSchema>

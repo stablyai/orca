@@ -8,6 +8,8 @@ import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import { folderWorkspaceRemove, worktreeRemove } from '../host-screen-operations'
 
 type WorktreeRemoveHooks = {
+  /** The script version the user approved; the host runs no other. Older hosts strip it. */
+  approvedArchiveHash?: string
   runHooks: boolean
   allowFailedArchiveHook?: true
 }
@@ -73,7 +75,7 @@ type WorktreeRemoveOutcome =
   | {
       accepted: false
       kept?: WorktreeKeptCertainty
-      refusal?: { code: string; message: string }
+      refusal?: { code: string; message: string; data?: unknown }
     }
 
 /** Sends the delete to the row's host; a refusal carries the host's code and message. */

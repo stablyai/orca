@@ -18,24 +18,33 @@ export function registerBrowserRemoteViewerIpcBridge(): () => void {
     }
     setRemoteViewersForBrowserPage(event.browserPageId, event.hasRemoteViewers)
   })
-  const settle = (pages: string[]): void => {
-    if (disposed) {
-      return
-    }
-    hydrateBrowserRemoteViewerPages(pages)
-    for (const [page, viewed] of pending) {
-      setRemoteViewersForBrowserPage(page, viewed)
-    }
+  let generation = 0
+  const hydrate = (): void => {
+    const current = ++generation
+    hydrated = false
     pending.clear()
-    hydrated = true
+    const settle = (pages: string[]): void => {
+      if (disposed || current !== generation) {
+        return
+      }
+      hydrateBrowserRemoteViewerPages(pages)
+      for (const [page, viewed] of pending) {
+        setRemoteViewersForBrowserPage(page, viewed)
+      }
+      pending.clear()
+      hydrated = true
+    }
+    void (window.api.runtime.getBrowserRemoteViewerPages?.() ?? Promise.resolve([])).then(
+      settle,
+      () => settle([])
+    )
   }
-  void (window.api.runtime.getBrowserRemoteViewerPages?.() ?? Promise.resolve([])).then(
-    settle,
-    () => settle([])
-  )
+  const unsubscribeReady = window.api.agentStatus?.onBackendReady?.(hydrate)
+  hydrate()
   return () => {
     disposed = true
     pending.clear()
+    unsubscribeReady?.()
     unsubscribe?.()
   }
 }
