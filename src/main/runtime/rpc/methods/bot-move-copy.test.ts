@@ -7,7 +7,14 @@ import { botsRootFolder } from '../../../bots/workspaces/bot-home'
 import type { RpcContext } from '../core'
 import { changedInMovingBot, packBot } from './bot-move-copy'
 
-const mocks = vi.hoisted(() => ({ records: vi.fn(async () => ({})) }))
+const mocks = vi.hoisted(() => ({
+  records: vi.fn(async () => ({})),
+  cleanUp: vi.fn(async () => ({}))
+}))
+vi.mock('../../../native-chat/agent-session-journal/forks/chat-move-file', async (load) => ({
+  ...(await load<Record<string, unknown>>()),
+  removeUnusedTransfers: () => mocks.cleanUp()
+}))
 vi.mock('../../../bots/move/bot-move-records', () => ({
   movedRecordStores: () => ({ store: { listAutomations: () => [] } }),
   readMovingRecords: async () => mocks.records()
@@ -66,16 +73,32 @@ it('knows the last copy of each of two bots that move at once', async () => {
 })
 
 // The driver went on without it: what changed since the newer copy would be looked for in the old one.
-it('forgets a copy that ends only after a newer one began', async () => {
-  const { ctx, homes, moves, pack } = twoBots()
-  const hung = Promise.withResolvers<object>()
-  mocks.records.mockClear()
-  mocks.records.mockImplementationOnce(() => hung.promise)
-  const late = pack(moves[0]!)
-  await vi.waitFor(() => expect(mocks.records).toHaveBeenCalled())
-  writeFileSync(join(homes[0]!, 'MEMORY.md'), 'two')
-  await pack(moves[0]!, 2)
-  hung.resolve({ of: 'the old copy' })
-  await expect(late).rejects.toThrow('changed')
-  expect(await changedInMovingBot(ctx, moves[0]!)).toEqual({ files: [], records: [] })
+it.each(['records', 'cleanUp'] as const)(
+  'forgets a copy that ends only after a newer one began, when it hangs at its %s',
+  async (at) => {
+    const { ctx, homes, moves, pack } = twoBots()
+    const hung = Promise.withResolvers<void>()
+    mocks[at].mockClear()
+    mocks[at].mockImplementationOnce(async () => {
+      await hung.promise
+      return {}
+    })
+    const late = pack(moves[0]!)
+    await vi.waitFor(() => expect(mocks[at]).toHaveBeenCalled())
+    await pack(moves[0]!, 2)
+    // The other computer doesn't have this, and only the comparison can say so.
+    writeFileSync(join(homes[0]!, 'MEMORY.md'), 'two')
+    hung.resolve()
+    await expect(late).rejects.toThrow('changed')
+    expect(await changedInMovingBot(ctx, moves[0]!)).toEqual({ files: ['MEMORY.md'], records: [] })
+  }
+)
+
+it('compares a bot with no copy of an earlier try', async () => {
+  const { ctx, moves, pack } = twoBots()
+  await pack(moves[0]!)
+  const next = { ...moves[0]!, moveId: moves[1]!.moveId }
+  expect(await changedInMovingBot(ctx, next)).toBeNull()
+  await pack(next, 2)
+  expect(await changedInMovingBot(ctx, next)).toEqual({ files: [], records: [] })
 })
