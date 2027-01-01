@@ -51,6 +51,7 @@ import {
 } from './file-explorer-delete-undo-snapshot'
 import { translate } from '@/i18n/i18n'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { getRelativePathInsideWorktree } from '@/runtime/files/runtime-file-routing'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 
 type UseFileDeletionParams = {
@@ -145,12 +146,19 @@ export function useFileDeletion({
             }
 
             const parentDir = dirname(node.path)
+            // The folder's root can move while a dialog waits; read the same file that is deleted.
+            const snapshotFile = {
+              ...node,
+              relativePath:
+                getRelativePathInsideWorktree(fileContext.worktreePath, node.path) ??
+                node.relativePath
+            }
             // Snapshot before deletion, but record undo only after success to avoid poisoning the stack.
             // A link's read returns its target's text; writing that back would replace the link with a copy.
             const undoSnapshot =
               node.isDirectory || node.isSymlink
                 ? null
-                : await readDeleteUndoSnapshot(fileContext, node)
+                : await readDeleteUndoSnapshot(fileContext, snapshotFile)
 
             operationGuard.assertCurrent()
             const deletion = await deleteWithPermanentFallback({
@@ -198,7 +206,7 @@ export function useFileDeletion({
                     operationGuard.assertCurrent()
                   )
                   await settleDeletionEditors(editors)
-                  await assertRestoredFileUnchanged(currentContext(), node, undoSnapshot)
+                  await assertRestoredFileUnchanged(currentContext(), snapshotFile, undoSnapshot)
                   await deleteRuntimePath(currentContext(), node.path, node.isDirectory, {
                     permanent
                   })
