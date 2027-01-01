@@ -2,9 +2,12 @@ const COMPUTER_AWAKE_MODES = ['on', 'off', 'auto'] as const
 
 export type ComputerAwakeMode = (typeof COMPUTER_AWAKE_MODES)[number]
 
+export type ComputerAwakeReason = 'manual' | 'agent' | 'terminal'
+
 export type ComputerAwakeStatus = {
   mode: ComputerAwakeMode
   active: boolean
+  reasons?: readonly ComputerAwakeReason[]
 }
 
 export function normalizeComputerAwakeMode(

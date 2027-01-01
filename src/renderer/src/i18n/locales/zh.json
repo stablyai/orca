@@ -2257,6 +2257,16 @@
       "keywordScreen": "屏幕",
       "keywordLock": "锁定"
     },
+    "keepAwakeTerminalProcesses": {
+      "title": "终端进程运行时保持唤醒",
+      "description": "当本地 Orca 终端中有活动命令或后台进程运行时，防止电脑因空闲进入睡眠。空闲的 Shell 不会阻止电脑睡眠。",
+      "menuLabel": "终端进程运行时",
+      "menuDescription": "存在活动终端进程时保持唤醒",
+      "keywordProcess": "进程",
+      "keywordProcesses": "多个进程",
+      "keywordCommand": "命令",
+      "keywordBackground": "后台"
+    },
     "shareSkills": {
       "teamDisabled": "你的团队已关闭技能分享功能",
       "hostReadFailed": "无法从 {{host}} 加载技能发布设置。",
@@ -6685,7 +6695,12 @@
             "tooltipOn": "保持电脑唤醒：开启",
             "tooltipAutoActive": "保持电脑唤醒：生效中",
             "tooltipAutoIdle": "保持电脑唤醒：空闲",
-            "tooltipOff": "保持电脑唤醒：关闭"
+            "tooltipOff": "保持电脑唤醒：关闭",
+            "terminalsLabel": "终端",
+            "tooltipActiveAgents": "保持电脑唤醒：生效中（智能体）",
+            "tooltipActiveTerminals": "保持电脑唤醒：生效中（终端进程）",
+            "tooltipActiveAgentsAndTerminals": "保持电脑唤醒：生效中（智能体和终端进程）",
+            "offDescriptionWithTerminals": "终端空闲时允许系统正常进入睡眠状态"
           },
           "StatusBar": {
             "9659e38343": "端口",

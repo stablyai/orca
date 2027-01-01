@@ -34,6 +34,7 @@ export function forwardFocusAndWslSignalsToBackend(
   const notify = (
     channel:
       | 'wsl:desktopState'
+      | 'terminalProcessAwake:desktopState'
       | typeof BACKEND_WINDOW_FOCUSED_NOTIFY_CHANNEL
       | typeof BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL,
     args: unknown[]
@@ -51,15 +52,35 @@ export function forwardFocusAndWslSignalsToBackend(
   }
   const onFocus = (): void => notify(BACKEND_WINDOW_FOCUSED_NOTIFY_CHANNEL, [])
   app.on('browser-window-focus', onFocus)
-  if (process.platform !== 'win32') {
-    return () => {
-      app.off('browser-window-focus', onFocus)
+  const awake = state.agentAwakeService
+  let disposed = false
+  let terminalAwakeEnabled = awake?.isTerminalProcessAwakeEnabled() === true
+  const syncTerminalAwake = (): void => {
+    if (!disposed && backend.getConnectionState().connected) {
+      notify('terminalProcessAwake:desktopState', [terminalAwakeEnabled])
     }
   }
-  const awake = state.agentAwakeService
+  const stopTerminalAwakePolicy = awake?.subscribeTerminalProcessAwakeEnabled((enabled) => {
+    terminalAwakeEnabled = enabled
+    syncTerminalAwake()
+  })
+  const stopTerminalAwakeConnection = backend.onConnectionStateChanged(({ connected }) => {
+    if (connected) {
+      syncTerminalAwake()
+    }
+  })
+  syncTerminalAwake()
+  const stopCommon = (): void => {
+    disposed = true
+    app.off('browser-window-focus', onFocus)
+    stopTerminalAwakePolicy?.()
+    stopTerminalAwakeConnection()
+  }
+  if (process.platform !== 'win32') {
+    return stopCommon
+  }
   let auto = awake?.getStatus().mode === 'auto'
   let painted = false
-  let disposed = false
   const sync = (): void => {
     if (!disposed && backend.getConnectionState().connected) {
       notify('wsl:desktopState', [painted, auto, wslHostsAcceptNewWork()])
@@ -87,8 +108,7 @@ export function forwardFocusAndWslSignalsToBackend(
     notify(BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL, [distro, kind])
   )
   return () => {
-    app.off('browser-window-focus', onFocus)
-    disposed = true
+    stopCommon()
     stopPolicy()
     stopAwake?.()
     stopConnection()

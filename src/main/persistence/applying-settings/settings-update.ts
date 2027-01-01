@@ -87,6 +87,10 @@ export function updateSettings(
     sanitizedUpdates.windowBackgroundBlur = windowMaterial !== 'off'
   }
   // Normalize at the store boundary so every writer rejects truthy non-booleans.
+  if ('keepComputerAwakeWhileTerminalProcessesRun' in updates) {
+    sanitizedUpdates.keepComputerAwakeWhileTerminalProcessesRun =
+      updates.keepComputerAwakeWhileTerminalProcessesRun === true
+  }
   if ('keepScreenOn' in updates) {
     sanitizedUpdates.keepScreenOn = updates.keepScreenOn === true
   }

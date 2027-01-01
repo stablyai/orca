@@ -174,6 +174,7 @@ export const BACKEND_CORE_IPC_HOST_SEND_CHANNELS = [
   'agentStatus:legacyWorkerTerminalRecovery',
   'agentStatus:restartOffersChanged',
   'agentStatus:awakeLease',
+  'terminalProcessAwake:count',
   'preflight:wslDistroRunning',
   ...BACKEND_ACCOUNTS_HOST_SEND_CHANNELS,
   ...BACKEND_LIMITS_HOST_SEND_CHANNELS,

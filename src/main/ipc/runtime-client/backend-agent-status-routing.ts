@@ -135,5 +135,11 @@ export function routeAgentStatusHostSend(channel: string, args: unknown[]): bool
     }
     return true
   }
+  if (channel === 'terminalProcessAwake:count') {
+    if (typeof args[0] === 'number') {
+      state.agentAwakeService?.setActiveTerminalProcessCount(args[0])
+    }
+    return true
+  }
   return false
 }

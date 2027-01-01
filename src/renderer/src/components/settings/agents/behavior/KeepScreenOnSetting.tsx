@@ -26,10 +26,11 @@ export function KeepScreenOnSetting({
   const needsScreenOn = useComputerNeedsScreenOn()
   const awakeOff =
     blocked ||
-    normalizeComputerAwakeMode(
+    (normalizeComputerAwakeMode(
       settings.computerAwakeMode,
       settings.keepComputerAwakeWhileAgentsRun
-    ) === 'off'
+    ) === 'off' &&
+      settings.keepComputerAwakeWhileTerminalProcessesRun !== true)
   const title = getKeepScreenOnTitle(t)
   const description = getKeepScreenOnDescription(needsScreenOn, t)
 

@@ -30,6 +30,7 @@ export const BACKEND_RUNTIME_CONTROL_NOTIFY_CHANNELS = [
   NOTIFICATION_PHONE,
   'window:visibility',
   'wsl:desktopState',
+  'terminalProcessAwake:desktopState',
   BACKEND_SYSTEM_APPEARANCE_NOTIFY_CHANNEL,
   'system:presence',
   BACKEND_WINDOW_FOCUSED_NOTIFY_CHANNEL,

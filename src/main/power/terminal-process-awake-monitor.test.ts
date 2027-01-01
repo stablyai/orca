@@ -1,0 +1,251 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  clientOnlyUnverifiableInspection,
+  type TerminalProcessInspection
+} from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
+import {
+  hasActiveTerminalProcess,
+  TerminalProcessAwakeMonitor
+} from './terminal-process-awake-monitor'
+
+describe('hasActiveTerminalProcess', () => {
+  it('returns false for idle interactive shells across platforms and for unverifiable inspections', () => {
+    const idleCases: TerminalProcessInspection[] = [
+      {
+        foregroundProcess: 'zsh',
+        hasChildProcesses: false,
+        childProcessEvidence: 'no-children',
+        idleShellProven: true
+      },
+      { foregroundProcess: 'bash', hasChildProcesses: false, childProcessEvidence: 'no-children' },
+      { foregroundProcess: 'fish', hasChildProcesses: false },
+      { foregroundProcess: 'sh', hasChildProcesses: false, childProcessEvidence: 'no-children' },
+      {
+        foregroundProcess: 'pwsh.exe',
+        hasChildProcesses: false,
+        childProcessEvidence: 'no-children'
+      },
+      {
+        foregroundProcess: 'powershell.exe',
+        hasChildProcesses: false,
+        childProcessEvidence: 'no-children'
+      },
+      {
+        foregroundProcess: 'cmd.exe',
+        hasChildProcesses: false,
+        childProcessEvidence: 'no-children'
+      },
+      { foregroundProcess: null, hasChildProcesses: false, childProcessEvidence: 'no-children' },
+      { foregroundProcess: 'zsh', hasChildProcesses: true, childProcessEvidence: 'unverifiable' },
+      clientOnlyUnverifiableInspection('terminal_gone'),
+      clientOnlyUnverifiableInspection('timeout')
+    ]
+
+    for (const inspection of idleCases) {
+      expect(hasActiveTerminalProcess(inspection)).toBe(false)
+    }
+  })
+
+  it('returns true for active foreground commands and background child processes under shells', () => {
+    const activeCases: TerminalProcessInspection[] = [
+      { foregroundProcess: 'npm', hasChildProcesses: true, childProcessEvidence: 'children' },
+      { foregroundProcess: 'cargo', hasChildProcesses: true, childProcessEvidence: 'children' },
+      { foregroundProcess: 'python3', hasChildProcesses: true, childProcessEvidence: 'children' },
+      { foregroundProcess: 'node', hasChildProcesses: true, childProcessEvidence: 'children' },
+      // `exec sleep 60` replaces the shell so there are no child processes beneath it.
+      { foregroundProcess: 'sleep', hasChildProcesses: false, childProcessEvidence: 'no-children' },
+      // Background job (`sleep 600 &`) returns prompt to zsh while keeping a child alive.
+      { foregroundProcess: 'zsh', hasChildProcesses: true, childProcessEvidence: 'children' },
+      { foregroundProcess: 'pwsh.exe', hasChildProcesses: true, childProcessEvidence: 'children' },
+      // Legacy provider without childProcessEvidence still reports hasChildProcesses.
+      { foregroundProcess: 'bash', hasChildProcesses: true }
+    ]
+
+    for (const inspection of activeCases) {
+      expect(hasActiveTerminalProcess(inspection)).toBe(true)
+    }
+  })
+
+  it('does not treat idle interactive agent CLIs as generic running terminal processes', () => {
+    expect(
+      hasActiveTerminalProcess({
+        foregroundProcess: 'claude',
+        hasChildProcesses: true,
+        childProcessEvidence: 'children'
+      })
+    ).toBe(false)
+    expect(
+      hasActiveTerminalProcess({
+        foregroundProcess: 'codex',
+        hasChildProcesses: true,
+        childProcessEvidence: 'children'
+      })
+    ).toBe(false)
+  })
+})
+
+describe('TerminalProcessAwakeMonitor', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('does zero inspections and schedules zero timers when disabled or when zero local terminals exist', async () => {
+    let localPtys = ['pty-1']
+    const inspectPty = vi.fn(async (): Promise<TerminalProcessInspection> => ({
+      foregroundProcess: 'npm',
+      hasChildProcesses: true,
+      childProcessEvidence: 'children'
+    }))
+    const reported: number[] = []
+    const monitor = new TerminalProcessAwakeMonitor({
+      listLocalPtyIds: () => localPtys,
+      inspectPty,
+      onActiveCountChanged: (count) => reported.push(count)
+    })
+
+    try {
+      monitor.noteTerminalsChanged()
+      monitor.noteTerminalActivity('pty-1')
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(inspectPty).not.toHaveBeenCalled()
+      expect(vi.getTimerCount()).toBe(0)
+      expect(reported).toEqual([])
+
+      // Enable with zero local terminals open -> still zero timers and zero inspections.
+      localPtys = []
+      monitor.setEnabled(true)
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(inspectPty).not.toHaveBeenCalled()
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      monitor.dispose()
+    }
+  })
+
+  it('engages on active terminal processes, ignores idle shells, and releases immediately on finish or exit', async () => {
+    const localPtys = new Set(['pty-1'])
+    const inspections = new Map<string, TerminalProcessInspection>([
+      [
+        'pty-1',
+        {
+          foregroundProcess: 'zsh',
+          hasChildProcesses: false,
+          childProcessEvidence: 'no-children',
+          idleShellProven: true
+        }
+      ]
+    ])
+    const reported: number[] = []
+    const monitor = new TerminalProcessAwakeMonitor({
+      listLocalPtyIds: () => [...localPtys],
+      inspectPty: async (ptyId) =>
+        inspections.get(ptyId) ?? clientOnlyUnverifiableInspection('terminal_gone'),
+      onActiveCountChanged: (count) => reported.push(count),
+      activePollMs: 10_000,
+      idleBackoffMs: [5_000, 10_000],
+      eventDebounceMs: 100
+    })
+
+    try {
+      monitor.setEnabled(true)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(reported).toEqual([])
+
+      // Process starts in pty-1.
+      inspections.set('pty-1', {
+        foregroundProcess: 'cargo',
+        hasChildProcesses: true,
+        childProcessEvidence: 'children'
+      })
+      monitor.noteTerminalActivity('pty-1')
+      await vi.advanceTimersByTimeAsync(100)
+      expect(reported).toEqual([1])
+
+      // Process finishes -> command activity triggers immediate re-inspection and release.
+      inspections.set('pty-1', {
+        foregroundProcess: 'zsh',
+        hasChildProcesses: false,
+        childProcessEvidence: 'no-children'
+      })
+      monitor.noteTerminalActivity('pty-1')
+      await vi.advanceTimersByTimeAsync(100)
+      expect(reported).toEqual([1, 0])
+
+      // Start another process, then close the terminal -> synchronous release & zero timers left.
+      inspections.set('pty-1', {
+        foregroundProcess: 'sleep',
+        hasChildProcesses: true,
+        childProcessEvidence: 'children'
+      })
+      monitor.noteTerminalActivity('pty-1')
+      await vi.advanceTimersByTimeAsync(100)
+      expect(reported).toEqual([1, 0, 1])
+
+      localPtys.delete('pty-1')
+      monitor.noteTerminalExited('pty-1')
+      expect(reported).toEqual([1, 0, 1, 0])
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      monitor.dispose()
+    }
+  })
+
+  it('prevents an in-flight inspection from resurrecting keep-awake after terminal exit, disable, or dispose', async () => {
+    const localPtys = new Set(['pty-1'])
+    let resolveInspection: ((value: TerminalProcessInspection) => void) | null = null
+    let abortedSignals = 0
+    const reported: number[] = []
+
+    const monitor = new TerminalProcessAwakeMonitor({
+      listLocalPtyIds: () => [...localPtys],
+      inspectPty: (_ptyId, signal) =>
+        new Promise<TerminalProcessInspection>((resolve) => {
+          signal.addEventListener('abort', () => {
+            abortedSignals += 1
+          })
+          resolveInspection = resolve
+        }),
+      onActiveCountChanged: (count) => reported.push(count)
+    })
+
+    try {
+      // Case 1: terminal exits while inspectPty is in flight.
+      monitor.setEnabled(true)
+      expect(resolveInspection).not.toBeNull()
+      localPtys.delete('pty-1')
+      monitor.noteTerminalExited('pty-1')
+      resolveInspection!({
+        foregroundProcess: 'npm',
+        hasChildProcesses: true,
+        childProcessEvidence: 'children'
+      })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(reported).toEqual([])
+      expect(vi.getTimerCount()).toBe(0)
+
+      // Case 2: setting toggles off while inspectPty is in flight.
+      localPtys.add('pty-2')
+      resolveInspection = null
+      monitor.noteTerminalsChanged()
+      await vi.advanceTimersByTimeAsync(150)
+      expect(resolveInspection).not.toBeNull()
+      monitor.setEnabled(false)
+      expect(abortedSignals).toBeGreaterThanOrEqual(1)
+      resolveInspection!({
+        foregroundProcess: 'npm',
+        hasChildProcesses: true,
+        childProcessEvidence: 'children'
+      })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(reported).toEqual([])
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      monitor.dispose()
+    }
+    expect(vi.getTimerCount()).toBe(0)
+  })
+})

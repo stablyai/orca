@@ -1753,6 +1753,16 @@
       "keywordScreen": "pantalla",
       "keywordLock": "bloqueo"
     },
+    "keepAwakeTerminalProcesses": {
+      "title": "Mantener activo mientras se ejecutan procesos en terminales",
+      "description": "Evita la suspensión por inactividad mientras haya comandos activos o procesos en segundo plano en los terminales locales de Orca. Los shells inactivos no mantendrán activo este equipo.",
+      "menuLabel": "Mientras se ejecutan procesos en terminales",
+      "menuDescription": "Mantener activo para procesos de terminal en ejecución",
+      "keywordProcess": "proceso",
+      "keywordProcesses": "procesos",
+      "keywordCommand": "comando",
+      "keywordBackground": "segundo plano"
+    },
     "artifacts": {
       "teamDisabled": "Tu equipo desactivó el uso compartido de artefactos.",
       "hostReadFailed": "No se pudo cargar desde {{host}} la configuración de publicación de artefactos.",
@@ -6797,7 +6807,12 @@
             "tooltipOff": "Mantener el equipo activo: Desactivado",
             "onDescription": "Mantener el equipo activo en todo momento",
             "autoDescription": "Mantener el equipo activo mientras un agente está trabajando",
-            "offDescription": "Permitir que el sistema entre en suspensión normalmente"
+            "offDescription": "Permitir que el sistema entre en suspensión normalmente",
+            "terminalsLabel": "Terminales",
+            "tooltipActiveAgents": "Mantener el equipo activo: Activo (Agentes)",
+            "tooltipActiveTerminals": "Mantener el equipo activo: Activo (Procesos de terminal)",
+            "tooltipActiveAgentsAndTerminals": "Mantener el equipo activo: Activo (Agentes y procesos de terminal)",
+            "offDescriptionWithTerminals": "Permitir la suspensión normal del sistema cuando los terminales estén inactivos"
           },
           "StatusBar": {
             "9659e38343": "Puertos",

@@ -1921,6 +1921,16 @@
       "keywordScreen": "画面",
       "keywordLock": "ロック"
     },
+    "keepAwakeTerminalProcesses": {
+      "title": "ターミナルのプロセス実行中はスリープさせない",
+      "description": "ローカルの Orca ターミナルでアクティブなコマンドまたはバックグラウンドプロセスが実行されている間、アイドルスリープを防ぎます。待機中のシェルではスリープを防止しません。",
+      "menuLabel": "ターミナルのプロセス実行中",
+      "menuDescription": "実行中のターミナルプロセスがある間はスリープさせない",
+      "keywordProcess": "プロセス",
+      "keywordProcesses": "プロセス一覧",
+      "keywordCommand": "コマンド",
+      "keywordBackground": "バックグラウンド"
+    },
     "artifacts": {
       "teamDisabled": "アーティファクトの共有はチームによってオフにされています。",
       "hostReadFailed": "{{host}} からアーティファクトの公開設定を読み込めませんでした。",
@@ -6683,7 +6693,12 @@
             "tooltipOff": "コンピュータをスリープさせない: オフ",
             "onDescription": "このコンピュータを常にスリープさせない",
             "autoDescription": "Agent の作業中はスリープさせない",
-            "offDescription": "通常のシステムスリープを許可する"
+            "offDescription": "通常のシステムスリープを許可する",
+            "terminalsLabel": "ターミナル",
+            "tooltipActiveAgents": "コンピュータをスリープさせない: アクティブ (Agent)",
+            "tooltipActiveTerminals": "コンピュータをスリープさせない: アクティブ (ターミナルプロセス)",
+            "tooltipActiveAgentsAndTerminals": "コンピュータをスリープさせない: アクティブ (Agent とターミナルプロセス)",
+            "offDescriptionWithTerminals": "ターミナルが待機中の場合は通常のシステムスリープを許可する"
           },
           "StatusBar": {
             "9659e38343": "ポート",

@@ -7,6 +7,10 @@ import {
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { AGENT_AWAKE_SEARCH_ENTRY_ID, getAgentAwakeSearchEntry } from './behavior/agent-awake-copy'
 import {
+  getTerminalProcessAwakeSearchEntry,
+  TERMINAL_PROCESS_AWAKE_SEARCH_ENTRY_ID
+} from './behavior/terminal-process-awake-copy'
+import {
   getKeepScreenOnSearchEntry,
   KEEP_SCREEN_ON_SEARCH_ENTRY_ID
 } from './behavior/keep-screen-on-copy'
@@ -225,6 +229,7 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
     keywords: getAgentGeneratedTabTitlesSearchKeywords()
   },
   getAgentAwakeSearchEntry(),
+  getTerminalProcessAwakeSearchEntry(),
   getKeepScreenOnSearchEntry(),
   getDefaultAgentSearchEntry(),
   {
@@ -295,6 +300,7 @@ export function getAgentsPaneSearchEntries({
 }: AgentsPaneSearchOptions = {}) {
   const hiddenRules: readonly (readonly [boolean, string])[] = [
     [!includeAgentAwake, AGENT_AWAKE_SEARCH_ENTRY_ID],
+    [!includeAgentAwake, TERMINAL_PROCESS_AWAKE_SEARCH_ENTRY_ID],
     [!includeAgentAwake, KEEP_SCREEN_ON_SEARCH_ENTRY_ID],
     [!includeDeleteAgentHistory, DELETE_AGENT_HISTORY_SEARCH_ENTRY_ID],
     [!includeDeleteAgentHistory, DELETE_ORCA_CHATS_SEARCH_ENTRY_ID],

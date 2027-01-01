@@ -66,6 +66,8 @@ export type TerminalOutput = {
   /** The PTY's last lines, read while its record exists: an exit prunes it before any async read. */
   readPtyLastOutput(ptyId: string | null | undefined): string | undefined
   onTitleAgentStatusChanged(): void
+  subscribeCommandActivity(listener: (ptyId: string) => void): () => void
+  notifyCommandActivity(ptyId: string): void
 }
 
 export type TerminalOutputDeps = {

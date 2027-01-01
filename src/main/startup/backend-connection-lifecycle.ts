@@ -126,6 +126,7 @@ export function installBackendConnectionLifecycle(args: {
       clearClosedMainEffectDelegateState()
       state.agentAwakeService?.setStatuses([])
       state.agentAwakeService?.clearWslHostStatuses()
+      state.agentAwakeService?.setActiveTerminalProcessCount(0)
       if (next.unavailable && !state.isQuitting) {
         disableDesktopCoreOwnerAfterBackendUnavailable()
       }

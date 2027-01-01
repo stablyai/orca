@@ -96,6 +96,7 @@ export class TerminalTitleTrackers {
         onCommandStarted: () => {
           this.shellCommandMarks.noteStarted(ptyId)
           agents.openCodeRunLifetime.onCommandStarted(ptyId)
+          this.deps.output.notifyCommandActivity(ptyId)
         },
         onCommandFinished: (exitCode) => this.shellCommandMarks.noteFinished(ptyId, exitCode),
         onBell: () => record({ kind: 'bell' }),

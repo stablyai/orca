@@ -15,7 +15,10 @@ import { registerBackendPluginHandlers } from './backend-plugins-ipc-registratio
 import { registerBackendAccountsIpcHandlers } from './backend-accounts-ipc-registration'
 import { registerBackendCatalogIpcHandlers } from './backend-catalog-ipc-registration'
 import type { BackendCoreIpcHost } from './backend-core-ipc-host'
-import { registerBackendCoreIpcHandlers } from './backend-core-ipc-registration'
+import {
+  installBackendTerminalProcessAwake,
+  registerBackendCoreIpcHandlers
+} from './backend-core-ipc-registration'
 import { registerBackendSpeech } from './backend-desktop-groups-ipc-registration'
 import { registerBackendUninstall } from './backend-uninstall-ipc-registration'
 import { registerBackendDesktopCoreCalls } from './backend-desktop-core-ipc-registration'
@@ -104,6 +107,7 @@ export async function registerBackendIpcRows(
 
   registerCleanup(installBackendTeamRulesFeed(notifyHost))
   registerCleanup(installBackendWindowBroadcast(hostSend))
+  registerCleanup(installBackendTerminalProcessAwake(runtime, coreIpcHost.registrar, hostSend))
   registerBackendEphemeralVmHandlers(ipcOptions)
   if (services.plugins) {
     registerBackendPluginHandlers(services.plugins, store, coreIpcHost.registrar)

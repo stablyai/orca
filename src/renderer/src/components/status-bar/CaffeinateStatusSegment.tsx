@@ -14,8 +14,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
-import { translate } from '@/i18n/i18n'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import {
   getAgentAwakeModeLabel,
   getAgentAwakeTitle
@@ -23,46 +22,22 @@ import {
 import {
   computerAwakeSettingsForMode,
   normalizeComputerAwakeMode,
-  type ComputerAwakeMode,
+  type ComputerAwakeReason,
   type ComputerAwakeStatus
 } from '#shared/app-lifecycle/computer-awake-mode'
+import { formatCaffeinateStatusText, formatCaffeinateTooltip } from './caffeinate-status-display'
 import { KeepScreenOnMenuItem } from './KeepScreenOnMenuItem'
+import { TerminalProcessAwakeMenuItem } from './TerminalProcessAwakeMenuItem'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './composition/status-bar-context-menu-policy'
 import { appStoreActions } from '@/store/actions'
 
+const EMPTY_REASONS: readonly ComputerAwakeReason[] = []
+const MANUAL_REASONS: readonly ComputerAwakeReason[] = ['manual']
+
 const INACTIVE_STATUS: ComputerAwakeStatus = {
   mode: 'off',
-  active: false
-}
-
-function activityLabel(active: boolean, t: Translate = translate): string {
-  return active
-    ? t('auto.components.status.bar.CaffeinateStatusSegment.active', 'Active')
-    : t('auto.components.status.bar.CaffeinateStatusSegment.inactive', 'Inactive')
-}
-
-function tooltipLabel(mode: ComputerAwakeMode, active: boolean, t: Translate = translate): string {
-  if (mode === 'on') {
-    return t(
-      'auto.components.status.bar.CaffeinateStatusSegment.tooltipOn',
-      'Keep computer awake: On'
-    )
-  }
-  if (mode === 'auto') {
-    return active
-      ? t(
-          'auto.components.status.bar.CaffeinateStatusSegment.tooltipAutoActive',
-          'Keep computer awake: Active'
-        )
-      : t(
-          'auto.components.status.bar.CaffeinateStatusSegment.tooltipAutoIdle',
-          'Keep computer awake: Idle'
-        )
-  }
-  return t(
-    'auto.components.status.bar.CaffeinateStatusSegment.tooltipOff',
-    'Keep computer awake: Off'
-  )
+  active: false,
+  reasons: EMPTY_REASONS
 }
 
 export function CaffeinateStatusSegment(): React.JSX.Element | null {
@@ -73,6 +48,10 @@ export function CaffeinateStatusSegment(): React.JSX.Element | null {
       settings?.computerAwakeMode,
       settings?.keepComputerAwakeWhileAgentsRun
     )
+  )
+  const keepAwakeForTerminals = useAppStoreKey(
+    'settings',
+    (settings) => settings?.keepComputerAwakeWhileTerminalProcessesRun === true
   )
   const updateSettings = appStoreActions.updateSettings
   const [serviceStatus, setServiceStatus] = useState<ComputerAwakeStatus>(INACTIVE_STATUS)
@@ -105,8 +84,14 @@ export function CaffeinateStatusSegment(): React.JSX.Element | null {
   const mode = serviceStatus.mode === configuredMode ? serviceStatus.mode : configuredMode
   const active =
     serviceStatus.mode === configuredMode ? serviceStatus.active : configuredMode === 'on'
+  const reasons =
+    serviceStatus.mode === configuredMode
+      ? (serviceStatus.reasons ?? EMPTY_REASONS)
+      : configuredMode === 'on'
+        ? MANUAL_REASONS
+        : EMPTY_REASONS
   const title = getAgentAwakeTitle(t)
-  const statusText = `${getAgentAwakeModeLabel(mode, t)} · ${activityLabel(active, t)}`
+  const statusText = formatCaffeinateStatusText(mode, active, keepAwakeForTerminals, t)
   const ariaLabel = t(
     'auto.components.status.bar.CaffeinateStatusSegment.ariaLabel',
     '{{title}}, {{status}}',
@@ -134,7 +119,7 @@ export function CaffeinateStatusSegment(): React.JSX.Element | null {
           </DropdownMenuTrigger>
         </TooltipTrigger>
         <TooltipContent side="top" sideOffset={6}>
-          {tooltipLabel(mode, active, t)}
+          {formatCaffeinateTooltip(mode, active, reasons, keepAwakeForTerminals, t)}
         </TooltipContent>
       </Tooltip>
       <DropdownMenuContent
@@ -176,16 +161,22 @@ export function CaffeinateStatusSegment(): React.JSX.Element | null {
             <span className="flex flex-col">
               <span>{getAgentAwakeModeLabel('off', t)}</span>
               <span className="text-[11px] font-normal text-muted-foreground">
-                {t(
-                  'auto.components.status.bar.CaffeinateStatusSegment.offDescription',
-                  'Allow normal system sleep behavior'
-                )}
+                {keepAwakeForTerminals
+                  ? t(
+                      'auto.components.status.bar.CaffeinateStatusSegment.offDescriptionWithTerminals',
+                      'Allow normal system sleep when terminals are idle'
+                    )
+                  : t(
+                      'auto.components.status.bar.CaffeinateStatusSegment.offDescription',
+                      'Allow normal system sleep behavior'
+                    )}
               </span>
             </span>
           </DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
-        <KeepScreenOnMenuItem awakeOff={mode === 'off'} />
+        <TerminalProcessAwakeMenuItem />
+        <KeepScreenOnMenuItem awakeOff={mode === 'off' && !keepAwakeForTerminals} />
       </DropdownMenuContent>
     </DropdownMenu>
   )

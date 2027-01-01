@@ -30,6 +30,7 @@ import {
 import { getPtyIdForPaneKey } from '../pty/pane/key-state'
 import type { Store } from '../persistence/loading-store/store'
 import { bindAgentAwakeToHookStatus } from '../power/agent-awake-hook-status-binding'
+import { bindTerminalProcessAwakeToRuntime } from '../runtime/terminal/lifecycle/terminal-process-awake-binding'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { registerLazyBackendIpcGroup } from './backend-core-ipc-host'
 import type { BackendCoreHost, BackendExposedCoreServices } from './core-runtime'
@@ -168,6 +169,25 @@ export function installBackendAgentStatusPublisher(opts: {
     agentHookServer.setPaneStatusClearListener(null)
     setMigrationUnsupportedPtyListener(null)
   })
+}
+
+/** Connects backend's local registered terminals to main's AgentAwakeService while enabled. */
+export function installBackendTerminalProcessAwake(
+  runtime: OrcaRuntimeService,
+  registrar: AgentHookIpcRegistrar,
+  hostSend: RegisterBackendCoreIpcOptions['hostSend']
+): () => void {
+  const binding = bindTerminalProcessAwakeToRuntime(runtime, (count) => {
+    void hostSend(null, 'terminalProcessAwake:count', [count])
+  })
+  registrar.removeAllListeners?.('terminalProcessAwake:desktopState')
+  registrar.on('terminalProcessAwake:desktopState', (_event, enabled: unknown) => {
+    binding.setEnabled(enabled === true)
+  })
+  return () => {
+    registrar.removeAllListeners?.('terminalProcessAwake:desktopState')
+    binding.dispose()
+  }
 }
 
 /** Registers Row 7a IPC groups (automations, worktree hooks, AI Vault, agentStatus) in the desktop backend. */
