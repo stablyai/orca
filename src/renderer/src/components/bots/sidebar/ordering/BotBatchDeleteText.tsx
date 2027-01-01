@@ -54,7 +54,7 @@ function botComputersText(
     })
   )
   return t('bots.batchMenu.botsOnComputers', 'Bots to delete: {{names}}.', {
-    names: namesText(t, names)
+    names: names.join(', ')
   })
 }
 
@@ -173,6 +173,9 @@ export function BotBatchDeleteText({
   soFar: BotDeleteOutcomes | null
 }): React.JSX.Element {
   const t = useTranslate()
+  const computers = useAppStore(
+    useShallow((state) => asked.map(({ bot }) => selectBotComputerLabel(state, bot.hostId)))
+  )
   const names = asked.map(({ bot }) => bot.name)
   // Only the text for one bot has its name, and not for one on an older Orca.
   const named = asked.length === 1 && asked[0].plan !== null
