@@ -121,11 +121,9 @@ export function BrowserGuestAnnotateOverlays({
   const activeTool = toolSwitch?.activeTool ?? null
   const notesPageId = toolSwitch?.toolTargetId ?? grab.browserPageId ?? ''
   const documentOwner = toolSwitch?.drawOwner ?? notesPageId
-  const draftOwner = `${worktreeId}\n${documentOwner}\n${currentUrl?.split('#')[0] ?? ''}`
+  const draftOwner = `${worktreeId}\n${documentOwner}`
   // Picking more closes the card and moves its visual anchor, but continues the same draft.
   const [draftAnchor, setDraftAnchor] = useState<{ owner: string; key: string } | null>(null)
-  const [prevPendingDraftKey, setPrevPendingDraftKey] = useState<string | null>(null)
-  const [cardSession, setCardSession] = useState(0)
   const retainedDraftKey =
     draftAnchor &&
     activeTool === 'annotate' &&
@@ -143,22 +141,8 @@ export function BrowserGuestAnnotateOverlays({
     selectedPayloads,
     grab.cancelledByNavigation || !canPickElements
   )
-  const initialDraft = drafts.get(pendingDraftKey)
-  const ownerChanged = draftAnchor !== null && draftAnchor.owner !== draftOwner
-  const keySwitchedToExistingDraft =
-    prevPendingDraftKey !== null &&
-    pendingDraftKey !== null &&
-    prevPendingDraftKey !== pendingDraftKey &&
-    initialDraft !== undefined
-  if (prevPendingDraftKey !== pendingDraftKey) {
-    setPrevPendingDraftKey(pendingDraftKey)
-  }
   if (draftAnchor && retainedDraftKey === null) {
     setDraftAnchor(null)
-  }
-  if (ownerChanged || keySwitchedToExistingDraft) {
-    // A mounted card would write its local text into the next page or over an existing draft.
-    setCardSession((session) => session + 1)
   }
   if (activeTool !== 'annotate' && notesOpen) {
     setNotesOpen(false)
@@ -353,7 +337,6 @@ export function BrowserGuestAnnotateOverlays({
           )
         : null}
       <BrowserAnnotateSelectionOverlays
-        key={cardSession}
         activeTool={activeTool}
         notesPageId={notesPageId}
         worktreeId={worktreeId}
@@ -363,13 +346,15 @@ export function BrowserGuestAnnotateOverlays({
         guestSurfaceRef={guestSurfaceRef}
         browserOverlayViewport={browserOverlayViewport}
         pendingDraftKey={pendingDraftKey}
-        initialDraft={initialDraft}
+        initialDraft={drafts.get(pendingDraftKey)}
         onDraftChange={onPendingDraftChange}
         onClearDraft={drafts.remove}
         onPickMore={() => {
-          if (pendingDraftKey !== null) {
-            setDraftAnchor({ owner: draftOwner, key: pendingDraftKey })
-          }
+          setDraftAnchor(
+            pendingDraftKey !== null && drafts.get(pendingDraftKey)
+              ? { owner: draftOwner, key: pendingDraftKey }
+              : null
+          )
           grabAnnotations.handlePickMoreElements()
         }}
       />
