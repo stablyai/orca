@@ -129,6 +129,30 @@ it('opens the chat to a Member while it is shared, and ends what they have open 
   expect(savedShares(r)).toEqual([])
 })
 
+// A wrong reason would tell somebody of a chat that they never had, or that it was taken from them.
+it('names a chat as taken back only to a Member who had it, until it is shared with them again', async () => {
+  const r = await rig()
+  await saveTeam(r, team('member'))
+  const list = async (device: string) => JSON.stringify(await r.list(device))
+  await shareAs(r, 'owner-desk', O, [accountId])
+  await r.reveal('mate-member', O)
+  expect(await list('mate-member')).toContain(O)
+  expect(await list('mate-member')).not.toContain('chatsTakenBack')
+  await shareAs(r, 'owner-desk', O, [])
+  const takenBack = `"chatsTakenBack":["${O}"]`
+  const after = await list('mate-member')
+  expect(after).toContain(takenBack)
+  expect(after.replace(takenBack, '')).not.toContain(O)
+  expect(await list('other-desk')).not.toContain('chatsTakenBack')
+  await shareAs(r, 'owner-desk', O, [accountId])
+  expect(await list('mate-member')).not.toContain('chatsTakenBack')
+  // An Admin sees every chat, so losing one is no news of theirs.
+  await shareAs(r, 'owner-desk', O, [])
+  await saveTeam(r, team('admin'))
+  expect(await list('mate-member')).toContain(O)
+  expect(await list('mate-member')).not.toContain('chatsTakenBack')
+})
+
 it('counts for everyone who has the bot, and not again for somebody who lost it', async () => {
   const r = await rig()
   await saveTeam(r, team('member'))

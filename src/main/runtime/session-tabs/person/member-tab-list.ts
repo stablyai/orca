@@ -1,6 +1,7 @@
 import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { withoutSessionTabs } from '#shared/remote-runtime/session-graph/session-tabs-without'
 import { parsePersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
+import { wasChatTakenBack } from '../../../bots/team-share/bot-chat-shares'
 import { botShareSeesChat } from '../../../bots/team-share/bot-share-chats'
 import { isTeammateViewDevice } from '../../../bots/team-share/teammate-view-caller'
 import type { OrcaRuntimeService } from '../../orca-runtime'
@@ -24,7 +25,16 @@ export function withoutUnseenChats(
   const { botId, accountId } = person
   const scope = { kind: 'bot-share', botId, accountId, member: true } as const
   const unseen = frame.tabs.flatMap((tab) =>
-    tab.type === 'agent-session' && !botShareSeesChat(runtime, scope, tab.sessionId) ? [tab.id] : []
+    tab.type === 'agent-session' && !botShareSeesChat(runtime, scope, tab.sessionId) ? [tab] : []
   )
-  return unseen.length > 0 ? withoutSessionTabs(frame, new Set(unseen)) : frame
+  if (unseen.length === 0) {
+    return frame
+  }
+  const chatsTakenBack = unseen.flatMap(({ sessionId }) =>
+    wasChatTakenBack(runtime, sessionId, accountId) ? [sessionId] : []
+  )
+  return {
+    ...withoutSessionTabs(frame, new Set(unseen.map(({ id }) => id))),
+    ...(chatsTakenBack.length > 0 ? { chatsTakenBack } : {})
+  }
 }

@@ -40,7 +40,19 @@ function parseShare(row: ShareRow): BotChatShare {
 }
 
 export class BotChatShareStore {
+  /** Who lost which chat since this computer started; nobody hears of it later than that. */
+  private readonly lost = new Set<string>()
+
   constructor(private readonly db: Database.Database) {}
+
+  noteWhoLost(sessionId: string, who: Record<'gained' | 'lost', readonly string[]>): void {
+    who.gained.forEach((accountId) => this.lost.delete(`${sessionId}\0${accountId}`))
+    who.lost.forEach((accountId) => this.lost.add(`${sessionId}\0${accountId}`))
+  }
+
+  wasTakenBackFrom(accountId: string, sessionId: string): boolean {
+    return this.lost.has(`${sessionId}\0${accountId}`)
+  }
 
   /** The shared ones among these chats. */
   listBotChatShares(sessionIds: readonly string[]): Map<string, BotChatShare> {

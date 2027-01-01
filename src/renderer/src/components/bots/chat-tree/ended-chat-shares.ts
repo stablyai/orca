@@ -1,117 +1,100 @@
-// Chats shared with this account whose tab is open here: when one goes because it is shared no longer,
-// its bot's Home Chat says so, and opens if that tab was in front.
-import { botRefKey, callBotRpc, isSameBot, type BotRef } from '@/lib/bot-hosts'
+// Chats shared with this account that were taken back while their tab was open here. The bot's computer
+// says so in the tab list that no longer has the tab; the Home Chat then says it too, and opens if that
+// tab was in front.
 import { openBotHomeTab } from '@/lib/bot-home-open'
 import { readBots } from '@/lib/bot-catalog-snapshot'
+import { isSameBot, type BotRef } from '@/lib/bot-hosts'
+import { findBotForChatTab } from '@/lib/bots/workspaces/bot-workspace'
+import {
+  watchAppliedTabLists,
+  type AppliedTabList
+} from '@/runtime/web-session-tabs-sync/snapshots/applied-tab-lists'
 import { useAppStore } from '@/store'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
-import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { createListenerSet } from '#shared/collections/listener-set'
-import type { ChatTabOfSession } from './use-bot-chat-of-tab'
 
-type OpenSharedChat = {
-  tab: ChatTabOfSession
-  bot: BotRef
-  chatId: string
-  title: string
-}
-type EndedChatShare = Omit<OpenSharedChat, 'tab'>
+type EndedChatShare = { bot: BotRef; sessionId: string; title: string }
 
-const open = new Map<string, OpenSharedChat>()
 const listeners = createListenerSet()
 let ended: readonly EndedChatShare[] = []
-let front: string | null = null
-let stopWatching: (() => void) | null = null
 
-const tabKey = ({ workspaceId, sessionId }: ChatTabOfSession): string =>
-  `${workspaceId}\0${sessionId}`
-
-function readFront(): string | null {
-  const tab = selectFrontTab(useAppStore.getState())
-  return tab && tabKey({ workspaceId: tab.worktreeId, hostId: undefined, sessionId: tab.entityId })
-}
-
-const sameChat = (one: EndedChatShare, other: EndedChatShare): boolean =>
-  one.chatId === other.chatId && isSameBot(one.bot, other.bot)
+export const readEndedChatShares = (): readonly EndedChatShare[] => ended
+export const subscribeToEndedChatShares = listeners.subscribe
 
 function setEnded(next: readonly EndedChatShare[]): void {
-  if (next.length !== ended.length || next.some((share, index) => share !== ended[index])) {
+  if (next !== ended) {
     ended = next
     listeners.notify()
   }
 }
 
-/** Only the host knows whether the chat is still theirs: they may just have closed its tab. */
-async function settleGoneTab({ tab: _tab, ...share }: OpenSharedChat, wasInFront: boolean) {
-  const frontAfter = readFront()
-  const { chats } = await callBotRpc(share.bot, 'bots.chatTree', {
-    botId: share.bot.id,
-    chatId: share.chatId
-  })
-  const bot = readBots().find((entry) => isSameBot(entry, share.bot))
-  if (chats.length > 0 || !bot) {
-    return
-  }
-  setEnded([...ended.filter((entry) => !sameChat(entry, share)), share])
-  if (wasInFront && readFront() === frontAfter) {
-    await openBotHomeTab(bot)
-  }
-}
+const keepEnded = (keep: (share: EndedChatShare) => boolean): void =>
+  setEnded(ended.every(keep) ? ended : ended.filter(keep))
 
-function checkOpenChats(): void {
-  const { unifiedTabsByWorktree } = useAppStore.getState()
-  const frontBefore = front
-  front = readFront()
-  for (const [key, chat] of open) {
-    const { workspaceId, sessionId } = chat.tab
-    if (!unifiedTabsByWorktree[workspaceId]?.some((tab) => tab.entityId === sessionId)) {
-      open.delete(key)
-      settleGoneTab(chat, frontBefore === key).catch((error: unknown) =>
-        console.warn('[bots] could not tell whether a shared chat ended:', error)
-      )
+/** Runs before the lists are applied, while the tabs they close are still open here; its result after. */
+function endTakenBackChats(lists: readonly AppliedTabList[]): () => void {
+  const isListed = ({ sessionId }: EndedChatShare) =>
+    lists.some(({ tabs }) =>
+      tabs.some((tab) => tab.type === 'agent-session' && tab.sessionId === sessionId)
+    )
+  if (ended.length > 0) {
+    // Shared with them again.
+    keepEnded((share) => !isListed(share))
+  }
+  if (!lists.some(({ chatsTakenBack }) => chatsTakenBack)) {
+    return () => {}
+  }
+  const state = useAppStore.getState()
+  const front = selectFrontTab(state)
+  const closing = lists.flatMap(({ worktree, chatsTakenBack = [] }) =>
+    (state.unifiedTabsByWorktree[worktree] ?? []).flatMap((tab) => {
+      const bot =
+        tab.contentType === 'agent-session' && chatsTakenBack.includes(tab.entityId)
+          ? findBotForChatTab(readBots(), worktree, tab.executionHostId, () => false)
+          : null
+      return bot ? [{ bot, tab }] : []
+    })
+  )
+  return () => {
+    if (closing.length === 0) {
+      return
+    }
+    setEnded([
+      ...ended,
+      ...closing.map(({ bot, tab }) => ({
+        bot: { id: bot.id, hostId: bot.hostId },
+        sessionId: tab.entityId,
+        title: tab.customLabel ?? tab.label
+      }))
+    ])
+    const inFront = closing.find(({ tab }) => tab.id === front?.id)
+    if (inFront) {
+      void openBotHomeTab(inFront.bot)
     }
   }
-  if (open.size === 0) {
-    stopWatching?.()
-    stopWatching = null
-  }
 }
 
-/** Keeps a tab's shared chat as it was last seen; null once it is this account's to see anyway. */
-export function noteSharedChatTab(tab: ChatTabOfSession, share: EndedChatShare | null): void {
-  if (!share) {
-    open.delete(tabKey(tab))
-    return
-  }
-  open.set(tabKey(tab), { tab, ...share })
-  setEnded(ended.filter((entry) => !sameChat(entry, share)))
-  front = readFront()
-  stopWatching ??= subscribeAppStoreKeys(
-    [
-      'unifiedTabsByWorktree',
-      'groupsByWorktree',
-      'activeGroupIdByWorktree',
-      'activeWorktreeId',
-      'activeWorkspaceKey',
-      'activeView'
-    ],
-    checkOpenChats
-  )
-}
-
-export const readEndedChatShares = (): readonly EndedChatShare[] => ended
-export const subscribeToEndedChatShares = listeners.subscribe
+export const installEndedChatShares = (): (() => void) => watchAppliedTabLists(endTakenBackChats)
 
 export function dismissEndedChatShare(share: EndedChatShare): void {
-  setEnded(ended.filter((entry) => entry !== share))
+  keepEnded((entry) => entry !== share)
 }
 
-/** A message sent in the bot's Home Chat has moved on from them. */
-export function clearEndedChatShares(homeSessionId: string): void {
-  if (ended.length > 0) {
-    const homes = new Set(
-      readBots().flatMap((bot) => (bot.chatSessionId === homeSessionId ? [botRefKey(bot)] : []))
-    )
-    setEnded(ended.filter(({ bot }) => !homes.has(botRefKey(bot))))
+/** A message that went out in a bot's Home Chat has moved on from them. */
+export function clearEndedChatSharesOnceSent(
+  homeSessionId: string,
+  sent: boolean | 'queued' | Promise<boolean>
+): void {
+  if (ended.length === 0) {
+    return
   }
+  void Promise.resolve(sent).then(
+    (ok) => {
+      const home = ok && readBots().find((bot) => bot.chatSessionId === homeSessionId)
+      if (home) {
+        keepEnded(({ bot }) => !isSameBot(bot, home))
+      }
+    },
+    () => {}
+  )
 }

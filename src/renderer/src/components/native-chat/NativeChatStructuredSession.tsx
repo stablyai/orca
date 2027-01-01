@@ -1,4 +1,4 @@
-import { EndedChatShareNotice } from '@/components/bots/chat-tree/EndedChatShareNotice'
+import { useWithEndedChatShares } from '@/components/bots/chat-tree/use-ended-chat-share-notices'
 import { useNativeChatMovedPlace } from './move/use-native-chat-moved-place'
 import { QueuedMessagesBlockedReason } from './queue/NativeChatQueuedMessageRowTools'
 import { useContext } from 'react'
@@ -299,7 +299,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     kickoffSignIn: bot.signInOwed,
     fork: forks.fork
   })
-  const notices = movedPlace?.notices ?? paneNotices
+  const notices = useWithEndedChatShares(movedPlace?.notices ?? paneNotices, home, props.sessionId)
   const usageProviderProps = {
     recovery: controller,
     pane: activeProps,
@@ -457,7 +457,6 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                     editAttachTo: { terminalTabId: props.tabId, agent: activeAgent, transport }
                   }}
                 />
-                <EndedChatShareNotice {...{ home, focusComposer }} sessionId={props.sessionId} />
                 <NativeChatStructuredDockFooter
                   pane={activeProps}
                   paneKey={paneKey}

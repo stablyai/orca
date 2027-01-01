@@ -125,6 +125,7 @@ async function saveBotChatShare(
     }
     if (!isDeepStrictEqual(row, before)) {
       botChatShares.setBotChatShare(bot.id, chatId, row)
+      botChatShares.noteWhoLost(chatId, { gained, lost })
       runtime.parts.bots.chatSharesChanged({ botId: bot.id, gained, lost })
     }
   }
