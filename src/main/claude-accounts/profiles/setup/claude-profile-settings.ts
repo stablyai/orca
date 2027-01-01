@@ -9,8 +9,9 @@ import {
   hookDefinitionHasManagedCommand
 } from '../../../agent-hooks/installation/commands/managed-hook-command-matching'
 import type { HooksConfig } from '../../../agent-hooks/installation/configuration/hook-config-schema'
-import { createHash } from 'node:crypto'
-import { statSync } from 'node:fs'
+import { createHash, randomUUID } from 'node:crypto'
+import { constants, statSync } from 'node:fs'
+import { copyFile } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
 import { CLAUDE_AUTH_ENV_VARS, isAuthLikeCustomHeaders } from '../../runtime-auth/environment'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
@@ -27,6 +28,7 @@ import {
   privateClaudeEnv,
   selectSharedSettings
 } from './claude-profile-private-settings'
+import { isBlankFileContent } from '#shared/file-content/blank-file-content'
 import { isPlainRecord } from '#shared/validation/plain-record'
 
 export function digestValue(entry: unknown): string {
@@ -240,6 +242,7 @@ export async function syncClaudeProfileSettings(
   const next: Record<string, unknown> = mode === 'resume' ? { ...previous } : { ...digests }
   let outcome: ClaudeProfileSurfaceOutcome | undefined
   let planned: { read: string; settings: Record<string, unknown> } | undefined
+  let kept: string | undefined
   // Write only once a fresh read matches the merge's input, so a save made meanwhile is merged too.
   for (let reads = 0; reads < 4 && !outcome; reads++) {
     const current = readClaudeProfileObject(target)
@@ -257,6 +260,19 @@ export async function syncClaudeProfileSettings(
           ? ''
           : `unparsed:${current.text}`
     if (planned?.read === read) {
+      // A typing mistake must not cost the settings that only this account has. The copy takes time,
+      // so read again before replacing.
+      if (
+        current.kind === 'unavailable' &&
+        !isBlankFileContent(current.text ?? '') &&
+        kept !== read
+      ) {
+        const copy = `${target}.corrupt-${Date.now()}-${randomUUID().slice(0, 8)}`
+        await copyFile(target, copy, constants.COPYFILE_EXCL)
+        console.warn(`[claude-accounts] Claude settings did not parse; kept a copy at ${copy}`)
+        kept = read
+        continue
+      }
       writeFileAtomically(target, `${JSON.stringify(planned.settings, null, 2)}\n`, {
         mode: 0o600
       })
