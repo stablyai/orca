@@ -69,11 +69,8 @@ export async function applyTidyUpDraft(
   const checked = draft
     ? checkTidyUpDraft(run.memory, draft)
     : { refused: TIDY_UP_FAILURES.noDraft }
-  if ('refused' in checked) {
-    return { error: checked.refused, alerted: false }
-  }
-  return (await namesMissingFile(deps.fs, run.folder, checked.plan))
-    ? { error: TIDY_UP_FAILURES.badTopic, alerted: false }
+  return 'refused' in checked
+    ? { error: checked.refused, alerted: false }
     : applyTidyUpPlan(deps, run, checked.plan)
 }
 
@@ -167,6 +164,10 @@ async function applyTidyUpPlan(
   const written = new Map<string, number>()
   try {
     signal?.throwIfAborted()
+    // Only a whole-file draft; ops and the status move have `groups` instead.
+    if (plan.unchanged && (await namesMissingFile(deps.fs, folder, plan))) {
+      throw new TidyUpRefused(TIDY_UP_FAILURES.badTopic)
+    }
     const made = await deps.memory.change(
       botId,
       folder,
