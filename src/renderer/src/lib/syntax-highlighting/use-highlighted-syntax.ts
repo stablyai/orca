@@ -4,11 +4,9 @@ import {
   type SyntaxProgress
 } from '@/lib/syntax-highlighting/incremental-syntax-tokenizer'
 import { scheduleSyntaxHighlighting } from '@/lib/syntax-highlighting/syntax-highlight-scheduler'
+import { useSyntaxColorScheme } from '@/lib/syntax-highlighting/syntax-color-scheme'
 import {
-  useSyntaxColorScheme,
-  type SyntaxColorScheme
-} from '@/lib/syntax-highlighting/syntax-color-scheme'
-import {
+  type SyntaxTheme,
   loadedSyntaxHighlighter,
   loadSyntaxLanguage
 } from '@/lib/syntax-highlighting/syntax-highlighter'
@@ -57,17 +55,19 @@ const finished = new BoundedMap<string, SyntaxProgress>({
   sizeOf: finishedBytes
 })
 
-function finishedKey(theme: SyntaxColorScheme, language: string, source: string): string {
-  return `${theme}\n${language}\n${source}`
+function finishedKey(theme: SyntaxTheme, language: string, source: string): string {
+  return `${typeof theme === 'string' ? theme : theme.name}\n${language}\n${source}`
 }
 
 /** Tokens cover the highlighted prefix; code.slice(highlightedLength) stays plain until later renders. */
 export function useHighlightedSyntax(
   code: string,
   language: string,
-  streaming = false
+  streaming = false,
+  override?: SyntaxTheme
 ): SyntaxProgress | null {
-  const theme = useSyntaxColorScheme()
+  const scheme = useSyntaxColorScheme()
+  const theme = override ?? scheme
   const source =
     code.length > MAX_HIGHLIGHTED_CODE_LENGTH ? code.slice(0, MAX_HIGHLIGHTED_CODE_LENGTH) : code
   const [loadedCount, rerender] = useReducer((count: number) => count + 1, 0)

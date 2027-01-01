@@ -26,6 +26,8 @@ export type CodeEditorTheme = {
   monaco: PluginMonacoTheme | null
   /** Null while the editor follows the app theme. */
   override: CodeEditorThemeOverride | null
+  // 채팅은 앱과 같은 테마를 직접 선택한 경우에도 편집기 색상을 사용한다.
+  selected: (CodeEditorThemeOverride & { syntax: PluginMonacoTheme | ThemeBase }) | null
 }
 
 // Why Monaco's own vs / vs-dark colors: Orca's code surfaces must match what Monaco paints.
@@ -114,10 +116,22 @@ export function resolveCodeEditorTheme(input: {
     (typeof selected === 'string'
       ? selected === appBase && !appTheme
       : selected.id === appTheme?.id)
-  if (sameAsApp) {
+  const resolve = (monaco: PluginMonacoTheme | null): CodeEditorTheme => {
+    if (!selected) {
+      return { monaco, override: null, selected: null }
+    }
+    const base = typeof selected === 'string' ? selected : selected.base
+    const palette = { base, colors: monaco ? monacoColors(monaco, base) : BUILT_IN_COLORS[base] }
     return {
-      // Why read the document: a followed editor matches what was painted, built-ins included.
-      monaco: appTheme
+      monaco,
+      override: sameAsApp ? null : palette,
+      selected: { ...palette, syntax: monaco ?? base }
+    }
+  }
+  if (sameAsApp) {
+    // Why read the document: a followed editor matches what was painted, built-ins included.
+    return resolve(
+      appTheme
         ? derivePluginMonacoTheme({
             base: appTheme.base,
             read: input.readDocument,
@@ -125,12 +139,11 @@ export function resolveCodeEditorTheme(input: {
             probe: input.probe,
             tokenColors: appTheme.tokenColors
           })
-        : null,
-      override: null
-    }
+        : null
+    )
   }
   if (typeof selected === 'string') {
-    return { monaco: null, override: { base: selected, colors: BUILT_IN_COLORS[selected] } }
+    return resolve(null)
   }
   // Why the theme's own tokens: the document shows the app theme. The same contrast gate as an
   // app theme drops unreadable ones; no built-ins, as the derivation has its own fallbacks.
@@ -142,13 +155,7 @@ export function resolveCodeEditorTheme(input: {
     probe: input.probe,
     tokenColors: selected.tokenColors
   })
-  return {
-    monaco,
-    override: {
-      base: selected.base,
-      colors: monaco ? monacoColors(monaco, selected.base) : BUILT_IN_COLORS[selected.base]
-    }
-  }
+  return resolve(monaco)
 }
 
 const COLOR_PROPERTIES = [
