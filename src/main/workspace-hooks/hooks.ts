@@ -4,6 +4,7 @@ import { wslBridgeOfflineDistroOfPath } from '../wsl/host-lifecycle/wsl-bridge-o
 import { setTimeout as delay } from 'node:timers/promises'
 import { access } from 'node:fs/promises'
 import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
+import { ARCHIVE_HOOK_UNCONFIRMED_STOP_ERROR } from '#shared/worktree/removal/archive-hook-removal-gate'
 import { MAX_ORCA_YAML_BYTES } from '#shared/workspace-setup/orca-yaml-file-limit'
 import { isENOENT } from '../filesystem/local-file-io/filesystem-path-containment'
 import { parseOrcaYaml, parseOrcaYamlFile } from '#shared/workspace-setup/orca-yaml'
@@ -47,9 +48,6 @@ const PROJECT_ENV_FAILURE = Object.freeze({
 })
 
 const SIGTERM_GRACE_MS = 2_000
-
-const UNCONFIRMED_STOP =
-  'The archive script timed out and Orca could not confirm that its processes stopped. Check them before retrying removal.'
 
 /** Bound retained output without failing chatty hooks that otherwise succeed. */
 const HOOK_OUTPUT_LIMIT_BYTES = 10 * 1024 * 1024
@@ -233,7 +231,7 @@ export async function runHook(
       (result) => {
         // Stopping wsl.exe cannot prove the guest command stopped.
         if (options.requireStoppedOnTimeout && result.timedOut) {
-          throw new Error(UNCONFIRMED_STOP)
+          throw new Error(ARCHIVE_HOOK_UNCONFIRMED_STOP_ERROR)
         }
         return classifyHookProcessResult(result, { hookName, cwd, timeoutMs })
       },
@@ -374,7 +372,7 @@ export async function runHook(
       })
       const drained = () => Promise.race([closed.promise, delay(1000, false, { ref: false })])
       if (stopped && (!(await stopped) || !(await drained()))) {
-        throw new Error(UNCONFIRMED_STOP)
+        throw new Error(ARCHIVE_HOOK_UNCONFIRMED_STOP_ERROR)
       }
       return outcome
     },
