@@ -1,20 +1,31 @@
 import type { PluginThemeBackground } from '../../../../shared/plugins/artifacts/plugin-theme-background'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 
 /** Set once the one-time hint showed, so applying another wallpaper theme never repeats it. */
 export const WALLPAPER_HINT_STORAGE_KEY = 'orca.themeWallpaperHintShown'
 /** The lower opacity "Show wallpaper" previews; the user's own value is restored by Undo. */
 export const WALLPAPER_PREVIEW_OPACITY = 0.65
 
+/** The theme-related settings and the mode actually painted from them. */
+export type ThemeSelection = {
+  theme: string | null
+  pluginAppThemeLight: string | null
+  pluginAppThemeDark: string | null
+  dark: boolean
+}
+
 /**
- * The settings that only change when the user picks a theme or a mode; following the system
- * (theme `system`) flips the painted mode without touching them, so an OS light/dark change
- * keeps this key equal and never counts as applying a theme.
+ * Whether a settings change is the user applying the theme that is painted right now.
+ * Only the active slot counts: editing the slot the current mode does not paint changes no
+ * visible theme. An OS light/dark flip under theme `system` changes `dark` alone — the slots and
+ * mode stay put — so it is not an apply either.
  */
-export function themeSelectionKey(
-  settings: Pick<GlobalSettings, 'pluginAppThemeLight' | 'pluginAppThemeDark' | 'theme'>
-): string {
-  return `${settings.pluginAppThemeLight ?? ''}\u0000${settings.pluginAppThemeDark ?? ''}\u0000${settings.theme ?? ''}`
+export function themeSelectionApplied(prev: ThemeSelection, next: ThemeSelection): boolean {
+  if (next.theme !== prev.theme) {
+    return true
+  }
+  return next.dark
+    ? next.pluginAppThemeDark !== prev.pluginAppThemeDark
+    : next.pluginAppThemeLight !== prev.pluginAppThemeLight
 }
 
 /** Which settings currently keep the applied theme's image off screen. */

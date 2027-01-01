@@ -3,9 +3,10 @@ import {
   markWallpaperHintShown,
   readWallpaperHintShown,
   themeHasWallpaper,
-  themeSelectionKey,
+  themeSelectionApplied,
   wallpaperBlockers,
-  WALLPAPER_HINT_STORAGE_KEY
+  WALLPAPER_HINT_STORAGE_KEY,
+  type ThemeSelection
 } from './theme-wallpaper-hint'
 
 function memoryStorage(initial: Record<string, string> = {}): Pick<Storage, 'getItem' | 'setItem'> {
@@ -80,33 +81,36 @@ describe('wallpaper hint suppression', () => {
   })
 })
 
-describe('themeSelectionKey', () => {
-  it('stays equal when only the OS mode flips, and changes on a user pick', () => {
-    const before = themeSelectionKey({
-      theme: 'system',
-      pluginAppThemeLight: 'plugin:light-a',
-      pluginAppThemeDark: 'plugin:dark-b'
-    })
-    const afterOsFlip = themeSelectionKey({
-      theme: 'system',
-      pluginAppThemeLight: 'plugin:light-a',
-      pluginAppThemeDark: 'plugin:dark-b'
-    })
-    expect(afterOsFlip).toBe(before)
+describe('themeSelectionApplied', () => {
+  const base: ThemeSelection = {
+    theme: 'system',
+    pluginAppThemeLight: 'plugin:light-a',
+    pluginAppThemeDark: 'plugin:dark-b',
+    dark: true
+  }
+
+  it('ignores an OS mode flip under theme system', () => {
+    expect(themeSelectionApplied(base, { ...base, dark: false })).toBe(false)
+  })
+
+  it('ignores editing the slot the current mode does not paint', () => {
+    const inDark: ThemeSelection = { ...base, theme: 'dark', dark: true }
     expect(
-      themeSelectionKey({
-        theme: 'system',
-        pluginAppThemeLight: 'plugin:light-c',
-        pluginAppThemeDark: 'plugin:dark-b'
-      })
-    ).not.toBe(before)
+      themeSelectionApplied(inDark, { ...inDark, pluginAppThemeLight: 'plugin:light-c' })
+    ).toBe(false)
+    const inLight: ThemeSelection = { ...base, theme: 'light', dark: false }
     expect(
-      themeSelectionKey({
-        theme: 'dark',
-        pluginAppThemeLight: 'plugin:light-a',
-        pluginAppThemeDark: 'plugin:dark-b'
-      })
-    ).not.toBe(before)
+      themeSelectionApplied(inLight, { ...inLight, pluginAppThemeDark: 'plugin:dark-c' })
+    ).toBe(false)
+  })
+
+  it('counts editing the active slot or switching the mode', () => {
+    const inDark: ThemeSelection = { ...base, theme: 'dark', dark: true }
+    expect(themeSelectionApplied(inDark, { ...inDark, pluginAppThemeDark: 'plugin:dark-c' })).toBe(
+      true
+    )
+    expect(themeSelectionApplied(inDark, { ...inDark, theme: 'light' })).toBe(true)
+    expect(themeSelectionApplied(base, { ...base, pluginAppThemeDark: 'plugin:dark-c' })).toBe(true)
   })
 })
 

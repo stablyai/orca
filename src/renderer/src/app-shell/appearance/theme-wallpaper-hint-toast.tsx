@@ -7,10 +7,11 @@ import { useAppStore } from '@/store/index'
 import {
   markWallpaperHintShown,
   readWallpaperHintShown,
-  themeSelectionKey,
+  themeSelectionApplied,
   wallpaperBlockers,
   wallpaperHintStorage,
   WALLPAPER_PREVIEW_OPACITY,
+  type ThemeSelection,
   type WallpaperBlockers
 } from './theme-wallpaper-hint'
 
@@ -46,21 +47,15 @@ function ThemeWallpaperHintCard({
             'Theme applied. Reduce Visual Effects hides the wallpaper.'
           )
   const body = preview
-    ? blockers.effects
-      ? t(
-          'components.themeWallpaperHint.shownBodyEffects',
-          'Background Opacity is now {{opacity}}. Reduce Visual Effects still hides the wallpaper.',
-          { opacity: String(WALLPAPER_PREVIEW_OPACITY) }
-        )
-      : t(
-          'components.themeWallpaperHint.shownBody',
-          'Background Opacity is now {{opacity}}. Undo puts your old value back.',
-          { opacity: String(WALLPAPER_PREVIEW_OPACITY) }
-        )
+    ? t(
+        'components.themeWallpaperHint.shownBody',
+        'Background Opacity is now {{opacity}}. Undo puts your old value back.',
+        { opacity: String(WALLPAPER_PREVIEW_OPACITY) }
+      )
     : blockers.opacity && blockers.effects
       ? t(
           'components.themeWallpaperHint.bothBody',
-          'Show wallpaper lowers Background Opacity. Also turn off Reduce Visual Effects, in Orca or your system’s reduced-transparency setting, to see it.'
+          'Turn off Reduce Visual Effects, in Orca or your system’s reduced-transparency setting, and lower Background Opacity below 1 to see it. Nothing else changed.'
         )
       : blockers.effects
         ? t(
@@ -138,7 +133,8 @@ function ThemeWallpaperHintCard({
           <Button type="button" variant="outline" size="sm" disabled={busy} onClick={undo}>
             {t('components.themeWallpaperHint.undo', 'Undo')}
           </Button>
-        ) : blockers.opacity ? (
+        ) : blockers.opacity && !blockers.effects ? (
+          // Why not with effects on: lowering opacity alone still leaves the image hidden.
           <Button type="button" variant="default" size="sm" disabled={busy} onClick={showWallpaper}>
             {t('components.themeWallpaperHint.showWallpaper', 'Show wallpaper')}
           </Button>
@@ -177,26 +173,27 @@ export function showThemeWallpaperHintToast(blockers: WallpaperBlockers): void {
  */
 export function useThemeWallpaperHint(args: {
   loaded: boolean
+  dark: boolean
   hasWallpaper: boolean
   backgroundOpacity: number
   reduceEffects: boolean
 }): void {
-  const { loaded, hasWallpaper, backgroundOpacity, reduceEffects } = args
-  const selection = useAppStore((s) => (s.settings ? themeSelectionKey(s.settings) : null))
+  const { loaded, dark, hasWallpaper, backgroundOpacity, reduceEffects } = args
+  const theme = useAppStore((s) => s.settings?.theme ?? null)
+  const pluginAppThemeLight = useAppStore((s) => s.settings?.pluginAppThemeLight ?? null)
+  const pluginAppThemeDark = useAppStore((s) => s.settings?.pluginAppThemeDark ?? null)
   // undefined until the first loaded selection is seen, so a restored theme is the baseline, not an apply.
-  const seenSelectionRef = useRef<string | null | undefined>(undefined)
+  const seenSelectionRef = useRef<ThemeSelection | undefined>(undefined)
   useEffect(() => {
-    if (!loaded || selection === null) {
+    if (!loaded || theme === null) {
       return
     }
-    if (seenSelectionRef.current === undefined) {
-      seenSelectionRef.current = selection
+    const next: ThemeSelection = { theme, pluginAppThemeLight, pluginAppThemeDark, dark }
+    const prev = seenSelectionRef.current
+    seenSelectionRef.current = next
+    if (prev === undefined || !themeSelectionApplied(prev, next)) {
       return
     }
-    if (selection === seenSelectionRef.current) {
-      return
-    }
-    seenSelectionRef.current = selection
     const storage = wallpaperHintStorage()
     if (storage && readWallpaperHintShown(storage)) {
       return
@@ -214,5 +211,14 @@ export function useThemeWallpaperHint(args: {
       markWallpaperHintShown(storage)
     }
     showThemeWallpaperHintToast(blockers)
-  }, [loaded, selection, hasWallpaper, backgroundOpacity, reduceEffects])
+  }, [
+    loaded,
+    dark,
+    theme,
+    pluginAppThemeLight,
+    pluginAppThemeDark,
+    hasWallpaper,
+    backgroundOpacity,
+    reduceEffects
+  ])
 }

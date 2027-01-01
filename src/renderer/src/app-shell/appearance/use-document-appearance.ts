@@ -128,6 +128,7 @@ export function useDocumentAppearance(): void {
   // Why here: applying a wallpaper theme while its image stays hidden gets one hint, right at apply.
   useThemeWallpaperHint({
     loaded: pluginThemesLoaded,
+    dark,
     hasWallpaper: themeBackground !== undefined,
     backgroundOpacity: surfaceOpacity,
     reduceEffects
