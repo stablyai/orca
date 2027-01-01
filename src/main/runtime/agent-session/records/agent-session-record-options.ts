@@ -71,7 +71,13 @@ export function replaceAgentSessionRecordOptions(
       updatedAt: replacement.now
     }
   }
-  return { ...record, permissionMode: replacement.permissionMode, updatedAt: replacement.now }
+  const { firstStartFellBackToAsk: _previousFallback, ...rest } = record
+  return {
+    ...rest,
+    permissionMode: replacement.permissionMode,
+    ...(replacement.firstStartFellBackToAsk ? { firstStartFellBackToAsk: true } : {}),
+    updatedAt: replacement.now
+  }
 }
 
 export type AtRestAgentSessionOptionsReplacement = AgentSessionOptionsReplacement & {

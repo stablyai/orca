@@ -94,8 +94,13 @@ it("starts a worker's refused Auto again in Ask once, and leaves a person's late
   await eventually(() => expect(deliveries(current, 'the brief')).toBe(1))
   expect(current.store.getRecord(WORKER)?.permissionMode).toBe('ask')
 
-  // A person picks Auto in the started worker's chat; its next start is refused again.
+  // Reuse can distinguish the fallback from an explicit Ask even after a restart.
   await current.crashRestartHostFromDisk()
+  expect(current.store.getRecord(WORKER)?.firstStartFellBackToAsk).toBe(true)
+  await setPermission(current, 'ask')
+  expect(current.store.getRecord(WORKER)?.firstStartFellBackToAsk).toBeUndefined()
+
+  // A person picks Auto in the started worker's chat; its next start is refused again.
   await setPermission(current, 'auto')
   refuseAutoAsTheChildOpens(current)
   await returnedToThePerson(current, 'my own message')

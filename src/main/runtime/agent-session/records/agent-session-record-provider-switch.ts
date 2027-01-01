@@ -89,6 +89,7 @@ export function commitAgentSessionProviderSwitch(
     launchArgs: _launchArgs,
     options: _previousOptions,
     permissionMode: _previousPermissionMode,
+    firstStartFellBackToAsk: _previousFallback,
     providerSwitchDivider: _previousDivider,
     providerConversationTitle: _previousProviderTitle,
     stagedTargetSelection: previousStaged,

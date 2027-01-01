@@ -84,10 +84,19 @@ function reusedChatHost(journal: () => Promise<unknown>, afterCommit: Promise<un
   return committed
 }
 
-async function reusedChatService(locked = false, model?: string) {
-  const record = { provider: 'claude', options: { model } }
+async function reusedChatService(
+  locked = false,
+  choices?: { model?: string; permissionMode?: 'auto' }
+) {
+  const record = {
+    provider: 'claude',
+    options: { model: choices?.model },
+    ...(choices?.permissionMode === 'auto'
+      ? { permissionMode: 'ask', firstStartFellBackToAsk: true }
+      : {})
+  }
   const { store, automation } = await storeWith({
-    launchSetupPatch: { surface: 'chat', ...(model ? { choices: { model } } : {}) },
+    launchSetupPatch: { surface: 'chat', ...(choices ? { choices } : {}) },
     reuseSession: true
   })
   const previous: AutomationRun = {
@@ -214,7 +223,7 @@ describe('a launch counts as taken once its agent has the prompt', () => {
   })
 
   it('withholds the prompt if the selected model changes while the journal is busy', async () => {
-    const { store, automation, service, record } = await reusedChatService(false, 'opus')
+    const { store, automation, service, record } = await reusedChatService(false, { model: 'opus' })
     const committed = reusedChatHost(() => {
       record.options.model = 'sonnet'
       return Promise.resolve()
@@ -226,6 +235,27 @@ describe('a launch counts as taken once its agent has the prompt', () => {
         expect(saved?.errorCode).toBe('destinationChanged')
       })
       expect(record.options.model).toBe('sonnet')
+      expect(committed).toEqual([])
+    } finally {
+      service.stop()
+    }
+  })
+
+  it('stops a queued Auto run if a person picks Ask after a first-start fallback', async () => {
+    const { store, automation, service, record } = await reusedChatService(false, {
+      permissionMode: 'auto'
+    })
+    const committed = reusedChatHost(() => {
+      // Selecting Ask explicitly changes only the origin of the current mode.
+      delete record.firstStartFellBackToAsk
+      return Promise.resolve()
+    }, Promise.resolve())
+    try {
+      const run = await service.runNow(automation.id)
+      await vi.waitFor(() => {
+        const saved = store.listAutomationRuns(automation.id).find((entry) => entry.id === run.id)
+        expect(saved?.errorCode).toBe('destinationChanged')
+      })
       expect(committed).toEqual([])
     } finally {
       service.stop()

@@ -41,7 +41,10 @@ export async function reuseAutomationChat(
       !record.stagedTargetSelection &&
       choices.every(([key, value]) =>
         key === AGENT_CHAT_PERMISSION_MODE_OPTION_ID
-          ? record.permissionMode === value
+          ? record.permissionMode === value ||
+            (value === 'auto' &&
+              record.permissionMode === 'ask' &&
+              record.firstStartFellBackToAsk === true)
           : record.options?.[key] === value
       ))
   let preparationError: { error: unknown } | undefined

@@ -160,6 +160,7 @@ export async function lowerFirstStartAutoToAsk(
       sessionId,
       fence,
       permissionMode: 'ask',
+      firstStartFellBackToAsk: true,
       now: context.now()
     })
   } catch (error) {
@@ -232,6 +233,7 @@ export async function fallBackFromRefusedAuto(
         sessionId,
         fence: record.lease.runtimeFence,
         permissionMode: 'ask',
+        firstStartFellBackToAsk: true,
         now: context.now()
       })
     } catch (error) {
