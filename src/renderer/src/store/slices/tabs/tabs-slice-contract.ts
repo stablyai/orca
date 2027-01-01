@@ -101,8 +101,16 @@ export type TabsSlice = {
   activateTab: (
     tabId: string,
     /** Explicit true stamps a workspace visit, false updates selection only. Omit to deduplicate repeated tab focus. */
-    opts?: { preservePreview?: boolean; worktreeId?: string; recordFocus?: boolean }
+    opts?: {
+      preservePreview?: boolean
+      worktreeId?: string
+      recordFocus?: boolean
+      /** Also does what `keepReopenedTab` does, in the same write. */
+      keepHere?: boolean
+    }
   ) => void
+  /** Opened again while no server frame draws it: this window's own from here on. */
+  keepReopenedTab: (tabId: string, worktreeId: string) => void
   closeUnifiedTabs: (tabIds: readonly string[], opts?: { pinConfirmed?: boolean }) => void
   closeUnifiedTab: (
     tabId: string,

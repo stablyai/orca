@@ -2220,7 +2220,7 @@
       "defaultSurfaceServerDescription": "Von {{host}} gestartete Agenten verwenden diesen Standard, einschließlich CLI und Orchestrierungs-Workern. Agenten, die du von diesem Computer aus öffnest, verwenden dessen Einstellung.",
       "cliUpdateCheck": {
         "title": "Agenten-CLI-Updates",
-        "description": "Unterstützte lokale CLIs zwischen Sitzungen aktualisieren",
+        "description": "Update-Erinnerungen für unterstützte CLIs anzeigen oder sie automatisch aktualisieren (macOS, Linux); andere manuell aktualisieren.",
         "keywordCli": "CLI",
         "keywordUpdate": "Update",
         "keywordUpdates": "Updates",
@@ -31369,6 +31369,7 @@
         "createFailed": "Erstellen in Linear fehlgeschlagen",
         "createdButUnavailable": "Das Issue wurde erstellt, konnte aber nicht abgerufen werden.",
         "noApiKey": "Kein API-Schlüssel gespeichert.",
+        "changedWhileTested": "Diese Linear-Verbindung wurde während des Tests geändert.",
         "notConnected": "Nicht mit Linear verbunden",
         "projectCreateFailed": "Erstellen des Linear-Projekts fehlgeschlagen",
         "projectIdRequired": "Eine Projekt-ID ist erforderlich.",
@@ -32471,6 +32472,13 @@
         "status": "gh auf {{host}} abgemeldet",
         "line": "gh ist auf {{host}} abgemeldet. Führe dort <code>gh auth login</code> aus.",
         "copy": "{{text}} kopieren"
+      },
+      "worksAs": {
+        "account": "Arbeitet als @{{name}}, über gh auf {{host}}.",
+        "app": "Arbeitet als orca-bots. Führe <code>gh auth login</code> auf {{host}} aus, um als du selbst zu arbeiten.",
+        "appNoGh": "Arbeitet als orca-bots. Um Pull Requests zu öffnen, wird gh auf {{host}} benötigt.",
+        "copy": "{{text}} kopieren",
+        "thisComputer": "diesem Computer"
       }
     },
     "upcoming": {
@@ -34289,7 +34297,10 @@
       "reachTeams": "Als {{name}} in Microsoft Teams posten",
       "controlBriefOwnName": "Sie können {{name}} in {{service}} arbeiten lassen, unter seinem eigenen Namen.",
       "controlBriefIfAddedOwnName": "Alle, die du hinzufügst, können {{name}} in {{service}} arbeiten lassen, unter seinem eigenen Namen.",
-      "reachOwnName": "Als {{name}} in {{service}} arbeiten"
+      "reachOwnName": "Als {{name}} in {{service}} arbeiten",
+      "controlBriefAsApp": "Sie können {{name}} auf GitHub als orca-bots arbeiten lassen.",
+      "controlBriefIfAddedAsApp": "Alle, die du hinzufügst, können {{name}} auf GitHub als orca-bots arbeiten lassen.",
+      "reachGitHubAs": "Auf GitHub als {{account}} kommentieren, Reviews abgeben und pushen"
     },
     "accessRequest": {
       "toast": "{{person}} hat um Zugriff auf {{name}} gebeten",
@@ -35860,7 +35871,8 @@
       "tab": "Personen",
       "search": "Personen suchen",
       "youOwner": "Du · Eigentümer",
-      "viewTabs": "Tabs anzeigen",
+      "lastChat": "Letzter Chat {{when}}",
+      "notOpened": "Hat {{name}} noch nicht geöffnet",
       "removeAccess": "Zugriff entfernen…",
       "noMatch": "Niemand passt zur Suche.",
       "newSinceLooked": "Neu seit deinem letzten Besuch",
@@ -36152,7 +36164,6 @@
     "sharedAgents": {
       "ownerOffline": "Der Computer von {{ownerName}} ist offline",
       "unshared": "Dieser Agent wird nicht mehr geteilt.",
-      "ownerLeft": "{{owner}} ist nicht mehr bei {{team}}, darum ist {{bot}} nicht mehr geteilt.",
       "removeEnded": "{{bot}} entfernen"
     },
     "windowMenu": {
@@ -36947,7 +36958,7 @@
     "unconfirmed": "Unbestätigt",
     "loading": "Wird geladen…",
     "choose": "Auswählen…",
-    "automaticHelp": "Unterstützte CLIs zwischen Sitzungen aktualisieren",
+    "automaticHelp": "Aktualisiert unterstützte CLIs. Andere manuell aktualisieren.",
     "automaticDefaultHelp": "Aktualisiert Claude Code. Erneut auswählen, um weitere hinzuzufügen.",
     "autoHelpLabel": "Über automatische Aktualisierungen der Agenten-CLIs",
     "autoHelpTitle": "Was „Auto-Update“ umfasst",
@@ -38128,9 +38139,7 @@
     "alreadyOpen": "Diese Datei ist in diesem Arbeitsbereich bereits geöffnet.",
     "failed": "Der Tab konnte nicht in diesen Arbeitsbereich verschoben werden.",
     "otherHost": "Tabs können nur zwischen Arbeitsbereichen auf demselben Host verschoben werden.",
-    "menuItem": "In Arbeitsbereich verschieben…",
-    "title": "Tab in Arbeitsbereich verschieben",
-    "description": "Wähle einen Arbeitsbereich auf demselben Host."
+    "menuItem": "In Arbeitsbereich verschieben"
   },
   "pullRequestSidebar": {
     "changes": "Änderungen",

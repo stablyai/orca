@@ -212,6 +212,7 @@ export function MobileBotWhoCanAskPage(props: {
             })),
             connector: adding.kind,
             ...(adding.service ? { service: adding.service } : {}),
+            gitHubAs: adding.gitHubAs,
             workspace: adding.workspace,
             invited:
               adding.listed.some(

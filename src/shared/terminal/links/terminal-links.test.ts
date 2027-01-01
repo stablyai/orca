@@ -89,6 +89,18 @@ describe('terminal path helpers', () => {
     expect(extractTerminalFileLinks('see (notes.txt, line 2)')).toMatchObject([{ line: null }])
   })
 
+  it('reads the line Robot Framework prints after a quoted path', () => {
+    const text =
+      "[ ERROR ] Error in file '/home/dev/tests/login.robot' on line 3: Non-existing setting 'Suit Setup'."
+    expect(extractTerminalFileLinks(text)).toMatchObject([
+      { pathText: '/home/dev/tests/login.robot', line: 3, column: null }
+    ])
+    expect(extractTerminalFileLinks("see 'config.json' on line 42 of server.ts")).toMatchObject([
+      { pathText: 'config.json', line: null },
+      { pathText: 'server.ts', line: null }
+    ])
+  })
+
   it('opens a pip requirement error at the line before the path', () => {
     expect(extractTerminalFileLinks('    ^ (from line 3 of requirements.txt)')).toMatchObject([
       { pathText: 'requirements.txt', line: 3, column: null }
