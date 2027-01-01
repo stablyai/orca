@@ -647,3 +647,16 @@ REOPEN 2  Added before its run, asked for by the coordinator. Same versions, ste
           A terminal "first" is made before round 0, so that every round has an older tab. Old tab = the terminal of the round before, found by its tab id, its shell ended with its service.
           Recorded on every version: what it answers to sends for 10 s, whether it takes typing once opened in the window, and what a send answers after that.
           Blocks the release: v1.4.329 passes A and D in all rounds and a hourly fails any. Also new, and reported as such: the old tab takes commands on v1.4.329 but not on a hourly.
+          Run 53165218186 (33fc36f3ccc4), macOS 15 arm64 and Linux x64, three versions each. A 36 of 36. D 34 of 36, two unanswered, both on Mac: v1.4.329 round 1, hourly 1501 round 4.
+          Old tabs refuse sends on all three versions until opened. Nothing blocks by the rule, and the 90 s of KEEP were the script's fault.
+          The two unanswered: the script asked for the tab within a second of the window's start. In both, and in no round that passed, the other tab attached first after that request.
+          By the code the request isn't held until the window has its saved tabs, and those bring their own active tab. Which tab was on screen was not recorded, so that stays unproven.
+
+ENDS HOURLY  Added before its run, asked for by the coordinator. The open Bun cases of ENDS BUILD. #101747 is merged as 3d5aa404259d. Subject: the first published hourly whose commit
+          contains it and that has the arm64 Bun file. One macOS 15 arm64 Mac, telemetry off, each case with a new profile, the service on Bun and started by that build, each case twice.
+          Read from the app's log line "The last macOS terminal service ended". Judged, all of them, nothing loosened:
+          SIGKILL, app open: once found=live job=stopped code=none signal=SIGKILL, and nothing at the next start.
+          SIGKILL, app closed: once found=next_start job=stopped code=none signal=SIGKILL at the next start, and nothing at the one after.   SIGTERM, bootout, app closed: nothing at both.
+          First start, Restart terminals, and quit and reopen with a live terminal: nothing; after the reopen the same Bun service and the same shell.
+          NONCE  After SIGKILL and SIGTERM with the app closed, the stopped job still prints the nonce of the pid record.
+          A row whose service isn't on Bun under launchd is unanswered, never passed. The line doesn't show that a telemetry row is accepted; that was checked apart.
