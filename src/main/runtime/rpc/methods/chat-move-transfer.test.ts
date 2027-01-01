@@ -161,7 +161,8 @@ describe('files of a move on this computer', () => {
       moveId: randomUUID(),
       botId,
       installationId: randomUUID(),
-      targetInstallationId: here
+      targetInstallationId: here,
+      account: 'ada'
     }
     const bots = join(root, 'bots')
     const memory = 'I know this. '.repeat(50_000)

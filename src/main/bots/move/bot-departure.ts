@@ -111,21 +111,21 @@ export function botDepartures(
         return 'gone'
       }
       const cloud = deps().connectorCloud?.()
-      const account = cloud?.signedInAccount() ?? undefined
+      const isIts = cloud?.signedInAccount() === row.move.account
       if (row.state === 'locked') {
         // The cloud never heard of it.
-        if (step !== 'open' || !account) {
+        if (step !== 'open' || !isIts) {
           return step === 'cancel' ? await stay(botId, row) : null
         }
         // Before the cloud hears of it, whose answer can get lost.
-        row = { ...row, state: 'open', account }
+        row = { ...row, state: 'open' }
         await save(botId, row)
       }
       const { move } = row
       const send = () => stepBotMove(cloud!, store(), move, step)
       // The cloud knows only the bots that a hello listed. The connection then stays until the bot went or stays.
       const answer =
-        cloud && account === row.account
+        cloud && isIts
           ? await (step === 'open' ? cloud.withConnection(send, { attended: true }) : send())
           : null
       if (!answer || ('refused' in answer && answer.refused === 'unreachable')) {
@@ -188,7 +188,8 @@ export function botDepartures(
         }
         // One without an account, or whose cloud knows no moves, could never be opened or called off.
         const cloud = deps().connectorCloud?.()
-        const known = cloud?.signedInAccount() ? await stepBotMove(cloud, store(), move) : null
+        const isIts = cloud?.signedInAccount() === move.account
+        const known = cloud && isIts ? await stepBotMove(cloud, store(), move) : null
         if (!known || !('refused' in known) || known.refused !== 'unknown_move') {
           throw new Error('bot_move_unreachable')
         }

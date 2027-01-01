@@ -27,8 +27,11 @@ type LocalStep = (
 /** "Nothing changed" is good this long: then the bot is compared again before it is given away. */
 const UNCHANGED_MS = 5_000
 const ASK_AGAIN_MS = 1_000
-/** Without a word from the new computer, or the cloud, the move is called off. */
-const SILENT_MS = 60_000
+/** The longest that a bot rests in one try. 0.2 to 3.6 s were measured, and 15 s for 69 MB that all changed
+ *  again at 50 Mbit/s: the 200 MB that may come along take 45 s. */
+const REST_MS = 60_000
+/** Then nobody here knows who has it. Both computers go on asking the cloud by themselves. */
+const ENDING_MS = 60_000
 /** Something came in between: the move begins again. 'cancelled' without Cancel: the old computer called it off. */
 const AGAIN: ReadonlySet<string> = new Set([
   'changed',
@@ -48,6 +51,20 @@ class Stopped extends Error {
   }
 }
 
+/** `work`, or that it was not heard in time. What it began goes on. */
+async function inTime(
+  work: Promise<BotMoveStepReply>,
+  signal: AbortSignal
+): Promise<BotMoveStepReply> {
+  const late = Promise.withResolvers<BotMoveStepReply>()
+  const stop = () => late.resolve({ reason: 'offline' })
+  signal.addEventListener('abort', stop, { once: true })
+  if (signal.aborted) {
+    stop()
+  }
+  return Promise.race([work, late.promise]).finally(() => signal.removeEventListener('abort', stop))
+}
+
 const refusal = (reply: BotMoveStepReply) =>
   'reason' in reply
     ? new Stopped(reply.reason)
@@ -65,7 +82,6 @@ async function driveBotMove(
   const here = await loadOrCreateHostInstallationId(getRuntimeEnvironmentRegistryRoot())
   // Counted over all tries: the new computer takes no older copy, and is sent only what changed since.
   const copies: { last: number; there?: number } = { last: 0 }
-  const never = new AbortController().signal
 
   const call = async (
     env: string | null,
@@ -75,20 +91,43 @@ async function driveBotMove(
   ): Promise<BotMoveStepReply> =>
     env
       ? readMove(env, 'botMove.step', step, BotMoveStepReply, active, keepOpen)
-      : local.step(ctx, step, active)
+      : inTime(local.step(ctx, step, active), active)
+
+  /** The one that both computers are signed in to, or why the bot stays. */
+  const sharedAccount = async (remote: string, active: AbortSignal): Promise<string | Result> => {
+    const [its, there] = await Promise.all([
+      call(from, { action: 'account', installationId: from ? remote : here }, active),
+      call(to, { action: 'account', installationId: from ? here : remote }, active)
+    ])
+    if (!('account' in its) || !('account' in there)) {
+      const { reason } = refusal('account' in its ? there : its)
+      return { result: 'stayed', reason: signal.aborted ? 'cancelled' : reason }
+    }
+    if (!its.account || !there.account) {
+      return { result: 'stayed', reason: 'signed-out' }
+    }
+    return its.account === there.account
+      ? its.account
+      : { result: 'stayed', reason: 'invalid', detail: 'bot_move_other_account' }
+  }
 
   /** Null: something came in between, and it begins again. */
   const attempt = async (
     remote: string,
-    active: AbortSignal,
+    account: string,
+    connected: AbortSignal,
     tries: number
   ): Promise<Result | null> => {
     const move = {
       moveId: randomUUID(),
       botId,
       installationId: from ? remote : here,
-      targetInstallationId: from ? here : remote
+      targetInstallationId: from ? here : remote,
+      account
     }
+    const tooLong = new AbortController()
+    const active = AbortSignal.any([connected, tooLong.signal])
+    let rests: NodeJS.Timeout | undefined
     const say = (phase: 'copying' | 'works' | 'asks' | 'moving' | 'ending') =>
       tell({ phase, tries })
     const look = async () => {
@@ -128,17 +167,22 @@ async function driveBotMove(
         const { works, asks } = await look()
         if (!works) {
           mayBeLocked = true
+          rests = setTimeout(() => tooLong.abort(), REST_MS)
+          let close: (() => void) | undefined
           const locked = await call(
             from,
             { action: 'lock', move },
             active,
-            (stop) => (release = stop)
+            (stop) => (close = stop)
           )
           if ('state' in locked) {
+            release = close
             say('moving')
             sessionIds = (await look()).sessionIds
             return sessionIds
           }
+          clearTimeout(rests)
+          close?.()
           if (!('reason' in locked) || locked.reason !== 'busy') {
             throw refusal(locked)
           }
@@ -153,8 +197,7 @@ async function driveBotMove(
       if (!('state' in opened) || opened.state !== 'open') {
         throw 'state' in opened ? new Stopped('changed') : refusal(opened)
       }
-      let heard = Date.now()
-      while (Date.now() - heard < SILENT_MS) {
+      for (;;) {
         const at = Date.now()
         const compared = await call(from, { action: 'compare', move }, active)
         if (!('changed' in compared)) {
@@ -163,7 +206,6 @@ async function driveBotMove(
         const { files, records } = compared.changed
         if (files.length + records.length > 0) {
           await copyFolder(sessionIds)
-          heard = Date.now()
           continue
         }
         if (Date.now() - at > UNCHANGED_MS) {
@@ -176,16 +218,12 @@ async function driveBotMove(
         if ('refused' in taken && taken.refused !== 'not_yet') {
           throw refusal(taken)
         }
-        if ('refused' in taken) {
-          heard = Date.now()
-        }
         const now = await call(from, { action: 'hear', move }, active)
         if ('state' in now && now.state !== 'open') {
           return
         }
         await delay(ASK_AGAIN_MS, undefined, { signal: active })
       }
-      throw new Stopped('offline')
     }
 
     let why = new Stopped('changed')
@@ -214,19 +252,23 @@ async function driveBotMove(
       await copyFolder(sessionIds)
       await give()
     } catch (error) {
-      why =
-        error instanceof Stopped
+      why = tooLong.signal.aborted
+        ? // As after a message: it goes on here, and the next try sends only what is still missing.
+          new Stopped('changed')
+        : error instanceof Stopped
           ? error
           : new Stopped(signal.aborted ? 'cancelled' : active.aborted ? 'offline' : 'invalid')
       if (!(error instanceof Stopped) && !active.aborted) {
         console.warn('[bots] could not move a bot', error)
       }
     }
+    clearTimeout(rests)
+    const ending = AbortSignal.timeout(ENDING_MS)
     try {
       // Whoever was first at the cloud: a bot that was taken in time has moved, whatever failed here.
       if (mayBeLocked) {
         say('ending')
-        const ended = await call(from, { action: 'call-off', move }, never)
+        const ended = await call(from, { action: 'call-off', move }, ending)
         if ('state' in ended && ended.state === 'gone') {
           return { result: 'moved', leftOut, left: ended.left }
         }
@@ -239,7 +281,7 @@ async function driveBotMove(
       release?.()
     }
     if (signal.aborted || !AGAIN.has(why.reason)) {
-      await call(to, { action: 'give-up', move }, never)
+      await call(to, { action: 'give-up', move }, ending)
       const reason = signal.aborted ? 'cancelled' : why.reason
       return { result: 'stayed', reason, ...(why.detail ? { detail: why.detail } : {}) }
     }
@@ -249,7 +291,11 @@ async function driveBotMove(
   let result: Result | undefined
   const answer = await withRemoteHost((from ?? to)!, here, signal, async (remote, active) => {
     for (let tries = 1; !result; tries++) {
-      result = (await attempt(remote, active, tries)) ?? undefined
+      const account = await sharedAccount(remote, active)
+      result =
+        typeof account === 'string'
+          ? ((await attempt(remote, account, active, tries)) ?? undefined)
+          : account
       if (!result) {
         await delay(ASK_AGAIN_MS, undefined, { signal: active }).catch(() => {})
       }
@@ -262,7 +308,14 @@ async function driveBotMove(
 /** By bot. A move goes on when the window that asked for it closes. */
 const running = new Map<string, AbortController>()
 
-export const cancelBotMove = (botId: string): void => running.get(botId)?.abort()
+/** Only a person's own window, never a bot, a worker or a command line, moves a bot or stops that. */
+const isOwnWindow = (ctx: RpcContext) => ctx.caller?.kind === 'desktop'
+
+export function cancelBotMove(ctx: RpcContext, botId: string): void {
+  if (isOwnWindow(ctx)) {
+    running.get(botId)?.abort()
+  }
+}
 
 export async function startBotMove(
   ctx: RpcContext,
@@ -271,7 +324,7 @@ export async function startBotMove(
   local: { step: LocalStep; chat: LocalChat }
 ): Promise<Result> {
   const { botId, from, to } = params
-  if (ctx.caller?.kind !== 'desktop' || !!from === !!to) {
+  if (!isOwnWindow(ctx) || !!from === !!to) {
     return { result: 'stayed', reason: 'unsupported' }
   }
   if (running.has(botId)) {

@@ -10,7 +10,7 @@ import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group-member-se
 import { readBotChats } from '../../../native-chat/chat-deletion/orca-chat-delete'
 import { loadOrCreateHostInstallationId } from '../../hosts/platform-probe/host-descriptor'
 import { defineMethod, defineStreamingMethod, type RpcContext } from '../core'
-import { runStep, streamMove } from './chat-move'
+import { forPerson, runStep, streamMove } from './chat-move'
 import { cancelBotMove, startBotMove } from './bot-move-driver'
 import { chatWork } from './chat-move-check'
 import { changedInMovingBot } from './bot-move-copy'
@@ -53,10 +53,9 @@ async function runBotStep(
 ): Promise<BotMoveStepReply> {
   const { records } = ctx.runtime.parts.bots
   const { arrivals, departures } = records
-  const botId = step.action === 'look' ? step.botId : step.move.botId
   const isTarget = step.action === 'arrive' || step.action === 'take' || step.action === 'give-up'
   const asked =
-    step.action === 'look'
+    'installationId' in step
       ? step.installationId
       : isTarget
         ? step.move.targetInstallationId
@@ -64,6 +63,10 @@ async function runBotStep(
   if (asked !== (await loadOrCreateHostInstallationId(getAppEnvironment().getPath('userData')))) {
     return { reason: 'wrong-host' }
   }
+  if (step.action === 'account') {
+    return { account: ctx.runtime.parts.bots.getConnectorCloud()?.signedInAccount() ?? null }
+  }
+  const botId = step.action === 'look' ? step.botId : step.move.botId
   const findBot = () => {
     const bot = records.list().find(({ id }) => id === botId)
     if (!bot || bot.deleting) {
@@ -156,9 +159,10 @@ export const BOT_MOVE_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: BotMoveCancel,
-    handler: async ({ botId }) => {
-      cancelBotMove(botId)
-      return {}
-    }
+    handler: ({ botId }, ctx) =>
+      forPerson(ctx, async () => {
+        cancelBotMove(ctx, botId)
+        return {}
+      })
   })
 ] as const

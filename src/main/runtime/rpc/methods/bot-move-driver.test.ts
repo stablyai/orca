@@ -8,7 +8,9 @@ const mocks = vi.hoisted(() => ({
   there: vi.fn(),
   send: vi.fn(),
   locks: vi.fn((): { stopped?: string } => ({})),
-  waits: vi.fn(async () => {})
+  waits: vi.fn(async () => {}),
+  /** The streams that were kept open and are not closed. */
+  streams: new Set<object>()
 }))
 vi.mock('node:timers/promises', async (load) => ({
   ...(await load<Record<string, unknown>>()),
@@ -29,7 +31,22 @@ vi.mock('../../../updater/lifecycle/chat-move-install-hold', () => ({
   releaseChatMoveInstall: () => {}
 }))
 vi.mock('./chat-move-remote', () => ({
-  readMove: async (_id: string, _method: string, step: BotMoveStep) => mocks.there(step),
+  readMove: async (
+    _id: string,
+    _method: string,
+    step: BotMoveStep,
+    _schema: unknown,
+    _signal: AbortSignal,
+    keepOpen?: (close: () => void) => void
+  ) => {
+    const reply = await mocks.there(step)
+    const stream = {}
+    if (keepOpen) {
+      mocks.streams.add(stream)
+      keepOpen(() => mocks.streams.delete(stream))
+    }
+    return reply
+  },
   withRemoteHost: async (
     _id: string,
     _local: string,
@@ -69,12 +86,14 @@ let works: () => boolean
 /** The new computer started again, and threw away what it had. */
 let lost: boolean
 let take: () => BotMoveStepReply
+let accounts: { here: string | null; there: string | null }
 beforeEach(() => {
   cloud = 'open'
   asked = []
   sent = []
   lost = false
   works = () => false
+  accounts = { here: 'ada', there: 'ada' }
   take = () => {
     cloud = 'gone'
     return { answer: 'arrived' }
@@ -84,19 +103,28 @@ beforeEach(() => {
     sent.push({ copy, since })
     return { leftOut: [] }
   })
-  mocks.there.mockImplementation(async (step: BotMoveStep) => {
-    asked.push(step.action)
-    return step.action === 'take'
-      ? take()
-      : step.action === 'arrive'
-        ? { answer: 'absent', copy: lost ? undefined : sent.at(-1)?.copy }
-        : { answer: 'cancelled' }
-  })
+  mocks.there.mockImplementation(there)
 })
+
+const there = async (step: BotMoveStep): Promise<BotMoveStepReply> => {
+  asked.push(step.action)
+  switch (step.action) {
+    case 'account':
+      return { account: accounts.there }
+    case 'take':
+      return take()
+    case 'arrive':
+      return { answer: 'absent', copy: lost ? undefined : sent.at(-1)?.copy }
+    default:
+      return { answer: 'cancelled' }
+  }
+}
 
 const here = async (_ctx: RpcContext, step: BotMoveStep): Promise<BotMoveStepReply> => {
   asked.push(step.action)
   switch (step.action) {
+    case 'account':
+      return { account: accounts.here }
     case 'look':
       return {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only passed on
@@ -198,9 +226,69 @@ it('is called off while the bot works, and runs only once at a time', async () =
   const moved = move(said)
   await vi.waitFor(() => expect(said.at(-1)).toMatchObject({ phase: 'works' }))
   expect(await move()).toEqual({ result: 'stayed', reason: 'busy' })
-  cancelBotMove(params.botId)
+  // Only its own person stops it: no bot, worker or command line.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as above
+  cancelBotMove({ caller: { kind: 'local-cli' } } as unknown as RpcContext, params.botId)
+  const before = said.length
+  await vi.waitFor(() => expect(said.length).toBeGreaterThan(before + 3))
+  cancelBotMove(ctx, params.botId)
   expect(await moved).toEqual({ result: 'stayed', reason: 'cancelled' })
   expect(asked.filter((step) => step === 'arrive')).toHaveLength(1)
   expect(asked).not.toContain('lock')
   expect(asked.at(-1)).toBe('give-up')
+})
+
+it.each([
+  ['grace', { reason: 'invalid', detail: 'bot_move_other_account' }],
+  [null, { reason: 'signed-out' }]
+])('sends nothing to a computer whose account is %s', async (account, why) => {
+  accounts.there = account
+  expect(await move()).toEqual({ result: 'stayed', ...why })
+  expect([asked.toSorted(), sent]).toEqual([['account', 'account'], []])
+})
+
+// The bot would answer nobody for as long as the cloud says "not yet".
+it('lets the bot go on after a minute, and begins again', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    mocks.waits.mockImplementation(async () => void vi.advanceTimersByTime(1_000))
+    const taken = take
+    take = () => (asked.includes('call-off') ? taken() : { refused: 'not_yet' })
+    const said: BotMoveProgress[] = []
+    expect(await move(said)).toEqual({ result: 'moved', leftOut: [] })
+    expect(said.at(-1)).toMatchObject({ tries: 2 })
+    expect(asked.slice(0, asked.indexOf('call-off')).filter((s) => s === 'take')).toHaveLength(60)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('says that nobody knows who has the bot when the cloud does not answer in time', async () => {
+  const silent = async (from: RpcContext, step: BotMoveStep) =>
+    step.action === 'call-off' ? new Promise<never>(() => {}) : here(from, step)
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(AbortSignal.abort())
+  try {
+    const local = { step: silent, chat: async () => ({ reason: 'invalid' as const }) }
+    expect(await startBotMove(ctx, params, () => {}, local)).toEqual({ result: 'unknown' })
+  } finally {
+    timeout.mockRestore()
+  }
+})
+
+// One for each second of waiting would use up all that a paired computer may have open.
+it('keeps no stream open of a lock that it did not get', async () => {
+  let busy = 3
+  mocks.there.mockImplementation(async (step: BotMoveStep) => {
+    const isBusy = step.action === 'lock' && busy-- > 0
+    return isBusy ? { reason: 'busy' } : here(ctx, step)
+  })
+  let most = 0
+  mocks.waits.mockImplementation(async () => void (most = Math.max(most, mocks.streams.size)))
+  const local = {
+    step: async (_ctx: RpcContext, step: BotMoveStep) => there(step),
+    chat: async () => ({ reason: 'invalid' as const })
+  }
+  const back = { ...params, from: 'macbook', to: null }
+  expect(await startBotMove(ctx, back, () => {}, local)).toEqual({ result: 'moved', leftOut: [] })
+  expect([busy, most, mocks.streams.size]).toEqual([-1, 0, 0])
 })

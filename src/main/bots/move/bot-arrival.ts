@@ -296,6 +296,9 @@ export function botArrivals(
     }
   }
 
+  const isSignedInFor = ({ account }: BotMoveIdentity) =>
+    deps().connectorCloud?.()?.signedInAccount() === account
+
   const lastTry = (store: BotStore, { botId, moveId }: BotMoveIdentity) =>
     store.parts.bots
       .getBotArrivals()
@@ -316,9 +319,8 @@ export function botArrivals(
     if (row?.path) {
       return { answer: 'absent', ...copyAt(row) }
     }
-    if (deps().accountUserId?.() === null) {
-      // Only Orca Cloud moves the bot's connections, so nothing is sent first.
-      throw new Error('bot_move_signed_out')
+    if (!isSignedInFor(move)) {
+      throw new Error('bot_move_other_account')
     }
     const { firstRun: _, ...made } = newBotRecord(ArrivingBot.parse(settings), Date.now())
     const bot = { ...made, id: move.botId, name: BotNameSchema.parse(made.name) }
@@ -374,7 +376,7 @@ export function botArrivals(
   /** What the cloud says of a move it was asked to give to this computer. Null while nobody knows. */
   const ask = async (row: BotArrivalState, step?: 'take') => {
     const cloud = deps().connectorCloud?.()
-    if (!cloud || cloud.signedInAccount() !== row.asked) {
+    if (!cloud || cloud.signedInAccount() !== row.move.account) {
       return null
     }
     const answer = await stepBotMove(cloud, requireBotStore(deps().getStore()), row.move, step)
@@ -466,7 +468,6 @@ export function botArrivals(
      *  'absent' while nobody knows, which is asked again until it is decided. */
     take: (input: BotMoveIdentity) =>
       inLane(input.moveId, async (): Promise<ChatMoveAnswer | { refused: string }> => {
-        const asked = deps().connectorCloud?.()?.signedInAccount()
         let before: BotArrivalState | undefined
         // On disk before the cloud hears of it, whose answer can get lost.
         const row = await queue(async (store) => {
@@ -475,7 +476,10 @@ export function botArrivals(
             return undefined
           }
           before = saved
-          if (!saved?.asked && !(asked && (await saveReady(store, saved, { asked })))) {
+          if (
+            !saved?.asked &&
+            !(isSignedInFor(move) && (await saveReady(store, saved, { asked: true })))
+          ) {
             throw new Error('bot_move_changed')
           }
           return store.parts.bots.getBotOfferRow('botArrival', move.moveId)

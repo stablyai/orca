@@ -103,7 +103,7 @@ it('a move that ends in the app ends the locks of the chats of the bot', async (
     expect(await chats.moveChat(lock)).toBe('locked')
     store.parts.bots.saveBotOfferRow('botDeparture', bot.id, {
       state: 'locked',
-      move: { ...move, botId: bot.id }
+      move: { ...move, botId: bot.id, account: 'ada' }
     })
     const goesOn = vi.fn(async () => {})
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ending a lock uses only these
@@ -127,7 +127,9 @@ it('a move that ends in the app ends the locks of the chats of the bot', async (
     await expect(
       runtime.parts.commands.automations.runForEvent('daily', { ...event, occurredAt: NOW })
     ).rejects.toBeInstanceOf(DeliverAgainError)
-    expect(await records.departures.callOff({ ...move, botId: bot.id })).toBe('here')
+    expect(await records.departures.callOff({ ...move, botId: bot.id })).toBe(
+      'here'
+    )
     expect(chatPaused(runtime, 'chat-one')).toBe(false)
     expect(chats.getRecord('chat-one')).not.toBeNull()
     expect(chats.chatMove('chat-one')).toBeUndefined()
@@ -136,7 +138,7 @@ it('a move that ends in the app ends the locks of the chats of the bot', async (
 
     // Where the bot went, they stay as copies that name their new place, also when a stop cut that.
     expect(await chats.moveChat(lock)).toBe('locked')
-    const gone = { state: 'gone' as const, move: { ...move, botId: bot.id }, bot }
+    const gone = { state: 'gone' as const, move: { ...move, botId: bot.id, account: 'ada' }, bot }
     store.parts.bots.saveBotOfferRow('botDeparture', bot.id, gone)
     store.removeBot(bot)
     records.departures.resume()

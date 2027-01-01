@@ -44,7 +44,8 @@ it('knows the last copy of each of two bots that move at once', async () => {
     botId,
     moveId: botId,
     installationId: 'a3726ef1-0613-47a4-831c-ce0764261a9e',
-    targetInstallationId: 'bc7a8696-8465-4f75-b359-2ae9906c08d1'
+    targetInstallationId: 'bc7a8696-8465-4f75-b359-2ae9906c08d1',
+    account: 'ada'
   }))
   for (const move of moves) {
     const step = { action: 'pack-bot' as const, move, sessionIds: [], copy: 1 }
