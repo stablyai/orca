@@ -17,6 +17,7 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { isGitHubPRSuppressed } from '#shared/worktree/hosted-review/github-pr-suppression'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { findRepoOfTwinSafeWorktree } from '@/store/repos/repo-host-identity'
 
 export const CHECK_RUN_DETAILS_FIX_STATE_FIELDS = [
   'worktreesByRepo',
@@ -57,7 +58,7 @@ export function resolveHostedReviewForCheckRunDetailsFix(
   if (!worktree) {
     return null
   }
-  const repo = store.repos.find((candidate) => candidate.id === worktree.repoId) ?? null
+  const repo = findRepoOfTwinSafeWorktree(store.repos, worktree) ?? null
   if (!repo) {
     return null
   }
@@ -147,7 +148,7 @@ export function getCheckRunDetailsFixDisabledReason(
       'Select a workspace before launching an AI action.'
     )
   }
-  const repo = store.repos.find((candidate) => candidate.id === worktree.repoId) ?? null
+  const repo = findRepoOfTwinSafeWorktree(store.repos, worktree) ?? null
   if (!repo) {
     return t(
       'auto.components.editor.check.run.details.fix.with.ai.4f2d9a8c17',
@@ -174,5 +175,5 @@ export function resolveCheckRunDetailsFixRepo(
   if (!worktree) {
     return null
   }
-  return store.repos.find((candidate) => candidate.id === worktree.repoId) ?? null
+  return findRepoOfTwinSafeWorktree(store.repos, worktree) ?? null
 }

@@ -13,7 +13,11 @@ import {
 } from '#shared/source-control/ai/source-control-launch-agent-selection'
 import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
 import type { Repo } from '#shared/repository/repo-types'
-import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  parseExecutionHostId,
+  toRuntimeExecutionHostId
+} from '#shared/execution-host/execution-host'
 import { isFolderRepo } from '#shared/repository/repo-kind'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { AgentDetectionTarget } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
@@ -25,6 +29,12 @@ import type { resolveAgentMenuSelection } from '@/lib/agent-session/launch/routi
 import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
 import type { AgentLaunchSurface } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import { resolveSourceControlActionPreferredSurface } from '#shared/source-control/ai/recipes/source-control-action-launch-preferences'
+import {
+  findRepoOfTwinSafeWorktree,
+  repoMatchesHostIdentity
+} from '@/store/repos/repo-host-identity'
+import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 
 /** The workspace a Source Control agent picker lists rows for, and the host whose agents it reads. */
 export type SourceControlAgentRows = {
@@ -105,7 +115,32 @@ export function resolveChecksActionAgent(
   capturedRecipe?: SourceControlActionRecipe
 ): TuiAgent | null {
   const policy = preferences ?? state.settings
-  const repo = state.repos.find((entry) => entry.id === repoId)
+  const repo = repoId
+    ? (() => {
+        const worktree = workspace.worktreeId
+          ? workspace.executionHostId
+            ? state.getKnownWorktreeById?.(
+                workspace.worktreeId,
+                parseExecutionHostId(workspace.executionHostId)?.id
+              )
+            : findFirstIndexedWorktree(selectWorktreesByRepo(state), workspace.worktreeId)
+          : undefined
+        if (worktree) {
+          return findRepoOfTwinSafeWorktree(state.repos, worktree)
+        }
+        const hostId =
+          workspace.executionHostId ??
+          (workspace.runtimeEnvironmentId
+            ? toRuntimeExecutionHostId(workspace.runtimeEnvironmentId)
+            : undefined)
+        const matches = state.repos.filter((entry) => entry.id === repoId)
+        return hostId
+          ? matches.find((entry) => repoMatchesHostIdentity(entry, repoId, hostId))
+          : matches.length === 1
+            ? matches[0]
+            : undefined
+      })()
+    : undefined
   const recipe =
     capturedRecipe ?? resolveSourceControlActionRecipe({ settings: state.settings, repo, actionId })
   const savedAgent = readSourceControlLaunchRecipeAgentId(recipe)

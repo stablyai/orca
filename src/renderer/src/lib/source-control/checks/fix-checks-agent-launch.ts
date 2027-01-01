@@ -33,6 +33,10 @@ import { launchWorkItemDirect } from '@/lib/workspace/creation/work-item/launch-
 import { readSourceControlLaunchRecipeAgentId } from '#shared/source-control/ai/source-control-launch-agent-selection'
 import { resolveRepoWorktreeLaunchPlatform } from '@/runtime/hosts/platform/execution-host-facts'
 import { useAppStore } from '@/store/index'
+import {
+  findRepoOfTwinSafeWorktree,
+  repoMatchesHostIdentity
+} from '@/store/repos/repo-host-identity'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { resolveSourceControlActionRecipe } from '#shared/source-control/ai/source-control-ai-operation-policy'
 import {
@@ -142,6 +146,18 @@ async function pickExistingWorktreeAgent(
   return agent
 }
 
+function findRepoForLaunchHost(
+  repos: Parameters<typeof findRepoOfTwinSafeWorktree>[0],
+  repoId: string,
+  hostId: ExecutionHostId | undefined
+): ReturnType<typeof findRepoOfTwinSafeWorktree> {
+  if (hostId) {
+    return repos.find((entry) => repoMatchesHostIdentity(entry, repoId, hostId))
+  }
+  const matches = repos.filter((entry) => entry.id === repoId)
+  return matches.length === 1 ? matches[0] : undefined
+}
+
 type FixChecksLaunch = StartFixChecksAgentArgs & {
   ownerHostId?: ExecutionHostId
   requestId?: string
@@ -161,7 +177,30 @@ export function startFixChecksAgent(args: FixChecksLaunch): Promise<boolean> {
 
 async function launchFixChecksAgent(args: FixChecksLaunch): Promise<boolean> {
   const store = useAppStore.getState()
-  const repo = store.repos.find((candidate) => candidate.id === args.repoId) ?? null
+  const attachedWorkspace =
+    args.worktreeId || !args.item
+      ? null
+      : findGithubPrWorkspaceAttachment(
+          store.allWorktrees(),
+          args.repoId,
+          args.item.number,
+          args.item.url
+        )
+  const targetWorktreeId = args.worktreeId ?? attachedWorkspace?.id ?? null
+  const hostId = targetWorktreeId
+    ? (args.ownerHostId ??
+      args.workspaceHostId ??
+      (attachedWorkspace
+        ? attachedWorkspace.hostId
+        : (getResolvedExecutionHostIdForWorktree(store, targetWorktreeId) ?? undefined)))
+    : undefined
+  const targetWorktree = targetWorktreeId
+    ? (attachedWorkspace ?? (hostId && store.getKnownWorktreeById(targetWorktreeId, hostId)))
+    : undefined
+  const repo = targetWorktree
+    ? (findRepoOfTwinSafeWorktree(store.repos, targetWorktree) ?? null)
+    : (findRepoForLaunchHost(store.repos, args.repoId, args.ownerHostId ?? args.workspaceHostId) ??
+      null)
   const recipe = structuredClone(
     resolveSourceControlActionRecipe({
       settings: store.settings,
@@ -186,25 +225,7 @@ async function launchFixChecksAgent(args: FixChecksLaunch): Promise<boolean> {
     return prompt
   }
 
-  const attachedWorkspace =
-    args.worktreeId || !args.item
-      ? null
-      : findGithubPrWorkspaceAttachment(
-          store.allWorktrees(),
-          args.repoId,
-          args.item.number,
-          args.item.url
-        )
-  const targetWorktreeId = args.worktreeId ?? attachedWorkspace?.id ?? null
   if (targetWorktreeId) {
-    const hostId =
-      args.ownerHostId ??
-      args.workspaceHostId ??
-      (attachedWorkspace
-        ? attachedWorkspace.hostId
-        : (getResolvedExecutionHostIdForWorktree(store, targetWorktreeId) ?? undefined))
-    const targetWorktree =
-      attachedWorkspace ?? (hostId && store.getKnownWorktreeById(targetWorktreeId, hostId))
     if (!targetWorktree) {
       toast.error(
         translate(
@@ -225,8 +246,7 @@ async function launchFixChecksAgent(args: FixChecksLaunch): Promise<boolean> {
     }
     // Why: the agent runs on the workspace's execution host, so its OS decides quoting (#27971).
     const latestStore = useAppStore.getState()
-    const targetRepo =
-      latestStore.repos.find((candidate) => candidate.id === targetWorktree.repoId) ?? repo
+    const targetRepo = findRepoOfTwinSafeWorktree(latestStore.repos, targetWorktree) ?? null
     const launchPlatform = targetRepo
       ? resolveRepoWorktreeLaunchPlatform(
           latestStore,
