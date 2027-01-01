@@ -20,8 +20,9 @@ export type BotOthersWorkspace = { key: WorkspaceKey; environmentId?: string }
 export type BotOthersWork = {
   /** Open chats (Homes included), by the chat ids its chats tree uses. */
   chatIds: string[]
-  /** Somebody else's too, but shared with the reader: theirs in lists and status, not theirs to rename,
-   *  delete or rewind. A continued one by its live session's id too, as its tab names it. Absent when none. */
+  /** Somebody else's too, open to the reader because a chat was shared with them: not theirs to rename,
+   *  delete or rewind. Closed chats, workers' chats and live sessions of continued ones included, as rows
+   *  and tabs name them. Absent when none. */
   sharedChatIds?: string[]
   /** Those chats' panes and other people's worker chats' panes, as status rows key them. */
   paneKeys: string[]

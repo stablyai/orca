@@ -8,7 +8,6 @@ import { BOTS_CHAT_SHARE_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import type { Bot } from '#shared/bot-types'
 import type { BotChatTreeChat } from '#shared/bots/chat-tree/bot-chat-tree'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
-import { isBotChatSharingReleased } from '#shared/bots/sharing/bot-chat-sharing-release'
 import { useBotPeoplePick } from '../access/BotPersonPickItems'
 import {
   chatSharePick,
@@ -42,7 +41,7 @@ export function useBotChatSharePeople(
 ): BotChatSharePerson[] | null {
   const entries = useBotPeoplePick(bot)
   const takes = useBotHostHas(bot.hostId, BOTS_CHAT_SHARE_CAPABILITY)
-  if (!isBotChatSharingReleased() || !takes || !entries || !isViewersSideChat(bot, chat)) {
+  if (!takes || !entries || !isViewersSideChat(bot, chat)) {
     return null
   }
   // The viewer leads; the owner sees every chat anyway.

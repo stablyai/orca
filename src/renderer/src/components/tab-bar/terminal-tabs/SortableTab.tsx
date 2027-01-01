@@ -295,7 +295,11 @@ export default function SortableTab({
         </span>
       )}
       {nativeChat ? (
-        <BotChatTabShareMark workspaceId={tab.worktreeId} sessionId={nativeChat.sessionId} />
+        <BotChatTabShareMark
+          workspaceId={tab.worktreeId}
+          hostId={executionHostId}
+          sessionId={nativeChat.sessionId}
+        />
       ) : null}
       {tab.color && !isEditing && (
         <span

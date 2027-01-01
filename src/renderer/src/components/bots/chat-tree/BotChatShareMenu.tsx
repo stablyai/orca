@@ -16,7 +16,6 @@ import {
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
-import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import type { Bot } from '#shared/bot-types'
 import type { BotChatTreeChat } from '#shared/bots/chat-tree/bot-chat-tree'
 import { isBotChatSharingReleased } from '#shared/bots/sharing/bot-chat-sharing-release'
@@ -25,7 +24,7 @@ import {
   useBotChatSharePeople,
   type BotChatSharePerson
 } from './use-bot-chat-share'
-import { useBotChatOfSession } from './use-bot-chat-tree'
+import { useBotChatOfTab, type ChatTabOfSession } from './use-bot-chat-of-tab'
 
 type MenuKind = 'dropdown' | 'context'
 
@@ -110,17 +109,19 @@ function ShareList({
         onToggle={toggleEveryone}
       />
       <Separator />
-      {people.map(({ accountId, label, name, email }) => (
-        <ShareRow
-          key={accountId}
-          kind={kind}
-          lead={<PersonAvatar name={name} className="size-5" />}
-          label={label}
-          detail={email}
-          checked={share.everyone || share.accountIds.includes(accountId)}
-          onToggle={() => toggle(accountId)}
-        />
-      ))}
+      <div className="scrollbar-sleek max-h-[15rem] overflow-y-auto">
+        {people.map(({ accountId, label, name, email }) => (
+          <ShareRow
+            key={accountId}
+            kind={kind}
+            lead={<PersonAvatar name={name} className="size-5" />}
+            label={label}
+            detail={email}
+            checked={share.everyone || share.accountIds.includes(accountId)}
+            onToggle={() => toggle(accountId)}
+          />
+        ))}
+      </div>
       <Separator />
       <p className="px-2 py-1 text-xs leading-4 text-muted-foreground">
         {t('bots.chatShare.note', 'They can read all of it and write in it.')}
@@ -129,16 +130,14 @@ function ShareList({
   )
 }
 
+type ChatShareMenuProps = { bot: Bot; chat: BotChatTreeChat; kind: MenuKind }
+
 /** Nothing where this person can't share this chat. */
-export function BotChatShareMenu({
-  bot,
-  chat,
-  kind
-}: {
-  bot: Bot
-  chat: BotChatTreeChat
-  kind: MenuKind
-}): React.JSX.Element | null {
+export function BotChatShareMenu(props: ChatShareMenuProps): React.JSX.Element | null {
+  return isBotChatSharingReleased() ? <ReleasedShareMenu {...props} /> : null
+}
+
+function ReleasedShareMenu({ bot, chat, kind }: ChatShareMenuProps): React.JSX.Element | null {
   const t = useTranslate()
   const people = useBotChatSharePeople(bot, chat)
   if (!people) {
@@ -159,14 +158,11 @@ export function BotChatShareMenu({
 }
 
 /** The same in the chat's tab menu. */
-export function BotChatTabShareMenu({
-  workspaceId,
-  sessionId
-}: {
-  workspaceId: string
-  sessionId: string
-}): React.JSX.Element | null {
-  const bot = useBotForWorkspace(isBotChatSharingReleased() ? workspaceId : null)
-  const chat = useBotChatOfSession(bot, sessionId)
+export function BotChatTabShareMenu(tab: ChatTabOfSession): React.JSX.Element | null {
+  return isBotChatSharingReleased() ? <ReleasedTabShareMenu {...tab} /> : null
+}
+
+function ReleasedTabShareMenu(tab: ChatTabOfSession): React.JSX.Element | null {
+  const { bot, chat } = useBotChatOfTab(tab)
   return bot && chat ? <BotChatShareMenu bot={bot} chat={chat} kind="context" /> : null
 }

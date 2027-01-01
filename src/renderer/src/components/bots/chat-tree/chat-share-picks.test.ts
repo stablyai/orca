@@ -36,3 +36,15 @@ it('sends a chat’s next tick only once the one before was answered, also after
   answers[1]!.answer()
   await Promise.all([third, other])
 })
+
+// Without it, the next tick would be built from a list without Ben and take the chat from him.
+it('goes back to what the host last took when a tick fails', async () => {
+  const pick = (...accountIds: string[]): ChatShare => ({ everyone: false, accountIds })
+  await sendChatSharePick('kept', pick('ben'), () => Promise.resolve())
+  const refused = sendChatSharePick('kept', pick('ben', 'kai'), () =>
+    Promise.reject(new Error('no'))
+  )
+  expect(chatSharePick('kept')?.accountIds).toEqual(['ben', 'kai'])
+  await expect(refused).rejects.toThrow('no')
+  expect(chatSharePick('kept')?.accountIds).toEqual(['ben'])
+})

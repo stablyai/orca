@@ -3,6 +3,8 @@
 // on the host (or the bots a notice named); its database reads are batched across all of them.
 import type { BotRowLineChat } from '#shared/bots/sidebar/bot-row-line'
 import type { BotOthersWork, BotOthersWorkspace } from '#shared/bots/sharing/bot-others-work'
+import { structuredAgentSessionIdOfTab } from '#shared/agent-session/view/structured-agent-session-tab'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
 import { sameBotHome, type BotHomeOf } from '#shared/bots/chats/bot-home-of'
 import { folderWorkspaceKey, workspaceKeyOfRow } from '#shared/workspace/identity/workspace-scope'
@@ -106,6 +108,21 @@ export async function readBotOwnWork(
       .filter((dispatch) => !dispatch.settled)
       .map((dispatch) => ({ bot, dispatch }))
   )
+  const shared: ReadonlySet<string> = ownership
+    ? chatsSharedWith(
+        ownership.sources,
+        built.flatMap(({ build }) => [...build.chats.keys()]),
+        ownership.reader
+      )
+    : new Set()
+  // The reader opens these workers' chats with the shared chat, settled ones too.
+  const sharedWork = shared.size
+    ? built.flatMap(({ build }) =>
+        build.placement
+          .dispatches()
+          .filter((dispatch) => shared.has(dispatch.chatId ?? '') && workerSessionOf(dispatch))
+      )
+    : []
   const workers = ownership
     ? await ownership.sources.parts.catalog.readAgentWorkerWorkspaces(bots.map((bot) => bot.id))
     : new Map<string, AgentWorkerWorkspace[]>()
@@ -117,17 +134,15 @@ export async function readBotOwnWork(
             automation.bot?.chat ? [{ chatId: automation.bot.chat.sessionId }] : []
           )
         ]),
-        dispatchIds: live.map(({ dispatch }) => dispatch.id),
+        dispatchIds: [
+          ...new Set([
+            ...live.map(({ dispatch }) => dispatch.id),
+            ...sharedWork.map(({ id }) => id)
+          ])
+        ],
         taskIds: [...new Set([...workers.values()].flat().flatMap((worker) => worker.taskId ?? []))]
       })
     : null
-  const shared: ReadonlySet<string> = ownership
-    ? chatsSharedWith(
-        ownership.sources,
-        built.flatMap(({ build }) => [...build.chats.keys()]),
-        ownership.reader
-      )
-    : new Set()
   const ownsChat = (chat: { chatId: string }): boolean =>
     !ownership ||
     shared.has(chat.chatId) ||
@@ -143,7 +158,7 @@ export async function readBotOwnWork(
   }
   const othersWork =
     ownership && people
-      ? readOthersWork(bots, built, live, workers, people, ownsChat, ownership.reader)
+      ? readOthersWork(bots, built, live, workers, people, ownsChat, shared, ownership.reader)
       : {}
   return { chats, othersWork }
 }
@@ -198,6 +213,44 @@ async function ownSideChats(
   }))
 }
 
+/** An older Dispatch names its worker by pane alone. */
+const workerSessionOf = ({ workerSessionId, workerPaneKey }: BotChatTreeDispatch) =>
+  workerSessionId ?? structuredAgentSessionIdOfTab(parsePaneKey(workerPaneKey ?? '')?.tabId ?? '')
+
+/** The sessions a reader opens only because a chat was shared with them: that chat, closed or not, and its
+ *  workers' but those they started. A chat a /clear moved on goes by its live session too. */
+function sharedNotTheirs(
+  { chats, placement, rootOf }: BotChatBaseBuild,
+  shared: ReadonlySet<string>,
+  people: ReturnType<typeof readWorkPeople>,
+  theirs: (person: WorkPerson | undefined) => boolean
+): string[] {
+  if (shared.size === 0) {
+    return []
+  }
+  const personOf = new Map<string, WorkPerson | undefined>()
+  for (const id of chats.keys()) {
+    if (shared.has(id)) {
+      personOf.set(id, people.chats.get(id))
+    }
+  }
+  const work = placement
+    .dispatches()
+    .toSorted((a, b) => (a.startedAt ?? a.at) - (b.startedAt ?? b.at))
+  // A worker used again is its last Run's.
+  for (const dispatch of work) {
+    const { id, chatId } = dispatch
+    const session = workerSessionOf(dispatch)
+    if (session && chatId && shared.has(chatId)) {
+      personOf.set(session, people.dispatches.get(id) ?? people.chats.get(chatId))
+    }
+  }
+  return [...personOf].flatMap(([id, person]) => {
+    const live = chats.get(rootOf(id))?.liveSessionId
+    return theirs(person) ? [id, ...(live && live !== id ? [live] : [])] : []
+  })
+}
+
 /** Every agent's work that is not the reader's (`isWorkOf`): its open chats, its live Dispatches
  *  (their worker chats' panes too), the worker workspaces only others work in, and automations homed
  *  with others. A live Dispatch is its Run's, else (a paired server's own, with no row here) its
@@ -209,6 +262,7 @@ function readOthersWork(
   workers: ReadonlyMap<string, readonly AgentWorkerWorkspace[]>,
   people: ReturnType<typeof readWorkPeople>,
   ownsChat: (chat: { chatId: string }) => boolean,
+  shared: ReadonlySet<string>,
   reader: BotHomeOf
 ): Record<string, BotOthersWork> {
   const theirs = (person: WorkPerson | undefined) => !isWorkOf(person ?? 'owner', reader)
@@ -222,20 +276,15 @@ function readOthersWork(
       workspaces: [],
       automationIds: []
     }
-    const shared: string[] = []
     for (const chat of entry?.build.chats.values() ?? []) {
-      if (chat.closed) {
-        continue
-      }
-      if (!ownsChat(chat)) {
+      if (!chat.closed && !ownsChat(chat)) {
         others.chatIds.push(chat.chatId)
         others.paneKeys.push(chat.paneKey)
-      } else if (theirs(people.chats.get(chat.chatId))) {
-        shared.push(chat.chatId, ...(chat.liveSessionId ? [chat.liveSessionId] : []))
       }
     }
-    if (shared.length > 0) {
-      others.sharedChatIds = shared
+    const sharedIds = entry ? sharedNotTheirs(entry.build, shared, people, theirs) : []
+    if (sharedIds.length > 0) {
+      others.sharedChatIds = sharedIds
     }
     // A workspace a live Dispatch of the reader's works in is theirs, whoever else works there too.
     const ownLive = new Set<string>()

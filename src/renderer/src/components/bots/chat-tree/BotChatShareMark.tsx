@@ -1,11 +1,10 @@
 // The people sign on a shared chat, in the Chats tab, the sidebar and its tab; its tooltip says who.
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import type { Bot } from '#shared/bot-types'
 import { isBotChatSharingReleased } from '#shared/bots/sharing/bot-chat-sharing-release'
 import type { BotChatTreeChat } from '#shared/bots/chat-tree/bot-chat-tree'
 import { BotShareMark } from '../sharing/BotShareMark'
-import { useBotChatOfSession } from './use-bot-chat-tree'
+import { useBotChatOfTab, type ChatTabOfSession } from './use-bot-chat-of-tab'
 
 /** "Shared by Lea" to whom it is shared with, "Shared with Ben, Kai" to everyone else who sees it. */
 function chatShareLine(
@@ -35,15 +34,16 @@ function chatShareLine(
       })
 }
 
-export function BotChatShareMark({
-  bot,
-  chat
-}: {
-  bot: Bot
-  chat: BotChatTreeChat
-}): React.JSX.Element | null {
-  const t = useTranslate()
-  const line = isBotChatSharingReleased() ? chatShareLine(bot, chat, t) : null
+type ChatShareMarkProps = { bot: Bot; chat: BotChatTreeChat }
+
+export function BotChatShareMark({ bot, chat }: ChatShareMarkProps): React.JSX.Element | null {
+  return isBotChatSharingReleased() && chat.sharedWith ? (
+    <ReleasedShareMark bot={bot} chat={chat} />
+  ) : null
+}
+
+function ReleasedShareMark({ bot, chat }: ChatShareMarkProps): React.JSX.Element | null {
+  const line = chatShareLine(bot, chat, useTranslate())
   return line ? (
     // Above the row's own full-size button, so its tooltip opens.
     <span className="relative flex shrink-0">
@@ -53,15 +53,12 @@ export function BotChatShareMark({
 }
 
 /** The same on the chat's tab. */
-export function BotChatTabShareMark({
-  workspaceId,
-  sessionId
-}: {
-  workspaceId: string
-  sessionId: string
-}): React.JSX.Element | null {
-  const bot = useBotForWorkspace(isBotChatSharingReleased() ? workspaceId : null)
-  const chat = useBotChatOfSession(bot, sessionId)
+export function BotChatTabShareMark(tab: ChatTabOfSession): React.JSX.Element | null {
+  return isBotChatSharingReleased() ? <ReleasedTabShareMark {...tab} /> : null
+}
+
+function ReleasedTabShareMark(tab: ChatTabOfSession): React.JSX.Element | null {
+  const { bot, chat } = useBotChatOfTab(tab)
   return bot && chat?.sharedWith ? (
     <span className="mr-1.5 flex shrink-0">
       <BotChatShareMark bot={bot} chat={chat} />

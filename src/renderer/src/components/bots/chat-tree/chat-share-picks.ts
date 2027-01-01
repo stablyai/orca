@@ -5,6 +5,8 @@ export type ChatShare = { everyone: boolean; accountIds: readonly string[] }
 const KEPT_MS = 5_000
 
 const picks = new Map<string, ChatShare>()
+/** The last one the host took, while the list may not show it yet. */
+const taken = new Map<string, ChatShare>()
 const sending = new Map<string, Promise<void>>()
 const listeners = new Set<() => void>()
 
@@ -31,16 +33,24 @@ export function sendChatSharePick(
   pick: ChatShare,
   send: () => Promise<unknown>
 ): Promise<void> {
-  const forget = (): void => {
+  const forgetTaken = (): void => {
+    if (taken.get(key) === pick) {
+      taken.delete(key)
+    }
     if (picks.get(key) === pick) {
       setPick(key, null)
     }
   }
   setPick(key, pick)
   const sent = (sending.get(key) ?? Promise.resolve()).then(send).then(
-    () => void setTimeout(forget, KEPT_MS),
+    () => {
+      taken.set(key, pick)
+      setTimeout(forgetTaken, KEPT_MS)
+    },
     (error: unknown) => {
-      forget()
+      if (picks.get(key) === pick) {
+        setPick(key, taken.get(key) ?? null)
+      }
       throw error
     }
   )

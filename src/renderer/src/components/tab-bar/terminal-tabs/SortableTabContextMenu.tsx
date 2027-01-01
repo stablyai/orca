@@ -167,7 +167,11 @@ export function SortableTabContextMenu({
         </ContextMenuItem>
       ) : null}
       {open && nativeChat ? (
-        <BotChatTabShareMenu workspaceId={tab.worktreeId} sessionId={nativeChat.sessionId} />
+        <BotChatTabShareMenu
+          workspaceId={tab.worktreeId}
+          hostId={executionHostId}
+          sessionId={nativeChat.sessionId}
+        />
       ) : null}
       {onAllowAutoClose ? (
         <ContextMenuItem onSelect={onAllowAutoClose}>

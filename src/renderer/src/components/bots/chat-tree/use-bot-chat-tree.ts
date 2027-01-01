@@ -1,5 +1,8 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { BOT_WORK_KINDS } from '../../../../../shared/bots/core/bot-change-scope'
+import {
+  BOT_WORK_KINDS,
+  type BotChangeKind
+} from '../../../../../shared/bots/core/bot-change-scope'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
@@ -233,14 +236,19 @@ export function useBotOwnChatTree(bot: Bot | null): BotChatTree {
   return own.chats === tree.chats ? tree : { ...tree, ...own }
 }
 
-/** One chat of a shared bot, by the session its tab shows; null for a bot shared with nobody. */
+const ONE_CHAT_KINDS: readonly BotChangeKind[] = ['bot', 'chats']
+
+/** One chat of a shared bot, by the session its tab shows; null for a bot shared with nobody. Renders for
+ *  that chat alone, and takes the list another surface already follows as it is. */
 export function useBotChatOfSession(bot: Bot | null, sessionId: string): BotChatTreeChat | null {
   const shared = bot?.shareViewer || bot?.shares?.length ? bot : null
-  const read = useBotHostRead(chatTreeRead, shared)
-  return (
-    read?.chats.find((chat) => chat.chatId === sessionId || chat.liveSessionId === sessionId) ??
-    null
+  const select = useCallback(
+    (read: BotChatTreeRead) =>
+      read.chats.find((chat) => chat.chatId === sessionId || chat.liveSessionId === sessionId) ??
+      null,
+    [sessionId]
   )
+  return useBotHostRead(chatTreeRead, shared, select, ONE_CHAT_KINDS, false)
 }
 
 export const readBotChats = (bot: Bot) => chatTreeRead.snapshot(botRefKey(bot))?.chats ?? []
