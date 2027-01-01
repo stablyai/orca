@@ -2,6 +2,7 @@ import type { TuiAgent } from '../../../src/shared/agent-launch/catalog/tui-agen
 import { isTuiAgent } from '../../../src/shared/agent-launch/catalog/tui-agent-config'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 import { TUI_AGENT_FAVICON_DOMAINS } from '../../../src/shared/agent-launch/catalog/tui-agent-favicon-domains'
+import { resolveCustomAgentLabel } from '../../../src/shared/agent-status/presentation/custom-agent-label-registry'
 import { isTuiAgentEnabled } from '../../../src/shared/agent-launch/catalog/tui-agent-selection'
 
 // Reuse the shared registry; Metro cannot load renderer ?url icons, so the phone draws favicons.
@@ -20,9 +21,11 @@ export const MOBILE_TUI_AGENT_FAVICON_DOMAINS: Partial<Record<TuiAgent, string>>
   droid: 'factory.ai'
 }
 
-/** A newer host's agent reads by its id until this build knows its name. */
+/** An agent this build doesn't know reads by the name its computer gave, else by its id. */
 export function mobileTuiAgentLabel(agent: string): string {
-  return isTuiAgent(agent) ? MOBILE_TUI_AGENT_LABELS[agent] : agent
+  return isTuiAgent(agent)
+    ? MOBILE_TUI_AGENT_LABELS[agent]
+    : (resolveCustomAgentLabel(agent) ?? agent)
 }
 
 function asDisabledList(disabled: unknown): Iterable<unknown> | null {

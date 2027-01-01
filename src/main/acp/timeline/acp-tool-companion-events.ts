@@ -7,6 +7,7 @@ import type {
   ProviderTimelineJoin
 } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
+import { resourceText } from '../acp-dialects/acp-update-normalization-dialect'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 
 /** One patch per file: its row holds one body, so every later change to it joins as more hunks. */
@@ -64,7 +65,9 @@ export function toolCompanionEvents(
       })
     } else if (
       content.type === 'terminal' ||
-      (content.content.type !== 'text' && content.content.type !== 'image')
+      (content.content.type !== 'text' &&
+        content.content.type !== 'image' &&
+        resourceText(content.content) === undefined)
     ) {
       events.push({
         type: 'provider.frame',
