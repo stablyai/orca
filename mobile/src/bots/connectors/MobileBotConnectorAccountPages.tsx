@@ -228,7 +228,7 @@ export function MobileBotConnectorAccountPage(
         <MobileBotGoogleConnect
           {...scope}
           google={props.google}
-          account={page.account}
+          setup={page.setupRunId ? { account: page.account } : null}
           onClose={() => {
             answerSetup(false)
             setPage(page.from)
@@ -242,7 +242,15 @@ export function MobileBotConnectorAccountPage(
           onSignIn={
             page.signedIn
               ? null
-              : (ask) => setPage({ kind: 'google-sign-in', ask, from: page.from, next: 'connect' })
+              : (ask) =>
+                  setPage(
+                    page.setupSignIn ?? {
+                      kind: 'google-sign-in',
+                      ask,
+                      from: page.from,
+                      next: 'connect'
+                    }
+                  )
           }
           // An empty draft opens the bot's chat as it is, where the setup's cards carry on.
           onOpenChat={askInChat ? () => askInChat('') : null}

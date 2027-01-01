@@ -1,5 +1,6 @@
 import { botMayUseGoogleAccount } from '#shared/google/google-bot-accounts'
 import { googleSetupAccount, googleSetupReadyAccount } from '#shared/google/google-setup-blocker'
+import type { GoogleSetupRun } from '#shared/google/google-setup-run'
 import {
   googleReadyChoices,
   googleSetupLacksAccess,
@@ -14,9 +15,24 @@ import {
   usePhoneGoogleStatus,
   type PhoneGoogleStatus
 } from '../../../../bots/connectors/phone-google-accounts'
+import { useClientState } from '../../../../query/host-mutation'
 import { MobileNativeChatSettledLine } from '../kit/MobileNativeChatSettledLine'
 import { googleServicesList } from './mobile-google-setup-copy'
 import { GOOGLE_LINE_MARK, type MobileGoogleSetupScope } from './MobileGoogleSetupCardParts'
+
+const setupSignInPage = (run: GoogleSetupRun, account = run.account) => ({
+  kind: 'google-sign-in' as const,
+  // Setup just made this computer's app, so even a saved account signs in through it.
+  ask: {
+    ...(account ? { account } : {}),
+    services: run.services?.length ? run.services : ['gmail' as const],
+    currentApp: true
+  },
+  from: { kind: 'list' as const },
+  next: 'setup' as const,
+  setupRunId: run.id,
+  ...(run.kind === 'work' ? {} : { newApp: true as const })
+})
 
 /** Opens this phone's Google sign-in for the setup, as Reconnect does in the bot's settings; null where
  *  the host signs in only on the computer. */
@@ -29,29 +45,14 @@ export function useMobileGoogleSetupSignIn({
   if (!opener || !takesPhone) {
     return null
   }
-  return () =>
-    opener.open({
-      settings: {
-        kind: 'google-sign-in',
-        // Setup just made this computer's app, so even a saved account signs in through it.
-        ask: {
-          ...(run.account ? { account: run.account } : {}),
-          services: run.services?.length ? run.services : ['gmail'],
-          currentApp: true
-        },
-        from: { kind: 'list' },
-        next: 'setup',
-        setupRunId: run.id,
-        ...(run.kind === 'work' ? {} : { newApp: true })
-      }
-    })
+  return () => opener.open({ settings: setupSignInPage(run) })
 }
 
 /** Opens this phone's Turn on for an account already signed in; null where this chat can't. */
 export function useMobileGoogleSetupTurnOn({
   botId,
   run
-}: MobileGoogleSetupScope): ((account: string | null) => void) | null {
+}: MobileGoogleSetupScope): ((account: string) => void) | null {
   const opener = useBotPanelOpener(botId)
   return (
     opener &&
@@ -61,26 +62,30 @@ export function useMobileGoogleSetupTurnOn({
           kind: 'google-connect',
           from: { kind: 'list' },
           setupRunId: run.id,
-          ...(account ? { account } : {})
+          account,
+          setupSignIn: setupSignInPage(run, account)
         }
       }))
   )
 }
 
-/** The host's Google while a card shows it: read again on every change of the run. */
+/** The host's Google while a card shows it: read again on every change of the run and reconnect. */
 export function useMobileGoogleSetupStatus(
   scope: MobileGoogleSetupScope,
   shown: boolean
 ): PhoneGoogleStatus | null {
-  return usePhoneGoogleStatus(scope.client, scope.hostKey, shown, scope.run.revision).status
+  const connected = useClientState(scope.client) === 'connected'
+  return usePhoneGoogleStatus(scope.client, scope.hostKey, shown && connected, scope.run.revision)
+    .status
 }
 
-/** The saved account the setup still needs the owner to let the bot use; null when nothing is. */
+/** What the setup still needs before the bot may use its account: the owner's Turn on, or a sign-in
+ *  when that account isn't signed in (`reading` until the host says). Null when it needs neither. */
 export function mobileGoogleSetupGrant(
   { run, access }: MobileGoogleSetupScope,
   face: 'connect' | 'connected',
   status: PhoneGoogleStatus | null
-): { account: string | null } | null {
+): { kind: 'reading' | 'sign-in' } | { kind: 'turn-on'; account: string } | null {
   const accounts = status?.accounts ?? []
   if (face === 'connect') {
     const ready =
@@ -90,11 +95,20 @@ export function mobileGoogleSetupGrant(
         clientKey: status.clientKey,
         accounts
       })
-    return ready && !botMayUseGoogleAccount(access, ready.email) ? { account: ready.email } : null
+    return ready && !botMayUseGoogleAccount(access, ready.email)
+      ? { kind: 'turn-on', account: ready.email }
+      : null
   }
-  return googleSetupLacksAccess(run, access, status?.accounts ?? null)
-    ? { account: googleSetupAccount(run, accounts)?.email ?? run.account ?? null }
-    : null
+  if (!googleSetupLacksAccess(run, access, status?.accounts ?? null)) {
+    return null
+  }
+  if (!status) {
+    return { kind: 'reading' }
+  }
+  const account = googleSetupAccount(run, accounts)
+  return account && account.status !== 'reconnect'
+    ? { kind: 'turn-on', account: account.email }
+    : { kind: 'sign-in' }
 }
 
 /** What the bot can now use, by the host's reading of the account; the chosen services until it reads. */

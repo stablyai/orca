@@ -7,7 +7,11 @@ import {
   GOOGLE_SERVICE_CHOICES,
   type GoogleServiceChoice
 } from './google-scopes'
-import type { GoogleSetupAction, GoogleSetupBlocker } from './google-setup-blocker'
+import {
+  googleSetupAccount,
+  type GoogleSetupAction,
+  type GoogleSetupBlocker
+} from './google-setup-blocker'
 import {
   currentGoogleSetupStep,
   GOOGLE_SETUP_STEPS,
@@ -84,6 +88,29 @@ export function googleSetupLacksAccess(
   }
   const known = accounts ?? (run.account ? [{ email: run.account }] : null)
   return known ? googleSetupUsableAccount(run, access, known) === null : access.kind === 'off'
+}
+
+/** What a setup's Turn on sends with `on`: its own account joins those the bot has, and no other. Null
+ *  when that account isn't signed in, so nothing may be turned on. */
+export function googleSetupTurnOn(
+  run: Pick<GoogleSetupRun, 'account'>,
+  access: BotGoogleAccess,
+  accounts: readonly { email: string; connectedAt: number; status?: string }[],
+  /** False for an older host, which grants every account whatever it is sent. */
+  keepsAccounts: boolean
+): { accounts?: string[]; basedOn?: { on: boolean; accounts?: string[] } } | null {
+  const account = googleSetupAccount(run, accounts)
+  if (!account || account.status === 'reconnect') {
+    return null
+  }
+  if (!keepsAccounts || botMayUseGoogleAccount(access, account.email)) {
+    return {}
+  }
+  const has = access.kind === 'some' ? [...access.accounts] : null
+  return {
+    accounts: [...(has ?? []), googleEmailKey(account.email)],
+    basedOn: has ? { on: true, accounts: has } : { on: false }
+  }
 }
 
 /** Blockers the sign-in card shows: the key, and the account once signed in. */
