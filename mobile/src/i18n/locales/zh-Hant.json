@@ -4871,6 +4871,8 @@
       "checkingCapabilities": "正在檢查桌面版支援的功能，請稍後再試"
     },
     "terminalActionSheetActions": {
+      "copyTerminalId": "複製終端機 ID",
+      "terminalIdCopied": "已複製終端機 ID",
       "clearTerminal": "清除終端機",
       "rename": "重新命名",
       "useDesktopWidth": "使用桌面寬度",

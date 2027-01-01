@@ -5074,6 +5074,8 @@
       "checkingCapabilities": "Vérification des fonctionnalités de l'ordinateur — réessayez dans un instant"
     },
     "terminalActionSheetActions": {
+      "copyTerminalId": "Copier l’ID du terminal",
+      "terminalIdCopied": "ID du terminal copié",
       "clearTerminal": "Effacer le terminal",
       "rename": "Renommer",
       "useDesktopWidth": "Utiliser la largeur bureau",

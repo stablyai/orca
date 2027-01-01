@@ -4946,6 +4946,8 @@
       "checkingCapabilities": "데스크톱에서 지원하는 기능을 확인 중입니다. 잠시 후 다시 시도하세요."
     },
     "terminalActionSheetActions": {
+      "copyTerminalId": "터미널 ID 복사",
+      "terminalIdCopied": "터미널 ID 복사됨",
       "clearTerminal": "터미널 지우기",
       "rename": "이름 바꾸기",
       "useDesktopWidth": "데스크톱 너비 사용",

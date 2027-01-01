@@ -3504,6 +3504,8 @@
       "messageNotSent": "Message not sent"
     },
     "terminalActionSheetActions": {
+      "copyTerminalId": "Copy Terminal ID",
+      "terminalIdCopied": "Terminal ID copied",
       "useDesktopWidth": "Use desktop width",
       "fitToPhone": "Fit to phone",
       "rename": "Rename",

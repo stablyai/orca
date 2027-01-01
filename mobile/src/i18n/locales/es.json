@@ -5074,6 +5074,8 @@
       "checkingCapabilities": "Comprobando las funciones del escritorio. Inténtalo de nuevo en un momento."
     },
     "terminalActionSheetActions": {
+      "copyTerminalId": "Copiar ID del terminal",
+      "terminalIdCopied": "ID del terminal copiada",
       "clearTerminal": "Limpiar terminal",
       "rename": "Renombrar",
       "useDesktopWidth": "Usar ancho de escritorio",

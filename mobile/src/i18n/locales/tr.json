@@ -4867,6 +4867,8 @@
       "checkingCapabilities": "Masaüstü özellikleri kontrol ediliyor — birazdan tekrar deneyin"
     },
     "terminalActionSheetActions": {
+      "copyTerminalId": "Terminal Kimliğini Kopyala",
+      "terminalIdCopied": "Terminal kimliği kopyalandı",
       "clearTerminal": "Terminali Temizle",
       "rename": "Yeniden Adlandır",
       "useDesktopWidth": "Masaüstü genişliğini kullan",

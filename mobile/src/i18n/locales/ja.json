@@ -4940,6 +4940,8 @@
       "checkingCapabilities": "デスクトップの対応機能を確認中です。少し待ってから再試行してください。"
     },
     "terminalActionSheetActions": {
+      "copyTerminalId": "ターミナル ID をコピー",
+      "terminalIdCopied": "ターミナル ID をコピーしました",
       "clearTerminal": "ターミナルをクリア",
       "rename": "名前を変更する",
       "useDesktopWidth": "デスクトップ幅を使う",

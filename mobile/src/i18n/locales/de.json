@@ -4947,6 +4947,8 @@
       "checkingCapabilities": "Desktop-Funktionen werden geprüft – gleich erneut versuchen"
     },
     "terminalActionSheetActions": {
+      "copyTerminalId": "Terminal-ID kopieren",
+      "terminalIdCopied": "Terminal-ID kopiert",
       "clearTerminal": "Terminal leeren",
       "rename": "Umbenennen",
       "useDesktopWidth": "Desktopbreite verwenden",
