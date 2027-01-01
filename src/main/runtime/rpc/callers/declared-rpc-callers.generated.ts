@@ -285,6 +285,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'agentSession.threadGoal': CALLERS_9,
   'agentSession.toolCaller': CALLERS_0,
   'agentSession.unsubscribe': CALLERS_10,
+  'agentSession.withdrawUnrecordedSend': CALLERS_12,
   'agentSession.workflowAgentTranscript': CALLERS_11,
   'agentSessionAttachment.read': CALLERS_10,
   'agentSessionAttachment.readTextChunk': CALLERS_10,

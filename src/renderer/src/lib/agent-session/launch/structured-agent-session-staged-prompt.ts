@@ -46,6 +46,7 @@ export type StagedStructuredLaunchPrompt = {
   /** Create owns this prompt; it must never become a later send. */
   createOwned?: true
   createSend?: StructuredAgentSessionCreateSend
+  createBody?: StructuredAgentSessionFirstMessage['body']
   whenCreateSettled: Promise<StagedDelivery>
   settleCreate: (outcome: StagedDelivery) => void
   /** Its launch was cancelled: never sent, never given back. */
@@ -189,15 +190,17 @@ export function prepareStructuredLaunchPromptForCreate(
   void prompt.delivery.then(prompt.settleCreate)
   if (sent && !takesSkills && sent.message.body.skills) {
     const { skills: _skills, ...body } = sent.message.body
+    prompt.createBody = body
     return { firstMessage: { ...sent.message, body } }
   }
+  prompt.createBody = sent?.message.body
   return { firstMessage: sent?.message }
 }
 
 /** Final create admission marks issue only while the original send operation still exists. */
 export function issueStructuredLaunchPromptForCreate(sessionId: string): boolean {
   const prompt = [...(staged.get(sessionId) ?? [])].find((candidate) => candidate.createOwned)
-  return prompt?.createSend?.issue() ?? false
+  return prompt?.createSend?.issue(prompt.createBody) ?? false
 }
 
 export function hasStagedStructuredLaunchPrompt(sessionId: string): boolean {

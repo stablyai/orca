@@ -60,7 +60,8 @@ import type {
 } from './structured-agent-session-mcp-app-params'
 import type {
   EarlierOperationsResult,
-  SendRecordedResult
+  SendRecordedResult,
+  WithdrawUnrecordedSendResult
 } from './structured-agent-session-send-recorded-params'
 
 export type AgentSessionRevealReply =
@@ -161,6 +162,7 @@ export type AgentSessionRpcResults = {
   'agentSession.signInEnv': AgentSessionSignInEnv
   'agentSession.skipAsyncQuestions': { ok: true }
   'agentSession.threadGoal': AgentSessionMutationResult<AgentSessionThreadGoalResult>
+  'agentSession.withdrawUnrecordedSend': WithdrawUnrecordedSendResult
   'agentSession.workflowAgentTranscript': AgentSessionWorkflowAgentTranscript
   'agentSessionAttachment.read': RuntimeFilePreviewResult
   'agentSessionAttachment.readTextChunk': AttachmentTextChunk

@@ -1,4 +1,8 @@
 import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
+import {
+  clearNativeChatPtyAnnotationRetry,
+  restoreNativeChatPtyAnnotationMessage
+} from '@/store/native-chat/annotations/native-chat-pty-annotation-retry'
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { returnMessageToComposer } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-hand-back'
 import { chatWorkspaceByTabId } from '@/lib/agent-session/tab-identity/structured-chat-tab-index'
@@ -270,14 +274,18 @@ export function useNativeChatPendingDelivery(args: {
     [messages, readEmptySessionId, scope, workingEpoch]
   )
   const cancel = useCallback(
-    (id: string, discard = false) =>
-      save((entries) => entries.filter((entry) => entry.id !== id || (entry.recovery && !discard))),
+    (id: string, discard = false) => {
+      if (discard) {
+        clearNativeChatPtyAnnotationRetry(id)
+      }
+      save((entries) => entries.filter((entry) => entry.id !== id || (entry.recovery && !discard)))
+    },
     [save]
   )
   const returnToDraft = useCallback(
     (entry: NativeChatPendingSend) =>
       returnMessageToComposer(paneKey, `pending-${entry.id}`, [
-        { type: 'text', text: entry.text },
+        { type: 'text', text: restoreNativeChatPtyAnnotationMessage(entry.id, entry.text) },
         ...(entry.imagePaths ?? []).map((path) => ({ type: 'image-ref' as const, path }))
       ]),
     [paneKey]
@@ -348,7 +356,7 @@ export function useNativeChatPendingDelivery(args: {
         ...(composerRef && !entry.mayHaveArrived
           ? {
               onSend: () => {
-                if (composerRef.current?.resend?.(entry.text, entry.imagePaths)) {
+                if (composerRef.current?.resend?.(entry.text, entry.imagePaths, entry.id)) {
                   cancel(entry.id, true)
                 }
               }

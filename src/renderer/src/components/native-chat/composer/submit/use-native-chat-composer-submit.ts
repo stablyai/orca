@@ -132,6 +132,7 @@ export function useNativeChatComposerSubmit(args: {
   structuredTransport?: NativeChatStructuredComposerTransport
   agent?: AgentType
   draftScopeKey: string
+  hasAnnotations?: boolean
   draft: string
   caret: number
   textareaRef: RefObject<NativeChatComposerInput | null>
@@ -157,6 +158,7 @@ export function useNativeChatComposerSubmit(args: {
   orcaCommand: boolean
 } {
   const { caret, disabled, draft, draftScopeKey, imageAttachments, sendPty, sendStructured } = args
+  const hasAnnotations = args.hasAnnotations
   const held = args.held === true
   const { heldReason, preparingDrop } = args
   const { agent, orcaCommands, setCaret, setDraft, structuredTransport, submitEmpty, textareaRef } =
@@ -345,7 +347,12 @@ export function useNativeChatComposerSubmit(args: {
         }
       } else if (!structuredTransport) {
         sendPty()
-      } else if (!disabled && draft.trim() === '' && imageAttachments.length === 0) {
+      } else if (
+        !disabled &&
+        !hasAnnotations &&
+        draft.trim() === '' &&
+        imageAttachments.length === 0
+      ) {
         submitEmpty?.()
       } else if (!disabled) {
         if (intent) {
@@ -364,6 +371,7 @@ export function useNativeChatComposerSubmit(args: {
       draftScopeKey,
       held,
       heldReason,
+      hasAnnotations,
       imageAttachments,
       preparingDrop,
       sendPty,

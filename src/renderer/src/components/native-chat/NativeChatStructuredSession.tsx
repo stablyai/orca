@@ -2,6 +2,7 @@ import { useNativeChatMovedPlace } from './move/use-native-chat-moved-place'
 import { QueuedMessagesBlockedReason } from './queue/NativeChatQueuedMessageRowTools'
 import { useContext } from 'react'
 import { useNativeChatStructuredSessionController } from './use-native-chat-structured-session-controller'
+import { structuredChatAnnotationSurface } from './annotations/use-native-chat-annotation-delivery'
 import { useBotLinkPrompt } from '@/lib/agent-session/open/bot-link-item-target'
 import { NativeChatPairedServerAskStack } from './paired-server-asks/NativeChatPairedServerAskStack'
 import { NativeChatUsageLimitActionsProvider } from './usage/NativeChatUsageLimitActions'
@@ -225,10 +226,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     harnessSwitch
   )
   const surface = useNativeChatSurface({
-    tabId: props.tabId,
-    sessionId: props.sessionId,
-    isVisible: props.isVisible,
-    isFocusedGroup: props.isFocusedGroup,
+    ...structuredChatAnnotationSurface(props),
     composerRef,
     questionAnswerInputRef,
     transcriptRef: submits.messageListRef,
@@ -457,6 +455,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                   }}
                 />
                 <NativeChatStructuredDockFooter
+                  annotationProps={surface.annotationProps}
                   pane={activeProps}
                   paneKey={paneKey}
                   composerRef={composerRef}

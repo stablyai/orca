@@ -272,6 +272,14 @@ describe('structured agent session message sender', () => {
     expect(sendCalls()).toBe(1)
   })
 
+  it('warns when a refused message is restored in memory only', async () => {
+    mocks.call.mockResolvedValueOnce(refusedSend)
+    mocks.handBack.mockReturnValueOnce(false)
+    const sent = send('Keep this draft')
+    expect(await sent.outcome).toBe('returned')
+    expect(getStructuredAgentSessionSendNotice(SESSION)).toContain("Couldn't save your message.")
+  })
+
   it('gives back only what its paired host closed as never taken, asking again once back in contact', async () => {
     registerStructuredAgentSessionLostSendReturn(returnStructuredAgentSessionSendIfLost)
     const environmentId = 'paired-1'

@@ -23,6 +23,7 @@ import type { NativeChatHarnessSwitchControl } from './session/options/structure
 export type NativeChatComposerFieldProps = {
   editSession?: { cancel: () => void; saveBlockedReason?: string }
   /** Own draft persistence and native-drop routing by this pane so drops cannot land in another composer. */
+  annotations?: React.ReactNode
   draftScopeKey: string
   positionTarget?: string
   textareaRef: React.RefObject<NativeChatComposerInput | null>

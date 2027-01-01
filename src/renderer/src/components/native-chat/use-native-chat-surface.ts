@@ -1,3 +1,4 @@
+import { useNativeChatAnnotationReview } from './annotations/use-native-chat-annotation-review'
 import {
   useCallback,
   useLayoutEffect,
@@ -33,7 +34,14 @@ import type { NativeChatFileLinkContext } from './links/actions/native-chat-file
 
 type NativeChatSurfaceTranscript = Pick<NativeChatMessageListHandle, 'revealFindMatch'> &
   Partial<
-    Pick<NativeChatMessageListHandle, 'messageCopyText' | 'messageReplyBot' | 'revealFindRow'>
+    Pick<
+      NativeChatMessageListHandle,
+      | 'cancelNavigation'
+      | 'messageCopyText'
+      | 'messageReplyBot'
+      | 'revealFindRow'
+      | 'revealMessageRow'
+    >
   >
 
 /** A screen's own context-menu rows; the surface supplies find, paste, and the transcript targets. */
@@ -51,6 +59,8 @@ export type NativeChatSurfaceMenu = Omit<
 export type NativeChatSurfaceArgs = {
   tabId: string
   /** Scopes the link popover: it closes when the conversation changes. */
+  annotationScopeKey?: string
+  withdrawUnrecordedSend?: (messageId: string) => Promise<boolean>
   sessionId: string | null
   isVisible: boolean
   isFocusedGroup: boolean
@@ -78,6 +88,8 @@ export type NativeChatSurfaceArgs = {
 export function useNativeChatSurface({
   tabId,
   sessionId,
+  annotationScopeKey,
+  withdrawUnrecordedSend,
   isVisible,
   isFocusedGroup,
   composerRef,
@@ -119,9 +131,19 @@ export function useNativeChatSurface({
     surfaceReady
   })
   const onPaste = useNativeChatPasteBridge({ rootRef, composerRef, questionAnswerInputRef })
+  const annotations = useNativeChatAnnotationReview({
+    scopeKey: annotationScopeKey,
+    withdrawUnrecordedSend,
+    rootRef,
+    composerRef,
+    enabled: active && conversationShown,
+    messageListRef: transcriptRef
+  })
   const contextMenu = useNativeChatContextMenu({
     fileLinkContext,
     ...screenMenu,
+    onAnnotate: annotations.begin,
+    annotationScopeKey,
     rootRef,
     composerRef,
     enabled: isVisible,
@@ -171,6 +193,11 @@ export function useNativeChatSurface({
     requestLinkActions,
     linkActionRequest,
     closeLinkActions,
+    annotationProps: {
+      hasAnnotations: annotations.hasAnnotations,
+      annotationScopeKey,
+      annotations: annotations.tray
+    },
     menu: contextMenu.menu,
     sessionHistory
   }

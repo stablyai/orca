@@ -45,6 +45,9 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       room,
       editSession,
       paneKey,
+      hasAnnotations,
+      annotationScopeKey,
+      annotations,
       draftScopeKey = paneKey,
       targetPtyId,
       agent,
@@ -201,7 +204,8 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
     const localHandle = useRef<ComposerHandle>(null)
     const root = useRef<HTMLDivElement>(null)
     const handlePasteEvent = useNativeChatComposerHandle(localHandle, {
-      resend: (text, imagePaths) => !structuredTransport && sendPty({ text, imagePaths }),
+      resend: (text, imagePaths, pendingId) =>
+        !structuredTransport && sendPty({ text, imagePaths, pendingId }),
       attachmentScopeKey: draftScopeKey,
       acceptsImages,
       textareaRef,
@@ -252,14 +256,15 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
 
     // What every send does to the box once it takes the draft.
     const draftEdits = { setDraft, setCaret, clearSkillOrigin: picker.clearSkillOrigin }
+    const { classifySend } = picker
+    const sendInput = { annotationScopeKey, draftScopeKey, imageAttachments, classifySend }
+    const sendState = { agent, draft, imageAttachments, disabled, hasAnnotations }
     const sendStructured = useNativeChatStructuredComposerSend({
-      agent,
-      draftScopeKey,
-      imageAttachments,
+      ...sendInput,
       structuredTransport,
+      agent,
       isComposing: imeEnterGesture.isComposing,
       composingSubmissionRef,
-      classifySend: picker.classifySend,
       ...draftEdits
     })
 
@@ -274,25 +279,21 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       setNotice
     }
     const sendPty = useNativeChatPtyComposerSend({
+      ...sendInput,
       ...ptyCommandRouting,
       draft,
-      imageAttachments,
       launchDraft: launchSeed?.launchDraft,
       launchDraftResolved: launchSeed?.launchDraftResolved === true,
-      classifySend: picker.classifySend,
       onOptimisticSend,
       optimisticSendOutcome,
       terminalTabId
     })
     const { goalMode, ...submission } = useNativeChatComposerSubmit({
-      agent,
-      textareaRef,
       structuredTransport,
+      ...sendState,
+      textareaRef,
       draftScopeKey,
-      draft,
       caret,
-      imageAttachments,
-      disabled,
       ...mentions.submitHold,
       ...orcaAway?.submitHold,
       preparingDrop: fileDrops.preparingDrop,
@@ -300,19 +301,15 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       sendStructured,
       submitEmpty: launchPrompt?.onEmptySubmit,
       orcaCommands: pending || launchPrompt ? undefined : orcaCommands,
-      setDraft,
-      setCaret
+      ...draftEdits
     })
 
     const { sendHeld, ...sendButton } = nativeChatComposerSendState({
-      agent,
-      draft,
+      structuredTransport,
+      ...sendState,
       messageDelivery: submission.messageDelivery,
-      imageAttachments,
       pastedTextSaving: attachments.pastedTextSaving,
       preparingDrop: fileDrops.preparingDrop,
-      disabled,
-      structuredTransport,
       editSession,
       isWorking,
       canStop: hasPty && onStop !== undefined,
@@ -382,7 +379,8 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       dismissPicker: picker.dismiss,
       interrupt: editSession?.cancel ?? (escapeStops ? pressEscape : undefined),
       send: sendDraft,
-      hasAttachments: imageAttachments.length > 0 || fileDrops.preparingDrop,
+      hasAttachments:
+        imageAttachments.length > 0 || fileDrops.preparingDrop || Boolean(hasAnnotations),
       ...(!editSession && steerHead ? { steerHead } : {}),
       editNewestQueued,
       ...sendButton,
@@ -423,6 +421,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       >
         <NativeChatComposerRoomProvider mentions={mentions} uploadCtx={up.uploadCtx}>
           <NativeChatComposerField
+            annotations={annotations}
             {...{ draftScopeKey, textareaRef, sideChat, draft, disabled, hasPty, canSend }}
             positionTarget={editSession ? undefined : terminalTabId}
             placeholderHint={unavailableHint}

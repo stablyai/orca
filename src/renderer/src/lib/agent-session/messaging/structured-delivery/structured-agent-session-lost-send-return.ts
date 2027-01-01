@@ -95,7 +95,13 @@ export function returnStructuredAgentSessionSendIfLost(
         }
         const entry = unconfirmedSend(sessionId, id)
         if (entry && lost) {
-          handBack(entry, ['unreachable', ...agentSessionWriteNotDoneParts('composer-send')])
+          // The send runtime is gone by now. Its target still identifies the annotation receipt.
+          handBack(
+            entry,
+            ['unreachable', ...agentSessionWriteNotDoneParts('composer-send')],
+            undefined,
+            target
+          )
         }
         messageIds.delete(id)
       }

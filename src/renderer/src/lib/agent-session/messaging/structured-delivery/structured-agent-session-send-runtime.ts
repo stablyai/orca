@@ -47,6 +47,7 @@ export type PendingSendReservation = {
   stop: (reason?: 'dismiss' | 'stop') => void
   drop: () => void
   settlement: Promise<StructuredAgentSessionSendSettlement>
+  target?: RuntimeClientTarget
   retry?: () => void
   cancel?: (reason: 'dismiss' | 'stop' | 'drop') => void
 }
@@ -156,9 +157,14 @@ export function finish(
 
 function returnToComposer(
   entry: StructuredAgentSessionPendingSend,
-  expiredUploadIds?: ReadonlySet<string>
+  expiredUploadIds?: ReadonlySet<string>,
+  lostSendTarget?: RuntimeClientTarget
 ): boolean {
   try {
+    const target =
+      lostSendTarget ??
+      runtimes.get(entry.clientMessageId)?.target ??
+      reservations.get(entry.clientMessageId)?.target
     return handBackStructuredAgentSessionMessage(
       entry.sessionId,
       entry.clientMessageId,
@@ -169,7 +175,8 @@ function returnToComposer(
         replyCustody: entry.replyCustody?.(),
         // Each unissued chat send has its own slot, even when the words match.
         independent: entry.returnOnPageHide === true && !entry.issued
-      }
+      },
+      target ? JSON.stringify(['structured', target, entry.sessionId]) : undefined
     )
   } catch (error) {
     console.error('[native-chat-send] a message could not be put back in the composer', error)
@@ -180,13 +187,14 @@ function returnToComposer(
 export function handBack(
   entry: StructuredAgentSessionPendingSend,
   notice: readonly AgentSessionWriteNoticePart[] | null,
-  expiredUploadIds?: ReadonlySet<string>
+  expiredUploadIds?: ReadonlySet<string>,
+  lostSendTarget?: RuntimeClientTarget
 ): void {
   try {
     if (entry.callerKeepsText) {
       return
     }
-    const saved = returnToComposer(entry, expiredUploadIds)
+    const saved = returnToComposer(entry, expiredUploadIds, lostSendTarget)
     if (!saved && entry.returnOnPageHide && !entry.issued) {
       retryDraftJournal = true
     }

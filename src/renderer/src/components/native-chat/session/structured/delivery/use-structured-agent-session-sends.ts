@@ -143,6 +143,10 @@ export function useStructuredAgentSessionSends(args: {
         sessionId,
         target,
         onCreated: request?.onCreated,
+        ...(request?.annotationMessageId
+          ? { annotationMessageId: request.annotationMessageId }
+          : {}),
+        ...(request?.onIssued ? { onIssued: request.onIssued } : {}),
         text,
         attachments,
         ...(request?.prepareAttachments ? { prepareAttachments: request.prepareAttachments } : {}),

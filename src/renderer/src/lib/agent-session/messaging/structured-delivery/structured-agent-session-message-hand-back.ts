@@ -1,3 +1,4 @@
+import { restoreNativeChatAnnotationMessage } from '@/store/native-chat/annotations/native-chat-annotation-delivery'
 import type { JSONContent } from '@tiptap/react'
 import {
   nativeChatReplyTargetFromSentText,
@@ -111,7 +112,8 @@ export function returnMessageToComposer(
   skills?: AgentJournalMessageItem['skills'],
   send?: ReturnedSend,
   /** For a chat whose tab may be gone, so its workspace's removal still finds the draft. */
-  owner?: NativeChatComposerDraftOwner
+  owner?: NativeChatComposerDraftOwner,
+  annotation?: { scope: string; id: string }
 ): boolean {
   // Its `[Image #k]` markers become chips for its k-th image, by the ids its images get below.
   const imageIds = blocks.flatMap((block, index) =>
@@ -143,7 +145,10 @@ export function returnMessageToComposer(
     replyCustody !== null &&
     restoreNativeChatReplyTarget(composerScopeKey, reply, replyCustody)
   const sentText = reply && !restored ? sent : rest
-  const text = promptMarkersToImageReferences(sentText, imageIds)
+  const original = annotation
+    ? restoreNativeChatAnnotationMessage(annotation.scope, annotation.id, sentText)
+    : sentText
+  const text = promptMarkersToImageReferences(original, imageIds)
   if (text === '' && images.length === 0) {
     return true
   }
@@ -180,7 +185,8 @@ export function handBackStructuredAgentSessionMessage(
   body: AgentJournalMessageItem,
   imageConnectionIds?: readonly (string | null)[],
   expiredUploadIds?: ReadonlySet<string>,
-  send?: ReturnedSend
+  send?: ReturnedSend,
+  annotationScopeKey?: string
 ): boolean {
   return returnMessageToComposer(
     structuredAgentSessionDraftScopeKey(sessionId),
@@ -189,6 +195,8 @@ export function handBackStructuredAgentSessionMessage(
     imageConnectionIds,
     expiredUploadIds,
     body.skills,
-    send
+    send,
+    undefined,
+    annotationScopeKey ? { scope: annotationScopeKey, id: clientMessageId } : undefined
   )
 }

@@ -28,6 +28,17 @@ export function buildCommandReceiptTransaction(
       }
     },
     committed: () => committed?.(receipt, null),
+    ...workerCommandReceipt(scope, receipt, binding, committed)
+  }
+}
+
+export function workerCommandReceipt(
+  scope: CommandReceiptScope,
+  receipt: CommandReceipt,
+  binding?: JournalReceiptRowBinding,
+  committed?: (receipt: CommandReceipt, row: JournalRow['kind'] | null) => void
+): Pick<JournalOperationReceipt, 'stage'> {
+  return {
     stage: async () => ({
       effects: [{ kind: 'receipt', scope, receipt, ...(binding ? { row: binding } : {}) }],
       settle: (results) => {

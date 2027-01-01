@@ -1,3 +1,4 @@
+import { prepareNativeChatAnnotatedMessage } from '@/store/native-chat/annotations/native-chat-annotation-delivery'
 import { serializeNativeChatAgentReferences } from '../pickers/native-chat-agent-reference-send'
 import {
   readNativeChatReplyTarget,
@@ -7,12 +8,7 @@ import {
 } from '@/store/native-chat/replies/native-chat-reply-target'
 import { addressNativeChatReply } from './native-chat-structured-composer-reply'
 import type { NativeChatPickerState } from '../pickers/use-native-chat-picker-state'
-import {
-  hasNativeChatStagedFiles,
-  hasRestoredNativeChatDraftPaths,
-  captureNativeChatStagedInput,
-  forgetRemovedNativeChatStagedFiles
-} from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
+import { forgetRemovedNativeChatStagedFiles } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import { mayHoldAgentReferences } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
 import {
   promptHasInteractionModeSkill,
@@ -28,6 +24,8 @@ import {
 } from '../../../../../../shared/agent-session/view/structured-agent-session-composer'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import {
+  captureStructuredStagedInput,
+  structuredDeliveryCallbacks,
   classifyNativeChatStructuredSubmission,
   dispatchNativeChatStructuredComposerText,
   nativeChatStructuredSendFailureNotice
@@ -55,6 +53,7 @@ import {
 } from '../../paste/native-chat-composer-pasted-text-references'
 
 export type UseNativeChatStructuredComposerSendArgs = {
+  annotationScopeKey?: string
   agent: AgentType
   draftScopeKey: string
   imageAttachments: readonly NativeChatComposerImageAttachment[]
@@ -76,6 +75,7 @@ export type NativeChatStructuredComposerSend = (
 
 /** Clear submitted composer content only after structured transport acceptance. */
 export function useNativeChatStructuredComposerSend({
+  annotationScopeKey,
   agent,
   draftScopeKey,
   imageAttachments,
@@ -164,10 +164,15 @@ export function useNativeChatStructuredComposerSend({
       // A reply is part of the message, quoted once here. Only a listed command (the chat's own or
       // the agent's, such as /review) and a picked mode skill go without it, keeping it for the next
       // message: words that merely start like one, such as a path or $HOME, are a message.
+      const command = hostCommand || classifySend(text) === 'command'
+      const annotated =
+        annotationScopeKey && !command && !pickedModeSkill
+          ? prepareNativeChatAnnotatedMessage(annotationScopeKey, text)
+          : null
       const quoted = addressNativeChatReply(structuredTransport, {
-        text,
+        text: annotated?.text ?? text,
         target: pickedModeSkill ? null : readNativeChatReplyTarget(draftScopeKey),
-        command: hostCommand || classifySend(text) === 'command',
+        command,
         hasAttachments: attachments.length > 0,
         agent
       })
@@ -189,14 +194,9 @@ export function useNativeChatStructuredComposerSend({
           }
         }
       )
-      const stagedInput =
-        !hostCommand &&
-        (!structuredTransport.attachmentStagingScope || structuredTransport.sessionPending) &&
-        (hasNativeChatStagedFiles(draftScopeKey) ||
-          (structuredTransport.runtimeEnvironmentId !== null &&
-            hasRestoredNativeChatDraftPaths(draftScopeKey)))
-          ? captureNativeChatStagedInput(draftScopeKey, { text, attachments })
-          : undefined
+      const stagedInput = hostCommand
+        ? undefined
+        : captureStructuredStagedInput(draftScopeKey, structuredTransport, text, attachments)
       let transferred = false
       const consume = () => {
         // A round trip may outlast edits in any composer for this conversation; remove only the submitted content.
@@ -277,11 +277,7 @@ export function useNativeChatStructuredComposerSend({
           ...(structuredTransport.sessionPending ? { onLaunchAbandoned: returnDraft } : {}),
           ...(interactionPrefix ? { interactionModeCommand: interactionPrefix.token } : {}),
           ...(targetSelection ? { targetSelection } : {}),
-          ...(stagedInput && {
-            prepareAttachments: (input, _, controls) =>
-              stagedInput.prepare(input, structuredTransport, controls),
-            onSettled: () => stagedInput.release()
-          }),
+          ...structuredDeliveryCallbacks(annotated, stagedInput, structuredTransport),
           // Read if the message comes back: only a reply this send took, still undecided since, returns.
           ...(reply ? { replyCustody: () => replyTakenAt ?? null } : {})
         },
@@ -325,6 +321,7 @@ export function useNativeChatStructuredComposerSend({
         })
     },
     [
+      annotationScopeKey,
       agent,
       classifySend,
       clearSkillOrigin,
