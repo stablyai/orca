@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { AgentPaneChange } from '../agent-hooks/observations/agent-transition-detector'
 import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
@@ -17,6 +20,7 @@ import { buildTelegramStartInput } from '../telegram/telegram-media'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { dispatchDelivery } from '../connector-cloud/connector-deliveries'
 import { toConnectorEvent } from '../connector-cloud/connector-event-wire'
+import { ConnectorTurnEvents } from '../connector-cloud/connector-turn-events'
 import { ConnectorPromptCards } from './connector-prompt-cards'
 import { asLocalBridge } from './external-conversation-watch-audiences'
 import { chatPaneKey, type ConversationChat } from './external-conversation-chat'
@@ -531,19 +535,44 @@ describe('non-blocking async question state rule', () => {
     })
   })
 
-  it('asks once when the turn ends before its card is confirmed', async () => {
-    let posted: (card: { id: string }) => void = () => {}
-    const r = (active = createRig({
-      postCard: () => new Promise((resolve) => (posted = resolve))
-    }))
-    await r.startTurn()
-    r.ask('ask-color-1', [{ title: 'Pick a color?', options: ['Red', 'Blue'] }])
-    await r.endTurn()
-    posted({ id: 'card-1' })
-    await r.flush()
-    const end = r.events.find((event) => event.kind === 'turn-ended')
-    expect(end).toBeDefined()
-    expect(end).not.toHaveProperty('lastAssistantMessage')
+  const QUESTION = 'Pick a color?\n- Red\n- Blue'
+  it.each<[string, number | 'network', string | undefined]>([
+    ['takes the card: the answer leaves it out', 204, undefined],
+    ['refuses the card: the answer still asks', 400, QUESTION],
+    ['never answers about the card: the answer still asks', 'network', QUESTION]
+  ])('queues card and answer before the cloud %s', async (_, status, asked) => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-late-card-'))
+    const r = (active = createRig({ postCard: false }))
+    const queue = new ConnectorTurnEvents(dir, 'ada')
+    try {
+      await r.startTurn()
+      r.ask('ask-color-1', [{ title: 'Pick a color?', options: ['Red', 'Blue'] }])
+      await r.endTurn()
+      await r.flush()
+      r.events.forEach((event) => queue.observe(event))
+      const answers: unknown[] = []
+      for (let head = queue.next(1); head; head = queue.next(1)) {
+        const { batch, stamp } = head
+        const answer = batch.some(({ kind }) => kind === 'prompt') ? status : 204
+        const request = queue.requestsFor(batch)
+        request?.requestStarted(false)
+        request?.requestSettled(answer)
+        if (answer === 'network') {
+          queue.resetLive()
+        } else if (answer === 400) {
+          queue.refused(stamp)
+        } else {
+          answers.push(...batch.filter(({ kind }) => kind === 'turn-ended'))
+          queue.accepted(stamp)
+        }
+      }
+      expect(answers).toHaveLength(1)
+      expect(answers[0]).toHaveProperty('stopReason', 'success')
+      expect(answers[0]).toEqual(expect.objectContaining({ lastAssistantMessage: asked }))
+    } finally {
+      queue.clear()
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   it('says a question was answered only when somebody wrote words of their own', async () => {

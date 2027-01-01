@@ -80,14 +80,11 @@ export function turnWithoutShownQuestion(
   return stripped ? { ...turn, ...stripped, promptShown: true } : turn
 }
 
-export type ShownAsyncIds = ReadonlySet<string> | Promise<ReadonlySet<string>>
-
-export async function readTurnWithoutShown(
+export function readTurnWithoutShown(
   news: Extract<ChatNews, { kind: 'turn-ended' }>,
-  shownIds: ShownAsyncIds | undefined
+  shownIds: ReadonlySet<string> | undefined
 ): Promise<EndedChatTurn> {
-  const [turn, shown] = await Promise.all([news.readTurn(), shownIds])
-  return turnWithoutShownQuestion(turn, shown)
+  return news.readTurn().then((turn) => turnWithoutShownQuestion(turn, shownIds))
 }
 
 // No outbox row owns these turns. On quit, tell the failure before Slack's watcher detaches.
@@ -157,7 +154,7 @@ export function endMirroredTurn(
   end: ChatTurnEnd,
   mirrored: SlackMirrorTurn,
   link: ExternalConversationLink,
-  shownAsyncIds?: ShownAsyncIds
+  shownAsyncIds?: ReadonlySet<string>
 ): Promise<void> {
   return readTurnWithoutShown(end.news, shownAsyncIds).then(async (read) => {
     if (!end.current()) {

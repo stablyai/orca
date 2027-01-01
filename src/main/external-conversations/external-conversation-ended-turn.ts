@@ -17,7 +17,11 @@ import {
   latestStructuredAgentSessionAssistantMessage,
   latestStructuredAgentSessionFailure
 } from '#shared/agent-session/requests/structured-agent-session-latest-request'
-import { structuredAgentSessionTurnReply } from '#shared/agent-session/requests/structured-agent-session-turn-reply'
+import {
+  questionAskedWithoutWaiting,
+  structuredAgentSessionTurnReply
+} from '#shared/agent-session/requests/structured-agent-session-turn-reply'
+import { plainReplyText } from '#shared/native-chat/transcript/folding/native-chat-repeated-bot-answer'
 import { CODEX_ASYNC_QUESTION_TOOL } from '#shared/native-chat/input/questions/codex-async-question-input'
 import type { AgentJournalTurnOpenerRows } from '#shared/agent-session/journal/agent-session-journal-turn-opener'
 import type { ConversationChat } from './external-conversation-chat'
@@ -325,9 +329,18 @@ function outboxTurn(
     ...(hasAsync
       ? {
           withoutAsyncQuestions: (shownIds: ReadonlySet<string>) => {
-            const filtered = items.filter(
-              (item) => !(shownIds.has(item.itemId) && isTurnAsyncQuestion(item, turnItemId))
-            )
+            const asked: unknown[] = []
+            const filtered = items.filter((item) => {
+              const { body } = item
+              if (shownIds.has(item.itemId) && isTurnAsyncQuestion(item, turnItemId)) {
+                asked.push(questionAskedWithoutWaiting(body))
+                return false
+              }
+              // The card holds the agent's word-for-word copy of its question too.
+              const said =
+                body.kind === 'message' && body.role === 'assistant' && plainReplyText(body.blocks)
+              return !said || !asked.includes(said.trim())
+            })
             if (filtered.length === items.length) {
               return null
             }

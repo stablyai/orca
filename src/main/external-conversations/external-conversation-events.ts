@@ -1,4 +1,4 @@
-import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { cardShown, expectCard } from './external-conversation-late-cards'
 import { setPromptPublication } from './external-conversation-prompt-publication'
 import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import type { ConnectorActsFor } from '#shared/connectors/connector-cloud-contract'
@@ -26,8 +26,6 @@ export type {
   ConversationWatchListener
 } from './external-conversation-event-types'
 
-const CARD_WAIT_MS = 3_000
-
 /** Linked chats' events: turn starts from their status rows, prompts and ends from their host's feed. */
 export class ConversationEvents {
   private readonly listeners = new Set<ConversationWatchListener>()
@@ -38,9 +36,6 @@ export class ConversationEvents {
   // Outlives a watch, so a reconnect never withdraws a prompt the chat still holds.
   private readonly shown = new ShownPrompts()
   private readonly confirmedAsync = new Map<string, string>()
-  // The question sent in this turn.
-  private readonly sentAsync = new Map<string, string>()
-  private readonly awaitedCards = new Map<string, (promptId: string) => void>()
   private release: (() => void) | null = null
 
   constructor(private readonly deps: ConversationEventsDeps) {
@@ -72,13 +67,15 @@ export class ConversationEvents {
         this.shown.forgetPane(paneKey, sid ? this.deps.openAsyncQuestionId(sid) : null)
         this.activity.forget(paneKey)
       },
+      turnNews: (end, link) => {
+        const open = this.deps.openAsyncQuestionId(link.sessionId)
+        const shown = !open || open === this.confirmedAsync.get(link.paneKey)
+        return shown ? end.news : expectCard(end, link, open)
+      },
       shownAsyncPromptIds: (paneKey) => {
         const id = this.confirmedAsync.get(paneKey)
-        const sid = this.linkedFor(paneKey)?.link.sessionId
+        const sid = id ? this.linkedFor(paneKey)?.link.sessionId : undefined
         const open = sid ? this.deps.openAsyncQuestionId(sid) : null
-        if (open && open !== id && this.sentAsync.get(paneKey) === open) {
-          return this.cardShown(paneKey, open)
-        }
         // Keep delivery confirmation if the question was skipped/closed mid-turn (`!open`), but
         // do not strip an older question superseded by a newer still-open question (`open !== id`).
         return id && (!open || open === id) ? new Set([id]) : new Set()
@@ -144,16 +141,7 @@ export class ConversationEvents {
   /** Records that a connector posted an interactive card for `promptId` in `paneKey`. */
   confirmAsyncShown(paneKey: string, promptId: string): void {
     this.confirmedAsync.set(paneKey, promptId)
-    this.awaitedCards.get(paneKey)?.(promptId)
-  }
-
-  /** A turn can end before the connector says that its question's card is there: then the reply waits
-   *  a moment, or the question would stand in it too. */
-  private cardShown(paneKey: string, promptId: string): Promise<ReadonlySet<string>> {
-    const shown = new Promise<ReadonlySet<string>>((resolve) => {
-      this.awaitedCards.set(paneKey, (id) => id === promptId && resolve(new Set([id])))
-    })
-    return withTimeout(shown, CARD_WAIT_MS, new Set())
+    cardShown(promptId)
   }
 
   /** A delivery an already linked chat took. */
@@ -188,8 +176,6 @@ export class ConversationEvents {
     this.activity.clear()
     this.answered.clear()
     this.confirmedAsync.clear()
-    this.sentAsync.clear()
-    this.awaitedCards.clear()
     this.deps.onWatchDisposed?.()
   }
 
@@ -329,15 +315,11 @@ export class ConversationEvents {
     this.answered.saw(event)
     if (event.kind === 'turn-started') {
       this.confirmedAsync.delete(event.paneKey)
-      this.sentAsync.delete(event.paneKey)
     }
     if (event.kind === 'prompt') {
       if (event.answered || event.closed) {
         this.shown.forgetPrompt(event.paneKey, event.prompt.promptId)
       } else {
-        if (isAsyncQuestionPrompt(event.prompt)) {
-          this.sentAsync.set(event.paneKey, event.prompt.promptId)
-        }
         const linked = this.linkedFor(event.paneKey)
         if (linked) {
           this.publishPrompt(event, linked.link, event.prompt.promptId, true)
