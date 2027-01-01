@@ -307,48 +307,52 @@ describe('a team Member', () => {
     ])
   })
 
-  it('looks at somebody else’s workspace without starting over or closing anything there', async () => {
-    const r = await rig()
-    await saveTeam(r, team('member'))
-    const mate = await matesComputer(r)
-    const inOwnersView = (method: string, params: object) =>
-      mate.call(method, params, { accountId: OWNER_VIEW_ACCOUNT })
-    const worktree = `id:${r.home}`
-    const ownersHome = () => r.runtime.parts.bots.records.list()[0]?.chatSessionId
-    const before = ownersHome()
-    expect(await inOwnersView('bots.chat.reset', { botId: TEAMMATE.botId })).toMatchObject(
-      refusedAsMember
-    )
-    expect(
-      await mate.call('bots.chat.reset', { botId: TEAMMATE.botId }, { accountId: OTHER.accountId })
-    ).toMatchObject(refusedAsMember)
-    expect(ownersHome()).toBe(before)
-    expect(
-      await inOwnersView('session.tabs.close', { worktree, tabId: `agent-session:${O}` })
-    ).toMatchObject(refusedAsMember)
-    for (const method of ['bots.session.start', 'bots.chat.open']) {
-      const answer = await inOwnersView(method, { botId: TEAMMATE.botId })
-      expect(answer, method).toMatchObject(refusedAsMember)
+  it.each(['desktop', 'older app'])(
+    'sees only their own chats, wherever chats are listed, watched or opened: %s',
+    async (app) => {
+      const r = await rig()
+      const { botId } = TEAMMATE
+      const reads: [string, unknown][] = [
+        ['bots.chats', { botId, all: true }],
+        ['bots.chatTree', { botId }],
+        ['bots.chats.search', { botId, query: 'e' }]
+      ]
+      const seen = async () => {
+        const mate = await matesComputer(r, { worksInWorkspaces: app === 'desktop' })
+        const answers: unknown[] = []
+        for (const [method, params] of reads) {
+          answers.push(await mate.call(method, params))
+        }
+        answers.push((await mate.open('agentSession.subscribeStatus', null)).answers)
+        const opened = await mate.call('agentSession.history', { sessionId: O, direction: 'tail' })
+        const has = (chat: string) => answers.map((answer) => JSON.stringify(answer).includes(chat))
+        return { own: has(B), owners: has(O), opensOwners: opened.ok }
+      }
+      const everywhere = [true, true, true, true]
+      await saveTeam(r, team('admin'))
+      expect(await seen()).toEqual({ own: everywhere, owners: everywhere, opensOwners: true })
+      await saveTeam(r, team('member'))
+      const nowhere = [false, false, false, false]
+      expect(await seen()).toEqual({ own: everywhere, owners: nowhere, opensOwners: false })
     }
-    expect(
-      await inOwnersView('agentSession.reveal', { sessionId: B, navigation: 'caller' })
-    ).toMatchObject(refusedAsMember)
-    expect(await inOwnersView('bots.list', {})).toMatchObject({
-      result: { bots: [{ shareViewer: { role: 'member' } }] }
-    })
-  })
+  )
 
-  it('closes no tab of somebody else by naming them', async () => {
+  it('opens nobody else’s workspace and watches nobody else’s tabs', async () => {
     const r = await rig()
-    startTerminalsOnTheHost(r)
-    await saveTeam(r, team('member'))
-    const mate = await matesComputer(r)
-    const owners = await openTerminal(r, 'owner-desk', r.home)
     const worktree = `id:${r.home}`
-    const close = { worktree, tabId: owners.id, person: 'owner', reason: 'user', force: true }
-    expect(await mate.call('session.tabs.close', close)).toMatchObject(refusedAsMember)
-    const { tabs } = await r.list('owner-desk', worktree)
-    expect(tabs.map((tab) => tab.id)).toContain(owners.id)
+    const others = [{ accountId: OWNER_VIEW_ACCOUNT }, { accountId: OTHER.accountId }]
+    const opened = async () => {
+      const mate = await matesComputer(r)
+      const views = others.map((view) => mate.call('session.tabs.list', { worktree }, view))
+      const watched = ['owner', { accountId: OTHER.accountId }].map((person) =>
+        mate.call('session.tabs.list', { worktree, person })
+      )
+      return (await Promise.all([...views, ...watched])).map((answer) => answer.ok)
+    }
+    await saveTeam(r, team('admin'))
+    expect(await opened()).toEqual([true, true, true, true])
+    await saveTeam(r, team('member'))
+    expect(await opened()).toEqual([false, false, false, false])
   })
 
   it.each(['desktop', 'older app'])(

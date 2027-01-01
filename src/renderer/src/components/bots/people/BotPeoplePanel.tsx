@@ -1,7 +1,7 @@
 // A shared agent's People tab, built like Connectors: who has access, each opening their own workspace
 // here, and who was asked; your row brings your own tabs back. Unshared, it offers the Share dialog.
-// A teammate sees the same people by name and opens their workspaces as the owner does; asking and
-// removing people is the owner's alone.
+// A teammate sees the same people by name and opens their workspaces as the owner does, a team's Member
+// the names alone; asking and removing people is the owner's alone.
 import { useMemo, useState } from 'react'
 import { ArrowRight, Search, Share2, Trash2 } from 'lucide-react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -42,6 +42,7 @@ import {
   useCanViewOwner,
   useCanViewTeammates,
   endTeammateView,
+  seesOthersWorkspaces,
   viewTeammateWorkspace
 } from '@/runtime/teammate-view/teammate-view-owner'
 import { useTeammateTabChanges } from '@/runtime/teammate-view/teammate-tab-changes'
@@ -228,12 +229,16 @@ function PeopleList({
         accountId: OWNER_VIEW_ACCOUNT
       })
     : null
-  const ownerOpens = useCanViewOwner(bot) && ownerKey !== null
+  const opensOthers = seesOthersWorkspaces(bot)
+  const ownerOpens = useCanViewOwner(bot) && ownerKey !== null && opensOthers
   // The owner's list is watched as anyone's is, where his host lets them open it.
   const changes = useTeammateTabChanges(
     useMemo(
-      () => [...teammates.map(({ key }) => key), ...(ownerOpens && ownerKey ? [ownerKey] : [])],
-      [teammates, ownerOpens, ownerKey]
+      () =>
+        opensOthers
+          ? [...teammates.map(({ key }) => key), ...(ownerOpens && ownerKey ? [ownerKey] : [])]
+          : [],
+      [teammates, opensOthers, ownerOpens, ownerKey]
     ),
     botTarget(bot)
   )
@@ -350,14 +355,22 @@ function PeopleList({
               selected={viewed === person.key}
               fresh={changes.fresh.has(person.key)}
               changedAt={changedAt(person)}
-              onOpen={() => viewTeammateWorkspace(bot, person.accountId, 'people-row')}
+              onOpen={
+                opensOthers
+                  ? () => viewTeammateWorkspace(bot, person.accountId, 'people-row')
+                  : null
+              }
               actions={[
-                {
-                  key: 'view',
-                  label: viewTabs,
-                  icon: <ArrowRight />,
-                  onSelect: () => viewTeammateWorkspace(bot, person.accountId, 'row-menu')
-                },
+                ...(opensOthers
+                  ? [
+                      {
+                        key: 'view',
+                        label: viewTabs,
+                        icon: <ArrowRight />,
+                        onSelect: () => viewTeammateWorkspace(bot, person.accountId, 'row-menu')
+                      }
+                    ]
+                  : []),
                 // The team gives it to them: nothing to take away here.
                 ...(manage && person.shareId && !(everyone && isTeamShareId(person.shareId))
                   ? [

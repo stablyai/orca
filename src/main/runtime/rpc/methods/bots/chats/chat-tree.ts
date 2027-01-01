@@ -22,6 +22,7 @@ import { defineMethod, notShared } from '../../../core'
 import {
   botChatsOfPerson,
   botShareScopeOf,
+  keptToMember,
   withBotChatPeople
 } from '../../../../../bots/team-share/bot-share-chats'
 import {
@@ -53,8 +54,8 @@ function hostWorkOf(parts: BotChatTreeParts): BotChatHostWork {
   }
 }
 
-/** Who reads an agent's chats: the owner, or a teammate, who reaches every chat as the owner does
- *  (teammate-rules.ts, rule 1); only Homes and read marks read differently. */
+/** Who reads an agent's chats: the owner, or a teammate, who reaches every chat as the owner does, but
+ *  for a Member (`keptToMember`); only Homes and read marks read differently. */
 function chatTreeViewerOf(
   context: Pick<RpcContext, 'callerScope'>
 ): Omit<BotChatTreeViewer, 'bot'> {
@@ -125,7 +126,10 @@ export const BOT_CHAT_TREE_METHODS = [
       const parts = await readSharedBotChatTreeParts(runtime, read)
       const view = botChatTreeForViewer(parts.tree, viewer, { page: params.chatId !== undefined })
       return botChatOriginsForClient(
-        withBotChatPeople(runtime, bot, view, viewer.person, hostWorkOf(parts)),
+        keptToMember(
+          context,
+          withBotChatPeople(runtime, bot, view, viewer.person, hostWorkOf(parts))
+        ),
         context
       )
     }
@@ -168,19 +172,17 @@ export const BOT_CHAT_TREE_METHODS = [
         .treeParts(params.botId)
         .then(hostWorkOf)
         .catch(() => undefined)
+      // A Member's search is of their own, before the limit counts.
+      const share = botShareScopeOf(context)
+      const person = share?.member ? share.accountId : params.person
+      const found = await searchBotChats(
+        host,
+        params,
+        viewer,
+        botChatsOfPerson(context.runtime, bot, viewer.person, person, work)
+      )
       return botChatOriginsForClient(
-        withBotChatPeople(
-          context.runtime,
-          bot,
-          await searchBotChats(
-            host,
-            params,
-            viewer,
-            botChatsOfPerson(context.runtime, bot, viewer.person, params.person, work)
-          ),
-          viewer.person,
-          work
-        ),
+        keptToMember(context, withBotChatPeople(context.runtime, bot, found, viewer.person, work)),
         context
       )
     }

@@ -33914,6 +33914,7 @@
         "ownChats": "{{owner}} adlı kişinin bilgisayarında kendi sohbetleriniz olur; {{owner}} adlı kişinin hesaplarını kullanırsınız.",
         "ownWorkspace": "{{owner}} adlı kişinin bilgisayarında kendi sohbetleriniz, terminalleriniz ve tarayıcı sekmeleriniz olur; {{owner}} adlı kişinin hesaplarını kullanırsınız.",
         "everyoneSeesChats": "Erişimi olan herkes {{name}} ajanının tüm sohbetlerini görür.",
+        "membersSeeOwnChats": "{{name}} ajanını değiştirebilenler tüm sohbetlerini görür. Diğerleri yalnızca kendi sohbetlerini görür.",
         "pausesThere": "O bilgisayar kapalıyken duraklar."
       },
       "none": "Yok",

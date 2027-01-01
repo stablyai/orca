@@ -9254,6 +9254,7 @@
         "ownChats": "You get your own chats on {{owner}}’s computer, using {{owner}}’s accounts.",
         "ownWorkspace": "You get your own chats, terminals and browser tabs on {{owner}}’s computer, using {{owner}}’s accounts.",
         "everyoneSeesChats": "Everyone with access sees all of {{name}}’s chats.",
+        "membersSeeOwnChats": "People who can change {{name}} see all of its chats. Others see only their own.",
         "pausesThere": "It pauses while that computer is off.",
         "uses": "Uses"
       },

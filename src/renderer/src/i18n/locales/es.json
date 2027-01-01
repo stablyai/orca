@@ -35895,6 +35895,7 @@
         "ownChats": "Tienes tus propios chats en el equipo de {{owner}}, con las cuentas de {{owner}}.",
         "ownWorkspace": "Tienes tus propios chats, terminales y pestañas del navegador en el equipo de {{owner}}, con las cuentas de {{owner}}.",
         "everyoneSeesChats": "Todas las personas con acceso ven todos los chats de {{name}}.",
+        "membersSeeOwnChats": "Quienes pueden cambiar {{name}} ven todos sus chats. Los demás solo ven los suyos.",
         "pausesThere": "Se pausa mientras ese equipo está apagado."
       },
       "shareBot": "Compartir bot…",

@@ -110,7 +110,13 @@ const TEAMMATE_LISTS: Readonly<Record<string, ListScope>> = {
     limited: 'terminals'
   },
   'browser.tabList': byWorktreeId('tabs'),
-  'agent.list': byWorktreeId('agents'),
+  'agent.list': {
+    after: (result, { has, seesAgent }) =>
+      keepRows(result, 'agents', ({ worktreeId, paneKey }) => {
+        const id = text(worktreeId) ?? ''
+        return has(id) && seesAgent(id, text(paneKey) ?? '')
+      })
+  },
   'session.tabs.listAll': {
     after: (result, { has }) => keepRows(result, 'snapshots', (row) => has(text(row.worktree)))
   }

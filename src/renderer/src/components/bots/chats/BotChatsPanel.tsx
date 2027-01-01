@@ -47,6 +47,7 @@ import { useBotPictureSetting } from '../../settings/bots/use-bot-picture-settin
 import { BotChatsSkeleton } from './BotChatsSkeleton'
 import { BotChatsPersonFilter } from './BotChatsPersonFilter'
 import { botPersonPickName, useBotPeoplePick } from '../access/BotPersonPickItems'
+import { seesOthersWorkspaces } from '@/runtime/teammate-view/teammate-view-owner'
 import { useBotPersonFilter } from '../items/list/use-bot-items-filter'
 import {
   botChatPickParam,
@@ -91,7 +92,9 @@ export function BotChatsTab({
   const connecting = useBotHostDown(bot.hostId) === 'connecting'
   // The people the filter offers as this viewer sees them, the viewer first; null when unshared.
   const entries = useBotPeoplePick(bot)
-  const [picked, setPick] = useBotPersonFilter(`chats:${botRefKey(bot)}`)
+  const [savedPick, setPick] = useBotPersonFilter(`chats:${botRefKey(bot)}`)
+  const picksPeople = seesOthersWorkspaces(bot)
+  const picked = picksPeople ? savedPick : null
   // The viewer's own chats until another pick; a person no longer shared with falls back to it.
   const pick = botPersonPick(entries, picked)
   const own = entries?.[0] !== undefined && sameBotPersonPick(pick, entries[0].pick)
@@ -257,7 +260,7 @@ export function BotChatsTab({
                 <TooltipContent side="bottom">{clearLabel}</TooltipContent>
               </Tooltip>
             ) : null}
-            {entries ? (
+            {entries && picksPeople ? (
               <BotChatsPersonFilter
                 entries={entries}
                 pick={pick}

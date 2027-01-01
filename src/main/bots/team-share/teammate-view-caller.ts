@@ -175,7 +175,7 @@ export function teammateViewCaller(
 
 /** The caller a teammate's connection naming another teammate's workspace runs as: that teammate's
  *  view, as the owner's window has it, viewed by the caller. Null unless the caller works in the
- *  agent's workspaces and names someone else whose share is accepted and usable. */
+ *  agent's workspaces, is no Member, and names someone else whose share is accepted and usable. */
 export function peerTeammateViewCaller(
   viewer: BotShareCallerScope,
   viewerDeviceId: string,
@@ -183,7 +183,7 @@ export function peerTeammateViewCaller(
   bots: readonly Pick<Bot, 'id' | 'folderWorkspaceId' | 'shares'>[]
 ): (TeammateViewCaller & { key: PersonWorkspaceKey }) | null {
   const agent = bots.find((bot) => bot.id === viewer.botId)
-  if (!agent || !viewer.workspaceTier || view.accountId === viewer.accountId) {
+  if (!agent || !viewer.workspaceTier || viewer.member || view.accountId === viewer.accountId) {
     return null
   }
   const key = personWorkspaceKey({
@@ -209,7 +209,6 @@ export function peerTeammateViewCaller(
           ...caller.callerScope,
           viewedBy: { accountId: viewer.accountId },
           // What the viewer may do, not whose list it is.
-          ...(viewer.member ? { member: true as const } : {}),
           ...(viewer.paused ? { paused: true as const } : {})
         },
         pairedDeviceId: peerViewDeviceId(viewerDeviceId, key)

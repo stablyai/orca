@@ -11,6 +11,8 @@ import type { AgentActivityOrchestrationResult } from '#shared/rpc-contract/agen
 import type { AgentStatusOrchestrationContext } from '#shared/agent-status/contracts/agent-status-types'
 import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
 import { toWireWorkspaceId } from '../../runtime/session-tabs/person/person-workspace-target'
+import { workspaceKeyOfRow } from '#shared/workspace/identity/workspace-scope'
+import { botShareSeesChat } from './bot-share-chats'
 import { chatWorkspaceOf } from './teammate-client-events'
 import {
   openTracker,
@@ -40,22 +42,32 @@ export async function teammateWorkspaceLists(
   if (!scope) {
     return null
   }
-  const set = await readTeammateWorkspaceSet(context.runtime.parts.catalog, scope)
-  return teammateWorkspaceListsOf(set)
+  const set = await readTeammateWorkspaceSet(context.runtime, scope)
+  return teammateWorkspaceListsOf(set, (paneKey) => {
+    const sessionId = chatPaneKeySessionId(paneKey)
+    return !scope.member || (!!sessionId && botShareSeesChat(context.runtime, scope, sessionId))
+  })
 }
 
 export type TeammateWorkspaceLists = ReturnType<typeof teammateWorkspaceListsOf>
 
-function teammateWorkspaceListsOf(set: AgentWorkspaceSet) {
+function teammateWorkspaceListsOf(
+  set: AgentWorkspaceSet,
+  seesInHome: (paneKey: string) => boolean
+) {
   const has = (id: string | null | undefined) => agentHasWorkspace(set, id)
+  /** The Home holds everybody's agents; each other workspace in the set is the reader's to see whole. */
+  const seesAgent = (worktreeId: string, paneKey: string) =>
+    workspaceKeyOfRow(worktreeId) !== set.homeKey || seesInHome(paneKey)
   return {
     set,
     has,
+    seesAgent,
     /** A `worktree.ps` page read unlimited: the agent's rows, their count, then the first `limit`
      *  (the listing's own default when absent). */
     psRows: <
       P extends {
-        worktrees: readonly { worktreeId: string }[]
+        worktrees: readonly { worktreeId: string; agents: readonly { paneKey: string }[] }[]
         totalCount: number
         truncated: boolean
       }
@@ -63,7 +75,12 @@ function teammateWorkspaceListsOf(set: AgentWorkspaceSet) {
       page: P,
       limit = DEFAULT_PS_LIMIT
     ): P => {
-      const worktrees = page.worktrees.filter((row) => has(row.worktreeId))
+      const worktrees = page.worktrees
+        .filter((row) => has(row.worktreeId))
+        .map((row) => {
+          const agents = row.agents.filter((agent) => seesAgent(row.worktreeId, agent.paneKey))
+          return agents.length === row.agents.length ? row : { ...row, agents }
+        })
       return {
         ...page,
         worktrees: worktrees.slice(0, limit),
@@ -170,14 +187,16 @@ export async function openTeammateTabStream(
   }
 }
 
-/** A chat status stream's filter for a workspace teammate: chats in the agent's workspaces. */
+/** A chat status stream's filter for a workspace teammate: the chats they see in the agent's workspaces. */
 export async function openTeammateChatFilter(
   context: Pick<RpcContext, 'callerScope' | 'runtime' | 'signal'>
 ) {
   const tracker = await openTracker(context)
   return tracker
     ? {
-        listed: (sessionId: string) => tracker.has(chatWorkspaceOf(sessionId)),
+        listed: (sessionId: string) =>
+          tracker.has(chatWorkspaceOf(sessionId)) &&
+          botShareSeesChat(context.runtime, tracker.scope, sessionId),
         after: (work: () => void) => tracker.after(work),
         dispose: () => tracker.dispose()
       }

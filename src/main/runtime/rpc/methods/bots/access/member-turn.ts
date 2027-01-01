@@ -15,6 +15,8 @@ import {
   isTheirs,
   savesWhatMembersMayNot
 } from '../../../../../bots/team-share/teammate-automations'
+import { isWorkOf, workPersonOfSession } from '../../../../../bots/team-share/work-person'
+import type { BotChatRow } from '#shared/bots/chats/bot-chat-row'
 import { memberMayCall } from '../../../../../bots/team-share/teammate-rules'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { isAgentRpcCaller, resolveRpcCallerIdentity } from '../../../callers/rpc-caller-identity'
@@ -69,6 +71,24 @@ async function onlyHeldOfHelper(
   const unnamed: BotRequestAsker[] = helper?.notOwner ? [{ kind: 'unknown', notOwner: true }] : []
   const held = helper?.bot && heldAmong(runtime, helper.bot.id, [...helper.asked, ...unnamed])
   return held?.alone ? held : null
+}
+
+/** Which chats a bot lists in a turn that Members alone wrote: this one and theirs. Null in any other. */
+export async function chatsOfMembersTurn(
+  runtime: OrcaRuntimeService,
+  sessionId: string,
+  botId: string
+): Promise<((chat: BotChatRow) => boolean) | null> {
+  const { shareRoles } = runtime.parts.bots.records
+  const mayHaveTeam = !shareRoles.readable() || shareRoles.teamOf(botId)
+  const held = mayHaveTeam ? await onlyHeldOfTurn(runtime, sessionId, botId) : null
+  const accounts = held?.people.flatMap((person) => accountOf(person, true) ?? [])
+  return accounts
+    ? (chat) => {
+        const person = chat.homeOf ?? workPersonOfSession(runtime, chat.id)
+        return chat.self || accounts.some((accountId) => isWorkOf(person, { accountId }))
+      }
+    : null
 }
 
 /** Everyone held to a Member's rule with any part in the chat's newest turn. Throws when it can't be read. */

@@ -34,7 +34,7 @@ import {
 import { createOrchestrationRpcHarness } from '../../orchestration/rpc-test-harness'
 import { askForBotChange } from '../wishes/ask-for-bot-change'
 import { readBotTurn } from '../../orchestration/messaging/bot-recipient'
-import { memberTurnRefuses } from './member-turn'
+import { chatsOfMembersTurn, memberTurnRefuses } from './member-turn'
 import { readBotWriteTurn } from './write-turn'
 
 vi.mock('../../../../../bots/chats/bot-session-tabs', async (original) => ({
@@ -426,4 +426,20 @@ it('goes on for whose the mail was, and leaves mail nobody is known for to whoev
     expect(await savedFor()).toBe(home)
     expect(await refused()).toBe(isRefused)
   }
+})
+
+it('lists this chat and the Member’s own in a turn they alone wrote, and every chat in any other', async () => {
+  const row = { title: null, lastActivityAt: 1, lastAsked: null, lastSaid: null, closed: false }
+  const rows = [
+    { ...row, id: RANGER_THREAD, self: true, home: false },
+    { ...row, id: DOCS_CHAT, self: false, home: true, homeOf: { accountId: 'lea' } },
+    { ...row, id: WORKER, self: false, home: false }
+  ]
+  const listed = async (body: Body) => {
+    journals[RANGER_THREAD] = [message('m1', body)]
+    const keeps = await chatsOfMembersTurn(runtime, RANGER_THREAD, 'ranger')
+    return keeps && rows.map(keeps)
+  }
+  expect(await listed(typed('lea'))).toEqual([true, true, false])
+  expect([await listed(typed()), await listed(typed('ben'))]).toEqual([null, null])
 })

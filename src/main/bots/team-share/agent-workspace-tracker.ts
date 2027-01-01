@@ -8,14 +8,10 @@ import {
 } from '../../runtime/workspaces/process-listing/agent-workspace-set'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import type { RpcContext } from '../../runtime/rpc/core'
-import type { RuntimeEvents } from '../../runtime/events/runtime-events-contract'
-import type { WorkspaceLookupsPart } from '../../runtime/workspaces/catalog/workspace-lookups-part'
+import { workspaceKeyOfRow } from '#shared/workspace/identity/workspace-scope'
+import { runtimeBotChatTreeHost } from '../chat-tree/bot-chat-tree-host'
+import { readBotOwnWork } from '../chats/bot-own-chat-panes'
 import { teammateClientEvent } from './teammate-client-events'
-
-type AgentWorkspaceReads = Pick<WorkspaceLookupsPart, 'readAgentWorkspaceSet'>
-type TrackerRuntime = {
-  parts: { catalog: AgentWorkspaceReads; events: Pick<RuntimeEvents, 'clientEvents'> }
-}
 
 export const NO_WORKSPACES: AgentWorkspaceSet = {
   homeKey: 'folder:',
@@ -32,11 +28,32 @@ export function workspaceTeammateOf(
   return scope?.kind === 'bot-share' && scope.workspaceTier === true ? scope : null
 }
 
+/** A Member's leaves out the workspaces only others work in, as an agent's status does: the Home alone
+ *  while that can't be read. */
 export async function readTeammateWorkspaceSet(
-  catalog: AgentWorkspaceReads,
+  runtime: RpcContext['runtime'],
   scope: BotShareCallerScope
 ): Promise<AgentWorkspaceSet> {
-  return (await catalog.readAgentWorkspaceSet(scope.botId)) ?? NO_WORKSPACES
+  const set = (await runtime.parts.catalog.readAgentWorkspaceSet(scope.botId)) ?? NO_WORKSPACES
+  if (!scope.member || set.keys.size < 2) {
+    return set
+  }
+  const others = await readBotOwnWork(runtimeBotChatTreeHost(runtime), [scope.botId], {
+    reader: { accountId: scope.accountId },
+    sources: runtime
+  }).then(
+    ({ othersWork }) =>
+      new Set(
+        (othersWork[scope.botId]?.workspaces ?? []).flatMap(({ key, environmentId }) =>
+          environmentId ? [] : [workspaceKeyOfRow(key)]
+        )
+      ),
+    () => set.keys
+  )
+  return {
+    ...set,
+    keys: new Set([...set.keys].filter((key) => key === set.homeKey || !others.has(key)))
+  }
 }
 
 /** A tracker for the stream, read once; built before the stream listens so a new worker workspace is
@@ -87,7 +104,7 @@ export class AgentWorkspaceTracker {
   private readonly stopListening: () => void
 
   constructor(
-    private readonly runtime: TrackerRuntime,
+    private readonly runtime: RpcContext['runtime'],
     readonly scope: BotShareCallerScope
   ) {
     this.reading = this.read()
@@ -171,9 +188,7 @@ export class AgentWorkspaceTracker {
   }
 
   private async read(): Promise<void> {
-    const next = await readTeammateWorkspaceSet(this.runtime.parts.catalog, this.scope).catch(
-      () => this.set
-    )
+    const next = await readTeammateWorkspaceSet(this.runtime, this.scope).catch(() => this.set)
     const before = this.set
     this.previous = before
     this.set = next

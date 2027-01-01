@@ -23,6 +23,12 @@ import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '#shared/remote-runt
 import { remoteRuntimeClientCapabilities } from '#shared/remote-runtime/remote-runtime-client-capabilities'
 import { withInMemorySessions } from '../../runtime/construction/test-context/in-memory-session-store-fixture'
 
+// The workspaces only others work in, as an agent's status reads them (bot-own-chat-panes.ts).
+const others = vi.hoisted((): { workspaces: { key: string }[] } => ({ workspaces: [] }))
+vi.mock('../chats/bot-own-chat-panes', () => ({
+  readBotOwnWork: async () => ({ chats: {}, othersWork: { 'bot-shared': others } })
+}))
+
 // The owner's host: a shared bot whose home parents one worker worktree, and the owner's own repo,
 // worktree and folder beside it.
 const SHARED = makeTestBot({ id: 'bot-shared', folderWorkspaceId: 'home-shared' })
@@ -122,7 +128,8 @@ beforeEach(() => {
   vi.spyOn(runtime.parts.overview, 'getWorktreePs').mockResolvedValue(
     fake({
       worktrees: [HOME, WORKER, OWNERS, 'folder:owner-folder'].map((worktreeId) => ({
-        worktreeId
+        worktreeId,
+        agents: [ALICES_CHAT, OWNERS_CHAT].map((id) => ({ paneKey: chatPaneKey(id) }))
       })),
       totalCount: 4,
       truncated: false
@@ -162,6 +169,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks()
+  others.workspaces = []
   setStructuredAgentSessionHost(null)
   db.close()
   rmSync(directory, { recursive: true, force: true })
@@ -412,6 +420,26 @@ describe('a workspace teammate on a shared agent', () => {
       `agentHeldForUnsentText:${WORKER}`
     ])
     expect(await clientEvents(OWNER, events)).toHaveLength(13)
+  })
+
+  it('lists to a Member no workspace only others work in, and none of their agents in the Home', async () => {
+    const rows = async (scope: RpcCallerScope) =>
+      z
+        .object({
+          result: z.object({
+            worktrees: z.array(z.object({ worktreeId: z.string(), agents: z.array(z.unknown()) }))
+          })
+        })
+        .parse(await call(scope, 'worktree.ps', {})).result.worktrees
+    const [alices, owners] = [ALICES_CHAT, OWNERS_CHAT].map((id) => ({ paneKey: chatPaneKey(id) }))
+    others.workspaces = [{ key: `worktree:${WORKER}` }]
+    const person = { accountId: 'acct-alice', name: 'Alice', email: 'alice@example.invalid' }
+    const share = { kind: 'account' as const, shareId: 's', addedAt: 1, acceptedAt: 1, ...person }
+    vi.mocked(runtime.parts.bots.records.list).mockReturnValue([{ ...SHARED, shares: [share] }])
+    expect(await rows(MEMBER)).toEqual([{ worktreeId: HOME, agents: [alices] }])
+    expect(await rows(TEAMMATE)).toEqual(
+      [HOME, WORKER].map((worktreeId) => ({ worktreeId, agents: [alices, owners] }))
+    )
   })
 
   it('says nothing of a terminal held in a worktree that has left the agent', async () => {
