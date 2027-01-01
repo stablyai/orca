@@ -160,6 +160,7 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
   const previous = head.previous && nativeChatBotUpdateLine(head.previous, t)
   const previousLine =
     previous && (previous.sender ? `${previous.sender}: ${previous.line}` : previous.line)
+  const lineChanged = !arriving && Boolean(previousLine && previousLine !== lineText)
   const stackItems = useMemo(
     () =>
       head.marks.map((entry) => ({
@@ -202,12 +203,13 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
           key={`count:${head.count}`}
           aria-hidden
           data-native-chat-bot-fold-count=""
-          className="pointer-events-none shrink-0 whitespace-nowrap font-medium text-chat-foreground duration-120 animate-in fade-in-25 motion-reduce:animate-none"
+          className={`pointer-events-none shrink-0 whitespace-nowrap font-medium text-chat-foreground ${head.countChanged ? 'duration-120 animate-in fade-in-25 motion-reduce:animate-none' : ''}`}
+          onAnimationEnd={head.clearCount}
         >
           {countText}
         </span>
         <span aria-hidden className="pointer-events-none relative min-w-0 grow basis-0">
-          {previousLine && previousLine !== lineText ? (
+          {lineChanged ? (
             <span
               key={`old:${head.revision}`}
               className="native-chat-bot-fold-outgoing absolute inset-0 truncate motion-reduce:hidden"
@@ -218,7 +220,8 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
           <span
             key={lineText}
             data-native-chat-bot-fold-line=""
-            className="block truncate duration-240 animate-in fade-in-0 motion-reduce:animate-none"
+            className={`block truncate ${lineChanged ? 'duration-240 animate-in fade-in-0 motion-reduce:animate-none' : ''}`}
+            onAnimationEnd={head.clearPrevious}
           >
             {lineText}
           </span>

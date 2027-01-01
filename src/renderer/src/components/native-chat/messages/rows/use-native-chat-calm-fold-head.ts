@@ -12,6 +12,8 @@ export type NativeChatBotFoldMark = {
 
 type FoldHead = {
   count: number
+  /** Whether a live update just changed the number; false on mount and once its fade ends. */
+  countChanged: boolean
   newest: NativeChatMessage
   marks: readonly NativeChatBotFoldMark[]
   previous?: NativeChatMessage
@@ -26,8 +28,14 @@ export function useNativeChatCalmFoldHead(
   newest: NativeChatMessage,
   marks: readonly NativeChatBotFoldMark[] = NO_MARKS,
   calmMs = NATIVE_CHAT_BOT_FOLD_CALM_MS
-): FoldHead {
-  const [shown, setShown] = useState<FoldHead>({ count, newest, marks, revision: 0 })
+): FoldHead & { clearCount: () => void; clearPrevious: () => void } {
+  const [shown, setShown] = useState<FoldHead>({
+    count,
+    countChanged: false,
+    newest,
+    marks,
+    revision: 0
+  })
   const changedAt = useRef<number | undefined>(undefined)
   const pending =
     shown.count !== count ||
@@ -46,6 +54,7 @@ export function useNativeChatCalmFoldHead(
         changedAt.current = Date.now()
         setShown((current) => ({
           count,
+          countChanged: current.count !== count,
           newest,
           marks,
           previous: current.newest,
@@ -56,5 +65,19 @@ export function useNativeChatCalmFoldHead(
     )
     return () => clearTimeout(timer)
   }, [pending, count, newest, marks, calmMs])
-  return shown
+  // Hiding the chat restarts CSS animations when it shows again, so a cut-off fade is dropped.
+  useEffect(
+    () => () =>
+      setShown((current) =>
+        current.previous || current.countChanged
+          ? { ...current, previous: undefined, countChanged: false }
+          : current
+      ),
+    []
+  )
+  return {
+    ...shown,
+    clearCount: () => setShown((current) => ({ ...current, countChanged: false })),
+    clearPrevious: () => setShown((current) => ({ ...current, previous: undefined }))
+  }
 }
