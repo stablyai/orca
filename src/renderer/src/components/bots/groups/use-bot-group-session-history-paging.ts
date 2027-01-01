@@ -1,17 +1,17 @@
-import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   classifyMissingBotGroupOperations,
   createBotGroupPagingTracker,
   EMPTY_BOT_GROUP_MISSING_OPERATIONS,
-  queryEarliestEarlierOperation,
-  resetBotGroupPagingTracker,
+  followBotGroupPagingPosition,
   type BotGroupHistoryPagingOptions,
   type BotGroupPagingTracker
 } from './bot-group-missing-operations'
-
-const BOT_GROUP_OLDER_PAGE_RETRIES = 3
-const BOT_GROUP_OLDER_PAGE_RETRY_BASE_MS = 500
+import {
+  findAndLoadOlderBotGroupPage,
+  loadOlderBotGroupPage,
+  type BotGroupOlderPageRun
+} from './bot-group-older-page-run'
 
 export function useBotGroupSessionHistoryPaging(opts: BotGroupHistoryPagingOptions): void {
   const {
@@ -104,28 +104,17 @@ export function useBotGroupSessionHistoryPaging(opts: BotGroupHistoryPagingOptio
       paging = createBotGroupPagingTracker()
       pagingRef.current = paging
     }
-    if (paging.sessionKey !== sessionKey) {
-      activeRunRef.current += 1
-      setRetryWait(null)
-      resetBotGroupPagingTracker(paging, sessionKey, oldestSequence)
-    }
-    if (paging.lastOldestSequence !== oldestSequence) {
-      setRetryWait(null)
-      paging.lastOldestSequence = oldestSequence
-      paging.failedAttempts = 0
-      paging.settledKey = null
-    }
-    if (
-      paging.earlierOperation !== null &&
-      oldestSequence !== null &&
-      oldestSequence <= paging.earlierOperation.sequence
-    ) {
-      paging.earlierOperation = null
-    }
-    if (!visible || !readCurrent) {
+    const endRun = (): void => {
       activeRunRef.current += 1
       setRetryWait(null)
       paging.inFlight = false
+    }
+    followBotGroupPagingPosition(paging, sessionKey, oldestSequence, {
+      onNewSession: endRun,
+      onNewOldest: () => setRetryWait(null)
+    })
+    if (!visible || !readCurrent) {
+      endRun()
       return
     }
     if (
@@ -144,109 +133,28 @@ export function useBotGroupSessionHistoryPaging(opts: BotGroupHistoryPagingOptio
     }
 
     const runId = ++activeRunRef.current
-    const isCurrent = (): boolean => activeRunRef.current === runId
-
-    const scheduleFailureRetry = (): void => {
-      if (!isCurrent()) {
-        return
-      }
-      paging.failedAttempts += 1
-      if (paging.failedAttempts > BOT_GROUP_OLDER_PAGE_RETRIES) {
-        paging.settledKey = boundaryKey
-        return
-      }
-      setRetryWait({
-        runId,
-        delayMs: BOT_GROUP_OLDER_PAGE_RETRY_BASE_MS * 2 ** (paging.failedAttempts - 1)
-      })
+    const run: BotGroupOlderPageRun = {
+      paging,
+      boundaryKey,
+      olderHistoryGeneration,
+      loadOlder,
+      isCurrent: () => activeRunRef.current === runId,
+      retryAfter: (delayMs) => setRetryWait({ runId, delayMs }),
+      pageAgain: () => setPagingTick((tick) => tick + 1)
     }
-
-    const runLoadOlder = (): void => {
-      paging.inFlight = true
-      const earlierOperation = paging.earlierOperation
-      const bound = earlierOperation?.supportsFromSequence
-        ? { fromSequence: earlierOperation.sequence, generation: olderHistoryGeneration }
-        : undefined
-      void loadOlder(bound).then(
-        (result) => {
-          if (!isCurrent()) {
-            return
-          }
-          paging.inFlight = false
-          if (result === 'applied') {
-            paging.failedAttempts = 0
-            setPagingTick((tick) => tick + 1)
-            return
-          }
-          if (result === 'superseded') {
-            return
-          }
-          if (result === 'failed') {
-            scheduleFailureRetry()
-            return
-          }
-          paging.earlierOperation = null
-          paging.settledKey = boundaryKey
-        },
-        () => {
-          if (!isCurrent()) {
-            return
-          }
-          paging.inFlight = false
-          scheduleFailureRetry()
-        }
-      )
-    }
-
-    const startedMissingKey = missingState.missingKey
-
     if (
       paging.earlierOperation !== null ||
       missingState.admittedOnPage ||
       paging.legacyHostKey === hostKey
     ) {
-      runLoadOlder()
+      loadOlderBotGroupPage(run)
       return
     }
-
-    paging.inFlight = true
-    void queryEarliestEarlierOperation({
-      target,
-      sessionId,
-      operationIds: missingIds,
-      beforeSequence: oldestSequence,
-      epoch,
-      isCurrent
-    }).then(
-      (earlierOperation) => {
-        if (!isCurrent()) {
-          return
-        }
-        paging.inFlight = false
-        if (earlierOperation !== null) {
-          paging.failedAttempts = 0
-          paging.earlierOperation = earlierOperation
-          runLoadOlder()
-        } else if (missingKeyRef.current !== startedMissingKey) {
-          paging.earlierOperation = null
-          setPagingTick((tick) => tick + 1)
-        } else {
-          paging.earlierOperation = null
-          paging.settledKey = boundaryKey
-        }
-      },
-      (error: unknown) => {
-        if (!isCurrent()) {
-          return
-        }
-        paging.inFlight = false
-        if (isMethodMissing(error, HOSTS_BEFORE.v1_4_287)) {
-          paging.legacyHostKey = hostKey
-          runLoadOlder()
-          return
-        }
-        scheduleFailureRetry()
-      }
+    findAndLoadOlderBotGroupPage(
+      run,
+      { target, sessionId, operationIds: missingIds, beforeSequence: oldestSequence, epoch },
+      hostKey,
+      () => missingKeyRef.current !== missingState.missingKey
     )
   }, [
     visible,

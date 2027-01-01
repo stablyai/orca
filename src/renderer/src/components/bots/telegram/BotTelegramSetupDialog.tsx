@@ -1,5 +1,5 @@
 // @protected-copy: drawn inside the security-surface setup dialog
-import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import React, { useMemo, useReducer, useState } from 'react'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
 import { botTelegramCalls } from '@/lib/bot-connector-host-calls'
@@ -17,18 +17,13 @@ import {
   TelegramWebhookStep
 } from './BotTelegramSetupSteps'
 import {
-  formatTelegramCountdown,
   INITIAL_TELEGRAM_SETUP_STEP,
   reduceTelegramSetupStep,
-  startTelegramPairingPollLoop,
-  telegramClaimGone,
   telegramTokenConnectLeftover,
   type TelegramSetupStep
 } from './telegram-setup-step'
-import { prepareTelegramPairingPhotoJpeg } from './telegram-pairing-avatar'
-
-const POLL_MS = 2_000
-const TICK_MS = 1_000
+import { useTelegramClaimPoll } from './use-telegram-claim-poll'
+import { useTelegramPairing } from './use-telegram-pairing'
 
 async function runWithBusy(
   setBusy: (busy: boolean) => void,
@@ -62,130 +57,17 @@ export function BotTelegramSetupDialog({
   const [step, dispatch] = useReducer(reduceTelegramSetupStep, initialStep)
   const [busy, setBusy] = useState(false)
   const [unsaved, setUnsaved] = useState(false)
-  const [now, setNow] = useState(() => Date.now())
-  const pairingIdRef = useRef<string | null>(
-    initialStep.kind === 'qr' ? (initialStep.pairing?.pairingId ?? null) : null
-  )
   const calls = useMemo(() => botTelegramCalls(bot.hostId), [bot.hostId])
   const service = t('bots.telegram.serviceName', 'Telegram')
 
-  const startSeq = useRef(0)
-  const botRef = useRef(bot)
-  useEffect(() => {
-    botRef.current = bot
-  }, [bot])
-  const cancelActive = useCallback(() => {
-    const id = pairingIdRef.current
-    pairingIdRef.current = null
-    startSeq.current += 1
-    if (id) {
-      void calls.cancelPairing({ pairingId: id })
-    }
-  }, [calls])
-
-  // Spent once a pairing replaced it: a later pairing here (Not you?) is a new link.
-  const replaceRef = useRef(replaceTelegramBotId)
-  const startNewPairing = useCallback(async () => {
-    cancelActive()
-    const seq = startSeq.current
-    dispatch({ type: 'reset' })
-    const profilePhotoJpeg = replaceRef.current
-      ? undefined
-      : await prepareTelegramPairingPhotoJpeg(botRef.current)
-    if (seq !== startSeq.current) {
-      return
-    }
-    const res = await calls.startPairing({
-      botId: bot.id,
-      ...(replaceRef.current ? { replaceTelegramBotId: replaceRef.current } : {}),
-      ...(profilePhotoJpeg ? { profilePhotoJpeg } : {})
-    })
-    if (seq !== startSeq.current) {
-      // Closed or restarted while starting: this pairing is nobody's, so cancel it.
-      void (res.ok && calls.cancelPairing({ pairingId: res.value.pairingId }))
-      return
-    }
-    if (!res.ok) {
-      dispatch({ type: 'error', error: res.error })
-      return
-    }
-    pairingIdRef.current = res.value.pairingId
-    setNow(Date.now())
-    dispatch({ type: 'pairing_started', pairing: res.value })
-  }, [bot.id, calls, cancelActive])
-
-  const shouldAutoStart = initialStep.kind === 'qr' && !initialStep.pairing && !initialStep.expired
-  useEffect(() => {
-    if (!open) {
-      cancelActive()
-      return undefined
-    }
-    if (shouldAutoStart) {
-      void startNewPairing()
-    }
-    return () => cancelActive()
-  }, [open, shouldAutoStart, startNewPairing, cancelActive])
-
-  const activePairingId =
-    open && step.kind === 'qr' && !step.expired && !step.error
-      ? (step.pairing?.pairingId ?? null)
-      : null
-  const activeExpiresAt = step.kind === 'qr' ? (step.pairing?.expiresAt ?? null) : null
-
-  useEffect(() => {
-    if (!activePairingId || !activeExpiresAt) {
-      return undefined
-    }
-    let timer: ReturnType<typeof setTimeout> | null = null
-    const tick = (): void => {
-      const current = Date.now()
-      setNow(current)
-      if (current >= activeExpiresAt) {
-        dispatch({ type: 'expired' })
-      } else {
-        timer = setTimeout(tick, TICK_MS)
-      }
-    }
-    timer = setTimeout(tick, TICK_MS)
-    return () => {
-      if (timer) {
-        clearTimeout(timer)
-      }
-    }
-  }, [activePairingId, activeExpiresAt])
-
-  useEffect(() => {
-    if (!activePairingId) {
-      return undefined
-    }
-    return startTelegramPairingPollLoop({
-      intervalMs: POLL_MS,
-      poll: () => calls.pollPairing({ pairingId: activePairingId }),
-      onResult: (res) => {
-        if (!res.ok) {
-          dispatch({ type: 'error', error: res.error })
-        } else if (res.value.status === 'pending') {
-          dispatch({ type: 'expires_updated', expiresAt: res.value.expiresAt })
-        } else if (res.value.status === 'expired') {
-          pairingIdRef.current = null
-          dispatch({ type: 'expired' })
-        } else if (res.value.status === 'webhook_conflict') {
-          dispatch({
-            type: 'webhook_conflict',
-            pairingId: activePairingId,
-            webhookUrl: res.value.webhookUrl
-          })
-        } else if (res.value.status === 'connected') {
-          pairingIdRef.current = null
-          void refreshBotTelegram(bot.hostId)
-          replaceRef.current = undefined
-          dispatch({ type: 'connected', bot: res.value.bot })
-        } else {
-          dispatch({ type: 'error', error: res.value.error })
-        }
-      }
-    })
-  }, [activePairingId, bot.hostId, calls])
+  const { countdown, startSeqRef, replaceRef, cancelActive, startNewPairing, finishPairing } =
+    useTelegramPairing({ bot, calls, open, initialStep, replaceTelegramBotId, step, dispatch })
+  useTelegramClaimPoll(
+    bot.hostId,
+    calls,
+    open && step.kind === 'claim' ? step.bot.telegramBotId : null,
+    dispatch
+  )
 
   const handleRetryConnect = (): void => {
     // The host drops the pairing on a rejected token, so only other errors retry the same one.
@@ -207,10 +89,7 @@ export function BotTelegramSetupDialog({
       if (!res.ok) {
         dispatch({ type: 'error', error: res.error })
       } else if (res.value.status === 'connected') {
-        pairingIdRef.current = null
-        void refreshBotTelegram(bot.hostId)
-        replaceRef.current = undefined
-        dispatch({ type: 'connected', bot: res.value.bot })
+        finishPairing(res.value.bot)
       } else if (res.value.status === 'auth_error') {
         dispatch({ type: 'error', error: res.value.error })
       }
@@ -224,7 +103,7 @@ export function BotTelegramSetupDialog({
   }
 
   const handleConnectToken = (token: string): void => {
-    const seq = startSeq.current
+    const seq = startSeqRef.current
     dispatch({ type: 'clear_error' })
     void runWithBusy(setBusy, async () => {
       const res = await calls
@@ -234,7 +113,7 @@ export function BotTelegramSetupDialog({
           ...(replaceRef.current ? { replaceTelegramBotId: replaceRef.current } : {})
         })
         .catch(() => ({ ok: false as const, error: BOT_TELEGRAM_CONNECT_FAILED }))
-      if (seq !== startSeq.current) {
+      if (seq !== startSeqRef.current) {
         // Closed while checking: nobody is left to send the pair code, so take the silent bot back.
         const leftover = telegramTokenConnectLeftover(res)
         if (leftover) {
@@ -257,42 +136,6 @@ export function BotTelegramSetupDialog({
       )
     })
   }
-
-  const claimBotId = open && step.kind === 'claim' ? step.bot.telegramBotId : null
-  useEffect(() => {
-    if (!claimBotId) {
-      return undefined
-    }
-    let timer: ReturnType<typeof setTimeout> | null = null
-    let alive = true
-    const poll = async (): Promise<void> => {
-      const res = await calls.claimState({ telegramBotId: claimBotId }).catch(() => null)
-      if (!alive) {
-        return
-      }
-      if (res?.ok && res.value.status === 'claimed') {
-        void refreshBotTelegram(bot.hostId)
-        dispatch({ type: 'connected', bot: res.value.bot })
-        return
-      }
-      if (res?.ok && res.value.status === 'pending') {
-        dispatch({ type: 'claim', bot: res.value.bot, code: res.value.code })
-      }
-      if (telegramClaimGone(res)) {
-        // Removed elsewhere (Disconnect, another window): its code can never finish, so start over.
-        dispatch({ type: 'show_token' })
-        return
-      }
-      timer = setTimeout(() => void poll(), POLL_MS)
-    }
-    timer = setTimeout(() => void poll(), POLL_MS)
-    return () => {
-      alive = false
-      if (timer) {
-        clearTimeout(timer)
-      }
-    }
-  }, [claimBotId, bot.hostId, calls])
 
   const handleNotYou = (): void => {
     if (step.kind !== 'connected' || busy) {
@@ -325,11 +168,6 @@ export function BotTelegramSetupDialog({
     cancelActive()
     onOpenChange(false)
   }
-
-  const countdown =
-    step.kind === 'qr' && step.pairing && !step.expired
-      ? formatTelegramCountdown(step.pairing.expiresAt - now)
-      : null
 
   return (
     <ConnectorSetupDialog
