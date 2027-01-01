@@ -27444,6 +27444,7 @@
     },
     "loadingActivity": "활동 로드 중…",
     "loadingBots": "봇 불러오는 중…",
+    "loadingThreads": "스레드 불러오는 중…",
     "startupWorktreeRefresh": {
       "loading": "워크스페이스를 찾는 중…"
     },
@@ -29133,8 +29134,7 @@
       "switch": "전환",
       "usageOnly": "사용량만",
       "openBrowser": "브라우저 열기",
-      "approveAccess": "액세스를 허용하면 Orca에 계정이 추가됩니다.",
-      "googleCode": "Google에서 받은 코드 입력"
+      "approveAccess": "액세스를 허용하면 Orca에 계정이 추가됩니다."
     },
     "mistralVibe": {
       "description": "vibe CLI와 같은 로그인 정보로 Vibe Code의 월간 예산을 표시합니다.",

@@ -155,6 +155,7 @@
     },
     "loadingActivity": "Загрузка активности…",
     "loadingBots": "Загрузка ботов…",
+    "loadingThreads": "Загрузка обсуждений…",
     "createProject": {
       "errors": {
         "nameEmpty": "Имя не может быть пустым",
@@ -30508,8 +30509,7 @@
       "switch": "Переключить",
       "usageOnly": "Только использование",
       "openBrowser": "Открыть браузер",
-      "approveAccess": "Orca добавит аккаунт, когда вы разрешите доступ.",
-      "googleCode": "Введите код от Google"
+      "approveAccess": "Orca добавит аккаунт, когда вы разрешите доступ."
     },
     "mistralVibe": {
       "description": "Показывает месячный бюджет Vibe Code для той же учётной записи, что и в CLI vibe.",

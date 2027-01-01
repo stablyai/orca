@@ -4586,7 +4586,7 @@ M 1423 src/main/bun-runtime/bun-aot-helper-session-health.ts
 F 1423 0 b0 - 1:1
 M 1424 src/main/bun-runtime/bun-aot-runtime-health.ts
 F 1424 0 b0 - 1:1
-M 1425 src/main/bun-runtime/bun-aot-scanner-slow-start.ts
+M 1425 src/main/bun-runtime/bun-aot-slow-start.ts
 F 1425 0 b0 - 1:1
 M 1426 src/main/bun-runtime/bun-aot-circuit-breaker.ts
 F 1426 0 b0 - 1:1
