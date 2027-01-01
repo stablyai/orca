@@ -380,7 +380,7 @@ export async function activateBackendRuntime(
     profileStore,
     accountLaunch?.prepareCodexSessionResume,
     desktopTerminal,
-    isDesktop
+    isDesktop ? { trustSavedLocalWorktrees: !host.windowRestoresTerminals } : false
   )
 
   // Recover browser/orchestration authority before clients attach to the runtime graph.

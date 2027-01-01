@@ -14,7 +14,8 @@ import { resolvePersistedStablePaneOwner } from './pane/stable-owner'
 import { installPtyIpc } from './register-handlers'
 import {
   hydrateDesktopPtyRegistry,
-  hydrateLocalPtyRegistryAtBoot
+  hydrateLocalPtyRegistryAtBoot,
+  type LocalPtyRegistryHydrationOptions
 } from '../../memory/hydrate-local-pty-registry'
 
 export function registerHeadlessPtyRuntime(
@@ -41,7 +42,7 @@ export function registerHeadlessPtyRuntime(
       provider: IPtyProvider
     ) => void
   },
-  desktop = false
+  desktop: boolean | LocalPtyRegistryHydrationOptions = false
 ): Promise<void> {
   const session = installPtyIpc({
     runtime,
@@ -63,5 +64,7 @@ export function registerHeadlessPtyRuntime(
   if (!store) {
     return Promise.resolve()
   }
-  return desktop ? hydrateDesktopPtyRegistry(store, runtime) : hydrateLocalPtyRegistryAtBoot(store)
+  return desktop
+    ? hydrateDesktopPtyRegistry(store, runtime, typeof desktop === 'object' ? desktop : undefined)
+    : hydrateLocalPtyRegistryAtBoot(store)
 }
