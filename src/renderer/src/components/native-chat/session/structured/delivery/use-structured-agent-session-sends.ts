@@ -84,7 +84,9 @@ export function useStructuredAgentSessionSends(args: {
   const behindTurnSupported =
     useStructuredAgentSessionHostCapabilityState(
       target,
-      AGENT_SESSION_SEND_BEHIND_TURN_RUNTIME_CAPABILITY
+      AGENT_SESSION_SEND_BEHIND_TURN_RUNTIME_CAPABILITY,
+      false,
+      true
     ) === 'supported'
   const subscribe = useCallback(
     (listener: () => void) => subscribeToStructuredAgentSessionPendingSends(sessionId, listener),
