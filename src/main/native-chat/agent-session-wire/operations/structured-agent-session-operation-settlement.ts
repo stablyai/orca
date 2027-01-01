@@ -125,6 +125,32 @@ export function observedReceipt(
   return observed
 }
 
+/** Record the refusal and any returned card in the same journal transaction. */
+export async function settleRejectedInput(
+  journal: AgentSessionHandoverContext['journal'],
+  clientMessageId: string,
+  fence: number,
+  outcome: Extract<AgentSessionDispatchOutcome, { state: 'rejected' }>,
+  claimed: boolean
+): Promise<void> {
+  const dispatch = { clientMessageId, fence, ...outcome }
+  const refusedModel = outcome.rejection?.cliTooOld?.agent === 'claude'
+  if (!refusedModel && (claimed || outcome.rejection?.kind === 'cancelled')) {
+    await journal.resolveDispatch(dispatch)
+    return
+  }
+  const key = refusedModel
+    ? `claude-model-refused:${clientMessageId}`
+    : `unwritten:${clientMessageId}`
+  await journal.appendLifecycleBatch({
+    settlementId: key,
+    fence,
+    ...(refusedModel ? { ownerFence: fence } : {}),
+    mutations: refusedModel ? [journalStartFailureRow(key, outcome)] : [],
+    dispatches: [dispatch]
+  })
+}
+
 export async function resolveHandover(
   ctx: AgentSessionHandoverContext,
   clientMessageId: string,
@@ -135,31 +161,10 @@ export async function resolveHandover(
     return
   }
   const save = async () => {
-    if (outcome.state === 'rejected' && outcome.rejection?.cliTooOld?.agent === 'claude') {
-      const key = `claude-model-refused:${clientMessageId}`
-      await ctx.journal.appendLifecycleBatch({
-        settlementId: key,
-        fence: ctx.fence,
-        ownerFence: ctx.fence,
-        mutations: [journalStartFailureRow(key, outcome)],
-        dispatches: [{ clientMessageId, fence: ctx.fence, ...outcome }]
-      })
-      ctx.settled?.(clientMessageId, outcome.rejection.cliTooOld.model)
-      return
-    }
-    if (
-      outcome.state === 'rejected' &&
-      outcome.rejection?.kind === 'writeFailed' &&
-      outcome.rejection.neverReachedAgent
-    ) {
-      await ctx.journal.appendLifecycleBatch({
-        settlementId: `unwritten:${clientMessageId}`,
-        fence: ctx.fence,
-        keepFailedStart: true,
-        mutations: [],
-        dispatches: [{ clientMessageId, fence: ctx.fence, ...outcome }]
-      })
-      ctx.settled?.(clientMessageId)
+    if (outcome.state === 'rejected') {
+      await settleRejectedInput(ctx.journal, clientMessageId, ctx.fence, outcome, claimed)
+      const refused = outcome.rejection?.cliTooOld
+      ctx.settled?.(clientMessageId, refused?.agent === 'claude' ? refused.model : undefined)
       return
     }
     await ctx.journal.resolveDispatch(
@@ -170,21 +175,12 @@ export async function resolveHandover(
             providerIdentity: outcome.providerIdentity,
             fence: ctx.fence
           }
-        : outcome.state === 'rejected'
-          ? {
-              clientMessageId,
-              state: 'rejected',
-              reason: outcome.reason,
-              rejection: outcome.rejection,
-              ...(outcome.answeredInTurn ? { answeredInTurn: outcome.answeredInTurn } : {}),
-              fence: ctx.fence
-            }
-          : {
-              clientMessageId,
-              state: 'unknown',
-              reason: outcome.reason,
-              fence: ctx.fence
-            }
+        : {
+            clientMessageId,
+            state: 'unknown',
+            reason: outcome.reason,
+            fence: ctx.fence
+          }
     )
     if (outcome.state !== 'unknown') {
       ctx.settled?.(clientMessageId)

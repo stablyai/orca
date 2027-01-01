@@ -27,9 +27,10 @@ import {
   type BrowserClientPageAuthority,
   type BrowserPageRetirement
 } from '../reconciliation/browser-host-page-placement'
-import type {
-  RuntimeBrowserClientPlacement,
-  RuntimeBrowserPlacement
+import {
+  sameRuntimeBrowserPlacement,
+  type RuntimeBrowserClientPlacement,
+  type RuntimeBrowserPlacement
 } from '#shared/browser/client-hosting/runtime-browser-placement'
 import { requireLiveBrowserClientPage } from '../reconciliation/browser-host-page-authority'
 import type { BrowserHostFenceReason } from './browser-host-lease-fence'
@@ -50,7 +51,10 @@ import {
   type BrowserHostLeaseAttachInput
 } from './browser-host-lease-attachment'
 import { BrowserHostTunnelRegistry } from './browser-host-tunnel-registry'
-import { requireBrowserHostLeaseState } from './browser-host-lease-state-resolution'
+import {
+  findBrowserHostLeaseStateByGeneration,
+  requireBrowserHostLeaseState
+} from './browser-host-lease-state-resolution'
 import {
   requireBrowserClientPageConnection,
   type BrowserClientPageConnectionInput
@@ -102,6 +106,7 @@ export class BrowserHostLeaseRegistry {
       leasesByKey: this.leasesByKey,
       reconnects: this.controllers.reconnects,
       generations: this.generations,
+      retirePage: (id) => this.retirePlacedPage(id, this.getPlacement(id)),
       observeInventory: this.controllers.observeInventory(onReconciled),
       fenceLease: (state) => this.fenceLease(state, 'replaced')
     })
@@ -264,6 +269,53 @@ export class BrowserHostLeaseRegistry {
   ): ReturnType<typeof issueBrowserHostClientPageCommand> {
     this.requireClientPage(authority)
     return issueBrowserHostClientPageCommand(authority, command, this.leasesByKey)
+  }
+
+  /** Queues the close for a computer that is away; false leaves the page to the live close. */
+  queueAwayPageClose(browserPageId: string, expected: RuntimeBrowserClientPlacement): boolean {
+    const { state } = findBrowserHostLeaseStateByGeneration(
+      this.leasesByKey,
+      expected.browserHostClientId,
+      expected.browserHostGeneration
+    )
+    const placement = this.getPlacement(browserPageId)
+    const ledger =
+      state?.status === 'reconnecting' && state.lease.pageReconciliationProtocolVersion === 1
+        ? state.commandLedger
+        : undefined
+    if (!ledger || !placement || !sameRuntimeBrowserPlacement(placement, expected)) {
+      return false
+    }
+    const { kind: _kind, ...identity } = expected
+    const { authorityRuntimeId, authorityEpoch } = this
+    const targetAuthority = { authorityRuntimeId, authorityEpoch, ...identity }
+    const { pageHostGeneration } = expected
+    const { result } = ledger.issue({
+      browserPageId,
+      pageHostGeneration,
+      command: { type: 'closePage', targetAuthority },
+      allowDetached: true
+    })
+    // The fence releases the placement when the computer never answers.
+    void result.then(
+      (settled) => {
+        if (settled.status === 'failed') {
+          console.warn('[browser-host-lease] detached client page close failed:', {
+            browserPageId,
+            errorCode: settled.errorCode
+          })
+        }
+        this.retirePlacedPage(browserPageId, placement)
+      },
+      () => undefined
+    )
+    return true
+  }
+
+  private retirePlacedPage(id: string, placement: RuntimeBrowserPlacement | undefined): void {
+    if (placement && this.getPlacement(id) === placement) {
+      this.completePageRetirement(this.beginPageRetirement(id, placement))
+    }
   }
 
   settleClientPageCommand(

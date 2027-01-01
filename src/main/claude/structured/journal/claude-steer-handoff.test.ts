@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { readAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
-import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import {
+  agentJournalItemKey,
+  agentJournalSubmissionKey
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { claudePromptUuidForSubmission } from '../lifecycle/claude-structured-session-id'
 import type {
   AgentJournalSubmission,
   AgentJournalTurnLifecycle
@@ -9,7 +13,7 @@ import { connectorReplyTurnOutcome } from '#shared/agent-session/journal/journal
 import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { botGroupCompletedText } from '#shared/bots/groups/bot-group'
 import { botGroupTurnItems } from '#shared/bots/groups/bot-group-journal'
-import { openClaudeSessionHarness } from './claude-steer-handoff.test-support'
+import { keptInit, openClaudeSessionHarness } from './claude-steer-handoff.test-support'
 import { structuredAgentSessionCommandTurn } from '#shared/agent-session/view/structured-agent-session-command-turn-identity'
 
 function sentUuid(message: Record<string, unknown> | undefined): string {
@@ -687,4 +691,167 @@ it("keeps a compact's failure when a stale Stop is turned away", async () => {
   h.emit(9, { ...result, uuid: 'own', user_message_uuid: uuid })
   expect(h.turnWrites().map((t) => t.outcome)).toEqual(['failure'])
   expect(statusTexts(h)).toEqual(['Compaction completion is unconfirmed.'])
+})
+
+const KEPT_SESSION_ID = '00000000-0000-4000-8000-00000000c1a1'
+
+function keptPromptUuid(clientMessageId: string): string {
+  return claudePromptUuidForSubmission('chat-1', agentJournalSubmissionKey(clientMessageId))
+}
+
+function keptOpenerKey(clientMessageId: string): string {
+  return `claude:${KEPT_SESSION_ID}:${keptPromptUuid(clientMessageId)}`
+}
+
+async function reopenKeptClaude(
+  sends: { id: string; state?: 'pending' | 'unknown' }[],
+  initLine?: string
+) {
+  const h = openClaudeSessionHarness({
+    kept: {
+      items: [],
+      submissions: sends.map(({ id, state = 'pending' }) => ({
+        clientMessageId: id,
+        dispatchState: state
+      })),
+      unansweredSends: sends.map(({ id }) => ({ clientMessageId: id, requestedAt: 100 })),
+      initLine
+    }
+  })
+  await h.startSession()
+  let at = 20_000
+  const emit = (message: Record<string, unknown>) => h.emit((at += 10), message)
+  return {
+    started: (id: string) =>
+      emit({
+        type: 'command_lifecycle',
+        command_uuid: keptPromptUuid(id),
+        state: 'started',
+        uuid: `s-${id}`
+      }),
+    ends: (id: string, state: string) =>
+      emit({
+        type: 'command_lifecycle',
+        command_uuid: keptPromptUuid(id),
+        state,
+        uuid: `e-${id}`
+      }),
+    init: () => emit({ type: 'system', subtype: 'init', model: 'm', uuid: `i-${at}` }),
+    mintedEcho: (text: string) =>
+      emit({
+        type: 'user',
+        uuid: `minted-${at}`,
+        isReplay: true,
+        message: { role: 'user', content: [{ type: 'text', text }] }
+      }),
+    echo: (id: string) =>
+      emit({
+        type: 'user',
+        uuid: keptPromptUuid(id),
+        isReplay: true,
+        message: { role: 'user', content: [{ type: 'text', text: id }] }
+      }),
+    output: (key: string) => {
+      emit({
+        type: 'stream_event',
+        uuid: `o-${key}`,
+        event: {
+          type: 'message_start',
+          message: { id: key, type: 'message', role: 'assistant', content: [] }
+        }
+      })
+      emit({
+        type: 'assistant',
+        uuid: `a-${key}`,
+        message: { id: key, role: 'assistant', content: [{ type: 'text', text: key }] }
+      })
+      emit({ type: 'stream_event', uuid: `x-${key}`, event: { type: 'message_stop' } })
+    },
+    result: (id?: string) =>
+      emit({
+        type: 'result',
+        subtype: 'success',
+        is_error: false,
+        result: 'ok',
+        uuid: `r-${at}`,
+        ...(id
+          ? { user_message_uuid: keptPromptUuid(id), user_message_uuids: [keptPromptUuid(id)] }
+          : {})
+      }),
+    idle: () =>
+      emit({ type: 'system', subtype: 'session_state_changed', state: 'idle', uuid: `d-${at}` }),
+    turns: () =>
+      [...h.itemsById.values()].flatMap(({ body }) => {
+        const turn = readAgentJournalTurn(body)
+        return turn ? [{ opener: turn.userItemId, state: turn.state }] : []
+      }),
+    holds: () => h.adapter.holdsDispatch('chat-1'),
+    settlements: () => h.lateSettlements
+  }
+}
+
+it('names each turn by its own message when a kept Claude reopens with two sends waiting', async () => {
+  const c = await reopenKeptClaude([{ id: 'job' }, { id: 'second' }])
+  c.echo('job')
+  c.output('m1')
+  c.result('job')
+  c.ends('job', 'completed')
+  expect(c.holds()).toBe(true)
+
+  c.started('second')
+  c.init()
+  c.echo('second')
+  c.output('m2')
+  c.result('second')
+  c.idle()
+  expect(c.turns().map((turn) => turn.opener)).toEqual([
+    keptOpenerKey('job'),
+    keptOpenerKey('second')
+  ])
+  expect(c.holds()).toBe(false)
+})
+
+it('keeps a waiting pre-reopen message off a turn Claude starts by itself', async () => {
+  const c = await reopenKeptClaude([{ id: 'job' }])
+  c.init()
+  c.output('wake')
+  c.result()
+  expect(c.turns()[0]!.opener).toBe(`legacy:claude:${KEPT_SESSION_ID}:turn-lifecycle%3Ao-wake`)
+
+  c.started('job')
+  c.init()
+  c.echo('job')
+  c.output('m1')
+  c.result('job')
+  c.idle()
+  expect(c.turns()[1]!.opener).toBe(keptOpenerKey('job'))
+})
+
+it('leaves a pre-reopen send in doubt when Claude repeats queued and then cancels it', async () => {
+  const c = await reopenKeptClaude([{ id: 'job' }])
+  c.ends('job', 'queued')
+  c.ends('job', 'cancelled')
+  expect(c.settlements()).toMatchObject([{ clientMessageId: 'job', state: 'unknown' }])
+})
+
+it.each([
+  { claude: 'old', earlier: 0, initLine: keptInit('interrupt_receipt_v1'), held: false },
+  { claude: 'old', earlier: 64, initLine: keptInit('interrupt_receipt_v1'), held: false },
+  { claude: 'current', earlier: 0, initLine: keptInit('msg_lifecycle_v1'), held: true },
+  { claude: 'current', earlier: 64, initLine: keptInit('msg_lifecycle_v1'), held: true },
+  { claude: 'unknown', earlier: 0, initLine: undefined, held: true }
+])('holds past idle: $held ($claude, $earlier lost)', async ({ earlier, initLine, held }) => {
+  const lost = Array.from({ length: earlier }, (_, i) => `${i}`)
+  const sends = lost.map((id) => ({ id, state: 'unknown' as const }))
+  const c = await reopenKeptClaude([...sends, { id: 'job' }], initLine)
+  c.mintedEcho('A background task finished.')
+  c.idle()
+  expect(c.holds()).toBe(held)
+  expect(c.settlements()).toHaveLength(held ? 0 : 1)
+
+  c.ends('job', 'queued')
+  c.started('job')
+  c.echo('job')
+  c.result('job')
+  expect(c.turns().some(({ opener }) => opener === keptOpenerKey('job'))).toBe(held)
 })

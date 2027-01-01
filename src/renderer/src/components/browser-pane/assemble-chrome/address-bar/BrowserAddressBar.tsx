@@ -8,6 +8,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { findPage } from '@/store/slices/browser/pages/browser-page-records'
 import { DEFAULT_SEARCH_ENGINE } from '#shared/browser/navigation/browser-url'
 import type { SearchEngine } from '#shared/browser/navigation/browser-url'
+import { withoutLineBreaks } from '#shared/browser/navigation/pasted-url-wrapping'
 import type { BrowserPageDocLocation } from '#shared/browser/workspaces/browser-workspace-types'
 import {
   browserAddressBarSuggestionValue,
@@ -306,6 +307,17 @@ export default function BrowserAddressBar({
     [clearSuggestionPreview, inputRef, noteTyped, onNavigate, onOpenWorkspaceDoc]
   )
 
+  const handlePaste = (event: React.ClipboardEvent<HTMLInputElement>): void => {
+    const pasted = event.clipboardData.getData('text/plain')
+    // The field itself would turn each line break into a space.
+    if (/[\r\n]/.test(pasted)) {
+      event.preventDefault()
+      // Inserted as typing, so Undo takes it back, but like any paste it isn't completed.
+      document.execCommand('insertText', false, withoutLineBreaks(pasted))
+      restoreTypedQuery()
+    }
+  }
+
   const submitTypedValue = useCallback((): void => {
     // Why: like Chrome, Enter on an empty bar does nothing rather than blanking the page.
     if (value.trim() === '') {
@@ -413,6 +425,7 @@ export default function BrowserAddressBar({
                   onBlur={handleBlur}
                   onKeyDown={handleKeyDown}
                   onSelect={acceptOnCaretMove}
+                  onPaste={handlePaste}
                   data-orca-browser-address-bar="true"
                   surface="embedded"
                   spellCheck={false}

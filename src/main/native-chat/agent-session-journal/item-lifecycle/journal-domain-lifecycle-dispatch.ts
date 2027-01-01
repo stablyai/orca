@@ -1,8 +1,9 @@
 import type Database from '../../../sqlite/sync-database'
-import type { JournalLifecycleBatchInput } from '../journal-store-contracts'
+import type { JournalLifecycleBatchInput, ResolveDispatchInput } from '../journal-store-contracts'
 import type { JournalDomainLifecycleCommit } from './journal-domain-lifecycle'
 import { applyJournalDomainDispatch } from '../dispatch/journal-domain-dispatch'
 import {
+  type JournalDomainSubmissionAttempt,
   readJournalDomainSubmissionAttempt,
   readJournalDomainSubmissionBody
 } from '../submissions/journal-domain-submission-records'
@@ -12,7 +13,23 @@ import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/
 import { appendJournalSqlEvent } from '../maintenance/journal-sql-event-tail'
 import { unsentSendIsOwnersWork } from '../queued-messages/journal-unsent-send-hold'
 
-/** A failed start returns the person's text and room posts; dispatch owns its rejection. */
+/** A live rejection can race a Stop or write. Only the journal can prove the send is still queued. */
+function keepRejectedSend(
+  attempt: JournalDomainSubmissionAttempt,
+  dispatch: Extract<ResolveDispatchInput, { state: 'rejected' }>,
+  failedStart = false
+): boolean {
+  const queued = isQueuedAgentJournalSubmission(attempt.submission)
+  if (attempt.admittedPersonal && queued) {
+    return true
+  }
+  // Preserve existing start recovery and unattended write failures.
+  if (dispatch.rejection?.kind === 'writeFailed') {
+    return queued && (failedStart || dispatch.rejection.neverReachedAgent === true)
+  }
+  return failedStart
+}
+
 export function applyJournalDomainLifecycleDispatches(
   db: Database.Database,
   target: { sessionId: string; epoch: string },
@@ -53,13 +70,14 @@ export function applyJournalDomainLifecycleDispatches(
       )
     ) - dispatches.length
   for (let dispatch of dispatches) {
-    if (input.keepFailedStart && dispatch.state === 'rejected') {
+    if (dispatch.state === 'rejected' && dispatch.rejection?.kind !== 'cancelled') {
       const attempt = readJournalDomainSubmissionAttempt(db, target, dispatch.clientMessageId)
-      const body = attempt && readJournalDomainSubmissionBody(db, target, dispatch.clientMessageId)
+      const body =
+        attempt && keepRejectedSend(attempt, dispatch, input.keepFailedStart)
+          ? readJournalDomainSubmissionBody(db, target, dispatch.clientMessageId)
+          : null
       if (
         attempt &&
-        (dispatch.rejection?.kind !== 'writeFailed' ||
-          isQueuedAgentJournalSubmission(attempt.submission)) &&
         attempt.admission.familyId === null &&
         body?.kind === 'message' &&
         unsentSendIsOwnersWork(attempt.admission.sourceKind, attempt.admission.origin, body) &&
