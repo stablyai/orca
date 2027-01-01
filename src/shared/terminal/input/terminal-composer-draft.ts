@@ -417,6 +417,10 @@ function detectTerminalComposer(
   return null
 }
 
+export function hasClaudeComposer(context: TerminalCursorContext | null): boolean {
+  return detectTerminalComposer(context, true)?.promptGlyph === '❯'
+}
+
 export function detectTerminalComposerDraft(
   context: TerminalCursorContext | null | undefined
 ): TerminalComposerDraft | null {

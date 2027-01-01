@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { AGENT_STATUS_STALE_AFTER_MS } from '#shared/agent-status/contracts/agent-status-freshness'
+import { isAgentInterruptInputIntent } from '#shared/agent-status/lifecycle/agent-interrupt-intent'
 import { statusHarnessOf } from '#shared/agent-status/contracts/agent-status-types'
 import { normalizeAgentProviderSession } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { normalizeHostTurnRevision } from '#shared/agent-hook-listener/transport/agent-hook-interrupt-reconciliation'
@@ -23,6 +24,7 @@ import { isPlainRecord } from '#shared/validation/plain-record'
 export type RelayInterruptHost = {
   state: HookListenerState
   isListening: boolean
+  hasActivity: (row: AgentHookEventPayload) => boolean
   getMetadata: (paneKey: string) => CachedPaneEnvelopeMeta | undefined
   getAgentLaunchToken: (paneKey: string) => string | undefined
   isPaneBlocked: (paneKey: string) => boolean
@@ -36,7 +38,7 @@ export type RelayInterruptHost = {
 export function inferRelayClaudeInterrupt(host: RelayInterruptHost, request: unknown): boolean {
   if (
     !isPlainRecord(request) ||
-    request.intent !== 'ctrl-c' ||
+    !isAgentInterruptInputIntent(request.intent) ||
     typeof request.paneKey !== 'string'
   ) {
     return false
@@ -48,6 +50,8 @@ export function inferRelayClaudeInterrupt(host: RelayInterruptHost, request: unk
   if (
     !host.isListening ||
     !row ||
+    (request.intent === 'plain-escape' &&
+      (row.payload.harness !== 'claude' || host.hasActivity(row))) ||
     !meta ||
     meta.source !== 'claude' ||
     host.isPaneBlocked(request.paneKey) ||

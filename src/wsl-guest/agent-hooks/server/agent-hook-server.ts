@@ -245,6 +245,7 @@ export class RelayAgentHookServer extends RelayAgentHookCanonicalStatus {
     return {
       state: this.state,
       isListening: this.server !== null,
+      hasActivity: (row) => this.claudeTerminalInterrupts.hasActivity(row),
       getMetadata: (paneKey) => this.lastEnvelopeMetaByPaneKey.get(paneKey),
       getAgentLaunchToken: this.getAgentLaunchToken,
       isPaneBlocked: (paneKey) =>

@@ -7,7 +7,7 @@ type RemoteAgentInterruptRequest = {
   hostTurnRevision: string
   launchToken?: string
   providerSession: AgentProviderSessionMetadata
-  intent: 'ctrl-c'
+  intent: 'ctrl-c' | 'plain-escape'
 }
 
 export type RemoteAgentInterruptDispatch = {

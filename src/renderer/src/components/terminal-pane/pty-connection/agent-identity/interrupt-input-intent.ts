@@ -1,4 +1,7 @@
 import { detectAgentStatusFromTitle as detectAgentStatusFromTitleDefault } from '../../../../../../shared/agent-status/title/agent-title-status'
+import { isClaudeAgent } from '#shared/agent-status/title/agent-title-identity'
+import { hasClaudeComposer } from '#shared/terminal/input/terminal-composer-draft'
+import { readTerminalCursorLineContext } from '#shared/terminal/input/terminal-cursor-line-context'
 import { useAppStore } from '@/store/index'
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import {
@@ -84,6 +87,13 @@ export function installInterruptInputIntent(session: InterruptInputIntentSession
   session.interruptInference = createAgentInterruptInference({
     paneKey: session.cacheKey,
     getStatusEntry: () => useAppStore.getState().agentStatusByPaneKey.get(session.cacheKey),
+    hasClaudeTerminal: () => {
+      const { terminal } = session.pane
+      return (
+        isClaudeAgent(session.getCurrentTerminalTitle() ?? '') ||
+        hasClaudeComposer(readTerminalCursorLineContext(terminal, terminal.rows))
+      )
+    },
     inferInterrupt: (request) => {
       // Hooks own active-turn state; Ctrl+C/Escape can reset Codex’s title without ending the turn.
       return window.api.agentStatus

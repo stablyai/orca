@@ -30,6 +30,7 @@ type AgentInterruptInferenceDeps = {
   paneKey: string
   getStatusEntry: () => AgentStatusEntry | undefined
   inferInterrupt: (request: AgentInterruptInferenceRequest) => boolean | Promise<boolean> | void
+  hasClaudeTerminal?: () => boolean
   now?: () => number
   setTimer?: (callback: () => void, ms: number) => ReturnType<typeof setTimeout>
   clearTimer?: (timer: ReturnType<typeof setTimeout>) => void
@@ -86,6 +87,7 @@ export function createAgentInterruptInference({
   paneKey,
   getStatusEntry,
   inferInterrupt,
+  hasClaudeTerminal,
   now = () => Date.now(),
   setTimer = (callback, ms) => setTimeout(callback, ms),
   clearTimer = (timer) => clearTimeout(timer)
@@ -214,7 +216,13 @@ export function createAgentInterruptInference({
         return
       }
       // Navigation Escape proves no interrupt but must not revoke a prior Ctrl+C awaiting settlement.
-      if (isIgnorableNavigationEscape(harness, intent, entry.state)) {
+      if (
+        isIgnorableNavigationEscape(harness, intent, entry.state) &&
+        (entry.harness !== 'claude' ||
+          entry.programStatus ||
+          pendingBaseline?.intent === 'ctrl-c' ||
+          hasClaudeTerminal?.() !== false)
+      ) {
         return
       }
       if (requiresDoubleEscapeInterrupt(harness, intent)) {

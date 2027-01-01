@@ -165,6 +165,7 @@ export function createStatusRowParts({
     inferQuestionAnswered: (request) => questionAnswers.infer(request),
     claimedRunRestedWithoutResult: (paneKey) =>
       facets.claimedRunRestedWithoutResult(paneKey, 'claude'),
+    hasProgramStatus: (paneKey) => facets.get(paneKey) !== undefined,
     landHeldStop: (paneKey) => programStatus.heldStops.land(paneKey),
     restate
   })

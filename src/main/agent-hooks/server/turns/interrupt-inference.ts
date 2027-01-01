@@ -49,6 +49,7 @@ export class InterruptInference {
       isStopping: (paneKey: string) => boolean | undefined
       inferQuestionAnswered: (request: AgentQuestionAnsweredInferenceRequest) => boolean
       claimedRunRestedWithoutResult: (paneKey: string) => boolean
+      hasProgramStatus: (paneKey: string) => boolean
       landHeldStop: (paneKey: string) => boolean
       restate: AgentStatusApplier['restate']
     }
@@ -192,7 +193,10 @@ export class InterruptInference {
     // Enforce navigation exclusions here too; direct requests can bypass the renderer.
     if (
       isNavigationEscapeIntent(harness, request.intent) &&
-      !(harness === 'claude' && claudeNativeTitleConfirmed)
+      !(harness === 'claude' && claudeNativeTitleConfirmed) &&
+      (payload.harness !== 'claude' ||
+        this.host.hasProgramStatus(existing.paneKey) ||
+        this.terminalInterrupts.hasActivity(existing))
     ) {
       return false
     }
@@ -215,7 +219,6 @@ export class InterruptInference {
     }
     if (
       harness === 'claude' &&
-      request.intent === 'ctrl-c' &&
       existing.connectionId &&
       existing.hostTurnRevision &&
       existing.providerSession
@@ -227,7 +230,7 @@ export class InterruptInference {
           hostTurnRevision: existing.hostTurnRevision,
           launchToken: existing.launchToken,
           providerSession: existing.providerSession,
-          intent: 'ctrl-c'
+          intent: request.intent
         }
       }
       for (const listener of this.remoteInterruptListeners) {

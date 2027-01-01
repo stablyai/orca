@@ -91,6 +91,41 @@ function baselineForCurrentRow() {
   }
 }
 
+it.each(['local', 'relay'])('settles a hook-only custom program on one Esc (%s)', async (host) => {
+  const forwarded: AgentHookRelayEnvelope[] = []
+  let relay: RelayAgentHookServer | undefined
+  if (host === 'relay') {
+    relay = new RelayAgentHookServer({
+      endpointDir: join(root, 'relay'),
+      env: 'production',
+      forward: (envelope) => {
+        forwarded.push(envelope)
+        server.ingestRemote(envelope, 'ssh:remote-1')
+      }
+    })
+    relays.push(relay)
+    await relay.start({ publishEndpoint: false })
+    server.subscribeRemoteInterruptRequests(({ request }) => relay?.inferInterrupt(request))
+  }
+  await postHook(
+    relay ?? server,
+    { hook_event_name: 'UserPromptSubmit', prompt: 'run task' },
+    '/hook/custom/claude/compat-agent'
+  )
+  expect(server.inferInterrupt({ ...baselineForCurrentRow(), intent: 'plain-escape' })).toBe(true)
+  expect(currentRow()).toMatchObject({
+    agentType: 'compat-agent',
+    state: 'done',
+    interrupted: true
+  })
+  if (relay) {
+    forwarded.length = 0
+    relay.replayCachedPayloadsForPanes()
+    expect(forwarded.at(-1)?.payload.state).toBe('done')
+    expect(currentRow()?.state).toBe('done')
+  }
+})
+
 it('applies Claude Code rules to a custom Claude agent while keeping its custom agentType', async () => {
   await postHook(
     server,
