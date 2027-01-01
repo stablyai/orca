@@ -1,5 +1,4 @@
 import type { Stats } from 'node:fs'
-import { stat } from 'node:fs/promises'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { onSystemResume } from '../power/system-power-lifecycle'
@@ -11,7 +10,8 @@ export function isUnavailablePathError(error: unknown): boolean {
   return isDefinitiveAbsence(error) || code === 'ENODEV' || code === 'ENXIO' || code === 'ESTALE'
 }
 
-type Request = { ready: () => void; accepts: (stats: Stats) => boolean }
+type FoundPath = Pick<Stats, 'isDirectory' | 'isFile'>
+type Request = { ready: () => void; accepts: (found: FoundPath) => boolean }
 type PendingPath = {
   path: string
   requests: Set<Request>
@@ -34,9 +34,12 @@ const LOOK_TURN_MS = 100
 // statSync blocks only the thread it runs on; an async stat would hold one of the app's four file threads.
 const LOOK_SOURCE = `const { parentPort } = require('node:worker_threads'), { statSync } = require('node:fs')
 parentPort.on('message', (path) => {
-  let found = true
-  try { statSync(path) } catch { found = false }
-  parentPort.postMessage(found)
+  let kind = null
+  try {
+    const stats = statSync(path)
+    kind = stats.isDirectory() ? 'directory' : stats.isFile() ? 'file' : 'other'
+  } catch {}
+  parentPort.postMessage(kind)
 })`
 const MAX_QUEUE_VISITS = 32
 const pendingByPath = new Map<string, PendingPath>()
@@ -56,22 +59,26 @@ function spawnLooker(): ReturnType<typeof spawnWorkerThread> {
   return looker
 }
 
-async function pathAnswers(path: string): Promise<boolean> {
+async function pathAnswers(path: string): Promise<FoundPath | null> {
   const looker = idleLookers.values().next().value ?? spawnLooker()
   idleLookers.delete(looker)
   return new Promise((resolve) => {
-    const ended = (): void => resolve(false)
+    const ended = (): void => resolve(null)
     looker.once('exit', ended)
-    looker.once('message', (found: boolean) => {
+    looker.once('message', (kind: string | null) => {
       looker.off('exit', ended)
       idleLookers.add(looker)
-      resolve(found)
+      resolve(
+        kind === null
+          ? null
+          : { isDirectory: () => kind === 'directory', isFile: () => kind === 'file' }
+      )
     })
     looker.postMessage(path)
   })
 }
 
-async function look(entry: PendingPath): Promise<boolean> {
+async function look(entry: PendingPath): Promise<FoundPath | null> {
   const startedAt = Date.now()
   // A signal during this look sets it to 0, which asks for one more look.
   entry.nextProbe = Infinity
@@ -91,12 +98,12 @@ async function look(entry: PendingPath): Promise<boolean> {
 }
 
 /** One look after the other, each on a thread that file reads and Git scans do not need. */
-function lookInTurn(entry: PendingPath): Promise<boolean> {
-  const { promise, resolve, reject } = Promise.withResolvers<boolean>()
+function lookInTurn(entry: PendingPath): Promise<FoundPath | null> {
+  const { promise, resolve, reject } = Promise.withResolvers<FoundPath | null>()
   lookTurn = lookTurn.then(() => {
-    const running = entry.requests.size > 0 ? look(entry) : Promise.resolve(false)
+    const running = entry.requests.size > 0 ? look(entry) : Promise.resolve(null)
     running.then(resolve, reject)
-    return withTimeout(running, LOOK_TURN_MS, false)
+    return withTimeout(running, LOOK_TURN_MS, null)
   })
   return promise
 }
@@ -111,11 +118,11 @@ async function probe(entry: PendingPath): Promise<void> {
   entry.checking = true
   checksInFlight++
   try {
-    const stats = (await lookInTurn(entry)) ? await stat(entry.path).catch(() => null) : null
-    if (stats) {
+    const found = await lookInTurn(entry)
+    if (found) {
       let isBack = false
       for (const request of entry.requests) {
-        if (request.accepts(stats)) {
+        if (request.accepts(found)) {
           removeRequest(entry, request)
           if (!isBack) {
             isBack = true
@@ -214,7 +221,7 @@ function forgetIfDone(entry: PendingPath): void {
 export function watchForPathAvailability(
   path: string,
   ready: () => void,
-  accepts: (stats: Stats) => boolean = () => true
+  accepts: (found: FoundPath) => boolean = () => true
 ): () => void {
   if (!pendingByPath.get(path)?.requests.size) {
     lastSignalAt = Date.now()

@@ -76,8 +76,8 @@ vi.mock('../worker-threads/worker-thread-spawn', async (original) => ({
       terminate: async () => 0,
       postMessage: (path: string) =>
         void stat(path).then(
-          () => looker.emit('message', true),
-          () => looker.emit('message', false)
+          () => looker.emit('message', 'directory'),
+          () => looker.emit('message', null)
         )
     })
   }

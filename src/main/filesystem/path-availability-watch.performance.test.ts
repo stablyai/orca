@@ -34,7 +34,7 @@ vi.mock('../worker-threads/worker-thread-spawn', async (original) => {
       // An async stat there would use the same four file threads as the app.
       expect(source).toContain('statSync(path)')
       threads += 1
-      const look = `path.includes('dead') ? ${HANG} : statSync(path)`
+      const look = `(path.includes('dead') && ${HANG}, statSync(path))`
       return actual.spawnWorkerThread(source.replace('statSync(path)', look), options)
     }
   }
@@ -53,7 +53,7 @@ it('sees a returning folder and leaves file threads and Git scan permits free wh
     await withBackgroundWorktreeFsSlot(() => withBackgroundWorktreeFsSlot(async () => {}))
     mkdirSync(back)
     await seen.promise
-    expect(mainLooks).toEqual([back])
+    expect(mainLooks).toEqual([])
     expect(deadReady).not.toHaveBeenCalled()
   } finally {
     stops.forEach((stop) => stop())
