@@ -1,8 +1,20 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { View, PanResponder, Platform, type HostInstance } from 'react-native'
+import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { useGlobalSearchParams, usePathname } from 'expo-router'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import {
+  takeBotCleanupWarning,
+  usePendingBotCleanupWarning
+} from '../../src/bots/bot-cleanup-warning'
+import { useAppActive } from '../../src/hooks/use-now'
+import { useMobileTranslation } from '../../src/i18n/use-mobile-translation'
+import { TransientToast, useTransientToast } from '../../src/components/feedback/TransientToast'
+import { useMobileSessionKeyboardLift } from '../../src/terminal/session/input-controls/use-mobile-session-keyboard-lift'
 import { themedStyleSheet, useThemedStyles } from '../../src/theme/themed-styles'
 import { useResponsiveLayout } from '../../src/layout/responsive-layout'
+import { StackSideArea, useStackSideInsets } from '../../src/layout/screen-side-area'
+import { OutsideNavRail } from '../../src/layout/nav-rail-scope'
 import { useFoldSplit } from '../../src/layout/use-fold-split'
 import {
   HOST_SIDEBAR_DEFAULT_WIDTH,
@@ -12,17 +24,27 @@ import {
   saveHostSidebarWidth
 } from '../../src/storage/preferences'
 import { HostProtocolGate } from '../../src/components/host-connection/HostProtocolGate'
-import { useHostProtocolGates } from '../../src/components/host-connection/host-protocol-gates-context'
+import { OpensInOwnPage } from '../../src/components/host-connection/OpensInOwnPage'
+import {
+  HostProtocolCoveredContext,
+  useHostProtocolGates
+} from '../../src/components/host-connection/host-protocol-gates-context'
 import { HostScreen } from '../../src/host-screen/HostScreen'
 import { updateLastConnected } from '../../src/host-catalog/host-connection-history'
+import { useOpenOverHome } from '../../src/navigation/open-beside'
 import { HostStack } from '../../src/navigation/host-stack'
 import { RouteShownContext, useRouteShown } from '../../src/navigation/route-shown'
 import { AgentSpinnerActiveContext } from '../../src/agents/presentation/agent-spinner-visibility'
-import { HostSidebarRevealContext } from '../../src/layout/host-sidebar-reveal'
+import {
+  HostSidebarRevealContext,
+  HostSidebarShownContext
+} from '../../src/layout/host-sidebar-reveal'
 import { HostAreaServingContext } from '../../src/mobile-web-shell/host-gates/host-area-serving'
 import { usePageOwnsHostArea } from '../../src/mobile-web-shell/routing/page-owns-host-area'
+import { NEW_WORKSPACE_OVERLAY_PATH } from '../../src/new-workspace/new-workspace-overlay-route'
 import { isOverlayPageRoute } from '../../src/new-workspace/overlay-page-route'
 import { MobileDictationHostProvider } from '../../src/dictation/mobile-dictation-host'
+import { ThreadPutAsideToast } from '../../src/agents/threads/ThreadPutAsideToast'
 import { MobileDictationPillLayer } from '../../src/dictation/MobileDictationPill'
 
 // Keep at least this much room for the detail pane when resizing the sidebar.
@@ -38,6 +60,29 @@ function clampSidebarToWindow(width: number, windowWidth: number): number {
   return Math.min(hardMax, Math.max(HOST_SIDEBAR_MIN_WIDTH, Math.round(width)))
 }
 
+// The session unmounts on deletion and the workspace list can be embedded or web-hosted.
+function BotCleanupWarning({ listShown }: { listShown: boolean }) {
+  const { hostId } = useGlobalSearchParams<{ hostId?: string }>()
+  const covered = useContext(HostProtocolCoveredContext)
+  const ready = useAppActive() && listShown && !covered
+  const { bottom } = useSafeAreaInsets()
+  const keyboardLift = useMobileSessionKeyboardLift(bottom)
+  const t = useMobileTranslation()
+  const { message, showToast } = useTransientToast()
+  const pending = usePendingBotCleanupWarning(hostId)
+  useLayoutEffect(() => {
+    if (ready && hostId && pending && takeBotCleanupWarning(hostId)) {
+      showToast(
+        t(
+          'bots.google.cleanupUnconfirmed',
+          'Bot deleted. Some Google setup details may still be saved on the host.'
+        )
+      )
+    }
+  }, [hostId, pending, ready, showToast, t])
+  return <TransientToast message={message} bottomInset={bottom} lift={keyboardLift} />
+}
+
 // Native, since a phone's host screen runs in the page; an unreachable or blocked host never counts.
 function HostConnectionRecorder({ hostId }: { hostId: string | undefined }) {
   const { statusReadable } = useHostProtocolGates()
@@ -49,12 +94,29 @@ function HostConnectionRecorder({ hostId }: { hostId: string | undefined }) {
   return null
 }
 
+// The launcher is see-through: the screens under it keep their route while it is on top.
+function useRouteUnderLauncher(): { hostId: string | undefined; pathname: string } {
+  const { hostId } = useGlobalSearchParams<{ hostId?: string }>()
+  const pathname = usePathname()
+  const [underHostId, setUnderHostId] = useState(hostId)
+  const [underPathname, setUnderPathname] = useState(pathname)
+  if (pathname === NEW_WORKSPACE_OVERLAY_PATH) {
+    return { hostId: underHostId, pathname: underPathname }
+  }
+  if (underHostId !== hostId) {
+    setUnderHostId(hostId)
+  }
+  if (underPathname !== pathname) {
+    setUnderPathname(pathname)
+  }
+  return { hostId, pathname }
+}
+
 export default function HostGroupLayout() {
   const styles = useThemedStyles(stylesSheet)
   // Wide layout = tablet/foldable canvas (see responsive-layout-metrics).
   const { isWideLayout, width: windowWidth } = useResponsiveLayout()
-  const { hostId } = useGlobalSearchParams<{ hostId?: string }>()
-  const pathname = usePathname()
+  const { hostId, pathname } = useRouteUnderLauncher()
   const overlayRoute = isOverlayPageRoute(pathname)
   const [sidebarOpen, setSidebarOpen] = useState(true)
   // Keep the chosen width and clamp it per window, so a narrow pose (fold, rotation) never shrinks it for good.
@@ -80,24 +142,29 @@ export default function HostGroupLayout() {
     }
   }, [])
 
+  const besideHome = useContext(HostSidebarShownContext)
+  const openOverHome = useOpenOverHome()
   const hideSidebar = useCallback(() => setSidebarOpen(false), [])
   const revealSidebar = useCallback(() => setSidebarOpen(true), [])
   const [hostAreaServing, setHostAreaServing] = useState(false)
   const pageOwnsHostArea = usePageOwnsHostArea()
+  const hostPath = `/h/${hostId}`
   // One owner: the page only with its init fact; natively all but a host route its page is serving.
   const sidebarDrawnHere =
-    Platform.OS === 'web' ? pageOwnsHostArea : !(pathname === `/h/${hostId}` && hostAreaServing)
-  const showSidebar = isWideLayout && !!hostId && sidebarDrawnHere
-  const detailHasContent = !!hostId && pathname !== `/h/${hostId}`
+    Platform.OS === 'web' ? pageOwnsHostArea : !(pathname === hostPath && hostAreaServing)
+  // Beside Home, Home is the list.
+  const showSidebar = isWideLayout && !!hostId && sidebarDrawnHere && !openOverHome
+  const detailHasContent = !!hostId && pathname !== hostPath
   // Book posture: the sidebar takes the half before the fold and the detail the half after it, so
   // the terminal never runs across the crease.
   const foldSplit = useFoldSplit()
+  const side = useStackSideInsets(showSidebar)
   const foldSidebarWidth =
     showSidebar &&
     foldSplit?.axis === 'vertical' &&
-    foldSplit.start >= HOST_SIDEBAR_MIN_WIDTH &&
-    foldSplit.size - foldSplit.end >= MIN_DETAIL_WIDTH
-      ? foldSplit.start
+    foldSplit.start - side.left >= HOST_SIDEBAR_MIN_WIDTH &&
+    foldSplit.size - side.right - foldSplit.end >= MIN_DETAIL_WIDTH
+      ? foldSplit.start - side.left
       : null
   const foldGap = foldSidebarWidth === null || !foldSplit ? 0 : foldSplit.end - foldSplit.start
   const canCollapseSidebar = showSidebar && detailHasContent && foldSidebarWidth === null
@@ -110,6 +177,10 @@ export default function HostGroupLayout() {
     setSidebarMounted(false)
   }
   const routeShown = useRouteShown()
+  const listShown =
+    routeShown &&
+    !overlayRoute &&
+    (pathname === hostPath || (sidebarVisible && pathname.startsWith(`${hostPath}/`)))
   const sidebarRef = useRef<HostInstance>(null)
 
   useEffect(() => {
@@ -152,55 +223,70 @@ export default function HostGroupLayout() {
 
   // Keep detail Stack at a stable tree position so fold/rotation cannot remount navigation.
   return (
-    <HostProtocolGate hostId={hostId} transparentWhilePending={overlayRoute}>
+    <HostProtocolGate
+      hostId={hostId}
+      transparentWhilePending={overlayRoute}
+      blocked={openOverHome ? <OpensInOwnPage open={openOverHome} /> : undefined}
+    >
       <HostConnectionRecorder hostId={hostId} />
       {/* One dictation per host document, outliving the session screen that started it. */}
-      <MobileDictationHostProvider>
-        <View style={[styles.row, overlayRoute && styles.transparent]}>
-          {sidebarMounted ? (
-            <View
-              ref={sidebarRef}
-              pointerEvents={sidebarVisible ? 'auto' : 'none'}
-              aria-hidden={!sidebarVisible || undefined}
-              accessibilityElementsHidden={!sidebarVisible}
-              importantForAccessibility={sidebarVisible ? 'auto' : 'no-hide-descendants'}
-              style={[
-                styles.sidebar,
-                { width: foldSidebarWidth ?? sidebarWidth },
-                !sidebarVisible && styles.sidebarHidden
-              ]}
-            >
-              <RouteShownContext value={routeShown && sidebarVisible}>
-                <AgentSpinnerActiveContext value={sidebarVisible}>
-                  <HostScreen
-                    embedded
-                    hostId={hostId}
-                    hidden={!sidebarVisible}
-                    onHideSidebar={canCollapseSidebar ? hideSidebar : undefined}
-                  />
-                </AgentSpinnerActiveContext>
-              </RouteShownContext>
-              {/* Edge drag handle captures Android gestures above the list. */}
-              {sidebarVisible && foldSidebarWidth === null ? (
-                <View style={styles.resizeHandle} {...resizer.panHandlers} />
-              ) : null}
-            </View>
-          ) : null}
-          {foldGap > 0 ? <View style={{ width: foldGap }} /> : null}
-          <View style={styles.detail}>
-            <HostAreaServingContext.Provider value={setHostAreaServing}>
-              <HostSidebarRevealContext.Provider
-                value={
-                  showSidebar && !sidebarOpen && foldSidebarWidth === null ? revealSidebar : null
-                }
+      <StackSideArea panel={showSidebar}>
+        <MobileDictationHostProvider>
+          <View style={[styles.row, overlayRoute && styles.transparent]}>
+            {sidebarMounted ? (
+              <View
+                ref={sidebarRef}
+                pointerEvents={sidebarVisible ? 'auto' : 'none'}
+                aria-hidden={!sidebarVisible || undefined}
+                accessibilityElementsHidden={!sidebarVisible}
+                importantForAccessibility={sidebarVisible ? 'auto' : 'no-hide-descendants'}
+                style={[
+                  styles.sidebar,
+                  { width: foldSidebarWidth ?? sidebarWidth },
+                  !sidebarVisible && styles.sidebarHidden
+                ]}
               >
-                <HostStack animation={showSidebar ? 'none' : 'default'} />
-              </HostSidebarRevealContext.Provider>
-            </HostAreaServingContext.Provider>
+                <RouteShownContext value={routeShown && sidebarVisible}>
+                  <AgentSpinnerActiveContext value={sidebarVisible}>
+                    {/* Android ignores a GestureDetector that has no root above it. */}
+                    <GestureHandlerRootView>
+                      <OutsideNavRail>
+                        <HostScreen
+                          embedded
+                          hostId={hostId}
+                          hidden={!sidebarVisible}
+                          onHideSidebar={canCollapseSidebar ? hideSidebar : undefined}
+                        />
+                      </OutsideNavRail>
+                    </GestureHandlerRootView>
+                  </AgentSpinnerActiveContext>
+                </RouteShownContext>
+                {/* Edge drag handle captures Android gestures above the list. */}
+                {sidebarVisible && foldSidebarWidth === null ? (
+                  <View style={styles.resizeHandle} {...resizer.panHandlers} />
+                ) : null}
+              </View>
+            ) : null}
+            {foldGap > 0 ? <View style={{ width: foldGap }} /> : null}
+            <View style={styles.detail}>
+              <HostAreaServingContext.Provider value={setHostAreaServing}>
+                <HostSidebarRevealContext.Provider
+                  value={
+                    showSidebar && !sidebarOpen && foldSidebarWidth === null ? revealSidebar : null
+                  }
+                >
+                  <HostSidebarShownContext value={sidebarVisible || besideHome}>
+                    <HostStack animation={showSidebar ? 'none' : 'default'} />
+                  </HostSidebarShownContext>
+                </HostSidebarRevealContext.Provider>
+              </HostAreaServingContext.Provider>
+            </View>
           </View>
-        </View>
-        <MobileDictationPillLayer />
-      </MobileDictationHostProvider>
+          {Platform.OS !== 'web' && <BotCleanupWarning key={hostId} listShown={listShown} />}
+          <MobileDictationPillLayer />
+          <ThreadPutAsideToast />
+        </MobileDictationHostProvider>
+      </StackSideArea>
     </HostProtocolGate>
   )
 }

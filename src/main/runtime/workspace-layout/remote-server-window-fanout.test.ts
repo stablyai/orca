@@ -1,11 +1,12 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
-import {
-  MAIN_WINDOW_KEY,
-  workspaceIdentityOf
-} from '../../../shared/window-ownership/window-claims'
-import type { WorkspaceShare } from '../../../shared/window-ownership/window-group-claims'
-import type { WorkspaceLayoutStreamFrame } from '../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import type { BrowserPageAnnotation } from '#shared/browser/element-grab/browser-grab-types'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { MAIN_WINDOW_KEY, workspaceIdentityOf } from '#shared/window-ownership/window-claims'
+import type { WorkspaceShare } from '#shared/window-ownership/window-group-claims'
+import type { WorkspaceLayoutStreamFrame } from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import { RemoteServerLayoutCache } from './remote-server-layout-cache'
 import { applyRemoteDesktopOverlayPatch } from './remote-server-overlay-drafts'
 import { RemoteServerPureClientPartitions } from './remote-server-pure-client-partitions'
@@ -158,5 +159,193 @@ describe('RemoteServerWindowFanout (ipc#8 and ipc#10)', () => {
     share = { kind: 'none' }
     expect(setThenRemove()).toEqual([draft])
     partitions.dispose()
+  })
+
+  it('carries browser annotations for paired-server tabs across detach, re-attach, and clears on removal', () => {
+    const profileDir = mkdtempSync(join(tmpdir(), 'orca-fanout-ann-'))
+    const cache = new RemoteServerLayoutCache(ENV)
+    const partitions = new RemoteServerPureClientPartitions()
+    partitions.initialize(profileDir, {
+      getLiveWindowKeys: () => [MAIN_WINDOW_KEY, 'tab-window']
+    })
+    partitions.onPureClientActivated(ENV)
+    try {
+      const rect = { x: 0, y: 0, width: 100, height: 32 }
+      const note = (comment: string): BrowserPageAnnotation => ({
+        id: `note-${comment}`,
+        browserPageId: 'page-dev',
+        comment,
+        intent: 'fix',
+        priority: 'important',
+        createdAt: '2026-12-29T10:00:00.000Z',
+        payload: {
+          page: {
+            title: 'Dev',
+            sanitizedUrl: 'http://localhost:3000',
+            viewportWidth: 1280,
+            viewportHeight: 800,
+            scrollX: 0,
+            scrollY: 0,
+            devicePixelRatio: 1,
+            capturedAt: '2026-12-29T10:00:00.000Z'
+          },
+          target: {
+            tagName: 'button',
+            selector: 'button.submit',
+            textSnippet: 'Submit',
+            htmlSnippet: '<button class="submit">Submit</button>',
+            attributes: {},
+            accessibility: {
+              accessibleName: 'Submit',
+              role: 'button',
+              ariaLabel: null,
+              ariaLabelledBy: null
+            },
+            rectViewport: rect,
+            rectPage: rect,
+            computedStyles: {
+              display: 'block',
+              position: 'static',
+              width: '100px',
+              height: '32px',
+              margin: '0px',
+              padding: '0px',
+              color: 'black',
+              backgroundColor: 'white',
+              border: 'none',
+              borderRadius: '0px',
+              fontFamily: 'sans-serif',
+              fontSize: '14px',
+              fontWeight: '400',
+              lineHeight: '20px',
+              textAlign: 'left',
+              zIndex: 'auto'
+            }
+          },
+          nearbyText: [],
+          ancestorPath: [],
+          screenshot: null
+        }
+      })
+      cache.applyFrame({
+        type: 'snapshot',
+        epoch: 'ep-1',
+        seq: 1,
+        workspaces: [
+          {
+            key: WS_A,
+            layout: {
+              worktreeId: WS_A,
+              tabs: [
+                {
+                  id: 'editor-row',
+                  kind: 'editor',
+                  entityId: '/ws-a/a.txt',
+                  executionHostId: HOST_ID,
+                  createdAt: 1,
+                  customTitle: null,
+                  color: null
+                },
+                {
+                  id: 'browser-row',
+                  kind: 'browser',
+                  entityId: 'btab-1',
+                  executionHostId: HOST_ID,
+                  createdAt: 2,
+                  customTitle: null,
+                  color: null
+                }
+              ],
+              editorFiles: [
+                {
+                  filePath: '/ws-a/a.txt',
+                  relativePath: 'a.txt',
+                  language: 'plaintext'
+                }
+              ],
+              groups: [
+                { id: 'g-1', tabIds: ['editor-row'] },
+                { id: 'g-2', tabIds: ['browser-row'] }
+              ],
+              browserTabs: [
+                {
+                  id: 'btab-1',
+                  pageIds: ['page-dev'],
+                  clientHost: { browserHostClientId: 'desktop-a', savedAt: 1 }
+                }
+              ]
+            }
+          }
+        ]
+      })
+      let mainShare: WorkspaceShare = { kind: 'all' }
+      let tabShare: WorkspaceShare = { kind: 'none' }
+      const shareForWindow = (w: string) => (w === MAIN_WINDOW_KEY ? mainShare : tabShare)
+      const layouts = { cacheFor: () => cache, shareForWindow, partitions }
+      const fanout = new RemoteServerWindowFanout(
+        cache,
+        shareForWindow,
+        () => {},
+        () => partitions.readDesktopOverlay(ENV)
+      )
+
+      // Annotate in main, then detach the browser tab to tab-window.
+      applyRemoteDesktopOverlayPatch(layouts, ENV, MAIN_WINDOW_KEY, {
+        browserAnnotationsSet: {
+          'page-dev': { worktreeId: WS_A, annotations: [note('fix button')] }
+        }
+      })
+      mainShare = { kind: 'groups', groupIds: new Set(['g-1']) }
+      tabShare = { kind: 'groups', groupIds: new Set(['g-2']) }
+      applyRemoteDesktopOverlayPatch(layouts, ENV, MAIN_WINDOW_KEY, {
+        browserAnnotationsRemove: ['page-dev']
+      })
+      // Still held in tab-window's group, so main keeps the annotation instead of dropping it.
+      expect(
+        partitions.readDesktopOverlay(ENV)?.browserAnnotationsByPageId?.['page-dev']?.[0]?.comment
+      ).toBe('fix button')
+
+      const tabFrames: WorkspaceLayoutStreamFrame[] = []
+      fanout.subscribe({
+        subscriptionId: 's-tab',
+        windowKey: 'tab-window',
+        emit: (frame) => tabFrames.push(frame)
+      })
+      expect(
+        tabFrames[0]?.type === 'snapshot' &&
+          tabFrames[0].workspaces[0]?.layout.browserAnnotationsByPageId?.['page-dev']?.[0]?.comment
+      ).toBe('fix button')
+
+      // Edit in tab-window, then re-attach to main; main receives the updated annotation.
+      const mainFrames: WorkspaceLayoutStreamFrame[] = []
+      fanout.subscribe({
+        subscriptionId: 's-main',
+        windowKey: MAIN_WINDOW_KEY,
+        emit: (frame) => mainFrames.push(frame)
+      })
+      applyRemoteDesktopOverlayPatch(layouts, ENV, 'tab-window', {
+        browserAnnotationsSet: {
+          'page-dev': { worktreeId: WS_A, annotations: [note('fix button v2')] }
+        }
+      })
+      mainShare = { kind: 'groups', groupIds: new Set(['g-1', 'g-2']) }
+      tabShare = { kind: 'none' }
+      fanout.publishOwnerChange([workspaceIdentityOf(HOST_ID, WS_A)])
+      const backFrame = mainFrames.at(-1)
+      const backChange = backFrame?.type === 'records' ? backFrame.workspaces[0] : undefined
+      expect(
+        backChange?.change === 'layout' &&
+          backChange.layout.browserAnnotationsByPageId?.['page-dev']?.[0]?.comment
+      ).toBe('fix button v2')
+
+      // Sending/clearing annotations in main while tab-window is still live drops both buckets.
+      applyRemoteDesktopOverlayPatch(layouts, ENV, MAIN_WINDOW_KEY, {
+        browserAnnotationsRemove: ['page-dev']
+      })
+      expect(partitions.readDesktopOverlay(ENV)?.browserAnnotationsByPageId).toBeUndefined()
+    } finally {
+      partitions.dispose()
+      rmSync(profileDir, { recursive: true, force: true })
+    }
   })
 })

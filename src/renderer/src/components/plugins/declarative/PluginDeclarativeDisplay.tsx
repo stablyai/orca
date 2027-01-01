@@ -5,8 +5,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import type {
   PluginDeclarativeProps,
   PluginDeclarativeTone
-} from '../../../../../shared/plugins/declarative/plugin-declarative-catalog'
-import type { PluginLinkClick } from '../../../../../shared/plugins/view/plugin-view-protocol'
+} from '#shared/plugins/declarative/plugin-declarative-catalog'
+import type { PluginLinkClick } from '#shared/plugins/view/plugin-view-protocol'
 
 /** Badge tone: success and warning have no badge colour, so they carry a status dot. */
 export function PluginDeclarativeBadge({

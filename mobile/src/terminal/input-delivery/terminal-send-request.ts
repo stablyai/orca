@@ -4,6 +4,7 @@ type TerminalSendParams = {
   readonly terminal: string
   readonly text: string
   readonly enter: boolean
+  readonly requireInteractivePrompt?: string
   readonly client?: { readonly id: string; readonly type: 'mobile' }
 }
 
@@ -16,11 +17,15 @@ export function buildTerminalSendParams(args: {
   enter: boolean
   // Take the input floor so multi-phone contention follows the latest actor.
   deviceToken: string | null
+  requireInteractivePrompt?: string
 }): TerminalSendParams {
   return {
     terminal: args.terminal,
     text: args.text,
     enter: args.enter,
+    ...(args.requireInteractivePrompt
+      ? { requireInteractivePrompt: args.requireInteractivePrompt }
+      : {}),
     ...(args.deviceToken ? { client: { id: args.deviceToken, type: 'mobile' as const } } : {})
   }
 }

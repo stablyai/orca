@@ -5,7 +5,7 @@ import {
 import { supportsHostedReviewCreation } from '../hosted-review/hosted-review-creation-providers'
 import type { GitUpstreamStatus } from '../../git/status/git-status-types'
 
-export type CreateReviewIntentKind =
+type CreateReviewIntentKind =
   | 'dirty'
   | 'message_required'
   | 'no_upstream'
@@ -13,7 +13,7 @@ export type CreateReviewIntentKind =
   | 'needs_sync'
   | 'force_push'
 
-export type CreateReviewIntentEligibility = {
+type CreateReviewIntentEligibility = {
   eligible: boolean
   kind: CreateReviewIntentKind | null
 }
@@ -96,7 +96,7 @@ export function resolveCreateReviewIntentEligibility({
   return { eligible: false, kind: null }
 }
 
-export type CreatePrIntentRemoteStep =
+type CreatePrIntentRemoteStep =
   | 'publish'
   | 'push'
   | 'force_push'

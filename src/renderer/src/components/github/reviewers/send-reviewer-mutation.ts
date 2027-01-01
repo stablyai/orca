@@ -1,9 +1,9 @@
 import { getGitHubRuntimeRepoId } from '@/lib/work-items/github/github-source-runtime-context'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
-import type { GitHubRepositoryIdentity } from '../../../../../shared/github/repositories/repository-identity'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubRepositoryIdentity } from '#shared/github/repositories/repository-identity'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 
 export type ReviewerMutationMethod = 'requestPRReviewers' | 'removePRReviewers'
 

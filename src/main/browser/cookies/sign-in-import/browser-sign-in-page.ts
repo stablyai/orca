@@ -1,6 +1,6 @@
 import { isIP } from 'node:net'
 import type { WebContents } from 'electron'
-import { cookieImportSite } from '../../../../shared/browser/cookies/cookie-import-sites'
+import { cookieImportSite } from '#shared/browser/cookies/cookie-import-sites'
 
 export const SIGN_IN_PATH_SEGMENTS = new Set([
   'login',
@@ -73,12 +73,12 @@ function hasSignInPath(segments: readonly string[]): boolean {
   )
 }
 
-export type SignInUrlMatch = {
+type SignInUrlMatch = {
   /** Only the host says sign-in (accounts.example.com): the page must also show a sign-in field. */
   needsField: boolean
 }
 
-export type SignInPageMatch = SignInUrlMatch & {
+type SignInPageMatch = SignInUrlMatch & {
   /** Registrable domain, e.g. "github.com". */
   site: string
 }

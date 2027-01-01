@@ -1,7 +1,7 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
-import type { AgentSessionContinuationRequest } from '../../../../shared/agent-session/conversation-context/agent-session-continuation'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../shared/worktree/types'
+import type { AgentSessionContinuationRequest } from '#shared/agent-session/conversation-context/agent-session-continuation'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
 import { AgentSessionContinuationDialog } from './AgentSessionContinuationDialog'
 
 const repo: Repo = {

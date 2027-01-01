@@ -5,6 +5,7 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
+import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
 import { WORKSPACE_ON_OTHER_RUNTIME } from '#shared/remote-runtime/protocol/preflight-runtime-capabilities'
 import { wslDistroHoldMessage } from '#shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
@@ -27,11 +28,12 @@ import type { ResolvedWorktree } from './catalog/runtime-worktree-path-identity'
 import {
   resolveKeyedFolderWorkspaceFromStore as resolveFolderKey,
   type FolderCatalog,
-  type WorkspaceSelectorOptions
+  type WorkspaceSelectorOptions,
+  WORKSPACE_SELECTOR_NOT_FOUND
 } from './catalog/workspace-selector-candidates'
 import type { WorkspaceSelectorLookup } from './workspace-selector-lookup'
 
-export type RuntimeWorkspaceSelectionHost = {
+type RuntimeWorkspaceSelectionHost = {
   getStore(): RuntimeStore | null
   resolveCandidate(
     ...args: Parameters<WorkspaceSelectorLookup['resolveWorkspace']>
@@ -83,6 +85,11 @@ export class RuntimeWorkspaceSelection {
     }
     const connectionId = getRepoSshConnectionId(workspace)
     if (checkPath) {
+      // Every chat, worker and terminal that starts here asks for its folder first.
+      const bots = this.host.getStore()?.getBots() ?? []
+      if (botOfHomeWorkspace(bots, folderWorkspaceKey(workspace.id))?.deleting) {
+        throw new Error('bot_not_found')
+      }
       const readStatus = () =>
         getResolvedFolderWorkspacePathStatus(workspace, getRepoExecutionHostId(workspace))
       if (options.wslUserAct) {
@@ -133,7 +140,7 @@ export class RuntimeWorkspaceSelection {
         )?.folderWorkspace
       : candidate.folder
     if (!folderWorkspace) {
-      throw new Error('selector_not_found')
+      throw new Error(WORKSPACE_SELECTOR_NOT_FOUND)
     }
     return this.host.folderToWorktree(folderWorkspace)
   }
@@ -152,7 +159,7 @@ export class RuntimeWorkspaceSelection {
           ?.getFolderWorkspaces()
           .filter((workspace) => workspace.id === parsed.folderWorkspaceId) ?? []
       if (rows.length !== 1) {
-        throw new Error(rows.length ? 'selector_ambiguous' : 'selector_not_found')
+        throw new Error(rows.length ? 'selector_ambiguous' : WORKSPACE_SELECTOR_NOT_FOUND)
       }
       return folderWorkspaceKey(rows[0].id)
     }

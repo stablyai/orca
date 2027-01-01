@@ -2,7 +2,7 @@ import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { routeAppViewToMainWindow } from '@/lib/workspace/ownership/route-app-view-to-main-window'
 import type { UISlice } from './ui-slice-contract'
 import { isSettingsNavigationTarget } from '../../../components/settings/navigation/settings-navigation-types'
-import { isFloatingWorkspaceInSettings } from '../../../../../shared/settings/floating-workspace-cohort'
+import { isFloatingWorkspaceInSettings } from '#shared/settings/floating-workspace-cohort'
 import type { AppStoreGet, AppStoreSet } from '../../types'
 
 export function createUiSettingsActions(set: AppStoreSet, get: AppStoreGet): Partial<UISlice> {
@@ -29,10 +29,7 @@ export function createUiSettingsActions(set: AppStoreSet, get: AppStoreGet): Par
           state.activeView === 'settings' ? state.previousViewBeforeSettings : state.activeView
       }))
     },
-    closeSettingsPage: () =>
-      set((state) => {
-        return { activeView: state.previousViewBeforeSettings }
-      }),
+    closeSettingsPage: () => set((state) => ({ activeView: state.previousViewBeforeSettings })),
     settingsNavigationTarget: null,
     openSettingsTarget: (target) => {
       if (!isSettingsNavigationTarget(target)) {

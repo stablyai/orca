@@ -8,10 +8,7 @@ export type WatcherEventBatchState = {
   overflowed: boolean
 }
 
-export function appendWatcherEvents(
-  batchEvents: WatcherEvent[],
-  incomingEvents: WatcherEvent[]
-): void {
+function appendWatcherEvents(batchEvents: WatcherEvent[], incomingEvents: WatcherEvent[]): void {
   // Deletion storms can exceed V8's argument limit if spread into push.
   for (const event of incomingEvents) {
     batchEvents.push(event)

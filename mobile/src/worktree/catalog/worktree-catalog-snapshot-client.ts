@@ -1,4 +1,6 @@
 import * as z from 'zod'
+import { catalogRuntimeId } from '#shared/remote-runtime/relay/mobile-relay-hosts-contract'
+import { isRecord } from '#shared/validation/record'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { Worktree } from '../workspace-list/workspace-list-types'
 import { worktreeCatalogRead } from './worktree-catalog-operations'
@@ -6,22 +8,28 @@ import { worktreeCatalogRead } from './worktree-catalog-operations'
 // Why: worktree.ps silently truncates at 200; use a high cap so large hosts don't drop workspaces.
 export const WORKTREE_PS_FULL_LIMIT = 10_000
 
-export type WorktreeCatalogAdmission<T> =
+type WorktreeCatalogAdmission<T> =
   | { kind: 'full'; snapshotId: string | null; worktrees: T[] }
   | { kind: 'unchanged'; snapshotId: string }
   // Entries are rows, or indexes into the catalog the caller holds under baseSnapshotId.
-  | { kind: 'delta'; snapshotId: string; baseSnapshotId: string; rowsFromBase: (number | T)[] }
+  | {
+      kind: 'delta'
+      snapshotId: string | null
+      baseSnapshotId: string
+      rowsFromBase: (number | T)[]
+    }
   | { kind: 'invalid' }
 
-export type PendingWorktreeCatalog = {
+type PendingWorktreeCatalog = {
   admission: WorktreeCatalogAdmission<Worktree>
+  runtimeId?: string
   client: RpcClient
   hostId: string
   requestedSnapshotId: string | null
 }
 
 // Keep fetch failure distinct from an empty host catalog (STA-3123).
-export type WorktreeCatalogFetchResult =
+type WorktreeCatalogFetchResult =
   | { kind: 'response'; pending: PendingWorktreeCatalog }
   | { kind: 'request_failed'; code: string }
 
@@ -37,18 +45,51 @@ export function isWorktreeCatalogRow(row: unknown): row is Worktree {
   )
 }
 
-const catalogRowSchema = z.custom<Worktree>(isWorktreeCatalogRow)
+const isText = (value: unknown): boolean => value == null || typeof value === 'string'
 
-// One unreadable row fails the whole reply: dropping it would shift later deltas' base indexes.
+const AGENT_TEXTS = [
+  'parentPaneKey',
+  'agentType',
+  'conversationName',
+  'displayName',
+  'taskTitle',
+  'toolName',
+  'toolInput',
+  'lastAssistantMessage'
+] as const
+
+/** Lists build every row before drawing any, so an agent missing its key would take them all down. */
+function isReadableAgent(agent: unknown): boolean {
+  if (!isRecord(agent)) {
+    return false
+  }
+  const { thread } = agent
+  return (
+    typeof agent.paneKey === 'string' &&
+    typeof agent.prompt === 'string' &&
+    AGENT_TEXTS.every((key) => isText(agent[key])) &&
+    (thread == null || (isRecord(thread) && typeof thread.id === 'string' && isText(thread.title)))
+  )
+}
+
+/** A row every list can build, or none. */
+function readableRow(row: unknown): Worktree[] {
+  if (!isWorktreeCatalogRow(row)) {
+    return []
+  }
+  const agents: unknown = row.agents
+  if (agents == null || (Array.isArray(agents) && agents.every(isReadableAgent))) {
+    return [row]
+  }
+  return [{ ...row, agents: Array.isArray(agents) ? agents.filter(isReadableAgent) : [] }]
+}
+
 const catalogReplySchema = z.looseObject({
-  worktrees: z.array(catalogRowSchema).optional().catch(undefined),
+  worktrees: z.array(z.unknown()).optional().catch(undefined),
   snapshotId: snapshotIdSchema.optional().catch(undefined),
   unchanged: z.boolean().optional().catch(undefined),
   baseSnapshotId: snapshotIdSchema.optional().catch(undefined),
-  rowsFromBase: z
-    .array(z.union([z.number(), catalogRowSchema]))
-    .optional()
-    .catch(undefined)
+  rowsFromBase: z.array(z.unknown()).optional().catch(undefined)
 })
 
 export function admitWorktreeCatalogResponse(
@@ -59,27 +100,41 @@ export function admitWorktreeCatalogResponse(
   if (!parsed.success) {
     return { kind: 'invalid' }
   }
-  const { worktrees, unchanged, baseSnapshotId, rowsFromBase } = parsed.data
+  const { worktrees: sentRows, unchanged, baseSnapshotId, rowsFromBase: sentEntries } = parsed.data
   const snapshotId = parsed.data.snapshotId ?? null
-  // Rows identify a full response; a future unchanged field must not reclassify one.
-  if (worktrees) {
-    return { kind: 'full', snapshotId, worktrees }
+  // Leaving a row out shifts the base indexes of a later delta, so the next read asks for the full catalog.
+  const tokenFor = (kept: readonly unknown[], sent: readonly unknown[]): string | null =>
+    kept.length === sent.length ? snapshotId : null
+  const worktrees = sentRows?.flatMap(readableRow)
+  // Rows identify a full response; a future unchanged field must not reclassify one. None readable is no catalog.
+  if (sentRows && worktrees && (worktrees.length > 0 || sentRows.length === 0)) {
+    return { kind: 'full', snapshotId: tokenFor(worktrees, sentRows), worktrees }
   }
   if (unchanged === true && snapshotId && snapshotId === requestedSnapshotId) {
     return { kind: 'unchanged', snapshotId }
   }
+  const rowsFromBase = sentEntries?.flatMap((entry): (number | Worktree)[] =>
+    typeof entry === 'number' ? [entry] : readableRow(entry)
+  )
   if (
     snapshotId &&
     requestedSnapshotId !== null &&
     baseSnapshotId === requestedSnapshotId &&
-    rowsFromBase
+    sentEntries &&
+    rowsFromBase &&
+    (rowsFromBase.length > 0 || sentEntries.length === 0)
   ) {
-    return { kind: 'delta', snapshotId, baseSnapshotId, rowsFromBase }
+    return {
+      kind: 'delta',
+      snapshotId: tokenFor(rowsFromBase, sentEntries),
+      baseSnapshotId,
+      rowsFromBase
+    }
   }
   return { kind: 'invalid' }
 }
 
-export type WorktreeCatalogSnapshotParams = {
+type WorktreeCatalogSnapshotParams = {
   afterSnapshotId?: string | null
   acceptRowDelta: true
 }
@@ -88,7 +143,9 @@ export type WorktreeCatalogSnapshotParams = {
 export type WorktreeCatalogRequest = (
   client: RpcClient,
   snapshot: WorktreeCatalogSnapshotParams
-) => Promise<{ accepted: true; value: unknown } | { accepted: false; code: string }>
+) => Promise<
+  { accepted: true; value: unknown; runtimeId?: unknown } | { accepted: false; code: string }
+>
 
 const desktopCatalogRequest: WorktreeCatalogRequest = async (client, snapshot) => {
   const reply = await worktreeCatalogRead.request(client, {
@@ -97,7 +154,7 @@ const desktopCatalogRequest: WorktreeCatalogRequest = async (client, snapshot) =
   })
   const catalog = worktreeCatalogRead.interpret(reply)
   if (catalog.accepted) {
-    return { accepted: true, value: catalog.value }
+    return { accepted: true, value: catalog.value, runtimeId: reply._meta?.runtimeId }
   }
   // The refusal code the caller reports lives on the envelope; no acceptance policy carries it.
   const code = reply.ok ? undefined : reply.error?.code
@@ -107,7 +164,9 @@ const desktopCatalogRequest: WorktreeCatalogRequest = async (client, snapshot) =
   }
 }
 
-type CatalogRead = { client: RpcClient; hostId: string; rows: Promise<Worktree[] | null> }
+export type WorktreeCatalogRows = { worktrees: Worktree[]; runtimeId?: string }
+
+type CatalogRead = { client: RpcClient; hostId: string; rows: Promise<WorktreeCatalogRows | null> }
 
 export class WorktreeCatalogSnapshotClient {
   private client: RpcClient | null = null
@@ -139,6 +198,7 @@ export class WorktreeCatalogSnapshotClient {
       kind: 'response',
       pending: {
         admission: admitWorktreeCatalogResponse(catalog.value, requestedSnapshotId),
+        runtimeId: catalogRuntimeId(catalog.runtimeId),
         client,
         hostId,
         requestedSnapshotId
@@ -151,7 +211,7 @@ export class WorktreeCatalogSnapshotClient {
    * Callers keep one instance per client; a switch resets the snapshot. One read per client and host at a time: concurrent reads from one base would discard each other's
    * delta. A read asked mid-flight joins one trailing read, so it never settles with rows older than its ask.
    */
-  read(client: RpcClient, hostId: string): Promise<Worktree[] | null> {
+  read(client: RpcClient, hostId: string): Promise<WorktreeCatalogRows | null> {
     const matches = (read: CatalogRead | null): read is CatalogRead =>
       read !== null && read.client === client && read.hostId === hostId
     if (!matches(this.inFlight)) {
@@ -164,7 +224,7 @@ export class WorktreeCatalogSnapshotClient {
     return this.trailing.rows
   }
 
-  private startRead(client: RpcClient, hostId: string): Promise<Worktree[] | null> {
+  private startRead(client: RpcClient, hostId: string): Promise<WorktreeCatalogRows | null> {
     if (this.trailing?.client === client && this.trailing.hostId === hostId) {
       this.trailing = null
     }
@@ -181,7 +241,7 @@ export class WorktreeCatalogSnapshotClient {
     return read.rows
   }
 
-  private async readOnce(client: RpcClient, hostId: string): Promise<Worktree[] | null> {
+  private async readOnce(client: RpcClient, hostId: string): Promise<WorktreeCatalogRows | null> {
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const fetched = await this.fetch(client, hostId)
       if (fetched.kind === 'request_failed') {
@@ -191,7 +251,7 @@ export class WorktreeCatalogSnapshotClient {
       // Only a delta that failed to rebuild for the current owner is worth one full re-read.
       const owner = this.client === client && this.hostId === hostId
       if (rows || !owner || fetched.pending.admission.kind !== 'delta') {
-        return rows
+        return rows && { worktrees: rows, runtimeId: fetched.pending.runtimeId }
       }
     }
     return null
@@ -224,7 +284,7 @@ export class WorktreeCatalogSnapshotClient {
   }
 }
 
-export type WorktreeCatalogSnapshot = { snapshotId: string | null; worktrees: Worktree[] }
+export type WorktreeCatalogSnapshot = WorktreeCatalogRows & { snapshotId: string | null }
 
 /** The catalog an admitted reply describes on top of `held`; null when it can't be rebuilt from it. */
 function applyWorktreeCatalogAdmission(
@@ -275,7 +335,8 @@ export async function readWorktreeCatalogSnapshot(
     const admission = admitWorktreeCatalogResponse(catalog.value, requestedSnapshotId)
     const next = applyWorktreeCatalogAdmission(base, admission)
     if (next) {
-      return next
+      const runtimeId = catalogRuntimeId(catalog.runtimeId)
+      return next.runtimeId === runtimeId ? next : { ...next, runtimeId }
     }
     if (admission.kind !== 'delta') {
       break

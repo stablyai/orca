@@ -17,11 +17,8 @@ import {
 } from '../../github-operations/github-pr-draft-mutations'
 import type { GitHubPrRepoSlug } from '../../github-operations/github-pr-repo-slug'
 import type { UnvalidatedRpcRequestPort } from '../../../../transport/rpc/unvalidated-rpc-request-port'
-import type { PRCheckDetail } from '../../../../../../src/shared/github/checks/check-types'
-import type {
-  GitLabAssignableUser,
-  GitLabProjectRef
-} from '../../../../../../src/shared/gitlab/gitlab-types'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import type { GitLabAssignableUser, GitLabProjectRef } from '#shared/gitlab/gitlab-types'
 import {
   createGitLabPrActionMutations,
   createGitLabReviewerMutationQueue
@@ -40,7 +37,6 @@ export type PrActionsInput = {
   connState: ConnectionState
   worktreeId: string
   prNumber: number
-  headSha?: string | null
   prRepo?: GitHubPrRepoSlug | null
   gitlabProject?: GitLabProjectRef | null
   checks?: readonly PRCheckDetail[]
@@ -74,7 +70,6 @@ export function useMobilePrActions(input: PrActionsInput) {
     connState,
     worktreeId,
     prNumber,
-    headSha,
     prRepo,
     gitlabProject = null,
     checks = NO_CHECKS,
@@ -120,7 +115,6 @@ export function useMobilePrActions(input: PrActionsInput) {
       mutations: buildMutations(),
       provider,
       prNumber,
-      headSha,
       prRepo,
       gitlabProject,
       refetch,
@@ -134,7 +128,6 @@ export function useMobilePrActions(input: PrActionsInput) {
       mutations: buildMutations(),
       provider,
       prNumber,
-      headSha,
       prRepo,
       gitlabProject,
       refetch,
@@ -147,7 +140,6 @@ export function useMobilePrActions(input: PrActionsInput) {
     client,
     worktreeId,
     prNumber,
-    headSha,
     prRepo,
     gitlabProject,
     checks,
@@ -216,11 +208,14 @@ export function useMobilePrActions(input: PrActionsInput) {
       },
       [engine, ready]
     ),
-    rerunFailingChecks: useCallback(() => {
-      if (ready) {
-        void engine.rerunFailingChecks()
-      }
-    }, [engine, ready]),
+    rerunFailingChecks: useCallback(
+      (heads: { headSha?: string; expectedHeadSha?: string }) => {
+        if (ready) {
+          void engine.rerunFailingChecks(heads)
+        }
+      },
+      [engine, ready]
+    ),
     resolveAutoMerge: useCallback(
       (authoritative: boolean) => engine.resolveAutoMerge(authoritative),
       [engine]

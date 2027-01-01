@@ -6,10 +6,14 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 export const BOT_MEMORY_HISTORY_DAYS = 90
 
 const BotMemoryLineSchema = lazyZodSchema(() =>
-  z.object({ line: z.string(), after: z.string().nullable() })
+  z.object({
+    line: z.string(),
+    after: z.string().nullable(),
+    alreadyInFile: z.boolean().optional()
+  })
 )
 
-export const BotMemoryAuthorSchema = lazyZodSchema(() =>
+const BotMemoryAuthorSchema = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
     /** A chat's turn wrote it; `source` is who outside spoke in that window, null the owner. */
     z.object({ kind: z.literal('chat'), sessionId: z.string(), source: z.string().nullable() }),
@@ -17,7 +21,12 @@ export const BotMemoryAuthorSchema = lazyZodSchema(() =>
     z.object({ kind: z.literal('kept'), sessionId: z.string() }),
     /** The owner, in Settings; `via` when an `orca` command that named no chat asked instead.
      *  Not a kind of its own: an older phone or desktop refuses a history holding a kind it doesn't know. */
-    z.object({ kind: z.literal('owner'), via: z.literal('cli').optional() }),
+    z.object({
+      kind: z.literal('owner'),
+      via: z.literal('cli').optional(),
+      /** Somebody's wish, and who said yes to it; null: a name Orca doesn't know, or the owner's. */
+      approved: z.object({ by: z.string().nullable(), askedBy: z.string().nullable() }).optional()
+    }),
     /** The bot's own Forget command, from one of its chats. */
     z.object({ kind: z.literal('bot'), sessionId: z.string() }),
     /** An Undo of row `of`. */
@@ -47,4 +56,8 @@ export const BotMemoryHistoryRowSchema = lazyZodSchema(() =>
 export type BotMemoryHistoryRow = z.infer<typeof BotMemoryHistoryRowSchema>
 
 /** A row as Settings shows it, with the chat it came from named. */
-export type BotMemoryHistoryView = BotMemoryHistoryRow & { chat: string | null }
+export type BotMemoryHistoryView = BotMemoryHistoryRow & {
+  chat: string | null
+  /** Of an approved wish for the soul, which has no Undo. */
+  title?: string
+}

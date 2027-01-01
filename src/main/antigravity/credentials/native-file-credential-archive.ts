@@ -1,9 +1,9 @@
 import { randomBytes } from 'node:crypto'
 import { chmod, link, lstat, mkdir, readdir, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
-import { isSafeOwnedDirectory } from '../../../shared/secure-storage/owned-private-directory'
-import { bestEffortFsyncDirectory } from '../../../shared/secure-storage/secure-file-async-write'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
+import { isSafeOwnedDirectory } from '#shared/secure-storage/owned-private-directory'
+import { bestEffortFsyncDirectory } from '#shared/secure-storage/secure-file-async-write'
 import type { AntigravityNativeCredential } from './native-credential-codec'
 import {
   ANTIGRAVITY_CREDENTIAL_CONFLICT,

@@ -3,9 +3,10 @@
 // or, when it names this Orca's own reply, to the ask that reply was about.
 // A decline or unpair notice comes back in the thread named after the ask instead, so both are read.
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import { HANDOFF } from '../peer-mail/peer-questions-out'
 import { CLIENT_ENVIRONMENT_PREFIX, isClientEnvironment } from './client-ask-environment'
 
-export type ClientAskReply = { id: string; body: string; payload: string | null }
+type ClientAskReply = { id: string; body: string; payload: string | null }
 
 type SentClientAsk = {
   threadId: string | null
@@ -23,7 +24,10 @@ function sentClientItem(db: OrchestrationDb, messageId: string): SentClientItem 
     .prepare('SELECT thread_id, awaiting FROM peer_questions_out WHERE message_id = ?')
     .get(messageId)
   if (question) {
-    return { threadId: text(question.thread_id), question: { open: question.awaiting === 1 } }
+    return {
+      threadId: text(question.thread_id),
+      question: question.awaiting === HANDOFF ? null : { open: question.awaiting === 1 }
+    }
   }
   // CROSS JOIN keeps the order: each conversation's index probe, never a scan of every relayed item.
   const item = db.db
@@ -73,7 +77,7 @@ function askContinued(db: OrchestrationDb, named: string, known: Map<string, str
 }
 
 /** The request a reply names: older computers name it only on an answer or notice, or not at all. */
-function requestNamed(replyTo: unknown, payload: string | null): string | null {
+export function requestNamed(replyTo: unknown, payload: string | null): string | null {
   if (typeof replyTo === 'string') {
     return replyTo
   }

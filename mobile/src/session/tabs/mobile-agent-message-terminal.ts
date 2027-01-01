@@ -2,7 +2,7 @@ import * as z from 'zod'
 import {
   structuredSessionOpenFailure,
   type StructuredSessionOpenFailure
-} from '../../../../src/shared/agent-session/view/open-structured-agent-session'
+} from '#shared/agent-session/view/open-structured-agent-session'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { SendRequestOptions } from '../../transport/rpc/unvalidated-rpc-request-port'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
@@ -33,6 +33,11 @@ export async function openMobileAgentMessageTerminal(
       throw new Error('Opening no longer belongs to this view')
     }
     const response = await request({
+      beforeSend: () => {
+        if (!current() || Date.now() >= deadline) {
+          throw new Error('Opening cancelled')
+        }
+      },
       timeoutMs: Math.min(5000, deadline - Date.now()),
       budgetSpansConnect: true,
       failWhenDisconnected: true

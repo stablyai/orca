@@ -50,7 +50,9 @@ async function endForeground(): Promise<void> {
 
 async function cameFromPane(conversationId: string): Promise<unknown> {
   const method = TERMINAL_QUERY_METHODS.find(({ name }) => name === 'terminal.resolvePane')
-  const runtime = { resolveTerminalPane: () => ({ handle: 'term_a' }) }
+  const runtime = {
+    parts: { queries: { resolveTerminalPane: () => ({ handle: 'term_a' }) } }
+  }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these fields.
   return method?.handler({ paneKey: PANE, conversationId } as never, { runtime } as never)
 }

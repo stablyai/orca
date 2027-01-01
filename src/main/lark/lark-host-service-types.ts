@@ -19,6 +19,7 @@ export type LarkAppRuntimeState = Omit<
   wsFailureDetail?: string
   wsHistory: LarkWsHistoryEntry[]
   apiErrors: LarkApiErrorRecord[]
+  overQuota?: boolean
   pairingCode?: string
   lastInboundMessageAt?: number
 }
@@ -42,6 +43,7 @@ export type LarkHostServiceDeps = {
   connectRetryBaseMs?: number
   failedRestartDelayMs?: number
   outboxRetryBaseMs?: number
+  quietMs?: number
   topicHistoryTimeoutMs?: number
   onOwnerPaired?: (
     botId: string,

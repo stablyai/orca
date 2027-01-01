@@ -1,6 +1,6 @@
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { JsonTextStructureCapacityError } from '../../../../shared/json-stream/json-text-structure-limit'
-import { NodeFileReadTooLargeError } from '../../../../shared/file-content/node-bounded-file-reader'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { JsonTextStructureCapacityError } from '#shared/json-stream/json-text-structure-limit'
+import { NodeFileReadTooLargeError } from '#shared/file-content/node-bounded-file-reader'
 import { join } from 'node:path'
 import { readAgentStateFileSync, readAgentStateJsonFileSync } from '../agent-state-file-reader'
 import {
@@ -8,7 +8,7 @@ import {
   writeFileAtomicallyIfUnchanged
 } from '../../../filesystem/atomic-file-publication'
 import type { CodexRegistrationPromotion } from './config-plugin-registration-promotion'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /**
  * Tab edits a one-way WSL build (v1.4.27x) kept as marked lines in the managed copy instead of
@@ -21,13 +21,13 @@ export type CodexGuestCarryForward = {
   registrations: readonly CodexGuestCarriedRegistration[]
 }
 
-export type CodexGuestCarriedRegistration = {
+type CodexGuestCarriedRegistration = {
   promotion: CodexRegistrationPromotion
   system: string | null
   identity: string | null
 }
 
-export const EMPTY_GUEST_CARRY_FORWARD: CodexGuestCarryForward = {
+const EMPTY_GUEST_CARRY_FORWARD: CodexGuestCarryForward = {
   settings: new Map(),
   registrations: []
 }

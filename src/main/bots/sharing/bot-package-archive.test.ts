@@ -2,18 +2,22 @@ import { mkdtemp, mkdir, readFile, rm, writeFile, chmod, symlink } from 'node:fs
 import { tmpdir } from 'node:os'
 import { join, win32 } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { Automation } from '../../../shared/automations/automation-definition'
-import { parseBotPackage, planBotFromPackage } from '../../../shared/bots/sharing/bot-package'
+import type { Automation } from '#shared/automations/automation-definition'
+import { EVENT_ONLY_SCHEDULE } from '#shared/automation-event-triggers'
+import type { BotSharePicks } from '#shared/bots/sharing/bot-share-picks'
+import { parseBotPackage, planBotFromPackage } from '#shared/bots/sharing/bot-package'
 import { candidateFlagSpots } from '#shared/bots/sharing/bot-share-flag-spots'
+import { unpackableSkills } from '#shared/bots/sharing/bot-share-skill-picks'
 import { reviewFlagSpots, reviewPartFiles } from '#shared/bots/sharing/bot-share-review-files'
 import { describeObservedSkillFile } from '../../skills/package-archive/skill-package-identity'
 import { writeSkillTarGzip } from '../../skills/package-archive/skill-package-tar'
 import { makeTestBot } from '../core/bot.test-fixture'
 import { useBotToolCredentialsRoot } from '../tools/bot-tool-credentials'
 import { readBotPackageArchive } from './bot-package-archive'
-import { scanBotPackage } from './bot-package-content'
+import { buildBotPackageContent, scanBotPackage } from './bot-package-content'
 import { BOT_TRANSPORT_MANIFEST_PATH, botPackageDigest } from './bot-package-transport'
-import { BotShareCandidates } from './bot-package-export'
+import { BotShareCandidates, type BotShareSelection } from './bot-package-export'
+import { restoredPicks, savedPicks } from './bot-share-outside-picks'
 import { readBotShareable } from './bot-share-sources'
 import { within } from './bot-share-own-path'
 
@@ -107,7 +111,8 @@ describe('bot package export and archive', () => {
       bot,
       home,
       automations: [
-        automation({}),
+        automation({ precheck: { command: 'node private-check.mjs', timeoutSeconds: 60 } }),
+        // Starts on its schedule and on the event: both parts go out.
         automation({
           id: 'a2',
           name: 'Summarize release PRs',
@@ -124,8 +129,29 @@ describe('bot package export and archive', () => {
           bot: { botId: bot.id, runsIn: 'new', resultsTo: 'thread' }
         }),
         automation({
+          id: 'a3',
+          name: 'Events only',
+          ...EVENT_ONLY_SCHEDULE,
+          on: [{ id: 'r2', source: 'github', event: 'issue_opened' }]
+        }),
+        automation({
           id: 'other',
           bot: { botId: 'someone-else', runsIn: 'new', resultsTo: 'chat' }
+        }),
+        automation({
+          id: 'teammate',
+          name: 'A teammate made this in their chat',
+          bot: { botId: bot.id, runsIn: 'new', resultsTo: 'chat', home: 'acct-teammate' }
+        }),
+        automation({
+          id: 'asker',
+          name: 'Made for somebody who asked',
+          bot: {
+            botId: bot.id,
+            runsIn: 'new',
+            resultsTo: 'chat',
+            isFor: { kind: 'unknown', notOwner: true }
+          }
         })
       ]
     })
@@ -185,6 +211,14 @@ describe('bot package export and archive', () => {
           rrule: 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;BYHOUR=9',
           timezone: 'America/New_York',
           results: 'slack-channel'
+        },
+        {
+          id: 's2',
+          name: 'Summarize release PRs',
+          prompt: 'Summarize the PR.',
+          rrule: 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;BYHOUR=9',
+          timezone: 'America/New_York',
+          results: 'chat'
         }
       ],
       eventSuggestions: [
@@ -196,6 +230,14 @@ describe('bot package export and archive', () => {
           event: 'pr_merged',
           textContains: 'release',
           results: 'thread'
+        },
+        {
+          id: 'e2',
+          name: 'Events only',
+          prompt: 'List PRs merged since yesterday.',
+          source: 'github',
+          event: 'issue_opened',
+          results: 'slack-channel'
         }
       ],
       memory: [{ topic: 'area-owners' }],
@@ -223,10 +265,93 @@ describe('bot package export and archive', () => {
         }
       ],
       tools: [{ id: 't1', name: 'docs' }],
-      schedules: [{ id: 's1', enabled: false }],
+      schedules: [
+        { id: 's1', enabled: false },
+        { id: 's2', enabled: false }
+      ],
       connectors: ['github', 'slack'],
       setupNote: 'Connect GitHub on the repo you ship from.'
     })
+  })
+
+  it('keeps an automation the owner unticked out of the next version of the link', async () => {
+    const home = join(root, 'home')
+    await writeHome(home)
+    const shareable = await readBotShareable({
+      bot,
+      home,
+      automations: [
+        automation({}),
+        automation({
+          id: 'a2',
+          name: 'Internal triage',
+          prompt: 'Private steps.',
+          on: [{ id: 'r1', source: 'github', event: 'pr_merged' }]
+        })
+      ]
+    })
+    const candidates = new BotShareCandidates(join(root, 'candidates'))
+    const update = async (selection: BotShareSelection) => {
+      const { candidateId } = await candidates.prepare({
+        bot,
+        shareable,
+        selection,
+        packageId: 'pkg-1'
+      })
+      const candidate = candidates.get(candidateId)
+      if (!candidate) {
+        throw new Error('candidate missing')
+      }
+      const { schedules, eventSuggestions } = candidate.content.bot
+      return {
+        shared: [...schedules, ...eventSuggestions].map((entry) => entry.prompt),
+        next: restoredPicks(savedPicks(candidate), shareable).selection
+      }
+    }
+    const published = (selection: BotSharePicks['selection']) =>
+      restoredPicks({ selection, setupNote: '' }, shareable).selection
+
+    // Saved by a build that listed only the event.
+    const old = await update(published({ eventSuggestions: [] }))
+    expect(old.shared).toEqual(['List PRs merged since yesterday.'])
+    expect((await update(old.next)).shared).toEqual(old.shared)
+    // Only the event unticked, on this build: the schedule stays in the link.
+    const scheduleOnly = await update({ eventSuggestions: [] })
+    expect((await update(scheduleOnly.next)).shared).toEqual([
+      'List PRs merged since yesterday.',
+      'Private steps.'
+    ])
+  })
+
+  it('leaves out the schedules a package has no room for', async () => {
+    const home = join(root, 'home')
+    await writeHome(home)
+    const shareable = await readBotShareable({
+      bot,
+      home,
+      automations: Array.from({ length: 35 }, (_, index) =>
+        automation({
+          id: `a${index}`,
+          name: `Automation ${index}`,
+          ...(index < 5 ? { on: [{ id: 'r1', source: 'github', event: 'pr_merged' }] } : {})
+        })
+      )
+    })
+    const { bot: shared, leftOut } = await new BotShareCandidates(join(root, 'candidates')).prepare(
+      {
+        bot,
+        shareable,
+        selection: {},
+        packageId: 'pkg-1'
+      }
+    )
+    expect(shared.schedules).toHaveLength(32)
+    expect(shared.eventSuggestions).toHaveLength(5)
+    expect(leftOut.filter((entry) => entry.kind === 'automation')).toEqual([
+      { kind: 'automation', name: 'Automation 2', why: 'schedule-limit' },
+      { kind: 'automation', name: 'Automation 3', why: 'schedule-limit' },
+      { kind: 'automation', name: 'Automation 4', why: 'schedule-limit' }
+    ])
   })
 
   it('blocks a candidate whose text holds a secret', async () => {
@@ -242,6 +367,21 @@ describe('bot package export and archive', () => {
     })
     expect(candidate.blocked).toBe(true)
     expect(candidate.flags).toContainEqual({ where: 'SOUL.md', line: 3, kind: 'secret' })
+  })
+
+  it('checks the address a tool opens', () => {
+    const tool = (name: string, url: string) => ({ id: name, name, url, headerNames: [] })
+    const { bot: kept } = buildBotPackageContent({
+      bot: parseBotPackage({
+        ...BOT_JSON,
+        tools: [
+          tool('docs', 'https://mcp.example.com/mcp?k\tey=k1'),
+          tool('tides', 'https://SK-Servers-List.example.com/mcp')
+        ]
+      }).bot,
+      files: [{ path: 'SOUL.md', bytes: Buffer.from('# Crafted\n') }]
+    })
+    expect(kept.tools.map(({ name }) => name)).toEqual(['tides'])
   })
 
   it('reads the note on screen for the warnings, as publishing does', async () => {
@@ -343,6 +483,48 @@ describe('what a bot export may read', () => {
       name: '.claude/skills',
       why: 'linked'
     })
+    expect(unpackableSkills(shareable.leftOut)).toContainEqual({
+      kind: 'skill',
+      name: '.claude/skills',
+      why: 'linked'
+    })
+  })
+
+  it('surfaces invalid-name and outside-home skills as unpackable without mixing in duplicates or memory', async () => {
+    const home = join(root, 'home')
+    await writeHome(home)
+    const addSkill = async (dir: string, name: string) => {
+      await mkdir(dir, { recursive: true })
+      await writeFile(
+        join(dir, 'SKILL.md'),
+        `---\nname: ${name}\ndescription: Skill ${name}\n---\n`
+      )
+    }
+    await addSkill(join(home, 'skills/my-skill'), 'my-skill')
+    await addSkill(join(home, '.claude/skills/my-skill'), 'my-skill')
+    await addSkill(join(home, 'skills/AI-wiki'), 'AI-wiki')
+    await addSkill(join(home, 'skills/con-skill'), 'con')
+    await addSkill(join(home, 'skills/my_skill'), 'my_skill')
+    await writeFile(join(home, 'memory/Notes.md'), 'Uppercase topic.\n')
+    const outside = join(root, 'outside-skill')
+    await addSkill(outside, 'escape-skill')
+    await symlink(outside, join(home, '.claude/skills/escape-skill'), 'junction')
+
+    const shareable = await readBotShareable({ bot, home, automations: [] })
+    expect(shareable.skills.map((skill) => skill.name)).toEqual(['changelog-style', 'my-skill'])
+    expect(shareable.leftOut).toContainEqual({
+      kind: 'skill',
+      name: 'my-skill',
+      why: 'duplicate',
+      from: '.claude/skills/my-skill'
+    })
+    expect(shareable.leftOut).toContainEqual({ kind: 'memory', name: 'Notes', why: 'name' })
+    expect(unpackableSkills(shareable.leftOut)).toEqual([
+      { kind: 'skill', name: 'AI-wiki', why: 'name' },
+      { kind: 'skill', name: 'con', why: 'name' },
+      { kind: 'skill', name: 'my_skill', why: 'name' },
+      { kind: 'skill', name: 'escape-skill', why: 'outside-home' }
+    ])
   })
 
   // File links need the Windows symlink privilege, which stock hosts lack.

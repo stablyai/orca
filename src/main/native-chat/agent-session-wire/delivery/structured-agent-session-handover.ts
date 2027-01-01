@@ -11,17 +11,21 @@ import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalMessageItem,
   type AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { liveInputNotDelivered } from '../providers/structured-agent-session-dispatch-input'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import {
+  liveInputNotDelivered,
+  type HandoverRelease
+} from '../providers/structured-agent-session-dispatch-input'
+import { opensUnwatchedTurn } from './structured-agent-session-unwatched-turn'
 import { StructuredAgentSessionInputNotAdmitted } from './structured-agent-session-input-admission'
 import type { AgentSessionHandoverContext } from '../host/structured-agent-session-host-types'
-import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import { resolveHandover } from '../operations/structured-agent-session-operation-settlement'
 import { tellPickedMessageAdmitted } from '../operations/structured-agent-session-message-admitted'
 import { readContextStructuredAgentSessionTurnScope } from '../observations/structured-agent-session-read-work'
 import type { AgentSessionDispatchOutcome } from '../providers/structured-agent-session-adapter'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   handOverStructuredAgentSessionCommand,
   structuredAgentSessionHandoverOrigin
@@ -30,15 +34,17 @@ import {
   type StoppedHistoryDelivery,
   isPromptCommand,
   withStoppedHistory
-} from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+} from '#shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import { noteChatSwitchHandover } from '../../../telemetry/native-chat-switch-outcome'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   buildStructuredAgentSessionProviderHandoffText as buildHandoffText,
+  hasConversationHistorySinceClear,
   hasProviderHandoffBeenConsumed
 } from '../operations/structured-agent-session-provider-handoff'
 import { structuredAgentSessionRideAlong } from '../structured-agent-session-ride-along'
 import {
+  markStructuredAgentSessionHandoverPrepared,
   markStructuredAgentSessionInputUnadmitted,
   beginStructuredAgentSessionHandover,
   whileStructuredAgentSessionHandingOver
@@ -53,7 +59,7 @@ export type StructuredAgentSessionPendingHandover = {
  * Pending before dispatch makes crash delivery uncertain, never provably unwritten. */
 export async function beginSubmissionHandover(
   ctx: AgentSessionHandoverContext,
-  submission: AgentJournalSubmission & { liveTurnId?: string },
+  submission: AgentJournalSubmission & HandoverRelease,
   stillCurrent: () => boolean,
   isBound: () => boolean
 ): Promise<StructuredAgentSessionPendingHandover | null> {
@@ -77,6 +83,7 @@ export async function beginSubmissionHandover(
     )
     return null
   }
+  const unwatched = await opensUnwatchedTurn(ctx.journal, submission, body)
   // Join only current turns; persist stopped-history carry before writing to the provider.
   const turnScope = await readContextStructuredAgentSessionTurnScope(ctx)
   // Quit closes only handovers already registered; nothing may await between this check and that.
@@ -97,23 +104,35 @@ export async function beginSubmissionHandover(
     )
   const loadProviderHandoff = async (): Promise<void> => {
     const rec = ctx.record?.()
-    let needsHandoff = rec?.providerHandoff?.contextRequired === true && !isPromptCommand(body)
-    if (
-      needsHandoff &&
-      rec?.providerSwitchedAtFence !== undefined &&
-      (await hasProviderHandoffBeenConsumed(
-        ctx.journal,
-        rec.providerSwitchedAtFence,
-        clientMessageId,
-        ctx.fence
-      ))
-    ) {
-      await ctx.clearProviderHandoff?.()
-      needsHandoff = false
+    const boundary = rec?.providerContextBoundary
+    const switched = boundary?.operationId.startsWith('switch:') ? boundary.afterFence : undefined
+    const pending = rec?.providerHandoff?.contextRequired === true
+    const fence = pending ? rec?.providerSwitchedAtFence : switched
+    const retained = ctx.journal.retainedHandoffs
+    let needsHandoff = (pending || switched !== undefined) && !isPromptCommand(body)
+    if (needsHandoff && fence !== undefined) {
+      if (
+        retained.switchFence === fence ||
+        (await hasProviderHandoffBeenConsumed(ctx.journal, fence, clientMessageId, ctx.fence))
+      ) {
+        retained.switchFence = fence
+        if (pending) {
+          await ctx.clearProviderHandoff?.()
+        }
+        needsHandoff = false
+      } else if (!pending) {
+        // An empty switch never owed history. Ignore messages written by the destination itself.
+        needsHandoff = await hasConversationHistorySinceClear(ctx.journal, fence - 1)
+      }
     }
-    providerHandoffPending = needsHandoff
+    providerHandoffPending = pending && needsHandoff
     providerHandoffText = needsHandoff
-      ? await buildHandoffText(ctx.journal, clientMessageId, ctx.fence)
+      ? await buildHandoffText(
+          ctx.journal,
+          clientMessageId,
+          ctx.fence,
+          carried?.messages.map((message) => message.clientMessageId)
+        )
       : null
     noteChatSwitchHandover(ctx.sessionId, submission, needsHandoff && !providerHandoffText)
   }
@@ -134,7 +153,6 @@ export async function beginSubmissionHandover(
     }
   )
   const attempt = ctx.acquireAborts?.begin(ctx.sessionId, true, false, isBound)
-  const queued = submission.queuedMessageId !== undefined
   const prepare = async (fence: number, scope: typeof turnScope) => {
     const prepared = await ctx.journal.prepareHandover({
       clientMessageId,
@@ -149,6 +167,7 @@ export async function beginSubmissionHandover(
   }
   try {
     await prepare(ctx.fence, turnScope)
+    markStructuredAgentSessionHandoverPrepared(ctx.journal, clientMessageId, released)
   } catch (error) {
     attempt?.end()
     release?.()
@@ -211,16 +230,15 @@ export async function beginSubmissionHandover(
               }
               unwritten = attempt?.signal.aborted === true
               outcome = unwritten
-                ? abortedDispatch(ctx, attempt?.signal, queued)
+                ? abortedDispatch(ctx, attempt?.signal)
                 : ownsChild()
                   ? await dispatchSafely(
                       ctx,
-                      submission,
+                      { ...submission, ...(unwatched ? { unwatched: true as const } : {}) },
                       outgoing(),
                       body,
                       requestedAt,
                       executionOptions,
-                      queued,
                       ownsChild,
                       prepareFresh,
                       attempt?.signal

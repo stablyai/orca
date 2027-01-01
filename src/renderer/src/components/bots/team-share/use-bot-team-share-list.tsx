@@ -9,6 +9,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botAccountDisplayName } from '../../../../../shared/bots/chats/bot-home-of'
+import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
+import { botShareJoined } from '#shared/bots/sharing/bot-team-shares'
 import { botErrorMessage } from '../core/bot-presentation'
 import {
   teamSharePeople,
@@ -22,11 +24,15 @@ import {
 import { addBotTeamShare, resendBotTeamShare } from './bot-team-share-rpc'
 import { stagedName } from './BotTeamShareStagedChip'
 import { GiveAccessFacts, GiveAccessTile, giveAccessWords } from './give-access-confirm'
+import { useBotTeamEveryone, type BotTeamEveryoneRow } from './use-bot-team-everyone'
 import { useRemoveTeammateAccess, type TeammateAccessRemoval } from './use-remove-teammate-access'
 
 export type BotTeamShareList = {
-  /** The account the agent's host is signed in as; null while it isn't. */
+  /** The account the agent's host is signed in as; null while it isn't, and with `beyondTeam`. */
   owner: TeamShareOwner | null
+  /** "Everyone on the team"; none without a team, or while the host hasn't answered. */
+  everyone: BotTeamEveryoneRow | null
+  /** Added by hand; who has the agent from the team alone is behind `everyone`. */
   people: readonly TeamSharePerson[]
   query: string
   onQueryChange: (query: string) => void
@@ -47,20 +53,23 @@ export type BotTeamShareList = {
   /** Asks in the app's confirm unless skipped, then removes. */
   onRemove: (person: TeamSharePerson) => void
   removal: TeammateAccessRemoval
-  onResend: (person: Extract<TeamSharePerson, { kind: 'invite' }>) => void
+  onResend: (person: TeamSharePerson) => void
   /** A declined person, asked again under a new share id. */
   onShareAgain: (person: Extract<TeamSharePerson, { kind: 'account' }>) => Promise<boolean>
-  /** Someone besides the owner has access or an invite. */
-  othersListed: boolean
+  /** The team gives the agent now, so `people` are only those added by hand, without the owner. */
+  beyondTeam: boolean
 }
 
 export function useBotTeamShareList(
   bot: Bot,
   {
-    asksInPlace = false
+    asksInPlace = false,
+    readsTeam = true
   }: {
     /** The caller draws Give access itself from `giveAsk`; else it opens in the app's confirm. */
     asksInPlace?: boolean
+    /** Off for a list without the team's switch. */
+    readsTeam?: boolean
   } = {}
 ): BotTeamShareList {
   const t = useTranslate()
@@ -71,7 +80,50 @@ export function useBotTeamShareList(
   const [staged, setStaged] = useState<TeamShareSuggestion[]>([])
   const [sharing, setSharing] = useState(false)
   const account = useBotHostOrcaAccount(bot.hostId)
-  const removal = useRemoveTeammateAccess(bot)
+  const everyone = useBotTeamEveryone(bot, readsTeam)
+  const removal = useRemoveTeammateAccess(bot, everyone?.roles)
+  const askingTeam = useRef(false)
+  // Once somebody from the team is in, turning it off ends their work, so it asks.
+  const confirmTeamOff = async (): Promise<void> => {
+    if (askingTeam.current) {
+      return
+    }
+    askingTeam.current = true
+    const team = everyone?.teamName.trim()
+    const confirmed = await confirm({
+      title: team
+        ? t('bots.teamShare.everyone.offTitle', 'Turn off access for everyone at {{team}}?', {
+            team
+          })
+        : t(
+            'bots.teamShare.everyone.offTitleUnnamed',
+            'Turn off access for everyone on your team?'
+          ),
+      description: t(
+        'bots.teamShare.everyone.offBody',
+        'They lose access to {{agent}}. Their workspaces on your computer close, and automations made for them are paused. Their chats stay. People you added by hand keep their access.',
+        { agent: bot.name }
+      ),
+      confirmLabel: t('bots.teamShare.everyone.offConfirm', 'Turn off'),
+      confirmVariant: 'destructive'
+    })
+    askingTeam.current = false
+    if (confirmed) {
+      everyone?.onSwitch(false)
+    }
+  }
+  const switchTeam = (on: boolean): void => {
+    if (
+      !on &&
+      bot.shares?.some(
+        (share) => share.kind === 'account' && isTeamShareId(share.shareId) && botShareJoined(share)
+      )
+    ) {
+      void confirmTeamOff()
+    } else {
+      everyone?.onSwitch(on)
+    }
+  }
   const owner =
     account?.state === 'signed-in' && account.email
       ? { name: botAccountDisplayName(account) ?? account.email, email: account.email }
@@ -135,11 +187,26 @@ export function useBotTeamShareList(
     }
     return saved
   }
-  const people = teamSharePeople(bot.shares)
+  // Paused or not readable, the team gives nobody the agent: everybody who has it is listed then.
+  const beyondTeam =
+    readsTeam && everyone !== null && everyone.on && everyone.readable && !everyone.paused
+  const people = teamSharePeople(bot.shares).filter((person) => {
+    if (person.kind !== 'account' || !isTeamShareId(person.key)) {
+      return true
+    }
+    // Who declined is listed only to be asked again, once the host says they can be; who was asked
+    // again and has not answered, only in People.
+    return person.answer === 'declined'
+      ? !beyondTeam && everyone?.askAgain.includes(person.key)
+      : person.answer === 'pending'
+        ? !readsTeam
+        : !everyone
+  })
   return {
-    owner,
+    owner: beyondTeam ? null : owner,
+    everyone: everyone && { ...everyone, onSwitch: switchTeam },
     people,
-    othersListed: people.length > 0,
+    beyondTeam,
     query,
     onQueryChange: setQuery,
     suggestions,
@@ -175,15 +242,15 @@ export function useBotTeamShareList(
     },
     removal,
     onResend: (person) =>
-      void resendBotTeamShare(bot, person.key)
+      void resendBotTeamShare(bot, person.key, true)
         .then(({ emailed }) => {
           if (!emailed) {
-            toast.message(t('bots.teamShare.emailNotSent', 'Email not sent yet'))
+            toast.message(t('bots.teamShare.emailNotSent', 'Email not sent'))
           }
         })
         .catch(failed),
     // A declined person is asked again under a new share id: a new grant once they accept.
     onShareAgain: (person) =>
-      grant([teamSharePersonName(person)], () => resendBotTeamShare(bot, person.key))
+      grant([teamSharePersonName(person)], () => resendBotTeamShare(bot, person.key, false))
   }
 }

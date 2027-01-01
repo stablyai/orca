@@ -2,7 +2,7 @@ import {
   getPluginActivationState,
   type PluginActivationState,
   type PluginConsentLists
-} from '../../../shared/plugins/approval/plugin-consent-state'
+} from '#shared/plugins/approval/plugin-consent-state'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import type { PluginServiceOptions } from '../plugin-service-options'
 import {
@@ -94,7 +94,7 @@ export function pluginPolicyBlockError(
   return blocked.team ? blocked.reason : `Blocked by Orca's plugin safety list: ${blocked.reason}`
 }
 
-export type PluginHealth = {
+type PluginHealth = {
   workerState: (pluginKey: string) => { state: PluginRunState }
   activationError: (pluginKey: string) => string | null
 }

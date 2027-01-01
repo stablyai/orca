@@ -1,4 +1,4 @@
-import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { isMainTerminalSideEffectAuthorityForPty } from '../pty-transport/output/terminal-side-effect-facts-handler'
 import { isRendererHiddenPtyDeliveryGateEnabled } from '../pty-transport/delivery/terminal-hidden-delivery-gate'
 import { installPtyKittyFileReader } from './host-ownership/pty-kitty-file-reader'
@@ -9,7 +9,7 @@ import { useAppStore } from '@/store'
 import { createPaneWindowsPtyModel } from './geometry/pane-windows-pty-model'
 import { buildTerminalKeyboardProtocolOptions } from '@/lib/pane-manager/terminal-protocol/terminal-keyboard-protocol'
 import { resolvePaneKeyboardProtocolAgent } from '../input/keyboard/terminal-keyboard-protocol-pane-agent'
-import { TerminalKittyKeyboardModeTracker } from '../../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
+import { TerminalKittyKeyboardModeTracker } from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
 import type { PtyConnectionDeps } from './pty-connection-deps'
 import { registerTerminalPaneRecoveryInstance } from '../render-health/recovery/terminal-pane-recovery'
 import { captureTabRecoveryGeneration } from '@/store/terminals/pty/terminal-tab-recovery-ledger'
@@ -17,9 +17,9 @@ import { TerminalIdleCursorReset } from '../emulation/terminal-idle-cursor-reset
 import { TerminalStreamPosition } from '../pty-transport/delivery/terminal-stream-position'
 import { writeTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 import { createTerminalStructuralReplayCoordinator } from '@/lib/pane-manager/terminal-replay/terminal-structural-replay-coordinator'
-import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import { resolveExplicitTerminalTitleAgentType } from '../../../../../shared/agent-status/title/terminal-title-agent-type'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import { resolveExplicitTerminalTitleAgentType } from '#shared/agent-status/title/terminal-title-agent-type'
 
 import { shouldWritePtyOutputForeground } from './output/foreground-output-visibility'
 import { ReattachLiveDataDeferral } from './output/reattach-live-data-deferral'
@@ -28,6 +28,7 @@ import { exposeE2eTerminalPtyOutputDebug } from './instrumentation/e2e-terminal-
 
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
 
+import { announceVisiblePane } from './attach/visible-pane-first'
 import { installRunDeferredConnect } from './run-deferred-connect'
 
 import { installSleepingRecordAccess } from './startup/sleeping-record-access'
@@ -70,6 +71,7 @@ import { bindHiddenPaneMode2031Facts } from './emulation/pane-mode-2031-state'
 
 import { PaneViewportClaim } from './geometry/pane-viewport-claim'
 import { installPtyInputRecovery } from './lifecycle/pty-input-recovery'
+import { reattachAfterBackendRestart } from './reattach/reattach-after-backend-restart'
 import { installAgentPreReadyTypedDraft } from './startup/agent-pre-ready-typed-draft'
 import { installPtyInputForward } from './input/pty-input-forward'
 import { installPtyResizeForward } from './geometry/pty-resize-forward'
@@ -284,6 +286,7 @@ export function connectPanePty(
   installPaneCapabilityReplies(session)
   session.viewportClaim = new PaneViewportClaim(session)
   installPtyInputRecovery(session)
+  session.terminalRecoveryInstance.setReattachInPlace(() => reattachAfterBackendRestart(session))
   installAgentPreReadyTypedDraft(session)
   // Async callbacks may outlive PaneManager; use durable leaf identity and require current transport ownership.
   const isCurrentPaneTransport = (): boolean =>
@@ -313,6 +316,7 @@ export function connectPanePty(
   installPtyInputForward(session)
   installPtyResizeForward(session)
   installPtyResizeGeometry(session)
+  announceVisiblePane(session)
   installRunDeferredConnect(session)
   return createPanePtyBinding(session)
 }

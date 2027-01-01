@@ -1,6 +1,7 @@
 # Renderer Object.keys/values/entries over a per-workspace tab map, per file.
-# This is a RATCHET: counts may only go DOWN. A viewed teammate workspace lives in these maps
-# under a person key; walk them through ownWorkspaceEntries/Values/Keys instead.
+# This is a RATCHET: counts may only go DOWN. A viewed teammate workspace lives in these maps too.
+# *ByWorktree: walk ownWorkspaceEntries/Values/Keys. *ByTabId: those skip nothing there; read by
+# the id of each tab in this window's own workspaces.
 # Prune after a fix: pnpm check:whole-workspace-map-walk-ratchet --prune
 1 src/renderer/src/app-shell/ipc-events/browser/browser-automation-bootstrap-lease.ts
 1 src/renderer/src/app-shell/ipc-events/browser/browser-request-handlers.ts
@@ -36,8 +37,8 @@
 2 src/renderer/src/components/terminal/tab-lifecycle/close-local-terminal-tab-state.ts
 2 src/renderer/src/components/terminal/tab-lifecycle/terminal-close-target.ts
 1 src/renderer/src/components/worktree-jump/tabs/use-worktree-jump-palette-recent-tabs.ts
-1 src/renderer/src/components/wsl-move/WslMoveOrchestratorStatusLine.tsx
-1 src/renderer/src/components/wsl-move/wsl-move-scope-rows.ts
+1 src/renderer/src/components/wsl-move/move-status/WslMoveOrchestratorStatusLine.tsx
+1 src/renderer/src/components/wsl-move/start-move/wsl-move-scope-rows.ts
 1 src/renderer/src/components/wsl-move/wsl-move-slept-pane-bindings.ts
 1 src/renderer/src/lib/agent-session/accounts/claude/claude-pane-inventory.ts
 1 src/renderer/src/lib/agent-session/accounts/codex/codex-stale-pane-sweep.ts
@@ -78,7 +79,7 @@
 1 src/renderer/src/store/slices/browser/cleanup/browser-webview-cleanup.ts
 1 src/renderer/src/store/slices/browser/hydration/browser-hydration-actions.ts
 2 src/renderer/src/store/slices/browser/hydration/browser-hydration-state.ts
-2 src/renderer/src/store/slices/browser/pages/browser-page-conversion-actions.ts
+1 src/renderer/src/store/slices/browser/pages/browser-page-conversion-actions.ts
 2 src/renderer/src/store/slices/browser/pages/browser-page-create-actions.ts
 1 src/renderer/src/store/slices/browser/pages/browser-page-records.ts
 1 src/renderer/src/store/slices/browser/profiles/browser-managed-profile-actions.ts
@@ -90,7 +91,6 @@
 1 src/renderer/src/store/slices/editor/hydration/hydrate-editor-session.ts
 1 src/renderer/src/store/slices/editor/hydration/restored-session-files.ts
 2 src/renderer/src/store/slices/editor/markdown/markdown-preview-actions.ts
-1 src/renderer/src/store/slices/editor/opening/open-file-mutations.ts
 1 src/renderer/src/store/slices/editor/tabs/editor-tab-close-through-layout-owner.ts
 1 src/renderer/src/store/slices/editor/tabs/editor-tab-layout-owner.ts
 1 src/renderer/src/store/slices/ssh/ssh-target-cleanup.ts
@@ -105,10 +105,10 @@
 2 src/renderer/src/store/slices/workspace-attention/attention-removal-follow-up.ts
 2 src/renderer/src/store/slices/workspace-attention/workspace-agent-pane-index.ts
 2 src/renderer/src/store/slices/workspace-cleanup/workspace-cleanup-local-evidence.ts
-1 src/renderer/src/store/slices/worktrees/listing/hydrated-worktree-purge.ts
+1 src/renderer/src/store/slices/worktrees/listing/stale-workspace-ids.ts # moved from hydrated-worktree-purge.ts
 1 src/renderer/src/store/slices/worktrees/listing/worktree-purge-ids.ts
-1 src/renderer/src/store/slices/worktrees/teardown/purge-stale-runtime-host-state.ts
-1 src/renderer/src/store/slices/worktrees/teardown/worktree-purge-doomed-ids.ts
+1 src/renderer/src/store/slices/worktrees/teardown/purge/removed-runtime-host-ownership.ts # moved from purge-stale-runtime-host-state.ts
+1 src/renderer/src/store/slices/worktrees/teardown/purge/worktree-purge-doomed-ids.ts
 1 src/renderer/src/store/terminals/hydration/workspace-terminal-active-tabs.ts
 1 src/renderer/src/store/terminals/hydration/workspace-terminal-hydration-patch.ts
 1 src/renderer/src/store/terminals/hydration/workspace-terminal-hydration.ts

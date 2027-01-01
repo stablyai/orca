@@ -1,5 +1,5 @@
 // Setup service for Telegram one-tap pairing, webhook guard, privacy check, candidate people & disconnect.
-import type { Bot } from '../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   BOT_TELEGRAM_LINK_LIMIT,
   extractTelegramBotIdFromToken,
@@ -10,7 +10,7 @@ import {
   type ConnectorTelegramFinishConnectResult,
   type ConnectorTelegramPairingPollResult,
   type ConnectorTelegramPairingStartResult
-} from '../../shared/connector-bot-telegram-contract'
+} from '#shared/connector-bot-telegram-contract'
 import type { LocalConnectorConnectHost } from '../connector-cloud/local-connector-host-rpc'
 import { TelegramApiError } from './telegram-api-types'
 import { TelegramBotApiClient } from './telegram-bot-api'
@@ -18,6 +18,7 @@ import type { TelegramBotCredential } from './telegram-credential-store'
 import type { TelegramHostService } from './telegram-host-service'
 import {
   commitTelegramLink,
+  inTelegramLinkTurn,
   telegramPairingRefusal,
   telegramUnlinkEdit
 } from './telegram-link-record'
@@ -39,6 +40,9 @@ type ActivePairing = {
 
 export type UpdateBotFn = (botId: string, updater: (saved: Bot) => Partial<Bot>) => Promise<unknown>
 const activePairings = new Map<string, ActivePairing>()
+
+export const telegramPairingBotId = (pairingId: string): string | undefined =>
+  activePairings.get(pairingId)?.botId
 
 export function clearActiveTelegramPairings(): void {
   activePairings.clear()
@@ -291,12 +295,21 @@ export async function checkTelegramPrivacy(
   }
 }
 
-export async function disconnectTelegramBot(
+export function disconnectTelegramBot(
   host: TelegramHostService,
   updateBot: UpdateBotFn,
   botId: string,
-  telegramBotId: string
+  telegramBotId: string,
+  /** Throws when the caller may not: asked once, before the login goes; then all of it has to go. */
+  requireAccess: () => void
 ): Promise<void> {
-  await host.detachBot(telegramBotId)
-  await updateBot(botId, (saved) => telegramUnlinkEdit(saved, telegramBotId))
+  return inTelegramLinkTurn(telegramBotId, async () => {
+    requireAccess()
+    // Set up again on another bot, it works there; only the old link here goes.
+    const owner = host.getCredential(telegramBotId)?.botId
+    if (owner === undefined || owner === botId) {
+      await host.detachBot(telegramBotId)
+    }
+    await updateBot(botId, (saved) => telegramUnlinkEdit(saved, telegramBotId))
+  })
 }

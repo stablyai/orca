@@ -1,6 +1,9 @@
 import { useCallback, useContext, useMemo } from 'react'
 import { useNavigation, useRouter } from 'expo-router'
 
+import { leaveHostRoute } from '../host-route-exit'
+import { repeatsLastPush } from './repeated-push'
+import { stringifyRouteHref } from './route-href'
 import { WorkspacePeerContext, workspacePeerHref } from './workspace-peer-route'
 
 export type RouteHandoff = ReturnType<typeof useRouter>
@@ -10,17 +13,18 @@ export function useRouteHandoff(): RouteHandoff {
   const router = useRouter()
   const peer = useContext(WorkspacePeerContext)
   return useMemo<RouteHandoff>(
-    () =>
-      peer?.expectedPeerFingerprint
-        ? {
-            ...router,
-            push: (href, options) => router.push(workspacePeerHref(href, peer), options),
-            navigate: (href, options) => router.navigate(workspacePeerHref(href, peer), options),
-            replace: (href, options) => router.replace(workspacePeerHref(href, peer), options),
-            dismissTo: (href, options) => router.dismissTo(workspacePeerHref(href, peer), options),
-            prefetch: (href) => router.prefetch(workspacePeerHref(href, peer))
-          }
-        : router,
+    () => ({
+      ...router,
+      push: (href, options) => {
+        if (!repeatsLastPush(stringifyRouteHref(href))) {
+          router.push(workspacePeerHref(href, peer), options)
+        }
+      },
+      navigate: (href, options) => router.navigate(workspacePeerHref(href, peer), options),
+      replace: (href, options) => router.replace(workspacePeerHref(href, peer), options),
+      dismissTo: (href, options) => router.dismissTo(workspacePeerHref(href, peer), options),
+      prefetch: (href) => router.prefetch(workspacePeerHref(href, peer))
+    }),
     [router, peer]
   )
 }
@@ -33,6 +37,20 @@ export type ShellSessionHandoff = Readonly<{
 
 export function useShellSessionHandoff(): ShellSessionHandoff {
   return null
+}
+
+/** Back out of a host's list, to whatever opened the host. */
+export function useLeaveHostList(_embedded: boolean): () => void {
+  const router = useRouter()
+  // The sidebar sits outside the host's stack, so this pops the whole host.
+  const navigation = useNavigation()
+  return useCallback(() => {
+    if (navigation.canGoBack()) {
+      navigation.goBack()
+    } else {
+      leaveHostRoute(router)
+    }
+  }, [navigation, router])
 }
 
 /** Back past this screen and the one beneath it. */

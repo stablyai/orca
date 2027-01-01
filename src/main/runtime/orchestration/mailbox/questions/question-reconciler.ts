@@ -1,8 +1,8 @@
 // Runs the agent-question decision on every edge that can change it: a take, mail leaving a
 // mailbox a taker was waiting on, a delivery pass or typed pointer ending, a Dispatch or worker
 // start changing, a passed-on request settling or waiting on its owner, a chat's status observed or
-// closed, a terminal agent's phase, and the database opening. No timers: each edge decides with
-// fresh facts, one decision per taker at a time.
+// closed, its background work changing, a terminal agent's phase, and a start having brought takers
+// back. No polling: each edge decides with fresh facts, one decision per taker at a time.
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { listenForQuestionEdges, type QuestionEdge } from '../../db/messages/question-edges'
 import {
@@ -26,6 +26,8 @@ import { QuestionTakerHolds } from './question-taker-holds'
 
 export type QuestionReconcilerDeps = {
   reads: QuestionPartyReads
+  /** False while a start still brings takers back, and once Orca stops: they would read as stopped. */
+  readable(): boolean
   /** The notice writer for these questions, with any wording facts read first. */
   notices(taker: string, messageIds: readonly string[]): Promise<QuestionNoticeWriter>
   /** The taker key of a chat or terminal agent, from a live session id or a pty. */
@@ -44,6 +46,8 @@ export class QuestionReconciler {
   private readonly terminalTakers = new Map<string, TerminalTaker>()
   /** Linked workers (and their helpers), to the takers whose questions they were started for. */
   private readonly linked = new Map<string, Set<string>>()
+  /** Linked workers' ptys to their parties: a disconnected pty no longer names its terminal. */
+  private readonly linkedPtys = new Map<string, string>()
   /** Mailboxes whose mail held a taker at its last decision. */
   private readonly watched = new Map<string, Set<string>>()
   private readonly queued = new Set<string>()
@@ -73,7 +77,8 @@ export class QuestionReconciler {
     }
   }
 
-  /** Every taker still awaiting: at open, when a chat host installs, and on pause or delete. */
+  /** Every taker still awaiting: once a start brought them back, when a chat host installs, and on
+   *  pause or delete. */
   decideAll(decide: (taker: string) => boolean = () => true): void {
     for (const taker of awaitingTakers(this.db)) {
       if (decide(taker)) {
@@ -92,6 +97,12 @@ export class QuestionReconciler {
     if (this.watching()) {
       this.partyChanged(this.deps.sessionParty(sessionId), running)
     }
+  }
+
+  /** A chat changed while a decision read it, so that decision tells nothing: the chat's next
+   *  observation decides, as when it starts running during the read. */
+  chatReadOvertaken(sessionId: string): void {
+    this.changed(`running:${this.deps.sessionParty(sessionId)}`)
   }
 
   terminalChanged(party: string | null, working: boolean): void {
@@ -113,6 +124,10 @@ export class QuestionReconciler {
   /** A PTY can disconnect without another agent phase. Re-read its original taker's facts. */
   ptyChanged(ptyId: string | null): void {
     this.revisitTerminalTakers((_, terminal) => ptyId === null || terminal.ptyId === ptyId)
+    const worker = ptyId === null ? undefined : this.linkedPtys.get(ptyId)
+    for (const party of ptyId === null ? this.linkedPtys.values() : worker ? [worker] : []) {
+      this.partyChanged(party, false)
+    }
   }
 
   /** Decides this taker's questions, after any decision already running for it. */
@@ -166,11 +181,11 @@ export class QuestionReconciler {
   private noteTerminalTake(taker: string, ids: readonly string[], inTurn: boolean): void {
     this.changed(`party:${taker}`)
     const terminal = this.deps.reads.terminal(taker.slice('terminal:'.length))
-    if (!terminal?.takesInput || terminal.asking) {
+    if (!terminal?.takesInput && !terminal?.awaitsPerson) {
       return
     }
-    const { ptyId, paneKeys, working } = terminal
-    if (working) {
+    const { ptyId, paneKeys, working, awaitsPerson } = terminal
+    if (working || awaitsPerson) {
       this.terminalTakers.set(taker, { ptyId, paneKeys, awaitingTurn: new Set() })
       return
     }
@@ -197,7 +212,9 @@ export class QuestionReconciler {
         return
       case 'dispatch':
         this.changed(`dispatch:${edge.id}`)
-        return this.requestAwaiting(() => takersLinkedTo(this.db, edge.id))
+        return this.requestAwaiting(() => takersLinkedTo(this.db, edge.id, edge.leftQuestion))
+      case 'rebound':
+        return this.workerRebound(`terminal:${edge.from}`, `terminal:${edge.to}`)
       case 'settled':
         return this.requestAwaiting(() => parentQuestionTakers(this.db, edge.id))
       case 'mailbox':
@@ -238,6 +255,40 @@ export class QuestionReconciler {
     this.linked.get(party)?.forEach((taker) => this.request(taker))
   }
 
+  /** Follows a linked worker to its new terminal; that terminal's own rest decides. */
+  private workerRebound(from: string, to: string): void {
+    this.changed(`party:${from}`)
+    const takers = this.linked.get(from)
+    if (takers) {
+      this.linked.delete(from)
+      this.dropUnlinkedPtys()
+      takers.forEach((taker) => this.link(taker, [to]))
+    }
+  }
+
+  private link(taker: string, parties: readonly string[]): void {
+    for (const party of parties) {
+      if (party === taker) {
+        continue
+      }
+      this.add(this.linked, party, taker)
+      const ptyId = party.startsWith('terminal:')
+        ? this.deps.reads.terminal(party.slice('terminal:'.length))?.ptyId
+        : undefined
+      if (ptyId) {
+        this.linkedPtys.set(ptyId, party)
+      }
+    }
+  }
+
+  private dropUnlinkedPtys(): void {
+    for (const [ptyId, party] of this.linkedPtys) {
+      if (!this.linked.has(party)) {
+        this.linkedPtys.delete(ptyId)
+      }
+    }
+  }
+
   private mailboxesOf(ids: readonly string[]): string[] {
     return this.db.db
       .prepare(
@@ -257,10 +308,11 @@ export class QuestionReconciler {
         }
       }
     }
+    this.dropUnlinkedPtys()
   }
 
   private async decide(taker: string): Promise<void> {
-    if (this.holds.defer(taker)) {
+    if (!this.deps.readable() || this.holds.defer(taker)) {
       return
     }
     const awaiting = awaitingQuestions(this.db, taker)
@@ -277,6 +329,8 @@ export class QuestionReconciler {
       kind === 'bot' ? passedOnParties(this.db, messageId) : []
     )
     const parties = [taker, ...workers, ...passedOn]
+    // Before the reads: a worker whose terminal goes during them is still found by its pty.
+    this.link(taker, parties)
     // Wording first, so nothing is awaited between the facts and the write. A change during either
     // read counts, since the wording reads the taker's chat too.
     const changes = new Set<string>()
@@ -288,6 +342,9 @@ export class QuestionReconciler {
       facts = await readQuestionPartyFacts(this.db, this.deps.reads, parties)
     } finally {
       this.changing.delete(changes)
+    }
+    if (!this.deps.readable()) {
+      return
     }
     if (this.holds.defer(taker)) {
       this.record(taker, parties, facts, questions)
@@ -356,10 +413,8 @@ export class QuestionReconciler {
       return
     }
     this.awaiting.add(taker)
+    this.link(taker, parties)
     for (const party of parties) {
-      if (party !== taker) {
-        this.add(this.linked, party, taker)
-      }
       for (const mailbox of facts.mailboxes(party)) {
         this.add(this.watched, mailbox, taker)
       }

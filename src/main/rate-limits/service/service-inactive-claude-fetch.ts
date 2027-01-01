@@ -1,5 +1,5 @@
-import { delayUnlessAborted } from '../../../shared/concurrency/abort-aware-delay'
-import type { ProviderRateLimits as Limits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { delayUnlessAborted } from '#shared/concurrency/abort-aware-delay'
+import type { ProviderRateLimits as Limits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settings-proxy'
 import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-account-usage'
 import { getClaudeUsageHostDenialSeq } from '../providers/claude/claude-usage-admission'
@@ -7,17 +7,18 @@ import type { ClaudeUsageAdmissionOutcome as Out } from '../providers/claude/cla
 import { isIdenticalClaudeObservation } from './service-claude-freshness'
 import {
   noteSweepRetry,
-  rotateHeldBadRequests,
+  rotateAfter,
   type ActivePass,
   type Def,
   type InactiveClaudeCoordinatorState
 } from './service-inactive-claude-coordination'
+import { keepKnownFullReading } from './service-result-policy'
 import { INACTIVE_FETCH_DEBOUNCE_MS } from './service-types'
 
-export const INACTIVE_CLAUDE_PACING_MS = 2_000
+const INACTIVE_CLAUDE_PACING_MS = 2_000
 type CycleRef = { controller: AbortController | null; signal: AbortSignal | null }
 
-export type InactiveClaudeFetchHost = {
+type InactiveClaudeFetchHost = {
   coord: InactiveClaudeCoordinatorState
   isEnabled: (nativeChatPreview: boolean) => boolean
   isStopped: () => boolean
@@ -53,11 +54,13 @@ const mkPass = (
   d: Def,
   p: boolean,
   force: boolean,
-  r: CycleRef
+  r: CycleRef,
+  only?: ReadonlySet<string>
 ): ActivePass => ({
   promise: d.promise,
   generation: h.getGeneration(),
   nativeChatPreview: p,
+  only,
   force,
   isAborted: () => r.signal?.aborted === true,
   abort: () => r.controller?.abort()
@@ -73,7 +76,8 @@ function pruneInactiveMaps(host: InactiveClaudeFetchHost, ids: ReadonlySet<strin
 export async function runInactiveClaudeAccountsCoordinator(
   host: InactiveClaudeFetchHost,
   nativeChatPreview: boolean,
-  force: boolean
+  force: boolean,
+  only?: ReadonlySet<string>
 ): Promise<void> {
   if (!host.isEnabled(nativeChatPreview) || host.isStopped()) {
     return
@@ -82,24 +86,26 @@ export async function runInactiveClaudeAccountsCoordinator(
   if (active) {
     // Same-generation, compatible, non-aborted passes join regardless of force.
     const same = !active.isAborted() && active.generation === host.getGeneration()
-    if (same && (!active.nativeChatPreview || nativeChatPreview)) {
+    if (same && (!active.only || only) && (!active.nativeChatPreview || nativeChatPreview)) {
       active.force ||= force && !hasActiveDenial(host.coord, Date.now())
       return active.promise
     }
     const q = host.coord.queuedForce ?? {
       nativeChatPreview,
       force,
+      only,
       deferred: Promise.withResolvers<void>()
     }
     q.nativeChatPreview &&= nativeChatPreview
     q.force ||= force
+    q.only &&= only
     host.coord.queuedForce = q
     return q.deferred.promise
   }
   const deferred = Promise.withResolvers<void>()
   const cycleRef: CycleRef = { controller: null, signal: null }
-  host.coord.activePass = mkPass(host, deferred, nativeChatPreview, force, cycleRef)
-  void runInactiveClaudeFetchLoop(host, nativeChatPreview, force, deferred, cycleRef)
+  host.coord.activePass = mkPass(host, deferred, nativeChatPreview, force, cycleRef, only)
+  void runInactiveClaudeFetchLoop(host, nativeChatPreview, force, deferred, cycleRef, only)
   return deferred.promise
 }
 
@@ -108,7 +114,8 @@ async function runInactiveClaudeFetchLoop(
   preview: boolean,
   force: boolean,
   deferred: Def,
-  cycleRef: CycleRef
+  cycleRef: CycleRef,
+  only?: ReadonlySet<string>
 ): Promise<void> {
   try {
     for (;;) {
@@ -116,7 +123,13 @@ async function runInactiveClaudeFetchLoop(
       const startSeq = getClaudeUsageHostDenialSeq()
       let stoppedByDenial = false
       try {
-        ;({ stoppedByDenial } = await runInactiveClaudeAccountsPass(host, preview, force, cycleRef))
+        ;({ stoppedByDenial } = await runInactiveClaudeAccountsPass(
+          host,
+          preview,
+          force,
+          cycleRef,
+          only
+        ))
       } catch (error) {
         console.warn('[rate-limits] Inactive Claude accounts refresh failed:', error)
       } finally {
@@ -132,7 +145,8 @@ async function runInactiveClaudeFetchLoop(
         return void (queued?.deferred.resolve(), (host.coord.activePass = null))
       }
       ;[preview, force, deferred] = [queued.nativeChatPreview, queued.force, queued.deferred]
-      host.coord.activePass = mkPass(host, deferred, preview, force, cycleRef)
+      only = queued.only
+      host.coord.activePass = mkPass(host, deferred, preview, force, cycleRef, only)
     }
   } catch (error) {
     console.warn('[rate-limits] Inactive Claude accounts coordinator failed:', error)
@@ -142,11 +156,12 @@ async function runInactiveClaudeFetchLoop(
   }
 }
 
-export async function runInactiveClaudeAccountsPass(
+async function runInactiveClaudeAccountsPass(
   host: InactiveClaudeFetchHost,
   nativeChatPreview: boolean,
   force: boolean,
-  activeCycleRef?: CycleRef
+  activeCycleRef?: CycleRef,
+  only?: ReadonlySet<string>
 ): Promise<{ stoppedByDenial: boolean }> {
   const [now, lastFetchAt] = [Date.now(), host.getLastFetchAt()]
   const deb =
@@ -162,7 +177,10 @@ export async function runInactiveClaudeAccountsPass(
   const allAccounts = host.resolveAccounts()
   const currentIds = new Set(allAccounts.map((a) => a.id))
   const pruned = pruneInactiveMaps(host, currentIds)
-  const due = allAccounts.filter((a) => !host.isRetryAfterActive(host.cache.get(a.id) ?? null))
+  const ordered = only ? allAccounts : rotateAfter(allAccounts, host.coord.lastDeniedId)
+  const due = ordered.filter(
+    (a) => (!only || only.has(a.id)) && !host.isRetryAfterActive(host.cache.get(a.id) ?? null)
+  )
   const held = retryOnly ? due.filter((a) => unretriedIds.has(a.id)) : []
   const accounts = retryOnly ? [] : [...due]
   if (accounts.length + held.length === 0) {
@@ -227,7 +245,7 @@ export async function runInactiveClaudeAccountsPass(
         }
         // The held answers above are in the old map; a retry needs its own reads.
         ;[retrying, batchMarked, readsByHome] = [true, false, new Map()]
-        accounts.push(...rotateHeldBadRequests(host.coord, held))
+        accounts.push(...rotateAfter(held, host.coord.lastDeniedRetryId))
       }
       const account = accounts[i]!
       currentIndex = i
@@ -262,11 +280,15 @@ export async function runInactiveClaudeAccountsPass(
         } else if (
           !retrying &&
           outcome === 'cached-auth-or-400-hold' &&
-          fresh.usageMetadata?.failureKind === 'usage-unavailable'
+          (fresh.usageMetadata?.failureKind === 'usage-unavailable' ||
+            fresh.usageMetadata?.failureKind === 'no-subscription')
         ) {
           held.push(account)
         }
         if (outcome === 'cached-429-hold' || outcome === 'fresh-http-denial') {
+          if (!retrying && !only) {
+            host.coord.lastDeniedId = account.id
+          }
           const isRl =
             outcome === 'cached-429-hold' || fresh.usageMetadata?.failureKind === 'rate-limited'
           void (isRl && noteSweepRetry(host.coord, retryAt ?? fresh.usageMetadata?.retryAtMs))
@@ -277,10 +299,11 @@ export async function runInactiveClaudeAccountsPass(
         if (!pacedAbort && !(outcome === 'pre-dispatch-error' && hasDenial())) {
           const current = host.cache.get(account.id) ?? null
           const isHeld = outcome === 'cached-auth-or-400-hold' || outcome === 'cached-429-hold'
-          const applied =
+          const merged =
             isHeld && sameCachedError(current, fresh)
               ? current
               : host.mergeFetch(fresh, before, current, startedAt)
+          const applied = only && merged ? keepKnownFullReading(merged, current) : merged
           if (applied && !isIdenticalClaudeObservation(current, applied)) {
             void (host.cache.set(account.id, applied), host.recordReading(applied, account.id))
             rowChanged = true
@@ -294,7 +317,8 @@ export async function runInactiveClaudeAccountsPass(
         break
       }
     }
-    if (!isCancelled()) {
+    // A switch's pass leaves the menu's own pause and retries alone.
+    if (!isCancelled() && !only) {
       const skipped = wantsRetry() || stoppedByDenial ? [] : held
       host.coord.unretriedIds = new Set(skipped.map((a) => a.id))
       // A retry-only pass read no other account, so it must not delay their next read.

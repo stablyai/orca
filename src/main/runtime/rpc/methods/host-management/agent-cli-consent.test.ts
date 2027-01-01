@@ -8,9 +8,9 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
-import { createDefaultLocalOrcaProfile } from '../../../../../shared/orca-profiles/orca-profiles'
-import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { createOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import { createDefaultLocalOrcaProfile } from '#shared/orca-profiles/orca-profiles'
+import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
 import { initializeActiveTeamProfile } from '../../../../orca-profiles/cloud-auth/active-team-capabilities'
 import {
   closeTestStores,
@@ -18,17 +18,20 @@ import {
   testState
 } from '../../../../persistence/persistence-test-harness'
 import { registerAgentCliConsent } from '../../../host-runtime-capabilities'
+import { agentCliAutoUpdate } from '../../../construction/runtime-agent-cli-auto-update'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcContext } from '../../core'
 import { AGENT_CLI_UPDATE_METHODS } from './agent-cli-update'
 
 vi.mock('../../../../orcad/host-runtime/orcad-automations', () => ({
   startOrcadAutomations: vi.fn(),
-  orcadAutomationsKeepHostBusy: () => false
+  orcadHasEnabledAutomation: () => false,
+  isOrcadAutomationRunning: () => false
 }))
 vi.mock('../../../../workspaces/cleanup/workspace-cleanup-runner-startup', () => ({
   startWorkspaceCleanupRunner: vi.fn()
 }))
+vi.mock('../../../construction/runtime-agent-cli-auto-update', { spy: true })
 const receipts = AGENT_CLI_UPDATE_METHODS.find((m) => m.name === 'agentCliUpdate.autoReceipts')!
 const get = AGENT_CLI_UPDATE_METHODS.find((m) => m.name === 'agentCliUpdate.consentGet')!
 const set = AGENT_CLI_UPDATE_METHODS.find((m) => m.name === 'agentCliUpdate.consentSet')!
@@ -86,7 +89,6 @@ it('rejects untrusted callers before consulting either consent handler’s store
     }
   ]
   const read = vi.spyOn(store, 'getSettings')
-  const runner = vi.spyOn(runtime.parts.commands, 'agentCliAutoUpdate')
   for (const ctx of blocked) {
     expect(receiptStatus(ctx)).toEqual({})
     await expect(receipts.handler(undefined, ctx)).rejects.toThrow('desktop app')
@@ -96,7 +98,7 @@ it('rejects untrusted callers before consulting either consent handler’s store
     )
   }
   expect(read).not.toHaveBeenCalled()
-  expect(runner).not.toHaveBeenCalled()
+  expect(agentCliAutoUpdate).not.toHaveBeenCalled()
 })
 
 it('preserves a paired Off save when a prepared local Auto save resumes', async () => {

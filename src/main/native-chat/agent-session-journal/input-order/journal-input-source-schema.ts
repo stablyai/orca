@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import {
-  AgentJournalProducerLinkageFields,
+  agentJournalProducerLinkageFields,
   AgentJournalTurnScopeSchema
 } from '../../../../shared/agent-session/journal/agent-session-journal-schemas'
 import { AgentSessionExecutionOptionsSchema } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
@@ -20,7 +20,7 @@ import type { JournalSubmissionRow } from '../durable-rows/journal-row-schema'
 
 const number = lazyZodSchema(() => z.number().finite())
 const sequence = lazyZodSchema(() => z.number().int().positive())
-export const journalSubmissionSource = lazyZodSchema(() =>
+const journalSubmissionSource = lazyZodSchema(() =>
   z.object({
     kind: z.literal('submission'),
     v: z.number().int().positive(),
@@ -30,7 +30,7 @@ export const journalSubmissionSource = lazyZodSchema(() =>
     ts: number,
     recovered: z.literal(true).optional(),
     turnScope: AgentJournalTurnScopeSchema.optional(),
-    ...AgentJournalProducerLinkageFields,
+    ...agentJournalProducerLinkageFields(),
     clientMessageId: z.string(),
     payloadFingerprint: z.string(),
     providerHandle: storedProviderHandle,
@@ -44,7 +44,7 @@ export const journalSubmissionSource = lazyZodSchema(() =>
 )
 
 // Historical admissions retain only the evidence their writer actually saved.
-export const journalAdmissionSource = lazyZodSchema(() =>
+const journalAdmissionSource = lazyZodSchema(() =>
   z.object({
     kind: z.literal('outcome-admission'),
     epoch: z.string(),
@@ -54,7 +54,7 @@ export const journalAdmissionSource = lazyZodSchema(() =>
     fence: number
   })
 )
-export const journalInputSource = lazyZodSchema(() =>
+const journalInputSource = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [journalSubmissionSource, journalAdmissionSource])
 )
 export const strictJournalInputSource = strictStorage(journalInputSource)

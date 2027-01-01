@@ -1,8 +1,5 @@
-import { ownRetainedString } from '../../../../../shared/text/own-retained-string'
-import {
-  isHighSurrogate,
-  isLowSurrogate
-} from '../../../../../shared/text/surrogate-safe-text-slice'
+import { ownRetainedString } from '#shared/text/own-retained-string'
+import { isHighSurrogate, isLowSurrogate } from '#shared/text/surrogate-safe-text-slice'
 
 // Splice strings once per run; unchanged/revisited rows reuse cached newline snapshots.
 export type RetainedTerminalRow = {
@@ -16,9 +13,13 @@ export type RetainedTerminalRow = {
   /** Upper bound on the backing string `text` may slice; 0 when `text` owns its storage. */
   backing: number
   completed: boolean
+  /** The size cap dropped the start of this line. */
+  cut: boolean
+  /** Columns written anew from the row's start; a cut row with no older text left is whole again. */
+  rewritten: number
 }
 
-export function retainedRow(text: string, completed: boolean): RetainedTerminalRow {
+export function retainedRow(text: string, completed: boolean, cut = false): RetainedTerminalRow {
   // A carried row may be a snapshot that slices up to twice its length.
   return {
     text,
@@ -26,7 +27,9 @@ export function retainedRow(text: string, completed: boolean): RetainedTerminalR
     contentEnd: -1,
     blankPrefix: 0,
     backing: 2 * text.length,
-    completed
+    completed,
+    cut,
+    rewritten: 0
   }
 }
 
@@ -44,6 +47,10 @@ export function writeRetainedRow(
 ): void {
   const text = row.text
   const runLength = end - start
+  if (row.cut && column <= row.rewritten) {
+    row.rewritten = Math.max(row.rewritten, column + runLength)
+    row.cut = row.rewritten < text.length
+  }
   const overlap = Math.max(0, Math.min(text.length - column, runLength))
   let offset = 0
   while (
@@ -138,6 +145,7 @@ export function eraseRetainedRow(row: RetainedTerminalRow, mode: number, column:
       return
     }
     row.text = keep === 0 ? '' : text.slice(0, keep)
+    row.cut = row.cut && keep > row.rewritten
     row.backing = keep === 0 ? 0 : Math.max(row.backing, text.length)
     ownShrunkText(row)
     row.snapshot = null

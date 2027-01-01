@@ -1,6 +1,7 @@
 import {
   PAIRING_OFFER_VERSION,
   PairingOfferSchema,
+  createPairingOfferSchema,
   type PairingOffer
 } from './mobile-relay-pairing-offer'
 import { normalizePairingBase64 } from './mobile-pairing-base64'
@@ -8,6 +9,7 @@ import {
   PAIRING_CODE_MAX_CHARACTERS,
   PAIRING_INPUT_MAX_CHARACTERS
 } from './mobile-pairing-protocol-limits'
+import { stripOuterWrappers } from './pasted-pairing-code'
 import { isPlainRecord } from '../../validation/plain-record'
 
 export type PairingCodeParseFailureReason =
@@ -25,8 +27,10 @@ export type ParsePairingCodeDetailedResult =
   | { ok: true; offer: PairingOffer }
   | { ok: false; reason: PairingCodeParseFailureReason }
 
-export function encodePairingOffer(offer: PairingOffer): string {
-  const json = JSON.stringify(PairingOfferSchema.parse(offer))
+/** `now`: the clock a host's own Relay invite was accepted by, when its local one is wrong. */
+export function encodePairingOffer(offer: PairingOffer, now?: () => number): string {
+  const schema = now ? createPairingOfferSchema(now) : PairingOfferSchema
+  const json = JSON.stringify(schema.parse(offer))
   const base64url = Buffer.from(json, 'utf-8')
     .toString('base64')
     .replace(/\+/g, '-')
@@ -153,18 +157,6 @@ export function parsePairingCodeDetailed(input: string): ParsePairingCodeDetaile
     return { ok: true, offer: validated.data }
   }
   return { ok: false, reason: classifyInvalidPairingPayload(raw) }
-}
-
-function stripOuterWrappers(value: string): string {
-  let start = 0
-  while (start < value.length && `'"\`<`.includes(value.charAt(start))) {
-    start += 1
-  }
-  let end = value.length
-  while (end > start && `'"\`>`.includes(value.charAt(end - 1))) {
-    end -= 1
-  }
-  return value.slice(start, end)
 }
 
 function hasSurroundingQuotesOrExtraText(trimmed: string): boolean {

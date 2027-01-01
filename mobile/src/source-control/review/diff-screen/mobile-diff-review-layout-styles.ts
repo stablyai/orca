@@ -3,7 +3,6 @@ import { radii, spacing, typography } from '../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../theme/themed-styles'
 
 export const mobileDiffReviewLayoutStylesSheet = themedStyleSheet((colors) => ({
-  screen: { flex: 1 },
   safeArea: {
     flex: 1,
     backgroundColor: colors.bgBase
@@ -80,7 +79,6 @@ export const mobileDiffReviewLayoutStylesSheet = themedStyleSheet((colors) => ({
   diffListFrame: {
     flex: 1
   },
-  threadLayer: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
   diffList: {
     flex: 1,
     backgroundColor: colors.bgBase

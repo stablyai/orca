@@ -10,6 +10,8 @@ import {
   WORKTREE_ID,
   setupMainOwnedWorkspace
 } from '../layout/main-owned-workspace-runtime-fixture'
+import { quietRuntimeNotifier } from '../../client/events/runtime-notifier.test-fixture'
+import { createNoopWindowOwnershipPorts } from '../../window-ownership/window-ownership-validation'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { AgentTerminalLaunches } from './agent-terminal-launches'
 
@@ -34,7 +36,7 @@ describe('late pane start racing rapid split/equalize/close', () => {
     const fixture = await setupMainOwnedWorkspace({ split: true })
     const { runtime } = fixture
     const killed: string[] = []
-    runtime.setPtyController({
+    runtime.parts.ptyHost.setPtyController({
       write: () => true,
       kill: (ptyId: string) => {
         killed.push(ptyId)
@@ -74,7 +76,7 @@ describe('late pane start racing rapid split/equalize/close', () => {
     const killed: string[] = []
 
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: spawn, write and kill are the controller calls a start makes.
-    runtime.setPtyController({
+    runtime.parts.ptyHost.setPtyController({
       spawn: async () => {
         const current = fixture.session()
         const layout = current.terminalLayoutsByTabId[TAB_ID]!
@@ -119,7 +121,7 @@ describe('late pane start racing rapid split/equalize/close', () => {
     })
 
     await expect(
-      runtime.applyLayoutCommand({
+      runtime.parts.layout.applyLayoutCommand({
         type: 'splitPane',
         workspace: WORKTREE_ID,
         tabId: TAB_ID,
@@ -153,7 +155,7 @@ describe('late pane start racing rapid split/equalize/close', () => {
     const killed: string[] = []
 
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: spawn, write and kill are the controller calls a start makes.
-    runtime.setPtyController({
+    runtime.parts.ptyHost.setPtyController({
       spawn: async () => {
         const current = fixture.session()
         const layout = current.terminalLayoutsByTabId[TAB_ID]!
@@ -198,7 +200,7 @@ describe('late pane start racing rapid split/equalize/close', () => {
       })
     })
 
-    await runtime.applyLayoutCommand({
+    await runtime.parts.layout.applyLayoutCommand({
       type: 'splitPane',
       workspace: WORKTREE_ID,
       tabId: TAB_ID,
@@ -217,4 +219,48 @@ describe('late pane start racing rapid split/equalize/close', () => {
     expect(killAttempts).toBe(2)
     expect(killed).toEqual([LATE_PTY_ID])
   })
+})
+
+it('answers a create at once, asking nothing of a window that is not listening yet', async () => {
+  const fixture = await setupMainOwnedWorkspace()
+  const { runtime } = fixture
+  const reveal = vi.fn(async () => ({ tabId: 'tab-new' }))
+  runtime.parts.window.windowOwnership.setPorts({
+    windows: {
+      ...createNoopWindowOwnershipPorts().windows,
+      isLive: () => true,
+      isReady: () => false
+    }
+  })
+  runtime.parts.window.setNotifier(quietRuntimeNotifier({ revealTerminalSession: reveal }))
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: spawn, write and kill are the controller calls a create makes.
+  runtime.parts.ptyHost.setPtyController({
+    spawn: async ({ tabId, leafId }: { tabId: string; leafId: string }) => {
+      const current = fixture.session()
+      const layout = {
+        ...current.terminalLayoutsByTabId[tabId]!,
+        ptyIdsByLeafId: { [leafId]: 'pty-new' }
+      }
+      fixture.setSession({
+        ...current,
+        terminalLayoutsByTabId: { ...current.terminalLayoutsByTabId, [tabId]: layout }
+      })
+      return { id: 'pty-new' }
+    },
+    write: () => true,
+    kill: () => true,
+    getForegroundProcess: async () => null
+  } as never)
+  vi.spyOn(runtime.parts.catalog, 'resolveTerminalWorkspaceLaunchScope').mockResolvedValue({
+    id: WORKTREE_ID,
+    path: REPO.path,
+    connectionId: null,
+    repo: null,
+    folderWorkspace: null
+  })
+
+  const created = await runtime.parts.launches.createTerminal(`id:${WORKTREE_ID}`)
+
+  expect(created).toMatchObject({ ptyId: 'pty-new', surface: 'background' })
+  expect(reveal).not.toHaveBeenCalled()
 })

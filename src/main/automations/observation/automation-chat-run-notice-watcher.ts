@@ -1,9 +1,9 @@
-import type { AgentSessionStatusSummary } from '../../../shared/agent-session/agent-session-wire'
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { pendingStructuredAgentSessionPrompt } from '../../../shared/agent-session/view/structured-agent-session-projection'
-import type { Automation } from '../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import type { Bot } from '../../../shared/bot-types'
+import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { pendingStructuredAgentSessionPrompt } from '#shared/agent-session/view/structured-agent-session-projection'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { Bot } from '#shared/bot-types'
 import {
   AUTOMATION_RUN_QUIET_MS,
   describeAutomationPrompt,
@@ -13,9 +13,9 @@ import {
   resolveAutomationRunNoticeRecipient,
   type AutomationRunOwnerNoticeDeps
 } from './automation-run-owner-notice'
-import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
 
-export type ChatRunNoticeHost = {
+type ChatRunNoticeHost = {
   currentWork(sessionId: string): Promise<{
     working(): boolean
     actionablePrompts?(): readonly AgentJournalRenderItem[]
@@ -29,7 +29,7 @@ export type ChatRunNoticeHost = {
 
 const QUIET_RETRY_DELAYS_MS = [30_000, 60_000, 120_000] as const
 
-export type ChatRunNoticeWatcher = {
+type ChatRunNoticeWatcher = {
   onPublication: (
     kind: string,
     publication:

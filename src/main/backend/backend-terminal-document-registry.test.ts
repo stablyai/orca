@@ -1,8 +1,23 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
+import { paneKeyPtyId } from '../pty/pane/key-state'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { backendAgentStatusPublisher } from './backend-core-ipc-registration'
+import type { BackendServiceCleanup } from './service-composition'
+import { getPtyHostBindings } from '../runtime/terminal/pty/pty-host-bindings'
+import { BackendServerPreview } from './backend-server-preview'
+import {
+  encodeTerminalStreamFrame,
+  encodeTerminalStreamJson,
+  TerminalStreamOpcode
+} from '#shared/terminal/stream/terminal-stream-protocol'
 import { BackendTerminalPreview } from './backend-terminal-preview'
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { afterEach, expect, it, vi } from 'vitest'
-import type { BackendDocumentBinding } from '../../shared/backend/backend-service-contract'
-import type { BackendStreamFrame } from '../../shared/backend/backend-terminal-port-contract'
+import { afterEach, expect, it } from 'vitest'
+import type { BackendDocumentBinding } from '#shared/backend/backend-service-contract'
+import type { BackendStreamFrame } from '#shared/backend/backend-terminal-port-contract'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { projectIdentityOf, workspaceIdentityOf } from '#shared/window-ownership/window-claims'
 import { createPtyIpcSession } from '../ipc/pty/session'
@@ -24,12 +39,42 @@ function document(webContentsId: number, windowKey: string): BackendDocumentBind
     windowKey,
     id: crypto.randomUUID(),
     role: 'main',
+    kind: 'main',
+    windowId: webContentsId,
     trust: 'full',
     incarnation: 'one'
   }
 }
 
 afterEach(disposeActivePtyWindowHolders)
+
+it('admits a pending spawn once for its window and drops a cancelled spawn', async () => {
+  const host = createBackendTerminalIpcHost()
+  const session = createPtyIpcSession({})
+  wirePtyIpcSession(session)
+  host.desktopTerminal.onInstalled(session)
+  const spawned: string[] = []
+  getPtyHostBindings().ipc.handle('pty:spawn', (event, name: string) => {
+    spawned.push(name)
+    return session.ptyWindowHolders.resolveSlotForSender(event.sender)?.webContentsId
+  })
+  const spawn = (name: string, signal: AbortSignal) =>
+    host.invoke({ channel: 'pty:spawn', senderId: 2, args: [name] }, signal)
+  try {
+    const gone = new AbortController()
+    const cancelled = spawn('old', gone.signal)
+    gone.abort(new Error('reloaded'))
+    await expect(cancelled).rejects.toThrow('reloaded')
+    const pending = spawn('current', new AbortController().signal)
+    host.direct.onAdmit(document(1, 'main'), () => true)
+    await Promise.resolve()
+    host.direct.onAdmit(document(2, 'secondary'), () => true)
+    await expect(pending).resolves.toBe(2)
+    expect(spawned).toEqual(['current'])
+  } finally {
+    host.dispose()
+  }
+})
 
 it('releases only the reloading holder’s debt, preserves its PTYs and falls back on close', () => {
   const session = createPtyIpcSession({})
@@ -103,8 +148,18 @@ it('isolates preview output, credit and presence by admitted document lifetime',
   const previews = new BackendTerminalPreview(runtime)
   const direct = previews.withPty(host.direct)
   const main = document(1, 'main')
-  const popout = { ...document(2, 'preview'), role: 'popout', trust: 'companion' } as const
-  const space = { ...document(3, 'space'), role: 'space', trust: 'companion' } as const
+  const popout = {
+    ...document(2, 'preview'),
+    role: 'popout',
+    kind: 'dashboard',
+    trust: 'companion'
+  } as const
+  const space = {
+    ...document(3, 'space'),
+    role: 'space',
+    kind: 'space',
+    trust: 'companion'
+  } as const
   const frames: BackendStreamFrame[] = []
   const signal = new AbortController().signal
   const connect = (binding: BackendDocumentBinding) =>
@@ -117,7 +172,7 @@ it('isolates preview output, credit and presence by admitted document lifetime',
       })
     }
     await expect(connect(space)).rejects.toThrow('unavailable')
-    expect(runtime.hasRawTerminalViewSubscriber(ptyId)).toBe(false)
+    expect(runtime.parts.views.hasRawTerminalViewSubscriber(ptyId)).toBe(false)
     await expect(
       direct.invoke(
         main,
@@ -130,7 +185,7 @@ it('isolates preview output, credit and presence by admitted document lifetime',
     ).resolves.toEqual({ snapshot: null, replay: [] })
     await expect(connect(main)).resolves.toEqual({ snapshot, replay: [] })
     direct.onRetire(main, 'closed')
-    expect(runtime.hasRawTerminalViewSubscriber(ptyId)).toBe(false)
+    expect(runtime.parts.views.hasRawTerminalViewSubscriber(ptyId)).toBe(false)
     await expect(connect(popout)).resolves.toEqual({ snapshot, replay: [] })
     const data = 'x'.repeat(65536)
     runtime.parts.output.terminalStreamConsumers.publish(ptyId, data, () => ({}))
@@ -146,24 +201,24 @@ it('isolates preview output, credit and presence by admitted document lifetime',
     direct.onStream(popout, { t: 'tp', c: 'terminalPreview:ack', p: { ptyId, bytes: 65536 } })
     expect(frames[1]).toEqual({ t: 'tp', c: 'terminalPreview:data', p: { type: 'resync', ptyId } })
     direct.onRetire(popout, 'replaced')
-    expect(runtime.hasRawTerminalViewSubscriber(ptyId)).toBe(false)
+    expect(runtime.parts.views.hasRawTerminalViewSubscriber(ptyId)).toBe(false)
     const next = { ...popout, id: crypto.randomUUID() }
     direct.onAdmit(next, () => true)
     await connect(next)
     direct.onRetire(popout, 'closed')
-    expect(runtime.hasRawTerminalViewSubscriber(ptyId)).toBe(true)
+    expect(runtime.parts.views.hasRawTerminalViewSubscriber(ptyId)).toBe(true)
     direct.onStream(next, { t: 'tp', c: 'terminalPreview:unsubscribe', p: { ptyId } })
-    expect(runtime.hasRawTerminalViewSubscriber(ptyId)).toBe(false)
+    expect(runtime.parts.views.hasRawTerminalViewSubscriber(ptyId)).toBe(false)
     await connect(next)
     previews.dispose()
-    expect(runtime.hasRawTerminalViewSubscriber(ptyId)).toBe(false)
+    expect(runtime.parts.views.hasRawTerminalViewSubscriber(ptyId)).toBe(false)
   } finally {
     previews.dispose()
     host.dispose()
   }
 })
 
-it('refuses main writes to a project window’s adopted PTY until late rows settle, after aborted quit, and never adopts a replaced shell', async () => {
+it('after a failed scan, only the restored project window can write to its surviving shell', async () => {
   const prevProvider = getLocalPtyProvider()
   const writes: [string, string][] = []
   const liveIds = new Set(['pty-second', 'pty-replaced'])
@@ -239,7 +294,6 @@ it('refuses main writes to a project window’s adopted PTY until late rows sett
   const main = document(1, 'main')
   const second = document(2, secondWindowKey)
   const signal = new AbortController().signal
-  const rowsReady = Promise.withResolvers<void>()
   let rowsLoaded = false
   const writeFrom = (binding: BackendDocumentBinding, id: string, data: string) =>
     host.direct.invoke(binding, 'pty:writeAccepted', { id, data, inputKind: 'driving' }, signal)
@@ -255,7 +309,7 @@ it('refuses main writes to a project window’s adopted PTY until late rows sett
       host.desktopTerminal
     )
     host.attachRuntime(runtime)
-    runtime.windowOwnership.setPorts({
+    runtime.parts.window.windowOwnership.setPorts({
       windows: {
         isLive: (k) => k === 'main' || k === secondWindowKey,
         isReady: (k) => k === 'main' || k === secondWindowKey,
@@ -273,8 +327,11 @@ it('refuses main writes to a project window’s adopted PTY until late rows sett
         listRegisteredWindowKeys: () => ['main', secondWindowKey]
       },
       catalog: {
-        waitForInitialRows: () => rowsReady.promise,
+        waitForInitialRows: async () => {
+          throw new Error('initial scan failed')
+        },
         getMembershipInput: () => ({
+          initialRowsAvailable: rowsLoaded,
           rows: rowsLoaded
             ? [
                 {
@@ -310,9 +367,8 @@ it('refuses main writes to a project window’s adopted PTY until late rows sett
         getMainActiveRepoId: () => null
       }
     })
-    // 1. Late project rows (missed beginRestore's 5s wait): never settles, nothing recorded, main refused even after rows arrive.
-    vi.useFakeTimers()
-    const makeProjectRestore = (): Parameters<typeof runtime.windowOwnership.beginRestore>[0] =>
+    const ownership = runtime.parts.window.windowOwnership
+    await ownership.beginRestore(
       Promise.resolve([
         {
           windowKey: secondWindowKey,
@@ -324,14 +380,9 @@ it('refuses main writes to a project window’s adopted PTY until late rows sett
           }
         }
       ])
-    const lateRestore = runtime.windowOwnership.beginRestore(makeProjectRestore())
-    await vi.advanceTimersByTimeAsync(5_000)
-    await lateRestore
-    vi.useRealTimers()
-    await runtime.windowOwnership.finishRestore(new Set(['main', secondWindowKey]))
-    expect(
-      runtime.windowOwnership.ownerOf(workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, worktreeId))
-    ).toBe('main')
+    )
+    await ownership.finishRestore(new Set(['main', secondWindowKey]))
+    expect(ownership.ownerOf(workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, worktreeId))).toBe('main')
 
     runtime.parts.registry.recordPtyWorktree('pty-second', worktreeId, {
       connected: true,
@@ -349,34 +400,22 @@ it('refuses main writes to a project window’s adopted PTY until late rows sett
     host.direct.onAdmit(main, () => true)
     host.desktopTerminal.onRuntimePtyAttached('pty-second', 'shell-2', provider)
     host.desktopTerminal.onRuntimePtyAttached('pty-replaced', 'shell-new', provider)
-    runtime.windowOwnership.settleOwners()
+    ownership.settleOwners()
 
     await expect(writeFrom(main, 'pty-second', 'before-rows')).resolves.toBe(false)
-    rowsLoaded = true
-    rowsReady.resolve()
-    await Promise.resolve()
-    await Promise.resolve()
+    await ownership.reconcileMembershipNow()
     expect(ptyOwnership.has('pty-second')).toBe(false)
-    await expect(writeFrom(main, 'pty-second', 'after-late-rows')).resolves.toBe(false)
-
-    // 2. Rows present during restore + cancelled quit + holder gate + direct saved-shell comparison.
-    await runtime.windowOwnership.beginRestore(makeProjectRestore())
-    await runtime.windowOwnership.finishRestore(new Set(['main', secondWindowKey]))
-    expect(
-      runtime.windowOwnership.ownerOf(workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, worktreeId))
-    ).toBe(secondWindowKey)
-
-    runtime.windowOwnership.freezeForQuit()
-    runtime.windowOwnership.settleOwners()
-    expect(ptyOwnership.has('pty-second')).toBe(false)
-
-    runtime.windowOwnership.resumeAfterQuitAborted()
-    // Settled, before second window is admitted: nothing recorded, main still refused.
-    expect(ptyOwnership.has('pty-second')).toBe(false)
-    await expect(writeFrom(main, 'pty-second', 'before-second')).resolves.toBe(false)
-
-    // Once second window is admitted: main is refused, only second window may write.
     host.direct.onAdmit(second, () => true)
+    await expect(writeFrom(second, 'pty-second', 'before-rows')).resolves.toBe(false)
+    ownership.freezeForQuit()
+    rowsLoaded = true
+    await ownership.reconcileMembershipNow()
+    expect(ownership.ownerOf(workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, worktreeId))).toBe(
+      secondWindowKey
+    )
+
+    await expect(writeFrom(second, 'pty-second', 'during-quit')).resolves.toBe(false)
+    ownership.resumeAfterQuitAborted()
     await expect(writeFrom(main, 'pty-second', 'still-main')).resolves.toBe(false)
     await expect(writeFrom(second, 'pty-second', 'from-second')).resolves.toBe(true)
     await expect(writeFrom(second, 'pty-replaced', 'wrong-shell')).resolves.toBe(false)
@@ -405,7 +444,6 @@ it('refuses main writes to a project window’s adopted PTY until late rows sett
     expect(admitted).toEqual([])
     adopted.dispose()
   } finally {
-    vi.useRealTimers()
     disposePtyIpc()
     host.dispose()
     setLocalPtyProvider(prevProvider)
@@ -413,5 +451,96 @@ it('refuses main writes to a project window’s adopted PTY until late rows sett
     ptyOwnership.delete('pty-replaced')
     ptyIncarnationById.delete('pty-second')
     ptyIncarnationById.delete('pty-replaced')
+  }
+})
+
+it('confines dashboard server controls to one attached terminal', () => {
+  const preview = new BackendServerPreview('sub', 'shown')
+  const frame = (opcode: TerminalStreamOpcode, streamId: number, terminal = 'shown') =>
+    encodeTerminalStreamFrame({
+      opcode,
+      streamId,
+      seq: 0,
+      payload: encodeTerminalStreamJson({
+        streamId: 1,
+        terminal,
+        client: { type: 'desktop', id: 'dashboard-preview:one' }
+      })
+    })
+  const input = frame(TerminalStreamOpcode.Input, 1)
+  expect(preview.control(input)).toBeNull()
+  expect(preview.control(frame(TerminalStreamOpcode.Subscribe, 0, 'other'))).toBeNull()
+  expect(preview.control(frame(TerminalStreamOpcode.Subscribe, 0))).toBeTruthy()
+  expect(preview.control(frame(TerminalStreamOpcode.Subscribe, 0))).toBeNull()
+  expect(preview.control(input)).toEqual(input)
+  expect(preview.control(frame(TerminalStreamOpcode.Input, 2))).toBeNull()
+  expect(preview.control(frame(TerminalStreamOpcode.ClaimViewport, 1))).toBeTruthy()
+  expect(preview.control(frame(TerminalStreamOpcode.Resize, 1))).toBeTruthy()
+  expect(preview.control(frame(TerminalStreamOpcode.SetOutputPaused, 1))).toBeNull()
+  expect(preview.control(frame(TerminalStreamOpcode.SnapshotRequest, 2))).toBeNull()
+  expect(preview.control(frame(TerminalStreamOpcode.Ack, 1))).toBeTruthy()
+  expect(preview.control(frame(TerminalStreamOpcode.Unsubscribe, 1))).toBeTruthy()
+  expect(preview.control(input)).toBeNull()
+  expect(preview.control(frame(TerminalStreamOpcode.Subscribe, 0))).toBeNull()
+})
+
+it('rings for a live approval but not when a replacement core restores it', async () => {
+  const userDataPath = mkdtempSync(join(tmpdir(), 'orca-approval-'))
+  const paneKey = makePaneKey('tab', '11111111-1111-4111-8111-111111111111')
+  paneKeyPtyId.set(paneKey, 'folder:demo@@pty')
+  const bells: string[] = []
+  try {
+    for (const restarted of [false, true]) {
+      const agentHookServer = new AgentHookServer()
+      const host = createBackendTerminalIpcHost()
+      const runtime = new OrcaRuntimeService(null, undefined, {
+        onTerminalSideEffects: (batch) => {
+          if (
+            host.desktopTerminal.sendTerminalSideEffects(batch) &&
+            batch.facts.some((fact) => fact.kind === 'bell')
+          ) {
+            bells.push(batch.ptyId)
+          }
+        }
+      })
+      const session = createPtyIpcSession({ runtime })
+      wirePtyIpcSession(session)
+      host.desktopTerminal.onInstalled(session)
+      host.getSettings = () => ({ terminalMainSideEffectAuthority: false })
+      host.direct.onAdmit(document(1, 'main'), () => restarted)
+      const cleanups: BackendServiceCleanup[] = []
+      try {
+        const publish = backendAgentStatusPublisher(() => {}, host)(agentHookServer, (cleanup) =>
+          cleanups.push(cleanup)
+        )
+        await agentHookServer.start({ userDataPath, env: 'production' })
+        publish(runtime)
+        if (restarted) {
+          expect(agentHookServer.getStatusSnapshot()).toMatchObject([
+            { state: 'blocked', restoredUnconfirmed: true }
+          ])
+          expect(bells).toEqual(['folder:demo@@pty'])
+        }
+        agentHookServer.ingestTerminalStatus({
+          paneKey,
+          payload: { agentType: 'droid', state: 'blocked', prompt: 'Review', toolName: 'Bash' }
+        })
+        if (!restarted) {
+          expect(bells).toEqual([])
+          host.direct.onAdmit(document(2, 'main'), () => true)
+          expect(agentHookServer.flushStatusPersistSync()).toBe(true)
+        }
+        expect(bells).toEqual(['folder:demo@@pty'])
+      } finally {
+        for (const cleanup of cleanups.toReversed()) {
+          await cleanup({ failed: false })
+        }
+        agentHookServer.stop()
+        host.dispose()
+      }
+    }
+  } finally {
+    paneKeyPtyId.delete(paneKey)
+    rmSync(userDataPath, { recursive: true, force: true })
   }
 })

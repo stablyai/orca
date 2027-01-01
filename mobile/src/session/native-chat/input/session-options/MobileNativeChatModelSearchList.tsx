@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { FlatList, Keyboard, StyleSheet, View } from 'react-native'
 import { MobileSearchField } from '../../../../components/controls/MobileSearchField'
 import { MobileNoMatchState } from '../../../../components/feedback/MobileStateView'
@@ -10,13 +10,13 @@ import { useMobileColorScheme } from '../../../../theme/use-mobile-color-scheme'
 import type {
   SessionOptionDescriptor,
   SessionOptionValue
-} from '../../../../../../src/shared/native-chat/input/native-chat-session-options'
-import { modelPickerSections } from '../../../../../../src/shared/agent-session/options/model-catalog/legacy-agent-models'
-import { nativeChatSessionChoiceLabel } from '../../../../../../src/shared/native-chat/input/session-options/native-chat-session-option-labels'
+} from '#shared/native-chat/input/native-chat-session-options'
+import { modelPickerSections } from '#shared/agent-session/options/model-catalog/legacy-agent-models'
+import { nativeChatSessionChoiceLabel } from '#shared/native-chat/input/session-options/native-chat-session-option-labels'
 import {
   nativeChatModelSearchIndex,
   nativeChatModelSearchMatcher
-} from '../../../../../../src/shared/native-chat/input/session-options/native-chat-model-search'
+} from '#shared/native-chat/input/session-options/native-chat-model-search'
 import { mobileNativeChatSessionOptionSay } from './native-chat-session-option-copy'
 import {
   browsedSelectItems,
@@ -24,6 +24,9 @@ import {
   selectListItemKey,
   type SelectListItem
 } from './MobileNativeChatSessionOptionRows'
+import { dragDismissesKeyboard } from '../../../../platform/keyboard/drag-dismisses-keyboard'
+import { SearchScroll } from '../../../../components/list/SearchScroll'
+import { SheetTopFade } from '../../../../components/bottom-drawer/sheet-top-fade'
 
 // More than fits one sheet gets a search field; more than two sheets opens on it.
 const SEARCH_FROM = 11
@@ -45,11 +48,14 @@ export function MobileNativeChatModelSearchList({
   model,
   disabled,
   moreChoices,
+  updateRow,
   onSetOption
 }: {
   model: SessionOptionDescriptor
   disabled: boolean
   moreChoices: { shown: boolean; onToggle: () => void }
+  /** The row for models a newer CLI would bring, or null when none match the search. */
+  updateRow?: (query: string) => React.JSX.Element | null
   onSetOption: (value: SessionOptionValue) => void
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
@@ -57,6 +63,7 @@ export function MobileNativeChatModelSearchList({
   const t = useMobileTranslation()
   const say = mobileNativeChatSessionOptionSay(t)
   const [query, setQuery] = useState('')
+  const list = useRef<FlatList<SelectListItem>>(null)
   // Decided on arrival, so a listing that grows mid-visit never raises the keyboard.
   const [autoFocus] = useState(() => browsableCount(model) >= FOCUS_FROM)
   const choices = model.kind.type === 'select' ? model.kind.choices : []
@@ -83,6 +90,8 @@ export function MobileNativeChatModelSearchList({
     Keyboard.dismiss()
     onSetOption(value)
   }
+  const update = updateRow?.(query)
+  const noMatch = items.length === 0 && !update
   const only = matches && items.length === 1 ? items[0] : undefined
   return (
     <>
@@ -99,35 +108,42 @@ export function MobileNativeChatModelSearchList({
         }}
         style={styles.search}
       />
-      {items.length === 0 ? (
-        <MobileNoMatchState
-          message={t('chat.sessionOptionPickers.noModelsMatch', 'No models match “{{query}}”', {
-            query: query.trim()
-          })}
-          onClear={() => setQuery('')}
-        />
-      ) : (
-        <FlatList
-          data={items}
-          extraData={`${colorScheme}:${Boolean(matches)}`}
-          keyExtractor={selectListItemKey}
-          // Rows are built as they scroll in, so a broad search over hundreds of models stays cheap.
-          renderItem={({ item }) =>
-            selectItemRow(
-              model,
-              item,
-              { disabled, onSetOption: pick, moreChoices, showLegacyTag: Boolean(matches) },
-              t
-            )
-          }
-          ItemSeparatorComponent={RowSeparator}
-          style={styles.group}
-          initialNumToRender={16}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-          showsVerticalScrollIndicator={false}
-        />
-      )}
+      <SheetTopFade list={list} />
+      <FlatList
+        ref={list}
+        data={items}
+        extraData={`${colorScheme}:${Boolean(matches)}`}
+        keyExtractor={selectListItemKey}
+        // Rows are built as they scroll in, so a broad search over hundreds of models stays cheap.
+        renderItem={({ item }) =>
+          selectItemRow(
+            model,
+            item,
+            { disabled, onSetOption: pick, moreChoices, showLegacyTag: Boolean(matches) },
+            t
+          )
+        }
+        ItemSeparatorComponent={RowSeparator}
+        style={[styles.group, noMatch && styles.noMatch]}
+        contentContainerStyle={noMatch && styles.noMatch}
+        initialNumToRender={16}
+        keyboardShouldPersistTaps="handled"
+        {...dragDismissesKeyboard()}
+        showsVerticalScrollIndicator={false}
+        // Inside the list, so it stays mounted and comes back to its place.
+        ListEmptyComponent={
+          noMatch ? (
+            <MobileNoMatchState
+              message={t('chat.sessionOptionPickers.noModelsMatch', 'No models match “{{query}}”', {
+                query: query.trim()
+              })}
+              onClear={() => setQuery('')}
+            />
+          ) : undefined
+        }
+      />
+      <SearchScroll query={query} list={list} />
+      {update}
     </>
   )
 }
@@ -145,13 +161,15 @@ const stylesSheet = themedStyleSheet((colors) => ({
   group: {
     flexGrow: 0,
     flexShrink: 1,
-    borderRadius: radii.surface,
+    borderRadius: radii.group,
     backgroundColor: colors.sheetGroup,
     overflow: 'hidden'
   },
+  noMatch: { flexGrow: 1, backgroundColor: 'transparent' },
   separator: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.borderSubtle,
-    marginLeft: LIST_ROW_PADDING
+    backgroundColor: colors.separator,
+    marginLeft: LIST_ROW_PADDING,
+    marginRight: spacing.lg
   }
 }))

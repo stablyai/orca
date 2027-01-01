@@ -5,7 +5,7 @@ import type {
   FederationRelayItemRow
 } from '../db/orchestration-records'
 import { OrchestrationError } from '../orchestration-error'
-import { ORCHESTRATION_FEDERATION_LIFECYCLE_SETTLEMENT_PROTOCOL_VERSION } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { ORCHESTRATION_FEDERATION_LIFECYCLE_SETTLEMENT_PROTOCOL_VERSION } from '#shared/orchestration/orchestration-runtime-capabilities'
 import { parseFederatedWorkerReportOutcome } from './federated-worker-report-outcome'
 
 export type FederationRelayAcknowledgment = {

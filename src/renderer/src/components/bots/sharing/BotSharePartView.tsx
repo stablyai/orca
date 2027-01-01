@@ -4,9 +4,9 @@ import { type BotRef, useStableBotRef } from '@/lib/bot-hosts'
 import { Loader2 } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { BotSharePartFile } from '../../../../../shared/bots/sharing/bot-package'
+import type { BotSharePartFile } from '#shared/bots/sharing/bot-package'
+import { botShareFlagLabel } from '#shared/bots/sharing/bot-share-flag-copy'
 import { botShareErrorMessage } from './bot-share-error-copy'
-import { botShareFlagLabel } from './bot-share-flags'
 import { viewBotSharePart } from './bot-share-rpc'
 import { BotShareFlagNote } from './BotShareRows'
 
@@ -61,7 +61,7 @@ function FileBody({ file }: { file: Pick<BotSharePartFile, 'text' | 'flags'> }):
       <NumberedText text={file.text} flags={file.flags} />
       {kinds.map((kind) => (
         <BotShareFlagNote key={kind} kind={kind === 'secret' ? 'secret' : 'warning'}>
-          {botShareFlagLabel(kind)}
+          {botShareFlagLabel(kind, t)}
         </BotShareFlagNote>
       ))}
     </>

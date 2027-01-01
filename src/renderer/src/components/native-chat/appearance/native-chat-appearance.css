@@ -151,6 +151,8 @@
 
 /* Text starts at the composer's edge: the lane gutter minus the scroller's own gutter (outer - 100%). */
 .native-chat-transcript-inset {
+  --native-chat-end-room: calc(var(--spacing) * 8 + var(--native-chat-worker-chip-room, 0px));
+  padding-bottom: var(--native-chat-end-room);
   --chat-lane-half: calc((100% - var(--chat-content-max-width)) / 2);
   --chat-lane-start: max(
     0px,
@@ -161,10 +163,38 @@
   padding-right: var(--chat-lane-start);
 }
 
+/* Keep room even when the question scrolls into view so the viewport edge stays stable. */
+[data-transcript-controls]:has([data-native-chat-needs-you-island]) .native-chat-transcript-inset {
+  --native-chat-end-room: calc(var(--spacing) * 13 + var(--native-chat-worker-chip-room, 0px));
+}
+
 /* The message rail overlays the physical right edge, so only that side keeps its clearance. */
 @container native-chat-scroll (width >= 512px) {
   .native-chat-transcript-inset {
     padding-right: max(calc(var(--spacing) * 9), var(--chat-lane-half));
+  }
+}
+
+/* Keep the live line at its resting inset as new rows scroll underneath it. */
+[data-native-chat-following-growth]
+  [data-native-chat-transcript-column]
+  > [data-native-chat-activity-line][data-state='closed']:last-child {
+  --line-inset: var(--native-chat-end-room, calc(var(--spacing) * 6));
+  position: sticky;
+  bottom: var(--line-inset);
+  z-index: 1;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: calc(var(--spacing) * -4) 0 calc(-1 * var(--line-inset));
+    z-index: -1;
+    background: linear-gradient(
+      to bottom,
+      transparent,
+      var(--chat-canvas) calc(var(--spacing) * 4)
+    );
+    pointer-events: none;
   }
 }
 
@@ -196,6 +226,13 @@
 [data-native-chat-scroll]:has(> .native-chat-transcript-inset) {
   --native-chat-dock-gap: calc(var(--spacing) * 2);
   height: calc(100% + var(--native-chat-dock-gap));
+}
+
+/* The loading line stands where the fade would dim it, so the fade keeps to the gap below. */
+[data-native-chat-scroll]:has(
+  > .native-chat-transcript-inset > [data-native-chat-latest-loading]:not(:empty)
+) {
+  --native-chat-dock-fade: var(--native-chat-dock-gap);
 }
 
 /* As does a bot item's comment box below its page. */
@@ -367,6 +404,48 @@
   animation-timeline: scroll(self);
 }
 
+/* High contrast drops the glow. */
+@media not (forced-colors: active) {
+  .native-chat-needs-you-glow {
+    isolation: isolate;
+  }
+
+  .native-chat-needs-you-glow::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: -1;
+    height: calc(var(--spacing) * 16);
+    max-height: 100%;
+    border-radius: inherit;
+    pointer-events: none;
+    background: radial-gradient(
+      calc(var(--spacing) * 44) 100% at 100% 0,
+      color-mix(in srgb, var(--text-link, var(--callout-note)) 7%, transparent),
+      transparent
+    );
+  }
+}
+
+/* A short pane gives the roomier spacing back to the answers. */
+@container (height < 520px) {
+  .native-chat-question-card-label {
+    padding-top: calc(var(--spacing) * 2.5);
+  }
+
+  .native-chat-question-card-question {
+    padding-top: calc(var(--spacing) * 1.5);
+  }
+
+  .native-chat-question-card-options [data-native-chat-question-option] {
+    padding-block: calc(var(--spacing) * 1.75);
+  }
+
+  .native-chat-question-card-footer {
+    padding-bottom: calc(var(--spacing) * 2);
+  }
+}
+
 .native-chat-question-card-scroll {
   scroll-timeline: --native-chat-question-scroll block;
   /* Keep the active editing line and caret clear of the pinned footer edge while scrolling. */
@@ -383,4 +462,25 @@
 .native-chat-question-card-footer {
   animation: native-chat-scroll-shadow linear both;
   animation-timeline: --native-chat-question-scroll;
+}
+
+[data-native-chat-scroll]:active-view-transition-type(list-fold) {
+  &::view-transition-group(*) {
+    animation-duration: 340ms;
+    animation-timing-function: cubic-bezier(0.5, 0, 0.25, 1);
+  }
+
+  &::view-transition-old(*):only-child,
+  &::view-transition-old(root) {
+    animation-duration: 155ms;
+    animation-timing-function: ease-out;
+  }
+
+  &::view-transition-new(*):only-child,
+  &::view-transition-new(root) {
+    animation-delay: 85ms;
+    animation-duration: 255ms;
+    animation-timing-function: ease-in-out;
+    animation-fill-mode: both;
+  }
 }

@@ -1,7 +1,7 @@
 import { readStreamedSessionDocument } from '../../transcripts/session-document-stream'
 import { openTranscriptReadStream } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
-import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { FileWithMtime, SessionAccumulator } from '../../session-scanner-types'
 import type { TranscriptMessageSink } from '../../transcripts/session-transcript-consumers'
 import {
@@ -16,8 +16,8 @@ import {
   type DecodedSessionMessage
 } from '../../transcripts/session-decoded-message'
 import { asRecord } from '../../parsing/session-record-fields'
-import { extractString } from '../../../../shared/text/trimmed-string'
-import { ownRetainedString } from '../../../../shared/text/own-retained-string'
+import { extractString } from '#shared/text/trimmed-string'
+import { ownRetainedString } from '#shared/text/own-retained-string'
 import { extractContentText } from '../../parsing/session-scanner-text-normalization'
 import { numberValue } from '../../parsing/session-scanner-token-values'
 
@@ -92,7 +92,7 @@ function firstDevinMetricValue(
   return 0
 }
 
-export function consumeDevinSessionStep(accumulator: SessionAccumulator, step: unknown): void {
+function consumeDevinSessionStep(accumulator: SessionAccumulator, step: unknown): void {
   const stepRecord = asRecord(step)
   if (!stepRecord) {
     return
@@ -144,7 +144,7 @@ export function consumeDevinSessionStep(accumulator: SessionAccumulator, step: u
   addDecodedSessionMessage(accumulator, message)
 }
 
-export async function parseDevinSessionDocument(
+async function parseDevinSessionDocument(
   file: FileWithMtime,
   bytes: AsyncIterable<Buffer>,
   platform: NodeJS.Platform,

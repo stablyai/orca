@@ -2,20 +2,26 @@ import {
   isReleaseChannel,
   normalizeTagToVersion,
   type ReleaseChannel
-} from '../../../shared/updater/release-channel'
-import { normalizeUpdateDelayDays, updateDelayDaysToMs } from '../../../shared/updater/update-delay'
-import type { DelayedUpdate, UpdateCheckOptions } from '../../../shared/updater/update-status-types'
-import type { UpdaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
-import type { RemoteServerUpdateInstallMode } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
-import { REMOTE_SERVER_UPDATE_PINNED_CAPABILITY } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
-import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/updater/release-channel'
+import { normalizeUpdateDelayDays, updateDelayDaysToMs } from '#shared/updater/update-delay'
+import type { DelayedUpdate, UpdateCheckOptions } from '#shared/updater/update-status-types'
+import type { UpdaterCodedMessage } from '#shared/updater/updater-failure-copy'
+import type {
+  RemoteServerUpdateDistribution,
+  RemoteServerUpdateInstallMode
+} from '#shared/remote-runtime/host-catalog/remote-server-update'
+import { REMOTE_SERVER_UPDATE_PINNED_CAPABILITY } from '#shared/remote-runtime/host-catalog/remote-server-update'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { getActiveTeamCapabilities } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import type { UpdateCheckVariant } from '../lifecycle/updater-types'
 import { getEmergencyUpdateFloor } from './updater-emergency-policy'
 import { compareVersions, isValidVersion } from './updater-fallback'
 import { fetchLatestStableReleaseTag } from './updater-latest-stable-release'
-import { fetchNewerReleaseTagsWithReadiness } from './updater-prerelease-feed'
+import {
+  fetchNewerReleaseTagsWithReadiness,
+  REMOTE_SERVER_FEED_WAIT_MS
+} from './updater-prerelease-feed'
 import { toDelayedUpdate } from './updater-release-delay'
 import {
   applyEmergencyUpdateFloor,
@@ -25,8 +31,7 @@ import {
   type TeamUpdatePolicy
 } from './updater-release-policy'
 import {
-  isLinuxHeadlessServerTarget,
-  ORCA_SERVER_SHA256SUMS_ASSET,
+  getRemoteServerRequiredAsset,
   probeRemoteServerTagReadiness,
   type PlatformManifestStatus
 } from './updater-release-readiness'
@@ -48,6 +53,7 @@ export type RemoteServerTargetInfo = {
   currentVersion: string
   hostPlatform?: NodeJS.Platform
   installMode?: RemoteServerUpdateInstallMode
+  distribution?: RemoteServerUpdateDistribution
 }
 
 export type RemoteServerReleaseResolution =
@@ -62,7 +68,7 @@ export type RemoteServerReleaseDeps = {
   fetchLatestStableTag?: typeof fetchLatestStableReleaseTag
   probeTagReadiness?: (
     tag: string,
-    target: Pick<RemoteServerTargetInfo, 'hostPlatform' | 'installMode'>,
+    target: Pick<RemoteServerTargetInfo, 'hostPlatform' | 'installMode' | 'distribution'>,
     signal?: AbortSignal
   ) => Promise<PlatformManifestStatus>
   now?: () => number
@@ -243,6 +249,7 @@ export async function resolveRemoteServerReleaseTarget(
   const probeManifestStatus = (tag: string, signal?: AbortSignal) =>
     probeReadiness(tag, target, signal)
   const fetchTags = deps.fetchReleaseTags ?? fetchNewerReleaseTagsWithReadiness
+  const requiredAsset = getRemoteServerRequiredAsset(target)
   const result = await fetchTags(currentVersion, 1, {
     includePrerelease: selection.includePrerelease,
     ...(selection.isPerfCheck ? { releaseFilter: 'perf' as const } : {}),
@@ -252,9 +259,10 @@ export async function resolveRemoteServerReleaseTarget(
       : {}),
     probeManifestStatus,
     ...(target.hostPlatform ? { platform: target.hostPlatform } : {}),
-    ...(isLinuxHeadlessServerTarget(target) ? { requiredAsset: ORCA_SERVER_SHA256SUMS_ASSET } : {}),
+    ...(requiredAsset ? { requiredAsset } : {}),
     skipDaemonProtocolHold: true,
     failOnHistoryError: true,
+    feedWaitMs: REMOTE_SERVER_FEED_WAIT_MS,
     signal: deps.signal
   })
   const unavailable = (): RemoteServerReleaseResolution =>

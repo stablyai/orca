@@ -1,5 +1,5 @@
-import type { PluginStatusBarItemPatch } from '../../../shared/plugins/contributions/plugin-status-bar-item-contribution'
-import type { PluginStatusBarOverrides } from '../../../shared/plugins/contributions/plugin-status-bar-state'
+import type { PluginStatusBarItemPatch } from '#shared/plugins/contributions/plugin-status-bar-item-contribution'
+import type { PluginStatusBarOverrides } from '#shared/plugins/contributions/plugin-status-bar-state'
 
 /** Which install of a plugin set the changes: a new folder, manifest (an update) or dev code
  *  edit (a worker restart) starts over. */

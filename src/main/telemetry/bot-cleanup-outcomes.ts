@@ -1,6 +1,5 @@
 // Non-throwing desktop telemetry tracker for scheduled bot workspace cleanup runs.
-import type * as S from '../../shared/telemetry/schemas/telemetry-bot-outcome-schemas'
-import { getEventSamplingSessionGeneration } from './event-sampling'
+import type * as S from '#shared/telemetry/schemas/telemetry-bot-outcome-schemas'
 import { canEmit, clamp, emit, safe, sumReasons } from './bot-outcomes'
 
 type ClnF = S.BotWorkspaceCleanupFailureReason
@@ -10,7 +9,6 @@ type Out = { outcome: string; keepCause?: string; keptOnRecheck?: boolean }
 export type BotCleanupKeptRow = RowId & { reason?: string; keepCause?: string }
 export type BotCleanupResultRow = { ref: RowId; reason: string; outcome: Out }
 
-const M64 = 0xffff_ffff_ffff_ffffn
 const stages = new WeakMap<object, ClnF | 'aborted'>()
 const K_GRPS = [
   ['bot_storage_unverified', 'bot-storage-unverified'],
@@ -29,19 +27,11 @@ export const tagCleanupFailure = <T extends object>(o: T, st: ClnF | 'aborted'):
   stages.set(o, st),
   o
 )
-function hashRow(s: string): bigint {
-  let h = 0xcbf29ce484222325n
-  for (let i = 0; i < s.length; i += 1) {
-    h = ((h ^ BigInt(s.charCodeAt(i))) * 0x100000001b3n) & M64
-  }
-  return ((h ^ (h >> 30n)) * 0xbf58476d1ce4e5b9n) & M64
-}
-type BotStore = { getBots?: () => readonly unknown[] }
+type BotStore = { getBots: () => readonly unknown[] }
 export const hasBotCleanupScope = (s: BotStore, rules: Iterable<string>) =>
-  Boolean(s.getBots?.().length) && [...rules].some((k) => k.includes(':botWorkspaces:{'))
+  s.getBots().length > 0 && [...rules].some((k) => k.includes(':botWorkspaces:{'))
 type R = readonly { reason: string }[]
 export function createBotWorkspaceCleanupTracker() {
-  let last: { gen: number; count: number; hXor: bigint; hSum: bigint } | null = null
   return (
     trigger: string,
     only: unknown,
@@ -57,31 +47,26 @@ export function createBotWorkspaceCleanupTracker() {
     if (only || !tr || !canEmit('bot_workspace_cleanup_run')) {
       return
     }
-    const gen = getEventSamplingSessionGeneration()
-    last = last?.gen === gen ? last : null
     const rs = new Map<ClnF, number>()
     let [rm, ar, kp, fl, sRem, ab] = [0, 0, 0, 0, 0, 0]
-    let [hXor, hSum] = [0n, 0n]
     let keepR: KeepR | 'multiple' | undefined
-    const noteK = (id: RowId, cause: string | undefined, rec: boolean) => {
+    const noteK = (cause: string | undefined) => {
       kp += 1
       const m = (cause ? KEEP_MAP.get(cause) : undefined) ?? 'other'
       keepR = keepR === undefined || keepR === m ? m : 'multiple'
-      const h = hashRow(`${id.executionHostId ?? ''}\0${id.worktreeId}\0${cause ?? ''}\0${+rec}`)
-      ;[hXor, hSum] = [hXor ^ h, (hSum + h) & M64]
     }
     for (const r of keptRows) {
       if (r.reason === 'bot-workspace' || (!r.reason && r.keepCause?.startsWith('bot-'))) {
-        noteK(r, r.keepCause, false)
+        noteK(r.keepCause)
       }
     }
-    for (const { ref, reason, outcome: o } of res) {
+    for (const { reason, outcome: o } of res) {
       if (reason !== 'bot-workspace') {
         continue
       }
       const st = stages.get(o)
       if (o.outcome === 'kept') {
-        noteK(ref, o.keepCause, Boolean(o.keptOnRecheck))
+        noteK(o.keepCause)
       } else if (o.outcome === 'removed' || o.outcome === 'archived') {
         ;[rm, ar] = o.outcome === 'removed' ? [rm + 1, ar] : [rm, ar + 1]
       } else if (st === 'aborted') {
@@ -100,23 +85,16 @@ export function createBotWorkspaceCleanupTracker() {
       rs.set('pass_failed', (rs.get('pass_failed') ?? 0) + left)
     }
     const [d, s] = [rm + ar, rm + ar + kp + fl]
-    if (!s && (!failPass || stop || !safe(botScope))) {
-      last = stop ? last : null
+    // Omit no-op and held-only passes; keep every removal, archive, and failure.
+    if (!d && !fl && (s > 0 || !failPass || stop || !safe(botScope))) {
       return
     }
-    const [held, dg] = [s > 0 && !d && !fl && kp > 0, { gen, count: kp, hXor, hSum }]
-    const same = last && last.count === kp && last.hXor === hXor && last.hSum === hSum
-    if (held && (stop || same)) {
-      return
-    }
-    const result: 'failed' | 'partial' | 'success' | 'held' =
-      !s || (fl && !d) ? 'failed' : fl ? 'partial' : d ? 'success' : 'held'
+    const result: 'failed' | 'partial' | 'success' =
+      !s || (fl && !d) ? 'failed' : fl ? 'partial' : 'success'
     const fEx = !s ? { reason: 'pass_failed' as const } : fl ? sumReasons(rs, 'removal_failed') : {}
     const [candidates, removed, archived, kept, failed] = [s, rm, ar, kp, fl].map(clamp)
     const p = { trigger: tr, result, candidates, removed, archived, kept, failed, ...fEx }
     const kEx = keepR ? { keep_reason: keepR } : {}
-    if (emit('bot_workspace_cleanup_run', { ...p, ...kEx })) {
-      last = held ? dg : null
-    }
+    emit('bot_workspace_cleanup_run', { ...p, ...kEx })
   }
 }

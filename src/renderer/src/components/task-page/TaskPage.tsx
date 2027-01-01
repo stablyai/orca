@@ -110,7 +110,17 @@ function useTaskPageGroups(): TaskPageGroups {
     codeHostDetail
   })
   const {
+    jiraSavedFilterState,
+    jiraFavouriteState,
+    jiraQuickFilterState,
+    jiraSearch,
+    jiraView,
+    jiraLoad
+  } = useTaskPageJiraListState(source)
+  const { linearTeams, jiraProjectList } = useTaskPageProviderMetadata({ ...source, jiraLoad })
+  const {
     linearAttachments,
+    linearTeamChoice,
     linearIssueList,
     linearFilterState,
     linearProjectList,
@@ -119,21 +129,13 @@ function useTaskPageGroups(): TaskPageGroups {
     linearBoardDrag,
     linearRequests,
     linearCustomViews
-  } = useTaskPageLinearViewState(source)
+  } = useTaskPageLinearViewState({ ...source, linearTeams })
   const linearNavigation = useTaskPageLinearContextActions({
     linearDetail,
     linearView,
     linearProject,
     linearCustomViews
   })
-  const {
-    jiraSavedFilterState,
-    jiraFavouriteState,
-    jiraQuickFilterState,
-    jiraSearch,
-    jiraView,
-    jiraLoad
-  } = useTaskPageJiraListState(source)
   useTaskPageResumeRestoration({
     ...source,
     githubSearch,
@@ -146,10 +148,10 @@ function useTaskPageGroups(): TaskPageGroups {
     linearCustomViews,
     jiraSearch
   })
-  const { linearTeams, jiraProjectList } = useTaskPageProviderMetadata(source)
   const gitlabList = useTaskPageGitLabLoading({ ...source, gitlabFetch, githubLoad })
   const { linearTeamPicker, activeLinearList } = useTaskPageLinearListSelection({
     ...source,
+    linearTeamChoice,
     linearIssueList,
     linearProject,
     linearCustomViews,
@@ -164,6 +166,7 @@ function useTaskPageGroups(): TaskPageGroups {
     activeLinearList
   })
   const linearListPage = useTaskPageLinearListProjection({
+    ...source,
     linearIssueList,
     linearView,
     linearProject,
@@ -237,7 +240,10 @@ function useTaskPageGroups(): TaskPageGroups {
   const githubIssueActions = useTaskPageGitHubIssueCreation({
     githubLoad,
     codeHostDetail,
-    newGitHubIssue
+    newGitHubIssue,
+    githubSearch,
+    repoScope,
+    githubMutations
   })
   const linearProjectActions = useTaskPageLinearProjectCreation({
     ...source,
@@ -333,6 +339,7 @@ function useTaskPageGroups(): TaskPageGroups {
     detailPage,
     linearDetail,
     linearAttachments,
+    linearTeamChoice,
     linearIssueList,
     linearFilterState,
     linearProjectList,

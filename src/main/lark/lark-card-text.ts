@@ -22,7 +22,10 @@ function cardLinkHref(rec: LarkRawRecord): string | undefined {
   if (rec.tag === 'a') {
     return asLarkString(rec.href)
   }
-  if (rec.tag !== 'button') {
+  if (rec.tag === 'column_set' || rec.tag === 'column') {
+    return asLarkString(asLarkRecord(asLarkRecord(rec.action)?.multi_url)?.url)
+  }
+  if (rec.tag !== 'button' && rec.tag !== 'interactive_container') {
     return undefined
   }
   const behaviors = Array.isArray(rec.behaviors) ? rec.behaviors.map(asLarkRecord) : []

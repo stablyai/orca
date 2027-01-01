@@ -13,13 +13,15 @@ export type NativeChatAgentProfile = {
   skillSourceOwner: AgentType
   /** The agent reports and invokes each skill under this prefix, e.g. Pi's `skill:<name>`. */
   skillNamePrefix?: string
+  /** OpenCode 2 invokes the folder ID and uses the frontmatter name only for display. */
+  skillIdFromDirectory?: true
   /** Other agents whose own skill folders, though not their plugins, this agent also reads. */
   readsSkillFoldersOf?: readonly AgentType[]
   /** Other agents whose project skill folders, but not home ones, this agent also reads. */
   readsProjectSkillFoldersOf?: readonly AgentType[]
   /** The agent never reads the shared `.agents/skills` roots (owner null). */
   skipsSharedSkillFolders?: true
-  /** OpenCode 1.x reports some skills as commands; 2.x reports none. Keep folder scans for running chats. */
+  /** Keep folder scans when a session omits skills or reports them as commands. */
   keepsScannedSkills?: true
   /** The agent's own harness expands a slash command out of the message text, so
    *  the chat host claims only the commands it implements itself. */
@@ -29,9 +31,11 @@ export type NativeChatAgentProfile = {
   textDrivenCommands?: readonly string[]
   /** The agent's own /goal resumes a paused goal with `/goal resume`. */
   resumesOwnGoal?: true
+  /** Built-in commands that take a task or skill prompt; picking one inserts it instead of sending bare. */
+  insertOnPickCommands?: readonly string[]
 }
 
-// Both lines read `.claude/skills` beside their own folders, and 2.x reports no skill as a command.
+// Both lines read `.claude/skills` beside their own folders.
 const OPENCODE_PROFILE: NativeChatAgentProfile = {
   skillPrefix: '/',
   skillSourceOwner: 'opencode',
@@ -69,14 +73,27 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     skillSourceOwner: 'cursor',
     readsSkillFoldersOf: ['claude', 'codex', 'grok']
   },
-  opencode2: OPENCODE_PROFILE,
+  opencode2: { ...OPENCODE_PROFILE, skillIdFromDirectory: true },
   // agy reports its skills as commands; installed skills stay listed as skills beside them.
   // agy also reads Gemini CLI's `~/.gemini/skills` (its chat homes link it).
   antigravity: {
     skillPrefix: '/',
     skillSourceOwner: 'antigravity',
     readsSkillFoldersOf: ['gemini'],
-    keepsScannedSkills: true
+    keepsScannedSkills: true,
+    insertOnPickCommands: [
+      'swarm',
+      'teamwork',
+      'boost',
+      'browser',
+      'schedule',
+      'grill-me',
+      'learn',
+      'plan',
+      'agy-customizations',
+      'antigravity-guide',
+      'run-workflow'
+    ]
   },
   grok: {
     skillPrefix: '/',
@@ -123,6 +140,7 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
   // Orca knows no skill folders of theirs; their sessions report what they load as commands.
   kilo: null,
   'mimo-code': null,
+  'minimax-code': null,
   // OMP expands `/skill:<name>` from its own roots, `.agents/skills`, and project folders of
   // Claude, Codex, and OpenCode; once a session reports commands, that list stays authoritative.
   omp: {
@@ -155,7 +173,11 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     skillPrefix: '/',
     skillSourceOwner: 'codebuddy'
   },
-  muse: null,
+  // Muse loads skills from `~/.config/muse/skills` and shared `.agents/skills`.
+  muse: {
+    skillPrefix: '/',
+    skillSourceOwner: 'muse'
+  },
   // DSH's ACP has no slash protocol, but its own pre-step expands a `/name` from the message text.
   dsh: {
     skillPrefix: '/',
@@ -163,8 +185,21 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     keepsScannedSkills: true,
     expandsSlashCommandsFromText: true
   },
-  // Orca knows no Qoder CN skill folders yet; live sessions report their own commands.
-  'qoder-cn': null
+  // Qoder CN reports skills as commands and reads project `.qoder/skills`; its `~/.qoder-cn/skills` is not scanned.
+  'qoder-cn': {
+    skillPrefix: '/',
+    skillSourceOwner: 'qoder-cn',
+    readsProjectSkillFoldersOf: ['qoder'],
+    keepsScannedSkills: true
+  },
+  // ZCode expands slash commands and skills from `.zcode`, `.agents/skills`, and `.claude/skills`.
+  zcode: {
+    skillPrefix: '/',
+    skillSourceOwner: 'zcode',
+    readsSkillFoldersOf: ['claude'],
+    keepsScannedSkills: true,
+    expandsSlashCommandsFromText: true
+  }
 }
 
 /** Whether `skill` under `source` reaches `profile`'s agent: shared roots unless the profile sets

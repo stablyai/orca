@@ -5,21 +5,21 @@ import { readFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   CONNECTOR_TURN_ORIGINS,
   ConnectorConversation,
   ConnectorFailure,
   type ConnectorEvent
-} from '../../shared/connectors/connector-cloud-contract'
-import { ConnectorWorkLink } from '../../shared/connector-work-link-contract'
+} from '#shared/connectors/connector-cloud-contract'
+import { ConnectorWorkLink } from '#shared/connectors/connector-work-link-contract'
 import { CoalescingFileWriter } from '../filesystem/coalescing-file-writer'
 import { removeStaleDurableWriteTempFiles } from '../filesystem/durable-file-write'
 import {
   removeStaleOwnerOnlyStaging,
   writeOwnerOnlyFileDurable
 } from '../filesystem/owner-only-durable-file-write'
-import { isFileMissing } from '../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 type TurnEnded = Extract<ConnectorEvent, { kind: 'turn-ended' }>
 

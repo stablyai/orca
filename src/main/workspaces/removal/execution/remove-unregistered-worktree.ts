@@ -8,13 +8,13 @@ import {
 } from '../../../runtime/workspaces/removal/removed-local-worktree-proof'
 import { dropOrcaCreatedAgentTrustForRemovedWorktree } from '../../../runtime/workspaces/removal/worktree-removal-agent-trust-cleanup'
 import { usesNativeWindowsRemoval } from '../../../git/worktrees/removal/windows-worktree-removal'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import type { LocalProjectWorktreeGitOptions } from '../../execution-host/project-runtime-git-options'
-import { preservedBranchCleanupScopeKey } from '../../../../shared/git/branches/preserved-branch-cleanup'
+import { preservedBranchCleanupScopeKey } from '#shared/git/branches/preserved-branch-cleanup'
 import {
   assertWorktreeDoesNotContainRegisteredWorktree,
   canCleanupUnregisteredOrcaWorktreeDirectory,
@@ -33,9 +33,11 @@ import {
   type ProvenOrphanCheckoutGuard
 } from '../worktree-removal-gitdir-identity'
 import { clearFailedWorktreeRemovalRecord } from '../worktree-removal-table'
+import { shouldDeleteWorkspaceBranch } from '../should-delete-workspace-branch'
 import { cleanupUnusedWorktreePushTargetRemote } from '../../../git/remotes/worktree-push-target-reconciliation'
 import { notifyWorktreesChanged } from '../../catalog/worktree-change-notifications'
 import { invalidateAuthorizedRootsCache } from '../../authorized-roots/registered-worktree-roots-cache'
+import { verifyLocalWorktreeCompanions } from './registered-local-worktree-purge'
 import type { RemoveWorktreeArgs, WorktreeRemovalContext } from './worktree-removal-request'
 import { preservedBranchCleanupByScope } from './preserved-branch-cleanup'
 import {
@@ -58,17 +60,17 @@ type UnregisteredRemoval = {
   localWorktreeGitOptions: LocalProjectWorktreeGitOptions
 }
 
-export async function removeUnregisteredWorktree(
-  context: WorktreeRemovalContext,
-  args: RemoveWorktreeArgs,
-  repo: Repo,
-  repoId: string,
-  worktreePath: string,
-  removalHostId: ExecutionHostId,
-  registeredWorktrees: GitWorktreeInfo[],
-  removedMeta: WorktreeMeta | undefined,
-  localWorktreeGitOptions: LocalProjectWorktreeGitOptions
-): Promise<RemoveWorktreeResult> {
+export async function removeUnregisteredWorktree({
+  context,
+  args,
+  repo,
+  repoId,
+  worktreePath,
+  removalHostId,
+  registeredWorktrees,
+  removedMeta,
+  localWorktreeGitOptions
+}: Omit<UnregisteredRemoval, 'removalHome'>): Promise<RemoveWorktreeResult> {
   const removal: UnregisteredRemoval = {
     context,
     args,
@@ -113,6 +115,9 @@ export async function removeUnregisteredWorktree(
         throw new Error(UNREGISTERED_MISSING_WORKTREE_MESSAGE)
       }
       await dropProvenGoneCheckoutTrust(removal)
+    } else {
+      // The other repositories are still on disk even though this checkout is gone.
+      await verifyLocalWorktreeCompanions(context, args, worktreePath, removalHostId)
     }
     if (args.requireMissingCheckout) {
       await stopWorktreePtys(removal)
@@ -128,7 +133,7 @@ export async function removeUnregisteredWorktree(
     await cleanupStoredWorktreeCompanions(context.store, args.worktreeId, worktreePath, {
       discardSubmoduleWork: args.allowUnverifiedPtyStop,
       force: args.force,
-      deleteBranch: removedMeta?.preserveBranchOnDelete !== true,
+      deleteBranch: shouldDeleteWorkspaceBranch(removedMeta),
       hostId: removalHostId,
       isRetry: true
     })
@@ -227,7 +232,9 @@ async function withWorktreeReleased(
   removal: UnregisteredRemoval,
   deleteDirectory: () => Promise<void>
 ): Promise<void> {
-  const removalGate = await removal.context.runtime.acquireFileWatcherRemoval(removal.worktreePath)
+  const removalGate = await removal.context.runtime.parts.commands.acquireFileWatcherRemoval(
+    removal.worktreePath
+  )
   let removalCompleted = false
   try {
     await stopWorktreePtys(removal)
@@ -268,7 +275,7 @@ async function forgetRemovedWorktree(
   ) {
     return { replacementCheckoutAtPath: true }
   }
-  runtime.clearOptimisticReconcileToken(args.worktreeId)
+  runtime.parts.workspaces.clearOptimisticReconcileToken(args.worktreeId)
   clearFailedWorktreeRemovalRecord(args.worktreeId)
   await removeWorktreeMetadataAndTransientState(
     { store, runtime },

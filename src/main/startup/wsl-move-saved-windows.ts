@@ -1,6 +1,6 @@
-import type { PersistedOwnershipWindowRecord } from '../../shared/window-ownership/window-claim-restore'
+import type { PersistedOwnershipWindowRecord } from '#shared/window-ownership/window-claim-restore'
 import { wslHostsServing } from '../wsl/host-lifecycle/wsl-host-gate'
-import { hasWslMoveJournalFiles } from './wsl-move-startup-probe'
+import { hasWslMoveJournalFiles } from './wsl-move-journal-probe'
 
 /** A quit can come between a move's commit and its windows' save; they still reopen on its projects. */
 export async function withMovedProjectsInSavedWindows<T extends PersistedOwnershipWindowRecord>(

@@ -13,8 +13,8 @@ import { awaitsServerFrames } from '@/runtime/workspace-layout/server/awaited-se
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { translate } from '@/i18n/i18n'
-import { getDiskBaselineSignature } from '../../../../../shared/file-write/disk-baseline-signature'
-import type { PersistedOpenFile } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
+import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
 import { isSameUnsavedText } from '@/lib/workspace/persistence/stranded-editor-drafts'
 import { reopenFromNotice } from './reopen-from-notice'
 import {
@@ -167,8 +167,23 @@ export async function reopenClosedUnsavedFiles(
   return failed
 }
 
-type ClosedFilesHolder = { files: readonly ClosedUnsavedFile[] | null }
+type ClosedFilesHolder = {
+  files: readonly ClosedUnsavedFile[] | null
+  workspaces: readonly string[]
+  /** Whose kept records go with the notice; null for texts another window handed over. */
+  notices: (number | null)[]
+  reopening: boolean
+}
 const shownNotices = new Map<string | number, ClosedFilesHolder>()
+
+/** All this window's open notices offer, also texts another closed window handed to it. */
+export function offeredUnsavedFiles(): { files: ClosedUnsavedFile[]; workspaces: string[] } {
+  const notices = [...shownNotices.values()].filter(({ files }) => files)
+  return {
+    files: notices.flatMap(({ files }) => files ?? []),
+    workspaces: notices.flatMap(({ workspaces }) => workspaces)
+  }
+}
 
 /** Their workspace is back with these texts, so a notice offering them would open them twice. */
 export function withdrawClosedUnsavedFiles(
@@ -199,76 +214,123 @@ function isOfferedAlready({ draft }: ClosedUnsavedFile): boolean {
       files?.some(
         (file) =>
           file.draft !== undefined &&
-          file.draft.runtimeEnvironmentId === draft.runtimeEnvironmentId &&
+          (file.draft.runtimeEnvironmentId ?? undefined) ===
+            (draft.runtimeEnvironmentId ?? undefined) &&
           isSameUnsavedText(file.draft, draft)
       )
     )
   )
 }
 
+function releaseKept(notices: readonly (number | null)[]): void {
+  for (const notice of notices) {
+    if (notice !== null) {
+      useAppStore.getState().releaseKeptEditorBuffers(notice)
+    }
+  }
+}
+
+/** A removal that closes another window too has one notice, whichever window's texts come first. */
+function addToNoticeOfSameRemoval(
+  closed: readonly ClosedUnsavedFile[],
+  workspaces: readonly string[],
+  notice: number | null
+): boolean {
+  const workspaceIds = new Set(closed.map(({ draft }) => draft?.worktreeId))
+  for (const [toastId, holder] of shownNotices) {
+    if (
+      !holder.files ||
+      holder.reopening ||
+      (notice !== null && !holder.notices.includes(null)) ||
+      !holder.files.some(({ draft }) => draft && workspaceIds.has(draft.worktreeId))
+    ) {
+      continue
+    }
+    holder.files = [...holder.files, ...closed]
+    holder.workspaces = [...new Set([...holder.workspaces, ...workspaces])]
+    holder.notices.push(notice)
+    toast.warning(closedUnsavedFilesToastTitle(holder.files.length, holder.workspaces.join(', ')), {
+      id: toastId
+    })
+    return true
+  }
+  return false
+}
+
 /** Toast callbacks retain a clearable holder; dismissal releases kept records and recovered text. */
 export function showClosedUnsavedFilesToast(
   files: readonly ClosedUnsavedFile[],
-  workspaceLabel: string,
-  notice: number,
+  workspaceLabels: string | readonly string[],
+  notice: number | null,
   tooLargeToKeep = 0
 ): void {
   const closed = files.filter((file) => !isOfferedAlready(file))
   if (closed.length === 0) {
-    useAppStore.getState().releaseKeptEditorBuffers(notice)
+    releaseKept([notice])
     return
   }
-  const holder: ClosedFilesHolder = { files: closed }
-  let reopening = false
-  const toastId = toast.warning(closedUnsavedFilesToastTitle(closed.length, workspaceLabel), {
-    duration: Number.POSITIVE_INFINITY,
-    ...(tooLargeToKeep > 0
-      ? {
-          description: translate(
-            'components.workspace.delete.unsavedEdits.tooLargeToKeep',
-            '{{count}} files are too large to keep once this message closes. Reopen them now.',
-            {
-              count: tooLargeToKeep,
-              defaultValue_one:
-                '{{count}} file is too large to keep once this message closes. Reopen it now.'
-            }
-          )
-        }
-      : {}),
-    action: {
-      label: translate('components.workspace.delete.unsavedEdits.reopen', 'Reopen'),
-      onClick: (event) => {
-        event.preventDefault()
-        if (reopening || !holder.files) {
-          return
-        }
-        reopening = true
-        const asked = holder.files
-        void reopenFromNotice(asked, reopenClosedUnsavedFiles).then((failed) => {
-          reopening = false
-          // Dismiss can release the holder while creation is still in flight.
-          if (!holder.files) {
+  const workspaces = typeof workspaceLabels === 'string' ? [workspaceLabels] : workspaceLabels
+  if (tooLargeToKeep === 0 && addToNoticeOfSameRemoval(closed, workspaces, notice)) {
+    return
+  }
+  const holder: ClosedFilesHolder = {
+    files: closed,
+    workspaces,
+    notices: [notice],
+    reopening: false
+  }
+  const toastId = toast.warning(
+    closedUnsavedFilesToastTitle(closed.length, workspaces.join(', ')),
+    {
+      duration: Number.POSITIVE_INFINITY,
+      ...(tooLargeToKeep > 0
+        ? {
+            description: translate(
+              'components.workspace.delete.unsavedEdits.tooLargeToKeep',
+              '{{count}} files are too large to keep once this message closes. Reopen them now.',
+              {
+                count: tooLargeToKeep,
+                defaultValue_one:
+                  '{{count}} file is too large to keep once this message closes. Reopen it now.'
+              }
+            )
+          }
+        : {}),
+      action: {
+        label: translate('components.workspace.delete.unsavedEdits.reopen', 'Reopen'),
+        onClick: (event) => {
+          event.preventDefault()
+          if (holder.reopening || !holder.files) {
             return
           }
-          holder.files = failed.length > 0 ? failed : null
-          if (!holder.files) {
-            shownNotices.delete(toastId)
-            toast.dismiss(toastId)
-          }
-        })
-      }
-    },
-    onDismiss: () => {
-      const files = holder.files
-      holder.files = null
-      shownNotices.delete(toastId)
-      useAppStore.getState().releaseKeptEditorBuffers(notice)
-      if (files) {
-        console.warn('[editor] dropped unsaved edits from a removed workspace', {
-          filePaths: files.map((file) => file.filePath)
-        })
+          holder.reopening = true
+          const asked = holder.files
+          void reopenFromNotice(asked, reopenClosedUnsavedFiles).then((failed) => {
+            holder.reopening = false
+            // Dismiss can release the holder while creation is still in flight.
+            if (!holder.files) {
+              return
+            }
+            holder.files = failed.length > 0 ? failed : null
+            if (!holder.files) {
+              shownNotices.delete(toastId)
+              toast.dismiss(toastId)
+            }
+          })
+        }
+      },
+      onDismiss: () => {
+        const files = holder.files
+        holder.files = null
+        shownNotices.delete(toastId)
+        releaseKept(holder.notices)
+        if (files) {
+          console.warn('[editor] dropped unsaved edits from a removed workspace', {
+            filePaths: files.map((file) => file.filePath)
+          })
+        }
       }
     }
-  })
+  )
   shownNotices.set(toastId, holder)
 }

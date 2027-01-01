@@ -11,9 +11,11 @@ import {
 import type { HooksConfig } from '../../../agent-hooks/installation/configuration/hook-config-schema'
 import { createHash } from 'node:crypto'
 import { statSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
 import { CLAUDE_AUTH_ENV_VARS, isAuthLikeCustomHeaders } from '../../runtime-auth/environment'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
+import { writePluginFileAtomically } from '../../../plugins/installation/plugin-atomic-file-write'
 import { readClaudeProfileObject, type ClaudeProfileRead } from '../claude-profile-paths'
 import { privateProfileFiles } from './claude-profile-sharing'
 import { lstatIfPresent } from './claude-profile-prompt-history'
@@ -27,7 +29,8 @@ import {
   privateClaudeEnv,
   selectSharedSettings
 } from './claude-profile-private-settings'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isBlankFileContent } from '#shared/file-content/blank-file-content'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export function digestValue(entry: unknown): string {
   return createHash('sha256').update(JSON.stringify(entry)).digest('hex')
@@ -212,8 +215,10 @@ export async function syncClaudeProfileSettings(
   if (await isPrivateFile(source, 'settings')) {
     return 'absent'
   }
-  const input = readClaudeProfileObject(source)
-  if (input.kind === 'unavailable') {
+  const sourceEntry = statSync(source, { throwIfNoEntry: false })
+  // Reading a FIFO would block until something writes to it.
+  const input = sourceEntry && !sourceEntry.isFile() ? undefined : readClaudeProfileObject(source)
+  if (!input || input.kind === 'unavailable') {
     throw new ClaudeProfileSurfaceError('unreadable', 'Personal Claude settings are unreadable')
   }
   if (input.kind === 'absent' && basename(source) === 'settings.local.json') {
@@ -238,6 +243,7 @@ export async function syncClaudeProfileSettings(
   const next: Record<string, unknown> = mode === 'resume' ? { ...previous } : { ...digests }
   let outcome: ClaudeProfileSurfaceOutcome | undefined
   let planned: { read: string; settings: Record<string, unknown> } | undefined
+  let kept: string | undefined
   // Write only once a fresh read matches the merge's input, so a save made meanwhile is merged too.
   for (let reads = 0; reads < 4 && !outcome; reads++) {
     const current = readClaudeProfileObject(target)
@@ -255,8 +261,23 @@ export async function syncClaudeProfileSettings(
           ? ''
           : `unparsed:${current.text}`
     if (planned?.read === read) {
+      // A typing mistake must not cost the settings that only this account has. Named by content, so
+      // starts that cannot replace the file do not pile up copies. Read again before replacing.
+      if (
+        current.kind === 'unavailable' &&
+        !isBlankFileContent(current.text ?? '') &&
+        kept !== read
+      ) {
+        const broken = await readFile(target)
+        const digest = createHash('sha256').update(broken).digest('hex')
+        const copy = `${target}.corrupt-${digest.slice(0, 16)}`
+        await writePluginFileAtomically(copy, broken, { mode: 0o600 })
+        console.warn(`[claude-accounts] Claude settings did not parse; kept a copy at ${copy}`)
+        kept = read
+        continue
+      }
       writeFileAtomically(target, `${JSON.stringify(planned.settings, null, 2)}\n`, {
-        mode: input.kind === 'present' ? statSync(source).mode & 0o777 : 0o600
+        mode: 0o600
       })
       outcome = 'synced'
       continue

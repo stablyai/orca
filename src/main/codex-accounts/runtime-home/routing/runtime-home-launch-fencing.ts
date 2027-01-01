@@ -1,4 +1,4 @@
-import type { CodexManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
+import type { CodexManagedAccount } from '#shared/agent-accounts/managed-account-types'
 import { getSystemCodexHomePath } from '../../../codex/configuration/homes/codex-home-paths'
 import {
   codexAuthIdentityCurrent,
@@ -48,7 +48,7 @@ export async function assertStableHostLaunchHome(deps: {
   return { ...after, authHome, authEpochBefore }
 }
 
-export async function prepareHostManagedAccountLaunch(deps: {
+type HostManagedLaunchDeps = {
   options?: CodexHomeLaunchOptions
   sharedBefore: boolean
   initialStableHome: VerifiedStableHostLaunchHome | null
@@ -66,65 +66,82 @@ export async function prepareHostManagedAccountLaunch(deps: {
     assertHome: CodexHomeLaunchOptions['assertHome'],
     preResolved: CodexSelfContainedManagedHomeResolution
   ) => Promise<string | null>
-}): Promise<string | null> {
+}
+
+export function prepareHostManagedAccountLaunch(
+  deps: HostManagedLaunchDeps
+): Promise<string | null> {
   const { options } = deps
   const deferConfigSync = options?.reusePreparedLaunch ? () => {} : options?.deferConfigSync
-  if (options?.assertHome) {
-    const account = deps.getSelfContainedAccount()
-    const expectedAccount = deps.initialStableHome?.selfContained?.account ?? null
-    if (
-      !deps.initialStableHome ||
-      !sameManagedHostAccount(account, expectedAccount) ||
-      !codexAuthIdentityCurrent(
-        deps.initialStableHome.authHome,
-        deps.initialStableHome.authEpochBefore
-      )
-    ) {
-      throw launchAccountFencedError()
-    }
-    if (!account) {
-      return null
-    }
-    if (
-      options.reusePreparedLaunch &&
-      !deps.isPreparedForLaunch(account.managedHomePath, deps.sharedBefore)
-    ) {
-      throw launchAccountFencedError()
-    }
-    const { authHome, authEpochBefore } = deps.initialStableHome
-    const preResolved = deps.initialStableHome.selfContained!.resolved
-    return deps.prepareManagedHome(
-      account,
-      options.unavailableManagedHomePath,
-      deferConfigSync,
-      // Owned homes already passed assertHome + post-await ownership checks in assertStableHostLaunchHome.
-      preResolved.kind === 'owned'
-        ? undefined
-        : async (home) => {
-            await options.assertHome!(home)
-            if (
-              !sameManagedHostAccount(deps.getSelfContainedAccount(), account) ||
-              (options.reusePreparedLaunch && deps.isHistoryShared() !== deps.sharedBefore) ||
-              !codexAuthIdentityCurrent(authHome, authEpochBefore)
-            ) {
-              throw launchAccountFencedError()
-            }
-            const rechecked = await deps.resolveSelfContainedHomeAsync(account)
-            if (rechecked.kind === 'indeterminate') {
-              throw new ManagedCodexHomeTemporarilyUnavailableError()
-            }
-            if (
-              rechecked.kind !== preResolved.kind ||
-              !sameManagedHostAccount(deps.getSelfContainedAccount(), account) ||
-              (options.reusePreparedLaunch && deps.isHistoryShared() !== deps.sharedBefore) ||
-              !codexAuthIdentityCurrent(authHome, authEpochBefore)
-            ) {
-              throw launchAccountFencedError()
-            }
-          },
-      preResolved
-    )
+  return options?.assertHome
+    ? prepareVerifiedLaunch(deps, options, options.assertHome, deferConfigSync)
+    : prepareSettledLaunch(deps, deferConfigSync)
+}
+
+/** The caller verified one home: any change since then fails the launch. */
+async function prepareVerifiedLaunch(
+  deps: HostManagedLaunchDeps,
+  options: CodexHomeLaunchOptions,
+  assertHome: NonNullable<CodexHomeLaunchOptions['assertHome']>,
+  deferConfigSync: CodexHomeLaunchOptions['deferConfigSync']
+): Promise<string | null> {
+  const stable = deps.initialStableHome
+  const account = deps.getSelfContainedAccount()
+  if (
+    !stable ||
+    !sameManagedHostAccount(account, stable.selfContained?.account ?? null) ||
+    !codexAuthIdentityCurrent(stable.authHome, stable.authEpochBefore)
+  ) {
+    throw launchAccountFencedError()
   }
+  if (!account) {
+    return null
+  }
+  if (
+    options.reusePreparedLaunch &&
+    !deps.isPreparedForLaunch(account.managedHomePath, deps.sharedBefore)
+  ) {
+    throw launchAccountFencedError()
+  }
+  const preResolved = stable.selfContained!.resolved
+  const assertUnchanged = (): void => {
+    if (
+      !sameManagedHostAccount(deps.getSelfContainedAccount(), account) ||
+      (options.reusePreparedLaunch && deps.isHistoryShared() !== deps.sharedBefore) ||
+      !codexAuthIdentityCurrent(stable.authHome, stable.authEpochBefore)
+    ) {
+      throw launchAccountFencedError()
+    }
+  }
+  return deps.prepareManagedHome(
+    account,
+    options.unavailableManagedHomePath,
+    deferConfigSync,
+    // Owned homes already passed assertHome + post-await ownership checks in assertStableHostLaunchHome.
+    preResolved.kind === 'owned'
+      ? undefined
+      : async (home) => {
+          await assertHome(home)
+          assertUnchanged()
+          const rechecked = await deps.resolveSelfContainedHomeAsync(account)
+          if (rechecked.kind === 'indeterminate') {
+            throw new ManagedCodexHomeTemporarilyUnavailableError()
+          }
+          if (rechecked.kind !== preResolved.kind) {
+            throw launchAccountFencedError()
+          }
+          assertUnchanged()
+        },
+    preResolved
+  )
+}
+
+/** Nothing was verified: starts over while the selection changes or the home's history isn't ready. */
+async function prepareSettledLaunch(
+  deps: HostManagedLaunchDeps,
+  deferConfigSync: CodexHomeLaunchOptions['deferConfigSync']
+): Promise<string | null> {
+  const { options } = deps
   const ensuredHistory = new Set<string>()
   for (let attempt = 0; attempt < 4; attempt += 1) {
     const account = deps.getSelfContainedAccount()

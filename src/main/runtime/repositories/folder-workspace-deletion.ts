@@ -13,6 +13,7 @@ import { UNSAVED_DRAFTS_REMOVAL_REFUSAL } from '../../../shared/worktree/removal
 import { botHomeFolder } from '../../bots/workspaces/bot-home'
 import { hasEffectiveArchiveScriptAsync } from '../../workspace-hooks/archive-hook-config-lookup'
 import { gateFolderWorkspaceRemovalOnArchiveHook } from '../../workspaces/removal/folder-workspace-archive-hook'
+import { noteWorkspaceRemovedInOrca } from '../../workspaces/removal/workspaces-removed-in-orca'
 import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import {
   assertWslMoveProjectWritable,
@@ -23,19 +24,24 @@ import {
   assertUniqueIdWhenRequired,
   type FolderWorkspaceMutationOptions
 } from './folder-workspace-unique-id-mutation'
+import { removeEmptyThreadFolder } from './thread-home'
 import type { RuntimeProjectGroupDependencies } from './runtime-project-group-controller'
 import type { BeforeCallerStop } from '../workspaces/removal/reply-before-caller-stop'
 
 export type FolderWorkspaceDeleteOptions = FolderWorkspaceMutationOptions & {
   runHooks?: boolean
+  approvedArchiveHash?: string
   allowFailedArchiveHook?: boolean
+  /** The group being deleted with this workspace; one worker, unsaved text or WSL project move anywhere in it refuses before anything is removed. */
+  deletingGroupId?: string
   /** Bot homes are torn down by the bot's own delete, which checks for unsaved drafts only before it starts. */
   discardUnsavedDrafts?: boolean
   /** The texts the user confirmed discarding; any other text still refuses. */
   confirmedDrafts?: readonly ConfirmedDraft[]
+  /** No dialog here asked about unsaved text: a window that closes with this workspace hands its text over. */
+  unsavedTextUnasked?: boolean
   /** Internal-only: bot and bot-group teardown may remove their own home folder workspace. */
   allowBotHome?: boolean
-  assertNoLiveChildWorker?: (targetId: string) => void
   /** Replies to a caller inside the target after every refusal, just before the PTY teardown. */
   beforeCallerStop?: BeforeCallerStop
 }
@@ -54,7 +60,7 @@ function hasUnsavedDraft(
     )
 }
 
-/** For the bot delete, before it starts: refuses when its listed home's session holds unsaved editor text. */
+/** For a bot or group delete, before it starts: refuses when a listed workspace's session holds unsaved editor text. */
 export function refuseUnsavedFolderDrafts(
   store: NonNullable<ReturnType<RuntimeProjectGroupDependencies['getStore']>>,
   folderWorkspaceId: string
@@ -85,9 +91,9 @@ export async function deleteFolderWorkspaceRow(
   }
   const local = workspace && isLocalWslMoveRow(workspace)
   if (workspace && !options.allowBotHome) {
-    const bots = store.getBotsIncludingPending?.() ?? store.getBots?.()
+    const bots = store.getBotsIncludingPending()
     if (
-      bots?.some(
+      bots.some(
         (bot) =>
           bot.folderWorkspaceId === folderWorkspaceId ||
           (local && bot.folderWorkspaceId === bot.id && botHomeFolder(bot) === workspace.folderPath)
@@ -126,7 +132,7 @@ export async function deleteFolderWorkspaceRow(
     if (workspace) {
       const worktreeId = folderWorkspaceKey(folderWorkspaceId)
       if (!options.allowBotHome) {
-        options.assertNoLiveChildWorker?.(worktreeId)
+        deps.assertNoLiveChildWorker(worktreeId)
       }
       const group = store.getProjectGroups().find((entry) => entry.id === workspace.projectGroupId)
       const owner = group && projectGroupHookOwner(group)
@@ -137,6 +143,7 @@ export async function deleteFolderWorkspaceRow(
           displayName: workspace.name,
           workspacePath: workspace.folderPath,
           runArchive: options.runHooks === true,
+          approvedArchiveHash: options.approvedArchiveHash,
           allowFailure: options.allowFailedArchiveHook === true,
           runtimeTarget: () => undefined
         })
@@ -172,14 +179,24 @@ export async function deleteFolderWorkspaceRow(
         options,
         'Its terminals may already be stopped; nothing else was changed.'
       )
+      // Its terminals could still start a worker until the teardown ended.
+      if (!options.allowBotHome) {
+        deps.assertNoLiveChildWorker(worktreeId)
+      }
       refuseUnsavedDrafts()
       // Fired here (timing unchanged) but awaited at the end: the delete may
       // only resolve after the purge has landed. `folder:<uuid>` ids parse to
       // no filesystem path, so the pretrust drop inside the purge skips here —
-      // safe: the folder itself stays and sibling workspaces may share its path.
+      // sibling workspaces may share the path even after this row is gone.
       // A kept moved folder's tabs still need its history and metadata.
       if (!keepsWslMovedFolderSessions(workspace)) {
         cleanupState = deps.cleanupRemovedFolderWorkspaceState(worktreeId)
+        if (options.unsavedTextUnasked) {
+          // After the cleanup, whose own note does not say so.
+          noteWorkspaceRemovedInOrca(worktreeId, workspace.executionHostId ?? undefined, {
+            unsavedTextUnasked: true
+          })
+        }
       }
     }
     const deleted = store.removeFolderWorkspace(folderWorkspaceId)
@@ -196,6 +213,9 @@ export async function deleteFolderWorkspaceRow(
       }
     }
     await cleanupState
+    if (deleted && workspace) {
+      await removeEmptyThreadFolder(store, workspace)
+    }
     return {
       deleted,
       ...(archiveHookOverride ? { archiveHookOverride } : {}),

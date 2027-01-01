@@ -215,8 +215,11 @@ function orcaReads(args: readonly string[]): boolean {
 }
 
 function orcaOpensOrClosesChat(args: readonly string[]): boolean {
-  // As the CLI parses it, the last `--help` wins, and help only prints.
-  const help = args.findLast((word) => /^--help(=|$)/.test(word))
+  // As the CLI parses it, the last `--help` before a bare `--` wins, and help only prints.
+  const end = args.indexOf('--')
+  const help = (end === -1 ? args : args.slice(0, end)).findLast((word) =>
+    /^--help(=|$)/.test(word)
+  )
   return (
     args[0] === 'bot' &&
     args[1] === 'chats' &&
@@ -244,7 +247,7 @@ function unwrapShell(command: string): string {
 }
 
 /** Whether every command in a shell line only reads. Anything this can't read plainly acts. */
-export function shellCommandOnlyReads(command: string, allowChatOpenClose = false): boolean {
+function shellCommandOnlyReads(command: string, allowChatOpenClose = false): boolean {
   const line = unwrapShell(command)
     .replaceAll(ORCA_CLI_SHELL_LAUNCHER, 'orca')
     .replace(/\s2>&1(?=\s|$)/g, ' ')

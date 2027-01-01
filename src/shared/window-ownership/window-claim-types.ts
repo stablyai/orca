@@ -149,6 +149,18 @@ export function workspaceIdentityOf(
   return composeWorktreeHostIdentity(hostId, workspaceKey)
 }
 
+export const workspacesOfClaims = (claims: readonly WindowClaim[]): WorkspaceIdentity[] => [
+  ...new Set(
+    claims.flatMap((claim) =>
+      claim.kind === 'workspace' || claim.kind === 'group'
+        ? [workspaceIdentityOf(claim.hostId, claim.workspaceKey)]
+        : claim.kind === 'bot'
+          ? [workspaceIdentityOf(claim.hostId, claim.homeWorkspaceKey)]
+          : []
+    )
+  )
+]
+
 export function projectIdentityOf(hostId: ExecutionHostId, repoId: string): ProjectIdentity {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: composeWorktreeHostIdentity encodes `${hostId}|${repoId}` with the canonical host delimiter.
   return composeWorktreeHostIdentity(hostId, repoId) as unknown as ProjectIdentity

@@ -35,6 +35,8 @@ export class RuntimeProjectsPart implements RuntimeProjects {
     resolveRepo: (...args) =>
       this.deps.catalog.managedWorktreeQueries.resolveRepoForConnection(...args),
     notifyReposChanged: () => this.deps.events.notifyReposChanged(),
+    assertNoLiveChildWorker: (targetIds) =>
+      this.deps.workspaceRemoval.nestedWorktreeRemoval.assertNoLiveChildWorker(targetIds),
     resolveFolderConnectionId: (workspace) =>
       this.deps.catalog.workspaceSelection.folderConnectionId(workspace),
     acquireFileWatcherRemoval: (...args) => this.deps.commands.acquireFileWatcherRemoval(...args),
@@ -59,6 +61,8 @@ export class RuntimeProjectsPart implements RuntimeProjects {
   readonly repositories = new RuntimeRepositoryCommands({
     getStore: () => this.deps.host.store,
     resolveRepo: (selector) => this.deps.catalog.resolveRepoSelector(selector),
+    findRegisteredRepo: (selector) =>
+      this.deps.catalog.workspaceSelectors.findRegisteredRepo(selector),
     invalidateResolvedWorktrees: () => this.deps.catalog.invalidateResolvedWorktreeCache(),
     invalidateWorktreeScan: (repoId) =>
       this.deps.catalog.invalidateWorktreeScanCacheForRepo(repoId),

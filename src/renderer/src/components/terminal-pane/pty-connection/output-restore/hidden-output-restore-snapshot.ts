@@ -1,4 +1,4 @@
-import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import {
   safeFit,
   safeFitAndThen,
@@ -14,13 +14,13 @@ import {
   POST_REPLAY_REATTACH_RESET,
   RESET_AFTER_BYTE_GAP,
   buildKittyKeyboardRestore
-} from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
+} from '#shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import { discardTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-queue-registry'
 import { writeTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 import { recordTerminalOutput } from '@/lib/pane-manager/terminal-scroll/pane-scroll'
 import { presentPaneViewport } from '@/lib/pane-manager/terminal-rendering/pane-viewport-present'
 import { writeTerminalColorState } from '@/lib/pane-manager/terminal-rendering/terminal-color-state-apply'
-import type { TerminalColorState } from '../../../../../../shared/terminal/protocol/queries/terminal-view-attributes'
+import type { TerminalColorState } from '#shared/terminal/protocol/queries/terminal-view-attributes'
 import {
   buildMainModelSnapshotReplayWrites,
   hasPositiveTerminalDimensions,
@@ -30,6 +30,7 @@ import {
 
 import { HIDDEN_OUTPUT_RESTORE_UNAVAILABLE_WARNING } from './hidden-output-restore-limits'
 import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
+import { createPlaceholderImageReplay } from '../reattach/placeholder-image-restore'
 import { restoredSnapshotPaintsPrintableContent } from '../../snapshots/restored-snapshot-coverage'
 import { recordTerminalFreezeBreadcrumb } from '@/lib/pane-manager/render-health/terminal-freeze-breadcrumbs'
 
@@ -41,7 +42,8 @@ export type HiddenOutputRestoreSnapshot = {
   writeAbandonedRestoreGap: () => void
   writeRestoreUnavailableWarning: () => void
   ackHiddenOutputRestoreApplied: (ptyId: string, hiddenDropEpisode: number | null) => void
-  applyMainBufferSnapshot: (snapshot: PtyBufferSnapshot) => Promise<void>
+  /** Resolves with the seq of the newer image the pane kept instead, or undefined once painted. */
+  applyMainBufferSnapshot: (snapshot: PtyBufferSnapshot) => Promise<number | undefined>
 }
 
 export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnapshotSession): void {
@@ -98,7 +100,7 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
     terminalOwner?: 'shell'
     lastTitle?: string
     colorState?: TerminalColorState
-  }): Promise<void> {
+  }): Promise<number | undefined> {
     const restorePtyId = session.transport.getPtyId()
     const restoreGeneration = session.hiddenRestore.generation
     if (session.hiddenOutputSnapshotScrollRestore) {
@@ -108,22 +110,35 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
       ptyId: restorePtyId,
       generation: restoreGeneration,
       valid: true,
-      started: false
+      started: false,
+      stopImages: (): void => images.stop()
     }
     session.hiddenOutputSnapshotScrollRestore = scrollRestore
     const colsBeforeReplay = session.pane.terminal.cols
     const rowsBeforeReplay = session.pane.terminal.rows
     const hasSnapshotDimensions = hasPositiveTerminalDimensions(snapshot.cols, snapshot.rows)
     let skippedAltFrame = false
+    let newerImageSeq: number | undefined
+    const isCurrentRestore = (): boolean =>
+      scrollRestore.valid &&
+      !session.disposed &&
+      session.transport.getPtyId() === scrollRestore.ptyId &&
+      session.hiddenRestore.generation === scrollRestore.generation
+    const images = createPlaceholderImageReplay(session, {
+      ptyId: restorePtyId ?? '',
+      paintedSeq: snapshot.seq,
+      isCurrent: isCurrentRestore
+    })
     try {
       await session.structuralReplayCoordinator.run(
         async () => {
-          if (
-            !scrollRestore.valid ||
-            session.disposed ||
-            session.transport.getPtyId() !== scrollRestore.ptyId ||
-            session.hiddenRestore.generation !== scrollRestore.generation
-          ) {
+          if (!isCurrentRestore()) {
+            return
+          }
+          // Decided here, in paint order: the host can push a newer image while this answer waits its turn.
+          newerImageSeq = session.hiddenRestore.paintedPast(snapshot.seq)
+          if (newerImageSeq !== undefined) {
+            writeTerminalColorState(session.pane.terminal, snapshot.colorState)
             return
           }
           scrollRestore.started = true
@@ -177,12 +192,12 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
             session.writeReplayData(RESET_AFTER_BYTE_GAP)
             session.requestRemoteProgramRedraw('restore-imageless')
           } else {
-            for (const replayChunk of buildMainModelSnapshotReplayWrites(snapshot, {
-              skipAltFrame: skippedAltFrame,
-              paneOnAlternateScreen: session.isPaneOnAlternateScreen()
-            })) {
-              session.writeReplayData(replayChunk)
-            }
+            images.writeReplayTextAtOnce(
+              buildMainModelSnapshotReplayWrites(snapshot, {
+                skipAltFrame: skippedAltFrame,
+                paneOnAlternateScreen: session.isPaneOnAlternateScreen()
+              })
+            )
           }
           const hasLiveAgent = session.hasLiveAgentReattachStatusOrTitleSignal(snapshot.lastTitle)
           // Match reattach’s fallback when alternateScreen is absent: xterm's buffer predates the queued replay, while the mirror has scanned the gap and this snapshot.
@@ -203,7 +218,7 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
           writeTerminalColorState(session.pane.terminal, snapshot.colorState)
           if (snapshot.pendingEscapeTailAnsi) {
             // Why last: snapshot taken mid-escape; re-arm as the FINAL replay write (any later ESC aborts it) so the live tail completes it, not render literally (Bug E / #7329).
-            session.writeReplayData(snapshot.pendingEscapeTailAnsi)
+            images.writeEscapeTail(snapshot.pendingEscapeTailAnsi)
           }
           session.hiddenRendererStateDirty = false
           session.rendererSequence.record(snapshot)
@@ -225,18 +240,14 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
           }
         },
         {
-          shouldRestore: () =>
-            scrollRestore.valid &&
-            !session.disposed &&
-            session.transport.getPtyId() === scrollRestore.ptyId &&
-            session.hiddenRestore.generation === scrollRestore.generation,
+          shouldRestore: isCurrentRestore,
+          afterPresent: async () => {
+            if (isCurrentRestore() && newerImageSeq === undefined) {
+              await images.restoreImagesAfterPresent()
+            }
+          },
           afterRestore: async () => {
-            const isCurrentRestore = (): boolean =>
-              scrollRestore.valid &&
-              !session.disposed &&
-              session.transport.getPtyId() === scrollRestore.ptyId &&
-              session.hiddenRestore.generation === scrollRestore.generation
-            if (!isCurrentRestore()) {
+            if (!isCurrentRestore() || newerImageSeq !== undefined) {
               return
             }
             const currentPtyId = session.transport.getPtyId()
@@ -305,5 +316,6 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
         session.hiddenOutputSnapshotScrollRestore = null
       }
     }
+    return newerImageSeq
   }
 }

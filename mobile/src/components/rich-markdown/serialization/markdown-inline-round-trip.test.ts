@@ -4,6 +4,43 @@ import { openEditorSurface as surface } from '../document/rich-markdown-editor-h
 import { currentMarkdown } from '../editing/editor-content'
 
 describe('rich-markdown inline round-trip boundaries', () => {
+  it('keeps literal asterisks after bare URLs followed by CJK prose', () => {
+    const linked = '*见 https://github.com/o/r/issues/12修复&#42;) 说明*'
+    expect(currentMarkdown(surface(linked).scope)).toBe(linked)
+
+    const { editor, scope } = surface('http://localhost:3000修复** 说明')
+    const paragraph = editor.querySelector('p')!
+    const bold = document.createElement('strong')
+    bold.append(...Array.from(paragraph.childNodes))
+    paragraph.append(bold)
+    const saved = currentMarkdown(scope)
+    expect(saved).toBe('**http://localhost:3000修复&#42;&#42; 说明**')
+    expect(surface(saved).editor.querySelector('strong')?.textContent).toBe(
+      'http://localhost:3000修复** 说明'
+    )
+  })
+
+  it.each([
+    ['https://)修复** 说明', 'wrap', '**https://)修复&#42;&#42; 说明**'],
+    [
+      'https://a.com/x，https://b.com/y',
+      'append',
+      '[https://a.com/x](https://a.com/x)，[https://b.com/y](https://b.com/y)**粗**'
+    ],
+    ['https://a.com/x。[a](b)', 'append', '[https://a.com/x](https://a.com/x)。&#91;a](b)**粗**']
+  ])('keeps the text of %s when bold is added', (source, edit, saved) => {
+    const { editor, scope } = surface(source)
+    const paragraph = editor.querySelector('p')!
+    const bold = document.createElement('strong')
+    bold.append(...(edit === 'wrap' ? Array.from(paragraph.childNodes) : ['粗']))
+    paragraph.append(bold)
+    const text = paragraph.textContent
+    expect(currentMarkdown(scope)).toBe(saved)
+    const reopened = surface(saved).editor
+    expect(reopened.textContent).toBe(text)
+    expect(reopened.querySelector('strong')?.textContent).toBe(bold.textContent)
+  })
+
   it('keeps literal backticks beside, before, or across links and item paragraphs with inline code', () => {
     const typed = surface('')
     for (const [html, expected, expectedCode] of [

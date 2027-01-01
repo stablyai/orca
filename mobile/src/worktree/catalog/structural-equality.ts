@@ -1,4 +1,4 @@
-import { isPlainRecord } from '../../../../src/shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 // Pre-route web bundle targets iOS 15.1, which predates Object.hasOwn (iOS 15.4).
 const hasOwnKey = Object.prototype.hasOwnProperty

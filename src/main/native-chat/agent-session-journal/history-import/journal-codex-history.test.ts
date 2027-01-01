@@ -165,3 +165,45 @@ it.each(['active', 'archive', 'compressed'] as const)(
     ])
   }
 )
+
+it('imports a chat whose message holds more image bytes than one record may, up to its exact end', async () => {
+  const parent = await writeCodexHistoryFixture(root, PARENT, ['sky', 'look', 'after'])
+  const image_url = `data:image/png;base64,${'iVBORw0K'.repeat(1.5 * 1024 * 1024)}`
+  const serialized = (await readFile(parent.filePath, 'utf8')).replaceAll(
+    /\{"type":"(?:input_)?text","text":"look"\}/g,
+    (text) =>
+      `{"type":"input_image","image_url":"${image_url}"},${text},{"type":"input_image","image_url":"${image_url}"},{"type":"input_text","text":"é😀"}`
+  )
+  await writeFile(parent.filePath, serialized)
+  const child = await writeCodexHistoryFixture(root, CHILD, ['ice'], {
+    ...parent.position,
+    end_byte_offset: Buffer.byteLength(serialized)
+  })
+  const result = await prepareLegacyTranscriptImport(request(child.filePath))
+  const emptied = { type: 'image-ref', url: 'data:image/png;base64,' }
+  expect(result.ok && result.items.map((item) => item.body)).toMatchObject([
+    { blocks: [{ text: 'sky' }] },
+    { blocks: [{ text: 'sky answer' }] },
+    { blocks: [emptied, { text: 'look' }, emptied, { text: 'é😀' }] },
+    { blocks: [{ text: 'look answer' }] },
+    { blocks: [{ text: 'after' }] },
+    { blocks: [{ text: 'after answer' }] },
+    { blocks: [{ text: 'ice' }] },
+    { blocks: [{ text: 'ice answer' }] }
+  ])
+})
+
+it('imports a prompt whose image has only a Codex file id', async () => {
+  const chat = await writeCodexHistoryFixture(root, CHILD, ['look'])
+  const serialized = (await readFile(chat.filePath, 'utf8')).replace(
+    '{"type":"text","text":"look"}',
+    '{"type":"image","file_id":"file-synthetic-example"}'
+  )
+  await writeFile(chat.filePath, serialized)
+  const result = await prepareLegacyTranscriptImport(request(chat.filePath))
+  expect(result.ok && result.items.map((item) => item.body)).toMatchObject([
+    { role: 'user', blocks: [{ type: 'image-ref' }] },
+    { role: 'assistant', blocks: [{ text: 'look answer' }] }
+  ])
+  expect(JSON.stringify(result)).not.toContain('file-synthetic-example')
+})

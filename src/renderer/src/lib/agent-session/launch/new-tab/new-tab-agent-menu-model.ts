@@ -4,14 +4,14 @@ import type { Translate } from '@/i18n/use-translate'
 import type {
   NewTabAgentMenuRow,
   buildNewTabAgentMenuRows
-} from '../../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
+} from '#shared/agent-launch/picker/agent-launch-picker-rows'
 import type { UseDetectedAgentsResult } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { ProspectiveWorkspace } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
-import type { AgentPickerDefaultSettings } from '../../../../../../shared/agent-launch/picker/agent-launch-picker-defaults'
+import type { AgentPickerDefaultSettings } from '#shared/agent-launch/picker/agent-launch-picker-defaults'
 
 export type NewTabAgentMenuModel =
-  | { state: 'loading'; placeholderCount: number }
+  | { state: 'loading'; placeholderCount: number; executionHostId?: string }
   | {
       state: 'settled'
       rows: ReturnType<typeof buildNewTabAgentMenuRows>
@@ -26,6 +26,8 @@ export type NewTabAgentMenuModel =
         pairingRevision?: number
         runtimeId?: string | null
         settings: AgentPickerDefaultSettings | null
+        /** A paired host did not say its settings, so these only stand in for them. */
+        settingsInherited?: boolean
         key: string
       }
     }
@@ -44,7 +46,10 @@ export function sameAgentLaunchPickerModel(a: NewTabAgentMenuModel, b: NewTabAge
   }
   if (a.state !== 'settled' || b.state !== 'settled') {
     return (
-      a.state === 'loading' && b.state === 'loading' && a.placeholderCount === b.placeholderCount
+      a.state === 'loading' &&
+      b.state === 'loading' &&
+      a.placeholderCount === b.placeholderCount &&
+      a.executionHostId === b.executionHostId
     )
   }
   const x = a.pickerContext
@@ -60,6 +65,7 @@ export function sameAgentLaunchPickerModel(a: NewTabAgentMenuModel, b: NewTabAge
       x?.executionHostId,
       x?.pairingRevision,
       x?.runtimeId,
+      x?.settingsInherited,
       x?.workspace.kind,
       x?.workspace.repoId,
       x?.workspace.worktreeId,
@@ -83,7 +89,8 @@ export function sameAgentLaunchPickerModel(a: NewTabAgentMenuModel, b: NewTabAge
         row.kind,
         row.executionHostId,
         'reason' in row ? row.reason : undefined,
-        'setup' in row ? row.setup : undefined
+        'setup' in row ? row.setup : undefined,
+        'chat' in row ? row.chat : undefined
       ])
     ],
     [
@@ -94,6 +101,7 @@ export function sameAgentLaunchPickerModel(a: NewTabAgentMenuModel, b: NewTabAge
       y?.executionHostId,
       y?.pairingRevision,
       y?.runtimeId,
+      y?.settingsInherited,
       y?.workspace.kind,
       y?.workspace.repoId,
       y?.workspace.worktreeId,
@@ -117,7 +125,8 @@ export function sameAgentLaunchPickerModel(a: NewTabAgentMenuModel, b: NewTabAge
         row.kind,
         row.executionHostId,
         'reason' in row ? row.reason : undefined,
-        'setup' in row ? row.setup : undefined
+        'setup' in row ? row.setup : undefined,
+        'chat' in row ? row.chat : undefined
       ])
     ]
   )

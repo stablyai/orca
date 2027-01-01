@@ -1,11 +1,10 @@
 /** The window-owned steps of a committed move that are tried again under windows people type in. */
-import { errorMessage } from '../../../../shared/errors/error-message'
-import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
+import { errorMessage } from '#shared/errors/error-message'
+import type { WslMoveCutover } from '#shared/wsl-move/wsl-move-cutover'
 import {
   reloadWslMoveWindowsAfterLateRewrite,
   rewriteWithWslMoveWindowsLocked
 } from '../quiescence/wsl-move-window-write-hold'
-import { unsavedFilesReloadLoses } from '../terminal-state/wsl-move-unsaved-text'
 import {
   pendingWslMoveDesktopRewriteStores,
   wslMoveUnflushedSeeds,
@@ -43,8 +42,7 @@ export async function rewriteWindowStateLate(
   const pending = migrationIds.flatMap((id) =>
     pendingWindowStores(readCommittedCutover(userDataPath, id))
   )
-  const [first] = pending
-  if (!first) {
+  if (pending.length === 0) {
     return
   }
   const forEachMove = (step: (migrationId: string) => void): void => {
@@ -68,24 +66,22 @@ export async function rewriteWindowStateLate(
     await flushAndRecordSeeds(pending)
   }
   const written: { migrationId: string; store: WslMoveWindowStateStore }[] = []
-  const rewrote = await rewriteWithWslMoveWindowsLocked(
-    (files) => unsavedFilesReloadLoses(files, first.windowState()).length === 0,
-    () =>
-      forEachMove((migrationId) => {
-        const cutover = readCommittedCutover(userDataPath, migrationId)
-        const stores = pendingWindowStores(cutover)
-        if (!cutover || stores.length === 0) {
-          return
-        }
-        keepSavedTextIfPossible(cutover)
-        for (const store of stores) {
-          store.run({
-            ...wslMoveDesktopRewriteContext(userDataPath, cutover),
-            recordSeededHostWorkspaceIds: (ids) => rememberUnflushedSeeds(migrationId, ids)
-          })
-          written.push({ migrationId, store })
-        }
-      })
+  const rewrote = await rewriteWithWslMoveWindowsLocked(() =>
+    forEachMove((migrationId) => {
+      const cutover = readCommittedCutover(userDataPath, migrationId)
+      const stores = pendingWindowStores(cutover)
+      if (!cutover || stores.length === 0) {
+        return
+      }
+      keepSavedTextIfPossible(cutover)
+      for (const store of stores) {
+        store.run({
+          ...wslMoveDesktopRewriteContext(userDataPath, cutover),
+          recordSeededHostWorkspaceIds: (ids) => rememberUnflushedSeeds(migrationId, ids)
+        })
+        written.push({ migrationId, store })
+      }
+    })
   )
   if (!rewrote) {
     warn('[wsl-move] Desktop rewrite waits: reloading the windows now could lose text')

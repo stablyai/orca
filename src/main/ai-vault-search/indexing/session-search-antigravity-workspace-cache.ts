@@ -24,7 +24,7 @@ import {
 } from './session-search-antigravity-backfill-cursor'
 
 const MAX_ROOT_MEMOS = 2_048
-export const MAX_PARSED_INDEX_BYTES = ANTIGRAVITY_WORKSPACE_INDEX_BUDGET_BYTES
+const MAX_PARSED_INDEX_BYTES = ANTIGRAVITY_WORKSPACE_INDEX_BUDGET_BYTES
 
 type WorkspaceIndex = Parameters<AntigravityWorkspaceIndexCache['set']>[2]
 

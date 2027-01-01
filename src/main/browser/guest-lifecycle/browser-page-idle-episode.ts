@@ -1,7 +1,7 @@
 import type {
   BrowserGuestIdleDiscardRequest,
   BrowserGuestVisibilityReport
-} from '../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
+} from '#shared/browser/guest-lifecycle/browser-guest-discard-protection'
 
 /** One page's current visibility episode, as Memory Saver's scheduler tracks it. */
 export type IdleDiscardEpisode = {

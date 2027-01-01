@@ -4,41 +4,52 @@ import {
   latestStructuredAgentSessionPrompt,
   structuredAgentSessionRequestFromItem,
   type StructuredAgentSessionLatestRequest
-} from '../../../../shared/agent-session/requests/structured-agent-session-latest-request'
+} from '#shared/agent-session/requests/structured-agent-session-latest-request'
 import {
   commandTurnsByBody,
   isStructuredAgentSessionCommandRow
-} from '../../../../shared/agent-session/requests/structured-agent-session-command-entry'
+} from '#shared/agent-session/requests/structured-agent-session-command-entry'
 import {
   AGENT_STATUS_MAX_FIELD_LENGTH,
   normalizeOptionalField,
   normalizeStatusPromptField
-} from '../../../../shared/agent-status/contracts/agent-status-field-normalization'
-import { stripQuietBotMarker } from '../../../../shared/bot-quiet-result'
+} from '#shared/agent-status/contracts/agent-status-field-normalization'
+import { stripQuietBotMarker } from '#shared/bot-quiet-result'
 import {
   readAgentSessionFailureFact,
   type AgentSessionFailureFact
-} from '../../../../shared/agent-session/failures/agent-session-failure'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { codexBrowserCompletionTitle } from '../../../../shared/agent-session/journal/codex-browser-completion'
-import { antigravityUserDisplayText } from '../../../../shared/agent-session/view/messages/antigravity-orca-context-prefix'
+} from '#shared/agent-session/failures/agent-session-failure'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { codexBrowserCompletionTitle } from '#shared/agent-session/journal/codex-browser-completion'
+import { antigravityUserDisplayText } from '#shared/agent-session/view/messages/antigravity-orca-context-prefix'
 import {
   structuredAgentSessionBotRequest,
   type StructuredAgentSessionBotRequest
-} from '../../../../shared/agent-session/requests/structured-agent-session-bot-request'
+} from '#shared/agent-session/requests/structured-agent-session-bot-request'
+import { readConnectorMessageAsker } from '#shared/connector-message-asker'
+import { withTeamsNames } from '#shared/connectors/teams-tags'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
-import { compareJournalStatusPositions, type JournalStatusItem } from './journal-status-items'
-import { resolveQuietSqlAssistant } from './journal-sql-quiet-answer'
+import {
+  compareJournalStatusPositions,
+  type JournalStatusItem,
+  type JournalStatusPosition
+} from './journal-status-items'
+import { resolveQuietSqlAssistant, type JournalQuietFallback } from './journal-sql-quiet-answer'
 
-export type JournalRequestStatus = {
+type JournalRequestStatus = {
   hasRequest: boolean
   latestPrompt: string
   latestRequest: StructuredAgentSessionLatestRequest | null
   lastAssistantMessage?: string
   /** The newest answer is a bot's quiet marker. */
   quietAnswer?: true
+  /** The newest turn, running or settled, wrote no root assistant prose of its own. */
+  withoutAssistantMessage?: true
+  /** The row behind `lastAssistantMessage`; absent while the newest answer is a quiet marker. */
+  lastAssistantItemId?: string
   /** A bot's session: who sent its newest request, skipping Orca's own messages. */
   botLatestRequest?: StructuredAgentSessionBotRequest | null
+  quietFallback?: JournalQuietFallback
 }
 
 type Candidate = JournalStatusItem | Pick<JournalStatusItem, 'position'>
@@ -96,18 +107,49 @@ export function readJournalSqlRequestStatus(
     }
   }
   const floor = selects({ kind: 'clear' })[Symbol.iterator]().next().value?.item.sequence ?? 0
-  function* users(unknown?: true): Iterable<Candidate> {
+  function* users(): Iterable<Candidate> {
     if (!firstPrompt || (floor && firstPrompt.position.sequence <= floor)) {
       return
     }
-    if (unknown) {
-      // No unknown prompt can be newer. Run that filter only when the merge reaches this position.
-      yield { position: firstPrompt.position }
-      yield* selects({ kind: 'users', unknown: true, floor })
-    } else {
-      yield firstPrompt
-      yield* selects({ kind: 'users', before: firstPrompt.position, floor })
+    yield firstPrompt
+    yield* selects({ kind: 'users', before: firstPrompt.position, floor })
+  }
+  function* unknownUsersBetween(
+    after: JournalStatusPosition | undefined,
+    beforeInclusive: JournalStatusPosition | undefined
+  ): Iterable<Candidate> {
+    if (!firstPrompt || (floor && firstPrompt.position.sequence <= floor)) {
+      return
     }
+    if (after && compareJournalStatusPositions(firstPrompt.position, after) <= 0) {
+      return
+    }
+    if (after && beforeInclusive && compareJournalStatusPositions(beforeInclusive, after) <= 0) {
+      return
+    }
+    const cap =
+      beforeInclusive && compareJournalStatusPositions(beforeInclusive, firstPrompt.position) < 0
+        ? beforeInclusive
+        : firstPrompt.position
+    // Wait until the merge reaches this window before scanning prompts.
+    yield { position: cap }
+    yield* selects({
+      kind: 'users',
+      unknown: true,
+      ...(after ? { after } : {}),
+      ...(beforeInclusive ? { before: { ...cap, ordinal: cap.ordinal + 1 } } : {}),
+      direction: 'desc',
+      floor
+    })
+  }
+  function* turnsAndUnknownUsers(): Iterable<Candidate> {
+    let previousTurn: JournalStatusPosition | undefined
+    for (const turn of selects({ kind: 'turns', root: true, floor })) {
+      yield* unknownUsersBetween(turn.position, previousTurn)
+      yield turn
+      previousTurn = turn.position
+    }
+    yield* unknownUsersBetween(undefined, previousTurn)
   }
   const bodyOf = (id: string) => {
     const item = state.displayed(id)
@@ -117,8 +159,7 @@ export function readJournalSqlRequestStatus(
   let latestRequest: StructuredAgentSessionLatestRequest | null = null
   let latestTurnOrdinal: { itemId: string; ordinal: number } | undefined
   for (const { item, position } of newestCandidates(
-    selects({ kind: 'turns', root: true, floor }),
-    users(true),
+    turnsAndUnknownUsers(),
     state.failedItems(floor)
   )) {
     const displayed = state.displayed(item.itemId)
@@ -186,17 +227,36 @@ export function readJournalSqlRequestStatus(
         latestTurnOrdinal
       })
     : { assistant, quietAnswer: false }
-  // The prompt row, then every user row before it: the same rows newest first as the array read.
-  function* newestUsers(newest: typeof firstPrompt) {
-    if (newest) {
+  const assistantScope = assistantRow?.item.turnScope
+  const withoutAssistantMessage =
+    latestTurnOrdinal !== undefined &&
+    (assistantScope?.kind === 'turn'
+      ? assistantScope.turnItemId !== latestTurnOrdinal.itemId
+      : !assistantRow || assistantRow.position.ordinal < latestTurnOrdinal.ordinal)
+  // Bot requests skip agent mail; use the person-prompt partial index instead of walking mail.
+  function* newestBotUsers(newest: typeof firstPrompt) {
+    if (!newest) {
+      return
+    }
+    if (newest.item.body.kind === 'message' && newest.item.body.from === undefined) {
       yield newest.item
-      for (const row of selects({ kind: 'users', before: newest.position })) {
-        yield row.item
+    }
+    for (const row of selects({ kind: 'users', fromPerson: true, before: newest.position })) {
+      yield row.item
+    }
+  }
+  function* askers() {
+    for (const row of users()) {
+      if ('item' in row && row.item.body.kind === 'message') {
+        yield readConnectorMessageAsker(row.item.body.asker)
       }
     }
   }
   const lastAssistantMessage = normalizeOptionalField(
-    botSession ? stripQuietBotMarker(resolved.assistant) : resolved.assistant,
+    withTeamsNames(
+      botSession ? stripQuietBotMarker(resolved.assistant) : resolved.assistant,
+      askers
+    ),
     AGENT_STATUS_MAX_FIELD_LENGTH
   )
   return {
@@ -205,11 +265,16 @@ export function readJournalSqlRequestStatus(
       prompt ? latestStructuredAgentSessionPrompt([prompt]) : ''
     ),
     ...(botSession
-      ? { botLatestRequest: structuredAgentSessionBotRequest(newestUsers(firstPrompt)) }
+      ? { botLatestRequest: structuredAgentSessionBotRequest(newestBotUsers(firstPrompt)) }
       : {}),
     latestRequest,
     ...(lastAssistantMessage ? { lastAssistantMessage } : {}),
-    ...(resolved.quietAnswer ? { quietAnswer: true as const } : {})
+    ...(resolved.quietAnswer ? { quietAnswer: true as const } : {}),
+    ...(resolved.quietFallback ? { quietFallback: resolved.quietFallback } : {}),
+    ...(withoutAssistantMessage ? { withoutAssistantMessage: true as const } : {}),
+    ...(assistantRow && !resolved.quietAnswer
+      ? { lastAssistantItemId: assistantRow.item.itemId }
+      : {})
   }
 }
 

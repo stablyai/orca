@@ -7,17 +7,24 @@ import { reviewSetupTrustMismatch } from '@/store/slices/worktrees/create/create
 import { projectGroupHookTrustKey } from '../../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import { folderWorkspaceToWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { claimCreatedWorkspaceInCurrentWindow } from '@/lib/workspace/ownership/claim-created-in-window'
-import { isSecondarySidebarWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  isSecondarySidebarWindow,
+  isWorkspaceOwnedByThisWindow
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import {
   resolveFolderWorkspaceName,
   toFolderWorkspaceLinkedTask
 } from './folder-workspace-source-selection'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { useAppStore } from '@/store/index'
 import type { SubmitFolderWorkspaceCreateParams } from './folder-workspace-composer-submit-input'
 import { planFolderWorkspaceLaunch } from './folder-workspace-launch-planning'
-import { openCreatedFolderWorkspace } from './folder-workspace-opening'
+import {
+  openCreatedFolderWorkspace,
+  startCreatedFolderWorkspaceInBackground
+} from './folder-workspace-opening'
 
 export async function submitFolderWorkspaceCreate(
   params: SubmitFolderWorkspaceCreateParams
@@ -39,7 +46,13 @@ export async function submitFolderWorkspaceCreate(
     lastAutoName: params.lastAutoName,
     linkedWorkItem
   })
-  const launch = await planFolderWorkspaceLaunch(params)
+  const launch = await planFolderWorkspaceLaunch(
+    params.noteIsPrompt ? { ...params, linkedWorkItem: null } : params
+  )
+  // Planning can wait for a paired host's settings, and creating also runs setup.
+  if (params.isCancelled?.()) {
+    throw new DOMException('Folder workspace create cancelled', 'AbortError')
+  }
   const { agentArgs, sessionOptions } = launch
   // Show pending rename only when the submitted prompt can produce a naming message.
   const pendingFirstAgentMessageRename =
@@ -68,7 +81,7 @@ export async function submitFolderWorkspaceCreate(
     connectionId: projectGroup.connectionId ?? null,
     linkedTask: toFolderWorkspaceLinkedTask(linkedWorkItem),
     ...(linkedTaskSourceContext ? { linkedTaskSourceContext } : {}),
-    ...(quickAgent ? { createdWithAgent: quickAgent } : {}),
+    ...(quickAgent && isTuiAgent(quickAgent) ? { createdWithAgent: quickAgent } : {}),
     ...(pendingFirstAgentMessageRename ? { pendingFirstAgentMessageRename: true } : {})
   })
   if (!result) {
@@ -90,6 +103,16 @@ export async function submitFolderWorkspaceCreate(
       ? { kind: 'environment', environmentId: runtimeEnvironmentId }
       : { kind: 'local' }
   )
+  if (params.comment) {
+    // It must not delay the workspace, and a failed save is logged where it happens.
+    void useAppStore
+      .getState()
+      .updateFolderWorkspace(
+        workspace.id,
+        { comment: params.comment },
+        { executionHostId: getRepoExecutionHostId(projectGroup) }
+      )
+  }
   const cancelled = params.isCancelled?.() ?? false
 
   const startup = buildFolderWorkspaceStartupPayload({
@@ -105,18 +128,43 @@ export async function submitFolderWorkspaceCreate(
   if (result.warning) {
     toast.warning(result.warning)
   }
-  params.onOpenChange(false)
+  const opening = {
+    created: result,
+    launch: cancelled ? null : launch,
+    startup,
+    quickAgent,
+    runtimeEnvironmentId
+  }
+  // Another window's workspace can only be opened, which goes to that window.
+  const startsBehind =
+    params.isInFront?.() === false &&
+    isWorkspaceOwnedByThisWindow(
+      folderWorkspaceKey(workspace.id),
+      getRepoExecutionHostId(projectGroup)
+    )
+  const { onSending } = params
+  if (onSending) {
+    onSending()
+  } else {
+    params.onOpenChange(false)
+  }
+  let arrived = false
   try {
-    openCreatedFolderWorkspace({
-      created: result,
-      launch: cancelled ? null : launch,
-      startup,
-      quickAgent,
-      runtimeEnvironmentId
-    })
+    const arrival = startsBehind
+      ? startCreatedFolderWorkspaceInBackground(opening, projectGroup)
+      : openCreatedFolderWorkspace(opening)
+    // Cancelled, the folder opened without its agent, so nothing has the task.
+    arrived = onSending !== undefined && (await arrival) && !cancelled
   } catch (error) {
     // Creation succeeded; a transient activation failure must not keep its completed modal open.
     console.error('Failed to activate folder workspace after create:', error)
+  }
+  if (onSending) {
+    if (arrived) {
+      params.onOpenChange(false)
+    } else {
+      params.onUnsent?.()
+    }
   }
   return true
 }

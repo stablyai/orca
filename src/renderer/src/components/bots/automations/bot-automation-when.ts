@@ -14,7 +14,7 @@ import type {
 
 type ConnectorTriggerFacts = Extract<
   BotAutomationTrigger,
-  { source: 'slack' | 'github' | 'linear' | 'lark' }
+  { source: 'slack' | 'github' | 'linear' | 'lark' | 'telegram' | 'teams' }
 >
 
 function isConnectorTriggerFacts(trigger: BotAutomationTrigger): trigger is ConnectorTriggerFacts {
@@ -112,6 +112,15 @@ export function eventLabel(trigger: AutomationEventKind): string {
       return linearLabel(trigger.event)
     case 'lark':
       return translate('bots.automations.on.larkMessage', 'On a Feishu / Lark message')
+    case 'telegram':
+      return translate('bots.automations.on.telegramMessage', 'On a Telegram message')
+    case 'teams':
+      return trigger.event === 'mentioned'
+        ? translate(
+            'bots.automations.on.teamsMentioned',
+            'When you’re mentioned in Microsoft Teams'
+          )
+        : translate('bots.automations.on.teamsMessage', 'On a Microsoft Teams message')
     case 'webhook':
       return translate('bots.automations.on.webhookCall', 'When its webhook is called')
     case 'gmail':
@@ -122,7 +131,7 @@ export function eventLabel(trigger: AutomationEventKind): string {
 }
 
 /** "On a Slack message in a thread in #orca": an event and where, so two events read apart. */
-function eventWithPlace(trigger: BotAutomationTrigger): string {
+export function eventWithPlace(trigger: BotAutomationTrigger): string {
   const place = isConnectorTriggerFacts(trigger)
     ? (subjectPhrase(trigger) ?? placesPhrase(trigger))
     : null

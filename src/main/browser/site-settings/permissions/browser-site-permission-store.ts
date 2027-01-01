@@ -4,7 +4,7 @@ import {
   type BrowserSitePermissionDecision,
   type BrowserSitePermissionEntry,
   type BrowserSitePermissionKey
-} from '../../../../shared/browser/site-settings/browser-site-permission'
+} from '#shared/browser/site-settings/browser-site-permission'
 import { createBrowserProfileSiteStore } from '../browser-profile-site-store'
 
 export const BROWSER_SITE_PERMISSIONS_FILE_NAME = 'browser-site-permissions.json'
@@ -66,6 +66,11 @@ export function setBrowserSitePermissionDecisions(
     }
     return Object.keys(decisions).length > 0 ? decisions : null
   })
+}
+
+/** False while an answer applies but is only in memory. */
+export function browserSitePermissionsSaved(): boolean {
+  return store.isSaved()
 }
 
 export function listBrowserSitePermissions(profileId: string): BrowserSitePermissionEntry[] {

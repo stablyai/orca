@@ -6,6 +6,8 @@ import {
 } from '../agent-session/capabilities/agent-session-runtime-capabilities'
 import {
   AUTOMATION_CHAT_APP_MESSAGES_RUNTIME_CAPABILITY,
+  AUTOMATION_TELEGRAM_MESSAGES_RUNTIME_CAPABILITY,
+  AUTOMATION_TEAMS_MESSAGES_RUNTIME_CAPABILITY,
   AUTOMATION_OWNER_FENCING_RUNTIME_CAPABILITY
 } from '../automations/automation-runtime-capabilities'
 import {
@@ -37,6 +39,7 @@ import {
   BOTS_ITEM_WAITING_CAPABILITY,
   BOTS_PERSISTENT_NEEDS_YOU_CAPABILITY
 } from '../bot-runtime-capabilities'
+import { LINEAR_REFUSED_WORKSPACES_CLIENT_CAPABILITY } from '../linear/linear-client-capabilities'
 import {
   COMPRESSED_FRAMES_CLIENT_CAPABILITY,
   compressedFramesDisabled
@@ -53,6 +56,8 @@ export function remoteRuntimeClientCapabilities(
       // Reads Gmail and Calendar automation rules without crashing.
       GOOGLE_TRIGGERS_RUNTIME_CAPABILITY,
       AUTOMATION_CHAT_APP_MESSAGES_RUNTIME_CAPABILITY,
+      AUTOMATION_TELEGRAM_MESSAGES_RUNTIME_CAPABILITY,
+      AUTOMATION_TEAMS_MESSAGES_RUNTIME_CAPABILITY,
       AGENT_SESSION_BACKGROUND_TASK_CHILD_VIEWS_CAPABILITY,
       AGENT_SESSION_BACKGROUND_TASK_FINISHED_RUNS_CAPABILITY,
       AGENT_SESSION_TURN_ITEM_CAPABILITY,
@@ -77,6 +82,8 @@ export function remoteRuntimeClientCapabilities(
       BOTS_ITEM_REASSIGN_CAPABILITY,
       // Renders Discord/Telegram/Lark/iMessage chat origins; without it the host sends `side`.
       BOTS_CHAT_TREE_CONNECTOR_ORIGINS_CAPABILITY,
+      // Offers to reconnect a refused Linear workspace; without it the host leaves it out.
+      LINEAR_REFUSED_WORKSPACES_CLIENT_CAPABILITY,
       // Switch point: every desktop socket, browser hosting's included, leaves the unread flag to
       // a host that raises it.
       ...(ORCA_SIDEBAR_INPUTS_IS_MAIN ? [WORKSPACE_UNREAD_HOST_RAISES_CAPABILITY] : []),

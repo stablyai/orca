@@ -1,6 +1,6 @@
 // Probe selected scopes only, deferring queued work while Orca automation traffic holds priority.
 
-export class ExternalAutomationProbeCancelledError extends Error {
+class ExternalAutomationProbeCancelledError extends Error {
   constructor() {
     super('External automation probe was cancelled.')
     this.name = 'ExternalAutomationProbeCancelledError'
@@ -11,7 +11,7 @@ export function isExternalAutomationProbeCancelled(error: unknown): boolean {
   return error instanceof ExternalAutomationProbeCancelledError
 }
 
-export type ExternalAutomationProbeJob<T> = {
+type ExternalAutomationProbeJob<T> = {
   /** Concurrent requests with the same key share one probe. */
   key: string
   scopeKey: string

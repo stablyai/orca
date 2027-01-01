@@ -1,14 +1,11 @@
 import { TERMINAL_HTTP_URL_MAX_LENGTH } from './terminal-http-link-limits'
-import {
-  hasHttpUrlWordBoundary,
-  readUnderscoreEmphasisOpener
-} from './terminal-http-url-extraction'
+import { hasHttpUrlWordBoundary, readHttpUrlOpener } from './terminal-http-url-extraction'
 import { translateLineWithColumns, type WrappedLogicalLine } from './wrapped-terminal-link-ranges'
 import type { TerminalLinkBuffer, TerminalLinkBufferLine } from './terminal-link-buffer'
 
 const HTTP_SCHEME_PATTERN = /https?:\/\//i
 const HTTP_SCHEME_START_PATTERN = /^https?:\/\//i
-const HTTP_STATUS_ROW_PATTERN = /^HTTP\/\d(?:\.\d)?:\d{3}(?:\s|$)/i
+const HTTP_STATUS_ROW_PATTERN = /^HTTP\/\d(?:\.\d)?(?:[ \t]+|:)\d{3}(?:\s|$)/i
 const VERTICAL_LAYOUT_FRAME_PATTERN = /[│┃║╎╏┆┇┊┋|]/
 const EMPTY_LABEL_ROW_PATTERN = /^[^\s:][^:]*:$/
 const LABEL_WITH_SPACING_ROW_PATTERN = /^[^\s:][^:]*:\s/
@@ -192,8 +189,8 @@ export function buildEdgeWrappedHttpLogicalLineCandidates(
     const listValueColumn = LIST_VALUE_URL_ROW_PATTERN.test(start.text)
       ? start.columns[schemeIndex]
       : undefined
-    // Keep any leading `_` emphasis opener so the URL scanner trims the matching closer on the last row.
-    const openerLength = readUnderscoreEmphasisOpener(start.text, schemeIndex).length
+    // Keep any leading `_`, `](`, `<`, `>`, quote or backtick so the URL scanner can match it with the closer on the last row.
+    const openerLength = readHttpUrlOpener(start.text, schemeIndex).length
     let text = ''
     let exceedsLengthLimit = false
     const rows: WrappedLogicalLine['rows'] = []

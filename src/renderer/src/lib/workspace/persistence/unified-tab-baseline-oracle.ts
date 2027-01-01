@@ -1,10 +1,10 @@
 // Test/e2e oracle guarding runUnifiedTabBaselineUpdate against absorbing non-host-label tab edits.
 
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import {
   diffJsonValues,
   MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
-} from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
+} from '#shared/workspace-layout/layout-cache-oracle-diff'
 import {
   failRendererLayoutCacheOracle,
   isRendererLayoutCacheOracleEnabled
