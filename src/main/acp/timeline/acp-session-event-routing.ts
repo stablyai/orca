@@ -177,7 +177,7 @@ export function routeAcpSessionEvent(
   }
   const deliver = (): void => deliverAcpSessionEvent(session, event, at, reattaching)
   const update = event.kind === 'known' ? event.notification.update : undefined
-  const command = session.options.dialect.contextReport
+  const command = session.options.contextReport
   // A kept agent replays a reply this app never asked for; only one the person typed is shown.
   const replayed = command && !session.turns?.typed(`/${command.name}`) ? command : undefined
   const { hidden } = session.lane.translator.context

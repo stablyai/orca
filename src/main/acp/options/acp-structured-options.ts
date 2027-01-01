@@ -29,7 +29,11 @@ import type {
 type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
 
 export class AcpStructuredOptions {
-  constructor(readonly dialect: AcpDialect = {}) {}
+  constructor(readonly dialect: AcpDialect = {}) {
+    this.contextReport = dialect.contextReport
+  }
+
+  contextReport: AcpDialect['contextReport']
 
   private forkSupport: AgentSessionOptionsResult['forkSupport'] = 'unknown'
   /** As the agent last reported them; replace through `adoptConfigOptions`. */
@@ -319,6 +323,8 @@ export class AcpStructuredOptions {
     const hadSteer = this.hasSteerCommand
     this.hasSteerCommand = !!this.dialect.steerCommand && commands.some((c) => c.name === 'steer')
     this.reportedCommands = commands
+    this.contextReport =
+      this.dialect.contextReport ?? this.dialect.advertisedContextReport?.(commands)
     this.commands = commands
       .filter((command) => !isAcpWithheldCommand(this.dialect, command.name))
       .map((row) => acpSessionSlashCommand(row, this.dialect, this.isBuiltin(row, commands)))
