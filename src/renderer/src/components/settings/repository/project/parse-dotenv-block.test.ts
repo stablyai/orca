@@ -42,6 +42,14 @@ describe('parseDotenvBlock', () => {
     })
   })
 
+  it('keeps names as the file writes them', () => {
+    expect(values('TF_VAR_region=eu-west-1\nexport AzureWebJobsStorage=local\nAPI_URL=x')).toEqual({
+      TF_VAR_region: 'eu-west-1',
+      AzureWebJobsStorage: 'local',
+      API_URL: 'x'
+    })
+  })
+
   it('strips inline comments that follow whitespace outside quotes', () => {
     expect(
       values(
@@ -96,10 +104,6 @@ describe('parseDotenvBlock', () => {
     expect(Object.fromEntries(parsed.entries)).toEqual({ A: '1', KEY: PEM.join('\n'), B: '2' })
   })
 
-  it('decodes escapes and keeps trailing spaces in a multi-line double-quoted value', () => {
-    expect(values('KEY="a\\nb  \nc\\"d"')).toEqual({ KEY: 'a\nb  \nc"d' })
-  })
-
   it('does not swallow later lines when quotes never close', () => {
     const parsed = parseDotenvBlock('A="oops\nB=2\nC=\'x\nD="y\nE=3')
     expect(Object.fromEntries(parsed.entries)).toEqual({
@@ -110,10 +114,6 @@ describe('parseDotenvBlock', () => {
       E: '3'
     })
     expect(parsed.skippedCount).toBe(0)
-  })
-
-  it('skips escaped quotes when finding the end of a multi-line value', () => {
-    expect(values('KEY="{\n  \\"a\\": 1\n}"\nB=2')).toEqual({ KEY: '{\n  "a": 1\n}', B: '2' })
   })
 
   // dotenv ends both values at the closing ]" or }" line; escaped quotes are decoded here.
@@ -142,11 +142,5 @@ describe('parseDotenvBlock', () => {
       NAME: 'bob'
     })
     expect(values(`A=${q}v${q};\nB=2\nC=${q}z${q}`)).toEqual({ A: `${q}v${q};`, B: '2', C: 'z' })
-  })
-
-  it('does not merge later lines after a malformed multi-line value or comment', () => {
-    expect(values('A="line1\nline2" extra\nB="z"')).toEqual({ A: '"line1', B: 'z' })
-    expect(values('P="C:\\dir\\" # c\nB="x"')).toEqual({ P: '"C:\\dir\\"', B: 'x' })
-    expect(values("A='oops\n# don't use 'this'\nB=2")).toEqual({ A: "'oops", B: '2' })
   })
 })

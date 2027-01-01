@@ -16,7 +16,7 @@ export function isCodexSessionBackfillDate(value: unknown): value is CodexSessio
   )
 }
 
-export function toCodexSessionBackfillDateKey(date: CodexSessionBackfillDate): string {
+function toCodexSessionBackfillDateKey(date: CodexSessionBackfillDate): string {
   return date.join('-')
 }
 

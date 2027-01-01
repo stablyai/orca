@@ -1,4 +1,4 @@
-import type { TerminalPaneLayoutNode } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalPaneLayoutNode } from '#shared/workspace-layout/terminal-tab-types'
 import type { PaneManagerHost } from '../pane-manager-host'
 import type { ManagedPaneInternal } from '../pane-manager-types'
 import { movePanesToMatchTree } from './pane-tree-match-moves'
@@ -6,7 +6,7 @@ import { disposeDivider } from './pane-divider'
 import { findPaneChildren } from './pane-tree-equalization'
 import { safeFit } from '../terminal-fit/pane-fit'
 import { readSplitRatio } from './pane-split-ratio'
-import { SPLIT_RATIO_TOLERANCE } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import { SPLIT_RATIO_TOLERANCE } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 
 type GeometryWrite = {
   split: HTMLElement

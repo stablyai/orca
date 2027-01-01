@@ -1,6 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { RemoteDropdownCopy } from '../../../../../../shared/source-control/dropdown/source-control-dropdown-remote-copy'
+import type { RemoteDropdownCopy } from '#shared/source-control/dropdown/source-control-dropdown-remote-copy'
 import {
   localizedFastForwardCount,
   localizedForcePushWithLease,
@@ -9,7 +9,7 @@ import {
   localizedPushCount,
   localizedSyncCounts,
   localizedUnpublishedForcePush
-} from './source-control-count-localized-copy'
+} from '@/lib/source-control/actions/source-control-count-localized-copy'
 
 export function localizedRemoteCopy(t: Translate = translate): RemoteDropdownCopy {
   return {

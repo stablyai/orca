@@ -1,8 +1,8 @@
 export const RUNTIME_GRAPH_RELOAD_TIMEOUT_MS = 15_000
 
-export type RuntimeGraphReloadOutcome = 'success' | 'failure' | 'cancelled' | 'timeout'
+type RuntimeGraphReloadOutcome = 'success' | 'failure' | 'cancelled' | 'timeout'
 
-export type RuntimeGraphReloadSettlement = Readonly<{
+type RuntimeGraphReloadSettlement = Readonly<{
   revision: number
   windowId: number
   outcome: RuntimeGraphReloadOutcome

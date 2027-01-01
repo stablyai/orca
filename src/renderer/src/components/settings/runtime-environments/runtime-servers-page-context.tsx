@@ -8,7 +8,7 @@ import {
   type RefObject
 } from 'react'
 
-export type RuntimeServersDialog = 'add' | 'install'
+type RuntimeServersDialog = 'add' | 'install'
 
 type RuntimeServersPageState = {
   dialog: RuntimeServersDialog | null

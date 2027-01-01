@@ -1,16 +1,19 @@
-import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
+import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { dedupeTabOrder } from '../../../../shared/workspace-layout/tab-groups/tab-order'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import { dedupeTabOrder } from '#shared/workspace-layout/tab-groups/tab-order'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { activateWebRuntimeSessionTab } from '@/runtime/web-session-tabs-sync/actions/web-runtime-session-tab-lifecycle'
 import { isWebRuntimeSessionActive } from '@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { cancelPendingChatOpen } from '@/lib/agent-session/open/chat-open-intent'
-import { displayedTabOrder } from '@/components/bots/bot-home-tab-order'
+import { readHomeBotLookup } from '@/lib/workspace/tabs/order/bot-home-tab-order'
 import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
-import type { HomeBotLookup } from '@/components/tab-bar/model/pinned-home-tab'
+import {
+  withBotHomeFirstTabIds,
+  type HomeBotLookup
+} from '@/lib/workspace/tabs/order/pinned-home-order'
 
 type TabNumberShortcutState = Pick<
   AppState,
@@ -55,7 +58,12 @@ export function resolveTabNumberShortcutTarget(
     ...groupTabs.map((tab) => tab.id)
   ])
   // The tab bar pins a bot's Home first wherever the stored order holds it; digits match what it shows.
-  const orderedIds = displayedTabOrder(storedIds, groupTabs, worktreeId, homeBotFor)
+  const orderedIds = withBotHomeFirstTabIds(
+    storedIds,
+    groupTabs,
+    homeBotFor === undefined ? readHomeBotLookup(worktreeId) : homeBotFor,
+    tabById
+  )
 
   return tabById.get(orderedIds[index] ?? '') ?? null
 }
@@ -104,6 +112,7 @@ function selectTabNumberTarget(
         worktreeId,
         tabId: target.entityId,
         environmentId: runtimeEnvironmentId,
+        expectedCurrentLocalTabId: target.id,
         leafId: activeLeafId
       })
     }
@@ -118,7 +127,8 @@ function selectTabNumberTarget(
       void activateWebRuntimeSessionTab({
         worktreeId,
         tabId: target.id,
-        environmentId: runtimeEnvironmentId
+        environmentId: runtimeEnvironmentId,
+        expectedCurrentLocalTabId: target.id
       })
     }
     store.setActiveBrowserTab(target.entityId, worktreeId)

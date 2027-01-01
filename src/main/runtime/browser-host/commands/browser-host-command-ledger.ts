@@ -3,8 +3,8 @@ import {
   BrowserClientHostPageCommand,
   type BrowserClientHostCommandEvent,
   type BrowserClientHostLeaseAuthority
-} from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import type { BrowserClientAutomationResult as BrowserClientHostCommandResult } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
+} from '#shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserClientAutomationResult as BrowserClientHostCommandResult } from '#shared/browser/client-hosting/browser-client-automation-protocol'
 import {
   assertBrowserHostCommandResultAuthority,
   assertBrowserHostCommandOrder,
@@ -163,6 +163,15 @@ export class BrowserHostCommandLedger {
 
   isClosed(): boolean {
     return this.closed
+  }
+
+  hasOutstandingPageClose(browserPageId: string, generation: number): boolean {
+    const page = this.pages.get(browserPageId)
+    if (page?.generation !== generation || !page.terminalCommandIssued) {
+      return false
+    }
+    const close = page.records.get(page.nextIssueSequence - 1)
+    return close?.resultAdmission === 'placed-page' && !close.settled
   }
 
   hasOutstandingPageCreation(browserPageId: string, generation: number): boolean {

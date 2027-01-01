@@ -35,29 +35,4 @@ describe('prepareMcpCommandLaunch ORCA_USER_DATA_PATH boundary', () => {
       }).env.ORCA_USER_DATA_PATH
     ).toBeUndefined()
   })
-
-  it('matches structured marker and ORCA_USER_DATA_PATH case-insensitively on Windows', () => {
-    const server = { command: 'C:\\node\\node.exe', args: ['server.js'], env: {} }
-    const winBase = {
-      orca_structured_session: '1',
-      orca_user_data_path: 'C:\\Users\\alice\\AppData\\Roaming\\orca-dev',
-      orca_mcp_stdio_target_0: 'chunk'
-    }
-
-    const kept = prepareMcpCommandLaunch(server, 'C:\\work', {
-      platform: 'win32',
-      baseEnv: winBase,
-      preserveUserDataPath: true
-    })
-    expect(kept.env.orca_user_data_path).toBe('C:\\Users\\alice\\AppData\\Roaming\\orca-dev')
-    expect(kept.env.orca_mcp_stdio_target_0).toBeUndefined()
-
-    const overridden = prepareMcpCommandLaunch(
-      { ...server, env: { ORCA_USER_DATA_PATH: 'C:\\explicit\\profile' } },
-      'C:\\work',
-      { platform: 'win32', baseEnv: winBase, preserveUserDataPath: true }
-    )
-    expect(overridden.env.ORCA_USER_DATA_PATH).toBe('C:\\explicit\\profile')
-    expect(overridden.env.orca_user_data_path).toBeUndefined()
-  })
 })

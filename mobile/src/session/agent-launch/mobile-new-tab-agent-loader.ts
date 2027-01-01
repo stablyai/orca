@@ -1,16 +1,13 @@
-import {
-  getRepoIdFromWorktreeId,
-  splitWorktreeIdForFilesystem
-} from '../../../../src/shared/worktree/id'
-import { normalizeRuntimePathForComparison } from '../../../../src/shared/file-access/cross-platform-path'
+import { getRepoIdFromWorktreeId, splitWorktreeIdForFilesystem } from '#shared/worktree/id'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import {
   PREFLIGHT_OTHER_RUNTIME_REFUSAL_RUNTIME_CAPABILITY,
   WORKSPACE_ON_OTHER_RUNTIME
-} from '../../../../src/shared/remote-runtime/protocol/preflight-runtime-capabilities'
+} from '#shared/remote-runtime/protocol/preflight-runtime-capabilities'
 import {
   findFolderWorkspaceCandidateRepos,
   resolveFolderWorkspaceHost
-} from '../../../../src/shared/folder-workspaces/folder-workspace-execution-host'
+} from '#shared/folder-workspaces/folder-workspace-execution-host'
 import {
   newTabFolderWorkspaceListRead,
   newTabFolderProjectGroupListRead,
@@ -20,7 +17,7 @@ import {
   getRepoExecutionHostId,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   newTabSettingsRead,
   requestServerAgentPolicy,
@@ -178,7 +175,7 @@ async function loadDetectedAgents(
   if (cachedMatch && probe.cachedRepos) {
     repos = probe.cachedRepos
   } else {
-    const repoResponse = await newTabRepoListRead.request(client)
+    const repoResponse = await newTabRepoListRead.request(client, { deferInlineIcons: true })
     repos = newTabRepoListRead.interpret(repoResponse)
   }
   const matchingRepos = repos.filter((candidate) => candidate.id === repoId)

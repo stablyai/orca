@@ -10,14 +10,15 @@ import {
   type FileLinkActions,
   type TerminalFileLinkActionDeps
 } from '@/components/terminal-pane/links/files/terminal-file-link-actions'
-import { routeNativeChatHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
+import { routeNativeChatHref } from '#shared/native-chat/file-access/native-chat-href-routing'
 import { useAppStore } from '../../../../store/index'
 import { resolveNativeChatFileLink, type NativeChatResolvedFileLink } from './native-chat-file-link'
 import type { NativeChatFileLinkContext } from './native-chat-file-link-context'
-import { resolveNativeChatHttpLinkSourceOwner } from './native-chat-http-link-source-owner'
+import { resolveNativeChatHttpLinkSourceOwner } from '@/lib/browser/navigation/native-chat-http-link-source-owner'
 import { canOpenRemoteLinkInWorkspaceBrowser } from '@/lib/browser/workspace/workspace-browser-route-eligibility'
 import { openNativeChatWebLink } from './native-chat-web-link-actions'
 import { showFileLinkOpenFailureToast } from '@/lib/files/open/file-link-open-failure-toast'
+import { wakeWslMovedChatHost } from './wsl-moved-chat-host-access'
 import type { Translate } from '@/i18n/use-translate'
 
 export function resolveNativeChatHttpLinkRouting(
@@ -48,8 +49,12 @@ export function nativeChatFileOpenDeps(
     worktreePath: context.worktreePath,
     runtimeEnvironmentId: context.runtimeEnvironmentId,
     hostFileOnly: true,
+    ...(target.htmlHash ? { htmlHash: target.htmlHash } : {}),
     sourceTabId: context.sourceTabId,
     onOpenFailure: (failure) => showFileLinkOpenFailureToast(target.absolutePath, failure),
+    ...(context.wslMove && context.runtimeEnvironmentId
+      ? { wakeHost: wakeWslMovedChatHost(context.runtimeEnvironmentId) }
+      : {}),
     ...(context.openInOwnerWindow ? { openInOwnerWindow: context.openInOwnerWindow } : {})
   }
 }
@@ -83,7 +88,7 @@ export function nativeChatLinkActions(
     const target = resolveNativeChatFileLink(href, context)
     return target ? nativeChatFileLinkActions(target, context, t) : null
   }
-  if (route.kind !== 'web' || !/^https?:/i.test(route.url)) {
+  if (context.wslMove || route.kind !== 'web' || !/^https?:/i.test(route.url)) {
     return null
   }
   const state = useAppStore.getState()

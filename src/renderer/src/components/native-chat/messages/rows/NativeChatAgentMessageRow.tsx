@@ -1,10 +1,15 @@
-import { useContext, useId, useLayoutEffect, useRef, useState } from 'react'
+import { use, useContext, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { workerActivityBadgeLabel } from '../../../../../../shared/orchestration/workers/worker-activity-badge'
+import { workerActivityBadgeLabel } from '#shared/orchestration/workers/worker-activity-badge'
 import { cn } from '@/lib/class-names'
 import { observeElementsResize } from '@/lib/dom/shared-resize-observer'
 import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
-import { NativeChatBotFindUnfoldedContext } from '../../viewport/find/native-chat-find-query'
+import {
+  NativeChatBotFindUnfoldedContext,
+  NativeChatFindFoldContext,
+  NativeChatFindQueryContext
+} from '../../viewport/find/native-chat-find-query'
+import { showsNativeChatFindHit } from '@/components/native-chat/viewport/find/native-chat-find-visibility'
 import { NativeChatToolRunWindowContext } from '../../tools/runs/native-chat-tool-run-window-context'
 import {
   NativeChatEventDetails,
@@ -24,9 +29,9 @@ import {
 
 /** Takes no width until the row is hovered or holds keyboard focus, so it never cuts the first line
  *  short; kept on touch, where nothing hovers. It stays laid out at zero width, its gap pulled back,
- *  so a row can measure the room it will need. */
+ *  so a row can measure the room it will need. Focus rings show whole. */
 const REVEAL =
-  'shrink-0 overflow-hidden can-hover:-ml-1.5 can-hover:w-0 can-hover:group-hover/agent-row:ml-0 can-hover:group-hover/agent-row:w-auto can-hover:group-has-[:focus-visible]/agent-row:ml-0 can-hover:group-has-[:focus-visible]/agent-row:w-auto'
+  'shrink-0 can-hover:overflow-hidden can-hover:-ml-1.5 can-hover:w-0 can-hover:group-hover/agent-row:ml-0 can-hover:group-hover/agent-row:w-auto can-hover:group-has-[:focus-visible]/agent-row:ml-0 can-hover:group-has-[:focus-visible]/agent-row:w-auto can-hover:group-has-[:focus-visible]/agent-row:overflow-visible'
 
 /** How much wider an element's text is than its box, to the fraction of a pixel: the text is laid out
  *  whole even where it is drawn cut or the box has no width. Whole-pixel scroll widths miss a line a
@@ -93,6 +98,7 @@ export function NativeChatAgentMessageRow({
   names,
   spokenNames,
   wideNames = false,
+  workerReply = false,
   preview,
   countLabel,
   more,
@@ -119,6 +125,7 @@ export function NativeChatAgentMessageRow({
   spokenNames: string
   /** Lets the sender-name list expand across available row width when no preview follows it. */
   wideNames?: boolean
+  workerReply?: boolean
   /** The message's first line as plain text; empty draws the name and chevron alone. */
   preview: string
   /** Muted count shown beside the trailing controls (e.g. "3 messages"). */
@@ -141,7 +148,13 @@ export function NativeChatAgentMessageRow({
   const t = useTranslate()
   const disclosure = useNativeChatDisclosure(disclosureKey, false)
   const findWindow = useContext(NativeChatToolRunWindowContext)
-  const findActive = useContext(NativeChatBotFindUnfoldedContext) ?? findWindow.findActive
+  const botFind = useContext(NativeChatBotFindUnfoldedContext)
+  const findActive = botFind ?? findWindow.findActive
+  const query = workerReply && botFind ? use(NativeChatFindQueryContext) : ''
+  const foldMode = useContext(NativeChatFindFoldContext)
+  // Repeating a query after clearing Find starts a new search.
+  const search = useMemo(() => (query ? { query, foldMode } : null), [query, foldMode])
+  const [collapsedSearch, setCollapsedSearch] = useState<typeof search>(null)
   const time = useNativeChatMessageTimeLabel(timestamp)
   const detailsId = useId()
   const rowRef = useRef<HTMLDivElement | null>(null)
@@ -153,7 +166,7 @@ export function NativeChatAgentMessageRow({
   const open = disclosure.open
   // A line that shows the whole message opens nothing, unless the row is cut short or already open.
   const toggles = expandable && (more || preview === '' || previewCut || open)
-  const shown = toggles && (open || findActive)
+  const shown = toggles && (open || (findActive && (!search || search !== collapsedSearch)))
   const measures = expandable && !more && preview !== '' && !shown
   useLayoutEffect(() => {
     const node = previewRef.current
@@ -217,8 +230,16 @@ export function NativeChatAgentMessageRow({
             aria-controls={shown ? detailsId : undefined}
             className="absolute inset-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             onClick={() => {
-              disclosure.setOpen(!open)
-              onOpenChange?.(!open)
+              // Find initially draws every reply. Check the rendered text only on a collapse
+              // attempt so a Markdown match stays visible without rescanning on each keystroke.
+              const card = rowRef.current?.parentElement
+              if (search && shown && card && showsNativeChatFindHit(card, search)) {
+                return
+              }
+              const next = search ? !shown : !open
+              setCollapsedSearch(next ? null : search)
+              disclosure.setOpen(next)
+              onOpenChange?.(next)
             }}
           >
             <span className="sr-only">

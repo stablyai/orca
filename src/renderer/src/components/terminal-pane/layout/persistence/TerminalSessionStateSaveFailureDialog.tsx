@@ -9,7 +9,7 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
-import { isTerminalSessionStorageCapacityFailure } from '../../../../../../shared/workspace-session/terminal-session-state-save-failure'
+import { isTerminalSessionStorageCapacityFailure } from '#shared/workspace-session/terminal-session-state-save-failure'
 
 export function TerminalSessionStateSaveFailureDialog({
   open,
@@ -60,7 +60,7 @@ export function TerminalSessionStateSaveFailureDialog({
           <div className="rounded-md border border-border bg-muted/35 px-3 py-2.5 text-xs leading-5 text-muted-foreground">
             {t(
               'auto.components.terminal.pane.TerminalSessionStateSaveFailureDialog.38c282a2c4',
-              'The analyzer opens directly from here. You can also open it later from the lower-left toolbox menu by choosing Space Analyzer.'
+              'The analyzer opens directly from here. You can also open it later from the status bar: Resource Manager > Cleanup > Space.'
             )}
           </div>
         )}

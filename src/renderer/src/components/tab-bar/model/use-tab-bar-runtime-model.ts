@@ -3,18 +3,17 @@ import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views
 import { useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
-import { buildStatusMap } from '../../../../../shared/git/status/git-path-decoration'
-import '@/lib/workspace/ownership/connection-context'
+import { useWorktreeGitStatusMap } from '@/lib/source-control/paths/use-worktree-git-status-maps'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import { getLocalProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
-import { isNativeChatTranscriptLocalReadable } from '../../../../../shared/native-chat/transcript/messages/native-chat-transcript-readability'
+import { isNativeChatTranscriptLocalReadable } from '#shared/native-chat/transcript/messages/native-chat-transcript-readability'
 import {
   getKnownExecutionHostIdForWorktree,
   runtimeEnvironmentIdOrLocalUnlessTwin
 } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
-import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
-import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   getWindowsTerminalCapabilityOwnerKey,
@@ -33,18 +32,16 @@ import { shouldShowWindowsShellMenu } from '../create-menu/windows-shell-menu-vi
 import { createUnifiedTabLookup } from './tab-bar-item-model'
 import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import type { GitFileStatus } from '../../../../../shared/git/status/git-status-types'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
+import type { GitFileStatus } from '#shared/git/status/git-status-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
 import type { TabPinOptions } from '@/store/slices/tabs/tabs-slice-contract'
 import { appStoreActions } from '@/store/actions'
 
 const isWindows = navigator.userAgent.includes('Windows')
 export const isMacOs = navigator.userAgent.includes('Mac')
 type AppStoreState = ReturnType<typeof useAppStore.getState>
-type GitStatusEntries = AppStoreState['gitStatusByWorktree'][string]
-const EMPTY_GIT_STATUS_ENTRIES: GitStatusEntries = []
 const EMPTY_UNIFIED_TABS: readonly Tab[] = []
 const EMPTY_PROJECTS: AppStoreState['projects'] = []
 const EMPTY_REPOS: AppStoreState['repos'] = []
@@ -113,16 +110,16 @@ export function useTabBarRuntimeModel({
     mobileEmulatorEnabled,
     isMacOs
   })
-  const gitStatusEntries = useAppStore((s) => {
-    const entries = s.gitStatusByWorktree[worktreeId] ?? EMPTY_GIT_STATUS_ENTRIES
-    if (entries.length === 0) {
-      return entries
+  const showGitStatusBadges = useAppStore((s) => {
+    if (!s.gitStatusByWorktree[worktreeId]?.length) {
+      return false
     }
     const hostId = getKnownExecutionHostIdForWorktree(s, worktreeId)
     const repo =
       hostId && findIndexedRepoOwnerForHost(s.repos, getRepoIdFromWorktreeId(worktreeId), hostId)
-    return repo && isFolderRepo(repo) ? EMPTY_GIT_STATUS_ENTRIES : entries
+    return !(repo && isFolderRepo(repo))
   })
+  const statusByRelativePath = useWorktreeGitStatusMap(worktreeId, showGitStatusBadges)
   const unifiedTabs = useAppStoreEntry('unifiedTabsByWorktree', worktreeId) ?? EMPTY_UNIFIED_TABS
   const { pinTab, unpinTab } = appStoreActions
   const activeGroupIdForWorktree = useAppStoreEntry(
@@ -145,12 +142,6 @@ export function useTabBarRuntimeModel({
   const worktreeConnectionId = useAppStore(
     (s) => getConnectionIdFromState(s, worktreeId)?.trim() || null
   )
-  const worktreeRemotePlatform = useAppStoreKey('sshConnectionStates', (sshConnectionStates) => {
-    if (!worktreeConnectionId) {
-      return null
-    }
-    return sshConnectionStates.get(worktreeConnectionId)?.remotePlatform ?? null
-  })
   const isWebClient = (globalThis as { __ORCA_WEB_CLIENT__?: boolean }).__ORCA_WEB_CLIENT__ === true
   const windowsTerminalCapabilityOwnerKey = getWindowsTerminalCapabilityOwnerKey(
     activeRuntimeEnvironmentId,
@@ -201,12 +192,10 @@ export function useTabBarRuntimeModel({
     worktreeConnectionId,
     returningStrip
   )
-  const shellMenuHostPlatform = worktreeConnectionId
-    ? (worktreeRemotePlatform ?? windowsTerminalCapabilities.hostPlatform)
-    : windowsTerminalCapabilities.hostPlatform
   const showWindowsShellMenu = shouldShowWindowsShellMenu({
     activeRuntimeEnvironmentId,
-    hostPlatform: shellMenuHostPlatform,
+    // Why not the SSH state's platform: an SSH terminal ignores the shell picked here.
+    hostPlatform: windowsTerminalCapabilities.hostPlatform,
     isWindowsClient: isWindows,
     worktreeHasRemoteConnection: Boolean(worktreeConnectionId)
   })
@@ -262,7 +251,6 @@ export function useTabBarRuntimeModel({
   ])
   const projectRuntimeShellMenuMode = getProjectRuntimeShellMenuMode(localProjectRuntime)
   const resolvedGroupId = groupId ?? activeGroupIdForWorktree ?? worktreeId
-  const statusByRelativePath = useMemo(() => buildStatusMap(gitStatusEntries), [gitStatusEntries])
   const unifiedTabByVisibleId = useMemo(
     () => createUnifiedTabLookup(unifiedTabs, resolvedGroupId),
     [resolvedGroupId, unifiedTabs]

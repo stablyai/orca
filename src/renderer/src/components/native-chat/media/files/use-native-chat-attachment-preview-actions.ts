@@ -1,5 +1,5 @@
 import { useCallback, useContext, useMemo } from 'react'
-import { isHtmlFilePath } from '@/components/terminal-pane/links/files/local-html-file-destinations'
+import { isHtmlFilePath } from '@/lib/files/open/local-html-file-destinations'
 import { openDetectedFilePath } from '@/components/terminal-pane/links/files/terminal-file-open-routing'
 import {
   getTerminalFileContext,
@@ -8,9 +8,9 @@ import {
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
-import { isAbsoluteChatPath } from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
-import { createNativeChatFileHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { isAbsoluteChatPath } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
+import { createNativeChatFileHref } from '#shared/native-chat/file-access/native-chat-href-routing'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   resolveNativeChatFileLink,
   type NativeChatResolvedFileLink

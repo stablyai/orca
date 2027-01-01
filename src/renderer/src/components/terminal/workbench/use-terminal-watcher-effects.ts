@@ -1,31 +1,28 @@
 import { terminalViewMountTabIds } from '../workspace-mounting/terminal-provider-probe-holds'
-import { MountedTerminalWorktrees } from '../workspace-mounting/split-group-mount'
+import { MountedTerminalWorktrees } from '@/store/terminals/mounting/split-group-mount'
 import { useEffect, useRef } from 'react'
 import { useTerminalStartupActivation } from '../workspace-mounting/use-terminal-startup-activation'
 import { useTerminalParkingWorkspaceChanges } from '../../terminal-pane/parking/use-terminal-parking-workspace-changes'
-import { getTerminalTabOwnerWorktreeId } from '@/store/terminals/ownership/terminal-tab-owner-index'
-import { findActivityTerminalPortal } from '../../activity/terminal-portal/activity-terminal-portal'
 import {
   syncParkedTerminalTabWatchersForWorkspaces,
   type ParkedTerminalTabWatcherSyncEntry
 } from '../../terminal-pane/parking/output-watchers/terminal-parked-tab-watchers'
-import { canWatcherCoverParkedTerminalTab } from '../../terminal-pane/parking/output-watchers/parked-terminal-tab-coverage'
 import {
   disposeAllParkedTerminalWatchers,
   pruneParkedTerminalWatchers,
   terminalWatcherLiveWorkspaceIds
 } from '../../terminal-pane/parking/output-watchers/terminal-parked-watcher-registry'
-import { clearPreservedParkedWatcherEviction } from '../../terminal-pane/parking/output-watchers/parked-watcher-eviction-preservation'
+import { clearPreservedParkedWatcherEviction } from '@/store/terminals/parking/parked-watcher-eviction-preservation'
 
-import { useAppStore } from '@/store'
 import type { TerminalColdActivationController } from '../workspace-mounting/terminal-cold-activation'
+import { addWorkspacesWithChangedWatcherInputs } from './changed-watcher-workspaces'
+import {
+  entryWithoutParkedTabs,
+  mountedWorkspaceWatcherEntry,
+  unmountedWorkspaceWatcherEntry
+} from './parked-watcher-entry'
 import type { TerminalWatcherInputSnapshot } from './terminal-watcher-input-snapshot'
-import { selectParkedEquivalentMountTabIds } from '../workspace-mounting/startup-terminal-tab-hold'
-import { withUnadmittedMountTabIds } from '../workspace-mounting/background-terminal-worktree-mount'
 import { registerMountedWorktreeEvictionCoverage } from '../workspace-mounting/mounted-worktree-lru-eviction'
-
-// Why shared: surfaces without watchable live tabs need no per-pass allocation.
-const NO_PARKED_TAB_IDS: ReadonlySet<string> = new Set()
 
 export function useTerminalWatcherEffects(controller: TerminalColdActivationController): void {
   const {
@@ -64,7 +61,7 @@ export function useTerminalWatcherEffects(controller: TerminalColdActivationCont
   const previousWatcherInputs = useRef<TerminalWatcherInputSnapshot | null>(null)
   useEffect(() => {
     const previous = previousWatcherInputs.current
-    previousWatcherInputs.current = {
+    const current: TerminalWatcherInputSnapshot = {
       activeTabId,
       activeView,
       activityTerminalPortals,
@@ -76,6 +73,7 @@ export function useTerminalWatcherEffects(controller: TerminalColdActivationCont
       startupTerminalTabHold,
       workspaceSurfaceIds
     }
+    previousWatcherInputs.current = current
     const dirty = takeChangedWorkspaces()
     if (mountedWorktreeIdsRef.current instanceof MountedTerminalWorktrees) {
       for (const id of mountedWorktreeIdsRef.current.takeCommittedChanges('watcher')) {
@@ -92,73 +90,7 @@ export function useTerminalWatcherEffects(controller: TerminalColdActivationCont
       pruneParkedTerminalWatchers(terminalWatcherLiveWorkspaceIds(workspaceSurfaceIds))
     }
     if (previous) {
-      if (
-        previous.activeTabId !== activeTabId ||
-        previous.backgroundMountRevision !== backgroundMountRevision
-      ) {
-        if (renderedActiveWorktreeId) {
-          dirty.add(renderedActiveWorktreeId)
-        }
-      }
-      if (
-        previous.activeView !== activeView ||
-        previous.renderedActiveWorktreeId !== renderedActiveWorktreeId
-      ) {
-        if (previous.renderedActiveWorktreeId) {
-          dirty.add(previous.renderedActiveWorktreeId)
-        }
-        if (renderedActiveWorktreeId) {
-          dirty.add(renderedActiveWorktreeId)
-        }
-      }
-      if (previous.startupTerminalTabHold !== startupTerminalTabHold) {
-        if (previous.startupTerminalTabHold) {
-          dirty.add(previous.startupTerminalTabHold.worktreeId)
-        }
-        if (startupTerminalTabHold) {
-          dirty.add(startupTerminalTabHold.worktreeId)
-        }
-      }
-      if (previous.activityTerminalPortals !== activityTerminalPortals) {
-        for (const portal of [...previous.activityTerminalPortals, ...activityTerminalPortals]) {
-          dirty.add(portal.worktreeId)
-        }
-      }
-      if (previous.effectiveParkedTerminalWorktreeIds !== effectiveParkedTerminalWorktreeIds) {
-        for (const id of previous.effectiveParkedTerminalWorktreeIds) {
-          if (!effectiveParkedTerminalWorktreeIds.has(id)) {
-            dirty.add(id)
-          }
-        }
-        for (const id of effectiveParkedTerminalWorktreeIds) {
-          if (!previous.effectiveParkedTerminalWorktreeIds.has(id)) {
-            dirty.add(id)
-          }
-        }
-      }
-      if (previous.evictionExemptTerminalTabIds !== evictionExemptTerminalTabIds) {
-        const state = useAppStore.getState()
-        for (const tabId of new Set([
-          ...previous.evictionExemptTerminalTabIds,
-          ...evictionExemptTerminalTabIds
-        ])) {
-          if (
-            previous.evictionExemptTerminalTabIds.has(tabId) ===
-            evictionExemptTerminalTabIds.has(tabId)
-          ) {
-            continue
-          }
-          const id = getTerminalTabOwnerWorktreeId(state.tabsByWorktree, tabId)
-          if (id) {
-            dirty.add(id)
-          }
-        }
-      }
-      if (previous.anyMountedWorktreeHasLayout !== anyMountedWorktreeHasLayout) {
-        for (const id of mountedWorktreeIdsRef.current) {
-          dirty.add(id)
-        }
-      }
+      addWorkspacesWithChangedWatcherInputs(dirty, previous, current, mountedWorktreeIdsRef.current)
     }
     if (dirty.size === 0) {
       return
@@ -169,81 +101,30 @@ export function useTerminalWatcherEffects(controller: TerminalColdActivationCont
       if (!workspaceSurfaceIdSet.has(workspaceId)) {
         continue
       }
-      if (
-        anyMountedWorktreeHasLayout &&
-        mountedWorktreeIdsRef.current.has(workspaceId) &&
-        getEffectiveLayoutForWorktree(workspaceId)
-      ) {
+      const isMounted = mountedWorktreeIdsRef.current.has(workspaceId)
+      if (anyMountedWorktreeHasLayout && isMounted && getEffectiveLayoutForWorktree(workspaceId)) {
         continue
       }
       const tabs = tabsByWorktree[workspaceId] ?? []
-      let parkedTabIds: ReadonlySet<string> = NO_PARKED_TAB_IDS
-      let deferredTabIds: ReadonlySet<string> | null = null
-      if (!anyMountedWorktreeHasLayout && mountedWorktreeIdsRef.current.has(workspaceId)) {
-        const mountedParkedTabIds = new Set<string>()
-        parkedTabIds = mountedParkedTabIds
-        const isVisible = activeView === 'terminal' && workspaceId === renderedActiveWorktreeId
-        const shouldMeasureHiddenWorktree =
-          !isVisible && measurableBackgroundWorktreeIdsRef.current.has(workspaceId)
-        const parked =
-          !isVisible &&
-          !shouldMeasureHiddenWorktree &&
-          effectiveParkedTerminalWorktreeIds.has(workspaceId)
-        if (parked) {
-          for (const tab of tabs) {
-            const activityTerminalPortal = findActivityTerminalPortal(activityTerminalPortals, {
-              worktreeId: workspaceId,
-              tabId: tab.id
-            })
-            if (!activityTerminalPortal && !evictionExemptTerminalTabIds.has(tab.id)) {
-              mountedParkedTabIds.add(tab.id)
-            }
-          }
-        }
-        const restriction = terminalViewMountTabIds(
-          probeHoldsByWorktreeRef.current,
-          backgroundMountTabIdsByWorktreeRef.current,
-          workspaceId
-        )
-        const cold = activationDeferredMountTabIdsByWorktreeRef.current.get(workspaceId)
-        const held = selectParkedEquivalentMountTabIds(cold, startupTerminalTabHold, workspaceId)
-        deferredTabIds = withUnadmittedMountTabIds(held, restriction, tabs)
-        for (const tab of tabs) {
-          if (
-            deferredTabIds?.has(tab.id) &&
-            !mountedParkedTabIds.has(tab.id) &&
-            canWatcherCoverParkedTerminalTab(workspaceId, tab) &&
-            !findActivityTerminalPortal(activityTerminalPortals, {
-              worktreeId: workspaceId,
-              tabId: tab.id
-            })
-          ) {
-            mountedParkedTabIds.add(tab.id)
-          }
-        }
+      let entry: ParkedTerminalTabWatcherSyncEntry
+      if (!isMounted) {
+        entry = unmountedWorkspaceWatcherEntry(workspaceId, tabs, activityTerminalPortals)
+      } else if (!anyMountedWorktreeHasLayout) {
+        entry = mountedWorkspaceWatcherEntry(workspaceId, tabs, current, {
+          isMeasurable: measurableBackgroundWorktreeIdsRef.current.has(workspaceId),
+          admittedTabIds: terminalViewMountTabIds(
+            probeHoldsByWorktreeRef.current,
+            backgroundMountTabIdsByWorktreeRef.current,
+            workspaceId
+          ),
+          activationDeferredTabIds:
+            activationDeferredMountTabIdsByWorktreeRef.current.get(workspaceId)
+        })
+      } else {
+        // Another workspace has a split layout, this one not yet.
+        entry = entryWithoutParkedTabs(tabs)
       }
-      if (tabs.length > 0 && !mountedWorktreeIdsRef.current.has(workspaceId)) {
-        const backgroundTabIds = tabs
-          .filter(
-            (tab) =>
-              canWatcherCoverParkedTerminalTab(workspaceId, tab) &&
-              !findActivityTerminalPortal(activityTerminalPortals, {
-                worktreeId: workspaceId,
-                tabId: tab.id
-              })
-          )
-          .map((tab) => tab.id)
-        if (backgroundTabIds.length > 0) {
-          // CLI-created live terminals have never mounted a pane to consume host title facts.
-          parkedTabIds = new Set(backgroundTabIds)
-          deferredTabIds = parkedTabIds
-        }
-      }
-      syncEntriesByWorktreeId.set(workspaceId, {
-        tabs,
-        parkedTabIds,
-        ...(deferredTabIds ? { restoreTitleOnStartTabIds: deferredTabIds } : {})
-      })
+      syncEntriesByWorktreeId.set(workspaceId, entry)
     }
     syncParkedTerminalTabWatchersForWorkspaces(syncEntriesByWorktreeId)
   }, [

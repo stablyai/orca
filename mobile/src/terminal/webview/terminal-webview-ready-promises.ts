@@ -4,7 +4,7 @@ import { useMemo } from 'react'
 
 const READY_TIMEOUT_MS = 3000
 
-export function createTerminalWebViewReadyPromises() {
+function createTerminalWebViewReadyPromises() {
   let readyPromise: Promise<void> | null = null
   let readyResolve: (() => void) | null = null
 

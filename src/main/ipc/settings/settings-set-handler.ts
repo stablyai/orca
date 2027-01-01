@@ -9,7 +9,8 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { AgentAwakeService } from '../../power/agent-awake-service'
 import { sanitizeRendererSettingsUpdate } from './renderer-settings-update'
-import { sanitizeFloatingWorkspaceDirectorySetting } from '../worktrees/floating-workspace-directory'
+import { acceptWorkspaceDirectory } from '../../persistence/applying-settings/workspace-directory-installation'
+import { sanitizeFloatingWorkspaceDirectorySetting } from '../../workspaces/paths/floating-workspace-directory'
 import { sanitizeNetworkSettings } from './network-settings-sanitization'
 import { normalizeAppIconId } from '../../../shared/app-lifecycle/identity/app-icon'
 import { normalizeUiLanguage } from '../../../shared/i18n/ui-language'
@@ -31,6 +32,7 @@ import {
 import { resolveAiVaultSearchSettings } from '../../../shared/ai-vault/search/ai-vault-search-settings'
 import { normalizeGiteaApiBaseUrlSetting } from '../../../shared/source-control/gitea-settings'
 import { normalizeDefaultWorktreeHostId } from '../../../shared/execution-host/default-worktree-host'
+import { trackAgentHookMasterSettingUpdate } from '../../telemetry/agent-hook-controls-telemetry'
 
 export type SettingsSetHostEffects = {
   confirmDisablePasswordReauth?: () => Promise<boolean>
@@ -58,19 +60,13 @@ export async function handleSettingsSet(
   result: GlobalSettings
   hookResult?: AgentHookEditResult
 }> {
-  const sanitizedArgs = sanitizeRendererSettingsUpdate(args)
-  // Generic settings writers cannot change the server preference owned by Advanced controls.
-  delete sanitizedArgs.activeRuntimeEnvironmentId
-  // Only the main-process directory picker may grant trusted floating-workspace paths.
-  delete sanitizedArgs.floatingTerminalTrustedCwds
-  // Only the main-process UNC confirmation dialog may persist trusted UNC hosts.
-  delete sanitizedArgs.allowedUncHosts
-  // Cooldowns, handled cut identities and floors are written only by the host's account operations.
-  delete sanitizedArgs.accountCooldowns
-  delete sanitizedArgs.accountFallbackCooldowns
-  delete sanitizedArgs.automaticAccountSwitchHandledCuts
-  delete sanitizedArgs.automaticAccountSwitchFloors
-  delete sanitizedArgs.automaticAccountSwitchHistory
+  const sanitizedArgs = sanitizeRendererSettingsUpdate(args, store.getSettings())
+  if (
+    sanitizedArgs.workspaceDir !== undefined &&
+    !(await acceptWorkspaceDirectory(sanitizedArgs.workspaceDir, store.getSettings().workspaceDir))
+  ) {
+    delete sanitizedArgs.workspaceDir
+  }
   const changesCli =
     'agentCliUpdateMode' in sanitizedArgs || 'checkAgentCliUpdates' in sanitizedArgs
   const saveConsent = changesCli ? prepareAgentCliConsent(store, sanitizedArgs) : undefined
@@ -106,56 +102,59 @@ export async function handleSettingsSet(
       computerAwakeSettingsForMode(sanitizedArgs.keepComputerAwakeWhileAgentsRun ? 'auto' : 'off')
     )
   }
-  if (typeof args.floatingTerminalCwd === 'string') {
+  if (typeof sanitizedArgs.floatingTerminalCwd === 'string') {
     sanitizedArgs.floatingTerminalCwd = await sanitizeFloatingWorkspaceDirectorySetting(
       store,
-      args.floatingTerminalCwd
+      sanitizedArgs.floatingTerminalCwd
     )
   }
-  sanitizeNetworkSettings(args, sanitizedArgs)
-  if ('appIcon' in args) {
-    sanitizedArgs.appIcon = normalizeAppIconId(args.appIcon)
+  sanitizeNetworkSettings(sanitizedArgs, sanitizedArgs)
+  if ('appIcon' in sanitizedArgs) {
+    sanitizedArgs.appIcon = normalizeAppIconId(sanitizedArgs.appIcon)
   }
-  if ('aiVaultSearch' in args) {
-    sanitizedArgs.aiVaultSearch = resolveAiVaultSearchSettings(args)
+  if ('aiVaultSearch' in sanitizedArgs) {
+    sanitizedArgs.aiVaultSearch = resolveAiVaultSearchSettings(sanitizedArgs)
   }
-  if ('terminalCustomThemes' in args) {
-    sanitizedArgs.terminalCustomThemes = normalizeTerminalCustomThemes(args.terminalCustomThemes)
+  if ('terminalCustomThemes' in sanitizedArgs) {
+    sanitizedArgs.terminalCustomThemes = normalizeTerminalCustomThemes(
+      sanitizedArgs.terminalCustomThemes
+    )
   }
-  if ('terminalScrollbackRows' in args) {
+  if ('terminalScrollbackRows' in sanitizedArgs) {
     sanitizedArgs.terminalScrollbackRows = normalizeDesktopTerminalScrollbackRows(
-      args.terminalScrollbackRows
+      sanitizedArgs.terminalScrollbackRows
     )
   }
-  if ('terminalLineHeight' in args) {
-    sanitizedArgs.terminalLineHeight = normalizeTerminalLineHeight(args.terminalLineHeight)
+  if ('terminalLineHeight' in sanitizedArgs) {
+    sanitizedArgs.terminalLineHeight = normalizeTerminalLineHeight(sanitizedArgs.terminalLineHeight)
   }
-  if ('uiLanguage' in args) {
-    sanitizedArgs.uiLanguage = normalizeUiLanguage(args.uiLanguage)
+  if ('uiLanguage' in sanitizedArgs) {
+    sanitizedArgs.uiLanguage = normalizeUiLanguage(sanitizedArgs.uiLanguage)
   }
-  if ('giteaApiBaseUrl' in args) {
-    sanitizedArgs.giteaApiBaseUrl = normalizeGiteaApiBaseUrlSetting(args.giteaApiBaseUrl)
+  if ('giteaApiBaseUrl' in sanitizedArgs) {
+    sanitizedArgs.giteaApiBaseUrl = normalizeGiteaApiBaseUrlSetting(sanitizedArgs.giteaApiBaseUrl)
   }
-  if ('defaultWorktreeHostId' in args) {
-    sanitizedArgs.defaultWorktreeHostId = normalizeDefaultWorktreeHostId(args.defaultWorktreeHostId)
+  if ('defaultWorktreeHostId' in sanitizedArgs) {
+    sanitizedArgs.defaultWorktreeHostId = normalizeDefaultWorktreeHostId(
+      sanitizedArgs.defaultWorktreeHostId
+    )
   }
-  if ('mobilePairingCustomAddress' in args) {
+  if ('mobilePairingCustomAddress' in sanitizedArgs) {
     sanitizedArgs.mobilePairingCustomAddress = normalizeMobilePairingCustomAddress(
-      args.mobilePairingCustomAddress
+      sanitizedArgs.mobilePairingCustomAddress
     )
   }
-  if ('mobilePairingCustomAddresses' in args) {
+  if ('mobilePairingCustomAddresses' in sanitizedArgs) {
     sanitizedArgs.mobilePairingCustomAddresses = normalizeMobilePairingCustomAddresses(
-      args.mobilePairingCustomAddresses
+      sanitizedArgs.mobilePairingCustomAddresses
     )
   }
-  if (sanitizedArgs.browserPasswordsFillRequiresReauth === false) {
-    if (
-      store.getSettings().browserPasswordsFillRequiresReauth !== true ||
-      !(await hostEffects?.confirmDisablePasswordReauth?.())
-    ) {
-      delete sanitizedArgs.browserPasswordsFillRequiresReauth
-    }
+  if (
+    sanitizedArgs.browserPasswordsFillRequiresReauth === false &&
+    (store.getSettings().browserPasswordsFillRequiresReauth !== true ||
+      !(await hostEffects?.confirmDisablePasswordReauth?.()))
+  ) {
+    delete sanitizedArgs.browserPasswordsFillRequiresReauth
   }
   // No-op UI saves must not inflate settings_changed adoption telemetry.
   const proof =
@@ -219,7 +218,8 @@ export async function handleSettingsSet(
   }
   const saved = hooks?.finish(result)
   const before = saved?.before ?? initial
-  if (args.theme) {
+  trackAgentHookMasterSettingUpdate(before, result, sanitizedArgs, 'desktop')
+  if (sanitizedArgs.theme) {
     hostEffects?.onThemeChanged?.(store.getSettings().theme)
   }
   // Enter side effects synchronously after persisting so proxy request barriers activate before yielding.

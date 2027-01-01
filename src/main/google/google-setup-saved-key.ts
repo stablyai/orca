@@ -5,13 +5,13 @@
 import { randomUUID } from 'node:crypto'
 import { readdir, readFile, rename, rm, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import type { Bot } from '../../shared/bot-types'
-import type { GoogleSetupKeyCandidate } from '../../shared/rpc-contract/google-setup-params'
-import { GOOGLE_CLIENT_FILE_MAX_BYTES } from '../../shared/google/google-client-config'
-import { HostCopyError } from '../../shared/host-copy/host-copy-error'
-import { googleSetupAwaitsKey } from '../../shared/google/google-setup-run'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { botHomeFolder } from '../bots/bot-home'
+import type { Bot } from '#shared/bot-types'
+import type { GoogleSetupKeyCandidate } from '#shared/rpc-contract/google-setup-params'
+import { GOOGLE_CLIENT_FILE_MAX_BYTES } from '#shared/google/google-client-config'
+import { HostCopyError } from '#shared/host-copy/host-copy-error'
+import { googleSetupAwaitsKey } from '#shared/google/google-setup-run'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { botHomeFolder } from '../bots/workspaces/bot-home'
 import { BROWSER_CLIENT_DOWNLOAD_WORKSPACE_DIRECTORY } from '../runtime/browser/downloads/browser-client-download-transfers'
 import { clientDownloadCommits } from '../runtime/browser/downloads/client-download-provenance'
 import { parseGoogleClientFile } from './google-client-file'
@@ -21,7 +21,7 @@ import { googleSetupRuns } from './google-setup-runs'
 
 type SavedKeyCandidate = GoogleSetupKeyCandidate
 
-export type SavedKeyImport = { found: true } | { found: false; candidates: SavedKeyCandidate[] }
+type SavedKeyImport = { found: true } | { found: false; candidates: SavedKeyCandidate[] }
 
 const MAX_CANDIDATES = 10
 

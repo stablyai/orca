@@ -1,4 +1,4 @@
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import { selectedStructuredSubmission } from './structured-agent-session-input-selection'
 import type { StructuredAgentSessionProviderChild } from '../host/structured-agent-session-host-types'
 
@@ -11,7 +11,8 @@ type OptionsCycle = StructuredAgentSessionDeliveryPlace & {
   child: StructuredAgentSessionProviderChild
   signal: AbortSignal
   ready: Promise<void>
-  demand: 'refresh' | 'idle' | 'sealed'
+  sealed: boolean
+  pendingKeys: Set<string>
 }
 
 type Lane = {
@@ -31,7 +32,7 @@ export class StructuredAgentSessionDeliveryOrder {
     const queued = selected ? [selected] : []
     const lane = this.lanes.get(sessionId)
     if (lane?.options && (queued.length > 0 || lane.active.size > 0)) {
-      lane.options.demand = 'sealed'
+      lane.options.sealed = true
     }
     const ids = new Set(queued.map((submission) => submission.clientMessageId))
     for (const [id, place] of lane?.sends ?? []) {
@@ -73,13 +74,13 @@ export class StructuredAgentSessionDeliveryOrder {
     return place
   }
 
-  joinOptions(sessionId: string, child: StructuredAgentSessionProviderChild): boolean {
+  joinOptions(sessionId: string, child: StructuredAgentSessionProviderChild, key: string): boolean {
     const cycle = this.lanes.get(sessionId)?.options
     if (!cycle || cycle.child !== child || cycle.signal.aborted) {
       return false
     }
-    if (cycle.demand !== 'sealed') {
-      cycle.demand = 'refresh'
+    if (!cycle.sealed) {
+      cycle.pendingKeys.add(key)
     }
     return true
   }
@@ -88,7 +89,8 @@ export class StructuredAgentSessionDeliveryOrder {
   reserveOptions(
     sessionId: string,
     child: StructuredAgentSessionProviderChild,
-    signal: AbortSignal
+    signal: AbortSignal,
+    key: string
   ): OptionsCycle {
     const place = this.reserve(sessionId)
     const lane = this.lanes.get(sessionId)!
@@ -97,7 +99,8 @@ export class StructuredAgentSessionDeliveryOrder {
       signal,
       before: place.before,
       ready: lane.tail,
-      demand: 'refresh',
+      sealed: false,
+      pendingKeys: new Set([key]),
       release: () => {
         if (lane.options === cycle) {
           lane.options = undefined

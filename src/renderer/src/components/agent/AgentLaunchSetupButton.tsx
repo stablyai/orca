@@ -6,15 +6,11 @@ import type {
   AgentPickerDraft,
   AgentPickerEntry,
   AgentPickerDraftOwner
-} from '../../../../shared/agent-launch/picker/agent-launch-picker'
+} from '#shared/agent-launch/picker/agent-launch-picker'
 
 import { useAgentPickerSetup, type AgentPickerSetupIdentity } from './agent-launch-picker-drafts'
 
-export {
-  invalidateAgentPickerDrafts,
-  retireAgentPickerDrafts,
-  useAgentPickerDraftScope
-} from './agent-launch-picker-drafts'
+export { retireAgentPickerDrafts, useAgentPickerDraftScope } from './agent-launch-picker-drafts'
 export type { AgentPickerSetupIdentity } from './agent-launch-picker-drafts'
 
 export function AgentLaunchSetupButton({

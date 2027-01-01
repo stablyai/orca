@@ -14,7 +14,7 @@ import { stripScriptComments } from '../../text/script-comment-stripping'
 /** What reading one plugin file gave: its text, why it was not read, or null when absent. */
 export type PluginCodeRead = { text: string } | { skipped: string } | null
 /** Reads a plugin file by manifest path, refusing it unread when it exceeds `maxBytes`. */
-export type PluginCodeReader = (manifestPath: string, maxBytes: number) => Promise<PluginCodeRead>
+type PluginCodeReader = (manifestPath: string, maxBytes: number) => Promise<PluginCodeRead>
 export type PluginHostCallFindings = { errors: string[]; warnings: string[] }
 
 // Why bounded: a plugin ships its bundle plus a few chunks; anything past this is not host code.
@@ -70,7 +70,8 @@ function resolveInPlugin(from: string, reference: string): string | null {
  * rescans the rest of the page at every `<script`, and a body may hold `<script` in strings.
  */
 function htmlScripts(html: string): HtmlScripts {
-  const lower = html.toLowerCase()
+  // Why ASCII only: toLowerCase turns İ into two code units, and these offsets also index `html`.
+  const lower = html.replace(/[A-Z]/g, (letter) => letter.toLowerCase())
   const sources: string[] = []
   let inlineCode = false
   let at = lower.indexOf('<script')

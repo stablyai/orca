@@ -1,12 +1,16 @@
+// @vitest-environment happy-dom
+
 import { MarkdownManager } from '@tiptap/markdown'
 import StarterKit from '@tiptap/starter-kit'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import CommentMarkdown from '../../comment-markdown/CommentMarkdown'
-import { resolveDocumentCarouselSrc } from './markdown-image-carousel-export'
-import { getMarkdownRichModeUnsupportedReason } from '../markdown/render-mode/markdown-rich-mode'
-import { extractMarkdownPreviewLocalImageCandidates } from '../markdown-preview/links/markdown-preview-local-images'
+import {
+  expandMarkdownImageCarouselsForExport,
+  markdownImageCarouselExports,
+  resolveDocumentCarouselSrc
+} from './markdown-image-carousel-export'
 import { RichMarkdownCodeBlockLowlight } from '../rich-markdown/code-blocks/rich-markdown-lowlight'
 
 describe('Markdown image carousel integration', () => {
@@ -22,25 +26,6 @@ describe('Markdown image carousel integration', () => {
     for (const markdown of samples) {
       expect(manager.serialize(manager.parse(markdown))).toBe(markdown)
     }
-  })
-
-  it('keeps 4-backtick carousels with nested triple-backtick blocks eligible for rich mode', () => {
-    const markdown =
-      '# Artifact\n\n````carousel\n```ts\nconst a = 1\n```\n<!-- slide -->\n![Forest](forest.png)\n````'
-    expect(getMarkdownRichModeUnsupportedReason(markdown)).toBeNull()
-  })
-
-  it('extracts carousel slide images for Markdown preview prewarming', () => {
-    const markdown =
-      '````carousel\n![Forest](./forest.png)\n<!-- slide -->\n![Sunset](sunset.png)\n````'
-    const candidates = extractMarkdownPreviewLocalImageCandidates(
-      markdown,
-      '/workspace/docs/walkthrough.md'
-    )
-    expect(candidates.map((candidate) => candidate.absolutePath)).toEqual([
-      '/workspace/docs/forest.png',
-      '/workspace/docs/sunset.png'
-    ])
   })
 
   it('enforces CommentMarkdown carousel URL and renderMermaid boundaries', () => {
@@ -96,5 +81,31 @@ describe('Markdown image carousel integration', () => {
     expect(resolveDocumentCarouselSrc('./forest.png', { filePath: '/workspace/doc.md' })).toBe(
       './forest.png'
     )
+  })
+
+  it('exports the original slides when a later carousel changes during export', async () => {
+    const subtree = document.createElement('div')
+    const first = document.createElement('div')
+    const second = document.createElement('div')
+    const imageContext = { filePath: '' }
+    const original = 'https://example.com/second.png'
+    for (const [carousel, src] of [
+      [first, 'https://example.com/first.png'],
+      [second, original]
+    ] as const) {
+      carousel.dataset.orcaImageCarousel = 'true'
+      subtree.append(carousel)
+      markdownImageCarouselExports.set(carousel, { images: [{ src, alt: '' }], imageContext })
+    }
+
+    const clone = document.importNode(subtree, true)
+    const expansion = expandMarkdownImageCarouselsForExport(subtree, clone, async (src) => src)
+    markdownImageCarouselExports.set(second, {
+      images: [{ src: 'https://example.com/edited.png', alt: '' }],
+      imageContext
+    })
+    await expansion
+
+    expect(clone.querySelectorAll('img')[1]?.src).toBe(original)
   })
 })

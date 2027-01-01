@@ -10,6 +10,12 @@ const TCL_LINE_SUFFIX_REGEX = /" line (\d+)\)/y
 // gdb breakpoints and BSD/MSVC assert print `file a.c, line 12.`
 const FILE_PREFIX = 'file '
 const FILE_LINE_SUFFIX_REGEX = /, line (\d+)(?!\w)/y
+// Erlang's shell, escript and EUnit print `in function a:foo/1 (src/a.erl, line 12)`,
+// and a Python syntax error on one line ends in `(app.py, line 2)`.
+// Why the extension check: `(notes.txt, line 3)` in prose is not an error location.
+const PAREN_FILE_PREFIX = '('
+const PAREN_FILE_PATH_REGEX = /\.(?:erl|hrl|escript|pyw?)$/i
+const PAREN_FILE_LINE_SUFFIX_REGEX = /, line (\d+)\)/y
 
 function withLocationInFileLabel(
   link: ParsedTerminalFileLink,
@@ -38,5 +44,17 @@ export function withFileLabelLocation(
     PUPPET_LOCATION_SUFFIX_REGEX
   )
   resolved = withLocationInFileLabel(resolved, lineText, TCL_FILE_PREFIX, TCL_LINE_SUFFIX_REGEX)
-  return withLocationInFileLabel(resolved, lineText, FILE_PREFIX, FILE_LINE_SUFFIX_REGEX)
+  if (PAREN_FILE_PATH_REGEX.test(link.pathText)) {
+    resolved = withLocationInFileLabel(
+      resolved,
+      lineText,
+      PAREN_FILE_PREFIX,
+      PAREN_FILE_LINE_SUFFIX_REGEX
+    )
+  }
+  // `profile a.c, line 3` ends in `file ` without being a `file` label.
+  const charBeforeLabel = lineText[link.startIndex - FILE_PREFIX.length - 1] ?? ''
+  return /\w/.test(charBeforeLabel)
+    ? resolved
+    : withLocationInFileLabel(resolved, lineText, FILE_PREFIX, FILE_LINE_SUFFIX_REGEX)
 }

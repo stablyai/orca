@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import type { AgentSessionRunPlacementLaunch } from '../../../shared/agent-session/lifecycle/agent-session-run-placement'
+import type { AgentSessionRunPlacementLaunch } from '#shared/agent-session/lifecycle/agent-session-run-placement'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type {
   ManagedProviderProcess,
@@ -52,7 +52,7 @@ const FALLBACK_EXIT: ProviderProcessExit = {
   outcomeLost: true
 }
 
-export const acpSharedRelayAgent = (agent: string): string => `acp-shared:${agent}`
+const acpSharedRelayAgent = (agent: string): string => `acp-shared:${agent}`
 
 export async function launchRelayedSharedServerProcess(input: {
   launch: ProviderProcessLaunch

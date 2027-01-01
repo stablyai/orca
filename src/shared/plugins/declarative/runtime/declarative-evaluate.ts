@@ -12,7 +12,7 @@ export type OrcaWireNode = {
   children: (OrcaWireNode | string)[]
 }
 export type OrcaCallback = (...args: unknown[]) => unknown
-export type OrcaEvaluation = { tree: OrcaWireNode | null; callbacks: Map<string, OrcaCallback> }
+type OrcaEvaluation = { tree: OrcaWireNode | null; callbacks: Map<string, OrcaCallback> }
 
 // Why: a clean error beats a guest stack overflow from a self-rendering component.
 const MAX_EVALUATION_DEPTH = 512

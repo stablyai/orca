@@ -1,12 +1,12 @@
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   requiresAntigravityHeadlessGeneration,
   type AntigravityGenerationRequestInput
-} from '../../../../../shared/source-control/ai/generation/antigravity-headless-generation-requirement'
+} from '#shared/source-control/ai/generation/antigravity-headless-generation-requirement'
 import {
   ANTIGRAVITY_HEADLESS_GENERATION_RUNTIME_CAPABILITY,
   ANTIGRAVITY_HEADLESS_GENERATION_UPDATE_REQUIRED_MESSAGE
-} from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
+} from '#shared/source-control/runtime/source-control-runtime-capabilities'
 import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
 
 export async function antigravityGenerationCompatibilityError(

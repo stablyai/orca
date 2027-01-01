@@ -20,7 +20,7 @@ function physicalLetterFromCode(code: string | undefined): string | null {
   return letter >= 'A' && letter <= 'Z' ? letter : null
 }
 
-export type NonLatinControlChordEvent = {
+type NonLatinControlChordEvent = {
   type: string
   key: string
   code?: string

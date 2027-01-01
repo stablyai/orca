@@ -1,4 +1,4 @@
-import { BrowserClientProfileMetadata } from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
+import { BrowserClientProfileMetadata } from '#shared/browser/client-hosting/browser-client-profile-switch-protocol'
 import { setBrowserSessionRedirectUnspecifiedToLoopback } from '../../sessions/requests/browser-session-request-gate'
 import { installBrowserRoutePartitionPolicies } from './browser-session-route-policies'
 import { validateBrowserRouteProfile } from './browser-route-profile-validation'
@@ -94,12 +94,16 @@ export const browserRouteWebContentsRegistry = new BrowserRouteWebContentsRegist
   retirePreparedPagesOwnedByRenderer: (rendererWebContentsId) =>
     browserRouteSessionRegistry.retirePreparedPagesOwnedByRenderer(rendererWebContentsId),
   reportBlockedPopup: (blocked) => browserManager.reportRouteGuestPopupBlocked(blocked),
+  recordOpenedPopup: (opened) => browserManager.recordRouteGuestPopupOpened(opened),
   popupReleased: (opener) => browserManager.invalidateGuestMemoryProtection(opener),
   openNewTabPopup: (source, request, observed, childOpener) =>
     browserManager.openNewTabPopup(source, request, observed, childOpener),
-  releaseAgentLead: (openerWebContentsId) => browserManager.releaseAgentLead(openerWebContentsId),
-  isAgentCommandShownHere: (webContentsId) => browserManager.isAgentCommandShownHere(webContentsId),
-  isPersonCommandRunning: (webContentsId) => browserManager.isPersonCommandRunning(webContentsId)
+  releaseAgentLead: (openerWebContentsId) =>
+    browserManager.control.releaseAgentLead(openerWebContentsId),
+  isAgentCommandShownHere: (webContentsId) =>
+    browserManager.control.isAgentCommandShownHere(webContentsId),
+  isPersonCommandRunning: (webContentsId) =>
+    browserManager.control.isPersonCommandRunning(webContentsId)
 })
 routeWebContentsRegistryRef.current = browserRouteWebContentsRegistry
 

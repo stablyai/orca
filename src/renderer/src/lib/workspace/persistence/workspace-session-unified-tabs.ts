@@ -1,17 +1,19 @@
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { editorPlacementIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { getOpenFileExecutionHostId } from '@/lib/workspace/ownership/unified-tab-host-ownership'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import {
   structuredLaunchSlotIds,
   structuredLaunchSlotSignatures
 } from '../../agent-session/launch/structured-agent-session-launch-persistence'
+import { pruneTabGroupLayout } from '#shared/workspace-layout/tab-groups/tab-group-moves'
 import type {
   Tab,
   TabGroup,
   TabGroupLayoutNode
-} from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-layout/tab-groups/tab-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { WorkspaceSessionSnapshot } from './workspace-session'
 
 export type PersistedUnifiedTabSessionData = Pick<
@@ -19,33 +21,14 @@ export type PersistedUnifiedTabSessionData = Pick<
   'activeGroupIdByWorktree' | 'tabGroupLayouts' | 'tabGroups' | 'unifiedTabs'
 >
 
-function prunePersistedLayoutForGroups(
-  root: TabGroupLayoutNode,
-  validGroupIds: Set<string>
-): TabGroupLayoutNode | null {
-  if (root.type === 'leaf') {
-    return validGroupIds.has(root.groupId) ? root : null
-  }
-
-  const first = prunePersistedLayoutForGroups(root.first, validGroupIds)
-  const second = prunePersistedLayoutForGroups(root.second, validGroupIds)
-
-  if (first === null) {
-    return second
-  }
-  if (second === null) {
-    return first
-  }
-
-  return { ...root, first, second }
-}
-
 function buildPersistedGroupsForWorktree(
   tabs: Tab[],
   groups: TabGroup[],
   worktreeId: string
 ): TabGroup[] {
   const validTabIds = new Set(tabs.map((tab) => tab.id))
+  // Orca Web restores places for tabs its host has not sent yet; a save before then must keep them.
+  const isGroupTab = (tabId: string): boolean => validTabIds.has(tabId) || isWebClientLocation()
   const tabIdsByGroup = new Map<string, string[]>()
   for (const tab of tabs) {
     const groupTabs = tabIdsByGroup.get(tab.groupId) ?? []
@@ -57,17 +40,17 @@ function buildPersistedGroupsForWorktree(
     .map((group) => {
       const slots = structuredLaunchSlotIds(worktreeId, group.id)
       const orderedTabIds = new Set([
-        ...group.tabOrder.filter((tabId) => validTabIds.has(tabId) || slots.has(tabId)),
+        ...group.tabOrder.filter((tabId) => isGroupTab(tabId) || slots.has(tabId)),
         ...(tabIdsByGroup.get(group.id) ?? [])
       ])
       const tabOrder = Array.from(orderedTabIds)
       const activeTabId =
-        group.activeTabId && validTabIds.has(group.activeTabId) ? group.activeTabId : null
+        group.activeTabId && isGroupTab(group.activeTabId) ? group.activeTabId : null
       return {
         ...group,
         activeTabId,
         tabOrder,
-        recentTabIds: group.recentTabIds?.filter((tabId) => validTabIds.has(tabId))
+        recentTabIds: group.recentTabIds?.filter(isGroupTab)
       }
     })
     .filter((group) => group.tabOrder.length > 0)
@@ -134,7 +117,7 @@ function buildWorktreeTabSession(
   if (keptTabs.length === 0 && !hasSlots) {
     return null
   }
-  const prunedLayout = layout ? prunePersistedLayoutForGroups(layout, groupIds) : null
+  const prunedLayout = pruneTabGroupLayout(layout, groupIds)
   return {
     tabs: keptTabs,
     groups,

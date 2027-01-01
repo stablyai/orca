@@ -1,13 +1,13 @@
-import type { GitDiffResult } from '../../../shared/git/diff/git-diff-compare-types'
-import type { GitStatusResult } from '../../../shared/git/status/git-status-types'
-import { InFlightPromiseDedupe } from '../../../shared/concurrency/in-flight-promise-dedupe'
+import type { GitDiffResult } from '#shared/git/diff/git-diff-compare-types'
+import type { GitStatusResult } from '#shared/git/status/git-status-types'
+import { InFlightPromiseDedupe } from '#shared/concurrency/in-flight-promise-dedupe'
 import {
   clearGitStatusLineStatsCache,
   clearGitStatusLineStatsCacheKey,
   clearGitStatusLineStatsCacheKeysWhere
-} from '../../../shared/git/status/git-status-line-stats-cache'
-import { invalidateGitBranchLineTotalInFlight } from '../../../shared/git/status/git-branch-line-total'
-import { GitStatusReadLeaseOwner } from '../../../shared/git/status/git-status-read-lease-owner'
+} from '#shared/git/status/git-status-line-stats-cache'
+import { invalidateGitBranchLineTotalInFlight } from '#shared/git/status/git-branch-line-total'
+import { GitStatusReadLeaseOwner } from '#shared/git/status/git-status-read-lease-owner'
 import { nativeAndWslGitUpstreamStatusReadOwner } from './upstream/git-upstream-status-read-owner'
 import {
   clearPushTargetStatusCache,

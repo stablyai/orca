@@ -1,6 +1,6 @@
 import type { AuthorityRig } from '../../runtime/agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
-import { personWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
-import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../shared/workspace-session/teammate-homes-session-partition'
+import { personWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
+import { TEAMMATE_HOMES_SESSION_PARTITION } from '#shared/workspace-session/teammate-homes-session-partition'
 
 type Teammate = { botId: string; accountId: string }
 
@@ -16,7 +16,7 @@ export function teammateOwnWorkspaceReads(
     listOf,
     /** The chats in a teammate's own workspace, live, and its active tab. */
     mine: (teammate?: Teammate) => {
-      const snapshot = opened.runtime['mobileSessionTabsByWorktree'].get(listOf(teammate))
+      const snapshot = opened.runtime.parts.tabs.mobileSessionTabsByWorktree.get(listOf(teammate))
       const chatOf = (id: string) => snapshot?.tabs.find((tab) => tab.id === id)
       return {
         chats: (snapshot?.tabs ?? []).flatMap((tab) =>

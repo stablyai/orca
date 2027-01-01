@@ -1,10 +1,7 @@
 // "Add to chat" from a file, preview or terminal: the selection goes, unsent, to the agent the user picks.
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { isStructuredTab } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
-import {
-  isTerminalLeafId,
-  makePaneKey
-} from '../../../../../shared/workspace-layout/stable-pane-id'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import { isStructuredTab } from '#shared/agent-session/view/structured-agent-session-tab'
+import { isTerminalLeafId, makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { AppState } from '@/store/types'
 import { useAppStore } from '@/store'
 import type { AgentMessageTarget } from '@/lib/agent-session/messaging/agent-message-target'
@@ -13,8 +10,8 @@ import type { ActiveAgentNotesSendResult } from '@/lib/agent-session/messaging/t
 import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
 import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
 import { activateTerminalTabOnOwner } from '@/lib/workspace/tabs/terminal-tab-owner-activation'
-import { requestNativeChatComposerFocus } from '../composer/focus/native-chat-composer-focus-intent'
-import { structuredAgentSessionDraftScopeKey } from '../drafts/native-chat-draft-scope'
+import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { appendQuoteToChatDraft } from '../drafts/native-chat-selection-quote-draft'
 
 type WorkspaceChatState = Pick<AppState, 'unifiedTabsByWorktree' | 'terminalLayoutsByTabId'>
@@ -26,7 +23,7 @@ type WorkspaceChatTarget = { tab: Tab; scopeKey: string; chatLeafId?: string }
  * The composer an agent target can take a quote into: a Chat UI chat, or a terminal shown as chat
  * whose chat is that agent's pane. A plain terminal agent has no composer to hold unsent text.
  */
-export function workspaceChatTargetFor(
+function workspaceChatTargetFor(
   state: WorkspaceChatState,
   worktreeId: string,
   target: AgentMessageTarget
@@ -51,7 +48,7 @@ export function workspaceChatTargetFor(
 }
 
 /** Appends the quote to the picked chat's draft, then shows that chat; nothing is sent. */
-export function addQuoteToWorkspaceChat(
+function addQuoteToWorkspaceChat(
   worktreeId: string,
   target: AgentMessageTarget,
   quote: string

@@ -11,3 +11,8 @@ export function preventOutsideDismissWhenDirty(
     }
   }
 }
+
+/** Shortcuts that replace the open dialog must not drop a draft an outside click would keep. */
+export function isUnsavedDraftDialogOpen(): boolean {
+  return document.querySelector('[role="dialog"][data-unsaved-draft]') !== null
+}

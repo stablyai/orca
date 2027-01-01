@@ -2,7 +2,7 @@ import type { SecretAtRestProtection } from '../secure-storage/secret-at-rest-pr
 export type BitbucketAuthMode = 'token' | 'basic'
 
 // Offer Disconnect only for in-app stored credentials.
-export type BitbucketCredentialSource = 'environment' | 'stored' | 'none'
+type BitbucketCredentialSource = 'environment' | 'stored' | 'none'
 
 export type BitbucketConnectArgs = {
   authMode: BitbucketAuthMode

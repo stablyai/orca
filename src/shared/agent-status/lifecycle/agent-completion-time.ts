@@ -3,7 +3,7 @@ import type { AgentStatusEntry } from '../contracts/agent-status-types'
 import { agentTurnEndedOnPurpose } from './agent-main-agent-verdict'
 
 /** The subset of a hook entry a completion time is derived from. */
-export type AgentCompletionSource = Pick<
+type AgentCompletionSource = Pick<
   AgentStatusEntry,
   'state' | 'stateStartedAt' | 'stateHistory' | 'interrupted' | 'mainAgent' | 'sessionBoundary'
 >

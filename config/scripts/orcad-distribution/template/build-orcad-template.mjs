@@ -181,7 +181,9 @@ function stageTarget(target, packageDir) {
   }
   const browserDestination = join(destination, browserName)
   copy(browserSource, browserDestination, true)
-  verifyNativeBinaryFormat(browserDestination, targetPlatform, targetArch, formatOptions)
+  // agent-browser has no win32-arm64 build; Windows ARM64 runs the x64 one.
+  const browserArch = targetPlatform === 'win32' ? 'x64' : targetArch
+  verifyNativeBinaryFormat(browserDestination, targetPlatform, browserArch, formatOptions)
   return { files, browserName, browserSha256: sha256(browserDestination) }
 }
 
@@ -259,6 +261,15 @@ export function assertTemplateBuildAllowed(argv = process.argv, env = process.en
     // The template is what releases ship as the server; a dark build must never become one.
     assertNotDarkBuild([], env)
   }
+}
+
+async function compilerBunVersion() {
+  const { stdout } = await runProcess({
+    program: process.env.ORCAD_BUN_EXECUTABLE ?? 'bun',
+    args: ['--version'],
+    env: process.env
+  })
+  return stdout.trim()
 }
 
 function sameBytes(left, right) {
@@ -353,6 +364,8 @@ async function main() {
     ? {
         schemaVersion: 6,
         runtime: 'standalone-bun',
+        // Prebuilt slots do not say which Bun compiled them, and an unnamed Bun is never offered to a host.
+        ...(prebuiltSlotsDir() ? {} : { bunVersion: await compilerBunVersion() }),
         commonSha256,
         targets,
         ...(targetAliases ? { targetAliases } : {})

@@ -48,7 +48,7 @@ function heredocBody(
 }
 
 /** A heredoc body, and where its operator sits in the script without bodies. */
-export type ShellHeredocBody = { operatorAt: number; text: string }
+type ShellHeredocBody = { operatorAt: number; text: string }
 
 /**
  * A script without its heredoc bodies and delimiter lines, and the bodies it dropped. Each
