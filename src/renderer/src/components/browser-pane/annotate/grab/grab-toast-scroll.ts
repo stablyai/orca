@@ -1,4 +1,4 @@
-import type { BrowserGrabPayload, BrowserGrabRect } from '#shared/browser/element-grab/browser-grab-types'
+import type { BrowserGrabRect } from '#shared/browser/element-grab/browser-grab-types'
 
 export type GrabToastGuestScroll = {
   scrollX: number
@@ -20,29 +20,32 @@ function rectMoved(a: BrowserGrabRect, b: BrowserGrabRect): boolean {
 }
 
 /**
- * A grab toast is placed from the pick's capture-time geometry. Once the guest's document, an inner
- * scroll container, or the pane scroller moved the element, the anchored pill and its caret no longer
- * point at what they describe, so the toast is dismissed instead of floating over unrelated content.
+ * A grab toast is placed from the pick's capture-time geometry. Dismissal is measured against the
+ * guest position when the message appeared (not when the element was picked): scrolling while
+ * composing a note, then adding it, must not retire the "Added" message at once. After that baseline,
+ * a document/inner-container scroll or a moved live rect dismisses the toast so its caret never points
+ * at unrelated content.
  */
 export function grabToastMovedAway(
-  payload: BrowserGrabPayload,
-  guest: GrabToastGuestScroll | undefined
+  baseline: GrabToastGuestScroll | undefined,
+  guest: GrabToastGuestScroll | undefined,
+  isFixed: boolean
 ): boolean {
-  if (!guest) {
+  if (!baseline || !guest) {
     return false
   }
   // A fixed target stays put on scroll; only its measured rect can move it. Root and inner scroll
   // containers both raise scrolled, which dismisses a target that would otherwise drift detached.
-  if (guest.scrolled && !payload.target.isFixed) {
+  if (guest.scrolled && !isFixed) {
     return true
   }
-  if (guest.target && rectMoved(guest.target, payload.target.rectViewport)) {
+  if (baseline.target && guest.target && rectMoved(guest.target, baseline.target)) {
     return true
   }
   if (
-    !payload.target.isFixed &&
-    (Math.abs(guest.scrollX - payload.page.scrollX) > SCROLL_EPSILON ||
-      Math.abs(guest.scrollY - payload.page.scrollY) > SCROLL_EPSILON)
+    !isFixed &&
+    (Math.abs(guest.scrollX - baseline.scrollX) > SCROLL_EPSILON ||
+      Math.abs(guest.scrollY - baseline.scrollY) > SCROLL_EPSILON)
   ) {
     return true
   }
