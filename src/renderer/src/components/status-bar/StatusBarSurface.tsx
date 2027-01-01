@@ -17,6 +17,7 @@ import { FloatingTerminalIconContextMenu } from '@/components/floating-terminal/
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
 import { useStatusBarController } from './composition/use-status-bar-controller'
 import { StatusBarUsageArea } from './StatusBarUsageArea'
+import { usePublishStatusBarUsageView } from './usage/status-bar-usage-view'
 import { attachSidewaysWheel } from '../tab-bar/strip/tab-strip-scroll-metrics'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { GitBlameStatusSegment } from './GitBlameStatusSegment'
@@ -75,7 +76,7 @@ function PendingMenuDismissal({ onDismiss }: { onDismiss: () => void }): null {
   return null
 }
 
-export type StatusBarProps = {
+type StatusBarProps = {
   floatingTerminalOpen: boolean
 }
 
@@ -84,6 +85,7 @@ export function StatusBarSurface({
 }: StatusBarProps): React.JSX.Element | null {
   const t = useTranslate()
   const controller = useStatusBarController(floatingTerminalOpen)
+  usePublishStatusBarUsageView(controller)
   // Mounted from the first open on, so the menu keeps its close animation and focus return.
   const [menuMounted, setMenuMounted] = useState(false)
   // Each right-click retries a menu whose load failed.
@@ -129,7 +131,7 @@ export function StatusBarSurface({
       }}
     >
       {!isPairedWebClientWindow() ? <PluginStatusBarItems alignment="left" /> : null}
-      <StatusBarUsageArea controller={controller} />
+      <StatusBarUsageArea view={controller} menu={controller} />
 
       {/* Why: attention segments shrink only after usage reaches its minimum, then scroll instead of
           compressing; the row's padding keeps edge badges and focus rings inside the scroll box. */}

@@ -1,8 +1,8 @@
-import { readOrcadUpdateConsent } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import { readOrcadUpdateConsent } from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import type {
   WslHostConnectIntent,
   WslHostPastLiveTerminals
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 
 export type WslHostConnectRequest = {
   intent?: WslHostConnectIntent

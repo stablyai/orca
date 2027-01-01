@@ -1,12 +1,12 @@
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   composeWorktreeHostIdentity,
   getWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity,
   isWorktreeHostIdentity
-} from '../../../../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
 import { recordDraft } from '../../../store/record-transitions/keyed-record-transitions'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 
 /** The persisted focus-recency map is host-qualified for new writes. */
 export type WorktreeVisitOwner = Pick<Worktree, 'id' | 'hostId'>
@@ -111,7 +111,8 @@ export function pruneRepoVisitTimestamps(
 export function rekeyWorktreeVisitHost(
   timestamps: Readonly<Record<string, number>>,
   fromHostId: ExecutionHostId,
-  toHostId: ExecutionHostId
+  toHostId: ExecutionHostId,
+  moved: (worktreeId: string) => boolean = () => true
 ): Readonly<Record<string, number>> {
   const prefix = `${fromHostId}|`
   if (!Object.keys(timestamps).some((key) => key.startsWith(prefix))) {
@@ -119,9 +120,10 @@ export function rekeyWorktreeVisitHost(
   }
   const next: Record<string, number> = {}
   for (const [key, timestamp] of Object.entries(timestamps)) {
-    const target = key.startsWith(prefix)
-      ? composeWorktreeHostIdentity(toHostId, getWorktreeIdFromHostIdentity(key))
-      : key
+    const target =
+      key.startsWith(prefix) && moved(getWorktreeIdFromHostIdentity(key))
+        ? composeWorktreeHostIdentity(toHostId, getWorktreeIdFromHostIdentity(key))
+        : key
     next[target] = Math.max(next[target] ?? timestamp, timestamp)
   }
   return next

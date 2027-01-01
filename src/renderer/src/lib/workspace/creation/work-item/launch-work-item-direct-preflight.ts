@@ -2,8 +2,8 @@ import { invalidTerminalArgsMessage } from './launch-work-item-direct-messages'
 import {
   planAgentCliArgsSuffix,
   resolveStartupShell
-} from '../../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
-import type { AgentStartupShell } from '../../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
+} from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import type { AgentStartupShell } from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import { readAgentLaunchPreferencesForWorkspace } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import { useAppStore } from '@/store/index'
 import {
@@ -11,25 +11,26 @@ import {
   loadProjectLaunchContext
 } from '../../../agent-session/launch/inventory/agent-detection-target-inventory'
 import { resolveRepoExecutionHostLaunch } from '../../../agent-session/launch/new-tab/launch-agent-execution-context'
-import { isTuiAgentEnabled } from '../../../../../../shared/agent-launch/catalog/tui-agent-selection'
+import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
 import { resolveDefaultAgentForWorkspace } from '../../../agent-session/launch/shortcuts/agent-tab-shortcuts'
-import { isTuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   awaitStructuredRouteHostAnswer,
   planAgentSessionLaunch
 } from '../../../agent-session/launch/routing/agent-session-launch-plan'
 import type { AgentSessionLaunchRequest } from '../../../agent-session/launch/routing/agent-session-launch-plan'
 import { resolveGitHubPrStartPointForRepo } from '@/lib/source-control/review/github-pr-start-point'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { resolveGitLabMrStartPointForRepo } from '@/lib/source-control/review/gitlab-mr-start-point'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { AppState } from '@/store/types'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
-import type { ProjectLaunchContext } from '../../../../../../shared/rpc-contract/preflight/preflight-params'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { ProjectLaunchContext } from '#shared/rpc-contract/preflight/preflight-params'
 
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { GitHubPrStartPoint } from '../../../../../../shared/worktree/types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { Repo } from '#shared/repository/repo-types'
+import type { GitHubPrStartPoint, GitLabMrStartPoint } from '#shared/worktree/types'
 import type {
   DirectWorkItemLaunchInputs,
   LaunchWorkItemDirectArgs
@@ -56,7 +57,31 @@ export async function resolveDirectPrStartPoint(
   })
 }
 
-export type DirectLaunchOwnerRow = {
+export async function resolveDirectMrStartPoint(
+  repoId: string,
+  mrIid: number,
+  target: RuntimeClientTarget | null,
+  hints: {
+    branchName?: string
+    baseRefName?: string
+    isCrossRepository?: boolean
+  } = {}
+): Promise<GitLabMrStartPoint> {
+  return resolveGitLabMrStartPointForRepo({
+    repoId,
+    target,
+    mr: {
+      number: mrIid,
+      ...(hints.branchName ? { branchName: hints.branchName } : {}),
+      ...(hints.baseRefName ? { baseRefName: hints.baseRefName } : {}),
+      ...(hints.isCrossRepository !== undefined
+        ? { isCrossRepository: hints.isCrossRepository }
+        : {})
+    }
+  })
+}
+
+type DirectLaunchOwnerRow = {
   repo: Repo
   executionHostId: ExecutionHostId
   target: RuntimeClientTarget
@@ -150,7 +175,7 @@ export async function resolveDirectProspectiveAgent(
     ? Promise.resolve(projectContext.agents)
     : agentOverride
       ? null
-      : ensureDetectedAgentsForRepo(store, repo)
+      : ensureDetectedAgentsForRepo(store, repo, { wakeWslDistro: true })
   const detectedAgentIds = ((await detectedAgentsPromise) ?? []).filter(isTuiAgent)
   const current = useAppStore.getState()
   const workspace = {

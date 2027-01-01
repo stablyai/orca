@@ -3,17 +3,17 @@ import type {
   GitStatusEntry,
   GitStatusResult,
   GitUpstreamStatus
-} from '../../../../shared/git/status/git-status-types'
-import { resolveGitStatusLimit } from '../../../../shared/git/status/git-status-limit'
-import { stableInFlightKey } from '../../../../shared/concurrency/in-flight-promise-dedupe'
-import { beginGitStatusLineStatsCacheWrite } from '../../../../shared/git/status/git-status-line-stats-write-token'
+} from '#shared/git/status/git-status-types'
+import { resolveGitStatusLimit } from '#shared/git/status/git-status-limit'
+import { stableInFlightKey } from '#shared/concurrency/in-flight-promise-dedupe'
+import { beginGitStatusLineStatsCacheWrite } from '#shared/git/status/git-status-line-stats-write-token'
 import {
   clearGitStatusLineStatsCacheKey,
   reuseOrRecomputeGitStatusLineStats
-} from '../../../../shared/git/status/git-status-line-stats-cache'
-import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
-import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
+} from '#shared/git/status/git-status-line-stats-cache'
+import { resolveWorktreeHostPath } from '#shared/git/metadata/git-metadata-path'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { readGitCommandFailureStderr } from '#shared/git/commands/git-command-failure-text'
 import { readStatusPorcelain } from './status-porcelain-stream'
 import { readIgnoreCaseForStatus } from './status-untracked-directories'
 import { readIndexRowsPastLimit } from './status-index-past-limit'
@@ -28,16 +28,16 @@ import {
   readOperationRunIdentity,
   readStableRunIdentity
 } from '../mutations/operation-run-identity'
-import { parseUnmergedEntry } from '../../../../shared/git/status/git-status-conflict-entries'
-import { getPublishTargetDisplayName } from '../../../../shared/git/remotes/git-publish-target-status'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { parseUnmergedEntry } from '#shared/git/status/git-status-conflict-entries'
+import { getPublishTargetDisplayName } from '#shared/git/remotes/git-publish-target-status'
+import { errorMessage } from '#shared/errors/error-message'
 import { doesBranchOwnPushTargetSync } from '../../remotes/worktree-push-target-ownership'
-import { getEffectiveUpstreamStatusCacheKey } from '../upstream/effective-upstream-status-cache'
 import {
   getShortBranchName,
   readOrProbeEffectiveUpstreamStatus,
   shouldProbeEffectiveUpstreamStatus
 } from '../upstream/effective-upstream-status-probe'
+import { readGoneUpstreamStatus } from '../upstream/gone-upstream-status'
 import { readPushTargetStatusForGitStatus } from '../upstream/upstream'
 import { attachLineStats } from './status-line-stats'
 import {
@@ -94,7 +94,7 @@ function getStatusReadKey(worktreePath: string, options: GetStatusOptions): stri
 // Git's stderr is unbounded and travels to remote clients; the first lines say what failed.
 const STATUS_READ_ERROR_MAX_LENGTH = 1_000
 
-function describeStatusReadError(error: unknown): string {
+export function describeStatusReadError(error: unknown): string {
   const stderr = readGitCommandFailureStderr(error)?.trim()
   const text = stderr || errorMessage(error)
   return sliceAtCodeUnitLimit(text, STATUS_READ_ERROR_MAX_LENGTH)
@@ -110,7 +110,7 @@ async function runGetStatus(
   let upstreamProbe: Promise<GitUpstreamStatus | undefined> | undefined
   let statusSucceeded = false
   let readError: string | undefined
-  const limit = resolveGitStatusLimit(options.limit)
+  const requestedLimit = resolveGitStatusLimit(options.limit)
 
   // Inside the shared lease, so callers arriving during the wait join this read.
   await waitForIndexLockRelease(worktreePath, options)
@@ -136,7 +136,9 @@ async function runGetStatus(
     stoppedEarly,
     error: statusError,
     stampedConfig: porcelainStampedConfig
-  } = await readStatusPorcelain(worktreePath, options, limit, sharedLinks)
+  } = await readStatusPorcelain(worktreePath, options, requestedLimit, sharedLinks)
+  // Keep one observed row beyond the cutoff even when the byte budget stopped Git first.
+  const limit = stoppedEarly ? Math.min(requestedLimit, parser.statusLength - 1) : requestedLimit
   let didHitLimit = false
   if (statusError === undefined) {
     didHitLimit = stoppedEarly
@@ -155,6 +157,8 @@ async function runGetStatus(
   if (head && !branch && (await readBranchNamedDetached(worktreePath, options))) {
     branch = 'refs/heads/(detached)'
   }
+  // Git omits branch.ab once the tracked ref is gone; an unborn branch has none either way.
+  const goneUpstreamName = upstreamAheadBehind || head === '(initial)' ? undefined : upstreamName
   // Node filesystem probes need host paths even when Git reports guest spellings.
   const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options) ?? worktreePath
 
@@ -188,11 +192,11 @@ async function runGetStatus(
     entries = await markRecursiveSubmoduleRestores(worktreePath, entries, options)
   }
 
+  const probesUpstream = options.includeUpstreamStatus !== false
   let isOwnedPushTarget = false
   let isTargetedPushTarget = false
   if (
     statusSucceeded &&
-    options.includeUpstreamStatus !== false &&
     options.pushTarget &&
     doesBranchOwnPushTargetSync({
       currentBranch: branch,
@@ -204,35 +208,45 @@ async function runGetStatus(
     const expectedUpstreamName = getPublishTargetDisplayName(options.pushTarget)
     if (upstreamName !== expectedUpstreamName || upstreamAheadBehind === undefined) {
       isTargetedPushTarget = true
-      upstreamProbe = readPushTargetStatusForGitStatus(worktreePath, head, options.pushTarget, {
-        wslDistro: options.wslDistro,
-        admissionTier: options.admissionTier,
-        divergedProbeMode: 'fast',
-        bypassCache: options.bypassEffectiveUpstreamNegativeCache === true
-      }).catch(() => undefined)
+      if (probesUpstream) {
+        upstreamProbe = readPushTargetStatusForGitStatus(worktreePath, head, options.pushTarget, {
+          wslDistro: options.wslDistro,
+          admissionTier: options.admissionTier,
+          divergedProbeMode: 'fast',
+          bypassCache: options.bypassEffectiveUpstreamNegativeCache === true
+        }).catch(() => undefined)
+      }
     }
   } else if (
     statusSucceeded &&
-    !didHitLimit &&
-    options.includeUpstreamStatus !== false &&
+    (!didHitLimit || goneUpstreamName !== undefined) &&
+    probesUpstream &&
     (upstreamAheadBehind === undefined || shouldProbeEffectiveUpstreamStatus(branch, upstreamName))
   ) {
     const branchName = getShortBranchName(branch)
     if (branchName) {
-      const cacheKey = getEffectiveUpstreamStatusCacheKey(
-        worktreePath,
-        branchName,
-        upstreamName,
-        options
-      )
       // Shared probes outlive individual callers and can run alongside line counts.
       const { signal: _requestSignal, ...sharedProbeOptions } = options
-      upstreamProbe = readOrProbeEffectiveUpstreamStatus(
-        cacheKey,
-        worktreePath,
-        branchName,
-        sharedProbeOptions,
-        options.bypassEffectiveUpstreamNegativeCache === true
+      const probeEffectiveUpstream = () =>
+        readOrProbeEffectiveUpstreamStatus(
+          worktreePath,
+          branchName,
+          upstreamName,
+          goneUpstreamName !== undefined,
+          sharedProbeOptions,
+          options.bypassEffectiveUpstreamNegativeCache === true
+        )
+      upstreamProbe = (
+        goneUpstreamName
+          ? readGoneUpstreamStatus(
+              worktreePath,
+              branchName,
+              goneUpstreamName,
+              porcelainStampedConfig,
+              sharedProbeOptions,
+              options.bypassEffectiveUpstreamNegativeCache === true
+            ).then((status) => status ?? (didHitLimit ? undefined : probeEffectiveUpstream()))
+          : probeEffectiveUpstream()
       ).catch(() => undefined)
     }
   }
@@ -307,6 +321,11 @@ async function runGetStatus(
     : isOwnedPushTarget
       ? { ...fallbackUpstreamStatus, hasConfiguredPushTarget: true }
       : fallbackUpstreamStatus
+  // Without probes, report only what porcelain alone settles.
+  const isUpstreamStatusSettled =
+    probesUpstream ||
+    (upstreamAheadBehind !== undefined &&
+      (isOwnedPushTarget || !shouldProbeEffectiveUpstreamStatus(branch, upstreamName)))
   return {
     entries,
     conflictOperation,
@@ -320,8 +339,10 @@ async function runGetStatus(
     ...(options.includeIgnored ? { ignoredPaths: parser.ignoredPaths } : {}),
     ...(branchLineTotal ? { branchLineTotal } : {}),
     ...(branchLineTotalUnavailable ? { branchLineTotalUnavailable } : {}),
-    ...(didHitLimit ? { didHitLimit: true, statusLength: parser.statusLength } : {}),
-    ...(statusSucceeded && options.includeUpstreamStatus !== false && resolvedUpstreamStatus
+    ...(didHitLimit
+      ? { didHitLimit: true, statusLimit: limit, statusLength: parser.statusLength }
+      : {}),
+    ...(statusSucceeded && isUpstreamStatusSettled && resolvedUpstreamStatus
       ? { upstreamStatus: resolvedUpstreamStatus }
       : {})
   }

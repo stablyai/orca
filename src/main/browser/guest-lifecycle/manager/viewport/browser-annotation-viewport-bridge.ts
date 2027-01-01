@@ -1,8 +1,8 @@
 import {
   BROWSER_ANNOTATION_VIEWPORT_BRIDGE_WORLD_ID,
   buildBrowserAnnotationViewportBridgeScript
-} from '../../../../../shared/browser/annotations/browser-annotation-viewport-bridge'
-import type { BrowserAnnotationViewportBridgeOptions } from '../../../../../shared/browser/annotations/browser-annotation-viewport-bridge'
+} from '#shared/browser/annotations/browser-annotation-viewport-bridge'
+import type { BrowserAnnotationViewportBridgeOptions } from '#shared/browser/annotations/browser-annotation-viewport-bridge'
 
 /** Tells a page's annotation overlay the pane's geometry, one write per page at a time. */
 export class BrowserAnnotationViewportBridge {

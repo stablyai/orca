@@ -22,6 +22,7 @@ import {
 } from '../native-chat/conversation-context/agent-session-context-snapshots'
 import { wakeNativeChatTranscriptDistro } from '../native-chat/transcript-discovery/native-chat-open-wake'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
+import { isBuiltInAiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
 import { wslDistroForPath } from '../wsl/filesystem/wsl-unc-access-gate'
 import { wslHomeUnlessStopped } from '../wsl/discovery/wsl-home-unless-stopped'
 import {
@@ -92,7 +93,8 @@ async function historySessionPath(
     {
       additionalCodexSessionsDirs: configuredAdditionalCodexHomePaths().map((home) =>
         join(home, 'sessions')
-      )
+      ),
+      includeArchivedCodex: true
     },
     wslHome ? [wslHome] : []
   )
@@ -152,15 +154,24 @@ async function prepareTranscriptFile(
 export async function writeAiVaultSessionHandoffSnapshot(
   args: Pick<AiVaultSessionHandoffArgs, 'agent' | 'filePath' | 'sessionId'>
 ): Promise<AiVaultSessionHandoffResult> {
-  if (!isAiVaultDatabaseAgent(args.agent) && args.agent !== 'devin') {
+  const builtIn = isBuiltInAiVaultAgent(args.agent) ? args.agent : null
+  const dbAgent =
+    builtIn === 'opencode' ||
+    builtIn === 'opencode2' ||
+    builtIn === 'zcode' ||
+    builtIn === 'hermes' ||
+    builtIn === 'devin'
+      ? builtIn
+      : null
+  if (!dbAgent || (!isAiVaultDatabaseAgent(dbAgent) && dbAgent !== 'devin')) {
     return isHostPreparedAiVaultHandoff(args) ? prepareTranscriptFile(args) : {}
   }
   // Rows carry `<db>#<session id>` or the bare database plus sessionId; both must name a database file.
   const candidate =
-    splitOpenCodeSqliteCandidate(args.filePath, args.agent) || !args.sessionId
+    splitOpenCodeSqliteCandidate(args.filePath, dbAgent) || !args.sessionId
       ? args.filePath
       : buildOpenCodeSqliteCandidatePath(args.filePath, args.sessionId)
-  const row = splitOpenCodeSqliteCandidate(candidate, args.agent)
+  const row = splitOpenCodeSqliteCandidate(candidate, dbAgent)
   if (!row) {
     return {}
   }
@@ -175,9 +186,9 @@ export async function writeAiVaultSessionHandoffSnapshot(
       await configureOpenCodeTranscriptWslReaders([...homes, row.dbPath], signal)
     }
     const text =
-      args.agent === 'hermes' || args.agent === 'devin'
-        ? await readCapturedSqliteHandoffText(row, args.agent, signal)
-        : await readOpenCodeHandoffText(row, args.agent, signal)
+      dbAgent === 'hermes' || dbAgent === 'devin'
+        ? await readCapturedSqliteHandoffText(row, dbAgent, signal)
+        : await readOpenCodeHandoffText(row, dbAgent, signal)
     if (!text.trim()) {
       return {}
     }

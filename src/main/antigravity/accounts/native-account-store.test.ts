@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -7,17 +7,23 @@ import {
   getSecretStore,
   setSecretStore,
   type SecretStore
-} from '../../../shared/secure-storage/secret-store'
+} from '#shared/secure-storage/secret-store'
 import { createEncryptedAntigravityAccountStore } from './native-account-store'
 import { AntigravityAccountService } from './native-account-service'
 import { credential, harness, refreshedWithoutIdToken } from './native-account-test-fixtures'
 import { createAntigravityWindowsCredentialBackend } from '../credentials/native-windows-credentials'
 import { parseAntigravityWindowsSnapshot } from '../credentials/native-windows-token-decode'
-import { createFakeWindowsSecurity } from '../../../shared/secure-storage/windows-security-addon.test-fixture'
+import {
+  createFakeWindowsSecurity,
+  FAKE_USER_SID,
+  INHERITED_SDDL
+} from '#shared/secure-storage/windows-security-addon.test-fixture'
+import { hardenedDaclSddl } from '#shared/secure-storage/windows-secure-dacl'
+import { openOrcadSecret, sealOrcadSecret } from '../../orcad/credentials/orcad-secret-sealing'
 import {
   resetWindowsSecurityLoadForTests,
   setWindowsSecurityForTests
-} from '../../../shared/secure-storage/windows-security-addon'
+} from '#shared/secure-storage/windows-security-addon'
 
 let dir: string
 beforeEach(() => {
@@ -94,18 +100,22 @@ describe('protected Antigravity account snapshots', () => {
       expect(new TextDecoder().decode(fake.readGenericCredential('gemini:antigravity')!)).toBe(
         credential('prior')
       )
-      const before = readFileSync(path)
-      vi.spyOn(getSecretStore(), 'encryptString').mockImplementationOnce(() => {
-        throw new Error('synthetic final publication failure')
-      })
+      const encrypt = getSecretStore().encryptString
+      vi.spyOn(getSecretStore(), 'encryptString')
+        .mockImplementationOnce(encrypt)
+        .mockImplementation(() => {
+          throw new Error('synthetic final publication failure')
+        })
       await expect(service.selectAccount(typed)).rejects.toThrow('could not be saved')
       expect(new TextDecoder().decode(fake.readGenericCredential('gemini:antigravity')!)).toBe(raw)
-      expect(readFileSync(path)).toEqual(before)
       service = reopen()
       expect(await service.listAccounts()).toMatchObject({
         activeAccountId: typed,
         selectedAccountId: prior
       })
+      expect((await store().read()).pendingManualSelection).toBe(typed)
+      vi.mocked(getSecretStore().encryptString).mockRestore()
+      expect(await service.prepareForLaunch()).toBe(typed)
       expect((await service.selectAccount(typed)).selectedAccountId).toBe(typed)
       const refreshed = authMethod
         ? '{"AUTH_METHOD":"consumer","TOKEN":{"ACCESS_TOKEN":"rotated","REFRESH_TOKEN":"typed-grant"}}'
@@ -274,6 +284,38 @@ describe('protected Antigravity account snapshots', () => {
     expect(readFileSync(path).equals(before)).toBe(true)
   })
 
+  it.each([
+    credential('b', 2),
+    JSON.stringify(JSON.parse(credential('b', 2)), (key, value) =>
+      key === 'refresh_token' ? undefined : value
+    )
+  ])(
+    'forgets active account #%# without changing agy or saving it again on switch or sign-in',
+    async (login) => {
+      const h = harness()
+      const a = (await h.service.addCurrentAccount()).activeAccountId!
+      h.setNative(login)
+      const b = (await h.service.addCurrentAccount()).activeAccountId!
+      expect((await h.service.selectAccount(b)).selectedAccountId).toBe(b)
+
+      expect(await h.service.removeAccount(b)).toMatchObject({
+        activeAccountId: null,
+        selectedAccountId: null,
+        accounts: [{ id: a }],
+        currentAccount: { subject: 'b' }
+      })
+      expect(h.getNative()).toBe(login)
+      const beforeSignIn = { keepUnidentified: true, skipRemoved: true }
+      expect((await h.service.addCurrentAccount(beforeSignIn)).accounts).toMatchObject([{ id: a }])
+      expect((await h.service.selectAccount(a)).accounts.map(({ id }) => id)).toEqual([a])
+      h.setNative(credential('c', 3))
+      expect((await h.service.addCurrentAccount(beforeSignIn)).accounts).toMatchObject([
+        { id: a },
+        { subject: 'c' }
+      ])
+    }
+  )
+
   it('keeps a removed account removed when agy writes its login back after a restart, but saves a new sign-in', async () => {
     const path = join(dir, 'vault')
     const h = harness()
@@ -337,4 +379,77 @@ describe('protected Antigravity account snapshots', () => {
       await expect(store.read()).rejects.toThrow('preserved')
     }
   )
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'refuses an unreadable vault folder instead of treating it as empty',
+    async () => {
+      const h = harness()
+      await h.service.addCurrentAccount()
+      h.setNative(credential('b', 2))
+      await h.service.addCurrentAccount()
+      const vaultDir = join(dir, 'accounts')
+      const path = join(vaultDir, 'vault')
+      const store = createEncryptedAntigravityAccountStore(path)
+      await store.write(h.getVault())
+
+      chmodSync(vaultDir, 0o000)
+      try {
+        await expect(store.read()).rejects.toThrow('file access')
+      } finally {
+        chmodSync(vaultDir, 0o700)
+      }
+
+      expect((await store.read()).accounts.map((account) => account.subject)).toEqual(['a', 'b'])
+    }
+  )
+
+  it('reads a Windows vault with inherited permissions without changing them, then saves it privately', async () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    const fake = createFakeWindowsSecurity()
+    setWindowsSecurityForTests(fake)
+    const h = harness()
+    await h.service.addCurrentAccount()
+    const vault = h.getVault()
+    const path = join(dir, 'vault')
+    const store = createEncryptedAntigravityAccountStore(path)
+    await store.write(vault)
+    fake.calls.length = 0
+    fake.dacls.set(path, INHERITED_SDDL)
+
+    expect(await store.read()).toEqual(vault)
+    expect(fake.calls).toEqual([])
+    expect(fake.dacls.get(path)).toBe(INHERITED_SDDL)
+
+    const updated = { ...vault, selectedAccountId: vault.accounts[0].id }
+    await store.write(updated)
+    const creates = fake.callsFor('create')
+    expect(creates).toHaveLength(1)
+    expect(creates[0]).toMatchObject({
+      op: 'create',
+      sddl: hardenedDaclSddl(FAKE_USER_SID, false)
+    })
+    expect(await store.read()).toEqual(updated)
+  })
+
+  it('refuses a vault with a flipped byte and leaves the saved bytes unchanged', async () => {
+    const key = Buffer.alloc(32, 7)
+    setSecretStore({
+      isEncryptionAvailable: () => true,
+      describeProtectionGap: () => null,
+      describeSealing: () => ({ kind: 'os-keychain' }),
+      encryptString: (value) => sealOrcadSecret(key, value),
+      decryptString: (value) => openOrcadSecret(key, value)
+    })
+    const h = harness()
+    await h.service.addCurrentAccount()
+    const path = join(dir, 'vault')
+    const store = createEncryptedAntigravityAccountStore(path)
+    await store.write(h.getVault())
+    const corrupted = Buffer.from(readFileSync(path))
+    corrupted[corrupted.length - 1] ^= 0x01
+    writeFileSync(path, corrupted)
+
+    await expect(store.read()).rejects.toThrow('failed stage: decryption')
+    expect(readFileSync(path).equals(corrupted)).toBe(true)
+  })
 })

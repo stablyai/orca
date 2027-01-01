@@ -1,5 +1,8 @@
+import { useEffect } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useClosedEditorTabCleanup } from '../components/editor/model-lifetime/retention/useClosedEditorTabCleanup'
+import { returnStructuredAgentSessionSendIfLost } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-lost-send-return'
+import { registerStructuredAgentSessionLostSendReturn } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-send-dispatch'
 import { useIpcEvents } from '@/app-shell/ipc-events/useIpcEvents'
 import { useAppMenuPaste } from '../hooks/clipboard/menu/useAppMenuPaste'
 import { useAppMenuSelectionActions } from '../hooks/app-commands/useAppMenuSelectionActions'
@@ -26,6 +29,9 @@ export function useAppShellServices(): void {
     resolvePrimarySelectionMiddleClickPaste(settings?.primarySelectionMiddleClickPaste)
   )
 
+  useEffect(() => {
+    registerStructuredAgentSessionLostSendReturn(returnStructuredAgentSessionSendIfLost)
+  }, [])
   useClosedEditorTabCleanup()
   useRadixBodyPointerEventsRecovery()
   useLocalStructuredSessionTabsSync()

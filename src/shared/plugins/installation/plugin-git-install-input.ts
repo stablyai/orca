@@ -1,4 +1,5 @@
 import { hasAsciiControlChar, isSafePluginGitUrl, parsePluginGitUrl } from './plugin-git-url'
+import { isAllowedPluginGitUrl } from './plugin-install-lockfile'
 import { getPublicForgeProviderForHost } from '../../git/remotes/public-forge-host'
 
 /** `ref` is empty when the input names no version: main resolves the newest version tag. */
@@ -10,7 +11,7 @@ export type PluginGitInstallInputError =
   | 'invalid-git-url'
   | 'invalid-git-ref'
 
-export type PluginGitInstallInputParseResult =
+type PluginGitInstallInputParseResult =
   | ({ ok: true } & PluginGitInstallInput)
   | { ok: false; reason: PluginGitInstallInputError }
 
@@ -72,14 +73,24 @@ export function parsePluginGitInstallInput(input: string): PluginGitInstallInput
     return { ok: false, reason: parsed.reason }
   }
   // Why the page ref wins: a copied page link can carry an unrelated anchor such as #readme.
-  const ref = parsed.ref || fragment
-  if (!isSafePluginGitUrl(parsed.url)) {
+  const ref = parsed.ref || (isGitHubFileTabAnchor(value, fragment) ? '' : fragment)
+  // Why both: a URL the lockfile refuses would fail only after the download.
+  if (!isSafePluginGitUrl(parsed.url) || !isAllowedPluginGitUrl(parsed.url)) {
     return { ok: false, reason: 'invalid-git-url' }
   }
   if (ref && !isSafePluginGitRef(ref)) {
     return { ok: false, reason: 'invalid-git-ref' }
   }
   return { ok: true, url: parsed.url, ref }
+}
+
+const GITHUB_FILE_TAB =
+  /^https:\/\/(?:www\.)?github\.com\/[^?]*\?(?:.*&)?tab=([\w.-]+-ov-file)(?:&|$)/i
+
+/** The anchor GitHub adds with a file tab, `?tab=readme-ov-file#readme`, which names no version. */
+function isGitHubFileTabAnchor(pageUrl: string, fragment: string): boolean {
+  const tab = GITHUB_FILE_TAB.exec(pageUrl)?.[1]
+  return tab !== undefined && (fragment === tab || `${fragment}-ov-file` === tab)
 }
 
 function parseUrlInput(
@@ -105,8 +116,9 @@ function parseUrlInput(
     const ssh = parsePluginGitUrl(value)
     return ssh ? { url: ssh.gitUrl, ref: '' } : { reason: 'invalid-git-url' }
   }
-  const withoutQuery = value.split('?')[0] ?? value
-  if (!isSafePluginGitUrl(withoutQuery)) {
+  const normalizedWithoutQuery = `https://${url.host}${url.pathname}`
+  // Why decode `%2F`: a page link may encode the slashes of its ref; the repository is checked by the caller.
+  if (!isSafePluginGitUrl(normalizedWithoutQuery.replace(/%2f/gi, '/'))) {
     return { reason: 'invalid-git-url' }
   }
   const segments = url.pathname.split('/').filter(Boolean)
@@ -128,7 +140,12 @@ function pageRef(
   if (gitLabMarker !== -1 && gitLabMarker < 2) {
     return null
   }
-  const page = ownerRepoPageRef(segments, hostname)
+  // GitLab reserves `tree` and `commits`; a project can use the other page names.
+  const canBeGitLabProject =
+    getPublicForgeProviderForHost(hostname) === 'gitlab' &&
+    segments[2] !== 'tree' &&
+    segments[2] !== 'commits'
+  const page = canBeGitLabProject ? null : ownerRepoPageRef(segments, hostname)
   // Why only public owner/repo forges: elsewhere `/group/sub/tree/p/-/blob/main` is a GitLab
   // project under a subgroup named `tree`, so the `-` must stay GitLab's separator.
   if (page && (gitLabMarker === -1 || hasOnlyOwnerRepoPaths(hostname))) {

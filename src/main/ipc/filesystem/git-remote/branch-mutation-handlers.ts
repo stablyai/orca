@@ -1,21 +1,16 @@
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
-import type { GitPushTarget } from '../../../../shared/worktree/types'
+import type { GitPushLease, GitPushTarget } from '#shared/worktree/types'
 import { gitFastForward, gitPull, gitPush } from '../../../git/remotes/remote'
 import { gitPullRebaseFromBase } from '../../../git/remotes/remote-rebase'
-import type {
-  GitPullResult,
-  RebaseFromBaseResult
-} from '../../../../shared/git/status/git-status-types'
+import type { GitPullResult, RebaseFromBaseResult } from '#shared/git/status/git-status-types'
 import { validateGitPushTarget } from '../../../git/remotes/push-target-validation'
-import { resolveRegisteredWorktreePath } from '../../worktrees/removal/registered-worktree-roots-cache'
-import { getLocalGitOptionsForRegisteredWorktree } from '../../worktrees/local-worktree-runtime-options'
-import {
-  ipcGitWorktreeTarget,
-  materializeWorktreePushTargetRemote
-} from '../../worktrees/worktree-remote'
+import { resolveRegisteredWorktreePath } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
+import { getLocalGitOptionsForRegisteredWorktree } from '../../../workspaces/execution-host/local-worktree-runtime-options'
+import { materializeWorktreePushTargetRemote } from '../../../git/remotes/worktree-push-target-materialization'
+import { ipcGitWorktreeTarget } from './ipc-git-worktree-target'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 import { requireReachableGitRoute } from '../../../providers/execution-host-provider-dispatch'
-import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { getConnectionExecutionHostId } from '#shared/execution-host/execution-host'
 
 export function registerGitRemoteBranchMutationHandlers(
   context: FilesystemHandlerContext,
@@ -32,6 +27,7 @@ export function registerGitRemoteBranchMutationHandlers(
         worktreeId?: string
         publish?: boolean
         forceWithLease?: boolean
+        pushLease?: GitPushLease
         connectionId?: string
         pushTarget?: GitPushTarget
       }
@@ -63,6 +59,7 @@ export function registerGitRemoteBranchMutationHandlers(
       }
       await gitPush(worktreePath, publish, materializedPushTarget, {
         forceWithLease: args.forceWithLease === true,
+        pushLease: args.pushLease,
         ...gitOptions,
         admissionTier: 'interactive'
       })

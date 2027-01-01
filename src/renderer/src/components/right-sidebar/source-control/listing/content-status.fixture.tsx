@@ -1,5 +1,6 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { CommitArea } from '../commit/commit-area'
+import { IDLE_COMMIT_AREA } from '../commit/commit-area-fixture-props'
 import { resolveDropdownItems } from '../panel/source-control-dropdown-items'
 import { resolveCommitAreaPrimaryAction } from '@/lib/source-control/actions/source-control-primary-action'
 import type { PrimaryActionInputs } from '@/lib/source-control/actions/source-control-primary-action-types'
@@ -32,6 +33,7 @@ function CleanEmptyView({ branchBaseRef }: { branchBaseRef: string | null }) {
         onReviewConflicts={() => {}}
         repositoryHuge={null}
         worktreeId="fixture-workspace"
+        retryScopeKey="fixture-workspace:local"
         onRetryStatus={async () => {}}
         onStageAllChanges={async () => {}}
         isExecutingBulk={false}
@@ -44,35 +46,10 @@ function CleanEmptyView({ branchBaseRef }: { branchBaseRef: string | null }) {
         filterQuery=""
       />
       <CommitArea
-        worktreeId="fixture-workspace"
-        groupId={null}
+        {...IDLE_COMMIT_AREA}
         showComposer={false}
-        commitMessage=""
-        commitError={null}
-        commitFailureRecoveryPrompt={null}
-        pushRecovery={null}
-        remoteActionError={null}
-        isCommitting={false}
-        isFixingCommitFailureWithAI={false}
-        isFixingPushFailureWithAI={false}
-        sourceControlAiActionsVisible={false}
-        aiAgentConfigured={false}
-        isGenerating={false}
-        generateError={null}
-        stagedCount={0}
-        hasPartiallyStagedChanges={false}
-        hasUnresolvedConflicts={false}
-        isRemoteOperationActive={false}
-        inFlightRemoteOpKind={null}
         primaryAction={primaryAction}
         dropdownItems={resolveDropdownItems(inputs)}
-        onCommitMessageChange={() => {}}
-        onGenerate={() => {}}
-        onCancelGenerate={() => {}}
-        onFixCommitFailureWithAI={() => false}
-        onFixPushFailureWithAI={() => false}
-        onPrimaryAction={() => {}}
-        onDropdownAction={() => {}}
       />
     </div>
   )

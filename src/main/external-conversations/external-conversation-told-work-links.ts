@@ -1,5 +1,5 @@
-import type { ConnectorWorkLink } from '../../shared/connector-work-link-contract'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import type { ConnectorWorkLink } from '#shared/connector-work-link-contract'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 
 /** A bot's Linear thread shows its work's pull requests beside it; each is told once. Other
  *  sources show none, so their turn ends never wait on the lookup. */

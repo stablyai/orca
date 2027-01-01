@@ -1,3 +1,4 @@
+import { yieldToEventLoop } from '../../concurrency/event-loop-yield'
 import { fingerprintStringList } from '../../text/string-fingerprint'
 import { isPlainRecord } from '../../validation/plain-record'
 
@@ -127,22 +128,28 @@ function isLoopback(host: string): boolean {
   }
 }
 
-function readDomains(value: unknown): string[] | undefined {
-  if (!Array.isArray(value)) {
-    return undefined
-  }
-  const domains = value.filter(isAllowedDomain).slice(0, MAX_DOMAINS)
-  return domains.length > 0 ? domains : undefined
-}
-
-export function readMcpAppCsp(value: unknown): McpAppCsp | undefined {
+export async function readMcpAppCsp(value: unknown): Promise<McpAppCsp | undefined> {
   if (!isPlainRecord(value)) {
     return undefined
   }
   const csp: McpAppCsp = {}
   for (const key of CSP_KEYS) {
-    const domains = readDomains(value[key])
-    if (domains) {
+    const entries = value[key]
+    if (!Array.isArray(entries)) {
+      continue
+    }
+    const domains: string[] = []
+    for (let i = 0; i < entries.length && domains.length < MAX_DOMAINS; i++) {
+      // A long run of invalid origins must not block the chat host.
+      if (i > 0 && i % 2048 === 0) {
+        await yieldToEventLoop()
+      }
+      const domain: unknown = entries[i]
+      if (isAllowedDomain(domain)) {
+        domains.push(domain)
+      }
+    }
+    if (domains.length) {
       csp[key] = domains
     }
   }

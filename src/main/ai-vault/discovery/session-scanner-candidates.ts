@@ -1,9 +1,9 @@
 import { pairAntigravityTranscriptCandidates } from '../scanners/antigravity/antigravity-transcript-candidates'
 import { readCodexRolloutSessionMetaId } from '../../codex/history/rollouts/codex-rollout-session-meta'
 import {
+  codexRolloutCopyRank,
   codexRolloutHardlinkIdentity,
   canonicalCodexRolloutKey,
-  codexSessionRootRank,
   dedupeCodexRolloutFileAliases,
   groupCodexRolloutCopyAliases
 } from '../scanners/codex/codex-session-root-dedup'
@@ -11,7 +11,7 @@ import {
   antigravityHistoryPathForBrainDir,
   antigravityHistoryPathFromTranscriptPath
 } from '../scanners/antigravity/session-scanner-antigravity-paths'
-import { isOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
+import { isOrcaJournalSessionPath } from '#shared/ai-vault/session-display/orca-journal-session-path'
 import { codexHomeForSessionsDir } from '../scanners/codex/session-scanner-codex-paths'
 import { DEFAULT_CODEX_HOME_DIR } from './session-scanner-agent-sources'
 import type {
@@ -125,7 +125,8 @@ export async function sessionCandidatesFromDiscoveries(
     group.sort(
       (a, b) =>
         Number(a.file.sizeBytes === 0) - Number(b.file.sizeBytes === 0) ||
-        codexSessionRootRank(a.codexHome) - codexSessionRootRank(b.codexHome) ||
+        codexRolloutCopyRank(a.codexHome, a.file.path) -
+          codexRolloutCopyRank(b.codexHome, b.file.path) ||
         Number(a.file.path.endsWith('.zst')) - Number(b.file.path.endsWith('.zst')) ||
         (a.file.path < b.file.path ? -1 : a.file.path > b.file.path ? 1 : 0)
     )

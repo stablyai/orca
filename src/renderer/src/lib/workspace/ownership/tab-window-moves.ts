@@ -3,20 +3,21 @@ import {
   type GroupWindowClaim,
   type WindowOwnershipSnapshot,
   type WorkspaceSplitWindow
-} from '../../../../../shared/window-ownership/window-claims'
+} from '#shared/window-ownership/window-claims'
 import {
   workspaceWindowKeyOf,
   type TabWindowDestination,
   type TabWindowWorkspace
-} from '../../../../../shared/window-ownership/tab-window-destinations'
+} from '#shared/window-ownership/tab-window-destinations'
 import type {
   WindowDropPoint,
   ClaimResult,
   TabWindowItem,
   WindowMoveTabsRequest
-} from '../../../../../shared/window-ownership/window-ownership-contracts'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/window-ownership/window-ownership-contracts'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { noteWebSessionTerminalUserMove } from '@/runtime/hosted-terminals/placement/web-session-terminal-placement'
 import { claimWindowItem, releaseWindowItem } from './window-ownership-rpc'
 
 const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
@@ -56,8 +57,9 @@ export async function moveTabToNewWindow(
   tabId: string,
   dropPoint?: WindowDropPoint
 ): Promise<ClaimResult> {
+  noteWebSessionTerminalUserMove(workspace.workspaceKey, tabId)
   const item: TabWindowItem = { kind: 'tab', ...workspace, tabId }
-  return await callRuntimeRpc<ClaimResult>(LOCAL_TARGET, 'window.claim', {
+  return await callRuntimeRpc(LOCAL_TARGET, 'window.claim', {
     item,
     ...(dropPoint ? { dropPoint } : {}),
     target: 'new-window',
@@ -71,8 +73,11 @@ export async function moveTabsToWindow(
   tabIds: readonly string[],
   windowKey: string
 ): Promise<ClaimResult> {
+  for (const tabId of tabIds) {
+    noteWebSessionTerminalUserMove(workspace.workspaceKey, tabId)
+  }
   const request: WindowMoveTabsRequest = { ...workspace, tabIds, target: { windowKey } }
-  return await callRuntimeRpc<ClaimResult>(LOCAL_TARGET, 'window.moveTabs', request)
+  return await callRuntimeRpc(LOCAL_TARGET, 'window.moveTabs', request)
 }
 
 export async function moveGroupToNewWindow(

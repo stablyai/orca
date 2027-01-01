@@ -1,5 +1,8 @@
-import { buildProcessBoundaryGround } from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
-import { serializeWithAbsoluteCursor } from '../../../../../../shared/terminal/replay/terminal-serialize-absolute-cursor'
+import { buildProcessBoundaryGround } from '#shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
+import {
+  readSavedCursorRegister,
+  serializeWithAbsoluteCursor
+} from '#shared/terminal/replay/terminal-serialize-absolute-cursor'
 import { isTerminalWritePipelineCertifiedDead } from '@/lib/pane-manager/terminal-output/terminal-write-pipeline-health'
 import {
   registerPtySerializer,
@@ -22,8 +25,7 @@ type PaneSerializerRegisterSession = PaneSessionBase &
   PaneSerializerRegister &
   Pick<
     ConnectPanePtySession,
-    | 'rendererOrderedPtyId'
-    | 'rendererOrderedSeq'
+    | 'rendererSequence'
     | 'kittyKeyboardModes'
     | 'clearHiddenOutputRestoreState'
     | 'streamPosition'
@@ -54,14 +56,14 @@ export function bindRegisterPaneSerializer(session: PaneSerializerRegisterSessio
           const serialized = serializeWithAbsoluteCursor(
             session.pane.serializeAddon,
             session.pane.terminal,
-            { scrollback: opts?.scrollbackRows }
+            { scrollback: opts?.scrollbackRows },
+            readSavedCursorRegister(session.pane.terminal)
           )
           // Why non-empty only: '' means nothing to restore to its readers.
           const data = serialized
             ? serialized + terminalMouseEncodingRestoreAnsi(session.pane.terminal)
             : serialized
-          const orderedSeq =
-            session.rendererOrderedPtyId === ptyId ? session.rendererOrderedSeq : null
+          const orderedSeq = session.rendererSequence.seqFor(ptyId)
           // Publish only snapshotFlags evidence; older-host unknowns must not become proven-zero Kitty state downstream.
           const provenKittyFlags = session.kittyKeyboardModes.hasProvenBaseline
             ? session.kittyKeyboardModes.snapshotFlags

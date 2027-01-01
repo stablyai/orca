@@ -3,9 +3,9 @@ import type { Dispatch, MutableRefObject, RefObject, SetStateAction } from 'reac
 import {
   normalizeBrowserNavigationUrl,
   redactKagiSessionToken
-} from '../../../../../../shared/browser/navigation/browser-url'
-import type { BrowserLoadError } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
-import { ORCA_BROWSER_BLANK_URL } from '../../../../../../shared/browser/browser-blank-page'
+} from '#shared/browser/navigation/browser-url'
+import type { BrowserLoadError } from '#shared/browser/workspaces/browser-workspace-types'
+import { ORCA_BROWSER_BLANK_URL } from '#shared/browser/browser-blank-page'
 import { translate } from '@/i18n/i18n'
 import { BROWSER_GUEST_RECOVERY_ERROR_CODE } from '@/lib/browser/guest/browser-page-guest-recovery'
 import { releaseBrowserPageMount } from '@/store/slices/browser/pages/browser-page-mount-admission'
@@ -25,7 +25,7 @@ import type {
   BrowserTabPageState
 } from '../../describe-page/browser-page-types'
 
-export type BrowserPageWebviewLoadingHandlersArgs = {
+type BrowserPageWebviewLoadingHandlersArgs = {
   webview: Electron.WebviewTag
   browserTabId: string
   faviconUrlRef: MutableRefObject<string | null>
@@ -42,7 +42,7 @@ export type BrowserPageWebviewLoadingHandlersArgs = {
   focusAddressBarNow: () => boolean
 }
 
-export type BrowserPageWebviewLoadingHandlers = {
+type BrowserPageWebviewLoadingHandlers = {
   handleDidStopLoading: () => BrowserTabPageState | null
   handleFailLoad: (event: BrowserPageFailLoadEvent) => void
 }
@@ -76,6 +76,17 @@ export function createBrowserPageWebviewLoadingHandlers({
     const activeLoadFailure = metadata.loadError ?? activeLoadFailureRef.current
     if (metadata.loadError) {
       activeLoadFailureRef.current = metadata.loadError
+      const { validatedUrl } = metadata.loadError
+      // A stopped load leaves its address in the tab, while the failure before it shows again.
+      if (![validatedUrl, currentUrl].includes(browserTabUrlRef.current)) {
+        lastKnownWebviewUrlRef.current = normalizeBrowserNavigationUrl(validatedUrl) ?? validatedUrl
+        onSetUrlRef.current(browserTabId, validatedUrl)
+        return {
+          loading: false,
+          title: getBrowserDisplayTitle(null, validatedUrl),
+          loadError: metadata.loadError
+        }
+      }
       return { loading: false, loadError: metadata.loadError }
     }
     if (metadata.hasCertificateFailure) {
@@ -115,11 +126,11 @@ export function createBrowserPageWebviewLoadingHandlers({
     const urlChanged = lastKnownWebviewUrlRef.current !== normalizedUrl
     lastKnownWebviewUrlRef.current = normalizedUrl
     rememberLiveBrowserUrl(browserTabId, browserModelUrl)
-    // Why: don't overwrite in-progress typing (see the browserTab.url sync effect above).
-    if (document.activeElement !== addressBarInputRef.current) {
-      setAddressBarValue(toDisplayUrl(browserModelUrl))
-    }
+    // Replaying a navigation already seen while editing would erase the draft on a later blur.
     if (urlChanged) {
+      if (document.activeElement !== addressBarInputRef.current) {
+        setAddressBarValue(toDisplayUrl(browserModelUrl))
+      }
       onSetUrlRef.current(browserTabId, browserModelUrl)
     }
     if (keepAddressBarFocusRef.current && currentUrl === ORCA_BROWSER_BLANK_URL) {

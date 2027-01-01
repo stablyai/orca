@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react'
-import type { AgentSessionModelCatalogResult } from '../../../../../../src/shared/agent-session/agent-session-wire'
-import type { AgentSessionOptionCatalog } from '../../../../../../src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
-import type { StructuredAgentSessionOptionRecord } from '../../../../../../src/shared/agent-session/options/reconciliation/structured-agent-session-option-state'
-import type { StructuredAgentSessionOptionState } from '../../../../../../src/shared/agent-session/options/structured-agent-session-options'
+import type { AgentSessionModelCatalogResult } from '#shared/agent-session/agent-session-wire'
+import type { AgentSessionOptionCatalog } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
+import type { StructuredAgentSessionOptionRecord } from '#shared/agent-session/options/reconciliation/structured-agent-session-option-state'
+import type { StructuredAgentSessionOptionState } from '#shared/agent-session/options/structured-agent-session-options'
+import type { ModelListDemand } from '#shared/native-chat/input/native-chat-session-options'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import {
   isHostModelListingWaitInFlight,
   joinHostModelListingWait
-} from '../../../../../../src/shared/agent-session/options/model-catalog/host-model-listing-waits'
+} from '#shared/agent-session/options/model-catalog/host-model-listing-waits'
 import { callAgentSession } from '../../agent-session/mobile-structured-agent-session-rpc'
-import { usesModelSpecificAcpEfforts } from '../../../../../../src/shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
-import type { HostModelCatalogLaunch } from '../../../../../../src/shared/agent-session/options/model-catalog/host-model-catalog-snapshot-rules'
+import { usesModelSpecificAcpEfforts } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import type { HostModelCatalogLaunch } from '#shared/agent-session/options/model-catalog/host-model-catalog-snapshot-rules'
 
 /** This world's last host lists for one chat's agent (`useHostModelCatalogCache`). A port, so this hook's
  *  module graph stays free of the query layer for the root-only tests that bundle it. */
@@ -48,7 +49,7 @@ export function useMobileHostModelCatalogUpgrade(args: {
   updateOptionState: (
     update: (current: StructuredAgentSessionOptionState) => StructuredAgentSessionOptionState
   ) => void
-}): () => void {
+}): (demand?: ModelListDemand) => void {
   const {
     activeOptionRecordRef,
     agent,
@@ -72,12 +73,21 @@ export function useMobileHostModelCatalogUpgrade(args: {
   }, [args.receiveCatalog, newLaunch, args.hasTurn])
   const [rereads, setRereads] = useState(0)
   const selectedModel = usesModelSpecificAcpEfforts(agent ?? '') ? args.selectedModel : undefined
-  const recheck = useCallback(() => setRereads((count) => count + 1), [])
+  const awaiting = useRef<ModelListDemand>({})
+  const recheck = useCallback((demand?: ModelListDemand) => {
+    // A later demand's list answers an earlier one still waiting.
+    awaiting.current = demand?.onListed ? demand : awaiting.current
+    setRereads((count) => count + 1)
+  }, [])
   useEffect(() => {
     if (!client || !sessionId || !enabled || !agent || !optionCatalog) {
       return
     }
     let stale = false
+    const listed = (): void => {
+      awaiting.current.onListed?.()
+      awaiting.current = {}
+    }
     const key = `${agent}\u0000${sessionId}`
     // A read sent before the chat's first turn or send answers for the account a new chat pins;
     // so does the listing such a read waits on, whichever later run picks that up. Each new read decides alone.
@@ -114,11 +124,15 @@ export function useMobileHostModelCatalogUpgrade(args: {
         modelCatalogCache?.record(worktree ?? '', catalog)
       }
       receiver.current(catalog, settled ? 'settled' : event)
+      if (!catalog.listingInProgress) {
+        listed()
+      }
     }
     // A refused or failed read is no list: the built-in one becomes usable, naming nothing.
     const settleBuiltin = (): void => {
       if (!stale) {
         receiver.current(null, 'demand')
+        listed()
       }
     }
     let leave: (() => void) | undefined

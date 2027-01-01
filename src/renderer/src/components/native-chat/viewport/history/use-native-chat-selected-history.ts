@@ -77,5 +77,5 @@ export function useNativeChatSelectedHistory({
       [retainHistory, sourceKey]
     )
   )
-  return { protectSelection, deferTrim, cancelTrim }
+  return { protectSelection, deferTrim, cancelTrim, selecting: selectedSource === sourceKey }
 }

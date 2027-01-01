@@ -36,7 +36,7 @@ import {
   type WorkspaceRecordState,
   selectWorkspaceByHostTarget
 } from '../../../workspaces/selection/workspace-host-target'
-import { resolveQualifiedIndexedFolderWorkspace } from '../../../folder-workspaces/folder-workspace-record-index'
+import { resolveQualifiedIndexedFolderWorkspace } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo

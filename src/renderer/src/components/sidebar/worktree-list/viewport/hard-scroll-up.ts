@@ -22,13 +22,13 @@ export const HARD_SCROLL_UP = {
   suppressAfterJumpMs: 120
 } as const
 
-export type HardScrollUpWheelSample = {
+type HardScrollUpWheelSample = {
   t: number
   /** Positive = toward top (up). Normalized to CSS pixels. */
   upDeltaPx: number
 }
 
-export type HardScrollUpScrollSample = {
+type HardScrollUpScrollSample = {
   t: number
   scrollTop: number
 }
@@ -43,7 +43,7 @@ export type HardScrollUpDetectorState = {
   lastIntentAt: number
 }
 
-export type HardScrollUpViewport = {
+type HardScrollUpViewport = {
   scrollTop: number
   maxScroll: number
   t: number
@@ -60,7 +60,7 @@ export function createHardScrollUpDetectorState(): HardScrollUpDetectorState {
   }
 }
 
-export function normalizeWheelDeltaY(deltaY: number, deltaMode: number): number {
+function normalizeWheelDeltaY(deltaY: number, deltaMode: number): number {
   // WheelEvent.DOM_DELTA_LINE / DOM_DELTA_PAGE — convert to approximate CSS px.
   if (deltaMode === 1) {
     return deltaY * 16

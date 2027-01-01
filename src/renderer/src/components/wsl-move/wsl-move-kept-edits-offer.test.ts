@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { WslMoveKeptEdit } from '../../../../shared/wsl-move/wsl-move-kept-edit'
+import type { WslMoveKeptEdit } from '#shared/wsl-move/wsl-move-kept-edit'
 import { keptEditsThisStart, keptEditsToOffer, openKeptEdits } from './wsl-move-kept-edits-offer'
 
 const ENV = 'wsl:Ubuntu'
@@ -37,7 +37,7 @@ vi.mock('@/runtime/hosts/connections/runtime-host-connection-state', () => ({
   runtimeHostConnectionStateForEntry: () => (mocks.connected ? 'connected' : 'disconnected')
 }))
 const hostRow = { worktreeId: 'app::/home/dev/app', executionHostId: 'runtime:wsl%3AUbuntu' }
-vi.mock('@/components/editor/model-lifetime/retention/stranded-draft-workspace', () => ({
+vi.mock('@/lib/editor/unsaved-files/stranded-draft-workspace', () => ({
   strandedDraftWorkspace: (
     _state: unknown,
     worktreeId: string,

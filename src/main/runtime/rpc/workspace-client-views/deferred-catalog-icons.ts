@@ -1,8 +1,8 @@
-import type { RepoIcon } from '../../../../shared/repository/appearance/repo-icon'
+import type { RepoIcon } from '#shared/repository/appearance/repo-icon'
 import type {
   CatalogIconReply,
   DeferredCatalogIcons
-} from '../../../../shared/repository/appearance/deferred-catalog-icons'
+} from '#shared/repository/appearance/deferred-catalog-icons'
 import { contentSnapshotId } from './content-snapshot-id'
 
 type CatalogRow = { repoIcon?: RepoIcon | null }

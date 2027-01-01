@@ -1,7 +1,7 @@
-import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { structuredAgentSessionIdOfTab } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
-import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
-import { AGENT_DONE_QUIET_MS } from '../../../../../shared/agent-status/lifecycle/agent-transitions'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { structuredAgentSessionIdOfTab } from '#shared/agent-session/view/structured-agent-session-tab'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
+import { AGENT_DONE_QUIET_MS } from '#shared/agent-status/lifecycle/agent-transitions'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
   readWorkerPresence,
@@ -21,6 +21,8 @@ import type {
 } from './worker-turn-stop-report'
 
 export type RecordedBackgroundWait = {
+  /** The presence it was read from: a later one supersedes it. */
+  generation: number
   since: number
   paneKey?: string
   chat?: true
@@ -28,13 +30,13 @@ export type RecordedBackgroundWait = {
   commands?: string[]
 }
 
-export type FallbackPaneWorker = {
+type FallbackPaneWorker = {
   db: OrchestrationDb
   target: WorkerTurnStopDispatch
   from: string
 }
 
-export type ChatWorkerBackgroundFallbackDeps = WorkerTurnStopReportDeps & {
+type ChatWorkerBackgroundFallbackDeps = WorkerTurnStopReportDeps & {
   readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
   setTimer: (run: () => void, delayMs: number) => { cancel: () => void }
   workersOf: (paneKey: string, row: AgentStatusIpcPayload | null) => FallbackPaneWorker[]
@@ -306,6 +308,7 @@ export function recordedBackgroundWait(
       : undefined
     return typeof wait?.since === 'number'
       ? {
+          generation: row.generation,
           since: wait.since,
           ...(typeof wait.paneKey === 'string' ? { paneKey: wait.paneKey } : {}),
           ...(wait.chat === true ? { chat: true as const } : {}),

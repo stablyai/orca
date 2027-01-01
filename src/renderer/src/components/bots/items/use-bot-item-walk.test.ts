@@ -11,11 +11,11 @@ import {
   subscribeToBotChanges
 } from '@/lib/bot-catalog-snapshot'
 import { noteBotHostCameBack } from '@/lib/bot-host-link-read'
-import { botHostKey } from '../../../../../shared/bots/hosts/bot-host-key'
-import { makeTestBotItem } from '../../../../../shared/bots/items/bot-item.test-fixture'
-import type { BotItem } from '../../../../../shared/bots/items/bot-items'
-import type { BotItemGroups } from '../../../../../shared/bots/bot-item-groups'
-import { botItemRestoreOutcomeSchema } from '../../../../../shared/telemetry/schemas/telemetry-native-feature-event-schemas'
+import { botHostKey } from '#shared/bots/hosts/bot-host-key'
+import { makeTestBotItem } from '#shared/bots/items/bot-item.test-fixture'
+import type { BotItem } from '#shared/bots/items/bot-items'
+import type { BotItemGroups } from '#shared/bots/bot-item-groups'
+import { botItemRestoreOutcomeSchema } from '#shared/telemetry/schemas/telemetry-native-feature-event-schemas'
 import { fixtureCos } from '@/component-fixtures/fixture-bot-panel'
 import { useColdRestoreReconnect, useGroupOpenItemOwner } from './bot-item-cold-restore'
 import type * as WalkModule from './use-bot-item-walk'
@@ -24,7 +24,7 @@ import {
   useBotItemWalk,
   type BotItemWalkList
 } from './use-bot-item-walk'
-import type { BotItemsClosedPage } from './use-bot-items-shown-list'
+import type { BotItemsClosedPage } from './list/use-bot-items-shown-list'
 
 const closed = (number: number): BotItem => makeTestBotItem(number, { status: 'done' })
 

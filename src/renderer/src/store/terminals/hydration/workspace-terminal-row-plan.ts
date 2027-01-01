@@ -1,16 +1,13 @@
-import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
-import {
-  isTerminalLeafId,
-  makePaneKey
-} from '../../../../../shared/workspace-layout/stable-pane-id'
+import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { isTerminalLeafId, makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   collectReleasedLeafIds,
   hydrateWorkspaceTerminalRows
 } from './terminal-session-row-hydration'
 
-export type WorkspaceTerminalRowPlan = {
+type WorkspaceTerminalRowPlan = {
   canonicalTabIdBySubsumedTabId: Map<string, string>
   reconnectPtyIdByRetainedTabId: Map<string, string>
   releasedPtyIdsByTabId: Map<string, Set<string>>
@@ -22,8 +19,12 @@ export type WorkspaceTerminalRowPlan = {
 export function buildWorkspaceTerminalRowPlan(
   session: WorkspaceSessionState,
   validWorktreeIds: ReadonlySet<string>,
-  /** Rows whose saved title is live, so restore's agent-title reset skips them. */
-  liveTitleTabIds?: Pick<ReadonlySet<string>, 'has'>
+  options: {
+    /** Rows whose saved title is live, so restore's agent-title reset skips them. */
+    liveTitleTabIds?: Pick<ReadonlySet<string>, 'has'>
+    /** Workspaces whose rows a paired server's session saved. */
+    serverSavedKeys?: ReadonlySet<string>
+  } = {}
 ): WorkspaceTerminalRowPlan {
   const worktreeEntries: [string, TerminalTab[]][] = []
   const validTabIds = new Set<string>()
@@ -36,9 +37,19 @@ export function buildWorkspaceTerminalRowPlan(
     if (!validWorktreeIds.has(worktreeId)) {
       continue
     }
-    const hydration = hydrateWorkspaceTerminalRows(session, worktreeId, tabs, liveTitleTabIds)
+    const hydration = hydrateWorkspaceTerminalRows(
+      session,
+      worktreeId,
+      tabs,
+      options.liveTitleTabIds
+    )
     if (hydration.rows.length > 0 || tabs.length === 0) {
-      worktreeEntries.push([worktreeId, hydration.rows])
+      worktreeEntries.push([
+        worktreeId,
+        options.serverSavedKeys?.has(worktreeId)
+          ? hydration.rows.map((row) => ({ ...row, restoredFromSession: 'server' }))
+          : hydration.rows
+      ])
     }
     for (const tab of hydration.rows) {
       validTabIds.add(tab.id)

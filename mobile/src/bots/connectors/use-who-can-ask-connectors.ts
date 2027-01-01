@@ -1,12 +1,11 @@
 // The reads behind Who can ask's lists: the agent's Slack, and the owner's Linear and GitHub links, the
 // same answers Connectors and Needs you show.
 import type { Translate } from '../../i18n/mobile-i18n'
-import { BOTS_CHAT_APP_PEOPLE_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
 import {
-  botDiscordServers,
-  botLinearWorkspaces,
-  botSlackApps
-} from '../../../../src/shared/bot-types'
+  BOTS_CHAT_APP_PEOPLE_RUNTIME_CAPABILITY,
+  BOTS_TEAMS_PEOPLE_RUNTIME_CAPABILITY
+} from '#shared/bot-runtime-capabilities'
+import { botDiscordServers, botLinearWorkspaces, botSlackApps } from '#shared/bot-types'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useReadsAtMostEveryMinute } from './phone-connector-reads'
 import { usePhoneBotSlack } from './use-phone-bot-slack'
@@ -17,6 +16,7 @@ import {
   usePhoneLinearAccount,
   type PhoneAccountView
 } from './use-phone-connector-account'
+import { useHostBotsEntry } from '../core/host-bot-store'
 import type { PhoneBot } from '../core/host-bots-operations'
 import { whoCanAskConnectors, type WhoCanAskConnector } from './who-can-ask-connectors'
 
@@ -39,6 +39,8 @@ export function useWhoCanAskConnectors(
   const linear = usePhoneLinearAccount(client, hostKey, botLinearWorkspaces(bot).length > 0, again)
   const github = usePhoneGitHubAccount(client, hostKey, bot.github !== null, again)
   const canFind = useRouteCapability(BOTS_CHAT_APP_PEOPLE_RUNTIME_CAPABILITY)
+  const canFindTeams = useRouteCapability(BOTS_TEAMS_PEOPLE_RUNTIME_CAPABILITY)
+  const teamsOff = useHostBotsEntry(hostKey)?.teams === false
   const discord = usePhoneDiscordAccount(
     client,
     hostKey,
@@ -55,6 +57,7 @@ export function useWhoCanAskConnectors(
     slack,
     linear: linkRead(linear.view),
     github: linkRead(github.view),
-    chatApps: { canFind, discordOwnerIds }
+    chatApps: { canFind, discordOwnerIds },
+    teams: { canFind: canFindTeams, off: teamsOff }
   })
 }

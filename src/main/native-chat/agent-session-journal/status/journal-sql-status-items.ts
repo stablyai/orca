@@ -4,15 +4,15 @@ import {
   JOURNAL_PERSON_PROMPT_ROWS
 } from '../database/journal-async-question-index'
 import { hasJournalLookupIndex } from '../database/journal-sql-index-presence'
-import { AGENT_SESSION_REPLY_BOUNDARY_FRAME } from '../../../../shared/agent-session/journal/agent-session-reply-boundary'
+import { AGENT_SESSION_REPLY_BOUNDARY_FRAME } from '#shared/agent-session/journal/agent-session-reply-boundary'
 import { AGENT_SESSION_ITEM_WIRE_VERSION } from '../../agent-session-wire/publication/history/agent-session-item-presentation-contract'
 import {
   readJournalDomainStopStates,
   resolveJournalDomainDisplay,
   journalDomainDisplayTurnState
 } from '../items/journal-domain-item-display'
-import { parseAgentSessionLaunchedAccountJson } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { parseAgentSessionLaunchedAccountJson } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 import type { JournalStatusItem, JournalStatusItemSelection } from './journal-status-items'
 
@@ -109,6 +109,9 @@ export function* sqlJournalStatusItems(
             selection.before.ordinal
           )
         }
+        if (selection.direction !== undefined) {
+          ascending = selection.direction === 'asc'
+        }
       }
       single = selection.kind === 'prompt'
       break
@@ -122,6 +125,17 @@ export function* sqlJournalStatusItems(
         // Without stats SQLite walks the prose index and filters every row by turn.
         indexedBy = 'INDEXED BY journal_items_stop_turn'
       }
+      break
+    case 'assistant-after-turn':
+      // The kind index skips the tool rows of long turns.
+      predicates.push(
+        "kind IN ('message','tool-added','automation-saved')",
+        "(kind<>'message' OR (root=1 AND message_role='assistant' AND command_entry=0))",
+        'turn_item_id IS NOT ?',
+        'ordinal>?'
+      )
+      params.push(selection.turnItemId, selection.afterOrdinal)
+      indexedBy = 'INDEXED BY journal_items_kind'
       break
     case 'async-question-candidates':
       // Newest first from the partial index; the shared rule decides which ones are questions.
@@ -226,7 +240,7 @@ export function* sqlJournalStatusItems(
     limit = 1
   }
   const columns =
-    selection.kind === 'reply-boundaries'
+    selection.kind === 'reply-boundaries' || selection.kind === 'assistant-after-turn'
       ? ['ordinal']
       : raw
         ? ['sequence', 'ordinal']

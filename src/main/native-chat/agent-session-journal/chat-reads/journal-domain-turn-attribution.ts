@@ -1,14 +1,14 @@
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalConnectorDelivery } from '../../../../shared/agent-session/journal/agent-journal-bot-message-fields'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { connectorReplyStampsOf } from '../../../../shared/agent-session/journal/journal-connector-reply-turn'
-import { journalTurnAnsweredMessages } from '../../../../shared/agent-session/journal/journal-turn-answered-messages'
-import { isRootAgentJournalItem } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalConnectorDelivery } from '#shared/agent-session/journal/agent-journal-bot-message-fields'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { connectorReplyStampsOf } from '#shared/agent-session/journal/journal-connector-reply-turn'
+import { journalTurnAnsweredMessages } from '#shared/agent-session/journal/journal-turn-answered-messages'
+import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { journalDomainContextHead } from '../continuation/journal-sql-continuation-context'
 import { journalCanonicalItemId, journalVisibleItem } from '../history/journal-sql-item-reads'
 import type { JournalSqlScope } from './journal-sql-scope'
@@ -64,6 +64,12 @@ export function readJournalDomainTurnAttribution(
   }
 }
 
+/** Several turns' attributions from one read, in their order. */
+export const readJournalDomainTurnAttributions = (
+  scope: JournalSqlScope,
+  { turnIds, through }: { turnIds: readonly string[]; through: number }
+) => turnIds.map((turnId) => readJournalDomainTurnAttribution(scope, turnId, through))
+
 /** The messages a turn has so far; one handed over but not yet taken in is not among them. */
 export const readJournalDomainTurnMessages = (scope: JournalSqlScope, turnId: string) =>
   readJournalDomainTurnAttribution(scope, turnId, Number.MAX_SAFE_INTEGER).messages ?? []
@@ -109,7 +115,7 @@ export function readJournalDomainTurnAnswersConversation(
 
 /** A message stamped with this conversation's delivery, or a continuation claiming its requests; a
  *  message typed in Orca carries neither. */
-export function itemAnswersConversation(
+function itemAnswersConversation(
   item: AgentJournalRenderItem | null,
   conversation: { source: string; externalId: string }
 ): boolean {

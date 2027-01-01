@@ -1,6 +1,5 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import type { AgentJournalResolution } from './agent-session-journal-types'
 
 /** Apart from agent-session-journal-schemas.ts so refusal readers never build every row schema. */
 export const AgentJournalResolutionSchema = lazyZodSchema(() =>
@@ -31,7 +30,3 @@ export const AgentJournalResolutionSchema = lazyZodSchema(() =>
     delivered: z.boolean().optional()
   })
 )
-
-export function isAgentJournalResolution(value: unknown): value is AgentJournalResolution {
-  return AgentJournalResolutionSchema.safeParse(value).success
-}

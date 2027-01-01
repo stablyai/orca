@@ -1,24 +1,27 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
-import { botRefKey, callBotRpc } from '@/lib/bot-hosts'
+import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import { useBotOthersWorkScope } from '@/lib/bot-own-work'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotChatTreeChat } from '../../../../../shared/bots/chat-tree/bot-chat-tree'
+import type { Bot } from '#shared/bot-types'
+import type { BotChatTreeChat } from '#shared/bots/chat-tree/bot-chat-tree'
 import {
   botNeedChat,
   botScopedOwnWork,
   botWorkerChatMap,
   type BotGroupItemsScope
-} from '../../../../../shared/bots/groups/bot-group-items-scope'
+} from '#shared/bots/groups/bot-group-items-scope'
 import {
   botItemsByDispatch,
   botItemsNeedingOwner,
   type BotItemFilter
-} from '../../../../../shared/bots/bot-item-groups'
-import type { BotItem } from '../../../../../shared/bots/items/bot-items'
-import { botNeedsYouCount } from '../../../../../shared/bots/needs-you/bot-now'
+} from '#shared/bots/bot-item-groups'
+import type { BotItem } from '#shared/bots/items/bot-items'
+import { botNeedsYouCount } from '#shared/bots/needs-you/bot-now'
 import { botAutomationCardRows, botNextRun } from '../automations/bot-automation-card'
-import { botItemOwnerCheckError, type OwnerCheckResult } from '../items/use-bot-item-view'
-import type { BotItemsShownList, BotItemsShownReadState } from '../items/use-bot-items-shown-list'
+import { botItemOwnerCheckError, type OwnerCheckResult } from '../items/bot-item-owner-check'
+import type {
+  BotItemsShownList,
+  BotItemsShownReadState
+} from '../items/list/use-bot-items-shown-list'
 import type { StoppedForSignIn } from '../needs-you/BotNeedRow'
 import { useBotActivity } from '../work/use-bot-activity'
 import { useBotChatTree } from '../chat-tree/use-bot-chat-tree'
@@ -171,7 +174,9 @@ export function useGroupItemOwnerCheck(
   uid: string | null,
   bot: Bot | null,
   missing: boolean,
-  onMoved: (owner: GroupItemOwner) => void
+  onMoved: (owner: GroupItemOwner) => void,
+  /** Stable; decides a moved item's result, 'present' without it. */
+  settleMoved?: (owner: BotRef) => Promise<OwnerCheckResult>
 ): (() => Promise<OwnerCheckResult>) | null {
   const hostId = bot?.hostId
   const botId = bot?.id
@@ -189,11 +194,15 @@ export function useGroupItemOwnerCheck(
     if (pending.current) {
       return pending.current
     }
-    const request = callBotRpc<{ item: BotItem }>({ hostId }, 'bots.items.owner.show', {
-      item: uid,
-      newest: true
-    })
-      .then(({ item }): OwnerCheckResult => {
+    const request = callBotRpc<'bots.items.owner.show', { item: object }>(
+      { hostId },
+      'bots.items.owner.show',
+      {
+        item: uid,
+        newest: true
+      }
+    )
+      .then(({ item }): OwnerCheckResult | Promise<OwnerCheckResult> => {
         if (pending.current === request && item.owner.botId !== botId) {
           onMoved({
             uid,
@@ -201,6 +210,7 @@ export function useGroupItemOwnerCheck(
             botId: item.owner.botId,
             replaced: botRefKey({ hostId, id: botId })
           })
+          return settleMoved?.({ hostId, id: item.owner.botId }) ?? 'present'
         }
         return 'present'
       })
@@ -212,7 +222,7 @@ export function useGroupItemOwnerCheck(
       })
     pending.current = request
     return request
-  }, [botId, hostId, uid, onMoved])
+  }, [botId, hostId, uid, onMoved, settleMoved])
   useEffect(() => {
     if (missing) {
       void check()

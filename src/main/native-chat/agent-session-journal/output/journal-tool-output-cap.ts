@@ -2,13 +2,13 @@ import type {
   AgentJournalBoundedPayload,
   AgentJournalItemBody,
   AgentJournalRenderItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import { digestPayload } from '../item-lifecycle/journal-payload-bounds'
 import {
   clampUtf8TextPrefix,
   clampUtf8TextTail,
   isUtf8ByteLengthWithinLimit
-} from '../../../../shared/text/utf8-byte-limits'
+} from '#shared/text/utf8-byte-limits'
 
 /** A finished tool call's saved output keeps at most this many bytes, its start and end. */
 export const JOURNAL_TOOL_OUTPUT_CAP_BYTES = 64 * 1024

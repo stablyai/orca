@@ -2,17 +2,17 @@
  * The desktop's orchestration history for a committed WSL move (rewritten
  * in place: the desktop keeps coordinating). A settled local worker dispatch in a moved project,
  * and its worker-terminal row, take the host's worktree id. Everything else in orchestration.db
- * stays as written; `SQLITE_TABLE_DISPOSITIONS` gives each table's reason.
+ * stays as written.
  */
 import { existsSync } from 'node:fs'
-import { isStructuredWorkerHandle } from '../../../../shared/orchestration/workers/structured-worker-handle'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 import { hardenSqliteDatabaseFiles } from '../../../sqlite/harden-database-files'
 import Database from '../../../sqlite/sync-database'
 import type { SqliteRow } from '../../../sqlite/sqlite-statement'
 import { registerWslMoveDesktopRewriteStore } from './wsl-move-desktop-rewrite-stores'
 import { wslMoveRewriteScope, type WslMoveRewriteScope } from './wsl-move-rewrite-scope'
 
-export const WSL_MOVE_ORCHESTRATION_HISTORY_STORE_ID = 'orchestration-history'
+const WSL_MOVE_ORCHESTRATION_HISTORY_STORE_ID = 'orchestration-history'
 
 /** The recoverable worker states. The move's dispatch gate must refuse this same set. */
 export const WSL_MOVE_LIVE_WORKER_STATES = [
@@ -147,10 +147,7 @@ function applyRewrites(db: Database, sql: string, rewrites: readonly Rewrite[]):
  * Idempotent: a rewritten id is no longer a UNC path of the distro, so a second run finds nothing.
  * One write transaction for both tables, planned before any write. Returns how many rows changed.
  */
-export function rewriteWslMoveOrchestrationHistory(
-  db: Database,
-  scope: OrchestrationScope
-): number {
+function rewriteWslMoveOrchestrationHistory(db: Database, scope: OrchestrationScope): number {
   db.exec('BEGIN IMMEDIATE')
   try {
     const dispatches = dispatchRewrites(db, scope)

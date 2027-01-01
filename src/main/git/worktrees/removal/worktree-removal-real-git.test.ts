@@ -1,5 +1,6 @@
 // Real Git verifies deletion/refusal behavior.
-import { execFile } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { existsSync } from 'node:fs'
 import {
   chmod,
@@ -19,7 +20,7 @@ import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
-import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import { listWorktreesStrict } from '../catalog/worktree-listing'
 import { forceDeleteLocalBranch } from './worktree-branch-removal'
 import {
@@ -140,6 +141,30 @@ describe('worktree removal against the real Git binary', () => {
     }
   )
 
+  it.runIf(process.platform === 'win32')(
+    'keeps the checkout intact while another process has it as its working directory',
+    async () => {
+      const holder = spawn('cmd.exe', ['/d'], { cwd: worktreePath, windowsHide: true })
+      try {
+        // cmd's banner proves it already holds the folder; 'spawn' can fire earlier.
+        await once(holder.stdout, 'data')
+        await expect(removeWorktree(repoPath, worktreePath, true)).rejects.toMatchObject({
+          code: 'EBUSY'
+        })
+        expect(await readFile(join(worktreePath, 'seed.txt'), 'utf8')).toBe('seed\n')
+        expect(existsSync(join(worktreePath, '.git'))).toBe(true)
+        expect(await isRegistered(worktreePath)).toBe(true)
+      } finally {
+        const exited = once(holder, 'exit')
+        holder.kill()
+        await exited
+      }
+      await removeWorktree(repoPath, worktreePath, true)
+      expect(existsSync(worktreePath)).toBe(false)
+      expect(await isRegistered(worktreePath)).toBe(false)
+    }
+  )
+
   it('keeps the checkout when the pre-delete check refuses', async () => {
     await expect(
       removeWorktree(repoPath, worktreePath, true, {
@@ -151,6 +176,19 @@ describe('worktree removal against the real Git binary', () => {
 
     expect(existsSync(worktreePath)).toBe(true)
     expect(await isRegistered(worktreePath)).toBe(true)
+  })
+
+  it('keeps a new file that status.showUntrackedFiles=no hides from Git', async () => {
+    await git(['config', 'status.showUntrackedFiles', 'no'], repoPath)
+    const file = join(worktreePath, 'notes.txt')
+    await writeFile(file, 'only copy\n')
+
+    await expect(removeWorktree(repoPath, worktreePath, false)).rejects.toThrow()
+    expect(await readFile(file, 'utf8')).toBe('only copy\n')
+
+    await unlink(file)
+    await removeWorktree(repoPath, worktreePath, false)
+    expect(existsSync(worktreePath)).toBe(false)
   })
 
   it('checks identity only after a queued delete acquires its slot', async () => {

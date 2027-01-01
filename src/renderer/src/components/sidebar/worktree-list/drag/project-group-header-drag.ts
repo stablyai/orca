@@ -31,6 +31,7 @@ import { useHeaderDragBodyCursor } from './header-drag-body-cursor'
 // Virtualized rows can unmount during drag; pointer events and cached model indices keep drops stable.
 
 export function useProjectGroupHeaderDrag({
+  canReorder = true,
   sidebarProjectGroupHeaderIdsByBucket,
   projectGroupById,
   onCommitHeaderOrder,
@@ -64,12 +65,14 @@ export function useProjectGroupHeaderDrag({
   const windowDropRef = useRef(onWindowDrop)
   const getWindowDropSourceRef = useRef(getWindowDropSource)
   const placeDragRef = useRef(placeDrag)
+  const canReorderRef = useRef(canReorder)
   useLayoutEffect(() => {
     onCommitHeaderOrderRef.current = onCommitHeaderOrder
     windowDropRef.current = onWindowDrop
     getWindowDropSourceRef.current = getWindowDropSource
     placeDragRef.current = placeDrag
-  }, [getWindowDropSource, onCommitHeaderOrder, onWindowDrop, placeDrag])
+    canReorderRef.current = canReorder
+  }, [canReorder, getWindowDropSource, onCommitHeaderOrder, onWindowDrop, placeDrag])
   const dragSessionRef = useRef<ProjectGroupHeaderDragSession | null>(null)
   const dropHighlight = useHeaderDropHighlight()
   const clickSwallowTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -252,6 +255,9 @@ export function useProjectGroupHeaderDrag({
         const source = getWindowDropSourceRef.current?.(session.groupId)
         if (source) {
           dropHighlight.update(event, source, floatingPreview ? getLiftedRow?.() : session)
+        }
+        if (!canReorderRef.current) {
+          return
         }
         place(session, true)
         ensureAutoscroll()

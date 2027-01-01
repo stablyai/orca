@@ -2,8 +2,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { WSL_MOVE_CUTOVER_PHASES } from '../../../shared/wsl-move/wsl-move-cutover'
-import type { WindowItemRemap } from '../../../shared/window-ownership/window-claim-workspace-migration'
+import { WSL_MOVE_CUTOVER_PHASES } from '#shared/wsl-move/wsl-move-cutover'
+import type { WindowItemRemap } from '#shared/window-ownership/window-claim-workspace-migration'
 import { wslMoveCutoverFixture } from '../../persistence/__fixtures__/wsl-mover/wsl-move-cutover-fixture'
 import { writeWslMoveCutover } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal'
 import {
@@ -22,6 +22,7 @@ vi.mock('../../persistence/moving-wsl-projects/startup/wsl-move-main-registratio
 }))
 
 import { registerWslMoveWiring } from './wsl-move-driver-wiring'
+import { wslMoveMainPorts } from './wsl-move-main-ports'
 
 afterEach(() => {
   setWslMoveReloadableWindows(() => [])
@@ -42,8 +43,13 @@ it('points the windows at the host copies of their projects before they reload',
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the landing reads only the UI state.
   const store = { getUI: () => ({}), updateUI: () => {} } as never
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the landing uses only the window ownership.
-  const runtime = { windowOwnership } as never
-  registerWslMoveWiring(store, runtime, () => null)
+  const runtime = { parts: { window: { windowOwnership } } } as never
+  registerWslMoveWiring(
+    store,
+    runtime,
+    { list: () => null, settled: () => false },
+    wslMoveMainPorts()
+  )
   const loaded: (() => void)[] = []
   setWslMoveReloadableWindows(() => [
     {

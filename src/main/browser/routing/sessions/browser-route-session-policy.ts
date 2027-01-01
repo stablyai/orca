@@ -1,9 +1,9 @@
-import type { BrowserClientProfileMetadata } from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
+import type { BrowserClientProfileMetadata } from '#shared/browser/client-hosting/browser-client-profile-switch-protocol'
 const PROXY_PROBE_URL = 'http://browser-route-probe.invalid/'
 const LOOPBACK_PROBE_URL = 'http://127.0.0.1/'
 
-export type { BrowserClientHostViewer as BrowserRouteViewer } from '../../../../shared/browser/client-hosting/browser-client-host-placement'
-import type { BrowserClientHostViewer as BrowserRouteViewer } from '../../../../shared/browser/client-hosting/browser-client-host-placement'
+export type { BrowserClientHostViewer as BrowserRouteViewer } from '#shared/browser/client-hosting/browser-client-host-placement'
+import type { BrowserClientHostViewer as BrowserRouteViewer } from '#shared/browser/client-hosting/browser-client-host-placement'
 
 /**
  * The one choice of what a client-hosted page sends through its host. Your own computer: everything,
@@ -11,7 +11,7 @@ import type { BrowserClientHostViewer as BrowserRouteViewer } from '../../../../
  * `*` bypasses everything, the later `<-loopback>` takes loopback and link-local back out of that
  * bypass, and the CIDRs return link-local to it, as in t3code's LoopbackTunnel.ts:586-599.
  */
-export function browserRouteProxyBypassRules(viewer: BrowserRouteViewer): string {
+function browserRouteProxyBypassRules(viewer: BrowserRouteViewer): string {
   return viewer === 'teammate' ? '*,<-loopback>,169.254.0.0/16,fe80::/10' : '<-loopback>'
 }
 

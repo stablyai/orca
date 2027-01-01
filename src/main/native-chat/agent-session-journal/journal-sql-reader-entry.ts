@@ -1,13 +1,19 @@
 import { JournalProviderHistoryPages } from './provider-history/journal-provider-history-pages'
 import { legacyProofReply } from './legacy-retirement/journal-legacy-proof-reply'
 import { measureJournalConversionStorage } from './conversion/journal-conversion-storage'
-import { JournalForkPreparation } from './forks/journal-fork-preparation'
+import type { JournalForkPreparation } from './forks/journal-fork-preparation'
 import { parentPort, workerData } from 'node:worker_threads'
 import { existsSync } from 'node:fs'
+import { dirname } from 'node:path'
 import Database from '../../sqlite/sync-database'
 import { SqliteIdleShrinkTimer } from '../../sqlite/row-cache/sqlite-idle-shrink-timer'
-import { journalSqlFailure, journalSqlSourceFailure } from './journal-sql-failure'
-import type { JournalSqlReaderRequest, JournalSqlReaderReply } from './journal-sql-reader-protocol'
+import { journalSqlSourceFailure } from './journal-sql-failure'
+import { journalSqlStorageFailure } from './sql-writer/journal-sql-full-disk'
+import type {
+  JournalSqlReaderClose,
+  JournalSqlReaderRequest,
+  JournalSqlReaderReply
+} from './journal-sql-reader-protocol'
 import { prepareJournalDomainImport, type JournalDomainImport } from './journal-domain-import'
 import { readJournalSqlDatabase } from './chat-reads/journal-sql-database-read'
 import { readJournalSqlFindTexts, readJournalSqlPoint } from './journal-sql-point-read'
@@ -20,7 +26,11 @@ import * as WorkerLedger from '../../worker-threads/worker-send-ledger'
 import { settleJournalLazyOutputs } from './output/journal-stored-output'
 import { measureJournalReaderReply } from './sql-reader/journal-sql-reader-reply-limit'
 import * as ReplyCredit from './sql-reader/journal-sql-reader-reply-credit'
-import { SlowSnapshotTimer } from './sql-reader/journal-read-snapshot-span'
+import {
+  JOURNAL_READ_SNAPSHOT_SLOW_MS,
+  SlowSnapshotTimer,
+  timedSqliteStatement
+} from './sql-reader/journal-read-snapshot-span'
 import { JournalSqlReaderWalGap } from './sql-reader/journal-sql-reader-wal-gap'
 
 WorkerLedger.installWorkerSendLedger('orca-journal-sql-reader')
@@ -33,6 +43,7 @@ if (
   throw new Error('journal SQL reader requires a database path and parent port')
 }
 const port = parentPort
+const databaseDirectory = dirname(workerData.filename)
 const idleShrink = new SqliteIdleShrinkTimer()
 const walGap = new JournalSqlReaderWalGap(workerData.filename)
 let db: Database.Database | undefined
@@ -109,15 +120,20 @@ try {
   }
   reply({ type: 'ready' })
 } catch (error) {
-  reply({ type: 'failed', error: journalSqlFailure(error) })
+  reply({ type: 'failed', error: journalSqlStorageFailure(error, databaseDirectory) })
   db?.close()
   db = undefined
   port.close()
 }
 let pendingCount = 0
-port.on('message', ({ id, operation }: JournalSqlReaderRequest) => {
-  pendingCount += 1
+port.on('message', (message: JournalSqlReaderRequest | JournalSqlReaderClose) => {
   idleShrink.clear()
+  if ('type' in message) {
+    void requests.then(closeReader)
+    return
+  }
+  const { id, operation } = message
+  pendingCount += 1
   requests = requests
     .then(() => handle(id, operation))
     .catch(() => {})
@@ -154,15 +170,45 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
     if (!fork && operation.kind !== 'conversion-release') {
       await walGap.wait()
     }
+    // A staged export releases each read transaction before formatting and file writes.
+    if (
+      operation.kind === 'point' &&
+      operation.request.operation.kind === 'continuation-transcript'
+    ) {
+      const { stageContinuationTranscript } =
+        await import('../conversation-context/agent-session-continuation-transcript')
+      let longest = 0
+      const transcript = await stageContinuationTranscript(
+        db,
+        operation.request.sessionId,
+        operation.request.operation.input,
+        (source, request) =>
+          timedSqliteStatement(
+            (ms) => {
+              longest = Math.max(longest, ms)
+            },
+            () => readJournalSqlPoint(source, request)
+          )
+      )
+      reply({
+        type: 'point',
+        id,
+        result: { kind: 'continuation-transcript', transcript },
+        ...(longest >= JOURNAL_READ_SNAPSHOT_SLOW_MS ? { snapshotMs: longest } : {})
+      })
+      return
+    }
     snapshotTimer.start(operation)
     switch (operation.kind) {
-      case 'fork-prepare':
+      case 'fork-prepare': {
         if (fork || conversions.size) {
           throw new Error('fork reader reservation is not exclusive')
         }
+        const { JournalForkPreparation } = await import('./forks/journal-fork-preparation')
         fork = { id, preparation: new JournalForkPreparation(db, operation.input) }
         reply({ type: 'fork-prepared', id })
         break
+      }
       case 'fork-next':
         if (fork?.id !== operation.preparationId) {
           throw new Error('fork reader preparation is no longer available')
@@ -279,22 +325,26 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
       }
     }
     if (retire) {
-      idleShrink.clear()
-      reply({ type: 'failed', error: journalSqlFailure(error) })
-      closeOriginal()
-      try {
-        db?.close()
-      } catch {}
-      db = undefined
-      port.close()
+      reply({ type: 'failed', error: journalSqlStorageFailure(error, databaseDirectory) })
+      closeReader()
       return
     }
     const failed =
       operation.kind === 'conversion-prepare' || operation.kind === 'conversion-storage'
         ? journalSqlSourceFailure(error)
-        : journalSqlFailure(error)
+        : journalSqlStorageFailure(error, databaseDirectory)
     reply({ type: 'failed', id, error: failed })
   }
+}
+
+function closeReader(): void {
+  idleShrink.clear()
+  closeOriginal()
+  try {
+    db?.close()
+  } catch {}
+  db = undefined
+  port.close()
 }
 
 function closeOriginal(): void {

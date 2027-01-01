@@ -2,9 +2,9 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
-import type { PersistedOpenFile } from '../../../../shared/workspace-session/workspace-session-state-types'
-import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
+import type { WslMoveCutover } from '#shared/wsl-move/wsl-move-cutover'
 import { wslMoveCutoverFixture } from '../../__fixtures__/wsl-mover/wsl-move-cutover-fixture'
 import { seedWslMoveCutover } from '../../__fixtures__/wsl-mover/wsl-move-journal-seeding'
 import { listWslMoveKeptEdits } from './wsl-move-kept-edits'
@@ -68,6 +68,13 @@ it('names each text an older move left as its host does, and keeps other hostsâ€
     ['app', ENV, HOST_ID, '/srv/b.txt', 'src\\a.txt', undefined, 'ssh']
   ])
   expect(new Set(kept.map(({ id }) => id)).size).toBe(3)
+})
+
+it('keeps an empty unsaved draft and leaves out files without a draft', () => {
+  move('move-1', 'retained')
+  const kept = list(false, [draft(''), { ...draft('clean'), dirtyDraftContent: undefined }])
+  expect(kept).toHaveLength(1)
+  expect(kept[0]?.file.dirtyDraftContent).toBe('')
 })
 
 it('leaves out what a move brought along itself, except other hostsâ€™ files', () => {

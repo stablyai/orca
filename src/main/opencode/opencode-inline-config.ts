@@ -1,4 +1,4 @@
-import { hasReachedAppVersion } from '../../shared/app-lifecycle/identity/app-version'
+import { hasReachedAppVersion } from '#shared/app-lifecycle/identity/app-version'
 
 /** The plain-JSON object in `OPENCODE_CONFIG_CONTENT`; null for JSONC, malformed or non-object
  *  content, which a rewrite would lose. Empty content is an empty config. */

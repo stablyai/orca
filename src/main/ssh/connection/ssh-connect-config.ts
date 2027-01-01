@@ -1,5 +1,5 @@
 import type { ConnectConfig } from 'ssh2'
-import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import type { SshResolvedConfig } from '../config/ssh-g-config-resolution'
 import {
   findEncryptedPrivateKeyPath,
@@ -39,6 +39,11 @@ export function buildConnectConfig(
     keepaliveInterval: 15_000,
     // Allow RFC4256 keyboard-interactive challenges, including MFA after partial password success.
     tryKeyboard: true
+  }
+
+  // Opt-in only: ssh2 deflates on the main thread, which costs more than it saves on a fast link.
+  if (resolved?.compression) {
+    config.algorithms = { compress: ['zlib@openssh.com', 'none'] }
   }
 
   const shouldIncludeAgent = !options.keyboardInteractiveOnly && (options.includeAgent ?? true)
@@ -111,8 +116,8 @@ function resolveEffectivePort(target: SshTarget, resolved: SshResolvedConfig | n
   if (isOpenSshConfigBackedTarget(target) && resolved) {
     return resolved.port || target.port || 22
   }
-  // Config aliases persist default22 even when Include/wildcard rules resolve a different port.
-  if (target.configHost && target.port === 22 && resolved?.port) {
+  // An unedited default can stand for a Port set by Include or a wildcard.
+  if (target.configHost && target.port === 22 && !target.portPinned && resolved?.port) {
     return resolved.port
   }
   return target.port || resolved?.port || 22

@@ -12,6 +12,13 @@ export const sectionHeaderStylesSheet = themedStyleSheet((colors) => ({
     paddingTop: spacing.lg,
     paddingBottom: spacing.xsm
   },
+  headerWrap: {
+    flexWrap: 'wrap',
+    columnGap: spacing.sm,
+    paddingTop: spacing.xs,
+    paddingBottom: 0
+  },
+  headerWrapFirst: { paddingTop: 0 },
   row: { alignItems: 'stretch', paddingTop: 0, paddingBottom: 0 },
   // pair's auto right margin takes the free width, so centring only moves the chevron and action vertically.
   band: {
@@ -23,6 +30,7 @@ export const sectionHeaderStylesSheet = themedStyleSheet((colors) => ({
   // 16 + 22 + 6 = 44 pt: exact 44 pt touch band with balanced 6 pt gap above the group card.
   lgBand: { paddingBottom: spacing.xsm },
   label: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.xsm },
+  labelWrap: { flexBasis: 'auto', marginRight: 'auto' },
   pair: {
     flexDirection: 'row',
     alignItems: 'baseline',
@@ -31,9 +39,10 @@ export const sectionHeaderStylesSheet = themedStyleSheet((colors) => ({
     minWidth: 0,
     marginRight: 'auto'
   },
+  pairInline: { alignItems: 'center' },
   first: { paddingTop: spacing.xs },
   pressed: { opacity: 0.6 },
-  title: { ...type.sectionHeader, color: colors.textSecondary, flexShrink: 1 },
+  title: { ...type.sectionHeaderProminent, color: colors.textSecondary, flexShrink: 1 },
   lg: { ...type.sectionHeaderProminent, color: colors.textPrimary, flexShrink: 1 },
   count: { ...type.footnote, color: colors.textMuted, fontVariant: ['tabular-nums'] }
 }))

@@ -14,8 +14,8 @@ import {
 } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import { ANTIGRAVITY_ACP_HOME } from '../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { ANTIGRAVITY_ACP_HOME } from '#shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 type SkillFolder = readonly [link: readonly string[], target: readonly string[]]
 

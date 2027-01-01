@@ -51,6 +51,8 @@ export type BotRequestRecord = BotRequestCommandOrigin & {
   askers: BotRequestAsker[]
   /** Who asked the sending turn, for its labels and answer route; absent on records before it. */
   askedBy?: BotRequestAsker[]
+  /** Whom the sending turn's work is for (`turnsWorkIsFor`); absent on records before it. */
+  isFor?: BotRequestAsker[]
   /** The original message's text, when a person's. */
   request: string | null
   conversation: BotRequestConversation | null
@@ -64,6 +66,9 @@ export type BotRequestRecord = BotRequestCommandOrigin & {
   originPlace?: BotWakingPlace
   /** The sending chat, when the turn that sent it was its conversation's: answers to it go there. */
   askedInConversation?: string
+  /** Sent to a paired computer: the peer-mail conversation it went out on, the only one its answer
+   *  may come back on. Absent on a request to a bot of this Orca. */
+  peerConversation?: string
   /** The request from another chat the sending turn was answering: what comes back goes on there. */
   answersRequest?: string
 }
@@ -161,8 +166,8 @@ export function answeredOnCard(
   return !record.fromWorker && record.askedInConversation === undefined && !record.cardless
 }
 
-/** Shown on the card, and the sending turn answers no one outside its chat, so the card is enough;
- *  a turn answering another chat's request passes the answer on there. */
+/** Shown on the card, and the sending turn answers no one outside its chat; a turn answering another
+ *  chat's request passes the answer on there. */
 function answerStaysOnCard(record: BotRequestRecord): boolean {
   return answeredOnCard(record) && record.answersRequest === undefined
 }
@@ -235,10 +240,15 @@ export function botRequestView(
       questionLinked || record.purpose === 'question'
         ? `${sender}'s conversation, waking it to finish the job`
         : answerStaysOnCard(record)
-          ? `${sender}'s conversation, where your owner reads it`
+          ? `${sender}'s conversation`
           : `${sender}'s conversation, which passes it on to ${origin.for}`
   }
 }
+
+// True wherever the asker is: a terminal and some chats have no card at all.
+const FOLDED_ANSWER =
+  'In an Orca chat, the answer shows as a folded line at most, until someone opens it.'
+const ANSWER_NEXT = `${FOLDED_ANSWER} Keep your reply short and concise.`
 
 /** The sender's receipt line once the request is sent. */
 export function botRequestSentNext(record: BotRequestRecord, questionLinked = false): string {
@@ -254,7 +264,7 @@ export function botRequestSentNext(record: BotRequestRecord, questionLinked = fa
   if (record.purpose === 'question' || questionLinked) {
     return `${
       answerStaysOnCard(record)
-        ? `${bot} answers you by mail, which wakes you; your owner sees the answer on its card, so finish the job with it without repeating it.`
+        ? `${bot} answers you by mail, which wakes you. ${FOLDED_ANSWER}`
         : `${bot} answers you by mail, which wakes you; then finish the job with its answer.`
     } ${BOT_REQUEST_UNREAD_NOTE}`
   }
@@ -262,15 +272,12 @@ export function botRequestSentNext(record: BotRequestRecord, questionLinked = fa
     return `${bot} has it in its mail and answers in this thread itself. Tell the asker in one line that ${bot} has it. ${BOT_REQUEST_UNREAD_NOTE}`
   }
   return answerStaysOnCard(record)
-    ? `${bot} has it in its mail; your owner sees its answer here on its own card when it comes. Tell them in one line that ${bot} has it. ${BOT_REQUEST_UNREAD_NOTE}`
+    ? `${bot} has it in its mail; its answer comes back to you by mail. ${FOLDED_ANSWER} Tell the asker in one line that ${bot} has it. ${BOT_REQUEST_UNREAD_NOTE}`
     : `${bot} has it in its mail; its answer comes back to you by mail, and you pass it on. Tell the asker in one line that ${bot} has it. ${BOT_REQUEST_UNREAD_NOTE}`
 }
 
-// The owner's own chat shows the answer on the request's card; the bot adds only what is new.
-const ON_THE_CARD =
-  "Your owner already sees this answer on its card, so don't repeat, quote or summarize it."
-const onlyWhatsNew = (shown: string) =>
-  `Write only what ${shown} doesn't say: what you do next with it, or where it conflicts with your own work, in one line; with nothing new, just do the next step.`
+const ONLY_WHATS_NEW =
+  "Write only what the room doesn't say: what you do next with it, or where it conflicts with your own work, in one line; with nothing new, just do the next step."
 
 /** What the sender reads beside the receiving bot's reply. A group room that shows the answer on
  *  the answering member's turn plays the card's part; one that couldn't leaves it to the sender. */
@@ -283,19 +290,20 @@ export function botAnswerView(
   const inRoom = `The room already shows this answer on ${record.toBotName}'s turn, so don't repeat, quote or summarize it.`
   const next = shownInRoom
     ? record.purpose === 'question'
-      ? `${inRoom} Finish the job with it. ${onlyWhatsNew('the room')}`
-      : `${inRoom} ${onlyWhatsNew('the room')}`
+      ? `${inRoom} Finish the job with it. ${ONLY_WHATS_NEW}`
+      : `${inRoom} ${ONLY_WHATS_NEW}`
     : record.purpose === 'question'
       ? owners
-        ? `${ON_THE_CARD} Finish the job with it. ${onlyWhatsNew('the card')}`
+        ? ANSWER_NEXT
         : 'Finish the job with this answer.'
       : posted
         ? `${record.toBotName} already posted its answer where it was asked, so don't post it again; stay silent with ${BOT_QUIET_MARKER}.`
         : owners
-          ? `${ON_THE_CARD} ${onlyWhatsNew('the card')}`
+          ? ANSWER_NEXT
           : record.answersRequest
             ? "Check which request this result belongs to. If it answers an outstanding question from another chat, use orca orchestration reply --id <original-question-id> --body '<answer>'. A final chat message alone does not answer agent mail."
-            : `Pass this answer on to ${askersOf(record)} as your final message.`
+            : // A paired computer drops an answer whose names pass its line limit.
+              `Pass this answer on${record.cardless ? '' : ` to ${askersOf(record)}`} as your final message.`
   return { from: record.toBotName, answers: `your ${record.purpose}`, next }
 }
 
@@ -312,6 +320,7 @@ export type BotRequestNoticeWhy =
   | 'ended'
   | 'failed'
   | 'failed-continues'
+  | 'usage-limit'
   | (typeof BOT_REQUEST_DROP_REASONS)[number]
 
 /** Why a request came back with no answer, for the sender to act on. */
@@ -324,15 +333,19 @@ export function botRequestUnansweredText(
   wasRead = false
 ): string {
   const bot = record.toBotName
+  // Only the fact: whether to wait or do the work itself is the sender's choice.
+  if (why === 'usage-limit') {
+    return `${bot} hit its usage limit before answering.${failure ? ` ${failure}` : ''}`
+  }
   const failedTurn = `${bot}'s turn failed${failure ? `: ${failure}` : ' with an error.'}`
   // Orca continues the turn itself after the reset: redoing it now would do the work twice.
   if (why === 'failed-continues') {
-    return `${failedTurn} Your ${record.purpose} hasn't been handled yet; ${bot} continues on its own when the limit resets, so don't redo it.`
+    return `${failedTurn} Your ${record.purpose} hasn't been handled yet; ${bot} continues on its own, so don't redo it.`
   }
   // A handoff it read is its job now: no reply yet isn't a refusal.
   const tracked = record.group || record.cardless || answeredOnCard(record)
   if (why === 'ended' && record.purpose === 'handoff' && tracked) {
-    return `${bot} read your handoff and ended its turn without a reply; the job is still ${bot}'s, so don't redo it or call it dropped. ${record.group ? `The room shows ${bot}'s turn.` : record.cardless ? `Tell ${askersOf(record)} in one line that ${bot} has it.` : `Your owner's card reads that ${bot} has it.`}`
+    return `${bot} read your handoff and ended its turn without a reply; the job is still ${bot}'s, so don't redo it or call it dropped. ${record.group ? `The room shows ${bot}'s turn.` : record.cardless ? `Tell ${askersOf(record)} in one line that ${bot} has it.` : `If the chat has a card for it, the card reads that ${bot} has it.`}`
   }
   const verb = wasRead ? 'answered' : 'read'
   const what =
@@ -355,16 +368,27 @@ export function botRequestUnansweredText(
 }
 
 /** A bot request's mail payload: its view, and any store images claimed for the receiving chat
- *  (`send --item --file`), delivered as that chat's image blocks. */
+ *  (`send --item --file`), delivered as that chat's image blocks. The sender's own `--payload` is
+ *  nested, so neither Orca nor the receiving bot reads its fields as Orca's. */
 export function botRequestPayload(
   record: BotRequestRecord,
   messageId: string,
   from: string,
   images: readonly string[] = [],
-  questionLinked = false
+  questionLinked = false,
+  senderPayload?: string
 ): string {
   return JSON.stringify({
     botRequest: botRequestView(record, messageId, from, questionLinked),
-    ...(images.length > 0 ? { images } : {})
+    ...(images.length > 0 ? { images } : {}),
+    ...(senderPayload === undefined ? {} : { senderPayload: parsedOrRaw(senderPayload) })
   })
+}
+
+function parsedOrRaw(payload: string): unknown {
+  try {
+    return JSON.parse(payload)
+  } catch {
+    return payload
+  }
 }

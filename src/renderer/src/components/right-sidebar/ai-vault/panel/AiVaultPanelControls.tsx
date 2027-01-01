@@ -4,7 +4,7 @@ import {
   ArchiveRestore,
   ChevronRight,
   FolderOpen,
-  ListFilter,
+  SlidersHorizontal,
   PanelsTopLeft,
   Server
 } from 'lucide-react'
@@ -64,20 +64,20 @@ export function VaultGroupHeader({
   return (
     <button
       type="button"
-      className="flex h-8 w-full items-center gap-2 border-b border-sidebar-border bg-sidebar-accent/60 px-3 text-left text-xs font-semibold text-foreground transition-colors hover:bg-sidebar-accent"
+      className="flex h-8 w-full items-center gap-1.5 px-3 text-left text-xs font-medium text-foreground transition-colors hover:bg-sidebar-accent"
       onClick={onToggle}
       aria-expanded={!collapsed}
     >
-      <span className="min-w-0 flex-1 truncate">{group.label}</span>
-      <span className="rounded-md border border-sidebar-border bg-background px-2 py-0.5 text-[11px] font-semibold tabular-nums leading-none text-foreground shadow-xs">
-        {group.sessions.length}
-      </span>
       <ChevronRight
         className={cn(
-          'size-3.5 shrink-0 text-foreground/80 transition-transform',
+          'size-3 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none',
           !collapsed && 'rotate-90'
         )}
       />
+      <span className="min-w-0 flex-1 truncate">{group.label}</span>
+      <span className="font-normal tabular-nums text-muted-foreground">
+        {group.sessions.length}
+      </span>
     </button>
   )
 }
@@ -222,6 +222,7 @@ export function VaultHostScopeMenu({
 export function VaultViewMenu({
   searching = false,
   agents,
+  availableAgents = AI_VAULT_AGENTS,
   group,
   hideEmptySessions,
   sessionLimit,
@@ -235,6 +236,7 @@ export function VaultViewMenu({
 }: {
   searching?: boolean
   agents: readonly AiVaultAgent[]
+  availableAgents?: readonly AiVaultAgent[]
   group: AiVaultGroup
   hideEmptySessions: boolean
   sessionLimit: AiVaultSessionLimit
@@ -247,7 +249,7 @@ export function VaultViewMenu({
   onReset: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const allAgentsSelected = agents.length === AI_VAULT_AGENTS.length
+  const allAgentsSelected = availableAgents.every((agent) => agents.includes(agent))
   const noAgentsSelected = agents.length === 0
 
   return (
@@ -274,7 +276,7 @@ export function VaultViewMenu({
                     )
               }
             >
-              <ListFilter className="size-3" />
+              <SlidersHorizontal className="size-3" />
             </Button>
           </DropdownMenuTrigger>
         </TooltipTrigger>
@@ -321,7 +323,7 @@ export function VaultViewMenu({
             </DropdownMenuItem>
           </div>
         </div>
-        {AI_VAULT_AGENTS.map((agent) => (
+        {availableAgents.map((agent) => (
           <DropdownMenuCheckboxItem
             key={agent}
             checked={agents.includes(agent)}

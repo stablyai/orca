@@ -1,19 +1,21 @@
 import { checkpointJournalRequestEvents } from '../request-failures/journal-writer-request-events'
 import type Database from '../../../sqlite/sync-database'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
-import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
-import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { JournalWriterOperation } from '../writing/journal-writer-command'
 import type { ResolveDispatchInput } from '../journal-store-contracts'
 import { journalSubmissionSelected } from '../submissions/journal-submission-selector'
 import { journalPendingSubmissionResolutions } from '../submissions/journal-pending-submission-recovery'
 import {
   isUnansweredHandedOverSubmission,
+  STOP_WITHDRAWAL,
   unsentSendKeptAsCard
 } from '../queued-messages/journal-unsent-send-hold'
+import { readJournalDomainUserStopInForce } from '../queued-messages/journal-domain-queue-reads'
 import { DISPATCH_DOUBT_HOST_RESTARTED } from '../projection/journal-dispatch-doubt-reasons'
 import { applyJournalDomainDispatch } from '../dispatch/journal-domain-dispatch'
 import {
@@ -39,7 +41,7 @@ export type JournalDomainInputRecoveryOperation = Extract<
   { kind: 'pending-unknown' | 'pending-reject' | 'queued-reject' | 'hold-unsent' }
 >
 
-export type JournalDomainInputRecoveryFacts = {
+type JournalDomainInputRecoveryFacts = {
   /** Physical admission boundary captured once before this opening's recovery writes. */
   openedThrough?: AgentJournalCursor
 }
@@ -185,13 +187,17 @@ function holdUnsent(
     .get(target.sessionId, target.epoch)
   let position = Math.min(0, Number(first?.position ?? 0)) - batch.length
   const returned = hold.cause === 'chatClosed' ? hold.returned : undefined
-  const rejection =
+  const held =
     returned ??
     agentSessionFailureWords(agentSessionFailureFact(hold.cause), {
       surface: 'rejection'
     })
+  // A send the person stopped before Orca quit stays stopped: no card brings it back.
+  const stop = hold.cause === 'hostRestarted' ? readJournalDomainUserStopInForce(db, target) : null
   const failures: unknown[] = []
-  for (const { submission } of batch) {
+  for (const { submission, attemptSequence } of batch) {
+    const stopped = stop !== null && stop.sequence > attemptSequence
+    const rejection = stopped ? STOP_WITHDRAWAL : held
     const restoreUnsentEvents = checkpointJournalRequestEvents(db)
     db.exec('SAVEPOINT journal_unsent_send')
     try {
@@ -218,6 +224,9 @@ function holdUnsent(
             },
             rawBody
           )
+      if (stopped) {
+        body = null
+      }
       const step = journalDomainInputCommit(result.cursor, undefined)
       const existingCard =
         body !== null && journalDomainQueueRow(db, target, submission.clientMessageId)

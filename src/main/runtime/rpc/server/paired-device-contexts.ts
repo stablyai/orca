@@ -17,7 +17,7 @@ import {
   type ChainedOfferServer
 } from './pairing/delegated-phone-server-offers'
 import type { DelegatedPhoneSync } from './pairing/delegated-phone-sync'
-import type { DeviceEntry } from './pairing/device-entry'
+import { isHeldByOneClient, type DeviceEntry } from './pairing/device-entry'
 import type { HostPairingIdentity } from './pairing/host-pairing-identity'
 import { createPairingDirectEndpointsReader } from './pairing/network/pairing-direct-endpoints'
 import type { PairedDeviceAdmin } from './pairing/paired-device-admin'
@@ -28,6 +28,8 @@ import { effectiveStagedReplyCapabilities } from './runtime-rpc-staged-replies'
 
 export type PairedDeviceContext = Pick<
   RpcDispatchStreamingOptions,
+  | 'pairedDeviceHeldByOneClient'
+  | 'pairedDeviceSince'
   | 'updateClientCapabilities'
   | 'deviceSelf'
   | 'renewPhonePass'
@@ -71,6 +73,13 @@ export class PairedDeviceContexts {
     ws: WebSocket | undefined
   ): PairedDeviceContext {
     return {
+      pairedDeviceHeldByOneClient: authenticatedSocket !== undefined && isHeldByOneClient(device),
+      // A phone that moved to a device key got a new row then; the one it came from has the real date.
+      pairedDeviceSince: () =>
+        (device.forkedFrom === undefined
+          ? undefined
+          : this.host.identity.deviceRegistry?.getDevice(device.forkedFrom)?.pairedAt) ??
+        device.pairedAt,
       updateClientCapabilities:
         authenticatedSocket && device.scope === 'mobile'
           ? (next) => {

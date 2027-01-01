@@ -17,7 +17,7 @@ export function isWslShellName(shellPath: string | undefined): boolean {
 }
 
 /** What a Windows-host spawn falls back to when neither the tab nor the setting names a Windows shell. */
-export const WINDOWS_HOST_LAST_RESORT_SHELL = 'powershell.exe'
+const WINDOWS_HOST_LAST_RESORT_SHELL = 'powershell.exe'
 
 /** A Windows-host runtime's shell: the tab's, else the setting's, skipping WSL choices it can't run. */
 export function getHostShellForProjectRuntime(

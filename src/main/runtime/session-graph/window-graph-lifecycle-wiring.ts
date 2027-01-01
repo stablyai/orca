@@ -1,4 +1,3 @@
-import { startedMainTerminalSurfaces } from '../terminal/surface/main-terminal-surfaces'
 import type { WindowGraphDeps } from './window-graph-contract'
 import type {
   WindowGraphLifecycleHost,
@@ -10,13 +9,13 @@ import { saveWindowlessTerminals } from './windowless-terminal-handoff'
 
 /** What a window's graph takes from the other parts as it comes, reloads and goes. */
 export function windowGraphLifecycleHost(deps: WindowGraphDeps): WindowGraphLifecycleHost {
-  const { window, host, records, sessions, mail } = deps
+  const { mainSurfaces, window, host, records, sessions, mail } = deps
   return {
     authority: window.graphAuthority,
     terminals: graphTerminals(deps),
     tabLists: graphTabLists(deps),
-    statusReplicas: () => windowStatusReplicaPool(host.service),
-    startedSurfaces: () => startedMainTerminalSurfaces(host.service),
+    statusReplicas: () => windowStatusReplicaPool(host.key),
+    startedSurfaces: () => mainSurfaces.started,
     saveWindowlessTerminals: () =>
       saveWindowlessTerminals({
         getStore: () => host.store,

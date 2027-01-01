@@ -5,19 +5,19 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type {
   AgentSessionCommandsResult,
   AgentSessionSlashCommand
-} from '../../../../../shared/agent-session/agent-session-wire'
-import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
-import { STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
-import { getNativeChatAgentProfile } from '../../../../../shared/native-chat/input/commands/native-chat-agent-profiles'
-import { nativeChatPickerCommands } from '../../../../../shared/native-chat/input/commands/native-chat-skill-visibility'
-import { nativeChatPickerScannedSkills } from '../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
-import { buildNativeChatPickerItems } from '../../../../../shared/native-chat/input/composer/native-chat-picker-items'
-import { expandCompactSkillDiscovery } from '../../../../../shared/skills/discovery/compact-skill-discovery'
+} from '#shared/agent-session/agent-session-wire'
+import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import { getNativeChatAgentProfile } from '#shared/native-chat/input/commands/native-chat-agent-profiles'
+import { nativeChatPickerCommands } from '#shared/native-chat/input/commands/native-chat-skill-visibility'
+import { nativeChatPickerScannedSkills } from '#shared/native-chat/input/composer/native-chat-composer-autocomplete'
+import { buildNativeChatPickerItems } from '#shared/native-chat/input/composer/native-chat-picker-items'
+import { expandCompactSkillDiscovery } from '#shared/skills/discovery/compact-skill-discovery'
 import type {
   DiscoveredSkill,
   SkillDiscoveryResult,
   SkillDiscoverySource
-} from '../../../../../shared/skills/discovery/skills'
+} from '#shared/skills/discovery/skills'
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { resolveReplySnapshot } from '../../workspace-client-views/content-snapshot-id'
 import { SESSION } from '../structured-sessions/protocol/structured-agent-session-rpc-client.test-fixture'
@@ -117,8 +117,8 @@ async function callCommandsRpc(
   clientKind: 'mobile' | 'runtime'
 ): Promise<AgentSessionCommandsResult> {
   const host = hostStub()
-  host.sessionAgent = vi.fn(() => 'opencode')
-  host.readCommands = vi.fn(async () => ({ commands, commandsPending: false }))
+  host.reads.sessionAgent = vi.fn(() => 'opencode')
+  host.reads.readCommands = vi.fn(async () => ({ commands, commandsPending: false }))
   setStructuredAgentSessionHost(host)
   const reply = await call(
     'agentSession.commands',

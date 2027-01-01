@@ -1,8 +1,9 @@
 // Adding servers to a host's MCP server list: a paste of many is one write and one read back.
 import { randomUUID } from 'node:crypto'
-import { freeBotToolName, type BotToolServer } from '../../shared/bot-tools'
-import type { McpServer, McpServerWorkspaces } from '../../shared/mcp-servers/mcp-servers'
-import { errorMessage } from '../../shared/errors/error-message'
+import { BotToolAddressError } from '#shared/bot-tool-sign-in'
+import { freeBotToolName, type BotToolServer } from '#shared/bot-tools'
+import type { McpServer, McpServerWorkspaces } from '#shared/mcp-servers/mcp-servers'
+import { errorMessage } from '#shared/errors/error-message'
 import { classifyAddedBotTool } from '../bots/tool-oauth/bot-tool-owned-sign-in'
 import {
   changeHostEntries,
@@ -51,6 +52,12 @@ export async function addMcpServers(
     } catch (error) {
       if (signal?.aborted || given.length === 1) {
         throw error
+      }
+      if (error instanceof BotToolAddressError) {
+        throw new BotToolAddressError(
+          { ...error.data.toolAddress, server: server.name },
+          { cause: error }
+        )
       }
       const message = errorMessage(error)
       throw new Error(`${server.name}: ${message}`, { cause: error })

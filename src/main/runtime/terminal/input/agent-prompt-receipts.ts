@@ -1,5 +1,5 @@
-import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
-import type { RuntimeTerminalPromptDelivery } from '../../../../shared/terminal/runtime/runtime-terminal-send-contract'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
+import type { RuntimeTerminalPromptDelivery } from '#shared/terminal/runtime/runtime-terminal-send-contract'
 import type {
   AgentPromptActivity,
   AgentPromptWaitTextCache
@@ -21,7 +21,7 @@ import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state
 
 export type AgentPromptBinding = { ptyId: string; processIncarnation: string; generation: number }
 
-export type AgentPromptReceiptsHost = {
+type AgentPromptReceiptsHost = {
   readonly correlation: AgentPromptRequestCorrelation
   /** The process a handle names now; throws when it names none. */
   getBinding(handle: string): AgentPromptBinding

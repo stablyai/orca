@@ -1,5 +1,5 @@
-import type { AgentSessionTurnRetryActivity } from '../../../shared/agent-session/agent-session-wire'
-import { formatNativeChatRetryLabel } from '../../../shared/native-chat/transcript/turns/native-chat-retry-status'
+import type { AgentSessionTurnRetryActivity } from '#shared/agent-session/agent-session-wire'
+import { formatNativeChatRetryLabel } from '#shared/native-chat/transcript/turns/native-chat-retry-status'
 import type { AcpPromptRequestObserver } from '../protocol/acp-prompt-request'
 import type { AcpStructuredTurnsDeps } from './acp-turn-dispatch-contract'
 

@@ -1,3 +1,5 @@
+import type { RpcSendParamsExcept } from '#shared/rpc-contract/rpc-send-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { AGENT_SESSION_PICKED_AGENT_COMMANDS_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
@@ -44,10 +46,14 @@ export function useNativeChatPickedAgentCommands(
   // Answers land for the pick that asked, even after the menu closes, so a fast Send still has one.
   const live = useRef<PickedScope | undefined>(undefined)
   const read = useCallback(async (asked: PickedScope): Promise<AgentSessionCommandsResult> => {
-    const result = await callStructuredAgentSession<AgentSessionCommandsResult>(
+    // A saved pick's permission mode is any text; the host refuses one it does not know.
+    const result = await callStructuredAgentSession<RpcResultByMethod['agentSession.commands']>(
       asked.target,
       'agentSession.commands',
-      { sessionId: asked.sessionId, pickedAgent: asked.pickedAgent }
+      {
+        sessionId: asked.sessionId,
+        pickedAgent: asked.pickedAgent
+      } satisfies RpcSendParamsExcept<'agentSession.commands', 'pickedAgent'>
     )
     if (live.current === asked) {
       setReply({ scope: asked, result })

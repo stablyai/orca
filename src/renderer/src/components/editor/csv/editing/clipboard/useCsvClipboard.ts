@@ -6,6 +6,7 @@ import type { CsvCellSelection } from '../../grid/csv-cell-selection'
 import type { CsvCellEditSession } from '../../grid/csv-grid-interaction'
 import type { CsvCellEdit, CsvTextDocument } from '@/lib/editor/csv/csv-text-document'
 import { CsvPreviewError } from '@/lib/editor/csv/csv-preview-error'
+import { isSupersededClipboardWriteError } from '@/lib/clipboard/clipboard-write-failure'
 
 /** Plain-HTTP paired web lacks navigator.clipboard.readText; reading returns '' and would clear cells. */
 export function canReadCsvClipboardProgrammatically(): boolean {
@@ -98,7 +99,7 @@ export function useCsvClipboard({
         copyCsvSelection(selection, document.rows, inspectionRows)
       )
     } catch (reason) {
-      if (mounted.current) {
+      if (mounted.current && !isSupersededClipboardWriteError(reason)) {
         fail(reason)
       }
     }

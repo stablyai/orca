@@ -17,10 +17,10 @@ import { botNotFound, isBotRequestPurpose } from '../../../../../bots/requests/b
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { Bot } from '../../../../../../shared/bot-types'
-import { resolveItem } from '../../bots-items-write-support'
-import { botChatMailReach, botChatTakingMail } from '../../bots-chats'
+import { resolveItem } from '../../bots/items/write-support'
+import { botChatMailReach, botChatTakingMail } from '../../bots/chats/chat-reach'
 import { mayReachBot, refuse } from './bot-recipient'
-import { sendToBot } from './bot-request-send'
+import { sendToBot, type BotSendReceipt } from './bot-request-send'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { assertNoStatusFiles, recordedStatusSender } from './bot-status-note'
 import { itemMailFilesBody, withItemMailFiles } from './bot-item-mail-files'
@@ -47,8 +47,10 @@ export async function routeBotMail(
     params: { chat?: string; item?: string; files?: string[] }
     /** From a paired Orca: files it uploaded to this Orca's store for the item's chat. */
     attachments?: readonly string[]
+    /** Refuses the chat `--chat` or `--item` leads to, before anything is stored. */
+    requireChat?: (chat: OrcaSessionAddress) => Promise<void>
   }
-): Promise<{ to: string; body?: string } | { receipt: unknown }> {
+): Promise<{ to: string; body?: string } | { receipt: BotSendReceipt }> {
   const callerSessionId = sessionCallerOf(context.orchestrationCaller)?.sessionId
   const statusSender = await recordedStatusSender(
     context.runtime,
@@ -61,8 +63,11 @@ export async function routeBotMail(
   const chat = input.homeOnceClosed
     ? await chatUnlessClosed(context.runtime, input.to, rawChat)
     : rawChat
-  const mail = await withItemMailFiles(context.runtime, input, chat)
   const newChat = chat === BOT_NEW_CHAT
+  if (input.requireChat && chat !== undefined && !newChat) {
+    await input.requireChat(await botChatAddress(context.runtime, input.to, chat))
+  }
+  const mail = await withItemMailFiles(context.runtime, input, chat)
   let to = mail.to
   if (newChat) {
     assertNewChatAddress(to, mail.params.type)
@@ -97,7 +102,7 @@ async function chatUnlessClosed(
     return chat
   }
   const name = parseBotAddress(to)
-  const bot = name === null ? undefined : botOfAddress(runtime.bots.list(), name)
+  const bot = name === null ? undefined : botOfAddress(runtime.parts.bots.records.list(), name)
   if (!bot) {
     return chat
   }
@@ -128,7 +133,7 @@ async function chatForItem(
     )
   }
   const bot = addressedBot(runtime, to, '--item', item)
-  const record = await resolveItem(runtime.botItems.store(), item)
+  const record = await resolveItem(runtime.parts.bots.botItems.store(), item)
   if (record.ownerBotId === statusSender?.id) {
     return undefined
   }
@@ -157,7 +162,7 @@ function addressedBot(runtime: OrcaRuntimeService, to: string, flag: string, ite
       `${flag} names one of a bot's ${flag === '--chat' ? 'chats' : 'items'}, so send it with --to bot:<name>.`
     )
   }
-  const bots = runtime.bots.list()
+  const bots = runtime.parts.bots.records.list()
   return botOfAddress(bots, name) ?? refuse(botNotFound(name, bots))
 }
 
@@ -168,11 +173,11 @@ export async function botChatAddress(
   chat: string
 ): Promise<OrcaSessionAddress> {
   const bot = addressedBot(runtime, to, '--chat')
-  await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+  await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
   // `orca bot chats` prints `chat:<id>`; the bare id and a session address name it too.
   const id = chat.startsWith('chat:') ? chat.slice('chat:'.length) : chat
   const sessionId = parseOrcaSessionAddress(id) ?? (isOrcaSessionId(id) ? id : null)
-  if (!sessionId || botOfSession(runtime.bots, sessionId)?.id !== bot.id) {
+  if (!sessionId || botOfSession(runtime.parts.bots.records, sessionId)?.id !== bot.id) {
     return refuse({
       code: 'bot_chat_not_found',
       message: `${bot.name} has no chat ${chat}, so pick one that \`orca bot chats --bot ${quotePosixDoubleQuotedUnlessPlain(bot.name)}\` lists.`

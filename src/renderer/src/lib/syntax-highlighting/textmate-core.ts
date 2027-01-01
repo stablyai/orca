@@ -1,5 +1,5 @@
 // Why: one regex scan over a line cannot be interrupted, and its cost grows with the square of the line's length.
-export const MAX_TOKENIZED_LINE_LENGTH = 1000
+const MAX_TOKENIZED_LINE_LENGTH = 1000
 // Why: TextMate checks this between regex scans, so a pathological line ends instead of freezing the window.
 const LINE_TIME_LIMIT_MS = 50
 const LINE_ATTEMPTS = 3

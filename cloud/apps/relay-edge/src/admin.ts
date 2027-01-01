@@ -2,7 +2,7 @@
 // director's edge admin key (not its assignment lease key), with its own purpose and audience (desktops never receive one)
 // and the SHA-256 of the exact request body, so a token cannot authorise a different payload.
 //   POST /__admin/assign  { userId, relayHostId, cellId, assignmentEpoch, devices? }
-//   POST /__admin/export  { relayHostId }  freezes the host for the move away (409 while connected)
+//   POST /__admin/export  { userId, relayHostId }  freezes the user's host for the move away (409 while connected)
 //   POST /__admin/erase   { userId, relayHostId }
 //   POST /__admin/verify  { relayHostId, kind, tokenHash }  read-only: is this phone credential valid
 //                         here? (devices paired or rotated on the edge are not in Postgres)
@@ -23,6 +23,8 @@
 //   2. switch the director to sign with the new key;
 //   3. move the new key to ADMIN_SIGNING_KEY and clear ADMIN_SIGNING_KEY_NEXT.
 // The erasure job's ERASE_SIGNING_KEY / ERASE_SIGNING_KEY_NEXT rotate the same way.
+// The support lookup's LOOKUP_SIGNING_KEY signs `list-hosts` only, always with a `jti`; to rotate it,
+// replace it (nothing running depends on it).
 import { jwtVerify } from 'jose'
 import { z } from 'zod'
 import type { Env } from './env'
@@ -46,6 +48,8 @@ export const USER_INDEX_ADMIN_OPS: readonly string[] = [
 ] satisfies UserIndexAdminOp[]
 // Ops the erasure job's key may sign (besides the director's): erase and reading/erasing the index.
 const ERASER_OPS: readonly AdminOp[] = ['erase', 'list-hosts', 'erase-user-index']
+// The only op the support lookup's key may sign: it reads one user's hosts.
+const LOOKUP_OP: AdminOp = 'list-hosts'
 
 const HOST_ID = /^[A-Za-z0-9_-]{16}$/
 const ADMIN_BODY_MAX = 256 * 1024
@@ -92,7 +96,11 @@ export const AssignBodySchema = z
   )
 export type AssignBody = z.infer<typeof AssignBodySchema>
 
-export const ExportBodySchema = z.object({ relayHostId: z.string().regex(HOST_ID) }).strict()
+export const ExportBodySchema = z
+  .object({ userId: z.string().min(1), relayHostId: z.string().regex(HOST_ID) })
+  .strict()
+// From a director deployed before `userId`: answered busy, never exported.
+export const UserlessExportBodySchema = ExportBodySchema.omit({ userId: true })
 export const DrainBodySchema = z.object({ relayHostId: z.string().regex(HOST_ID) }).strict()
 // The credential's SHA-256 (base64url), as stored: the director never sends the token itself.
 export const VerifyBodySchema = z
@@ -176,6 +184,7 @@ export async function verifyAdminRequest(
   }
   // The director signs every op; the erasure job, with its own key and issuer, only `erase` and
   // the index reads and erase (ERASER_OPS).
+  const requireJti = env.ADMIN_REQUIRE_JTI === '1'
   const signers = signingKeys(env.ADMIN_SIGNING_KEY, env.ADMIN_SIGNING_KEY_NEXT).map((key) => ({
     key,
     issuer: adminIssuer
@@ -189,14 +198,34 @@ export async function verifyAdminRequest(
       }))
     )
   }
-  const requireJti = env.ADMIN_REQUIRE_JTI === '1'
   for (const signer of signers) {
     const verified = await verifyWith(token, signer.key, signer.issuer, op, raw, requireJti)
     if (verified) {
       return verified
     }
   }
-  return null
+  return op === LOOKUP_OP ? verifyLookup(env, token, op, raw) : null
+}
+
+// A key another signer also uses is ignored: its holder could sign that signer's ops.
+async function verifyLookup(
+  env: Env,
+  token: string,
+  op: AdminOp,
+  raw: ArrayBuffer
+): Promise<VerifiedAdmin | null> {
+  const [key] = signingKeys(env.LOOKUP_SIGNING_KEY)
+  const others = [
+    env.ADMIN_SIGNING_KEY,
+    env.ADMIN_SIGNING_KEY_NEXT,
+    env.ERASE_SIGNING_KEY,
+    env.ERASE_SIGNING_KEY_NEXT
+  ]
+  if (!key || !env.LOOKUP_ISSUER || others.includes(key)) {
+    return null
+  }
+  const verified = await verifyWith(token, key, env.LOOKUP_ISSUER, op, raw, true)
+  return verified?.replay ? { ...verified, replay: { ...verified.replay, lookup: true } } : null
 }
 
 export async function verifyWith(

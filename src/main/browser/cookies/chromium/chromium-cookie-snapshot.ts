@@ -1,8 +1,8 @@
 import { mkdtempSync, rmSync, statSync, unlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { copyFileWithWindowsRetry } from '../../../../shared/file-write/windows-retry-file-operations'
-import { isFileMissing } from '../../../../shared/errors/errno-code'
+import { copyFileWithWindowsRetry } from '#shared/file-write/windows-retry-file-operations'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 const SNAPSHOT_ATTEMPTS = 5
 

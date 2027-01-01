@@ -1,17 +1,17 @@
 import { win32 as pathWin32 } from 'node:path'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import {
   quoteStartupArg,
   tokenizeStartupCommand
-} from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
+} from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import {
   POWERSHELL_TYPOGRAPHIC_SINGLE_QUOTES,
   quotePowerShellLiteral
-} from '../../../../shared/shell/launch/powershell-native-argument'
-import { POWERSHELL_AGENT_WRAPPER_NAMES } from '../../../../shared/shell/launch/agents/powershell-agent-wrappers'
-import { POWERSHELL_PROGRAM_CALL_OPERATOR } from '../../../../shared/agent-launch/startup/powershell-call-operator'
-import { escapeWindowsPowerShellPrompt } from '../../../../shared/agent-launch/startup/windows-powershell-prompt-quotes'
-import { stripSubmitTerminator } from '../../../../shared/shell/launch/startup-command-staging'
+} from '#shared/shell/launch/powershell-native-argument'
+import { POWERSHELL_AGENT_WRAPPER_NAMES } from '#shared/shell/launch/agents/powershell-agent-wrappers'
+import { POWERSHELL_PROGRAM_CALL_OPERATOR } from '#shared/agent-launch/startup/powershell-call-operator'
+import { escapeWindowsPowerShellPrompt } from '#shared/agent-launch/startup/windows-powershell-prompt-quotes'
+import { stripSubmitTerminator } from '#shared/shell/launch/startup-command-staging'
 import { CMD_EXE_COMMAND_LINE_MAX_CHARS, resolveWindowsShellLaunchArgs } from './shell-args'
 import type { WindowsShellWslContext } from './shell-args'
 import {
@@ -25,6 +25,8 @@ export type WindowsShellSpawnAttempt = {
   effectiveCwd: string
   validationCwd: string
   startupCommandDeliveredInShellArgs: boolean
+  /** Extra variables shellArgs reads; add them to this shell's spawn only. */
+  spawnEnv?: Record<string, string>
   /** Set when this shell needs a different startup line than the requested one; deliver it instead. */
   startupCommand?: string
 }
@@ -98,7 +100,8 @@ function toAttempt(
     shellArgs: resolved.shellArgs,
     effectiveCwd: resolved.effectiveCwd,
     validationCwd: resolved.validationCwd,
-    startupCommandDeliveredInShellArgs: resolved.startupCommandDeliveredInShellArgs === true
+    startupCommandDeliveredInShellArgs: resolved.startupCommandDeliveredInShellArgs === true,
+    ...(resolved.spawnEnv ? { spawnEnv: resolved.spawnEnv } : {})
   }
 }
 
@@ -141,6 +144,13 @@ export function buildWindowsPowerShellSpawnAttempts(args: {
     const attempt = toAttempt(candidate, args.cwd, args.defaultCwd, args.wslContext, startupCommand)
     return startupCommand === args.startupCommand ? attempt : { ...attempt, startupCommand }
   })
+}
+
+export function windowsAttemptEnv(
+  env: Record<string, string>,
+  attempt: Pick<WindowsShellSpawnAttempt, 'spawnEnv'> | undefined
+): Record<string, string> {
+  return attempt?.spawnEnv ? { ...env, ...attempt.spawnEnv } : env
 }
 
 /** The startup line for the attempt that spawned; a fallback shell may need its own quoting. */

@@ -1,14 +1,12 @@
 import { join } from 'node:path'
-import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import { toWindowsWslPath } from '../../shared/file-access/wsl-paths'
-import { resolveLocalAccountRuntimeTarget } from '../../shared/agent-accounts/local-account-runtime'
-import { CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE } from '../../shared/agent-accounts/claude/claude-sign-in-link'
-import { errorMessage } from '../../shared/errors/error-message'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { toWindowsWslPath } from '#shared/file-access/wsl-paths'
+import { resolveLocalAccountRuntimeTarget } from '#shared/agent-accounts/local-account-runtime'
+import { CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE } from '#shared/agent-accounts/claude/claude-sign-in-link'
+import { errorMessage } from '#shared/errors/error-message'
 import type { Store } from '../persistence/loading-store/store'
-import {
-  deferUntilWslDistroRunning,
-  isWslDistroRunning
-} from '../wsl/discovery/wsl-background-distro-gate'
+import { stoppedWslUsageReason } from '../wsl/discovery/wsl-stopped-usage-read'
+import { deferUntilWslDistroRunning } from '../wsl/discovery/wsl-background-distro-gate'
 import { writeOnceWslDistroRuns } from '../wsl/discovery/wsl-write-once-running'
 import { getDefaultWslDistro, getWslHome } from '../wsl/discovery/distro-catalog'
 import { ClaudeProfileRouter } from './profiles/routing/claude-profile-router'
@@ -36,11 +34,14 @@ export class ClaudeRuntimeAuthService {
   private mutationQueue: Promise<unknown> = Promise.resolve()
 
   constructor(
-    private readonly store: Pick<Store, 'getSettings'>,
-    private readonly isDistroRunning: (distro: string) => Promise<boolean> = isWslDistroRunning
+    private readonly store: Pick<Store, 'getSettings' | 'updateSettings'>,
+    private readonly stoppedReason = stoppedWslUsageReason
   ) {
     const args = { getSettings: () => store.getSettings(), dataRoot: this.dataRoot }
-    this.router = new ClaudeProfileRouter(args)
+    this.router = new ClaudeProfileRouter({
+      ...args,
+      saveAccounts: (accounts) => store.updateSettings({ claudeManagedAccounts: accounts })
+    })
     installClaudeProfileRouter(this.router)
     installClaudeObservedConfigDirs(
       new ClaudeObservedConfigDirs(join(this.dataRoot, 'claude-observed-config-dirs.json'), () =>
@@ -67,12 +68,13 @@ export class ClaudeRuntimeAuthService {
   ): Promise<ClaudeRuntimeAuthPreparation> {
     const wsl = this.wslRouteFor(target)
     // Background quota polls must not boot stopped distros.
-    if (wsl && !(await this.isDistroRunning(wsl.distro))) {
+    const stoppedReason = wsl && (await this.stoppedReason(wsl.distro))
+    if (stoppedReason) {
       return {
         configDir: '',
         envPatch: {},
         provenance: 'profile:unavailable',
-        usageError: `WSL distro ${wsl.distro} is not running.`
+        usageError: stoppedReason
       }
     }
     try {
@@ -181,13 +183,7 @@ export class ClaudeRuntimeAuthService {
     // The delete below starts the distro anyway, so a selection still waiting goes first: a terminal
     // there must never follow the old one to the deleted folder.
     await this.serializeMutation(() => this.publishWsl(wsl.router, wsl.distro))
-    // Deleted distros must not block account removal.
-    await wsl.router.removeAccount(wsl.distro, accountId).catch((error: unknown) => {
-      console.warn(
-        `[claude-profile] Could not delete the Claude account folder in WSL ${wsl.distro}:`,
-        error
-      )
-    })
+    await wsl.router.removeAccount(wsl.distro, accountId)
   }
 
   /** Install skills and plugins in System default so accounts can share them. */

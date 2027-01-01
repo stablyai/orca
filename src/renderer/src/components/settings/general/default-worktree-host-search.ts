@@ -1,13 +1,10 @@
-import {
-  isOwnedSshTargetId,
-  normalizeHostPart
-} from '../../../../../shared/execution-host/execution-host'
-import { normalizeDefaultWorktreeHostId } from '../../../../../shared/execution-host/default-worktree-host'
+import { isOwnedSshTargetId, normalizeHostPart } from '#shared/execution-host/execution-host'
+import { normalizeDefaultWorktreeHostId } from '#shared/execution-host/default-worktree-host'
 import {
   isEphemeralVmRuntimeEnvironment,
   type PublicKnownRuntimeEnvironment
-} from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
@@ -16,7 +13,7 @@ import { searchKeywords } from '../search/settings-search-keywords'
 import { GENERAL_SETTING_ANCHORS } from './general-setting-anchors'
 
 export function hasDefaultWorktreeHostChoice(input: {
-  runtimeEnvironments: readonly Pick<PublicKnownRuntimeEnvironment, 'source'>[]
+  runtimeEnvironments: readonly Pick<PublicKnownRuntimeEnvironment, 'source' | 'orcadDeployment'>[]
   sshTargetLabels: ReadonlyMap<string, string>
   defaultWorktreeHostId?: GlobalSettings['defaultWorktreeHostId']
 }): boolean {

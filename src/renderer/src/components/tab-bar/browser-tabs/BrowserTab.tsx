@@ -3,10 +3,9 @@ import { useSortable } from '@dnd-kit/sortable'
 import { Volume2, VolumeX } from 'lucide-react'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { TabHoverCard } from '../strip/TabHoverCard'
-import { redactKagiSessionToken } from '../../../../../shared/browser/navigation/browser-url'
-import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
 import { keepFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import type { TabDragItemData } from '../../tab-group/drag/tab-drag-data'
@@ -37,7 +36,7 @@ const LazyBrowserTabContextMenu = lazyWithRetry(
   { reloadKey: 'browser-tab-context-menu' }
 )
 
-import { formatBrowserTabUrlLabel, getBrowserTabLabel } from './browser-tab-label'
+import { browserTabPreview, getBrowserTabLabel } from './browser-tab-label'
 import { isBlankBrowserUrl } from '@/lib/browser/palette/browser-palette-search'
 import { appStoreActions } from '@/store/actions'
 import { TabCloseGlyph } from '../strip/TabCloseGlyph'
@@ -77,6 +76,7 @@ export default function BrowserTab({
   const hasOpenedMenu = useLatchedOpen(menuOpen)
 
   const tabLabel = getBrowserTabLabel(tab, t)
+  const preview = browserTabPreview(tab, tabLabel, t)
   const audible = useAppStoreFields(['browserPagesByWorkspace', 'browserAudiblePageIds'], (s) =>
     (s.browserPagesByWorkspace[tab.id] ?? []).some((page) => s.browserAudiblePageIds[page.id])
   )
@@ -131,7 +131,11 @@ export default function BrowserTab({
     retirePendingActivation,
     onKeyDown: onTabKeyDown
   } = useTabStripActivation({ onActivate })
-  const handleMenuOpenChange = useTabContextMenuOpening(setMenuOpen, retirePendingActivation)
+  const handleMenuOpenChange = useTabContextMenuOpening(
+    dragData.worktreeId,
+    setMenuOpen,
+    retirePendingActivation
+  )
   const slotProps = useTabStripSlotProps(tab.id, isActive)
 
   const tabRoot = (
@@ -236,8 +240,8 @@ export default function BrowserTab({
             tabRoot
           ) : (
             <TabHoverCard
-              title={tabLabel}
-              showWhenUnclipped={agentDriving || controllerHost !== null || hasPendingPrompt}
+              title={preview.title}
+              singleLine
               programNameIsProse={hasPendingPrompt || agentDriving}
               icon={<BrowserFavicon faviconUrl={tab.faviconUrl} className="size-4" />}
               programName={
@@ -245,9 +249,7 @@ export default function BrowserTab({
                   ? pendingPromptLabel
                   : agentDriving
                     ? agentDrivingLabel
-                    : isBlankBrowserUrl(tab.url)
-                      ? t('tabHoverCard.browser', 'Browser')
-                      : formatBrowserTabUrlLabel(redactKagiSessionToken(tab.url), t)
+                    : preview.program
               }
             >
               {tabRoot}

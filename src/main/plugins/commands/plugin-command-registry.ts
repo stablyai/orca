@@ -2,20 +2,20 @@ import {
   isPluginCommandAliasActionId,
   pluginCommandKeybindingActionId,
   type PluginCommandAliasActionId
-} from '../../../shared/plugins/contributions/plugin-command-actions'
-import { getKeybindingConflictIdentity } from '../../../shared/keybindings/matching-key'
-import { isFloatingWorkspaceKeybindingActionId } from '../../../shared/settings/floating-workspace-cohort'
-import type { KeybindingOverrides } from '../../../shared/keybindings/types'
-import type { PluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
-import type { PluginCommandContribution } from '../../../shared/plugins/contributions/plugin-command-contribution'
-import type { PluginKeybindingContribution } from '../../../shared/plugins/contributions/plugin-content-pack-contributions'
+} from '#shared/plugins/contributions/plugin-command-actions'
+import { getKeybindingConflictIdentity } from '#shared/keybindings/matching-key'
+import { isFloatingWorkspaceKeybindingActionId } from '#shared/settings/floating-workspace-cohort'
+import type { KeybindingOverrides } from '#shared/keybindings/types'
+import type { PluginManifest } from '#shared/plugins/manifest/plugin-manifest'
+import type { PluginCommandContribution } from '#shared/plugins/contributions/plugin-command-contribution'
+import type { PluginKeybindingContribution } from '#shared/plugins/contributions/plugin-content-pack-contributions'
 import {
   isInvalidDiscoveredPlugin,
   type DiscoveredPlugin,
   type ValidDiscoveredPlugin
 } from '../discovery/plugin-discovery'
 
-export type PluginCommandKeybinding = {
+type PluginCommandKeybinding = {
   key: string
   when: 'global' | 'workspace'
 }

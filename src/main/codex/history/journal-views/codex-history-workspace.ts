@@ -6,7 +6,7 @@ import type {
   AgentJournalItemBody,
   AgentJournalRenderItem,
   AgentJournalTurnItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import { readCodexJournalRecord } from '../../structured/journal/codex-structured-journal-translation-values'
 
 export function savedTurnFacts(
@@ -19,9 +19,12 @@ export function savedTurnFacts(
     : {
         ...(body.outcome
           ? {
-              status: { success: 'completed', failure: 'failed', cancellation: 'interrupted' }[
-                body.outcome
-              ]
+              status: {
+                success: 'completed',
+                failure: 'failed',
+                cancellation: 'interrupted',
+                superseded: undefined
+              }[body.outcome]
             }
           : body.state === 'interrupted'
             ? { status: 'interrupted' }

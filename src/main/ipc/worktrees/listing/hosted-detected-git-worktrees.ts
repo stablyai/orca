@@ -1,11 +1,11 @@
 import { isDeepStrictEqual } from 'node:util'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import type { DetectedWorktree, GitWorktreeInfo } from '../../../../shared/worktree/types'
-import { composeWorktreeId } from '../../../../shared/worktree/id'
-import { getProjectHostSetupWorktreeMeta } from '../../../../shared/project/host-setup/project-host-setup-lookup'
-import { hasStrongOrcaMetadata } from '../../../../shared/worktree/visibility/ownership'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { DetectedWorktree, GitWorktreeInfo } from '#shared/worktree/types'
+import { composeWorktreeId } from '#shared/worktree/id'
+import { getProjectHostSetupWorktreeMeta } from '#shared/project/host-setup/project-host-setup-lookup'
+import { hasStrongOrcaMetadata } from '#shared/worktree/visibility/ownership'
+import { errorMessage } from '#shared/errors/error-message'
 import type { Store } from '../../../persistence/loading-store/store'
 import { readWorktreeMetaForRepo } from '../../../persistence/host-qualified-worktree-meta'
 import { WORKTREE_METADATA_DOMAINS } from '../../../persistence/profile-save-domains'
@@ -24,20 +24,13 @@ import {
 } from '../../../workspaces/catalog/worker/worktree-catalog-worker-protocol'
 import { mergeWorktree } from '../../../workspaces/catalog/worktree-metadata-merge'
 import { resolveWorktreeMetaWithDiscoveryBackfill } from './worktree-discovery-metadata'
-import { countRepoOwners } from './worktree-host-ownership'
+import { countRepoOwners } from '../../../workspaces/catalog/worktree-host-ownership'
 
 const META_DOMAINS: readonly string[] = WORKTREE_METADATA_DOMAINS
 
 function createOwnedMetaReader(store: Store, repo: Repo, ownerCount: number) {
   let allMeta: Record<string, WorktreeMeta> | undefined
-  let loaded = false
-  const ensureAllMeta = () => {
-    if (!loaded) {
-      allMeta = store.getAllWorktreeMeta?.()
-      loaded = true
-    }
-    return allMeta
-  }
+  const ensureAllMeta = () => (allMeta ??= store.getAllWorktreeMeta())
   return {
     ensureAllMeta,
     read: (id: string): WorktreeMeta | undefined => {
@@ -45,10 +38,7 @@ function createOwnedMetaReader(store: Store, repo: Repo, ownerCount: number) {
       if (direct !== undefined) {
         return direct
       }
-      const snap = ensureAllMeta()
-      const legacy = snap === undefined ? store.getWorktreeMeta?.(id) : undefined
-      const map = snap ?? (legacy ? { [id]: legacy } : {})
-      return getRepoOwnedWorktreeMeta(repo, id, map, ownerCount)
+      return getRepoOwnedWorktreeMeta(repo, id, ensureAllMeta(), ownerCount)
     }
   }
 }
@@ -72,7 +62,11 @@ export async function buildDetectedGitWorktreesAsync(
   store: Store,
   repo: Repo,
   gitWorktrees: GitWorktreeInfo[],
-  options: { isCurrent: () => boolean; fallback: () => DetectedWorktree[] }
+  options: {
+    isCurrent: () => boolean
+    fallback: () => DetectedWorktree[]
+    selectedCheckoutCanonicalPath?: string
+  }
 ): Promise<DetectedWorktree[] | null> {
   if (!options.isCurrent()) {
     return null
@@ -126,7 +120,7 @@ export async function buildDetectedGitWorktreesAsync(
   })
   try {
     const result = await requestDetectedGitWorktreesFromWorker({
-      repo: toDetectedListingRepoSnapshot(repo),
+      repo: toDetectedListingRepoSnapshot(repo, options.selectedCheckoutCanonicalPath),
       settings: { worktreeVisibilityDefaults, workspaceDir, nestWorkspaces, workspaceDirHistory },
       gitWorktrees,
       metaFlagsById,

@@ -3,12 +3,12 @@
 import type {
   AgentSessionBotContextKeys,
   AgentSessionRecord
-} from '../../../../shared/agent-session/lifecycle/agent-session-record'
+} from '#shared/agent-session/lifecycle/agent-session-record'
 import {
   agentSessionProviderHandleChainHead,
   type AgentSessionProviderHandleLink
-} from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { agentSessionProviderHandleRoot } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+} from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { agentSessionProviderHandleRoot } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 
 export type AgentSessionLaunchedInstructions = {
   key: string
@@ -83,7 +83,7 @@ export function withOpenedAgentSessionInstructionsKey(
     return record
   }
   if (!launched.rebuilt && opened.origin !== 'created') {
-    // A compaction can swap in this launch's prompt (Claude, Hermes), so neither is certain.
+    // A compaction can swap in this launch's prompt (Claude, Codex, Hermes), so neither is certain.
     const { openedInstructionsKey, ...rest } = record
     return openedInstructionsKey && openedInstructionsKey !== launched.key ? rest : record
   }

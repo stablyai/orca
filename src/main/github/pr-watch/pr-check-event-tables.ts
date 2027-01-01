@@ -1,5 +1,5 @@
 import type Database from '../../sqlite/sync-database'
-import type { CheckOutcome } from '../../../shared/source-control/checks/provider-check-summary'
+import type { CheckOutcome } from '#shared/source-control/checks/provider-check-summary'
 import type { PRCheckContextState } from './pr-check-occurrence'
 import { numberColumn, textColumn, textColumnValues } from './pr-watch-sqlite-columns'
 import { PR_KEY_SQL } from './pr-watch-tables'
@@ -96,7 +96,7 @@ function sameCheckContexts(
   )
 }
 
-export type PRPendingHead = {
+type PRPendingHead = {
   prKey: string
   headSha: string
   movedAt: number | null

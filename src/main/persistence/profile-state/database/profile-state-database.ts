@@ -18,7 +18,7 @@ import {
   verifyProfileStateSchema
 } from './profile-state-database-validation'
 
-export const PROFILE_STATE_BUSY_TIMEOUT_MS = 5_000
+const PROFILE_STATE_BUSY_TIMEOUT_MS = 5_000
 
 export type OpenProfileStateDatabase = {
   db: Database.Database
@@ -26,12 +26,17 @@ export type OpenProfileStateDatabase = {
   profileId: string
 }
 
+type OpenWritableProfileStateDatabaseOptions = {
+  probeWrite?: boolean
+}
+
 export function openWritableProfileStateDatabase(
   databasePath: string,
-  profileId: string
+  profileId: string,
+  options?: OpenWritableProfileStateDatabaseOptions
 ): OpenProfileStateDatabase {
   mkdirSync(dirname(databasePath), { recursive: true })
-  const opened = openProfileStateDatabase(databasePath, profileId)
+  const opened = openProfileStateDatabase(databasePath, profileId, options)
   if (opened.readOnly) {
     opened.db.close()
     throw new ProfileStateDatabaseOpenError(
@@ -45,7 +50,8 @@ export function openWritableProfileStateDatabase(
 /** Validate schema before WAL/DDL setup so unknown or malformed databases remain untouched. */
 export function openProfileStateDatabase(
   dbPath: string,
-  profileId: string
+  profileId: string,
+  { probeWrite = false }: OpenWritableProfileStateDatabaseOptions = {}
 ): OpenProfileStateDatabase {
   if (profileId.length === 0) {
     throw new ProfileStateDatabaseOpenError('invalid-profile-id', 'Profile ID cannot be empty')
@@ -64,6 +70,9 @@ export function openProfileStateDatabase(
   let transferred = false
   try {
     const storedVersion = profileStatePragmaNumber(probe, 'user_version')
+    if (probeWrite && storedVersion === PROFILE_STATE_DATABASE_SCHEMA_VERSION) {
+      probe.exec('UPDATE profile_state_meta SET value = value WHERE 0')
+    }
     verifyProfileStateIntegrity(probe)
     if (storedVersion > PROFILE_STATE_DATABASE_SCHEMA_VERSION) {
       probe.close()
@@ -120,7 +129,7 @@ export function openProfileStateDatabase(
   }
 }
 
-export type OpenProfileStateDatabaseReadOnlyOptions = {
+type OpenProfileStateDatabaseReadOnlyOptions = {
   verifyIntegrity?: boolean
 }
 
@@ -182,7 +191,7 @@ export function openProfileStateDatabaseReadOnly(
 
 const WAL_SHM_CODES = new Set([15, 4618, 4874, 5130, 5386])
 
-export function isSqliteWalShmUnsupportedError(error: unknown): boolean {
+function isSqliteWalShmUnsupportedError(error: unknown): boolean {
   if (!error || typeof error !== 'object') {
     return false
   }
@@ -215,7 +224,7 @@ function toProfileStateOpenError(
   return new ProfileStateDatabaseOpenError('unreadable', fallbackMessage, error)
 }
 
-export function profileStatePragmaNumber(db: Database.Database, name: string): number {
+function profileStatePragmaNumber(db: Database.Database, name: string): number {
   return Number(db.pragma(name, { simple: true }) ?? 0)
 }
 

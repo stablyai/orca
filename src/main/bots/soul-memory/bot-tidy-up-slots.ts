@@ -1,7 +1,8 @@
 // The few tidy-ups that run at once across bots; the rest wait their turn, Tidy now first.
-import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphore'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
+import { sharedPromiseSettlementWaiters } from '#shared/concurrency/promise-settlement-waiters'
 import { awakeClock, type BackgroundRunPower } from '../automations/bot-background-run'
-import { isHostShuttingDown } from '../../startup/quit/host-shutdown-state'
+import { isHostShuttingDown } from '../../host/host-shutdown-state'
 
 /** A host shutting down, desktop or headless, starts no tidy-up session: teardown already ran. */
 export function refuseWhileHostShutsDown(): void {
@@ -14,7 +15,7 @@ export function refuseWhileHostShutsDown(): void {
 export const TIDY_UP_CONCURRENCY = 2
 
 /** A run's claim on a slot; `now` is a Tidy now, which goes ahead of scheduled runs. */
-export type TidyUpTurn = { now: boolean }
+type TidyUpTurn = { now: boolean }
 
 export class BotTidyUpSlots {
   private readonly semaphore = new PrioritySemaphore(TIDY_UP_CONCURRENCY)
@@ -108,16 +109,10 @@ export class TidyUpReads {
   /** `promise`, or a rejection once the limit passes; the read itself is left to settle alone. */
   read<T>(promise: Promise<T>): Promise<T> {
     const { signal } = this
-    if (signal.aborted) {
-      return Promise.reject(signal.reason)
-    }
-    return new Promise<T>((resolve, reject) => {
-      const cutOff = (): void => reject(signal.reason)
-      signal.addEventListener('abort', cutOff, { once: true })
-      promise.then(
-        (value) => (signal.removeEventListener('abort', cutOff), resolve(value)),
-        (error: unknown) => (signal.removeEventListener('abort', cutOff), reject(error))
-      )
+    return sharedPromiseSettlementWaiters(promise).wait({
+      signal,
+      deferSettled: true,
+      createAbortError: () => signal.reason
     })
   }
 

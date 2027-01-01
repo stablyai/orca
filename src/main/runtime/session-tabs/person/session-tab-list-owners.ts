@@ -19,7 +19,7 @@ import {
 } from '../../client/navigation/client-session-tab-selection'
 import { tabOwnerOfDevice } from './person-workspace-target'
 
-export type SessionTabListOwnersHost = {
+type SessionTabListOwnersHost = {
   getStore(): RuntimeStore | null
   getBots(): readonly Bot[]
   getShareDevices(): BotShareDevices | null
@@ -74,7 +74,7 @@ export class SessionTabListOwners {
   private persist(): void {
     this.host
       .getStore()
-      ?.parts?.mobileTabSelections?.setMobileClientTabSelections?.(
+      ?.parts.mobileTabSelections?.setMobileClientTabSelections?.(
         this.host.getSelections().serialize()
       )
   }

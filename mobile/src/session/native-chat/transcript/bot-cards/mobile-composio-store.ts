@@ -6,7 +6,7 @@ import { AppState } from 'react-native'
 import { startHostBotRefresh } from '../../../../bots/core/host-bot-refresh'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { composioConnectionsRead, composioStatusRead } from './mobile-composio-operations'
-import { createListenerSet } from '../../../../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 export type MobileComposio = {
   status: { key: string; added: boolean } | null
@@ -60,13 +60,12 @@ async function readOnce(entry: Entry, client: RpcClient): Promise<MobileComposio
   let connections = status.key === 'none' ? null : entry.view.connections
   let unread = false
   if (status.key === 'ok') {
-    const known = connections
     connections = await composioConnectionsRead
       .request(client, { botId })
       .then((response) => composioConnectionsRead.interpret(response))
       .catch(() => {
         unread = true
-        return known
+        return entry.view.connections
       })
   }
   return { status, connections, unread }
@@ -162,6 +161,17 @@ export function useMobileComposio(
     listeners.subscribe,
     () => (key ? entries.get(key)?.view : null) ?? EMPTY
   )
+}
+
+/** Ends an app's wait here, since a read that fails keeps the last sign-ins. */
+export function dropMobileComposioPending(hostKey: string, botId: string, app: string): void {
+  const entry = entries.get(keyOf(hostKey, botId))
+  const connections = entry?.view.connections
+  if (entry && connections) {
+    const pending = connections.pending.filter((wait) => wait.app !== app)
+    entry.view = { ...entry.view, connections: { ...connections, pending } }
+    listeners.notify()
+  }
 }
 
 /** Reads the bot again after a change made from this phone. */

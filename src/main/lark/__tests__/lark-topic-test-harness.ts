@@ -2,8 +2,8 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { Bot } from '../../../shared/bot-types'
-import type { ConnectorAsker } from '../../../shared/connectors/connector-cloud-contract'
+import type { Bot } from '#shared/bot-types'
+import type { ConnectorAsker } from '#shared/connectors/connector-cloud-contract'
 import { makeTestBot } from '../../bots/core/bot.test-fixture'
 import type {
   ConversationEvent,
@@ -11,6 +11,7 @@ import type {
 } from '../../external-conversations/external-conversation-events'
 import { ConversationChain } from '../../external-conversations/external-conversation-chain'
 import type { ExternalConversationSeam } from '../../external-conversations/external-conversation-seam'
+import type { LocalMessageTriggers } from '../../local-connectors/message-triggers'
 import { LarkCredentialStore } from '../lark-credential-store'
 import { LarkHostService } from '../lark-host-service'
 import { LarkStateStore } from '../lark-state-store'
@@ -60,10 +61,11 @@ export function historyTextMsg(input: {
   }
 }
 
-function topicMentionEvent(input: {
+export function topicMentionEvent(input: {
   id: string
   threadId?: string
   rootId?: string
+  parentId?: string
   createTime?: string
   text: string
   botOpenId?: string
@@ -79,6 +81,7 @@ function topicMentionEvent(input: {
       chat_type: 'group',
       ...(input.threadId ? { thread_id: input.threadId } : {}),
       ...(input.rootId ? { root_id: input.rootId } : {}),
+      ...(input.parentId ? { parent_id: input.parentId } : {}),
       ...(input.createTime ? { create_time: input.createTime } : {}),
       message_type: 'text',
       content: JSON.stringify({ text: input.text }),
@@ -106,6 +109,11 @@ function makeFakeSeam(preLinked: string[] = []) {
     watch: (_host: unknown, listener: ConversationWatchListener) => {
       listeners.add(listener)
       return () => listeners.delete(listener)
+    },
+    receipts: {
+      known: () => false,
+      run: (_key: unknown, _id: string, _tool: string, _words: unknown, work: () => unknown) =>
+        work()
     },
     linkedChat: (key: { externalId: string }) =>
       linked.has(key.externalId) ? { sessionId: `sess_${key.externalId}` } : null,
@@ -177,8 +185,10 @@ export async function createTopicHarness(
     extraMembers?: { openId: string; name: string }[]
     scout?: Partial<Parameters<FakeLarkServer['registerApp']>[0]>
     topicHistoryTimeoutMs?: number
+    quietMs?: number
     stateFile?: string
     preLinked?: string[]
+    messageTriggers?: LocalMessageTriggers
   } = {}
 ) {
   const dir = mkdtempSync(join(tmpdir(), 'lark-topic-test-'))
@@ -265,7 +275,9 @@ export async function createTopicHarness(
     isEnabled: () => true,
     domainOverride: server.baseUrl,
     outboxRetryBaseMs: 20,
-    topicHistoryTimeoutMs: options.topicHistoryTimeoutMs
+    topicHistoryTimeoutMs: options.topicHistoryTimeoutMs,
+    quietMs: options.quietMs,
+    messageTriggers: options.messageTriggers
   })
   tracker.services.push(service)
   await service.start()

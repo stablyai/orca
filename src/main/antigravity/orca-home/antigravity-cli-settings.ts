@@ -5,8 +5,8 @@ import {
 } from '../../filesystem/local-file-io/local-regular-file-read'
 import { StructuredAgentArgumentsError } from '../../native-chat/agent-launch/structured-agent-arguments-error'
 import { antigravityUserHome } from '../chat/antigravity-chat-user-skills'
-import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
-import { stripWin32LongPathPrefix } from '../../../shared/file-access/windows-path-access'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
+import { stripWin32LongPathPrefix } from '#shared/file-access/windows-path-access'
 import { isWindowsWslUncPath } from '../acp/antigravity-process-cwd'
 
 export const ANTIGRAVITY_SETTINGS_MAX_BYTES = 1024 * 1024

@@ -1,16 +1,17 @@
 // Which copy of an unsaved text main keeps when a window lets go of it.
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
-import type { WorkspaceShare } from '../../../shared/window-ownership/window-group-claims'
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import type { WorkspaceShare } from '#shared/window-ownership/window-group-claims'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import {
   pureClientDraftTabKey,
   type PureClientDesktopOverlayPatch
-} from '../../../shared/workspace-session/pure-client-desktop-overlay'
-import type { PersistedOpenFile } from '../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/pure-client-desktop-overlay'
+import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
+import { REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME } from './remote-server-desktop-overlay-store'
 import { RemoteServerLayoutCache } from './remote-server-layout-cache'
 import { applyRemoteDesktopOverlayPatch } from './remote-server-overlay-drafts'
 import { RemoteServerPureClientPartitions } from './remote-server-pure-client-partitions'
@@ -466,6 +467,28 @@ it.each([false, true])(
   }
 )
 
+it('keeps the text of a window that closes while a move, later undone, carries the same text', async () => {
+  partitions.dispose()
+  let isUndone = false
+  partitions = new RemoteServerPureClientPartitions()
+  partitions.initialize(profileDir, {
+    getLiveWindowKeys: () => [MAIN_WINDOW_KEY],
+    readMovedDrafts: () => (isUndone ? 'put-back' : null)
+  })
+  await partitions.ready()
+  partitions.onPureClientActivated(ENV)
+  showFileIn('g-2')
+  type(POP_OUT, 'typed')
+  partitions.overlay.stageMovedDrafts(ENV, {
+    migrationId: 'move-1',
+    drafts: { [WS]: [{ ...file, dirtyDraftContent: 'typed' }] },
+    isMovedWorkspace: () => true
+  })
+  partitions.overlay.releaseClosedWindow(POP_OUT)
+  isUndone = true
+  expect(keptText()).toBe('typed')
+})
+
 it('makes no second copy when a window closes whose text another one has or typed on', () => {
   showFileIn('g-1', 'g-2')
   type(MAIN_WINDOW_KEY, 'T')
@@ -519,4 +542,30 @@ it('stops leaving a reopened text out once its window closed: one opened later t
   send(POP_OUT, { draftsSet: { [KEY]: waiting } })
   await restartOrca()
   expect(keptText()).toBe('abc')
+})
+
+it('keeps an independent text across a backend restart before the server supplies any layout', async () => {
+  partitions.dispose()
+  partitions = new RemoteServerPureClientPartitions()
+  const path = join(profileDir, REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME)
+  mkdirSync(path) // Force the first save to retry the startup read.
+  partitions.overlay.setDesktopRun('run')
+  partitions.initialize(profileDir)
+  await partitions.ready()
+  expect(() => type(MAIN_WINDOW_KEY, 'unowned')).toThrow()
+  typeOverClean(MAIN_WINDOW_KEY, 'typed while offline')
+  rmdirSync(path)
+  const first = partitions.overlay.afterPatch()
+  try {
+    typeOverClean(MAIN_WINDOW_KEY, 'typed while offline')
+    await partitions.overlay.afterPatch()
+    const stored = JSON.parse(readFileSync(path, 'utf8'))
+    expect(stored.servers[ENV].byWindow[MAIN_WINDOW_KEY].drafts[KEY].dirtyDraftContent).toBe(
+      'typed while offline'
+    )
+  } finally {
+    await first
+  }
+  await restartOrca()
+  expect(keptText()).toBe('typed while offline')
 })

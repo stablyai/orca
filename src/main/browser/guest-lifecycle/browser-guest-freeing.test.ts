@@ -3,7 +3,7 @@ import { expect, it } from 'vitest'
 import {
   BROWSER_GUEST_PROTECTION_CHALLENGE,
   BROWSER_GUEST_PROTECTION_REPORT
-} from '../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
+} from '#shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import { captureFreeableBrowserGuest } from './browser-guest-freeing'
 import {
   installBrowserGuestDiscardProtection,

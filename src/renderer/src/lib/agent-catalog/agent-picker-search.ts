@@ -1,6 +1,6 @@
 import type { AgentCatalogEntry } from '@/lib/agent-catalog/agent-catalog'
-import { isClipboardTextByteLengthOverLimit } from '../../../../shared/clipboard/clipboard-text'
-import { isWhitespaceCode } from '../../../../shared/text/whitespace-code'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
+import { isWhitespaceCode } from '#shared/text/whitespace-code'
 
 type RankedAgent = {
   agent: AgentCatalogEntry
@@ -9,39 +9,13 @@ type RankedAgent = {
 }
 
 const NO_MATCH = Number.POSITIVE_INFINITY
-export const AGENT_PICKER_QUERY_MAX_BYTES = 2 * 1024
+const AGENT_PICKER_QUERY_MAX_BYTES = 2 * 1024
 
 function isAgentPickerQueryTooLarge(
   query: string,
   maxBytes = AGENT_PICKER_QUERY_MAX_BYTES
 ): boolean {
   return isClipboardTextByteLengthOverLimit(query, maxBytes)
-}
-
-export function getAgentPickerCommandValue({
-  blankValue,
-  blankMatchesQuery,
-  currentValue,
-  filteredAgents,
-  rawQuery
-}: {
-  blankValue: string
-  blankMatchesQuery: boolean
-  currentValue: AgentCatalogEntry['id'] | null
-  filteredAgents: readonly AgentCatalogEntry[]
-  rawQuery: string
-}): string {
-  const query = getAgentPickerSearchQuery(rawQuery)
-  if (query === null) {
-    return ''
-  }
-  if (!query) {
-    return currentValue ?? blankValue
-  }
-  if (blankMatchesQuery) {
-    return blankValue
-  }
-  return filteredAgents[0]?.id ?? ''
 }
 
 export function searchAgentPickerEntries(
@@ -89,13 +63,14 @@ export function agentPickerBlankTerminalMatches(rawQuery: string): boolean {
 }
 
 function scoreAgent(agent: AgentCatalogEntry, query: string): number {
-  if (normalizeSearchText(agent.cmd) === query) {
+  const cmd = agent.searchCmd ?? agent.cmd
+  if (normalizeSearchText(cmd) === query) {
     return -1
   }
   return Math.min(
     scoreCandidate(query, agent.label, 0),
     scoreCandidate(query, agent.id, 600, 1),
-    scoreCandidate(query, agent.cmd, 650, 2),
+    scoreCandidate(query, cmd, 650, 2),
     ...(agent.searchAliases ?? []).map((alias) => scoreCandidate(query, alias, 650, 2))
   )
 }

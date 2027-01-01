@@ -1,16 +1,19 @@
-import type { SshConnectionStatus } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshConnectionStatus } from '#shared/remote-runtime/ssh/ssh-types'
 import type { SshConnectAttempts } from './ssh-connect-attempts'
-import { INITIAL_RETRY_ATTEMPTS, INITIAL_RETRY_DELAY_MS, sleep } from './ssh-connection-timing'
+import { describeSshConnectFailure } from './ssh-connect-failure-next-step'
+import { INITIAL_RETRY_ATTEMPTS, INITIAL_RETRY_DELAY_MS } from './ssh-connection-timing'
 import { isCancelledConnectAttemptError } from './reconnect/ssh-connect-attempt-cancellation'
 import {
   isTransientError,
   isAuthError,
   isPassphraseError
 } from './reconnect/ssh-reconnect-error-classification'
+import { sleep } from '#shared/timers/sleep'
 
 type SshInitialConnectHost = {
   attempts: Pick<SshConnectAttempts, 'isDisposed' | 'claim' | 'isCurrent' | 'assertCurrent'>
   dial: (connectGeneration: number) => Promise<void>
+  isLastQuestionDeclined: () => boolean
   onConnected: () => void
   setState: (status: SshConnectionStatus, error?: string) => void
 }
@@ -19,6 +22,7 @@ type SshInitialConnectHost = {
 export async function connectSshWithRetries({
   attempts,
   dial,
+  isLastQuestionDeclined,
   onConnected,
   setState
 }: SshInitialConnectHost): Promise<void> {
@@ -48,12 +52,13 @@ export async function connectSshWithRetries({
       }
 
       if (isAuthError(lastError) || isPassphraseError(lastError)) {
-        setState('auth-failed', lastError.message)
+        setState('auth-failed', describeSshConnectFailure(lastError))
         throw lastError
       }
 
-      if (!isTransientError(lastError)) {
-        setState('error', lastError.message)
+      // After Cancel the user is not kept waiting for retries that may not ask again.
+      if (!isTransientError(lastError) || isLastQuestionDeclined()) {
+        setState('error', describeSshConnectFailure(lastError))
         throw lastError
       }
 
@@ -65,6 +70,6 @@ export async function connectSshWithRetries({
   }
 
   const finalError = lastError ?? new Error('Connection failed')
-  setState('error', finalError.message)
+  setState('error', describeSshConnectFailure(finalError))
   throw finalError
 }

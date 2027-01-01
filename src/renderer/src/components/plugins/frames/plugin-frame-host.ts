@@ -38,7 +38,7 @@ import {
 
 /** Main binds opaque frame sessions; frames never supply plugin identity. */
 
-export type PanelActionCall = {
+type PanelActionCall = {
   sessionToken: string
   action: string
   params?: unknown

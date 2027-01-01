@@ -1,5 +1,5 @@
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import { automationRunFailure } from '../../../shared/automations/history/automation-run-failure-copy'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import { automationRunFailure } from '#shared/automations/history/automation-run-failure-copy'
 import type { AutomationService } from '../automation-service'
 
 /** Ends a started run still shown as running, such as one a restart left stuck; its agent keeps running.

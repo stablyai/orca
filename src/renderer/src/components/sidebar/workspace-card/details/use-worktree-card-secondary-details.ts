@@ -5,6 +5,7 @@ import type { WorkspaceAttachment } from '../../../../../../shared/worktree/type
 import type { WorkspaceAttachmentMutation } from '../../../../../../shared/workspace-attachments/workspace-attachment-mutation'
 import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
 import { buildWorkspaceAttachmentEdits } from '@/lib/workspace/references/worktree-attachment-editing'
+import { matchesWorkspaceReferenceUrl } from '@/lib/workspace/references/workspace-reference-details'
 import type { WorktreeCardPrDisplay } from '@/lib/workspace/references/worktree-card-pr-display'
 import {
   getReadonlyWorkspaceAttachments,
@@ -20,6 +21,7 @@ import { usePromptCacheCountdownStartedAt } from '../activity/CacheTimer'
 import { useIsWorktreePickingSendTarget } from '../activity/use-worktree-agent-send-targets'
 import { useWorktreeAgentExpansionState } from '../activity/worktree-card-agents-expansion-state'
 import { useWorktreeAgentRows } from '../activity/useWorktreeAgentRows'
+import { useUnarchivedAgentRows } from '../../threads/unified/unarchived-agent-rows'
 import type { WorktreeCardSecondaryDetailsInputs } from './worktree-card-secondary-details-inputs'
 import { useWorktreeBot } from '@/components/bots/workspaces/use-worktree-bot'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
@@ -84,10 +86,9 @@ export function useWorktreeCardSecondaryDetails({
   )
   const metaComment = showComment ? hoverComment : null
   const showInlineAgentList = cardDetails.inlineAgents
-  const inlineAgentRows = useWorktreeAgentRows(
+  const inlineAgentRows = useUnarchivedAgentRows(
     worktree.id,
-    newCardStyle || showInlineAgentList,
-    worktree.hostId
+    useWorktreeAgentRows(worktree.id, newCardStyle || showInlineAgentList, worktree.hostId)
   )
   const canFoldInV2 =
     newCardStyleV2 &&
@@ -137,13 +138,14 @@ export function useWorktreeCardSecondaryDetails({
       if (!repo || !review?.url || review.provider !== 'github') {
         return
       }
+      const [url] = review.url.split('#')
       const item: GitHubWorkItem = {
-        id: review.url,
+        id: url,
         type: 'pr',
         number: review.number,
         title: review.title,
         state: review.state ?? 'open',
-        url: review.url,
+        url,
         labels: [],
         updatedAt: 'updatedAt' in review ? review.updatedAt : new Date().toISOString(),
         author: null,
@@ -154,10 +156,12 @@ export function useWorktreeCardSecondaryDetails({
     },
     [hoverReview, openTaskPage, repo]
   )
-  const handleOpenIssueInBrowser = useCallback(
+  const openLinkedUrlInBrowser = useCallback(
     (url: string): void => void openLinkedUrlInWorkspaceBrowser(worktree.id, url),
     [worktree.id]
   )
+  const handleOpenIssueInBrowser = openLinkedUrlInBrowser
+  const handleOpenReviewInBrowser = openLinkedUrlInBrowser
   const hoverReviewProvider = hoverReview?.provider
   const canUnlinkReview =
     hoverReviewProvider === 'github' ||
@@ -183,7 +187,7 @@ export function useWorktreeCardSecondaryDetails({
           ...(item.provider === 'github' &&
           hoverReview?.provider === 'github' &&
           hoverReview.number === item.number &&
-          (!item.url || item.url === hoverReview.url)
+          matchesWorkspaceReferenceUrl(item, hoverReview.url)
             ? { suppressedGitHubPR: item.number }
             : {})
         }
@@ -272,6 +276,7 @@ export function useWorktreeCardSecondaryDetails({
     handleOpenIssueInBrowser,
     handleOpenReviewInOrca,
     canUnlinkReview,
+    handleOpenReviewInBrowser,
     hasExplicitLinkedReview,
     handleUnlinkReview,
     handleOpenLinearIssueInOrca,

@@ -60,7 +60,7 @@ jobs:
       - name: Pull TruffleHog image
         id: trufflehog-image
         background: true
-        run: docker pull trufflesecurity/trufflehog@sha256:5dc064868ba7933601b5cbaea6954954d524ddd5dc6222a9667acea70068bf7d
+        run: docker pull trufflesecurity/trufflehog@sha256:690ced359cf0dbb746e191ec3e418e0624aeb7af919944128137ce5220e0bdbf
 
       # Scan every ancestor of HEAD without downloading unrelated branch/tag histories.
       - name: Fetch complete scan history
@@ -93,12 +93,13 @@ jobs:
           git /repo --config /repo/cloud/.gitleaks.toml
           --log-opts="HEAD -- $CLOUD_HISTORY_PATHS"
 
+      # TruffleHog replaces itself with its latest release at start unless told not to, pinned image or not.
       - name: Scan the single-commit Cloud snapshot with TruffleHog
         run: >-
           docker run --rm
           --volume "${GITHUB_WORKSPACE}:/repo:ro"
-          trufflesecurity/trufflehog@sha256:5dc064868ba7933601b5cbaea6954954d524ddd5dc6222a9667acea70068bf7d
-          filesystem /repo --no-verification --fail
+          trufflesecurity/trufflehog@sha256:690ced359cf0dbb746e191ec3e418e0624aeb7af919944128137ce5220e0bdbf
+          filesystem /repo --no-update --no-verification --fail
           --include-paths=/repo/cloud/.trufflehog-include-paths.txt
           --exclude-paths=/repo/cloud/.trufflehog-exclude-paths.txt
 

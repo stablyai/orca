@@ -43,6 +43,7 @@ export function helperLimit(
   reads: helpers.RestoredHelperReplies['reads']
 ) {
   const { limited: previous, known, snapshots, replySlots } = view
+  helper.partial = undefined
   helper.snapshots = new Set(snapshots)
   helper.runningTools = view.runningTools
   let version: string | undefined

@@ -1,4 +1,4 @@
-import { useCallback, type Dispatch, type RefObject, type SetStateAction } from 'react'
+import { useCallback, type RefObject } from 'react'
 import {
   docPreviewReloadRemints,
   releaseDocPreviewGrant
@@ -9,19 +9,19 @@ export function useDocPreviewReload(args: {
   previewId: string
   failed: boolean
   reloadRef: RefObject<(() => void) | null>
-  setRemintCount: Dispatch<SetStateAction<number>>
+  onHardReload: () => void
 }): { handleReload: () => void; handleHardReload: () => void } {
-  const { previewId, failed, reloadRef, setRemintCount } = args
+  const { previewId, failed, reloadRef, onHardReload } = args
   // Reconnect changes the grant’s pinned owner IDs; mint a new grant rather than reloading the same failure.
   const handleHardReload = useCallback(() => {
     releaseDocPreviewGrant(previewId)
-    setRemintCount((count) => count + 1)
-  }, [previewId, setRemintCount])
+    onHardReload()
+  }, [onHardReload, previewId])
 
   const handleReload = useCallback(() => {
     // A relayed WSL host's grant wakes only for its open, so Reload re-mints from the click.
-    if (!failed && !docPreviewReloadRemints(previewId)) {
-      reloadRef.current?.()
+    if (!failed && reloadRef.current && !docPreviewReloadRemints(previewId)) {
+      reloadRef.current()
       return
     }
     handleHardReload()

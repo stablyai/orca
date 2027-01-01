@@ -1,6 +1,6 @@
 import { dirname } from 'node:path'
-import { isLegacySharedCodexHome } from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
-import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { isLegacySharedCodexHome } from '#shared/ai-vault/resume/ai-vault-resume-preparation'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import { uniqueDirs } from '../../ai-vault/discovery/session-scanner-roots'
 import {
   preferPlainRolloutTwin,

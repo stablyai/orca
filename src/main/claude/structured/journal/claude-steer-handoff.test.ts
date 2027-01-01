@@ -1,29 +1,20 @@
 import { describe, expect, it } from 'vitest'
-import { readAgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import { readAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import {
+  agentJournalItemKey,
+  agentJournalSubmissionKey
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { claudePromptUuidForSubmission } from '../lifecycle/claude-structured-session-id'
 import type {
-  AgentJournalItemBody,
-  AgentJournalRenderItem,
   AgentJournalSubmission,
   AgentJournalTurnLifecycle
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { connectorReplyTurnOutcome } from '../../../../shared/agent-session/journal/journal-connector-reply-turn'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { botGroupCompletedText } from '../../../../shared/bots/groups/bot-group'
-import { botGroupTurnItems } from '../../../../shared/bots/groups/bot-group-journal'
-import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
-import type {
-  ClaudeStreamJsonConnection,
-  ClaudeStreamJsonConnectionHandlers
-} from '../../claude-stream-json-connection'
-import { ClaudeStructuredSessionAdapter } from '../claude-structured-session-adapter'
-import type { ClaudeLateDispatchOutcome } from '../claude-structured-dispatch-state'
-import { CLAUDE_STRUCTURED_BASE_OPTIONS } from '../launch/claude-structured-launch-resolution'
-
-const SESSION = '00000000-0000-4000-8000-00000000c1a1'
-
-const root = { session_id: SESSION, parent_tool_use_id: null }
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { connectorReplyTurnOutcome } from '#shared/agent-session/journal/journal-connector-reply-turn'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { botGroupCompletedText } from '#shared/bots/groups/bot-group'
+import { botGroupTurnItems } from '#shared/bots/groups/bot-group-journal'
+import { keptInit, openClaudeSessionHarness } from './claude-steer-handoff.test-support'
+import { structuredAgentSessionCommandTurn } from '#shared/agent-session/view/structured-agent-session-command-turn-identity'
 
 function sentUuid(message: Record<string, unknown> | undefined): string {
   if (typeof message?.uuid !== 'string') {
@@ -33,120 +24,8 @@ function sentUuid(message: Record<string, unknown> | undefined): string {
 }
 
 function openHarness(options?: { holdInterrupt?: boolean }) {
-  let handlers: ClaudeStreamJsonConnectionHandlers = {}
-  const sent: Record<string, unknown>[] = []
-  const writes: { identity: AgentJournalItemIdentity; body: AgentJournalItemBody }[] = []
-  const itemsById = new Map<string, AgentJournalRenderItem>()
-  const heldChanges: string[][] = []
-  const lateSettlements: ({ sessionId: string } & ClaudeLateDispatchOutcome)[] = []
-
-  const sink: StructuredAgentSessionEventSink = {
-    appendItem: (identity, body, options) => {
-      writes.push({ identity, body })
-      const itemId = agentJournalItemKey(identity)
-      const previous = itemsById.get(itemId)
-      itemsById.set(itemId, {
-        itemId,
-        sequence: previous?.sequence ?? writes.length,
-        revision: (previous?.revision ?? 0) + 1,
-        observedAt: options.observedAt ?? tick,
-        turnScope: previous?.turnScope ?? options.turnScope,
-        body
-      })
-    },
-    appendTombstone: () => {},
-    publish: () => {}
-  }
-
-  let tick = 10_000
-  const adapter = new ClaudeStructuredSessionAdapter({
-    now: () => tick,
-    onHeldSendsChanged: ({ sessionId }) => {
-      heldChanges.push([...(adapter.heldSends(sessionId) ?? [])])
-    },
-    onDispatchSettledLate: (settlement) => {
-      lateSettlements.push(settlement)
-    },
-    resolveLaunch: async () => ({
-      pathToClaudeCodeExecutable: '/usr/local/bin/claude',
-      options: { ...CLAUDE_STRUCTURED_BASE_OPTIONS, sessionId: SESSION },
-      cwd: '/tmp/claude-steer-handoff',
-      claudeConfigDir: '/tmp/claude-steer-handoff-config',
-      providerSessionId: SESSION,
-      resumeLeafUuid: null,
-      resumesTranscript: false,
-      cliFlag: async () => 'supported',
-      continuesChain: false
-    }),
-    openConnection: async (_launch, connectionHandlers) => {
-      handlers = connectionHandlers ?? {}
-      const connection: ClaudeStreamJsonConnection = {
-        pid: 4242,
-        spawned: Promise.resolve(),
-        closed: false,
-        exitVerdict: { root: 'live', tree: 'live' },
-        send: async (message, beforeDispatch) => {
-          if (beforeDispatch) {
-            await beforeDispatch()
-          }
-          sent.push(message)
-        },
-        close: async () => true,
-        interrupt: () =>
-          options?.holdInterrupt ? new Promise(() => {}) : Promise.resolve(undefined),
-        cancelAsyncMessage: async () => false,
-        setModel: async () => {},
-        setPermissionMode: async () => {},
-        applyFlagSettings: async () => {},
-        stopTask: async () => {},
-        backgroundTask: async () => false,
-        supportedModels: async () => [],
-        mcpServerStatus: async () => [],
-        initializationResult: async () => ({
-          commands: [],
-          output_style: 'default',
-          available_output_styles: ['default'],
-          models: [],
-          account: {}
-        }),
-        getSettings: async () => ({}),
-        getContextUsage: async () => ({
-          categories: [],
-          totalTokens: 0,
-          maxTokens: 200_000,
-          rawMaxTokens: 200_000,
-          percentage: 0,
-          model: 'claude-haiku-4-5-20251001',
-          isAutoCompactEnabled: true,
-          memoryFiles: [],
-          mcpTools: [],
-          agents: []
-        }),
-        renameSession: async () => {}
-      }
-      return connection
-    }
-  })
-
-  const emit = (at: number, message: Record<string, unknown>) => {
-    tick = at
-    handlers.onMessage?.({ ...root, ...message })
-  }
-
-  const startSession = async () => {
-    await adapter.acquire({
-      identity: {
-        sessionId: 'chat-1',
-        workspaceId: 'workspace-1',
-        hostId: 'local',
-        agent: 'claude',
-        providerHandle: null
-      },
-      fence: 1,
-      spawnToken: 'spawn-1',
-      events: sink
-    })
-  }
+  const { adapter, sent, emit, startSession, writes, itemsById, lateSettlements, heldChanges } =
+    openClaudeSessionHarness(options)
 
   const openFirstTurn = async (claudeCodeVersion: string | null = '2.1.339'): Promise<string> => {
     await adapter.dispatch({
@@ -249,53 +128,8 @@ function openHarness(options?: { holdInterrupt?: boolean }) {
   }
 }
 
-it('keeps group reply text with the send that opened the turn before its echo', async () => {
-  const h = openHarness()
-  await h.startSession()
-  const send = (clientMessageId: string, text: string) =>
-    h.adapter.dispatch({
-      sessionId: 'chat-1',
-      clientMessageId,
-      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] },
-      fence: 1
-    })
-  await send('opener', 'What changed?')
-  const openerUuid = sentUuid(h.sent[0])
-  h.emit(10_755, { type: 'command_lifecycle', command_uuid: openerUuid, state: 'started' })
-  h.emit(10_770, { type: 'system', subtype: 'init', uuid: 'init-1' })
-  h.emit(11_873, {
-    type: 'stream_event',
-    uuid: 'se-1',
-    event: { type: 'message_start', message: { id: 'msg_1', role: 'assistant', content: [] } }
-  })
-  h.emit(11_874, {
-    type: 'assistant',
-    uuid: 'asst-1',
-    message: { id: 'msg_1', role: 'assistant', content: [{ type: 'text', text: 'One room reply' }] }
-  })
-  h.emit(11_875, {
-    type: 'user',
-    uuid: openerUuid,
-    isReplay: true,
-    message: { role: 'user', content: [{ type: 'text', text: 'What changed?' }] }
-  })
-  await send('follow-up', 'Include details')
-  h.emit(11_876, {
-    type: 'user',
-    uuid: sentUuid(h.sent[1]),
-    isReplay: true,
-    message: { role: 'user', content: [{ type: 'text', text: 'Include details' }] }
-  })
-  h.emit(11_877, {
-    type: 'result',
-    subtype: 'success',
-    is_error: false,
-    uuid: 'res-1',
-    user_message_uuid: openerUuid
-  })
-
-  expect(h.finalTurns()).toMatchObject([{ state: 'completed', outcome: 'success' }])
-  const submissions = h.lateSettlements.map<AgentJournalSubmission>((settlement) => {
+function acceptedSubmissions(h: ReturnType<typeof openHarness>): AgentJournalSubmission[] {
+  return h.lateSettlements.map((settlement) => {
     if (!('providerIdentity' in settlement)) {
       throw new Error(`Expected an accepted dispatch for ${settlement.clientMessageId}`)
     }
@@ -315,13 +149,240 @@ it('keeps group reply text with the send that opened the turn before its echo', 
       }
     }
   })
+}
+
+function sendText(h: ReturnType<typeof openHarness>, clientMessageId: string, text: string) {
+  return h.adapter.dispatch({
+    sessionId: 'chat-1',
+    clientMessageId,
+    body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] },
+    fence: 1
+  })
+}
+
+function emitEcho(h: ReturnType<typeof openHarness>, at: number, uuid: string, text: string) {
+  h.emit(at, {
+    type: 'user',
+    uuid,
+    isReplay: true,
+    message: { role: 'user', content: [{ type: 'text', text }] }
+  })
+}
+
+/** A provider cycle whose first output precedes the echo of the send that opened it. */
+function emitCycleEchoedAfterOutput(
+  h: ReturnType<typeof openHarness>,
+  cycle: { at: number; id: string; reply: string; promptUuid: string; prompt: string }
+) {
+  const { at, id, reply } = cycle
+  h.emit(at, { type: 'system', subtype: 'init', uuid: `init-${id}` })
+  h.emit(at + 1, {
+    type: 'stream_event',
+    uuid: `se-${id}`,
+    event: { type: 'message_start', message: { id: `msg_${id}`, role: 'assistant', content: [] } }
+  })
+  h.emit(at + 2, {
+    type: 'assistant',
+    uuid: `asst-${id}`,
+    message: { id: `msg_${id}`, role: 'assistant', content: [{ type: 'text', text: reply }] }
+  })
+  emitEcho(h, at + 3, cycle.promptUuid, cycle.prompt)
+}
+
+it.each([
+  { cli: 'reports command_lifecycle', lifecycle: true },
+  { cli: 'never reports command_lifecycle', lifecycle: false }
+])(
+  'keeps group reply text with the opener echoed after output: CLI $cli',
+  async ({ lifecycle }) => {
+    const h = openHarness()
+    await h.startSession()
+    await sendText(h, 'opener', 'What changed?')
+    const openerUuid = sentUuid(h.sent[0])
+    if (lifecycle) {
+      h.emit(10_755, { type: 'command_lifecycle', command_uuid: openerUuid, state: 'started' })
+    }
+    emitCycleEchoedAfterOutput(h, {
+      at: 11_872,
+      id: '1',
+      reply: 'One room reply',
+      promptUuid: openerUuid,
+      prompt: 'What changed?'
+    })
+    await sendText(h, 'follow-up', 'Include details')
+    emitEcho(h, 11_876, sentUuid(h.sent[1]), 'Include details')
+    h.emit(11_877, {
+      type: 'result',
+      subtype: 'success',
+      is_error: false,
+      uuid: 'res-1',
+      user_message_uuid: openerUuid
+    })
+
+    expect(h.finalTurns()).toMatchObject([{ state: 'completed', outcome: 'success' }])
+    const submissions = acceptedSubmissions(h)
+    const snapshot = { items: [...h.itemsById.values()], submissions }
+    expect.soft(botGroupCompletedText(botGroupTurnItems(snapshot, 'opener'))).toBe('One room reply')
+    expect(submissions).toMatchObject([
+      { clientMessageId: 'opener', answeredInTurn: { via: 'start' } },
+      { clientMessageId: 'follow-up', answeredInTurn: { via: 'steer' } }
+    ])
+  }
+)
+
+it('keeps the opener on its reply when a send made after output began is echoed first', async () => {
+  const h = openHarness()
+  await h.startSession()
+  await sendText(h, 'opener', 'What changed?')
+  h.emit(1, { type: 'system', subtype: 'init', uuid: 'init-1' })
+  h.emit(2, {
+    type: 'assistant',
+    uuid: 'asst-1',
+    message: { id: 'msg_1', role: 'assistant', content: [{ type: 'text', text: 'One room reply' }] }
+  })
+  await sendText(h, 'follow-up', 'Include details')
+  emitEcho(h, 3, sentUuid(h.sent[1]), 'Include details')
+  emitEcho(h, 4, sentUuid(h.sent[0]), 'What changed?')
+  h.emit(5, { type: 'result', subtype: 'success', is_error: false, uuid: 'res-1' })
+
+  const submissions = acceptedSubmissions(h)
+  expect(submissions).toMatchObject([
+    { clientMessageId: 'follow-up', answeredInTurn: { via: 'steer' } },
+    { clientMessageId: 'opener', answeredInTurn: { via: 'start' } }
+  ])
   const snapshot = { items: [...h.itemsById.values()], submissions }
-  expect.soft(botGroupCompletedText(botGroupTurnItems(snapshot, 'opener'))).toBe('One room reply')
+  expect(botGroupCompletedText(botGroupTurnItems(snapshot, 'opener'))).toBe('One room reply')
+  expect(botGroupCompletedText(botGroupTurnItems(snapshot, 'follow-up'))).toBeNull()
+})
+
+it('credits a mid-turn send with the cycle it opens when the CLI never reports command_lifecycle', async () => {
+  const h = openHarness()
+  await h.startSession()
+  await sendText(h, 'opener', 'What changed?')
+  emitCycleEchoedAfterOutput(h, {
+    at: 1,
+    id: '1',
+    reply: 'First reply',
+    promptUuid: sentUuid(h.sent[0]),
+    prompt: 'What changed?'
+  })
+  await sendText(h, 'follow-up', 'Include details')
+  expect(h.sent[1]).toMatchObject({ priority: 'now' })
+  h.emit(5, { type: 'result', subtype: 'success', is_error: false, uuid: 'res-1' })
+  emitCycleEchoedAfterOutput(h, {
+    at: 6,
+    id: '2',
+    reply: 'Second reply',
+    promptUuid: sentUuid(h.sent[1]),
+    prompt: 'Include details'
+  })
+  h.emit(10, { type: 'result', subtype: 'success', is_error: false, uuid: 'res-2' })
+
+  expect(h.finalTurns()).toMatchObject([{ state: 'completed' }, { state: 'completed' }])
+  const submissions = acceptedSubmissions(h)
+  const snapshot = { items: [...h.itemsById.values()], submissions }
+  expect(botGroupCompletedText(botGroupTurnItems(snapshot, 'follow-up'))).toBe('Second reply')
   expect(submissions).toMatchObject([
     { clientMessageId: 'opener', answeredInTurn: { via: 'start' } },
-    { clientMessageId: 'follow-up', answeredInTurn: { via: 'steer' } }
+    { clientMessageId: 'follow-up', answeredInTurn: { via: 'start' } }
   ])
 })
+
+it('never credits a turn Claude opened itself to a send that waited through it', async () => {
+  const h = openHarness()
+  await h.startSession()
+  h.emit(1, { type: 'system', subtype: 'init', uuid: 'init-1' })
+  await sendText(h, 'waiting', 'Status?')
+  h.emit(2, {
+    type: 'stream_event',
+    uuid: 'wake-1',
+    event: { type: 'message_start', message: { id: 'msg_1', role: 'assistant', content: [] } }
+  })
+  const call = { type: 'tool_use', id: 'tool-1', name: 'Read', input: { file_path: '/tmp/a' } }
+  h.emit(3, {
+    type: 'assistant',
+    uuid: 'asst-1',
+    message: { id: 'msg_1', role: 'assistant', content: [call] }
+  })
+  h.emit(4, {
+    type: 'user',
+    uuid: 'tool-result-1',
+    message: {
+      role: 'user',
+      content: [{ type: 'tool_result', tool_use_id: 'tool-1', content: 'done' }]
+    }
+  })
+  emitEcho(h, 5, sentUuid(h.sent[0]), 'Status?')
+  h.emit(6, { type: 'result', subtype: 'success', is_error: false, uuid: 'res-1' })
+
+  const submissions = acceptedSubmissions(h)
+  expect(submissions).toMatchObject([
+    { clientMessageId: 'waiting', answeredInTurn: { via: 'steer' } }
+  ])
+  expect(h.finalTurns()).toMatchObject([
+    { turnId: 'wake-1', userItemId: submissions[0]!.answeredInTurn!.turnItemId }
+  ])
+})
+
+it.each([
+  { order: 'before the next cycle starts', firstEchoAfterStart: false },
+  { order: 'after the next cycle starts', firstEchoAfterStart: true }
+])(
+  'never credits a self-opened turn to sends that cut it off: first echo $order',
+  async ({ firstEchoAfterStart }) => {
+    const h = openHarness()
+    await h.startSession()
+    h.emit(1, { type: 'system', subtype: 'init', uuid: 'init-1' })
+    h.emit(2, {
+      type: 'stream_event',
+      uuid: 'wake-1',
+      event: { type: 'message_start', message: { id: 'msg_1', role: 'assistant', content: [] } }
+    })
+    h.emit(3, {
+      type: 'assistant',
+      uuid: 'asst-1',
+      message: { id: 'msg_1', role: 'assistant', content: [{ type: 'text', text: 'wake text' }] }
+    })
+    await sendText(h, 'first', 'Status?')
+    await sendText(h, 'second', 'Include details')
+    h.emit(4, {
+      type: 'result',
+      subtype: 'error_during_execution',
+      is_error: true,
+      terminal_reason: 'aborted_streaming',
+      uuid: 'res-1'
+    })
+    if (!firstEchoAfterStart) {
+      emitEcho(h, 5, sentUuid(h.sent[0]), 'Status?')
+    }
+    h.emit(6, { type: 'system', subtype: 'init', uuid: 'init-2' })
+    h.emit(7, {
+      type: 'stream_event',
+      uuid: 'se-2',
+      event: { type: 'message_start', message: { id: 'msg_2', role: 'assistant', content: [] } }
+    })
+    if (firstEchoAfterStart) {
+      emitEcho(h, 8, sentUuid(h.sent[0]), 'Status?')
+    }
+    emitEcho(h, 9, sentUuid(h.sent[1]), 'Include details')
+    h.emit(10, {
+      type: 'assistant',
+      uuid: 'asst-2',
+      message: { id: 'msg_2', role: 'assistant', content: [{ type: 'text', text: 'reply' }] }
+    })
+    h.emit(11, { type: 'result', subtype: 'success', is_error: false, uuid: 'res-2' })
+
+    expect(h.finalTurns()).toMatchObject([{ state: 'completed', outcome: 'success' }])
+    const submissions = acceptedSubmissions(h)
+    expect(submissions.map((submission) => submission.answeredInTurn?.via)).toEqual([
+      'steer',
+      'steer'
+    ])
+    const snapshot = { items: [...h.itemsById.values()], submissions }
+    expect(botGroupCompletedText(botGroupTurnItems(snapshot, 'first'))).toBeNull()
+    expect(botGroupCompletedText(botGroupTurnItems(snapshot, 'second'))).toBeNull()
+  }
+)
 
 describe('Claude steer handoff when a steer aborts before assistant output', () => {
   it('replays Trial 1 frames as one steered turn instead of a cancelled stop', async () => {
@@ -501,4 +562,296 @@ describe('Claude steer handoff when a steer aborts before assistant output', () 
       })
     ).toEqual({ outcome: 'cancelled' })
   })
+})
+
+const idle = { type: 'system', subtype: 'session_state_changed', state: 'idle' }
+const result = { type: 'result', subtype: 'success', uuid: 'other' }
+
+/** A queued /compact that has already sat through another reply's result and idle. */
+async function openQueuedCompact(peerFrame?: Record<string, unknown>) {
+  const h = openHarness()
+  await h.startSession()
+  const turn = structuredAgentSessionCommandTurn('cmd')
+  await h.adapter.compact({
+    sessionId: 'chat-1',
+    fence: 1,
+    command: {
+      ...turn,
+      clientMessageId: 'cmd',
+      running: { kind: 'turn', turnId: turn.turnId, state: 'running', startedAt: 2 }
+    }
+  })
+  const uuid = sentUuid(h.sent[0])
+  const lifecycle = (state: string) =>
+    h.emit(state === 'queued' ? 5 : 8, { type: 'command_lifecycle', command_uuid: uuid, state })
+  lifecycle('queued')
+  if (peerFrame) {
+    h.emit(5, peerFrame)
+  }
+  h.emit(6, { ...result, uuid: 'peer', origin: { kind: 'peer' } })
+  h.emit(7, idle)
+  expect(h.turnWrites()).toEqual([])
+  expect(h.lateSettlements).toEqual([])
+  expect(h.failureKinds()).toEqual([])
+  return { h, uuid, lifecycle }
+}
+
+it('keeps a queued compact through another reply and idle until its own end', async () => {
+  const { h, uuid, lifecycle } = await openQueuedCompact()
+  lifecycle('started')
+  h.emit(9, { type: 'system', subtype: 'compact_boundary', uuid: 'boundary' })
+  h.emit(10, { ...result, uuid: 'own', user_message_uuid: 'other', user_message_uuids: [uuid] })
+  expect(h.turnWrites().map((t) => t.outcome)).toEqual(['success'])
+  expect(h.lateSettlements).toMatchObject([{ clientMessageId: 'cmd', providerIdentity: { uuid } }])
+  expect(h.failureKinds()).toEqual([])
+
+  for (const state of ['refused', 'discarded', 'cancelled', 'completed', 'started']) {
+    const attempt = await openQueuedCompact()
+    if (state === 'cancelled') {
+      await attempt.h.adapter.cancelTurn({ sessionId: 'chat-1', turnId: 'compact:cmd', fence: 1 })
+    }
+    attempt.lifecycle(state)
+    attempt.h.emit(11, idle)
+    expect(
+      attempt.h.turnWrites().map((t) => t.state),
+      state
+    ).toEqual(['completed'])
+  }
+})
+
+const statusTexts = (h: ReturnType<typeof openHarness>) =>
+  [...h.itemsById.values()].flatMap(({ body }) => (body.kind === 'status' ? [body.text] : []))
+
+it('shows why a started compact failed when its error result names no input', async () => {
+  const { h, lifecycle } = await openQueuedCompact()
+  lifecycle('started')
+  h.emit(9, { ...result, subtype: 'error_during_execution', is_error: true, uuid: 'own' })
+  h.emit(10, idle)
+  expect(h.turnWrites().map((t) => t.outcome)).toEqual(['failure'])
+  expect(statusTexts(h)).toEqual(['claude · message:result:error_during_execution'])
+})
+
+it("shows another reply's compaction and the command's own failure apart", async () => {
+  const boundary = { type: 'system', subtype: 'compact_boundary', uuid: 'boundary' }
+  const { h, uuid, lifecycle } = await openQueuedCompact(boundary)
+  expect(statusTexts(h)).toEqual(['Context compacted'])
+  lifecycle('started')
+  h.emit(9, { type: 'system', subtype: 'status', compact_result: 'failed', compact_error: 'boom' })
+  h.emit(10, { ...result, uuid: 'own', user_message_uuids: [uuid] })
+  h.emit(11, idle)
+  expect(h.turnWrites().map((t) => t.outcome)).toEqual(['failure'])
+  expect(statusTexts(h)).toEqual(['Context compacted', 'Compaction failed: boom.'])
+})
+
+it("shows a compact's own failure after another reply hit a usage limit", async () => {
+  const { h, uuid, lifecycle } = await openQueuedCompact({
+    type: 'rate_limit_event',
+    rate_limit_info: { status: 'rejected', rateLimitType: 'five_hour', resetsAt: 4_102_444_800 }
+  })
+  lifecycle('started')
+  h.emit(9, { type: 'system', subtype: 'status', compact_result: 'failed', compact_error: 'boom' })
+  h.emit(10, { ...result, uuid: 'own', user_message_uuids: [uuid] })
+  expect(statusTexts(h)).toEqual(['Compaction failed: boom.'])
+})
+
+it("keeps a started compact's evidence through a result naming another input", async () => {
+  const { h, uuid, lifecycle } = await openQueuedCompact()
+  lifecycle('started')
+  h.emit(9, { type: 'system', subtype: 'compact_boundary', uuid: 'boundary' })
+  h.emit(10, { ...result, uuid: 'late', user_message_uuid: 'foreign' })
+  h.emit(11, { ...result, uuid: 'own', user_message_uuid: uuid })
+  expect(h.turnWrites().map((t) => t.outcome)).toEqual(['success'])
+  expect(statusTexts(h)).toEqual(['Context compacted'])
+})
+
+it('ends a held compact when Claude drops it and sends no further idle', async () => {
+  for (const state of ['refused', 'discarded', 'cancelled', 'completed']) {
+    const { h, lifecycle } = await openQueuedCompact()
+    lifecycle(state)
+    expect(
+      h.turnWrites().map((t) => t.state),
+      state
+    ).toEqual(['completed'])
+  }
+})
+
+it('ends a compact as cancelled when Stop names no turn', async () => {
+  const { h, uuid, lifecycle } = await openQueuedCompact()
+  lifecycle('started')
+  await h.adapter.cancelTurn({ sessionId: 'chat-1', fence: 1 })
+  h.emit(9, { ...result, uuid: 'own', user_message_uuid: uuid })
+  expect(h.turnWrites().map((t) => t.outcome)).toEqual(['cancellation'])
+  expect(statusTexts(h)).toEqual([])
+})
+
+it("keeps a compact's failure when a stale Stop is turned away", async () => {
+  const { h, uuid, lifecycle } = await openQueuedCompact()
+  lifecycle('started')
+  await h.adapter.cancelTurn({ sessionId: 'chat-1', fence: 0 })
+  h.emit(9, { ...result, uuid: 'own', user_message_uuid: uuid })
+  expect(h.turnWrites().map((t) => t.outcome)).toEqual(['failure'])
+  expect(statusTexts(h)).toEqual(['Compaction completion is unconfirmed.'])
+})
+
+const KEPT_SESSION_ID = '00000000-0000-4000-8000-00000000c1a1'
+
+function keptPromptUuid(clientMessageId: string): string {
+  return claudePromptUuidForSubmission('chat-1', agentJournalSubmissionKey(clientMessageId))
+}
+
+function keptOpenerKey(clientMessageId: string): string {
+  return `claude:${KEPT_SESSION_ID}:${keptPromptUuid(clientMessageId)}`
+}
+
+async function reopenKeptClaude(
+  sends: { id: string; state?: 'pending' | 'unknown' }[],
+  initLine?: string
+) {
+  const h = openClaudeSessionHarness({
+    kept: {
+      items: [],
+      submissions: sends.map(({ id, state = 'pending' }) => ({
+        clientMessageId: id,
+        dispatchState: state
+      })),
+      unansweredSends: sends.map(({ id }) => ({ clientMessageId: id, requestedAt: 100 })),
+      initLine
+    }
+  })
+  await h.startSession()
+  let at = 20_000
+  const emit = (message: Record<string, unknown>) => h.emit((at += 10), message)
+  return {
+    started: (id: string) =>
+      emit({
+        type: 'command_lifecycle',
+        command_uuid: keptPromptUuid(id),
+        state: 'started',
+        uuid: `s-${id}`
+      }),
+    ends: (id: string, state: string) =>
+      emit({
+        type: 'command_lifecycle',
+        command_uuid: keptPromptUuid(id),
+        state,
+        uuid: `e-${id}`
+      }),
+    init: () => emit({ type: 'system', subtype: 'init', model: 'm', uuid: `i-${at}` }),
+    mintedEcho: (text: string) =>
+      emit({
+        type: 'user',
+        uuid: `minted-${at}`,
+        isReplay: true,
+        message: { role: 'user', content: [{ type: 'text', text }] }
+      }),
+    echo: (id: string) =>
+      emit({
+        type: 'user',
+        uuid: keptPromptUuid(id),
+        isReplay: true,
+        message: { role: 'user', content: [{ type: 'text', text: id }] }
+      }),
+    output: (key: string) => {
+      emit({
+        type: 'stream_event',
+        uuid: `o-${key}`,
+        event: {
+          type: 'message_start',
+          message: { id: key, type: 'message', role: 'assistant', content: [] }
+        }
+      })
+      emit({
+        type: 'assistant',
+        uuid: `a-${key}`,
+        message: { id: key, role: 'assistant', content: [{ type: 'text', text: key }] }
+      })
+      emit({ type: 'stream_event', uuid: `x-${key}`, event: { type: 'message_stop' } })
+    },
+    result: (id?: string) =>
+      emit({
+        type: 'result',
+        subtype: 'success',
+        is_error: false,
+        result: 'ok',
+        uuid: `r-${at}`,
+        ...(id
+          ? { user_message_uuid: keptPromptUuid(id), user_message_uuids: [keptPromptUuid(id)] }
+          : {})
+      }),
+    idle: () =>
+      emit({ type: 'system', subtype: 'session_state_changed', state: 'idle', uuid: `d-${at}` }),
+    turns: () =>
+      [...h.itemsById.values()].flatMap(({ body }) => {
+        const turn = readAgentJournalTurn(body)
+        return turn ? [{ opener: turn.userItemId, state: turn.state }] : []
+      }),
+    holds: () => h.adapter.holdsDispatch('chat-1'),
+    settlements: () => h.lateSettlements
+  }
+}
+
+it('names each turn by its own message when a kept Claude reopens with two sends waiting', async () => {
+  const c = await reopenKeptClaude([{ id: 'job' }, { id: 'second' }])
+  c.echo('job')
+  c.output('m1')
+  c.result('job')
+  c.ends('job', 'completed')
+  expect(c.holds()).toBe(true)
+
+  c.started('second')
+  c.init()
+  c.echo('second')
+  c.output('m2')
+  c.result('second')
+  c.idle()
+  expect(c.turns().map((turn) => turn.opener)).toEqual([
+    keptOpenerKey('job'),
+    keptOpenerKey('second')
+  ])
+  expect(c.holds()).toBe(false)
+})
+
+it('keeps a waiting pre-reopen message off a turn Claude starts by itself', async () => {
+  const c = await reopenKeptClaude([{ id: 'job' }])
+  c.init()
+  c.output('wake')
+  c.result()
+  expect(c.turns()[0]!.opener).toBe(`legacy:claude:${KEPT_SESSION_ID}:turn-lifecycle%3Ao-wake`)
+
+  c.started('job')
+  c.init()
+  c.echo('job')
+  c.output('m1')
+  c.result('job')
+  c.idle()
+  expect(c.turns()[1]!.opener).toBe(keptOpenerKey('job'))
+})
+
+it('leaves a pre-reopen send in doubt when Claude repeats queued and then cancels it', async () => {
+  const c = await reopenKeptClaude([{ id: 'job' }])
+  c.ends('job', 'queued')
+  c.ends('job', 'cancelled')
+  expect(c.settlements()).toMatchObject([{ clientMessageId: 'job', state: 'unknown' }])
+})
+
+it.each([
+  { claude: 'old', earlier: 0, initLine: keptInit('interrupt_receipt_v1'), held: false },
+  { claude: 'old', earlier: 64, initLine: keptInit('interrupt_receipt_v1'), held: false },
+  { claude: 'current', earlier: 0, initLine: keptInit('msg_lifecycle_v1'), held: true },
+  { claude: 'current', earlier: 64, initLine: keptInit('msg_lifecycle_v1'), held: true },
+  { claude: 'unknown', earlier: 0, initLine: undefined, held: true }
+])('holds past idle: $held ($claude, $earlier lost)', async ({ earlier, initLine, held }) => {
+  const lost = Array.from({ length: earlier }, (_, i) => `${i}`)
+  const sends = lost.map((id) => ({ id, state: 'unknown' as const }))
+  const c = await reopenKeptClaude([...sends, { id: 'job' }], initLine)
+  c.mintedEcho('A background task finished.')
+  c.idle()
+  expect(c.holds()).toBe(held)
+  expect(c.settlements()).toHaveLength(held ? 0 : 1)
+
+  c.ends('job', 'queued')
+  c.started('job')
+  c.echo('job')
+  c.result('job')
+  expect(c.turns().some(({ opener }) => opener === keptOpenerKey('job'))).toBe(held)
 })

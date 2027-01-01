@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { makeTestBot } from '../core/bot.test-fixture'
-import { botHome, type BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
+import { botHome, type BotHomeOf } from '#shared/bots/chats/bot-home-of'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -9,7 +9,7 @@ import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestrati
 import { BotShareNameChanges } from '../sharing/bot-share-name-changes'
 import { retitleTeammateHomes } from '../core/bot-view-change-publication'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import type { BotAccountShare } from '../../../shared/bots/sharing/bot-team-shares'
+import type { BotAccountShare } from '#shared/bots/sharing/bot-team-shares'
 import {
   createQueuedMessageTestRig,
   QUEUED_RIG_CALLER,
@@ -21,12 +21,13 @@ import {
   hostTestAttachParams,
   hostTestOperationId
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
-import { newHomeChatOf } from '../../runtime/rpc/methods/bots-caller-home'
+import { newHomeChatOf } from '../../runtime/rpc/methods/bots/chats/caller-home'
 import { botChatSessions } from './bot-chat-session'
 import { saveBotHomeChange, type BotStore } from '../core/bot-controller-store'
 import { localBotHomeFilesystem } from '../workspaces/bot-home'
-import { applyBotUpdates } from '../../../shared/rpc-contract/bots-params'
+import { applyBotUpdates } from '#shared/rpc-contract/bots-params'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 
 const ALICE = { accountId: 'acct-alice' }
 const BO = { accountId: 'acct-bo' }
@@ -75,7 +76,7 @@ describe('a Home Chat for each person', () => {
     const current = rig
     // The rig's host names nothing; names go through the record store's own write rule.
     const host: StructuredAgentSessionHost = Object.create(current.host)
-    host.setUserConversationName = async (sessionId, name, write) => {
+    host.mutations.setUserConversationName = async (sessionId, name, write) => {
       await current.store.setUserConversationName(sessionId, name, write)
       return null
     }
@@ -113,7 +114,7 @@ describe('a Home Chat for each person', () => {
     }
     await attach(ALICE_HOME)
     if (aliceHomeName) {
-      await host.setUserConversationName(ALICE_HOME, aliceHomeName, 'rename')
+      await host.mutations.setUserConversationName(ALICE_HOME, aliceHomeName, 'rename')
     }
     const shareNames = new BotShareNameChanges()
     const retitled = vi.fn()
@@ -146,7 +147,7 @@ describe('a Home Chat for each person', () => {
     }
     const root = mkdtempSync(join(tmpdir(), 'orca-bot-chat-session-'))
     botsRoot = root
-    const botStore: BotStore = {
+    const botStore: BotStore = partialRuntimeStore({
       getBots: () => [bot],
       saveBot: (next) => save(next),
       removeBot: () => false,
@@ -157,7 +158,7 @@ describe('a Home Chat for each person', () => {
       getFolderWorkspaces: () => [],
       updateFolderWorkspace: () => null,
       flushPendingOrThrowAsync: async () => {}
-    }
+    })
     const chats = botChatSessions({
       bots: {
         list: () => [bot],

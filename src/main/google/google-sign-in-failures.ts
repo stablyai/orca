@@ -1,7 +1,7 @@
 // Why a Google sign-in failed after Google returned, in the words the CLI, the card and the tab show.
-import { HOST_ACCOUNT_SIGN_IN_FAILURE_COPY } from '../../shared/agent-accounts/host-account-sign-in-types'
-import type { HostCopyCode } from '../../shared/host-copy/host-copy'
-import { HostCopyError } from '../../shared/host-copy/host-copy-error'
+import { HOST_ACCOUNT_SIGN_IN_FAILURE_COPY } from '#shared/agent-accounts/host-account-sign-in-types'
+import type { HostCopyCode } from '#shared/host-copy/host-copy'
+import { HostCopyError } from '#shared/host-copy/host-copy-error'
 import { startSpan } from '../observability/tracer'
 import { GoogleTokenError } from './google-token-endpoint'
 

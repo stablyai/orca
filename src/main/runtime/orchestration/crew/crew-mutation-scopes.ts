@@ -1,6 +1,6 @@
 // Which crews a mutation can change: the Dispatches it wrote, and the parties of what it created.
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { OrchestrationDb } from '../db/orchestration-db'
 
 export const dispatchOf = (value: unknown): string | undefined =>
@@ -61,7 +61,8 @@ const NOTICED_MUTATIONS = [
   'transitionLifecycle',
   'createWorkerTerminalResourceStatement',
   'transferWorkerTerminalResourceStatement',
-  'rekeyWorkerTerminalResourcePaneKey'
+  'rekeyWorkerTerminalResourcePaneKey',
+  'refileWorkerTerminalResources'
 ] as const
 
 /** Mail and question writes: they change what a crew's rows say, not who it shows. */
@@ -84,7 +85,7 @@ const TRAFFIC_MUTATIONS = [
 type TopologyMutation =
   | 'createRemoteDispatchAttachment'
   | 'prepareRemoteAttachmentAuthority'
-  | 'retainWorkerLaunchObservation'
+  | 'mergeWorkerStartOptions'
   | 'createRun'
   | 'settleDeadWorkerTerminalReleases'
   | 'resetAll'

@@ -1,6 +1,6 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { MessageType } from '../../db/orchestration-records'
-import { isAgentInterruptKeyPress } from '../../../../../shared/terminal/input/agent-interrupt-key'
+import { isAgentInterruptKeyPress } from '#shared/terminal/input/agent-interrupt-key'
 import type { TerminalRunFactsRegister } from '../../../terminal/lifecycle/terminal-run-facts'
 import { foldsWhileWorking } from '../structured-mail/structured-mail-coalesce'
 

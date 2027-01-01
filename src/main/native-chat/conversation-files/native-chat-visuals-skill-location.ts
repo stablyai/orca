@@ -2,7 +2,7 @@
 
 import { access } from 'node:fs/promises'
 import { join } from 'node:path'
-import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment, hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   currentWorkerEntryLayout,
   resolveDevCheckoutRoot

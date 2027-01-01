@@ -1,6 +1,9 @@
 import * as z from 'zod'
+import { RETRY_NOT_REPLAYABLE_CODE } from '#shared/orchestration/orchestration-retry-request-id'
+import { CLIENT_WRITE_REFUSED } from '../../../../src/shared/rpc-contract/client-writes/client-write-params'
 import { randomV4Uuid } from '../../platform/random-v4-uuid'
 import { isLogicalClientCutoverError } from '../connection/logical-client-cutover-error'
+import { isMobileMethodUnavailableError } from './mobile-method-unavailable'
 import type { RpcClient } from './rpc-client-contract'
 import { waitForRpcClientReconnected } from './rpc-client-reconnect-wait'
 import { isRpcDeliveryUnknown } from './rpc-delivery-ambiguity'
@@ -29,22 +32,77 @@ export function isWriteUnconfirmed(error: unknown): boolean {
   return isRpcDeliveryUnknown(error) || isLogicalClientCutoverError(error)
 }
 
+/** Only the host's own mark: an older host or a relay can fail the question while the write went through. */
+function isWriteRefusal(data: unknown): boolean {
+  return (
+    typeof data === 'object' &&
+    data !== null &&
+    CLIENT_WRITE_REFUSED in data &&
+    data[CLIENT_WRITE_REFUSED] === true
+  )
+}
+
+// A manual retry can recover a receipt whose own reply was lost. Only an explicit miss permits resending.
+export async function readRememberedWrite(
+  client: RpcClient,
+  method: string,
+  clientWriteId: string,
+  options?: SendRequestOptions
+): Promise<RpcResponse | null> {
+  const answer = await clientWriteAnswerRead.request(client, { method, clientWriteId }, options)
+  if (answer.ok || isWriteRefusal(answer.error.data)) {
+    return answer
+  }
+  const { code, message } = answer.error
+  if (code === RETRY_NOT_REPLAYABLE_CODE || isMobileMethodUnavailableError(code, message)) {
+    return null
+  }
+  throw new Error(message)
+}
+
 /** `recovered`: the host told it after the reply was lost, maybe minutes after the tap. */
 export type RememberedReply = { reply: RpcResponse; recovered: boolean }
 
+type RememberedWrite = {
+  method: string
+  repo?: string
+  options?: SendRequestOptions
+  /** Shorter where the wait keeps a sheet open that can't be closed. */
+  reconnectWaitMs?: number
+}
+
 /**
- * Sends a write once. After a lost reply it asks the host for that write's answer, which never writes
- * again; it rejects with the lost reply when the host cannot say, as an older or restarted one can't.
+ * Asks the host for an earlier write's answer, which never writes again, and waits for one that still
+ * runs. A refusal comes back as the reply; null when the host cannot say, as an older or restarted one can't.
  */
+export async function recoverRememberedWrite(
+  host: RpcClient,
+  { method, options, reconnectWaitMs = RECONNECT_WAIT_MS }: RememberedWrite,
+  clientWriteId: string
+): Promise<RememberedReply | null> {
+  for (let asks = 0; asks < MAX_ASKS; asks += 1) {
+    if (!(await waitForRpcClientReconnected(host, reconnectWaitMs))) {
+      return null
+    }
+    try {
+      const answer = await clientWriteAnswerRead.request(host, { method, clientWriteId }, options)
+      return answer.ok || isWriteRefusal(answer.error.data)
+        ? { reply: answer, recovered: true }
+        : null
+    } catch (error) {
+      // Timed out on a live connection: the write still runs, and asking again would only wait longer.
+      if (host.getState() === 'connected' && !isLogicalClientCutoverError(error)) {
+        return null
+      }
+    }
+  }
+  return null
+}
+
+/** Sends a write once. After a lost reply it asks for the answer, and rejects with the lost reply when there is none. */
 export async function sendRememberedWrite(
   client: RpcClient,
-  write: {
-    method: string
-    repo?: string
-    options?: SendRequestOptions
-    /** Shorter where the wait keeps a sheet open that can't be closed. */
-    reconnectWaitMs?: number
-  },
+  write: RememberedWrite,
   send: (host: RpcClient, clientWriteId: string) => Promise<RpcResponse>
 ): Promise<RememberedReply> {
   // Fixed before the write: a client that routes by repo forgets its servers when the connection drops.
@@ -56,27 +114,10 @@ export async function sendRememberedWrite(
     if (!isWriteUnconfirmed(lost)) {
       throw lost
     }
-    for (let asks = 0; asks < MAX_ASKS; asks += 1) {
-      if (!(await waitForRpcClientReconnected(host, write.reconnectWaitMs ?? RECONNECT_WAIT_MS))) {
-        break
-      }
-      try {
-        const answer = await clientWriteAnswerRead.request(
-          host,
-          { method: write.method, clientWriteId },
-          write.options
-        )
-        if (answer.ok) {
-          return { reply: answer, recovered: true }
-        }
-        break
-      } catch (error) {
-        // Timed out on a live connection: the write still runs, and asking again would only wait longer.
-        if (host.getState() === 'connected' && !isLogicalClientCutoverError(error)) {
-          break
-        }
-      }
+    const answer = await recoverRememberedWrite(host, write, clientWriteId)
+    if (!answer) {
+      throw lost
     }
-    throw lost
+    return answer
   }
 }

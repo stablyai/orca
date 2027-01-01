@@ -3,6 +3,10 @@
 import type { BotChatTranslate } from '../chat-tree/bot-chat-tree'
 
 export const BOT_FAILURE_COPY = {
+  agentDisabledWithAlternatives:
+    'Bot agent "{{agent}}" is turned off in Agent settings on this host. Available agents on this host: {{agents}}.',
+  agentDisabledNoAlternatives:
+    'Bot agent "{{agent}}" is turned off in Agent settings on this host. No runnable bot agents are currently available on this host.',
   lookUnfinished: "The last look didn't finish.",
   lookTimedOut: 'The last look was stopped after {{minutes}} min.',
   lookInterrupted: 'Orca stopped during the last look.',
@@ -59,7 +63,7 @@ export const BOT_FAILURE_COPY = {
   toolNotUpdated: 'The tool was not updated.',
   toolSignInAddressIncomplete: 'Paste the whole address the sign-in page ended on.',
   toolSignInAddressWrong:
-    "That isn't the address this sign-in ends on. Start it again with Connect, sign in, then paste the address your browser shows.",
+    'That address doesn’t match this sign-in. Paste the last address your browser showed after signing in, or start sign-in again.',
   toolSignInEnded: 'The sign-in had already ended or timed out. Start it again with Connect.',
   toolNotFound: 'This bot has no tool named {{name}}.',
   toolNeedsNoSignIn: '{{name}} uses its saved values and needs no sign-in.',
@@ -68,6 +72,10 @@ export const BOT_FAILURE_COPY = {
   toolCodexNoSignInPage: 'Codex gave no sign-in page for {{name}}.',
   toolClaudeSignInFailed: "Claude couldn't start signing in to {{name}}.",
   toolClaudeNoSignInPage: "Claude didn't open a sign-in page for {{name}}.",
+  toolsChanged: 'Tools changed since this editor opened. Close and reopen it before saving.',
+  mcpServerGone: 'This server is no longer on this host.',
+  mcpServerNameTaken: 'This host already has a server named {{name}}.',
+  mcpServerStale: 'This server changed since the editor opened. Reopen it before saving.',
   groupMessageIdReused: 'Message identity was already used.',
   groupChangedBeforeSend: 'The group changed. Review the current members before sending.',
   groupEmptyBeforeSend: 'Every bot has left this group. Add a bot before sending.',
@@ -78,7 +86,7 @@ export const BOT_FAILURE_COPY = {
   groupBotGone: 'A selected bot is no longer available.',
   groupLocalOnly: 'Groups currently support bots on this local execution host only.',
   groupChanged: 'The group changed. Reopen this dialog and try again.',
-  groupReplierGone: 'Choose a current member in Room replies.',
+  groupReplierGone: 'Choose a current member under “Replies:”.',
   groupEmptyBeforeThread: 'Every bot has left this group. Add a bot before starting a thread.',
   groupNeedsLocalBot: 'This group needs at least one bot on this computer.',
   groupNameTaken:
@@ -121,7 +129,15 @@ export const BOT_FAILURE_COPY = {
   composioKeyCantCreateSessions:
     'This Composio key can’t create sessions. It needs {{permission}}.',
   composioKeyNeedsPermission: 'This Composio key is missing a permission. It needs {{permission}}.',
-  composioKeyMissingPermission: 'This Composio key is missing a permission Orca needs.'
+  composioKeyMissingPermission: 'This Composio key is missing a permission Orca needs.',
+  deleteChatsUnavailable: "Orca can't open this bot's chats right now, so nothing was deleted.",
+  deleteWorkerRunning:
+    "A worker it didn't start is still running in its folder. Stop it, then delete the bot.",
+  deleteSharedWorkspace: "Another bot uses this bot's workspace, so it can't be deleted.",
+  deleteTrashFailed: "Couldn't move its files to the Trash, so nothing was deleted.",
+  deleteRecycleBinFailed:
+    'A program may still have one of its files open, so nothing was deleted. Close it, then try again.',
+  deleteUnfinished: "One of this bot's chats couldn't be deleted. Delete the bot again to finish."
 } as const
 
 export type BotFailureCode = keyof typeof BOT_FAILURE_COPY

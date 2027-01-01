@@ -22,6 +22,7 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { sharedBotEndedText } from '@/components/native-chat/host-access/use-native-chat-host-outage-notice'
 import { BotAvatar } from '../../avatars/BotAvatar'
 import { BotHoverNeedsYou } from '../../needs-you/BotHoverNeedsYou'
 import { BotHoverLatestLine, botHostDownText, useBotRowLine } from './BotRowActivityLine'
@@ -34,16 +35,14 @@ import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-
 export function useBotRowDetails(
   bot: Bot,
   home: FolderWorkspace,
-  options?: { readonly skipHostReads?: boolean; readonly asks?: number }
+  options?: Omit<NonNullable<Parameters<typeof useBotRowLine>[3]>, 'skipIdleTicks'>
 ) {
   const skipHostReads = options?.skipHostReads === true
   const workspaceId = folderWorkspaceKey(home.id)
   const hostLabel = useBotHostLabel(bot.hostId)
   const down = useBotHostDown(bot.hostId)
   const offline = down !== null
-  const description = useBotSoulDescription(
-    skipHostReads ? null : { bot, folderPath: home.folderPath }
-  )
+  const description = useBotSoulDescription({ bot, folderPath: home.folderPath }, skipHostReads)
   const activity = useBotRowLine(bot, home, undefined, {
     ...options,
     skipIdleTicks: true
@@ -80,13 +79,16 @@ export function BotHoverDetails({
   const homeLabel = windowKey
     ? t('sidebar.windowMenu.showWindow', 'Show Window')
     : t('bots.hover.openHome', 'Open {{name}}’s Home', { name: bot.name })
-  const state = down
-    ? botHostDownText(t, down)
-    : bot.paused
-      ? t('bots.row.paused', 'Paused')
-      : liveStatus === 'active'
-        ? t('bots.row.idle', 'Idle')
-        : (liveStatus === 'working' && action) || getWorktreeStatusLabel(liveStatus)
+  const ended = useSharedBotHostOf(bot.hostId)?.ended
+  const state = ended
+    ? sharedBotEndedText(t)
+    : down
+      ? botHostDownText(t, down)
+      : bot.paused
+        ? t('bots.row.paused', 'Paused')
+        : liveStatus === 'active'
+          ? t('bots.row.idle', 'Idle')
+          : (liveStatus === 'working' && action) || getWorktreeStatusLabel(liveStatus)
   const StatusIcon =
     down === 'connecting'
       ? Loader2
@@ -138,7 +140,7 @@ export function BotHoverDetails({
                 ) : (
                   <StatusIndicator status={liveStatus} showTooltip={false} aria-hidden />
                 )}
-                <span className="min-w-0 truncate">{state}</span>
+                <span className={ended ? 'min-w-0 break-words' : 'min-w-0 truncate'}>{state}</span>
               </div>
             </TooltipTrigger>
             <TooltipContent side="top" className="max-w-80 break-words">

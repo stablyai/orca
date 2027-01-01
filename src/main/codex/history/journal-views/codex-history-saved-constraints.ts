@@ -4,7 +4,8 @@ import type {
   AgentJournalMessageItem,
   AgentJournalRenderItem,
   AgentJournalToolCallItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { formatCodexQuestionReplyBlocks } from '#shared/native-chat/transcript/codex-question-reply'
 import {
   codexItemBody,
   codexMessageBlocks
@@ -16,6 +17,7 @@ import {
   historyInvocationFields,
   STATUS_TRACKED_TOOL_TYPES
 } from './codex-history-source-facts'
+import { matchesViewedImageSource } from '../../structured/items/codex-viewed-image-source'
 import { newHelperInvocation } from './codex-history-helper-import'
 import { constrainToolResult } from './codex-history-saved-tool-result'
 
@@ -23,7 +25,8 @@ import { constrainToolResult } from './codex-history-saved-tool-result'
 export function constrainSavedHistoryItem(
   saved: AgentJournalRenderItem | null,
   observed: CodexThreadItem,
-  turnId?: string
+  turnId?: string,
+  sessionId?: string
 ): CodexThreadItem | null {
   if (!saved?.body) {
     return observed
@@ -33,7 +36,7 @@ export function constrainSavedHistoryItem(
     return null
   }
   const item = { ...observed }
-  if (body.kind === 'message' && !constrainMessage(item, body)) {
+  if (body.kind === 'message' && !constrainMessage(item, body, sessionId)) {
     return null
   }
   if (body.kind === 'tool-call') {
@@ -85,16 +88,32 @@ function contradictsProducer(saved: AgentJournalRenderItem, observed: CodexThrea
 }
 
 /** Each constrain function fills the sparse item in place; false means it contradicts the saved row. */
-function constrainMessage(item: CodexThreadItem, body: AgentJournalMessageItem): boolean {
+function constrainMessage(
+  item: CodexThreadItem,
+  body: AgentJournalMessageItem,
+  sessionId?: string
+): boolean {
   if (item.type === 'userMessage') {
     return (
-      !Object.hasOwn(item, 'content') || isDeepStrictEqual(body.blocks, codexMessageBlocks(item))
+      !Object.hasOwn(item, 'content') ||
+      // Rows saved before question replies were formatted still hold the raw payload.
+      isDeepStrictEqual(
+        formatCodexQuestionReplyBlocks(body.blocks),
+        formatCodexQuestionReplyBlocks(codexMessageBlocks(item))
+      )
     )
   }
   if (item.type === 'imageView') {
     const image = body.blocks.find((block) => block.type === 'image-ref')
-    if (image?.type === 'image-ref' && image.path !== undefined) {
-      if (item.path !== undefined && item.path !== image.path) {
+    if (image?.type !== 'image-ref') {
+      // The image could not be kept when it was viewed; its path may name another picture by now.
+      delete item.path
+    } else if (image.path !== undefined) {
+      if (
+        item.path !== undefined &&
+        item.path !== image.path &&
+        !matchesViewedImageSource(sessionId, image.path, item.path)
+      ) {
         return false
       }
       item.path = image.path

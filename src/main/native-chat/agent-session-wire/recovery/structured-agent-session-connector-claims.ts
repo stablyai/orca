@@ -1,11 +1,13 @@
-import type { AgentJournalConnectorClaim } from '../../../../shared/agent-session/journal/agent-journal-bot-message-fields'
-import type { JournalConnectorReplyCut } from '../../../../shared/agent-session/journal/journal-connector-reply'
+import type { AgentJournalConnectorClaim } from '#shared/agent-session/journal/agent-journal-bot-message-fields'
+import type { JournalConnectorReplyCut } from '#shared/agent-session/journal/journal-connector-reply'
+
+export type ConnectorClaimCut = JournalConnectorReplyCut & { failedTurnId?: string }
 
 /** What a continuation about to be sent for a cut claims of the connector requests the cut owed:
  *  the reply outbox's recovery answers it, when connectors run. */
-export type ConnectorClaimSource = (
+type ConnectorClaimSource = (
   sessionId: string,
-  cut: JournalConnectorReplyCut
+  cut: ConnectorClaimCut
 ) => Promise<AgentJournalConnectorClaim | undefined>
 
 let source: ConnectorClaimSource | null = null
@@ -19,7 +21,7 @@ export function setConnectorClaimSource(next: ConnectorClaimSource | null): void
  *  nothing and its requests end as their cut does. */
 export async function connectorClaimFor(
   sessionId: string,
-  cut: JournalConnectorReplyCut
+  cut: ConnectorClaimCut
 ): Promise<AgentJournalConnectorClaim | undefined> {
   try {
     return (await source?.(sessionId, cut)) ?? undefined

@@ -5,8 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ipcMain, type BrowserWindow } from 'electron'
 
 const ipcHandlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>())
-vi.mock('electron', async (original) => ({
-  ...(await original<object>()),
+vi.mock('electron', () => ({
   ipcMain: {
     handle: (channel: string, handler: (...args: unknown[]) => unknown) =>
       ipcHandlers.set(channel, handler)
@@ -16,24 +15,25 @@ vi.mock('electron', async (original) => ({
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf,
   type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import type { Tab, TabGroup } from '../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/window-ownership/window-claims'
+import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
 import type {
   PersistedBrowserPage,
   WorkspaceSessionState
-} from '../../../shared/workspace-session/workspace-session-state-types'
-import type { BrowserWorkspace } from '../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/workspace-session/workspace-session-state-types'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
 import { createRendererShutdownCheckpointService } from '../../core-desktop/renderer-shutdown-checkpoint-service'
 import { registerSessionHandlers } from '../../ipc/session'
 import { setActiveSink } from '../../observability/tracer'
 import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../orca-runtime'
+import { RemoteServerLayoutManager } from '../workspace-layout/remote-server-layout-client'
 import {
   hasFullTrustWindow,
   registerAppWindow,
@@ -52,8 +52,8 @@ const resolveTestSender: SessionSenderResolver = (event) => {
   }
   return hasFullTrustWindow() ? null : { windowKey: MAIN_WINDOW_KEY }
 }
-import { fenceWindowSessionEntriesPatch } from './window-view-entries-fence'
-import { fenceWindowSessionPatch } from './window-view-save-fence'
+import { fenceWindowSessionEntriesPatch } from './window-view/window-view-entries-fence'
+import { fenceWindowSessionPatch } from './window-view/window-view-save-fence'
 
 const SHARED_BOT_HOST = toRuntimeExecutionHostId('shared-bot-fc65aae6-2865-477e-8b8b-97a37f55faa0')
 const SHARED_BOT_FOLDER = 'folder:61e6c999-e779-4b3b-b284-2180ef0dc1c9'
@@ -198,6 +198,7 @@ describe('multi-window ownership write gates and writer attribution', () => {
   })
 
   afterEach(async () => {
+    vi.useRealTimers()
     setActiveSink(null)
     resetAppWindowRegistryForTests()
     await closeTestStores()
@@ -274,21 +275,28 @@ describe('multi-window ownership write gates and writer attribution', () => {
     ])
     const closeSurfaceMock = vi.fn(async () => {})
     const runtime = {
-      windowOwnership: {
-        ready: Promise.resolve(),
-        ownerOf: (ws: WorkspaceIdentity) => owners.get(ws) ?? MAIN_WINDOW_KEY,
-        hasSecondaryClaims: () => true,
-        getWindowView: () => ({ activeWorkspace: null, activeRepoId: null }),
-        updateWindowView: () => {},
-        groups: {
-          ownerOfTab: (ws: WorkspaceIdentity) => owners.get(ws) ?? MAIN_WINDOW_KEY
-        }
-      },
-      resolveWorkspaceIdentity: (key: string) =>
-        key === SHARED_BOT_FOLDER
-          ? workspaceIdentityOf(SHARED_BOT_HOST, key)
-          : workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, key),
-      closeTerminalSurfaceFromRenderer: closeSurfaceMock
+      parts: {
+        window: {
+          windowOwnership: {
+            ready: Promise.resolve(),
+            ownerOf: (ws: WorkspaceIdentity) => owners.get(ws) ?? MAIN_WINDOW_KEY,
+            hasSecondaryClaims: () => true,
+            getWindowView: () => ({ activeWorkspace: null, activeRepoId: null }),
+            updateWindowView: () => {},
+            groups: {
+              ownerOfTab: (ws: WorkspaceIdentity) => owners.get(ws) ?? MAIN_WINDOW_KEY
+            }
+          }
+        },
+        catalog: {
+          resolveWorkspaceIdentity: (key: string) =>
+            key === SHARED_BOT_FOLDER
+              ? workspaceIdentityOf(SHARED_BOT_HOST, key)
+              : workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, key)
+        },
+        layout: { remoteServerLayouts: new RemoteServerLayoutManager(() => ({ kind: 'all' })) },
+        tabClose: { closeTerminalSurfaceFromRenderer: closeSurfaceMock }
+      }
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double supplies only the OrcaRuntimeService fields read by registerSessionHandlers.
     registerSessionHandlers(
@@ -522,5 +530,144 @@ describe('multi-window ownership write gates and writer attribution', () => {
     )
     expect(staleLocalPatch.rejectedForeignWrite).toBe(true)
     expect(staleLocalPatch.patch).toEqual({})
+  })
+  it('keeps browser history that one window cleared away when another window saves late', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const visit = (name: string, lastVisitedAt: number) => {
+      const url = `https://docs.test/${name}`
+      return { url, normalizedUrl: url, title: name, lastVisitedAt, visitCount: 1 }
+    }
+    store = createStore()
+    store.parts.sessionSnapshots.patchWorkspaceSession({
+      browserUrlHistory: [visit('alpha', 20), visit('beta', 10)]
+    })
+    const main = registerWindow('main', MAIN_WINDOW_KEY, 101)
+    const other = registerWindow('bot', 'win-bot', 202)
+    let otherWindowOpen = true
+    const runtime = {
+      parts: {
+        window: {
+          windowOwnership: {
+            ready: Promise.resolve(),
+            ownerOf: () => MAIN_WINDOW_KEY,
+            hasSecondaryClaims: () => otherWindowOpen,
+            getWindowView: () => ({ activeWorkspace: null, activeRepoId: null }),
+            updateWindowView: () => {}
+          }
+        },
+        layout: { remoteServerLayouts: new RemoteServerLayoutManager(() => ({ kind: 'all' })) }
+      }
+    }
+    registerSessionHandlers(
+      store,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double supplies only the OrcaRuntimeService fields the session handlers read.
+      runtime as unknown as OrcaRuntimeService,
+      ipcMain,
+      resolveTestSender
+    )
+    const savedTitles = async (channel: string, event: unknown, change: unknown) => {
+      await invokeIpc(channel, event, change)
+      return store.getWorkspaceSession().browserUrlHistory?.map(({ title }) => title)
+    }
+    const edit = 'session:edit-browser-history'
+    const delayed = registerWindow('bot', 'win-delayed', 303)
+    await invokeIpc('session:get', delayed)
+    const checkpoint = createRendererShutdownCheckpointService(store)
+
+    // An earlier Clear has already reached this window before it imports an old visit.
+    await savedTitles(edit, main, { removed: { id: 'prior', since: 0, at: 4 } })
+    await savedTitles(edit, delayed, {
+      captured: { removalId: 'prior', browserUrlHistory: [], workspaceDocHistory: [] }
+    })
+    const reimport = visit('reimport', 3)
+    await savedTitles(edit, delayed, {
+      imported: [[reimport.normalizedUrl, reimport.lastVisitedAt]]
+    })
+
+    expect(await savedTitles(edit, main, { removed: { id: 'all', since: 0, at: 50 } })).toEqual([])
+    // The second Clear reaches the window only after it checkpoints for reload.
+    const reload = { ...store.getWorkspaceSession(), browserUrlHistory: [reimport] }
+    const reloading = checkpoint.stage({ sessions: [{ state: reload }], ui: {} }, 'win-delayed')
+    expect(reloading.staged.ok).toBe(true)
+    expect((await reloading.durable).ok).toBe(true)
+    const lateSave = { browserUrlHistory: [visit('alpha', 20), visit('beta', 10)] }
+    expect(await savedTitles('session:patch', other, lateSave)).toEqual([])
+    const entriesSave = { fields: lateSave, entries: {} }
+    expect(await savedTitles('session:patch-entries', other, entriesSave)).toEqual([])
+    const unseen = { browserUrlHistory: [visit('unseen', 15)] }
+    expect(await savedTitles('session:patch', other, unseen)).toEqual([])
+    // Keep the clear's Undo open beyond the ordinary late-save window.
+    vi.setSystemTime(Date.now() + 70_000)
+    expect(await savedTitles('session:patch', other, lateSave)).toEqual([])
+    const pending = {
+      browserUrlHistory: [visit('alpha', 25), visit('peer', 15)],
+      workspaceDocHistory: []
+    }
+    expect(await savedTitles('session:patch', other, pending)).toEqual([])
+    await savedTitles(edit, other, { captured: { removalId: 'all', ...pending } })
+    const imported = visit('imported', 5)
+    await savedTitles(edit, other, { imported: [[imported.normalizedUrl, imported.lastVisitedAt]] })
+    await savedTitles(edit, delayed, { imported: [[imported.normalizedUrl, 9]] })
+    const revisit = {
+      browserUrlHistory: [visit('alpha', 60), visit('beta', 10), imported]
+    }
+    expect(await savedTitles('session:patch', other, revisit)).toEqual(['alpha', 'imported'])
+    // The window still awaiting Clear cannot overwrite a peer's post-clear import.
+    await savedTitles('session:patch', delayed, { browserUrlHistory: [visit('imported', 9)] })
+    expect(store.getWorkspaceSession().browserUrlHistory?.at(-1)).toEqual(imported)
+    const undoOf = (removalId: string) => ({
+      restored: { removalId, browserUrlHistory: [visit('alpha', 20)], workspaceDocHistory: [] }
+    })
+    expect(await savedTitles(edit, main, undoOf('all'))).toEqual([
+      'alpha',
+      'peer',
+      'beta',
+      'imported',
+      'reimport'
+    ])
+    expect(await savedTitles('session:patch', other, lateSave)).toContain('beta')
+
+    const { normalizedUrl } = visit('alpha', 60)
+    vi.setSystemTime(Date.now() + 70_000)
+    await savedTitles(edit, main, { removed: { id: 'one', normalizedUrl, at: 70 } })
+    // A second edit after expiry must neither lose a delayed capture nor restore the first deletion.
+    vi.setSystemTime(Date.now() + 70_000)
+    await savedTitles(edit, main, {
+      removed: { id: 'unrelated', normalizedUrl: visit('other', 15).normalizedUrl, at: 75 }
+    })
+    const doc = {
+      docLocation: { kind: 'workspace-doc', worktreeId: 'w', filePath: '/notes.md' },
+      title: 'Notes',
+      lastVisitedAt: 40,
+      visitCount: 1
+    }
+    const captured = {
+      removalId: 'all',
+      browserUrlHistory: [visit('alpha', 30)],
+      workspaceDocHistory: [doc]
+    }
+    const oldVisit = { browserUrlHistory: captured.browserUrlHistory }
+    const remaining = ['peer', 'beta', 'imported', 'reimport']
+    expect(await savedTitles('session:patch', delayed, oldVisit)).toEqual(remaining)
+    expect(await savedTitles(edit, delayed, { captured })).toEqual(remaining)
+    expect(await savedTitles('session:patch', delayed, oldVisit)).toEqual(remaining)
+    expect(store.getWorkspaceSession().workspaceDocHistory).toEqual([doc])
+    expect(await savedTitles(edit, other, { removed: { id: 'second', since: 0, at: 80 } })).toEqual(
+      []
+    )
+    expect(await savedTitles(edit, main, undoOf('one'))).toEqual(['alpha'])
+    // The peer still has its old rows when the clearing window replaces its Undo.
+    vi.setSystemTime(Date.now() + 70_000)
+    await savedTitles(edit, other, { removed: { id: 'narrow', since: 85, at: 90 } })
+    otherWindowOpen = false
+    expect(await savedTitles('session:patch', main, lateSave)).toEqual(['alpha'])
+
+    const state = { ...store.getWorkspaceSession(), ...lateSave }
+    const last = checkpoint.stage({ sessions: [{ state }], ui: {} }, MAIN_WINDOW_KEY)
+    expect(last.staged.ok).toBe(true)
+    expect((await last.durable).ok).toBe(true)
+    expect(store.getWorkspaceSession().browserUrlHistory?.map(({ title }) => title)).toEqual([
+      'alpha'
+    ])
   })
 })

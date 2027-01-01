@@ -1,5 +1,5 @@
 import { access } from 'node:fs/promises'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import type { TrackedBotItems } from './bot-item-dispatch-link-refs'
 
 /** Reads pending item-mail uploads; absence is empty, but an unreadable existing store is unknown. */

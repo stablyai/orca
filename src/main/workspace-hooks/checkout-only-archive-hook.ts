@@ -1,5 +1,5 @@
-import type { WorkspaceHookOwner } from '../../shared/workspace-setup/hooks/workspace-hook-owner'
-import type { WorktreeAtRiskLocalFiles } from '../../shared/worktree/removal/at-risk-local-files'
+import type { WorkspaceHookOwner } from '#shared/workspace-setup/hooks/workspace-hook-owner'
+import type { WorktreeAtRiskLocalFiles } from '#shared/worktree/removal/at-risk-local-files'
 import { loadHooksAsync } from './archive-hook-config-lookup'
 import { getEffectiveHooksFromConfig } from './effective-hook-config'
 import { readHooksFileAsync } from './hooks'

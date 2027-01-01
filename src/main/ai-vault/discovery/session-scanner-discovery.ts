@@ -52,7 +52,7 @@ export async function discoverFiles(args: {
   agent: AiVaultAgent
   issues: AiVaultScanIssue[]
   extensions: string[]
-  filePredicate?: (path: string) => boolean
+  filePredicate?: (path: string, rootDir: string) => boolean
   selectFiles?: (files: readonly FileWithMtime[]) => FileWithMtime[]
   contentDependencyPath?: (path: string) => string | undefined | Promise<string | undefined>
   directoryPredicate?: (name: string, depth: number) => boolean
@@ -66,7 +66,7 @@ export async function discoverFiles(args: {
   statCache?: SessionDiscoveryStatCache
   signal?: AbortSignal
 }): Promise<SessionFileDiscovery> {
-  const selectFiles = args.selectFiles
+  const { filePredicate, selectFiles } = args
   const files = new SessionNewestFiles(args.limit)
   const collectedForSelect: FileWithMtime[] | null = selectFiles ? [] : null
   const scopeFiles: FileWithMtime[] | undefined = args.keepScopeFiles ? [] : undefined
@@ -178,9 +178,10 @@ export async function discoverFiles(args: {
 
   // Sidecars can change without their transcript, so agents with one always restat.
   const statCache = args.contentDependencyPath ? undefined : args.statCache
+  const allowZeroDevice = args.agent !== 'codex'
 
   async function observe(path: string): Promise<SessionFileObservation[]> {
-    const reused = statCache?.reusable(path)
+    const reused = statCache?.reusable(path, allowZeroDevice)
     const seen = reused ?? (await observeSessionFile(path, args.contentDependencyPath, args.signal))
     if (!reused) {
       statCache?.observed(path, 'file' in seen ? seen : null)
@@ -193,7 +194,7 @@ export async function discoverFiles(args: {
     const entries = native
       ? await withNativeDiscoverySlot(() => wslGatedReaddir(path, 'scan', args.signal))
       : await wslGatedReaddir(path, 'scan', args.signal)
-    if (statCache?.wantsDirectoryMtime(path, entries)) {
+    if (statCache?.wantsDirectoryMtime(path, entries, allowZeroDevice)) {
       const mtimeMs = native
         ? await withNativeDiscoverySlot(() => directoryMtime(path, args.signal))
         : await directoryMtime(path, args.signal)
@@ -217,7 +218,7 @@ export async function discoverFiles(args: {
         args.issues,
         {
           extensions: new Set(args.extensions),
-          filePredicate: args.filePredicate,
+          filePredicate: filePredicate && ((path) => filePredicate(path, args.rootDir)),
           directoryPredicate: args.directoryPredicate,
           signal: args.signal,
           readDirectory

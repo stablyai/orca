@@ -34,6 +34,7 @@ import type {
   WorkspaceLookups as Lookups,
   WorkspaceLookupsDeps
 } from './workspace-lookups-contract'
+import { WORKSPACE_SELECTOR_NOT_FOUND } from './workspace-selector-candidates'
 
 const DEFAULT_WORKTREE_LIST_LIMIT = 200
 
@@ -52,8 +53,7 @@ export class WorkspaceLookupsPart implements Lookups {
   readonly workspaceSelectors = new WorkspaceSelectorLookup(
     {
       getStore: () => this.deps.host.store,
-      validateExplicitWorktreeId: (selector) =>
-        this.getValidatedExplicitWorktreeIdSelector(selector),
+      validateExplicitWorktreeId: (id) => this.getValidatedExplicitWorktreeIdSelector(id),
       listResolvedWorktrees: () => this.listResolvedWorktrees()
     },
     this.worktreeCatalog,
@@ -68,11 +68,13 @@ export class WorkspaceLookupsPart implements Lookups {
   })
   readonly managedWorktreeQueries = new RuntimeManagedWorktreeQueries({
     getStore: () => this.deps.host.store,
-    listResolved: () => this.listResolvedWorktrees(),
+    listResolved: (repo) =>
+      repo ? this.worktreeCatalog.listForRepo(repo) : this.listResolvedWorktrees(),
     resolveRepo: (selector) => this.resolveRepoSelector(selector),
     selectRepos: (selector) => this.workspaceSelectors.selectRepos(selector),
     // listDetected prunes metadata, so its scans carry the pre-scan hygiene claim.
     scanRepo: (repo) => this.worktreeCatalog.listRepo(repo, undefined, { claimsHygiene: true }),
+    events: () => this.deps.events(),
     listKnownHostIds: () => this.deps.records.terminalHostScope.knownHostIds()
   })
 
@@ -81,6 +83,7 @@ export class WorkspaceLookupsPart implements Lookups {
     selection: this.workspaceSelection,
     folderToWorktree: (folder) => this.folderWorkspaceToResolvedWorktree(folder),
     resolveGitWorktree: (...args) => this.resolveGitWorktreeSelector(...args),
+    savedLocalWorktree: (worktreeId) => this.worktreeCatalog.savedLocal(worktreeId),
     showWorktree: (selector, hostId) => this.showManagedWorktree(selector, hostId)
   })
   private readonly reviewCheckouts = new HostedReviewCheckouts({
@@ -104,7 +107,7 @@ export class WorkspaceLookupsPart implements Lookups {
       cachedWorktrees: () => this.resolvedWorktrees.peek()?.worktrees,
       scanWorktrees: () => this.listResolvedWorktrees(),
       resolveRepo: (selector) => this.resolveRepoSelector(selector),
-      getOrchestrationDbIfAvailable: () => deps.orchestration.getOrchestrationDbIfAvailable(),
+      openedDb: () => deps.orchestration.openedDb,
       openAgentSessionRecordStore: () => deps.host.openAgentSessionRecordStore(),
       listRepos: () => this.listRepos()
     })
@@ -225,7 +228,7 @@ export class WorkspaceLookupsPart implements Lookups {
   }
 
   listCrossStoreLineage() {
-    return this.deps.host.store?.getAllCrossStoreWorkspaceLineage?.() ?? {}
+    return this.deps.host.store?.getAllCrossStoreWorkspaceLineage() ?? {}
   }
 
   isWorkspaceNotificationMuted(workspaceId: string): boolean {
@@ -308,7 +311,7 @@ export class WorkspaceLookupsPart implements Lookups {
       reads
     )
     if (!managedWorktree) {
-      throw new Error('selector_not_found')
+      throw new Error(WORKSPACE_SELECTOR_NOT_FOUND)
     }
     return managedWorktree
   }
@@ -325,8 +328,12 @@ export class WorkspaceLookupsPart implements Lookups {
     return this.agentEnvironment.detectionHostOf(worktreeId, repoId)
   }
 
-  detectProjectLaunchContext(repoSelector: string, onlyTuiAgent?: TuiAgent) {
-    return this.agentEnvironment.projectLaunch.detect(repoSelector, onlyTuiAgent)
+  detectProjectLaunchContext(
+    repoSelector: string,
+    onlyTuiAgent?: TuiAgent,
+    options?: { wakeWslDistro?: boolean }
+  ) {
+    return this.agentEnvironment.projectLaunch.detect(repoSelector, onlyTuiAgent, options)
   }
 
   // Files, references and hosted reviews of a workspace.

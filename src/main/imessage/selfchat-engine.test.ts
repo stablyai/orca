@@ -120,6 +120,15 @@ it.each(['ABab', 'AabB', 'AbaB', 'baBA'])(
   }
 )
 
+it('answers two photos with one caption once each when their uploads differ', () => {
+  const { reader, addPhoto } = fixture()
+  addPhoto('\ufffcwhat is this?', 0, start)
+  addPhoto('\ufffcwhat is this?', 0, start + 40_000)
+  addPhoto('\ufffcwhat is this?', 1, start + 45_000)
+  addPhoto('\ufffcwhat is this?', 1, start + 61_000)
+  expect(readSelfChat(reader, start + 62_000, '[Scout]').requests).toHaveLength(2)
+})
+
 it('reserves before invocation and pauses on uncertain delivery', async () => {
   const r = replay()
   r.pair('first')
