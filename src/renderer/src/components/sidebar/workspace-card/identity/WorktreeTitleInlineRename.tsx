@@ -1,3 +1,7 @@
+import {
+  SidebarNotificationSymbol,
+  useSidebarNotificationSymbols
+} from '@/components/sidebar/SidebarNotificationSymbol'
 import React, { Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
@@ -130,6 +134,7 @@ export function WorktreeTitleInlineRename({
   )
 
   // Re-key only the display title for measurement; sharing the key would remount/reselect an active editor on unread changes.
+  const symbols = useSidebarNotificationSymbols()
   const titleElementKey = `${displayName}:${showUnreadEmphasis ? 'unread' : 'read'}`
 
   const setEditingMode = useCallback(
@@ -251,6 +256,9 @@ export function WorktreeTitleInlineRename({
           {t('auto.components.sidebar.WorktreeTitleInlineRename.2f42ae024f', 'Unread:')}
         </span>
       )}
+      {showUnreadEmphasis && symbols ? (
+        <SidebarNotificationSymbol kind="unread" decorative className="mr-1" />
+      ) : null}
       {displayName}
     </span>
   )

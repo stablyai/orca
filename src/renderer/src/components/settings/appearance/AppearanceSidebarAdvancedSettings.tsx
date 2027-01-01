@@ -9,7 +9,11 @@ import {
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroupSubsection } from '../section-layout/SettingsGroup'
-import { getShowPinnedWorktreesInGroupsEntry, getSidebarEntries } from './appearance-sidebar-search'
+import {
+  getSidebarNotificationSymbolsEntry,
+  getShowPinnedWorktreesInGroupsEntry,
+  getSidebarEntries
+} from './appearance-sidebar-search'
 
 export function AppearanceSidebarAdvancedSettings({
   settings,
@@ -22,6 +26,7 @@ export function AppearanceSidebarAdvancedSettings({
   workspaceCardLayoutEntry?: SettingsSearchEntry
 }): React.JSX.Element {
   const t = useTranslate()
+  const symbols = getSidebarNotificationSymbolsEntry(t)
   const sidebarEntries = getSidebarEntries(t)
   const pinnedInGroupsEntry = getShowPinnedWorktreesInGroupsEntry(t)
 
@@ -29,6 +34,16 @@ export function AppearanceSidebarAdvancedSettings({
     <SettingsGroupSubsection
       title={t('auto.components.settings.AppearancePane.dc29f3cc0d', 'Sidebar')}
     >
+      <SearchableSetting {...symbols}>
+        <SettingsSwitchRow
+          label={symbols.title}
+          description={symbols.description}
+          checked={settings.sidebarNotificationSymbols === true}
+          onChange={() =>
+            updateSettings({ sidebarNotificationSymbols: !settings.sidebarNotificationSymbols })
+          }
+        />
+      </SearchableSetting>
       {workspaceCardLayoutEntry ? (
         <SearchableSetting
           title={workspaceCardLayoutEntry.title}

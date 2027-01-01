@@ -1,3 +1,7 @@
+import {
+  SidebarNotificationSymbol,
+  useSidebarNotificationSymbols
+} from '@/components/sidebar/SidebarNotificationSymbol'
 import { memo, type ReactNode } from 'react'
 import { Check, RotateCcw, ChevronRight } from 'lucide-react'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
@@ -56,6 +60,18 @@ export function ThreadDoneButton({
 
 // A finished agent is not a Done thread, so it gets an unread dot instead of a check.
 function ThreadStatusMark({ state, unread }: { state: ActivityThreadStatusId; unread: boolean }) {
+  const symbols = useSidebarNotificationSymbols()
+  if (symbols && (state === 'waiting' || state === 'permission' || state === 'blocked')) {
+    return <SidebarNotificationSymbol kind="needs" decorative />
+  }
+  if (symbols && unread) {
+    return (
+      <>
+        <SidebarNotificationSymbol kind="unread" decorative />
+        {state !== 'done' && <AgentStateDot state={state} title={null} unread={false} />}
+      </>
+    )
+  }
   if (state !== 'done') {
     return <AgentStateDot state={state} title={null} unread={unread} />
   }
@@ -211,7 +227,7 @@ export const ThreadCard = memo(function ThreadCard({
             )}
             {/* The empty slot keeps times aligned. */}
             {display.status && (
-              <span aria-hidden className="flex size-2.5 shrink-0">
+              <span aria-hidden className="flex min-w-2.5 shrink-0 items-center gap-1">
                 {showState && <ThreadStatusMark state={state} unread={thread.unread} />}
               </span>
             )}
