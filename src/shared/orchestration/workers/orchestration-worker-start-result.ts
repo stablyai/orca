@@ -10,6 +10,7 @@ type LaunchChoice = {
   agent?: string | null
   model?: string | null
   effort?: string | null
+  serviceTier?: string | null
 }
 
 export type WorkerStartReceipt = {

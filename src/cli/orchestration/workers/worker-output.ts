@@ -21,6 +21,9 @@ export function formatLinkedItem(item: NonNullable<WorkerStartReceipt['linkedIte
 
 export function formatWorkerStart(value: WorkerStartReceipt): string {
   const lines = [`Worker ${value.dispatchId} [${value.state}] for ${value.taskId}`]
+  if (value.launch?.effective?.serviceTier) {
+    lines.push(`Service tier: ${value.launch.effective.serviceTier}`)
+  }
   if (value.linkedItem) {
     lines.push(formatLinkedItem(value.linkedItem))
   }

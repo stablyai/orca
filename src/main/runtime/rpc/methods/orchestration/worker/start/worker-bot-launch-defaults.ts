@@ -16,7 +16,7 @@ import {
   resolveWorkerLaunchPreferences,
   type ResolvedWorkerLaunch
 } from './launch/worker-launch-preferences'
-import { resolveLauncher } from './worker-retry-launch-defaults'
+import { resolveLauncher } from './launch/recorded-worker-launch-options'
 import type { WorkerStartInput } from './worker-start-input'
 
 /** Another host's agent may not take the chat's model or effort, and would fail only at its first turn. */
@@ -44,7 +44,7 @@ export async function withoutBotLaunchChoicesOffHost(args: {
   } catch {
     // The terminal's own launch reports a host that cannot be resolved.
   }
-  const { model, effort } = launch.preferences
+  const { model, effort, serviceTier } = launch.preferences
   if (modelFromBotChat) {
     // Refuses an effort the caller named, which cannot apply without a model.
     return resolveWorkerLaunchPreferences({
@@ -52,7 +52,10 @@ export async function withoutBotLaunchChoicesOffHost(args: {
       effort: effortFromBotChat ? undefined : effort
     })
   }
-  return { preferences: { model }, receipt: createWorkerLaunchReceipt({ agent, model }) }
+  return {
+    preferences: { model, serviceTier },
+    receipt: createWorkerLaunchReceipt({ agent, model, serviceTier })
+  }
 }
 
 /** A fresh worker a bot's chat starts runs on that chat's agent, model and effort, unless the start names its own. */
@@ -81,6 +84,9 @@ export function withBotWorkerLaunchDefaults(
     return { ...params, agent }
   }
   const { model, effort } = chat.options ?? {}
+  if (params.serviceTier && !params.model) {
+    return { ...params, agent }
+  }
   if (!params.model) {
     return {
       ...params,
