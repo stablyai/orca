@@ -25,17 +25,7 @@ export function grabHoverStillCurrent(
   return () => mountedRef.current && sessionRef.current === startedSession
 }
 
-export function runBrowserGrabActionShortcut({
-  key,
-  grabIntent,
-  grab,
-  grabPayloadRef,
-  toolTargetIdRef,
-  recordFeatureInteraction,
-  showGrabToast,
-  copyGrabScreenshot,
-  isStillCurrent = () => true
-}: {
+type GrabShortcut = {
   key: 'c' | 's'
   grabIntent: GrabIntent
   grab: GrabModeHook
@@ -46,110 +36,143 @@ export function runBrowserGrabActionShortcut({
   copyGrabScreenshot: (dataUrl: string, payload: BrowserGrabPayload) => void
   /** False once the user left Grab or the page changed; a late hover result is then dropped. */
   isStillCurrent?: () => boolean
-}): void {
+}
+
+/** The shortcut, and the operation and page it was pressed on. */
+type StartedGrabShortcut = Required<GrabShortcut> & {
+  operationToken: ReturnType<GrabModeHook['getOperationToken']>
+  toolTargetId: string
+}
+
+export function runBrowserGrabActionShortcut({
+  isStillCurrent = () => true,
+  ...shortcut
+}: GrabShortcut): void {
+  const { grabIntent, grab, toolTargetIdRef } = shortcut
   if (grabIntent === 'annotate') {
     return
   }
-  const operationToken = grab.getOperationToken()
-  const toolTargetId = toolTargetIdRef.current
-  const copyFromPayload = (payload: BrowserGrabPayload): void => {
-    if (!grab.isCurrentOperationToken(operationToken)) {
-      return
-    }
-    if (key === 'c') {
-      copyGrabPayloadText(payload, showGrabToast)
-      recordFeatureInteraction('browser-grab')
-    } else {
-      const dataUrl = payload.screenshot?.dataUrl
-      if (dataUrl?.startsWith('data:image/png;base64,')) {
-        recordFeatureInteraction('browser-grab')
-        copyGrabScreenshot(dataUrl, payload)
-      } else {
-        showGrabToast(noScreenshotGrabToastMessage(), 'error', payload)
+  const started: StartedGrabShortcut = {
+    ...shortcut,
+    isStillCurrent,
+    operationToken: grab.getOperationToken(),
+    toolTargetId: toolTargetIdRef.current
+  }
+  if (grab.state === 'confirming') {
+    runOnPickedElement(started)
+  } else {
+    // armed/awaiting — extract hovered element via IPC without clicking
+    void runOnHoveredElement(started)
+  }
+}
+
+function runOnPickedElement(started: StartedGrabShortcut): void {
+  const { key, grab, grabPayloadRef, showGrabToast, isStillCurrent, toolTargetId } = started
+  if (!(grab.contextMenu && key === 'c') && key !== 's') {
+    return
+  }
+  const payload = grabPayloadRef.current
+  if (!payload) {
+    return
+  }
+  const offerRetry = (): void =>
+    showGrabToast(translate('components.ui.dialog.tryAgain', 'Try again'), 'error', payload)
+  void grab.transport
+    .grabPickedElementPresent({
+      browserPageId: toolTargetId,
+      selectionId: payload.page.selectionId ?? payload.page.capturedAt,
+      interactive: true
+    })
+    .then((present) => {
+      if (!isStillCurrent() || grabPayloadRef.current !== payload) {
+        return
       }
+      if (present === true) {
+        copyFromPayload(started, payload)
+        grab.rearm()
+      } else if (present === false) {
+        grab.cancel()
+      } else if (present === null) {
+        offerRetry()
+      }
+    })
+    .catch(() => {
+      if (isStillCurrent()) {
+        offerRetry()
+      }
+    })
+}
+
+async function runOnHoveredElement(started: StartedGrabShortcut): Promise<void> {
+  const { key, grab, showGrabToast, isStillCurrent, operationToken, toolTargetId } = started
+  let result: Awaited<ReturnType<typeof grab.transport.extractHoverPayload>>
+  try {
+    result = await grab.transport.extractHoverPayload({
+      browserPageId: toolTargetId
+    })
+  } catch {
+    // Why: the guest can be destroyed or the IPC channel torn down mid-shortcut; surface it like a miss instead of an unhandled rejection.
+    if (isStillCurrent()) {
+      showGrabToast(hoverReadFailedGrabToastMessage(), 'error')
+    }
+    return
+  }
+  if (!isStillCurrent() || !grab.isCurrentOperationToken(operationToken)) {
+    return
+  }
+  if (!result.ok) {
+    showGrabToast(noHoverGrabToastMessage(), 'error')
+    return
+  }
+  const payload = result.payload as BrowserGrabPayload
+
+  // The screenshot crops the picked element by its private pick ID; without one there is nothing to crop.
+  const selectionId = payload.page.selectionId
+  if (key === 's' && selectionId) {
+    try {
+      const ssResult = await grab.transport.captureSelectionScreenshot({
+        browserPageId: toolTargetId,
+        rect: payload.target.rectViewport,
+        selectionId
+      })
+      if (ssResult.ok) {
+        payload.screenshot = ssResult.screenshot as BrowserGrabScreenshot
+      }
+    } catch {
+      // Screenshot failure is non-fatal for the copy flow
+    }
+    if (!isStillCurrent() || !grab.isCurrentOperationToken(operationToken)) {
+      return
     }
   }
 
-  if (grab.state === 'confirming') {
-    if (!(grab.contextMenu && key === 'c') && key !== 's') {
-      return
-    }
-    const payload = grabPayloadRef.current
-    if (!payload) {
-      return
-    }
-    void grab.transport
-      .grabPickedElementPresent({
-        browserPageId: toolTargetId,
-        selectionId: payload.page.selectionId ?? payload.page.capturedAt,
-        interactive: true
-      })
-      .then((present) => {
-        if (!isStillCurrent() || grabPayloadRef.current !== payload) {
-          return
-        }
-        if (present !== true) {
-          if (present === false) {
-            grab.cancel()
-          }
-          if (present === null) {
-            showGrabToast(translate('components.ui.dialog.tryAgain', 'Try again'), 'error', payload)
-          }
-          return
-        }
-        copyFromPayload(payload)
-        grab.rearm()
-      })
-      .catch(() => {
-        if (isStillCurrent()) {
-          showGrabToast(translate('components.ui.dialog.tryAgain', 'Try again'), 'error', payload)
-        }
-      })
+  copyFromPayload(started, payload)
+}
+
+function copyFromPayload(
+  {
+    key,
+    grab,
+    operationToken,
+    recordFeatureInteraction,
+    showGrabToast,
+    copyGrabScreenshot
+  }: StartedGrabShortcut,
+  payload: BrowserGrabPayload
+): void {
+  if (!grab.isCurrentOperationToken(operationToken)) {
+    return
+  }
+  if (key === 'c') {
+    copyGrabPayloadText(payload, showGrabToast)
+    recordFeatureInteraction('browser-grab')
+    return
+  }
+  const dataUrl = payload.screenshot?.dataUrl
+  if (dataUrl?.startsWith('data:image/png;base64,')) {
+    recordFeatureInteraction('browser-grab')
+    copyGrabScreenshot(dataUrl, payload)
   } else {
-    // armed/awaiting — extract hovered element via IPC without clicking
-    void (async () => {
-      let result: Awaited<ReturnType<typeof grab.transport.extractHoverPayload>>
-      try {
-        result = await grab.transport.extractHoverPayload({
-          browserPageId: toolTargetId
-        })
-      } catch {
-        // Why: the guest can be destroyed or the IPC channel torn down mid-shortcut; surface it like a miss instead of an unhandled rejection.
-        if (isStillCurrent()) {
-          showGrabToast(hoverReadFailedGrabToastMessage(), 'error')
-        }
-        return
-      }
-      if (!isStillCurrent() || !grab.isCurrentOperationToken(operationToken)) {
-        return
-      }
-      if (!result.ok) {
-        showGrabToast(noHoverGrabToastMessage(), 'error')
-        return
-      }
-      const payload = result.payload as BrowserGrabPayload
-
-      // The screenshot crops the picked element by its private pick ID; without one there is nothing to crop.
-      const selectionId = payload.page.selectionId
-      if (key === 's' && selectionId) {
-        try {
-          const ssResult = await grab.transport.captureSelectionScreenshot({
-            browserPageId: toolTargetId,
-            rect: payload.target.rectViewport,
-            selectionId
-          })
-          if (ssResult.ok) {
-            payload.screenshot = ssResult.screenshot as BrowserGrabScreenshot
-          }
-        } catch {
-          // Screenshot failure is non-fatal for the copy flow
-        }
-        if (!isStillCurrent() || !grab.isCurrentOperationToken(operationToken)) {
-          return
-        }
-      }
-
-      copyFromPayload(payload)
-    })()
+    showGrabToast(noScreenshotGrabToastMessage(), 'error', payload)
   }
 }
