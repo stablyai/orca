@@ -34,12 +34,18 @@ vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', async (import
   ).runtimeLayoutClientWithTestFrames(await importOriginal())
 )
 vi.mock('@/lib/confirmation/confirmation-dialog-context', () => ({
-  useConfirmationDialog: () => async () => true
+  useConfirmationDialog: () => async () => {
+    whileConfirming?.()
+    return true
+  }
 }))
+
+let whileConfirming: (() => void) | null = null
 
 let mainLayout: TabsDrawnFromMain | null = null
 
 afterEach(() => {
+  whileConfirming = null
   mainLayout?.close()
   mainLayout = null
   clearFileExplorerUndoHistory()
@@ -126,7 +132,6 @@ function renderDeletionOnDisk(
   const { result } = renderHook(() =>
     useFileDeletion({
       activeWorktreeId: FLOATING_TERMINAL_WORKTREE_ID,
-      worktreePath: '/repo',
       closeFile,
       refreshDir,
       setSelectedPaths,
@@ -316,7 +321,6 @@ it('closes deleted files’ host tabs past their pins, without force', async () 
   const { result } = renderHook(() =>
     useFileDeletion({
       activeWorktreeId: 'wt-1',
-      worktreePath: '/repo',
       closeFile: useAppStore.getState().closeFile,
       refreshDir: async () => {},
       setSelectedPaths: () => {},
@@ -538,28 +542,21 @@ it('deletes a file in a paired-server folder workspace that shares an id with a 
   const { result } = renderHook(() =>
     useFileDeletion({
       activeWorktreeId: 'folder:fw-twin',
-      worktreePath: '/remote/notes',
       closeFile: vi.fn(),
       refreshDir: async () => {},
       setSelectedPaths,
       isWindows: false
     })
   )
-  await act(async () => {
-    await result.current.requestDelete({
-      name: 'todo.md',
-      path: '/remote/notes/todo.md',
-      relativePath: 'todo.md',
-      isDirectory: false,
-      isSymlink: false,
-      depth: 0,
-      operationOwner: {
-        kind: 'runtime',
-        environmentId,
-        executionHostId: 'runtime:env-remote'
-      }
-    })
-  })
+  const deleteTodo = (): Promise<void> =>
+    act(() =>
+      result.current.requestDelete({
+        ...fileNode('todo.md'),
+        path: '/remote/notes/todo.md',
+        operationOwner: { kind: 'runtime', environmentId, executionHostId: 'runtime:env-remote' }
+      })
+    )
+  await deleteTodo()
   expect(deleted).toEqual([
     expect.objectContaining({
       worktree: 'id:folder:fw-twin',
@@ -576,4 +573,14 @@ it('deletes a file in a paired-server folder workspace that shares an id with a 
     })
   ])
   expect(remoteFiles.get('todo.md')).toBe('notes\n')
+
+  // The same relative path now names a file of another folder.
+  whileConfirming = () =>
+    useAppStore.setState((state) => ({
+      folderWorkspaces: state.folderWorkspaces.map((folder) =>
+        folder.executionHostId === 'local' ? folder : { ...folder, folderPath: '/remote/other' }
+      )
+    }))
+  await deleteTodo()
+  expect(deleted).toHaveLength(1)
 })

@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { dirname } from '@/lib/path'
 import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import {
@@ -54,7 +55,6 @@ import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-clie
 
 type UseFileDeletionParams = {
   activeWorktreeId: string | null
-  worktreePath: string | null
   closeFile: (fileId: string, opts?: { pinConfirmed?: boolean }) => void
   refreshDir: (dirPath: string) => Promise<void>
   setSelectedPaths: (paths: Set<string>) => void
@@ -78,13 +78,13 @@ type UseFileDeletionResult = {
 
 export function useFileDeletion({
   activeWorktreeId,
-  worktreePath,
   closeFile,
   refreshDir,
   setSelectedPaths,
   isWindows
 }: UseFileDeletionParams): UseFileDeletionResult {
   const confirm = useFileOperationConfirmation()
+  const workspaceHostId = useAppStoreKey('activeWorkspaceExecutionHostId')
   const deleteShortcutLabel = useShortcutLabel('fileExplorer.delete')
   // Deduplicate in-flight deletes per path without rerendering.
   const inFlightRef = useRef<Set<string>>(new Set())
@@ -128,10 +128,16 @@ export function useFileDeletion({
 
             // Confirmation/autosave may outlive reconnects; require the row’s original owner generation.
             operationGuard.assertCurrent()
+            // Read after the waits: in a folder moved meanwhile, the relative path names another file.
+            const worktree = activeWorktreeId
+              ? useAppStore
+                  .getState()
+                  .getKnownWorktreeById(activeWorktreeId, workspaceHostId ?? undefined)
+              : null
             const fileContext = {
               target: operationRoute.target,
               worktreeId: activeWorktreeId,
-              worktreePath,
+              worktreePath: worktree?.path ?? null,
               connectionId: operationRoute.connectionId,
               expectedExecutionHostId: operationRoute.expectedExecutionHostId,
               expectedSshTargetId: operationRoute.expectedSshTargetId,
@@ -232,7 +238,7 @@ export function useFileDeletion({
         }
       )
     },
-    [activeWorktreeId, closeFile, confirm, isWindows, refreshDir, worktreePath]
+    [activeWorktreeId, closeFile, confirm, isWindows, refreshDir, workspaceHostId]
   )
 
   const requestDelete = useCallback(
