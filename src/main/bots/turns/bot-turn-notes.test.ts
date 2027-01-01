@@ -3,6 +3,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { AgentSessionContextUsage } from '#shared/agent-session/conversation-context/agent-session-context-usage'
+import { mergeLiveContextUsage } from '#shared/agent-session/conversation-context/structured-agent-session-context-usage'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { BotAgent } from '#shared/bot-types'
 import { OWNER_ACTS_FOR } from '#shared/bots/access/bot-acts-for'
@@ -17,6 +19,7 @@ import { readStoppedItem } from '../items/bot-stopped-item'
 import { localBotHomeFilesystem } from '../workspaces/bot-home'
 import { botRecentChatsSection } from '../chats/bot-recent-chats'
 import { botShareAsker } from '../team-share/bot-share-chats'
+import { extractContextTokens } from './bot-context-size-hint'
 import { createBotTurnAudience } from './bot-turn-audience'
 import { createBotTurnContext } from './bot-turn-context'
 import { createBotTurnNotes } from './bot-turn-notes'
@@ -261,8 +264,193 @@ it('batches stale In progress items once per cooldown window, excluding Waiting 
   expect(digest?.text).toContain('3 items are In progress')
   expect(digest?.text).toContain('Part 1')
   expect(digest?.text).toContain('Part 2')
-  expect((await noteAfter(digest?.unsay?.(), digestAt))?.text).toContain('3 items are In progress')
+  const unsaid = digest?.unsay?.()
+  const unsaidIdle = typeof unsaid === 'string' ? unsaid : unsaid?.idleItems
+  expect((await noteAfter(unsaidIdle, digestAt))?.text).toContain('3 items are In progress')
   expect(await noteAfter(digest?.idleKey, digestAt + hour)).toBeNull()
+})
+
+it('restores unanswered-question reminder cooldown and personTurns receipt when an unrun turn is withdrawn', async () => {
+  const hour = 60 * 60 * 1000
+  let clock = NOW
+  const notes = createBotTurnNotes({
+    audience: createBotTurnAudience({
+      parts: {
+        orchestration: {
+          getOrchestrationDb: () => db,
+          getExistingOrchestrationDb: () => db
+        },
+        commands: {
+          automations: {
+            listRuns: () => [],
+            show: () => {
+              throw new Error('none')
+            }
+          }
+        }
+      },
+      lookAround: { botOfLook: () => null, botOfTidyUp: () => null }
+    }),
+    agent: () => undefined,
+    recentChats: async () => null,
+    activeWork: async () => ({ text: '', key: 'none', needsYou: [] }),
+    bot: () => ({ shares: [], systemWakeThrottle: 4 }),
+    choices: () => BOT_WORK_CHOICE_DEFAULTS,
+    stoppedItem: () => async () => ({ items: [], again: [] }),
+    now: () => clock
+  })
+  const context = createBotTurnContext(
+    localBotHomeFilesystem,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    notes.recentChats,
+    notes.turnNote
+  )
+  context.launched(
+    OWNER_CHAT,
+    BOT,
+    directory,
+    { soul: '# Bot\n', memory: '# Memory\n' },
+    true,
+    { block: '', name: 'Bot', delivered: true, rebuilt: false, recorded: null },
+    false
+  )
+  const msg: AgentJournalMessageItem = {
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text: 'Checking in' }]
+  }
+  for (let turn = 1; turn <= 4; turn += 1) {
+    clock += 1_000
+    const plan = await context.plan(OWNER_CHAT, msg, undefined, `m-${turn}`)
+    expect(plan?.text ?? '').not.toContain('still unanswered')
+    plan?.given({ instructionsRecorded: true })
+  }
+
+  // 5th person turn carries the reminder, then is withdrawn before it ever ran.
+  clock += 1_000
+  const fifth = await context.plan(OWNER_CHAT, msg, undefined, 'm-5')
+  expect(fifth?.text).toContain('still unanswered')
+  fifth?.given({ instructionsRecorded: true })
+
+  const withdrawn = context.unrun?.(OWNER_CHAT, 'm-5')
+  expect(withdrawn?.keys.personTurns).toBe('4')
+
+  // The very next person turn (well inside the 4h cooldown) must still receive the reminder.
+  clock += 1_000
+  const retry = await context.plan(OWNER_CHAT, msg, undefined, 'm-6')
+  expect(retry?.text).toContain('still unanswered')
+  retry?.given({ instructionsRecorded: true })
+
+  // Even a freshly restarted instance seeded from the withdrawn receipt emits on the next turn.
+  const freshNotes = createBotTurnNotes({
+    audience: createBotTurnAudience({
+      parts: {
+        orchestration: {
+          getOrchestrationDb: () => db,
+          getExistingOrchestrationDb: () => db
+        },
+        commands: {
+          automations: {
+            listRuns: () => [],
+            show: () => {
+              throw new Error('none')
+            }
+          }
+        }
+      },
+      lookAround: { botOfLook: () => null, botOfTidyUp: () => null }
+    }),
+    agent: () => undefined,
+    recentChats: async () => null,
+    activeWork: async () => ({ text: '', key: 'none', needsYou: [] }),
+    bot: () => ({ shares: [], systemWakeThrottle: 4 }),
+    choices: () => BOT_WORK_CHOICE_DEFAULTS,
+    stoppedItem: () => async () => ({ items: [], again: [] }),
+    now: () => clock + hour
+  })
+  const afterRestart = await freshNotes.turnNote(OWNER_CHAT, BOT, msg, 'm-restart', {
+    personTurns: withdrawn?.keys.personTurns
+  })
+  expect(afterRestart?.text).toContain('still unanswered')
+})
+
+it('emits context-size hint from retained context facts after live overlay clears, while honoring newer live overrides', async () => {
+  const retained: AgentSessionContextUsage = {
+    used: {
+      kind: 'report',
+      model: 'claude-sonnet',
+      usedTokens: 122_000,
+      windowTokens: 200_000,
+      percentage: 61,
+      categories: [],
+      capturedAt: NOW
+    }
+  }
+  let live: AgentSessionContextUsage | null = null
+  const notes = createBotTurnNotes({
+    audience: createBotTurnAudience({
+      parts: {
+        orchestration: {
+          getOrchestrationDb: () => db,
+          getExistingOrchestrationDb: () => db
+        },
+        commands: {
+          automations: {
+            listRuns: () => [],
+            show: () => {
+              throw new Error('none')
+            }
+          }
+        }
+      },
+      lookAround: { botOfLook: () => null, botOfTidyUp: () => null }
+    }),
+    agent: () => undefined,
+    recentChats: async () => null,
+    activeWork: async () => ({ text: '', key: 'none', needsYou: [] }),
+    bot: () => ({ shares: [], systemWakeThrottle: 4 }),
+    choices: () => BOT_WORK_CHOICE_DEFAULTS,
+    stoppedItem: () => async () => ({ items: [], again: [] }),
+    contextTokens: async () => extractContextTokens(mergeLiveContextUsage(retained, live)),
+    now: () => NOW
+  })
+  const msg: AgentJournalMessageItem = {
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text: 'Next turn after settle' }]
+  }
+
+  // Settled turn cleared live overlay (`live === null`), yet retained >100K fact emits the hint.
+  const settledTurn = await notes.turnNote(OWNER_CHAT, BOT, msg, 'm-ctx-1')
+  expect(settledTurn?.text).toContain('~122K tokens')
+  settledTurn?.given()
+
+  // Newer live mid-turn overlay overrides retained facts when crossing 150K.
+  live = {
+    used: {
+      kind: 'estimate',
+      capturedAt: NOW + 5_000,
+      usage: {
+        inputTokens: 10_000,
+        cacheReadInputTokens: 150_000,
+        cacheCreationInputTokens: 5_000,
+        outputTokens: 500
+      }
+    }
+  }
+  const midTurn = await notes.turnNote(OWNER_CHAT, BOT, msg, 'm-ctx-2')
+  expect(midTurn?.text).toContain('~165K tokens')
+  midTurn?.given()
+
+  // Live compaction (`kind: 'unknown'` newer than retained) resets the hint cleanly.
+  live = { used: { kind: 'unknown', capturedAt: NOW + 10_000 } }
+  expect((await notes.turnNote(OWNER_CHAT, BOT, msg, 'm-ctx-3'))?.text ?? '').not.toContain(
+    'tokens'
+  )
 })
 
 it.each(['worker', 'automation'])(

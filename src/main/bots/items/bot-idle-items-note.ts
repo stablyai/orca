@@ -13,14 +13,20 @@ import type { ReadStoppedItem } from './bot-stopped-item'
 
 const IDLE_MEMO_MAX = 500
 
+/** Persisted receipts restored when a turn carrying notes is withdrawn before running. */
+export type BotTurnNoteUnsaid = {
+  idleItems?: string
+  personTurns?: string
+}
+
 /** A note for a turn, and what to record once the turn has it. */
 export type BotTurnNote = {
   text: string
   idleKey?: string
   turns?: string
   given: () => void
-  /** The turn it was given to never ran; returns the `idleKey` that leaves, if it had one. */
-  unsay?: () => string | undefined
+  /** The turn it was given to never ran; returns persisted receipts to restore, if any. */
+  unsay?: () => BotTurnNoteUnsaid | undefined
 }
 
 /** A chat's notes for the turn starting now; `message` the person's message that opens it, if any. */
@@ -78,8 +84,24 @@ export async function botIdleItemsNote(
     return null
   }
   const { items } = await read([])
+  // Re-read after await: a slow or timed-out read must never overwrite a newer cooldown receipt.
+  const current = memo.get(sessionId)
+  const effective =
+    current &&
+    (before.lastNudgedAt === null ||
+      (current.lastNudgedAt !== null && current.lastNudgedAt >= before.lastNudgedAt))
+      ? current
+      : before
+  if (isIdleDigestThrottled(effective, now, cooldownMs)) {
+    if (!current) {
+      remember(effective)
+    }
+    return null
+  }
   const eligible = filterEligibleIdleItems(items, now, cooldownMs ?? 0)
-  remember(before)
+  if (!current) {
+    remember(effective)
+  }
   if (eligible.length === 0) {
     return null
   }
@@ -87,10 +109,21 @@ export async function botIdleItemsNote(
   return {
     text: formatIdleItemsDigest(eligible, options?.cliCommand),
     idleKey: encodeIdleDigestState(nextState),
-    given: () => remember(nextState),
+    given: () => {
+      const live = memo.get(sessionId)
+      if (!live || live.lastNudgedAt === null || live.lastNudgedAt <= now) {
+        remember(nextState)
+      }
+    },
     unsay: () => {
-      remember(before)
-      return encodeIdleDigestState(before)
+      const live = memo.get(sessionId)
+      if (live && live.lastNudgedAt !== null && live.lastNudgedAt > now) {
+        return undefined
+      }
+      if (live?.lastNudgedAt === now) {
+        remember(effective)
+      }
+      return { idleItems: encodeIdleDigestState(effective) }
     }
   }
 }

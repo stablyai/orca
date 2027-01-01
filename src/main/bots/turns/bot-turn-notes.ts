@@ -52,8 +52,8 @@ type BotTurnNoteSources = {
   stoppedItem: (turn: Parameters<typeof readStoppedItem>[1]) => ReadStoppedItem
   /** Whether this turn is a registered Look-around opening message. */
   isLookOpening?: (botId: string, sessionId: string, clientMessageId: string) => boolean
-  /** In-memory latest context tokens for `sessionId` when known (zero I/O). */
-  contextTokens?: (sessionId: string) => number | null
+  /** Latest context tokens (retained facts with live overlay applied) when known. */
+  contextTokens?: (sessionId: string) => number | null | Promise<number | null>
   /** Clock for deterministic throttling tests; defaults to `Date.now`. */
   now?: () => number
 }
@@ -142,7 +142,16 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
             { now, cooldownMs }
           )
         : null
-      const work = await activeWorkSlot(botId, audience, { agent, cliCommand })
+      const [work, resolvedContextTokens] = await Promise.all([
+        activeWorkSlot(botId, audience, { agent, cliCommand }),
+        sources.contextTokens
+          ? withTimeout(
+              Promise.resolve().then(() => sources.contextTokens?.(sessionId) ?? null),
+              BOT_WORK_NOTE_TIMEOUT_MS,
+              null
+            ).catch(() => null)
+          : Promise.resolve(null)
+      ])
       const needsYou =
         !automationRun && work?.needsYou && scope.ownerAsks
           ? botNeedsYouInChatNote(
@@ -177,11 +186,7 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
             null
           ).catch(() => null)
         : null
-      const contextHint = botContextSizeHint(
-        contextHinted,
-        sessionId,
-        sources.contextTokens?.(sessionId)
-      )
+      const contextHint = botContextSizeHint(contextHinted, sessionId, resolvedContextTokens)
       const lookFacts =
         lookItems && clientMessageId && sources.isLookOpening?.(botId, sessionId, clientMessageId)
           ? lookAroundIdleItemFacts(lookItems, agent)
@@ -204,7 +209,15 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
         unsay: () => {
           needsYou?.unsay?.()
           contextHint?.unsay?.()
-          return idle?.unsay?.()
+          const idleUnsaid = idle?.unsay?.()
+          const unansweredUnsaid = unanswered?.unsay?.()
+          if (!idleUnsaid?.idleItems && !unansweredUnsaid?.personTurns) {
+            return undefined
+          }
+          return {
+            ...(idleUnsaid?.idleItems ? { idleItems: idleUnsaid.idleItems } : {}),
+            ...(unansweredUnsaid?.personTurns ? { personTurns: unansweredUnsaid.personTurns } : {})
+          }
         }
       }
     }

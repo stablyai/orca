@@ -1,5 +1,5 @@
 import { BOT_ITEM_MAIL_SENDER } from '#shared/bots/items/bot-item-mail-sender'
-import { isBotWishMail } from '#shared/bots/wishes/bot-wish-mail-id'
+import { BOT_WISH_MAIL_PREFIX, isBotWishMail } from '#shared/bots/wishes/bot-wish-mail-id'
 import { scheduleMailRecheck, type MailDatabaseOwner } from './structured-mail-recheck'
 import type { MessageRow } from '../../db/orchestration-records'
 import type { OrchestrationDb } from '../../db/orchestration-db'
@@ -78,8 +78,10 @@ function scanUnread(
                 AND reply_to IS NULL AND (
                   from_handle NOT LIKE 'orca:%'
                   OR (from_handle = '${BOT_ITEM_MAIL_SENDER}'
-                      AND json_valid(payload)
-                      AND json_extract(payload, '$.routineSystemWake') = 1)
+                      AND NOT (id GLOB '${BOT_WISH_MAIL_PREFIX}*')
+                      AND CASE WHEN json_valid(payload) = 1
+                               THEN COALESCE(json_type(payload, '$.routineSystemWake') = 'true', 0)
+                               ELSE 0 END)
                 ))) AS action
          FROM messages
         WHERE to_handle = ? AND read = 0 AND sequence > ? AND delivered_at IS NULL`

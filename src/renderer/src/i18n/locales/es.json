@@ -36108,6 +36108,8 @@
         "title": "Ejecutar revisiones rutinarias en un chat nuevo"
       },
       "systemWakeThrottle": {
+        "detail": "Agrupa avisos de elementos En curso inactivos, recordatorios de preguntas sin responder y revisiones En espera. Nunca desactiva los avisos inactivos y los recordatorios de preguntas.",
+        "detailNever": "Los avisos de elementos En curso inactivos y los recordatorios de preguntas sin responder están desactivados. Las revisiones En espera siguen agrupándose cada 4 horas.",
         "hours": "{{hours}} horas",
         "never": "Nunca",
         "oneHour": "1 hora",

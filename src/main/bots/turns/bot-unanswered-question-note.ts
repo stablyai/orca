@@ -79,15 +79,34 @@ export function botUnansweredQuestionNote(
   const nextState: BotPersonTurnsState = emit
     ? { turns: nextTurns, lastRemindedAt: now, lastRemindedTurn: nextTurns }
     : { ...before, turns: nextTurns }
+  const remember = (state: BotPersonTurnsState): void => {
+    counts.delete(sessionId)
+    counts.set(sessionId, state)
+    if (counts.size > NEEDS_YOU_MEMO_MAX) {
+      counts.delete(counts.keys().next().value ?? '')
+    }
+  }
   return {
     text: emit ? noteText : '',
     turns: encodePersonTurnsState(nextState),
-    given: () => {
-      counts.delete(sessionId)
-      counts.set(sessionId, nextState)
-      if (counts.size > NEEDS_YOU_MEMO_MAX) {
-        counts.delete(counts.keys().next().value ?? '')
+    given: () => remember(nextState),
+    unsay: () => {
+      const current = counts.get(sessionId)
+      if (!current || current === nextState) {
+        remember(before)
+        return { personTurns: encodePersonTurnsState(before) }
       }
+      const sameReminder =
+        emit &&
+        current.lastRemindedAt === nextState.lastRemindedAt &&
+        current.lastRemindedTurn === nextState.lastRemindedTurn
+      const restored: BotPersonTurnsState = {
+        turns: Math.max(before.turns, current.turns - 1),
+        lastRemindedAt: sameReminder ? before.lastRemindedAt : current.lastRemindedAt,
+        lastRemindedTurn: sameReminder ? before.lastRemindedTurn : current.lastRemindedTurn
+      }
+      remember(restored)
+      return { personTurns: encodePersonTurnsState(restored) }
     }
   }
 }

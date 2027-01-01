@@ -41,6 +41,16 @@ export function BotItemsSettingsGroup({
 
   const throttleValue = bot.systemWakeThrottle ?? BOT_SYSTEM_WAKE_THROTTLE_DEFAULT_HOURS
   const throttleTitle = t('bots.settingsView.systemWakeThrottle.title', 'Batch item nudges every')
+  const throttleDetail =
+    throttleValue === 'never'
+      ? t(
+          'bots.settingsView.systemWakeThrottle.detailNever',
+          'Stale In progress nudges and unanswered-question reminders are off. Waiting check-backs still batch every 4 hours.'
+        )
+      : t(
+          'bots.settingsView.systemWakeThrottle.detail',
+          'Groups stale In progress nudges, unanswered-question reminders, and Waiting check-backs. Never turns off stale nudges and question reminders.'
+        )
   const throttleLabel = (choice: BotSystemWakeThrottle): string =>
     choice === 'never'
       ? t('bots.settingsView.systemWakeThrottle.never', 'Never')
@@ -86,6 +96,8 @@ export function BotItemsSettingsGroup({
       <SettingsInsetRow
         icon={<Clock />}
         title={throttleTitle}
+        detail={throttleDetail}
+        wrapDetail
         wrapEnd="select"
         end={
           <Select

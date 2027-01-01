@@ -183,8 +183,8 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
       }),
     isLookOpening: (botId, sessionId, clientMessageId) =>
       isRegisteredLookOpening(runtime, botId, sessionId, clientMessageId),
-    contextTokens: (sessionId) =>
-      extractContextTokens(getStructuredAgentSessionHost()?.latestContextUsage(sessionId))
+    contextTokens: async (sessionId) =>
+      extractContextTokens(await getStructuredAgentSessionHost()?.readLatestContextUsage(sessionId))
   })
   return {
     turnEnded: (sessionId, turnId, ended) => botTurnEnded(runtime, sessionId, turnId, ended),

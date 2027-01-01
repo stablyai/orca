@@ -35250,6 +35250,8 @@
         "title": "Executar verificações rotineiras em um novo chat"
       },
       "systemWakeThrottle": {
+        "detail": "Agrupa avisos de itens Em andamento parados, lembretes de perguntas sem resposta e verificações Aguardando. Nunca desativa os avisos parados e os lembretes de perguntas.",
+        "detailNever": "Os avisos de itens Em andamento parados e os lembretes de perguntas sem resposta estão desativados. As verificações Aguardando continuam agrupadas a cada 4 horas.",
         "hours": "{{hours}} horas",
         "never": "Nunca",
         "oneHour": "1 hora",

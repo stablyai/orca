@@ -1,3 +1,5 @@
+import type { AgentSessionContextUsage } from '#shared/agent-session/conversation-context/agent-session-context-usage'
+import { mergeLiveContextUsage } from '#shared/agent-session/conversation-context/structured-agent-session-context-usage'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { isJournalNeedsConversionError } from '../../agent-session-journal/journal-sql-failure'
 import {
@@ -427,7 +429,21 @@ export class StructuredAgentSessionHost {
   hasChildWorkOpen = this.clientDelivery.childWorkOpen
   publishPromptSuggestion: StructuredAgentSessionClientDelivery['subscribers']['promptSuggestions']['publish'] =
     (id, s) => this.clientDelivery.subscribers.promptSuggestions.publish(id, s)
-  latestContextUsage = (id: string) => this.clientDelivery.subscribers.contextUsage.latest(id)
+  /** Latest retained context usage for `sessionId` with any live mid-turn overlay applied. */
+  readLatestContextUsage = async (sessionId: string): Promise<AgentSessionContextUsage | null> => {
+    const live = this.clientDelivery.subscribers.contextUsage.latest(sessionId)
+    if (!this.sessions.get(sessionId) && !this.deps.store.getConversation(sessionId)) {
+      return live
+    }
+    const retained = await this.readJournal(sessionId, (reads) => reads.optionsContext(true))
+      .then((result) => result.contextUsage ?? null)
+      .catch(() => null)
+    if (!retained) {
+      return live
+    }
+    const merged = mergeLiveContextUsage(retained, live)
+    return merged.used || merged.window ? merged : null
+  }
   unsubscribe = (id: string, key: string): void => this.clientDelivery.subscribers.close(id, key)
 
   subscribeStatus = this.clientDelivery.subscribeStatus

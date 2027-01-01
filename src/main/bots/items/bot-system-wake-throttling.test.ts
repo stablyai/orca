@@ -25,7 +25,9 @@ import type { BotIdleDigestState } from './bot-idle-items-digest'
 import { botIdleItemsNote } from './bot-idle-items-note'
 import {
   formatFreshContextSystemWakePrompt,
-  shouldRouteItemWakeToFreshContext
+  sendRoutineItemWakeInFreshContext,
+  shouldRouteItemWakeToFreshContext,
+  wasFreshItemWakeSent
 } from './bot-item-fresh-wake'
 import type { BotItemBotActor, BotItemOwnerActor } from './bot-items-input'
 import type { BotItemRecord } from './bot-items-schema'
@@ -259,12 +261,65 @@ describe('stale-item digest batching, status/recency filtering, and throttle coo
     )
 
     // Withdrawn turn (`unsay`) restores prior persisted key cleanly.
-    expect(afterCooldown?.unsay?.()).toBe(persistedKey)
+    expect(afterCooldown?.unsay?.()).toEqual({ idleItems: persistedKey })
 
     // `never` (`cooldownMs: null`) disables nudges completely.
     expect(
       await botIdleItemsNote(new Map(), CHAT_A, null, read, { now: clock, cooldownMs: null })
     ).toBeNull()
+  })
+
+  it('preserves newer cooldown state when a slow read finishes empty after a newer digest ran', async () => {
+    const memo = new Map<string, BotIdleDigestState>()
+    const slowRead = Promise.withResolvers<{
+      items: readonly {
+        stop: number
+        number: number
+        title: string
+        status: 'working'
+        touchedAt: number
+      }[]
+      again: readonly number[]
+    }>()
+    const item = {
+      stop: 1,
+      number: 1,
+      title: '"Stale task"',
+      status: 'working' as const,
+      touchedAt: T0
+    }
+
+    // Turn 1 starts a slow read with no prior cooldown.
+    const turn1 = botIdleItemsNote(memo, CHAT_A, undefined, () => slowRead.promise, {
+      now: T0 + 5 * HOUR_MS,
+      cooldownMs: 4 * HOUR_MS
+    })
+
+    // Turn 2 completes first, delivers a digest at T1, and records the newer receipt.
+    const t1 = T0 + 5 * HOUR_MS + 1_000
+    const turn2 = await botIdleItemsNote(
+      memo,
+      CHAT_A,
+      undefined,
+      async () => ({ items: [item], again: [] }),
+      { now: t1, cooldownMs: 4 * HOUR_MS }
+    )
+    expect(turn2?.text).toContain('Stale task')
+    turn2?.given()
+
+    // Now the stale Turn 1 read resolves empty — it MUST NOT overwrite Turn 2's cooldown.
+    slowRead.resolve({ items: [], again: [] })
+    await turn1
+
+    // Turn 3 inside Turn 2's 4h cooldown window must NOT emit a duplicate digest.
+    const turn3 = await botIdleItemsNote(
+      memo,
+      CHAT_A,
+      turn2?.idleKey,
+      async () => ({ items: [item], again: [] }),
+      { now: t1 + HOUR_MS, cooldownMs: 4 * HOUR_MS }
+    )
+    expect(turn3).toBeNull()
   })
 
   it('suppresses commentless owner moves to Waiting or Needs you with no active linked work', () => {
@@ -349,7 +404,7 @@ describe('waiting check-back batching, routine mail coalescing, and urgent wake 
     expect(items.events(uid3, 0, 20).some((e) => e.actor.kind === 'orca')).toBe(true)
   })
 
-  it('coalesces routine automated ORCA:ITEMS mail while NEVER delaying owner comments, worker_done, ask, or escalations', async () => {
+  it('coalesces routine automated ORCA:ITEMS mail while NEVER delaying owner comments, plain-text payloads, worker_done, ask, or escalations', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     try {
       const mailbox = `orca_session_id:${CHAT_A}`
@@ -370,9 +425,55 @@ describe('waiting check-back batching, routine mail coalescing, and urgent wake 
       expect(
         await burst.waits(db, mailbox, CHAT_A, [db.inbox.getMessageById(routine.id)!], true)
       ).toBe(true)
+
+      // A second routine check-back stays held in the burst window.
+      db.messages.insertMessage({
+        from: BOT_ITEM_MAIL_SENDER,
+        to: mailbox,
+        type: 'status',
+        subject: 'Orca checked back again',
+        body: '- Item 2 has waited 3 days.',
+        payload: JSON.stringify({ routineSystemWake: true, botItems: [{ uid: 'u2', number: 2 }] }),
+        orcaAuthored: 'item-mail'
+      })
+      expect(await burst.holding(db, mailbox, CHAT_A)).toBe(true)
+
+      // An owner item comment omitting `routineSystemWake` breaks the burst wait immediately!
+      db.messages.insertMessage({
+        from: BOT_ITEM_MAIL_SENDER,
+        to: mailbox,
+        type: 'status',
+        subject: 'Your owner commented',
+        body: 'Ship it now.',
+        payload: JSON.stringify({ botItems: [{ uid: 'u2', number: 2, byPerson: true }] }),
+        orcaAuthored: 'item-mail'
+      })
+      expect(await burst.holding(db, mailbox, CHAT_A)).toBe(false)
       burst.end(mailbox)
 
-      // Urgent wake-ups MUST NOT wait even 1ms!
+      // Non-JSON plain-text payload from a non-Orca sender must never throw `malformed JSON`.
+      const plainSession = '33333333-3333-4333-8333-333333333333'
+      const plainMailbox = `orca_session_id:${plainSession}`
+      const plainMsg = db.messages.insertMessage({
+        from: 'dispatch:ctx_plain',
+        to: plainMailbox,
+        type: 'status',
+        subject: 'Progress note',
+        body: 'Working on step 2',
+        payload: 'plain text'
+      })
+      expect(
+        await burst.waits(
+          db,
+          plainMailbox,
+          plainSession,
+          [db.inbox.getMessageById(plainMsg.id)!],
+          true
+        )
+      ).toBe(true)
+      burst.end(plainMailbox)
+
+      // Urgent wake-ups MUST NOT wait even 1ms — each tested in its own isolated mailbox!
       const urgentCases = [
         {
           from: BOT_ITEM_MAIL_SENDER,
@@ -401,12 +502,21 @@ describe('waiting check-back batching, routine mail coalescing, and urgent wake 
           subject: 'Blocked on credentials',
           payload: undefined,
           orcaAuthored: undefined
+        },
+        {
+          from: 'dispatch:ctx_4',
+          type: 'handoff' as const,
+          subject: 'Handoff review',
+          payload: 'plain text handoff',
+          orcaAuthored: undefined
         }
       ]
-      for (const spec of urgentCases) {
+      for (const [index, spec] of urgentCases.entries()) {
+        const sessionId = `44444444-4444-4444-8444-44444444444${index}`
+        const caseMailbox = `orca_session_id:${sessionId}`
         const inserted = db.messages.insertMessage({
           from: spec.from,
-          to: mailbox,
+          to: caseMailbox,
           type: spec.type,
           subject: spec.subject,
           body: spec.subject,
@@ -414,7 +524,13 @@ describe('waiting check-back batching, routine mail coalescing, and urgent wake 
           ...(spec.orcaAuthored ? { orcaAuthored: spec.orcaAuthored } : {})
         })
         expect(
-          await burst.waits(db, mailbox, CHAT_A, [db.inbox.getMessageById(inserted.id)!], true)
+          await burst.waits(
+            db,
+            caseMailbox,
+            sessionId,
+            [db.inbox.getMessageById(inserted.id)!],
+            true
+          )
         ).toBe(false)
       }
     } finally {
@@ -657,5 +773,119 @@ describe('SOUL/MEMORY/topic/skill folding, unanswered reminders, context hint, a
     expect(
       formatFreshContextSystemWakePrompt({ subject: 'Orca checked back', body: '- Item 1' })
     ).toContain('running in a fresh chat')
+  })
+
+  it('dedupes fresh-context routine check-backs durably across host restarts before markMailSent', async () => {
+    const dbPath = join(dir, 'fresh-wake.sqlite')
+    let firstDb: OrchestrationDb | null = new OrchestrationDb(dbPath)
+    let secondDb: OrchestrationDb | null = null
+    try {
+      const bot = BotSchema.parse({
+        id: BOT_A,
+        name: 'Alpha',
+        hostId: 'local',
+        folder: 'alpha',
+        folderWorkspaceId: 'ws-alpha',
+        agent: 'claude',
+        avatar: null,
+        paused: false,
+        notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+        members: [],
+        slack: null,
+        linear: null,
+        github: null,
+        chatSessionId: CHAT_A,
+        systemWakeContext: 'new',
+        createdAt: T0,
+        updatedAt: T0
+      })
+      const item = items.get(addItem(BOT_A, CHAT_A, 'Wait check', 'waiting', T0))!
+      const owed = {
+        id: 42,
+        ownerBotId: BOT_A,
+        chatId: CHAT_A,
+        askedByChatId: null,
+        changes: [
+          {
+            item,
+            event: {
+              id: 42,
+              itemUid: item.uid,
+              kind: 'commented' as const,
+              actor: { kind: 'orca' as const, why: BOT_ITEM_WAITING_CHECK_BACK_WHY },
+              data: { text: 'Waited 3 days.' },
+              createdAt: T0
+            },
+            workIsFor: undefined
+          }
+        ]
+      }
+      const mail = { subject: 'Orca checked back', body: '- Item 1 has waited 3 days.' }
+      const messageId = 'msg_item_42'
+
+      // A definitive pre-delivery start failure discards the pending receipt so a retry recovers.
+      let attempts = 0
+      expect(
+        await sendRoutineItemWakeInFreshContext({
+          runtime: makeRuntime(),
+          db: firstDb,
+          bot,
+          owed,
+          mail,
+          messageId,
+          isFor: OWNER_ACTS_FOR,
+          startConversation: async () => {
+            attempts += 1
+            throw new Error('host shutting down')
+          }
+        })
+      ).toBe(false)
+      expect(attempts).toBe(1)
+      expect(wasFreshItemWakeSent(firstDb, messageId)).toBe(false)
+
+      // Next attempt succeeds and commits durable completion before markMailSent runs.
+      let starts = 0
+      const startOk = async (_target: typeof bot, input: { beforeDelivery?: () => boolean }) => {
+        input.beforeDelivery?.()
+        starts += 1
+        return { sessionId: `fresh-${starts}`, clientMessageId: messageId, fingerprint: 'fp' }
+      }
+      expect(
+        await sendRoutineItemWakeInFreshContext({
+          runtime: makeRuntime(),
+          db: firstDb,
+          bot,
+          owed,
+          mail,
+          messageId,
+          isFor: OWNER_ACTS_FOR,
+          startConversation: startOk
+        })
+      ).toBe(true)
+      expect(starts).toBe(1)
+      expect(wasFreshItemWakeSent(firstDb, messageId)).toBe(true)
+
+      // Simulate restart before markMailSent: reopen SQLite with fresh in-memory state.
+      firstDb.close()
+      firstDb = null
+      secondDb = new OrchestrationDb(dbPath)
+      expect(wasFreshItemWakeSent(secondDb, messageId)).toBe(true)
+      expect(
+        await sendRoutineItemWakeInFreshContext({
+          runtime: makeRuntime(),
+          db: secondDb,
+          bot,
+          owed,
+          mail,
+          messageId,
+          isFor: OWNER_ACTS_FOR,
+          startConversation: startOk
+        })
+      ).toBe(true)
+      expect(starts).toBe(1)
+    } finally {
+      firstDb?.close()
+      secondDb?.close()
+    }
   })
 })

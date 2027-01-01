@@ -251,7 +251,7 @@ async function mailBotItemChanges(
   if (
     db.inbox.getMessageById(id) ||
     notedSelfEchoes.get(db)?.has(owed.id) ||
-    wasFreshItemWakeSent(db, owed.id)
+    wasFreshItemWakeSent(db, id)
   ) {
     return true
   }
@@ -265,7 +265,15 @@ async function mailBotItemChanges(
     return true
   }
   if (shouldRouteItemWakeToFreshContext(bot, owed.changes)) {
-    return sendRoutineItemWakeInFreshContext(runtime, db, bot, owed, mail, id, isFor)
+    return sendRoutineItemWakeInFreshContext({
+      runtime,
+      db,
+      bot,
+      owed,
+      mail,
+      messageId: id,
+      isFor
+    })
   }
   const selfEcho = isSameBotSelfEcho(bot.id, owed.changes)
   // Before the recipient is chosen: a retried send settles again (skips only move forward), and no
