@@ -14,6 +14,7 @@ import { MobilePairingLocalPathSwitch } from './MobilePairingLocalPathSwitch'
 import { useMobilePairingRelayLocalPath } from './use-mobile-pairing-relay-local-path'
 import { MobileRelayMintFailureNotice } from './mobile-relay-mint-failure-notice'
 import { WindowsFirewallNotice } from './WindowsFirewallNotice'
+import { PAIRING_QR_QUIET_ZONE_PX } from '#shared/remote-runtime/pairing/mobile-pairing-qr'
 import type { MobilePairingConnectionMode } from '#shared/remote-runtime/pairing/mobile-pairing-connection-mode'
 import type { MobileRelayMintFailure } from '#shared/remote-runtime/relay/mobile-relay-mint-failure'
 import { i18n, translate } from '@/i18n/i18n'
@@ -68,11 +69,9 @@ function emptyPairingQrMessage(
   )
 }
 
-/** White the encoders leave on each side of the code. */
-const QR_QUIET_ZONE_PX = 8
 const MAX_ENLARGED_QR_PX = 256
 
-/** A short desktop code is drawn at 3px per square instead of its 2px: still whole pixels (#15058), easier to scan. */
+/** A short code is drawn at 3px per square instead of its 2px: still whole pixels (#15058), easier to scan. */
 function pairingQrLayout(
   size: number
 ): React.CSSProperties &
@@ -80,7 +79,7 @@ function pairingQrLayout(
   const scale = size * 1.5 <= MAX_ENLARGED_QR_PX ? 1.5 : 1
   return {
     '--mp-pairing-qr-image-size': `${size * scale}px`,
-    '--mp-pairing-qr-quiet-zone': `${QR_QUIET_ZONE_PX * scale}px`
+    '--mp-pairing-qr-quiet-zone': `${PAIRING_QR_QUIET_ZONE_PX * scale}px`
   }
 }
 
