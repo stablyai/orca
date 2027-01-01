@@ -2,7 +2,7 @@ import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent
 import { agentSessionPromptQuestions } from '#shared/agent-session/requests/prompts/agent-session-question-answer'
 import { chatApprovalFromJournal } from '#shared/native-chat/input/native-chat-interactive-prompt'
 import { approvalDeclineOptionId } from '#shared/agent-session/requests/prompts/agent-session-approval-decline'
-import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
+import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
 import type { NativeChatApprovalJournalSay } from '#shared/native-chat/input/approvals/native-chat-approval-journal-copy'
 import { mobileNativeChatPromptDraftKey } from './mobile-native-chat-prompt-drafts'
 import type { MobileChatPermission } from './mobile-native-chat-permission'
@@ -66,6 +66,7 @@ function decodePromptToken(value: string): PromptTokenPayload | null {
 
 export type StructuredPermissionContext = {
   agent?: string | null
+  agentName?: string
   appendComposerText?: unknown
   hostSupport?: { promptCancel?: boolean } | null
   /** The chat on its host, which keeps a note typed on the card. */
@@ -95,7 +96,7 @@ export function projectStructuredPermission(
     typeof context === 'string' ? context : context?.appendComposerText ? context.agent : null
   // Only a chat's own card offers the reply field, which names its agent.
   const optionId = replyAgent ? approvalDeclineOptionId(prompt.body) : null
-  const sessionKey = typeof context === 'object' ? context?.sessionKey : undefined
+  const { sessionKey, agentName } = (typeof context === 'object' && context) || {}
   // Claude and Pi prompt-cancel routes only dismiss approvals without stopping the turn.
   const cancelDismissesOnly =
     typeof context === 'object' &&
@@ -115,7 +116,7 @@ export function projectStructuredPermission(
       })
     })),
     ...(replyAgent && optionId !== null
-      ? { declineWords: { optionId, agentLabel: tuiAgentDisplayName(replyAgent) ?? replyAgent } }
+      ? { declineWords: { optionId, agentLabel: agentName ?? mobileTuiAgentLabel(replyAgent) } }
       : {}),
     ...(cancelDismissesOnly ? { cancelDismissesOnly: true as const } : {}),
     ...promptDraftKey(sessionKey, prompt)
