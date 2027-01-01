@@ -7,6 +7,7 @@ import type {
   WorkspaceViewOptionKey
 } from '../../../../src/shared/workspace-view/workspace-view-options'
 import type { WorktreeCardProperty } from '../../../../src/shared/ui-chrome/ui-chrome-types'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
@@ -130,13 +131,13 @@ function ProjectsPage({ model }: WorkspaceOptionProps) {
   const t = useMobileTranslation()
   const { settings } = model
   const [query, setQuery] = useState('')
-  const needle = toComposedSearchQuery(query.trim())
+  const needle = toComposedSearchQuery(foldSearchText(query.trim()))
   const selected = model.view.filters.filterRepoIds
   const repos = model.uniqueRepos.filter(
     (repo) =>
       !needle.lower ||
       [repo.name, ...repo.names].some((name) =>
-        includesComposedSearchText(name.toLowerCase(), needle)
+        includesComposedSearchText(foldSearchText(name), needle)
       )
   )
   return (
