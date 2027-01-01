@@ -15,8 +15,8 @@ import {
   type BrowserTabCreateFocusResolution
 } from './browser-tab-create-publication'
 import { browserSessionRegistry } from '../../../browser/sessions/profiles/browser-session-registry'
-import { BrowserError } from '../../../browser/browser-error'
-import { waitForTabRegistration } from '../../../browser/guest-lifecycle/browser-tab-registration-wait'
+import { BrowserError, BrowserPageDroppedError } from '../../../browser/browser-error'
+import { waitForWindowTabRegistration } from './browser-target-window'
 import type { RuntimeBrowserCommandHost } from '../commands/browser-command-contracts'
 import type { RuntimeBrowserCommandTargets } from '../commands/browser-command-targets'
 import {
@@ -204,8 +204,11 @@ export class RuntimeBrowserTabCreation {
     // Wait for operability, but retain the created id if mounting times out.
     if (params.waitForRegistration !== false) {
       try {
-        await waitForTabRegistration(browserPageId)
-      } catch {
+        await waitForWindowTabRegistration(this.host, browserPageId)
+      } catch (error) {
+        if (error instanceof BrowserPageDroppedError) {
+          throw error
+        }
         // Later commands report a clear error if the created tab never mounts.
       }
     }

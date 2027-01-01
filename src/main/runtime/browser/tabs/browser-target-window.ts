@@ -1,3 +1,6 @@
+import { BrowserPageDroppedError } from '../../../browser/browser-error'
+import { onBrowserWindowReload } from '../../../browser/guest-lifecycle/browser-main-window-readiness'
+import { waitForTabRegistration } from '../../../browser/guest-lifecycle/browser-tab-registration-wait'
 import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
@@ -132,6 +135,32 @@ async function resolveReadyBrowserTargetWindowId(
       waitForMainWindowReady
     })
   ).windowId
+}
+
+/** Waits for a window to register the page; a closed page rejects. `mount` asks again after a move or a reload. */
+export async function waitForWindowTabRegistration(
+  host: Pick<BrowserTargetWindowHost, 'ownerWindowKeyForBrowserTarget'>,
+  browserPageId: string,
+  mount?: () => Promise<void>
+): Promise<void> {
+  for (;;) {
+    const stopWatching = mount && onBrowserWindowReload(() => void mount().catch(() => {}))
+    try {
+      return await waitForTabRegistration(browserPageId)
+    } catch (error) {
+      if (!(error instanceof BrowserPageDroppedError)) {
+        throw error
+      }
+      const target = { browserPageId, onlyListed: true }
+      const windowKey = (await host.ownerWindowKeyForBrowserTarget?.(target)) ?? null
+      if (windowKey === null || windowKey === error.windowKey) {
+        throw error
+      }
+      await mount?.()
+    } finally {
+      stopWatching?.()
+    }
+  }
 }
 
 /** Window-routed browser renderer notifications and view wakeups for a command target host. */

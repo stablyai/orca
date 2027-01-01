@@ -132,7 +132,9 @@ export function resolveBrowserTargetOwnerWindowKey(
   }
   const { windowOwnership } = runtime.parts.window
   if (!windowOwnership.hasNonMainOwners()) {
-    return MAIN_WINDOW_KEY
+    const gone =
+      target.onlyListed && pageId && !runtime.parts.tabs.findWorkspaceForBrowserPage(pageId)
+    return gone ? null : MAIN_WINDOW_KEY
   }
   const { groups } = windowOwnership
   const nonMainForWt = worktreeId ? nonMainClaimsForWorktree(windowOwnership, worktreeId) : []

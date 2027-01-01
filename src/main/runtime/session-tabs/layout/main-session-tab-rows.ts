@@ -3,6 +3,7 @@
 
 import type { RuntimeMobileSessionSnapshotTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { BrowserPageInventoryEntry } from '#shared/browser/runtime/browser-page-inventory'
 import { isTerminalLeafId, makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { isValidTerminalTabId } from '#shared/workspace-layout/terminal-surfaces/terminal-tab-id'
 import type { WindowWorkspaceView } from '#shared/workspace-layout/workspace-layout-reported-view'
@@ -131,9 +132,41 @@ export function withMainRowFacts(
       ![row.id, ...browserIds(row)].some((id) => listed.has(id)) &&
       facts.keepsRuntimePage(row)
   )
-  const inventory = facts.windowView?.browserPageInventory
+  const reported = facts.windowView?.browserPageInventory
+  const elsewhere = new Set<string | null>(facts.windowView?.browserPagesElsewhere)
+  const inventory =
+    reported &&
+    withOpeningPages(reported, tabs, (row) => elsewhere.has(row.browserPageId) || runtimeRuns(row))
   const rows = { ...projected, tabs, ...(inventory ? { browserPageInventory: inventory } : {}) }
   return kept.length > 0 && facts.held ? withRuntimePages(rows, facts.held, kept) : rows
+}
+
+/** The window's pages plus those main's rows list before the window reports them: opening, not gone. */
+function withOpeningPages(
+  reported: BrowserPageInventoryEntry[],
+  tabs: readonly RuntimeMobileSessionSnapshotTab[],
+  runsElsewhere: (row: BrowserRow) => boolean
+): BrowserPageInventoryEntry[] {
+  const known = new Set(reported.map((page) => page.browserPageId))
+  const opening = tabs.flatMap((row) =>
+    row.type === 'browser' &&
+    row.browserPageId &&
+    !known.has(row.browserPageId) &&
+    !runsElsewhere(row)
+      ? [
+          {
+            browserPageId: row.browserPageId,
+            browserWorkspaceId: row.browserWorkspaceId,
+            title: row.title,
+            url: row.url,
+            profileId: row.browserProfileId ?? null,
+            loadError: row.loadError ?? null,
+            certificateFailure: row.certificateFailure ?? null
+          }
+        ]
+      : []
+  )
+  return opening.length > 0 ? [...reported, ...opening] : reported
 }
 
 /** Runtime pages after the row they followed in the held rows (first when none), as placeInMainGroups places them, in the group they stood in (else the active one). */

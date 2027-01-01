@@ -15,6 +15,13 @@ const watchedById = new Map<number, WatchedEntry>()
 let watchedWindow: BrowserWindow | null = null
 let readyWindow: BrowserWindow | null = null
 const waiters = new Set<(window: BrowserWindow | null) => void>()
+const reloadListeners = new Set<() => void>()
+
+/** Calls back whenever a window drops its document, and with it every page it was still opening. */
+export function onBrowserWindowReload(listener: () => void): () => void {
+  reloadListeners.add(listener)
+  return () => void reloadListeners.delete(listener)
+}
 
 /** Tracks when a full window's renderer accepts browser tab requests (reset on navigation/crash). */
 export function watchBrowserWindowReadiness(
@@ -55,6 +62,10 @@ export function watchBrowserWindowReadiness(
       readyWindow = null
     }
   }
+  const onNavigate = (): void => {
+    reset()
+    reloadListeners.forEach((listener) => listener())
+  }
   const onCrash = (): void => {
     reset()
     if (!isMain) {
@@ -76,7 +87,7 @@ export function watchBrowserWindowReadiness(
       window.off?.('closed', cleanup)
     }
     if (!contents.isDestroyed?.()) {
-      contents.off?.('did-navigate', reset)
+      contents.off?.('did-navigate', onNavigate)
       contents.off?.('render-process-gone', onCrash)
       contents.off?.('destroyed', cleanup)
       contents.ipc.removeListener?.(TAB_REQUESTS_READY_CHANNEL, onReady)
@@ -84,7 +95,7 @@ export function watchBrowserWindowReadiness(
   }
   entry.cleanup = cleanup
   contents.ipc.on(TAB_REQUESTS_READY_CHANNEL, onReady)
-  contents.on('did-navigate', reset)
+  contents.on('did-navigate', onNavigate)
   contents.on('render-process-gone', onCrash)
   window.once?.('closed', cleanup)
   contents.once?.('destroyed', cleanup)
