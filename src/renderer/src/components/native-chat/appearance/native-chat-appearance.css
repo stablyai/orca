@@ -198,24 +198,6 @@
   }
 }
 
-/* The line sits under the last row, also on a page too short to reach the end room above the message box. */
-[data-transcript-controls] {
-  anchor-scope: --native-chat-rows;
-}
-
-[data-native-chat-transcript-column] {
-  anchor-name: --native-chat-rows;
-}
-
-@supports (top: anchor(--native-chat-rows bottom)) {
-  .native-chat-latest-loading {
-    position-anchor: --native-chat-rows;
-    /* An anchor trails its scroller by a frame, so never below the end room. */
-    top: min(anchor(bottom) + 4px, 100% - var(--native-chat-end-room) + 4px);
-    bottom: auto;
-  }
-}
-
 /* Registered so find reads the fade as px. */
 @property --native-chat-dock-fade {
   syntax: '<length>';
@@ -244,6 +226,13 @@
 [data-native-chat-scroll]:has(> .native-chat-transcript-inset) {
   --native-chat-dock-gap: calc(var(--spacing) * 2);
   height: calc(100% + var(--native-chat-dock-gap));
+}
+
+/* The loading line stands where the fade would dim it, so the fade keeps to the gap below. */
+[data-native-chat-scroll]:has(
+  > .native-chat-transcript-inset > [data-native-chat-latest-loading]:not(:empty)
+) {
+  --native-chat-dock-fade: var(--native-chat-dock-gap);
 }
 
 /* As does a bot item's comment box below its page. */

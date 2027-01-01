@@ -502,14 +502,24 @@ it('redacts a password after a Chinese, Japanese or Korean label or a fullwidth 
     ['入力トークン：1200、出力トークン：3,400。', '入力トークン：1200、出力トークン：3,400。'],
     ['密码：“demo not real\nnext line', '密码=[redacted]\nnext line'],
     ['密码：「demo’s not real」 x', '密码=[redacted] x'],
-    ['open /tmp/a，密码：「demo’s not real」 x', 'open [redacted-path]password=[redacted] x']
+    ['open /tmp/a，密码：「demo’s not real」 x', 'open [redacted-path]password=[redacted] x'],
+    ['密码： token ： demo-not-real x', '密码=[redacted] x'],
+    ['API 키: token ： demo-not-real x', 'API 키=[redacted] x'],
+    ['API キー：demo-not-real x', 'API キー=[redacted] x'],
+    ['APIキー：demo-not-real x', 'APIキー=[redacted] x'],
+    ['API 키: demo-not-real x', 'API 키=[redacted] x'],
+    ['api키: demo-not-real x', 'api키=[redacted] x'],
+    ['open /Users/ada/a,API 키: demo-not-real x', 'open [redacted-path]API 키=[redacted] x'],
+    ['open /Users/ada/a,암호 문구: demo-not-real x', 'open [redacted-path]암호 문구=[redacted] x'],
+    ['open /tmp/a,密码：「demo,API キー：‘not’real x', 'open [redacted-path]password=[redacted]']
   ]) {
     expect(sanitizeCrashReportString(input)).toBe(expected)
   }
 })
 
 it('leaves prose about passwords alone when no colon or equals sign follows the label', () => {
-  const prose = '忘记密码后页面卡死，密码错误。パスワードを忘れた。비밀번호 오류'
+  const prose =
+    '忘记密码后页面卡死，密码错误。パスワードを忘れた。비밀번호 오류. API キーの設定、API 키 관리、APIキー数：3'
   expect(sanitizeCrashReportString(prose)).toBe(prose)
 })
 
