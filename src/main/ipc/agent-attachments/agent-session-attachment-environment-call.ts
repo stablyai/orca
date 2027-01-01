@@ -17,7 +17,7 @@ export const ATTACHMENT_CALL_TIMEOUT_MS = 30_000
 
 type AttachmentCallContext = AgentSessionAttachmentUploadTarget & {
   userDataPath: string
-  /** Whether a window's own document asked, which a teammate view answers only. */
+  /** Whether a window's own document asked; a teammate view answers nothing else. */
   fromWindow: boolean
   signal?: AbortSignal
 }
