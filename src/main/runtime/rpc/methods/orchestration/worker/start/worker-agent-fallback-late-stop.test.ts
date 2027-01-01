@@ -87,6 +87,38 @@ describe('a stop that arrives while a worker moves to a fallback agent', () => {
     }
   )
 
+  it('starts no further agent when the replacement of a worker someone stopped fails to start', async () => {
+    const fixture = createWorkerReleaseFixture()
+    db = fixture.db
+    workerHandles(fixture)
+    const first = await startWithFallback(fixture, { fallbackAgents: ['claude', 'gemini'] })
+    const dispatch = fixture.db.dispatches.getDispatchContextById(first.dispatchId)!
+    const plan = planWorkerAgentFallback(fixture.db, dispatch, limitedStop())!
+    vi.mocked(fixture.runtime.parts.input.waitForTerminal).mockImplementationOnce(
+      async (handle) => {
+        await stopWorkerAndHelpers(fixture.runtime, first.dispatchId, undefined)
+        return { handle, condition: 'tui-idle', satisfied: false, status: 'exited', exitCode: 1 }
+      }
+    )
+    await moveWorkerToFallbackAgent(fixture.runtime, {
+      ...plan,
+      report: () => true,
+      deliver: (write) => write()
+    })
+    const latest = () => fixture.db.dispatches.getDispatchContext(first.taskId)!.id
+    const replacement = latest()
+    expect(replacement).not.toBe(first.dispatchId)
+    // The failed replacement's own move ends in its usual report.
+    await vi.waitFor(() =>
+      expect(
+        fixture.db.db
+          .prepare(`SELECT id FROM messages WHERE payload LIKE '%"dispatchId":"' || ? || '"%'`)
+          .all(replacement)
+      ).toHaveLength(1)
+    )
+    expect(latest()).toBe(replacement)
+  })
+
   it('answers a newer stop later when its Dispatch cannot be read as the retry settles', async () => {
     const fixture = createWorkerReleaseFixture()
     db = fixture.db

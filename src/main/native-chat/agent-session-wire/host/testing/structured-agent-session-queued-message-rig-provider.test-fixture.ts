@@ -327,6 +327,8 @@ export type RigSendOptions = {
   origin?: AgentJournalMessageItem['origin']
   asker?: AgentJournalMessageItem['asker']
   typedBy?: AgentJournalMessageItem['typedBy']
+  quoted?: AgentJournalMessageItem['quoted']
+  skills?: AgentJournalMessageItem['skills']
   carried?: Readonly<Record<string, string>>
   optionsAgent?: 'claude' | 'codex'
   targetSelection?: StructuredAgentSessionTargetSelection
@@ -347,6 +349,8 @@ export function rigMessage(text: string, options?: RigSendOptions): AgentJournal
     ...(options?.from ? { from: options.from } : {}),
     ...(options?.origin ? { origin: options.origin } : {}),
     ...(options?.asker ? { asker: options.asker } : {}),
-    ...(options?.typedBy ? { typedBy: options.typedBy } : {})
+    ...(options?.typedBy ? { typedBy: options.typedBy } : {}),
+    ...(options?.quoted ? { quoted: options.quoted } : {}),
+    ...(options?.skills ? { skills: options.skills } : {})
   }
 }

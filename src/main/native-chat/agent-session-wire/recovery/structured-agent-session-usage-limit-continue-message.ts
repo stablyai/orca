@@ -12,6 +12,7 @@ import {
   type HostUsageLimitCut,
   type SwitchReset
 } from './structured-agent-session-usage-limit-chain'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { HostUnresponsiveCut } from '../../agent-session-journal/journal-sql-unresponsive-cut'
 
 /** Opens the next agent's first turn when the chat's agent never took a send; the held send follows. */
@@ -21,6 +22,14 @@ export const FALLBACK_REFUSED_SEND_MESSAGE =
 /** Opens the next agent's first turn with the send its previous agent never took, carried after it. */
 export const FALLBACK_REFUSED_SEND_CARRIED_MESSAGE =
   'This chat moved to you because its previous agent could not start. The message it could not take follows.'
+
+/** The carried message's quoted spans, moved past the notice and the line break `messageWords` joins it by. */
+function quotedAfterNotice(
+  quoted: NonNullable<AgentJournalMessageItem['quoted']>
+): AgentJournalMessageItem['quoted'] {
+  const by = FALLBACK_REFUSED_SEND_CARRIED_MESSAGE.length + 1
+  return quoted.map(([start, end]) => [start + by, end + by] as const)
+}
 
 /** An automatic continue of a usage-limit cut; it claims the connector requests the cut owes. */
 export async function usageLimitContinueMutation(input: {
@@ -55,7 +64,9 @@ export async function usageLimitContinueMutation(input: {
           ? [{ type: 'text', text: FALLBACK_REFUSED_SEND_CARRIED_MESSAGE }, ...carry.blocks]
           : [{ type: 'text', text: FALLBACK_REFUSED_SEND_MESSAGE }],
         ...(carry?.card ? { carriedCards: [carry.card] } : {}),
-        ...(carry?.askers ? { carriedAskers: carry.askers } : {})
+        ...(carry?.askers ? { carriedAskers: carry.askers } : {}),
+        ...(carry?.skills ? { skills: carry.skills } : {}),
+        ...(carry?.quoted ? { quoted: quotedAfterNotice(carry.quoted) } : {})
       },
       ...(input.targetSelection ? { targetSelection: input.targetSelection } : {})
     })

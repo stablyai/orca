@@ -23,6 +23,8 @@ export type WorkerAgentFallbackMove = {
   presence?: WorkerStopPresence
   trigger: WorkerFallbackTrigger
   fromAgent: string | null
+  /** The worker this one itself replaced; a stop of that one ends the chain. */
+  movedFrom?: string
   /** Entries to try in order; each one that starts keeps the rest as its own list. */
   candidates: WorkerFallbackEntry[]
   /** Every agent the Task ran on before this move, the stopped worker's last. */
@@ -40,7 +42,9 @@ const RecordedFallback = lazyZodSchema(() =>
     terminal: z.string().nullish(),
     fallbackAgents: z.array(z.string()).nullish(),
     fallbackEntries: z.array(z.unknown()).nullish(),
-    agentFallback: z.looseObject({ ran: z.array(z.string()) }).nullish()
+    agentFallback: z
+      .looseObject({ ran: z.array(z.string()), fromDispatchId: z.string().nullish() })
+      .nullish()
   })
 )
 
@@ -84,6 +88,9 @@ export function planWorkerAgentFallback(
     dispatch,
     stop,
     ...(presence ? { presence } : {}),
+    ...(recorded?.agentFallback?.fromDispatchId
+      ? { movedFrom: recorded.agentFallback.fromDispatchId }
+      : {}),
     trigger,
     fromAgent,
     candidates: [decision.next, ...decision.remaining],

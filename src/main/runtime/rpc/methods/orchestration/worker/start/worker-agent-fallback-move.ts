@@ -40,7 +40,7 @@ export async function moveWorkerToFallbackAgent(
   runtime: OrcaRuntimeService,
   move: WorkerAgentFallbackMove
 ): Promise<void> {
-  const stops = watchReplacedWorkerStops(runtime, move.dispatch.id)
+  const stops = watchReplacedWorkerStops(runtime, move.dispatch.id, move.movedFrom)
   try {
     await moveUnlessStopped(runtime, move, stops.cancelled)
   } finally {

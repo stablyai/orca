@@ -31,6 +31,9 @@ export type HostUnresponsiveCut = HostUsageLimitCut & {
     card?: AgentJournalCarriedCard
     /** Who asked it, unless the owner did: the turn that carries it acts for them. */
     askers?: AgentJournalMessageItem['carriedAskers']
+    /** As on the message: spans of its own words, before the move's notice shifts them. */
+    quoted?: AgentJournalMessageItem['quoted']
+    skills?: AgentJournalMessageItem['skills']
   }
 }
 

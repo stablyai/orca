@@ -251,7 +251,7 @@ describe('bot agent fallback on a usage limit', () => {
     const candidates = (isWorker: boolean) =>
       createBotAgentFallback({
         botOfRecord: () => botOf(),
-        bots: { update: async () => botOf() },
+        bots: { update: async () => botOf(), agentChanges: () => 0 },
         isWorker: () => isWorker
       }).fallback.candidates(homeRecord('claude'))
     expect(candidates(false).map(({ agent }) => agent)).toContain('codex')

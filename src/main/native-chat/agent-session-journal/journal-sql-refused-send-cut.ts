@@ -120,7 +120,12 @@ function refusedCarry(
   }
   const carryOf = (body: AgentJournalMessageItem) => {
     const askers = carriedMessageAskers([body])
-    return { blocks: body.blocks, ...(askers.length > 0 ? { askers } : {}) }
+    return {
+      blocks: body.blocks,
+      ...(askers.length > 0 ? { askers } : {}),
+      ...(body.quoted ? { quoted: body.quoted } : {}),
+      ...(body.skills ? { skills: body.skills } : {})
+    }
   }
   const target = { sessionId: state.scope.sessionId, epoch: state.scope.epoch }
   const cardId = submission.keptAsQueuedMessageId ?? submission.clientMessageId

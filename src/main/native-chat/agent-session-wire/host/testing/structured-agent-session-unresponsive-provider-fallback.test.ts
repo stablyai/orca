@@ -30,6 +30,7 @@ import { eventually } from './structured-agent-session-queued-message-rig-provid
 import { FALLBACK_RETRY_MS } from '../../recovery/structured-agent-session-unresponsive-retry'
 import { moveBotChatOffUnresponsiveAgent } from '../../../../bots/bot-agent-fallback'
 import { ChatWorkerMoves } from '../../../../runtime/orchestration/workers/turn-stops/chat-worker-move'
+import { messageWords } from '#shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import { FALLBACK_REFUSED_SEND_CARRIED_MESSAGE } from '../../recovery/structured-agent-session-usage-limit-continue-message'
 
 const ORDER: readonly StructuredAgentId[] = ['claude', 'codex']
@@ -585,6 +586,25 @@ it.each([
     await host.usageLimitContinue.fallback.moveUnresponsive(SESSION, { refusedSend: id })
   ).toBe('sent')
   expect((await pendingBody(journal))?.carriedAskers).toEqual(askers)
+})
+
+it('keeps a refused message’s quoted words and picked skills on the move that carries it', async () => {
+  const { journal, host } = await botChat()
+  const skills = [{ name: 'review', path: '/skills/review/SKILL.md' }]
+  const id = await refusedSend(START_FAILED, {
+    internal: true,
+    personsMessage: true,
+    quoted: [[5, 12]],
+    skills
+  })
+
+  expect(
+    await host.usageLimitContinue.fallback.moveUnresponsive(SESSION, { refusedSend: id })
+  ).toBe('sent')
+  const body = await pendingBody(journal)
+  const words = messageWords(body!)
+  expect(body?.quoted?.map(([start, end]) => words.slice(start, end))).toEqual(['on this'])
+  expect(body?.skills).toEqual(skills)
 })
 
 it('tries the next agent with the refused message, still its sender’s, when the first switch fails', async () => {
