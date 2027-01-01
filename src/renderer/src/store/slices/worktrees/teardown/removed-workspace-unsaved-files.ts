@@ -104,7 +104,7 @@ export function flushRetiredHostEdits(state: AppState, removed: ReadonlySet<stri
   )
 }
 
-function workspaceLabel(s: AppState, worktreeId: string): string {
+export function workspaceLabel(s: AppState, worktreeId: string): string {
   const worktree = findFirstIndexedWorktree(selectWorktreesByRepo(s) ?? {}, worktreeId)
   const scope = parseWorkspaceKey(worktreeId)
   const folder =
