@@ -29,7 +29,7 @@ function readTable(view: DataView, box: Mp4BoxSlice, rowSize: number): Mp4Table 
   return rowsStart + rowCount * rowSize > box.end ? null : { rowCount, rowsStart }
 }
 
-function readSampleSizes({ view }: Mp4Bytes, stsz: Mp4BoxSlice): Uint32Array | null {
+function readSampleSizes(view: DataView, stsz: Mp4BoxSlice): Uint32Array | null {
   if (stsz.end - stsz.dataStart < 12) {
     return null
   }
@@ -38,30 +38,28 @@ function readSampleSizes({ view }: Mp4Bytes, stsz: Mp4BoxSlice): Uint32Array | n
   if (sampleCount === 0 || sampleCount > MAX_SAMPLES_PER_TRACK) {
     return null
   }
+  const sampleSizes = new Uint32Array(sampleCount)
   if (defaultSize > 0) {
-    return new Uint32Array(sampleCount).fill(defaultSize)
+    return sampleSizes.fill(defaultSize)
   }
   const sizesStart = stsz.dataStart + 12
   if (sizesStart + sampleCount * 4 > stsz.end) {
     return null
   }
-  const sampleSizes = new Uint32Array(sampleCount)
   for (let i = 0; i < sampleCount; i += 1) {
     sampleSizes[i] = view.getUint32(sizesStart + i * 4, false)
   }
   return sampleSizes
 }
 
-function readChunkOffsets({ bytes, view }: Mp4Bytes, stbl: Mp4BoxSlice): Float64Array | null {
-  const co64 = findBox(bytes, stbl.dataStart, stbl.end, 'co64')
-  const box = co64 ?? findBox(bytes, stbl.dataStart, stbl.end, 'stco')
-  const table = box && readTable(view, box, co64 ? 8 : 4)
+function readChunkOffsets(view: DataView, box: Mp4BoxSlice, is64: boolean): Float64Array | null {
+  const table = readTable(view, box, is64 ? 8 : 4)
   if (!table || table.rowCount === 0) {
     return null
   }
   const chunkOffsets = new Float64Array(table.rowCount)
   for (let i = 0; i < table.rowCount; i += 1) {
-    const offset = co64
+    const offset = is64
       ? readU64Safe(view, table.rowsStart + i * 8)
       : view.getUint32(table.rowsStart + i * 4, false)
     if (offset === null) {
@@ -74,14 +72,13 @@ function readChunkOffsets({ bytes, view }: Mp4Bytes, stbl: Mp4BoxSlice): Float64
 
 /** Each sample's place in the file: samples follow each other inside a chunk. */
 function locateSamples(
-  { bytes, view }: Mp4Bytes,
-  stbl: Mp4BoxSlice,
+  view: DataView,
+  stsc: Mp4BoxSlice,
   sampleSizes: Uint32Array,
   chunkOffsets: Float64Array,
   fileSize: number
 ): Float64Array | null {
-  const stsc = findBox(bytes, stbl.dataStart, stbl.end, 'stsc')
-  const runs = stsc && readTable(view, stsc, 12)
+  const runs = readTable(view, stsc, 12)
   if (!runs || runs.rowCount === 0) {
     return null
   }
@@ -251,10 +248,17 @@ export function parseTrackSampleTable(
 ): Mp4SampleTable | null {
   const file: Mp4Bytes = { bytes, view }
   const stsz = findBox(bytes, stbl.dataStart, stbl.end, 'stsz')
-  const sampleSizes = stsz && readSampleSizes(file, stsz)
-  const chunkOffsets = sampleSizes && readChunkOffsets(file, stbl)
+  const stsc = findBox(bytes, stbl.dataStart, stbl.end, 'stsc')
+  const co64 = findBox(bytes, stbl.dataStart, stbl.end, 'co64')
+  const chunkBox = co64 ?? findBox(bytes, stbl.dataStart, stbl.end, 'stco')
+  // Refuse a track that lacks a table before expanding another: each can take megabytes on a phone.
+  if (!stsz || !stsc || !chunkBox) {
+    return null
+  }
+  const sampleSizes = readSampleSizes(view, stsz)
+  const chunkOffsets = sampleSizes && readChunkOffsets(view, chunkBox, Boolean(co64))
   const sampleOffsets =
-    chunkOffsets && locateSamples(file, stbl, sampleSizes, chunkOffsets, fileSize)
+    chunkOffsets && locateSamples(view, stsc, sampleSizes, chunkOffsets, fileSize)
   if (!sampleOffsets) {
     return null
   }
@@ -268,8 +272,11 @@ export function parseTrackSampleTable(
   if (composition && kind === 'video' && edit.editMediaTime > 0) {
     composition = shiftCompositionOffsets(composition, times.sampleDts, edit.editMediaTime)
   }
+  if (!composition) {
+    return null
+  }
   const keyframes = kind === 'video' ? readKeyframes(file, stbl, sampleCount) : new Uint32Array(0)
-  if (!composition || !keyframes) {
+  if (!keyframes) {
     return null
   }
   return { sampleCount, sampleSizes, sampleOffsets, ...times, ...composition, keyframes }

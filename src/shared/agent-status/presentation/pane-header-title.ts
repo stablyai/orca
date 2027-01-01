@@ -162,8 +162,10 @@ function agentConversationName(
       return liveName
     }
   }
-  const replaced = status !== null && generatedTitleReplacesExisting(status)
-  return replaced ? undefined : sources.previousConversationName?.trim()
+  const previousName = sources.previousConversationName?.trim()
+  return previousName && !(status && generatedTitleReplacesExisting(status))
+    ? previousName
+    : undefined
 }
 
 type NamedPane = Pick<PaneHeaderTitleResult, 'title' | 'source'>
@@ -172,6 +174,7 @@ function nameAgentPane(
   sources: PaneHeaderTitleSources,
   status: PaneHeaderTitleStatus | null,
   agentType: AgentType | null,
+  agentLabel: string,
   paneOscTitle: string,
   defaultTitle: string | undefined
 ): NamedPane {
@@ -189,7 +192,7 @@ function nameAgentPane(
   if (promptTitle) {
     return { title: promptTitle, source: 'prompt' }
   }
-  return { title: formatAgentTypeLabel(agentType), source: 'agent' }
+  return { title: agentLabel, source: 'agent' }
 }
 
 function nameShellPane(
@@ -222,14 +225,13 @@ export function resolvePaneHeaderTitle(sources: PaneHeaderTitleSources): PaneHea
       ? extractShellDisplayName(normalizedShellOscTitle)
       : '')
 
+  const agentLabel = isAgentPane ? formatAgentTypeLabel(effectiveAgentType) : ''
   const userTitle = sources.userTitle?.trim()
   const { title, source }: NamedPane = userTitle
     ? { title: userTitle, source: 'rename' }
     : isAgentPane
-      ? nameAgentPane(sources, status, effectiveAgentType, paneOscTitle, defaultTitle)
+      ? nameAgentPane(sources, status, effectiveAgentType, agentLabel, paneOscTitle, defaultTitle)
       : nameShellPane(normalizedShellOscTitle, folderName, defaultTitle)
-  const subLabels = isAgentPane
-    ? [formatAgentTypeLabel(effectiveAgentType)]
-    : [folderName, shellLabel]
+  const subLabels = isAgentPane ? [agentLabel] : [folderName, shellLabel]
   return { title, subLabel: nonRepeatingSubLabel(title, subLabels), source }
 }
