@@ -107,11 +107,11 @@ const GitHubUserId = lazyZodSchema(() => z.string().regex(GITHUB_ID_PATTERN).opt
 export const BotGitHubDefaultBot = lazyZodSchema(() =>
   z.object({ botId: Id.nullable(), userId: GitHubUserId })
 )
-/** What the calling bot's git and gh work with; its run's token names the bot. `repository`: null
- *  for a command that names none. */
+/** What the calling bot's git and gh work with. Its run's token names the bot; without one the caller
+ *  is a worker's chat. `repository`: null for a command that names none. */
 export const BotGitHubSignInParams = lazyZodSchema(() =>
   z.object({
-    botToken: z.string().min(1),
+    botToken: z.string().min(1).optional(),
     repository: z.string().regex(GITHUB_REPOSITORY_PATTERN).nullable()
   })
 )
