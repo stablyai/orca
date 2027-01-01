@@ -15,7 +15,8 @@ vi.mock('@/store/index', async () => {
 })
 
 const { useAppStore: store } = await import('@/store/index')
-const { openMarkdownPreviewToSide } = await import('@/lib/files/open/markdown-preview-to-side')
+const { openMarkdownPreviewToSide } =
+  await import('@/components/editor/combined-diff/review-controls/markdown-preview-to-side')
 
 const WT = 'repo-1::/work/feature'
 const intent = { workspaceId: WT, sourceTabId: 'chat', hostId: null }
