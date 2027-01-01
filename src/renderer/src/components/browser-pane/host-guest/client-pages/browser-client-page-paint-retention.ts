@@ -21,109 +21,73 @@ function isBrowserClientPageContainerSized(
   return bounds && bounds.width > 0 && bounds.height > 0 ? bounds : undefined
 }
 
-type PagePaint = {
-  /** The pane the page shows in; null while it has no size. */
-  pane: { container: HTMLElement; bounds: DOMRect } | null
-  shown: boolean
-  /** An agent's capture or input, a phone or a paired viewer needs frames, as for a local page. */
-  retained: boolean
-  blank: boolean
-  interactive: boolean
-  viewport: Window | null
-}
-
 export function syncBrowserClientPagePaintRetention(page: BrowserClientRetainedRendererPage): void {
-  const paint = readPagePaint(page)
+  const container = page.visibleAttachment?.container
+  const bounds = isBrowserClientPageContainerSized(container)
+  const visible = Boolean(bounds)
+  const shown = Boolean(container && isBrowserClientPageContainerShown(container, bounds))
+  // An agent's capture or input, a phone or a paired viewer needs frames, as for a local page.
+  const retained = browserPageNeedsPaintRetention(page.identity.browserPageId)
+  const blank = page.host.dataset.browserClientPageBlank === 'true'
+  const viewport = page.host.ownerDocument.defaultView
+  const interactive = shown && !blank
   if (browserGuestActivity.get(page.identity.browserPageId)?.webview === page.webview) {
-    setBrowserGuestVisible(page.identity.browserPageId, paint.shown)
+    setBrowserGuestVisible(page.identity.browserPageId, shown)
   }
-  applyHostStyle(page.host, pageHostStyle(page, paint))
-  const revealed = setHostInteractive(page.host, paint.interactive)
+  // Hide normal inactive attached pages (including unleased pages inside an opacity:0 sibling-retained tab) with display:none.
+  const hiddenFromLayout = page.status === 'attached' && !shown && !retained && !blank
+  // A preset can outsize the pane; the body-level host must not paint or take input past the scroller's client box, which leaves its scrollbars uncovered.
+  const scroller = visible ? container!.closest('[data-browser-page-scroller]') : null
+  const clipInsets = scroller
+    ? scrollerClipInsets(bounds!, scroller.getBoundingClientRect(), scroller)
+    : []
+  const [bottomRight, bottomLeft] = visible
+    ? framedCardBottomRadii(container!, bounds!)
+    : ['0', '0']
+  const rounded = bottomRight !== '0' || bottomLeft !== '0'
+  // Chromium needs a sized, onscreen guest to composite even when its desktop pane is hidden.
+  const style: Record<string, string> = hiddenFromLayout
+    ? {
+        display: 'none',
+        opacity: '',
+        visibility: '',
+        'pointer-events': 'none',
+        'clip-path': '',
+        'border-bottom-right-radius': '',
+        'border-bottom-left-radius': ''
+      }
+    : {
+        display: 'flex',
+        left: visible ? `${bounds!.left}px` : retained ? '0px' : '-10000px',
+        top: visible ? `${bounds!.top}px` : '0px',
+        width: visible
+          ? `${bounds!.width}px`
+          : retained
+            ? `${Math.max(320, viewport?.innerWidth ?? 0)}px`
+            : '1px',
+        height: visible
+          ? `${bounds!.height}px`
+          : retained
+            ? `${Math.max(240, viewport?.innerHeight ?? 0)}px`
+            : '1px',
+        opacity: interactive ? '' : retained || visible ? '0' : '',
+        visibility: blank && !retained ? 'hidden' : '',
+        'pointer-events': interactive && !isWebviewDragPassthroughActive() ? 'auto' : 'none',
+        'clip-path': clipInsets.some((inset) => inset > 0)
+          ? `inset(${clipInsets.map((inset) => `${inset}px`).join(' ')}${
+              rounded ? ` round 0 0 ${bottomRight} ${bottomLeft}` : ''
+            })`
+          : '',
+        // The body-level host escapes the framed card's clip, so it rounds the corners it shares with the card.
+        'border-bottom-right-radius': rounded ? bottomRight : '',
+        'border-bottom-left-radius': rounded ? bottomLeft : ''
+      }
+  applyHostStyle(page.host, style)
+  const revealed = setHostInteractive(page.host, interactive)
   if (revealed) {
     // Attachment assigns the webview ref just after the initial paint sync returns.
     queueMicrotask(() => notifyBrowserAgentPageRevealed(page.identity.browserPageId))
   }
-}
-
-function readPagePaint(page: BrowserClientRetainedRendererPage): PagePaint {
-  const container = page.visibleAttachment?.container
-  const bounds = isBrowserClientPageContainerSized(container)
-  const shown = Boolean(container && isBrowserClientPageContainerShown(container, bounds))
-  const retained = browserPageNeedsPaintRetention(page.identity.browserPageId)
-  const blank = page.host.dataset.browserClientPageBlank === 'true'
-  return {
-    pane: container && bounds ? { container, bounds } : null,
-    shown,
-    retained,
-    blank,
-    interactive: shown && !blank,
-    viewport: page.host.ownerDocument.defaultView
-  }
-}
-
-function pageHostStyle(
-  page: BrowserClientRetainedRendererPage,
-  paint: PagePaint
-): Record<string, string> {
-  const { pane, shown, retained, blank, interactive } = paint
-  // Hide normal inactive attached pages (including unleased pages inside an opacity:0 sibling-retained tab) with display:none.
-  const hiddenFromLayout = page.status === 'attached' && !shown && !retained && !blank
-  // A preset can outsize the pane; the body-level host must not paint or take input past the scroller's client box, which leaves its scrollbars uncovered.
-  const scroller = pane ? pane.container.closest('[data-browser-page-scroller]') : null
-  const clipInsets =
-    pane && scroller
-      ? scrollerClipInsets(pane.bounds, scroller.getBoundingClientRect(), scroller)
-      : []
-  const [bottomRight, bottomLeft] = pane
-    ? framedCardBottomRadii(pane.container, pane.bounds)
-    : ['0', '0']
-  if (hiddenFromLayout) {
-    return {
-      display: 'none',
-      opacity: '',
-      visibility: '',
-      'pointer-events': 'none',
-      'clip-path': '',
-      'border-bottom-right-radius': '',
-      'border-bottom-left-radius': ''
-    }
-  }
-  const rounded = bottomRight !== '0' || bottomLeft !== '0'
-  const clipRounding = rounded ? ` round 0 0 ${bottomRight} ${bottomLeft}` : ''
-  return {
-    display: 'flex',
-    ...hostBox(paint),
-    opacity: interactive ? '' : retained || pane ? '0' : '',
-    visibility: blank && !retained ? 'hidden' : '',
-    'pointer-events': interactive && !isWebviewDragPassthroughActive() ? 'auto' : 'none',
-    'clip-path': clipInsets.some((inset) => inset > 0)
-      ? `inset(${clipInsets.map((inset) => `${inset}px`).join(' ')}${clipRounding})`
-      : '',
-    // The body-level host escapes the framed card's clip, so it rounds the corners it shares with the card.
-    'border-bottom-right-radius': rounded ? bottomRight : '',
-    'border-bottom-left-radius': rounded ? bottomLeft : ''
-  }
-}
-
-function hostBox({
-  pane,
-  retained,
-  viewport
-}: PagePaint): Record<'left' | 'top' | 'width' | 'height', string> {
-  if (pane) {
-    const { left, top, width, height } = pane.bounds
-    return { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` }
-  }
-  if (retained) {
-    // Chromium needs a sized, onscreen guest to composite even when its desktop pane is hidden.
-    return {
-      left: '0px',
-      top: '0px',
-      width: `${Math.max(320, viewport?.innerWidth ?? 0)}px`,
-      height: `${Math.max(240, viewport?.innerHeight ?? 0)}px`
-    }
-  }
-  return { left: '-10000px', top: '0px', width: '1px', height: '1px' }
 }
 
 function applyHostStyle(host: HTMLElement, style: Record<string, string>): void {

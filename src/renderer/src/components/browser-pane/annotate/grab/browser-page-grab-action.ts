@@ -25,6 +25,8 @@ export function grabHoverStillCurrent(
   return () => mountedRef.current && sessionRef.current === startedSession
 }
 
+type OperationToken = ReturnType<GrabModeHook['getOperationToken']>
+
 type GrabShortcut = {
   key: 'c' | 's'
   grabIntent: GrabIntent
@@ -38,36 +40,28 @@ type GrabShortcut = {
   isStillCurrent?: () => boolean
 }
 
-/** The shortcut, and the operation and page it was pressed on. */
-type StartedGrabShortcut = Required<GrabShortcut> & {
-  operationToken: ReturnType<GrabModeHook['getOperationToken']>
-  toolTargetId: string
-}
-
-export function runBrowserGrabActionShortcut({
-  isStillCurrent = () => true,
-  ...shortcut
-}: GrabShortcut): void {
-  const { grabIntent, grab, toolTargetIdRef } = shortcut
+export function runBrowserGrabActionShortcut(shortcut: GrabShortcut): void {
+  const { grabIntent, grab, toolTargetIdRef, isStillCurrent = () => true } = shortcut
   if (grabIntent === 'annotate') {
     return
   }
-  const started: StartedGrabShortcut = {
-    ...shortcut,
-    isStillCurrent,
-    operationToken: grab.getOperationToken(),
-    toolTargetId: toolTargetIdRef.current
-  }
+  const operationToken = grab.getOperationToken()
+  const toolTargetId = toolTargetIdRef.current
   if (grab.state === 'confirming') {
-    runOnPickedElement(started)
+    runOnPickedElement(shortcut, isStillCurrent, operationToken, toolTargetId)
   } else {
     // armed/awaiting — extract hovered element via IPC without clicking
-    void runOnHoveredElement(started)
+    void runOnHoveredElement(shortcut, isStillCurrent, operationToken, toolTargetId)
   }
 }
 
-function runOnPickedElement(started: StartedGrabShortcut): void {
-  const { key, grab, grabPayloadRef, showGrabToast, isStillCurrent, toolTargetId } = started
+function runOnPickedElement(
+  shortcut: GrabShortcut,
+  isStillCurrent: () => boolean,
+  operationToken: OperationToken,
+  toolTargetId: string
+): void {
+  const { key, grab, grabPayloadRef, showGrabToast } = shortcut
   if (!(grab.contextMenu && key === 'c') && key !== 's') {
     return
   }
@@ -75,8 +69,6 @@ function runOnPickedElement(started: StartedGrabShortcut): void {
   if (!payload) {
     return
   }
-  const offerRetry = (): void =>
-    showGrabToast(translate('components.ui.dialog.tryAgain', 'Try again'), 'error', payload)
   void grab.transport
     .grabPickedElementPresent({
       browserPageId: toolTargetId,
@@ -88,23 +80,32 @@ function runOnPickedElement(started: StartedGrabShortcut): void {
         return
       }
       if (present === true) {
-        copyFromPayload(started, payload)
+        copyFromPayload(shortcut, operationToken, payload)
         grab.rearm()
       } else if (present === false) {
         grab.cancel()
       } else if (present === null) {
-        offerRetry()
+        offerRetry(showGrabToast, payload)
       }
     })
     .catch(() => {
       if (isStillCurrent()) {
-        offerRetry()
+        offerRetry(showGrabToast, payload)
       }
     })
 }
 
-async function runOnHoveredElement(started: StartedGrabShortcut): Promise<void> {
-  const { key, grab, showGrabToast, isStillCurrent, operationToken, toolTargetId } = started
+function offerRetry(showGrabToast: ShowGrabToast, payload: BrowserGrabPayload): void {
+  showGrabToast(translate('components.ui.dialog.tryAgain', 'Try again'), 'error', payload)
+}
+
+async function runOnHoveredElement(
+  shortcut: GrabShortcut,
+  isStillCurrent: () => boolean,
+  operationToken: OperationToken,
+  toolTargetId: string
+): Promise<void> {
+  const { key, grab, showGrabToast } = shortcut
   let result: Awaited<ReturnType<typeof grab.transport.extractHoverPayload>>
   try {
     result = await grab.transport.extractHoverPayload({
@@ -146,18 +147,12 @@ async function runOnHoveredElement(started: StartedGrabShortcut): Promise<void> 
     }
   }
 
-  copyFromPayload(started, payload)
+  copyFromPayload(shortcut, operationToken, payload)
 }
 
 function copyFromPayload(
-  {
-    key,
-    grab,
-    operationToken,
-    recordFeatureInteraction,
-    showGrabToast,
-    copyGrabScreenshot
-  }: StartedGrabShortcut,
+  { key, grab, recordFeatureInteraction, showGrabToast, copyGrabScreenshot }: GrabShortcut,
+  operationToken: OperationToken,
   payload: BrowserGrabPayload
 ): void {
   if (!grab.isCurrentOperationToken(operationToken)) {

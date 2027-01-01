@@ -37,9 +37,7 @@ function observePaletteEdgeClearance(
     const paletteLeft =
       left === undefined ? paletteRect.left : boundsRect.left + bounds.clientLeft + left
     const minTop = findBar
-      ? topLimitBelowFindBar(findBar, boundsRect, paletteLeft, () =>
-          widestPaletteWidth(bounds, labelProbe)
-        )
+      ? topLimitBelowFindBar(findBar, bounds, boundsRect, labelProbe, paletteLeft)
       : PALETTE_TOP_PX
     updateTop(minTop)
     if (!updateBottomInset) {
@@ -106,12 +104,15 @@ function observePaletteEdgeClearance(
 
 function topLimitBelowFindBar(
   findBar: HTMLElement,
+  bounds: HTMLElement,
   boundsRect: DOMRect,
-  paletteLeft: number,
-  widestWidth: () => number
+  labelProbe: HTMLElement,
+  paletteLeft: number
 ): number {
   const findRect = findBar.getBoundingClientRect()
-  const overlaps = paletteLeft < findRect.right && paletteLeft + widestWidth() > findRect.left
+  const overlaps =
+    paletteLeft < findRect.right &&
+    paletteLeft + widestPaletteWidth(bounds, labelProbe) > findRect.left
   return overlaps ? findRect.bottom - boundsRect.top + PALETTE_TOP_PX : PALETTE_TOP_PX
 }
 
