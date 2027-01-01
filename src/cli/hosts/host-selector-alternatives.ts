@@ -34,6 +34,14 @@ type HostAlternatives = {
   environments: readonly EnvironmentSummary[]
 }
 
+export function isExactHostName(
+  host: SshTargetSummary | EnvironmentSummary,
+  selector: string
+): boolean {
+  const name = 'label' in host ? host.label : host.name
+  return host.id === selector || normalizeTypedName(name) === normalizeTypedName(selector)
+}
+
 export function findSshTargetByName(
   targets: readonly SshTargetSummary[],
   name: string
