@@ -22,6 +22,31 @@ describe('parseArgs', () => {
     )
   })
 
+  it('shows the worker role --kind help only on orchestration worker-start', () => {
+    const helpFor = (path: string[]) => {
+      const spec = findCommandSpec(COMMAND_SPECS, path)
+      return spec ? formatCommandHelp(spec) : ''
+    }
+    const kindOption = (help: string) =>
+      help.split('\n').find((line) => line.startsWith('  --kind')) ?? ''
+
+    expect(kindOption(helpFor(['orchestration', 'worker-start']))).toBe(
+      '  --kind <worker|reviewer> Agent role recorded on the worker Task'
+    )
+    for (const path of [
+      ['repo', 'add'],
+      ['project', 'setup-existing-folder'],
+      ['project', 'setup-create'],
+      ['project', 'setup-update'],
+      ['bot', 'google-setup', 'set']
+    ]) {
+      const help = helpFor(path)
+      expect(help).toMatch(/Usage: .*\[--kind (git\|folder|work\|personal)\]/)
+      expect(kindOption(help)).toBe('  --kind')
+      expect(help).not.toContain('worker|reviewer')
+    }
+  })
+
   it('keeps a missing automation schedule visible when the option is repeated', () => {
     const paths = COMMAND_SPECS.map((spec) => spec.path)
     const read = (command: 'create' | 'edit', ...args: string[]) => {
