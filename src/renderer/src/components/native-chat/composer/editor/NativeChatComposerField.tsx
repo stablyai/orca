@@ -5,6 +5,8 @@ import { useCallback, useId, useMemo, useRef } from 'react'
 import { cn } from '@/lib/class-names'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { useAppStore } from '@/store/index'
+import { BOT_GROUP_DRAFT_SCOPE_PREFIX } from '@/store/native-chat/drafts/native-chat-draft-scope'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import { keybindingMatchesAction } from '#shared/keybindings/matching'
 import type { StepEffort } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import { NativeChatComposerMenus } from '../pickers/NativeChatComposerMenus'
@@ -263,6 +265,40 @@ export function NativeChatComposerField({
   const joined = useNativeChatDockJoinedCard('composer')
   const joinedCard = docked ? joined : null
 
+  function editorText() {
+    if (launchPrompt) {
+      return { placeholder: launchPrompt.placeholder }
+    }
+    if (editSession) {
+      return { placeholder: t('components.native-chat.queuedMessages.editMessage', 'Edit message') }
+    }
+
+    // Suggestions and mention hints can change while the same textbox has focus.
+    const goal = goalMode?.active
+    const group = draftScopeKey.startsWith(BOT_GROUP_DRAFT_SCOPE_PREFIX)
+    const label = goal
+      ? t('components.native-chat.goal.chip', 'Goal')
+      : !group && agent && agent !== 'unknown'
+        ? t('startPage.messageContact', 'Message {{name}}', { name: formatAgentTypeLabel(agent) })
+        : t('components.native-chat.railEmptyMessage', 'Message')
+    const defaultHint = nativeChatComposerPlaceholder(hasPty, canSend, afterStop, t)
+    const placeholder = goal
+      ? t(
+          'components.native-chat.goal.placeholder',
+          'Describe your goal, define measurable outcomes for best results'
+        )
+      : (placeholderHint ?? suggestion ?? idleHint ?? defaultHint)
+    // BotGroupChat also sets canSend=false while loading. That does not imply a device lock.
+    const unavailableHint =
+      placeholderHint ?? (!hasPty || (!group && !canSend) ? defaultHint : undefined)
+    return {
+      placeholder,
+      'aria-label': label,
+      'aria-placeholder': !disabled && !draft ? placeholder : undefined,
+      'aria-description': disabled ? unavailableHint : undefined
+    }
+  }
+
   return (
     <div
       data-composer-field={launch ? undefined : ''}
@@ -371,21 +407,7 @@ export function NativeChatComposerField({
                       ? `${pickerListboxId}-option-${Math.min(activeSuggestion, optionCount - 1)}`
                       : undefined
                   }
-                  placeholder={
-                    launchPrompt
-                      ? launchPrompt.placeholder
-                      : editSession
-                        ? t('components.native-chat.queuedMessages.editMessage', 'Edit message')
-                        : goalMode?.active
-                          ? t(
-                              'components.native-chat.goal.placeholder',
-                              'Describe your goal, define measurable outcomes for best results'
-                            )
-                          : (placeholderHint ??
-                            suggestion ??
-                            idleHint ??
-                            nativeChatComposerPlaceholder(hasPty, canSend, afterStop, t))
-                  }
+                  {...editorText()}
                   // Let layout handle wrapping and touch targets without JS measurement: docked chat caps the composer at 50% of the pane (8–20 lines, subtracting calc(var(--spacing)*25) for ~98px chrome, and yielding under 60cqh minus chrome/attachment height on short panes so NativeChatDock stays at level 0); launch prompt caps at 10 lines; queued edit at 8 lines.
                   // An empty launch prompt also grows to fit a wrapping placeholder: a paragraph-wide float that keeps its height, with a zero-width margin box so the caret line stays put.
                   className={cn(
