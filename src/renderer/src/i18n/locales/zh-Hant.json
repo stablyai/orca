@@ -35420,6 +35420,7 @@
       "deleteUnfinished": "這個 bot 的其中一個聊天無法刪除。請再次刪除 bot 以完成。"
     },
     "google": {
+      "cleanupUnconfirmed": "已刪除機器人。主機上可能仍保留部分 Google 設定資料。",
       "turnOn": {
         "title": "要為 {{name}} 開啟 Google 嗎？",
         "confirm": "啟用"
