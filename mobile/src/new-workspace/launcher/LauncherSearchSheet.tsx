@@ -110,6 +110,7 @@ function SearchSheetBody({ placeholder, onClose, onSearch, children }: SearchShe
         </NavBarButtonOnSheetContext>
       </View>
       <View style={styles.results}>
+        <SheetTopFade list={list} />
         <FlatList
           ref={list}
           data={items}
@@ -142,7 +143,6 @@ function SearchSheetBody({ placeholder, onClose, onSearch, children }: SearchShe
           }
         />
         <SearchScroll query={query} list={list} />
-        <SheetTopFade list={list} />
       </View>
     </View>
   )

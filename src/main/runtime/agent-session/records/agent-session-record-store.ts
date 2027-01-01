@@ -252,6 +252,16 @@ export class AgentSessionRecordStore {
   /** Unreadable records still count as present and can never grant writers. */
   isSessionUnreadable = (sessionId: string): boolean => this.state.unreadableRecords.has(sessionId)
 
+  /** An unreadable chat in the current schema with no saved placement never ran under a daemon. */
+  holdsUnreadablePlacement = (): boolean =>
+    [...this.state.unreadableRecords.values()].some(
+      ({ reason, raw }) =>
+        reason === 'unsupported_schema' ||
+        typeof raw !== 'object' ||
+        raw === null ||
+        Object.hasOwn(raw, 'lastRunPlacement')
+    )
+
   readonly founding: ReturnType<typeof createAgentSessionFoundingStore>
 
   cancelUsageLimitContinue = (id: string, cut: usageLimitContinue.UsageLimitContinueIdentity) =>

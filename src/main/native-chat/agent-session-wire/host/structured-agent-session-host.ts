@@ -36,6 +36,10 @@ import { createStructuredAgentSessionRewindCheckpoints as createCheckpoints } fr
 import { stopForMove, continueAfterMove } from './structured-agent-session-chat-move'
 import { moveAccount, type AccountMove } from './structured-agent-session-manual-account-move'
 import { firstStartFellBackToAsk } from '../startup/structured-agent-session-refused-auto-fallback'
+import {
+  keptRunningProviderRelayPid,
+  providerRelayRunUnknown
+} from '../../../provider-relay/app-provider-relays'
 
 /** Callers use `reads`, `tabs`, `queued` and `mutations` directly; only private collaborators are forwarded. */
 export class StructuredAgentSessionHost {
@@ -218,6 +222,20 @@ export class StructuredAgentSessionHost {
     return !this.sessions.has(id) || this.lifetime.closeConversation(id)
   }
   hasSession = (sessionId: string): boolean => this.sessions.has(sessionId)
+  /** False only when in-memory host state shows no turn a post could join, as last read. */
+  mayHaveRunningTurn = (sessionId: string): boolean => {
+    const session = this.sessions.get(sessionId)
+    return (
+      !session ||
+      session.activityRead !== undefined ||
+      session.journal.commitsInFlight > 0 ||
+      this.runtimeState.hasDeliveryWork(sessionId, 'execution') ||
+      this.runtimeState.hasDirectActivity(sessionId) ||
+      this.clientDelivery.readPublishedWork(sessionId)?.activeTurn != null ||
+      providerRelayRunUnknown(sessionId) ||
+      keptRunningProviderRelayPid(sessionId) !== null
+    )
+  }
   firstStartFellBackToAsk = (sessionId: string): boolean =>
     firstStartFellBackToAsk(this.sessions.get(sessionId) ?? null)
   loadedSessionIds = this.sessions.loadedSessionIds
