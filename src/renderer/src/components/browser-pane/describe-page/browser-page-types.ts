@@ -10,16 +10,12 @@ import type {
 import type { BrowserContextMenuRequestedEvent } from '#shared/browser/guest-lifecycle/browser-guest-events'
 import type { BrowserPage as BrowserPageState } from '#shared/browser/workspaces/browser-workspace-types'
 import type { BrowserPageLoadingOwner } from '@/lib/browser/browser-page-loading-ownership'
+import type { BrowserTabPageState } from '@/store/slices/browser/browser-slice-contract'
 import type { GrabModeHook } from '../annotate/grab/useGrabMode'
 import type { BrowserAnnotationsClearRequest } from '../annotate/delivery/use-browser-page-annotation-send'
 import type { BrowserOverlayViewport, OverlayRectSource } from './browser-annotation-geometry'
 
-export type BrowserTabPageState = Partial<
-  Pick<
-    BrowserPageState,
-    'title' | 'loading' | 'faviconUrl' | 'canGoBack' | 'canGoForward' | 'loadError'
-  >
->
+export type { BrowserTabPageState }
 
 export type BrowserPageStateWriter = (
   pageId: string,
