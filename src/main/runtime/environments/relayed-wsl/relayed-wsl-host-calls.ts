@@ -147,31 +147,15 @@ export async function callRelayedWslHost<TResult = unknown>(
     // The machine wakes an idle host for a status read at most once per 15 minutes (a phone's
     // screen polls it); a person's wake goes out as a call first, as Connect's does. Its answer, or
     // its timeout, is the status read's to give, and that read already waited through the wake.
-    await callRelayedWslHost(userDataPath, target, {
-      method: 'ui.get',
+    await wakeWithACall(userDataPath, target, {
       timeoutMs: call.timeoutMs,
       expectedEnvironmentPairingRevision: call.expectedEnvironmentPairingRevision,
       signal: call.signal,
-      wake: true,
       personAsked: call.personAsked
-    }).catch(() => undefined)
+    })
     return callRelayedWslHost<TResult>(userDataPath, target, { ...call, wakeBudget: false })
   }
-  if (UPDATER_WRITES.has(method)) {
-    const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
-    return {
-      id: method,
-      ok: false,
-      error: {
-        code: 'forbidden',
-        message: translate(
-          'relayedWsl.errors.updateFromHostComputer',
-          'Update this WSL host from Orca on the computer it runs on.'
-        )
-      }
-    }
-  }
-  const refusal = relayedWslHostRefusal(target.pairedEnvironmentId)
+  const refusal = refusalBeforeSend(target, method)
   if (refusal) {
     return { id: method, ok: false, error: refusal }
   }
@@ -230,19 +214,58 @@ export async function callRelayedWslHost<TResult = unknown>(
     }
     throw error
   }
+  noteAnswer(target, environment.runtimeId, knownHostRuntimeId, method, response)
+  return machineRefusalForThisClient(response, environment)
+}
+
+/** Any call of a person wakes the host; what it answers does not matter here. */
+function wakeWithACall(
+  userDataPath: string,
+  target: RelayedWslHostTarget,
+  call: Omit<RelayedCall, 'method' | 'wake'>
+): Promise<unknown> {
+  return callRelayedWslHost(userDataPath, target, { ...call, method: 'ui.get', wake: true }).catch(
+    () => undefined
+  )
+}
+
+function refusalBeforeSend(
+  target: RelayedWslHostTarget,
+  method: string
+): RuntimeRpcFailure['error'] | null {
+  if (!UPDATER_WRITES.has(method)) {
+    return relayedWslHostRefusal(target.pairedEnvironmentId)
+  }
+  const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
+  return {
+    code: 'forbidden',
+    message: translate(
+      'relayedWsl.errors.updateFromHostComputer',
+      'Update this WSL host from Orca on the computer it runs on.'
+    )
+  }
+}
+
+/** Keeps what an answer proves: that the host runs, and which runtime it is. */
+function noteAnswer(
+  target: RelayedWslHostTarget,
+  machineRuntimeId: string | null,
+  knownHostRuntimeId: string | undefined,
+  method: string,
+  response: RuntimeRpcResponse<unknown>
+): void {
   // Conservative: only an ok answer from the host's own known runtime proves it runs; the
   // machine's own answer, or an unknown runtime, waits for the next list instead.
   const answeredBy = response._meta?.runtimeId
   if (
     response.ok &&
     answeredBy &&
-    answeredBy !== environment.runtimeId &&
+    answeredBy !== machineRuntimeId &&
     answeredBy === knownHostRuntimeId
   ) {
     clearRelayedWslHostIdleMark(target)
   }
-  noteRelayedWslHostAnswer(target, environment.runtimeId, method, response)
-  return machineRefusalForThisClient(response, environment)
+  noteRelayedWslHostAnswer(target, machineRuntimeId, method, response)
 }
 
 function isPersonStatusWakeOfIdleHost(target: RelayedWslHostTarget, call: RelayedCall): boolean {
@@ -332,12 +355,7 @@ export async function connectRelayedWslHost(
 ): Promise<RuntimeRpcResponse<RuntimeStatus>> {
   clearRelayDialHolds(target.pairedEnvironmentId)
   // Its answer, or a timeout or unready socket, is the status read's to give: it runs regardless.
-  await callRelayedWslHost(userDataPath, target, {
-    method: 'ui.get',
-    timeoutMs,
-    wake: true,
-    personAsked: true
-  }).catch(() => undefined)
+  await wakeWithACall(userDataPath, target, { timeoutMs, personAsked: true })
   // The read above already waited through any wake: a hung machine must not hold Connect twice.
   return await callRelayedWslHost<RuntimeStatus>(userDataPath, target, {
     method: 'status.get',
