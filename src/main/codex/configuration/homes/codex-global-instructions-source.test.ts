@@ -21,7 +21,10 @@ vi.mock('node:os', async () => {
   return { ...actual, homedir: homedirMock }
 })
 
-import { syncSystemCodexResourcesIntoManagedHome } from './codex-home-paths'
+import {
+  syncCodexGlobalInstructionsIntoManagedHome,
+  syncSystemCodexResourcesIntoManagedHome
+} from './codex-home-paths'
 
 let fakeHomeDir: string
 let userDataDir: string
@@ -276,3 +279,43 @@ it('treats a rejected custom AGENTS.override.md as absent when the custom AGENTS
   syncSystemCodexResourcesIntoManagedHome(account)
   expect(readFileSync(mirrored, 'utf-8')).toBe('default override\n')
 })
+
+it('does not let a mirrored AGENTS.override.md hide the AGENTS.md an account owns', () => {
+  const systemHomePath = join(fakeHomeDir, '.codex')
+  writeFileSync(join(systemHomePath, 'AGENTS.override.md'), 'default override\n')
+  const syncs = {
+    host: syncSystemCodexResourcesIntoManagedHome,
+    copy: (managedHomePath: string) =>
+      syncCodexGlobalInstructionsIntoManagedHome({ systemHomePath, managedHomePath })
+  }
+  for (const [name, sync] of Object.entries(syncs)) {
+    const account = join(userDataDir, name)
+    const mirrored = join(account, 'AGENTS.override.md')
+    sync(account)
+    expect(readFileSync(mirrored, 'utf-8')).toBe('default override\n')
+
+    rmSync(account, { recursive: true })
+    mkdirSync(account)
+    writeFileSync(join(account, 'AGENTS.md'), 'account instructions\n')
+    sync(account)
+    expect(readFileSync(join(account, 'AGENTS.md'), 'utf-8')).toBe('account instructions\n')
+    expect(existsSync(mirrored)).toBe(false)
+  }
+})
+
+it.skipIf(process.platform === 'win32')(
+  'does not add the default override when a custom CODEX_HOME links only the default AGENTS.md',
+  () => {
+    const systemHomePath = join(fakeHomeDir, '.codex')
+    const customHome = join(fakeHomeDir, 'custom')
+    const account = join(userDataDir, 'account')
+    mkdirSync(customHome)
+    writeFileSync(join(systemHomePath, 'AGENTS.override.md'), 'default override\n')
+    symlinkSync(join(systemHomePath, 'AGENTS.md'), join(customHome, 'AGENTS.md'))
+    vi.stubEnv('CODEX_HOME', customHome)
+
+    syncSystemCodexResourcesIntoManagedHome(account)
+    expect(readFileSync(join(account, 'AGENTS.md'), 'utf-8')).toBe('default instructions\n')
+    expect(existsSync(join(account, 'AGENTS.override.md'))).toBe(false)
+  }
+)

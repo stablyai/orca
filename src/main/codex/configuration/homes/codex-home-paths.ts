@@ -62,29 +62,33 @@ export function syncSystemCodexResourcesIntoManagedHome(managedHomePath?: string
   for (const entryName of CODEX_SYSTEM_RESOURCE_ENTRIES) {
     linkSystemCodexResource(systemHomePath, targetHome, entryName)
   }
-  let baseInstructionsHome: string | null = null
+  let hasOwnInstructions = false
+  let fallback: GlobalInstructionsSourceResolution = { kind: 'home', homePath: systemHomePath }
   for (const entryName of CODEX_GLOBAL_INSTRUCTIONS_ENTRIES) {
-    const fallbackHome =
-      entryName === CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_ENTRY ? baseInstructionsHome : systemHomePath
-    const resolution = resolveGlobalInstructionsHome(systemHomePath, entryName, fallbackHome)
-    if (entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY) {
-      baseInstructionsHome = resolution.kind === 'home' ? resolution.homePath : null
+    const resolution = resolveGlobalInstructionsHome(systemHomePath, entryName, fallback)
+    if (resolution.kind === 'skip') {
+      fallback = resolution
+      continue
     }
-    if (resolution.kind !== 'skip') {
-      linkSystemCodexResource(resolution.homePath, targetHome, entryName, {
-        recordLink: resolution.homePath !== systemHomePath,
-        sourceAbsent: resolution.kind === 'absent',
-        mirrored: readCopiedResourceMarker(targetHome, entryName) ?? {
-          sourcePath: join(systemHomePath, entryName)
-        }
-      })
-    }
+    const isAccountOwned = linkSystemCodexResource(resolution.homePath, targetHome, entryName, {
+      recordLink: resolution.homePath !== systemHomePath,
+      sourceAbsent: resolution.kind === 'absent' || hasOwnInstructions,
+      mirrored: readCopiedResourceMarker(targetHome, entryName) ?? {
+        sourcePath: join(systemHomePath, entryName)
+      }
+    })
+    // Codex reads AGENTS.override.md first; a mirrored one must not hide an AGENTS.md the user chose.
+    hasOwnInstructions ||= isAccountOwned
+    fallback =
+      resolution.kind === 'home' && resolution.isUserFile
+        ? { kind: 'absent', homePath: resolution.homePath }
+        : resolution
   }
   syncSystemCodexRulesIntoManagedHome(systemHomePath, targetHome)
 }
 
 type GlobalInstructionsSourceResolution =
-  | { kind: 'home'; homePath: string }
+  | { kind: 'home'; homePath: string; isUserFile?: boolean }
   | { kind: 'absent'; homePath: string }
   | { kind: 'skip' }
 
@@ -92,7 +96,7 @@ type GlobalInstructionsSourceResolution =
 function resolveGlobalInstructionsHome(
   systemHomePath: string,
   entryName: string,
-  fallbackHome: string | null
+  fallback: GlobalInstructionsSourceResolution
 ): GlobalInstructionsSourceResolution {
   const userHome = getUserCodexHomeOverride()
   if (!userHome) {
@@ -103,11 +107,7 @@ function resolveGlobalInstructionsHome(
   const realFile = resolveLinks(join(userHome, entryName))
   const realSystemFile = resolveLinks(join(systemHomePath, entryName))
   if (realFile.kind !== 'present' || realHome.kind !== 'present') {
-    if (realFile.kind !== 'absent' || fallbackHome === null) {
-      return { kind: 'skip' }
-    }
-    // Codex reads AGENTS.override.md first, so an absent custom override follows AGENTS.md's home.
-    return { kind: 'home', homePath: fallbackHome }
+    return realFile.kind === 'absent' ? fallback : { kind: 'skip' }
   }
   // The file can itself be a link into an account, so its own folder is checked too.
   const folders = [realHome.value, dirname(realFile.value)]
@@ -117,23 +117,17 @@ function resolveGlobalInstructionsHome(
     )
   )
   const instructions = observeResolvedPathEntry(realFile.value)
+  const isOrcaHome = folders.some(isOrcaCodexHome) || markers.includes('present')
   // Reaching the system file through a direct link honors the user's choice without self-linking.
   if (realSystemFile.kind === 'present' && realSystemFile.value === realFile.value) {
-    return { kind: 'home', homePath: systemHomePath }
+    return { kind: 'home', homePath: systemHomePath, isUserFile: !isOrcaHome }
   }
-  if (
-    (instructions.kind === 'present' && !instructions.value.isFile()) ||
-    folders.some(isOrcaCodexHome) ||
-    markers.includes('present')
-  ) {
-    if (entryName === CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_ENTRY && fallbackHome !== systemHomePath) {
-      return fallbackHome === null ? { kind: 'skip' } : { kind: 'absent', homePath: fallbackHome }
-    }
-    return { kind: 'home', homePath: systemHomePath }
+  if (isOrcaHome || (instructions.kind === 'present' && !instructions.value.isFile())) {
+    return fallback
   }
   return [instructions.kind, ...markers].includes('indeterminate')
     ? { kind: 'skip' }
-    : { kind: 'home', homePath: userHome }
+    : { kind: 'home', homePath: userHome, isUserFile: true }
 }
 
 export function syncCodexGlobalInstructionsIntoManagedHome({
@@ -145,13 +139,17 @@ export function syncCodexGlobalInstructionsIntoManagedHome({
 }): void {
   mkdirSync(managedHomePath, { recursive: true })
   // WSL cannot resolve host-side UNC symlink targets; copy instructions into its runtime home.
+  let hasOwnInstructions = false
   for (const entryName of CODEX_GLOBAL_INSTRUCTIONS_ENTRIES) {
-    linkSystemCodexResource(systemHomePath, managedHomePath, entryName, {
-      preferCopy: true
+    const isAccountOwned = linkSystemCodexResource(systemHomePath, managedHomePath, entryName, {
+      preferCopy: true,
+      sourceAbsent: hasOwnInstructions
     })
+    hasOwnInstructions ||= isAccountOwned
   }
 }
 
+/** Returns true when the entry there is the account's own, so Orca left it alone. */
 function linkSystemCodexResource(
   systemHomePath: string,
   managedHomePath: string,
@@ -167,13 +165,13 @@ function linkSystemCodexResource(
     sourceAbsent?: boolean
     mirrored?: CopiedResourceMarker
   } = {}
-): void {
+): boolean {
   const sourcePath = join(systemHomePath, entryName)
   const targetPath = join(managedHomePath, entryName)
   // Distinguish unreadable sources from absent ones before deleting a managed copy.
   const sourceObservation = sourceAbsent ? null : observeResolvedPathEntry(sourcePath)
   if (sourceObservation?.kind === 'indeterminate') {
-    return
+    return false
   }
   const isUsable =
     sourceObservation?.kind === 'present' &&
@@ -181,7 +179,7 @@ function linkSystemCodexResource(
   const isSameSource = isSameCopySource(mirrored.sourcePath, sourcePath)
   // An unreadable new source must not cost the account the instructions it already has.
   if (isUsable && !isSameSource && observeAgentStateFile(sourcePath).kind !== 'present') {
-    return
+    return false
   }
   if (!isUsable && sourceObservation?.kind === 'present') {
     console.warn('[codex-home] Ignoring non-file system Codex resource:', entryName)
@@ -196,7 +194,7 @@ function linkSystemCodexResource(
     if (!mirrored.isLink || !isSameSource) {
       clearCopiedResourceMarker(managedHomePath, entryName)
     }
-    return
+    return false
   }
   // Unreadable targets must not enter the copier's removal path.
   const targetObservation = observe(() => lstatSync(targetPath))
@@ -204,11 +202,11 @@ function linkSystemCodexResource(
     targetObservation.kind === 'indeterminate' ||
     (targetObservation.kind === 'absent' && !isUsable)
   ) {
-    return
+    return false
   }
   if (targetPointsTo(mirrored.sourcePath)) {
     if (!removeSymlinkEntry(targetPath)) {
-      return
+      return false
     }
   } else if (targetObservation.kind === 'present') {
     const ownedCopy = readFallbackCopyMarker(
@@ -224,11 +222,11 @@ function linkSystemCodexResource(
         targetObservation.value.isDirectory() &&
         holdsOnlyCodexSystemSkills(targetPath))
     if (!isReplaceable) {
-      return
+      return true
     }
     try {
       if (!discardResourceCopy(targetPath, ownedCopy, isUsable ? sourcePath : null)) {
-        return
+        return false
       }
     } catch (error) {
       if (ownedCopy) {
@@ -236,12 +234,12 @@ function linkSystemCodexResource(
       }
       // Best-effort: a locked or concurrently rewritten .system must not block the Codex launch.
       console.warn('[codex-home] Failed to replace Codex system skills folder:', targetPath, error)
-      return
+      return false
     }
   }
   clearCopiedResourceMarker(managedHomePath, entryName)
   if (!isUsable) {
-    return
+    return false
   }
 
   mkdirSync(dirname(targetPath), { recursive: true })
@@ -258,12 +256,12 @@ function linkSystemCodexResource(
         targetPath,
         sourceStat.isDirectory() && process.platform === 'win32' ? 'junction' : undefined
       )
-      return
+      return false
     } catch (error) {
       const exists = error instanceof Error && 'code' in error && error.code === 'EEXIST'
       if (exists && entryName !== CODEX_GLOBAL_INSTRUCTIONS_ENTRY) {
         // Another launch is setting this folder up, or an account AGENTS.override.md appeared concurrently.
-        return
+        return false
       }
       symlinkError = error
     }
@@ -276,6 +274,7 @@ function linkSystemCodexResource(
     entryName,
     symlinkError
   )
+  return false
 }
 
 // `codex login` installs its regenerable skills/.system into a new home before Orca links the user's skills.
