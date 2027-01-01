@@ -655,7 +655,7 @@ describe('mobile terminal driver identity boundary', () => {
             'Ready to submit your answers?',
             [
               ['Compact', 'compact'],
-              ['Spacious', 'spacious']
+              ['Spacious \u2502 padded', 'spacious']
             ]
           ]
         ]),
@@ -663,7 +663,7 @@ describe('mobile terminal driver identity boundary', () => {
           ...question('Ready to submit your answers?'),
           ' \u276f 1. Compact',
           '      2. Details inline',
-          '   2. Spacious',
+          '   2. Spacious \u2502 padded',
           '   Preview: compact'
         ]
       )

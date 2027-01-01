@@ -95,10 +95,9 @@ const normalizeQuestionText = (text: string): string => text.replace(/\s+/g, '')
 
 type RenderedOption = {
   lines: string[]
+  rawLines: string[]
   label: string
   truncated: boolean
-  block: string
-  blockTruncated: boolean
 }
 
 const stripPreviewPane = (text: string): string => text.replace(PREVIEW_PANE_SPLIT_RE, '').trimEnd()
@@ -107,15 +106,6 @@ function readRenderedOptions(answers: string): RenderedOption[] {
   const options: RenderedOption[] = []
   let firstNumberCol = -1
   let activeOption: RenderedOption | null = null
-  const finalizeActive = (): void => {
-    if (!activeOption) {
-      return
-    }
-    const joined = activeOption.lines.join('').trimEnd()
-    activeOption.blockTruncated = TRAILING_ELLIPSIS_RE.test(joined)
-    activeOption.block = normalizeQuestionText(joined.replace(TRAILING_ELLIPSIS_RE, ''))
-    activeOption = null
-  }
   for (const line of answers.split('\n')) {
     const match = OPTION_ROW_RE.exec(line)
     if (match) {
@@ -124,37 +114,37 @@ function readRenderedOptions(answers: string): RenderedOption[] {
       const number = Number(match[3])
       const aligned = firstNumberCol === -1 || numberCol <= firstNumberCol + (hasCursor ? 2 : 0)
       if (aligned && number === options.length + 1) {
-        finalizeActive()
         if (firstNumberCol === -1) {
           firstNumberCol = numberCol
         }
-        const raw = stripPreviewPane(match[4]!)
-        const truncated = TRAILING_ELLIPSIS_RE.test(raw)
-        const label = normalizeQuestionText(raw.replace(TRAILING_ELLIPSIS_RE, ''))
-        if (!label) {
+        const raw = match[4]!.trimEnd()
+        const stripped = stripPreviewPane(raw)
+        const truncated = TRAILING_ELLIPSIS_RE.test(stripped)
+        const label = normalizeQuestionText(stripped.replace(TRAILING_ELLIPSIS_RE, ''))
+        if (!label && !normalizeQuestionText(raw.replace(TRAILING_ELLIPSIS_RE, ''))) {
           return []
         }
         const option: RenderedOption = {
-          lines: [raw],
+          lines: [stripped],
+          rawLines: [raw],
           label,
-          truncated,
-          block: label,
-          blockTruncated: truncated
+          truncated
         }
         options.push(option)
         activeOption = option
         continue
       }
       if (aligned) {
-        finalizeActive()
+        activeOption = null
         continue
       }
     }
     if (activeOption) {
-      activeOption.lines.push(stripPreviewPane(line))
+      const rawLine = line.trimEnd()
+      activeOption.lines.push(stripPreviewPane(rawLine))
+      activeOption.rawLines.push(rawLine)
     }
   }
-  finalizeActive()
   return options
 }
 
@@ -252,32 +242,29 @@ function isSubmitTabShownForQuestion(
   )
 }
 
+function matchesOptionLines(lines: readonly string[], expected: string): boolean {
+  let joined = ''
+  for (const line of lines) {
+    joined += line
+    const trimmed = joined.trimEnd()
+    const truncated = TRAILING_ELLIPSIS_RE.test(trimmed)
+    const text = normalizeQuestionText(trimmed.replace(TRAILING_ELLIPSIS_RE, ''))
+    if (text.startsWith(expected) || (truncated && text.length > 0 && expected.startsWith(text))) {
+      return true
+    }
+  }
+  return false
+}
+
 function matchesRenderedOption(rendered: RenderedOption, expectedLabel: string): boolean {
   const expected = normalizeQuestionText(expectedLabel)
   if (!expected) {
     return false
   }
-  if (
-    rendered.label.startsWith(expected) ||
-    rendered.block.startsWith(expected) ||
-    (rendered.truncated && expected.startsWith(rendered.label)) ||
-    (rendered.blockTruncated && rendered.block.length > 0 && expected.startsWith(rendered.block))
-  ) {
-    return true
-  }
-  // A wrapped option can truncate on a continuation line before a preview or footer follows.
-  let joined = ''
-  for (const line of rendered.lines) {
-    joined += line
-    const trimmed = joined.trimEnd()
-    if (TRAILING_ELLIPSIS_RE.test(trimmed)) {
-      const prefix = normalizeQuestionText(trimmed.replace(TRAILING_ELLIPSIS_RE, ''))
-      if (prefix.length > 0 && expected.startsWith(prefix)) {
-        return true
-      }
-    }
-  }
-  return false
+  return (
+    matchesOptionLines(rendered.lines, expected) ||
+    (expected.includes('\u2502') && matchesOptionLines(rendered.rawLines, expected))
+  )
 }
 
 function isPreviewQuestionShown(
