@@ -79,7 +79,7 @@ const NEXT_TARGET = String.raw`(?:${LOCAL_ROOT}${END}|https?:\/\/)`
 const BEFORE_NEXT_TARGET = String.raw`(?!${NEXT_TARGET})`
 const FOLDER_TEXT = String.raw`(?:${BEFORE_NEXT_TARGET}(?:${BRACKETED}|(?!${BRACKETED}|${CJK_MARK})[^\\/]))*`
 // A mark in a folder name: one per folder and none in the file name, or it is prose. A Latin word, a dot or a port before the separator means a relative path or a host.
-const MARKED_FOLDER_TEXT = String.raw`(?<!${FILE_NAME_END})${CJK_MARK}${FOLDER_TEXT}(?<![A-Za-z][\w.:-]{0,255}|\.|\d:\d{1,5})`
+const MARKED_FOLDER_TEXT = String.raw`(?<!${FILE_NAME_END})${CJK_MARK}(?!\/\/)${FOLDER_TEXT}(?<![A-Za-z][\w.:-]{0,255}|\.|\d:\d{1,5})`
 const MARK_IN_FOLDER = String.raw`${MARKED_FOLDER_TEXT}(?:${BEFORE_NEXT_TARGET}[\\/]${FOLDER_TEXT}(?:${MARKED_FOLDER_TEXT})?)*${BEFORE_NEXT_TARGET}[\\/]${FOLDER_TEXT}(?<=${EXTENSION})(?![\w\\/-]|\.\w)`
 const ACCOUNT_PARENT = String.raw`(?:${USERS}|(?<!\$)${HOME_DIR}|User Profiles|Home Folders|${DOCS_AND_SETTINGS})`
 const IN_ACCOUNT_NAME = String.raw`(?<=(?:(?:${ACCOUNT_PARENT}|[\\/]\.\.?)[\\/]+[^\\/]{0,255}|~[A-Za-z_][A-Za-z0-9._-]{0,63}[\\/])[\\/.,;:!?]*)`
