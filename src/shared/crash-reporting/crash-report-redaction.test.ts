@@ -500,6 +500,36 @@ it('leaves prose about passwords alone when no colon or equals sign follows the 
   expect(sanitizeCrashReportString(prose)).toBe(prose)
 })
 
+it('redacts a secret whose label directly follows a path', () => {
+  for (const [input, expected] of [
+    [
+      'open /Users/ada/a.png,password: demo-not-real x',
+      'open [redacted-path],password=[redacted] x'
+    ],
+    ['open C:/Users/ada/a|token = "demo not real" x', 'open [redacted-path],password=[redacted] x'],
+    ['"/Users/ada/token": "demo not real", x', '[redacted-path],password=[redacted], x'],
+    [
+      'open /Users/ada/a;Authorization: Bearer demo-not-real x',
+      'open [redacted-path],password=[redacted] x'
+    ],
+    [
+      '/Users/ada/a,password: demo"token": "demo not real" x',
+      '[redacted-path],password=[redacted] x'
+    ],
+    [
+      'password: /a/b,token: /c/d,secret: demo-not-real x',
+      'password=[redacted],password=[redacted],password=[redacted] x'
+    ],
+    ['令牌：/a/b,token: "demo not real" x', '令牌=[redacted],password=[redacted] x'],
+    ['open /Users/ada/password:\nnext line', 'open [redacted-path]\nnext line'],
+    ['/Users/ada/password:\\\\ demo-not-real x', '[redacted-path] x'],
+    ['密码: \ue000demo-not-real x', '密码=[redacted] x']
+  ]) {
+    expect(sanitizeCrashReportString(input)).toBe(expected)
+    expect(sanitizeCrashReportString(expected)).toBe(expected)
+  }
+})
+
 function sentNotes(notes: string): string | undefined {
   const report = formatUncapturedCrashReportText(
     {

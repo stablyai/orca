@@ -36601,6 +36601,7 @@
     },
     "wish": {
       "you": "you",
+      "about": "{{what}}, asked for by {{name}}",
       "working": "{{name}} is working on it",
       "saving": "Orca can’t tell yet if this was saved",
       "approvedBy": "Approved by {{name}}",
@@ -37964,7 +37965,7 @@
     "messageContact": "Message {{name}}",
     "contactAway": "{{name}} can't chat right now.",
     "notSaid": "Couldn't reach {{name}}. Try again.",
-    "keptAsDraft": "This didn't go through, so Orca kept it as a draft.",
+    "keptAsDraft": "This didn't go through. Your draft is saved.",
     "openTerminal": "Open terminal",
     "openAgent": "Open {{agent}}",
     "createWorkspace": "Create workspace",

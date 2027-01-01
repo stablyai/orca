@@ -190,6 +190,20 @@ export async function isGlabConfiguredForRemoteHost(
   if (isGlabHostKnownUnauthenticated(projectRef.host, connectionId, localGitOptions)) {
     return false
   }
+  // `auth status --hostname` would send an environment token to this unverified host.
+  const runKey = glabRunKey(execOptions.cwd, connectionId, localGitOptions)
+  if (await mayHoldEnvironmentToken(runKey, execOptions)) {
+    const stored = await hasStoredGlabLogin(
+      projectRef.host,
+      execOptions.cwd,
+      connectionId,
+      localGitOptions
+    )
+    if (!stored) {
+      rememberGlabHostUnauthenticated(projectRef.host, connectionId, localGitOptions)
+    }
+    return stored
+  }
   try {
     const result = await glabExecFileAsync(
       ['auth', 'status', '--hostname', projectRef.host],

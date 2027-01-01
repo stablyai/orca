@@ -83,3 +83,48 @@ it('folds a compaction error only into a result that still shows it', () => {
     })
   ).toEqual(['compactionFailed', 'usageLimitReached'])
 })
+
+it('keeps the compacting line until its boundary, and never past a failure or the next work', () => {
+  const line = 'Compacting the conversation'
+  const linesAfter = (...messages: Record<string, unknown>[]): (string | null)[] => {
+    const lines: (string | null)[] = []
+    const journal = createClaudeJournalTranslator({
+      sink: {
+        appendItem: () => {},
+        appendTombstone: () => {},
+        publish: () => {},
+        setActivity: (activity) => lines.push(activity?.text ?? null)
+      }
+    })
+    const prompt = { type: 'user', uuid: 'prompt', message: { role: 'user', content: 'hi' } }
+    const compacting = { type: 'system', subtype: 'status', status: 'compacting' }
+    for (const message of [prompt, compacting, ...messages]) {
+      journal.handle({
+        type: 'message',
+        sessionId: 'orca',
+        observedAt: 1_000,
+        message: { session_id: 'claude-session-1', parent_tool_use_id: null, ...message },
+        ...(message === prompt ? { startsTurn: true as const } : {})
+      })
+    }
+    const after = lines.slice(lines.indexOf(line))
+    journal.dispose()
+    return after
+  }
+  const ended = (compact_result: string) => ({
+    type: 'system',
+    subtype: 'status',
+    status: null,
+    compact_result
+  })
+  const boundary = { type: 'system', subtype: 'compact_boundary', uuid: 'boundary' }
+  const reply = {
+    type: 'stream_event',
+    uuid: 'reply',
+    event: { type: 'message_start', message: { id: 'msg_1', role: 'assistant', content: [] } }
+  }
+  expect(linesAfter(ended('success'))).toEqual([line])
+  expect(linesAfter(ended('success'), boundary)).toEqual([line, null])
+  expect(linesAfter(ended('success'), reply)).toEqual([line, null])
+  expect(linesAfter(ended('failed'))).toEqual([line, null])
+})
