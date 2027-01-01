@@ -145,6 +145,12 @@ export function useCanViewTeammates(bot: Pick<Bot, 'hostId' | 'shareViewer'> | n
   )
 }
 
+/** Whether the bot's host opens anybody else's workspace to this person; a team's Member sees only
+ *  their own chats. */
+export function seesOthersWorkspaces(bot: Pick<Bot, 'shareViewer'>): boolean {
+  return bot.shareViewer?.role !== 'member'
+}
+
 let viewMoves = 0
 
 /** Grows each time the person enters or leaves a teammate's workspace here. Neither records a
@@ -161,6 +167,7 @@ export function viewTeammateWorkspace(
 ): void {
   if (
     !canViewTeammates(bot) ||
+    !seesOthersWorkspaces(bot) ||
     !hostServesTeammateLists(bot) ||
     (accountId === OWNER_VIEW_ACCOUNT && !canViewOwner(bot))
   ) {

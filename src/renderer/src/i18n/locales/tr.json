@@ -5061,6 +5061,7 @@
           "registerForWindowsShell": "Orca’yı Komut İstemi veya PowerShell’den kullanmak için {{path}} kaydedin.",
           "devLauncherOnly": "Geliştirme modu yalnızca doğrulama için oluşturulmuş bir başlatıcı kullanır.",
           "differentLauncher": "{{path}} farklı bir başlatıcıyı gösteriyor.",
+          "failedUpdateCopy": "Orca, başarısız bir güncellemeden kalan geçici bir klasörden çalışıyor. CLI'yi diğer terminallerde kullanmak için Orca'yı yeniden yükleyin.",
           "launcherMissing": "Bu Orca derlemesinde paketlenmiş CLI başlatıcısı eksik.",
           "noWslDistro": "Kullanılabilir WSL dağıtımı yok.",
           "notOrcaLauncherScript": "{{path}} mevcut ancak bir Orca başlatıcı betiği değil.",
@@ -33418,7 +33419,10 @@
       "reachTelegram": "Telegram'da {{name}} olarak paylaşım yap",
       "reachLark": "Feishu / Lark üzerinde {{name}} olarak paylaşım yap",
       "reachChatApp": "Bu sohbet uygulamasında {{name}} olarak paylaşım yap",
-      "reachTeams": "Microsoft Teams’te {{name}} olarak gönder"
+      "reachTeams": "Microsoft Teams’te {{name}} olarak gönder",
+      "controlBriefOwnName": "{{name}} botunu {{service}} içinde kendi adıyla çalıştırabilirler.",
+      "controlBriefIfAddedOwnName": "Eklediğiniz herkes {{name}} botunu {{service}} içinde kendi adıyla çalıştırabilir.",
+      "reachOwnName": "{{service}} içinde {{name}} olarak çalışma"
     },
     "automations": {
       "failed": "Başarısız",
@@ -33920,6 +33924,7 @@
         "ownChats": "{{owner}} adlı kişinin bilgisayarında kendi sohbetleriniz olur; {{owner}} adlı kişinin hesaplarını kullanırsınız.",
         "ownWorkspace": "{{owner}} adlı kişinin bilgisayarında kendi sohbetleriniz, terminalleriniz ve tarayıcı sekmeleriniz olur; {{owner}} adlı kişinin hesaplarını kullanırsınız.",
         "everyoneSeesChats": "Erişimi olan herkes {{name}} ajanının tüm sohbetlerini görür.",
+        "membersSeeOwnChats": "{{name}} ajanını değiştirebilenler tüm sohbetlerini görür. Diğerleri yalnızca kendi sohbetlerini görür.",
         "pausesThere": "O bilgisayar kapalıyken duraklar."
       },
       "none": "Yok",
@@ -35026,6 +35031,14 @@
         "title": "{{workspace}} çalışma alanındaki oturum kapatılsın mı?",
         "one": "{{bots}} şu anda orada yanıt veriyor. Bu çalışma alanında yeniden oturum açana kadar yanıt vermeyecek.",
         "many": "{{bots}} şu anda orada yanıt veriyor. Bu çalışma alanında yeniden oturum açana kadar yanıt vermeyecekler."
+      },
+      "worksAs": {
+        "account": "Bu bilgisayardaki Linear oturumunuz olan {{name}} olarak çalışır.",
+        "accountOnHost": "{{host}} üzerindeki Linear oturumunuz olan {{name}} olarak çalışır.",
+        "stopped": "{{name}} oturumu artık çalışmıyor. Yeniden bağlanana kadar {{bot}} Linear'da çalışmaz.",
+        "bot": "{{bot}} (via Orca) olarak çalışır.",
+        "stoppedConnect": "{{name}} oturumu artık çalışmıyor. Yeniden bağlanana kadar {{bot}} Linear'da çalışmaz. <action>Yeniden bağlan</action>",
+        "botSignIn": "{{bot}} (via Orca) olarak çalışır. Sizin adınıza çalışması için <action>Linear'da oturum açın</action>."
       }
     },
     "github": {
@@ -35186,6 +35199,7 @@
       "reconnecting": "Yeniden bağlanılıyor…",
       "credentialsUnreadable": "Kimlik bilgileri okunamadı",
       "credentialsUnreadableOwner": "{{host}} üzerindeki kayıtlı kimlik bilgileri okunamadı. Sahibinin o bilgisayarda yeniden kurması gerekiyor.",
+      "ownerConnects": "Bu uygulamayı yalnızca bu botun sahibi bağlayabilir.",
       "failedToStart": "Başlatılamadı"
     },
     "firstScreen": {
@@ -35590,6 +35604,10 @@
       },
       "teammate": "Ekip arkadaşı",
       "everyone": {
+        "offTitle": "{{team}} ekibindeki herkesin erişimi kapatılsın mı?",
+        "offTitleUnnamed": "Ekibinizdeki herkesin erişimi kapatılsın mı?",
+        "offBody": "Ekiptekiler artık {{agent}} ajanına erişemeyecek. Bilgisayarınızdaki çalışma alanları kapanacak ve onlar için oluşturulan otomasyonlar duraklatılacak. Sohbetleri kalacak. Tek tek eklediğiniz kişilerin erişimi sürecek.",
+        "offConfirm": "Kapat",
         "title": "Ekipteki herkes",
         "tooMany": "{{team}} ekibinde çok fazla kişi var. Bir bot en fazla {{max}} kişiyle paylaşılabilir.",
         "paused": "Duraklatıldı, çünkü Orca şu anda {{team}} ekibinde kimlerin olduğunu kontrol edemiyor.",
@@ -35742,7 +35760,11 @@
       "viewing": "{{name}} adlı kişinin çalışma alanı görüntüleniyor",
       "back": "Geri",
       "backTip": "Geri (Esc)",
-      "title": "Kişiler"
+      "title": "Kişiler",
+      "workspaceFailed": "{{name}} adlı kişinin çalışma alanı yüklenemedi. Geri dönüp yeniden açın.",
+      "workspaceLoading": "{{name}} adlı kişinin çalışma alanı yükleniyor…",
+      "workspaceNoHome": "{{name}} adlı kişinin henüz ana sohbeti yok. Bu kişi {{bot}} botunu açtığında başlar.",
+      "workspaceNoTabs": "{{name}} adlı kişinin açık sekmesi yok."
     },
     "offline": "Çevrimdışı",
     "telegram": {
