@@ -47,6 +47,23 @@ function outputText(update: ToolCallUpdate): string | undefined {
   return JSON.stringify(update.rawOutput) ?? ''
 }
 
+/** A call's state, output and exit code; some agents report a failed command as completed. */
+function reportedResult(
+  dialect: AcpDialect,
+  name: string,
+  state: AgentJournalToolCallItem['state'],
+  output: string | undefined,
+  rawOutput: unknown
+) {
+  const failed =
+    state === 'completed' && output !== undefined
+      ? dialect.failedCommand?.(name, output)
+      : undefined
+  return failed
+    ? { state: 'failed' as const, output: failed.output, exitCode: { exitCode: failed.exitCode } }
+    : { state, output, exitCode: toolCallExitCode(rawOutput) }
+}
+
 // Keep partial-update context until completion or the owning turn ends.
 export class AcpToolTimeline {
   private readonly tools = new Map<string, ToolSnapshot>()
@@ -187,8 +204,20 @@ export class AcpToolTimeline {
     const held = this.whole.get(update.toolCallId)
     const input = update.rawInput === undefined ? held?.input : update.rawInput
     const suppliedOutput = outputText(update)
-    const output = suppliedOutput ?? held?.output
-    const state = toolCallState(update.status, previous)
+    const name =
+      dialect.toolName?.(update) ??
+      update.name ??
+      previous?.body.name ??
+      update.title ??
+      update.kind ??
+      'tool'
+    const { state, output, exitCode } = reportedResult(
+      dialect,
+      name,
+      toolCallState(update.status, previous),
+      suppliedOutput ?? held?.output,
+      update.rawOutput
+    )
     if (state === 'running' && retain) {
       this.whole.set(update.toolCallId, { input, output })
     } else {
@@ -197,16 +226,10 @@ export class AcpToolTimeline {
     const body: AgentJournalToolCallItem = {
       kind: 'tool-call',
       callId: update.toolCallId,
-      name:
-        dialect.toolName?.(update) ??
-        update.name ??
-        previous?.body.name ??
-        update.title ??
-        update.kind ??
-        'tool',
+      name,
       input: toolCallInput(input, update.rawInput !== undefined, state, previous),
       state,
-      ...toolCallExitCode(update.rawOutput),
+      ...exitCode,
       ...toolCallOutput(output, suppliedOutput !== undefined, state, previous)
     }
     // Content replaces the call's snapshot; an update without it keeps the images it had.

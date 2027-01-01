@@ -123,7 +123,22 @@ function dshErrorDetail(error: AcpAgentError): string {
   return dshErrorMessage(error).replace(DSH_ERROR_PREFIX, '').trim()
 }
 
+const DSH_COMMAND_TOOLS: ReadonlySet<string> = new Set(['bash', 'pwsh'])
+// DSH ends the output right here; a command that prints such a line itself ends it with a newline.
+const DSH_EXIT_LINE = /(?:^|\n)\[exit code: (\d{1,10})\]$/
+
+/** DSH reports a failed command as completed; the last line of its output has the exit code. */
+function failedCommand(
+  toolName: string,
+  output: string
+): { exitCode: number; output: string } | null {
+  const exit = DSH_COMMAND_TOOLS.has(toolName) ? DSH_EXIT_LINE.exec(output) : null
+  const exitCode = Number(exit?.[1])
+  return exit && exitCode > 0 ? { exitCode, output: output.slice(0, exit.index) } : null
+}
+
 export const DSH_ACP_DIALECT: AcpDialect = {
+  failedCommand,
   clientCapabilities: { elicitation: { form: {} } },
   // DSH advertises model-specific reasoning_effort options and uses '' for Provider default.
   probesModelEfforts: 'eager',
