@@ -3,7 +3,7 @@ import { maskStorePaths } from './bot-group-store-path-mask'
 
 const ID = '0b5c6f0e-8e8e-4f0e-9a9a-0123456789ab'
 const STORE = `agent-session-attachments/${ID}`
-const mask = (words: string) => maskStorePaths(words, '[image]')
+const mask = (words: string, known?: string[]) => maskStorePaths(words, '[image]', known)
 
 describe('masking attachment-store paths', () => {
   it('masks the whole path from its root, spaces in folder names included', () => {
@@ -16,15 +16,40 @@ describe('masking attachment-store paths', () => {
     ).toBe('see src/x and [image] done')
   })
 
-  it('keeps words that touch the end of a path, but no part of a file or folder name', () => {
+  it('keeps words that touch the end of a known path, but no part of a file or folder name', () => {
     const store = `/Users/ada/Library/Application Support/orca/${STORE}`
-    expect(mask(`截图在 ${store}/shot.png，请核对合计。`)).toBe('截图在 [image]，请核对合计。')
-    expect(mask(`[図](${store}/shot.png)を確認`)).toBe('[図]([image])を確認')
-    expect(mask(`见 ${store}/合同，终稿.png。谢谢`)).toBe('见 [image]。谢谢')
-    expect(mask(`见 ${store}/Report（final）`)).toBe('见 [image]')
-    expect(mask(`见 ${store}/a.png，/Users/ada/notes.txt`)).toBe('见 [image]')
-    expect(mask(`见 ${store}/a.png，%2FUsers%5cada，谢谢`)).toBe('见 [image]')
-    expect(mask(`见 ${store}/a.png，ada lee/orca/${STORE}/b.png`)).toBe('见 [image] [image]')
+    const sent = (words: string, name: string) => mask(words, [`${store}/${name}`])
+    expect(sent(`截图在 ${store}/shot.png，请核对合计。`, 'shot.png')).toBe(
+      '截图在 [image]，请核对合计。'
+    )
+    expect(sent(`[図](${store}/shot.png)を確認`, 'shot.png')).toBe('[図]([image])を確認')
+    expect(sent(`见 ${store}/合同，终稿.png。谢谢`, '合同，终稿.png')).toBe('见 [image]。谢谢')
+    expect(sent(`见 ${store}/report.pdf副本 ok`, 'report.pdf副本')).toBe('见 [image] ok')
+    expect(sent(`见 ${store}/My report.pdf副本，谢谢`, 'My report.pdf副本')).toBe(
+      '见 [image]，谢谢'
+    )
+    expect(sent(`见 ${store}/a.png，/Users/ada/notes.txt`, 'a.png')).toBe('见 [image]')
+    expect(sent(`见 ${store}/a.png，%2FUsers%5cada，谢谢`, 'a.png')).toBe('见 [image]')
+    expect(sent(`见 ${store}/a.png，ada lee/orca/${STORE}/b.png`, 'a.png')).toBe(
+      '见 [image] [image]'
+    )
+    expect(mask(`见 ${store}/report.pdf副本 ok`)).toBe('见 [image] ok')
+  })
+
+  it('keeps the words between an earlier path and a known one', () => {
+    const path = `/home/ada/.orca/${STORE}/a.png`
+    const windows = `C:\\Users\\Ada B\\agent-session-attachments\\${ID}\\a b.png`
+    const words = `see /srv/app.ts and keep the colors, then ${path} ok`
+    expect(mask(words, [path])).toBe('see /srv/app.ts and keep the colors, then [image] ok')
+    const history = JSON.stringify([{ text: `C:\\x.ts keep this ${windows}，ok\n${windows}` }])
+    expect(JSON.parse(mask(history, [windows]))[0].text).toBe(
+      'C:\\x.ts keep this [image]，ok\n[image]'
+    )
+    for (const folder of ['/mnt/b 2', '/Volumes/备份', '/Volumes/Backup (old)']) {
+      expect(mask(`${folder}${path} ok`, [path])).toBe('[image] ok')
+      expect(mask(JSON.stringify([`${folder}${path} ok`]), [path])).toBe('["[image] ok"]')
+    }
+    expect(mask(`saved to${windows} ok`, [windows])).toBe('saved to[image] ok')
   })
 
   it('keeps the lines after a path in JSON history, which still parses', () => {
@@ -35,7 +60,9 @@ describe('masking attachment-store paths', () => {
     expect(maskedText(`Saved ${windows}\n/Users/ada/notes.txt`)).toBe('Saved [image]\n[image]')
     const next = String.raw`\u002fUsers\u005Cada\u002Fnotes.txt`
     expect(mask(`{"text":"/tmp/${STORE}/a.png，${next}"}`)).toBe('{"text":"[image]"}')
-    expect(mask(`{"text":"/tmp/${STORE}/a.png\\uff0cok"}`)).toBe('{"text":"[image]，ok"}')
+    expect(mask(`{"text":"/tmp/${STORE}/a.png\\uff0cok"}`, [`/tmp/${STORE}/a.png`])).toBe(
+      '{"text":"[image]，ok"}'
+    )
   })
 
   it('masks the whole path when it touches the words before it, and keeps those words', () => {
