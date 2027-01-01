@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { isRecord } from '#shared/validation/record'
 import { afterEach, describe, expect, it } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import type { ConnectorResult } from '../../connector-cloud/connector-cloud-request'
@@ -48,8 +49,8 @@ function start() {
   }
 }
 const marksIn = (hello: unknown) => {
-  const { bots, marks, deleted } = hello as Record<string, unknown>
-  return { bots: (bots as unknown[]).length, marks, deleted }
+  const { bots, marks, deleted } = isRecord(hello) ? hello : {}
+  return { bots: Array.isArray(bots) ? bots.length : 0, marks, deleted }
 }
 
 // A bot somebody deleted comes back, or one that moved here is never heard of by its Slack app again.
@@ -105,13 +106,14 @@ describe('the mark of a bot that ever moved', () => {
       value: { state: 'taken', here: true, mark: 'm2' }
     }
     const asked: unknown[] = []
-    const cloud = {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a step uses only these two; the answers above are of its schema.
+    const cloud = <Parameters<typeof stepBotMove>[0]>{
       signedInAccount: () => 'ada',
       call: async (path: string, body: unknown, _: unknown, options?: { method?: string }) => {
         asked.push([options?.method, path, body])
         return answer
       }
-    } as unknown as Parameters<typeof stepBotMove>[0]
+    }
     const move = { botId: 'b1', moveId: '5b0f2f0e-58c5-4d0e-8f3b-7c1f6f8f2a01' }
     expect(await stepBotMove(cloud, store, move, 'take')).toEqual({ state: 'taken', here: true })
     expect(mark('b1')).toEqual({ account: 'ada', mark: 'm2' })

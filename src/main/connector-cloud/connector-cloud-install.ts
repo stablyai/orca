@@ -179,15 +179,16 @@ export function createConnectorCloud({
     }
   }
   const slackDrain = installRuntimeBotItemSlackDrain(runtime)
+  const account = () => connectorAccount(userDataPath)
   const owesDeletion = () => {
-    const account = connectorAccount(userDataPath)
-    return account !== null && botMarksSaid(store, account).deleted !== undefined
+    const signedIn = account()
+    return signedIn !== null && botMarksSaid(store, signedIn).deleted !== undefined
   }
   return new ConnectorCloud({
     userDataPath,
     origin: resolveConnectorOrigin(process.env, environment.isPackaged()),
     isFenced,
-    account: () => connectorAccount(userDataPath),
+    account,
     ...desktopConnectorCredentials(auth.config, userDataPath),
     onStatusChanged: () => runtime.parts.bots.notifyConnectorStatusChanged(),
     onAccountSwitched: () => {

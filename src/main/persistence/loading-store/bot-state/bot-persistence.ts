@@ -97,10 +97,10 @@ export class BotPersistence {
   }
 
   private botOfferRows<K extends keyof BotOfferRows>(kind: K): [string, BotOfferRows[K]][] {
-    return Object.keys(this.runtime.state).flatMap((domain) => {
+    return Object.keys(this.runtime.state).flatMap((domain): [string, BotOfferRows[K]][] => {
       const key = domain.startsWith(`${kind}:`) ? domain.slice(kind.length + 1) : ''
       const row = key ? this.getBotOfferRow(kind, key) : undefined
-      return row ? [[key, row] as [string, BotOfferRows[K]]] : []
+      return row ? [[key, row]] : []
     })
   }
 

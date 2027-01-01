@@ -180,13 +180,13 @@ export class FakeConnectorCloud {
   }
 
   private namedMarks({ bots, marks, deleted }: Record<string, unknown>) {
-    const listed = new Set((bots as { id: string }[] | undefined)?.map(({ id }) => id))
+    const listed = new Set(botIds(bots))
     for (const [botId, mark] of Object.entries(deleted ?? {})) {
       if (!listed.has(botId) && this.botMarks.get(botId) === mark) {
         this.botMarks.delete(botId)
       }
     }
-    const said: Record<string, unknown> = { ...(marks as object) }
+    const said = isRecord(marks) ? marks : {}
     return Object.fromEntries([...this.botMarks].filter(([botId, mark]) => said[botId] !== mark))
   }
 
