@@ -312,6 +312,12 @@ orca-ide serve --pairing-address 100.64.1.20
 
 This only stops Orca from turning the GPU off. Chromium may still render in software on Orca's own Xvfb, which has no GPU of its own; open `chrome://gpu` in a browser pane to check, and point `DISPLAY` at a GPU-backed X server if it reports software rendering. If you installed the server with `orca serve service install`, add the variable to the service unit yourself. If the server stops starting or browser panes crash with it set, unset it to go back to software rendering.
 
+### Browser startup in a Linux container
+
+If `orca status` shows `Failed to move to new namespace` with `Operation not permitted`, the host denied a namespace the Electron browser sandbox needs. Changing browser profiles won't help.
+
+For headless automation, set `ORCA_BROWSER_EXECUTABLE` to the absolute path of a Chromium executable that works inside the container, such as `/usr/bin/chromium`. Set it in the environment that starts `orca serve` or in its service unit, then restart the server. Orca tries Electron first, so you may still see its startup warning. Retry your `orca browser tab create` command with `--headless` to use the server browser.
+
 ### Copies of a machine image
 
 Copies of a machine image share the server identity: the pairing key, the paired devices, and the installation id. Revoking a device on one copy leaves it working on the others, and the desktop app treats all copies as one server. Set `ORCA_INSTANCE_ID` per instance (for example the cloud-init instance id) in the environment that starts `orca serve`, or run `orca serve reset-identity` on each copy.
