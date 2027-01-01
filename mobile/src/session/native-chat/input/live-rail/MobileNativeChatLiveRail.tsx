@@ -258,13 +258,15 @@ function Rail({
           onStopTask: (taskId) => stops?.onStop(taskId),
           offersStopAll: stops?.offersStopAll ?? false,
           supportsTaskStop: stops?.supportsStop ?? false,
-          onOpenWorker: (dispatchId, name) => {
-            const opener = dispatchOpener(openSender, dispatchId, name)
-            if (opener) {
-              afterClose.current = opener
-              setOpen(false)
-            }
-          }
+          onOpenWorker: openSender
+            ? (dispatchId, name) => {
+                const opener = dispatchOpener(openSender, dispatchId, name)
+                if (opener) {
+                  afterClose.current = opener
+                  setOpen(false)
+                }
+              }
+            : null
         }}
       />
     </>
@@ -376,6 +378,7 @@ function loneStop(t: Translate, pill: LiveRailPill, stops: TaskStops | null): Li
   if (target && stops && target.task.stopId) {
     const id = target.task.stopId
     return {
+      taskId: id,
       accessibilityLabel: mobileBackgroundTaskSay(t)('stopTask', {
         value0: liveRailTaskName(t, target.task)
       }),

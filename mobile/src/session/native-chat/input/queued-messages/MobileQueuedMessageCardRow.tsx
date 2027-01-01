@@ -20,6 +20,7 @@ import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import type { MobileQueuedMessageCard } from './mobile-structured-queued-message-cards'
 import type { MobileQueuedMessageInlineEditor } from './mobile-queued-message-edit-draft'
 import type { ActionSheetAction } from '../../../../components/sheets/ActionSheetModal'
+import { ReadFirst } from '../../../../components/bottom-drawer/ReadFirst'
 import { ConfirmModal } from '../../../../components/sheets/ConfirmModal'
 import { MobileQueuedMessageComposer } from './MobileQueuedMessageComposer'
 import { MobileQueuedCardText } from './MobileQueuedCardText'
@@ -205,7 +206,8 @@ function QueuedMessageCardContents({
   const returned = card.state === 'returned'
   const typist = usePhoneOtherPersonTypist(card.typist)
   // A card that needs attention offers its retry unless sending now would cancel the running turn.
-  const busy = busyControl !== undefined
+  // The host has no card to act on until it answers a send.
+  const busy = busyControl !== undefined || card.hold === 'sending'
   const sendNow = queuedMessageCardSendNowAction(
     card,
     agentWorking && (steerInterrupts || card.interruptsTurn || !card.needsAttention),
@@ -294,7 +296,7 @@ function QueuedMessageCardContents({
             )
           ) : null}
         </View>
-        <View style={styles.iconColumns}>
+        <ReadFirst style={styles.iconColumns}>
           {sendInMenuOnly || !queuedMessageCardOffersSend(card, agentWorking) ? null : (
             <MobilePendingButton
               label={
@@ -355,7 +357,7 @@ function QueuedMessageCardContents({
             disabled={busy}
             onPress={onMore}
           />
-        </View>
+        </ReadFirst>
       </View>
       {stopCommands ? (
         <MobilePendingButton

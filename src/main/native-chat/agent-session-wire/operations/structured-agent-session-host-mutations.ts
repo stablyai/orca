@@ -1,6 +1,7 @@
 // Share mutation admission/planning/publication. Conversation writes need no child lease;
 // provider-only effects start their child before admission, sends start through delivery.
 
+import { claudeUpdatePresses } from '../recovery/structured-agent-session-claude-update'
 import { moving } from '../host/structured-agent-session-account-move-transition'
 import { rememberNativeChatPrompt } from '../../../telemetry/native-chat-prompt-submissions'
 import type {
@@ -202,6 +203,9 @@ function abortProviderWaitForStop(
     })
   ) {
     return null
+  }
+  if (journal && turnId === undefined && !prompt) {
+    claudeUpdatePresses.delete(journal)
   }
   move?.cancel.abort()
   if (prompt) {

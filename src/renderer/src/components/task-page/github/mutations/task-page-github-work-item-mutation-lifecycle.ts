@@ -98,7 +98,7 @@ export function confirmTaskPageGitHubWorkItemMutation(
           ? (opts.item.assignees ?? [])
           : (opts.item.reviewRequests ?? [])
       )
-    // Confirm list ops into snapshots immediately; lastConfirmedClientValue stores scalar authority only.
+    // Confirm list ops into snapshots immediately; setLastConfirmedClientValue is only for single values.
     const applied = applyTaskPageGitHubListOps(snapshot, [listOp])
     setConfirmedListSnapshot(key.sourceScope, key.repoId, key.itemId, listOp.family, applied)
   } else {

@@ -26,7 +26,8 @@ import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import type { Bot } from '#shared/bot-types'
 import {
   type ConnectorGitHubInstallation,
-  gitHubLinkedAccounts
+  gitHubLinkedAccounts,
+  gitHubWorksAsOf
 } from '#shared/connector-bot-github-contract'
 import { signedOutHere } from '@/lib/host-copy/bot-host-copy'
 import { BOT_SLACK_DESKTOP_ERRORS } from '#shared/connector-bot-slack-contract'
@@ -42,6 +43,7 @@ import {
   connectorSetupFor
 } from '../connectors/connector-connect-parts'
 import { useConfirmConnectorSignOut } from '../connectors/connector-sign-out-confirm'
+import { GitHubWorksAsLine } from './GitHubWorksAsLine'
 import { botGitHubErrorMessage, gitHubInstallMessage, gitHubPushesAs } from './bot-github-copy'
 import { GitHubTryItPreview } from './GitHubTryItPreview'
 import { GitHubLinkedPeople } from './GitHubLinkedPeople'
@@ -119,6 +121,7 @@ function BotGitHubSetupFlow({
   )
   const intlLocale = useIntlLocale()
   const logins = view.status === 'ready' ? gitHubLinkedAccounts(view.github) : []
+  const worksAs = gitHubWorksAsOf(view.status === 'ready' ? view.github : null, bot.id)
   // Only the login shown, on a cloud that links several; an older one unlinks its one link.
   const userId = view.status === 'ready' && view.github.accounts ? logins[0]?.userId : undefined
   const signedIn = (login: string): React.JSX.Element => (
@@ -334,7 +337,11 @@ function BotGitHubSetupFlow({
           <div className="space-y-4">
             <div className="space-y-2">
               <GitHubTryItPreview bot={bot} login={step.login} userId={step.userId} />
-              <p className="text-xs text-muted-foreground">{gitHubPushesAs(bot, hostName)}</p>
+              {worksAs ? (
+                <GitHubWorksAsLine bot={bot} worksAs={worksAs} />
+              ) : (
+                <p className="text-xs text-muted-foreground">{gitHubPushesAs(bot, hostName)}</p>
+              )}
             </div>
             {installed(step)}
             {step.error ? (
