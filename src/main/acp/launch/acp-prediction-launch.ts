@@ -10,13 +10,13 @@ export function privatePredictionAgent(
   basis: StructuredAgentLaunchBasis,
   enabled?: () => boolean
 ): PredictionAgent {
-  if (basis.toolFree || basis.readOnly || basis.record.location.wslDistro || !enabled?.()) {
+  if (agent !== 'omp' && agent !== 'opencode' && agent !== 'opencode2') {
     return null
   }
-  if (agent === 'opencode' || agent === 'opencode2') {
-    return 'opencode'
+  if (basis.toolFree || basis.readOnly || !enabled?.() || basis.record.location.wslDistro) {
+    return null
   }
-  return agent === 'omp' ? agent : null
+  return agent === 'omp' ? 'omp' : 'opencode'
 }
 
 export function planAcpPrediction(
