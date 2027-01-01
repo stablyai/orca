@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import { memoizeSuccessfulLoad } from '#shared/concurrency/memoize-successful-load'
 import { SOURCE_BUILD_FILENAME, type SourceBuild } from '#shared/updater/source-build'
 
+const COMMIT_ID = /^[0-9a-f]{40}$/
+
 let loaded: SourceBuild | null = null
 
 function parseSourceBuild(text: string): SourceBuild | null {
@@ -15,12 +17,15 @@ function parseSourceBuild(text: string): SourceBuild | null {
     typeof value.checkout === 'string' &&
     'commit' in value &&
     typeof value.commit === 'string' &&
-    /^[0-9a-f]{40}$/.test(value.commit)
+    COMMIT_ID.test(value.commit)
   ) {
     return {
       checkout: value.checkout,
       commit: value.commit,
-      uncommitted: 'uncommitted' in value && value.uncommitted === true
+      uncommitted: 'uncommitted' in value && value.uncommitted === true,
+      ...('carried' in value && typeof value.carried === 'string' && COMMIT_ID.test(value.carried)
+        ? { carried: value.carried }
+        : {})
     }
   }
   return null

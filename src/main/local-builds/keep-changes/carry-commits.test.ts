@@ -1,0 +1,55 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { expect, it, vi } from 'vitest'
+import { git } from '../../git/worktrees/catalog/core-worktree-repo.test-fixture'
+import { prepareUpdate } from './carry-commits'
+import { createJob } from './update-folder'
+
+vi.mock('../../credentials/orca-user-directory', () => ({ orcaUserDir: () => root }))
+let root: string
+
+it('keeps later commits and blocks dirty files on the original branch after a rebuild', async () => {
+  root = mkdtempSync(join(tmpdir(), 'orca-carry-'))
+  vi.stubEnv('GIT_ALLOW_PROTOCOL', 'file')
+  const checkout = join(root, 'source')
+  const remote = join(root, 'official')
+  const commit = (cwd: string, subject: string): string => {
+    git(cwd, ['commit', '--allow-empty', '-qm', subject])
+    return git(cwd, ['rev-parse', 'HEAD'])
+  }
+  try {
+    git(root, ['init', '-q', remote])
+    git(remote, ['symbolic-ref', 'HEAD', 'refs/heads/main'])
+    commit(remote, 'base')
+    git(root, ['clone', '-q', remote, checkout])
+    git(checkout, [
+      'config',
+      `url.${pathToFileURL(remote).href}.insteadOf`,
+      'https://github.com/stablyai/orca.git'
+    ])
+    commit(remote, 'release')
+    git(remote, ['tag', 'v1.0.1'])
+    commit(remote, 'next')
+    git(remote, ['tag', 'v1.0.2'])
+    const source = { checkout, commit: commit(checkout, 'mine'), uncommitted: false }
+    const first = createJob('1.0.1', '1.0.0', checkout)
+    const signal = new AbortController().signal
+    const { carried } = await prepareUpdate(first, source, signal, () => {})
+    git(first.folder, ['cherry-pick', '--allow-empty', source.commit])
+    const rebuilt = { ...source, commit: git(first.folder, ['rev-parse', 'HEAD']), carried }
+    commit(checkout, 'later')
+    const next = () =>
+      prepareUpdate(createJob('1.0.2', '1.0.1', checkout), rebuilt, signal, () => {})
+    expect((await next()).commits?.map((c) => c.subject)).toEqual(['mine', 'later'])
+    writeFileSync(join(checkout, 'dirty'), 'unsaved')
+    await expect(next()).rejects.toMatchObject({
+      problem: 'uncommitted-changes',
+      details: ['dirty']
+    })
+  } finally {
+    vi.unstubAllEnvs()
+    rmSync(root, { recursive: true, force: true })
+  }
+})

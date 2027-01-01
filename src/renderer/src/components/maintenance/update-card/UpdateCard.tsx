@@ -11,6 +11,7 @@ import { NoticeCloseButton } from '../../ui/notice-close-button'
 import { useTranslate } from '@/i18n/use-translate'
 import { isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { updaterMessageText } from '@/app-shell/updates/updater-message-copy'
+import { useKeepChangesCardActive } from '../keep-changes/use-keep-changes-card-active'
 import { UpdateCardStateContent } from './UpdateCardStateContent'
 import { buildUpdateCardErrorModel } from './update-card-error-model'
 import { getUpdateCardAriaLabel, isUpdateCardVisible } from './update-card-visibility'
@@ -35,6 +36,8 @@ export function UpdateCard(): React.JSX.Element | null {
     !status.installing &&
     !status.teamRestart &&
     (Boolean(status.requiredByTeam) || !collapsed)
+  const canKeepChanges = useAppStoreKey('keepChangesUpdate', (snapshot) => snapshot !== null)
+  const keepingChanges = useKeepChangesCardActive()
   const localCliBusy = useAppStoreKeyWhen(
     readyCardVisible,
     'agentCliUpdates',
@@ -161,6 +164,8 @@ export function UpdateCard(): React.JSX.Element | null {
   )
   const cachedVersion = versionRef.current
   if (
+    // KeepChangesUpdateCard shows the rest of that update.
+    (keepingChanges && status.state === 'available') ||
     !isUpdateCardVisible({
       status,
       dismissedVersion,
@@ -179,6 +184,13 @@ export function UpdateCard(): React.JSX.Element | null {
       markReassuranceSeen()
     }
     void window.api.updater.download()
+  }
+  const handleKeepChanges = (): void => {
+    if (cachedVersion) {
+      void window.api.updater.keepChanges
+        .act({ type: 'start', version: cachedVersion })
+        .catch(console.error)
+    }
   }
   const handleClose = (): void => {
     dismissUpdate()
@@ -294,6 +306,7 @@ export function UpdateCard(): React.JSX.Element | null {
       onMediaError={() => setMediaFailed(true)}
       onMediaLoad={() => setMediaLoaded(true)}
       onUpdate={handleUpdate}
+      onKeepChanges={canKeepChanges ? handleKeepChanges : undefined}
       onInstallRetry={handleInstallRetry}
       onReadyRestart={handleReadyRestart}
       onDismiss={handleDismissWithAnimation}

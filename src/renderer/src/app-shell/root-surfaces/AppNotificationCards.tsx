@@ -44,6 +44,11 @@ const UpdateCard = lazy(() =>
     default: module.UpdateCard
   }))
 )
+const KeepChangesUpdateCard = lazy(() =>
+  import('../../components/maintenance/keep-changes/KeepChangesUpdateCard').then((module) => ({
+    default: module.KeepChangesUpdateCard
+  }))
+)
 const UnexpectedSignoutCard = lazy(() =>
   import('../../components/unexpected-signout/UnexpectedSignoutCard').then((module) => ({
     default: module.UnexpectedSignoutCard
@@ -132,6 +137,10 @@ export function AppNotificationCards({
     false
   )
 
+  const keepingChanges = useAppStoreKey(
+    'keepChangesUpdate',
+    (snapshot) => snapshot !== null && snapshot.status.phase !== 'idle'
+  )
   const compact = useMediaQuery('(max-width: 48rem), (max-height: 30rem)')
   const stackIntro = useAppStoreKey('appRailIntroStage', (stage) => compact && stage === 'intro')
   const intro = mainWindow ? (
@@ -180,6 +189,13 @@ export function AppNotificationCards({
           <Suspense fallback={null}>
             <OverlayBoundary boundaryId="overlay.update-card" resetKey={activeView}>
               <UpdateCard />
+            </OverlayBoundary>
+          </Suspense>
+        ) : null}
+        {mainWindow && keepingChanges ? (
+          <Suspense fallback={null}>
+            <OverlayBoundary boundaryId="overlay.keep-changes-update" resetKey={activeView}>
+              <KeepChangesUpdateCard />
             </OverlayBoundary>
           </Suspense>
         ) : null}

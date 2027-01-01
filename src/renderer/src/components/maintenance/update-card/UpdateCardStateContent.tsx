@@ -49,6 +49,7 @@ export function UpdateCardStateContent({
   onMediaError,
   onMediaLoad,
   onUpdate,
+  onKeepChanges,
   onInstallRetry,
   onReadyRestart,
   onDismiss,
@@ -70,6 +71,7 @@ export function UpdateCardStateContent({
   onMediaError: () => void
   onMediaLoad: () => void
   onUpdate: () => void
+  onKeepChanges?: () => void
   onInstallRetry: () => void
   onReadyRestart: () => void
   onDismiss: () => void
@@ -207,6 +209,7 @@ export function UpdateCardStateContent({
       onClose={onDismiss}
       externallyManaged={status.externallyManaged}
       selfBuilt={status.selfBuilt}
+      onKeepChanges={onKeepChanges}
     />
   )
 }

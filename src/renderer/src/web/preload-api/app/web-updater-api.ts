@@ -29,6 +29,11 @@ export function createUpdaterApi(): NonNullable<Partial<PreloadApi>['updater']> 
         )
       }),
     isSelfBuilt: () => Promise.resolve(false),
+    keepChanges: {
+      get: () => Promise.resolve(null),
+      act: () => Promise.resolve(),
+      onChange: () => noopUnsubscribe
+    },
     onStatus: () => noopUnsubscribe,
     onClearDismissal: () => noopUnsubscribe
   }

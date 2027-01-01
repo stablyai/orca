@@ -26,6 +26,7 @@ import type { WorkspacePortScanResult } from '../../../../../shared/workspace/po
 import type { CustomPet } from '../../../../../shared/pets/pet-types'
 import type { ReleaseChannel } from '../../../../../shared/updater/release-channel'
 import type { ChangelogData, UpdateStatus } from '../../../../../shared/updater/update-status-types'
+import type { KeepChangesSnapshot } from '#shared/updater/keep-changes-update'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import type { UsageMachine } from '../../../../../shared/agent-usage/display/usage-machine'
 import type { PersistedUIWriteBaseline } from './persisted-ui-write-baseline'
@@ -295,6 +296,12 @@ export type UISlicePersistence = {
   updateCardCollapsed: boolean
   setUpdateCardCollapsed: (collapsed: boolean) => void
   updateReassuranceSeen: boolean
+  /** Null unless this app was packaged from source. */
+  keepChangesUpdate: KeepChangesSnapshot | null
+  /** Hidden until its phase changes or the user asks for the update again. */
+  keepChangesCardHidden: boolean
+  hideKeepChangesCard: () => void
+  setKeepChangesUpdate: (snapshot: KeepChangesSnapshot | null) => void
   markUpdateReassuranceSeen: () => void
   seenMacosUpdateRequirement: string | null
   markMacosUpdateRequirementSeen: (minimumMacosVersion: string) => void

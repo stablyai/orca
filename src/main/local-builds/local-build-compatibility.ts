@@ -19,7 +19,7 @@ export type LocalBuildCompatibilityResult = {
   liveDaemonProtocols: number[]
 }
 
-async function getLiveDaemonProtocols(): Promise<{
+export async function getLiveDaemonProtocols(): Promise<{
   count: number
   protocols: number[]
 }> {

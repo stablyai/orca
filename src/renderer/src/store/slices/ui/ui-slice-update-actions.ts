@@ -113,7 +113,7 @@ export function createUiUpdateActions(set: AppStoreSet, get: AppStoreGet): Parti
       void window.api.ui.set({ dismissedUnexpectedSignoutVersion: version }).catch(console.error)
     },
     clearDismissedUpdateVersion: () => {
-      set({ dismissedUpdateVersion: null })
+      set({ dismissedUpdateVersion: null, keepChangesCardHidden: false })
     },
     releaseChannelOverride: null,
     setReleaseChannelOverride: (channel) => {
@@ -139,6 +139,15 @@ export function createUiUpdateActions(set: AppStoreSet, get: AppStoreGet): Parti
       }),
     updateCardCollapsed: false,
     setUpdateCardCollapsed: (collapsed) => set({ updateCardCollapsed: collapsed }),
+    keepChangesUpdate: null,
+    keepChangesCardHidden: false,
+    hideKeepChangesCard: () => set({ keepChangesCardHidden: true }),
+    setKeepChangesUpdate: (snapshot) =>
+      set((s) => ({
+        keepChangesUpdate: snapshot,
+        keepChangesCardHidden:
+          s.keepChangesCardHidden && snapshot?.status.phase === s.keepChangesUpdate?.status.phase
+      })),
     updateReassuranceSeen: false,
     markUpdateReassuranceSeen: () => {
       void window.api.ui.set({ updateReassuranceSeen: true }).catch(console.error)

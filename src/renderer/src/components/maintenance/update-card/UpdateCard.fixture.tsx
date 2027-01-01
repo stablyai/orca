@@ -1,13 +1,15 @@
+import type { KeepChangesSnapshot } from '#shared/updater/keep-changes-update'
 import type { UpdateStatus } from '#shared/updater/update-status-types'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { NotificationCardStack } from '../../notifications/NotificationCardStack'
 import { UpdateCard } from './UpdateCard'
 
-const card = (updateStatus: UpdateStatus) =>
+const card = (updateStatus: UpdateStatus, keepChangesUpdate: KeepChangesSnapshot | null = null) =>
   defineFixture({
     width: 1280,
     store: {
       updateStatus,
+      keepChangesUpdate,
       updateChangelog: null,
       updateCardCollapsed: false,
       dismissedUpdateVersion: null,
@@ -29,3 +31,7 @@ export const selfBuilt = card({
   changelog: null,
   selfBuilt: true
 })
+export const keepChanges = card(
+  { state: 'available', version: '1.4.246', changelog: null, selfBuilt: true },
+  { status: { phase: 'idle' }, previousVersion: null }
+)

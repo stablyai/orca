@@ -7,6 +7,8 @@ export type SourceBuild = {
   commit: string
   /** Files with uncommitted changes went into the package, so no commit holds them. */
   uncommitted: boolean
+  /** Set on apps that Orca updated: the commit of the user's own branch that went into it. */
+  carried?: string
 }
 
 /** `1.4.324-local.…` was built from 1.4.324, which semver would otherwise call an update for it. */

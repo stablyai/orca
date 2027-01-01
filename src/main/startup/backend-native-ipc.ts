@@ -85,6 +85,10 @@ import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-te
 import { AgentAwakeService } from '../power/agent-awake-service'
 import { isKeepAwakeBlockedByTeam } from '../power/keep-awake-team-policy'
 import {
+  KEEP_CHANGES_IPC_CHANNELS,
+  registerKeepChangesUpdateHandlers
+} from '../ipc/keep-changes-update-handlers'
+import {
   registerUpdaterHandlers,
   UPDATER_IPC_CHANNELS
 } from '../updater/lifecycle/updater-ipc-handlers'
@@ -303,6 +307,7 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
   const crashReports = (state.crashReports ??= CrashReportStore.fromUserData(canonicalUserDataPath))
   registerLazyCrashReportingHandlers(crashReports)
   registerUpdaterHandlers()
+  registerKeepChangesUpdateHandlers()
   const hydrateKeybindings = (settings: Readonly<GlobalSettings>): void => {
     if (unsubscribeFloatingKeybindingSync || disposed) {
       return
@@ -454,6 +459,7 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
       ...KEYBINDINGS_IPC_CHANNELS,
       ...CRASH_REPORTING_IPC_CHANNELS,
       ...UPDATER_IPC_CHANNELS,
+      ...KEEP_CHANGES_IPC_CHANNELS,
       ...CLI_IPC_CHANNELS,
       ...DASHBOARD_POPOUT_IPC_CHANNELS,
       'nativeChat:captureFrame',

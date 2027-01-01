@@ -32,9 +32,11 @@ export function getLocalBuildIdentity() {
 function getSourceBuild() {
   const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim()
   return {
-    checkout: git('rev-parse', '--show-toplevel'),
+    // An update builds in a temporary worktree, so it names the user's checkout instead.
+    checkout: process.env.ORCA_SOURCE_BUILD_CHECKOUT?.trim() || git('rev-parse', '--show-toplevel'),
     commit: git('rev-parse', 'HEAD'),
-    uncommitted: git('status', '--porcelain') !== ''
+    uncommitted: git('status', '--porcelain') !== '',
+    carried: process.env.ORCA_SOURCE_BUILD_CARRIED?.trim() || undefined
   }
 }
 

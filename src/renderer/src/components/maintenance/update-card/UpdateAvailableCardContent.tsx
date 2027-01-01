@@ -33,6 +33,7 @@ export function UpdateAvailableContent({
   onMediaError,
   onMediaLoad,
   onUpdate,
+  onKeepChanges,
   onClose,
   externallyManaged = false,
   selfBuilt = false
@@ -46,6 +47,8 @@ export function UpdateAvailableContent({
   onMediaError: () => void
   onMediaLoad: () => void
   onUpdate: () => void
+  /** Set for self-built apps that Orca can rebuild from their source. */
+  onKeepChanges?: () => void
   onClose: () => void
   externallyManaged?: boolean
   /** Packaged from source: macOS will not let an official release replace it. */
@@ -147,10 +150,15 @@ export function UpdateAvailableContent({
       ) : null}
       {selfBuilt ? (
         <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">
-          {t(
-            'updates.selfBuilt.available',
-            'You built this Orca yourself, so it can’t update itself to the official version. That version does not include your changes.'
-          )}
+          {onKeepChanges
+            ? t(
+                'updates.keepChanges.available',
+                'You built this Orca yourself. Orca can put your commits on top of the new version in the background, then ask before switching.'
+              )
+            : t(
+                'updates.selfBuilt.available',
+                'You built this Orca yourself, so it can’t update itself to the official version. That version does not include your changes.'
+              )}
         </p>
       ) : null}
       {effectiveReleaseUrl && (
@@ -173,15 +181,23 @@ export function UpdateAvailableContent({
           <ExternallyManagedNote />
         </div>
       ) : selfBuilt ? (
-        effectiveReleaseUrl ? (
-          <Button
-            size="sm"
-            className="mt-3 w-full"
-            onClick={(event) => openAppHttpLink(effectiveReleaseUrl, { event })}
-          >
-            {t('updates.selfBuilt.official', 'Download the official version')}
-          </Button>
-        ) : null
+        <div className="mt-3 flex flex-col gap-1">
+          {onKeepChanges ? (
+            <Button size="sm" className="w-full" onClick={onKeepChanges}>
+              {t('updates.keepChanges.start', 'Update and keep my changes')}
+            </Button>
+          ) : null}
+          {effectiveReleaseUrl ? (
+            <Button
+              size="sm"
+              variant={onKeepChanges ? 'ghost-muted' : 'default'}
+              className="w-full"
+              onClick={(event) => openAppHttpLink(effectiveReleaseUrl, { event })}
+            >
+              {t('updates.selfBuilt.official', 'Download the official version')}
+            </Button>
+          ) : null}
+        </div>
       ) : !externallyManaged ? (
         <Button
           variant="default"

@@ -17,6 +17,7 @@ import {
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { ReleaseChannelSection } from './ReleaseChannelSection'
 import { UpdateDelaySetting } from './UpdateDelaySetting'
+import { PreviousVersionSetting } from './PreviousVersionSetting'
 import { AutomaticUpdatesSetting } from './AutomaticUpdatesSetting'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useNow } from '@/lib/window-activity/use-now'
@@ -194,6 +195,7 @@ export function GeneralUpdateSettingsSection({
               onRestart={handleRestartToUpdate}
             />
           </SearchableSetting>
+          <PreviousVersionSetting forceVisible={showAllRows} />
           <AutomaticUpdatesSetting appVersion={appVersion} forceVisible={showAllRows} />
           {showUpdateDelay ? <UpdateDelaySetting forceVisible={showAllRows} /> : null}
         </>

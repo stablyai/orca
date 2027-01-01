@@ -1,7 +1,11 @@
 import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { QuitAndInstallAdmission, UpdateStatus } from '#shared/updater/update-status-types'
-import { prepareAndInvokeUpdaterInstall } from '../../renderer/restart/renderer-restart-wiring'
+import type { KeepChangesSnapshot } from '#shared/updater/keep-changes-update'
+import {
+  prepareAndInvokeAppRestart,
+  prepareAndInvokeUpdaterInstall
+} from '../../renderer/restart/renderer-restart-wiring'
 import { awaitBeforeUnloadCheckpoint, updaterQuitAbortRelay } from '../../renderer/renderer-runtime'
 import type { PreloadApi } from '../../api-types'
 
@@ -27,6 +31,21 @@ export const updaterApi = {
     ),
   getInstallReadiness: (expectedVersion) =>
     ipcRenderer.invoke('updater:getInstallReadiness', expectedVersion),
+
+  keepChanges: {
+    get: () => ipcRenderer.invoke('updater:keepChanges:get'),
+    act: (action) => {
+      const invoke = (): Promise<void> => ipcRenderer.invoke('updater:keepChanges:act', action)
+      return action.type === 'switch' || action.type === 'go-back'
+        ? prepareAndInvokeAppRestart(window, invoke, awaitBeforeUnloadCheckpoint)
+        : invoke()
+    },
+    onChange: (callback) => {
+      const listener = (_event: Electron.IpcRendererEvent, snapshot: KeepChangesSnapshot) =>
+        callback(snapshot)
+      return subscribeToIpc('updater:keepChanges:changed', listener)
+    }
+  },
 
   onStatus: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, status: UpdateStatus) => callback(status)

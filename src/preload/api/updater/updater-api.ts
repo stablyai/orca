@@ -6,6 +6,7 @@ import type {
   UpdateCheckOptions,
   UpdateStatus
 } from '#shared/updater/update-status-types'
+import type { KeepChangesAction, KeepChangesSnapshot } from '#shared/updater/keep-changes-update'
 import type { ReleaseChannel } from '#shared/updater/release-channel'
 
 export type UpdaterApi = {
@@ -32,6 +33,13 @@ export type UpdaterApi = {
     channel: ReleaseChannel,
     options?: { force?: boolean }
   ) => Promise<ReleaseBuildListResult>
+
+  /** Self-built apps on Apple silicon only; the snapshot is null everywhere else. */
+  keepChanges: {
+    get: () => Promise<KeepChangesSnapshot | null>
+    act: (action: KeepChangesAction) => Promise<void>
+    onChange: (callback: (snapshot: KeepChangesSnapshot) => void) => () => void
+  }
 
   onStatus: (callback: (status: UpdateStatus) => void) => () => void
   onClearDismissal: (callback: () => void) => () => void
