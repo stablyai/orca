@@ -52,6 +52,20 @@ export function worktreeHostPaths(
   }
 }
 
+/** Git neither restores nor cleans through a symlinked folder, so a path under one opens another file. */
+export async function isInRealFolders(
+  gitPath: string,
+  toHostPath: (gitPath: string) => string
+): Promise<boolean> {
+  for (const parent of parentGitPaths(gitPath)) {
+    const stats = await lstatBigInt(toHostPath(parent)).catch(ignoreAbsence)
+    if (!stats?.isDirectory()) {
+      return false
+    }
+  }
+  return true
+}
+
 /** Capture before Git status, so reset cannot make a later working-copy edit look staged-only. */
 export async function captureDiscardWorktreeSnapshot(
   worktreePath: string,
@@ -72,7 +86,13 @@ export async function captureDiscardWorktreeSnapshot(
   return async (candidates) => {
     const changed = new Set<string>()
     await forEachWithConcurrency(candidates, GUARD_CONCURRENCY, async (file) => {
-      if (original.get(file) !== (await signature(file))) {
+      const current = await signature(file)
+      // A missing path has no edit to lose; restoring a file or symlink removes the folder that replaced it.
+      if (
+        current !== null &&
+        current !== original.get(file) &&
+        (await isInRealFolders(gitReportedPath(file, worktreePath, options), toHostPath))
+      ) {
         changed.add(file)
       }
     })

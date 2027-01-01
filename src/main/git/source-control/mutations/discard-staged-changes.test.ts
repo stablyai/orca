@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rename, rm, utimes, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rename, rm, symlink, utimes, writeFile } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -121,6 +121,29 @@ describe('discardStagedChanges', () => {
     })
   })
 
+  // Creating a symlink on Windows needs elevation.
+  it.each(process.platform === 'win32' ? ['file'] : ['file', 'symlinked folder'])(
+    'discards every addition when restoring a tracked %s removes one',
+    async (kind) => {
+      await write('shared/child', 'original\n')
+      await (kind === 'file'
+        ? write('item', 'original\n')
+        : symlink('shared', path.join(repo, 'item')))
+      commitAll()
+      await rm(path.join(repo, 'item'))
+      await write('item/child', 'staged\n')
+      await write('ordinary.txt', 'staged\n')
+      git('add', '-A')
+
+      await expect(
+        discardStagedChanges(repo, ['item', 'item/child', 'ordinary.txt'])
+      ).resolves.toEqual({ keptWorktreePaths: [] })
+      expect(await read(kind === 'file' ? 'item' : 'item/child')).toBe('original\n')
+      expect(exists('ordinary.txt')).toBe(false)
+      expect(status()).toBe('')
+    }
+  )
+
   it('only unstages a file that also has unstaged edits, keeping the working copy', async () => {
     await write('file.txt', 'initial\n')
     commitAll()
@@ -194,6 +217,16 @@ describe('discardStagedChanges', () => {
     git('rm', '-q', '--cached', 'Readme.md')
     await discardStagedChanges(repo, ['Readme.md'])
     expect(await read('README.md')).toBe('original\nkeep this edit\n')
+
+    git('reset', '-q')
+    git('mv', '-f', 'Readme.md', 'README.md')
+    await write('added.txt', 'staged\n')
+    git('add', '-A')
+    await expect(
+      discardStagedChanges(repo, ['README.md', 'Readme.md', 'added.txt'])
+    ).resolves.toEqual({ keptWorktreePaths: [] })
+    expect(await read('Readme.md')).toBe('original\n')
+    expect(status()).toBe('')
   })
 
   it('removes a staged new file without unstaged edits and keeps one with them', async () => {

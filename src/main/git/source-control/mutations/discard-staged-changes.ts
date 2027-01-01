@@ -12,6 +12,7 @@ import { bulkUnstageFiles } from './staging'
 import {
   captureDiscardWorktreeSnapshot,
   ignoreAbsence,
+  isInRealFolders,
   parentGitPaths,
   worktreeHostPaths
 } from './tracked-restore-guard'
@@ -115,9 +116,9 @@ async function readWorktreeChangedPaths(
   return { changed, reported, stagedDeletes, findChangedPaths }
 }
 
-type OccupiedDelete = 'reported-edit' | 'unreported-file'
+type OccupiedDelete = 'reported-edit' | 'unreported-file' | 'restored-as-old-name'
 
-/** Staged deletions whose path still opens a file, which a case-insensitive disk lists under another spelling. */
+/** Staged deletions whose path still opens a file, which a case-insensitive disk lists under another spelling, and new spellings that restoring the old one covers. */
 async function findOccupiedStagedDeletes(
   worktreePath: string,
   { changed, reported, stagedDeletes }: WorktreeChangedPaths,
@@ -128,20 +129,11 @@ async function findOccupiedStagedDeletes(
   const presentBySpelling = Map.groupBy(presentPaths, foldPath)
   const { toHostPath } = worktreeHostPaths(worktreePath, options)
   const statPath = (gitPath: string) => lstatBigInt(toHostPath(gitPath)).catch(ignoreAbsence)
-  // A path under a symlinked folder opens a file elsewhere, not a case alias of this one.
-  const isInRealFolders = async (gitPath: string): Promise<boolean> => {
-    for (const parent of parentGitPaths(gitPath)) {
-      if (!(await statPath(parent))?.isDirectory()) {
-        return false
-      }
-    }
-    return true
-  }
 
   const occupied = new Map<string, OccupiedDelete>()
   await forEachWithConcurrency([...stagedDeletes], 16, async (gitPath) => {
     const target = changed.has(gitPath) ? undefined : await statPath(gitPath)
-    if (!target || target.isDirectory() || !(await isInRealFolders(gitPath))) {
+    if (!target || target.isDirectory() || !(await isInRealFolders(gitPath, toHostPath))) {
       return
     }
     for (const candidate of presentBySpelling.get(foldPath(gitPath)) ?? []) {
@@ -150,6 +142,9 @@ async function findOccupiedStagedDeletes(
         // Restoring over the renamed file loses only its unstaged edits.
         if (changed.has(candidate)) {
           occupied.set(gitPath, 'reported-edit')
+        } else {
+          // Restoring the old name rewrites this same file, so there is nothing left to clean.
+          occupied.set(candidate, 'restored-as-old-name')
         }
         return
       }
