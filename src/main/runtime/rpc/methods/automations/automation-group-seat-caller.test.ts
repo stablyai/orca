@@ -1,3 +1,4 @@
+import { NO_MOVING_BOTS } from '../../../../bots/move/no-moving-bots.test-fixture'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AutomationEventTrigger } from '#shared/automation-event-triggers'
 import type {
@@ -139,6 +140,7 @@ describe('group room seat automation caller authorization', () => {
     const bots = {
       lookAround,
       records: {
+        departures: NO_MOVING_BOTS,
         enabled: () => true,
         list: () => [BOT_A, BOT_B],
         shareRoles: { readable: () => true, teamOf: () => undefined }

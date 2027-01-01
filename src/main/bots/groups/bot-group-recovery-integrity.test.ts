@@ -98,16 +98,20 @@ it('recovers only verified rooms and preserves unreadable rows until repair', as
   expect(store.message('json')?.turns[0].reply).toBe('Ready')
 })
 
-// Settled meanwhile, a post to a bot that stays after all would never be answered.
-it('keeps a post for a bot that is being moved, and sends it once the bot stays', async () => {
+// Left to the move, the bot leaves the room with the post unanswered; settled, nobody answers it here.
+it('ends the move of the bot that a post asks, and sends it once the bot stays', async () => {
   const leaving = new Set(['scout'])
-  const list = () => [{ id: 'scout', name: 'Scout' }]
-  const departures = { leaving: () => leaving }
-  const { groups, store, append } = setup({
-    bots: { records: { departures, enabled: () => true, list } }
+  const turnsAway = vi.fn(() => true)
+  const list = () => [
+    { id: 'scout', name: 'Scout', avatar: null, agent: 'claude', hostId: 'local' }
+  ]
+  const departures = { leaving: () => leaving, turnsAway }
+  const { groups, store } = setup({
+    bots: { records: { departures, assertEnabled: () => {}, enabled: () => true, list } }
   })
-  append(room())
-  groups.resumePending(() => true)
+  store.put(room())
+  await groups.send({ groupId: 'release', messageId: 'post', text: 'Ready?', revision: 1 })
+  expect(turnsAway).toHaveBeenCalledWith('scout')
   await vi.waitFor(() => expect(groups.deliveries.size).toBe(0))
   expect(store.pending()).toHaveLength(1)
   leaving.clear()

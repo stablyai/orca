@@ -22,13 +22,11 @@ function botOfDelivery(
   }
   const { records } = bots
   const chat = bots.getExternalConversationSeam()?.linkedChat(delivery.conversation)
-  return (
-    chat &&
-    (chat.bot?.botId ??
-      (botOfHomeWorkspace(records.list(), chat.worktreeId) ?? botOfSession(records, chat.sessionId))
-        ?.id ??
-      null)
-  )
+  if (!chat) {
+    return undefined
+  }
+  const home = botOfHomeWorkspace(records.list(), chat.worktreeId)
+  return chat.bot?.botId ?? (home ?? botOfSession(records, chat.sessionId))?.id ?? null
 }
 
 /** The deliveries of a poll that can be taken now, in their order. The cloud gives a bot away only once
@@ -48,7 +46,8 @@ export function deliveriesToTake(
   return raws.filter((raw) => {
     const delivery = ConnectorDelivery.safeParse(raw).data
     const conversation = JSON.stringify(delivery?.conversation)
-    const botId = (delivery && botOfDelivery(bots, delivery)) ?? started.get(conversation)
+    const named = delivery && botOfDelivery(bots, delivery)
+    const botId = named === undefined ? started.get(conversation) : named
     if (delivery?.kind === 'start') {
       started.set(conversation, botId)
     }

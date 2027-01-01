@@ -125,6 +125,8 @@ export async function sendBotGroupMessage(
   void deliverRemoteAsks(groups, message, remoteBodies)
   groups.changed(message.groupId)
   for (const turn of message.turns) {
+    // Ends the move of a bot that is being moved, whose turn goes on as soon as the bot stays.
+    groups.runtime.parts.bots.records.departures.turnsAway(turn.botId)
     void deliverTurn(groups, message, turn)
   }
   return message
