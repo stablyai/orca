@@ -126,6 +126,7 @@ export function scanAnchorVariant(
       return fired
     }
     state.sawMarkerAnchor = false
+    fired = false
     state.postAnchorRecent = ''
     cursor = leaveIndex + state.exit.length
   }
