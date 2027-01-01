@@ -44,6 +44,13 @@ export function refuseForwardedShell(): void {
   }
 }
 
+/** A read without --download saves nothing, so its --out must fail rather than be ignored. */
+export function refuseOutWithoutDownload(flags: ReadonlyMap<string, string | boolean>): void {
+  if (flags.has('out') && !flags.get('download')) {
+    throw new RuntimeClientError('invalid_argument', 'Missing required --download')
+  }
+}
+
 /** The file to attach, found here, where the bot's agent named it. */
 export async function localFile(cwd: string, path: string): Promise<LocalFile> {
   refuseForwardedShell()
@@ -69,7 +76,7 @@ export const uploadArgs = (file: LocalFile): Pick<ConnectorActionArgs, 'upload' 
 const UPLOAD_FAILED = (name: string) =>
   new RuntimeClientError(
     'upload_failed',
-    `Slack didn't take ${name}; nothing was posted. Try again in a moment.`
+    `${name} couldn't be sent; nothing was posted. Try again in a moment.`
   )
 
 // Unlike an image's, a page's bytes don't say what they are, so the upload names its type.

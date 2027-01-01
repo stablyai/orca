@@ -22,6 +22,7 @@ import {
   type HostScopedRepoKey
 } from '#shared/repository/repo-host-identity'
 import { getRepoKind } from '#shared/repository/repo-kind'
+import { compareDisplayName } from '#shared/worktree/display-name-order'
 import { translateHostDisplayLabel } from '@/runtime/hosts/display/execution-host-label'
 import {
   dedupeReadySetupRows,
@@ -312,5 +313,5 @@ export function compareProjectHostSetupOptions(
   }
   const aDetail = a.kind === 'ready' ? a.path : a.detail
   const bDetail = b.kind === 'ready' ? b.path : b.detail
-  return a.label.localeCompare(b.label) || aDetail.localeCompare(bDetail)
+  return compareDisplayName(a.label, b.label) || aDetail.localeCompare(bDetail)
 }

@@ -82,7 +82,7 @@ export const successResult = (uuid: string) => ({
   result: ''
 })
 
-export function makeDeliveryDeps() {
+export function makeDeliveryDeps(notify: BotRunDeliveryDependencies['notify'] = () => {}) {
   const posted: string[] = []
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implements every delivery method called for channel posts
   const deps = {
@@ -99,7 +99,7 @@ export function makeDeliveryDeps() {
     noteToRun: async () => {},
     replyInThread: async () => ({ ok: true as const, value: {} }),
     turnForOf: async () => 'owner' as const,
-    notify: () => {}
+    notify
   } as unknown as BotRunDeliveryDependencies
   const deliver = (ended: BotRunResult['ended']) =>
     deliverBotRunResult(deps, {

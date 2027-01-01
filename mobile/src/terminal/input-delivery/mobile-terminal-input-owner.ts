@@ -92,10 +92,18 @@ export function canMergeTerminalInputBatch(
     tail.kind === kind &&
     [tail.params, params].every((input) =>
       Object.keys(input).every((key) =>
-        ['terminal', 'text', 'enter', 'client', 'interactivePromptSeen'].includes(key)
+        [
+          'terminal',
+          'text',
+          'enter',
+          'client',
+          'interactivePromptSeen',
+          'screenQuestionSeen'
+        ].includes(key)
       )
     ) &&
     tail.params.interactivePromptSeen === params.interactivePromptSeen &&
+    tail.params.screenQuestionSeen === params.screenQuestionSeen &&
     tail.params.client?.id === params.client?.id &&
     tail.params.client?.type === params.client?.type &&
     getTerminalInputByteLength(tail.params.text ?? '') + bytes <= TERMINAL_LIVE_INPUT_MAX_BYTES

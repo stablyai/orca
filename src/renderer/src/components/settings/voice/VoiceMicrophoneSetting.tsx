@@ -1,5 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
-import { useStatusAnnouncement } from '@/hooks/use-status-announcement'
+import { useMemo } from 'react'
 import { Mic } from 'lucide-react'
 import type { SpeechModelManifest, VoiceSettings } from '#shared/speech/speech-types'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -13,61 +12,19 @@ import {
   microphoneDeviceIdFromSelectValue,
   resolveMicrophoneDevice
 } from '@/components/dictation/microphone-devices'
-import { useMountedRef } from '@/hooks/useMountedRef'
-import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { cn } from '@/lib/class-names'
-import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { useVoiceMicrophoneDevices } from './use-voice-microphone-devices'
 import { speechModelLabel } from './speech-model-label'
+import { microphoneAccessErrorMessage } from './microphone-access-error'
+import { useMicrophoneAccess } from './use-microphone-access'
 
 type VoiceMicrophoneSettingProps = {
   voiceSettings: VoiceSettings
   /** The selected model when it is ready, so the mic test can show what it heard. */
   readyModel?: SpeechModelManifest
   onUpdateVoiceSettings: (updates: Partial<VoiceSettings>) => void
-}
-
-function readMediaDeviceError(error: unknown): { name: string; message?: string } {
-  if (!error || typeof error !== 'object') {
-    return { name: '' }
-  }
-  // Coalesce nullable own name/message fields before String conversion so users cannot see literal undefined.
-  const name = 'name' in error ? String(error.name ?? '') : ''
-  const message = 'message' in error ? String(error.message ?? '').trim() || undefined : undefined
-  return { name, message }
-}
-
-function isMicrophonePermissionDenied(error: unknown): boolean {
-  const { name } = readMediaDeviceError(error)
-  return name === 'NotAllowedError' || name === 'SecurityError'
-}
-
-function microphoneAccessErrorMessage(error: unknown): string {
-  const { name, message } = readMediaDeviceError(error)
-  if (name === 'NotAllowedError' || name === 'SecurityError') {
-    return translate(
-      'auto.components.settings.VoiceMicrophoneSetting.permissionDenied',
-      'Microphone access is blocked. Grant it in your system settings, then try again.'
-    )
-  }
-  if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
-    return translate(
-      'auto.components.settings.VoiceMicrophoneSetting.noMicrophoneFound',
-      'No microphone was found. Connect one, then try again.'
-    )
-  }
-  return message
-    ? translate(
-        'auto.components.settings.VoiceMicrophoneSetting.openFailedDetail',
-        'Could not open the microphone. {{value0}}',
-        { value0: message }
-      )
-    : translate(
-        'auto.components.settings.VoiceMicrophoneSetting.openFailed',
-        'Could not open the microphone.'
-      )
 }
 
 export function VoiceMicrophoneSetting({
@@ -85,92 +42,7 @@ export function VoiceMicrophoneSetting({
   const languageRevision = useUiLanguageRevision()
   // Rescan when dictation enables because permission and real device labels may arrive with that toggle.
   const { devices, devicesKnown, refreshDevices } = useVoiceMicrophoneDevices(voiceSettings.enabled)
-  const { announce, clear, statusRegion } = useStatusAnnouncement(
-    4000,
-    'block text-xs text-status-success'
-  )
-  const [accessPending, setAccessPending] = useState(false)
-  const [accessError, setAccessError] = useState<string | null>(null)
-  const mountedRef = useMountedRef()
-
-  // A generic stream grants discovery even when the saved device is stale.
-  const openStreamAndRefreshDevices = useCallback(async (): Promise<void> => {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-    stream.getTracks().forEach((track) => track.stop())
-    await refreshDevices()
-  }, [refreshDevices])
-
-  const requestMicrophoneAccess = useCallback(async (): Promise<void> => {
-    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
-      return
-    }
-    clear()
-    setAccessPending(true)
-    setAccessError(null)
-    try {
-      try {
-        await openStreamAndRefreshDevices()
-        return
-      } catch (error) {
-        if (!isMicrophonePermissionDenied(error)) {
-          throw error
-        }
-      }
-
-      let result: Awaited<ReturnType<typeof window.api.developerPermissions.request>>
-      try {
-        result = await window.api.developerPermissions.request({ id: 'microphone' })
-      } catch (error) {
-        // Strip this IPC error’s wrapper; microphone reopen never happened, so do not report an open failure.
-        if (mountedRef.current) {
-          setAccessError(
-            extractIpcErrorMessage(
-              error,
-              translate(
-                'auto.components.settings.VoicePane.ad5d036ecc',
-                'Could not request microphone permission. Voice dictation was not enabled.'
-              )
-            )
-          )
-        }
-        return
-      }
-      if (!mountedRef.current) {
-        return
-      }
-      if (result.status !== 'granted') {
-        setAccessError(
-          result.openedSystemSettings
-            ? translate(
-                'auto.components.settings.VoiceMicrophoneSetting.openedSystemSettings',
-                'Opened macOS Privacy & Security. Grant microphone access, then try again.'
-              )
-            : translate(
-                'auto.components.settings.VoiceMicrophoneSetting.permissionDenied',
-                'Microphone access is blocked. Grant it in your system settings, then try again.'
-              )
-        )
-        return
-      }
-      await openStreamAndRefreshDevices()
-      if (mountedRef.current) {
-        announce(
-          translate(
-            'auto.components.settings.VoicePane.cd9fe37556',
-            'Microphone permission granted'
-          )
-        )
-      }
-    } catch (error) {
-      if (mountedRef.current) {
-        setAccessError(microphoneAccessErrorMessage(error))
-      }
-    } finally {
-      if (mountedRef.current) {
-        setAccessPending(false)
-      }
-    }
-  }, [announce, clear, mountedRef, openStreamAndRefreshDevices])
+  const access = useMicrophoneAccess(refreshDevices)
 
   const { options, selectedValue } = useMemo(
     () =>
@@ -236,12 +108,12 @@ export function VoiceMicrophoneSetting({
                   'Follows your system setting unless you pick one.'
                 )}
           </p>
-          {statusRegion}
+          {access.statusRegion}
           {showAccessHint && (
             <div className="flex flex-wrap items-center gap-2 pt-1">
-              {accessError ? (
+              {access.accessError ? (
                 <p className="text-xs text-destructive" role="alert">
-                  {accessError}
+                  {access.accessError}
                 </p>
               ) : (
                 <p className="text-xs text-muted-foreground">
@@ -255,8 +127,8 @@ export function VoiceMicrophoneSetting({
                 variant="outline"
                 size="sm"
                 className="h-6 px-2 text-xs"
-                disabled={accessPending}
-                onClick={() => void requestMicrophoneAccess()}
+                disabled={access.accessPending}
+                onClick={() => void access.requestAccess()}
               >
                 {t('auto.components.settings.VoiceMicrophoneSetting.allowAccess', 'Allow access')}
               </Button>

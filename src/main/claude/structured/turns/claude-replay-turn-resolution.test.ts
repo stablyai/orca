@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { resolveClaudeReplayTurn } from './claude-replay-turn-resolution'
 import {
+  holdKeptClaudeSends,
   retireWaiter,
   seedRetiredClaudeDispatchWaiters,
   waitForReplay
@@ -441,4 +442,40 @@ it('opens a turn for a late echo once background work brings Claude back, whatev
   receive(init)
   receive({ ...result, parent_tool_use_id: 'toolu_background' })
   expect(echo('read later')).toMatchObject({ clientMessageId: 'read later' })
+})
+
+it('leaves a pre-reopen send in doubt instead of unrun on an aborted_streaming result', () => {
+  const orcaSessionId = 'orca_session_id:00000000-0000-4000-8000-000000001388'
+  const session = replaySession()
+  seedRetiredClaudeDispatchWaiters(session, orcaSessionId, [
+    { clientMessageId: 'slash-before-restart', requestedAt: 1000 }
+  ])
+  holdKeptClaudeSends(session, new Set(['slash-before-restart']))
+  const sentUuid = claudePromptUuidForSubmission(
+    orcaSessionId,
+    agentJournalSubmissionKey('slash-before-restart')
+  )
+  const settled: ClaudeLateDispatchOutcome[] = []
+  resolveClaudeReplayTurn(
+    session,
+    {
+      type: 'result',
+      subtype: 'error_during_execution',
+      is_error: true,
+      terminal_reason: 'aborted_streaming',
+      session_id: SESSION,
+      uuid: 'res-abort',
+      user_message_uuid: sentUuid
+    },
+    (outcome) => settled.push(outcome)
+  )
+  expect(settled).toEqual([
+    {
+      clientMessageId: 'slash-before-restart',
+      state: 'unknown',
+      reason: expect.any(String)
+    }
+  ])
+  expect(session.dispatchWaiters).toHaveLength(0)
+  expect(session.retiredDispatchWaiters).toHaveLength(1)
 })

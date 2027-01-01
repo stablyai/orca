@@ -25,10 +25,12 @@ export type RemoteBrowserNetworkTarget = {
 
 type RemoteBrowserSocksServerOptions = {
   open: (target: RemoteBrowserNetworkTarget) => Promise<Duplex>
+  serve?: (socket: Socket) => void
 }
 
 export class RemoteBrowserSocksServer {
   private readonly open: RemoteBrowserSocksServerOptions['open']
+  private readonly serve: (socket: Socket) => void
   private readonly server: Server
   private readonly clients = new Set<Socket>()
   private listenPromise: Promise<{ host: string; port: number }> | null = null
@@ -40,6 +42,7 @@ export class RemoteBrowserSocksServer {
 
   constructor(options: RemoteBrowserSocksServerOptions) {
     this.open = options.open
+    this.serve = options.serve ?? ((socket) => this.serveHandshake(socket))
     this.server = createServer((socket) => this.accept(socket))
     this.server.maxConnections = BROWSER_NETWORK_TUNNEL_MAX_STREAMS
   }
@@ -132,7 +135,7 @@ export class RemoteBrowserSocksServer {
     }
     socket.once('error', forget)
     socket.once('close', forget)
-    this.admitClient(socket, () => this.serveHandshake(socket))
+    this.admitClient(socket, () => this.serve(socket))
   }
 
   private serveHandshake(socket: Socket): void {
@@ -251,7 +254,9 @@ export class RemoteBrowserSocksServer {
   }
 }
 
-function normalizeListenerWildcard(target: RemoteBrowserNetworkTarget): RemoteBrowserNetworkTarget {
+export function normalizeListenerWildcard(
+  target: RemoteBrowserNetworkTarget
+): RemoteBrowserNetworkTarget {
   if (target.host === '0.0.0.0') {
     return { ...target, host: '127.0.0.1' }
   }

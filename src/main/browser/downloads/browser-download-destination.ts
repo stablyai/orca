@@ -14,7 +14,7 @@ import {
   normalizeIncomingDownloadFilename
 } from '#shared/browser/downloads/browser-download-filename'
 
-export type BrowserDownloadDestination = {
+type BrowserDownloadDestination = {
   filename: string
   savePath: string
   reservationKey: string

@@ -50,7 +50,8 @@ function pickerEntry(
     terminal: {},
     structured: {},
     catalog: keptSetupCatalog(agent, catalog),
-    coherentCatalog: true
+    coherentCatalog: true,
+    ownProviders: true
   }
 }
 

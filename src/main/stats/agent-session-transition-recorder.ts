@@ -39,10 +39,10 @@ export type AgentSessionSink = {
   onAgentResume(sessionKey: string, startAt: number, countedMs: number): void
 }
 
-export type AgentSessionTransition = 'start' | 'stop' | 'none'
+type AgentSessionTransition = 'start' | 'stop' | 'none'
 
 // Bound long-session pane churn; quit flush/clear paths cover any evicted unmatched stop.
-export const AGENT_SESSION_MIRROR_LIMIT = 1000
+const AGENT_SESSION_MIRROR_LIMIT = 1000
 
 type MirroredSession = {
   /** Whether the row last said an agent was executing (the main agent or live agent child work). */
@@ -60,7 +60,7 @@ type MirroredSession = {
 }
 
 /** Snapshots never count transitions. Only live evidence may open a session; any event may close one we opened, including completions missed while disconnected (#14610). Restored main-agent facts are historical too. */
-export function classifyAgentSessionTransition(
+function classifyAgentSessionTransition(
   previous: Pick<MirroredSession, 'executing' | 'open'> | undefined,
   event: AgentSessionStatusEvent
 ): AgentSessionTransition {
@@ -79,7 +79,7 @@ export function classifyAgentSessionTransition(
 }
 
 /** Use this host's clocks: leaving working uses row state time; edges within working and first live rows after hydration use evidence time to exclude monitoring/history gaps. */
-export function agentExecutionEdgeAt(event: AgentSessionStatusEvent): number {
+function agentExecutionEdgeAt(event: AgentSessionStatusEvent): number {
   return event.payload.state === 'working'
     ? (event.evidenceObservedAt ?? event.receivedAt)
     : event.stateStartedAt

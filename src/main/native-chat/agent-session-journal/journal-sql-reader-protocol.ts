@@ -47,7 +47,7 @@ export type JournalSqlReaderOperation =
   | { kind: 'conversion-storage'; sessionId?: string; sizedAt?: string }
 
 export type JournalSqlReaderRequest = { id: number; operation: JournalSqlReaderOperation }
-/** Sent only to an idle reader: it closes its databases and exits, answering nothing. */
+/** Sent to an idle, opening, or busy reader: it stops queued work, closes its databases, and exits without answering. */
 export type JournalSqlReaderClose = { type: 'close' }
 /** A charged reply's bytes, which main releases once the caller has taken it. */
 type JournalSqlReaderReplyCharge = {
