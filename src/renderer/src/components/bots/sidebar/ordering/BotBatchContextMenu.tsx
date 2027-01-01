@@ -92,12 +92,11 @@ export function BotBatchContextMenuContent({
 
   const handleSetPaused = (bots: readonly Bot[], paused: boolean): void => {
     onClearSelection?.()
-    void Promise.allSettled(bots.map((bot) => updateBot(bot, { paused }))).then((results) => {
-      const failed = results.find((result) => result.status === 'rejected')
-      if (failed?.status === 'rejected') {
-        toast.error(botErrorMessage(failed.reason))
-      }
-    })
+    for (const bot of bots) {
+      updateBot(bot, { paused }).catch((error: unknown) =>
+        toast.error(`${bot.name}: ${botErrorMessage(error)}`)
+      )
+    }
   }
 
   const handleMarkReadToggle = (): void => {
