@@ -126,7 +126,7 @@ export class HermesChildRoster {
   ) {}
 
   /** Returns true if any tracked state, metadata, tokens, or messages changed. */
-  applySnapshot(snapshot: HermesSubagentSnapshot, seedOnly: boolean): boolean {
+  applySnapshot(snapshot: HermesSubagentSnapshot, seedOnly: boolean, seedPass = false): boolean {
     for (const [segmentId, cursor] of Object.entries(snapshot.nextCursors)) {
       this.messageCursors[segmentId] = Math.max(this.messageCursors[segmentId] ?? 0, cursor)
     }
@@ -148,6 +148,16 @@ export class HermesChildRoster {
         hasMoreMessages: false
       })
       return false
+    }
+
+    if (seedPass && !seedOnly && snapshot.subagentId) {
+      // Older Orca builds used this id, and a kept agent may still carry that row as running.
+      this.enqueue({
+        type: 'status',
+        rootSessionId: this.rootSessionId,
+        childSessionId: snapshot.subagentId,
+        state: 'unverifiable'
+      })
     }
 
     const wasTerminal =

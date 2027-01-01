@@ -47,6 +47,7 @@ export function unmountedSleptLeaf(
       tailRedrawCursor: null,
       tailTruncated: false,
       tailLinesTotal: 0,
+      tailCutLineNumbers: [],
       tailPreview: '',
       waitBlockedAt: null
     }

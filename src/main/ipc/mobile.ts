@@ -18,7 +18,7 @@ import {
   type NetworkInterface
 } from '../runtime/rpc/server/pairing/network/pairing-network-interfaces'
 import type { OrcaRuntimeRpcServer } from '../runtime/rpc/server/runtime-rpc'
-import { encodeMobilePairingQr } from '../runtime/rpc/server/pairing/mobile-pairing-qr'
+import { encodeMobilePairingQr } from '#shared/remote-runtime/pairing/mobile-pairing-qr'
 import { usesOlderPairingMethod } from '../runtime/rpc/server/pairing/pairing-ticket-exchange'
 import {
   MOBILE_PAIRING_OFFER_TTL_MS,
@@ -91,9 +91,8 @@ export function registerMobileHandlers(
 
       return {
         available: true as const,
-        qrDataUrl: qr.ok ? qr.qrDataUrl : null,
-        qrSize: qr.ok ? qr.qrSize : null,
-        ...(!qr.ok ? { qrError: qr.reason } : {}),
+        ...qr,
+        ...(qr.qrDataUrl === null ? { qrError: 'encoding_failed' as const } : {}),
         pairingUrl: offer.pairingUrl,
         endpoint: offer.endpoint,
         deviceId: offer.deviceId,

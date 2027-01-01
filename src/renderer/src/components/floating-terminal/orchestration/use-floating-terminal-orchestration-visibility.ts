@@ -29,13 +29,12 @@ export function useFloatingTerminalOrchestrationVisibility({
     try {
       const status = await window.api.cli.getInstallStatus()
       if (mountedRef.current) {
-        const cliRegistrationUnavailable =
-          status?.state === 'unsupported' && status.unsupportedReason === 'launch_mode_unavailable'
-        setShowOrchestrationSetup(!cliRegistrationUnavailable && !isOrcaCliAvailableOnPath(status))
+        setShowOrchestrationSetup(status.supported && !isOrcaCliAvailableOnPath(status))
       }
     } catch {
+      // A failed check does not mean the CLI is missing.
       if (mountedRef.current) {
-        setShowOrchestrationSetup(true)
+        setShowOrchestrationSetup(false)
       }
     }
   }, [mountedRef, setShowOrchestrationSetup])
