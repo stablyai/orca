@@ -32,7 +32,7 @@ type Props = {
 }
 
 /** Desktop's Hand off to agent, laid out like the New Tab sheet: one tap on an agent starts it. */
-export function AgentHistoryHandoffSheet({
+function AgentHistoryHandoffSheet({
   visible,
   sessionTitle,
   agentOptions,

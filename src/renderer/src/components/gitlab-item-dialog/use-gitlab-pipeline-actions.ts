@@ -93,35 +93,36 @@ export function useGitLabPipelineActions(
         return
       }
       setRetryingJobId(job.id)
-      const ownsResult = claimDetailsOwner()
+      const { ownsSession, stillOnSameItem } = claimDetailsOwner()
       try {
         const result = await gitLabApiFor(repoSelector).retryJob({
           ...repoSelector,
           jobId: job.id,
           projectRef: job.projectRef ?? details?.item.projectRef ?? item.projectRef ?? null
         })
-        if (!ownsResult()) {
+        if (!stillOnSameItem()) {
           return
         }
         if (result.ok) {
+          handleRefresh()
           toast.success(
             translate('auto.components.GitLabItemDialog.f7cb495a12', 'Retried {{value0}}', {
               value0: job.name
             })
           )
-          if (result.job) {
+          const retriedJob = result.job
+          if (retriedJob && ownsSession()) {
             setDetails((current) =>
               current
                 ? {
                     ...current,
                     pipelineJobs: (current.pipelineJobs ?? []).map((existing) =>
-                      existing.id === job.id ? result.job! : existing
+                      existing.id === job.id ? retriedJob : existing
                     )
                   }
                 : current
             )
           }
-          handleRefresh()
         } else {
           toast.error(codeHostErrorText(result))
         }
@@ -130,7 +131,7 @@ export function useGitLabPipelineActions(
           showGitLabMutationError(error)
         }
       } finally {
-        if (ownsResult()) {
+        if (ownsSession()) {
           setRetryingJobId(null)
         }
       }
