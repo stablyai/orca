@@ -172,6 +172,12 @@ export class PeerMailRelay {
         if (unreachable) {
           break
         }
+        if (failures === 0) {
+          console.warn(
+            `[orchestration] Peer mail pull failed for ${environmentId}. Retrying.`,
+            error instanceof Error ? error.message : error
+          )
+        }
         failures += 1
         await new Promise<void>((resolve) => {
           setTimeout(resolve, federationRelayRetryDelayMs(failures)).unref?.()

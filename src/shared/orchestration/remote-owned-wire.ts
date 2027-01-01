@@ -84,6 +84,7 @@ export const RemoteOwnedWorkerState = lazyZodSchema(() =>
     }),
     /** The server's report owner settled this change through its unobserved-prompt correction. */
     correctedUnobservedPrompt: z.boolean(),
+    textTruncated: z.boolean().optional(),
     removed: z.object({ reason: z.string().min(1) }).nullable(),
     // Older homes read the state snapshot and ignore this field.
     progress: z

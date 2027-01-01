@@ -29,6 +29,7 @@ import { workerReportSignInMessage } from '../../workers/launch/worker-agent-com
 import {
   closeRemoteRunLink,
   getRemoteRunLink,
+  noteRemoteRunLinkError,
   remoteRunLinkPinMatches,
   type RemoteRunLinkRow,
   type RemoteServerPin
@@ -102,6 +103,15 @@ export function importRemoteOwnedItem(
         !getRemoteDispatch(db, parsed.value.dispatchId)
       )
       return importWorkerMail(db, link, parsed.value, options.deletedChat)
+    }
+    if (parsed.value.textTruncated) {
+      noteRemoteRunLinkError(
+        db,
+        link.conversation_id,
+        new Error(
+          `Worker state ${item.sequence} exceeded the relay limit. Text was shortened on the server.`
+        )
+      )
     }
     crewChanged = !parsed.value.progress
     return importWorkerState(db, link, parsed.value)

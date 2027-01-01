@@ -1,7 +1,11 @@
 import { OrchestrationStore } from '../orchestration-store'
 import type { FederationRelayDirection, FederationRelayItemRow } from '../orchestration-records'
 import type { FederationRelayAcknowledgment } from '../../legacy-remote/federation-relay-report-acknowledgment'
-import { PEER_RUN_PROGRESS_ID_GLOB } from '../peer-runs/peer-run-queue-sql'
+import {
+  COMPACT_WORKER_STATE_SQL,
+  WORKER_STATE_MAX_BYTES,
+  PEER_RUN_PROGRESS_ID_GLOB
+} from '../peer-runs/peer-run-queue-sql'
 
 type DirectedRelayItem<Direction> = FederationRelayItemRow & { direction: Direction }
 
@@ -12,7 +16,7 @@ export class FederationRelayAckStore extends OrchestrationStore {
     limit = 50
   ): DirectedRelayItem<Direction>[] {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects this table's rows of this direction only.
-    return this.db
+    const items = this.db
       .prepare(
         `SELECT * FROM federation_relay_items
        WHERE dispatch_id = ? AND direction = ? AND acked_at IS NULL
@@ -23,6 +27,25 @@ export class FederationRelayAckStore extends OrchestrationStore {
         direction,
         Math.min(Math.max(limit, 1), 50)
       ) as DirectedRelayItem<Direction>[]
+    // Older servers counted characters. Check the actual bytes and only change the outgoing
+    // copy, so retries preserve the original sequence and the stored row until acknowledgment.
+    for (const item of items) {
+      if (
+        item.kind === 'worker_state' &&
+        Buffer.byteLength(item.payload) > WORKER_STATE_MAX_BYTES
+      ) {
+        const row = this.db
+          .prepare(
+            `SELECT ${COMPACT_WORKER_STATE_SQL} AS compact FROM (SELECT ? AS payload) WHERE json_valid(payload)`
+          )
+          .get(item.payload)
+        if (row && typeof row === 'object' && 'compact' in row && typeof row.compact === 'string') {
+          item.payload = row.compact
+          item.byte_count = Buffer.byteLength(item.payload)
+        }
+      }
+    }
+    return items
   }
 
   acknowledgeFederationRelay(params: FederationRelayAcknowledgment): void {

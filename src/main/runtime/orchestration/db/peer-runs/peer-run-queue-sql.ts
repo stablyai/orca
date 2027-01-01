@@ -58,6 +58,22 @@ JOIN tasks t ON t.id = d.task_id
 LEFT JOIN worker_dispatches w ON w.dispatch_id = d.id;
 `
 
+export const WORKER_STATE_MAX_BYTES = 64 * 1024
+
+// Only shorten oversized snapshots. Keep the original Task and Dispatch intact, including
+// structured identifiers. Even a control character takes at most six bytes in JSON.
+const boundedFields = ['dispatch.lastFailure', 'task.result', 'removed.reason', 'dispatch.agent']
+  .map((path) => {
+    const value = `json_extract(payload, '$.${path}')`
+    return `'$.${path}', CASE WHEN length(CAST(json_quote(${value}) AS BLOB)) > 12000
+      THEN substr(${value}, 1, 1900) || ' [truncated]' ELSE ${value} END`
+  })
+  .join(', ')
+
+// json_replace leaves absent paths (notably removed.reason on normal updates) absent.
+export const COMPACT_WORKER_STATE_SQL = `json_replace(
+  json_set(payload, '$.textTruncated', json('true')), ${boundedFields})`
+
 const SEQUENCE = `(SELECT last_sequence FROM federation_relay_sequences
   WHERE dispatch_id = conversation_id AND direction = 'to_home')`
 
@@ -69,14 +85,21 @@ export const PEER_RUN_PROGRESS_ID_GLOB = `${PROGRESS_ID_PREFIX}*`
  * row with `conversation_id` and the item's `message_id` and `payload`; both statements read it.
  */
 function queueItemStatements(rows: string, kind: string, replace = false): [string, string] {
+  const bytes = kind === 'worker_state' ? 'length(CAST(payload AS BLOB))' : 'length(payload)'
+  const queued =
+    kind === 'worker_state'
+      ? `SELECT conversation_id, message_id,
+         CASE WHEN length(CAST(payload AS BLOB)) > ${WORKER_STATE_MAX_BYTES}
+           THEN ${COMPACT_WORKER_STATE_SQL} ELSE payload END AS payload FROM (${rows})`
+      : rows
   return [
     `INSERT INTO federation_relay_sequences (dispatch_id, direction, last_sequence)
      SELECT conversation_id, 'to_home', 1 FROM (${rows}) WHERE true
      ON CONFLICT(dispatch_id, direction) DO UPDATE SET last_sequence = last_sequence + 1`,
     `INSERT INTO federation_relay_items
        (dispatch_id, direction, sequence, message_id, kind, payload, byte_count)
-     SELECT conversation_id, 'to_home', ${SEQUENCE}, message_id, '${kind}', payload, length(payload)
-     FROM (${rows})${
+     SELECT conversation_id, 'to_home', ${SEQUENCE}, message_id, '${kind}', payload, ${bytes}
+     FROM (${queued})${
        replace
          ? ` WHERE true
              ON CONFLICT (dispatch_id, direction, message_id) DO UPDATE SET

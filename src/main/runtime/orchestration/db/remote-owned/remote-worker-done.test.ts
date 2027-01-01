@@ -4,6 +4,8 @@ import {
   peerWorkerReports,
   settleReadPeerWorkerReports
 } from '../peer-runs/peer-worker-reports'
+import { serializeRemoteRuntimePayload } from '#shared/remote-runtime/remote-runtime-memory-limits'
+import { settleActiveDispatchesForTask } from '../dispatch-context/dispatch-completion'
 import { OrchestrationDb } from '../orchestration-db'
 import { createRootDispatch } from '../root-dispatch-test-fixture'
 import type { OrchestrationWorkerServer } from '../../federation/environment-transport'
@@ -113,6 +115,58 @@ describe('worker_done from a worker on a paired server', () => {
       message: home.inbox.getMessageById(sent.id)!
     }
   }
+
+  it('delivers a failed worker and the next task update even with a large failure on an older queue', () => {
+    const dispatchId = startOnServer(TASK, 'term_worker')
+    const failure = String.fromCodePoint(0x754c).repeat(24000)
+    settleActiveDispatchesForTask(server, TASK, 'failed', failure)
+    const pending = () =>
+      server.relayAcks.listPendingFederationRelay(link.conversation_id, 'to_home')
+    const failed = pending().at(-1)!
+    expect(
+      server.db
+        .prepare(
+          'SELECT byte_count FROM federation_relay_items WHERE dispatch_id = ? AND sequence = ?'
+        )
+        .get(link.conversation_id, failed.sequence)
+    ).toEqual({ byte_count: Buffer.byteLength(failed.payload) })
+    expect(failed.byte_count).toBe(Buffer.byteLength(failed.payload))
+    expect(failed.byte_count).toBeLessThanOrEqual(65536)
+    expect(
+      server.db.prepare('SELECT last_failure FROM dispatch_contexts WHERE id = ?').get(dispatchId)
+    ).toEqual({ last_failure: failure })
+
+    // Simulate an item queued before the upgrade, whose byte_count counted characters.
+    server.db
+      .prepare(`UPDATE federation_relay_items SET payload = json_remove(
+      json_set(payload, '$.dispatch.lastFailure', ?), '$.textTruncated'), byte_count = ?
+      WHERE dispatch_id = ? AND sequence = ?`)
+      .run(failure, failure.length, link.conversation_id, failed.sequence)
+    server.db.prepare("UPDATE tasks SET status = 'failed', result = 'final' WHERE id = ?").run(TASK)
+    const items = pending().map((row) => ({
+      conversationId: row.dispatch_id,
+      sequence: row.sequence,
+      messageId: row.message_id,
+      kind: row.kind,
+      payload: row.payload
+    }))
+    expect(
+      Buffer.byteLength(items.find((item) => item.sequence === failed.sequence)!.payload)
+    ).toBeLessThanOrEqual(65536)
+    expect(() => serializeRemoteRuntimePayload({ items })).not.toThrow()
+    for (const item of items) {
+      importRemoteOwnedItem(home, remoteServerPin(SERVER), item)
+    }
+    expect(getRemoteDispatch(home, dispatchId)?.last_failure).toContain('[truncated]')
+    expect(home.tasks.getTask(TASK)?.status).toBe('failed')
+    expect(getRemoteRunLink(home, link.conversation_id)?.last_error).toContain('shortened')
+    server.relayAcks.acknowledgeFederationRelay({
+      dispatchId: link.conversation_id,
+      direction: 'to_home',
+      throughSequence: items.at(-1)!.sequence
+    })
+    expect(pending()).toEqual([])
+  })
 
   it('keeps the dispatch times of a worker the server finished, also past an older server', () => {
     const dispatchId = startOnServer(TASK, 'term_worker')
