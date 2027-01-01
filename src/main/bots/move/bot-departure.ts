@@ -116,8 +116,13 @@ export function botDepartures(
         row = { ...row, state: 'open', account }
         await save(botId, row)
       }
+      const { move } = row
+      const send = () => stepBotMove(cloud!, store(), move, step)
+      // The cloud knows only the bots that a hello listed. The connection then stays until the bot went or stays.
       const answer =
-        cloud && account === row.account ? await stepBotMove(cloud, store(), row.move, step) : null
+        cloud && account === row.account
+          ? await (step === 'open' ? cloud.withConnection(send, { attended: true }) : send())
+          : null
       if (!answer || ('refused' in answer && answer.refused === 'unreachable')) {
         return null
       }
