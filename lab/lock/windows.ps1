@@ -5,7 +5,7 @@ function Free { (New-Object IO.DriveInfo 'V').AvailableFreeSpace }
 # Leaves exactly this many free clusters.
 function Fill($clusters) { $u=(Get-CimInstance Win32_Volume -Filter "DriveLetter='V:'").BlockSize; $f=[IO.File]::Create('V:\ballast'); $f.SetLength((Free)-$clusters*$u); $f.Close(); if ((Free) -ne $clusters*$u) { "  VOID: $(Free) bytes free"; $script:bad=1 } }
 function Clean { Remove-Item V:\ballast,V:\slot\* -Recurse -Force -ErrorAction SilentlyContinue; Get-ChildItem V:\slot -Force | Remove-Item -Recurse -Force }
-function Run($n) { $c=Get-Content "$C\$n" -Raw; cmd.exe /d /c "$c > `"$C\o`" 2> `"$C\e`""; $script:code=$LASTEXITCODE; $script:out="$(Get-Content $C\o -Raw)".Trim(); $script:err="$(Get-Content $C\e -Raw)".Trim() }
+function Run($n) { $line=Get-Content "$C\$n" -Raw; cmd.exe /d /c "$line > `"$C\o`" 2> `"$C\e`""; $script:code=$LASTEXITCODE; $script:out="$(Get-Content $C\o -Raw)".Trim(); $script:err="$(Get-Content $C\e -Raw)".Trim() }
 function Say($t,$good) { $left=(Get-ChildItem V:\slot -Force | % Name) -join ' '; "$t | exit $code | out=$out | err=$($err -replace '\s+',' ') | left=$left"; if (-not $good) { "  WRONG: $t"; $script:bad=1 } }
 function None { @(Get-ChildItem V:\slot -Force).Count -eq 0 }
 function Own { Get-Content "$lock\.orca-fence-owner" -Raw -ErrorAction SilentlyContinue }
