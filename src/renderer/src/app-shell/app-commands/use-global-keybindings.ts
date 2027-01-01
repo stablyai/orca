@@ -56,6 +56,16 @@ import { selectFloatingWorkspaceShortcutsActive } from '@/store/slices/keybindin
 import { isAgentTerminalPreviewTarget } from '@/components/dashboard/terminal-preview/agent-terminal-preview-target'
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 
+const MODAL_EXCLUSIVE_ACTION_IDS: ReadonlySet<KeybindingActionId> = new Set<KeybindingActionId>([
+  'sidebar.explorer.toggle',
+  'sidebar.search.toggle',
+  'sidebar.sourceControl.toggle',
+  'sidebar.checks.toggle',
+  'sidebar.ports.toggle',
+  'tab.rename',
+  'workspace.rename'
+])
+
 /** Register window listeners once; each key event reads the latest committed shortcut state through a ref. */
 export function useGlobalKeybindings(args: {
   layout: AppChromeLayout
@@ -193,7 +203,11 @@ export function useGlobalKeybindings(args: {
         creationLayoutActive: selectPendingCreationShown(useAppStore.getState())
       })
 
-      if (matchShortcut('sidebar.search.toggle') && rightSidebarRevealable) {
+      if (
+        matchShortcut('sidebar.search.toggle') &&
+        rightSidebarRevealable &&
+        !isModalBackdropShown()
+      ) {
         // Find in Folder uses the selected folder as an include pattern.
         const includePattern = selectedExplorerFolderIncludeGlob(document.activeElement)
         if (includePattern !== null && activeWorktreeId) {
@@ -255,7 +269,9 @@ export function useGlobalKeybindings(args: {
           floatingWorkspaceShortcutsActive
         )
       const matchAppShortcut = (actionId: KeybindingActionId): boolean =>
-        matchShortcut(actionId) && !targetYields(actionId)
+        matchShortcut(actionId) &&
+        !targetYields(actionId) &&
+        !(MODAL_EXCLUSIVE_ACTION_IDS.has(actionId) && isModalBackdropShown())
 
       // Reviewed plugin chords beat built-in defaults; in a terminal they follow the terminal shortcut policy like built-ins.
       if (!targetYields()) {
