@@ -36,7 +36,11 @@ import {
   useWorkspaceOnPairedHost
 } from '../navigation/workspace-execution-host'
 import { firstParam } from '../navigation/route-param-reader'
-import { canOpenAppWindow, openAppWindow } from '../platform/multi-window'
+import {
+  canOpenAppWindow,
+  canOpenAppWindowSplitScreen,
+  openAppWindow
+} from '../platform/multi-window'
 import { mobileSessionWindowRoute } from './mobile-session-window'
 import { isTerminalPhoneDisplayMode } from '../terminal/session/pane-layout/terminal-phone-display-mode'
 import { getMobileTerminalActionSheetActions } from '../terminal/session/tab-actions/mobile-terminal-action-sheet-actions'
@@ -252,13 +256,20 @@ export function MobileSessionHeaderMoreMenu({
             closeBeforePress: true,
             onPress: () => openWindow(false)
           },
-          {
-            id: 'openInSplitScreen',
-            label: t('session.headerMoreActionsSheet.openInSplitScreen', 'Open in split screen'),
-            icon: Columns2,
-            closeBeforePress: true,
-            onPress: () => openWindow(true)
-          }
+          ...(canOpenAppWindowSplitScreen()
+            ? [
+                {
+                  id: 'openInSplitScreen',
+                  label: t(
+                    'session.headerMoreActionsSheet.openInSplitScreen',
+                    'Open in split screen'
+                  ),
+                  icon: Columns2,
+                  closeBeforePress: true,
+                  onPress: () => openWindow(true)
+                }
+              ]
+            : [])
         ]
       : [])
   ]

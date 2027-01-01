@@ -88,6 +88,19 @@ export const unstable_settings = { anchor: 'index' }
 // A secondary window is another Activity with its own JS runtime; device-wide services stay in the main window.
 const auxiliaryWindow = isSecondaryAppWindow()
 const secondaryLaunchRoute = auxiliaryWindow ? appWindowInfo().route : null
+const secondaryLaunchPath = secondaryLaunchRoute?.split('?')[0] ?? null
+
+// Expo Router may report decoded dynamic segments; accept either spelling of the launch path.
+function launchRouteShown(pathname: string, launchPath: string | null): boolean {
+  if (launchPath === null || pathname === launchPath) {
+    return true
+  }
+  try {
+    return pathname === decodeURIComponent(launchPath)
+  } catch {
+    return false
+  }
+}
 
 // Keep splash visible until React content is ready to avoid a blank frame.
 if (!auxiliaryWindow) {
@@ -200,11 +213,12 @@ export default function RootLayout() {
     if (!secondaryCovered) {
       return
     }
-    if (routePathname !== '/') {
+    if (launchRouteShown(routePathname, secondaryLaunchPath)) {
       setSecondaryCovered(false)
       return
     }
-    const timer = setTimeout(() => setSecondaryCovered(false), 1500)
+    // Only an escape hatch: a route that never renders must not leave the window covered forever.
+    const timer = setTimeout(() => setSecondaryCovered(false), 10_000)
     return () => clearTimeout(timer)
   }, [routePathname, secondaryCovered])
 
@@ -348,10 +362,12 @@ export default function RootLayout() {
     // Kick off native splash-hide immediately so a startDeviceStore() error can never leave the splash stuck.
     void revealHome(homeInView).catch(() => {})
     const splashHide = SplashScreen.hideAsync().catch(() => {})
-    try {
-      startDeviceStore()
-    } catch (error) {
-      console.warn('[mobile] device store start failed', error)
+    if (!auxiliaryWindow) {
+      try {
+        startDeviceStore()
+      } catch (error) {
+        console.warn('[mobile] device store start failed', error)
+      }
     }
     await splashHide
   }, [])
@@ -361,7 +377,7 @@ export default function RootLayout() {
       <OrcaQueryProvider>
         <NotificationViewingTracker />
         <LaunchPlaceRestore stored={storedLaunchPlace} />
-        <PhoneComputersUpkeep />
+        {auxiliaryWindow ? null : <PhoneComputersUpkeep />}
         <View style={styles.root} onLayout={onNavigatorLayout}>
           <StatusBar style={statusBarStyle} />
           <NativeScreenErrorBoundary>

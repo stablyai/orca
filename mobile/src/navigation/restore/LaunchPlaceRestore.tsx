@@ -8,7 +8,7 @@ import { isSignInReturn } from '../../account/sign-in-page'
 import { isConnectorReturnLink } from '../../bots/connectors/connector-return-link'
 import { loadStoredHostProfiles, withoutOtherSignIns } from '../../host-catalog/host-metadata-store'
 import { useOpenHostStackRoute } from '../use-open-host-stack-route'
-import { appWindowInfo } from '../../platform/multi-window'
+import { appWindowInfo, isAllowedAppWindowRoute } from '../../platform/multi-window'
 import {
   isAtHome,
   launchPlaceToRestore,
@@ -103,7 +103,7 @@ export function LaunchPlaceRestore({ stored }: { stored: Promise<string | null> 
       // A secondary window opens the route it was created with and never owns the saved place.
       if (currentWindow.secondary) {
         const route = currentWindow.route
-        if (route === null) {
+        if (route === null || !isAllowedAppWindowRoute(route)) {
           decideLaunchPlace(null)
           return
         }

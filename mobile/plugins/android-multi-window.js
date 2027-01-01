@@ -79,6 +79,7 @@ function windowActivitySource(packageName) {
   return `package ${packageName}
 
 import android.content.Context
+import android.content.Intent
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
@@ -116,6 +117,7 @@ import expo.modules.orcamultiwindow.EXTRA_WINDOW_ROUTE
 import expo.modules.orcamultiwindow.EXTRA_WINDOW_SECONDARY
 import expo.modules.orcamultiwindow.OrcaWindowBinding
 import expo.modules.orcamultiwindow.OrcaWindowRegistry
+import expo.modules.orcamultiwindow.isValidWindowRoute
 import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 
@@ -170,6 +172,9 @@ class OrcaWindowActivity : ReactActivity() {
     OrcaWindowHosts.release(this)
   }
 
+  // A secondary window keeps its creation-time route and window binding; later intents never rebind it.
+  override fun onNewIntent(intent: Intent) = Unit
+
   override fun invokeDefaultOnBackPressed() {
     if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.R) {
       if (!moveTaskToBack(false)) {
@@ -205,14 +210,6 @@ private object OrcaWindowHosts {
 
   fun hostFor(activity: OrcaWindowActivity): ReactHost {
     hosts[activity]?.let { return it }
-    val intent = activity.intent
-    OrcaWindowRegistry.prepare(
-      OrcaWindowBinding(
-        windowId = intent?.getStringExtra(EXTRA_WINDOW_ID) ?: "",
-        route = intent?.getStringExtra(EXTRA_WINDOW_ROUTE),
-        secondary = intent?.getBooleanExtra(EXTRA_WINDOW_SECONDARY, false) == true
-      )
-    )
     val host = OrcaWindowReactHostFactory.create(activity)
     hosts[activity] = host
     return host
@@ -225,15 +222,23 @@ private object OrcaWindowHosts {
 
 @OptIn(UnstableReactNativeAPI::class)
 private object OrcaWindowReactHostFactory {
+  private fun bindingFor(activity: OrcaWindowActivity): OrcaWindowBinding {
+    val intent = activity.intent
+    if (intent?.getBooleanExtra(EXTRA_WINDOW_SECONDARY, false) != true) {
+      return OrcaWindowBinding("", null, false)
+    }
+    val route = intent.getStringExtra(EXTRA_WINDOW_ROUTE)?.takeIf { isValidWindowRoute(it) }
+    return OrcaWindowBinding(
+      windowId = intent.getStringExtra(EXTRA_WINDOW_ID) ?: "",
+      route = route,
+      secondary = true
+    )
+  }
+
   fun create(activity: OrcaWindowActivity): ReactHost {
     val application = activity.application
     val context = application.applicationContext
-    val intent = activity.intent
-    val binding = OrcaWindowBinding(
-      windowId = intent?.getStringExtra(EXTRA_WINDOW_ID) ?: "",
-      route = intent?.getStringExtra(EXTRA_WINDOW_ROUTE),
-      secondary = intent?.getBooleanExtra(EXTRA_WINDOW_SECONDARY, false) == true
-    )
+    val binding = bindingFor(activity)
     val useDevSupport = ReactBuildConfig.DEBUG
     val hostHandlers = ExpoModulesPackage.packageList.flatMap {
       it.createReactNativeHostHandlers(context)

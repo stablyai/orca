@@ -1,6 +1,5 @@
 package expo.modules.orcamultiwindow
 
-import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -15,7 +14,8 @@ const val EXTRA_WINDOW_ID = "orca.multiWindow.id"
 const val EXTRA_WINDOW_SECONDARY = "orca.multiWindow.secondary"
 const val WINDOW_ACTIVITY_CLASS = "OrcaWindowActivity"
 
-private const val MAX_ROUTE_LENGTH = 4096
+// Mirrors BRIDGE_MAX_ROUTE_HREF_CHARS in mobile/src/mobile-web-shell/bridge/protocol/bridge-caps.ts.
+const val MAX_WINDOW_ROUTE_CHARS = 2048
 
 data class OrcaWindowBinding(
   val windowId: String,
@@ -26,32 +26,50 @@ data class OrcaWindowBinding(
 // The Activity that owns each window's ReactContext is bound from the app side as soon as the instance starts.
 object OrcaWindowRegistry {
   private val byContext = WeakHashMap<Context, OrcaWindowBinding>()
-  private var pending: OrcaWindowBinding? = null
 
-  fun prepare(binding: OrcaWindowBinding) {
-    pending = binding
-  }
-
+  @Synchronized
   fun bind(context: Context?, binding: OrcaWindowBinding) {
     if (context != null) {
       byContext[context] = binding
     }
-    if (pending === binding) {
-      pending = null
-    }
   }
 
-  fun forContext(context: Context?): OrcaWindowBinding? =
-    context?.let { byContext[it] } ?: pending
+  @Synchronized
+  fun forContext(context: Context?): OrcaWindowBinding? = context?.let { byContext[it] }
+}
 
-  fun forActivity(activity: Activity?): OrcaWindowBinding? {
-    val intent = activity?.intent ?: return null
-    val secondary = intent.getBooleanExtra(EXTRA_WINDOW_SECONDARY, false)
-    return OrcaWindowBinding(
-      windowId = if (secondary) (intent.getStringExtra(EXTRA_WINDOW_ID) ?: "") else "",
-      route = if (secondary) intent.getStringExtra(EXTRA_WINDOW_ROUTE) else null,
-      secondary = secondary
-    )
+// Shared by openInNewWindow and OrcaWindowActivity when it reads a launch intent.
+// Mirrors BRIDGE_ROUTE_HREF_PATTERN: relative path segments (no empty, dot or backslash
+// segments) with an optional query, no fragment or whitespace, bounded length.
+fun isValidWindowRoute(route: String): Boolean {
+  if (route.length !in 1..MAX_WINDOW_ROUTE_CHARS) {
+    return false
+  }
+  if (!route.startsWith("/") || route.startsWith("//")) {
+    return false
+  }
+  if (route.any { it.code < 0x21 || it.code > 0x7e }) {
+    return false
+  }
+  if (route.contains('\\') || route.contains('#')) {
+    return false
+  }
+  val queryIndex = route.indexOf('?')
+  val path = if (queryIndex >= 0) route.substring(0, queryIndex) else route
+  if (queryIndex >= 0 && route.substring(queryIndex + 1).any { it.isWhitespace() || it == '#' }) {
+    return false
+  }
+  if (path == "/") {
+    return true
+  }
+  val withoutTrailingSlash = if (path.endsWith("/")) path.dropLast(1) else path
+  val segments = withoutTrailingSlash.substring(1).split('/')
+  if (segments.any { it.isEmpty() }) {
+    return false
+  }
+  return segments.none { segment ->
+    val lower = segment.lowercase()
+    lower == "." || lower == ".." || lower == "%2e" || lower == "%2e%2e"
   }
 }
 
@@ -61,9 +79,7 @@ class OrcaMultiWindowModule : Module() {
 
     // Read once per JS runtime: a secondary window's runtime stays bound to its own Activity.
     Function("getWindowInfo") {
-      val binding =
-        OrcaWindowRegistry.forContext(appContext.reactContext) ?:
-          OrcaWindowRegistry.forActivity(appContext.currentActivity)
+      val binding = OrcaWindowRegistry.forContext(appContext.reactContext)
       mapOf(
         "windowId" to (binding?.windowId ?: ""),
         "route" to (binding?.route ?: ""),
@@ -72,7 +88,7 @@ class OrcaMultiWindowModule : Module() {
     }
 
     Function("openInNewWindow") { route: String, sideBySide: Boolean ->
-      if (!isValidRoute(route)) {
+      if (!isValidWindowRoute(route)) {
         return@Function false
       }
       val activity = appContext.currentActivity ?: return@Function false
@@ -99,10 +115,4 @@ class OrcaMultiWindowModule : Module() {
       }
     }
   }
-
-  // Routes travel from the phone's own router; accept only a relative ASCII path with query.
-  private fun isValidRoute(route: String): Boolean =
-    route.length in 1..MAX_ROUTE_LENGTH &&
-      route.startsWith("/") &&
-      route.all { it.code in 0x21..0x7e }
 }
