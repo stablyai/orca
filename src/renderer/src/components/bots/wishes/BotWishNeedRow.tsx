@@ -12,6 +12,13 @@ import { NeedRow, NeedRowBot } from '../needs-you/BotNeedRow'
 export function WishNeedRow({ bot, wish }: { bot: Bot; wish: BotWish }): React.JSX.Element {
   const t = useTranslate()
   const inGroup = useContext(NeedRowBot) !== null
+  const sayNotOpened = (): unknown =>
+    toast.error(
+      t(
+        'bots.accessRequest.failed',
+        'Couldn’t open this request. Check your connection, then try again.'
+      )
+    )
   return (
     <NeedRow
       kind={wish.file}
@@ -26,18 +33,15 @@ export function WishNeedRow({ bot, wish }: { bot: Bot; wish: BotWish }): React.J
         label: t('bots.needs.open', 'Open'),
         onOpen: () => {
           const uid = botWishKey(wish.id)
-          if (inGroup && routeBotOpen(bot, { kind: 'item', uid })) {
-            return
-          }
           // A group's panel has no page for another bot's wish.
-          if (inGroup && !openBotHome(bot)) {
-            toast.error(
-              t(
-                'bots.accessRequest.failed',
-                'Couldn’t open this request. Check your connection, then try again.'
-              )
-            )
-            return
+          if (inGroup) {
+            if (routeBotOpen(bot, { kind: 'item', uid }, (ok) => ok || sayNotOpened())) {
+              return
+            }
+            if (!openBotHome(bot)) {
+              sayNotOpened()
+              return
+            }
           }
           openBotItem(bot, uid)
         }
