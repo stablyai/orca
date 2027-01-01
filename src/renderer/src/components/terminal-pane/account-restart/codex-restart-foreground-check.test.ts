@@ -235,6 +235,36 @@ describe('restartCodexPanes', () => {
     }
   )
 
+  it('restarts detached Codex without a pane ID beside a copy of another agent', async () => {
+    const kill = vi.fn(async () => {})
+    vi.stubGlobal('api', { pty: { kill } })
+    const [tab] = useAppStore.getState().tabsByWorktree.wt
+    try {
+      useAppStore.setState({
+        tabsByWorktree: {
+          wt: [
+            {
+              ...tab,
+              launchAgent: 'claude',
+              launchAgentCopy: 'claude.work',
+              launchAgentCopiesByLeafId: { [leaf(1)]: 'claude.work' }
+            }
+          ]
+        },
+        terminalLayoutsByTabId: {},
+        codexRestartNoticeByPtyId: { p1: { ...notice, restartRequested: true } },
+        pendingPaneAccountRestarts: { p1: 'codex' }
+      })
+      await sweepUnclaimedCodexPaneRestarts()
+      expect(useAppStore.getState().pendingStartupByTabId[tab.id]?.launchAgent).toBe('codex')
+      expect(kill).toHaveBeenCalledWith('p1')
+      expect(notices().p1).toBeUndefined()
+    } finally {
+      useAppStore.getState().consumeTabStartupCommand(tab.id)
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('warns when a confirmed agy has no saved session and the window still sees a shell', async () => {
     vi.stubGlobal('api', { pty: { confirmForegroundProcess: async () => 'agy' } })
     const before = toast.getToasts().length

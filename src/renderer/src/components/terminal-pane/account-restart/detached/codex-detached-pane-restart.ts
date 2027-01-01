@@ -1,4 +1,5 @@
 /** Execute accepted Codex/Claude account restarts for unmounted local panes so input cannot stay blocked until reveal. */
+import { agentCopyForAgent } from '#shared/agent-launch/catalog/agent-copy-id'
 import { isTerminalLeafId } from '#shared/workspace-layout/stable-pane-id'
 import { warnRunningSessionsUnchecked } from '@/lib/provider-accounts/account-switch-unchecked-toast'
 import { useAppStore } from '@/store/index'
@@ -163,7 +164,8 @@ async function executeDetachedCodexPaneRestart(
       return
     }
     // Without a pane identity we cannot replay a copy or tell which split it belongs to.
-    if (tab.launchAgentCopy || Object.keys(tab.launchAgentCopiesByLeafId ?? {}).length) {
+    const copies = [tab.launchAgentCopy, ...Object.values(tab.launchAgentCopiesByLeafId ?? {})]
+    if (copies.some((id) => agentCopyForAgent(id, 'codex'))) {
       reopenCurrentCodexRestartPrompt(located, ptyId)
       return
     }
