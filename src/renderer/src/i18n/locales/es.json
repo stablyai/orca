@@ -31954,6 +31954,7 @@
         "hostUpdate": "primero hay que actualizar el host",
         "attemptsExhausted": "no se completó después de varios intentos"
       },
+      "openAtLastTry": "En el último intento, estas terminales estaban abiertas en las carpetas de los proyectos: {{names}}. Cierra las que sigan abiertas y vuelve a intentarlo.",
       "finishPending": "Un traslado anterior al host {{distro}} ya terminó allí. Orca lo termina aquí cuando se reinicie, o ahora con «Verificar de nuevo».",
       "pathConflict": "El traslado de proyectos al host {{distro}} está en pausa: en el host, {{path}} ya corresponde a otro proyecto. Quita uno de ellos y luego selecciona «Verificar de nuevo».",
       "pathConflictUnnamed": "El traslado de proyectos al host {{distro}} está en pausa: en el host, la carpeta de uno de los proyectos ya corresponde a otro proyecto. Quita uno de ellos y luego selecciona «Verificar de nuevo».",
@@ -33264,7 +33265,33 @@
         "app": "Trabaja como orca-bots. Ejecuta <code>gh auth login</code> en {{host}} para que trabaje como tú.",
         "appNoGh": "Trabaja como orca-bots. Necesita gh en {{host}} para abrir pull requests.",
         "copy": "Copiar {{text}}",
-        "thisComputer": "este equipo"
+        "thisComputer": "este equipo",
+        "connected": "Trabaja como @{{name}}.",
+        "stoppedStatus": "La sesión dejó de funcionar",
+        "stopped": "La sesión de @{{name}} dejó de funcionar. {{bot}} no trabaja en GitHub hasta que se vuelva a conectar.",
+        "stoppedConnect": "La sesión de @{{name}} dejó de funcionar. {{bot}} no trabaja en GitHub hasta que se vuelva a conectar. <action>Conectar de nuevo</action>"
+      },
+      "connectAccount": {
+        "title": "Conectar una cuenta de GitHub",
+        "note": "Inicia sesión en GitHub con la cuenta que debe usar {{bot}} y luego introduce este código. Sirve cualquier navegador.",
+        "starting": "Obteniendo un código…",
+        "expired": "El código caducó.",
+        "denied": "Se canceló el inicio de sesión en GitHub.",
+        "failed": "No se pudo contactar con GitHub.",
+        "open": "Abrir GitHub",
+        "newCode": "Obtener un código nuevo",
+        "copyCode": "Copiar código",
+        "copyLink": "Copiar enlace",
+        "waiting": "Esperando a GitHub…",
+        "useTitle": "Sesión iniciada como @{{login}}",
+        "useNote": "¿Usar esta cuenta para {{bot}}?",
+        "someoneElse": "Iniciar sesión con otra cuenta",
+        "use": "Usar @{{login}}",
+        "menu": "Trabajar con otra cuenta…",
+        "disconnectMenu": "Desconectar @{{login}}…",
+        "disconnectTitle": "¿Desconectar @{{login}}?",
+        "disconnectNote": "{{bot}} ya no trabajará en GitHub como @{{login}}.",
+        "disconnect": "Desconectar"
       }
     },
     "upcoming": {
@@ -35200,8 +35227,8 @@
       "controlBriefOwnName": "Pueden hacer que {{name}} trabaje en {{service}}, con su propio nombre.",
       "controlBriefIfAddedOwnName": "Cualquier persona que añadas puede hacer que {{name}} trabaje en {{service}}, con su propio nombre.",
       "reachOwnName": "Trabajar en {{service}} como {{name}}",
-      "controlBriefAsApp": "Pueden hacer que {{name}} trabaje en GitHub como orca-bots.",
-      "controlBriefIfAddedAsApp": "Cualquier persona que añadas puede hacer que {{name}} trabaje en GitHub como orca-bots.",
+      "controlBriefAsApp": "Pueden hacer que {{name}} trabaje en GitHub como {{account}}.",
+      "controlBriefIfAddedAsApp": "Cualquier persona que añadas puede hacer que {{name}} trabaje en GitHub como {{account}}.",
       "reachGitHubAs": "Comentar, revisar y hacer push en GitHub como {{account}}"
     },
     "accessRequest": {
@@ -38856,16 +38883,31 @@
     "checksPassed": "Aprobados: {{count}}",
     "couldNotLoadChanges": "No se pudieron cargar los archivos modificados",
     "couldNotLoadChecks": "No se pudieron cargar los checks",
+    "hiddenLines_one": "{{lines}} línea oculta",
+    "hiddenLines_other": "{{lines}} líneas ocultas",
+    "hiddenLines_many": "{{lines}} líneas ocultas",
     "loadingChangedFiles": "Cargando archivos modificados",
     "loadingChecks": "Cargando checks",
     "noChangedFiles": "No hay archivos modificados",
     "noChecksYet": "Aún no hay checks",
+    "noTextChanges": "Sin cambios de texto",
     "openOnProvider": "Abrir en {{provider}}",
+    "renamedOnly": "Renombrado sin cambios en el contenido",
     "retry": "Reintentar",
     "statusChangeFailed": "No se pudo cambiar el estado",
     "statusRefreshFailed": "No se pudo actualizar el estado",
     "writePermissionDenied": "No tienes permiso para modificar esta solicitud de revisión ({{review}}).",
     "writeUnreachable": "No se puede conectar con {{host}}.",
-    "writeFailureDetails": "Detalles"
+    "writeFailureDetails": "Detalles",
+    "branchNotCheckedOut": "No se ha hecho checkout de esta rama aquí.",
+    "convertToDraft": "Convertir en borrador",
+    "fixChecks": "Arreglar checks",
+    "inMergeQueue": "En la cola de fusión",
+    "leaveQueue": "Salir de la cola",
+    "moreConflictingFiles": "+{{count}} más",
+    "queued": "En cola",
+    "readyForReview": "Pasar a revisión",
+    "resolveComments": "Resolver comentarios",
+    "resolveConflicts": "Resolver conflictos"
   }
 }

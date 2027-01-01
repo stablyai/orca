@@ -31189,6 +31189,7 @@
         "hostUpdate": "ana makinenin önce güncellenmesi gerekiyor",
         "attemptsExhausted": "birkaç denemeden sonra tamamlanamadı"
       },
+      "openAtLastTry": "Son denemede şu terminaller projelerin klasörlerinde açıktı: {{names}}. Hâlâ açık olanları kapatın, ardından yeniden deneyin.",
       "finishPending": "{{distro}} ana makinesine yapılan önceki bir taşıma orada tamamlandı. Orca bu taşımayı burada yeniden başladığında ya da şimdi Yeniden kontrol et ile tamamlar.",
       "pathConflict": "Projelerin {{distro}} ana makinesine taşınması duraklatıldı: {{path}} ana makinede zaten farklı bir proje olarak bulunuyor. Bunlardan birini kaldırın, ardından Yeniden kontrol et seçeneğini seçin.",
       "pathConflictUnnamed": "Projelerin {{distro}} ana makinesine taşınması duraklatıldı: bir proje ana makinede zaten farklı bir proje olarak bulunuyor. Bunlardan birini kaldırın, ardından Yeniden kontrol et seçeneğini seçin.",
@@ -33424,8 +33425,8 @@
       "controlBriefOwnName": "{{name}} botunu {{service}} içinde kendi adıyla çalıştırabilirler.",
       "controlBriefIfAddedOwnName": "Eklediğiniz herkes {{name}} botunu {{service}} içinde kendi adıyla çalıştırabilir.",
       "reachOwnName": "{{service}} içinde {{name}} olarak çalışma",
-      "controlBriefAsApp": "{{name}} botunu GitHub’da orca-bots olarak çalıştırabilirler.",
-      "controlBriefIfAddedAsApp": "Eklediğiniz herkes {{name}} botunu GitHub’da orca-bots olarak çalıştırabilir.",
+      "controlBriefAsApp": "{{name}} botunu GitHub’da {{account}} olarak çalıştırabilirler.",
+      "controlBriefIfAddedAsApp": "Eklediğiniz herkes {{name}} botunu GitHub’da {{account}} olarak çalıştırabilir.",
       "reachGitHubAs": "GitHub’da {{account}} olarak yorum yapma, değişiklikleri inceleme ve kod gönderme"
     },
     "automations": {
@@ -35174,7 +35175,33 @@
         "app": "orca-bots olarak çalışır. Sizin adınıza çalışması için <code>gh auth login</code> komutunu çalıştırın ({{host}}).",
         "appNoGh": "orca-bots olarak çalışır. Pull request açmak için gh gerekir ({{host}}).",
         "copy": "{{text}} komutunu kopyala",
-        "thisComputer": "bu bilgisayar"
+        "thisComputer": "bu bilgisayar",
+        "connected": "@{{name}} olarak çalışır.",
+        "stoppedStatus": "Oturum artık çalışmıyor",
+        "stopped": "@{{name}} oturumu artık çalışmıyor. Yeniden bağlanana kadar {{bot}} GitHub'da çalışmaz.",
+        "stoppedConnect": "@{{name}} oturumu artık çalışmıyor. Yeniden bağlanana kadar {{bot}} GitHub'da çalışmaz. <action>Yeniden bağlanın</action>"
+      },
+      "connectAccount": {
+        "title": "GitHub hesabı bağlayın",
+        "note": "{{bot}} hangi hesabı kullanacaksa GitHub’da o hesapla oturum açın, ardından bu kodu girin. Herhangi bir tarayıcı olur.",
+        "starting": "Kod alınıyor…",
+        "expired": "Kodun süresi doldu.",
+        "denied": "Oturum açma GitHub’da iptal edildi.",
+        "failed": "GitHub’a ulaşılamadı.",
+        "open": "GitHub’ı açın",
+        "newCode": "Yeni kod alın",
+        "copyCode": "Kodu kopyalayın",
+        "copyLink": "Bağlantıyı kopyalayın",
+        "waiting": "GitHub bekleniyor…",
+        "useTitle": "@{{login}} olarak oturum açıldı",
+        "useNote": "Bu hesap {{bot}} için kullanılsın mı?",
+        "someoneElse": "Başka bir hesapla oturum açın",
+        "use": "@{{login}} hesabını kullanın",
+        "menu": "Başka bir hesapla çalışın…",
+        "disconnectMenu": "@{{login}} bağlantısını kesin…",
+        "disconnectTitle": "@{{login}} bağlantısı kesilsin mi?",
+        "disconnectNote": "{{bot}} artık GitHub’da @{{login}} olarak çalışmaz.",
+        "disconnect": "Bağlantıyı kesin"
       }
     },
     "accessRequest": {
@@ -38157,16 +38184,30 @@
     "checksPassed": "{{count}} geçti",
     "couldNotLoadChanges": "Değiştirilen dosyalar yüklenemedi",
     "couldNotLoadChecks": "Kontroller yüklenemedi",
+    "hiddenLines_one": "{{lines}} gizli satır",
+    "hiddenLines_other": "{{lines}} gizli satır",
     "loadingChangedFiles": "Değiştirilen dosyalar yükleniyor",
     "loadingChecks": "Kontroller yükleniyor",
     "noChangedFiles": "Değiştirilen dosya yok",
     "noChecksYet": "Henüz kontrol yok",
+    "noTextChanges": "Metin değişikliği yok",
     "openOnProvider": "{{provider}} üzerinde aç",
+    "renamedOnly": "İçerik değişikliği olmadan yeniden adlandırıldı",
     "retry": "Yeniden dene",
     "statusChangeFailed": "Durum değiştirilemedi",
     "statusRefreshFailed": "Durum yenilenemedi",
     "writePermissionDenied": "Bu {{review}} üzerinde değişiklik yapma izniniz yok.",
     "writeUnreachable": "{{host}} ile bağlantı kurulamıyor.",
-    "writeFailureDetails": "Ayrıntılar"
+    "writeFailureDetails": "Ayrıntılar",
+    "branchNotCheckedOut": "Bu branch burada checkout edilmemiş.",
+    "convertToDraft": "Taslağa dönüştür",
+    "fixChecks": "Kontrolleri düzelt",
+    "inMergeQueue": "Merge kuyruğunda",
+    "leaveQueue": "Kuyruktan çıkar",
+    "moreConflictingFiles": "+{{count}} tane daha",
+    "queued": "Kuyrukta",
+    "readyForReview": "İncelemeye hazır olarak işaretle",
+    "resolveComments": "Yorumları çöz",
+    "resolveConflicts": "Çakışmaları çöz"
   }
 }
