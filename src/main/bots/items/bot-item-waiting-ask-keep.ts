@@ -22,7 +22,7 @@ import {
   type BotItemActor
 } from '../../../shared/bots/items/bot-items'
 import { ellipsizeCodeUnits } from '../../../shared/text/surrogate-safe-text-slice'
-import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
+import type { DispatchAsker } from '#shared/bots/access/bot-acts-for'
 import { BotItemError } from './bot-item-error'
 import type { BotItemBotActor, BotItemSetInput } from './bot-items-input'
 import { eventRecordOf, eventViewOf, optionalInteger } from './bot-items-rows'
@@ -107,18 +107,24 @@ function itemEventRecords(db: SyncDatabase, uid: string, upToId?: number) {
   return rows.map(eventRecordOf)
 }
 
-/** An asker but for the name, and for `relayed`, which every answer's mail sets. */
-const askerRights = (one: BotRequestAsker) =>
-  one.kind === 'person'
-    ? [one.source, one.userId, one.workspaceId, one.role, one.viaAccount, one.placeKind, one.asked]
-    : one.kind
+/** All Orca keeps on these askers but the name, and `relayed`, which every answer's mail sets. */
+const askersRights = (askers: readonly unknown[]): string =>
+  JSON.stringify(askers, (_, one: unknown) =>
+    one && typeof one === 'object' && !Array.isArray(one)
+      ? Object.fromEntries(
+          Object.entries(one)
+            .filter(([key]) => key !== 'name' && key !== 'relayed')
+            .sort(([a], [b]) => (a < b ? -1 : 1))
+        )
+      : one
+  )
 
 /** Never for somebody Orca can't name, or an ask from before it kept whom one was for. */
-const askedForSame = (earlier: unknown, now: readonly BotRequestAsker[] = []): boolean =>
+const askedForSame = (earlier: unknown, now: readonly DispatchAsker[] = []): boolean =>
   Array.isArray(earlier) &&
   now.length > 0 &&
   now.every(({ kind }) => kind !== 'unknown') &&
-  JSON.stringify(earlier.map(askerRights)) === JSON.stringify(now.map(askerRights))
+  askersRights(earlier) === askersRights(now)
 
 /** `ask` led by the waiting ask's unanswered questions, as they were asked; one it asks again is asked
  *  once. Refused unless both asks are for the same people in the same way, and show, and take their answers,

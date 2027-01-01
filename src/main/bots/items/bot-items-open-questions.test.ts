@@ -179,6 +179,12 @@ it.each([
   ['someone else', inSlack('U_DANA', 'member'), GO],
   ['someone else, and are asked again', inSlack('U_DANA', 'member'), HOSTS],
   ['the owner in Slack, not in Orca', inSlack('U_OWNER', 'owner'), GO],
+  [
+    'a teammate who counts as the owner',
+    [{ ...OWNERS[0]!, as: inSlack('U_SOL', 'member')[0]! }],
+    GO
+  ],
+  ['the owner, with others beside them', [{ ...OWNERS[0]!, withOthers: true as const }], GO],
   ["somebody Orca can't name", [{ kind: 'unknown' as const, notOwner: true as const }], GO],
   ['nobody Orca kept', undefined, GO]
 ])('writes nothing when the unanswered questions were asked for %s', (_, askedFor, later) => {
@@ -189,6 +195,16 @@ it.each([
     store.set(uid, { ...asks(later), title: 'New title', keepUnanswered: true }, AGENT, NOW)
   ).toThrow(/no record that .* are for the same people/)
   expect([store.events(uid, 0, 200), store.get(uid)]).toEqual(before)
+})
+
+it('writes nothing when one person now counts by an account added by hand', () => {
+  const { store, uid } = item()
+  const [dana] = inSlack('U_DANA', 'member')
+  store.set(uid, { ...asks(HOSTS), askedFor: [dana!] }, AGENT, NOW)
+  const before = store.events(uid, 0, 200)
+  const added = { askedFor: [{ ...dana!, sharedAccount: 'dana' }], keepUnanswered: true }
+  expect(() => store.set(uid, { ...asks(GO), ...added }, AGENT, NOW)).toThrow(/same people/)
+  expect(store.events(uid, 0, 200)).toEqual(before)
 })
 
 it('keeps questions asked for one person, also under another name', () => {
