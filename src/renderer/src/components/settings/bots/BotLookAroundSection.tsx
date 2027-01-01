@@ -1,5 +1,5 @@
 import { botCodedText } from '#shared/bots/core/bot-failure-copy'
-import { useRef, useState } from 'react'
+import { useContext, useRef, useState } from 'react'
 import { useBotActivity } from '@/components/bots/work/use-bot-activity'
 import { lookNow } from '@/components/bots/automations/bot-up-next-actions'
 import { botAgentLabel } from '@/components/bots/core/bot-presentation'
@@ -27,6 +27,7 @@ import {
   type UpNextState
 } from '#shared/bots/look-around/bot-look-around'
 import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
+import { SettingsControlsOffContext } from '@/components/bots/settings-view/BotSettingsRows'
 import { Switch } from '@/components/ui/switch'
 import { everyLabel } from '@/components/bots/automations/bot-upcoming-copy'
 import { lookAroundLine } from '@/components/bots/settings-view/bot-settings-row-states'
@@ -75,6 +76,7 @@ export function BotLookAroundSection({
   update: (updates: BotUpdateParams['updates']) => Promise<Bot | null>
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const controlsOff = useContext(SettingsControlsOffContext)
   const setting = botLookAround(bot)
   const { upNext } = useBotActivity(bot)
   const [focus, setFocus] = useState(setting.focus)
@@ -139,9 +141,10 @@ export function BotLookAroundSection({
             )}
             control={
               <Select
+                disabled={controlsOff}
                 value={setting.every}
                 onValueChange={(value) => {
-                  if (isEvery(value)) {
+                  if (!controlsOff && isEvery(value)) {
                     change({ every: value })
                   }
                 }}

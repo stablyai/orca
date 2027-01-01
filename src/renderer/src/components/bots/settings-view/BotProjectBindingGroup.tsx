@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useContext, useMemo, useState } from 'react'
 import { FolderKanban, KeyRound } from 'lucide-react'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -18,7 +18,7 @@ import {
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { BotProjectMark } from '../workspaces/BotProjectPicker'
-import { SettingsInsetRow } from './BotSettingsRows'
+import { SettingsControlsOffContext, SettingsInsetRow } from './BotSettingsRows'
 
 type BotProjectBindingGroupProps = {
   bot: Bot
@@ -32,6 +32,9 @@ export function BotProjectBindingGroup({
   update
 }: BotProjectBindingGroupProps): React.JSX.Element {
   const t = useTranslate()
+  const controlsOff = useContext(SettingsControlsOffContext)
+  const [saving, setSaving] = useState(false)
+  const disabled = controlsOff || saving
   const projects = useAppStoreKey('projects')
   const projectHostSetups = useAppStoreKey('projectHostSetups')
   const repos = useAppStoreKey('repos')
@@ -55,20 +58,32 @@ export function BotProjectBindingGroup({
   const declaredSecrets = boundProject?.config?.secretDeclarations ?? []
   const grantedSet = new Set(bot.projectSecretGrants ?? [])
 
-  const handleProjectChange = (value: string): void => {
-    if (value === STANDALONE_VALUE) {
-      void update({ projectId: null, projectSecretGrants: [] })
+  const save = async (updates: BotUpdateParams['updates']): Promise<void> => {
+    if (disabled) {
       return
     }
+    if (bot.hostId === LOCAL_EXECUTION_HOST_ID) {
+      await update(updates)
+      return
+    }
+    setSaving(true)
+    try {
+      await update(updates)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleProjectChange = (value: string): void => {
     // Reset secret grants when switching projects so secrets never carry over implicitly.
-    void update({ projectId: value, projectSecretGrants: [] })
+    void save({ projectId: value === STANDALONE_VALUE ? null : value, projectSecretGrants: [] })
   }
 
   const handleToggleSecretGrant = (name: string): void => {
     const next = grantedSet.has(name)
       ? [...grantedSet].filter((entry) => entry !== name)
       : [...grantedSet, name]
-    void update({ projectSecretGrants: next })
+    void save({ projectSecretGrants: next })
   }
 
   return (
@@ -79,6 +94,7 @@ export function BotProjectBindingGroup({
         wrapEnd="select"
         end={
           <Select
+            disabled={disabled}
             value={boundProject ? boundProject.id : STANDALONE_VALUE}
             onValueChange={handleProjectChange}
           >
@@ -120,6 +136,7 @@ export function BotProjectBindingGroup({
               }
               end={
                 <Switch
+                  disabled={disabled}
                   size="compact"
                   checked={grantedSet.has(decl.name)}
                   aria-label={decl.name}
