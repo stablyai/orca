@@ -32,6 +32,8 @@ import { hasRelayCredential } from './shared-bot-host-key'
 
 // How long a call on a dropped link waits for the share list to say whether it was a revoke.
 const SHARES_LIST_WAIT_MS = 5000
+// A host may close a connection before the cloud has heard that the share ended: read once more by then.
+const DROP_READ_AGAIN_MS = 3000
 
 export type SharedBotHostsDeps = Partial<Pick<SharedBotReadPaceDeps, 'invites' | 'random'>> & {
   userDataPath: string
@@ -60,6 +62,7 @@ export class SharedBotHosts {
   private readonly now: () => number
   private loaded: Promise<void> | null = null
   private stopped = false
+  private dropRead: ReturnType<typeof setTimeout> | undefined
   private closingBatch = 0
   private readonly sharing = new CloudSharesSupport(() => this.deps.account())
   /** This computer's phones' keys to the shared agents. */
@@ -130,6 +133,8 @@ export class SharedBotHosts {
     this.offerWaits.clearBackoff()
     this.links.forEach((link) => link.close())
     this.links.clear()
+    // Closing a link is a drop too.
+    clearTimeout(this.dropRead)
     // As an ended share's: its host's connections go even where no link was made here.
     this.store.list().forEach((entry) => endSharedBotHostConnections(entry.environmentId))
     void this.store.flushed()
@@ -440,6 +445,9 @@ export class SharedBotHosts {
           this.publish()
           if (next === 'unpaired' || (previous === 'live' && next === 'offline')) {
             void this.refresh()
+            clearTimeout(this.dropRead)
+            this.dropRead = setTimeout(() => void this.refresh(), DROP_READ_AGAIN_MS)
+            this.dropRead.unref?.()
           }
         }
       })
