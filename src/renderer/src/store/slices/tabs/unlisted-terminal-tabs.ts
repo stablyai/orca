@@ -1,5 +1,6 @@
 import type { AppState } from '../../types'
 import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { dedupeTabOrder } from '#shared/workspace-layout/tab-groups/tab-order'
 import { terminalTabHasReconnectablePty } from '../../terminals/retirement/terminal-orphan-cleanup'
 import { ensureWorktreeGroup, updateGroup } from './tab-group-state'
@@ -11,31 +12,39 @@ type RelistedTerminalTabs = {
   joinedGroupId?: string
 }
 
-/** Lists live terminals that the workspace's tab list is missing, at the end of its active or first group. */
-export function relistLiveTerminalTabs(
+/** Live terminals that the workspace's tab list is missing. */
+export function findUnlistedLiveTerminals(
+  state: AppState,
+  worktreeId: string,
+  tabs: readonly Tab[]
+): TerminalTab[] {
+  const listedTerminalIds = new Set(
+    tabs.filter((tab) => tab.contentType === 'terminal').map((tab) => tab.entityId)
+  )
+  return (state.tabsByWorktree[worktreeId] ?? []).filter(
+    (tab) =>
+      !listedTerminalIds.has(tab.id) &&
+      // Reconnect or unverified host-loss evidence keeps legacy tabs live until replacement binds or user closes them.
+      (terminalTabHasReconnectablePty(state, tab.id, tab.ptyId) ||
+        state.unverifiedPtyLossTabIds[tab.id] === true)
+  )
+}
+
+/** Adds the unlisted terminals at the end of the workspace's active or first group. */
+export function relistTerminalTabs(
   state: AppState,
   worktreeId: string,
   tabs: Tab[],
+  unlisted: TerminalTab[],
   storedGroups: TabGroup[] | undefined,
   activeGroupId: string | undefined
 ): RelistedTerminalTabs {
   const groups = storedGroups ?? []
-  const listedTerminalIds = new Set(
-    tabs.filter((tab) => tab.contentType === 'terminal').map((tab) => tab.entityId)
-  )
-  const unlisted = (state.tabsByWorktree[worktreeId] ?? [])
-    .filter(
-      (tab) =>
-        !listedTerminalIds.has(tab.id) &&
-        // Reconnect or unverified host-loss evidence keeps legacy tabs live until replacement binds or user closes them.
-        (terminalTabHasReconnectablePty(state, tab.id, tab.ptyId) ||
-          state.unverifiedPtyLossTabIds[tab.id] === true)
-    )
-    .toSorted((a, b) => a.sortOrder - b.sortOrder || a.createdAt - b.createdAt)
   if (unlisted.length === 0) {
     return { tabs, groups }
   }
   const { group, created } = ensureWorktreeGroup(storedGroups, worktreeId, activeGroupId)
+  unlisted.sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt - b.createdAt)
   const relisted = unlisted.map((tab): Tab => ({
     id: tab.id,
     entityId: tab.id,

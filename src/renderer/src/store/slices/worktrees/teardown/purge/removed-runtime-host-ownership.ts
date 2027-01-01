@@ -103,7 +103,7 @@ export function separateRemovedRuntimeHosts(
     removed,
     targets.list,
     releasedSessionOwners,
-    new Set(folderWorkspaces.map((folder) => folderWorkspaceKey(folder.id)))
+    folderWorkspaces
   )
 
   // Why: legacy rows predate host stamps; every owner record must agree no host survives before an unhosted row is retired.
@@ -118,6 +118,10 @@ export function separateRemovedRuntimeHosts(
     removed,
     ownerless
   )
+  // A repo that left `repos` with no owner left keeps no empty row list behind.
+  const retired = retiredRepoIdsOf(s.repos, ownerless)
+  const keptWorktreeRows = dropEmptyRowsOfRetiredRepos(worktreeDrop.rowsByRepo, retired)
+  const keptDetectedRows = dropEmptyRowsOfRetiredRepos(detectedDrop.rowsByRepo, retired)
   for (const row of [...worktreeDrop.removedRows, ...detectedDrop.removedRows]) {
     const environmentId = row.runtimeOwnerEnvironmentId
     targets.add(
@@ -136,9 +140,6 @@ export function separateRemovedRuntimeHosts(
     }
   }
 
-  // A repo that left `repos` with no owner left keeps no empty row list behind.
-  const retired = retiredRepoIdsOf(s.repos, ownerless)
-  const keptDetectedRows = dropEmptyRowsOfRetiredRepos(detectedDrop.rowsByRepo, retired)
   return {
     targets: targets.list,
     remaining: {
@@ -146,7 +147,7 @@ export function separateRemovedRuntimeHosts(
       projectHostSetups,
       projectGroups,
       folderWorkspaces,
-      worktreesByRepo: dropEmptyRowsOfRetiredRepos(worktreeDrop.rowsByRepo, retired),
+      worktreesByRepo: keptWorktreeRows,
       detectedWorktreesByRepo:
         keptDetectedRows === detectedRows
           ? detectedWorktreesByRepo
@@ -248,7 +249,7 @@ function handFoldersToTheirSurvivor(
   removed: ReadonlySet<string>,
   targets: readonly WorktreePurgeTarget[],
   sessionOwners: AppState['restoredRuntimeHostIdByWorkspaceSessionKey'],
-  remainingFolderKeys: ReadonlySet<string>
+  remainingFolders: AppState['folderWorkspaces']
 ): AppState['restoredRuntimeHostIdByWorkspaceSessionKey'] {
   const removedHostIds = new Set([...removed].map(toRuntimeExecutionHostId))
   let next = sessionOwners
@@ -257,7 +258,7 @@ function handFoldersToTheirSurvivor(
       !hostId ||
       parseWorkspaceKey(id)?.type !== 'folder' ||
       next[id] ||
-      remainingFolderKeys.has(id)
+      remainingFolders.some((folder) => folderWorkspaceKey(folder.id) === id)
     ) {
       continue
     }

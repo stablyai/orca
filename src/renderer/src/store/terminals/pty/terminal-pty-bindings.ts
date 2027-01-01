@@ -43,6 +43,14 @@ export function createTerminalPtyBindingActions(
             : existingPtyIds.includes(ptyId)
               ? existingPtyIds
               : [...existingPtyIds, ptyId]
+        // Provider handle rotation stays atomic across tab, pane and per-handle records.
+        const carriedRecords = carryPtyRecords(
+          s,
+          tabId,
+          ptyId,
+          replacementPtyId,
+          Boolean(replacedPtyId && replacedPtyId === replacementPtyId)
+        )
         let nextTabsByWorktree = s.tabsByWorktree
         const ownerId = getFirstTerminalTabOwnerWorktreeId(s.tabsByWorktree, tabId)
         for (const wId of ownerId ? [ownerId] : []) {
@@ -115,14 +123,7 @@ export function createTerminalPtyBindingActions(
           ...(nextDisownedPtyIds !== s.disownedPtyIds
             ? { disownedPtyIds: nextDisownedPtyIds }
             : {}),
-          // Provider handle rotation stays atomic across tab, pane and per-handle records.
-          ...carryPtyRecords(
-            s,
-            tabId,
-            ptyId,
-            replacementPtyId,
-            Boolean(replacedPtyId && replacedPtyId === replacementPtyId)
-          ),
+          ...carriedRecords,
           ...(shouldBumpSortEpoch ? { sortEpoch: s.sortEpoch + 1 } : {})
         }
       })

@@ -21,11 +21,11 @@ export function findReplacedPtyId(
   ptyId: string,
   namedPtyId: string | undefined
 ): string | null {
+  const remote = parseRemoteRuntimePtyId(ptyId)
+  const legacyPtyId = remote?.environmentId ? toRemoteRuntimePtyId(remote.handle) : null
   if (namedPtyId !== undefined && namedPtyId !== ptyId) {
     return namedPtyId
   }
-  const remote = parseRemoteRuntimePtyId(ptyId)
-  const legacyPtyId = remote?.environmentId ? toRemoteRuntimePtyId(remote.handle) : null
   return legacyPtyId && boundPtyIds.includes(legacyPtyId) ? legacyPtyId : null
 }
 
@@ -124,12 +124,15 @@ function rebindLayoutPanes(
   from: string,
   to: string
 ): TerminalLayoutSnapshot | null {
-  const panes = Object.entries(layout?.ptyIdsByLeafId ?? {})
-  if (!layout || !panes.some(([, ptyId]) => ptyId === from)) {
+  if (!layout?.ptyIdsByLeafId) {
     return null
   }
+  let rebound = false
   const ptyIdsByLeafId = Object.fromEntries(
-    panes.map(([leafId, ptyId]) => [leafId, ptyId === from ? to : ptyId])
+    Object.entries(layout.ptyIdsByLeafId).map(([leafId, ptyId]) => {
+      rebound ||= ptyId === from
+      return [leafId, ptyId === from ? to : ptyId]
+    })
   )
-  return { ...layout, ptyIdsByLeafId }
+  return rebound ? { ...layout, ptyIdsByLeafId } : null
 }

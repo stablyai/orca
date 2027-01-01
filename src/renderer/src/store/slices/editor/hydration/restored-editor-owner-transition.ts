@@ -56,6 +56,7 @@ export function buildRestoredEditorOwnerTransition(
     const tabIdMigrations = new Map(
       movedTabs.map((tab) => [tab.id, migrations.get(tab.id) ?? tab.id])
     )
+    const targetGroupId = proposedTargetGroupId ?? restoredEditorTargetGroupId(s, targetWorktreeId)
     const tabState =
       sourceWorktreeId === targetWorktreeId
         ? rekeyRestoredEditorTabsInPlace(
@@ -68,8 +69,7 @@ export function buildRestoredEditorOwnerTransition(
         : moveRestoredEditorTabsToWorkspace(s, {
             sourceWorktreeId,
             targetWorktreeId,
-            targetGroupId:
-              proposedTargetGroupId ?? restoredEditorTargetGroupId(s, targetWorktreeId),
+            targetGroupId,
             shownFileId: newFileId,
             movedTabs,
             fileIdMigrations: migrations,

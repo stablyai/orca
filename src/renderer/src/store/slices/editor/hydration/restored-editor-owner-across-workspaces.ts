@@ -45,6 +45,12 @@ export function moveRestoredEditorTabsToWorkspace(
   const arrivingFileIds = arrivingTabs.map((tab) => tab.entityId)
   const source = removeTabsFromSourceGroups(s, sourceWorktreeId, movedTabIds)
   const targetGroups = s.groupsByWorktree[targetWorktreeId] ?? []
+  const nextTargetGroups = appendTabsToTargetGroup(
+    targetGroups,
+    targetWorktreeId,
+    targetGroupId,
+    arrivingTabIds
+  )
   const targetNeedsLayout = targetGroups.length === 0 || !s.layoutByWorktree[targetWorktreeId]
   const sourceActiveFileId = s.activeFileIdByWorktree[sourceWorktreeId]
 
@@ -71,10 +77,7 @@ export function moveRestoredEditorTabsToWorkspace(
     },
     groupsByWorktree: replaceRecordEntries(s.groupsByWorktree, [
       [sourceWorktreeId, source.groups],
-      [
-        targetWorktreeId,
-        appendTabsToTargetGroup(targetGroups, targetWorktreeId, targetGroupId, arrivingTabIds)
-      ]
+      [targetWorktreeId, nextTargetGroups]
     ]),
     layoutByWorktree: replaceRecordEntries(s.layoutByWorktree, [
       [sourceWorktreeId, source.layout ?? null],

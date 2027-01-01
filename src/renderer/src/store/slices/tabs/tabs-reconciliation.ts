@@ -1,7 +1,7 @@
 import type { AppState } from '../../types'
 import { TAB_CONTENT_TRAITS, type Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { dropStaleTabsFromGroups } from './stale-tab-group-cleanup'
-import { relistLiveTerminalTabs } from './unlisted-terminal-tabs'
+import { findUnlistedLiveTerminals, relistTerminalTabs } from './unlisted-terminal-tabs'
 import { pruneTabGroupLayoutForGroups } from './tabs-hydration'
 import {
   buildOrphanTerminalCleanupPatch,
@@ -40,6 +40,7 @@ export function projectWorktreeTabModelReconciliation(
   const storedActiveGroupId = drafts.activeGroups.get(worktreeId)
   const storedLayout = drafts.layout.get(worktreeId)
   const runtimeTerminalTabs = state.tabsByWorktree[worktreeId] ?? []
+  const unlistedTerminals = findUnlistedLiveTerminals(state, worktreeId, unifiedTabs)
   const orphanTerminalIds = getOrphanTerminalIds(
     {
       tabsByWorktree: state.tabsByWorktree,
@@ -52,10 +53,11 @@ export function projectWorktreeTabModelReconciliation(
     },
     worktreeId
   )
-  const relisted = relistLiveTerminalTabs(
+  const relisted = relistTerminalTabs(
     state,
     worktreeId,
     unifiedTabs,
+    unlistedTerminals,
     storedGroups,
     storedActiveGroupId
   )
