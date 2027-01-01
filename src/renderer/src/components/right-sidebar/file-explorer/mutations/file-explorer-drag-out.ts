@@ -3,7 +3,7 @@ import { filesystemPathToFileUri } from '#shared/file-links/file-uri-path'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { isMacUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { getTopLevelWorkspaceFilePaths } from '@/lib/files/drop/workspace-file-drag'
-import { basename, joinPath } from '@/lib/path'
+import { basename, getRelativePathInsideRoot, joinPath } from '@/lib/path'
 import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 
 // Chromium's DownloadURL lets external apps receive the file while Orca targets keep reading the internal MIME types.
@@ -65,7 +65,7 @@ export function takeNativeDragPaths(): ReadonlySet<string> {
   return paths
 }
 
-/** An OS drag released on the folder it came from would otherwise import duplicates. */
+/** An OS drag released on its own folder would import duplicates, and a folder released inside itself would fail. */
 export function isNativeDragBackInPlace(
   dragPaths: ReadonlySet<string>,
   path: string,
@@ -74,6 +74,7 @@ export function isNativeDragBackInPlace(
   const source = normalizeRuntimePathForComparison(path)
   return (
     dragPaths.has(source) &&
-    normalizeRuntimePathForComparison(joinPath(destinationDir, basename(path))) === source
+    (getRelativePathInsideRoot(destinationDir, path) !== null ||
+      normalizeRuntimePathForComparison(joinPath(destinationDir, basename(path))) === source)
   )
 }
