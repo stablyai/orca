@@ -30,6 +30,7 @@ export function createTerminalDocument(host: TerminalDocumentHost = {}): Termina
     send: (message) => {
       handleMsg(scope, message)
     },
+    shownTerminal: () => scope.committedTerm,
     stop: () => {
       stopTerminalDocument(scope)
     }

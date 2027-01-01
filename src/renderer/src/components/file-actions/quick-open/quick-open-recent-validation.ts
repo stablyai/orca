@@ -19,7 +19,7 @@ type EligibleRecentRequest = {
   load: Promise<EligibleRecentResult>
   dispose: () => void
 }
-export type QuickOpenRecentCache = { current: EligibleRecentRequest | null }
+type QuickOpenRecentCache = { current: EligibleRecentRequest | null }
 
 export function clearQuickOpenRecentCache(cache: QuickOpenRecentCache, pendingOnly = false): void {
   if (pendingOnly && cache.current?.settled) {

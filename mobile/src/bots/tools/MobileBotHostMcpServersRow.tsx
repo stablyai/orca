@@ -19,6 +19,7 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useRouteRelaysCapability } from '../../worktree/execution-hosts/workspace-server-context'
 import { botToolSetHostMcpServers } from './bot-tool-operations'
+import { failToast } from '../../components/feedback/fail-toast'
 
 export function MobileBotHostMcpServersRow(props: {
   client: RpcClient | null
@@ -93,7 +94,7 @@ export function MobileBotHostMcpServersRow(props: {
       .request(client, { botId: props.botId, enabled }, { failWhenDisconnected: true })
       .then((reply) => botToolSetHostMcpServers.interpret(reply))
       .then(() => props.onChanged())
-      .catch((caught: unknown) => props.showToast(errorMessage(caught)))
+      .catch((caught: unknown) => failToast(props.showToast, errorMessage(caught)))
       .finally(() => setPending(null))
   }
   return (

@@ -14,6 +14,7 @@ import { AutomationEditor, type AutomationEditorSection } from './AutomationEdit
 import type { AutomationLeaveSlot } from './AutomationEditorNavigation'
 import { AutomationPageBotEditor } from './AutomationPageBotEditor'
 import { useAutomationSheet } from './AutomationSheets'
+import type { HeldAutomationTargets } from './use-automation-targets'
 
 /** A new automation, or one automation (all of it, or one section); `key` is each opening's own. */
 export type AutomationEditorRequest = {
@@ -37,6 +38,7 @@ export function AutomationEditorSheet(props: {
     capabilities: readonly string[]
     error: string | null
   }
+  held: HeldAutomationTargets
   leaveGuard?: AutomationLeaveSlot
   onDraftChange: (draft: AutomationDraft) => void
   onClose: () => void
@@ -72,7 +74,8 @@ export function AutomationEditorSheet(props: {
           key={request.key}
           visible={props.open}
           client={props.client}
-          current={request.row?.automation}
+          row={request.row}
+          held={props.held}
           section={request.section}
           initialDraft={request.initialDraft}
           draftKey={automationEditorDraftKey(props.executionHost, request.row?.automation.id)}

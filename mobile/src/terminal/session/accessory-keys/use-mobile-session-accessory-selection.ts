@@ -29,6 +29,7 @@ import type { createTerminalLiveAccessoryInput } from '../../live-input/terminal
 import { clearTerminalLiveInputFocusTimer } from '../../live-input/terminal-live-input'
 import { stripTerminalSelectionGutter } from '../../../../../src/shared/terminal/output/terminal-selection-gutter'
 import { useTerminalCopyTrimsGutter } from '../../preferences/terminal-copy-gutter-preference'
+import { failToast } from '../../../components/feedback/fail-toast'
 
 export function useMobileSessionAccessorySelection(
   scope: Pick<
@@ -56,7 +57,12 @@ export function useMobileSessionAccessorySelection(
   const { ptyModesRef, initialModesSeenRef, terminalRefs } = scope.streams
   const { liveInputFocusTimerRef, clearPendingLiveInputCommit } = scope.liveInput
   const { sessionTabActionSheetRequestSeqRef } = scope.deferredActions
-  const { clearDelayedActionTimers, clearToastHideTimer, showToast } = scope.feedback
+  const {
+    clearDelayedActionTimers,
+    clearToastHideTimer,
+    showToast,
+    refusesInputWhileReconnecting
+  } = scope.feedback
   const { clearTerminalCache } = scope.subscriptions
   const { handleAccessoryKey, clearSessionTabActionSheetKeyboardListener } = scope.terminalSend
   const clipboard = useClipboardWriter()
@@ -119,14 +125,17 @@ export function useMobileSessionAccessorySelection(
       )
       let holdStarted = false
       return {
-        tap: () => (holdStarted ? Promise.resolve(false) : sender(input)),
+        tap: () =>
+          holdStarted || refusesInputWhileReconnecting() ? Promise.resolve(false) : sender(input),
         hold: (firstRepeatDelayMs?: number) => {
           holdStarted = true
-          accessoryRepeat.start(input, sender, firstRepeatDelayMs)
+          if (!refusesInputWhileReconnecting()) {
+            accessoryRepeat.start(input, sender, firstRepeatDelayMs)
+          }
         }
       }
     },
-    [accessoryRepeat]
+    [accessoryRepeat, refusesInputWhileReconnecting]
   )
   const setMobileSessionRootRef = useCallback(
     (node: HostInstance | null): void => {
@@ -188,7 +197,11 @@ export function useMobileSessionAccessorySelection(
           name: err.name,
           message: err.message
         })
-        showToast(translate('session.useAccessorySelection.copyFailed', "Couldn't copy"), 1500)
+        failToast(
+          showToast,
+          translate('session.useAccessorySelection.copyFailed', "Couldn't copy"),
+          1500
+        )
       }
     },
     [clipboard, showToast]
@@ -202,7 +215,11 @@ export function useMobileSessionAccessorySelection(
       try {
         await clipboard.writeText(text)
       } catch {
-        showToast(translate('session.useAccessorySelection.copyFailed', "Couldn't copy"), 1500)
+        failToast(
+          showToast,
+          translate('session.useAccessorySelection.copyFailed', "Couldn't copy"),
+          1500
+        )
       }
     },
     [activeHandleRef, clipboard, showToast]

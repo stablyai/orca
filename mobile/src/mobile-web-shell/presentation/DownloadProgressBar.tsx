@@ -122,7 +122,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     height: 4,
     borderRadius: 2,
     overflow: 'hidden',
-    backgroundColor: colors.bgRaised
+    backgroundColor: colors.translucentFill
   },
   fill: {
     ...StyleSheet.absoluteFill,

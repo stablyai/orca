@@ -14,9 +14,9 @@ export type SkillsFilterState = {
   agent: string
 }
 
-export const SKILLS_FILTER_QUERY_MAX_BYTES = 2 * 1024
+const SKILLS_FILTER_QUERY_MAX_BYTES = 2 * 1024
 
-export function isSkillsFilterQueryTooLarge(
+function isSkillsFilterQueryTooLarge(
   query: string,
   maxBytes = SKILLS_FILTER_QUERY_MAX_BYTES
 ): boolean {

@@ -8,7 +8,7 @@ import {
   settle,
   type GuestSessionCdpSender
 } from './guest-frame-input-sessions'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 // Cross-site frames need their own CDP session; widget input only reaches the guest renderer.
 

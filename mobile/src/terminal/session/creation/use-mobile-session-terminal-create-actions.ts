@@ -36,6 +36,7 @@ import {
   withoutUnansweredLaunch
 } from '../../../session/tabs/pending-session-selection'
 import { armCreatedSelection } from '../../../session/tabs/unlisted-created-tab'
+import { showPendingTerminal } from './pending-terminal-tab'
 import { clearPendingTerminalSelection } from '../streaming/mobile-terminal-stream-subscribe'
 import { releaseTerminalCreateLock } from './terminal-create-lock'
 import { hostViewModeForNewAgentTab } from '../../../storage/session-view-preferences'
@@ -111,6 +112,7 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
 
     setCreating(true)
     setCreateError('')
+    const endPendingTab = sourceFork ? null : showPendingTerminal(scope, clientMutationId, agent)
     triggerSelection()
 
     try {
@@ -310,6 +312,7 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
         )
         releaseTerminalCreateLock({ creatingTerminalRef, setCreating }, clientMutationId)
       }
+      endPendingTab?.()
     }
   }
 

@@ -15,13 +15,13 @@ import {
   type AgentJournalMcpApp,
   type McpAppSnapshot,
   type McpAppToolResult
-} from '../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
+} from '#shared/native-chat/mcp-apps/native-chat-mcp-app'
 import { parseAgentSessionAttachmentStorePath } from '../agent-session-attachments/agent-session-attachment-references'
 import { getAgentSessionAttachmentStore } from '../agent-session-attachments/agent-session-attachment-store-registry'
 import type { AgentSessionAttachmentStore } from '../agent-session-attachments/agent-session-attachment-store'
 import { attachmentContentUploadId } from '../agent-session-attachments/agent-session-attachment-content-id'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type McpAppCaptureTarget = {
   server: string

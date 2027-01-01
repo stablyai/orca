@@ -1,4 +1,4 @@
-import { StyleSheet } from 'react-native'
+import { Platform, StyleSheet } from 'react-native'
 import { radii, spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../../theme/themed-styles'
 import { LIST_ROW_PADDING } from '../../../../components/list/ListGroup'
@@ -57,8 +57,7 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     color: colors.textPrimary
   },
   scroll: {
-    paddingHorizontal: ASK_CARD_PADDING,
-    paddingTop: ASK_CARD_PADDING
+    paddingHorizontal: ASK_CARD_PADDING
   },
   // The question starts on the rows' radio edge.
   titleRow: {
@@ -74,6 +73,14 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     gap: spacing.sm,
     paddingHorizontal: 0,
     paddingVertical: 0
+  },
+  // The card's top padding, inside what holds still, so no row shows above it.
+  pinnedTitle: {
+    paddingTop: ASK_CARD_PADDING,
+    zIndex: 1,
+    backgroundColor: colors.composerSurface,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: react-native-web passes this CSS value through; web only.
+    ...Platform.select({ web: { position: 'sticky' as 'relative' } })
   },
   titleText: { flex: 1 },
   // 44×44 touch target aligned with the title's first line; mirrors the strip's expand chevron.
@@ -145,8 +152,19 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     paddingBottom: ASK_CARD_PADDING,
     gap: spacing.sm
   },
+  // Not now with the count beside it, or under it when the words leave no room.
+  footerStart: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: spacing.sm
+  },
+  footerWords: { marginRight: 'auto' },
   // 44×44 minimum touch target, centred vertically in the 36 pt bar.
   notNow: {
+    marginRight: 'auto',
     minWidth: MIN_TOUCH_TARGET,
     minHeight: MIN_TOUCH_TARGET,
     marginVertical: (FOOTER_HEIGHT - MIN_TOUCH_TARGET) / 2,

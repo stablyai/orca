@@ -9,6 +9,7 @@ export type GitHubPrMutationStatus =
       readonly ok: unknown
       readonly error: unknown
       readonly commentId?: number
+      readonly queued?: boolean
     }
 
 /** The comment a write created; hosts send it so the phone can find it in the list it reads next. */
@@ -16,12 +17,19 @@ export const createdCommentSchema = salvagedOptional('comment', z.looseObject({ 
 
 // Require presence of ok, not its type: callers compare it to true and safely inspect string/object errors.
 const mutationStatusEnvelopeSchema = z
-  .looseObject({ ok: z.unknown(), error: z.unknown().optional(), comment: createdCommentSchema })
+  .looseObject({
+    ok: z.unknown(),
+    error: z.unknown().optional(),
+    comment: createdCommentSchema,
+    // A merge the host only put in a merge queue; older hosts leave it out.
+    queued: salvagedOptional('queued', z.boolean())
+  })
   .transform((reply): GitHubPrMutationStatus => ({
     structured: true,
     ok: reply.ok,
     error: reply.error,
-    commentId: reply.comment?.id
+    commentId: reply.comment?.id,
+    queued: reply.queued
   }))
 
 // Keep the envelope arm first; other payloads, including void, retain legacy unstructured-success semantics.

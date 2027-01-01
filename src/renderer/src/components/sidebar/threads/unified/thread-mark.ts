@@ -1,3 +1,4 @@
+import { agentTurnHitUsageLimit } from '#shared/agent-status/lifecycle/agent-turn-usage-limit'
 import {
   AGENT_LIST_STATUS_RANK,
   type AgentListStatus
@@ -14,18 +15,9 @@ export function threadStarted(thread: SidebarThread): boolean {
   return Boolean(thread.latestEvent || thread.currentAgentState || thread.paneEntry)
 }
 
-// Claude's CLI reports its limit only in the words of a rate-limit error.
-const CLAUDE_LIMIT_LINE = /\bhit your (?:[\w-]+ )*limit\b|\busage limit\b/i
-
 function hitUsageLimit(thread: SidebarThread): boolean {
   const entry = thread.currentAgentEntry ?? thread.paneEntry ?? thread.latestEvent?.entry
-  const failure = entry?.mainAgent?.failure
-  return (
-    failure !== undefined &&
-    (failure.usageLimit !== undefined ||
-      failure.error === 'usage_limit_exceeded' ||
-      (failure.error === 'rate_limit' && CLAUDE_LIMIT_LINE.test(failure.message ?? '')))
-  )
+  return agentTurnHitUsageLimit(entry?.mainAgent?.failure)
 }
 
 export function threadAgentStatus(thread: SidebarThread): AgentListStatus | 'closed' | 'open' {

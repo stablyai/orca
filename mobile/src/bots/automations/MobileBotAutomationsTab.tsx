@@ -41,7 +41,7 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../../theme/themed-styles'
 
 /** What an automation's ⋯ menu can do besides Run now and Delete; each is absent where it can't. */
-export type BotAutomationRowActions = {
+type BotAutomationRowActions = {
   onEdit: ((automationId: string) => void) | null
   /** Drafts a message in the agent's chat, where its events are changed. */
   onAskInChat: ((draft: string) => void) | null

@@ -100,7 +100,7 @@ export type EditorConfigParams = {
   setDocLinkMenu: Dispatch<SetStateAction<DocLinkMenuState | null>>
 }
 
-export type StableEditorConfigParams = Pick<
+type StableEditorConfigParams = Pick<
   EditorConfigParams,
   | 'codec'
   | 'htmlSuperscriptLinkContext'

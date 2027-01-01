@@ -23,7 +23,7 @@ type ServerWorkspacesPollInterval =
   | ((data: ServerWorkspaces | undefined) => number | false)
 
 /** Poll cadence for a host list query: paused while hidden/modal/pending status, calm backstop when push is live. */
-export function hostListPollIntervalMs(
+function hostListPollIntervalMs(
   args: HostListPollBase & { pushCapability: string }
 ): number | false {
   if (args.paused || !args.connected || args.hostStatusPending) {
@@ -40,7 +40,7 @@ export function hostListPollIntervalMs(
  * Relay server rows only relax to the 30s backstop when the desktop announces both host and row
  * changes AND every available relayed server advertises `rowChanges: true`; older servers stay on 3s.
  */
-export function relayWorkspacesPollInterval(args: HostListPollBase): ServerWorkspacesPollInterval {
+function relayWorkspacesPollInterval(args: HostListPollBase): ServerWorkspacesPollInterval {
   if (args.paused || !args.connected || args.hostStatusPending) {
     return false
   }

@@ -11,7 +11,7 @@ import { dispatchWasWithdrawn } from '../../../../../src/shared/agent-session/re
 import { structuredAgentSessionRecordedRejectionParts } from '../../../../../src/shared/agent-session/failures/structured-agent-session-rejection-words'
 import { tuiAgentDisplayName } from '../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 
-export type MobileNativeChatUnsentNotices = {
+type MobileNativeChatUnsentNotices = {
   texts: ReadonlyMap<string, string>
   /** The notices only a newer Orca on the chat's computer fixes; their rows offer its Update. */
   hostUpdates: ReadonlySet<string>

@@ -2,8 +2,8 @@ import { assertLiveInputTurn } from '../../native-chat/agent-session-wire/provid
 import * as sharedPool from '../shared-server/acp-shared-server-pool'
 import { startAcpStructuredSession } from './start/acp-structured-start'
 
-import type { AgentChatPermissionChoice } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import type { AgentSessionExecutionLocation } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentSessionExecutionLocation } from '#shared/agent-session/lifecycle/agent-session-record'
 import { AgentSessionAcquisitionExitUnprovenError } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-acquisition-errors'
 
 import type * as adapterTypes from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'

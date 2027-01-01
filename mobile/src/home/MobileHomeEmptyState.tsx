@@ -10,11 +10,12 @@ import { MobileStateView } from '../components/feedback/MobileStateView'
 import { AccountNoComputer } from '../account/screens/AccountNoComputer'
 import { SheetPrimaryButton } from '../components/sheets/SheetPrimaryButton'
 import { SheetSecondaryButton } from '../components/sheets/SheetSecondaryButton'
-import { TextInputModal } from '../components/sheets/TextInputModal'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { PastePairingCodeSheet } from '../pairing/PastePairingCodeSheet'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { MobileHomeAppMoveBanner } from './MobileHomeAppMoveBanner'
+import { GetOrcaLine } from './GetOrcaLine'
 import { MobileHomeTabEmpty } from './tabs/MobileHomeTabEmpty'
 
 /** Feed with nothing paired: what to open on the computer, then Scan code or Paste code above the tabs. */
@@ -79,19 +80,11 @@ export function MobileHomeEmptyState(props: {
           label={t('app.pairScan.pasteCode', 'Paste code')}
           onPress={() => setPasting(true)}
         />
+        <GetOrcaLine />
       </View>
-      <TextInputModal
+      <PastePairingCodeSheet
         visible={pasting}
-        title={t('app.pairScan.pasteCodeTitle', 'Paste pairing code')}
-        message={t(
-          'app.pairScan.pasteCodeMessage',
-          'Copy the code shown under the QR on your computer.'
-        )}
-        placeholder={t(
-          'app.pairScan.pasteCodePlaceholder',
-          'orca://pair?code=... or paste the code'
-        )}
-        onSubmit={(code) => {
+        onCode={(code) => {
           setPasting(false)
           props.onPasteCode(code)
         }}

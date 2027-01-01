@@ -110,6 +110,8 @@ export type BridgeHostOptions = {
   keyboardInset?: number
   // Default to dark; publishColorScheme moves the app's resolved scheme later.
   colorScheme?: BridgeColorScheme
+  /** 1 when absent; publishFontScale moves it later. */
+  fontScale?: number
   /** The fold splitting the page on a partially folded device. None when absent; moved later with
    *  `publishFoldDivision`. */
   pageGeometry?: BridgePageGeometry
@@ -190,6 +192,7 @@ export type BridgeHost = {
   /** Tells this session the shell's key rail shows or hides, over the same re-sent `init`. */
   publishTerminalKeyRail: (next: BridgeTerminalKeyRail) => void
   publishColorScheme: (next: BridgeColorScheme) => void
+  publishFontScale: (next: number) => void
   publishUiLocale: (next: BridgeUiLocale) => void
   /**
    * Hands the page one press on the key rail. False when this session was not granted the rail,

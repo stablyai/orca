@@ -38,7 +38,7 @@ function getAutomationRunOpenTabId(run: Pick<AutomationRun, 'terminalPaneKey'>):
   return parsePaneKey(run.terminalPaneKey ?? '')?.tabId ?? null
 }
 
-export function resolveAutomationRunOpenTarget({
+function resolveAutomationRunOpenTarget({
   run,
   terminalTabExists,
   currentLayout,
@@ -80,14 +80,14 @@ export function resolveAutomationRunOpenTarget({
   }
 }
 
-export type AutomationRunTerminalState = {
+type AutomationRunTerminalState = {
   hasTerminalTab: (tabId: string) => boolean
   terminalLayoutsByTabId: Readonly<Record<string, TerminalLayoutSnapshot | undefined>>
   ptyIdsByTabId: Readonly<Record<string, readonly string[] | undefined>>
 }
 
 /** Paired runs name server tab/pane/PTY identities; local mirrors use server terminal handles, so require a PTY from that server instead of comparing its internal PTY ID. */
-export function resolveAutomationRunTerminalTarget(
+function resolveAutomationRunTerminalTarget(
   run: AutomationRunWorkspaceRecord,
   terminals: AutomationRunTerminalState,
   ownerEnvironmentId: string | null

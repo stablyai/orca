@@ -44,6 +44,7 @@ export function MobileMcpServerPage(props: {
   onBack: () => void
   onWorkspaces: () => void
   onSignIn: () => void
+  onFooterHeight: (height: number) => void
 }) {
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
@@ -119,6 +120,7 @@ export function MobileMcpServerPage(props: {
       subtitle={mcpServerAddress(server, true)}
       banner={props.banner}
       onBack={props.onBack}
+      onFooterHeight={props.onFooterHeight}
       trailing={
         menu.length > 0 ? (
           <NavBarButton
@@ -216,8 +218,8 @@ export function MobileMcpServerPage(props: {
       />
       {server.transport === 'command' ? (
         <McpServerSharedProcessSection
-          server={server}
-          disabled={locked || actions.sharedBusy}
+          on={actions.sharedOn(server)}
+          disabled={locked}
           onChange={(shared) => actions.setShared(server, shared)}
         />
       ) : null}

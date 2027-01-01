@@ -6,7 +6,7 @@ import {
   isDispatchReportType
 } from '../../../../orchestration/workers/reports/dispatch-report-mailbox'
 import { SendParams } from './send-params'
-import { isDispatchMutationMessageType } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
+import { isDispatchMutationMessageType } from '#shared/rpc-contract/orchestration/orchestration-params'
 import { assertSendParamsDeliverable, assertSendRecipient } from './send-params-checks'
 import { resolveMessageRun } from '../routing'
 import {

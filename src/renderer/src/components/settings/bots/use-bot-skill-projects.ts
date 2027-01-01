@@ -17,7 +17,7 @@ export function useBotHostRepos({ hostId }: BotOnHost): readonly Repo[] {
 }
 
 /** The projects' skills as the bot's host reads them: its projects are that host's. */
-export function scanBotSkillProjects(
+function scanBotSkillProjects(
   bot: BotOnHost,
   repoIds: readonly string[]
 ): Promise<BotSkillProjectView[]> {

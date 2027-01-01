@@ -36,6 +36,7 @@ import type {
 import type {
   BrowserSitePermissionKey,
   BrowserSitePermissionDecision,
+  BrowserSitePermissionChange,
   BrowserSitePermissionEntry
 } from '../../../shared/browser/site-settings/browser-site-permission'
 import type { BrowserGrabApi } from './browser-grab-api'
@@ -221,7 +222,10 @@ export type BrowserApi = {
   identitySet: (mode: BrowserUserAgentMode) => Promise<BrowserIdentityModeSetResult | null>
   sessionDeleteProfile: (args: { profileId: string }) => Promise<boolean>
   sessionImportCookies: (args: BrowserProfileCookieImportArgs) => Promise<BrowserCookieImportResult>
-  sessionDetectBrowsers: (family?: 'firefox') => Promise<DetectedBrowserInfo[]>
+  sessionDetectBrowsers: (
+    family?: 'firefox',
+    cookiesOnly?: boolean
+  ) => Promise<DetectedBrowserInfo[]>
   /** Null when the environment's pages are not client-hosted on this desktop. */
   sessionDetectBrowsersForClientHost: (args: {
     environmentId: string
@@ -263,7 +267,7 @@ export type BrowserApi = {
     origin: string
     permission: BrowserSitePermissionKey
     decision: BrowserSitePermissionDecision | null
-  }) => Promise<BrowserSitePermissionEntry[]>
+  }) => Promise<BrowserSitePermissionChange>
   notifyActiveTabChanged: (args: { browserPageId: string }) => Promise<boolean>
   extensionsList: (args: { profileId: string }) => Promise<BrowserExtensionListResult>
   extensionsSetEnabled: (args: {

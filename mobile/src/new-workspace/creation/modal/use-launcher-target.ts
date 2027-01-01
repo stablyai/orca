@@ -280,6 +280,7 @@ export function useLauncherTarget(
     existingWorktrees: catalog.rows,
     group,
     folderLaunch,
+    draftKey: draft.task.key,
     restoredSource: repositories.restoredSource,
     jiraIssueKeyCasing: runtime.runtimeSettings?.jiraIssueKeyCasing,
     lockAutoSelection,

@@ -10,7 +10,7 @@ import { getProvider } from '../../../providers/pty/registry'
 import { resolvePtySpawnStartupTarget } from '../../../pty/host-env/spawn-startup-target'
 import type { PtyIpcSpawnState } from './spawn-state'
 import { localPtySpawnCwd } from '../../../pty/host-env/spawn-cwd'
-import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { getConnectionExecutionHostId } from '#shared/execution-host/execution-host'
 
 export async function preparePtyIpcSpawnPreflight(ctx: PtyIpcSpawnState): Promise<void> {
   const args = ctx.args

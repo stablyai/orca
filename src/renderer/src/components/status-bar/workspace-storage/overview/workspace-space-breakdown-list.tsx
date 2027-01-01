@@ -23,13 +23,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover'
 import { Button } from '../../../ui/button'
 
-export function WorkspaceSpaceSizeBar({
-  value,
-  max
-}: {
-  value: number
-  max: number
-}): React.JSX.Element {
+function WorkspaceSpaceSizeBar({ value, max }: { value: number; max: number }): React.JSX.Element {
   const pct = max > 0 ? Math.max(2, Math.min(100, (value / max) * 100)) : 0
   return (
     <div className="h-1.5 overflow-hidden rounded-full bg-muted">

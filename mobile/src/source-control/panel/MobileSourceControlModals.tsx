@@ -63,6 +63,7 @@ export function MobileSourceControlModals({ state }: Props) {
         title={t('sourceControl.modals.switchBranchTitle', 'Switch branch')}
         // Real repos list dozens to hundreds of branches; the check marks the current one.
         searchable
+        searchPlaceholder={t('pullRequest.createSheet.searchBranches', 'Search branches')}
         // No branch name can hold a space, so typed words stand for the dashed name.
         toSearchQuery={(typed) => typed.trim().replace(/ +/g, '-')}
         options={branchOptions}

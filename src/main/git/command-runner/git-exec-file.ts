@@ -1,10 +1,10 @@
-import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import { withGitSpan } from '../../observability/instrumentation'
 import {
   resolveGitFetchHeadCommand,
   runWithGitFetchHeadLock
-} from '../../../shared/git/fetch/git-fetch-head-lock'
-import { retryGitFetchRefRace } from '../../../shared/git/fetch/git-fetch-ref-race'
+} from '#shared/git/fetch/git-fetch-head-lock'
+import { retryGitFetchRefRace } from '#shared/git/fetch/git-fetch-ref-race'
 import { pendingWslDriveCheckoutGitRouting } from './host-routing/wsl-drive-checkout-git-routing'
 import type { ResolvedCommand } from './host-routing/wsl-command-resolution'
 import { annotateWslHostFailure, isTransientWslFailure } from './host-routing/wsl-host-failure'
@@ -30,11 +30,11 @@ import { acquireGitAdmission, releaseGitAdmissionAfter } from './admission/git-s
 import {
   GitCommandTimeoutError,
   gitCommandTimeoutMs
-} from '../../../shared/git/commands/git-command-timeout'
+} from '#shared/git/commands/git-command-timeout'
 import {
   classifyGitCommand,
   findGitSubcommandIndex
-} from '../../../shared/git/commands/git-command-classification'
+} from '#shared/git/commands/git-command-classification'
 import { createAbortError } from './process-capture/abort-error'
 import {
   readCapturedGitString,

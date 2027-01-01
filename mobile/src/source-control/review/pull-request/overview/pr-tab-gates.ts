@@ -19,7 +19,7 @@ import { buildGitLabApprovalsGate, buildPrConflictsGate } from './gitlab-pr-tab-
 
 // passed: green check. blocking: red. waiting: amber. idle: muted, nothing to do. loading: spinner.
 export type PrGateTone = 'passed' | 'blocking' | 'waiting' | 'action' | 'idle' | 'loading'
-export type PrGateTarget = 'checks' | 'comments' | 'reviewers' | null
+type PrGateTarget = 'checks' | 'comments' | 'reviewers' | null
 
 export type PrGateRow = {
   key: 'checks' | 'threads' | 'approvals' | 'conflicts'
@@ -55,11 +55,9 @@ export function buildPrGateRows(input: GateInput, t: Translate): PrGateRow[] {
           input.pr,
           input.gitlabApprovalState ?? null,
           input.gitlabReviewers ?? null,
-          details,
-          detailsLoading,
           t
         )
-      : approvalsGate(input.pr, details, detailsLoading, t),
+      : approvalsGate(input.pr, details, t),
     buildPrConflictsGate(input.pr, details?.item.baseRefName ?? null, provider, t)
   ]
 }
@@ -238,12 +236,7 @@ function threadsGate(
 }
 
 // GitHub does not report the required approval count, so the row counts approvals and lets reviewDecision decide the tone.
-function approvalsGate(
-  pr: PRInfo,
-  details: GitHubWorkItemDetails | null,
-  detailsLoading: boolean,
-  t: Translate
-): PrGateRow {
+function approvalsGate(pr: PRInfo, details: GitHubWorkItemDetails | null, t: Translate): PrGateRow {
   const base = { key: 'approvals', target: 'reviewers' } as const
   const decision = details?.item.reviewDecision ?? pr.reviewDecision ?? null
   const reviews = details?.item.latestReviews ?? []
@@ -285,17 +278,17 @@ function approvalsGate(
   }
   const title =
     approved.length === 0
-      ? t('pullRequest.gates.noApprovals', 'No approvals yet')
+      ? decision === 'APPROVED'
+        ? t('pullRequest.reviewersSection.approved', 'Approved')
+        : t('pullRequest.gates.noApprovals', 'No approvals yet')
       : approved.length === 1
         ? t('pullRequest.gates.approvals_one', '{{count}} approval', { count: approved.length })
         : t('pullRequest.gates.approvals_other', '{{count}} approvals', { count: approved.length })
   const tone: PrGateTone =
-    !details && detailsLoading
-      ? 'loading'
-      : decision === 'REVIEW_REQUIRED' || requested.length > 0
-        ? 'waiting'
-        : approved.length > 0 || decision === 'APPROVED'
-          ? 'passed'
-          : 'idle'
+    decision === 'REVIEW_REQUIRED' || requested.length > 0
+      ? 'waiting'
+      : approved.length > 0 || decision === 'APPROVED'
+        ? 'passed'
+        : 'idle'
   return { ...base, tone, title, subtitle: parts.length > 0 ? parts.join(' · ') : null }
 }

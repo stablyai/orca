@@ -52,6 +52,22 @@ export const WSL_HOST_ADD_REFUSAL_TRANSLATIONS: Record<
           distro
         })
   },
+  setUpCommandFailed: ({ text }) => {
+    const distro = text('distro')
+    return distro === null
+      ? null
+      : translate('sidebar.wslHosts.addErrors.setUpCommandFailed', ADD.setUpCommandFailed, {
+          distro
+        })
+  },
+  setUpCommandUnanswered: ({ text }) => {
+    const distro = text('distro')
+    return distro === null
+      ? null
+      : translate('sidebar.wslHosts.addErrors.setUpCommandUnanswered', ADD.setUpCommandUnanswered, {
+          distro
+        })
+  },
   distroListUnavailable: () =>
     translate('sidebar.wslHosts.addErrors.distroListUnavailable', ADD.distroListUnavailable),
   wsl1: ({ text }) => {

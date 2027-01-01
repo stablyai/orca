@@ -3,7 +3,7 @@ import {
   isAgentChatPermissionMode,
   type AgentChatPermissionChoice,
   type AgentChatPermissionMode
-} from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+} from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import {
   acpNonSelectorModeTakesLive,
   acpSharedLivePermissionModes,

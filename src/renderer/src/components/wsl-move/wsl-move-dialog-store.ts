@@ -13,16 +13,16 @@ import type {
   WslMoveResult,
   WslMoveRowRef,
   WslMoveUnfinished
-} from '../../../../shared/wsl-move/wsl-move-driver-types'
+} from '#shared/wsl-move/wsl-move-driver-types'
 import type { LazyChunkRecoveryReloadOutcome } from '@/app-shell/startup/lazy-chunk-recovery-reload'
 import { useAppStore } from '@/store/index'
 import { collectWslMoveSleptPaneBindings } from './wsl-move-slept-pane-bindings'
-import { wslMoveStartFieldsOf } from '../../../../shared/wsl-move/wsl-move-request'
+import { wslMoveStartFieldsOf } from '#shared/wsl-move/wsl-move-request'
 
 /** Projects listed with a checkbox; from main's whole-distro preview, or the catalog fallback. */
-export type WslMoveCandidates = { repoIds: string[]; folderWorkspaceIds: string[] }
+type WslMoveCandidates = { repoIds: string[]; folderWorkspaceIds: string[] }
 
-export type WslMoveDialogState =
+type WslMoveDialogState =
   | { stage: 'closed' }
   | { stage: 'loading'; distro: string }
   | {
@@ -57,7 +57,7 @@ export type WslMoveDialogState =
       hidden?: boolean
     }
 
-export type WslMoveOpenRequest = {
+type WslMoveOpenRequest = {
   distro: string
   /** Opened from some projects: only they start checked. Otherwise every project does. */
   only?: WslMoveRowRef | readonly WslMoveRowRef[]
@@ -168,10 +168,16 @@ export async function openWslMoveDialog(request: WslMoveOpenRequest): Promise<vo
     return
   }
   let candidates: WslMoveCandidates = { repoIds: [], folderWorkspaceIds: [] }
+  let first: WslMoveRowRef[] | null = null
   if (distroPreview.outcome === 'ready') {
+    const { repoIds, folderWorkspaceIds, later = [] } = distroPreview
+    first = refsOf({ repoIds, folderWorkspaceIds })
+    // Listed too, so the user can pick them instead.
+    const others = (kind: WslMoveRowRef['kind']): string[] =>
+      later.flatMap((ref) => (ref.kind === kind ? [ref.id] : []))
     candidates = {
-      repoIds: distroPreview.repoIds,
-      folderWorkspaceIds: distroPreview.folderWorkspaceIds
+      repoIds: [...repoIds, ...others('repo')],
+      folderWorkspaceIds: [...folderWorkspaceIds, ...others('folder')]
     }
   } else if (SCOPE_DEPENDENT_REFUSALS.has(distroPreview.code) && request.catalogCandidates) {
     candidates = request.catalogCandidates()
@@ -181,8 +187,11 @@ export async function openWslMoveDialog(request: WslMoveOpenRequest): Promise<vo
   // Opened from projects that cannot move: check nothing; "Not moving" says why.
   const selected = only
     ? all.filter((ref) => only.some((wanted) => ref.kind === wanted.kind && ref.id === wanted.id))
-    : all
-  const wholeDistro = selected.length === all.length && distroPreview.outcome === 'ready'
+    : (first ?? all)
+  const wholeDistro =
+    first !== null &&
+    selected.length === first.length &&
+    first.every((ref) => selected.some(({ kind, id }) => kind === ref.kind && id === ref.id))
   setDialog({
     stage: 'preview',
     distro: request.distro,
@@ -198,7 +207,7 @@ export async function openWslMoveDialog(request: WslMoveOpenRequest): Promise<vo
 }
 
 /** Previews the current selection again, e.g. after a blocker cleared or the selection changed. */
-export async function recheckWslMove(): Promise<void> {
+async function recheckWslMove(): Promise<void> {
   const dialog = getDialog()
   if (dialog.stage !== 'preview') {
     return
@@ -302,7 +311,7 @@ export async function startWslMove(): Promise<void> {
 }
 
 /** Whether the switch has begun, after which main no longer honours a cancel. */
-export function wslMoveSwitchStarted(progress: WslMoveProgressEvent | null): boolean {
+function wslMoveSwitchStarted(progress: WslMoveProgressEvent | null): boolean {
   return (
     progress !== null &&
     (progress.step === 'switching' || progress.step === 'finishing' || progress.step === 'done')

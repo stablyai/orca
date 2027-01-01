@@ -33,6 +33,7 @@ import {
   settleHostOrcaUpdate,
   type HostOrcaUpdate
 } from './host-orca-update'
+import { hostOrcaUpdateRowValue } from './host-orca-update-row-value'
 import { HostOrcaUpdateSheet } from './HostOrcaUpdateSheet'
 import { HostServerUpdateFailedRow } from './HostServerUpdateFailedRow'
 import { hostOrcaUpdateKey } from './host-orca-update-transport'
@@ -148,8 +149,7 @@ function RelayedServerRow(props: {
       title={props.host.label}
       leading={<Server size={18} color={colors.textPrimary} />}
       subtitle={t('host.updates.versions', '{{installed}} → {{latest}}', { installed, latest })}
-      value={t('host.updates.update', 'Update')}
-      valueColor={colors.accentBlue}
+      {...hostOrcaUpdateRowValue(props.update, t, colors)}
       disabled={!props.online}
       onPress={() => props.onOpenSheet(props.updateKey, props.host.label)}
     />

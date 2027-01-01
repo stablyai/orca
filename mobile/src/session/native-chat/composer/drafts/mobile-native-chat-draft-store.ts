@@ -44,7 +44,8 @@ import {
   closeSavedMobileNativeChatDraft,
   moveReopenedMobileNativeChatDrafts,
   retainSavedMobileNativeChatDrafts,
-  saveMobileNativeChatDraft
+  saveMobileNativeChatDraft,
+  giveUpSavedMobileNativeChatDraft
 } from './mobile-native-chat-draft-persistence'
 import {
   isMobileNativeChatDraftUnsaved,
@@ -171,20 +172,14 @@ export function setMobileNativeChatDraftText(
   }
 }
 
-/** Drops an attached image and, with `renumber`, its `[Image #N]`; the later ones count down. */
-export function takeMobileNativeChatDraftImage(
-  draftKey: string,
-  id: string,
-  renumber: boolean
-): void {
+/** Drops an attached image and its `[Image #N]`; the later ones count down. */
+export function takeMobileNativeChatDraftImage(draftKey: string, id: string): void {
   const from = readMobileNativeChatDraftInputs(draftKey).images.map((image) => image.id)
   const to = from.filter((kept) => kept !== id)
   if (to.length === from.length) {
     return
   }
-  if (renumber) {
-    setMobileNativeChatDraftText(draftKey, (text) => queuedEditTextForKeptImages(text, from, to))
-  }
+  setMobileNativeChatDraftText(draftKey, (text) => queuedEditTextForKeptImages(text, from, to))
   removeMobileNativeChatDraftImages(draftKey, [id])
 }
 
@@ -221,12 +216,15 @@ export function clearMobileNativeChatDraftForSend(
 }
 
 function retireTabText(scope: string): boolean {
-  const text = userDraft(readMobileNativeChatDraft(scope, null))?.text
+  const typed = userDraft(readMobileNativeChatDraft(scope, null))
   const changed = dropMobileNativeChatDrafts(scope)
   mobileNativeChatLaunchDraftSeeds.delete(scope)
   retireMobileNativeChatInFlightSends(scope)
   dropMobileNativeChatOfflineSends(scope)
-  if (text) {
+  if (typed) {
+    giveUpSavedMobileNativeChatDraft(scope)
+  }
+  if (typed?.text) {
     saveMobileNativeChatDraft(scope, 'immediate', true, true)
   }
   return changed
@@ -247,7 +245,7 @@ export function returnMobileNativeChatInFlightSend(id: string): boolean {
   }
   const returnedText = returnMobileNativeChatDraftAttachments(
     destination,
-    restoredImages(images),
+    entry.carriedImages?.length ? entry.carriedImages : restoredImages(images),
     restoredFiles(files),
     text
   )
@@ -273,11 +271,10 @@ export function pruneMobileNativeChatTabDrafts(
   listedTabs: readonly MobileSessionTab[],
   keptTabIds: readonly string[]
 ): void {
-  const chats = listedTabs.filter((tab) => tab.type === 'agent-session')
   const retained = [
     ...listedTabs.map((tab) => tab.id),
     ...keptTabIds,
-    ...moveReopenedMobileNativeChatDrafts(hostId, worktreeId, chats)
+    ...moveReopenedMobileNativeChatDrafts(hostId, worktreeId, listedTabs, keptTabIds)
   ]
   let changed = false
   for (const scope of pruneMobileNativeChatTabInputs(hostId, worktreeId, retained)) {

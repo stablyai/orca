@@ -5,20 +5,20 @@ import type {
   SharedBotHostsState,
   SharedBotHostView,
   SharedBotRequestView
-} from '../../../../../shared/bots/shared-with-me/shared-bot-hosts'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/bots/shared-with-me/shared-bot-hosts'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { parseSharedFolderWorkspaceId } from '../../../../../shared/workspace/identity/shared-folder-workspace-id'
+} from '#shared/execution-host/execution-host'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { parseSharedFolderWorkspaceId } from '#shared/workspace/identity/shared-folder-workspace-id'
 import { readBotHostListed, readHostBots } from '@/lib/bot-catalog-snapshot'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 import {
   applySharedHostMembership,
   indexSharedBotHosts,

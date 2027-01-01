@@ -1,14 +1,14 @@
 import type { ProjectRowSheetModel } from './project-row-sheet-model'
-import { View, ActivityIndicator, Text } from 'react-native'
+import { View, Text } from 'react-native'
 import { GitHubReferenceLinks } from '../../components/markdown/links/GitHubReferenceLinks'
 import { localizeGitHubTargetError } from '../../source-control/review/github-operations/github-target-invocation'
 import { projectRowType } from '../item-detail/mobile-tasks-item-mapping'
 import { MobileMarkdown } from '../../components/markdown/MobileMarkdown'
 import { renderMobileTasksProjectComments } from './mobile-tasks-project-comments'
+import { WaitSpinner } from '../../components/feedback/WaitSpinner'
 
 export function renderMobileTasksProjectLoadedDetail(model: ProjectRowSheetModel) {
   const {
-    colors,
     styles,
     t,
     projectRowDetail,
@@ -30,9 +30,7 @@ export function renderMobileTasksProjectLoadedDetail(model: ProjectRowSheetModel
     ? loadedBody
     : (projectRowItem.content.body ?? '')
   return projectRowDetailLoading ? (
-    <View style={styles.detailLoading}>
-      <ActivityIndicator size="small" color={colors.textSecondary} />
-    </View>
+    <WaitSpinner style={styles.detailLoading} />
   ) : detailError && !projectRowDetail ? (
     detailError
   ) : (

@@ -45,7 +45,7 @@ function createLaunchSeedSelector(agent: TuiAgent | null) {
 }
 
 /** What a new chat shows. Its create replaces the saved selection once a pick names a model, so the picks alone count then. */
-export function newChatOptionDescriptors(
+function newChatOptionDescriptors(
   state: StructuredAgentSessionOptionState,
   seed: Readonly<Record<string, string>> | undefined,
   picks: Readonly<Record<string, string>> | undefined

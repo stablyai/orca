@@ -1,4 +1,4 @@
-import { botCodedText } from '../../../../../shared/bots/core/bot-failure-copy'
+import { botCodedText } from '#shared/bots/core/bot-failure-copy'
 import { useRef, useState } from 'react'
 import { useBotActivity } from '@/components/bots/work/use-bot-activity'
 import { lookNow } from '@/components/bots/automations/bot-up-next-actions'
@@ -16,7 +16,7 @@ import {
 } from '@/components/ui/select'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   botLookAround,
   LOOK_AROUND_EVERY_CHOICES,
@@ -25,9 +25,9 @@ import {
   type BotLookAround,
   type LookAroundEvery,
   type UpNextState
-} from '../../../../../shared/bots/look-around/bot-look-around'
-import { lookAroundEveryLabel } from '../../../../../shared/bots/look-around/bot-look-around-every-label'
-import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
+} from '#shared/bots/look-around/bot-look-around'
+import { lookAroundEveryLabel } from '#shared/bots/look-around/bot-look-around-every-label'
+import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
 import { Switch } from '@/components/ui/switch'
 import { lookAroundLine } from '@/components/bots/settings-view/bot-settings-row-states'
 import {

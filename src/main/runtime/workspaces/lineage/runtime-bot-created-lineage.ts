@@ -2,8 +2,8 @@ import {
   folderWorkspaceKey,
   parseWorkspaceKey,
   type WorkspaceKey
-} from '../../../../shared/workspace/identity/workspace-scope'
-import type { WorkspaceBotOwner } from '../../../../shared/worktree/types'
+} from '#shared/workspace/identity/workspace-scope'
+import type { WorkspaceBotOwner } from '#shared/worktree/types'
 import type {
   ResolvedWorkspaceParent,
   WorktreeLineageInput,

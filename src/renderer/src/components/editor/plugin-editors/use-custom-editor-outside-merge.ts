@@ -7,7 +7,7 @@ import { readEditorRuntimeFileContent } from '@/runtime/files/reads/runtime-file
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { getDiskBaselineSignature } from '../../../../../shared/file-write/disk-baseline-signature'
+import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
 import {
   editorModelSiblingTabs,
   setEditorDiskBaseline
@@ -35,7 +35,7 @@ type OutsideMergeState = {
   ancestors: Record<string, { text: string; signature: string }>
 }
 
-export const useCustomEditorOutsideMergeStore = create<OutsideMergeState>()(() => ({
+const useCustomEditorOutsideMergeStore = create<OutsideMergeState>()(() => ({
   views: {},
   busy: {},
   ancestors: {}
@@ -62,7 +62,7 @@ export function countCustomEditorMergingView(fileId: string, delta: 1 | -1): voi
   patch('views', fileId, count > 0 ? count : undefined)
 }
 
-export function recordCustomEditorAncestor(fileId: string, text: string): void {
+function recordCustomEditorAncestor(fileId: string, text: string): void {
   patch('ancestors', fileId, { text, signature: getDiskBaselineSignature(text) })
 }
 
@@ -119,7 +119,7 @@ const liveTab = (fileId: string): OpenFile | undefined =>
  * baseline and its text as the new ancestor; if the disk moved on meanwhile, marks the tab changed
  * again so the next round merges the newer write. Anything else leaves the conflict for the banner.
  */
-export async function mergeOutsideChangeIntoEditor(
+async function mergeOutsideChangeIntoEditor(
   fileId: string,
   host: Pick<CustomEditorHost, 'mergeOutsideChange'>,
   readDisk: (fileId: string) => Promise<string | null> = readDiskText

@@ -225,9 +225,8 @@ export function renderMobileTasksOrcaYamlTrustDrawer(model: WorkspaceCreationShe
           notice = createdSetupRunFailed()
           return
         }
-        // The prompt stays up after a failed save, so it may be approved again.
-        actedPrompts.delete(prompt)
-        setOrcaYamlTrustPrompt(prompt)
+        // The reason shows in the sheet under this question, whose Create asks it again.
+        setOrcaYamlTrustPrompt(null)
         setError(
           err instanceof Error
             ? err.message

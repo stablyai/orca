@@ -43,7 +43,8 @@ export async function racePairingWithLastResort(
   try {
     return await racePairingCandidates(candidates)
   } catch (error) {
-    if (!lastResort || error instanceof PairingCodeRejectedError || isDisposed()) {
+    const refused = error instanceof PairingCodeRejectedError && error.byDesktop
+    if (!lastResort || refused || isDisposed()) {
       throw error
     }
     try {

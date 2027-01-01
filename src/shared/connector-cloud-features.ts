@@ -57,7 +57,7 @@ export const CONNECTOR_CLOUD_PROMPTS_AUDIENCE_FEATURE = 'prompts.audience'
 export const CONNECTOR_CLOUD_MENTIONED_FEATURE = 'sends.mentioned'
 
 /** The cloud supports `orca bot reply --leave-thread` on Discord guild threads (silence + reopen). */
-export const CONNECTOR_CLOUD_DISCORD_LEAVE_THREAD_FEATURE = 'discord.leaveThread'
+const CONNECTOR_CLOUD_DISCORD_LEAVE_THREAD_FEATURE = 'discord.leaveThread'
 
 /** The cloud posts in a Discord channel, outside any conversation. */
 export const CONNECTOR_CLOUD_DISCORD_POST_FEATURE = 'discord.post'
@@ -164,7 +164,7 @@ export const listsTeams = (cloudFeatures: ReadonlySet<string> | null | undefined
 export const CONNECTOR_CLOUD_TEAMS_TRIGGERS_FEATURE = 'triggers.teams'
 
 /** Beside `teams`: the cloud takes a setup that a teammate of a shared bot began. */
-export const CONNECTOR_CLOUD_TEAMS_TEAMMATE_SETUP_FEATURE = 'teams.teammateSetup'
+const CONNECTOR_CLOUD_TEAMS_TEAMMATE_SETUP_FEATURE = 'teams.teammateSetup'
 
 export const takesTeamsTeammateSetup = (cloudFeatures: ReadonlySet<string>): boolean =>
   cloudFeatures.has(CONNECTOR_CLOUD_TEAMS_TEAMMATE_SETUP_FEATURE)

@@ -17,7 +17,7 @@ import {
   type RelayAuthorization,
   type RelayAssignment
 } from '../director/relay-http-client'
-import { mainSessionFetch } from '../../../network/main-session-fetch'
+import { cloudSessionFetch } from '../../../network/main-session-fetch'
 import { RelayServerClock } from '../director/relay-server-clock'
 import { RelayUnavailableError } from '../authentication/relay-readiness'
 import { relayIdentityKey } from '../authentication/relay-auth-identity'
@@ -51,7 +51,7 @@ export class RelaySessionBroker {
     this.options = {
       ...options,
       now: () => this.serverClock.now(),
-      fetch: this.serverClock.observing(options.fetch ?? mainSessionFetch)
+      fetch: this.serverClock.observing(options.fetch ?? cloudSessionFetch)
     }
     this.refreshTimer = new RelayWallClockTimer(options.now)
     this.relayHostId = deriveRelayHostId(options.keypair.publicKey)

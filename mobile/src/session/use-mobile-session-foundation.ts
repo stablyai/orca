@@ -7,6 +7,7 @@ import { HOST_DOCK_MIN_WIDTH } from '../storage/preferences'
 import { useForceReconnect } from '../transport/connection/host-client-hooks'
 import { useWorkspaceClient } from '../worktree/execution-hosts/use-workspace-client'
 import { useLastConnectedAt } from '../transport/connection/client-context-connection-metrics'
+import { useCalmConnectionState } from '../transport/connection/calm-connection-state'
 import { useResponsiveLayout } from '../layout/responsive-layout'
 import {
   type ActivePanel,
@@ -61,6 +62,8 @@ export function useMobileSessionFoundation() {
   } = useWorkspaceClient(hostId)
   const { hostCapabilities } = useHostProtocolGates()
   const lastConnectedAt = useLastConnectedAt(hostId)
+  // What every part of the screen shows, so a brief self-healing drop flickers no label and dims no key.
+  const presentedConnState = useCalmConnectionState(connState, lastConnectedAt, hostId)
   const forceReconnectHost = useForceReconnect()
   const {
     name: worktreeName,
@@ -145,6 +148,7 @@ export function useMobileSessionFoundation() {
       client,
       clientId,
       connState,
+      presentedConnState,
       pairedHostClient,
       pairedHostState,
       workspaceServer,

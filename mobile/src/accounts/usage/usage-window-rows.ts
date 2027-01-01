@@ -22,7 +22,7 @@ const EMPTY_SECTIONS: UsageWindowSection[] = [
   { kind: 'weekly', window: null }
 ]
 
-export type UsageWindowRow = {
+type UsageWindowRow = {
   key: string
   label: string
   window: RateLimitWindow | null

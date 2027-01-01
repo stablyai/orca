@@ -88,14 +88,14 @@ export function createPaneForegroundAgentTracker(
   // Release retained capabilities when a read ends; superseded reads delegate settlement to their successor.
   const releaseRetainedCapability = (hadReadInFlight: boolean): void => {
     if (hadReadInFlight) {
-      deps.onVisibleForegroundSettled?.('inconclusive')
+      deps.onVisibleForegroundSettled('inconclusive')
     }
   }
 
   const settleAbortedRead = (generation: number): void => {
     if (!disposed && generation === readGeneration) {
       hasDiscoveredAgentRoutingExpectation = false
-      deps.onVisibleForegroundSettled?.('inconclusive')
+      deps.onVisibleForegroundSettled('inconclusive')
     }
   }
 
@@ -121,14 +121,14 @@ export function createPaneForegroundAgentTracker(
       disposed ||
       generation !== readGeneration ||
       trackablePtyId() !== ptyId ||
-      (readRemote && deps.getExpectedIncarnationId?.() !== readIncarnationId)
+      (readRemote && deps.getExpectedIncarnationId() !== readIncarnationId)
     // Fence pending inspection so an old PTY cannot publish identity into its replacement.
     if (isFenced(remote, expectedIncarnationId)) {
       settleAbortedRead(generation)
       return
     }
     if (read.observedForegroundProcess !== null || remoteEvidenceVerdict !== 'unverifiable') {
-      deps.onForegroundProcessObserved?.(read.observedForegroundProcess)
+      deps.onForegroundProcessObserved(read.observedForegroundProcess)
     }
     const recognized = recognizeForegroundRead(processName, remoteEvidenceVerdict)
     const retryDelay = FOREGROUND_COMMAND_READS.retryDelaysMs[retryIndex]
@@ -136,7 +136,7 @@ export function createPaneForegroundAgentTracker(
       if (
         !requiresRoutingConfirmation &&
         !remote &&
-        deps.needsRoutingConfirmationForAgent?.(recognized.agent) === true
+        deps.needsRoutingConfirmationForAgent(recognized.agent)
       ) {
         hasDiscoveredAgentRoutingExpectation = true
         await confirmDiscoveredAgentForRouting({
@@ -217,7 +217,7 @@ export function createPaneForegroundAgentTracker(
         releaseRetainedCapability(hadReadBeforeVisibleBind)
         return false
       }
-      if (expectsAgent || deps.hasKnownAgentIdentity?.() === true) {
+      if (expectsAgent || deps.hasKnownAgentIdentity()) {
         hasKnownAgentEvidence = true
       }
       // Restore/manual panes may already run an agent without a command-start event to seed identity.
@@ -233,14 +233,14 @@ export function createPaneForegroundAgentTracker(
         releaseRetainedCapability(hadReadBeforeCommandStart)
         return
       }
-      const alreadyHasKnownIdentity = deps.hasKnownAgentIdentity?.() === true
+      const alreadyHasKnownIdentity = deps.hasKnownAgentIdentity()
       hasAgentExpectation = expectedAgent !== null
       hasDiscoveredAgentRoutingExpectation = false
       if (alreadyHasKnownIdentity) {
         hasKnownAgentEvidence = true
       }
       // New commands invalidate routing authority; launch/hook expectations and remote markers supply no identity before fresh host evidence.
-      if (deps.isRemotePtyId?.(ptyId) !== true) {
+      if (!deps.isRemotePtyId(ptyId)) {
         deps.publish({ agent: null, shellForeground: false })
       }
       scheduleRead(FOREGROUND_COMMAND_READS.settleMs, 0, 'command')
@@ -263,7 +263,7 @@ export function createPaneForegroundAgentTracker(
     },
     onCommandFinished() {
       startupSampled = false
-      if (deps.hasKnownAgentIdentity?.() === true) {
+      if (deps.hasKnownAgentIdentity()) {
         hasKnownAgentEvidence = true
       }
       // Any identity read cancelled by rapid 133;C→D needs reconfirmation; trusting D could latch shell state and permanently hide a reattached agent.
@@ -282,7 +282,7 @@ export function createPaneForegroundAgentTracker(
         !hasAgentExpectation &&
         !hasDiscoveredAgentRoutingExpectation
       ) {
-        if (deps.isRemotePtyId?.(ptyId) !== true) {
+        if (!deps.isRemotePtyId(ptyId)) {
           deps.publish({ agent: null, shellForeground: true })
         }
         return false
@@ -293,7 +293,7 @@ export function createPaneForegroundAgentTracker(
     },
     onProcessExitConfirmed(process) {
       // Why: an in-flight command read owns the pane's next identity, and only a live read is ours.
-      const published = deps.getPublishedEntry?.()
+      const published = deps.getPublishedEntry()
       if (
         disposed ||
         hasCommandReadInFlight() ||
@@ -309,9 +309,9 @@ export function createPaneForegroundAgentTracker(
       // Without command marks, shellForeground would never lift and would block Enter from identifying the next agent.
       deps.publish({ agent: null, shellForeground: false })
       if (hadVisibleRead) {
-        deps.onVisibleForegroundSettled?.('shell')
+        deps.onVisibleForegroundSettled('shell')
       }
-      deps.onConfirmedShellForeground?.('process-exit')
+      deps.onConfirmedShellForeground('process-exit')
     },
     dispose() {
       const hadReadAtDispose = hasPendingRead()

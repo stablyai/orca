@@ -15,7 +15,7 @@ type WorkspaceAgentSettings = {
   disabledTuiAgents?: unknown
 }
 
-export type WorkspaceAgentSelectionState = {
+type WorkspaceAgentSelectionState = {
   agent: WorkspaceAgentChoice | null
   overridden: boolean
 }

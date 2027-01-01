@@ -1,6 +1,7 @@
 import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
+import { MobileNativeChatLeaveTailContext } from '../viewport/mobile-native-chat-leave-tail-context'
 import { mobileNativeChatMemberId } from '../viewport/mobile-native-chat-reading-place'
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
 import { Brain } from 'lucide-react-native'
@@ -66,8 +67,15 @@ export function MobileNativeChatReasoningRow({
   const styles = useThemedStyles(stylesSheet)
   const [localExpanded, setLocalExpanded] = useState(false)
   const expanded = onToggle ? transcriptExpanded : localExpanded
-  const toggle = () =>
-    onToggle ? onToggle(nativeChatReasoningDisclosureKey(message.id)) : setLocalExpanded(!expanded)
+  const leaveTail = useContext(MobileNativeChatLeaveTailContext)
+  const toggle = () => {
+    leaveTail?.(!expanded, live && message.state !== 'completed')
+    if (onToggle) {
+      onToggle(nativeChatReasoningDisclosureKey(message.id))
+    } else {
+      setLocalExpanded(!expanded)
+    }
+  }
   const reasoningHeadline = nativeChatReasoningHeadline(message, { live }, t)
   const label = t('components.native-chat.reasoning', 'Reasoning')
   const headline =

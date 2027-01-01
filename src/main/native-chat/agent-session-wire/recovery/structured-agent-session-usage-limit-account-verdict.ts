@@ -1,11 +1,11 @@
-import * as demandEval from '../../../../shared/agent-accounts/next-account-in-order'
-import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { withoutResetWindows } from '../../../../shared/agent-usage/rate-limits/without-reset-windows'
+import * as demandEval from '#shared/agent-accounts/next-account-in-order'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { withoutResetWindows } from '#shared/agent-usage/rate-limits/without-reset-windows'
 import {
   NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS,
   type NativeChatUsageLimitCut
-} from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
-import { legacyBlockerWindow } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
+} from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import { legacyBlockerWindow } from '#shared/agent-session/failures/agent-session-usage-limit'
 import type { UsageLimitHoldCut } from './structured-agent-session-usage-limit-chain'
 import type {
   UsageLimitAccountScope,
@@ -61,6 +61,24 @@ export const stoppingWindowRecovered = (
     (window) =>
       (window === 'session' || window === 'weekly') &&
       (reading[window]?.usedPercent ?? 100) <= RECOVERED_MAX_USED_PERCENT
+  )
+}
+
+/** One chain-0 fallback when a stop names no window or the account reports no 5-hour meter. */
+const likelyWindowRecovered = (
+  { window, blockers, codexModelLimit, resetsAt, turnEndedAt = resetsAt }: UsageLimitHoldCut,
+  reading: ProviderRateLimits | null | undefined,
+  current: ProviderRateLimits,
+  allowUnnamed: boolean
+) => {
+  const meter =
+    !reading?.session || resetsAt - turnEndedAt > SESSION_WINDOW_MS ? 'weekly' : 'session'
+  return (
+    allowUnnamed &&
+    (current.provider === 'claude' || (current.provider === 'codex' && !codexModelLimit)) &&
+    (!window || window === 'session') &&
+    (blockers?.length ?? 0) <= (window ? 1 : 0) &&
+    (current[meter]?.usedPercent ?? 100) <= RECOVERED_MAX_USED_PERCENT
   )
 }
 
@@ -196,6 +214,12 @@ export function accountHoldVerdict({
     }
   }
   const window = reading?.provider === 'codex' ? chainStoppingWindow(cut) : cut.window
+  const unnamedTry =
+    cut.turnEndedAt !== undefined && cut.chain === 0 && cut.turnEndedAt > unnamedAfter
+  const recovered = Boolean(
+    currentReading && stoppingWindowRecovered({ ...cut, window }, currentReading, unnamedTry)
+  )
+  const namedRoom = Boolean(window && recovered)
   // A plan upgrade frees the same account's window while its reset stays the same.
   const sameAccountRoom =
     !movedCut &&
@@ -203,11 +227,8 @@ export function accountHoldVerdict({
     currentReading &&
     currentReading.updatedAt >
       Math.max(cut.turnEndedAt, hold.spentSeenAt ?? Number.NEGATIVE_INFINITY) &&
-    (stoppingWindowRecovered(
-      { ...cut, window },
-      currentReading,
-      cut.chain === 0 && cut.turnEndedAt > unnamedAfter
-    ) ||
+    (recovered ||
+      likelyWindowRecovered(cut, reading, currentReading, unnamedTry) ||
       deadlineOnlyStopRecovered(cut, cut.turnEndedAt, currentReading, account?.redeemedAt))
   // Room too old to schedule from never replaces the reset; the normal reading wait asks again.
   const room =
@@ -248,7 +269,7 @@ export function accountHoldVerdict({
     awaitingRoom: awaitingRoom && room === undefined,
     releasedByRoom,
     ...(roomReleases && sameAccountRoom && !relaunched && !cut.resetFromSwitch && now < cut.resetsAt
-      ? { early: window ? 'named' : 'unnamed' }
+      ? { early: namedRoom ? 'named' : 'unnamed' }
       : {})
   }
 }

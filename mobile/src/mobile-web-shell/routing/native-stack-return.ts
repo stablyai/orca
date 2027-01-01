@@ -25,7 +25,7 @@ type NativeStackRoute = Readonly<{
 }>
 
 // Set source explicitly: screen dispatch otherwise stamps its own key, which a parent navigator cannot find and silently drops.
-export type NativeStackReturn = Readonly<{ target: string; source: string; count: number }>
+type NativeStackReturn = Readonly<{ target: string; source: string; count: number }>
 
 function isUrlSegment(segment: string): boolean {
   return segment !== 'index' && !/^\(.*\)$/.test(segment) && !segment.startsWith('__')
@@ -36,7 +36,7 @@ export function focusedIndex(state: NativeStackState): number {
   return state.index ?? state.routes.length - 1
 }
 
-export function hrefQuery(href: string): URLSearchParams {
+function hrefQuery(href: string): URLSearchParams {
   const path = href.split('#')[0]
   const cut = path.indexOf('?')
   return new URLSearchParams(cut === -1 ? '' : path.slice(cut + 1))
@@ -155,7 +155,7 @@ export function nativeStackReturn(
 }
 
 /** The entry to return to, and the pane request it takes: the pane, and the bot item or none. */
-export type NativeSessionReturn = NativeStackReturn &
+type NativeSessionReturn = NativeStackReturn &
   Readonly<{
     routeKey: string
     params: {

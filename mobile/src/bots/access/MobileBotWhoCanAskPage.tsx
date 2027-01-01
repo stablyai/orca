@@ -45,6 +45,7 @@ import {
 import type { BotAccessRequests } from './use-bot-access-requests'
 import { mobileBotAccessCopy, mobileBotAccessNames } from './mobile-bot-access-copy'
 import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
+import { failToast } from '../../components/feedback/fail-toast'
 
 /** One connector's list: its people and Add people. */
 function ConnectorPeople(props: {
@@ -177,7 +178,7 @@ export function MobileBotWhoCanAskPage(props: {
             ).bot
           )
         } catch (error) {
-          props.showToast(addFailedLine(error, picked, t), 2400)
+          failToast(props.showToast, addFailedLine(error, picked, t), 2400)
         } finally {
           props.setSaving(false)
         }

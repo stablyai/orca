@@ -2,14 +2,14 @@ import { blockedWslGitForPath } from '../../../wsl/filesystem/wsl-unc-access-gat
 import type {
   FolderWorkspaceCreateInput,
   FolderWorkspaceCreateResult
-} from '../../../../shared/folder-workspaces/folder-workspace-create'
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import { folderWorkspaceToWorktree } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
-import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
-import { projectGroupHookOwner } from '../../../../shared/workspace-setup/hooks/workspace-hook-owner'
-import { isRepoOnCatalogHost } from '../../../../shared/execution-host/execution-host'
+} from '#shared/folder-workspaces/folder-workspace-create'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import { folderWorkspaceToWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import { projectGroupHookOwner } from '#shared/workspace-setup/hooks/workspace-hook-owner'
+import { isRepoOnCatalogHost } from '#shared/execution-host/execution-host'
 import { refreshGitBashForConfiguredShell } from '../../../pty/shell-startup/git-bash'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   prepareRuntimeLocalWorktreeSetup,
   buildRuntimeSetupReceipt,

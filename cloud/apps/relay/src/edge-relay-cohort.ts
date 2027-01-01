@@ -48,7 +48,7 @@ export function edgeCohortBucket(relayHostId: string): number {
 // The percent bucket times ten plus a digit from the hash's higher part, so for every percent P a
 // host is under P × 10 permille exactly when it is under P percent: no host moves when the env
 // percent becomes the equal permille.
-export function edgeCohortBucketPermille(relayHostId: string): number {
+function edgeCohortBucketPermille(relayHostId: string): number {
   const hash = edgeCohortHash(relayHostId)
   return (hash % 100) * 10 + (Math.floor(hash / 100) % 10)
 }

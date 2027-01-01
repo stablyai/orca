@@ -27,14 +27,14 @@ import type {
   NativeChatAttachmentPreviewMenuAction
 } from './use-native-chat-attachment-preview-actions'
 
-export type NativeChatAttachmentPreviewCopyAction = {
+type NativeChatAttachmentPreviewCopyAction = {
   onCopy: () => void
   disabled?: boolean
   copied?: boolean
   tooLarge?: boolean
 }
 
-export type NativeChatAttachmentPreviewSaveAction = {
+type NativeChatAttachmentPreviewSaveAction = {
   onSave: () => void
   disabled?: boolean
   saving?: boolean

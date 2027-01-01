@@ -8,7 +8,8 @@ export type MobileBotGroupQuestionJump = {
   open: (id: string) => void
 }
 
-export type LoadEarlier = () => Promise<boolean> | undefined
+/** `atRest` settles once the reader's own scroll has, for the page to join then. */
+export type LoadEarlier = (atRest?: () => Promise<void>) => Promise<boolean> | undefined
 
 /** Goes to the post or turn an answer replies to, loading earlier pages until it is drawn. */
 export function useMobileBotGroupQuestionJump(

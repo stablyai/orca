@@ -1,4 +1,4 @@
-import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
+import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '#shared/cli/cli-argument-boundary'
 import type { CommandSpec } from '../discovery/command-spec'
 
 // Hidden until the bot preamble teaches them; the owner's panel comes with it.

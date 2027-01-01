@@ -274,9 +274,7 @@ function codexTurnItemBlocks(content: unknown): NativeChatBlock[] {
     }
     if (item.type === 'image' || item.type === 'Image' || item.type === 'input_image') {
       const url = extractString(item.image_url) ?? extractString(item.url)
-      if (url) {
-        blocks.push({ type: 'image-ref', url })
-      }
+      blocks.push(url ? { type: 'image-ref', url } : { type: 'image-ref' })
       continue
     }
     if (item.type === 'local_image' || item.type === 'LocalImage') {

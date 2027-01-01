@@ -29,6 +29,7 @@ type JiraConnectDrawerModel = Pick<
   | 'jiraAccountBindingRef'
   | 'jiraConnectSupported'
   | 'setError'
+  | 'setShowFilterSheet'
   | 'setShowJiraConnect'
   | 'showJiraConnect'
   | 'taskUiReady'
@@ -48,6 +49,7 @@ function MobileTasksJiraConnectDrawer({ model }: { model: JiraConnectDrawerModel
     jiraAccountBindingRef,
     jiraConnectSupported,
     setError: setScreenError,
+    setShowFilterSheet,
     setShowJiraConnect,
     showJiraConnect,
     taskUiReady
@@ -124,6 +126,7 @@ function MobileTasksJiraConnectDrawer({ model }: { model: JiraConnectDrawerModel
         setDraft(EMPTY_DRAFT)
         setError('')
         setShowJiraConnect(false)
+        setShowFilterSheet(false)
         setScreenError(err.message)
         return
       }

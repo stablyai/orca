@@ -37,7 +37,7 @@ export function useAllTabsElsewhere(
   return noTabHere ? windows : null
 }
 
-export function AllTabsElsewhereNoticeView({
+function AllTabsElsewhereNoticeView({
   windowLabel,
   movingBack,
   onShowWindow,

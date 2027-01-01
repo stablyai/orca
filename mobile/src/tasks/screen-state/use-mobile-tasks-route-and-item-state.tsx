@@ -89,6 +89,7 @@ export function useMobileTasksRouteAndItemState() {
   // GitHub's paged list backs Issues and Pull requests; a board names its own source.
   const [provider, setProvider] = useState<TaskProvider>('github')
   const [createSource, setCreateSource] = useState<TaskProvider>('github')
+  const [githubMissing, setGithubMissing] = useState(false)
   const [gitlabMissing, setGitlabMissing] = useState(false)
   const [visibleProviders, setVisibleProviders] = useState<TaskProvider[]>(() =>
     normalizeVisibleTaskProviders(undefined)
@@ -105,7 +106,7 @@ export function useMobileTasksRouteAndItemState() {
     setSelectedGitLabTodoRepoId(null)
   }
   const [linearFilter, setLinearFilter] = useState<LinearFilter>('all')
-  const [linearGroupBy, setLinearGroupBy] = useState<LinearGroupBy>('none')
+  const [linearGroupBy, setLinearGroupBy] = useState<LinearGroupBy>('status')
   const [linearOrderBy, setLinearOrderBy] = useState<LinearOrderBy>('priority')
   const [linearDisplayProperties, setLinearDisplayProperties] = useState<
     ReadonlySet<LinearDisplayProperty>
@@ -254,6 +255,8 @@ export function useMobileTasksRouteAndItemState() {
     setHiddenSources,
     createSource,
     setCreateSource,
+    githubMissing,
+    setGithubMissing,
     gitlabMissing,
     setGitlabMissing,
     provider,

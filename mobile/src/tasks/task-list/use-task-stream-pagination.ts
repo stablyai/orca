@@ -236,8 +236,12 @@ export function useTaskStreamPagination(
   const loadMoreTaskStreams = useCallback(() => runLoadMore(false), [runLoadMore])
   const retryLoadMoreTaskStreams = useCallback(() => runLoadMore(true), [runLoadMore])
 
+  const [removedTasks, setRemovedTasks] = useState(0)
   const invalidateTaskStreams = useCallback(
     (options?: InvalidateTaskStreamsOptions) => {
+      if (options?.removed) {
+        setRemovedTasks((count) => count + 1)
+      }
       invalidateCachedStreams(options)
       noteInvalidation(options?.provider)
     },
@@ -253,6 +257,8 @@ export function useTaskStreamPagination(
       streamLoadMoreNotice: loadMoreError || loadMoreNotice,
       invalidateTaskStreams,
       loadMoreTaskStreams,
+      /** Counts the tasks that left their lists by being closed, merged or reopened here. */
+      removedTasks,
       retryLoadMoreTaskStreams
     },
     invalidateTaskStreams,

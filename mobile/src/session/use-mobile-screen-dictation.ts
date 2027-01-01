@@ -86,7 +86,7 @@ export function useMobileScreenDictation(
   const busyElsewhere = underway && !shown
   // A refusal only a newer Orca fixes names this screen's computer, or the server it runs on.
   const hostUpdate = useHostUpdateToast(hostId)
-  // Share dictation error handling for start rejection and live errors so disabled host setup always opens the setup sheet.
+  // The host reads the failure out. Share dictation error handling for start rejection and live errors so disabled host setup always opens the setup sheet.
   const reportDictationFailure = useCallback(
     (err: unknown) => {
       const message = errorMessage(err)
@@ -98,16 +98,16 @@ export function useMobileScreenDictation(
       showToast({
         message: dictationFailureMessage(message, translate, hostUpdate.message),
         // A refusal only a newer Orca fixes carries the shared notice's Update.
-        action: isDictationHostUpdateRefusal(message) ? hostUpdate.action : null
+        action: isDictationHostUpdateRefusal(message) ? hostUpdate.action : null,
+        spoken: true
       })
     },
     [hostUpdate, setShowDictationSetup, showToast]
   )
 
   const clipboard = useClipboardWriter()
-  // The screen's toast is not read on the page, so where the words went is also spoken.
   const tell = (message: string) => {
-    showToast(message)
+    showToast({ message, spoken: true })
     host.announce(message)
   }
   // A transcript its target refused must not vanish: keep it on the clipboard and say so.
@@ -178,7 +178,7 @@ export function useMobileScreenDictation(
         shown: () => screenRef.current.shown,
         insert: (text) => screenRef.current.insert(text),
         reportFailure: (err) => screenRef.current.reportFailure(err),
-        toast: (message) => screenRef.current.showToast(message),
+        toast: (message) => screenRef.current.showToast({ message, spoken: true }),
         bringToFront: (paneKey) => {
           const current = navigationRef.current
           // From this screen POP_TO starts at this route (the dispatch's source), so it stops here; merge keeps its params and swaps the pane.

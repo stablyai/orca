@@ -1,9 +1,9 @@
-import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
-import { parseSavedGitHubItemLink } from '../../../../../../shared/github/repositories/links'
-import { parseGitLabIssueOrMRLink } from '../../../../../../shared/new-workspace/gitlab-links'
-import { parseLinearIssueInput } from '../../../../../../shared/linear/links'
-import { parseJiraIssueUrl } from '../../../../../../shared/jira/jira-issue-url'
-import { getWorkspaceAttachmentUrlScope } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
+import type { WorkspaceAttachment } from '#shared/worktree/types'
+import { parseSavedGitHubItemLink } from '#shared/github/repositories/links'
+import { parseGitLabIssueOrMRLink } from '#shared/new-workspace/gitlab-links'
+import { parseLinearIssueInput } from '#shared/linear/links'
+import { parseJiraIssueUrl } from '#shared/jira/jira-issue-url'
+import { getWorkspaceAttachmentUrlScope } from '#shared/workspace-attachments/workspace-attachment-normalization'
 
 function humanText(value: string | null | undefined): string | null {
   const text = value?.trim()

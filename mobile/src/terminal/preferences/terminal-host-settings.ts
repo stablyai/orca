@@ -6,7 +6,7 @@ import { TERMINAL_DEFAULT_WORD_SEPARATOR } from '../../../../src/shared/terminal
 import type { TerminalHostSettings } from '../webview/terminal-webview-messages'
 
 // Desktop allows 50 000 rows; a phone WebView holds one buffer per open terminal, so it keeps at most 10 000.
-export const MOBILE_TERMINAL_SCROLLBACK_ROWS_MAX = 10_000
+const MOBILE_TERMINAL_SCROLLBACK_ROWS_MAX = 10_000
 
 const readTerminalHostSettings: RpcCompatibleReader<
   unknown,

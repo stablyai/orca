@@ -15,7 +15,7 @@ export type LiveBackgroundWorkSummary = BackgroundTaskAnswers & {
 }
 type FirstSeen = ReadonlyMap<string, AgentJournalCursor>
 export type LiveBackgroundWorkListener = (id: string, summary: LiveBackgroundWorkSummary) => void
-export const EMPTY_LIVE_BACKGROUND_WORK: LiveBackgroundWorkSummary = {
+const EMPTY_LIVE_BACKGROUND_WORK: LiveBackgroundWorkSummary = {
   count: 0,
   blocking: false,
   blockers: []

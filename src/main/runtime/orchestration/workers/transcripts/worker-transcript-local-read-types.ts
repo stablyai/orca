@@ -1,4 +1,4 @@
-import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import type { NativeChatTurnEvidence } from '../../../../native-chat/transcript-decoding/transcript-turn-evidence'
 
 export type LocalTranscriptReadSuccess = {

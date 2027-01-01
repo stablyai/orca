@@ -50,7 +50,7 @@ export type ArchiveHookWarningInput = {
   onReviewAndApprove?: () => void
 }
 
-export type ArchiveHookWarningCopy = { message: string; description: string }
+type ArchiveHookWarningCopy = { message: string; description: string }
 
 const manualHowToRun = (): string =>
   translate(
@@ -64,7 +64,7 @@ const reviewHowToRun = (): string =>
     'Review it in Project Settings › Hooks, or run the archive script manually from the repository.'
   )
 
-export function resolveArchiveHookWarningCopy(
+function resolveArchiveHookWarningCopy(
   input: Omit<ArchiveHookWarningInput, 'onOpenProjectHooks'>
 ): ArchiveHookWarningCopy | null {
   if (input.forgetLocalOnly || input.removalResult?.archiveHookRan === true) {
@@ -181,7 +181,7 @@ export function resolveArchiveHookWarningCopy(
   }
 }
 
-export function buildOpenProjectHooksAction(
+function buildOpenProjectHooksAction(
   getState: () => AppState,
   repoId: string,
   hostId: ExecutionHostId | undefined

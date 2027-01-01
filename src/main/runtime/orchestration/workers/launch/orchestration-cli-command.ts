@@ -1,18 +1,15 @@
 import { thisAppPlainOrcaCliLauncher } from '../../../../cli/launchers/this-app-orca-cli-launcher'
 import type { RuntimePtyWorktreeRecord } from '../../../terminal/records/runtime-terminal-state-records'
-import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
-import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
-import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
-import { isWslUncPath } from '../../../../../shared/file-access/wsl-paths'
-import { splitWorktreeIdForFilesystem } from '../../../../../shared/worktree/id'
-import {
-  getAppEnvironment,
-  hasAppEnvironment
-} from '../../../../../shared/app-lifecycle/app-environment'
-import { skipsLinuxOrcaCliRename } from '../../../../../shared/cli/orca-cli-command-name'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
+import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
+import { getAppEnvironment, hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { skipsLinuxOrcaCliRename } from '#shared/cli/orca-cli-command-name'
 import type { PaneAgentsPart } from '../../../agent-session/status/pane-agents-part'
 import type { OrchestrationDb } from '../../db/orchestration-db'
-import type { TerminalAgent } from '../../../../../shared/agent-status/identity/terminal-agent'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 import {
   readStructuredAgentSessionRecord,
   resolveStructuredWorkerIdentity,

@@ -74,6 +74,18 @@ export function crashMessageLine(message: unknown, errorName: unknown = ''): str
     : line
 }
 
+// MetricKit can append a process description containing "domain:10", which resembles a host and port.
+const IOS_TERMINATION =
+  /^Namespace (?:FRONTBOARD|SPRINGBOARD|RUNNINGBOARD), Code (?:0x8badf00d|0xdead10cc)\b/i
+
+export function iosTerminationReasonLine(reason: unknown, errorName: unknown): string | undefined {
+  const line = crashMessageLine(reason, errorName)
+  if (line !== WITHHELD_MESSAGE || typeof reason !== 'string') {
+    return line
+  }
+  return IOS_TERMINATION.exec(reason)?.[0] ?? WITHHELD_MESSAGE
+}
+
 /** A route pattern such as h/[hostId]/tasks, written so the report's path redaction leaves it alone. */
 export function crashRouteLabel(route: string): string {
   return route.split('/').filter(Boolean).join(' > ') || 'index'

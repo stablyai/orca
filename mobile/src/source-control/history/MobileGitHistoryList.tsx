@@ -1,12 +1,11 @@
 import { memo, useCallback, useMemo, useState } from 'react'
-import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native'
+import { FlatList, Pressable, Text, View } from 'react-native'
+import { Presence } from '../../components/motion/AutoHeight'
 import { RefreshControl } from '../../components/list/RefreshControl'
 import { ArrowDownUp, ArrowUp, ChevronLeft, GitCommitHorizontal } from 'lucide-react-native'
-import {
-  MobileLoadErrorState,
-  MobileOfflineState,
-  MobileStateView
-} from '../../components/feedback/MobileStateView'
+import { MobileLoadErrorState, MobileStateView } from '../../components/feedback/MobileStateView'
+import { RouteOfflineBanner } from '../../components/host-connection/RouteOfflineBanner'
+import { MobileOfflineState } from '../../components/host-connection/MobileOfflineState'
 import { NavBar } from '../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { spacing, typography, pressedStyle } from '../../theme/mobile-theme'
@@ -28,8 +27,11 @@ import type { MobileGitHistoryItem } from './git-history-reply-schema'
 import { BranchBaseRow, renderCommitRow } from './MobileCommitListRows'
 import { SectionHeader } from '../../components/list/ListGroup'
 import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
+import { SourceControlErrorText } from '../changes/SourceControlErrorText'
 import { MobileNextStepButtonBar } from '../panel/next-step-bar-frame'
 import { useMobileGitHistoryPages } from './use-mobile-git-history-pages'
+import { WaitSpinner } from '../../components/feedback/WaitSpinner'
+import { LoadedContent } from '../../components/motion/LoadedContent'
 
 export type MobileGitHistoryListProps = {
   client: RpcClient | null
@@ -90,6 +92,7 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
   const [pushBarHeight, setPushBarHeight] = useState(0)
   const { loaded, error, pulling, moreState, loadMore, reload, pull, clearError } =
     useMobileGitHistoryPages({
+      hostId,
       client,
       connState,
       worktreeId,
@@ -110,13 +113,10 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
     forceReconnect,
     reload
   })
-  const retry =
-    retryAction === null
-      ? null
-      : () => {
-          clearError()
-          retryAction()
-        }
+  const retry = () => {
+    clearError()
+    retryAction()
+  }
 
   const runHere = useCallback(
     (action: () => Promise<unknown>) => {
@@ -188,7 +188,7 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
   const listBottom = push ? pushBarHeight : bottomInset
   let body
   if (view.kind === 'waiting') {
-    body = <MobileOfflineState onReconnect={retry} bottomInset={bottomInset} />
+    body = <MobileOfflineState bottomInset={bottomInset} />
   } else if (view.kind === 'error') {
     body = <MobileLoadErrorState error={view.message} onRetry={retry} bottomInset={bottomInset} />
   } else if (view.kind === 'loading') {
@@ -209,52 +209,68 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
     )
   } else {
     body = (
-      <FlatList
-        data={view.rows}
-        extraData={colorScheme}
-        renderItem={renderItem}
-        keyExtractor={(row) => row.key}
-        onEndReached={() => loadMore()}
-        onEndReachedThreshold={0.5}
-        refreshControl={
-          <RefreshControl
-            // A pull that a disconnect retired settles with the reconnect load; offline it shows nothing.
-            refreshing={pulling && connected}
-            onRefresh={() => {
-              if (connected) {
-                pull()
-              }
-            }}
-            tintColor={colors.textSecondary}
-            colors={[colors.textSecondary]}
-          />
-        }
-        ListHeaderComponent={
-          ranHere && actionError ? <Text style={styles.actionError}>{actionError}</Text> : undefined
-        }
-        ListFooterComponent={
-          moreState === 'loading' ? (
-            <ActivityIndicator style={styles.footer} size="small" color={colors.textSecondary} />
-          ) : moreState === 'error' ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => loadMore(true)}
-              style={({ pressed }) => [styles.footer, pressed && pressedStyle]}
-            >
-              <Text style={styles.footerText}>
-                {t('sourceControl.commits.loadMoreFailed', 'Retry loading commits')}
-              </Text>
-            </Pressable>
-          ) : undefined
-        }
-        contentContainerStyle={{ paddingBottom: spacing.lg + listBottom }}
-      />
+      <LoadedContent fill>
+        <FlatList
+          data={view.rows}
+          extraData={colorScheme}
+          renderItem={renderItem}
+          keyExtractor={(row) => row.key}
+          onEndReached={() => loadMore()}
+          onEndReachedThreshold={0.5}
+          refreshControl={
+            <RefreshControl
+              // A pull that a disconnect retired settles with the reconnect load; offline it shows nothing.
+              refreshing={pulling && connected}
+              onRefresh={() => {
+                if (connected) {
+                  pull()
+                }
+              }}
+              tintColor={colors.textSecondary}
+              colors={[colors.textSecondary]}
+            />
+          }
+          ListHeaderComponent={
+            <Presence>
+              {ranHere && actionError ? (
+                <View style={styles.actionError}>
+                  <SourceControlErrorText
+                    error={actionError}
+                    onClose={() => setRanHere(false)}
+                    style={styles.actionErrorText}
+                  />
+                </View>
+              ) : null}
+            </Presence>
+          }
+          ListFooterComponent={
+            moreState === 'loading' ? (
+              <WaitSpinner style={styles.footer} />
+            ) : moreState === 'error' ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => loadMore(true)}
+                style={({ pressed }) => [styles.footer, pressed && pressedStyle]}
+              >
+                <Text style={styles.footerText}>
+                  {t('sourceControl.commits.loadMoreFailed', 'Retry loading commits')}
+                </Text>
+              </Pressable>
+            ) : undefined
+          }
+          contentContainerStyle={{ paddingBottom: spacing.lg + listBottom }}
+        />
+      </LoadedContent>
     )
   }
 
   return (
     <View style={styles.screen}>
       {header}
+      <RouteOfflineBanner
+        hasData={view.kind === 'rows' || view.kind === 'empty'}
+        asOf={loaded?.readAt}
+      />
       {body}
       {push ? (
         <MobileNextStepButtonBar bottomInset={bottomInset} onHeightChange={setPushBarHeight}>
@@ -279,12 +295,8 @@ function hasUnpushedSection(items: MobileCommitsListItem[] | null): boolean {
 
 const stylesSheet = themedStyleSheet((colors) => ({
   screen: { flex: 1 },
-  actionError: {
-    color: colors.statusRed,
-    fontSize: typography.metaSize,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm
-  },
+  actionError: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
+  actionErrorText: { color: colors.statusRed, fontSize: typography.metaSize },
   footer: { paddingVertical: spacing.lg, alignItems: 'center' },
   footerText: { color: colors.textSecondary, fontSize: typography.metaSize }
 }))

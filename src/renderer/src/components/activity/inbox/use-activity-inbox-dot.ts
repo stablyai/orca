@@ -86,7 +86,7 @@ function createMarkedUnreadSelector() {
   }
 }
 
-export type ActivityInboxAttention = {
+type ActivityInboxAttention = {
   /** An agent waits on you, or has an outcome you haven't read. */
   agents: boolean
   /** A bot's Needs you holds something new to you, or an access request waits on your decision. */

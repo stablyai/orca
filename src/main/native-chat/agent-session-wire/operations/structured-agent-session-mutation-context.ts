@@ -1,11 +1,11 @@
 import type { ChildWorkFilter } from '../observations/structured-agent-session-open-child-work'
-import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
+import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
 import type {
   AgentSessionMutationEnvelope,
   AgentSessionMutationResult,
   AgentSessionStatusSummary
-} from '../../../../shared/agent-session/agent-session-wire'
-import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
+} from '#shared/agent-session/agent-session-wire'
+import type { AgentChildWorkView } from '#shared/agent-status/child-work/agent-status-child-work-view'
 import {
   admitAndRunAgentSessionMutation,
   type AgentSessionMutationRequest,

@@ -19,6 +19,15 @@ export type ReadRoom = (query: {
   replyRange?: BotGroupReplyRange
 }) => Promise<BotGroupTranscript>
 
+/** Whether the loaded posts hold the page's first one, so none are missing between them. */
+function joinsPage(current: BotGroupTranscript, page: BotGroupTranscript): boolean {
+  const first = page.messages[0]
+  return (
+    !first ||
+    current.messages.some(({ id, sequence }) => id === first.id && sequence === first.sequence)
+  )
+}
+
 export async function readBotGroupTranscript(
   read: ReadRoom,
   current: BotGroupTranscript | null,
@@ -38,7 +47,7 @@ export async function readBotGroupTranscript(
     current?.group.hostId === page.group.hostId &&
     current.group.id === page.group.id &&
     sameMembers(current.group, page.group) &&
-    (current.messages.at(-1)?.sequence ?? 0) >= first
+    joinsPage(current, page)
       ? current
       : null
   const range: BotGroupReplyRange = {
@@ -186,12 +195,7 @@ export function reduceBotGroupTranscript(
     case 'recent': {
       const { page } = action
       // Older pages stay only while they still join the new page and no member left, since leaving rewrites their turns.
-      const joins =
-        page.messages.length === 0 ||
-        current.messages.some(
-          ({ id, sequence }) => id === page.messages[0].id && sequence === page.messages[0].sequence
-        )
-      return accepted === 'same' && joins
+      return accepted === 'same' && joinsPage(current, page)
         ? {
             ...current,
             group: recentGroup(current.group, group),

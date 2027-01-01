@@ -1,12 +1,12 @@
 // Layout commands from windows and clients that touch a split workspace: transfers across owners and claim joins.
 
-import { joinAnchorGroupClaim } from '../../../shared/window-ownership/window-group-claims'
-import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
-import type { LayoutClientVisibility } from '../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
+import { joinAnchorGroupClaim } from '#shared/window-ownership/window-group-claims'
+import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
+import type { LayoutClientVisibility } from '#shared/workspace-layout/client-views/workspace-layout-client-visibility'
 import type {
   LayoutApplyReply,
   LayoutCommandResult
-} from '../../../shared/workspace-layout/workspace-layout-command-types'
+} from '#shared/workspace-layout/workspace-layout-command-types'
 import {
   claimedGroupsOf,
   finishHeld,

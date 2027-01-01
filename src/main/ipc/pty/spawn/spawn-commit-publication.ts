@@ -1,12 +1,12 @@
 import {
   isResumableTuiAgent,
   normalizeAgentProviderSession
-} from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+} from '#shared/agent-session/lifecycle/agent-session-resume'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { clearMigrationUnsupportedPtysForPaneKey } from '../../../agent-hooks/observations/migration-unsupported-pty-state'
 import { registerPty } from '../../../memory/pty-registry'
-import { spawnWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
-import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
+import { spawnWorktreeTarget } from '#shared/worktree/host-qualified-identity'
+import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { publishSpawnAccount } from './spawn-account'
 import {

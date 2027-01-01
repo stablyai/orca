@@ -1,5 +1,5 @@
-import { delayUnlessAborted } from '../../../shared/concurrency/abort-aware-delay'
-import type { ProviderRateLimits as Limits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { delayUnlessAborted } from '#shared/concurrency/abort-aware-delay'
+import type { ProviderRateLimits as Limits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settings-proxy'
 import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-account-usage'
 import { getClaudeUsageHostDenialSeq } from '../providers/claude/claude-usage-admission'

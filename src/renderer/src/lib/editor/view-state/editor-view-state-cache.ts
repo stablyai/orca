@@ -1,5 +1,5 @@
 import type { editor, ISelection } from 'monaco-editor'
-import type { PanZoomSize, PanZoomView } from '../../../../../shared/document-preview/pan-zoom-view'
+import type { PanZoomSize, PanZoomView } from '#shared/document-preview/pan-zoom-view'
 
 // Pinned views do not count against the unpinned entry limit.
 const CACHE_MAX_ENTRIES = 64
@@ -193,7 +193,7 @@ export function updateEditorViewStatesOfModel(
 }
 
 // Preserve per-pane image pan/zoom transforms across parking remounts until the tab closes.
-export type ImagePanZoomSnapshot = { content: PanZoomSize; view: PanZoomView }
+type ImagePanZoomSnapshot = { content: PanZoomSize; view: PanZoomView }
 export const imagePanZoomCache = new EditorViewStateCache<ImagePanZoomSnapshot>()
 
 // A plugin custom editor's own view (scroll, zoom) as JSON text, handed back when its frame remounts.

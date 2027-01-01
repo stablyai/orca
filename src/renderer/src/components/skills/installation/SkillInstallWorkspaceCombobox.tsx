@@ -24,7 +24,7 @@ const CHOICE_OPTION_OVERSCAN = 8
 // Why: matches `max-h-72`; seeds the first paint before the popover measures.
 const CHOICE_LIST_MAX_HEIGHT = 288
 
-export type SkillInstallWorkspaceComboboxProps = {
+type SkillInstallWorkspaceComboboxProps = {
   id?: string
   value: string
   onValueChange: (value: string) => void

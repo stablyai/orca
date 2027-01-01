@@ -176,6 +176,8 @@
       "addErrors": {
         "alreadyAdded": "{{distro}} ist bereits ein Host.",
         "distroStopped": "{{distro}} wurde nach dem Einlesen der Liste gestoppt. Zum Starten „Starten und hinzufügen“ auswählen.",
+        "setUpCommandFailed": "Orca konnte {{distro}} nicht fertig einrichten. Versuche es erneut.",
+        "setUpCommandUnanswered": "{{distro}} hat nicht rechtzeitig geantwortet, während Orca es eingerichtet hat. Versuche es erneut.",
         "distroStoppedInSetUp": "{{distro}} wurde gestoppt, während Orca es eingerichtet hat. Füge es erneut hinzu, um es zu starten.",
         "distroUnverifiable": "WSL hat nicht beantwortet, ob {{distro}} läuft. Aktualisiere die Liste oder füge die Distribution über den Dialog hinzu; sie wird dann bei Bedarf gestartet.",
         "distroListUnavailable": "Windows hat Orca die Liste der installierten WSL-Distributionen nicht geliefert. Versuche es gleich noch einmal.",
@@ -193,6 +195,9 @@
         "orcadUnanswered": "Der Orca-Server in der Distribution hat nicht geantwortet.",
         "restartGaveUp_one": "Der Orca-Server in {{distro}} konnte nach {{count}} Versuch nicht neu gestartet werden",
         "restartGaveUp_other": "Der Orca-Server in {{distro}} konnte nach {{count}} Versuchen nicht neu gestartet werden",
+        "distroStoppedMeanwhile": "{{distro}} wurde gestoppt, bevor Orca fertig war. Orca startet es erst wieder, wenn du es verlangst.",
+        "removeCommandFailed": "Orca konnte nicht bestätigen, dass sein Server in {{distro}} beendet wurde.",
+        "removeCommandUnanswered": "{{distro}} hat nicht rechtzeitig geantwortet, während Orca seinen Server beendet hat.",
         "serviceUnconfirmed": "Der WSL-Dienst hat nicht bestätigt, ob die Distribution läuft.",
         "peerCheckFailed": "Orca konnte den WSL-Host nicht fragen, ob eine andere Orca-Instanz auf diesem Computer ihn noch nutzt: {{detail}}",
         "removalUnrecorded": "Orca konnte nicht erfassen, was nach dem Entfernen noch läuft: {{detail}}",
@@ -481,6 +486,9 @@
     }
   },
   "browser": {
+    "prompts": {
+      "answerFailed": "Deine Antwort ist nicht angekommen. Versuche es erneut oder brich ab und beginne von vorn."
+    },
     "googleCookieClear": {
       "signInKeyword": "Anmeldung",
       "unavailable": "Für dieses Profil auf dem ausgewählten Host nicht verfügbar.",
@@ -946,11 +954,8 @@
       "retry": "Erneut versuchen",
       "done": "Fertig",
       "title": "Browserdaten importieren",
-      "subtitle": "Daten für den Import in den integrierten Browser auswählen",
-      "fromLabel": "Quelle",
       "noBrowsers": "Auf diesem Gerät wurden keine unterstützten Browser gefunden.",
       "detectingBrowsers": "Installierte Browser werden gesucht…",
-      "fromFile": "Cookie-Datei…",
       "cancel": "Abbrechen",
       "importing": "Wird importiert…",
       "submit": "Importieren",
@@ -988,8 +993,6 @@
         "writeRejected_other": "{{count}} Cookies konnten nicht in die Sitzung geschrieben werden."
       },
       "actionShort": "Importieren",
-      "completeSubtitle": "Zusammenfassung für {{browser}}",
-      "completeSubtitleGeneric": "Die Importergebnisse stehen unten",
       "status": {
         "success": "Importiert",
         "warning": "Mit Warnungen importiert",
@@ -1900,6 +1903,8 @@
         "unavailable": "Die Browser-Identität ist nicht verfügbar."
       },
       "sitePermissions": {
+        "unsaved": "Diese Änderung gilt jetzt, konnte aber nicht gespeichert werden. Sie kann beim Beenden von Orca verloren gehen.",
+        "changeFailed": "Diese Berechtigung konnte nicht geändert werden. Versuche es erneut.",
         "allow": "Zulassen",
         "block": "Blockieren",
         "ask": "Erneut fragen",
@@ -2220,8 +2225,8 @@
     "followSymlinkedDirectories": "Symbolischen Verzeichnislinks folgen",
     "followSymlinkedDirectoriesDescription": "Verknüpfte Ordner beim Schnellöffnen einbeziehen und lokale Verknüpfungen im Datei-Explorer aufklappen.",
     "accounts": {
-      "codexRemoveHome": "Orca löscht den Codex-Ordner dieses Kontos auf {{host}}, einschließlich seiner Anmeldung und MCP-Logins. Dies kann nicht rückgängig gemacht werden. Ist es ausgewählt, verwendet der nächste gestartete Codex den Systemstandard.",
-      "claudeRemoveProfile": "Orca löscht den eigenen Claude-Ordner dieses Kontos und die darin gespeicherte Anmeldung auf {{host}}. Deine Systemstandard-Anmeldung und der damit geteilte Chatverlauf bleiben erhalten. Ist es ausgewählt, verwendet der nächste gestartete Claude den Systemstandard.",
+      "codexRemoveHome": "Orca löscht den Codex-Ordner dieses Kontos auf {{host}}, einschließlich seiner Anmeldung und MCP-Logins. Dies kann nicht rückgängig gemacht werden. Ist es ausgewählt, verwendet der nächste gestartete Codex die Codex-CLI-Anmeldung.",
+      "claudeRemoveProfile": "Orca löscht den eigenen Claude-Ordner dieses Kontos und die darin gespeicherte Anmeldung auf {{host}}. Deine Claude-CLI-Anmeldung und der damit geteilte Chatverlauf bleiben erhalten. Ist es ausgewählt, verwendet der nächste gestartete Claude die Claude-CLI-Anmeldung.",
       "search": {
         "region": "Region",
         "group": "Gruppe"
@@ -2296,7 +2301,8 @@
         "title": "Bestätigungen",
         "running": "Schließen eines laufenden Chats oder Terminals",
         "chat": "Löschen eines Chats",
-        "phone": "Entfernen eines Smartphones"
+        "phone": "Entfernen eines Smartphones",
+        "thread": "Löschen eines Threads"
       },
       "pages": {
         "folder": "Arbeitsbereichsordner",
@@ -2344,7 +2350,8 @@
           "orcaUpdates": "Orca-Updates",
           "aboutTitle": "Info",
           "nest": "verschachteln",
-          "nonOrca": "Nicht-Orca"
+          "nonOrca": "Nicht-Orca",
+          "thread": "Thread"
         }
       },
       "cli": {
@@ -3144,6 +3151,8 @@
     "automaticUpdates": {
       "title": "Update-Verhalten",
       "description": "Im Hintergrund nach Updates suchen, geeignete Updates automatisch installieren oder Updates deaktivieren.",
+      "serverTitle": "{{host}} automatisch aktualisieren",
+      "serverDescription": "Orca installiert dort neue Versionen und startet nur neu, wenn dort nichts läuft.",
       "saveFailed": "Die Einstellung für automatische Updates konnte nicht gespeichert werden.",
       "modeOff": "Aus",
       "modeNotify": "Prüfen",
@@ -4834,7 +4843,6 @@
       "codex": {
         "session": {
           "restart": {
-            "4bd4a3a9c7": "Systemstandard",
             "9f0b1c2d3e": "Codex-Konto"
           }
         }
@@ -11030,13 +11038,8 @@
           "973741a871": "Vorhandene Gemini CLI-Sitzungen weiterhin verfügbar halten. Gemini-Anmeldedaten ermöglichen keine Anmeldung bei Antigravity.",
           "0c64dc2a64": "Gemini CLI (veraltet)",
           "3d245ef7d9": "Codex meldet, dass diese Anmeldung nicht mehr aktuell ist",
-          "589eba1eee": "Erneute Authentifizierung nötig",
-          "b4c9450319": "Für {{value0}} gilt die standardmäßige Codex-Anmeldung, bis du hier ein Konto hinzufügst.",
-          "93c47b333a": "Anmeldung erforderlich",
-          "f2a265f8c7": "Systemstandard",
           "94d351af4a": "KI-Konten",
           "ef91cfa06b": "Codex",
-          "3fe7862418": "Für {{value0}} gilt die standardmäßige Claude-Anmeldung, bis du hier ein Konto hinzufügst.",
           "fcc4093fc1": "Die Codex-Anmeldung für {{value0}} verwenden.",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Claude-Konto konnte nicht aktualisiert werden.",
@@ -11050,10 +11053,7 @@
           "0b4591ff93": "Wähle, wo du Claude- und Codex-Konten anzeigen und hinzufügen möchtest.",
           "0c67a2a1aa": "WSL ist auf diesem Computer nicht verfügbar.",
           "2cd197025c": "Konten in {{value0}} oder WSL anzeigen und hinzufügen.",
-          "fd62f37c24": "Die Codex-Anmeldung für {{value0}} ist veraltet.",
           "e4a28e8894": "Bevor du neue Sitzungen für {{value0}} startest, melde dich dort erneut bei Codex an.",
-          "75ca9b718e": "Codex meldet, dass für das aktive Konto eine erneute Anmeldung erforderlich ist. Vor dem Start neuer Codex-Sitzungen erneut authentifizieren.",
-          "e05d0ff737": "Die Claude-Anmeldung für {{value0}} verwenden.",
           "8e6f0cb1d8": "MiniMax-Cookie wurde nicht gespeichert.",
           "8d61637a77": "MiniMax-Cookie gespeichert.",
           "b43e761fe5": "MiniMax-Cookie konnte nicht aktualisiert werden.",
@@ -11088,8 +11088,6 @@
           "remoteServerFallback": "den entfernten Server",
           "loadAccountsFailed": "Anbieterkonten konnten nicht geladen werden.",
           "accountScopeRemoteServerUnnamed": "Remote-Server",
-          "remoteEmptyClaudeAccounts": "Für {{value0}} gilt die standardmäßige Claude-Anmeldung. Füge Konten auf diesem Server hinzu.",
-          "remoteEmptyCodexAccounts": "Für {{value0}} gilt die standardmäßige Codex-Anmeldung. Füge Konten auf diesem Server hinzu.",
           "codexSystemDefaultCustomProvider": "Benutzerdefinierter Anbieter — keine Nutzung erfasst.",
           "codexSystemDefaultNeedsSignIn": "Keine Codex-Anmeldung für {{value0}} gefunden.",
           "codexConfigSyncMissingSource": "Codex verwendet weiterhin die zuletzt synchronisierten Einstellungen, da {{value0}} fehlt. Diese Datei wiederherstellen, um die Synchronisierung fortzusetzen.",
@@ -19873,7 +19871,6 @@
               "usage": {
                 "tracking": {
                   "b94ec70eda": "Nutzungserfassung nicht eingerichtet",
-                  "cc39a87288": "Verbunden · Systemstandard",
                   "00087eecb2": "Verbunden · {{value0}}"
                 }
               }
@@ -22988,7 +22985,7 @@
           },
           "accounts": {
             "signInHostOnly": "Das Hinzufügen eines Kontos oder die erneute Anmeldung ist nur in der Desktop-App auf dem Computer möglich, auf dem Orca läuft.",
-            "claudeWslDefaultUnavailable": "Das Zurücksetzen einer WSL-Umgebung auf den Systemstandard ist nur in der Desktop-App möglich."
+            "claudeWslDefaultUnavailable": "Das Zurücksetzen einer WSL-Umgebung auf die Claude-CLI-Anmeldung ist nur in der Desktop-App möglich."
           },
           "copilotAccounts": {
             "hostOnly": "Anmeldedaten der Copilot-CLI können nur auf dem Computer gelesen werden, auf dem Orca läuft."
@@ -23735,7 +23732,7 @@
         "startServiceRestarted": "Der Hintergrunddienst von Orca wurde neu gestartet, während dieser Chat startete.",
         "startServerLog": "Mehr steht im Serverprotokoll logs/orcad.trace.ndjson im Datenordner von Orca auf diesem Computer.",
         "mcpServerFailed": "Der MCP-Server {{server}} konnte nicht verbunden werden. Verbinde ihn erneut oder entferne ihn.",
-        "codexSystemHomeMissing": "Der System-Standardordner von Codex fehlte, als dieser Chat gestartet werden sollte. Öffne auf dem Computer, auf dem dieser Chat läuft, ein Terminal mit demselben HOME wie dieser Chat und führe `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` mit derselben unterstützten Codex-Installation aus. Sobald Codex ~/.codex erstellt hat, beende diesen Befehl und versuche den Chat erneut.",
+        "codexSystemHomeMissing": "Der Ordner der Codex-CLI-Anmeldung fehlte, als dieser Chat gestartet werden sollte. Öffne auf dem Computer, auf dem dieser Chat läuft, ein Terminal mit demselben HOME wie dieser Chat und führe `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` mit derselben unterstützten Codex-Installation aus. Sobald Codex ~/.codex erstellt hat, beende diesen Befehl und versuche den Chat erneut.",
         "autoPermissionUnavailable": "{{agent}} bietet „Genehmigen lassen“ auf diesem Computer oder in diesem Konto nicht an. Wähle eine andere Berechtigung und sende deine Nachricht dann erneut.",
         "conversationOpenElsewhere": "Ein anderes Codex-Fenster, ein Terminal oder ein Chat hält diese Unterhaltung geöffnet. Schließe sie dort und versuche es erneut.",
         "conversationHeldByOrcaServer": "Orcas eigener Codex-Server hält diese Unterhaltung noch geöffnet. Schließe deine anderen Codex-Chats, warte etwa zwei Minuten und versuche es dann erneut.",
@@ -27415,6 +27412,7 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "changeFailed": "Automatisches Schließen konnte nicht geändert werden. Versuche es erneut.",
         "badgeTooltip": "Orchestrierungs-Worker",
         "keepOpen": "Offen halten",
         "badge": "Worker",
@@ -28711,10 +28709,10 @@
       "draftsUnavailable": "Dieser Bereich kann erst verschoben werden, wenn Orca die gespeicherten Chat-Entwürfe geladen hat."
     },
     "claudeOldTerminalBanner": {
-      "title": "Dieses Terminal wurde vor Orcas Update für Claude-Konten geöffnet. Daher verwendet claude hier die Anmeldung von „Systemstandard“.",
+      "title": "Dieses Terminal wurde vor Orcas Update für Claude-Konten geöffnet. Daher verwendet claude hier die Claude-CLI-Anmeldung.",
       "dialogTitle": "Warum claude hier nicht das ausgewählte Konto verwendet",
       "dialogDescription": "Orca speichert jedes Claude-Konto jetzt in einem eigenen Ordner. In einem neuen Terminal verwendet claude das ausgewählte Konto.",
-      "dialogCause": "Bei Terminals, die vor diesem Update geöffnet wurden, gilt das nicht. Daher meldet sich claude hier mit den Anmeldedaten von „Systemstandard“ an. Ein neues Terminal öffnen, um das ausgewählte Konto zu verwenden."
+      "dialogCause": "Bei Terminals, die vor diesem Update geöffnet wurden, gilt das nicht. Daher verwendet claude hier die Claude-CLI-Anmeldung. Ein neues Terminal öffnen, um das ausgewählte Konto zu verwenden."
     },
     "claudeDiffPanelNotice": {
       "title": "Claude Code kann in breiten Terminals ein eigenes Diff-Panel neben dem Chat öffnen. Dieses Panel gehört zu Claude, nicht zu Orca.",
@@ -28777,6 +28775,8 @@
       "count": "{{count}} laufende Terminals"
     },
     "restartedInputNotSent": "Das Terminal wurde während der Eingabe neu gestartet. Daher hat es möglicherweise einen Teil der Eingabe nicht erhalten. Die neue Shell prüfen, bevor die Eingabe wiederholt wird.",
+    "typedTextMayBeLost": "Ein Teil deiner Eingabe hat das Terminal möglicherweise nicht erreicht.",
+    "orcaReconnecting": "Verbindet neu…",
     "typingBeforeStartNotSent": "Einige Tasteneingaben während des Terminalstarts wurden nicht gesendet.",
     "recentImages": {
       "pasted": "Eingefügtes Bild",
@@ -28996,7 +28996,6 @@
       "adcTitle": "gcloud-Anmeldedaten",
       "environment": "Umgebung",
       "googleLogin": "Google-Anmeldung",
-      "expired": "Abgelaufen",
       "expiredUnused": "Abgelaufen am {{date}} · nicht gespeichert",
       "expiredOn": "Abgelaufen am {{date}}",
       "signInAgain": "Erneut anmelden",
@@ -29088,20 +29087,15 @@
     "claude": {
       "added": "Konto hinzugefügt. Das Konto auswählen, um es beim nächsten Start von Claude zu verwenden.",
       "nextLaunch": "{{value0}} → {{value1}}. Das nächste Claude-Terminal, das du startest, verwendet dieses Konto. Laufende Claude-Terminals behalten ihr Konto.",
-      "systemDefault": "Systemstandard",
       "unnamedAccount": "Claude-Konto",
-      "systemDefaultNamed": "Systemstandard: {{value0}}",
       "systemDefaultMissingSignIn": "Keine Claude-Anmeldung für {{value0}} gefunden.",
       "systemDefaultExpiredSignIn": "Die Claude-Anmeldung für {{value0}} erfordert eine erneute Anmeldung.",
-      "systemDefaultSignInHelp": "In einem neuen Terminal für {{value0}} claude auth login ausführen und dann die Nutzung aktualisieren.",
-      "systemDefaultIsSaved": "Der Systemstandard ist als {{value0}} angemeldet; dieses Konto ist auch gespeichert. Eine frühere Orca-Version hat diese Anmeldung möglicherweise dorthin kopiert. Falls dies nicht die eigene Anmeldung ist, „Systemstandard“ auswählen und claude /login ausführen.",
+      "systemDefaultIsSaved": "Die Claude-CLI-Anmeldung ist als {{value0}} angemeldet; dieses Konto ist auch gespeichert. Eine frühere Orca-Version hat diese Anmeldung möglicherweise dorthin kopiert. Falls dies nicht die eigene Anmeldung ist, „Claude-CLI-Anmeldung“ auswählen und claude /login ausführen.",
       "systemDefaultIsSavedDismiss": "Ausblenden",
       "signInRequired": "Erneute Anmeldung erforderlich, um dieses Konto zu verwenden",
-      "signInAgain": "Erneut anmelden",
       "usageSignInLabel": "Erneut anmelden",
       "usageSignInMessage": "Für dieses Konto ist eine erneute Anmeldung erforderlich.",
       "signIn": "Anmelden",
-      "moreSignInOptions": "Weitere Anmeldeoptionen",
       "copySignInLink": "Stattdessen Anmeldelink kopieren",
       "signInLinkCopyFailed": "Der Link konnte nicht kopiert werden.",
       "switchSessions": {
@@ -29173,14 +29167,15 @@
       "organizationSuffix": "Organisation ···{{suffix}}",
       "personalOrganization": "Persönlich",
       "signedInAsOther": "Stattdessen als {{value0}} angemeldet. Melde dich erneut an, um dieses Konto zu verwenden",
-      "signedInAsOtherInfo": "Handlungsbedarf · Stattdessen als {{value0}} angemeldet",
-      "signedInAsOtherShort": "Stattdessen als {{value0}} angemeldet"
+      "signedInAsOtherShort": "Stattdessen als {{value0}} angemeldet",
+      "systemDefaultSignInSteps": "Führe dies in einem neuen Terminal auf {{value0}} aus und aktualisiere dann die Nutzung."
     },
     "codex": {
       "usageSignInLabel": "Abgemeldet",
       "usageSignInMessage": "Anmelden, um die Nutzung zu sehen.",
       "usageSignInSettingsMessage": "Zum Anmelden Einstellungen → Konten bei KI-Anbietern öffnen.",
-      "signInAgain": "Erneut anmelden"
+      "signInAgain": "Erneut anmelden",
+      "signInBeforeSessions": "Melde dich erneut an, bevor du neue Codex-Sitzungen startest."
     },
     "managedData": {
       "description": "Diesen Befehl auf dem Orca-Host ausführen. Deine Auswahl gilt dort für neue explizite Starts. Direkte SSH-Weiterleitungen und WSL-Starts auf Windows-Hosts verwenden eigene Anmeldedaten.",
@@ -29188,7 +29183,6 @@
       "add": "Einrichtungsbefehl kopieren",
       "refresh": "Konten aktualisieren",
       "upgrade": "Falls keine Konten angezeigt werden, den Orca-Host aktualisieren oder neu starten.",
-      "system": "Systemstandard",
       "remove": "Entfernen",
       "removeTitle": "Verwaltetes Konto entfernen?",
       "removeFilesInUse": "Ein anderes Programm verwendet noch Dateien dieses Kontos. Schließe es und versuche es erneut.",
@@ -29196,7 +29190,8 @@
       "removeOpenCodeTerminalHistory": "Unterhaltungen aus OpenCode-Terminals dieses Kontos werden gelöscht.",
       "systemHistory": "OpenCode speichert sie dann im lokalen Verlauf dieses Computers.",
       "removeDescription": "Zuerst die Agenten stoppen, die dieses Profil verwenden. Beim Entfernen werden die gespeicherten Anmeldedaten und Gesprächsdaten gelöscht. Die Systemanmeldung bleibt unverändert.",
-      "cancel": "Abbrechen"
+      "cancel": "Abbrechen",
+      "system": "Systemstandard"
     },
     "hostSignIn": {
       "pasteCodeHelp": "Nach der Anmeldung wird auf der Seite ein Code angezeigt. Diesen hier einfügen.",
@@ -29219,7 +29214,7 @@
     },
     "remoteCodexAddFailed": "Für {{value0}} konnte kein Codex-Konto hinzugefügt werden.",
     "selection": {
-      "claudeRemoteWslDefaultUnavailable": "Die WSL-Umgebung dieses Hosts lässt sich von hier aus noch nicht auf den Systemstandard zurücksetzen.",
+      "claudeRemoteWslDefaultUnavailable": "Die WSL-Umgebung dieses Hosts lässt sich von hier aus noch nicht auf die Claude-CLI-Anmeldung zurücksetzen.",
       "claudeSwitchesHostOnly": "Wechselt das Konto nur auf dem Host. WSL behält sein aktuelles Claude-Konto.",
       "claudeWslLanesNotReset": "WSL-Claude-Konten lassen sich von hier aus noch nicht zurücksetzen.",
       "codexSystemDefaultIncludingWsl": "Die Codex-Anmeldung für {{value0}} verwenden, einschließlich WSL.",
@@ -29242,11 +29237,11 @@
       "handle": "{{account}} neu anordnen",
       "moveDown": "Nach unten verschieben",
       "moveUp": "Nach oben verschieben",
-      "saveFailed": "Die Kontoreihenfolge konnte nicht gespeichert werden"
+      "saveFailed": "Die Kontoreihenfolge konnte nicht gespeichert werden",
+      "drag": "Ziehen, um die Priorität festzulegen"
     },
     "automaticSwitchReason": {
-      "noOtherAccount": "Das Kontingent von {{agent}} ist erschöpft. Du hast nur ein {{agent}}-Konto gespeichert, daher gibt es keines zum Wechseln.",
-      "noOtherCodexAccount": "Das Kontingent von {{agent}} ist erschöpft und es gibt kein anderes gespeichertes {{agent}}-Konto zum Wechseln. Der automatische Wechsel nutzt nur in Orca gespeicherte Konten als Ziel, nicht „Systemstandard“.",
+      "noOtherAccount": "Das Kontingent von {{agent}} ist erschöpft. Orca konnte kein anderes gespeichertes {{agent}}-Konto zum Wechseln finden.",
       "allCoolingDown": "Alle gespeicherten {{agent}}-Konten sind erschöpft. Dieser Chat fährt fort, sobald eines zurückgesetzt wird.",
       "allCoolingDownModel": "Alle gespeicherten {{agent}}-Konten haben kein Kontingent mehr für {{model}}. Dieser Chat fährt fort, sobald eines zurückgesetzt wird.",
       "allCoolingDownUnnamedModel": "Alle gespeicherten {{agent}}-Konten haben kein Kontingent mehr für dieses Modell. Dieser Chat fährt fort, sobald eines zurückgesetzt wird.",
@@ -29260,13 +29255,16 @@
     "automaticSwitch": {
       "saveFailed": "Automatischer Kontowechsel konnte nicht gespeichert werden",
       "title": "Konten automatisch wechseln",
-      "codexSystemDefaultNote": "Der automatische Wechsel nutzt nur in Orca gespeicherte Konten als Ziel."
+      "offForOne": "Aus für {{value0}}",
+      "offForTwo": "Aus für {{value0}} und {{value1}}",
+      "offForMany": "Aus für {{value0}} Anbieter"
     },
     "pause": {
-      "pause": "Konto für den automatischen Wechsel pausieren",
-      "resume": "Konto wieder in den automatischen Wechsel einbeziehen",
       "badge": "Pausiert",
-      "badgeTooltip": "Für den automatischen Wechsel pausiert"
+      "badgeTooltip": "Für den automatischen Wechsel pausiert",
+      "pauseSwitching": "Vom automatischen Wechsel pausieren",
+      "resumeSwitching": "Automatischen Wechsel fortsetzen",
+      "inUse": "In Verwendung, vom automatischen Wechsel pausiert"
     },
     "rowMenu": {
       "moreActions": "Weitere Aktionen",
@@ -29341,6 +29339,20 @@
     },
     "usage": {
       "otherAccount": "Anderes Konto"
+    },
+    "cliLogin": {
+      "add": "Zu Orca hinzufügen",
+      "addHint": "Melde dich noch einmal an, damit der automatische Wechsel dieses Konto nutzen kann.",
+      "name": "{{agent}}-CLI-Anmeldung",
+      "here": "Anmeldung dieses Rechners, nicht in Orca gespeichert",
+      "hereSaved": "Anmeldung dieses Rechners, auch in Orca gespeichert",
+      "hereSignedOut": "Anmeldung dieses Rechners, abgemeldet",
+      "onHost": "Anmeldung auf {{host}}, nicht in Orca gespeichert",
+      "onHostSaved": "Anmeldung auf {{host}}, auch in Orca gespeichert",
+      "onHostSignedOut": "Anmeldung auf {{host}}, abgemeldet",
+      "signIn": "Anmelden",
+      "hereOnly": "Anmeldung dieses Rechners",
+      "onHostOnly": "Anmeldung auf {{host}}"
     }
   },
   "fileSearch": {
@@ -30122,6 +30134,7 @@
       "whyHost": "Die Arbeit läuft dann in Linux, direkt bei deinen Dateien, sodass Terminals, Git und Dateiänderungen schneller und zuverlässiger sind. Deine Projekte ändern sich nicht.",
       "staysUsable": "Du kannst diese Projekte in der Zwischenzeit weiter von Windows aus nutzen.",
       "projects": "Projekte in {{distro}}",
+      "inParts": "Zusammen enthalten diese Projekte zu viel für einen Umzug. Verschiebe zuerst die ausgewählten, dann die anderen.",
       "folderBadge": "Ordner",
       "notMoving": "Wird nicht verschoben",
       "checking": "Ausgewählte Projekte werden geprüft…",
@@ -30347,6 +30360,12 @@
       "pathConflictUnnamed": "Das Verschieben von Projekten auf den {{distro}}-Host ist pausiert: Ein Projekt ist bereits als anderes Projekt auf dem Host vorhanden. Entferne eines davon und wähle dann „Erneut prüfen“.",
       "autoMovedNotice": "Orca hat deine {{distro}}-Projekte auf den zugehörigen WSL-Host verschoben, während du weg warst.",
       "autoMovedNoticeDetail": "Sie werden jetzt vom Host geöffnet. In der Seitenleiste sind sie unter „Auf WSL-Hosts verschoben“ aufgeführt.",
+      "autoMovedPartNotice": "Orca hat einige deiner {{distro}}-Projekte auf den zugehörigen WSL-Host verschoben, während du weg warst.",
+      "autoMovedPartNoticeDetail": "Zusammen enthalten sie zu viel für einen Umzug.",
+      "autoMovedPartNoticeNext_one": "Orca versucht es mit dem anderen, wenn du das nächste Mal weg bist.",
+      "autoMovedPartNoticeNext_other": "Orca versucht es mit den anderen {{count}}, wenn du das nächste Mal weg bist.",
+      "movedPartNotice": "Einige deiner {{distro}}-Projekte wurden auf den zugehörigen WSL-Host verschoben.",
+      "movedPartNoticeNext": "Um die anderen zu verschieben, wähle in den Einstellungen beim {{distro}}-Host „Projekte verschieben“.",
       "autoMovedNoticeOk": "OK",
       "autoStoppedNotice": "Orca verschiebt deine {{distro}}-Projekte nicht mehr von selbst.",
       "autoStoppedNoticeDetail": "Prüfe den {{distro}}-Host in den Einstellungen und wähle dann „Erneut prüfen“.",
@@ -35920,7 +35939,7 @@
         "removeTitle": "{{name}} aus {{place}} entfernen?",
         "removeNote": "Durch das Entfernen werden neue Aufgaben aus {{service}} gestoppt und die Zugangsdaten von {{host}} gelöscht. Die App in {{service}} wird nicht gelöscht.",
         "removeConfirm": "Entfernen",
-        "howToAsk": "Sende eine Direktnachricht an <code>{{name}}</code> oder erwähne <code>@{{name}}</code> in einer Gruppe, um einen Thread zu starten. Antworte im Thread, um fortzufahren.",
+        "howToAsk": "Sende eine Direktnachricht an <code>{{name}}</code> oder erwähne <code>@{{name}}</code> in einer Gruppe. Antworte auf die Nachrichten des Bots, um fortzufahren.",
         "appSettings": "{{service}}-App-Einstellungen",
         "exportDiagnostics": "Diagnosedaten exportieren",
         "listensLocal": "Lauscht, solange auf {{host}} kein Ruhezustand aktiv ist.",
@@ -36175,8 +36194,8 @@
         "failedNext": "Es ist nichts verloren. Versuche es erneut, um dort weiterzumachen. Wenn es weiter fehlschlägt, trenne die Verbindung und richte {{name}} neu ein."
       },
       "prepare": {
-        "seen": "So sehen ihn andere in Teams.",
-        "check": "Prüfe zuerst Name und Bild. Spätere Änderungen brauchen wieder deinen Teams-Admin."
+        "seen": "In Teams sehen andere diesen Namen, nicht dieses Bild.",
+        "check": "Prüfe zuerst den Namen. Eine spätere Änderung braucht wieder deinen Teams-Admin."
       },
       "done": {
         "title": "{{name}} ist in Teams",
@@ -36275,16 +36294,16 @@
       "itsMe": {
         "title": "Verbinde dein Microsoft-Konto",
         "why": "damit deine Bots dich in Teams erkennen",
-        "which": "Melde dich mit dem Konto an, das du in Teams bei der Firma nutzt, bei der du auf „It’s me“ gedrückt hast. Es wird mit deinem Orca-Konto verknüpft.",
-        "again": "Jedes „It’s me“ gilt einmal und zehn Minuten lang. Drücke in Teams noch einmal darauf.",
+        "which": "Melde dich mit dem Konto an, das du in Teams bei der Firma nutzt, bei der du auf „Link Orca account“ gedrückt hast. Es wird mit deinem Orca-Konto verknüpft.",
+        "again": "Jede Schaltfläche „Link Orca account“ gilt einmal und zehn Minuten lang. Drücke in Teams noch einmal darauf.",
         "goBack": "Geh zurück zu Teams und frag noch einmal.",
         "done": "Dein Microsoft-Konto ist verbunden"
       },
       "update": {
         "button": "In Teams aktualisieren",
-        "old": "In Teams steht noch der alte Name oder das alte Bild von {{name}}.",
+        "old": "In Teams steht noch der alte Name von {{name}}.",
         "title": "{{name}} in Teams aktualisieren",
-        "how": "Teams zeigt noch den alten Namen und das alte Bild. Dein Teams-Admin aktualisiert sie mit dieser Datei.",
+        "how": "Teams zeigt noch den alten Namen. Dein Teams-Admin aktualisiert ihn mit dieser Datei.",
         "message": "Bitte aktualisiere den Assistenten {{name}} im Teams Admin Center: Öffne ihn unter „Apps verwalten“, wähle „Datei hochladen“ und dann die angehängte Datei.",
         "addAgain": "Entferne {{name}} nach der Aktualisierung aus jedem Team und füge ihn wieder hinzu. Sonst sieht er frühere Nachrichten in Threads womöglich nicht mehr."
       },
@@ -37349,7 +37368,7 @@
     "codexAppServerTimedOut": "Die codex app-server-Sitzung hat {{limit}} überschritten.",
     "codexNoSignInLink": "Codex hat keinen Anmeldelink zurückgegeben.",
     "codexLoginWithoutEmail": "Die Codex-Anmeldung wurde abgeschlossen, aber Orca konnte die E-Mail-Adresse des Kontos nicht ermitteln.",
-    "codexCustomProviderPinned": "Orca kann kein Codex-OAuth-Konto hinzufügen, solange ~/.codex/config.toml den benutzerdefinierten Provider {{provider}} festlegt. Verwende für diesen Provider weiterhin das systemstandardmäßige Konto oder entferne model_provider (oder setze es auf \"openai\"), bevor du ein OAuth-Konto hinzufügst. Orca hat deine Konfiguration unverändert gelassen.",
+    "codexCustomProviderPinned": "Orca kann kein Codex-OAuth-Konto hinzufügen, solange ~/.codex/config.toml den benutzerdefinierten Provider {{provider}} festlegt. Verwende für diesen Provider weiterhin die Codex-CLI-Anmeldung oder entferne model_provider (oder setze es auf \"openai\"), bevor du ein OAuth-Konto hinzufügst. Orca hat deine Konfiguration unverändert gelassen.",
     "claudeCommandExited": "Der Claude-Befehl wurde mit Code {{code}} beendet.",
     "claudeCommandExitedWithoutCode": "Der Claude-Befehl wurde mit unbekanntem Code beendet.",
     "claudeSignInDenied": "Die Claude-Anmeldung wurde abgelehnt. Versuche es bitte erneut.",
@@ -37454,8 +37473,8 @@
     "finishedUnread": "Agent fertig · Ungelesen",
     "delete": "Thread löschen",
     "deleteTitle": "Thread „{{title}}“ löschen?",
-    "deleteClosed": "Der Thread wird aus der Seitenleiste entfernt. Gespeicherte Sitzungen und Dateien im Arbeitsbereich bleiben erhalten.",
-    "deleteOpen": "Der Bereich wird geschlossen, laufende Agenten werden gestoppt und der Thread wird aus der Seitenleiste entfernt. Gespeicherte Sitzungen und Dateien im Arbeitsbereich bleiben erhalten.",
+    "deleteClosed": "Entfernt den Thread aus der Seitenleiste. Gespeicherte Sitzungen und Dateien bleiben erhalten.",
+    "deleteOpen": "Schließt den Bereich und stoppt laufende Agenten. Gespeicherte Sitzungen und Dateien bleiben erhalten.",
     "changed": "Der Thread hat sich geändert. Versuche es erneut.",
     "stopUnconfirmed": "Der Stopp des Agenten konnte nicht bestätigt werden. Versuche erneut, den Thread zu löschen.",
     "closeError": "Der Thread konnte nicht geschlossen werden.",
@@ -37464,8 +37483,9 @@
     "deleteCountMenu": "{{count}} Threads löschen",
     "deleteCount": "{{count}} Threads löschen",
     "deleteCountTitle": "{{count}} Threads löschen?",
-    "deleteWorkspace": "Alle Tabs werden geschlossen, laufende Aufgaben beendet und nicht gesendete Nachrichten verworfen. Gespeicherte Sitzungen bleiben erhalten.",
-    "filesKept": "Hier erstellte Dateien bleiben erhalten.",
+    "deleteWorkspace": "Schließt Tabs und stoppt laufende Aufgaben. Gespeicherte Sitzungen bleiben erhalten.",
+    "deleteWorkspaceUnknownDrafts": "Schließt Tabs, stoppt laufende Aufgaben und verwirft nicht gesendete Nachrichten. Gespeicherte Sitzungen bleiben erhalten.",
+    "filesKept": "Dateien bleiben erhalten.",
     "showFiles": "Dateien anzeigen",
     "filesStayOnHost": "Dateien auf {{hosts}} bleiben erhalten.",
     "doneError": "Der Thread-Status konnte nicht gespeichert werden.",

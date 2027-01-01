@@ -1,13 +1,10 @@
 import { lstat, readFile } from 'node:fs/promises'
 import { iterateNulDelimitedFields } from '#shared/git/commands/nul-delimited-fields'
 import { isShowRefNoMatchError } from '#shared/git/refs/git-show-ref-no-match'
-import {
-  filePreviewForPath,
-  isRasterImageOrPdfPath
-} from '../../../../shared/file-preview/file-preview-kind'
-import { hasPdfHeader, isBinaryBuffer } from '../../../../shared/file-preview/binary-buffer'
-import { isMissingGitBlobPath } from '../../../../shared/git/diff/git-blob-absence'
-import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
+import { filePreviewForPath, isRasterImageOrPdfPath } from '#shared/file-preview/file-preview-kind'
+import { hasPdfHeader, isBinaryBuffer } from '#shared/file-preview/binary-buffer'
+import { isMissingGitBlobPath } from '#shared/git/diff/git-blob-absence'
+import { readGitCommandFailureStderr } from '#shared/git/commands/git-command-failure-text'
 
 import {
   type GitRuntimeOptions,
@@ -21,7 +18,7 @@ import { isMaxBufferOverflowError } from '../../command-runner/process-capture/m
 import { MAX_GIT_SHOW_BYTES } from '../git-show-max-bytes'
 import { gitReportedPath, literalPathspec } from '../git-pathspec'
 import { hasTextconvDriver, isImageOrPdfPreviewPath } from './textconv-driver'
-import type { GitDiffEncodingOptions } from '../../../../shared/git/diff/git-diff-encoding'
+import type { GitDiffEncodingOptions } from '#shared/git/diff/git-diff-encoding'
 import { readModifiedDiskBaseline, type ModifiedDiskBaseline } from './modified-disk-baseline'
 import { decodeGitDiffUtf16Text, decodeLegacyGitDiffText } from './git-diff-text-encoding'
 import { tryReadGitBlobFromBatchPool } from './git-cat-file-batch-pool'

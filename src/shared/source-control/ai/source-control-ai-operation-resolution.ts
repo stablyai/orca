@@ -55,7 +55,7 @@ export type ResolvedSourceControlAiGenerationParams = {
   agentCommandOverride?: string
 }
 
-export type ResolvedSourceControlAiOperation = {
+type ResolvedSourceControlAiOperation = {
   enabled: boolean
   params: ResolvedSourceControlAiGenerationParams
   prCreationDefaults: Required<SourceControlAiPrCreationDefaults>

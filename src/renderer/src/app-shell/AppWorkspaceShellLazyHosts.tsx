@@ -113,7 +113,7 @@ export function SharedBotPendingPageHost(): React.JSX.Element | null {
  * Eager lightweight right-sidebar chrome shown while the full RightSidebar chunk resolves:
  * keeps header drag region, close button, resize handle, and panel-specific loading state interactive.
  */
-export function RightSidebarLoadingFallback({
+function RightSidebarLoadingFallback({
   layout,
   onResizingChange,
   onRetry

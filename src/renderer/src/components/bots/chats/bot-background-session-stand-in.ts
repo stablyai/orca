@@ -30,12 +30,12 @@ import {
 
 export const NO_BOT_BACKGROUND_SESSIONS: readonly StructuredTab[] = []
 
-export type BotStandInOwnership = {
+type BotStandInOwnership = {
   readonly snapshot: WindowOwnershipSnapshot
   readonly windowKey: string
 }
 
-export function currentBotStandInOwnership(): BotStandInOwnership {
+function currentBotStandInOwnership(): BotStandInOwnership {
   return {
     snapshot: getWindowOwnershipSnapshot(),
     windowKey: currentWindowKey()

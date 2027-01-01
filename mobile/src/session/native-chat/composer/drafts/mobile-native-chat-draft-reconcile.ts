@@ -26,14 +26,14 @@ export type UnconfirmedSend = {
   deadline: ReturnType<typeof setTimeout> | null
 }
 
-export type PendingImagePreviewEcho = NativeChatPendingSend & { images?: string[] }
+type PendingImagePreviewEcho = NativeChatPendingSend & { images?: string[] }
 
-export type SentImagePreview = {
+type SentImagePreview = {
   messageId: string
   images: string[]
 }
 
-export type LandedImagePreviewEcho = SentImagePreview & { pendingId: string }
+type LandedImagePreviewEcho = SentImagePreview & { pendingId: string }
 
 const SENT_IMAGE_PREVIEW_LIMIT = 32
 const SENT_IMAGE_PREVIEW_SESSION_LIMIT = 8
@@ -153,7 +153,8 @@ export function findLandedImagePreviewEchoes({
 
   // An invocation can match a short or a qualified caption. Bind the photo to the same send as its echo.
   for (const [index, entry] of entries.entries()) {
-    if (!entry.images?.length) {
+    // A refused photo has no row unless its own match found one.
+    if (!entry.images?.length || (entry.delivery === 'rejected' && !matches[index]?.retired)) {
       continue
     }
     const targetText = normalizeNativeChatUserText(entry.text)

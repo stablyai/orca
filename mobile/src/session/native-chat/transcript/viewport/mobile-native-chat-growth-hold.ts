@@ -102,6 +102,7 @@ export type MobileNativeChatHeldSnap<RenderItem, ResolveRow, Footer> = ChatRows 
   renderItem: RenderItem
   resolveRow?: ResolveRow
   layoutKey: string
+  turnEnds: number
 }
 
 export function sameMobileNativeChatHeldSnap<RenderItem, ResolveRow, Footer>(

@@ -7,8 +7,8 @@ import { isBranchNameValid } from '#shared/git/branch-switch-target'
 import { branchRefLabel } from '#shared/git/refs/branch-ref-label'
 import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 
-export const LOCAL_BRANCH_WINDOW = 50
-export const BRANCH_PICKER_ROW_LIMIT = 100
+const LOCAL_BRANCH_WINDOW = 50
+const BRANCH_PICKER_ROW_LIMIT = 100
 
 export type BranchPickerRow = {
   target: BranchSwitchTarget

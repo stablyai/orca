@@ -4,7 +4,7 @@ import {
   assertStructuredAgentResolutionCurrent,
   type StructuredAgentResolutionOperation
 } from '../../native-chat/agent-launch/structured-agent-command-resolution'
-import type { AgentSessionOptionChoice } from '../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionOptionChoice } from '#shared/agent-session/agent-session-wire'
 import {
   applyConfigModelEfforts,
   type acpSessionPublishHooks,
@@ -16,7 +16,7 @@ import {
   type AcpSessionStarted,
   type AcpSessionStartOptions
 } from '../protocol/acp-session-setup'
-import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import type { AntigravityChatAuthConfig } from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { AcpStructuredOptions } from '../options/acp-structured-options'
 import { acpConfiguredSelection } from '../options/acp-new-session-model'
 import type {

@@ -20,7 +20,7 @@ import {
 } from '../native-capabilities/bridge-back-swipe'
 import type { ConnectorLinkDeepLink } from '../../../../../src/shared/connectors/connector-return-link-url'
 
-export type BridgeInboundFramePort = {
+type BridgeInboundFramePort = {
   requests: BridgeClientRequests
   subscriptions: BridgeClientSubscriptions
   report: (diagnostic: BridgeRpcClientDiagnostic) => void

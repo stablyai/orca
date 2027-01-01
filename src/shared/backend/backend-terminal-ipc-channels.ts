@@ -60,8 +60,7 @@ export const DAEMON_MANAGEMENT_BACKEND_IPC_CHANNELS = [
   'pty:management:asyncIoHealth'
 ] as const
 
-export const DAEMON_MANAGEMENT_FOLDER_ACCESS_RESET_CHANNEL =
-  'pty:management:resetFolderAccess' as const
+const DAEMON_MANAGEMENT_FOLDER_ACCESS_RESET_CHANNEL = 'pty:management:resetFolderAccess' as const
 
 export const DAEMON_MANAGEMENT_IPC_CHANNELS = [
   ...DAEMON_MANAGEMENT_BACKEND_IPC_CHANNELS,

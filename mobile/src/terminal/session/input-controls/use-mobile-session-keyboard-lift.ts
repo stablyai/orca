@@ -1,14 +1,21 @@
 import type { MobileSessionGroups } from '../../../session/mobile-session-groups'
-import { useContext } from 'react'
-import { useKeyboardOcclusion } from '../../../platform/keyboard/keyboard-occlusion'
+import { useContext, type RefObject } from 'react'
+import type { HostInstance } from 'react-native'
+import { useOwnKeyboardOcclusion } from '../../../platform/keyboard/own-keyboard'
+import { MobileSessionColumnContext } from '../../../session/mobile-session-column'
 import { MobileSessionDockOverlapContext } from '../../../session/mobile-session-dock-overlap'
 import { hostOs } from '../../../platform/host-os'
 import { computeActiveTerminalKeyboardLift } from '../../keyboard/terminal-keyboard-avoidance-lift'
 
 // Read where the layout moves, so a keyboard change re-renders those views and not the whole session.
 // Expo edge-to-edge keeps window size on IME open; lift input from keyboard height without resizing the desktop PTY.
-export function useMobileSessionKeyboardLift(dockBottomInset: number): number {
-  const keyboardHeight = useKeyboardOcclusion()
+// `column` holds the fields it lifts for: a keyboard typing in a sheet or a panel beside it leaves it be.
+export function useMobileSessionKeyboardLift(
+  dockBottomInset: number,
+  column?: RefObject<HostInstance | null>,
+  ridesInside = false
+): number {
+  const keyboardHeight = useOwnKeyboardOcclusion(column, ridesInside)
   if (keyboardHeight <= 0) {
     return 0
   }
@@ -31,9 +38,11 @@ export function useMobileSessionContentKeyboardLift({
 }: Pick<MobileSessionGroups, 'tabState' | 'terminalState' | 'panes' | 'presentation'>) {
   const { activeHandle } = tabState
   const { terminalKeyboardMetrics } = terminalState
-  const keyboardLift =
-    useMobileSessionKeyboardLift(presentation.dockBottomInset) +
-    useContext(MobileSessionDockOverlapContext)
+  const keyboard = useMobileSessionKeyboardLift(
+    presentation.dockBottomInset,
+    useContext(MobileSessionColumnContext)
+  )
+  const keyboardLift = keyboard + useContext(MobileSessionDockOverlapContext)
   const activeTerminalKeyboardLift = computeActiveTerminalKeyboardLift({
     keyboardLift,
     metrics: activeHandle ? terminalKeyboardMetrics.get(activeHandle) : undefined,
@@ -44,5 +53,5 @@ export function useMobileSessionContentKeyboardLift({
       panes.terminalFrameRef.current?.height ??
       0
   })
-  return { keyboardLift, activeTerminalKeyboardLift }
+  return { keyboard, keyboardLift, activeTerminalKeyboardLift }
 }

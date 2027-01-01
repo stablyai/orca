@@ -13,6 +13,8 @@ export type BrowserProfileSiteStore<Entry> = {
     site: string,
     change: (current: Entry | undefined) => Entry | null
   ) => void
+  /** False while a change is only in memory. */
+  isSaved: () => boolean
   list: (profileId: string) => [site: string, entry: Entry][]
   forget: (profileId: string) => void
 }
@@ -147,6 +149,7 @@ export function createBrowserProfileSiteStore<Entry>({
         }
         return { ...stored, [profileId]: sites }
       }),
+    isSaved: () => !waiting?.changes.length && !cached?.unsaved,
     list: (profileId) =>
       Object.entries(load()[profileId] ?? {}).sort(([a], [b]) => a.localeCompare(b)),
     forget: (profileId) =>

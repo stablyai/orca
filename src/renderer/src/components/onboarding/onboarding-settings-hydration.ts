@@ -8,7 +8,7 @@ import {
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 
-export type OnboardingSettingsHydrationUpdate = {
+type OnboardingSettingsHydrationUpdate = {
   settingsHydrated: boolean
   theme?: GlobalSettings['theme']
   selectedAgent?: TuiAgent

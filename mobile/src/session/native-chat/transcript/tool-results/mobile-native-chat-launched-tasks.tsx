@@ -74,7 +74,7 @@ function sameFields(a: Fields, b: Fields): boolean {
 const MobileNativeChatLaunchedTasksContext = createContext<LaunchedTasksStore | null>(null)
 
 /** Each step's newest task, by its call id: a resumed task replaces its older record. */
-export function mobileNativeChatLaunchedTasks(rows: readonly NativeChatMessage[]): LaunchedTasks {
+function mobileNativeChatLaunchedTasks(rows: readonly NativeChatMessage[]): LaunchedTasks {
   let tasks: Map<string, NativeChatBackgroundTaskBlock> | null = null
   for (const row of rows) {
     for (const entry of rowLaunchedTaskEntries(row.blocks)) {

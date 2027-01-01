@@ -6,7 +6,7 @@ import {
   CONNECTOR_WAKE_CLOSE_CODE,
   ConnectorWakeOfferSchema
 } from '../../../cloud/packages/connector-contract/src/wake-messages'
-import { mainSessionFetch } from '../network/main-session-fetch'
+import { cloudSessionFetch, mainSessionFetch } from '../network/main-session-fetch'
 import type { OrcaCloudWakeToken } from '../orca-profiles/cloud-session/profile-cloud-session-exchange'
 import { OrcaCloudRequestError } from '../orca-profiles/cloud-auth/profile-cloud-client'
 import {
@@ -166,7 +166,7 @@ export class InviteWake {
       url: `${this.deps.origin}${path}`,
       machineId,
       schema,
-      fetchImpl: this.deps.fetchImpl ?? mainSessionFetch
+      fetchImpl: this.deps.fetchImpl ?? cloudSessionFetch
     })
     return result
   }

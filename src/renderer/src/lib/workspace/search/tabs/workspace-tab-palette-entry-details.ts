@@ -31,7 +31,7 @@ import {
 } from './workspace-tab-search-types'
 
 /** What the tabs of one workspace share when they are described. */
-export type WorktreeTabScope = WorkspaceTabBuildScope & {
+type WorktreeTabScope = WorkspaceTabBuildScope & {
   worktree: Worktree
   repoName: string
   worktreeName: string

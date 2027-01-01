@@ -7,8 +7,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
-import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
+import type { CodexManagedAccount } from '#shared/agent-accounts/managed-account-types'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import {
   createManagedAuth,

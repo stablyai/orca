@@ -1,6 +1,6 @@
 import { AGENT_TUI_CLEAR_INPUT_LINE } from './agent-tui-input-clear'
 
-export type AgentTuiCommandWriteOutcome = 'accepted' | 'rejected' | 'unknown'
+type AgentTuiCommandWriteOutcome = 'accepted' | 'rejected' | 'unknown'
 
 export const AGENT_TUI_COMMAND_KEY_INTERVAL_MS = 16
 

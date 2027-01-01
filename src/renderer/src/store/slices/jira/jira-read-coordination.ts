@@ -27,7 +27,7 @@ export type SharedJiraSummaryRequest = InflightJiraReadRequest<JiraIssue | null>
   subscribers: number
 }
 
-export type JiraReadIdentity = {
+type JiraReadIdentity = {
   contextKey: string
   cachePrefix: string | null
   explicitSource: boolean

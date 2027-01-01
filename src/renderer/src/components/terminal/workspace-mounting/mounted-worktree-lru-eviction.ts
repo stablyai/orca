@@ -1,5 +1,5 @@
 import { useAppStore } from '../../../store/index'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { isEvictionExemptTerminalTab } from '../../terminal-pane/parking/retention/terminal-eviction-exempt-tabs'
 import {
   getTerminalPaneSplitMountLeaseTabIds,

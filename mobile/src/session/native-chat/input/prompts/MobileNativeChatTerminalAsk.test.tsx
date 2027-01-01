@@ -26,8 +26,9 @@ vi.mock('lucide-react-native', () => ({
 vi.mock('../../../../components/mermaid/MermaidDiagram', () => ({
   MermaidDiagram: 'MermaidDiagram'
 }))
-// Remote images fade in on Reanimated, which this renderer can't load.
+// Remote images and the copy icon move on Reanimated, which this renderer can't load.
 vi.mock('../../../../components/motion/ImageFadeIn', () => ({ ImageFadeIn: () => null }))
+vi.mock('../../../../components/motion/ControlSwap', () => ({ ControlSwap: () => null }))
 vi.mock('../../../../files/media/presentation/MobileImageViewer', () => ({
   MobileImageViewer: 'MobileImageViewer'
 }))

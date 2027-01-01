@@ -19,7 +19,7 @@ const PERSISTED_REVIEW_STEP_IDS = new Set<ReviewStepId>(['notes', 'pr-view', 'sh
 const VISITED_REVIEW_STEPS_STORAGE_KEY = 'orca.featureWall.visitedReviewSteps.v1'
 const COMPLETED_REVIEW_STEPS_STORAGE_KEY = 'orca.featureWall.completedReviewSteps.v1'
 
-export function normalizeFeatureWallVisitedWorkflows(value: unknown): FeatureWallWorkflowId[] {
+function normalizeFeatureWallVisitedWorkflows(value: unknown): FeatureWallWorkflowId[] {
   if (!Array.isArray(value)) {
     return []
   }
@@ -32,7 +32,7 @@ export function normalizeFeatureWallVisitedWorkflows(value: unknown): FeatureWal
   return [...seen]
 }
 
-export function normalizeFeatureWallVisitedAgentSteps(value: unknown): AgentsStepId[] {
+function normalizeFeatureWallVisitedAgentSteps(value: unknown): AgentsStepId[] {
   if (!Array.isArray(value)) {
     return []
   }
@@ -45,7 +45,7 @@ export function normalizeFeatureWallVisitedAgentSteps(value: unknown): AgentsSte
   return [...seen]
 }
 
-export function normalizeFeatureWallVisitedWorkbenchSteps(value: unknown): WorkbenchStepId[] {
+function normalizeFeatureWallVisitedWorkbenchSteps(value: unknown): WorkbenchStepId[] {
   if (!Array.isArray(value)) {
     return []
   }
@@ -58,7 +58,7 @@ export function normalizeFeatureWallVisitedWorkbenchSteps(value: unknown): Workb
   return [...seen]
 }
 
-export function normalizeFeatureWallVisitedReviewSteps(value: unknown): ReviewStepId[] {
+function normalizeFeatureWallVisitedReviewSteps(value: unknown): ReviewStepId[] {
   if (!Array.isArray(value)) {
     return []
   }

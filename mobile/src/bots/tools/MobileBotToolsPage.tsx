@@ -30,7 +30,6 @@ import { readAcrossReconnect } from '../../transport/rpc/read-across-reconnect'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useRouteRelaysCapability } from '../../worktree/execution-hosts/workspace-server-context'
 import { botAgentLabel } from '../core/mobile-bot-sheet-copy'
-import { MobileBotSettingsOffline } from '../settings/MobileBotSettingsOffline'
 import { botToolsListRead, type PhoneOwnTool } from './bot-tool-operations'
 import {
   botToolAppName,
@@ -44,6 +43,7 @@ import { MobileBotHostMcpServersRow } from './MobileBotHostMcpServersRow'
 import { MobileBotToolPage } from './MobileBotToolPage'
 import { useBotToolsPage, type PhoneBotTools } from './use-bot-tools-page'
 import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
+import { RouteOfflineBanner } from '../../components/host-connection/RouteOfflineBanner'
 
 function toolsLine(
   tools: PhoneBotTools | null,
@@ -123,7 +123,11 @@ export function MobileBotToolsPage(props: {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const mcpServersRelayed = useRouteRelaysCapability(MCP_SERVERS_RUNTIME_CAPABILITY)
-  const banner = <MobileBotSettingsOffline hostName={props.hostName} client={props.client} />
+  const banner = (
+    <RouteOfflineBanner
+      host={{ name: props.hostName, client: props.client, online: props.online }}
+    />
+  )
   const page = useBotToolsPage(props.client, props.bot.id, 'all', props.reads)
   const [opened, setOpened] = useState<Opened | null>(null)
   const [adding, setAdding] = useState(false)

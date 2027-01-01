@@ -2,7 +2,7 @@
 // right against both halves.
 import React, { useLayoutEffect, useRef, useState } from 'react'
 import { useIntlLocale } from '@/i18n/use-translate'
-import { middleEllipsis } from '../../../../../shared/text/middle-ellipsis'
+import { middleEllipsis } from '#shared/text/middle-ellipsis'
 
 let measureContext: CanvasRenderingContext2D | null | undefined
 

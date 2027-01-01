@@ -98,7 +98,7 @@ function stepCadence(
   return cadence
 }
 
-export function pollDelayMs(
+function pollDelayMs(
   cadence: Cadence,
   state: PRInfo['state'],
   checksStatus: PRInfo['checksStatus'] | undefined,

@@ -3,8 +3,8 @@ import {
   isPosixAbsolutePath,
   isWindowsAbsolutePathLike,
   relativePathInsideRoot
-} from '../../../shared/file-access/cross-platform-path'
-import { isWslUncPath, joinWslUncGitPath } from '../../../shared/file-access/wsl-paths'
+} from '#shared/file-access/cross-platform-path'
+import { isWslUncPath, joinWslUncGitPath } from '#shared/file-access/wsl-paths'
 
 function stripTrailingSeparators(path: string): string {
   return path.replace(/[\\/]+$/, '')

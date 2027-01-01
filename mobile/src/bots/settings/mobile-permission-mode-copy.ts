@@ -16,7 +16,7 @@ export function mobilePermissionModeLabel(mode: AgentChatPermissionMode, t: Tran
   }
 }
 
-export function mobilePermissionModeDescription(
+function mobilePermissionModeDescription(
   mode: AgentChatPermissionMode,
   agent: string,
   t: Translate

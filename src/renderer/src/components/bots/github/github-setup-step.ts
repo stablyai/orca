@@ -4,7 +4,7 @@ import type { ConnectorConnectView } from '@/lib/connector-connect-state'
 import type { ConnectorGitHubInstallation } from '#shared/connector-bot-github-contract'
 
 /** Each step follows from the cloud's state and the connect trip. */
-export type BotGitHubSetupStep =
+type BotGitHubSetupStep =
   | { kind: 'checking' }
   | { kind: 'failed'; code: string }
   | { kind: 'connect'; error: string | null }

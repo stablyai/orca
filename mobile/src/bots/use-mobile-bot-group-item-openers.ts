@@ -22,6 +22,7 @@ import { openBotItemFile, type OpenBotItemFileOptions } from './items/bot-item-f
 import { openBotItemWorker } from './items/bot-item-worker-open'
 import { useOptionalRpcClientContext } from '../transport/connection/rpc-client-context-contract'
 import { useOpenBotHome } from './chats/use-open-bot-home'
+import { failToast } from '../components/feedback/fail-toast'
 
 export function useMobileBotGroupItemOpeners({
   client,
@@ -124,7 +125,7 @@ export function useMobileBotGroupItemOpeners({
           }
         },
         current,
-        showToast
+        showToast: (message) => failToast(showToast, message)
       })
     },
     file: (
@@ -142,7 +143,7 @@ export function useMobileBotGroupItemOpeners({
         worktreeId: botHomeWorktreeId(bot),
         shareViewer: bot.shareViewer,
         t,
-        toast: showToast,
+        toast: (message) => failToast(showToast, message),
         onRequestClose: onClose,
         current,
         ...options

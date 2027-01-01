@@ -1,5 +1,5 @@
 // Drains filled Feishu/Lark rows from Orca's shared journal reply outbox with bounded backoff retry.
-import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
+import type { JournalConnectorReplyRow } from '#shared/agent-session/journal/journal-connector-reply'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import {
   leaveLineOutdated,
@@ -7,6 +7,7 @@ import {
 } from '../external-conversations/external-conversation-leave-lines'
 import {
   drainLocalReplies,
+  isLocalDirectDeliveryId,
   localPostsSettled,
   localReplyText
 } from '../external-conversations/local-connector-replies'
@@ -15,7 +16,7 @@ import { dropStaleBindingReplies } from '../local-connectors/disconnect-replies'
 import { mapLarkActionError } from './lark-action-refs'
 import { resolveLarkDeliveryTarget, type ActiveLarkTurnUi } from './lark-bridge-delivery'
 import { isLarkQuotaExceededError } from './lark-http-transport'
-import { larkReplyAccount, parseLarkConversationExternalId } from './lark-message-text'
+import { larkReplyAccount } from './lark-message-text'
 import { LarkOutboxRetry } from './lark-outbox-retry'
 import { larkRequests, notePagedAnswers } from './lark-own-answers'
 import type { LarkReplyDrainerDeps } from './lark-reply-drainer-deps'
@@ -127,6 +128,7 @@ export class LarkReplyDrainer {
         page,
         async (first, ids) =>
           !(client.quotaPause?.() || this.deps.isBusy?.(first.conversation.externalId)) &&
+          !this.deps.awaitsEnd?.(first) &&
           this.drainTokens.get(appId) === token &&
           (leaveLineOutdated(
             { source: 'lark', externalId: first.conversation.externalId },
@@ -204,7 +206,10 @@ export class LarkReplyDrainer {
     const { externalId } = row.conversation
     const { stateStore, getBotNameForApp } = this.deps
     const markdown = localReplyText(row.fill, getBotNameForApp(appId))
-    const target = resolveLarkDeliveryTarget(stateStore, getBotNameForApp, appId, externalId)
+    const requests = larkRequests(row, deliveryIds)
+    // A later word on a request names no message itself, and more may have joined its turn since.
+    const asked = deliveryIds.some(isLocalDirectDeliveryId) ? requests.slice(0, 1) : deliveryIds
+    const target = resolveLarkDeliveryTarget(stateStore, getBotNameForApp, appId, externalId, asked)
     if (!target) {
       await this.deps.recallStatusCard(client, externalId, deliveryIds)
       return false
@@ -223,20 +228,13 @@ export class LarkReplyDrainer {
         target,
         fill: row.fill,
         markdown,
+        worksOn:
+          target.inStream && row.fill.outcome === 'quiet' && this.deps.work?.isUntold(externalId),
         replyInThreadDisabled: this.deps.replyInThreadDisabled,
         claimed,
-        requests: larkRequests(row, deliveryIds)
+        requests
       })
-      const containerId = parseLarkConversationExternalId(externalId)?.containerId
-      const thread = stateStore.findThread(appId, { threadId: containerId })
-      // The group refuses topics, so plain replies under the question carry the chat on.
-      if (
-        markdown !== null &&
-        thread?.unopened &&
-        this.deps.replyInThreadDisabled.has(`${appId}:${thread.chatId}`)
-      ) {
-        stateStore.upsertThread({ ...thread, unopened: undefined })
-      }
+      this.deps.work?.told(externalId)
       return markdown !== null
     } finally {
       claimed?.release()

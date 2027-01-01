@@ -29,6 +29,7 @@ import { slackCall } from './bot-slack-operations'
 import { ConnectorDefaultBotPage, useConnectorPeople } from './MobileConnectorAccountParts'
 import { connectorAccountErrorMessage, linearWorkspaceLabel } from './mobile-connector-account-copy'
 import type { PhoneLinearView } from './use-phone-connector-account'
+import { failToast } from '../../components/feedback/fail-toast'
 
 export function MobileBotLinearPage(props: {
   client: RpcClient | null
@@ -113,7 +114,8 @@ export function MobileBotLinearPage(props: {
             linearSetDefaultBot.interpret
           ).then(async (result) => {
             if (!result.ok) {
-              props.showToast(
+              failToast(
+                props.showToast,
                 connectorAccountErrorMessage('linear', result.error, hostName, t),
                 2400
               )
@@ -186,7 +188,11 @@ export function MobileBotLinearPage(props: {
       linearUnlink.interpret
     ).then((result) => {
       if (!result.ok) {
-        props.showToast(connectorAccountErrorMessage('linear', result.error, hostName, t), 2400)
+        failToast(
+          props.showToast,
+          connectorAccountErrorMessage('linear', result.error, hostName, t),
+          2400
+        )
       } else if (reconnect) {
         props.onSetUp(workspace.workspaceId, true)
       }

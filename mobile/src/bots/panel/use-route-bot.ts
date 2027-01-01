@@ -57,12 +57,15 @@ export function useRouteBot({
   connState,
   worktreeId,
   enabled,
+  active,
   hostKey
 }: {
   client: RpcClient | null
   connState: ConnectionState
   worktreeId: string
   enabled: boolean
+  /** Off while another screen covers the route and what it feeds: it keeps its last read, and reads again after. */
+  active: boolean
   /** The store key for the route's execution host (`hostBotsKey`). */
   hostKey: string
 }): RouteBot | null {
@@ -81,7 +84,7 @@ export function useRouteBot({
   const [itemReads, setItemReads] = useState(0)
   const previousScope = useRef(scope)
   const readRef = useRef<() => void>(() => {})
-  const ready = enabled && client !== null && connState === 'connected'
+  const ready = enabled && active && client !== null && connState === 'connected'
 
   useEffect(() => {
     if (!ready || !client) {

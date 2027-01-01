@@ -1,20 +1,20 @@
-import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import { nextAgentSessionFence } from '../../../../shared/agent-session/lifecycle/leases/agent-session-next-fence'
+import { agentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import { nextAgentSessionFence } from '#shared/agent-session/lifecycle/leases/agent-session-next-fence'
 import {
   agentSessionAccountHomesEqual,
   type AgentSessionAccountHome
-} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+} from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import {
   decodePersistedAgentSessionProviderHandleChain,
   type StructuredAgentId
-} from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+} from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import {
   stagedTargetSelectionsEqual,
   type AgentSessionHarnessSwitchRow,
   type AgentSessionProviderHandoff,
   type StructuredAgentSessionStagedTargetSelection
-} from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+} from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { withoutAgentSessionInstructionsKey } from './agent-session-instructions-receipt'
 
 export type AgentSessionProviderSwitchCommit = {

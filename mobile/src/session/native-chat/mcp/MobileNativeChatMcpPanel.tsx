@@ -1,4 +1,4 @@
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native'
+import { Pressable, ScrollView, Text, View } from 'react-native'
 import { ChevronRight, X } from 'lucide-react-native'
 import type {
   AgentSessionMcpOperation,
@@ -32,10 +32,11 @@ import { MobileNativeChatMcpPasteBox } from './MobileNativeChatMcpPasteBox'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { useSignInLinkCopy } from '../../../bots/tools/use-sign-in-link-copy'
 import { useHostUpdateNoticeTarget } from '../../../host-update-notice/HostUpdateNotice'
+import { WaitSpinner } from '../../../components/feedback/WaitSpinner'
 
 type McpAction = Exclude<AgentSessionMcpOperation, { action: 'status' }>
 
-export type MobileNativeChatMcpPanelProps = AgentSessionMcpPanelState & {
+type MobileNativeChatMcpPanelProps = AgentSessionMcpPanelState & {
   run: (operation: McpAction) => void
   retry: () => void
   dismissSignIn: () => void
@@ -76,7 +77,7 @@ export function MobileNativeChatMcpPanel(props: MobileNativeChatMcpPanelProps): 
             </Text>
           ))}
         </Text>
-        {props.result === null ? <ActivityIndicator size="small" color={colors.textMuted} /> : null}
+        {props.result === null ? <WaitSpinner color={colors.textMuted} /> : null}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t('common.close', 'Close')}

@@ -47,7 +47,7 @@ type Entry = Pick<BotHomeOwner, 'sidebarOrder' | 'createdAt'> & {
 }
 
 /** The listing's bots and groups in their saved order, as the Bots section lists them in Manual. */
-export function botsReorderEntries(listing: ListedHostBots): Entry[] {
+function botsReorderEntries(listing: ListedHostBots): Entry[] {
   return sortBotsBySidebarOrder<Entry>([
     ...listing.bots.map((bot) => ({
       ...bot,

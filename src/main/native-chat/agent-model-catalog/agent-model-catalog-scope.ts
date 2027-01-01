@@ -1,20 +1,20 @@
 import type { StructuredAgentResolutionOperation } from '../agent-launch/structured-agent-command-resolution'
 import { resolveHiddenProbeCwdAsync } from '../../lib/hidden-probe-cwd'
-import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { isNativeLocalLocation } from '../../../shared/execution-host/execution-host'
+import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { isNativeLocalLocation } from '#shared/execution-host/execution-host'
 import type {
   AgentModelCatalogService,
   AgentModelCatalogServiceDeps
 } from './agent-model-catalog-service-contract'
 import { agentModelCatalogScopeFingerprint } from './agent-model-catalog-fingerprint'
-import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { independentAgentModelCatalog } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import {
   PendingCatalogEnvironment,
   type AgentModelCatalogLookup,
   type AgentModelCatalogResolvedProbe
 } from './agent-model-catalog-discovery'
 import { sessionWorkspacePath, type AgentModelCatalogRecord } from './agent-model-catalog-workspace'
-import type { AgentSessionUnavailable } from '../../../shared/agent-session/failures/agent-session-availability'
+import type { AgentSessionUnavailable } from '#shared/agent-session/failures/agent-session-availability'
 import { agentModelCatalogCommandRefusal } from './agent-model-catalog-failures'
 
 type ScopeParams = Omit<Parameters<AgentModelCatalogService['read']>[0], 'relist'> & {

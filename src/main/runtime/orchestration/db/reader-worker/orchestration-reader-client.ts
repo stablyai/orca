@@ -95,6 +95,9 @@ const IN_PLACE: {
   },
   inboxReply: readInboxReply,
   // Why: importing this query here would load it on main; only the thread runs it.
+  workerHandoffs: () => {
+    throw new Error('workerHandoffs needs an orchestration database file')
+  },
   mailboxesHoldingMail: () => {
     throw new Error('mailboxesHoldingMail needs an orchestration database file')
   },

@@ -5,7 +5,7 @@ import { taskItemResultKey } from './github-task-identity'
 
 /** Leaves the item as it is, so it clears only its own earlier failure. */
 export type SideAction = 'copy' | 'create'
-export type TaskItemFailure = { key: string; name: string; text: string; action?: SideAction }
+type TaskItemFailure = { key: string; name: string; text: string; action?: SideAction }
 
 const NONE: readonly TaskItemFailure[] = []
 

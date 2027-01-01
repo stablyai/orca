@@ -7,11 +7,7 @@ import {
   requiredString
 } from '../rpc-param-primitives'
 
-export type DispatchMutationMessageType =
-  | 'worker_done'
-  | 'heartbeat'
-  | 'escalation'
-  | 'decision_gate'
+type DispatchMutationMessageType = 'worker_done' | 'heartbeat' | 'escalation' | 'decision_gate'
 
 export function isDispatchMutationMessageType(
   type: string | undefined

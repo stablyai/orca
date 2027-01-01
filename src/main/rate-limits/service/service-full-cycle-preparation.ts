@@ -1,4 +1,4 @@
-import { hasUsageData } from '../../../shared/agent-usage/display/usage-provider-windows'
+import { hasUsageData } from '#shared/agent-usage/display/usage-provider-windows'
 import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settings-proxy'
 import type { ActiveReadings } from './active-readings'
 import {

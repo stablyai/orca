@@ -5,11 +5,11 @@ import type {
   RuntimeMobileSessionTabMove,
   RuntimeMobileSessionTabMoveResult,
   RuntimeMobileSessionTabsSnapshot
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   buildHeadlessTabGroupMove,
   buildHeadlessTabGroupSplit
-} from '../../../../shared/workspace-layout/tab-groups/tab-group-moves'
+} from '#shared/workspace-layout/tab-groups/tab-group-moves'
 import { randomUUID } from 'node:crypto'
 import { withSelectedTabs } from './headless-tab-group-selection'
 import { clearAppendToGroup } from '../../session-lifecycle/projection/mobile-session-tab-merge'

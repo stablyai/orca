@@ -1,5 +1,5 @@
-import type { AgentJournalItemBody } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { isNativeChatUsageLimitContinue } from '../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
+import { isNativeChatUsageLimitContinue } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { JournalSqlReads } from '../../native-chat/agent-session-journal/journal-sql-reads'
 import type { BotActingTurnLookups } from '../access/bot-request-asker'
 import { mailIdsOf } from '../turns/bot-turn-window'

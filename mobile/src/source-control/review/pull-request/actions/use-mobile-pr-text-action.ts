@@ -8,6 +8,7 @@ import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import type { UnvalidatedRpcRequestPort } from '../../../../transport/rpc/unvalidated-rpc-request-port'
 import type { GitHubPrRepoSlug } from '../../github-operations/github-pr-repo-slug'
 import { defineHostMutation, useHostMutation } from '../../../../query/host-mutation'
+import { useRefusalExpiry } from '../../../../query/offline-refusal'
 import type { GitLabProjectRef } from '../../../../../../src/shared/gitlab/gitlab-types'
 import { fetchUpdatePRBody, fetchUpdatePRTitle } from '../../github-operations/github-pr-mutations'
 import { fetchUpdateGitLabMR } from '../mobile-gitlab-mr-rpc'
@@ -26,9 +27,9 @@ import {
   type PrQueryScope
 } from '../mobile-pr-queries'
 
-export type PrTextField = 'title' | 'body'
+type PrTextField = 'title' | 'body'
 
-export type PrTextActionInput = {
+type PrTextActionInput = {
   provider?: PrSidebarProvider
   hostId: string
   client: RpcClient | null
@@ -186,6 +187,9 @@ export function useMobilePrTextAction(input: PrTextActionInput) {
   const { mutate, blockedOffline } = useHostMutation(prTextWrite, { hostId, client })
   const ready = client !== null && connState === 'connected' && !blockedOffline
   const keys = useMemo(() => prQueryKeys(queries), [queries])
+  useRefusalExpiry(typeof error === 'object' && error?.kind === 'disconnected', ready, () =>
+    setError(null)
+  )
 
   const write = useCallback(
     async (
@@ -265,7 +269,7 @@ export function useMobilePrTextAction(input: PrTextActionInput) {
       typeof error === 'string' || error === null
         ? error
         : error.kind === 'disconnected'
-          ? t('session.usePrTitleAction.disconnected', 'Not connected to desktop.')
+          ? t('common.offline.nothingChanged', 'Can’t reach your computer. Nothing was changed.')
           : t('session.usePrTextAction.updateFailed', 'Failed to update pull request.'),
     // Opening or cancelling an editor starts a new edit, so an older Save cannot close it.
     clearError: useCallback(() => {

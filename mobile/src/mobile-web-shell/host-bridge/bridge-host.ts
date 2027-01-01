@@ -48,6 +48,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
     ...(options.foldDivision === undefined ? {} : { foldDivision: options.foldDivision }),
     ...(options.terminalKeyRail === undefined ? {} : { terminalKeyRail: options.terminalKeyRail }),
     ...(options.colorScheme === undefined ? {} : { colorScheme: options.colorScheme }),
+    ...(options.fontScale === undefined ? {} : { fontScale: options.fontScale }),
     ...(options.uiLocale === undefined ? {} : { uiLocale: options.uiLocale })
   })
   let closed = false
@@ -332,6 +333,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
     publishTerminalKeyRail: (next) => routes.publishTerminalKeyRail(next, deliverable()),
     sendTerminalKey: terminalKeyRail.send,
     publishColorScheme: (next) => routes.publishColorScheme(next, deliverable()),
+    publishFontScale: (next) => routes.publishFontScale(next, deliverable()),
     publishUiLocale: (next) => routes.publishUiLocale(next, deliverable()),
     sendAppFrame: (frame) => {
       if (pageReaders.reads(frame.type) && deliverable()) {

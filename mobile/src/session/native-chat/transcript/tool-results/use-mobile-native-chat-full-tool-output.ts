@@ -10,7 +10,7 @@ import {
   readMobileNativeChatItem
 } from '../projection/mobile-native-chat-item-read'
 
-export type MobileNativeChatToolOutputStatus = 'running' | 'done' | 'failed' | 'stopped' | null
+type MobileNativeChatToolOutputStatus = 'running' | 'done' | 'failed' | 'stopped' | null
 
 export type MobileNativeChatFullToolOutput = {
   text: string | null

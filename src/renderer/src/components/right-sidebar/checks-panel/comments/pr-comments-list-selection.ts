@@ -7,7 +7,7 @@ import {
 import { isPRCommentGroupQueueableForAI } from '@/lib/source-control/review/comments/pr-comment-action-state'
 import type { PRComment } from '#shared/github/comments/comment-types'
 
-export type PRCommentsListSelection = {
+type PRCommentsListSelection = {
   isSelectingForAI: boolean
   selectedGroupIds: ReadonlySet<string>
   selectableGroups: PRCommentGroup[]
@@ -31,7 +31,7 @@ type PRCommentsListSelectionState = {
 
 const EMPTY_SELECTED_GROUP_IDS = new Set<string>()
 // Bound persisted selections because PR/MR contexts can vanish without clearing during long renderer sessions.
-export const MAX_PERSISTED_PR_COMMENTS_LIST_SELECTIONS = 1024
+const MAX_PERSISTED_PR_COMMENTS_LIST_SELECTIONS = 1024
 const persistedSelectionByContextKey = new Map<
   string,
   { isSelectingForAI: boolean; selectedGroupIds: Set<string> }

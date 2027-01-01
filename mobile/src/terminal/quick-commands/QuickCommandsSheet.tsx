@@ -1,5 +1,5 @@
 import { useQuickCommandEditor, type QuickCommandSession } from './quick-command-recovery'
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
@@ -191,101 +191,103 @@ export function QuickCommandsSheet(props: Props) {
 
   return (
     <BottomDrawer visible={visible} dismissible={!hasUnsavedText} onClose={() => setVisible(false)}>
-      {/* Validation scans the whole prompt, so a hidden sheet skips it. */}
-      {visible && view === 'editor' && draft ? (
-        <SheetHeader
-          title={title}
-          leading={{ label: t('common.cancel', 'Cancel'), onPress: backToList }}
-          trailing={
-            retry
-              ? { label: t('common.retry', 'Retry'), onPress: retry }
-              : {
-                  label: draft.id
-                    ? t('common.save', 'Save')
-                    : t('session.quickCommandsSheet.add', 'Add'),
-                  onPress: () => void handleSave(),
-                  disabled: !ready || !isQuickCommandDraftValid(draft, agentPromptMaxLength),
-                  busy: saving
-                }
-          }
-        />
-      ) : view === 'agent' ? (
-        <SheetHeader
-          title={title}
-          onBack={{
-            label: t('common.back', 'Back'),
-            onPress: () => {
-              draftRevisionRef.current += 1
-              setView('editor')
+      <Fragment key={view}>
+        {/* Validation scans the whole prompt, so a hidden sheet skips it. */}
+        {visible && view === 'editor' && draft ? (
+          <SheetHeader
+            title={title}
+            leading={{ label: t('common.cancel', 'Cancel'), onPress: backToList }}
+            trailing={
+              retry
+                ? { label: t('common.retry', 'Retry'), onPress: retry }
+                : {
+                    label: draft.id
+                      ? t('common.save', 'Save')
+                      : t('session.quickCommandsSheet.add', 'Add'),
+                    onPress: () => void handleSave(),
+                    disabled: !ready || !isQuickCommandDraftValid(draft, agentPromptMaxLength),
+                    busy: saving
+                  }
             }
-          }}
-        />
-      ) : view === 'delete' ? null : (
-        <SheetHeader title={title} />
-      )}
+          />
+        ) : view === 'agent' ? (
+          <SheetHeader
+            title={title}
+            onBack={{
+              label: t('common.back', 'Back'),
+              onPress: () => {
+                draftRevisionRef.current += 1
+                setView('editor')
+              }
+            }}
+          />
+        ) : view === 'delete' ? null : (
+          <SheetHeader title={title} />
+        )}
 
-      {view === 'list' ? (
-        <QuickCommandsList
-          repoCommands={repoCommands}
-          globalCommands={globalCommands}
-          totalCount={scoped.count}
-          query={query}
-          loading={loading}
-          disabled={!ready}
-          error={error}
-          onQueryChange={setQuery}
-          onLaunch={handleLaunch}
-          onEdit={openEditor}
-          onDelete={handleDelete}
-          onAdd={() => openEditor()}
-        />
-      ) : null}
+        {view === 'list' ? (
+          <QuickCommandsList
+            repoCommands={repoCommands}
+            globalCommands={globalCommands}
+            totalCount={scoped.count}
+            query={query}
+            loading={loading}
+            disabled={!ready}
+            error={error}
+            onQueryChange={setQuery}
+            onLaunch={handleLaunch}
+            onEdit={openEditor}
+            onDelete={handleDelete}
+            onAdd={() => openEditor()}
+          />
+        ) : null}
 
-      {view === 'delete' && deleting ? (
-        <ConfirmContent
-          title={t('common.delete', 'Delete')}
-          message={[
-            deleting.label || t('session.quickCommandsSheet.untitled', 'Untitled'),
-            t(
-              'session.quickCommandsSheet.deleteConfirmMessage',
-              'This quick command will be removed from your saved list.'
-            )
-          ]}
-          confirmLabel={t('common.delete', 'Delete')}
-          destructive
-          onConfirm={() => void persist({ type: 'delete', id: deleting.id })}
-          onCancel={() => setView('list')}
-        />
-      ) : null}
+        {view === 'delete' && deleting ? (
+          <ConfirmContent
+            title={t('common.delete', 'Delete')}
+            message={[
+              deleting.label || t('session.quickCommandsSheet.untitled', 'Untitled'),
+              t(
+                'session.quickCommandsSheet.deleteConfirmMessage',
+                'This quick command will be removed from your saved list.'
+              )
+            ]}
+            confirmLabel={t('common.delete', 'Delete')}
+            destructive
+            onConfirm={() => void persist({ type: 'delete', id: deleting.id })}
+            onCancel={() => setView('list')}
+          />
+        ) : null}
 
-      {view === 'editor' && draft ? (
-        <QuickCommandEditorForm
-          draft={draft}
-          error={error}
-          repoId={repoId}
-          repoName={repoName}
-          agentPromptMaxLength={agentPromptMaxLength}
-          onChange={(patch) => {
-            draftRevisionRef.current += 1
-            setDraft((current) => (current ? { ...current, ...patch } : current))
-          }}
-          onOpenAgentPicker={() => {
-            draftRevisionRef.current += 1
-            setView('agent')
-          }}
-        />
-      ) : null}
+        {view === 'editor' && draft ? (
+          <QuickCommandEditorForm
+            draft={draft}
+            error={error}
+            repoId={repoId}
+            repoName={repoName}
+            agentPromptMaxLength={agentPromptMaxLength}
+            onChange={(patch) => {
+              draftRevisionRef.current += 1
+              setDraft((current) => (current ? { ...current, ...patch } : current))
+            }}
+            onOpenAgentPicker={() => {
+              draftRevisionRef.current += 1
+              setView('agent')
+            }}
+          />
+        ) : null}
 
-      {view === 'agent' && draft ? (
-        <QuickCommandAgentPicker
-          selected={draft.agent}
-          onSelect={(agent) => {
-            draftRevisionRef.current += 1
-            setDraft((current) => (current ? { ...current, agent } : current))
-            setView('editor')
-          }}
-        />
-      ) : null}
+        {view === 'agent' && draft ? (
+          <QuickCommandAgentPicker
+            selected={draft.agent}
+            onSelect={(agent) => {
+              draftRevisionRef.current += 1
+              setDraft((current) => (current ? { ...current, agent } : current))
+              setView('editor')
+            }}
+          />
+        ) : null}
+      </Fragment>
     </BottomDrawer>
   )
 }

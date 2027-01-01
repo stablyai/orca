@@ -10,6 +10,9 @@ import {
   subscribeHostStructuredAgents
 } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStateView } from '@/store/retained-views/app-state-view'
+import { readRuntimeStatusesForView } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { customAcpAgentIcon, type CustomAcpAgentIcon } from '#shared/acp/custom-acp-agent-icon'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
@@ -86,14 +89,16 @@ function DynamicAgentIconImage({
   )
 }
 
-function DynamicAgentIcon({
+export function DynamicAgentIcon({
   agent,
+  executionHostId,
   label,
   icon,
   size,
   className
 }: {
   agent: string
+  executionHostId?: string
   label?: string
   icon?: CustomAcpAgentIcon | null
   size: number
@@ -103,15 +108,22 @@ function DynamicAgentIcon({
     subscribeHostStructuredAgents,
     hostStructuredAgentsVersion
   )
-  const localConfig = useAppStoreKey(
-    'settings',
-    (settings) =>
-      settings?.customAcpAgents?.find((entry) => entry.id === agent) ??
-      settings?.customCliAgents?.find((entry) => entry.id === agent)
+  const view = useAppStateView()
+  const localConfig = useAppStoreKey('settings', (settings) =>
+    executionHostId && executionHostId !== LOCAL_EXECUTION_HOST_ID
+      ? undefined
+      : (settings?.customAcpAgents?.find((entry) => entry.id === agent) ??
+        settings?.customCliAgents?.find((entry) => entry.id === agent))
   )
   const resolvedIcon =
     icon ??
-    recomputeOn([agentsVersion, agent], () => readRegisteredAgentIcon(agent)) ??
+    recomputeOn([agentsVersion, agent, executionHostId, view], () =>
+      readRegisteredAgentIcon(
+        agent,
+        executionHostId,
+        executionHostId ? readRuntimeStatusesForView(view) : undefined
+      )
+    ) ??
     customAcpAgentIcon(localConfig)
   const fallbackLetter = recomputeOn([agentsVersion, agent, label, localConfig?.name], () =>
     (label ?? localConfig?.name ?? getAgentLabel(agent)).charAt(0).toUpperCase()

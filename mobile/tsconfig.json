@@ -4,6 +4,7 @@
     "strict": true,
     "paths": {
       "@/*": ["./src/*"],
+      "#shared/*": ["../src/shared/*"],
       "@noble/hashes/*": ["./node_modules/@noble/hashes/*"],
       "smol-toml": ["./node_modules/smol-toml"],
       "@tiptap/core": ["./node_modules/@tiptap/core"],

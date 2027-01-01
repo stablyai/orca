@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react-native'
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Dimensions, I18nManager, Pressable, Text } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Animated, {
@@ -12,59 +12,26 @@ import Animated, {
 } from 'react-native-reanimated'
 import { feedback, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useBackFromEdgeOnly } from '../../navigation/use-back-from-edge-only'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { triggerEdgeBump } from '../../platform/haptics/haptics'
-import { SETTLE_SPRING } from '../motion/sheet-motion-values'
+import { COMMIT_VELOCITY, projectedRelease } from '../motion/gesture-release-motion'
+import { InsideListGroupContext } from './ListGroup'
 import {
-  COMMIT_VELOCITY,
-  FLICK_SPRING,
-  projectedRelease,
-  RUBBER_BAND
-} from '../motion/gesture-release-motion'
+  ACTION_WIDTH,
+  COMMIT_EXIT_MS,
+  COMMIT_RESTORE_MS,
+  DRAG_CLICK_WINDOW_MS,
+  forgetLastSwiped,
+  ROW_FLICK,
+  ROW_SETTLE,
+  rubberBand,
+  takeLastSwiped
+} from './swiped-row'
 
-// The width an action uncovers; a release heading past half of it settles open.
-const ACTION_WIDTH = 84
-// A row is smaller than a sheet or the side panel, so it settles a little sooner; it never
-// swings past where it rests, which would bare a sliver of the side with no action.
-const ROW_SETTLE = { ...SETTLE_SPRING, duration: 300, overshootClamping: true }
-const ROW_FLICK = { ...FLICK_SPRING, duration: 300 }
-const DRAG_CLICK_WINDOW_MS = 400
-// How far left a committing row is dragged before letting go runs its action, and its slide off after.
+// How far left a committing row is dragged before letting go runs its action.
 const COMMIT_DISTANCE = 110
-const COMMIT_EXIT_MS = 160
-const COMMIT_RESTORE_MS = 400
 
-type SwipeRow = { shut: () => void }
-
-// One open row at a time: touching a row shuts the one last swiped.
-let lastSwipedRow: SwipeRow | null = null
-
-function takeLastSwiped(row: SwipeRow): void {
-  if (lastSwipedRow !== row) {
-    lastSwipedRow?.shut()
-    lastSwipedRow = row
-  }
-}
-
-/** Shuts the row left open, e.g. as its list starts scrolling. */
-export function closeSwipedRow(): void {
-  lastSwipedRow?.shut()
-  lastSwipedRow = null
-}
-
-function forgetLastSwiped(row: SwipeRow): void {
-  if (lastSwipedRow === row) {
-    lastSwipedRow = null
-  }
-}
-
-// iOS's rubber band: the further past the actions, the less of the drag the row follows.
-function rubberBand(overshoot: number, rowWidth: number): number {
-  'worklet'
-  const band = RUBBER_BAND.edge
-  return (overshoot * rowWidth * band) / (rowWidth + band * overshoot)
-}
+export { closeSwipedRow } from './swiped-row'
 
 export type SwipeRowAction = {
   label: string
@@ -86,6 +53,7 @@ export function SwipeRowActions({
   leading,
   trailing,
   trailingCommits = false,
+  trailingRemoves = false,
   enabled = true,
   children
 }: {
@@ -93,6 +61,8 @@ export function SwipeRowActions({
   trailing?: SwipeRowAction | readonly SwipeRowAction[]
   /** A left swipe past the line runs the one trailing action itself, which must remove the row; short of it, the row springs back. */
   trailingCommits?: boolean
+  /** Every trailing action takes the row away: it slides off and closes up before the action runs. */
+  trailingRemoves?: boolean
   enabled?: boolean
   /**
    * Gets a wrapper for the row's press (a tap on a swiped row closes it instead), and one for a
@@ -116,6 +86,7 @@ export function SwipeRowActions({
       leading={leading}
       trailingActions={trailingActions}
       commits={trailingCommits && trailingActions.length === 1}
+      removes={trailingRemoves}
       enabled={enabled}
     >
       {children}
@@ -127,20 +98,22 @@ function SwipeRowActionsInner({
   leading,
   trailingActions,
   commits,
+  removes,
   enabled,
   children
 }: {
   leading?: SwipeRowAction
   trailingActions: readonly SwipeRowAction[]
   commits: boolean
+  removes: boolean
   enabled: boolean
   children: (
     guardPress: (onPress: () => void) => () => void,
     guardDragRelease: (onPress: () => void) => () => void
   ) => ReactNode
 }) {
-  useBackFromEdgeOnly()
   const styles = useThemedStyles(stylesSheet)
+  const inGroup = useContext(InsideListGroupContext)
   const reducedMotion = useReduceMotion()
   const offset = useSharedValue(0)
   const start = useSharedValue(0)
@@ -186,10 +159,10 @@ function SwipeRowActionsInner({
   const height = useSharedValue(0)
   const collapsed = useSharedValue(-1)
   // Schedule on release so filtering or recycling the row cannot cancel an accepted swipe.
-  const runCommit = useCallback(
-    (delay: number) => {
-      if (commit) {
-        setTimeout(commit, delay)
+  const runAfterExit = useCallback(
+    (action: (() => void) | undefined, delay: number) => {
+      if (action) {
+        setTimeout(action, delay)
       }
       setTimeout(() => {
         collapsed.value = -1
@@ -197,8 +170,29 @@ function SwipeRowActionsInner({
         exiting.value = false
       }, delay + COMMIT_RESTORE_MS)
     },
-    [collapsed, commit, exiting, offset]
+    [collapsed, exiting, offset]
   )
+  const runCommit = useCallback(
+    (delay: number) => runAfterExit(commit, delay),
+    [commit, runAfterExit]
+  )
+  /** Slides the row off, then closes its space up; returns how long that takes. */
+  const exit = useCallback(() => {
+    'worklet'
+    exiting.value = true
+    const timing = {
+      duration: reduced.value ? 0 : COMMIT_EXIT_MS,
+      reduceMotion: ReduceMotion.Never
+    }
+    offset.value = withTiming(-rowWidth, timing, (slidOff) => {
+      'worklet'
+      if (slidOff) {
+        collapsed.value = height.value
+        collapsed.value = withTiming(0, timing)
+      }
+    })
+    return timing.duration * 2
+  }, [collapsed, exiting, height, offset, reduced, rowWidth])
   const halfLine = useCallback(
     (x: number) => {
       'worklet'
@@ -255,18 +249,7 @@ function SwipeRowActionsInner({
           const flicked = Math.abs(velocity) > COMMIT_VELOCITY.row
           if (commits && start.value <= 0 && offset.value < 0) {
             if (halfLine(offset.value) < 0) {
-              exiting.value = true
-              const timing = {
-                duration: reduced.value ? 0 : COMMIT_EXIT_MS,
-                reduceMotion: ReduceMotion.Never
-              }
-              runOnJS(runCommit)(timing.duration * 2)
-              offset.value = withTiming(-rowWidth, timing, (slidOff) => {
-                if (slidOff) {
-                  collapsed.value = height.value
-                  collapsed.value = withTiming(0, timing)
-                }
-              })
+              runOnJS(runCommit)(exit())
             } else {
               offset.value = settle(0, velocity, flicked)
             }
@@ -283,18 +266,16 @@ function SwipeRowActionsInner({
           offset.value = settle(Math.min(highest, Math.max(lowest, rest)), velocity, flicked)
         }),
     [
-      collapsed,
       commits,
       dragEndedAt,
       enabled,
+      exit,
       exiting,
       halfLine,
-      height,
       maxLeft,
       maxRight,
       offset,
       pastHalf,
-      reduced,
       rowWidth,
       runCommit,
       settle,
@@ -357,10 +338,15 @@ function SwipeRowActionsInner({
         ]}
         disabled={!enabled}
         onPress={() => {
-          if (!exiting.value) {
-            row.shut()
-            action.onPress()
+          if (exiting.value) {
+            return
           }
+          if (removes && fromRight !== null) {
+            runAfterExit(action.onPress, exit())
+            return
+          }
+          row.shut()
+          action.onPress()
         }}
         accessibilityRole="button"
         accessibilityLabel={action.accessibilityLabel}
@@ -379,9 +365,9 @@ function SwipeRowActionsInner({
   )
   return (
     <Animated.View
-      style={commits ? collapseStyle : undefined}
+      style={commits || removes ? collapseStyle : undefined}
       onLayout={
-        commits
+        commits || removes
           ? (event) => {
               if (collapsed.value < 0) {
                 height.value = event.nativeEvent.layout.height
@@ -418,13 +404,16 @@ function SwipeRowActionsInner({
       ) : null}
       {/* pan-y keeps the page scrolling vertically over the row on the web. */}
       <GestureDetector gesture={pan} touchAction="pan-y">
-        <Animated.View style={rowStyle}>{children(guardPress, guardDragRelease)}</Animated.View>
+        <Animated.View style={[inGroup && styles.surface, rowStyle]}>
+          {children(guardPress, guardDragRelease)}
+        </Animated.View>
       </GestureDetector>
     </Animated.View>
   )
 }
 
-const stylesSheet = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
+  surface: { backgroundColor: colors.sheetGroup },
   action: {
     position: 'absolute',
     top: 0,

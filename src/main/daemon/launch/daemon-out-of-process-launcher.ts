@@ -1,6 +1,6 @@
 import { runHostDaemonLaunch } from '../../host/host-shutdown-state'
 import { randomUUID } from 'node:crypto'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import * as childSpawn from './daemon-launched-child-spawn'
 import { beginDaemonAdoption, holdDaemonAdoptionLease } from './daemon-endpoint-adoption'
 import * as preflightGuard from './daemon-preflight-guard'

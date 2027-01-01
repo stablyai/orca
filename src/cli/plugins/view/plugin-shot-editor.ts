@@ -6,17 +6,17 @@ import type { HandlerContext } from '../../dispatch/dispatch'
 import { getOptionalPositiveIntegerFlag } from '../../arguments/flags'
 import { printPluginResult } from '../plugin-cli-output'
 import { RuntimeClientError } from '../../runtime/connection/types'
-import { isQualifiedPluginKey } from '../../../shared/plugins/frames/plugin-tab-key'
+import { isQualifiedPluginKey } from '#shared/plugins/frames/plugin-tab-key'
 import {
   parsePluginEditorShotActs,
   type PluginEditorShotAct
-} from '../../../shared/plugins/view/plugin-editor-shot-acts'
+} from '#shared/plugins/view/plugin-editor-shot-acts'
 import {
   PLUGIN_SHOT_MAX_HEIGHT,
   PLUGIN_SHOT_MAX_WIDTH,
   PLUGIN_SHOT_MIN_HEIGHT,
   PLUGIN_SHOT_MIN_WIDTH
-} from '../../../shared/rpc-contract/plugins/plugins-params'
+} from '#shared/rpc-contract/plugins/plugins-params'
 import { callPlugins, resolveHostPluginPath, stringFlag } from '../plugin-runtime'
 import { readPluginFolderKey } from './plugin-shot-scenario'
 

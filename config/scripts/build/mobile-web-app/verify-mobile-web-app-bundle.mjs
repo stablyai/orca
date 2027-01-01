@@ -68,7 +68,9 @@ export const MOBILE_WEB_APP_HOST_CATALOG_MAX_BYTES = 1024 * 1024
 // +32 KiB when main reached 12,960,875 after message replies (#42650) crossed the 12,959,744 fence (2026-12-04);
 // +128 KiB for the teammate shared-agent screens (~70 KB) on top of that.
 // +64 KiB when main reached 13,137,419, ~20 KB more than two hours before (2026-12-30).
-export const MOBILE_WEB_APP_BUNDLE_MAX_EAGER_BYTES = 12 * 1024 * 1024 + 592 * 1024
+// +256 KiB when main crossed it at 13,191,402, with ~35 phone fixes of ~4 KB each in review (2026-12-30).
+// +96 KiB at 13,395,633 for the last ~15 of those fixes; to come back down to the real size after them.
+export const MOBILE_WEB_APP_BUNDLE_MAX_EAGER_BYTES = 12 * 1024 * 1024 + 944 * 1024
 // What only the app's own screens (Home, Settings) load; phones fetch it once per page update.
 export const MOBILE_WEB_APP_BUNDLE_MAX_APP_BYTES = 1024 * 1024
 export const MOBILE_WEB_APP_BUNDLE_MAX_ON_DEMAND_BYTES = 1024 * 1024
@@ -167,20 +169,20 @@ export const MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP = [
   ['./h/[hostId]/pr/[worktreeId].tsx', 75],
   ['./h/[hostId]/review/[worktreeId].tsx', 85],
   ['./h/[hostId]/session/[worktreeId].tsx', 83],
-  ['./h/[hostId]/shared/[environmentId]/[sessionId].tsx', 91],
-  ['./h/[hostId]/shared/[environmentId]/index.tsx', 98],
-  ['./h/[hostId]/source-control/[worktreeId].tsx', 101],
+  ['./h/[hostId]/shared/[environmentId]/[sessionId].tsx', 92],
+  ['./h/[hostId]/shared/[environmentId]/index.tsx', 99],
+  ['./h/[hostId]/source-control/[worktreeId].tsx', 100],
   ['./h/[hostId]/tasks.tsx', 110],
   ['./h/_layout.tsx', 112],
   ['./host-settings.tsx', 113],
-  ['./index.tsx', 120],
-  ['./native-chat-settings.tsx', 121],
-  ['./notifications.tsx', 123],
-  ['./settings.tsx', 125],
-  ['./terminal-font-settings.tsx', 129],
-  ['./terminal-keys.tsx', 131],
-  ['./terminal-settings.tsx', 133],
-  ['./voice-settings.tsx', 133]
+  ['./index.tsx', 127],
+  ['./native-chat-settings.tsx', 128],
+  ['./notifications.tsx', 130],
+  ['./settings.tsx', 132],
+  ['./terminal-font-settings.tsx', 136],
+  ['./terminal-keys.tsx', 137],
+  ['./terminal-settings.tsx', 139],
+  ['./voice-settings.tsx', 140]
 ]
 
 const sweptScripts = MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP.map(([, scripts]) => scripts)

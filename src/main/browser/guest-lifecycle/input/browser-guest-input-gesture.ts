@@ -3,12 +3,12 @@ import { isAgentInjectingInput } from '../../cdp/input/agent-input-injection'
 import {
   BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL,
   type BrowserGuestLinkChordClick
-} from '../../../../shared/browser/guest-lifecycle/browser-guest-link-chord-click'
+} from '#shared/browser/guest-lifecycle/browser-guest-link-chord-click'
 import {
   BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL,
   createNoOpenerNavigationTracker,
   type NoOpenerNavigationTracker
-} from '../../../../shared/browser/guest-lifecycle/browser-guest-noopener-navigation'
+} from '#shared/browser/guest-lifecycle/browser-guest-noopener-navigation'
 
 // Window-open details lack user activation; track browser-process input instead of page events.
 const ACTIVATING_MOUSE_TYPES: ReadonlySet<string> = new Set(['mouseDown', 'mouseUp'])

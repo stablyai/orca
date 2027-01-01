@@ -6,7 +6,7 @@ import { botSettingsKey } from '@/lib/bots/settings/bot-settings-place'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { botHostTarget, botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { openConnectorPageByDefault } from '@/lib/connector-page-browser-open'
 import { botToolErrorMessage } from '../tools/bot-tools-client'
 import { retryBotToolCheck } from '@/lib/bots/settings/bot-tools-revision'
@@ -15,9 +15,9 @@ import type {
   ComposioAppPage,
   ComposioConnections,
   ComposioStatus
-} from '../../../../../shared/composio/composio-apps'
-import type { ComposioSetupApp } from '../../../../../shared/composio/composio-setup-card'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+} from '#shared/composio/composio-apps'
+import type { ComposioSetupApp } from '#shared/composio/composio-setup-card'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 export type ComposioBotView = {
   status: ComposioStatus | null

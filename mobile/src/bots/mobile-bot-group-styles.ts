@@ -23,6 +23,10 @@ export const groupStylesSheet = themedStyleSheet((colors) => ({
   suggestion: { paddingTop: spacing.sm },
   notice: { color: colors.textSecondary, fontSize: typography.metaSize, padding: spacing.md },
   // The waiting card's 16 pt side inset; a long name gives way to its status.
+  // As the chat caps its card: the conversation stays in view and a tall card scrolls inside.
+  dock: { flexShrink: 1, minHeight: 0, maxHeight: '60%' },
+  dockAnswering: { maxHeight: '100%' },
+  dockCard: { flexShrink: 1, minHeight: 0 },
   waitingLine: {
     flexDirection: 'row',
     paddingHorizontal: spacing.lg,

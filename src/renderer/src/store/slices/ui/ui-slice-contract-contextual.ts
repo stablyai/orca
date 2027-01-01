@@ -23,7 +23,7 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import type { UISliceCore } from './ui-slice-contract-core'
 import type { UISlicePreferences } from './ui-slice-contract-preferences'
 
-export type AppRailPreferences = Partial<
+type AppRailPreferences = Partial<
   Pick<
     GlobalSettings,
     | 'appRailAutoHide'

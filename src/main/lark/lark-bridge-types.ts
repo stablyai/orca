@@ -23,6 +23,7 @@ export type LarkBridgeDeps = {
   onSendOutcome?: (appId: string, outcome: LarkSendOutcome) => void
   now?: () => number
   patchThrottleMs?: number
+  quietMs?: number
   outboxRetryBaseMs?: number
   topicHistoryTimeoutMs?: number
 }

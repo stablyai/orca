@@ -30,7 +30,7 @@ const JIRA_LIMIT = 50
 const BRANCH_LIMIT = 20
 
 // Pass the raw trimmed query: desktop searches issues and PRs, including both for empty input.
-export function scopeGitHubQuery(query: string): string {
+function scopeGitHubQuery(query: string): string {
   return query.trim()
 }
 

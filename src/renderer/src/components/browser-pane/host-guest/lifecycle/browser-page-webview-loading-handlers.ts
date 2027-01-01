@@ -25,7 +25,7 @@ import type {
   BrowserTabPageState
 } from '../../describe-page/browser-page-types'
 
-export type BrowserPageWebviewLoadingHandlersArgs = {
+type BrowserPageWebviewLoadingHandlersArgs = {
   webview: Electron.WebviewTag
   browserTabId: string
   faviconUrlRef: MutableRefObject<string | null>
@@ -42,7 +42,7 @@ export type BrowserPageWebviewLoadingHandlersArgs = {
   focusAddressBarNow: () => boolean
 }
 
-export type BrowserPageWebviewLoadingHandlers = {
+type BrowserPageWebviewLoadingHandlers = {
   handleDidStopLoading: () => BrowserTabPageState | null
   handleFailLoad: (event: BrowserPageFailLoadEvent) => void
 }

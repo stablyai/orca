@@ -163,7 +163,7 @@ function Offline({
       </Text>
       <ShellActionRow
         onRetry={() => {
-          void forceReconnect?.(hostId)
+          void forceReconnect(hostId)
           onRetry()
         }}
         onDiagnostics={onDiagnostics}

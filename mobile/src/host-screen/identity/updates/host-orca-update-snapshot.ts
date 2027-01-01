@@ -10,6 +10,9 @@ export function offeredOrcaVersion(snapshot: RemoteServerUpdaterSnapshot | null)
     : null
 }
 
+const downloadedPercent = ({ status }: RemoteServerUpdaterSnapshot): number | null =>
+  status.state === 'downloading' ? status.percent : null
+
 /** Two reads of the computer's updater that would show the same row. */
 function sameSnapshot(
   a: RemoteServerUpdaterSnapshot | null,
@@ -23,7 +26,8 @@ function sameSnapshot(
     a.support.installMode === b.support.installMode &&
     a.support.reason === b.support.reason &&
     a.status.state === b.status.state &&
-    offeredOrcaVersion(a) === offeredOrcaVersion(b)
+    offeredOrcaVersion(a) === offeredOrcaVersion(b) &&
+    downloadedPercent(a) === downloadedPercent(b)
   )
 }
 
@@ -45,7 +49,7 @@ export function snapshotChange(
 }
 
 /** Identity of one followed update: compared by reference, never read. */
-export type SnapshotReadOwner = Record<string, never>
+type SnapshotReadOwner = Record<string, never>
 
 // Updater status reads per computer in use: the newest one started so far, and the newest shown.
 const snapshotReads = new WeakMap<SnapshotReadOwner, { started: number; shown: number }>()

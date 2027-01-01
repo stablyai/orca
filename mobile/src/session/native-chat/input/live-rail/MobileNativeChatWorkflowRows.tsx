@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { Check, ChevronDown, ChevronRight, X } from 'lucide-react-native'
+import { Check, ChevronRight, X } from 'lucide-react-native'
 import { MobileNativeChatStopCircle, STOP_CIRCLE_SIZE } from './MobileNativeChatStopCircle'
 import { AGENT_STATE_DOT_SIZE } from '../../../../agents/presentation/AgentStateDot'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -23,6 +23,7 @@ import { mobileNativeChatSubagentGroupSay } from '../../transcript/messages/nati
 import { liveRailClock } from './mobile-native-chat-live-rail-copy'
 import { ElapsedTime } from './mobile-native-chat-running-sheet-clock'
 import type { LiveRailWorkflow } from './mobile-native-chat-live-rail-model'
+import { DisclosureChevron } from '../../../../components/list/DisclosureChevron'
 
 type MarkState = WorkflowRunPhaseState | WorkflowRunAgentState
 
@@ -163,7 +164,6 @@ function Phase({ phase }: { phase: WorkflowRunPhase }) {
   const empty = phase.total === 0
   const open = !empty && (chosen ?? phase.autoOpen)
   const unlisted = phase.hidden - phase.rest.length
-  const Chevron = open ? ChevronDown : ChevronRight
   const title =
     phase.index === null
       ? t('chat.liveRail.workflowAgents', 'Agents')
@@ -189,7 +189,9 @@ function Phase({ phase }: { phase: WorkflowRunPhase }) {
         {empty ? (
           <View style={styles.chevronSpace} />
         ) : (
-          <Chevron size={14} color={colors.textMuted} />
+          <DisclosureChevron expanded={open} collapsedDeg={0} expandedDeg={90}>
+            <ChevronRight size={14} color={colors.textMuted} />
+          </DisclosureChevron>
         )}
         <Mark state={phase.state} />
         <Text style={styles.phaseTitle} numberOfLines={1}>
@@ -213,11 +215,9 @@ function Phase({ phase }: { phase: WorkflowRunPhase }) {
               setShowAll(!showAll)
             }}
           >
-            {showAll ? (
-              <ChevronDown size={14} color={colors.textMuted} />
-            ) : (
+            <DisclosureChevron expanded={showAll} collapsedDeg={0} expandedDeg={90}>
               <ChevronRight size={14} color={colors.textMuted} />
-            )}
+            </DisclosureChevron>
             <Text style={styles.meta}>
               {t('chat.liveRail.workflowMore', '+{{count}} more', { count: phase.rest.length })}
             </Text>
@@ -271,7 +271,6 @@ export function MobileNativeChatWorkflowRows({
     .join(' · ')
   const failed = run.failed ? failedWords(t, run.failed) : null
   const mark: MarkState = run.state === 'done' && run.failed ? 'failed' : run.state
-  const Chevron = open ? ChevronDown : ChevronRight
   return (
     <View>
       <View style={styles.run}>
@@ -307,7 +306,9 @@ export function MobileNativeChatWorkflowRows({
               {failed ? <Text style={styles.red}> · {failed}</Text> : null}
             </Text>
           </View>
-          <Chevron size={18} color={colors.textMuted} />
+          <DisclosureChevron expanded={open} collapsedDeg={0} expandedDeg={90}>
+            <ChevronRight size={18} color={colors.textMuted} />
+          </DisclosureChevron>
         </Pressable>
         <View style={styles.button}>
           {stopId ? (

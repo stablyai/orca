@@ -10,7 +10,7 @@ import {
 export type LinearIssueAttachmentRef = Pick<LinearIssue, 'identifier'> &
   Partial<Pick<LinearIssue, 'workspaceId' | 'url'>>
 
-export type LinearIssueWorkspaceAttachmentIndex = ReadonlyMap<string, readonly Worktree[]>
+type LinearIssueWorkspaceAttachmentIndex = ReadonlyMap<string, readonly Worktree[]>
 
 export function normalizeLinearIdentifier(value: string | null | undefined): string | null {
   const trimmed = value?.trim()

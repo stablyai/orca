@@ -35,7 +35,7 @@ import { structuredAgentSessionCommandWriteRefusalCause } from '../../../../../.
 import type { MobileNativeChatSendErrorReporter } from '../delivery/use-mobile-native-chat-send-error'
 
 /** What the phone shows at keypress that holds a command; `background` also counts the strip mid-turn. */
-export type MobileStructuredCommandHolds = Readonly<
+type MobileStructuredCommandHolds = Readonly<
   Record<Exclude<StructuredAgentSessionCommandRefusalCause, 'retry'>, boolean> & {
     backgroundTasksRunning: boolean
   }

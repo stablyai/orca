@@ -127,7 +127,9 @@ export function MobileChatAttachmentFilePreview({
   } else if (!ready) {
     body = (
       <View style={styles.state}>
-        <Text style={styles.stateText}>{t('common.waitingForHost', 'Waiting for host…')}</Text>
+        <Text style={styles.stateText}>
+          {t('common.waitingForHost', 'Waiting for your computer…')}
+        </Text>
       </View>
     )
   } else {

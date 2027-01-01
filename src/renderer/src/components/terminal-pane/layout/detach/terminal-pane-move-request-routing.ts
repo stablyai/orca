@@ -5,7 +5,7 @@ import { BACKGROUND_WORKTREE_MEASURE_WINDOW_MS } from '../../../terminal/workspa
 import { holdTerminalPaneMount } from '../split/terminal-pane-split-request-routing'
 
 /** A pane another client moved to a new tab, under the tab id that client drew. */
-export type TerminalPaneMoveToNewTabTarget = {
+type TerminalPaneMoveToNewTabTarget = {
   leafId: string
   targetTabId: string
   targetGroupId?: string

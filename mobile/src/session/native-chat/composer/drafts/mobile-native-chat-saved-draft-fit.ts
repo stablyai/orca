@@ -15,8 +15,11 @@ import {
   type MobileNativeChatSavedImage
 } from './mobile-native-chat-saved-drafts'
 
-const draftContentKey = ({ sessionId: _sessionId, ...rest }: MobileNativeChatSavedDraft): string =>
-  JSON.stringify(rest)
+const draftContentKey = ({
+  sessionId: _sessionId,
+  closedAt: _closedAt,
+  ...rest
+}: MobileNativeChatSavedDraft): string => JSON.stringify(rest)
 
 function retainStillPresent<T>(
   previous: readonly T[],
@@ -354,20 +357,20 @@ function categorizeDraftsForFit(
   }
 }
 
-export type FitSavedDraftsContext = {
+type FitSavedDraftsContext = {
   persisted?: ReadonlyMap<string, MobileNativeChatSavedDraft>
   unmigratedLegacy?: ReadonlyMap<string, MobileNativeChatSavedDraft>
   clearedText?: ReadonlySet<string>
 }
 
-export type FitSavedDraftsResult<Encoded> = {
+type FitSavedDraftsResult<Encoded> = {
   encoded: Encoded
   kept: Map<string, MobileNativeChatSavedDraft>
   omittedText: Set<string>
   unsavedTabs: Set<string>
 }
 
-function hasUnsavedComposerContent(draft: MobileNativeChatSavedDraft): boolean {
+export function hasUnsavedComposerContent(draft: MobileNativeChatSavedDraft): boolean {
   return (
     draft.text !== '' ||
     draft.images.length > 0 ||
@@ -403,11 +406,12 @@ export function fitSavedDrafts<Encoded>(
 ): FitSavedDraftsResult<Encoded> {
   const { persisted, unmigratedLegacy, clearedText } = context
   const omittedText = new Set<string>()
-  const drafts = parseSavedDrafts(value)
-  const whole = encode(savedDraftsValue(drafts))
-  if (drafts.size === 0 || fits(whole)) {
-    return { encoded: whole, kept: drafts, omittedText, unsavedTabs: new Set<string>() }
+  const all = parseSavedDrafts(value)
+  const whole = encode(savedDraftsValue(all))
+  if (all.size === 0 || fits(whole)) {
+    return { encoded: whole, kept: all, omittedText, unsavedTabs: new Set<string>() }
   }
+  const drafts = new Map([...all].filter(([, draft]) => draft.closedAt === undefined))
   const {
     untouched,
     untouchedLegacy,
@@ -491,6 +495,16 @@ export function fitSavedDrafts<Encoded>(
   fitFallbacks(modifiedPersistedFallbacks, true)
   fitFallbacks(modifiedLegacyWithLiveSends, false)
   fitFallbacks(modifiedLegacyFallbacks, false)
+  // What waits for a closed chat never takes the room of an open one; the last closed comes first.
+  const closed = [...all].filter(([, draft]) => draft.closedAt !== undefined)
+  closed.sort(([, a], [, b]) => (b.closedAt ?? 0) - (a.closedAt ?? 0))
+  for (const [tabId, draft] of closed) {
+    const saved = persisted?.get(tabId)
+    const before = saved && fallbackSavedDraft(saved, draft, clearedText?.has(tabId) ?? false)
+    if (!tryKeep(tabId, draft) && before) {
+      tryKeep(tabId, { ...before, closedAt: draft.closedAt })
+    }
+  }
   for (const [tabId, draft] of drafts) {
     if (draft.text && kept.get(tabId)?.text !== draft.text) {
       omittedText.add(tabId)

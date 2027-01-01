@@ -3,7 +3,7 @@ import { chmod, mkdir, mkdtemp, rename, rm, unlink, writeFile } from 'node:fs/pr
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { getBlame } from '../blame/git-blame-read'
 import { getDiff } from './file-diff'

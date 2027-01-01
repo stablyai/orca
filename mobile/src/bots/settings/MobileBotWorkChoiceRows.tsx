@@ -10,7 +10,7 @@ import {
 import { MobileSwitch } from '../../components/controls/MobileSwitch'
 import { ListRow } from '../../components/list/ListGroup'
 import { SheetPageScrollContext } from '../../components/nav-bar/sheet-page-scroll'
-import { spacing, type } from '../../theme/mobile-theme'
+import { pressedStyle, spacing, type } from '../../theme/mobile-theme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { SheetBot } from '../core/bot-sheet-operations'
@@ -84,6 +84,7 @@ export function useBotWorkChoiceRows(
                   disabled={locked}
                   hitSlop={8}
                   onPress={() => save(edit(null))}
+                  style={({ pressed }) => pressed && pressedStyle}
                 >
                   <Text
                     style={[

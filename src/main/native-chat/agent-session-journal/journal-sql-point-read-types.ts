@@ -1,7 +1,9 @@
+import type { AgentSessionContinuationContext } from '#shared/agent-session/agent-session-wire'
 import type {
   CodexRepliesRead,
   readCodexReplies
 } from './provider-history/journal-domain-codex-replies'
+import type { ContinuationTranscript } from '../conversation-context/agent-session-continuation-transcript'
 import type { AgentSessionLaunchedAccount } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { CodexHistoryJournalView } from '../../codex/history/journal-views/codex-history-journal-view'
 import type { CodexHistoryRead } from './provider-history/journal-domain-codex-history'
@@ -85,6 +87,7 @@ export type JournalSqlPointRead = {
         compareSubmissions: boolean
       }
     | { kind: 'saved-content' }
+    | { kind: 'continuation-transcript'; input: ContinuationTranscript }
     | { kind: 'conversation-outline'; budgetBytes: number }
     | { kind: 'rewind-target'; itemId: string }
     | { kind: 'rewind-cut'; target: JournalRewindSelection }
@@ -147,6 +150,7 @@ export type JournalSqlPointReadResult =
   | { kind: 'rewind-cut'; cut: JournalRewindCut | null }
   | { kind: 'fork-boundary'; boundary: JournalForkBoundary }
   | { kind: 'saved-content'; content: JournalSavedContent }
+  | { kind: 'continuation-transcript'; transcript: AgentSessionContinuationContext }
   | {
       kind: 'conversation-outline'
       outline: AgentSessionConversationOutline

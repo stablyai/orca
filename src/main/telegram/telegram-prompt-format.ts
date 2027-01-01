@@ -1,7 +1,7 @@
 // Inline keyboard builders, posting, and retirement for Telegram prompt cards.
 import { randomBytes } from 'node:crypto'
-import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import type { ConnectorPrompt } from '#shared/connectors/connector-cloud-contract'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { BotItemChatCard } from '../bots/items/bot-item-local-cards'
 import {
   answerLine,

@@ -82,7 +82,7 @@ export class MoveGit {
     readonly cwd: string,
     readonly root: string,
     hooks: string,
-    private readonly signal?: AbortSignal
+    private signal?: AbortSignal
   ) {
     const settings = [
       `core.hooksPath=${hooks}`,
@@ -100,6 +100,12 @@ export class MoveGit {
       'submodule.recurse=false'
     ].flatMap((setting) => ['-c', setting])
     this.config = [...CHECKPOINT_INDEX_CONFIG, ...checkpointLongPathsArgs(), ...settings]
+  }
+
+  // Once the branch is published, complete registration even if the caller has gone.
+  beginArrival() {
+    this.signal?.throwIfAborted()
+    this.signal = undefined
   }
 
   async disableFilters() {

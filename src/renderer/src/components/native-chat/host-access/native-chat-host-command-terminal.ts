@@ -8,9 +8,9 @@ import { createWebRuntimeSessionTerminalOnHost } from '@/runtime/hosted-terminal
 import { notifyWebRuntimeTerminalCreateFailure } from '@/runtime/hosted-terminals/creation/web-runtime-terminal-create-failure-notice'
 import { inspectRuntimeTerminalProcess } from '@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection'
 import { startStoppedWslHostForUserAct } from '@/runtime/hosts/wsl/wsl-host-user-start'
-import { BoundedMap } from '../../../../../shared/collections/bounded-map'
-import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   inspectionShowsSameRunningCommand,
   parseExpectedCommandInvocation

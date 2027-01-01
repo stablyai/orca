@@ -39,9 +39,9 @@ import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { useMobileBotCardHost } from '../../transcript/bot-cards/mobile-bot-card-host'
 import { MobileNativeChatBotIdentityContext } from '../../mobile-native-chat-bot-identity'
 
-export const mentionBotKey = botHostKey
+const mentionBotKey = botHostKey
 
-export type MentionBotTarget = {
+type MentionBotTarget = {
   client: RpcClient | null
   hostKey: string
   pairedHostId: string
@@ -67,7 +67,7 @@ export type MentionBot = {
   hostOffline?: boolean
 }
 
-export type MentionBotChats =
+type MentionBotChats =
   | { status: 'loading' }
   | { status: 'error' }
   | { status: 'ready'; chats: readonly BotChatRow[] }

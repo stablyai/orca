@@ -12,7 +12,7 @@ import {
   type OrchestrationSessionWorker
 } from '#shared/orchestration-session-workers'
 
-export type SessionWorkerStatusGroup = 'needsYou' | 'working' | 'idle' | 'failed'
+type SessionWorkerStatusGroup = 'needsYou' | 'working' | 'idle' | 'failed'
 
 export type SessionWorkerLook = {
   status: WorktreeStatus

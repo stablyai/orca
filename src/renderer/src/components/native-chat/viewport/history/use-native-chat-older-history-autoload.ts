@@ -7,7 +7,7 @@ import { NATIVE_CHAT_MAX_FILL_PAGES } from '#shared/native-chat/transcript/foldi
 import type { ChatFillOutcome } from '#shared/telemetry/schemas/telemetry-open-performance-schemas'
 import type { NativeChatOlderPageResult } from '@/runtime/native-chat/session-read/native-chat-pagination'
 
-export const NATIVE_CHAT_OLDER_HISTORY_PREFETCH_PX = 600
+const NATIVE_CHAT_OLDER_HISTORY_PREFETCH_PX = 600
 
 export type NativeChatOlderHistoryAutoload = {
   sentinelRef: (node: HTMLElement | null) => void

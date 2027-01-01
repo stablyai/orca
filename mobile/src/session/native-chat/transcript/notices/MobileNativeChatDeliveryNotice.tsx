@@ -4,7 +4,7 @@ import { Pressable, Text, View } from 'react-native'
 import { CircleAlert, Clock } from 'lucide-react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { spacing } from '../../../../theme/mobile-theme'
+import { pressedStyle, spacing } from '../../../../theme/mobile-theme'
 import { chatMetaType } from '../messages/mobile-native-chat-message-styles'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
@@ -60,11 +60,11 @@ export function MobileNativeChatDeliveryNotice({
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const [sending, setSending] = useState(false)
-  const { onSendAgain } = notice
+  const { onSendAgain, onEdit } = notice
   const type = chatMetaType(fontScale)
   return (
     <View style={styles.row}>
-      <View style={styles.pill}>
+      <View style={styles.pill} accessibilityRole={notice.waiting ? undefined : 'alert'}>
         {notice.waiting ? (
           <Clock size={type.fontSize} color={colors.textMuted} />
         ) : (
@@ -76,13 +76,18 @@ export function MobileNativeChatDeliveryNotice({
         <Pressable
           accessibilityRole="button"
           disabled={sending}
-          hitSlop={8}
           onPress={() => {
             setSending(true)
             void onSendAgain().finally(() => setSending(false))
           }}
+          style={({ pressed }) => [styles.target, pressed && pressedStyle]}
         >
           <Text style={[styles.action, type]}>{t('chat.sharedHeld.sendAgain', 'Send again')}</Text>
+        </Pressable>
+      ) : null}
+      {onEdit ? (
+        <Pressable accessibilityRole="button" disabled={sending} hitSlop={8} onPress={onEdit}>
+          <Text style={[styles.action, type]}>{t('common.edit', 'Edit')}</Text>
         </Pressable>
       ) : null}
     </View>
@@ -102,5 +107,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingVertical: 2
   },
   text: { color: colors.textSecondary },
+  // The page ignores hitSlop, so the target is real padding around the words.
+  target: { paddingVertical: spacing.sm, marginVertical: -spacing.sm },
   action: { color: colors.textPrimary, fontWeight: '500' }
 }))

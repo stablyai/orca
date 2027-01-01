@@ -10,6 +10,8 @@ import {
   RotateCw,
   type LucideIcon
 } from 'lucide-react-native'
+import { DisclosureChevron } from '../../../../components/list/DisclosureChevron'
+import { MobileNativeChatLeaveTailContext } from '../viewport/mobile-native-chat-leave-tail-context'
 import { nativeChatReasoningDisclosureKey } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-reasoning-row'
 import { formatMobileNativeChatActiveTurnLabel } from './native-chat-turn-status-copy'
 import { MobileNativeChatCompactionMarker } from '../MobileNativeChatDivider'
@@ -84,6 +86,7 @@ export function MobileNativeChatLiveLine({
             : Activity
   // Android has no inline selection; the finished row's long-press sheet copies the live text too.
   const { openActions } = useContext(MobileNativeChatRowOverlaysContext)
+  const leaveTail = useContext(MobileNativeChatLeaveTailContext)
   const { hidden } = line
   const labelType = chatRowType(fontScale)
   const shimmer = useWorkingShimmer(
@@ -110,7 +113,10 @@ export function MobileNativeChatLiveLine({
         }
         onPress={
           reasoning
-            ? () => onToggleReasoning(nativeChatReasoningDisclosureKey(reasoning.message.id))
+            ? () => {
+                leaveTail?.(!open, true)
+                onToggleReasoning(nativeChatReasoningDisclosureKey(reasoning.message.id))
+              }
             : undefined
         }
         accessibilityRole={reasoning ? 'button' : undefined}
@@ -135,12 +141,14 @@ export function MobileNativeChatLiveLine({
               </Text>
             </View>
             {reasoning ? (
-              <View style={[styles.rowEnd, open && styles.caretOpen]}>
-                <ChevronRight
-                  size={TRANSCRIPT_CHEVRON_SIZE * fontScale}
-                  color={colors.textMuted}
-                  strokeWidth={2}
-                />
+              <View style={styles.rowEnd}>
+                <DisclosureChevron expanded={open} collapsedDeg={0} expandedDeg={90}>
+                  <ChevronRight
+                    size={TRANSCRIPT_CHEVRON_SIZE * fontScale}
+                    color={colors.textMuted}
+                    strokeWidth={2}
+                  />
+                </DisclosureChevron>
               </View>
             ) : null}
           </>
@@ -194,9 +202,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexShrink: 1
   },
   rowEnd: { marginLeft: 'auto' },
-  caretOpen: {
-    transform: [{ rotate: '90deg' }]
-  },
   body: {
     paddingHorizontal: layout.screenInset
   }

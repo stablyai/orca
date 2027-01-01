@@ -1,12 +1,12 @@
 import type {
   AgentSessionExecutionLocation,
   AgentSessionRecord
-} from '../../../../shared/agent-session/lifecycle/agent-session-record'
+} from '#shared/agent-session/lifecycle/agent-session-record'
 import type {
   AgentSessionMovePauseRefusal,
   AgentSessionWorkspaceSleepResult
-} from '../../../../shared/agent-session/lifecycle/stopping/agent-session-workspace-sleep'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+} from '#shared/agent-session/lifecycle/stopping/agent-session-workspace-sleep'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type {
   StructuredAgentSessionHostDeps,
   StructuredAgentSessionConversationLifetime

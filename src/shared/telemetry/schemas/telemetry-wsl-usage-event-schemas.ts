@@ -10,8 +10,8 @@ import {
 } from './telemetry-wsl-move-event-schemas'
 
 // Counts only ever leave as these buckets, so a payload can't single out an install by an exact tally.
-export const WSL_USAGE_COUNT_BUCKETS = ['0', '1', '2-5', '6-20', '21+'] as const
-export type WslUsageCountBucket = (typeof WSL_USAGE_COUNT_BUCKETS)[number]
+const WSL_USAGE_COUNT_BUCKETS = ['0', '1', '2-5', '6-20', '21+'] as const
+type WslUsageCountBucket = (typeof WSL_USAGE_COUNT_BUCKETS)[number]
 
 export function bucketWslUsageCount(count: number): WslUsageCountBucket {
   if (count <= 0) {

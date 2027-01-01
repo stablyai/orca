@@ -14,7 +14,7 @@ import {
   type HomeComputerEntry
 } from './home-computer-record'
 
-export type HomeRelayedGroupTarget = {
+type HomeRelayedGroupTarget = {
   key: string
   pairedHostId: string
   executionHost: ExecutionHostId

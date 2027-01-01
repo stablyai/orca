@@ -13,11 +13,11 @@ import type { PackageSubpathMode } from './package-subpath-targets'
 import { extractRequirePathAtColumn } from './require-path-specifier'
 import { stripInlineTypeModifier } from './named-reexport-specifiers'
 import { buildTsconfigAliasCandidates, loadWorktreeTsconfigPaths } from './tsconfig-paths-resolver'
-import { stripScriptComments } from '../../../../../shared/text/script-comment-stripping'
+import { stripScriptComments } from '#shared/text/script-comment-stripping'
 
 export { buildRelativeImportCandidates, joinWorktreePath } from './import-candidate-paths'
 
-export type ImportSpecifierAtCursor = {
+type ImportSpecifierAtCursor = {
   specifier: string
   packageMode?: PackageSubpathMode
   /** 1-based start column of the specifier text inside the line. */

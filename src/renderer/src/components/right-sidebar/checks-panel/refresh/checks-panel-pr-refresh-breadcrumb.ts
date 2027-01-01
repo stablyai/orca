@@ -42,7 +42,7 @@ export function recordChecksPanelPRRefreshBreadcrumb(
   )
 }
 
-export function buildChecksPanelPRRefreshBreadcrumbData(
+function buildChecksPanelPRRefreshBreadcrumbData(
   args: ChecksPanelPRRefreshBreadcrumbArgs
 ): CrashReportBreadcrumbData {
   const now = args.now ?? Date.now()

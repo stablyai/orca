@@ -88,6 +88,24 @@ describe('OscLinkProvider', () => {
     });
   });
 
+  // Orca: stop wrapped OSC 8 range expansion at both ends of a recycled CircularList buffer.
+  it('stops wrapped links at both ends of a recycled buffer', async () => {
+    const { lines } = bufferService.buffer;
+    lines.maxLength = lines.length;
+    lines.recycle();
+    for (let i = 0; i < lines.length; i++) {
+      setUrl(lines.get(i), 0, 'abcde', 1);
+      bufferService.buffer.setWrapped(i, true);
+    }
+    setText(lines.get(2), 2, 'x');
+
+    const links = await getLinks(provider, 3);
+    assert.deepEqual(links.map(link => link.range), [
+      { start: { x: 1, y: 1 }, end: { x: 2, y: 3 } },
+      { start: { x: 4, y: 3 }, end: { x: 5, y: 5 } }
+    ]);
+  });
+
   it('does not merge wrapped links with different url ids', async () => {
     const line1 = bufferService.buffer.lines.get(0);
     const line2 = bufferService.buffer.lines.get(1);

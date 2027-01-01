@@ -93,7 +93,7 @@ it('starts over only an unreadable log, and sets the old files aside', async () 
   // A folder in its place can be neither read nor added to.
   await rename(log, `${log}.away`)
   await mkdir(log)
-  await rename(`${log}.away`, join(log, 'old'))
+  await rename(`${log}.away`, join(log, 'old-output.log'))
   await session.print('SECOND', 1500)
   let saves = 1
   while ((await session.save()) === 'deferred' && saves < 150) {
@@ -106,12 +106,12 @@ it('starts over only an unreadable log, and sets the old files aside', async () 
     ...rowMarks('FIRST', 1500),
     ...rowMarks('SECOND', 1500)
   ])
-  expect(await readFile(join(session.dir, 'unreadable', 'output.log', 'old'), 'latin1')).toBe(
-    oldLog
-  )
+  expect(
+    await readFile(join(session.dir, 'unreadable', 'output.log', 'old-output.log'), 'latin1')
+  ).toBe(oldLog)
 
   await rm(log)
-  await mkdir(log)
+  await mkdir(join(log, 'not-a-log'), { recursive: true })
   await session.print('THIRD', 100)
   for (let save = 0; save < 20; save += 1) {
     expect(await session.save()).toBe('deferred')

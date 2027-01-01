@@ -49,7 +49,7 @@ function SharedLinksDrawer(props: SheetProps) {
       onAfterClose={() => setOpened(null)}
       scrollResetKey={opened?.share.id ?? null}
     >
-      <View>
+      <View key={opened ? 'link' : 'links'}>
         {opened ? (
           <MobileLinkShareFlow
             client={client}

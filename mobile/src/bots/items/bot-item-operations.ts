@@ -23,6 +23,7 @@ import { RpcRefusedError } from '../../transport/rpc/rpc-refused-error'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
+import { noteItemsRead } from './needs-you-held-answers'
 
 const itemsList = bindDeferredRpcOperation(
   defineRpcOperation({
@@ -118,7 +119,7 @@ function botItemsChatScope(
 }
 
 /** `message` says why a read failed: the host's refusal or the transport's error, when either gave one. */
-export type BotItemRead<T> =
+type BotItemRead<T> =
   | { kind: 'read'; value: T }
   | { kind: 'failed'; notFound: boolean; message?: string }
 
@@ -137,6 +138,7 @@ export async function readBotItems(
     needsYouOnly?: boolean
   } = {}
 ): Promise<BotItemRead<BotItemsListRead>> {
+  const noteRead = noteItemsRead()
   try {
     const answer = readHostMethodReply(
       await itemsList.request(client, {
@@ -149,6 +151,9 @@ export async function readBotItems(
       }),
       itemsList.interpret
     )
+    if (answer.kind === 'answered') {
+      noteRead(answer.value.items)
+    }
     return answer.kind === 'answered'
       ? { kind: 'read', value: answer.value }
       : {
@@ -182,11 +187,18 @@ async function readShowReply<T>(
 }
 
 /** One item by uid: its newest Activity page, events after `after`, or the page before `before`. */
-export const readBotItem = (
+export async function readBotItem(
   client: RpcClient,
   uid: string,
   page: { after: string } | { newest: true; before?: string }
-): Promise<BotItemRead<BotItemShowRead>> => readShowReply(itemShow, client, { item: uid, ...page })
+): Promise<BotItemRead<BotItemShowRead>> {
+  const noteRead = noteItemsRead()
+  const answer = await readShowReply<BotItemShowRead>(itemShow, client, { item: uid, ...page })
+  if (answer.kind === 'read') {
+    noteRead([answer.value.item])
+  }
+  return answer
+}
 
 /** Events-only page for an item (`loadEarlier` or continuation pages 2+); older hosts ignore `eventsOnly`. */
 export const readBotItemEvents = (

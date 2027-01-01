@@ -18,7 +18,7 @@ export function isBridgeReviewRepo(repo: BridgeRepoInput): boolean {
 }
 
 /** True only once main has reported the whole window inactive; unknown counts as active. */
-export function isWindowInactive(): boolean {
+function isWindowInactive(): boolean {
   return readWindowActive() === false
 }
 

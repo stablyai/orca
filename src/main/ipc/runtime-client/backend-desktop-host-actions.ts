@@ -1,6 +1,12 @@
+import { BACKEND_EMULATOR_PUSHES } from '#shared/backend/backend-emulator-ipc-channels'
 import { retainBackendSshHolds } from '../../backend-desktop/backend-ssh-holds'
 import { BACKEND_SSH_HOST_SEND_CHANNELS } from '#shared/backend/backend-ssh-ipc-channels'
-import { app, BrowserWindow, powerMonitor, shell, webContents } from 'electron'
+import { app, BrowserWindow, powerMonitor, session, shell, webContents } from 'electron'
+import { CODEX_PENDING_LOGIN_URL_CHANGED_CHANNEL } from '#shared/agent-accounts/codex/codex-auth-errors'
+import {
+  RATE_LIMIT_UPDATE_CHANNEL,
+  RATE_LIMIT_USAGE_UPDATE_CHANNEL
+} from '#shared/backend/backend-limits-ipc-channels'
 import {
   BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
   BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL,
@@ -29,6 +35,7 @@ import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-des
 import { applySavedProxySettings } from '../../host/desktop-http-relay'
 import { electronPRRefreshRenderer } from '../../host/electron-pr-refresh-renderer'
 import { hasShownVisibleWindow } from '../../host/full-window-broadcast-port'
+import { isProxySessionPinnedOverride } from '../../network/proxy-settings'
 import { subscribeSystemPowerLifecycle } from '../../power/system-power-lifecycle'
 import { applyBackendTeamRules } from '../../startup/backend-team-capabilities'
 import { relaunchApp } from '../../startup/quit/app-relaunch'
@@ -42,9 +49,14 @@ import {
 import { reportProfileStateSaveDelay } from '../../startup/profile-startup/profile-state-save-delay'
 import { focusExistingMainWindow } from '../../window/activation/focus-existing-window'
 import { appWindowByKey, windowOfSender } from '../../window/app-window-registry'
-import { sendToAllFullWindows, sendToSenderWindow } from '../../window/app-window-routing'
+import {
+  sendToAllFullWindows,
+  sendToMainWindow,
+  sendToSenderWindow
+} from '../../window/app-window-routing'
 import { noteWslDistroMayHaveStopped } from '../../wsl/discovery/wsl-background-distro-gate'
 import { onWslDistroLaunchSignal } from '../../wsl/discovery/wsl-distro-launch-signal'
+import { openAccountSignInLink } from '../accounts/account-sign-in-link-opener'
 import {
   broadcastGitHubWorkItemMutation,
   parseGitHubWorkItemMutation
@@ -64,11 +76,13 @@ let settingsSnapshotHandler: DesktopSettingsSnapshotHandler | null = null
 let uiStateChangedHandler: DesktopUiStateChangedHandler | null = null
 
 const SENDER_ONLY_HOST_SEND_CHANNELS = new Set<string>([
+  'orcaUninstall:progress',
   'ownership:createdElsewhere',
   'repos:clone-progress',
   'projectGroups:scanNestedProgress',
   'workspaceCleanup:scanProgress',
   'workspaceSpace:progress',
+  ...BACKEND_EMULATOR_PUSHES,
   ...BACKEND_FILESYSTEM_HOST_SEND_CHANNELS,
   ...BACKEND_NOTEBOOK_HOST_SEND_CHANNELS,
   ...BACKEND_SKILLS_HOST_SEND_CHANNELS,
@@ -220,6 +234,18 @@ export async function handleDesktopHostAction(
   if (signal?.aborted) {
     return null
   }
+  if (parsed.op === 'uninstall') {
+    const { uninstallDesktop } = await import('../orca-uninstall-desktop')
+    signal?.throwIfAborted()
+    const { action } = parsed
+    if (action.kind === 'reveal') {
+      return uninstallDesktop.reveal(action.path)
+    }
+    if (action.kind === 'openWindowsUninstaller') {
+      return uninstallDesktop.openWindowsUninstaller(action.path)
+    }
+    return uninstallDesktop[action.kind]()
+  }
   if (parsed.op === 'window') {
     return windowHostActionHandler ? windowHostActionHandler(parsed.action, signal) : null
   }
@@ -237,6 +263,11 @@ export async function handleDesktopHostAction(
   }
   if (parsed.op === 'shownVisibleWindow') {
     return Boolean(await hasShownVisibleWindow())
+  }
+  if (parsed.op === 'confirmElevatedRestart') {
+    const { confirmElevatedRestart } =
+      await import('../../startup/quit/windows-administrator-restart')
+    return confirmElevatedRestart(signal)
   }
   if (parsed.op === 'profileRelaunch') {
     return relaunchBackendProfile(parsed.reason, parsed.senderId, parsed.notice)
@@ -293,6 +324,31 @@ export async function handleDesktopHostAction(
       await import('../../daemon/permissions/daemon-folder-access-reset')
     return resetAndPromptMacFolderAccess(parsed.cwdClass, parsed.canonicalPath, signal)
   }
+  if (parsed.op === 'deviceClipboard') {
+    try {
+      const { publishClipboardText } =
+        await import('../../window/clipboard/clipboard-text-publisher')
+      const expected = parsed.expectedChangeCount
+      if (expected !== undefined) {
+        const { readHostChangeCount } = await import('../../emulator/simulator-host-clipboard')
+        let result: number | null | false = false
+        await publishClipboardText(
+          parsed.text,
+          'ordinary',
+          async () =>
+            !signal?.aborted && (await readHostChangeCount()) === expected && !signal?.aborted,
+          async () => {
+            result = await readHostChangeCount()
+          }
+        )
+        return result
+      }
+      await publishClipboardText(parsed.text, 'ordinary', () => !signal?.aborted)
+      return !signal?.aborted
+    } catch {
+      return false
+    }
+  }
   if (parsed.op === 'trash') {
     try {
       await shell.trashItem(parsed.path)
@@ -337,6 +393,17 @@ export async function handleDesktopHostAction(
   }
   if (parsed.op === 'profileSaveDelay') {
     reportProfileStateSaveDelay(parsed.delayed)
+    return null
+  }
+  if (parsed.op === 'resolveProxy') {
+    // A fixed rule omits credentials. Let the core use its original proxy URL.
+    const proxySession = session.defaultSession
+    return isProxySessionPinnedOverride(proxySession)
+      ? 'DIRECT'
+      : proxySession.resolveProxy(parsed.url)
+  }
+  if (parsed.op === 'openAccountSignInLink') {
+    openAccountSignInLink(parsed.provider, parsed.signInLink)
     return null
   }
   return applySavedProxySettings(parsed)
@@ -387,6 +454,17 @@ export function routeBackendHostSend(
     } else {
       options.broadcastToWindows(parsed.channel, parsed.args)
     }
+    return
+  }
+  if (
+    parsed.channel === CODEX_PENDING_LOGIN_URL_CHANGED_CHANNEL ||
+    parsed.channel === RATE_LIMIT_UPDATE_CHANNEL
+  ) {
+    sendToAllFullWindows(parsed.channel, ...parsed.args)
+    return
+  }
+  if (parsed.channel === RATE_LIMIT_USAGE_UPDATE_CHANNEL) {
+    sendToMainWindow(parsed.channel, ...parsed.args)
     return
   }
   if (

@@ -18,7 +18,7 @@ type AutomationHostCatalogSourceStateInput = {
   runtimeEnvironments: readonly PublicKnownRuntimeEnvironment[]
 }
 
-export type AutomationHostCatalogSourceState = Pick<
+type AutomationHostCatalogSourceState = Pick<
   AutomationHostCatalogSource,
   'desktopSsh' | 'runtimes' | 'desktopAliasEnvironmentId' | 'runtimeCatalogSettled'
 >

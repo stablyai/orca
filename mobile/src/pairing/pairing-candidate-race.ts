@@ -6,13 +6,22 @@ import {
 import type { PairingCandidateClient } from './mobile-relay-physical-client'
 import type { HostStatusReply } from '../transport/hosts/host-status-reply-schema'
 import { PairedE2EEAuthenticationError } from '../../../src/shared/remote-runtime/relay/client/paired-e2ee-v2-physical-channel'
+import { isExplicitCredentialRejection } from '../transport/relay/relay-credential-eligibility'
 import { AUTH_REJECTED } from '../transport/rpc/rpc-client-authentication-retry'
 import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
 
-/** The desktop refused the scanned code: it expired or a newer code replaced it. */
+/** The scanned code was refused: it expired, was used, or a newer code replaced it. */
 export class PairingCodeRejectedError extends Error {
+  /** False when only the relay refused its invite, which says nothing of a direct route. */
+  constructor(readonly byDesktop: boolean) {
+    super(`${byDesktop ? 'desktop' : 'relay'} rejected the pairing code`)
+  }
+}
+
+/** No way to the desktop worked, and none said why. */
+export class PairingUnreachableError extends Error {
   constructor() {
-    super('desktop rejected the pairing code')
+    super('direct and relay pairing paths both failed')
   }
 }
 
@@ -45,7 +54,8 @@ export function racePairingCandidates(
   return new Promise((resolve, reject) => {
     const successes: PairingCandidateWinner[] = []
     let failures = 0
-    let codeRejected = false
+    let desktopRefused = false
+    let relayRefused = false
     let settled = false
     let selectionQueued = false
     for (const candidate of candidates) {
@@ -53,7 +63,7 @@ export function racePairingCandidates(
         (reply) => {
           if (!hostAnsweredStatusProbe(reply)) {
             failures++
-            codeRejected ||= isRefusedReply(reply)
+            desktopRefused ||= isRefusedReply(reply)
             rejectIfFinished()
             return
           }
@@ -80,7 +90,8 @@ export function racePairingCandidates(
         },
         (error: unknown) => {
           failures++
-          codeRejected ||= isRefusedError(error)
+          desktopRefused ||= isRefusedError(error)
+          relayRefused ||= isExplicitCredentialRejection(error)
           rejectIfFinished()
         }
       )
@@ -90,9 +101,9 @@ export function racePairingCandidates(
       if (!settled && failures === candidates.length && successes.length === 0) {
         settled = true
         reject(
-          codeRejected
-            ? new PairingCodeRejectedError()
-            : new Error('direct and relay pairing paths both failed')
+          desktopRefused || relayRefused
+            ? new PairingCodeRejectedError(desktopRefused)
+            : new PairingUnreachableError()
         )
       }
     }

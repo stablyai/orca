@@ -30,7 +30,7 @@ export type HostAccountSignInView =
   | { kind: 'running'; status: PhoneHostAccountSignInStatus | null }
   | { kind: 'failed'; error: string }
 
-export type SignedInAccount = { email: string; displayName?: string }
+type SignedInAccount = { email: string; displayName?: string }
 
 type Run = HostAccountSignInRun<PhoneHostAccountSignInStatus>
 

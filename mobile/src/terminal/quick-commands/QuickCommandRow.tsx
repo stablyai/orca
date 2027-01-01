@@ -165,6 +165,7 @@ export function QuickCommandRow({
         style={({ pressed }) => [styles.rowAction, pressed && !disabled && styles.pressed]}
         disabled={disabled}
         onPress={() => onEdit(command)}
+        accessibilityRole="button"
         accessibilityLabel={t('session.quickCommandRow.editCommand', 'Edit {{label}}', {
           label: command.label
         })}
@@ -175,6 +176,7 @@ export function QuickCommandRow({
         style={({ pressed }) => [styles.rowAction, pressed && !disabled && styles.pressed]}
         disabled={disabled}
         onPress={() => onDelete(command)}
+        accessibilityRole="button"
         accessibilityLabel={t('session.quickCommandRow.deleteCommand', 'Delete {{label}}', {
           label: command.label
         })}

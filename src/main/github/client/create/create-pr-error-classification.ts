@@ -1,4 +1,4 @@
-import type { CreateHostedReviewResult } from '../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { CreateHostedReviewResult } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
 import { hostedReviewCreateErrorText } from '../../../source-control/hosted-review-create-error-text'
 

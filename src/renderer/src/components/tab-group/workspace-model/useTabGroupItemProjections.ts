@@ -21,9 +21,9 @@ export type TabGroupWorktreeSnapshot = {
   mobileEmulatorEnabled: boolean
 }
 
-export type GroupEditorItem = OpenFile & { tabId: string }
-export type GroupBrowserItem = BrowserWorkspace & { tabId: string }
-export type GroupAgentSessionItem = Tab & { contentType: 'agent-session' }
+type GroupEditorItem = OpenFile & { tabId: string }
+type GroupBrowserItem = BrowserWorkspace & { tabId: string }
+type GroupAgentSessionItem = Tab & { contentType: 'agent-session' }
 
 type TerminalTabItem = TerminalTab & { unifiedTabId: string }
 

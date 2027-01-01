@@ -17,7 +17,7 @@ import type {
   ContextualTourStepPlacement,
   ContextualTourStepControl,
   ContextualTourStepAction
-} from '../../../../shared/feature-education/contextual-tours/contextual-tours'
+} from '#shared/feature-education/contextual-tours/contextual-tours'
 import { ContextualTourArrow } from './ContextualTourArrow'
 import { ContextualTourControl } from './ContextualTourControl'
 import { usePendingWorkspaceView } from './sidebar-view-choice'

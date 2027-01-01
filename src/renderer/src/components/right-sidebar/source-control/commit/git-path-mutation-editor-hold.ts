@@ -21,9 +21,9 @@ import {
 import { isStageableStatusEntry } from '#shared/source-control/listing/source-control-discard-all-sequence'
 import { getWorkingTreeAbsentPaths } from '../listing/working-tree-absent-paths'
 import { saveEditorsInOtherWindows } from './save-editors-in-other-windows'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
-export type GitPathMutationEditorScope = {
+type GitPathMutationEditorScope = {
   worktreeId: string
   worktreePath: string
   repoTarget: RuntimeClientTarget | null

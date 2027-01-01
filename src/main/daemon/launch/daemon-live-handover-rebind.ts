@@ -1,8 +1,9 @@
 import { randomBytes } from 'node:crypto'
 import { rm } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import type { RustNativeDaemonLaunchDetail } from '../../../shared/telemetry/schemas/telemetry-daemon-runtime-event-schemas'
-import { errorMessage } from '../../../shared/errors/error-message'
+import type { RustNativeDaemonLaunchDetail } from '#shared/telemetry/schemas/telemetry-daemon-runtime-event-schemas'
+import { errorMessage } from '#shared/errors/error-message'
+import { noteRetiringProviderRelayDaemon } from '../../provider-relay/provider-relay-exit-probes'
 import type { RustPtyHostEndpoint } from '../../pty/rust-pty-host/rust-pty-host-endpoint'
 import { trackRustNativeDaemonLaunch } from '../../telemetry/rust-native-daemon-telemetry'
 import { isUnknownRequestTypeError } from '../endpoint/identity/daemon-endpoint-errors'
@@ -80,6 +81,7 @@ export async function retireLegacyHandoverSource(
 ): Promise<'retired' | 'retained' | 'unknown'> {
   const complete = (client: DaemonClient) =>
     client.request<CompleteHandoverRetirementResult>('completeHandoverRetirement', undefined, 5_000)
+  let source = legacyClient.getDaemonIdentity()
   let reply
   try {
     reply = await complete(legacyClient)
@@ -91,11 +93,11 @@ export async function retireLegacyHandoverSource(
     const retry = new DaemonClient(legacy)
     try {
       await retry.ensureConnectedWithin(3_000)
-      const identity = retry.getDaemonIdentity()
-      if (identity?.launchNonce !== launchNonce) {
+      source = retry.getDaemonIdentity()
+      if (source?.launchNonce !== launchNonce) {
         return 'unknown'
       }
-      if (identity.retainedForChats) {
+      if (source.retainedForChats) {
         return 'retained'
       }
       reply = await complete(retry)
@@ -107,6 +109,9 @@ export async function retireLegacyHandoverSource(
   }
   if (reply?.retiring !== true) {
     return reply?.retainedForChats ? 'retained' : 'unknown'
+  }
+  if (source?.launchNonce && source.launchNonce === launchNonce && source.pid !== process.pid) {
+    noteRetiringProviderRelayDaemon(source)
   }
   return 'retired'
 }

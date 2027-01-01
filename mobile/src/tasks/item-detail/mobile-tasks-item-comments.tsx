@@ -44,30 +44,26 @@ export function taskExternalOpenLabel(item: TaskItem, t: Translate = translate):
   return t('tasks.itemComments.openInLinear', 'Open in Linear')
 }
 
-export function taskStatusActionLabel(item: TaskItem, t: Translate = translate): string {
-  if (item.provider === 'github') {
-    const reopen = item.source.state === 'closed'
-    if (item.source.type === 'pr') {
-      return reopen
-        ? t('tasks.itemComments.reopenPullRequest', 'Reopen pull request')
-        : t('tasks.itemComments.closePullRequest', 'Close pull request')
-    }
-    return reopen
-      ? t('tasks.itemComments.reopenIssue', 'Reopen issue')
-      : t('tasks.itemComments.closeIssue', 'Close issue')
+export type HostedItemKind = 'pr' | 'mr' | 'issue'
+
+export function hostedStateActionLabel(
+  kind: HostedItemKind,
+  closing: boolean,
+  t: Translate = translate
+): string {
+  if (kind === 'pr') {
+    return closing
+      ? t('tasks.itemComments.closePullRequest', 'Close pull request')
+      : t('tasks.itemComments.reopenPullRequest', 'Reopen pull request')
   }
-  if (item.provider === 'gitlab') {
-    const reopen = item.source.state === 'closed'
-    if (item.source.type === 'mr') {
-      return reopen
-        ? t('tasks.itemComments.reopenMergeRequest', 'Reopen merge request')
-        : t('tasks.itemComments.closeMergeRequest', 'Close merge request')
-    }
-    return reopen
-      ? t('tasks.itemComments.reopenIssue', 'Reopen issue')
-      : t('tasks.itemComments.closeIssue', 'Close issue')
+  if (kind === 'mr') {
+    return closing
+      ? t('tasks.itemComments.closeMergeRequest', 'Close merge request')
+      : t('tasks.itemComments.reopenMergeRequest', 'Reopen merge request')
   }
-  return ''
+  return closing
+    ? t('tasks.itemComments.closeIssue', 'Close issue')
+    : t('tasks.itemComments.reopenIssue', 'Reopen issue')
 }
 
 export function isGitHubPrMergeBlocked(item: Extract<TaskItem, { provider: 'github' }>): boolean {

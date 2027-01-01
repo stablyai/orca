@@ -1,21 +1,15 @@
 import { CalendarClock } from 'lucide-react-native'
-import { Fragment, useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useLayoutEffect, useState } from 'react'
 import { Alert, Animated as ScrollAnimated, View } from 'react-native'
 import Animated, { FadeIn } from 'react-native-reanimated'
 import { normalizeExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
-import { toAutomationOwnerPrecondition } from '../../../../src/shared/automations/ownership/automation-owner-precondition'
-import {
-  automationErrorMessage,
-  automationOutcomeUnknownMessage
-} from '../../automations/automation-error'
-import { automationUpdateWrite } from '../../automations/automation-operations'
-import type { MobileAutomationRow } from '../../automations/automation-reply-schema'
 import { useAutomationServer } from '../../automations/use-automation-server'
 import type { AutomationsPageOptions } from '../../automations/use-open-mobile-automations'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useHostStatusGates } from '../../transport/connection/host-status-gates'
 import { useAutomationCatalog } from '../../automations/use-automation-catalog'
 import { useAutomationRuns } from '../../automations/use-automation-runs'
+import { useAutomationSwitches } from '../../automations/use-automation-switches'
 import { useAutomationProjectNames } from '../../automations/use-automation-project-names'
 import { automationsEmptyMessage, automationsEmptyTitle } from '../../automations/AutomationList'
 import { describeLoadError } from '../../components/feedback/load-error-description'
@@ -40,8 +34,6 @@ import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeade
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 
 const RECENT_RUN_LIMIT = 5
-const UPDATE_OPTIONS = { failWhenDisconnected: true }
-type AutomationCatalog = ReturnType<typeof useAutomationCatalog>
 
 export type HomeAutomationTarget = { hostId: string; server?: string }
 
@@ -200,7 +192,7 @@ function HostAutomations(props: {
     !server || props.screenFocused,
     tap
   )
-  const enabled = useOptimisticEnabled(catalog)
+  const switches = useAutomationSwitches(catalog, { failed: Alert.alert })
   const reducedMotion = useReduceMotion()
   const now = useNow(60_000, props.active)
   const projectName = useAutomationProjectNames(props.host.id, client, !server, props.active)
@@ -272,9 +264,9 @@ function HostAutomations(props: {
             <MobileHomeAutomationRow
               row={row}
               project={projectName(row.automation)}
-              enabled={enabled.valueOf(row)}
-              disabled={!catalog.connected || catalog.busy}
-              onToggle={enabled.toggle}
+              enabled={switches.enabledOf(row)}
+              disabled={!catalog.connected}
+              onToggle={switches.toggle}
               onOpen={props.onOpen}
             />
           </Fragment>
@@ -298,78 +290,6 @@ function HostAutomations(props: {
       ) : null}
     </Animated.View>
   )
-}
-
-// The switch shows the requested value until the host answers; a refused write falls back to the host's.
-function useOptimisticEnabled(catalog: AutomationCatalog) {
-  const t = useMobileTranslation()
-  const [requested, setRequested] = useState<ReadonlyMap<string, boolean>>(new Map())
-  async function toggle(row: MobileAutomationRow, value: boolean) {
-    const id = row.automation.id
-    setRequested((previous) => new Map(previous).set(id, value))
-    const outcome: { attempted: boolean; saved: boolean; failure: unknown } = {
-      attempted: false,
-      saved: false,
-      failure: null
-    }
-    await catalog.perform(
-      id,
-      async (client) => {
-        outcome.attempted = true
-        try {
-          return automationUpdateWrite.interpret(
-            await automationUpdateWrite.request(
-              client,
-              {
-                id,
-                updates: { enabled: value },
-                expectedOwner: toAutomationOwnerPrecondition(row.item.selector)
-              },
-              UPDATE_OPTIONS
-            )
-          )
-        } catch (failure) {
-          outcome.failure = failure
-          throw failure
-        }
-      },
-      ({ automation }) => {
-        outcome.saved = true
-        catalog.setRows((previous) =>
-          previous.map((entry) => (entry.automation.id === id ? { ...entry, automation } : entry))
-        )
-      }
-    )
-    setRequested((previous) => {
-      const next = new Map(previous)
-      next.delete(id)
-      return next
-    })
-    if (outcome.attempted && !outcome.saved) {
-      // The alert carries the failure, so the catalog need not keep it.
-      catalog.setError(null)
-      Alert.alert(
-        t('home.automationsTab.toggleFailed', 'Couldn’t update {{name}}', {
-          name: row.automation.name
-        }),
-        outcome.failure === null
-          ? automationOutcomeUnknownMessage(t)
-          : automationErrorMessage(outcome.failure, t)
-      )
-    }
-  }
-  const toggleRef = useRef(toggle)
-  useLayoutEffect(() => {
-    toggleRef.current = toggle
-  })
-  const stableToggle = useCallback((row: MobileAutomationRow, value: boolean) => {
-    void toggleRef.current(row, value)
-  }, [])
-  return {
-    valueOf: (row: MobileAutomationRow) =>
-      requested.get(row.automation.id) ?? row.automation.enabled,
-    toggle: stableToggle
-  }
 }
 
 function AutomationsEmpty(props: { title: string; message: string; onRetry?: () => void }) {

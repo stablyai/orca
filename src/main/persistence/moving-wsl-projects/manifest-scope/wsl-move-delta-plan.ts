@@ -83,6 +83,8 @@ export type WslMovePlan = {
   /** On the host with no move to show for it, e.g. after "Use on this computer again". */
   heldByHost: WslMoveRowRef[]
   refused: WslMoveScope['refused']
+  /** Too much for one move with the others: they stay for the next one. */
+  later?: WslMoveRowRef[]
   /** The drives mapped into the distro this plan read; journaled with the move. */
   mappedDrives?: WslMappedDrive[]
   /** The moving workspaces on a Windows drive; journaled with the move. */

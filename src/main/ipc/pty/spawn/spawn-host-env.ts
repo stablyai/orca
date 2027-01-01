@@ -1,13 +1,13 @@
 import { ptyHookSettings } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import { readPersistedWindowsPathSegmentsAsync } from '../../../pty/environment/windows-environment-path'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
-import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
-import { stampRuntimeSourceEnv } from '../../../../shared/remote-runtime/host-catalog/runtime-source-env'
-import { SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
-import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { stampRuntimeSourceEnv } from '#shared/remote-runtime/host-catalog/runtime-source-env'
+import { SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV } from '#shared/agent-launch/startup/setup-agent-sequencing'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import { isClaudeSideloadingRefused } from '../../../claude/configuration/claude-sideload-policy'
-import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
+import { addWslEnvKeys } from '#shared/shell/wsl/wsl-env'
 import {
   awaitWslAgentPluginGuestReadiness,
   loadWslHookRelayManager

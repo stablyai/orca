@@ -23,6 +23,8 @@ export const MobileHomeFeedAskRow = memo(function MobileHomeFeedAskRow(props: {
   /** Its asks behind this one. */
   more: number
   age: string
+  /** Its computer isn't answering, so this is what waited when it last did. */
+  dimmed: boolean
   onPress: () => void
   /** Present when the row backs a single agent chat, giving it Sessions' swipe and action menu. */
   agent?: AgentListRow
@@ -86,7 +88,7 @@ export const MobileHomeFeedAskRow = memo(function MobileHomeFeedAskRow(props: {
           onPress={guardPress(props.onPress)}
           onLongPress={longPress}
           delayLongPress={longPress ? 400 : undefined}
-          style={[list.row, styles.row]}
+          style={[list.row, styles.row, props.dimmed && list.rowDisabled]}
         >
           {({ pressed }) => (
             <>

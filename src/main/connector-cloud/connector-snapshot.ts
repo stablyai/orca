@@ -6,7 +6,7 @@ import {
   CONNECTOR_CLOUD_WORKERS_STATUS_FEATURE,
   type ConnectorEvent,
   type ConnectorPrompt
-} from '../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
 import { redactPostText } from '#shared/connectors/connector-post-redaction'
 import type { ConversationSnapshot } from '../external-conversations/external-conversation-events'
 import { connectorWireId } from '../external-conversations/external-conversation-wire-id'

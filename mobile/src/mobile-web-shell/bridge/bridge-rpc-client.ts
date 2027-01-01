@@ -174,7 +174,10 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
       }
     },
     acceptAppInactive: appPresence.acceptAppInactive,
-    acceptAppResumed: appPresence.acceptAppResumed,
+    acceptAppResumed: (round, reloading) => {
+      backSwipe.resumed()
+      appPresence.acceptAppResumed(round, reloading)
+    },
     acceptConnectorReturn: emitPageConnectorReturn,
     acceptTerminalKey: (key, inputOwner) => terminalKeys.accept(key, inputOwner),
     acceptBackSwipe: backSwipe.accept
@@ -319,6 +322,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     notifyNavigate: notifications.notifyNavigate,
     notifyNavigateBack: notifications.notifyNavigateBack,
     notifyExternalLink: notifications.notifyExternalLink,
+    notifyThreadPutAside: notifications.notifyThreadPutAside,
     callNativeVerb: nativeVerbCaller(sendRequest),
     notifyStorageWrite: (key, value) =>
       shellSession.writeStorage(key, value, notifications.notifyStorageWrite),

@@ -12,7 +12,7 @@ import { createListenerSet } from '../../../../src/shared/collections/listener-s
 
 /** `offline`: waits for the host to come back, then starts that file again (the host dropped what it had). */
 /** `unconfirmed`: the commit got no answer, so the row asks the user to check rather than retry. */
-export type UploadStatus = 'waiting' | 'offline' | 'uploading' | 'clash' | 'failed' | 'unconfirmed'
+type UploadStatus = 'waiting' | 'offline' | 'uploading' | 'clash' | 'failed' | 'unconfirmed'
 
 export type UploadRow = {
   readonly id: string

@@ -174,3 +174,24 @@ it('maps a Linux path into a UNC worktree from WSL_DISTRO_NAME off Windows', asy
     vi.unstubAllEnvs()
   }
 })
+
+it.each([
+  { platform: 'win32', distro: '', isRemote: true, typed: '.\\src\\a.ts', expected: 'src/a.ts' },
+  { platform: 'win32', distro: '', isRemote: false, typed: 'src\\a.ts', expected: 'src/a.ts' },
+  { platform: 'win32', distro: 'Ubuntu', isRemote: true, typed: './a\\b.ts', expected: 'a\\b.ts' },
+  { platform: 'linux', distro: '', isRemote: true, typed: './a\\b.ts', expected: 'a\\b.ts' }
+])(
+  'sends $typed as $expected from $platform (WSL distro: "$distro", remote: $isRemote)',
+  async ({ platform, distro, isRemote, typed, expected }) => {
+    const original = Object.getOwnPropertyDescriptor(process, 'platform')!
+    Object.defineProperty(process, 'platform', { value: platform })
+    vi.stubEnv('ORCA_CLI_WSL_DISTRO', distro)
+    try {
+      const ctx = createContext(isRemote, '/home/u/proj', '/home/u/proj')
+      expect(await resolveFilePath(ctx, 'id:wt-1', typed)).toBe(expected)
+    } finally {
+      Object.defineProperty(process, 'platform', original)
+      vi.unstubAllEnvs()
+    }
+  }
+)

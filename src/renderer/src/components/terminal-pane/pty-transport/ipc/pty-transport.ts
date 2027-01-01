@@ -196,6 +196,11 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
 
     isHoldingInput: () => !destroyed && preconnectInputBuffer?.isBuffering() === true,
 
+    discardPreconnectInput() {
+      preconnectInputBuffer?.discardPending()
+      opts.onDiscardPreconnectInput?.()
+    },
+
     abandonPreconnectInput() {
       dropPreconnectInput('its pending connection was abandoned')
     },

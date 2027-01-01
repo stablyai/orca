@@ -26,7 +26,7 @@ export type GroupTreePlacement = {
   rowView: Pick<WorktreeRowView, 'projectGroupDepth' | 'inFolderScanGroup'>
 }
 
-export type GroupFolderRows = {
+type GroupFolderRows = {
   /** Each listed group's folder workspaces and the rows nested under them, as its folder lane. */
   folderRowsByGroupId: Map<string, Worktree[]>
   /** The rows nested under them; they still count in their own projects, only their display moves. */

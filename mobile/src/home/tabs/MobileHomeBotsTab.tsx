@@ -9,11 +9,8 @@ import { MobileBotsListEnd } from '../../bots/MobileBotsSectionHeader'
 import { pairedHostIdOfBotsKey } from '../../bots/core/host-bots-read'
 import { ListGroup } from '../../components/list/ListGroup'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
-import {
-  MobileNoMatchState,
-  MobileOfflineState,
-  MobileStateView
-} from '../../components/feedback/MobileStateView'
+import { MobileNoMatchState, MobileStateView } from '../../components/feedback/MobileStateView'
+import { MobileOfflineState } from '../../components/host-connection/MobileOfflineState'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
@@ -46,6 +43,8 @@ import { BotsListSkeleton } from './BotsListSkeleton'
 import { useOrderHold } from './use-list-order-hold'
 import { useWhileActive } from './use-while-active'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { dragDismissesKeyboard } from '../../platform/keyboard/drag-dismisses-keyboard'
+import { SearchScroll } from '../../components/list/SearchScroll'
 
 /** Every bot on every paired computer and the servers they relay, needs-you first. */
 export function MobileHomeBotsTab(props: {
@@ -179,7 +178,8 @@ export function MobileHomeBotsTab(props: {
     listedRows,
     folderSource,
     barHeight,
-    props.onCancelOpening
+    props.onCancelOpening,
+    { onOpenBot: props.onOpenBot, clientOf }
   )
   const shown = useMemo(
     () => filterHomeBotRows(listedRows, query, folders),
@@ -370,7 +370,7 @@ export function MobileHomeBotsTab(props: {
           {...orderHold.scrollProps}
           contentContainerStyle={listStyle}
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
+          {...dragDismissesKeyboard()}
         >
           {requests.length > 0 && !narrowed ? (
             <>
@@ -411,6 +411,7 @@ export function MobileHomeBotsTab(props: {
           </View>
         </ScrollAnimated.ScrollView>
       )}
+      <SearchScroll query={query} list={tabTitle.list} />
       {searchable && !needsYou.isOpen ? (
         <MobileHomeBotsBottomBar
           query={query}

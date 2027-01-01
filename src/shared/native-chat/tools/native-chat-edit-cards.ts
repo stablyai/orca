@@ -54,7 +54,7 @@ export function normalizedToolEditFiles(
   return files
 }
 
-export type EditCardModel = {
+type EditCardModel = {
   editCards: Map<NativeChatBlock, { files: NativeChatEditFile[]; key: string }>
   /** Result blocks the card already speaks for, so they render no second row. */
   consumedResults: Set<NativeChatBlock>

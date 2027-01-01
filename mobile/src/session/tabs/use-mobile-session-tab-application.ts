@@ -13,6 +13,7 @@ import {
   withoutPendingTabId
 } from './pending-session-selection'
 import { hostListedTabs, keepUnlistedCreatedTab, unlistedCreatedTab } from './unlisted-created-tab'
+import { leavingTabScope, waitsForLeavingTab } from './leaving-tab-hold'
 import { settlePendingSelection } from './pending-session-tab-application'
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import {
@@ -75,6 +76,9 @@ export function useMobileSessionTabApplication(scope: MobileSessionTabApplicatio
   useLayoutEffect(() => {
     scopeRef.current = scope
   })
+  const applyRef = useRef<
+    ((result: SessionTabsResult, source?: 'list' | 'stream', listFence?: number) => unknown) | null
+  >(null)
   const applySessionTabs = useCallback(
     (
       result: SessionTabsResult,
@@ -82,6 +86,10 @@ export function useMobileSessionTabApplication(scope: MobileSessionTabApplicatio
       listFence?: number
     ): SessionTabsApplyOutcome<MobileSessionTab> => {
       const s = scopeRef.current
+      const applyLater = () => void applyRef.current?.(result, source, listFence)
+      if (waitsForLeavingTab(leavingTabScope(hostId, worktreeId), result.tabs, applyLater)) {
+        return { accepted: false }
+      }
       const awaitedFirstSnapshot = s.tabState.appliedSnapshotMarkerRef.current.version === -1
       const recovering = isRecoveringChatReturn(pendingSelectionRef.current, result)
       if (!acceptSessionSnapshot(result, s.tabState.appliedSnapshotMarkerRef.current, recovering)) {
@@ -113,7 +121,9 @@ export function useMobileSessionTabApplication(scope: MobileSessionTabApplicatio
       )
       const currentSessionTabs = sessionTabsRef.current
       // Every snapshot replaces these tabs, one that prunes nothing included.
-      recordMobileNativeChatTabSessions(hostId, worktreeId, [...currentSessionTabs, ...result.tabs])
+      // One list at a time: a closed tab and the one that replaced it were never open together.
+      recordMobileNativeChatTabSessions(hostId, worktreeId, currentSessionTabs)
+      recordMobileNativeChatTabSessions(hostId, worktreeId, result.tabs)
       const orphanedDraftTabs = mergeOrphanedMarkdownTabs(nextTabs, currentSessionTabs)
       if (orphanedDraftTabs.length > 0) {
         nextTabs = [
@@ -300,7 +310,8 @@ export function useMobileSessionTabApplication(scope: MobileSessionTabApplicatio
           pendingActiveSessionTabId,
           unsubscribeTerminal
         )
-      } else if (hostSnapshotAffirmsWorktreeContents(result)) {
+      } else if (awaitedFirstSnapshot || hostSnapshotAffirmsWorktreeContents(result)) {
+        // Before the first snapshot only the phone's own copy could have picked one.
         releaseUnlistedActiveTerminal(scopeRef.current, pending, unsubscribeTerminal)
       }
       return outcome
@@ -315,5 +326,8 @@ export function useMobileSessionTabApplication(scope: MobileSessionTabApplicatio
       setSplitTerminalHandles
     ]
   )
+  useLayoutEffect(() => {
+    applyRef.current = applySessionTabs
+  }, [applySessionTabs])
   return { applySessionTabs, ...orphanedMarkdownDrafts, ...browserAuthority, ...senderSync }
 }

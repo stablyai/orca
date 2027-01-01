@@ -67,7 +67,7 @@ function stringList(value: unknown): string[] | null {
 }
 
 /** Orca's server names are narrower than agents' keys (`my.server`, `My Server`). */
-export function mcpServerNameFromConfigName(configName: string, fallbackDetail: string): string {
+function mcpServerNameFromConfigName(configName: string, fallbackDetail: string): string {
   if (BOT_TOOL_NAME_PATTERN.test(configName)) {
     return configName
   }

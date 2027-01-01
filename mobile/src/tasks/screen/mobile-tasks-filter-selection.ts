@@ -170,7 +170,7 @@ export function mobileTasksFilterCount(model: TaskFilterModel & BoardSort): numb
       : count(
           linearTeamsNarrowed(model),
           model.linearFilter !== 'all',
-          model.linearGroupBy !== 'none',
+          model.linearGroupBy !== 'status',
           model.linearOrderBy !== 'priority'
         )
   }
@@ -202,7 +202,7 @@ export function resetMobileTasksFilters(model: TaskFilterModel & BoardSort): voi
     if (model.linearFilter !== 'all') {
       selectMobileTasksLinearFilter(model, 'all')
     }
-    model.setLinearGroupBy('none')
+    model.setLinearGroupBy('status')
     model.setLinearOrderBy('priority')
     return
   }

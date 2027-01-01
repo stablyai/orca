@@ -8,7 +8,7 @@ import type { PhoneSession, SignInAttempt } from './phone-account-store'
 import { askService, type ServiceAnswer } from './service-request'
 import { PHONE_PROFILE_ID, SIGN_IN_RETURN_ADDRESS } from './sign-in-page'
 
-// A new phone shows an empty page until this answers.
+// A new phone shows no way to sign in until this answers.
 const OPEN_TIMEOUT_MS = 3_000
 // The service locks the account before it answers.
 const DELETION_TIMEOUT_MS = 60_000

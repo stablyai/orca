@@ -20,7 +20,7 @@ export type MobileNewTabAgentOption = {
   terminalView?: boolean
 }
 
-export function orderMobileNewTabAgents(
+function orderMobileNewTabAgents(
   defaultAgent: TuiAgent | 'blank' | null | undefined,
   detectedAgents: Iterable<unknown>,
   disabledAgents?: unknown

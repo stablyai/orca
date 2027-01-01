@@ -3,8 +3,8 @@ import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { subscribeEditorRuntimeFileWatch } from '@/lib/editor/external-changes/watching/editor-runtime-file-watch'
-import type { FsChangedPayload } from '../../../shared/file-watch/filesystem-change-event'
-import { errorMessage } from '../../../shared/errors/error-message'
+import type { FsChangedPayload } from '#shared/file-watch/filesystem-change-event'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   getEditorExternalWatchTargetKey,
   selectEditorExternalWatchTargets,

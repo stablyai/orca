@@ -1,4 +1,4 @@
-import type { KeybindingOverrides } from '../../../shared/keybindings/types'
+import type { KeybindingOverrides } from '#shared/keybindings/types'
 import type { LowCommitOomVerdict } from '../../crash-reporting/recovery/low-commit-oom-recovery-gate'
 import type {
   RecoveryExhaustionCause,

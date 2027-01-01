@@ -30,6 +30,10 @@ export type GitStatusRead =
   // `keptRows`: the newest read failed, and the rows are from the last one that worked.
   { kind: 'ready'; status: MobileGitStatusHostPayload; keptRows?: true } | { kind: 'unavailable' }
 
+/** When the shown rows were read; null when a newer read failed and kept older ones. */
+export const rowsReadAt = (read: GitStatusRead | undefined, updatedAt: number): number | null =>
+  read?.kind === 'ready' && !read.keptRows ? updatedAt : null
+
 // A failed read lists no rows reliably, so the last ones stay; push and merge act on branch and upstream, so those never do.
 function keepLastRead(read: GitStatusRead, previous: GitStatusRead | undefined): GitStatusRead {
   if (previous?.kind !== 'ready' || read.kind !== 'ready' || read.status.readError === undefined) {

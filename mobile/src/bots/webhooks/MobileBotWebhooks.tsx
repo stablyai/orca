@@ -43,6 +43,7 @@ import {
   type PhoneWebhook
 } from './mobile-webhook-operations'
 import { usePhoneWebhooks } from './use-phone-webhooks'
+import { failToast } from '../../components/feedback/fail-toast'
 
 function lastCallLower(at: number | undefined, now: number, t: Translate): string {
   return at
@@ -265,7 +266,8 @@ function HookPages(
     try {
       const reply = await send(client)
       if (!reply.ok) {
-        props.showToast(
+        failToast(
+          props.showToast,
           webhookErrorMessage(webhookReplyErrorCode(reply.error), botName, t, hostUpdate.message)
         )
         return null
@@ -276,7 +278,8 @@ function HookPages(
       }
       return reply
     } catch (error) {
-      props.showToast(
+      failToast(
+        props.showToast,
         isHostNotConnectedError(error)
           ? t('bots.items.write.offline', '{{host}} is offline.', { host: props.hostName })
           : webhookErrorMessage('failed', botName, t, hostUpdate.message)

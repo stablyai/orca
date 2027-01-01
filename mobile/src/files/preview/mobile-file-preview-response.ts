@@ -7,7 +7,7 @@ import type { RpcFailure } from '../../transport/rpc/rpc-wire-types'
 import { isMarkdownPath } from '../explorer/file-tree'
 import { isTerminalArtifactGrantError } from '../terminal-artifacts/terminal-artifact-grant-error'
 
-export type MobileFilePreviewTextKind = 'html' | 'markdown' | 'svg' | 'text'
+type MobileFilePreviewTextKind = 'html' | 'markdown' | 'svg' | 'text'
 
 export type MobileFilePreviewResult =
   | { status: 'ready'; kind: 'media'; media: MobileFileMedia }
@@ -243,7 +243,7 @@ function normalizeTextPreviewResult(
   }
 }
 
-function textKindForPreviewPath(relativePath: string): MobileFilePreviewTextKind {
+export function textKindForPreviewPath(relativePath: string): MobileFilePreviewTextKind {
   const artifactKind = classifyMobileArtifact(relativePath)
   if (artifactKind === 'html') {
     return 'html'

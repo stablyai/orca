@@ -10,6 +10,7 @@ import {
 import { ChevronDown, Plus } from 'lucide-react-native'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { ComposerSendButton } from '../../components/composer-input/ComposerSendButton'
+import { HostOfflineBanner } from '../../components/host-connection/HostOfflineBanner'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import { useKeyboardOcclusion } from '../../platform/keyboard/keyboard-occlusion'
@@ -130,6 +131,7 @@ export function LauncherBox({
   active,
   waitingForProjects,
   loadingProjects,
+  offline,
   typing,
   below
 }: {
@@ -139,6 +141,8 @@ export function LauncherBox({
   active: boolean
   waitingForProjects: boolean
   loadingProjects: boolean
+  /** Why Start is off while a computer is out. */
+  offline: Parameters<typeof HostOfflineBanner>[0]
   typing: RefObject<boolean>
   /** What went wrong or has to happen first; the text gives way to it. */
   below: ReactNode
@@ -155,6 +159,9 @@ export function LauncherBox({
   const [tagsHeight, setTagsHeight] = useState(0)
   const [belowText, setBelowText] = useState(0)
   const lines = useLauncherTextLines(aboveText + tagsHeight + belowText)
+  // On a phone held sideways only the task and Start fit over the keyboard.
+  const short = useWindowDimensions().height < MIN_ROOMY_HEIGHT
+  const typingSideways = useKeyboardOcclusion() > 0 && short
   // Ready to type on open, and again after a sheet that was opened while typing.
   useEffect(() => {
     if (!active || !typing.current) {
@@ -176,7 +183,7 @@ export function LauncherBox({
   return (
     <View ref={keepsKeyboard}>
       <View onLayout={(event) => setAboveText(event.nativeEvent.layout.height)}>
-        {waitingForProjects ? (
+        {typingSideways ? null : waitingForProjects ? (
           <View style={{ minHeight: WHERE_ROW_HEIGHT }}>
             <LauncherMachineLabel disabled={locked} />
           </View>
@@ -204,7 +211,7 @@ export function LauncherBox({
           dictation={model.dictation}
           controls={
             waitingForProjects ? (
-              loadingProjects ? (
+              loadingProjects && !offline.state ? (
                 <Text style={styles.agentText} numberOfLines={1}>
                   {t('components.newWorktreeFormSheet.loadingProjects', 'Loading projects…')}
                 </Text>
@@ -282,7 +289,10 @@ export function LauncherBox({
           }
         />
       </View>
-      <View onLayout={(event) => setBelowText(event.nativeEvent.layout.height)}>{below}</View>
+      <View onLayout={(event) => setBelowText(event.nativeEvent.layout.height)}>
+        <HostOfflineBanner {...offline} />
+        {below}
+      </View>
     </View>
   )
 }

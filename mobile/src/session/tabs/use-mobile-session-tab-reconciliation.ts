@@ -20,6 +20,7 @@ import type { MobileSessionTab, SessionTabsResult } from './mobile-session-tabs'
 import { hostListedTabs } from './unlisted-created-tab'
 import { withoutSessionTabHostOwnership } from './mobile-session-tab-status-clock'
 import { useMobileSessionLastTabs } from './mobile-session-last-tabs'
+import { hostSnapshotAffirmsWorktreeContents } from '#shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import {
   mobileBrowserHostSupport,
   NO_MOBILE_BROWSER_HOST_SUPPORT
@@ -70,11 +71,14 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionTabReconci
     readLastSessionTabs,
     watchLastSessionTabs,
     rememberLastSessionTabs,
-    forgetLastSessionTab
+    forgetLastSessionTab,
+    terminalLastRows,
+    rememberTerminalLastRows,
+    forgetClosedTerminalRows
   } = useMobileSessionLastTabs(hostId, worktreeId)
   const consumeAcceptedSessionTabs = useCallback(
     (
-      _result: SessionTabsResult,
+      result: SessionTabsResult,
       effectiveTabs: readonly MobileSessionTab[],
       source: SessionTabsStreamSource
     ): void => {
@@ -84,6 +88,9 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionTabReconci
           (tab) => !orphanedMarkdownTabIdsRef?.current.has(tab.id)
         )
       )
+      if (hostSnapshotAffirmsWorktreeContents(result)) {
+        forgetClosedTerminalRows()
+      }
       runAcceptedMobileSessionTabsEffects<MobileSessionTab>({
         effectiveTabs,
         source,
@@ -105,7 +112,7 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionTabReconci
         }
       })
     },
-    [rememberLastSessionTabs]
+    [forgetClosedTerminalRows, rememberLastSessionTabs]
   )
   // While creation is in flight, follow the live strip without polling for registration.
   const openingPageRef = useRef(openingLinkPageId)
@@ -249,19 +256,24 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionTabReconci
     [client, clientId, hostId, worktreeId, setShowQuickCommands]
   )
 
+  const featuresClientRef = useRef<typeof client>(null)
   useEffect(() => {
-    if (!client || connState !== 'connected') {
+    // Another client may reach an older host; the same one keeps its features through a drop, and its next answer corrects them.
+    if (featuresClientRef.current !== client || connState === 'auth-failed') {
       setBrowserScreencastSupported(null)
       setBrowserHostSupport(NO_MOBILE_BROWSER_HOST_SUPPORT)
       setAgentSessionHistorySupported(null)
       setAgentSessionHostSupport(null)
       setQuickCommandsSupported(null)
       setQuickCommandAgentPromptMaxLength(null)
-      if (connState === 'auth-failed') {
-        setShowQuickCommands(false)
-      }
-      hostQueryReplyInputSupportedRef.current = false
-      hostProgramStatusSupportedRef.current = false
+    }
+    featuresClientRef.current = client
+    if (connState === 'auth-failed') {
+      setShowQuickCommands(false)
+    }
+    hostQueryReplyInputSupportedRef.current = false
+    hostProgramStatusSupportedRef.current = false
+    if (!client || connState !== 'connected') {
       return
     }
     const applyCapabilities = (reported: readonly string[] | null) => {
@@ -288,16 +300,6 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionTabReconci
     const cachedCapabilities = readRuntimeStatusProbe(client)?.capabilities
     if (cachedCapabilities) {
       applyCapabilities(cachedCapabilities)
-    } else {
-      // A client swap may reach an older host without disconnecting the route; clear capabilities before showing host-specific actions.
-      setBrowserScreencastSupported(null)
-      setBrowserHostSupport(NO_MOBILE_BROWSER_HOST_SUPPORT)
-      setAgentSessionHistorySupported(null)
-      setAgentSessionHostSupport(null)
-      setQuickCommandsSupported(null)
-      setQuickCommandAgentPromptMaxLength(null)
-      hostQueryReplyInputSupportedRef.current = false
-      hostProgramStatusSupportedRef.current = false
     }
     // Retry status after cutover/timeouts even when connection state never changes or features can remain hidden forever.
     return startRuntimeStatusProbe(client, (status) =>
@@ -308,6 +310,8 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionTabReconci
     readLastSessionTabs,
     watchLastSessionTabs,
     forgetLastSessionTab,
+    terminalLastRows,
+    rememberTerminalLastRows,
     consumeAcceptedSessionTabs,
     hasSessionTabsRecoveryNeed,
     getSessionTabsApplicationRevision,

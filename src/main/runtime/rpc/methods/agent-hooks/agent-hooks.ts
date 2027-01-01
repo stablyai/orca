@@ -3,14 +3,14 @@ import { agentHookHostSettings } from '../../../../agent-hooks/installation/agen
 import {
   isAgentStatusHooksEnabled,
   isAgentStatusHooksEnabledForAgent
-} from '../../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+} from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { getManagedAgentHookStatuses } from '../../../../agent-hooks/installation/managed-agent-hook-controls'
 import { mergeManagedAgentHookReport } from '../../../../agent-hooks/installation/managed-agent-hook-status-report'
 import { isClaudeSideloadingRefused } from '../../../../claude/configuration/claude-sideload-policy'
 import { prepareManagedWslCodexHomeBeforeShellLaunch } from '../../../../codex/hooks/installation/managed-wsl-home-shell-preflight'
 import { getManagedHostAgentHookStatusReader } from '../../../hosts/management/managed-host-agent-hook-status-registry'
 import { defineMethod } from '../../core'
-import { PrepareCodexForWslPaneParams } from '../../../../../shared/rpc-contract/accounts/agent-hooks-params'
+import { PrepareCodexForWslPaneParams } from '#shared/rpc-contract/accounts/agent-hooks-params'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const AGENT_HOOK_METHODS = [

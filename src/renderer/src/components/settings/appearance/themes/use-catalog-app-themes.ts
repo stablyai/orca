@@ -26,7 +26,7 @@ export type CatalogAppTheme = {
 }
 
 /** Themes for one mode that aren't installed and that one click can install and turn on. */
-export function catalogAppThemes(
+function catalogAppThemes(
   snapshot: CatalogSnapshot,
   base: 'light' | 'dark',
   installedPluginKeys: ReadonlySet<string>,

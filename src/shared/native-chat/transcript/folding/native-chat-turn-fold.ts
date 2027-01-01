@@ -1,5 +1,5 @@
 // Derive settled-turn answers from the last assistant prose or system failure, plus the first reply after a steer, prose before a steer, Stop-hook send-back, question or another reply, and a words reply right before an advisor card; the journal has no answer marker.
-// Earlier work/recovered errors fold behind that answer, while failed turns end visibly on their error.
+// Earlier work/recovered errors fold behind that answer, while failed turns end visibly on their error, under the words it cut short.
 // Failed hooks never fail the turn: those that end it stay visible below the answer, earlier ones fold as work.
 
 import { AGENT_SESSION_COMPACTION_SKIPPED_PRESENTATION } from '../../../agent-session/conversation-context/agent-session-compaction'
@@ -12,7 +12,10 @@ import {
   AGENT_SESSION_TURN_NOTICE_PRESENTATION
 } from '../../../agent-session/journal/agent-session-turn-notice'
 import { repeatedAfterBoundary } from './native-chat-repeated-bot-answer'
-import { isAgentSessionReplyBoundaryBlock } from '../../../agent-session/journal/agent-session-reply-boundary'
+import {
+  isAgentSessionReplyBoundaryBlock,
+  isAgentSessionWakeupBoundaryBlock
+} from '../../../agent-session/journal/agent-session-reply-boundary'
 import { isQuietBotResult } from '../../../bot-quiet-result'
 import { reportBeforeMarker } from './native-chat-report-before-marker'
 import { NATIVE_CHAT_ADVISOR_PRESENTATION } from '../notices/native-chat-notice'
@@ -178,7 +181,7 @@ function deriveTurnFoldRow(
       ) ||
       (message.blocks.some(isGeneratedImageOperation) &&
         message.blocks.some((block) => block.type === 'image-ref')),
-    replyBoundary: message.blocks.some(isAgentSessionReplyBoundaryBlock),
+    replyBoundary: message.blocks.some(isAgentSessionWakeupBoundaryBlock),
     // Another agent's message and an orphaned tool result are work inside the turn, not a person's boundary.
     endsAnswer:
       (message.role === 'user' && message.from === undefined && content.tools.length === 0) ||
@@ -228,6 +231,8 @@ export function nativeChatTurnAnswerRows(
 ): ReadonlySet<number> {
   const answers = new Set<number>()
   const latest = new Map<string, number>()
+  /** The agent's last words before the failure that is its turn's latest answer. */
+  const wordsBeforeFailure = new Map<string, number>()
   const previousDrawn = new Map<string, number>()
   const lastThought = new Map<string, number>()
   const beforeMarker = new Map<number, number>()
@@ -236,6 +241,14 @@ export function nativeChatTurnAnswerRows(
     const report = reportBeforeMarker(rows, beforeMarker, index)
     if (report !== undefined) {
       answers.add(report)
+    }
+  }
+  const retainAnswer = (turnKey: string, index: number) => {
+    retainReply(index)
+    const said = wordsBeforeFailure.get(turnKey)
+    if (said !== undefined) {
+      retainReply(said)
+      wordsBeforeFailure.delete(turnKey)
     }
   }
   // Later piece -> earlier piece of one reply split by thinking; the pieces show or fold together.
@@ -261,7 +274,7 @@ export function nativeChatTurnAnswerRows(
       (row.endsAnswer ||
         (row.endsWordsReply && previous === answer && rows[answer]?.replyEnd === 'words'))
     ) {
-      retainReply(answer)
+      retainAnswer(row.turnKey, answer)
       latest.delete(row.turnKey)
     }
     if (row.steersTurn) {
@@ -295,6 +308,12 @@ export function nativeChatTurnAnswerRows(
       row.rendersProse &&
       (row.role === 'assistant' || (row.role === 'system' && row.reportsFailure))
     if (isCandidate) {
+      const said = latest.get(row.turnKey)
+      if (row.role === 'assistant') {
+        wordsBeforeFailure.delete(row.turnKey)
+      } else if (said !== undefined && rows[said]?.role === 'assistant') {
+        wordsBeforeFailure.set(row.turnKey, said)
+      }
       latest.set(row.turnKey, index)
     }
     // Words lead into a question from its own row or the row drawn just before it.
@@ -303,8 +322,8 @@ export function nativeChatTurnAnswerRows(
       answers.add(asker)
     }
   }
-  for (const index of latest.values()) {
-    retainReply(index)
+  for (const [turnKey, index] of latest) {
+    retainAnswer(turnKey, index)
   }
   for (const answer of answers) {
     const piece = splitFrom.get(answer)

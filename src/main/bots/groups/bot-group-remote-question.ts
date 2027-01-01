@@ -5,13 +5,13 @@ import {
   type BotGroupMessage,
   type BotGroupRemoteAsk,
   type BotGroupRemoteMember
-} from '../../../shared/bots/groups/bot-group'
-import { replaceImageReferences } from '../../../shared/native-chat/attachments/native-chat-image-reference'
-import { BotFailureError } from '../../../shared/bots/core/bot-failure-copy'
+} from '#shared/bots/groups/bot-group'
+import { replaceImageReferences } from '#shared/native-chat/attachments/native-chat-image-reference'
+import { BotFailureError } from '#shared/bots/core/bot-failure-copy'
 import { refusedAsk } from './bot-group-remote-refusal'
 import { generateId } from '../../runtime/orchestration/db/generated-id'
 import { maskStorePaths } from './bot-group-store-path-mask'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 // What a remote group member is asked, fixed when the post is stored.
 

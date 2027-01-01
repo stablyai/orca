@@ -1,3 +1,4 @@
+import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
 import { AGENT_PROMPT_SUBMIT } from '#shared/agent-launch/startup/agent-prompt-injection'
 import type { RuntimeTerminalSend } from '#shared/terminal/runtime/runtime-terminal-send-contract'
 import { writeRefused } from '#shared/terminal/pty/lifecycle/pty-write-settlement'
@@ -18,18 +19,23 @@ type TerminalSendAction = { text?: string; enter?: boolean; interrupt?: boolean 
 /** Writes text and keys into a terminal, once plugin hooks let them through. */
 export class TerminalTextSends {
   private readonly terminalWriter: LazyRuntimeTerminalWriter
+  private previewWriter?: LazyRuntimeTerminalWriter
 
   constructor(private readonly deps: TerminalInputDeps) {
-    const { records, ptyHost, agents } = deps
-    this.terminalWriter = new LazyRuntimeTerminalWriter([
+    this.terminalWriter = this.createWriter()
+  }
+
+  private createWriter(policy?: 'typing'): LazyRuntimeTerminalWriter {
+    const { records, ptyHost, agents } = this.deps
+    return new LazyRuntimeTerminalWriter([
       (ptyId, data, inputKind) => ptyHost.ptyController?.write(ptyId, data, inputKind) ?? false,
       (ptyId) => resolvePtyWriteHostPlatform(records.ptysById.get(ptyId)),
       (ptyId) => agents.getPtyAgent(ptyId),
       (ptyId, data, inputKind) =>
-        ptyHost.ptyController?.writeWithSettlement?.(ptyId, data, inputKind) ??
+        ptyHost.ptyController?.writeWithSettlement?.(ptyId, data, inputKind, policy) ??
         writeRefused('provider_cannot_settle'),
       (ptyId) => agents.claimIdleShellPromptForPty(ptyId),
-      (ptyId) => readAgentSubmitInput(deps, ptyId)
+      (ptyId) => readAgentSubmitInput(this.deps, ptyId)
     ])
   }
 
@@ -98,9 +104,16 @@ export class TerminalTextSends {
     }
     try {
       await assertTerminalInputWithinLimitWithYield(data)
-      const options: RuntimeTerminalWriteOptions = { inputKind: 'driving', inputSource: 'desktop' }
-      await this.terminalWriter.writeChunks(ptyId, data, this.withInputGuards(options, data))
-      return true
+      const options: RuntimeTerminalWriteOptions = {
+        inputKind: 'driving',
+        inputSource: 'desktop',
+        requireWriteSettlement: isDesktopCoreOwnerBackend() ? true : undefined
+      }
+      const writer = options.requireWriteSettlement
+        ? (this.previewWriter ??= this.createWriter('typing'))
+        : this.terminalWriter
+      const result = await writer.writeChunks(ptyId, data, this.withInputGuards(options, data))
+      return !options.requireWriteSettlement || result?.outcome === 'accepted'
     } catch {
       return false
     }

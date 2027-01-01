@@ -16,7 +16,7 @@ function sameValue(previous: unknown, next: unknown): boolean {
   return previous === next || structuralValuesEqual(previous, next)
 }
 
-export type KeyedDiffHostState = {
+type KeyedDiffHostState = {
   byHost: Map<ExecutionHostId, Map<string, unknown>>
   unsettled: Map<ExecutionHostId, Map<string, Set<string>>>
   owned: WeakSet<Record<string, unknown>>

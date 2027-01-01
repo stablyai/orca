@@ -12,7 +12,7 @@ import type {
   LinearCommentByUuidResponse,
   LinearIssueByUuidResponse
 } from './linear-issue-query-documents'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type LinearWriteFailureKind =
   | 'duplicate_id'

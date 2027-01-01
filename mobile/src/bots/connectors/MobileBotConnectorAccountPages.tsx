@@ -26,7 +26,7 @@ import { PhoneConnectTripContext } from './use-phone-connect-trip'
 import type { PhoneGitHubView, PhoneLinearView } from './use-phone-connector-account'
 import type { TeammateConnection } from './use-teammate-connection'
 
-export type AccountPagesContext = {
+type AccountPagesContext = {
   client: RpcClient | null
   bot: PhoneBot
   accessBot: Parameters<typeof useConnectorPeople>[0]['accessBot']

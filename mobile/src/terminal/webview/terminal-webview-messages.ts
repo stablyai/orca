@@ -43,6 +43,7 @@ export type TerminalWebViewCommand =
       // Width-reflow replay contains the same rewrapped content; preserve reader position instead of jumping to bottom.
       preserveScroll?: boolean
       frame: TerminalFrame | null
+      onShown?: () => void
     } & Partial<TerminalHostSettings>)
   | { type: 'set-font-scale'; id?: number; fontScale: number }
   | { type: 'set-font-style'; id?: number; fontStyle: TerminalFontStyle; fontFaceCss?: string }

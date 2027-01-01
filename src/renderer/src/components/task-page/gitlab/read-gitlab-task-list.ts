@@ -10,7 +10,7 @@ import { gitLabTaskRepoSelector } from './gitlab-task-repo-selector'
 
 type GitLabPage = TaskPageGroups['gitlabPage']
 
-export type GitLabTaskListQuery = { search: string } & (
+type GitLabTaskListQuery = { search: string } & (
   | { view: 'issues'; assignedToMe: boolean }
   | { view: 'mrs'; state: MRListState; involvement: GitLabPage['gitlabMRInvolvement'] }
 )

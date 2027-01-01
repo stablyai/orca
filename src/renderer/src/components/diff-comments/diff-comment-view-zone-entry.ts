@@ -47,7 +47,7 @@ const DRAFT_ZONE_DEFAULT_HEIGHT = 152
 /** Below Monaco's default of 10000, so notes sit right under their line, above removed code. */
 export const NOTE_ZONE_ORDINAL = 0
 
-export type ResizableZoneEntry = {
+type ResizableZoneEntry = {
   zoneId: string
   domNode: HTMLElement
   delegate: monacoEditor.IViewZone
@@ -78,12 +78,12 @@ export function resizeDiffCommentZone(
   })
 }
 
-export type DraftZoneDelegate = monacoEditor.IViewZone & {
+type DraftZoneDelegate = monacoEditor.IViewZone & {
   readonly focused: boolean
   focusDraft: () => void
 }
 
-export function createDraftZoneDelegate(
+function createDraftZoneDelegate(
   dom: HTMLElement,
   marginDom: HTMLElement,
   lineNumber: number,

@@ -6,19 +6,21 @@ import { renderMobileTasksGitHubProjectList } from '../project-board/mobile-task
 import { renderMobileTasksLinearBoard } from '../providers/linear/mobile-tasks-linear-board'
 import { MobileTasksList } from './MobileTasksList'
 import { renderMobileTasksSupportState } from './mobile-tasks-list-state'
+import type { TaskTabLists } from './use-task-list-place'
 
 export function renderMobileTasksListSurface(
   model: ConnectionPresentationModel & ProjectBoard,
   openProjectRow: OpenProjectRow['setProjectRowItem'],
   colorScheme: MobileColorScheme,
-  bottomBarHeight: number
+  bottomBarHeight: number,
+  tabLists: TaskTabLists
 ) {
   // Kept rows are drawn as they were while a dropped connection comes back.
   if (!model.tasksSupported && !model.showsKeptRows) {
     return renderMobileTasksSupportState(model, bottomBarHeight)
   }
   if (model.tasksView !== 'board') {
-    return <MobileTasksList model={model} bottomBarHeight={bottomBarHeight} />
+    return <MobileTasksList model={model} bottomBarHeight={bottomBarHeight} tabLists={tabLists} />
   }
   return model.isGithubProjectSearch
     ? renderMobileTasksGitHubProjectList(model, openProjectRow, colorScheme, bottomBarHeight)

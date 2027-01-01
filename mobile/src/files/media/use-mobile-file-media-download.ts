@@ -34,7 +34,7 @@ import { translate } from '../../i18n/mobile-i18n'
 
 const MOBILE_LARGE_IMAGE_MAX_BYTES = 25 * 1024 * 1024
 
-export type MobileMediaDownloadState =
+type MobileMediaDownloadState =
   | { uri: string }
   | { stream: MobileProgressiveMediaStream }
   | { error: string }

@@ -50,10 +50,10 @@ export function pickSpaceWindowState(state: AppState) {
 }
 
 export type SpaceWindowState = ReturnType<typeof pickSpaceWindowState>
-export type SpaceWindowStateUpdate = Omit<SpaceWindowState, 'editorDrafts'> &
+type SpaceWindowStateUpdate = Omit<SpaceWindowState, 'editorDrafts'> &
   Partial<Pick<SpaceWindowState, 'editorDrafts'>>
 /** What crosses IPC: agent statuses as rows, since their projection holds listeners IPC can't clone. */
-export type SpaceWindowMessage = Omit<SpaceWindowStateUpdate, 'agentStatusByPaneKey'> & {
+type SpaceWindowMessage = Omit<SpaceWindowStateUpdate, 'agentStatusByPaneKey'> & {
   agentStatusByPaneKey: [string, AgentStatusEntry][]
 }
 

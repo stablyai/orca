@@ -5,9 +5,9 @@ import type {
   LayoutCommand,
   LayoutCommandResult,
   LayoutStoppedPty
-} from '../../../../shared/workspace-layout/workspace-layout-command-types'
-import { worktreeIdsEqual } from '../../../../shared/worktree/id'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+} from '#shared/workspace-layout/workspace-layout-command-types'
+import { worktreeIdsEqual } from '#shared/worktree/id'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { RestoredPane, StartedPty } from './restored-pane-start'
 import type { MainSurfaces } from '../surface/main-surfaces-contract'
 import {

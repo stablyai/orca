@@ -23,7 +23,7 @@ export async function captureMarkupBaseImage(
   return captureFromImage(source.element)
 }
 
-export const WEBVIEW_CAPTURE_DEADLINE_MS = 10_000
+const WEBVIEW_CAPTURE_DEADLINE_MS = 10_000
 
 // The webview's readback until it settles, even after the Draw that started it gave up on it.
 const pendingWebviewCaptures = new WeakMap<Electron.WebviewTag, Promise<MarkupBaseImage>>()

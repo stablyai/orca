@@ -5,10 +5,16 @@ import { useAgentMenuObservation } from '../../../../agent/launch-menu/use-new-t
 import type { AgentMenuRowsTarget } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { useAgentLaunchPickerInventory } from '../../../../agent/use-agent-launch-picker-inventory'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
-import { agentMenuRowSupportsChat } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
-import type { AgentPickerEntry } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../../shared/workspace/identity/floating-workspace-id'
+import { listAgentMenuRows } from '#shared/agent-launch/picker/agent-launch-picker-listing'
+import {
+  agentMenuRowSupportsChat,
+  type NewTabAgentMenuRow
+} from '#shared/agent-launch/picker/agent-launch-picker-rows'
+import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
+
+export type HarnessChatRow = Extract<NewTabAgentMenuRow, { kind: 'chat' }>
 
 export type HarnessSwitchSource = Pick<
   NativeChatHarnessSwitchControl,
@@ -57,7 +63,7 @@ function resolveHarnessSwitcherScope(
 export function useHarnessSwitcherEntries(
   harnessSwitch: HarnessSwitchSource,
   paneAgent: AgentPickerEntry['agent'] | undefined
-): { entries: AgentPickerEntry[]; loadingAgents: number } {
+): { entries: AgentPickerEntry[]; customChats: HarnessChatRow[]; loadingAgents: number } {
   const remoteEnvId =
     harnessSwitch.target?.kind === 'environment' ? harnessSwitch.target.environmentId : null
   const worktreeTarget = useAgentDetectionTargetForWorktree(harnessSwitch.worktreeId ?? null)
@@ -83,6 +89,16 @@ export function useHarnessSwitcherEntries(
           }
         : observation.model,
     [blocked, observation.model, harnessSwitch.activeAgent, harnessSwitch.selectedAgent]
+  )
+  // Custom chats have no built-in model catalog. Keep their host rows for direct picks.
+  const customChats = useMemo(
+    () =>
+      !blocked && chatModel.state === 'settled'
+        ? listAgentMenuRows(chatModel.rows).filter(
+            (row): row is HarnessChatRow => row.kind === 'chat' && row.custom === true && !row.setup
+          )
+        : [],
+    [blocked, chatModel]
   )
   const entries = useAgentLaunchPickerInventory(inventoryWorktreeId, chatModel, true, paneAgent)
   const listed = useMemo(() => {
@@ -113,6 +129,7 @@ export function useHarnessSwitcherEntries(
   }, [blocked, entries, harnessSwitch.activeAgent, observation.model])
   return {
     entries: listed,
+    customChats,
     loadingAgents: observation.model.state === 'loading' ? observation.model.placeholderCount : 0
   }
 }

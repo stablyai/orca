@@ -9,9 +9,10 @@ import {
 } from './hydrated-editor-file-ids'
 import { renameEditorFilesThroughLayoutOwner } from '../tabs/editor-file-rename-through-layout-owner'
 import { editorFileWorkspaces } from '../tabs/workspace-editor-files'
+import { editorTabLabelOf } from '../tabs/editor-tab-label'
 
 // The store change is pure, so it can be applied in the frame that shows main's rename.
-export type RekeyOpenFilesPatch =
+type RekeyOpenFilesPatch =
   | { ok: true; patch: Partial<AppState> }
   | Extract<RekeyOpenFilesResult, { ok: false }>
 
@@ -91,8 +92,10 @@ export function rekeyOpenFilesPatch(
   }
 
   const migrationsByWorktree: Record<string, Map<string, string>> = {}
-  for (const { oldFileId, newFileId } of rekeys) {
-    const ownerId = openById.get(oldFileId)!.worktreeId
+  const labels = new Map<string, string>()
+  for (const { oldFileId, newFileId, newRelativePath } of rekeys) {
+    const { worktreeId: ownerId, mode } = openById.get(oldFileId)!
+    labels.set(oldFileId, editorTabLabelOf({ mode, relativePath: newRelativePath }))
     for (const workspaceId of editorFileWorkspaces(s.unifiedTabsByWorktree, oldFileId, ownerId)) {
       addEditorFileIdMigration(migrationsByWorktree, workspaceId, oldFileId, newFileId)
     }
@@ -132,7 +135,7 @@ export function rekeyOpenFilesPatch(
       activeFileId: selectedFileId ? (migrations.get(selectedFileId) ?? selectedFileId) : null,
       activeFileIdByWorktree,
       tabBarOrderByWorktree,
-      ...migrateHydratedEditorTabsAndGroups(s, migrationsByWorktree),
+      ...migrateHydratedEditorTabsAndGroups(s, migrationsByWorktree, labels),
       ...(reveal && rekeyForReveal
         ? {
             pendingEditorReveal: {

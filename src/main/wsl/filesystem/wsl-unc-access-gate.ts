@@ -1,10 +1,10 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   wslDistroStoppedMessage,
   wslDistroUnverifiableMessage
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+} from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import {
   isWslUserActFor,
   runAsWslUserAct as runScopedWslUserAct

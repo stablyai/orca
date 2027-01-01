@@ -4,8 +4,8 @@ import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
 import {
   StructuredSessionTeardownRefusedError,
   type WorktreeRemovalRefusedReply
-} from '../../../../shared/worktree/removal/structured-session-teardown-refusal'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
+} from '#shared/worktree/removal/structured-session-teardown-refusal'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { withWorktreeSpan } from '../../../observability/instrumentation'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
 import { parseWorktreeId } from '../../../workspaces/paths/worktree-logic'

@@ -83,6 +83,7 @@ function MobileNativeChatMessageImpl({
   workRun,
   joinsWorkRun = false,
   foldedAway = false,
+  keptOpen,
   openReasoning,
   structuredActivityUi = false,
   reasoningIsLive = false,
@@ -382,7 +383,7 @@ function MobileNativeChatMessageImpl({
               {askRow}
               {showToolRun ? (
                 <ToolRun
-                  flat={turnExpanded === true && activeTurnIsWorking !== true}
+                  flat={turnExpanded === true && !keptOpen && activeTurnIsWorking !== true}
                   blocks={tools}
                   disclosureId={runOwner ?? rowId}
                   asides={asides}

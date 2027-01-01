@@ -1,13 +1,10 @@
 import type { AppState } from '../../../types'
-import type {
-  AgentStatusEntry,
-  AgentType
-} from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusEntry, AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import type {
   AgentProviderSessionMetadata,
   SleepingAgentLaunchConfig
-} from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { agentProviderSessionsEqual } from '../../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+} from '#shared/agent-session/lifecycle/agent-session-resume'
+import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import type {
   AgentLaunchConfigRegistryEntry,
   AgentLaunchConfigRegistrationMetadata
@@ -16,7 +13,7 @@ import {
   getLeafIdFromPaneKey,
   getTabIdFromPaneKey
 } from '../pane-authority/agent-status-pane-key-tab-binding'
-import { launchConfigsEqual } from '../../../../../../shared/agent-session/lifecycle/resume/agent-resume-record-equivalence'
+import { launchConfigsEqual } from '#shared/agent-session/lifecycle/resume/agent-resume-record-equivalence'
 
 export function normalizeLaunchConfigRegistrationMetadata(
   paneKey: string,

@@ -48,7 +48,7 @@ export function openWslMoveDialogFor(
 }
 
 /** Where a local project can move: its distro's host, spelled as the host names the distro. */
-export type WslMoveTarget = {
+type WslMoveTarget = {
   distro: string
   /** Saved under a drive letter mapped to the distro's share; main reads that mapping itself. */
   viaMappedDrive?: boolean
@@ -78,7 +78,7 @@ export function useWslMoveTargetForPath(
 }
 
 /** `share` is the share a drive-letter `path`'s drive maps to, else null. */
-export function wslMoveTargetOfPath(
+function wslMoveTargetOfPath(
   path: string,
   share: string | null,
   environments: Parameters<typeof findWslHostForDistro>[0]

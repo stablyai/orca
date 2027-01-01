@@ -16,7 +16,7 @@ type CachedMediaEntry = {
   evicted: boolean
 }
 
-export type AcquiredCachedMobileMedia = {
+type AcquiredCachedMobileMedia = {
   readonly uri: string
   readonly release: () => void
 }

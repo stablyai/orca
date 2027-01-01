@@ -159,15 +159,26 @@ export class PrActionsEngine {
     this.setError(outcome.error)
   }
 
-  /** `expectedHeadSha`: the PR head the user saw; the host refuses if it moved, except a GitLab rebase. */
-  async merge(method?: GitHubPRMergeMethod, expectedHeadSha?: string | null): Promise<boolean> {
+  /** `expectedHeadSha`: the PR head the user saw; the host refuses if it moved, except a GitLab rebase.
+   *  `onDone` runs as the host says yes, to the merge or to a queued one; the promise also waits for the reread. */
+  async merge(
+    method?: GitHubPRMergeMethod,
+    expectedHeadSha?: string | null,
+    onDone?: (queued: boolean) => void
+  ): Promise<boolean> {
     const { cfg, identity } = this
     const { prNumber, prRepo } = cfg
     this.begin({ kind: 'merge' })
     try {
       const outcome = await cfg.mutations.mergePR({ prNumber, method, prRepo, expectedHeadSha })
       // Landing a PR is one of the few outcomes that buzzes success.
-      this.settle(identity, outcome, { onSuccess: haptics.triggerSuccess, onRevert: () => {} })
+      this.settle(identity, outcome, {
+        onSuccess: () => {
+          haptics.triggerSuccess()
+          onDone?.(outcome.ok && outcome.queued === true)
+        },
+        onRevert: () => {}
+      })
       return outcome.ok
     } catch (err) {
       if (this.identity === identity) {

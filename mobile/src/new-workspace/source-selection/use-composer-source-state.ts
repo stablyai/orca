@@ -78,7 +78,7 @@ export function useComposerSourceState(initial: ComposerSourceState | null | und
           },
     [branchName, isNameAutoManaged, lastAutoNameRef, linkedWorkItem, name]
   )
-  const isEmpty = !name.trim() && !linkedWorkItem && !base.baseBranch
+  const isEmpty = !name.trim() && !linkedWorkItem && !base.baseBranch && !branchName
 
   /** Null when nothing was picked or typed. */
   const snapshot = (): ComposerSourceState | null =>
@@ -138,6 +138,7 @@ export function useComposerSourceState(initial: ComposerSourceState | null | und
     isNameAutoManaged,
     clearBaseAndBranch,
     movable,
+    isEmpty,
     snapshot,
     restore
   }

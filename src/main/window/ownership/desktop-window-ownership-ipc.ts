@@ -253,10 +253,17 @@ export function installDesktopWindowOwnershipIpc(deps: {
     assertFullTrust('ownership:dropTarget', event.sender)
     return resolveWindowDropTarget(windowOfSender(event.sender), x, y)
   })
-  bindHandler('ownership:listOtherWindowTabs', async (event) => {
+  bindHandler('ownership:listOtherWindowTabs', async (event, alsoIn?: readonly unknown[]) => {
     assertFullTrust('ownership:listOtherWindowTabs', event.sender)
     const askingWindowKey = windowOfSender(event.sender)?.windowKey ?? claims.MAIN_WINDOW_KEY
-    const tabs = await core.listOtherWindowTabs(askingWindowKey)
+    const refs = alsoIn?.map((raw) => {
+      const ref = parseNotesWorkspaceRef(raw)
+      if (!ref) {
+        throw new Error('Invalid workspace.')
+      }
+      return ref
+    })
+    const tabs = await core.listOtherWindowTabs(askingWindowKey, refs)
     return tabs.map((tab) => {
       const entry = appWindowByKey(tab.windowKey)
       return { ...tab, isWindowOpen: entry !== null && !isAppWindowRendererCrashed(entry) }

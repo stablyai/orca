@@ -17,17 +17,17 @@ import {
   getGitHubPRMergeChip,
   resolveGitHubPRMergeState,
   type HostedReviewMergeTone
-} from '../../../../../shared/github/pull-requests/merge/pull-request-merge-state'
-import { getBrokenChecks } from '../../../../../shared/source-control/checks/pr-checks-fix-prompt'
+} from '#shared/github/pull-requests/merge/pull-request-merge-state'
+import { getBrokenChecks } from '#shared/source-control/checks/pr-checks-fix-prompt'
 import { summarizeProviderChecks } from '#shared/source-control/checks/provider-check-summary'
 import { useTranslate } from '@/i18n/use-translate'
 import { getPullRequestMergeMethodLabel } from '@/components/github/pull-request-confirmation-copy'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import type { PRCheckDetail } from '../../../../../shared/github/checks/check-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { getSolidStateTone } from '../presentation/state-badge'
 import type { PullRequestStateActions } from './pull-request-state-actions'
-import type { GitHubPRViewerReview } from '../../../../../shared/github/pull-requests/pr-review-submission'
+import type { GitHubPRViewerReview } from '#shared/github/pull-requests/pr-review-submission'
 import { PRApprovePopover } from './approve-popover'
 
 const DOT_TONE: Record<HostedReviewMergeTone, string> = {

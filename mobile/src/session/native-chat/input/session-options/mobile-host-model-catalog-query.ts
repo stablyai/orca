@@ -123,7 +123,7 @@ export function useHostModelCatalogCache(args: {
   }, [agent, exec, hostId, queryClient])
 }
 
-export type HostModelList = { catalog: AgentSessionModelCatalogResult; pending: boolean }
+type HostModelList = { catalog: AgentSessionModelCatalogResult; pending: boolean }
 
 /** Demands the live account catalog for one active agent so cold, stale or older hosts still list its models. */
 function useDemandHostModelCatalog(args: {

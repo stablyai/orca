@@ -49,7 +49,7 @@ export type WorkspaceCleanupRemovalProgress = {
   failedCount: number
 }
 
-export type WorkspaceCleanupBackgroundRemovalArgs = {
+type WorkspaceCleanupBackgroundRemovalArgs = {
   candidates: readonly WorkspaceCleanupCandidate[]
   removeCandidates: (
     worktreeIds: readonly string[],

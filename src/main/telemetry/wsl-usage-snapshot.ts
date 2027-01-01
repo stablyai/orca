@@ -3,28 +3,28 @@ import type {
   WslBridgeHoldReason,
   WslBridgeStaysOnReason
 } from '#shared/remote-runtime/wsl-hosts/wsl-bridge-hold-reason'
-import type { WslHostsGateState } from '../../shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
+import type { WslHostsGateState } from '#shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
 import type {
   WslHostsMovedProjects,
   WslHostsPolicyState
-} from '../../shared/remote-runtime/wsl-hosts/wsl-hosts-policy'
-import type { Repo } from '../../shared/repository/repo-types'
-import type { ProjectExecutionRuntimeResolution } from '../../shared/execution-host/project-execution-runtime'
+} from '#shared/remote-runtime/wsl-hosts/wsl-hosts-policy'
+import type { Repo } from '#shared/repository/repo-types'
+import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
 import {
   isDrvfsLinuxPath,
   parseWslUncPath,
   wslHostMovableDistroOfPath
-} from '../../shared/file-access/wsl-paths'
+} from '#shared/file-access/wsl-paths'
 import {
   wslMoveHostDistro,
   type WslMoveProjectRef
 } from '../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
-import { toWslDistroUncPath } from '../../shared/wsl-move/wsl-mapped-drive-paths'
+import { toWslDistroUncPath } from '#shared/wsl-move/wsl-mapped-drive-paths'
 import {
   wslMappedDriveLastKnownShare,
   wslMappedDriveLetterForCheck
 } from '../wsl/filesystem/wsl-mapped-drive-last-known-read'
-import type { WslMoveOrchestratorRecord } from '../../shared/wsl-move/wsl-move-orchestrator-types'
+import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
 import { countWslBridgeProjects } from './wsl-usage-bridge-projects'
 import type { WslUnmovableBridgeProjects } from './wsl-usage-unmovable-projects'
 import type { WslUsageMoveState } from './wsl-usage-move-state'
@@ -36,7 +36,7 @@ import type { WslBridgeOfflineState } from '../wsl/host-lifecycle/wsl-bridge-off
 import {
   bucketWslUsageCount,
   type WslUsageSnapshotProps
-} from '../../shared/telemetry/schemas/telemetry-wsl-usage-event-schemas'
+} from '#shared/telemetry/schemas/telemetry-wsl-usage-event-schemas'
 
 export type WslUsageProjectLocation = 'distro_fs' | 'windows_drive'
 

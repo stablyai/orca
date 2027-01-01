@@ -95,7 +95,7 @@ export function createSupervisorCredentialRotator(args: {
   })
 }
 
-export type RelayRecoveryDialOutcome = {
+type RelayRecoveryDialOutcome = {
   clearPendingReplace: boolean
   setPendingReplace: boolean
   retryAfterOperation: boolean

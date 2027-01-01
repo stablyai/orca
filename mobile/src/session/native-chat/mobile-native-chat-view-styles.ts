@@ -7,7 +7,8 @@ const LOAD_EARLIER_HEIGHT = 44
 const RETRY_PILL_HEIGHT = 28
 
 export const stylesSheet = themedStyleSheet((colors) => ({
-  gestureRoot: { flex: 1 },
+  // The chat's ground, for where its column has ridden up with the keyboard.
+  gestureRoot: { flex: 1, backgroundColor: colors.chatCanvas },
   root: {
     flex: 1,
     backgroundColor: colors.chatCanvas

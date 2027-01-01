@@ -100,7 +100,7 @@ function homeProjectOrder(
 
 /** Each computer's sidebar project order, one computer after another; undefined until one is known. */
 export function useHomeProjectOrder(args: {
-  targets: readonly { hostId: string; client: RpcClient }[]
+  targets: readonly { hostId: string; client: RpcClient | null }[]
   catalogs: Parameters<typeof homeProjectOrder>[0]
   active: boolean
   /** Whether the list is drawn in manual project order. */

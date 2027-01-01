@@ -15,7 +15,7 @@ import { readSidebarRevealTarget } from '@/components/sidebar/sidebar-reveal-tar
 import {
   botWorkerLineRowKey,
   sidebarRevealTargetKey
-} from '../../../../../shared/sidebar-list/sidebar-reveal-target'
+} from '#shared/sidebar-list/sidebar-reveal-target'
 import {
   findBotsRevealElement,
   planBotsRevealTarget,
@@ -30,7 +30,7 @@ import { seekDistantBotSidebarRow } from './rows/bot-sidebar-virtual-scroll'
 import type { BotHomeWorkersEntry } from './ordering/use-bot-sidebar-arrangement'
 
 /** Long enough for a paired server's chat read; past it, the bot row stands as the reveal. */
-export const BOTS_REVEAL_MAX_WAIT_MS = 10_000
+const BOTS_REVEAL_MAX_WAIT_MS = 10_000
 
 type LiveRequest = {
   request: BotsRevealRequest

@@ -8,6 +8,7 @@ import { chatStylesSheet } from '../../../../components/markdown/mobile-markdown
 import { spacing, pressedStyle } from '../../../../theme/mobile-theme'
 import { chatMetaType } from '../messages/mobile-native-chat-message-styles'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import { useSystemTextScale } from '../../../../theme/use-system-text-scale'
 import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
 import { MobileNativeChatLeaveTailContext } from '../viewport/mobile-native-chat-leave-tail-context'
 import type { useMobileNativeChatFullMessage } from './MobileNativeChatFullContent'
@@ -41,6 +42,7 @@ export function MobileNativeChatUserMessageFold({
   const clip =
     NATIVE_CHAT_USER_MESSAGE_MAX_UNFOLDED_LINES *
     markdownStyles.paragraph.lineHeight *
+    useSystemTextScale() *
     textScale *
     lineSpacing
   // Native clips measure at the folded height; use >= with rounding tolerance or expanding to measure would loop.

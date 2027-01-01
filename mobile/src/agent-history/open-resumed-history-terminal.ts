@@ -18,8 +18,8 @@ import {
 import { terminalTabPaneKey } from '../../../src/shared/remote-runtime/session-graph/session-tab-pane-key'
 
 /** Shows a terminal resumed from history in its session, selecting it rather than the session's previous tab. */
-export function openResumedHistoryTerminal(args: {
-  router: Pick<RouteHandoff, 'back' | 'replace'>
+function openResumedHistoryTerminal(args: {
+  router: Pick<RouteHandoff, 'back' | 'push'>
   /** The session screen below in this document, when there is one. */
   sessionBelow: SessionScreenHandlers | undefined
   shell: ShellSessionHandoff
@@ -27,6 +27,7 @@ export function openResumedHistoryTerminal(args: {
   /** The workspace's server; the router adds it itself, the shell href must carry it to find the session entry. */
   executionHost: ExecutionHostId | undefined
   worktreeId: string
+  workspaceName: string | null
   resumed: { id: string; terminal: string; parentTabId?: string; leafId?: string }
   /** History was opened from this same session, so Back lands on its entry. */
   fromSession: boolean
@@ -40,10 +41,15 @@ export function openResumedHistoryTerminal(args: {
   const paneKey = shell?.returns() ? terminalTabPaneKey(resumed) : undefined
   const href = stringifyRouteHref({
     pathname: '/h/[hostId]/session/[worktreeId]',
-    params: { hostId: args.hostId, worktreeId: args.worktreeId, ...(paneKey ? { paneKey } : {}) }
+    params: {
+      hostId: args.hostId,
+      worktreeId: args.worktreeId,
+      ...(args.workspaceName ? { name: args.workspaceName } : {}),
+      ...(paneKey ? { paneKey } : {})
+    }
   })
   if (!fromSession) {
-    return router.replace(href)
+    return router.push(href)
   }
   // Ask the shell even when this page serves the route, so the pane lands on the existing native entry, not a second session here.
   if (shell && paneKey) {
@@ -54,7 +60,7 @@ export function openResumedHistoryTerminal(args: {
 
 type ResumedHistoryTerminal = Pick<
   Parameters<typeof openResumedHistoryTerminal>[0],
-  'worktreeId' | 'resumed' | 'fromSession'
+  'worktreeId' | 'workspaceName' | 'resumed' | 'fromSession'
 >
 
 /** Opens terminals resumed from this session's history screen. */

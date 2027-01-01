@@ -32,8 +32,8 @@ export type ArtifactOffer = {
 
 export function useArtifactHosts(
   hosts: HostProfile[],
-  open: boolean
-): { offer: ArtifactOffer; refresh: () => Promise<ArtifactOffer> } {
+  enabled: boolean
+): { listed: boolean; offer: ArtifactOffer; refresh: () => Promise<ArtifactOffer> } {
   const context = useRpcClientContext()
   const getClients = () =>
     new Map(context.getAllClients().map((entry) => [entry.hostId, entry.client]))
@@ -46,9 +46,9 @@ export function useArtifactHosts(
         context.getClientId(id),
         context.getLastConnectedAt(id)
       ],
-      enabled: open,
+      enabled,
       gcTime: 0,
-      staleTime: 0,
+      staleTime: Infinity,
       retry: false,
       queryFn: async () => {
         clients ??= getClients()
@@ -81,11 +81,13 @@ export function useArtifactHosts(
     }
     const live = getClients()
     const eligible = hosts.filter(({ id }) => matches(id, live.get(id)))
+    // One that reconnected while others were still answering is a change, not a computer without Artifacts.
+    const offering = hosts.filter(({ id }) => sessions.get(id)?.enabled)
     return {
       hosts: eligible,
       allCurrent: () => {
         const latest = getClients()
-        return eligible.every(({ id }) => matches(id, latest.get(id)))
+        return offering.every(({ id }) => matches(id, latest.get(id)))
       },
       isCurrent: (id, expected) => {
         const client = getClients().get(id)
@@ -93,9 +95,15 @@ export function useArtifactHosts(
       }
     }
   }
+  const listing = getClients()
   return {
+    // Keeps a connected computer's last answer while asking again, or after a failed ask, so the row stays put.
+    listed: hosts.some(
+      ({ id }, index) =>
+        results[index]?.data?.enabled && listing.get(id)?.getState() === 'connected'
+    ),
     // Wait for all computers before choosing one.
-    offer: available(!open || results.some((result) => result.isFetching) ? [] : results),
+    offer: available(results.some((result) => result.isFetching) ? [] : results),
     refresh: async () =>
       available(
         await Promise.all(results.map((result) => result.refetch({ cancelRefetch: false })))

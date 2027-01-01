@@ -152,7 +152,7 @@ export function createMobileAgentSenderSubscriptions(indexCache: MobileAgentSend
   }
 }
 
-export type MobileAgentSenderSubscriptions = ReturnType<typeof createMobileAgentSenderSubscriptions>
+type MobileAgentSenderSubscriptions = ReturnType<typeof createMobileAgentSenderSubscriptions>
 
 export function createMobileAgentLiveScopes(subscriptions: MobileAgentSenderSubscriptions) {
   const liveScopes = new Map<string, MobileLiveTabScope>()

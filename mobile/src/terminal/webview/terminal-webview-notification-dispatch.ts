@@ -7,10 +7,7 @@ import {
   type TerminalSelectionEvents
 } from './terminal-webview-contract'
 
-export type TerminalWebViewNotificationHandlers = Omit<
-  TerminalSelectionEvents,
-  'onTerminalQueryReply'
-> & {
+type TerminalWebViewNotificationHandlers = Omit<TerminalSelectionEvents, 'onTerminalQueryReply'> & {
   reportEngineError: (message: string, fatal: boolean) => void
 }
 

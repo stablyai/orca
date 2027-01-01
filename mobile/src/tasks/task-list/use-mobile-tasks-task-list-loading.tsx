@@ -65,6 +65,8 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
   const [githubPagesShifted, setGithubPagesShifted] = useState(false)
   // Tracks an in-flight user wake so a repo-list refresh in the same Refresh does not downgrade it to passive.
   const activeWakeRef = useRef<{ generation: number; wake: TasksWslWake } | null>(null)
+  // By content, so re-picking the same repos (a new Set) does not re-read.
+  const savedRepoKey = useMemo(() => [...selectedRepoIds].sort().join('\n'), [selectedRepoIds])
   const {
     begin,
     beginInFlight,
@@ -74,11 +76,10 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
     cancelRead,
     rememberPageCount,
     isListShown,
+    keptListPending,
     revalidating,
     rowsReadAt
-  } = useTaskListCache(model)
-  // By content, so re-picking the same repos (a new Set) does not re-read.
-  const savedRepoKey = useMemo(() => [...selectedRepoIds].sort().join('\n'), [selectedRepoIds])
+  } = useTaskListCache(model, savedRepoKey)
   const effectiveRepoIds = provider === 'github' ? model.effectiveRepoIds : undefined
   const loadTasks = useMemo(
     () =>
@@ -409,6 +410,7 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
     githubPagesShifted,
     setGithubPagesShifted,
     pagesGenerationRef,
+    keptListPending,
     revalidating,
     rowsReadAt
   }

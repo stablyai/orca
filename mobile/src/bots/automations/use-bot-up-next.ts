@@ -11,6 +11,7 @@ import {
   upNextSeen
 } from './bot-up-next-operations'
 import type { UpNextActions } from './MobileBotUpNext'
+import { failToast } from '../../components/feedback/fail-toast'
 
 /** Start, Dismiss and Look now through the bot's host; each re-reads the bot's Activity after.
  *  While Up next shows, its new suggestions are marked seen, which clears the desktop's count. */
@@ -132,7 +133,8 @@ export function useBotUpNext({
           await lookAroundNow.request(rpc, { botId }, { failWhenDisconnected: true })
         )
       },
-      (error) => showToast(lookNowRefusalText(error instanceof Error ? error.message : ''), 1800)
+      (error) =>
+        failToast(showToast, lookNowRefusalText(error instanceof Error ? error.message : ''), 1800)
     )
 
   return { start, dismiss, lookNow, busy: busy || !online, starting, dismissed }

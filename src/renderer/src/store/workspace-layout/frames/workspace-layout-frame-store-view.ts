@@ -21,7 +21,7 @@ import { buildEditorSessionData } from '@/lib/workspace/persistence/workspace-se
 import { buildUnifiedTabSessionData } from '@/lib/workspace/persistence/workspace-session-unified-tabs'
 import type { AppState } from '../../types'
 
-export type LayoutFrameStoreViewState = Pick<
+type LayoutFrameStoreViewState = Pick<
   AppState,
   | 'activeRepoId'
   | 'activeWorktreeId'

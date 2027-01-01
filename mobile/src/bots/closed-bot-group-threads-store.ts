@@ -18,7 +18,7 @@ import {
   type PendingClosedThreadChange
 } from './closed-bot-group-threads-codec'
 
-export type ClosedThreadsSnapshot = {
+type ClosedThreadsSnapshot = {
   loaded: boolean
   memoryOnly: boolean
   record: ClosedBotGroupThreadsRecord

@@ -1,6 +1,10 @@
 import type WebSocket from 'ws'
-import { createRoutedWebSocketAgentSelector } from '../../network/websocket-proxy-route'
-import type { WebSocketProxyResolver } from '#shared/network/websocket/routed-websocket-agent'
+import type { ProxyLookupSession } from '../../network/electron-default-proxy-session'
+import {
+  createCachedWebSocketRouteResolver,
+  lookupWebSocketRoute,
+  createRoutedWebSocketAgentSelector
+} from '../../network/websocket-proxy-route'
 import { createRelayDataSocket } from '../rpc/transports/relay-transport'
 import { createRelayControlSocket } from './control-channel/relay-control-socket-factory'
 
@@ -12,13 +16,15 @@ export type RelayNetworkRoutes = {
 /**
  * Relay sockets follow the app's proxy (Orca's setting, else the OS proxy), not only the proxy
  * environment: networks that only allow the proxy must still reach the relay. Director calls do the
- * same through mainSessionFetch.
+ * same through cloudSessionFetch.
  */
-export function createRelayNetworkRoutes(
-  resolveProxy?: WebSocketProxyResolver
-): RelayNetworkRoutes {
+export function createRelayNetworkRoutes(proxySession?: ProxyLookupSession): RelayNetworkRoutes {
   // One agent per scheme for the service's life: each dial resolves its own route, and direct
   // TLS dials resume sessions across reconnects.
+  const resolveProxy = proxySession
+    ? createCachedWebSocketRouteResolver((target) => lookupWebSocketRoute(target, proxySession))
+        .resolve
+    : undefined
   const agentFor = createRoutedWebSocketAgentSelector(resolveProxy)
   return {
     createControlSocket: (url, relayJwt) => createRelayControlSocket(url, relayJwt, agentFor(url)),

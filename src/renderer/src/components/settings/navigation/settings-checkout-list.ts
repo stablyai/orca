@@ -43,7 +43,7 @@ export function getSettingsProjectNameSuffixes(
   )
 }
 
-export function getSettingsCheckoutHostGroupKey(setup: ProjectHostSetup): string {
+function getSettingsCheckoutHostGroupKey(setup: ProjectHostSetup): string {
   return JSON.stringify([
     setup.hostId,
     getSettingsCheckoutHostId(setup),

@@ -133,7 +133,7 @@ export function resolveComposerCreateSelection(args: {
   return branchName ? { kind: 'new-branch', branchName } : null
 }
 
-export type ComposerBranchPick = {
+type ComposerBranchPick = {
   base: { baseBranch: string; branchNameOverride?: string }
   reuseEligibleBranch: string | null
   reuseSelectedBranch: boolean

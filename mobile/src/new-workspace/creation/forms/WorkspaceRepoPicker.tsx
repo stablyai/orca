@@ -1,6 +1,6 @@
 import type { MobileComposerCreateSelection } from '../../source-selection/mobile-composer-source-types'
 import { useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, View, Text, TextInput } from 'react-native'
+import { View, Text, TextInput } from 'react-native'
 import { useQuery } from '@tanstack/react-query'
 import { createOrcaQueryClient } from '../../../query/orca-query-client'
 import * as z from 'zod'
@@ -25,6 +25,7 @@ import { spacing, type, radii } from '../../../theme/mobile-theme'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { MobileWorkspaceRepo } from './new-worktree-modal-types'
 import type { RepoChoices } from '../workspace-create-params'
+import { WaitSpinner } from '../../../components/feedback/WaitSpinner'
 
 const setups = z.object({
   setups: z.array(
@@ -180,7 +181,7 @@ export function WorkspaceRepoPicker({
   const title = t('workspaceRepos.title', 'Repos')
   const leading = <GitFork size={18} color={colors.textSecondary} />
   if (selection.pending) {
-    return <ListRow title={title} leading={leading} accessory={<ActivityIndicator />} />
+    return <ListRow title={title} leading={leading} accessory={<WaitSpinner />} />
   }
   if (selection.error) {
     return (

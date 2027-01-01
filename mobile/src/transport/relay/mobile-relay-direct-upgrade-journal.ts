@@ -11,7 +11,7 @@ import { encodeBase64Url } from '../../../../src/shared/text/base64-url'
 
 const Base64Url32ByteSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/)
 
-export const MobileRelayDirectUpgradeJournalSchema = z
+const MobileRelayDirectUpgradeJournalSchema = z
   .object({
     v: z.literal(1),
     hostId: z.string().min(1),

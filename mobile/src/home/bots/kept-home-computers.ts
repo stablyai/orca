@@ -16,7 +16,7 @@ import type { HomeComputerBots } from './home-bots-query'
 import { foldComputerRead } from './home-computer-record'
 import { createListenerSet } from '../../../../src/shared/collections/listener-set'
 
-export type KeptHomeComputer = {
+type KeptHomeComputer = {
   generation: number
   /** Reading the device copy; read (or found missing), so reads fold in and are kept; or unreadable, so
    *  reads fold in for this launch but are never written over the copy still there (next launch reads it). */

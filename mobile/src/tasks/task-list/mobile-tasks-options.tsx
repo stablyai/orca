@@ -85,7 +85,6 @@ export function taskWorkspaceSuggestedName(
 
 export function linearGroupOptions(t: Translate): PickerOption<LinearGroupBy>[] {
   return [
-    { value: 'none', label: t('tasks.options.noGrouping', 'No grouping') },
     { value: 'status', label: t('tasks.options.status', 'Status') },
     { value: 'assignee', label: t('tasks.options.assignee', 'Assignee') },
     { value: 'priority', label: t('tasks.options.priority', 'Priority') },

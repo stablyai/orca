@@ -175,7 +175,7 @@ export function createHostedRepoIndex<T extends TaskRepo>(repos: readonly T[]): 
   }
 }
 
-export function hasMatchingHostedRepo(
+function hasMatchingHostedRepo(
   index: HostedRepoIndex,
   selectedRepoIds: ReadonlySet<string>
 ): boolean {

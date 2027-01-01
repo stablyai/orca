@@ -5,7 +5,7 @@ import {
   type WslDistroHoldState
 } from '#shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 
-export function localizedWslDistroHoldMessage(
+function localizedWslDistroHoldMessage(
   hold: {
     distro: string
     state: WslDistroHoldState

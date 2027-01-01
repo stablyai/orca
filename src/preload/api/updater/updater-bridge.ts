@@ -1,9 +1,6 @@
 import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
-import type {
-  QuitAndInstallAdmission,
-  UpdateStatus
-} from '../../../shared/updater/update-status-types'
+import type { QuitAndInstallAdmission, UpdateStatus } from '#shared/updater/update-status-types'
 import { prepareAndInvokeUpdaterInstall } from '../../renderer/restart/renderer-restart-wiring'
 import { awaitBeforeUnloadCheckpoint, updaterQuitAbortRelay } from '../../renderer/renderer-runtime'
 import type { PreloadApi } from '../../api-types'

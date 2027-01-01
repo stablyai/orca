@@ -1,8 +1,5 @@
-import type {
-  LinearCollectionMeta,
-  LinearIssueChildNode
-} from '../../../../shared/linear/agent-result-types'
-import { LINEAR_CHILDREN_NODE_CAP } from '../../../../shared/linear/agent-access'
+import type { LinearCollectionMeta, LinearIssueChildNode } from '#shared/linear/agent-result-types'
+import { LINEAR_CHILDREN_NODE_CAP } from '#shared/linear/agent-access'
 import { getPublicFileUrlClient } from '../../accounts/linear-account-client'
 import { getRequiredEntry, withLinearRead, type ResolvedIssue } from './issue-context-resolution'
 import { readConnectionPages } from './linear-connection-pages'

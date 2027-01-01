@@ -20,7 +20,7 @@ export function parseOnboardingAgentSurfaceCohort(
   return value === 'control' || value === 'treatment' ? value : undefined
 }
 
-export type ChatUiLaunchTipTargeting =
+type ChatUiLaunchTipTargeting =
   | { mode: 'all' }
   | { mode: 'eligible-harnesses'; eligible: boolean }
   | { mode: 'not-switched'; eligible: boolean }

@@ -47,7 +47,7 @@ const uploadCommit = bindDeferredRpcOperation(
   })
 )
 
-export type UploadEvents = {
+type UploadEvents = {
   progress: (sentBytes: number) => void
 }
 

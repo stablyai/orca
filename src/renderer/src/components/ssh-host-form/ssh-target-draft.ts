@@ -1,8 +1,5 @@
-import type {
-  SshConfigHostResolution,
-  SshTarget
-} from '../../../../shared/remote-runtime/ssh/ssh-types'
-import { isRemoteCliControlAllowed } from '../../../../shared/remote-runtime/ssh/ssh-remote-cli-control'
+import type { SshConfigHostResolution, SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
+import { isRemoteCliControlAllowed } from '#shared/remote-runtime/ssh/ssh-remote-cli-control'
 
 export type EditingTarget = {
   label: string
@@ -77,7 +74,7 @@ export function getEditingTargetFromSshConfigHost(host: SshConfigHostResolution)
   }
 }
 
-export type ParsedSshHostInput = {
+type ParsedSshHostInput = {
   host: string
   username?: string
   port?: number

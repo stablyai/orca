@@ -13,6 +13,7 @@ import { sessionTerminalClose } from '../../terminal/session/mobile-session-term
 import type { MobileSessionTab } from './mobile-session-tabs'
 import type { TerminalRecord as Terminal } from '../../terminal/session/inventory/mobile-terminal-records'
 import { mobileNativeChatScopeKey } from '../native-chat/conversation/mobile-native-chat-scope-key'
+import { giveUpSavedMobileNativeChatDraft } from '../native-chat/composer/drafts/mobile-native-chat-draft-persistence'
 import { closeMobileNativeChatTabDraft } from '../native-chat/composer/drafts/mobile-native-chat-draft-store'
 import { useHostMutation, type HostMutationPhase } from '../../query/host-mutation'
 import { translate } from '../../i18n/mobile-i18n'
@@ -24,6 +25,7 @@ import {
 import { useOptionalRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { AGENT_SESSION_RENAME_EXPECTED_NAME_RUNTIME_CAPABILITY } from '../../../../src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { normalizeAgentSessionConversationName } from '../../../../src/shared/agent-session/conversation-naming/agent-session-conversation-name'
+import { failToast } from '../../components/feedback/fail-toast'
 
 function closeFailureMessage(error?: RpcFailure['error']): string {
   const refusal = error?.code === 'runtime_error' ? error.message : error?.code
@@ -46,7 +48,7 @@ function closeFailureMessage(error?: RpcFailure['error']): string {
 }
 
 /** The tab to open when `closing` goes: the first one to its right outside `closingTogether`, else to its left. */
-export function mobileSessionCloseLanding(
+function mobileSessionCloseLanding(
   tabs: readonly MobileSessionTab[],
   closing: string,
   closingTogether: readonly string[]
@@ -96,7 +98,7 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
     AGENT_SESSION_RENAME_EXPECTED_NAME_RUNTIME_CAPABILITY
   )
   function showCloseFailed(error?: RpcFailure['error']) {
-    showToast(closeFailureMessage(error), 2400)
+    failToast(showToast, closeFailureMessage(error), 2400)
   }
   // Throws on refusal so the sheet keeps the typed name and offers Retry.
   async function handleRename(
@@ -250,7 +252,8 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
         keepTab(reply.ok ? undefined : reply.error)
       } else {
         const chatScope = mobileNativeChatScopeKey(hostId, worktreeId, tab.id)
-        if (chatScope && response.value.retirementConfirmed) {
+        const { retirementConfirmed: gone } = response.value
+        if (chatScope && (gone || giveUpSavedMobileNativeChatDraft(chatScope, true))) {
           closeMobileNativeChatTabDraft(chatScope)
         }
         if (tab.type === 'markdown') {

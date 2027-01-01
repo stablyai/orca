@@ -26,6 +26,7 @@ import type { DiffComment } from '../../../../../src/shared/file-review/diff-com
 import type { DiffNotesDelivery } from './mobile-review-comment-state'
 import { useReviewNoteAnnouncement } from './use-review-note-announcement'
 import { recomputeOn } from '../../../hooks/recompute-on'
+import { offlineRefusal } from '../../../query/offline-refusal'
 
 // Why: a queued request must not wait untimed for a reconnect and stall the notes behind it.
 const NOTES_REQUEST_OPTIONS: SendRequestOptions = { failWhenDisconnected: true }
@@ -106,7 +107,7 @@ export function useMobileSessionDiffComments(
       try {
         await enqueueReviewNotesRequest(sync, async () => {
           if (!client || connState !== 'connected') {
-            throw new Error(translate('common.waitingForHost', 'Waiting for host…'))
+            throw new Error(offlineRefusal())
           }
           // Why: send the host's list plus only this change; an older host stores the list whole.
           const base = sync.host

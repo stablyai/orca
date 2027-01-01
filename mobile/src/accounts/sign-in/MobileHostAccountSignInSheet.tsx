@@ -82,6 +82,7 @@ export function MobileHostAccountSignInSheet(props: {
       ) : !url || !status ? (
         <MobileStateView
           loading
+          onRetry={null}
           title={t('accounts.hostSignIn.starting', 'Starting sign-in on {{host}}…', {
             host: props.hostName
           })}

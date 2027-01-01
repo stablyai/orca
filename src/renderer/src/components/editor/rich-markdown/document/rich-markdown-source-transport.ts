@@ -39,7 +39,7 @@ export type RichMarkdownSourceTransport = {
   startFor: (kind: RichMarkdownSourceKind) => string
 }
 
-export function isLegacyRichMarkdownTransportBody(value: string): boolean {
+function isLegacyRichMarkdownTransportBody(value: string): boolean {
   return LEGACY_PREFIXES.some((prefix) => value.startsWith(prefix))
 }
 
@@ -63,7 +63,7 @@ export function createRichMarkdownEditorCodec(key = createCodecKey()): RichMarkd
   }
 }
 
-export function createRichMarkdownSourceTransport(key: string): RichMarkdownSourceTransport {
+function createRichMarkdownSourceTransport(key: string): RichMarkdownSourceTransport {
   if (!KEY_PATTERN.test(key)) {
     throw new Error('Rich Markdown transport keys must be 128-bit lowercase hex values')
   }

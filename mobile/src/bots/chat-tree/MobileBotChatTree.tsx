@@ -5,8 +5,9 @@ import { ChevronDown, CircleAlert } from 'lucide-react-native'
 import { MobileNoMatchState, MobileStateView } from '../../components/feedback/MobileStateView'
 import { DisclosureChevron } from '../../components/list/DisclosureChevron'
 import { ListRow, SectionHeader } from '../../components/list/ListGroup'
+import { MovingRows } from '../../components/list/moving-rows'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { spacing } from '../../theme/mobile-theme'
+import { pressedStyle, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import {
@@ -201,6 +202,7 @@ const ChatGroup = memo(function ChatGroup({
                       event.stopPropagation()
                       setBotChatFold(hostKey, bot.id, chat.chatId, open ? 'folded' : 'open')
                     }}
+                    style={({ pressed }) => pressed && pressedStyle}
                   >
                     <DisclosureChevron expanded={open} collapsedDeg={-90} expandedDeg={0}>
                       <ChevronDown size={16} color={colors.textMuted} />
@@ -218,40 +220,46 @@ const ChatGroup = memo(function ChatGroup({
           />
         )}
       </MobileBotChatMenu>
-      {open ? slice.running.map(worker) : null}
-      {open && slice.moreRunning > 0 ? (
-        <StepLink
-          label={
-            botChatTreeStepIsPartial(slice.moreRunning)
-              ? t('bots.chats.moreRunningStep', 'Show 8 more · {{count}} more running', {
-                  count: slice.moreRunning
-                })
-              : t('bots.chats.moreRunning', 'Show {{count}} more running', {
-                  count: slice.moreRunning
-                })
-          }
-          onPress={() => setShown({ ...shown, running: shown.running + CHAT_TREE_CAPS.step })}
-        />
-      ) : null}
-      {open ? slice.finished.map(worker) : null}
-      {open && slice.earlier > 0 ? (
-        <StepLink
-          label={
-            botChatTreeStepIsPartial(slice.earlier)
-              ? t('bots.chats.earlierStep', 'Show 8 more · {{count}} earlier', {
-                  count: slice.earlier
-                })
-              : t('bots.chats.earlier', 'Show {{count}} earlier', { count: slice.earlier })
-          }
-          onPress={showEarlier}
-        />
-      ) : null}
-      {open && slice.stepped ? (
-        <StepLink
-          label={t('bots.chats.showFewer', 'Show fewer')}
-          onPress={() => setShown(BOT_CHAT_TREE_FIRST_SHOWN)}
-        />
-      ) : null}
+      {/* What a search types in or out lands at once. */}
+      <MovingRows taps scope={matches ? [...matches].join() : ''}>
+        {open ? slice.running.map(worker) : null}
+        {open && slice.moreRunning > 0 ? (
+          <StepLink
+            key="more-running"
+            label={
+              botChatTreeStepIsPartial(slice.moreRunning)
+                ? t('bots.chats.moreRunningStep', 'Show 8 more · {{count}} more running', {
+                    count: slice.moreRunning
+                  })
+                : t('bots.chats.moreRunning', 'Show {{count}} more running', {
+                    count: slice.moreRunning
+                  })
+            }
+            onPress={() => setShown({ ...shown, running: shown.running + CHAT_TREE_CAPS.step })}
+          />
+        ) : null}
+        {open ? slice.finished.map(worker) : null}
+        {open && slice.earlier > 0 ? (
+          <StepLink
+            key="earlier"
+            label={
+              botChatTreeStepIsPartial(slice.earlier)
+                ? t('bots.chats.earlierStep', 'Show 8 more · {{count}} earlier', {
+                    count: slice.earlier
+                  })
+                : t('bots.chats.earlier', 'Show {{count}} earlier', { count: slice.earlier })
+            }
+            onPress={showEarlier}
+          />
+        ) : null}
+        {open && slice.stepped ? (
+          <StepLink
+            key="fewer"
+            label={t('bots.chats.showFewer', 'Show fewer')}
+            onPress={() => setShown(BOT_CHAT_TREE_FIRST_SHOWN)}
+          />
+        ) : null}
+      </MovingRows>
     </>
   )
 })

@@ -33,7 +33,7 @@ export function catalogRepos(
 }
 
 export function useHomeRepoCatalogs(
-  targets: readonly { hostId: string; client: RpcClient }[],
+  targets: readonly { hostId: string; client: RpcClient | null }[],
   active: boolean
 ) {
   const queries = useMemo(
@@ -53,13 +53,7 @@ export function useHomeRepoCatalogs(
   const combine = useCallback(
     (results: QueryObserverResult<HostRepoCatalog>[]) =>
       Object.fromEntries(
-        targets.map(({ hostId }, i) => [
-          hostId,
-          {
-            catalog: results[i]?.data?.catalog ?? null,
-            pending: results[i]?.isPending === true
-          }
-        ])
+        targets.map(({ hostId }, i) => [hostId, { catalog: results[i]?.data?.catalog ?? null }])
       ),
     [targets]
   )

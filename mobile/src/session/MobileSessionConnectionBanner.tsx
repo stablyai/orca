@@ -15,12 +15,12 @@ const styles = StyleSheet.create({
 
 export type MobileSessionConnectionBannerController = Pick<
   MobileSessionGroups,
-  'nativeChat' | 'presentation'
+  'nativeChat' | 'presentation' | 'streams' | 'tabReconciliation' | 'tabState'
 >
 
-/** Overlaid below the session header, for what its status line doesn't say: a stalled read, or how old a stored chat is. */
+/** Overlaid below the session header, for what its status line doesn't say: a stalled read, or how old a stored chat or terminal is. */
 export const MobileSessionConnectionBanner = memo(function MobileSessionConnectionBanner({
-  controller: { nativeChat, presentation },
+  controller: { nativeChat, presentation, streams, tabReconciliation, tabState },
   connectionIssue
 }: {
   controller: MobileSessionConnectionBannerController
@@ -31,9 +31,12 @@ export const MobileSessionConnectionBanner = memo(function MobileSessionConnecti
   const stalled = !connectionIssue && presentation.hostRequestStalled
   const savedAt = nativeChat.showNativeChat
     ? nativeChat.nativeChatController.nativeChatSession.savedAt
-    : null
+    : streams.showsLastRows
+      ? tabReconciliation.terminalLastRows.find((rows) => rows.handle === tabState.activeHandle)
+          ?.savedAt
+      : null
   const message = stalled
-    ? t('common.waitingForHost', 'Waiting for host…')
+    ? t('common.waitingForHost', 'Waiting for your computer…')
     : isConnectionOutage(presentation.connectionVerdict) && savedAt != null
       ? t('components.hostOfflineBanner.asOf', 'As of {{time}}', {
           time: formatOfflineAsOfTime(savedAt, t, locale)

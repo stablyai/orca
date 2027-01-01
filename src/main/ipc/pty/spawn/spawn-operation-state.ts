@@ -6,8 +6,8 @@ import type { PtySpawnTiming } from './pty-spawn-timing'
 import type { PaneSpawnOperation } from '../pane/pane-spawn-operation'
 import type { ReplacedPaneOwner } from '../pane/replaced-pane-owner'
 import type { AgentSessionResumeClaim } from '../../../runtime/session-lifecycle/projection/agent-session-resume-claims'
-import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
+import type { SleepingAgentLaunchConfig } from '#shared/agent-session/lifecycle/agent-session-resume'
+import type { SessionOptionValue } from '#shared/native-chat/input/native-chat-session-options'
 
 export type PtySpawnOperationState = Pick<
   RuntimePtySpawnState,

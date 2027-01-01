@@ -15,7 +15,7 @@ export type RpcStreamSubscribeOptions = {
 }
 
 // Asked when a new connection would re-send the stream; true means the owner calls resend once it may talk.
-export type RpcStreamReplayHold = (resend: () => void) => boolean
+type RpcStreamReplayHold = (resend: () => void) => boolean
 
 export type StreamRequest = {
   method: string

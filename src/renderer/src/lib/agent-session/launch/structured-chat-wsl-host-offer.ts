@@ -40,7 +40,7 @@ export type WslHostChatOffer = {
   bridgeOffline?: true
 }
 
-export type WslHostChatAction = {
+type WslHostChatAction = {
   label: string
   primary: true
   disabled: boolean
@@ -48,7 +48,7 @@ export type WslHostChatAction = {
 }
 
 /** This workspace's local WSL project, while this desktop can add WSL hosts; else null. */
-export type WslHostChatOfferState = Parameters<typeof readWslHostOfferGate>[0] & {
+type WslHostChatOfferState = Parameters<typeof readWslHostOfferGate>[0] & {
   repos: Parameters<typeof wslMoveProjectOfWorkspace>[0]['repos']
   folderWorkspaces?: Parameters<typeof wslMoveProjectOfWorkspace>[0]['folders']
   runtimeEnvironments: Parameters<typeof findWslHostForDistro>[0]
@@ -141,7 +141,7 @@ export function wslHostChatOfferAction(
 }
 
 /** Resolves when this click's work is done; a click during a setup joins it and opens nothing. */
-export async function runWslHostChatOffer(
+async function runWslHostChatOffer(
   hostReady: boolean,
   distro: string,
   only: WslMoveRowRef

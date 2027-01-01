@@ -8,10 +8,10 @@ import {
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { isConnectedRuntimeHostState } from '../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
-import type { HostOwnedIntegration } from '../../../../../shared/settings/host-owned-integrations'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { isConnectedRuntimeHostState } from '#shared/remote-runtime/host-status/runtime-host-connection-state'
+import type { HostOwnedIntegration } from '#shared/settings/host-owned-integrations'
+import { errorMessage } from '#shared/errors/error-message'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import {
   useServerSettingValue,

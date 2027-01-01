@@ -20,6 +20,7 @@ import {
   type MobileSpeechModel
 } from '../mobile-dictation-setup'
 import { dictationSheetErrorMessage } from './dictation-setup-error'
+import { WaitSpinner } from '../../components/feedback/WaitSpinner'
 
 type Props = {
   visible: boolean
@@ -77,9 +78,7 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
         </Text>
 
         {setup === null ? (
-          <View style={styles.loading}>
-            <ActivityIndicator color={colors.textSecondary} />
-          </View>
+          <WaitSpinner style={styles.loading} />
         ) : (
           <>
             <View style={styles.enableRow}>

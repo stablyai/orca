@@ -27,7 +27,7 @@ export type MobileWebBundleWindowHeader = {
   readonly eof: boolean
 }
 
-export type MobileWebBundleWindowReply = {
+type MobileWebBundleWindowReply = {
   readonly header: MobileWebBundleWindowHeader
   // Decode only after header/stop checks; inflate at most one byte past the expected slot length.
   readonly bytes: (expected: number) => Uint8Array

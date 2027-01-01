@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
-import { View, Text, Pressable, ActivityIndicator } from 'react-native'
+import { View, Text, Pressable } from 'react-native'
 import { TextField } from '../../components/composer-input/TextField'
 import { Search, AlertTriangle } from 'lucide-react-native'
 import { pressedStyle } from '../../theme/mobile-theme'
@@ -17,6 +17,7 @@ import {
   PROJECT_VIEW_DEFAULT_SORT,
   TASK_SECONDARY_DRAWER_Z_INDEX
 } from '../task-list/mobile-tasks-options'
+import { WaitSpinner } from '../../components/feedback/WaitSpinner'
 
 export function renderMobileTasksGitHubProjectPicker(model: ProjectBoardSheetModel) {
   const { setShowGitHubProjectPicker, showGitHubProjectPicker, styles, t, taskUiReady } = model
@@ -83,6 +84,7 @@ export function renderMobileTasksGitHubProjectPickerBody(
     githubProjectKey(activeGitHubProject) === githubProjectKey(project)
   const inlineAction = (label: string, run: () => void) => (
     <Pressable
+      accessibilityRole="button"
       style={({ pressed }) => [styles.inlineSaveButtonCompact, pressed && pressedStyle]}
       onPress={(event) => {
         event.stopPropagation()
@@ -160,6 +162,7 @@ export function renderMobileTasksGitHubProjectPickerBody(
             ]}
             disabled={githubProjectPasteBusy || githubProjectPasteInput.trim().length === 0}
             onPress={() => void resolveGitHubProjectFromInput()}
+            accessibilityRole="button"
           >
             <Text style={styles.inlineSaveText}>
               {githubProjectPasteBusy
@@ -218,9 +221,7 @@ export function renderMobileTasksGitHubProjectPickerBody(
 
       {nothingListed && githubProjectsLoad === 'loading' ? (
         <ListGroup>
-          <View key="loading" style={styles.drawerLoadingRow}>
-            <ActivityIndicator size="small" color={colors.textSecondary} />
-          </View>
+          <WaitSpinner style={styles.drawerLoadingRow} />
         </ListGroup>
       ) : nothingListed ? (
         retryRow

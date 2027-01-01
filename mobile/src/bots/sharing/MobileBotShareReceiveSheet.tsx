@@ -1,12 +1,19 @@
 // New bot › From a link on the phone: paste a link, read its review, then make your copy. Nothing is
 // created until Create. The desktop's BotShareReceiveFlow, review and New bot from a link.
-import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import {
+  Fragment,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode
+} from 'react'
 import { Text, View } from 'react-native'
 import type { BotAgent } from '../../../../src/shared/bot-types'
 import { reviewFlagSpots } from '../../../../src/shared/bots/sharing/bot-share-review-files'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { useBottomDrawerModalHostBackClaim } from '../../components/bottom-drawer/bottom-drawer-modal-host-scope'
-import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
@@ -36,6 +43,7 @@ import {
 } from './MobileBotShareReview'
 import { MobileBotShareReviewPage } from './MobileBotShareReviewPages'
 import { keptToolTicks } from './bot-share-tool-ticks'
+import { WaitSpinner } from '../../components/feedback/WaitSpinner'
 
 type Step =
   | { kind: 'paste' }
@@ -194,9 +202,7 @@ export function MobileBotShareReceiveSheet(props: {
               disabled: props.creating
             }}
           />
-          <View style={styles.loading}>
-            <LoadingSpinner size={20} color={colors.textMuted} />
-          </View>
+          <WaitSpinner color={colors.textMuted} style={styles.loading} />
         </>
       )
       break
@@ -279,15 +285,16 @@ export function MobileBotShareReceiveSheet(props: {
       )
       break
   }
+  const page = `${step.kind}:${nav.length}:${permissionsOpen}`
   return (
     <BottomDrawer
       visible={props.visible}
       dismissible={!props.creating}
       onClose={props.onClose}
       onAfterClose={props.onAfterClose}
-      scrollResetKey={`${step.kind}:${nav.length}:${permissionsOpen}`}
+      scrollResetKey={page}
     >
-      {body}
+      <Fragment key={page}>{body}</Fragment>
     </BottomDrawer>
   )
 }

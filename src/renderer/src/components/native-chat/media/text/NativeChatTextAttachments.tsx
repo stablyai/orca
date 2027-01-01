@@ -19,9 +19,9 @@ import {
   isAttachmentCardPath,
   isChatAttachmentStorePath,
   nativeChatFileType
-} from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
-import { isDropStagingPath } from '../../../../../../shared/file-import/drop-staging-ignore'
-import { createNativeChatFileHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
+} from '#shared/native-chat/attachments/native-chat-text-attachment-references'
+import { isDropStagingPath } from '#shared/file-import/drop-staging-ignore'
+import { createNativeChatFileHref } from '#shared/native-chat/file-access/native-chat-href-routing'
 import {
   useNativeChatFileOpen,
   useNativeChatLinkClick
@@ -34,7 +34,7 @@ import { handleChatAttachmentClick, isChatAttachmentHtmlPage } from './native-ch
 import { isPairedStagedAttachmentTarget } from './native-chat-text-attachment-read'
 
 /** Opens a chat attachment: a stored file or live paste in its preview, any other file as a chat file link. */
-export type NativeChatAttachmentOpen = {
+type NativeChatAttachmentOpen = {
   canOpen: (path: string) => boolean
   open: (path: string, text?: string) => void
 }

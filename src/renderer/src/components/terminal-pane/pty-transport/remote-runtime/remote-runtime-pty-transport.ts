@@ -44,19 +44,16 @@ import { snapshotReplayOptions } from './output/snapshot-replay-options'
 import { HostExitCheck } from './recovery/host-exit-check'
 import {
   HostHandleReplacement,
-  stricterReplacementPolicy,
   type HostHandleReplacementPolicy
 } from './recovery/host-handle-replacement'
+import { NoProcessPark } from './recovery/no-process-park'
+import { PaneRecoveryReport } from './recovery/pane-recovery-report'
+import { PublishedHandleWait } from './recovery/published-handle-wait'
+import { ResubscribeTurn } from './recovery/resubscribe-turn'
 import { SameHandleFlaps } from './recovery/same-handle-flaps'
 import { PaneViewport } from './viewport/pane-viewport'
 import type { RuntimeTerminalResolvePane } from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type {
-  IpcPtyTransportOptions,
-  PtyConnectResult,
-  PtyRecoveryCause,
-  PtyTransport,
-  PtyTransportRecoveryState
-} from '../pty-transport-types'
+import type { IpcPtyTransportOptions, PtyConnectResult, PtyTransport } from '../pty-transport-types'
 import { createPtyOutputProcessor } from '../output/pty-output-processor'
 import { isSshSessionGoneError } from '../host-ownership/ssh-session-gone-verdict'
 import { isRuntimeRequestUnsent } from '@/runtime/rpc/calls/runtime-rpc-result'
@@ -127,24 +124,12 @@ export function createRemoteRuntimePtyTransport(
   let desiredOutputCadence: TerminalOutputCadence = 'focused'
   const shownErrors = new ShownErrors((message) => openings.callbacks.onError?.(message))
   const ownerChanged = 'terminal_pane_owner_changed'
-  let resubscribeEpoch: number | null = null
-  let resubscribeRequestedHandle: string | null = null
-  let resubscribeRequestedReplacementPolicy: HostHandleReplacementPolicy = 'reuse'
+  const resubscribeTurn = new ResubscribeTurn()
   const handleReplacement = new HostHandleReplacement()
-  let stopWaitingForPublishedHandle: (() => void) | null = null
-  let publishedHandleWaitEpoch: number | null = null
+  const publishedHandleWait = new PublishedHandleWait()
   // Why: a spent auto-recovery window is the evidence that licenses reattaching the fenced handle; explicit retries must not erase it.
   let autoRecoveryWindowSpent = false
   const sameHandleFlaps = new SameHandleFlaps()
-  // Why counted: one "no PTY" answer can be a host mount race; a second in a row is a terminal to wait for.
-  let noPtyRefusal: { handle: string; count: number } | null = null
-  // The published surface a parked pane already tried; only different evidence is worth another check.
-  let noPtyPark: {
-    handle: string
-    incarnationId: string | null
-    sawPending: boolean
-    retry: (epoch: number) => void
-  } | null = null
 
   const unconfirmedSends = new UnconfirmedSends()
   const sequencedInput = new SequencedInput(
@@ -157,20 +142,12 @@ export function createRemoteRuntimePtyTransport(
   )
   let previousRecoveryPhase: RemoteRuntimePtyRecoveryPhase = 'idle'
   let unregisterControlReadyReviver: (() => void) | null = null
-  // Why: the pane's retry is waiting on the user's SSH sign-in, not on a lost link.
-  let awaitingSshSignIn = false
   // Keep connect pending through sign-in recovery so launch finalization receives the recovered terminal binding.
   let signInConnectWait: PromiseWithResolvers<PtyConnectResult | undefined> | null = null
   function settleSignInConnectWait(result?: PtyConnectResult): void {
     const wait = signInConnectWait
     signInConnectWait = null
     wait?.resolve(result)
-  }
-  function setAwaitingSshSignIn(next: boolean): void {
-    if (awaitingSshSignIn !== next) {
-      awaitingSshSignIn = next
-      emitRecoveryState()
-    }
   }
   // Why registered only while recovering: detach and destroy go idle, so a discarded transport is never retained.
   function syncControlReadyReviver(): void {
@@ -184,7 +161,7 @@ export function createRemoteRuntimePtyTransport(
             return false
           }
           // Why: a ready control socket proves sign-in finished, whatever the replay meets next.
-          setAwaitingSshSignIn(false)
+          recoveryReport.setAwaitingSshSignIn(false)
           return recovery.retryNow() || (transport.retryRecovery?.() ?? false)
         }
       )
@@ -223,14 +200,13 @@ export function createRemoteRuntimePtyTransport(
       streamLink.close()
     }
     if (recovery.currentPhase === 'idle' || recovery.currentPhase === 'disposed') {
-      awaitingSshSignIn = false
+      recoveryReport.forgetSshSignIn()
       // Why: a healthy recovery settled it first with the bound terminal; anything else gave up.
       settleSignInConnectWait()
     }
     if (recovery.currentPhase === 'idle') {
-      noPtyRefusal = null
-      noPtyPark = null
-      recoveryCause = null
+      noProcessPark.reset()
+      recoveryReport.noteCause(null)
       autoRecoveryWindowSpent = false
       typing.noteRecoveryIdle()
     }
@@ -241,8 +217,9 @@ export function createRemoteRuntimePtyTransport(
     ) {
       waitOnOpen.giveUp()
     }
-    emitRecoveryState()
+    recoveryReport.announce()
   })
+  const noProcessPark = new NoProcessPark(bound, recovery)
   const userWake = new UserWake(runtimeEnvironmentId, tabId, bound, recovery)
   const hostCalls = new PaneHostCalls(runtimeEnvironmentId, pairing, userWake, recovery)
   const lookup = new HostPaneLookup(runtimeEnvironmentId, opts, hostCalls, (incarnationId) =>
@@ -273,8 +250,15 @@ export function createRemoteRuntimePtyTransport(
     lookup,
     retireRemoteTerminalId
   )
-  let lastRecoveryStateKey = ''
-  let recoveryCause: PtyRecoveryCause | null = null
+  const recoveryReport = new PaneRecoveryReport({
+    bound,
+    openings,
+    streamLink,
+    hostCalls,
+    recovery,
+    noProcessPark,
+    isOwnerChangeShown: () => shownErrors.has(ownerChanged)
+  })
   let recoveringPaneHandle: string | null = null
   const adoptExecutionMetadata = (
     terminal: ExecutionHostFacts & { incarnationId?: string | null }
@@ -329,7 +313,7 @@ export function createRemoteRuntimePtyTransport(
     recovery,
     hostCalls,
     () => {
-      setAwaitingSshSignIn(false)
+      recoveryReport.setAwaitingSshSignIn(false)
       // A repeated create changes no recovery phase, so the user's wake ends here with its attempt.
       userWake.spend()
     }
@@ -343,53 +327,6 @@ export function createRemoteRuntimePtyTransport(
     onAgentStatus
   })
   const shutdownOutput = new ShutdownOutput(outputProcessor, () => openings.callbacks)
-
-  function getRecoveryState(): PtyTransportRecoveryState {
-    const phase = bound.destroyed
-      ? 'disposed'
-      : bound.ended
-        ? 'ended'
-        : recovery.currentPhase === 'recovering'
-          ? 'recovering'
-          : recovery.currentPhase === 'backoff'
-            ? 'backoff'
-            : recovery.currentPhase === 'disconnected'
-              ? 'disconnected'
-              : bound.connecting
-                ? 'connecting'
-                : bound.connected && streamLink.isReady
-                  ? 'connected'
-                  : 'offline'
-    const ownership =
-      (recovery.isActive && recovery.hasOwnerRefresh) || shownErrors.has(ownerChanged)
-    const awaitingSignIn =
-      awaitingSshSignIn &&
-      (phase === 'recovering' || phase === 'backoff' || phase === 'disconnected')
-    return {
-      phase,
-      epoch: recovery.currentEpoch,
-      attempt: recovery.attemptCount,
-      ...(recoveryCause && recovery.currentPhase !== 'idle' ? { cause: recoveryCause } : {}),
-      ...(recovery.awaitingExternalTrigger ? { waiting: true as const } : {}),
-      ...(noPtyParkActive() ? { waitReason: 'no-pty' as const } : {}),
-      ...(hostCalls.failure && phase === 'disconnected' ? { failure: hostCalls.failure } : {}),
-      ...(ownership
-        ? { reason: 'ownership' as const }
-        : awaitingSignIn
-          ? { reason: 'ssh-sign-in' as const }
-          : {})
-    }
-  }
-
-  function emitRecoveryState(force = false): void {
-    const state = getRecoveryState()
-    const key = `${state.phase}:${state.epoch}:${state.attempt}:${state.reason ?? ''}:${state.cause ?? ''}:${state.waiting ?? ''}:${state.waitReason ?? ''}:${state.failure ?? ''}`
-    if (!force && key === lastRecoveryStateKey) {
-      return
-    }
-    lastRecoveryStateKey = key
-    openings.callbacks.onRecoveryStateChange?.(state)
-  }
 
   function markRecoveryHealthy(result?: PtyConnectResult): void {
     if (signInConnectWait) {
@@ -477,12 +414,12 @@ export function createRemoteRuntimePtyTransport(
   function stopConnectUntilUserReconnects(error: unknown): void {
     bound.stopOpening()
     dropTypingForTooOldServer()
-    setAwaitingSshSignIn(false)
+    recoveryReport.setAwaitingSshSignIn(false)
     if (!isRefusalOver(error)) {
       recovery.markDisconnected()
     }
     scheduleConnectRetryAfterRecoverableFailure()
-    emitRecoveryState()
+    recoveryReport.announce()
   }
 
   async function attachHostSessionMirror(
@@ -540,12 +477,12 @@ export function createRemoteRuntimePtyTransport(
           replayAttach
         )
       }
-      emitRecoveryState()
+      recoveryReport.announce()
       return undefined
     }
     if (found.kind === 'gone') {
       bound.stopOpening()
-      emitRecoveryState()
+      recoveryReport.announce()
       shownErrors.show('Remote terminal was closed.')
       return undefined
     }
@@ -653,7 +590,7 @@ export function createRemoteRuntimePtyTransport(
     if (notifySpawn) {
       onPtySpawn?.(bound.ptyId)
     }
-    emitRecoveryState()
+    recoveryReport.announce()
     try {
       await subscribeToHandle(expectedRecoveryEpoch, false, takeMultiplexer)
     } catch (error) {
@@ -726,7 +663,7 @@ export function createRemoteRuntimePtyTransport(
       bound.goOffline()
       recovery.markDisconnected()
       shownErrors.show(ownerChanged)
-      emitRecoveryState(true)
+      recoveryReport.announce(true)
     }
     async function resolveOwner(): Promise<void> {
       if (!current()) {
@@ -755,7 +692,7 @@ export function createRemoteRuntimePtyTransport(
         } else if (isRecoverablePaneBindingError(error)) {
           recovery.parkOwnerRefresh(epoch)
           bound.stopOpening()
-          emitRecoveryState(true)
+          recoveryReport.announce(true)
         } else {
           handleRemoteTerminalError(error)
         }
@@ -763,7 +700,7 @@ export function createRemoteRuntimePtyTransport(
     }
     if (claim.started) {
       void resolveOwner()
-      emitRecoveryState(true)
+      recoveryReport.announce(true)
     } else {
       exhaust()
     }
@@ -865,9 +802,7 @@ export function createRemoteRuntimePtyTransport(
   }
 
   function clearPublishedHandleWait(): void {
-    stopWaitingForPublishedHandle?.()
-    stopWaitingForPublishedHandle = null
-    publishedHandleWaitEpoch = null
+    publishedHandleWait.stop()
     exitCheck.stopWatching()
   }
 
@@ -884,7 +819,7 @@ export function createRemoteRuntimePtyTransport(
     bound.forget()
     streamLink.close()
     streamLink.markUnavailable()
-    emitRecoveryState()
+    recoveryReport.announce()
     if (stalePtyId) {
       if (exitCode === undefined) {
         onPtyExit?.(stalePtyId)
@@ -953,7 +888,7 @@ export function createRemoteRuntimePtyTransport(
       return
     }
     clearPublishedHandleWait()
-    stopWaitingForPublishedHandle = subscribeAcceptedWebSessionTerminalHandle(
+    const stopListening = subscribeAcceptedWebSessionTerminalHandle(
       {
         environmentId: currentRuntimeEnvironmentId,
         worktreeId,
@@ -970,18 +905,13 @@ export function createRemoteRuntimePtyTransport(
           retireRemoteTerminalId(-1)
           return
         }
-        if (noPtyPark && noPtyParkActive()) {
+        if (noProcessPark.isActive) {
           if (!update.terminalHandle) {
-            noPtyPark.sawPending = true
+            noProcessPark.noteSurfacePending()
             return
           }
           if (update.terminalHandle === previousHandle) {
-            // Why: snapshots republish on every sibling title or status change; only a re-minted surface
-            // or a new process behind the handle is worth a check.
-            if (
-              noPtyPark.sawPending ||
-              (update.incarnationId != null && update.incarnationId !== noPtyPark.incarnationId)
-            ) {
+            if (noProcessPark.isWorthACheck(update.incarnationId)) {
               recovery.retryNow()
             }
             return
@@ -1032,11 +962,7 @@ export function createRemoteRuntimePtyTransport(
         })
       }
     )
-  }
-
-  // Why derived: any failure that replaces the parked retry ends the park without its own bookkeeping.
-  function noPtyParkActive(): boolean {
-    return noPtyPark?.handle === bound.handle && recovery.hasPendingRetry(noPtyPark.retry)
+    publishedHandleWait.listen(stopListening)
   }
 
   // Parks with no timer until the host publishes new evidence, the connection changes, or the user asks.
@@ -1056,15 +982,7 @@ export function createRemoteRuntimePtyTransport(
       clearPublishedHandleWait()
       scheduleResubscribeAfterTransportClose(handleReplacement.effective(refusedHandle), nextEpoch)
     }
-    // Why before parking: the park announces itself, and that state must already name its reason.
-    noPtyPark = {
-      handle: refusedHandle,
-      incarnationId: bound.incarnationId,
-      sawPending: false,
-      retry
-    }
-    if (!recovery.parkRetryForExternalTrigger(recovery.currentEpoch, retry)) {
-      noPtyPark = null
+    if (!noProcessPark.park(refusedHandle, retry)) {
       return false
     }
     waitForPublishedHostSessionHandle(toHostSessionTabId(tabId), refusedHandle)
@@ -1076,9 +994,7 @@ export function createRemoteRuntimePtyTransport(
   function handleStreamNoConnectedPty(refusedHandle: string, refusedPtyId: string | null): void {
     streamLink.fence()
     streamLink.close()
-    const count = noPtyRefusal?.handle === refusedHandle ? noPtyRefusal.count + 1 : 1
-    noPtyRefusal = { handle: refusedHandle, count }
-    if (count < 2 || !parkNoConnectedPty(refusedHandle)) {
+    if (noProcessPark.countRefusal(refusedHandle) < 2 || !parkNoConnectedPty(refusedHandle)) {
       // Host window mount timeouts prove no exit; back off and resubscribe so the host can mount the pane.
       scheduleResubscribeAfterBackoff()
     }
@@ -1104,7 +1020,7 @@ export function createRemoteRuntimePtyTransport(
         // Why: reconnect can re-mint a pane handle while its host coordinates live; keep xterm state mounted while re-resolving.
         const refusedHandle = bound.handle
         streamLink.close()
-        recoveryCause = 'stream-ended'
+        recoveryReport.noteCause('stream-ended')
         scheduleResubscribeAfterTransportClose('require-replacement')
         if (refusedHandle) {
           exitCheck.retireIfExited(refusedHandle, bound.ptyId)
@@ -1121,7 +1037,7 @@ export function createRemoteRuntimePtyTransport(
       return
     }
     if (message.includes('no_connected_pty')) {
-      if (noPtyParkActive()) {
+      if (noProcessPark.isActive) {
         // Why: a late RPC repeating the answer the pane is parked on must not restart the retry ladder.
         return
       }
@@ -1154,7 +1070,7 @@ export function createRemoteRuntimePtyTransport(
       recovery.markDisconnected()
     }
     typing.discard()
-    emitRecoveryState()
+    recoveryReport.announce()
     shownErrors.show(message)
   }
 
@@ -1335,23 +1251,11 @@ export function createRemoteRuntimePtyTransport(
     handleReplacement.strengthen(bound.handle, replacementPolicy)
     if (
       replacementPolicy === 'require-replacement' &&
-      stopWaitingForPublishedHandle &&
-      // Why: only the epoch that handed recovery to accepted snapshots is blocked; a newer epoch is a fresh attempt, not a repeated stale send.
-      publishedHandleWaitEpoch === recoveryEpoch
+      publishedHandleWait.wasHandedOver(recoveryEpoch)
     ) {
       return
     }
-    if (resubscribeEpoch === recoveryEpoch) {
-      // Why: concurrent stale errors belong to their own handle; don't carry an old handle's replacement requirement onto its successor.
-      if (resubscribeRequestedHandle !== bound.handle) {
-        resubscribeRequestedHandle = bound.handle
-        resubscribeRequestedReplacementPolicy = replacementPolicy
-      } else {
-        resubscribeRequestedReplacementPolicy = stricterReplacementPolicy(
-          resubscribeRequestedReplacementPolicy,
-          replacementPolicy
-        )
-      }
+    if (resubscribeTurn.joinRunning(recoveryEpoch, bound.handle, replacementPolicy)) {
       return
     }
     const resubscribeHandle = bound.handle
@@ -1359,11 +1263,9 @@ export function createRemoteRuntimePtyTransport(
     if (tabId && isWebTerminalSurfaceTabId(tabId)) {
       // Why: subscribe before polling so a fresh host snapshot can't land in the gap between the inventory loop and its event-driven fallback.
       waitForPublishedHostSessionHandle(toHostSessionTabId(tabId), resubscribeHandle)
-      publishedHandleWaitEpoch = recoveryEpoch
+      publishedHandleWait.handOver(recoveryEpoch)
     }
-    resubscribeEpoch = recoveryEpoch
-    resubscribeRequestedHandle = null
-    resubscribeRequestedReplacementPolicy = 'reuse'
+    resubscribeTurn.begin(recoveryEpoch)
     let retryScheduled = false
     void resubscribeAfterTransportClose(resubscribeHandle, replacementPolicy, recoveryEpoch)
       .catch((error) => {
@@ -1407,23 +1309,16 @@ export function createRemoteRuntimePtyTransport(
         }
       })
       .finally(() => {
-        if (resubscribeEpoch !== recoveryEpoch) {
-          return
-        }
-        resubscribeEpoch = null
-        const pendingHandle = resubscribeRequestedHandle
-        const pendingReplacementPolicy = resubscribeRequestedReplacementPolicy
-        resubscribeRequestedHandle = null
-        resubscribeRequestedReplacementPolicy = 'reuse'
+        const asked = resubscribeTurn.finish(recoveryEpoch)
         if (
+          asked &&
           !retryScheduled &&
           recovery.isCurrent(recoveryEpoch) &&
-          !stopWaitingForPublishedHandle &&
-          pendingHandle &&
-          pendingHandle === bound.handle &&
-          !streamLink.current(pendingHandle)
+          !publishedHandleWait.isListening &&
+          asked.handle === bound.handle &&
+          !streamLink.current(asked.handle)
         ) {
-          scheduleResubscribeAfterTransportClose(pendingReplacementPolicy)
+          scheduleResubscribeAfterTransportClose(asked.replacementPolicy)
         }
       })
   }
@@ -1588,7 +1483,7 @@ export function createRemoteRuntimePtyTransport(
             ...(bound.incarnationId ? { incarnationId: bound.incarnationId } : {})
           })
           handleReplacement.reset()
-          emitRecoveryState()
+          recoveryReport.announce()
           openings.callbacks.onConnect?.()
           // Imageless subscribe, including escape-only/oversized images, must pull retained history because idle/exited panes may emit no more bytes (#18464/#21208).
           if (
@@ -1609,7 +1504,7 @@ export function createRemoteRuntimePtyTransport(
             streamLink.fence()
             streamLink.close()
             claimGatedInput.abandon()
-            recoveryCause = 'stream-ended'
+            recoveryReport.noteCause('stream-ended')
             if (verdict === 'exited' && onChannel) {
               // Why: retrying an exited terminal can't revive it; wait for the host to publish a new one.
               scheduleResubscribeAfterTransportClose('require-replacement')
@@ -1635,7 +1530,7 @@ export function createRemoteRuntimePtyTransport(
           streamLink.forget()
           streamLink.markUnavailable()
           claimGatedInput.abandon()
-          emitRecoveryState()
+          recoveryReport.announce()
           openings.callbacks.onExit?.(0)
           openings.callbacks.onDisconnect?.()
           if (subscribedPtyId) {
@@ -1689,7 +1584,9 @@ export function createRemoteRuntimePtyTransport(
             return
           }
           // Why no cause for a backoff: a capacity refusal arrives over a healthy connection.
-          recoveryCause = stalled ? 'stream-stalled' : retryWithBackoff ? null : 'connection'
+          recoveryReport.noteCause(
+            stalled ? 'stream-stalled' : retryWithBackoff ? null : 'connection'
+          )
           streamLink.forget()
           streamLink.setReady(false)
           sameHandleFlaps.reset()
@@ -1704,7 +1601,7 @@ export function createRemoteRuntimePtyTransport(
             typing.discard()
             recovery.cancel()
             streamLink.markUnavailable()
-            emitRecoveryState()
+            recoveryReport.announce()
             if (refusal) {
               shownErrors.show(refusal)
             }
@@ -1771,7 +1668,7 @@ export function createRemoteRuntimePtyTransport(
     clearPublishedHandleWait()
     openings.acceptAttach(options)
     bound.startOpening()
-    emitRecoveryState(true)
+    recoveryReport.announce(true)
     const previousHandle = bound.handle
     const previousPtyId = bound.ptyId
     const nextHandle = getRemoteRuntimeTerminalHandle(options.existingPtyId)
@@ -1790,7 +1687,7 @@ export function createRemoteRuntimePtyTransport(
       // Why: an empty parsed handle ('remote:') is falsy but not null; `PaneTyping` keys on null.
       bound.nameHandle(null)
       bound.stopOpening()
-      emitRecoveryState()
+      recoveryReport.announce()
       shownErrors.show('Remote runtime terminal id is invalid.')
       return
     }
@@ -1849,7 +1746,9 @@ export function createRemoteRuntimePtyTransport(
       if (!bound.connected && isRetryableUnboundAttachError(error)) {
         // No handle means resubscribe cannot own retry; replay attach instead of latching connecting with nothing armed (#18495).
         bound.stopOpening()
-        setAwaitingSshSignIn(isSshSignInPendingTerminalError(runtimeTerminalErrorMessage(error)))
+        recoveryReport.setAwaitingSshSignIn(
+          isSshSignInPendingTerminalError(runtimeTerminalErrorMessage(error))
+        )
         scheduleConnectRetryAfterRecoverableFailure()
         if (bound.handle && isRemoteTerminalStaleMessage(runtimeTerminalErrorMessage(error))) {
           exitCheck.retireIfExited(bound.handle, bound.ptyId ?? options.existingPtyId ?? null)
@@ -1886,7 +1785,7 @@ export function createRemoteRuntimePtyTransport(
       !replay &&
       result === undefined &&
       retryOwned &&
-      awaitingSshSignIn &&
+      recoveryReport.isAwaitingSshSignIn &&
       openings.lastConnect === options
     ) {
       signInConnectWait ??= Promise.withResolvers()
@@ -1908,7 +1807,7 @@ export function createRemoteRuntimePtyTransport(
     handleReplacement.reset()
     sameHandleFlaps.reset()
     bound.startOpening()
-    emitRecoveryState(true)
+    recoveryReport.announce(true)
     if (bound.destroyed || !worktreeId) {
       return
     }
@@ -2032,7 +1931,7 @@ export function createRemoteRuntimePtyTransport(
         bound.noteCreated()
         onPtySpawn?.(bound.ptyId)
       }
-      emitRecoveryState()
+      recoveryReport.announce()
 
       try {
         await subscribeToHandle(undefined, false, prewarmed.take)
@@ -2078,21 +1977,21 @@ export function createRemoteRuntimePtyTransport(
           // A deferred create never ran; drop the cached closure so a later reveal sends fresh spawnIntent.
           creation.forgetReplay()
           recovery.cancel()
-          emitRecoveryState()
+          recoveryReport.announce()
           openings.callbacks.onSpawnDeferred?.(deferral)
         } else if (isRemoteTerminalGoneMessage(message)) {
           recovery.cancel()
           handleRemoteTerminalError(error)
         } else if (isSshSignInPendingTerminalError(message)) {
           // Pre-dispatch sign-in refusal created nothing; control-ready revival may safely replay create (#31942).
-          setAwaitingSshSignIn(true)
+          recoveryReport.setAwaitingSshSignIn(true)
           scheduleConnectRetryAfterRecoverableFailure()
         } else if (isRecoverablePaneBindingError(error)) {
-          setAwaitingSshSignIn(false)
+          recoveryReport.setAwaitingSshSignIn(false)
           scheduleConnectRetryAfterRecoverableFailure()
         } else {
           recovery.cancel()
-          emitRecoveryState()
+          recoveryReport.announce()
           shownErrors.show(message)
         }
       }
@@ -2138,7 +2037,7 @@ export function createRemoteRuntimePtyTransport(
       streamLink.close()
       streamLink.markUnavailable()
       bound.forget()
-      emitRecoveryState()
+      recoveryReport.announce()
       openings.callbacks.onDisconnect?.()
       if (id) {
         // Disconnect closes only this viewer stream; the host PTY may live, so its exit is unverifiable.
@@ -2170,7 +2069,7 @@ export function createRemoteRuntimePtyTransport(
       claimGatedInput.abandon()
       streamLink.close()
       streamLink.markUnavailable()
-      emitRecoveryState()
+      recoveryReport.announce()
       openings.dropCallbacks()
     },
 
@@ -2257,7 +2156,7 @@ export function createRemoteRuntimePtyTransport(
       )
     },
 
-    getRecoveryState,
+    getRecoveryState: () => recoveryReport.state(),
 
     // Why: dedup exists to stop one outage spamming the surface; once the user dismisses it, the next occurrence is new information again.
     notifyErrorSurfaceDismissed(message) {

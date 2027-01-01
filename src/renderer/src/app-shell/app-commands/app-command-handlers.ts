@@ -37,7 +37,7 @@ import type { useAppShortcutActions } from '@/hooks/app-commands/use-app-shortcu
 
 type AppStoreState = ReturnType<typeof useAppStore.getState>
 
-export type AppShortcutActions = ReturnType<typeof useAppShortcutActions>
+type AppShortcutActions = ReturnType<typeof useAppShortcutActions>
 
 export type AppShortcutState = {
   activeView: AppStoreState['activeView']

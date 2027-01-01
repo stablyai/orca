@@ -29,7 +29,7 @@ import {
 } from './bottom-drawer-drag-motion'
 
 /** The drawer's motion state: `progress` is its position (1 open), `fade` its opacity. */
-export type DrawerMotion = {
+type DrawerMotion = {
   progress: SharedValue<number>
   fade: SharedValue<number>
   reducedMotion: boolean
@@ -144,10 +144,13 @@ export function useDrawerDrag(
     screenExtent: number
     onDismiss: () => void
     onDragDismissChange?: (dismissing: boolean) => void
+    /** Set while the drawer may not close: a pull far enough to close it springs back and calls this. */
+    onDismissBlocked?: () => void
   }
 ) {
   const { progress, fade, extent, screenExtent, reducedMotion, onDismiss, onDragDismissChange } =
     args
+  const { onDismissBlocked } = args
   const dragging = useSharedValue(false)
   const dragStartOffset = useSharedValue(0)
 
@@ -201,6 +204,11 @@ export function useDrawerDrag(
         settle(velocity)
         return
       }
+      if (onDismissBlocked) {
+        settle(velocity)
+        runOnJS(onDismissBlocked)()
+        return
+      }
       onDragDismissChange?.(true)
       if (reducedMotion) {
         fadeTo(fade, 0, REDUCED_MOTION_DISMISS_FADE_MS, onDismiss)
@@ -229,6 +237,7 @@ export function useDrawerDrag(
     reducedMotion,
     onDismiss,
     onDragDismissChange,
+    onDismissBlocked,
     dragging,
     dragStartOffset
   ])
@@ -244,9 +253,13 @@ export function useBottomDrawerDrag(
     onDragDismissChange?: (dismissing: boolean) => void
     /** False leaves the sheet in place under every drag, e.g. while it is busy. */
     dismissible?: boolean
+    onDismissBlocked?: () => void
+    /** False while a page scrolls its own list: only the grabber drags the sheet then. */
+    contentDrags: boolean
   }
 ) {
-  const { scrollOffsetY, dismissible: enabled = true } = args
+  const { scrollOffsetY, contentDrags } = args
+  const enabled = args.dismissible !== false || args.onDismissBlocked !== undefined
   const drag = useDrawerDrag({
     ...args,
     extent: args.sheetHeight,
@@ -293,6 +306,7 @@ export function useBottomDrawerDrag(
   const contentPanGesture = useMemo(
     () =>
       Gesture.Pan()
+        .enabled(contentDrags)
         .activeOffsetY([-8, 8])
         .simultaneousWithExternalGesture(scrollGesture)
         .onBegin(() => {
@@ -318,7 +332,7 @@ export function useBottomDrawerDrag(
             drag.release(e.velocityY)
           }
         }),
-    [dismissible, drag, scrollGesture, scrollOffsetY]
+    [contentDrags, dismissible, drag, scrollGesture, scrollOffsetY]
   )
 
   return { scrollHandler, scrollGesture, handlePanGesture, contentPanGesture }

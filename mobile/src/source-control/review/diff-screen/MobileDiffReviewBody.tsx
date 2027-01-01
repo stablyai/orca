@@ -2,11 +2,8 @@ import { useState } from 'react'
 import { View } from 'react-native'
 import { FileText, ListChecks } from 'lucide-react-native'
 import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
-import {
-  MobileLoadErrorState,
-  MobileOfflineState,
-  MobileStateView
-} from '../../../components/feedback/MobileStateView'
+import { MobileLoadErrorState, MobileStateView } from '../../../components/feedback/MobileStateView'
+import { MobileOfflineState } from '../../../components/host-connection/MobileOfflineState'
 import { mobileStatusReadError } from '../../changes/mobile-status-read-error'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { HostUpdateNotice } from '../../../host-update-notice/HostUpdateNotice'
@@ -26,6 +23,7 @@ import type {
 import type { MobileDiffReviewThread } from '../diff-actions/mobile-diff-review-github'
 import type { PrThreadActions } from '../pull-request/comments/PrThreadRow'
 import { useThemedStyles } from '../../../theme/themed-styles'
+import { LoadedContent } from '../../../components/motion/LoadedContent'
 
 type Props = {
   client?: MobileFilePreviewRpcSender | null
@@ -96,7 +94,7 @@ export function MobileDiffReviewBody({
   }
   if (screenState.kind === 'error') {
     return offline ? (
-      <MobileOfflineState onReconnect={onRetry} />
+      <MobileOfflineState />
     ) : (
       <MobileLoadErrorState
         title={t('components.diffReviewBody.loadFailed', 'Unable to Load Review')}
@@ -112,7 +110,7 @@ export function MobileDiffReviewBody({
     const loadError = readError || branchError
     if (loadError) {
       return offline ? (
-        <MobileOfflineState onReconnect={onRetry} />
+        <MobileOfflineState />
       ) : (
         <MobileLoadErrorState
           title={t('components.diffReviewBody.loadFailed', 'Unable to Load Review')}
@@ -157,7 +155,7 @@ export function MobileDiffReviewBody({
   }
   if (diffState.kind === 'error') {
     return offline ? (
-      <MobileOfflineState onReconnect={onRetry} />
+      <MobileOfflineState />
     ) : (
       <MobileLoadErrorState error={diffState.message} onRetry={onRetry} />
     )
@@ -184,21 +182,23 @@ export function MobileDiffReviewBody({
     return <DiffUnavailableState diffState={diffState} />
   }
   return (
-    <MobileDiffReviewLines
-      key={diffState.itemKey}
-      lines={diffState.lines}
-      truncated={diffState.truncated}
-      commentsByLine={commentsByLine}
-      staleCommentIds={staleCommentIds}
-      threadsByLine={threadsByLine}
-      threadActions={threadActions}
-      selectedRange={selectedRange}
-      scrollToLine={scrollToLine}
-      onScrolledToLine={onScrolledToLine}
-      {...(currentItem?.scope === 'commit' ? {} : { onSelectLines })}
-      onOpenThread={onOpenThread}
-      onEditNote={onEditNote}
-    />
+    <LoadedContent fill>
+      <MobileDiffReviewLines
+        key={diffState.itemKey}
+        lines={diffState.lines}
+        truncated={diffState.truncated}
+        commentsByLine={commentsByLine}
+        staleCommentIds={staleCommentIds}
+        threadsByLine={threadsByLine}
+        threadActions={threadActions}
+        selectedRange={selectedRange}
+        scrollToLine={scrollToLine}
+        onScrolledToLine={onScrolledToLine}
+        {...(currentItem?.scope === 'commit' ? {} : { onSelectLines })}
+        onOpenThread={onOpenThread}
+        onEditNote={onEditNote}
+      />
+    </LoadedContent>
   )
 }
 

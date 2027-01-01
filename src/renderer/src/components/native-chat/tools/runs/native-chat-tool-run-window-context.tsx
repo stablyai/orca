@@ -3,7 +3,7 @@ import type { NativeChatFind } from '../../viewport/find/use-native-chat-find'
 import { nativeChatFindQuery } from '../../viewport/find/native-chat-find-query'
 
 /** What an opened run's own window needs from the chat around it; standalone runs get the defaults. */
-export type NativeChatToolRunWindowFacts = {
+type NativeChatToolRunWindowFacts = {
   /** A hidden pane lays nothing out, so its rows must keep their last measured sizes. */
   isVisible: boolean
   /** Find searches drawn text, so every row stays drawn while it has a query. */

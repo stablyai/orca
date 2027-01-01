@@ -38,7 +38,7 @@ import {
 } from './native-chat/history/use-mobile-native-chat-fork'
 import { resolveMobileNativeChatSessionId } from './native-chat/conversation/mobile-native-chat-eligibility'
 
-export type prepareMessageDraftController = Pick<
+type prepareMessageDraftController = Pick<
   MobileSessionGroups,
   'connection' | 'selection' | 'feedback' | 'nativeChat' | 'accessorySelection'
 >
@@ -154,7 +154,7 @@ export function MobileNativeChatForkProvider({
   const { client } = controller.connection
   const { nativeChatController: chat } = controller.nativeChat
   const { openNativeSession } = controller.nativeSessions
-  const { rememberItemChat } = controller.fileActions.itemReturn
+  const { rememberChat } = controller.fileActions.chatReturn
   const { worktreeId } = controller.route
   const { statusPending } = useHostProtocolGates()
   const supportsPasteId = useOptionalRouteCapability(AGENT_SESSION_PHONE_IMAGE_RETRY_CAPABILITY)
@@ -225,10 +225,10 @@ export function MobileNativeChatForkProvider({
                 kind: 'history',
                 structuredSession: { sessionId: sourceSessionId, workspaceId: worktreeId }
               },
-              { onOpened: (chat) => rememberItemChat(chat, null) }
+              { onOpened: (chat) => rememberChat(chat) }
             )
         : undefined,
-    [client, openNativeSession, rememberItemChat, worktreeId]
+    [client, openNativeSession, rememberChat, worktreeId]
   )
   return (
     <MobileNativeChatForkContext.Provider value={fork}>

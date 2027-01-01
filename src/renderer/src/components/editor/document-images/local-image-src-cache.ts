@@ -25,7 +25,7 @@ import {
   requestLocalImageRetry
 } from './local-image-cache-key-listeners'
 import { evictForLocalImageAdmission } from './local-image-cache-eviction'
-import { isCommittedAgentSessionAttachmentPath } from '../../../../../shared/agent-session/agent-session-attachments'
+import { isCommittedAgentSessionAttachmentPath } from '#shared/agent-session/agent-session-attachments'
 import {
   ORCA_WORKTREE_FILE_CHANGE_EVENT,
   type WorktreeFileChangeEventDetail
@@ -34,11 +34,11 @@ import {
   isLocalImageCacheKeyOnChangedHost,
   localImageCacheKeyMatchesPath
 } from './local-image-src-path'
-import { filePreviewForPath } from '../../../../../shared/file-preview/file-preview-kind'
+import { filePreviewForPath } from '#shared/file-preview/file-preview-kind'
 import {
   createNormalizedPathInsideOrEqualMatcher,
   normalizeRuntimePathForComparison
-} from '../../../../../shared/file-access/cross-platform-path'
+} from '#shared/file-access/cross-platform-path'
 
 export { isPendingLocalImageRevocation } from './local-image-blob-revocation'
 export {
@@ -196,7 +196,7 @@ export function subscribeToLocalImageCacheInvalidation(listener: () => void): ()
 }
 
 /** Committed chat attachments never change, so a re-read on focus would only download them again. */
-export function isImmutableLocalImageCacheKey(key: string): boolean {
+function isImmutableLocalImageCacheKey(key: string): boolean {
   return isCommittedAgentSessionAttachmentPath(localImageCacheKeyPath(key))
 }
 
@@ -351,7 +351,7 @@ function handleWorktreeFileChange({
   }
 }
 
-export function disposeLocalImageCacheState(): void {
+function disposeLocalImageCacheState(): void {
   if (typeof window !== 'undefined') {
     window.removeEventListener('focus', refreshLocalImagesOnFocus)
     window.removeEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, handleWorktreeFileChange)

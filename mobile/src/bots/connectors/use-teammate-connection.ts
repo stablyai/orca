@@ -6,6 +6,7 @@ import { useRouteCapability } from '../../worktree/execution-hosts/use-route-cap
 import { botConnectionSet } from '../core/bot-sheet-operations'
 import type { PhoneBot } from '../core/host-bots-operations'
 import { botSaveErrorMessage } from '../core/mobile-bot-sheet-copy'
+import { failToast } from '../../components/feedback/fail-toast'
 
 /** Answers whether it saved. */
 export type TeammateConnection = (change: BotConnectionChange) => Promise<boolean>
@@ -32,7 +33,7 @@ export function useTeammateConnection(props: {
       applyBot(reply.bot)
       return true
     } catch (error) {
-      showToast(botSaveErrorMessage(error, hostName), 1800)
+      failToast(showToast, botSaveErrorMessage(error, hostName), 1800)
       return false
     }
   }

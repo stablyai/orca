@@ -155,6 +155,13 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
     ['x=$(case a in', 'a)', 'b', ';;', 'esac)', 'case a in a) c;; esac; echo come in', 'ls'],
     'x=$(case a in a) b; ;; esac); case a in a) c;; esac; echo come in; ls'
   ],
+  // Why: a semicolon right after `<(` or `>(` is a bash syntax error, so the script stops there.
+  [
+    'input and output process substitutions',
+    'linux',
+    ['cat <(', '  echo api', '  echo web', ') > >(', '  sort', ')'],
+    'cat <( echo api; echo web; ) > >( sort; )'
+  ],
   [
     'array elements that run several commands',
     'linux',
@@ -383,6 +390,32 @@ it.each<[string, AgentStartupShell | undefined, string[], string]>([
     'powershell',
     ['claude "say `"hi', '# Tests', 'bye`""', '# note', 'dir'],
     'claude "say `"hi; # Tests; bye`""; dir'
+  ],
+  [
+    'PowerShell backtick line continuations, but not an escaped backtick at a line end',
+    'powershell',
+    [
+      'docker run `',
+      '\t-p 80:80 `',
+      '  nginx',
+      'echo ``',
+      'echo a ``',
+      'cmd /c echo --% keep `',
+      'dir'
+    ],
+    'docker run -p 80:80 nginx; echo ``; echo a ``; cmd /c echo --% keep `; dir'
+  ],
+  [
+    'PowerShell literal backtick after a continued `--%`',
+    'powershell',
+    ['cmd /c echo `', '--% keep `', 'dir'],
+    'cmd /c echo --% keep `; dir'
+  ],
+  [
+    'PowerShell backticks at a line end inside quotes, which are text',
+    'powershell',
+    ["echo 'keep `", "  literal' `", '  next', 'echo "a `', 'b"', "echo 'user@'"],
+    "echo 'keep `; literal' next; echo \"a `; b\"; echo 'user@'"
   ],
   [
     'PowerShell curly quotes and text after `--%`',
