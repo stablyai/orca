@@ -18,6 +18,8 @@ import type { MobileNativeChatSteerChordPreview } from '../field/use-mobile-nati
 import { useMobileNativeChatDictationFailed } from '../dictation/MobileNativeChatDictationLeading'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileStopAfterSendGuard } from './use-mobile-stop-after-send-guard'
+import { MobileBotHomeClearButton } from '../commands/MobileBotHomeClearButton'
+import { MobileBotHomeClearContext } from '../commands/mobile-bot-home-clear-context'
 
 /** Send's slot outside a queued edit: the mic while empty or after a failed dictation, beside Send
  *  once a draft exists, beside Stop where Send can't deliver, or beside a held Cmd/Ctrl preview. */
@@ -65,6 +67,8 @@ export function MobileNativeChatComposerSendSlot({
   const guardStop = useMobileStopAfterSendGuard(sending, draftScopeKey)
   const dictationFailed = useMobileNativeChatDictationFailed()
   const wasBack = useContext(ComposerBackContext)
+  const homeClear = useContext(MobileBotHomeClearContext)
+  const showsClear = homeClear?.state.visible === true && !rail.message
   const showsStop = mobileNativeChatComposerShowsStop({
     canStop: stop !== null && !micLive && !rail.stop,
     sendBlocked: sendDisabled,
@@ -95,10 +99,20 @@ export function MobileNativeChatComposerSendSlot({
   return (
     <ReadFirst
       inBox
-      style={[styles.trailingControls, rail.message && styles.trailingControlsBesideRail]}
+      style={[
+        styles.trailingControls,
+        rail.message && !showsClear && styles.trailingControlsBesideRail
+      ]}
       onLayout={(event) => onWidth(event.nativeEvent.layout.width)}
     >
-      {/* Always first, so a held mic is never remounted when Send, Stop or a preview comes or goes mid-hold. */}
+      {showsClear && homeClear ? (
+        <MobileBotHomeClearButton
+          state={homeClear.state}
+          disabledByComposer={micLive || sending}
+          onPress={homeClear.requestClear}
+        />
+      ) : null}
+      {/* Fixed child slot so a held mic is never remounted when Send, Stop or a preview comes or goes mid-hold. */}
       {mic}
       {rail.stop && stopButton ? (
         <NavRailButton slot="stop">

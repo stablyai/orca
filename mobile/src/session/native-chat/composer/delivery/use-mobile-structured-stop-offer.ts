@@ -14,7 +14,7 @@ export function useMobileStructuredStopOffer(input: {
   turnId: string | null
   isWorking: boolean
   stopsConversation: boolean
-}): { canStop: boolean; sendsOut: MobileStructuredSendsOut } {
+}): { canStop: boolean; isSending: boolean; sendsOut: MobileStructuredSendsOut } {
   const { sessionKey } = input
   const countsRef = useRef(new Map<string, number>())
   // Re-render only when a chat starts or stops having a send out, not on every send.
@@ -54,13 +54,15 @@ export function useMobileStructuredStopOffer(input: {
     () => ({ trackSend, sending: () => countsRef.current.has(sessionKey) }),
     [sessionKey, trackSend]
   )
+  const isSending = sendingKeys.has(sessionKey)
   return {
     canStop: structuredAgentSessionCanStop({
       turnId: input.turnId,
       isWorking: input.isWorking,
-      sending: sendingKeys.has(sessionKey),
+      sending: isSending,
       stopsConversation: input.stopsConversation
     }),
+    isSending,
     sendsOut
   }
 }

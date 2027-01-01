@@ -5,6 +5,7 @@ import type { HostInstance } from 'react-native'
 import {
   Columns2,
   Copy,
+  Eraser,
   FileText,
   PanelLeftOpen,
   Pencil,
@@ -49,6 +50,10 @@ import {
 import { AGENT_SESSION_PHONE_RENAME_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
 import { isOwnBotHome } from '../../../src/shared/bots/chats/bot-home-of'
+import {
+  isMobileBotHomeChatTab,
+  mobileBotHomeClearDisabledHint
+} from './native-chat/composer/commands/mobile-bot-home-clear'
 
 type Props = {
   controller: MobileSessionHeaderMoreMenuController
@@ -268,6 +273,25 @@ export function MobileSessionHeaderMoreMenu({
       case 'agent-session':
         return [
           ...continueIn,
+          ...(isMobileBotHomeChatTab({
+            routeBot: controller.bot.routeBot?.bot ?? null,
+            tab
+          }) && controller.bot.homeClear.state.visible
+            ? [
+                {
+                  id: 'clearConversation',
+                  label: t('session.botHomeClear.action', 'Clear conversation'),
+                  icon: Eraser,
+                  disabled: controller.bot.homeClear.state.disabled,
+                  hint: mobileBotHomeClearDisabledHint(
+                    controller.bot.homeClear.state.disabledReason,
+                    t
+                  ),
+                  closeBeforePress: true,
+                  onPress: controller.bot.homeClear.requestClear
+                }
+              ]
+            : []),
           ...(renamesChats
             ? [
                 {

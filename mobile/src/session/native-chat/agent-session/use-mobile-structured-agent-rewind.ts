@@ -236,5 +236,5 @@ export function useMobileStructuredAgentRewind<A extends unknown[]>(
       admitsSend() ? send(...sent) : Promise.resolve('rejected'),
     [admitsSend, send]
   )
-  return { rewind: surface, rewindUnavailable, sendWithOutcome }
+  return { rewind: surface, rewindUnavailable, sendWithOutcome, admitsSend }
 }

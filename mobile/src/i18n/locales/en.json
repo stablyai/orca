@@ -4169,6 +4169,22 @@
     "terminalInput": {
       "notSentAsking": "Not sent, the agent has a question",
       "notSentReconnecting": "Not sent, reconnecting"
+    },
+    "botHomeClear": {
+      "action": "Clear conversation",
+      "confirmTitle": "Clear conversation?",
+      "confirmMessage": "Clears this Home Chat context and starts fresh, the same as /clear.",
+      "confirmAction": "Clear",
+      "hintClearing": "Clearing conversation…",
+      "hintOffline": "Connect to clear this conversation",
+      "hintPaused": "Resume this bot to clear",
+      "hintLoading": "Wait for the conversation to load",
+      "hintUnsupported": "Not supported for this chat",
+      "hintBackground": "Wait for background tasks to finish",
+      "hintPrompt": "Answer the open prompt first",
+      "hintWorking": "Wait for the current turn to finish",
+      "hintSending": "Wait for your message to send",
+      "hintEmpty": "Conversation is already clear"
     }
   },
   "chat": {

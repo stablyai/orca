@@ -12,6 +12,7 @@ import {
   useMobileSlackMirror
 } from './slack-mirror/use-mobile-slack-mirror'
 import { MobileSlackMirrorSheet } from './slack-mirror/MobileSlackMirrorSheet'
+import { MobileBotHomeClearContext } from './composer/commands/mobile-bot-home-clear-context'
 
 /** Gives the open chat its bot's identity: the route's bot, for the chat sessions it owns. */
 export function MobileSessionBotIdentity({
@@ -22,7 +23,11 @@ export function MobileSessionBotIdentity({
   children: ReactNode
 }): React.JSX.Element {
   const { client, connState } = controller.connection
-  const { routeBot } = controller.bot
+  const { routeBot, homeClear } = controller.bot
+  const homeClearValue = useMemo(
+    () => ({ state: homeClear.state, requestClear: homeClear.requestClear }),
+    [homeClear.state, homeClear.requestClear]
+  )
   const tab = controller.selection.activeSessionTab
   const chatSessionId = tab?.type === 'agent-session' ? (tab.sessionId ?? null) : null
   const turnBot = useMobileBotChatIdentity(routeBot, client, connState, chatSessionId)
@@ -47,15 +52,17 @@ export function MobileSessionBotIdentity({
     <MobileNativeChatInBotChatContext.Provider value={routeBot !== null}>
       <MobileNativeChatBotIdentityContext.Provider value={turnBot}>
         <MobileNativeChatBotWaitsContext.Provider value={waits}>
-          <MobileSlackMirrorContext.Provider value={slackMirror}>
-            {children}
-            <MobileSlackMirrorSheet
-              mirror={slackMirror}
-              open={sheetOpen && slackMirror !== null}
-              onClose={() => setSheetOpen(false)}
-              showChatToast={controller.feedback.showToast}
-            />
-          </MobileSlackMirrorContext.Provider>
+          <MobileBotHomeClearContext.Provider value={homeClearValue}>
+            <MobileSlackMirrorContext.Provider value={slackMirror}>
+              {children}
+              <MobileSlackMirrorSheet
+                mirror={slackMirror}
+                open={sheetOpen && slackMirror !== null}
+                onClose={() => setSheetOpen(false)}
+                showChatToast={controller.feedback.showToast}
+              />
+            </MobileSlackMirrorContext.Provider>
+          </MobileBotHomeClearContext.Provider>
         </MobileNativeChatBotWaitsContext.Provider>
       </MobileNativeChatBotIdentityContext.Provider>
     </MobileNativeChatInBotChatContext.Provider>

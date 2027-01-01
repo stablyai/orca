@@ -53,6 +53,7 @@ import { useMobileStructuredTranscript } from '../transcript/ingestion/use-mobil
 import { useMobileStructuredMcpPanel } from '../mcp/use-mobile-structured-mcp-panel'
 import { useMobileStructuredAgentRewind } from './use-mobile-structured-agent-rewind'
 import { useMobileNativeChatUsageLimit } from '../status/use-mobile-native-chat-usage-limit'
+import { useMobileStructuredConversationClear } from '../composer/commands/use-mobile-structured-conversation-clear'
 
 export function useMobileStructuredAgentSession(
   args: MobileStructuredAgentSessionArgs
@@ -141,7 +142,7 @@ export function useMobileStructuredAgentSession(
     mutate
   })
   const stopPress = useMobileStructuredStopPress(sessionKey)
-  const { canStop, sendsOut } = useMobileStructuredStopOffer({
+  const { canStop, isSending, sendsOut } = useMobileStructuredStopOffer({
     sessionKey,
     turnId,
     isWorking,
@@ -188,7 +189,7 @@ export function useMobileStructuredAgentSession(
     preserveHostStagedTarget:
       hostSupport?.stagedTargetSelection === true && harnessSwitchBase.targetSelection === undefined
   })
-  const rewindState = useMobileStructuredAgentRewind({
+  const { admitsSend, ...rewindPublic } = useMobileStructuredAgentRewind({
     ...args,
     state,
     stateRef,
@@ -200,17 +201,43 @@ export function useMobileStructuredAgentSession(
     queuedMessages,
     send: sendWithOutcomeUngated
   })
-  useMobileStructuredThreadGoalSend(goal.sendRef, rewindState.sendWithOutcome)
+  useMobileStructuredThreadGoalSend(goal.sendRef, rewindPublic.sendWithOutcome)
   const promptResponses = useMobileStructuredPromptResponses({
     ...common,
     approvalItemId: approvalPrompt?.itemId,
     questionItemId: questionPrompt?.itemId,
     mutate,
     questionAnswersSupported: hostSupport?.questionAnswers ?? null,
-    composer: { send: rewindState.sendWithOutcome, append: args.appendComposerText },
+    composer: { send: rewindPublic.sendWithOutcome, append: args.appendComposerText },
     sendFollowUp: options.steering === 'inject' ? turnIndicator.sendFollowUp : null
   })
   const busy = isWorking || queueSendsNext
+  const readError = useMobileStructuredReadError(state, sessionState.retryRead)
+  const clearConversation = useMobileStructuredConversationClear({
+    agent: effectiveAgent,
+    client,
+    sessionId,
+    enabled,
+    ready:
+      online && status === 'ready' && state.fence !== null && readError.readFailedFinally !== true,
+    state,
+    stateRef,
+    queueSendsNext,
+    commandsWait: queueCapable && hostSupport?.queuedCommands === true,
+    commandPending: commandPendingRef,
+    onClearSent: transcript.onClearSent,
+    sendsOut,
+    isSending,
+    working: busy,
+    promptPending: approvalPrompt !== null || questionPrompt !== null,
+    backgroundTasksRunning: backgroundTasks.view.isMonitoring,
+    clearing,
+    controller: mcp.commands,
+    sessionCommands: args.sessionCommands,
+    admitsSend,
+    onSendError,
+    onBeforeClear: args.onActionResolved
+  })
   const liveQueue = online && state.status === 'ready' && savedAt === null
   const queued = useMobileStructuredQueuedMessageControls({
     ...args,
@@ -264,7 +291,7 @@ export function useMobileStructuredAgentSession(
       askers: state.askers,
       status,
       transcriptLoading: status === 'loading' || savedAt !== null,
-      ...useMobileStructuredReadError(state, sessionState.retryRead),
+      ...readError,
       clearing,
       hasMore: state.hasOlder && sessionState.olderPages !== 'unavailable' && !clearing,
       olderPages: sessionState.olderPages,
@@ -277,7 +304,7 @@ export function useMobileStructuredAgentSession(
     turnId,
     turnIndicator,
     ...timing,
-    ...rewindState,
+    ...rewindPublic,
     holdUnconfirmed: sends.holdUnconfirmed,
     cancel: () => void stopPress.track(() => requestCancel()),
     cancelPrompt: (prompt?: { itemId: string; expectedRevision: number }) =>
@@ -305,7 +332,7 @@ export function useMobileStructuredAgentSession(
     accountUsage: useMobileStructuredAccountUsage(args, accountUsageReported),
     usageLimit: useMobileNativeChatUsageLimit(args, state, {
       busy: sendsWait || sendsOut.sending(),
-      send: rewindState.sendWithOutcome
+      send: rewindPublic.sendWithOutcome
     }),
     unresolvedFailureRows: useMobileUnresolvedFailureRows(state.items),
     startFailureId: useMobileStartFailureId(state, {
@@ -318,6 +345,7 @@ export function useMobileStructuredAgentSession(
     harnessSwitch: {
       ...harnessSwitchBase,
       queuedSwitchAgent: queuedAgentSwitch(queued.cards)?.agent ?? null
-    }
+    },
+    clearConversation
   }
 }

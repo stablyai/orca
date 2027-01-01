@@ -5568,6 +5568,22 @@
     "terminalInput": {
       "notSentAsking": "Non envoyé, l'agent a une question",
       "notSentReconnecting": "Non envoyé, reconnexion en cours"
+    },
+    "botHomeClear": {
+      "action": "Effacer la conversation",
+      "confirmTitle": "Effacer la conversation ?",
+      "confirmMessage": "Efface le contexte de ce chat principal et repart de zéro, comme /clear.",
+      "confirmAction": "Effacer",
+      "hintClearing": "Effacement de la conversation…",
+      "hintOffline": "Connectez-vous pour effacer cette conversation",
+      "hintPaused": "Reprenez ce bot pour effacer",
+      "hintLoading": "Attendez le chargement de la conversation",
+      "hintUnsupported": "Non pris en charge pour ce chat",
+      "hintBackground": "Attendez la fin des tâches en arrière-plan",
+      "hintPrompt": "Répondez d’abord à la demande ouverte",
+      "hintWorking": "Attendez la fin du tour en cours",
+      "hintSending": "Attendez l’envoi de votre message",
+      "hintEmpty": "La conversation est déjà vide"
     }
   },
   "settings": {

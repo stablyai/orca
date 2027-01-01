@@ -5568,6 +5568,22 @@
     "terminalInput": {
       "notSentAsking": "No se envió, el agente tiene una pregunta",
       "notSentReconnecting": "No se envió, reconectando"
+    },
+    "botHomeClear": {
+      "action": "Borrar conversación",
+      "confirmTitle": "¿Borrar la conversación?",
+      "confirmMessage": "Borra el contexto de este Home Chat y empieza de nuevo, igual que /clear.",
+      "confirmAction": "Borrar",
+      "hintClearing": "Borrando conversación…",
+      "hintOffline": "Conéctate para borrar esta conversación",
+      "hintPaused": "Reanuda este bot para borrar",
+      "hintLoading": "Espera a que se cargue la conversación",
+      "hintUnsupported": "No es compatible con este chat",
+      "hintBackground": "Espera a que terminen las tareas en segundo plano",
+      "hintPrompt": "Responde primero a la solicitud abierta",
+      "hintWorking": "Espera a que termine el turno actual",
+      "hintSending": "Espera a que se envíe tu mensaje",
+      "hintEmpty": "La conversación ya está vacía"
     }
   },
   "settings": {

@@ -5362,6 +5362,22 @@
     "terminalInput": {
       "notSentAsking": "未傳送，代理程式有問題要問你",
       "notSentReconnecting": "未傳送，正在重新連線"
+    },
+    "botHomeClear": {
+      "action": "清除對話",
+      "confirmTitle": "清除對話？",
+      "confirmMessage": "清除此主聊天上下文並重新開始，效果與 /clear 相同。",
+      "confirmAction": "清除",
+      "hintClearing": "正在清除對話…",
+      "hintOffline": "連線後即可清除此對話",
+      "hintPaused": "繼續執行此 bot 後即可清除",
+      "hintLoading": "請等待對話載入完成",
+      "hintUnsupported": "此聊天不支援此操作",
+      "hintBackground": "請等待背景任務完成",
+      "hintPrompt": "請先回覆目前開啟的要求",
+      "hintWorking": "請等待目前回合完成",
+      "hintSending": "請等待你的訊息傳送完成",
+      "hintEmpty": "對話已經清除"
     }
   },
   "settings": {

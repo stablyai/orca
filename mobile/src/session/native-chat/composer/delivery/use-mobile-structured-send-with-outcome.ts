@@ -3,7 +3,6 @@ import type { StructuredAgentSessionHostSupport } from '../../agent-session/mobi
 import { useHostUpdateToast } from '../../../../host-update-notice/HostUpdateNotice'
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import { mobileStructuredAgentSessionWorking } from '../../agent-session/mobile-structured-agent-session-working'
-import { agentSessionVisibleFailureFacts } from '../../../../../../src/shared/agent-session/failures/agent-session-visible-failures'
 import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
 import type {
   StructuredAgentSessionSendControl,
@@ -27,11 +26,7 @@ import type {
   MobileNativeChatSendIntent,
   MobileNativeChatSendOutcome
 } from './mobile-native-chat-send'
-import {
-  dispatchMobileStructuredCommand,
-  mobileStructuredCommandHolds,
-  mobileStructuredCommandWaitsInLine
-} from '../commands/mobile-structured-composer-command'
+import { createMobileStructuredCommandDispatcher } from '../commands/mobile-structured-composer-command'
 import type { MobileStructuredGoalCommands } from '../../input/tasks/use-mobile-structured-thread-goal'
 import type { MobileNativeChatSendErrorReporter } from './use-mobile-native-chat-send-error'
 import { sendMobileStructuredAgentSessionMessage } from '../../agent-session/mobile-structured-agent-session-send'
@@ -239,32 +234,33 @@ export function useMobileStructuredSendWithOutcome(args: {
         controller.snapshot.some((entry) => entry.id === 'interactionMode')
           ? parsedInteraction
           : null
+      const dispatchStructuredCommand = createMobileStructuredCommandDispatcher({
+        client,
+        sessionId,
+        stateRef,
+        queueSendsNext,
+        commandsWait,
+        commandPending,
+        sendsOut,
+        controller: { agent: agent ?? undefined, ...controller, sessionCommands },
+        agentName: agent ? mobileTuiAgentLabel(agent) : undefined,
+        onError: onSendError,
+        onClearSent,
+        hostUpdate
+      })
       const dispatchCommand = (
         commandText: string,
         commandHasAttachments: boolean,
         fence: number,
         requireConfirmed?: boolean
       ) =>
-        dispatchMobileStructuredCommand({
-          text: commandText,
-          hasAttachments: commandHasAttachments,
-          client,
-          sessionId,
+        dispatchStructuredCommand(
+          commandText,
+          commandHasAttachments,
           fence,
-          pending: commandPending,
-          controller: { agent: agent ?? undefined, ...controller, sessionCommands },
-          agentName: agent ? mobileTuiAgentLabel(agent) : undefined,
-          holds: () =>
-            mobileStructuredCommandHolds(stateRef.current, queueSendsNext, sendsOut.sending()),
-          startFailures: () => agentSessionVisibleFailureFacts(stateRef.current.items),
-          waitsInLine: (command) =>
-            mobileStructuredCommandWaitsInLine(stateRef.current, command, commandsWait),
-          onError: onSendError,
-          onClearSent,
           timeoutMs,
-          hostUpdate,
-          ...(requireConfirmed ? { requireConfirmed } : {})
-        })
+          requireConfirmed
+        )
       // A command needs the chat's fence; without one (its host away) the words go as a message.
       const commandOutcome =
         pickedModeSkill ||

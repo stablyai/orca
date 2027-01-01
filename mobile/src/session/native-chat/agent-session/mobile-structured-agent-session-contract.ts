@@ -42,6 +42,7 @@ import type { MobileNativeChatRewindUnavailable } from '../transcript/message-ac
 import type { MobileNativeChatUsageLimit } from '../status/use-mobile-native-chat-usage-limit'
 import type { MobileStructuredMcpPanel } from '../mcp/use-mobile-structured-mcp-panel'
 import type { MobileStructuredAccountUsage } from '../usage/use-mobile-structured-account-usage'
+import type { MobileStructuredClearControl } from '../composer/commands/use-mobile-structured-conversation-clear'
 import type { MobileChatAttentionRead } from '../status/use-mobile-chat-attention-read'
 import type { MobileStructuredAsyncQuestionSkip } from './use-mobile-structured-async-questions'
 
@@ -134,6 +135,7 @@ export type StructuredMobileSession = Omit<
     promptSuggestion: string | null
     preWorkAgent: string | null
     harnessSwitch: MobileStructuredHarnessSwitch
+    clearConversation: MobileStructuredClearControl
   }
 
 export type MobileStructuredAgentSessionArgs = {

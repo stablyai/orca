@@ -30,6 +30,10 @@ import {
   type MobileNewHomeChatConfirmController
 } from './MobileNewHomeChatConfirm'
 import {
+  MobileBotHomeClearConfirm,
+  type MobileBotHomeClearConfirmController
+} from './MobileBotHomeClearConfirm'
+import {
   MobileBrowserProfilePicker,
   useMobileNewBrowserProfile
 } from './tabs/MobileBrowserProfilePicker'
@@ -61,6 +65,7 @@ export type MobileSessionSheetsController = Pick<
   MobileSessionBotItemsHostController &
   MobileSessionTerminalLayoutSheetController &
   MobileNewHomeChatConfirmController &
+  MobileBotHomeClearConfirmController &
   MobileSessionUnsavedNotesSheetController &
   MobileSessionTabRenameModalController
 
@@ -153,6 +158,7 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
         onLaunch={launchQuickCommand}
       />
       <MobileNewHomeChatConfirm controller={controller} />
+      <MobileBotHomeClearConfirm controller={controller} />
       <MobileNewTabSheet
         visible={showCreateTabDrawer}
         workspaceName={worktreeName}
