@@ -166,7 +166,7 @@ describe('parseArgs', () => {
     expect(attach('slack', '--file', 'report.pdf')).toBe('report.pdf')
   })
 
-  it('keeps an explicit Linear label clear distinct from an incomplete replacement', async () => {
+  it('rejects explicit blank Linear save-issue flags while keeping empty --label clears', async () => {
     const paths = COMMAND_SPECS.map((spec) => spec.path)
     const save = (...args: string[]) => {
       const argv = ['linear', 'save-issue', 'ENG-123', ...args]
@@ -179,6 +179,15 @@ describe('parseArgs', () => {
 
     expect((await save('--label', '')).labels).toEqual([])
     await expect(save('--label', 'Bug', '--label', '')).rejects.toThrow('Missing value for --label')
+    await expect(save('--state', '', '--priority', 'urgent')).rejects.toThrow(
+      'Missing value for --state'
+    )
+    await expect(save('--team', '   ', '--priority', 'urgent')).rejects.toThrow(
+      'Missing value for --team'
+    )
+    await expect(save('--title', '   ', '--priority', 'urgent')).rejects.toThrow(
+      'Missing value for --title'
+    )
   })
 
   it('preserves a selector value that is also a registered command', () => {

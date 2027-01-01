@@ -14,6 +14,7 @@ import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
   getPresentNonBlankRepeatedStringFlag,
+  getPresentNonBlankStringFlag,
   getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
@@ -234,7 +235,7 @@ export const LINEAR_HANDLERS: Record<string, CommandHandler> = {
       // An empty value must fail: a missing team means the parent's, the others leave the field unset.
       teamInput: getPresentStringFlag(flags, 'team'),
       projectInput: getPresentStringFlag(flags, 'project'),
-      state: getOptionalStringFlag(flags, 'state'),
+      state: getPresentNonBlankStringFlag(flags, 'state'),
       assignee: getPresentStringFlag(flags, 'assignee'),
       priority: flags.has('priority') ? getPriorityFlag(flags, 'priority') : undefined,
       estimate: flags.has('estimate')

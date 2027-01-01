@@ -3,6 +3,7 @@ import {
   getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
   getPresentNonBlankRepeatedStringFlag,
+  getPresentNonBlankStringFlag,
   getPresentStringFlag
 } from '../arguments/flags'
 import {
@@ -33,15 +34,19 @@ export async function buildSaveIssueRequest(
   if (body !== undefined && description !== undefined) {
     throw new RuntimeClientError('invalid_argument', 'Use either --description or --body, not both')
   }
+  const title = getPresentStringFlag(flags, 'title')
+  if (title !== undefined && !title.trim()) {
+    throw new RuntimeClientError('invalid_argument', 'Missing value for --title')
+  }
   return {
     input,
     current,
     workspaceId,
     context: buildLinearCurrentContext(cwd, remote),
-    team: getOptionalStringFlag(flags, 'team'),
-    title: getOptionalStringFlag(flags, 'title'),
+    team: getPresentNonBlankStringFlag(flags, 'team'),
+    title,
     description: description ?? body,
-    state: getOptionalStringFlag(flags, 'state'),
+    state: getPresentNonBlankStringFlag(flags, 'state'),
     assignee: getNullableStringFlag(flags, 'assignee'),
     priority: flags.has('priority') ? getPriorityFlag(flags, 'priority') : undefined,
     estimate: flags.has('estimate') ? getNullableEstimateFlag(flags, 'estimate') : undefined,
