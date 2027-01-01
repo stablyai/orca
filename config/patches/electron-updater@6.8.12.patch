@@ -211,6 +211,28 @@ diff --git a/out/differentialDownloader/DifferentialDownloader.js b/out/differen
      }
      createRequestOptions() {
          // requestRange follows a redirect itself, without the credential headers when the target is on another origin
+@@ -218,7 +220,20 @@ class DifferentialDownloader {
+                 }, reject);
+             };
+             w(0);
+-        });
++        }).catch(async (e) => {
++            this.cancelRequest = null;
++            const fdIndex = fdList.findIndex(it => it.descriptor === newFileFd);
++            if (fdIndex >= 0) {
++                fdList.splice(fdIndex, 1);
++            }
++            if (!fileOut.closed) {
++                await new Promise(resolve => {
++                    fileOut.once("close", resolve);
++                    fileOut.destroy();
++                });
++            }
++            throw e;
++        });
+     }
+     async readRemoteBytes(start, endInclusive) {
+         const buffer = Buffer.allocUnsafe(endInclusive + 1 - start);
 diff --git a/out/differentialDownloader/multipleRangeDownloader.js b/out/differentialDownloader/multipleRangeDownloader.js
 --- a/out/differentialDownloader/multipleRangeDownloader.js
 +++ b/out/differentialDownloader/multipleRangeDownloader.js

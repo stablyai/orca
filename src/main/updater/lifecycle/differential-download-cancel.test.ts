@@ -215,6 +215,27 @@ it('cancels a redirected range request and aborts the redirected target', async 
   expect(stalled.options.hostname).toBe('cdn.example.invalid')
 })
 
+function trackClosedFds() {
+  const closedFds = new Set<number>()
+  const pendingCloses: Promise<void>[] = []
+  const origExtraClose = fsExtra.close
+  vi.spyOn(fsExtra, 'close').mockImplementation((fd: number) => {
+    closedFds.add(fd)
+    const closing = origExtraClose.call(fsExtra, fd)
+    pendingCloses.push(closing)
+    return closing
+  })
+  const origFsClose = fsMod.close
+  vi.spyOn(fsMod, 'close').mockImplementation(((
+    fd: number,
+    cb?: (err: NodeJS.ErrnoException | null) => void
+  ) => {
+    closedFds.add(fd)
+    return origFsClose.call(fsMod, fd, cb as (err: NodeJS.ErrnoException | null) => void)
+  }) as typeof fsMod.close)
+  return { closedFds, pendingCloses }
+}
+
 it('does not read the old file after close when cancelled during the pause after range 100', async () => {
   const checksums = Array.from({ length: 100 }, (_, i) => [`b${i}`, 'a']).flat()
   await setFixture(
@@ -225,16 +246,8 @@ it('does not read the old file after close when cancelled during the pause after
   )
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
 
-  const closedFds = new Set<number>()
-  const pendingCloses: Promise<void>[] = []
+  const { closedFds, pendingCloses } = trackClosedFds()
   const readsAfterClose: number[] = []
-  const origClose = fsExtra.close
-  vi.spyOn(fsExtra, 'close').mockImplementation((fd: number) => {
-    closedFds.add(fd)
-    const closing = origClose.call(fsExtra, fd)
-    pendingCloses.push(closing)
-    return closing
-  })
   const origCreateReadStream = fsMod.createReadStream
   vi.spyOn(fsMod, 'createReadStream').mockImplementation((...args) => {
     const opts = args[1]
@@ -272,5 +285,89 @@ it('does not read the old file after close when cancelled during the pause after
 
   expect(await downloadError).toBeInstanceOf(CancellationError)
   expect(readsAfterClose).toEqual([])
+  expect(fullDownloadRequests).toBe(0)
+})
+
+it('waits for an active write and drops queued output before closing on cancel', async () => {
+  await setFixture(
+    Buffer.from('A'),
+    Buffer.from('BAB'),
+    blockMap([1], ['a']),
+    blockMap([1, 1, 1], ['b0', 'a', 'b1'])
+  )
+
+  const { closedFds, pendingCloses } = trackClosedFds()
+  const writesAfterClose: number[] = []
+  let outputFd: number | undefined
+  let releaseFirstWrite: (() => void) | undefined
+  let firstWriteStarted = false
+  let markFirstWriteReady!: () => void
+  const firstWriteReady = new Promise<void>((resolve) => {
+    markFirstWriteReady = resolve
+  })
+
+  const origCreateWriteStream = fsMod.createWriteStream
+  vi.spyOn(fsMod, 'createWriteStream').mockImplementation((...args) => {
+    const opts = args[1]
+    if (typeof opts === 'object' && opts !== null && typeof opts.fd === 'number') {
+      outputFd = opts.fd
+    }
+    return origCreateWriteStream.apply(fsMod, args)
+  })
+  const origWrite = fsMod.write
+  vi.spyOn(fsMod, 'write').mockImplementation(((...args: unknown[]) => {
+    const fd = args[0] as number
+    if (fd === outputFd) {
+      if (closedFds.has(fd)) {
+        writesAfterClose.push(fd)
+      }
+      if (!firstWriteStarted) {
+        firstWriteStarted = true
+        const cb = args.at(-1) as (...cbArgs: unknown[]) => void
+        args[args.length - 1] = (...cbArgs: unknown[]) => {
+          releaseFirstWrite = () => cb(...cbArgs)
+          markFirstWriteReady()
+        }
+      }
+    }
+    return (origWrite as (...a: unknown[]) => unknown).apply(fsMod, args)
+  }) as typeof fsMod.write)
+
+  let ranges = 0
+  let secondRequest!: FakeRequest
+  const secondRequestStarted = new Promise<void>((resolve) => {
+    rangeHandler = (req) => {
+      if (++ranges === 1) {
+        respond(req, Buffer.from('B'), 206)
+        return
+      }
+      secondRequest = req
+      resolve()
+    }
+  })
+
+  let settled = false
+  const token = new CancellationToken()
+  const downloadError = updater.downloadUpdate(token).catch((error: unknown) => {
+    settled = true
+    return error
+  })
+
+  await Promise.all([secondRequestStarted, firstWriteReady])
+  await new Promise((resolve) => setImmediate(resolve))
+
+  token.cancel()
+  token.dispose()
+  await new Promise((resolve) => setImmediate(resolve))
+  await Promise.all(pendingCloses)
+
+  const settledBeforeRelease = settled
+  releaseFirstWrite!()
+  await new Promise((resolve) => setImmediate(resolve))
+
+  expect(await downloadError).toBeInstanceOf(CancellationError)
+  expect(writesAfterClose).toEqual([])
+  expect(settledBeforeRelease).toBe(false)
+  expect(secondRequest.aborted).toBe(true)
   expect(fullDownloadRequests).toBe(0)
 })
