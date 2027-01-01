@@ -64,12 +64,10 @@ function ViewerDialogShell(props: Viewer.NativeChatMediaViewerProps): React.JSX.
   const dialogRef = useRef<HTMLDivElement>(null)
   const contentRef = useComposedRefs(closeShortcutRef, dialogRef)
   useEffect(() => {
-    const dialog = dialogRef.current
-    if (!dialog) {
-      return
-    }
+    // Radix mounts the portaled dialog after this effect first runs when no portal container is
+    // given, so the ref is read per event instead of once here.
     const onBeforeInput = (event: InputEvent): void => {
-      guardNativeChatMediaHistoryBeforeInput(event, dialog)
+      guardNativeChatMediaHistoryBeforeInput(event, dialogRef.current)
     }
     document.addEventListener('beforeinput', onBeforeInput, true)
     return () => document.removeEventListener('beforeinput', onBeforeInput, true)
