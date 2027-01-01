@@ -1,12 +1,21 @@
 import { createMarkdownFenceTracker } from './markdown-fence-scanner'
 
 const HEADING = /^ {0,3}#{1,6}[ \t]+(?=\S)/
+// The fence tracker reads no list markers: `- ```sh`, closed by an indented line.
+const LISTED_FENCE = /^[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)+(?:\[[ xX]\][ \t]+)?(?=`{3}|~{3})/
 
 /** The text of the first `#` heading outside fenced code. */
 export function markdownFirstHeading(markdown: string): string | undefined {
   const fences = createMarkdownFenceTracker()
+  let itemIndent = 0
   return markdown
     .split(/\r?\n/)
-    .find((line) => !fences.consume(line) && !fences.insideFence && HEADING.test(line))
+    .find((line) => {
+      let start = Math.min(itemIndent, line.search(/\S|$/))
+      if (!fences.insideFence) {
+        start = itemIndent = LISTED_FENCE.exec(line)?.[0].length ?? 0
+      }
+      return !fences.consume(line.slice(start)) && !fences.insideFence && HEADING.test(line)
+    })
     ?.replace(HEADING, '')
 }

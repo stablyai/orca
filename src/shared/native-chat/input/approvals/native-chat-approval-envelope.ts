@@ -4,7 +4,7 @@ import { nativeChatApprovalAcceptKey } from '../../native-chat-agent-support'
 type NativeChatApprovalEnvelope = {
   tool: string
   summary?: string
-  /** The plan's first heading; absent when it has none and from older hosts. */
+  /** The plan's first heading; empty when it has none, absent from older hosts. */
   planTitle?: string
   /** Option 2 of the prompt is not "don't ask again"; absent from hosts that predate the marker. */
   noAlways?: true

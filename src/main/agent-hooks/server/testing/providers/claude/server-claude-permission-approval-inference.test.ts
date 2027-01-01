@@ -97,7 +97,7 @@ it('clears a permission wait when the person approves it', async () => {
 
 // The row keeps only the start of a plan's JSON, and a code comment is not its title.
 it('names a waiting plan by its title', async () => {
-  const plan = `${'Words first. '.repeat(20)}\n\n\`\`\`sh\n# install\n\`\`\`\n\n# Rename "old" to C:\\new\n\n## Context\n\n${'Step. '.repeat(400)}`
+  const plan = `${'Words first. '.repeat(20)}\n\n- \`\`\`sh\n  # install\n  \`\`\`\n\n# Rename "old" to C:\\new\n\n## Context\n\n${'Step. '.repeat(400)}`
   await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'plan it' })
   await hook({
     hook_event_name: 'PermissionRequest',
