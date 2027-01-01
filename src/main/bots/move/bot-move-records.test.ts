@@ -208,7 +208,7 @@ it('brings its automations with their history, its threads, and whom its chats a
       workspaceMode: 'existing',
       timezone: 'UTC',
       rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
-      dtstart: Date.now() - 90_000_000
+      dtstart: 1_700_000_000_000
     })
   const runs = old.stores.store.parts.automations
   const mine = automation('scout')
