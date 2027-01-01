@@ -3,6 +3,7 @@ import { FolderKanban, KeyRound } from 'lucide-react'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   Select,
   SelectContent,
@@ -31,24 +32,34 @@ export function BotProjectBindingGroup({
   // Choices and binding metadata come from the bot's own host: a twin project on this computer
   // can share the id with a different name and different secret declarations.
   const catalog = useBotHostProjectCatalog(bot.hostId)
+  const storeProjects = useAppStoreKey('projects')
   const boundProjectId = bot.projectId ? bot.projectId : null
   const boundProject = boundProjectId
     ? (catalog.projects.find((entry) => entry.id === boundProjectId) ?? null)
     : null
-  const missingBinding = boundProjectId !== null && boundProject === null
-  // While the host catalog loads, the binding is not missing yet; it is simply not known yet.
-  const bindingLabel = missingBinding
-    ? catalog.status === 'loading'
-      ? t('settings.bots.skills.loadingProjects', 'Loading projects…')
-      : t('auto.components.automations.AutomationsPage.13118faadf', 'Unknown project')
-    : null
-  const disabled = controlsOff || catalog.status !== 'ready'
+  const ready = catalog.status === 'ready'
+  const unknownProject = t(
+    'auto.components.automations.AutomationsPage.13118faadf',
+    'Unknown project'
+  )
+  // Before the host answers, keep showing the name the store already has for the binding.
+  const bindingLabel =
+    boundProjectId === null
+      ? null
+      : ready
+        ? boundProject
+          ? null
+          : unknownProject
+        : (storeProjects.find((entry) => entry.id === boundProjectId)?.displayName ??
+          boundProject?.displayName ??
+          unknownProject)
+  const disabled = controlsOff || !ready
   const selectableProjects = useMemo(
     () =>
-      [...catalog.projects].sort((left, right) =>
-        left.displayName.localeCompare(right.displayName)
-      ),
-    [catalog.projects]
+      catalog.projects
+        .filter((entry) => ready || entry.id !== boundProjectId)
+        .sort((left, right) => left.displayName.localeCompare(right.displayName)),
+    [boundProjectId, catalog.projects, ready]
   )
   const declaredSecrets = boundProject?.config?.secretDeclarations ?? []
   const grantedSet = new Set(bot.projectSecretGrants ?? [])

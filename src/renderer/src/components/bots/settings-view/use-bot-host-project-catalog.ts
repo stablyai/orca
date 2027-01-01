@@ -22,7 +22,6 @@ type HostCatalogState = BotHostProjectCatalog & {
 }
 
 const LOADING: BotHostProjectCatalog = { status: 'loading', projects: [] }
-const UNAVAILABLE: BotHostProjectCatalog = { status: 'unavailable', projects: [] }
 
 async function readHostProjects(hostId: ExecutionHostId): Promise<readonly Project[] | null> {
   let target: RuntimeClientTarget
@@ -49,7 +48,12 @@ export function useBotHostProjectCatalog(hostId: ExecutionHostId): BotHostProjec
   const offline = useBotHostOffline(hostId)
   // Stream recovery advances the generation while the host stays live, so a discarded read needs a new one.
   const [epoch, setEpoch] = useState(0)
-  const [state, setState] = useState<HostCatalogState>(() => ({ hostId, epoch: 0, ...LOADING }))
+  const [state, setState] = useState<HostCatalogState>(() => ({
+    hostId,
+    epoch: 0,
+    status: 'loading',
+    projects: []
+  }))
 
   useEffect(
     () =>
@@ -67,23 +71,38 @@ export function useBotHostProjectCatalog(hostId: ExecutionHostId): BotHostProjec
     }
     const generation = botHostGeneration(hostId)
     let current = true
-    setState({ hostId, epoch, ...LOADING })
+    // Keep the last list read for this computer while the new read runs or fails.
+    setState((previous) => ({
+      hostId,
+      epoch,
+      status: 'loading',
+      projects: previous.hostId === hostId ? previous.projects : []
+    }))
     void readHostProjects(hostId).then((projects) => {
       // A read sent before the host went away or came back says nothing about it now.
       if (!current || botHostGeneration(hostId) !== generation) {
         return
       }
-      setState(
-        projects ? { hostId, epoch, status: 'ready', projects } : { hostId, epoch, ...UNAVAILABLE }
-      )
+      setState((previous) => ({
+        hostId,
+        epoch,
+        status: projects ? 'ready' : 'unavailable',
+        projects: projects ?? (previous.hostId === hostId ? previous.projects : [])
+      }))
     })
     return () => {
       current = false
     }
   }, [hostId, offline, epoch])
 
-  if (offline) {
-    return UNAVAILABLE
+  if (state.hostId !== hostId) {
+    return LOADING
   }
-  return state.hostId === hostId && state.epoch === epoch ? state : LOADING
+  if (offline) {
+    return { status: 'unavailable', projects: state.projects }
+  }
+  if (state.epoch !== epoch) {
+    return { status: 'loading', projects: state.projects }
+  }
+  return state
 }
