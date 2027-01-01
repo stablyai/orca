@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { i18n as diffMessages } from '@pierre/diffs'
 import { createCombinedDiffLoadScheduler } from '@/components/editor/combined-diff/load-sections/combined-diff-load-scheduler'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { getIntlLocaleForCopy } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { gitDiffEncodingFromSettings } from '@/runtime/source-control/git/runtime-git-diff-client'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { gitDiffEncodingKey } from '#shared/git/diff/git-diff-encoding'
@@ -83,19 +84,19 @@ export function useChangesInlineDiffs(
   target: ChangedFilesTarget | undefined
 ): ChangesInlineDiffs | null {
   const t = useTranslate()
-  const locale = useIntlLocale()
   useEffect(() => {
+    const locale = getIntlLocaleForCopy('pullRequestSidebar.hiddenLines_other')
     const row = (count: number): string =>
       t('pullRequestSidebar.hiddenLines', '{{lines}} hidden lines', {
         count,
         lines: '#',
         defaultValue_one: '{{lines}} hidden line'
       })
-    diffMessages.set({
-      locale,
-      messages: { unmodifiedLines: `{count, plural, one {${row(1)}} other {${row(2)}}}` }
-    })
-  }, [t, locale])
+    const rules = new Intl.PluralRules(locale) // Only fractions, hence halves, reach Russian's `other`.
+    const forms = Array.from({ length: 201 }, (_, i) => `${rules.select(i / 2)} {${row(i / 2)}}`)
+    const unmodifiedLines = `{count, plural, ${[...new Set(forms)].join(' ')}}`
+    diffMessages.set({ locale, messages: { unmodifiedLines } })
+  }, [t])
 
   const targetRef = useRef(target)
   useLayoutEffect(() => {
