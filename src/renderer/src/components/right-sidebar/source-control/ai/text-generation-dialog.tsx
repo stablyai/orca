@@ -1,6 +1,7 @@
 import { textGenerationErrorText } from '@/lib/text-generation/text-generation-error-copy'
 import React, { useMemo } from 'react'
 import { TriangleAlert } from 'lucide-react'
+import { useDialogFocusReturn } from '@/components/dismiss/use-dialog-focus-return'
 import {
   Dialog,
   DialogContent,
@@ -102,6 +103,7 @@ export function SourceControlTextGenerationDialog({
   onSaveDefaults
 }: SourceControlTextGenerationDialogProps): React.JSX.Element {
   const t = useTranslate()
+  const returnFocus = useDialogFocusReturn(open)
   const languageRevision = useUiLanguageRevision()
   const resolved = useMemo(
     () =>
@@ -202,6 +204,7 @@ export function SourceControlTextGenerationDialog({
       <DialogContent
         className="min-w-0 overflow-x-hidden sm:max-w-2xl"
         onInteractOutside={preventOutsideDismissWhenDirty(() => hasUnsavedDraft)}
+        onCloseAutoFocus={returnFocus}
       >
         <DialogHeader>
           <DialogTitle className="text-sm">{title}</DialogTitle>
