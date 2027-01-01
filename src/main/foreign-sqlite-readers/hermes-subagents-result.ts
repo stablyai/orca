@@ -27,6 +27,7 @@ export type HermesSubagentMessageDelta = {
 export type HermesSubagentSnapshot = {
   id: string
   parentId?: string
+  subagentId?: string
   segmentIds: string[]
   startedAt: number
   endedAt?: number
@@ -165,6 +166,9 @@ function parseChild(value: unknown): HermesSubagentSnapshot | null {
   return {
     id: value.id,
     ...(typeof value.parentId === 'string' && value.parentId ? { parentId: value.parentId } : {}),
+    ...(typeof value.subagentId === 'string' && value.subagentId
+      ? { subagentId: value.subagentId }
+      : {}),
     segmentIds,
     startedAt: value.startedAt,
     ...(typeof value.endedAt === 'number' && Number.isFinite(value.endedAt)
