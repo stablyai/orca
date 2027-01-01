@@ -1,3 +1,4 @@
+import { HostAccountMutationQueue } from '../../../../providers/accounts/host-account-mutation-queue'
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -30,9 +31,18 @@ import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited
 
 const RESET = NOW + 60 * 60_000
 
-it('switches immediately on a chain-0 cut with unknown destination, never re-fires after restart or Stop, and rolls back on lost race', async () => {
+it.each([14, 20, 40])(
+  'after a %i second batch switches on a chain-0 cut with unknown destination, never re-fires after restart or Stop, and rolls back on lost race',
+  checkSwitch
+)
+
+async function checkSwitch(seconds: number) {
   const root = await mkdtemp(join(tmpdir(), 'orca-auto-switch-'))
   let settings = getDefaultSettings(root)
+  const queue = new HostAccountMutationQueue('claude', {
+    getSettings: () => settings,
+    updateSettings: (patch) => Object.assign(settings, patch)
+  })
   const ids = ['current', 'later', 'next']
   settings.claudeManagedAccounts = ids.map((id) => ({
     id,
@@ -129,25 +139,26 @@ it('switches immediately on a chain-0 cut with unknown destination, never re-fir
                     launchHome: async () => home,
                     transcript: async () => transcriptPath,
                     canPrepare: () => accountQueueIdle,
-                    select: async (id, beforeCommit) => {
-                      if (disableAtCommit) {
+                    select: (id, beforeCommit) =>
+                      queue.automaticSwitchIfIdle(async (idle) => {
+                        if (disableAtCommit) {
+                          settings = {
+                            ...settings,
+                            automaticAccountSwitchingByProvider: { [disableAtCommit]: false }
+                          }
+                        }
+                        beforeCommit(() => idle() && !failSelection)
+                        if (noopSelection) {
+                          return { activeAccountId: 'current' }
+                        }
+                        switches.push(id)
                         settings = {
                           ...settings,
-                          automaticAccountSwitchingByProvider: { [disableAtCommit]: false }
+                          activeClaudeManagedAccountId: id,
+                          activeClaudeManagedAccountIdsByRuntime: { host: id, wsl: {} }
                         }
-                      }
-                      beforeCommit(() => !failSelection)
-                      if (noopSelection) {
-                        return { activeAccountId: 'current' }
-                      }
-                      switches.push(id)
-                      settings = {
-                        ...settings,
-                        activeClaudeManagedAccountId: id,
-                        activeClaudeManagedAccountIdsByRuntime: { host: id, wsl: {} }
-                      }
-                      return { activeAccountId: id }
-                    },
+                        return { activeAccountId: id }
+                      }),
                     now: () => now
                   }
                 )
@@ -241,8 +252,13 @@ it('switches immediately on a chain-0 cut with unknown destination, never re-fir
     settings = { ...settings, automaticAccountSwitchingByProvider: {} }
     disableAtCommit = 'codex'
     now += 300_001
-    await host.usageLimitContinue.tick()
-    expect(switches).toEqual(['next'])
+    await queue.runMoves(async () => {
+      await host.usageLimitContinue.tick()
+      now += seconds * 1000
+      await host.usageLimitContinue.tick()
+      expect(switches).toEqual([])
+    })
+    await eventually(() => expect(switches).toEqual(['next']))
     expect(settings.accountCooldowns?.claude).toEqual({ 'v1:m:current:all': RESET })
     expect(settings.automaticAccountSwitchHandledCuts?.claude).toEqual([
       automaticSwitchCutIdentity(SESSION, cut!)
@@ -263,4 +279,4 @@ it('switches immediately on a chain-0 cut with unknown destination, never re-fir
     installClaudeProfileRouter(undefined)
     await rm(root, { recursive: true, force: true })
   }
-})
+}

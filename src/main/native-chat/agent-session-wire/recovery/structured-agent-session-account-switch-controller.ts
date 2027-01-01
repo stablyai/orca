@@ -1,3 +1,8 @@
+import { modelFallbackBlocked } from '../../../providers/accounts/automatic-switch-onward'
+import {
+  DeferredChatSwitches,
+  switchBatches
+} from './structured-agent-session-deferred-chat-switches'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
 import {
@@ -5,23 +10,15 @@ import {
   usageLimitContinueIdentity,
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
-import {
-  cancelsCut,
-  isUsageLimitChatOpen
-} from './structured-agent-session-usage-limit-disposition'
-import { modelFallbackBlocked } from '../../../providers/accounts/automatic-switch-onward'
+import * as disposition from './structured-agent-session-usage-limit-disposition'
 import { sameAccountHome } from './structured-agent-session-usage-limit-relaunch'
 import type {
   AutomaticAccountSwitchCut,
-  AutomaticSwitchAdapter,
   AutomaticSwitchStop,
   AutomaticSwitchProvider
 } from '../../../providers/accounts/automatic-switch-adapter'
 import { createAutomaticSwitchNoteWriter } from '../structured-agent-session-orca-note'
-import {
-  createAccountSwitchVerdicts,
-  eligibleAccountSwitchCut
-} from './structured-agent-session-switch-verdicts'
+import * as switches from './structured-agent-session-switch-verdicts'
 
 import { AutomaticSwitchLimitReachedDeduper } from '../../../telemetry/automatic-account-switch-limit-telemetry'
 import {
@@ -29,23 +26,6 @@ import {
   switchVerdictCutKey,
   takeDeferredSwitchCuts
 } from './structured-agent-session-switch-eligibility'
-
-/** One batch per adapter: agents that share an account pool (OpenCode and OpenCode 2) map to one
- *  adapter, so their cuts are decided together and one limit can't rotate past another's choice. */
-function switchBatches(
-  adapters: ReadonlyMap<AutomaticSwitchProvider, AutomaticSwitchAdapter>,
-  cuts: ReadonlyMap<AutomaticSwitchProvider, readonly AutomaticAccountSwitchCut[]>
-) {
-  const batches = new Map<AutomaticSwitchAdapter, AutomaticAccountSwitchCut[]>()
-  for (const [key, adapter] of adapters) {
-    batches.set(adapter, [...(batches.get(adapter) ?? []), ...(cuts.get(key) ?? [])])
-  }
-  return [...batches].map(([adapter, list]) => ({
-    provider: adapter.provider,
-    adapter,
-    cuts: list
-  }))
-}
 
 export function createAccountSwitchController(
   context: StructuredAgentSessionMutationContext,
@@ -65,8 +45,18 @@ export function createAccountSwitchController(
     { stamp: string; until: number; report: Report }
   >()
   const limits = new AutomaticSwitchLimitReachedDeduper()
-  const verdicts = createAccountSwitchVerdicts(context, reobserveTurnEnd, warn, readLoadedCut)
-  const notes = createAutomaticSwitchNoteWriter(host, (id) => isUsageLimitChatOpen(store, id), warn)
+  const verdicts = switches.createAccountSwitchVerdicts(
+    context,
+    reobserveTurnEnd,
+    warn,
+    readLoadedCut
+  )
+  const waiting = new DeferredChatSwitches(verdicts.retry, warn)
+  const notes = createAutomaticSwitchNoteWriter(
+    host,
+    (id) => disposition.isUsageLimitChatOpen(store, id),
+    warn
+  )
   const begin = (
     isMovedBySwitch: (id: string, cut: HostUsageLimitCut) => boolean,
     attributionCurrent: (id: string) => boolean,
@@ -122,8 +112,8 @@ export function createAccountSwitchController(
         sameAccountHome(live.accountHome, record.accountHome) &&
         live.launchDirectory === record.launchDirectory &&
         live.options?.model === record.options?.model &&
-        isUsageLimitChatOpen(store, id) &&
-        !cancelsCut(live.usageLimitContinueCancel, cut) &&
+        disposition.isUsageLimitChatOpen(store, id) &&
+        !disposition.cancelsCut(live.usageLimitContinueCancel, cut) &&
         !auto?.isSupersededRun?.(
           id,
           cut.turnEndedAt,
@@ -144,7 +134,7 @@ export function createAccountSwitchController(
     const isCurrent = (candidate: AutomaticAccountSwitchCut) => check(candidate) === true
     return {
       collect: (id: string, cut: HostUsageLimitCut) => {
-        const entry = eligibleAccountSwitchCut(
+        const entry = switches.eligibleAccountSwitchCut(
           context.deps,
           id,
           cut,
@@ -176,7 +166,9 @@ export function createAccountSwitchController(
         for (const { provider, adapter, cuts: batch } of switchBatches(adapters, cuts)) {
           const currentAfter = adapter.after()
           const candidates = batch.filter((candidate) => {
-            const current = candidate.cut.turnEndedAt > currentAfter && check(candidate)
+            const current = waiting.has(candidate)
+              ? verdicts.deferSchedule(candidate.id, candidate.cut)
+              : candidate.cut.turnEndedAt > currentAfter && check(candidate)
             if (current === 'defer') {
               deferredKeys.add(switchVerdictCutKey(candidate.id, candidate.cut))
             }
@@ -292,6 +284,10 @@ export function createAccountSwitchController(
               warn(error)
               return undefined
             })
+          if (result && 'afterMoves' in result && result.afterMoves) {
+            waiting.defer(result.deferred ?? candidates, result.afterMoves, deferredKeys, isCurrent)
+            continue
+          }
           const moved = result && !('reasons' in result) ? result : undefined
           const decided = takeDeferredSwitchCuts(result, candidates, candidateKeys, deferredKeys)
           const report = limits.batch(result, stopped, failed, context.now)

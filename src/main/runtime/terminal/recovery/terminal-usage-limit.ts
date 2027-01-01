@@ -234,6 +234,7 @@ export class TerminalUsageLimit {
               inFlightMap: this.inFlightSwitchByProvider,
               pendingOnwardByPane: deliveries,
               limitReached: this.limitReached,
+              retryAfterMoves: () => this.observe(change, undefined, next),
               current: () =>
                 this.outcomeByPane.get(change.paneKey) === next &&
                 !next.superseded &&

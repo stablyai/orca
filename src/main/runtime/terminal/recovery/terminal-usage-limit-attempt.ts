@@ -1,3 +1,4 @@
+import { isHostStoppingOrShuttingDown } from '../../../host/host-shutdown-state'
 import type { BoundedMap } from '#shared/collections/bounded-map'
 import { paneIdentityKey } from '#shared/workspace-layout/stable-pane-id'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
@@ -42,12 +43,14 @@ export async function handleTerminalLimit(
     inFlightMap,
     pendingOnwardByPane,
     limitReached,
+    retryAfterMoves,
     current
   }: {
     deps: TerminalUsageLimitDeps
     inFlightMap: Map<AutomaticSwitchAdapter['provider'], InFlightTerminalSwitch>
     pendingOnwardByPane: outcomes.PendingDeliveries
     limitReached: AutomaticSwitchLimitReachedDeduper
+    retryAfterMoves: () => void
     current: () => boolean
   },
   row: AgentStatusIpcPayload,
@@ -134,6 +137,22 @@ export async function handleTerminalLimit(
     now,
     deadline,
     isCurrent,
+    retryAfterMoves: (drained) => {
+      void drained
+        .then((running) => {
+          if (
+            running &&
+            current() &&
+            !isHostStoppingOrShuttingDown() &&
+            isTerminalPaneCurrent(deps, isAgentPaneIdlePhase, terminal, pane, entry.stateStartedAt)
+          ) {
+            entry.unhydrated = true
+            entry.onward = pending
+            retryAfterMoves()
+          }
+        })
+        .catch((error) => console.warn('[runtime] terminal limit retry failed', error))
+    },
     canContinue: current
   })
 }

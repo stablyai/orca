@@ -370,5 +370,7 @@ export async function runTerminalSwitch(args: {
         commitAtCut: async (_trigger, run) => (args.isCurrent() ? run() : undefined)
       })
   )
-  return answer && 'deferred' in answer && !answer.reasons.length ? undefined : answer
+  return answer && 'deferred' in answer && !answer.afterMoves && !answer.reasons.length
+    ? undefined
+    : answer
 }

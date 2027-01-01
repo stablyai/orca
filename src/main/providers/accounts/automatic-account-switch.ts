@@ -1,3 +1,4 @@
+import { AccountMovesPending } from './host-account-mutation-queue'
 import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
@@ -350,6 +351,9 @@ export async function switchAccountAfterLimit(
           return stop?.('timeout')
         }
         settled = true
+        if (error instanceof AccountMovesPending) {
+          return { reasons: [], afterMoves: error.drained, deferred: affected }
+        }
         if (error !== superseded) {
           throw error
         }
