@@ -1,7 +1,6 @@
 // @protected-copy: drawn inside the security-surface setup dialog
 import React, { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
-import { Button } from '@/components/ui/button'
 import { LarkIcon } from '@/components/icons/LarkIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { refreshBotHost } from '@/lib/bot-catalog'
@@ -16,7 +15,7 @@ import {
   BOTS_LARK_SERVER_ADDRESS_RUNTIME_CAPABILITY
 } from '#shared/bot-runtime-capabilities'
 import type { Bot, BotLarkApp } from '#shared/bot-types'
-import type { LarkRegion } from '#shared/connector-bot-lark-contract'
+import { larkAppKey, type LarkRegion } from '#shared/connector-bot-lark-contract'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   ConnectorSetupHeader,
@@ -36,6 +35,7 @@ import {
   LarkManualSteps,
   type LarkManualDraft
 } from './BotLarkManualSteps'
+import { LarkFinishLine, LarkRegionLine } from './LarkSetupHeaderLines'
 import { LarkUpdateCredentialsStep } from './BotLarkUpdateCredentialsStep'
 import {
   LarkPendingAdminStep,
@@ -76,7 +76,7 @@ export function BotLarkSetupDialog(p: {
   open: boolean
   onOpenChange: (open: boolean) => void
   /** Update credentials in place for an existing Lark app without removing it first. */
-  replaceApp?: Pick<BotLarkApp, 'appId' | 'region'> & { serverAddress?: string }
+  replaceApp?: Pick<BotLarkApp, 'appId' | 'region'>
   initialStep?: LarkSetupStep
 }): React.JSX.Element {
   const { bot, open, onOpenChange, replaceApp, initialStep } = p
@@ -97,16 +97,10 @@ export function BotLarkSetupDialog(p: {
   const takesServerAddress = useBotHostHas(bot.hostId, BOTS_LARK_SERVER_ADDRESS_RUNTIME_CAPABILITY)
   const canScan = larkRegionSupportsQr(step.region, hostScansLark)
   const [busy, setBusy] = useState(false)
-  const savedAddress = replaceApp?.serverAddress
-  const [draft, setDraft] = useState<LarkManualDraft>({
-    ...EMPTY_LARK_MANUAL_DRAFT,
-    address: savedAddress ?? ''
-  })
+  const [draft, setDraft] = useState(EMPTY_LARK_MANUAL_DRAFT)
   const onDraft = (patch: Partial<LarkManualDraft>) =>
     setDraft((current) => ({ ...current, ...patch }))
-  const typed = Boolean(
-    draft.appId || draft.appSecret || draft.address.trim() !== (savedAddress ?? '')
-  )
+  const typed = [draft.appId, draft.appSecret, draft.address].some(Boolean)
   const initExp = startStep.kind === 'qr' && startStep.session ? startStep.session.expiresAt : 0
   const [remainingMs, setRemainingMs] = useState(() => Math.max(0, initExp - Date.now()))
   const [poll, setPoll] = useState({ seq: 0, delayMs: 5_000, failures: 0 })
@@ -302,7 +296,7 @@ export function BotLarkSetupDialog(p: {
   }
   const onManualConnect = async (appId: string, appSecret: string, serverAddress?: string) => {
     const replacing = replaceAppId
-    const targetAppId = replacing ?? appId
+    const targetAppId = replacing ?? larkAppKey(appId, serverAddress)
     const duplicate = replacing ? null : findDuplicateLarkAppError(bot, targetAppId)
     if (duplicate) {
       return dispatch({ type: 'error', error: duplicate })
@@ -311,7 +305,7 @@ export function BotLarkSetupDialog(p: {
       calls.connectManual({
         botId: bot.id,
         region: replacing && replaceApp ? replaceApp.region : step.region,
-        appId: targetAppId,
+        appId: replacing ?? appId,
         appSecret,
         ...(serverAddress ? { serverAddress } : {}),
         ...(replacing ? { replaceAppId: replacing } : {})
@@ -377,35 +371,9 @@ export function BotLarkSetupDialog(p: {
         done={step.kind === 'connected' || step.kind === 'pending-admin'}
         line={
           step.kind === 'manual-finish' ? (
-            step.app.serverAddress && step.app.wsState !== 'connected' ? (
-              t(
-                'bots.lark.manualFinish.socketWaitingLine',
-                'Keys accepted · waiting for the live connection to {{address}}',
-                { address: step.app.serverAddress }
-              )
-            ) : (
-              t('bots.lark.manualFinish.connectedLine', 'Connected · persistent connection is live')
-            )
+            <LarkFinishLine app={step.app} />
           ) : step.kind === 'manual' && !updatingCredentials ? (
-            <p className="text-sm text-muted-foreground">
-              {step.region === 'feishu'
-                ? t('bots.lark.region.feishu', 'Feishu (中国大陆)')
-                : t('bots.lark.region.lark', 'Lark')}
-              {' · '}
-              <Button
-                variant="link"
-                size="inlineText"
-                disabled={busy}
-                onClick={() => pickRegion(step.region === 'feishu' ? 'lark' : 'feishu')}
-              >
-                {t('bots.lark.steps.otherRegion', 'Use {{other}} instead', {
-                  other:
-                    step.region === 'feishu'
-                      ? t('bots.lark.service.lark', 'Lark')
-                      : t('bots.lark.service.feishu', 'Feishu')
-                })}
-              </Button>
-            </p>
+            <LarkRegionLine region={step.region} busy={busy} onPick={pickRegion} />
           ) : who ? (
             <SignedInAs who={who} disabled={busy} onNotYou={() => void onNotYou()} />
           ) : undefined
@@ -442,11 +410,12 @@ export function BotLarkSetupDialog(p: {
           {...common}
           step={step}
           appId={replaceAppId}
-          savedAddress={savedAddress}
-          draft={draft}
-          onDraft={onDraft}
-          onConnect={(id, sec, address) => void onManualConnect(id, sec, address)}
-          onClearError={() => dispatch({ type: 'clear_error' })}
+          secret={draft.appSecret}
+          onSecret={(appSecret) => {
+            onDraft({ appSecret })
+            dispatch({ type: 'clear_error' })
+          }}
+          onConnect={(id, sec) => void onManualConnect(id, sec)}
         />
       ) : step.kind === 'manual' ? (
         <LarkManualSteps

@@ -4,6 +4,7 @@ import {
   type LarkRegion
 } from '#shared/connector-bot-lark-contract'
 import { LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE } from '#shared/connectors/local-connector-host-contract'
+import { CredentialDecryptionError } from '../credentials/integration-credential-file'
 import { startSpan } from '../observability/tracer'
 import { LarkEndpointOverrideError, resolveLarkEndpoints } from './lark-endpoint-overrides'
 import type { LarkAccessProbeResult, LarkBotInfo } from './lark-rest-client'
@@ -21,9 +22,15 @@ const API_CODE_ERRORS: Record<number, string> = {
   230006: LARK_CONNECT_ERRORS.botFeatureDisabled
 }
 const NETWORK_ERR_RE =
-  /net::ERR_|fetch failed|ECONN|ENOTFOUND|ETIMEDOUT|EAI_|UND_ERR_|CERT_|SELF_SIGNED|UNABLE_TO_VERIFY|ERR_TLS_|ERR_SSL_|AbortError|TimeoutError/i
+  /net::ERR_|fetch failed|\bECONN|ENOTFOUND|ETIMEDOUT|EAI_|UND_ERR_|CERT_|SELF[_ -]SIGNED|UNABLE_TO_VERIFY|ERR_TLS_|ERR_SSL_|AbortError|TimeoutError/i
 const REDIRECT_ERR_RE = /redirect/i
-const CERTIFICATE_ERR_RE = /CERT_|SELF_SIGNED|UNABLE_TO_VERIFY/i
+const CERTIFICATE_ERR_RE = /CERT_|SELF[_ -]SIGNED|UNABLE_TO_VERIFY/i
+
+/** Node's fetch says only "fetch failed"; what failed is in its cause. */
+const causeOf = (error: unknown): string =>
+  error instanceof Error && error.cause instanceof Error
+    ? `${Reflect.get(error.cause, 'code') ?? ''} ${error.cause.message}`
+    : ''
 
 export function reportLarkConnectError(
   region: LarkRegion,
@@ -43,10 +50,11 @@ export function reportLarkConnectError(
       ? LARK_CONNECT_ERRORS.network
       : (API_CODE_ERRORS[api.code] ?? LARK_CONNECT_ERRORS.apiRefused)
     : NETWORK_ERR_RE.test(message) || (ownServer && REDIRECT_ERR_RE.test(message))
-      ? ownServer && CERTIFICATE_ERR_RE.test(message)
+      ? ownServer && CERTIFICATE_ERR_RE.test(`${message} ${causeOf(error)}`)
         ? LARK_CONNECT_ERRORS.certificate
         : LARK_CONNECT_ERRORS.network
-      : error instanceof Error && error.message === LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE
+      : error instanceof CredentialDecryptionError ||
+          (error instanceof Error && error.message === LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE)
         ? LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE
         : error instanceof LarkEndpointOverrideError
           ? LARK_CONNECT_ERRORS.invalidEndpointSetting

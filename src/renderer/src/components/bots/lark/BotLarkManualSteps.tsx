@@ -12,7 +12,7 @@ import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { botMcpAppHost } from '#shared/bots/connectors/bot-mcp-apps'
 import { HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
 import { LarkStepRow, LarkSteps } from './LarkSetupStepRows'
-import { isLarkAddressError, LarkServerAddressField } from './LarkServerAddressField'
+import { LarkServerAddressField, useLarkAddressError } from './LarkServerAddressField'
 import { LarkErrorAlert, type LarkStepCommon } from './BotLarkSetupSteps'
 import {
   isLarkAppAlreadyLinkedError,
@@ -55,7 +55,8 @@ function useLarkKeys(p: ManualProps) {
   const submit = (event: React.FormEvent): void => {
     event.preventDefault()
     setAttempted(true)
-    const bad = botMcpAppHost(p.draft.address) === null
+    const host = botMcpAppHost(p.draft.address)
+    const bad = host === null || (host !== '' && !p.takesServerAddress)
     setAddressInvalid(bad)
     if (p.draft.address.trim()) {
       p.onDraft({ advancedOpen: true })
@@ -81,6 +82,7 @@ function LarkKeyFields(p: ManualProps & { keys: ReturnType<typeof useLarkKeys> }
   const { keys, draft } = p
   const idError = useFieldError(keys.attempted && !draft.appId.trim())
   const secretError = useFieldError(keys.attempted && !draft.appSecret.trim())
+  const addressError = useLarkAddressError(keys.serverAddress, { ...p, error: p.step.error })
   const linked = isLarkAppAlreadyLinkedError(p.step.error)
   return (
     <div className="space-y-2">
@@ -118,7 +120,6 @@ function LarkKeyFields(p: ManualProps & { keys: ReturnType<typeof useLarkKeys> }
         region={p.step.region}
         hostLabel={p.hostLabel}
         supported={p.takesServerAddress}
-        saved={false}
         invalid={keys.addressInvalid}
         error={p.step.error}
         value={draft.address}
@@ -128,7 +129,7 @@ function LarkKeyFields(p: ManualProps & { keys: ReturnType<typeof useLarkKeys> }
       />
       <LarkErrorAlert
         id={errorId}
-        error={isLarkAddressError(draft.address, p.step.error) ? null : p.step.error}
+        error={addressError ? null : p.step.error}
         service={p.service}
         hostLabel={p.hostLabel}
         manual

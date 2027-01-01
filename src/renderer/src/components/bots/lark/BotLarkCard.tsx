@@ -12,7 +12,7 @@ import { refreshBotHost } from '@/lib/bot-catalog'
 import { botLarkCalls } from '@/lib/bot-lark-calls'
 import { refreshBotLark, useBotLark } from '@/lib/bot-lark-state'
 import type { Bot, BotLarkApp } from '#shared/bot-types'
-import { larkEndpoints } from '#shared/connector-bot-lark-contract'
+import { larkAppOfKey, larkEndpoints } from '#shared/connector-bot-lark-contract'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { AttentionDot } from '../needs-you/AttentionDot'
 import { copyConnectorDiagnostics } from '../connectors/bot-connector-diagnostics-copy'
@@ -84,9 +84,7 @@ export function BotLarkCard(p: {
       : t('bots.lark.service.lark', 'Lark')
   const place = face.live?.tenantName || app.tenantName || service
   const people = useLarkWhoCanAsk(bot, app)
-  const { serverAddress } = face.live ?? {}
-  const appPlace = { region: app.region, appId: app.appId, serverAddress }
-  const adminApprovalUrl = larkAdminApprovalUrl(appPlace)
+  const adminApprovalUrl = larkAdminApprovalUrl(app.region, app.appId)
 
   const copyAdminApprovalLink = async (text: string): Promise<void> => {
     await copyClipboardText({
@@ -280,7 +278,7 @@ export function BotLarkCard(p: {
               type="button"
               variant="link"
               size="inlineText"
-              onClick={() => openAppHttpLink(larkAppPermissionsUrl(appPlace))}
+              onClick={() => openAppHttpLink(larkAppPermissionsUrl(app.region, app.appId))}
             >
               {t('bots.lark.connection.openPermissions', 'Open {{service}} permissions', {
                 service
@@ -332,7 +330,7 @@ export function BotLarkCard(p: {
               'Your company’s {{service}} plan has no app usage left this month.',
               { service }
             )}{' '}
-            {serverAddress ? null : (
+            {larkAppOfKey(app.appId).serverAddress ? null : (
               <Button
                 type="button"
                 variant="link"
@@ -385,7 +383,7 @@ export function BotLarkCard(p: {
       }
       link={{
         label: t('bots.lark.connection.appSettings', '{{service}} app settings', { service }),
-        onClick: () => openAppHttpLink(larkAppSettingsUrl(appPlace))
+        onClick: () => openAppHttpLink(larkAppSettingsUrl(app.region, app.appId))
       }}
       update={{
         label: t('bots.lark.connection.exportDiagnostics', 'Export diagnostics'),
@@ -417,7 +415,6 @@ export function BotLarkCard(p: {
           <LarkHearAppsNote
             bot={bot}
             app={app}
-            serverAddress={serverAddress}
             className="mt-2 text-xs leading-5 text-muted-foreground"
           />
         </>
@@ -427,7 +424,7 @@ export function BotLarkCard(p: {
         <Suspense fallback={null}>
           <BotLarkSetupDialog
             bot={bot}
-            replaceApp={appPlace}
+            replaceApp={{ appId: app.appId, region: app.region }}
             open
             onOpenChange={setUpdatingCredentials}
           />

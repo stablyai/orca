@@ -36143,10 +36143,9 @@
         "serverLabel": "{{service}} のアドレス（任意）",
         "serverHint": "セルフホストの {{service}} 用：Developer Console のアドレス。{{site}} を使う場合は空のままにします。",
         "serverUnreachable": "{{address}} で {{service}} サーバーが応答しませんでした。アドレスとネットワークを確認してください。",
-        "serverLabelSaved": "{{service}} のアドレス",
-        "serverHintSaved": "セルフホストの {{service}} の Developer Console のアドレス。キーはここにだけ送信されます。",
         "serverCertificate": "{{host}} は {{address}} の証明書を信頼していません。会社の証明書をインストールしてから、もう一度お試しください。",
-        "serverNeedsUpdate": "セルフホストの {{service}} には新しい Orca が必要です。{{host}} の Orca を更新してください。"
+        "serverNeedsUpdate": "セルフホストの {{service}} には新しい Orca が必要です。{{host}} の Orca を更新してください。",
+        "serverOf": "{{service}} のアドレス：{{address}}"
       },
       "manualFinish": {
         "title": "{{service}} で完了する",

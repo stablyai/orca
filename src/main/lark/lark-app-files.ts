@@ -1,24 +1,17 @@
-// Where saved Feishu/Lark apps are: public ones in `apps.enc`, those of a company's own server beside it.
-import { readFile, rm } from 'node:fs/promises'
-import * as z from 'zod'
-import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
-import { credentialFileIsAbsent, writeCredentialEnvelope } from '../credentials/credential-file-io'
+import type * as z from 'zod'
+import { larkAppOfKey } from '#shared/connector-bot-lark-contract'
+import { writeSealedConnectorCredentials } from '../connector-cloud/local-connector-host-lifecycle'
 import { CredentialRecordFile } from '../credentials/credential-record-file'
 import { CredentialDecryptionError } from '../credentials/integration-credential-file'
-import { writeSealedConnectorCredentials } from '../connector-cloud/local-connector-host-lifecycle'
 
-type SavedApp = { appId: string; serverAddress?: string }
 type Apps<T> = Record<string, T>
-
-const AddressesSchema = lazyZodSchema(() => z.record(z.string(), z.string()))
-const beside = (path: string, extension: string): string =>
-  `${path.replace(/\.enc$/u, '')}-own-server.${extension}`
+const isOwnServer = (key: string): boolean => Boolean(larkAppOfKey(key).serverAddress)
 
 /**
- * An older Orca on the same folder reads only `apps.enc` and knows no address: an app with one kept
- * there would send its secret to the public server.
+ * Saved Feishu/Lark apps by `larkAppKey`. Those of a company's own server are in a file of their own:
+ * an older Orca on the same folder reads only `apps.enc` and would send their secret to the public one.
  */
-export class LarkAppFiles<T extends SavedApp> {
+export class LarkAppFiles<T extends { appId: string }> {
   private readonly publicApps: CredentialRecordFile<T>
   private readonly ownServerApps: CredentialRecordFile<T>
 
@@ -26,8 +19,9 @@ export class LarkAppFiles<T extends SavedApp> {
     readonly path: string,
     schema: z.ZodType<T>
   ) {
-    this.publicApps = new CredentialRecordFile(path, 'Lark', 'apps', schema)
-    this.ownServerApps = new CredentialRecordFile(beside(path, 'enc'), 'Lark', 'apps', schema)
+    const file = (at: string) => new CredentialRecordFile(at, 'Lark', 'apps', schema)
+    this.publicApps = file(path)
+    this.ownServerApps = file(`${path.replace(/\.enc$/u, '')}-own-server.enc`)
   }
 
   serialized<R>(operation: () => Promise<R>): Promise<R> {
@@ -35,76 +29,38 @@ export class LarkAppFiles<T extends SavedApp> {
   }
 
   async read(): Promise<Apps<T>> {
-    return { ...(await this.publicApps.read()), ...(await this.ownServerApps.read()) }
+    return { ...(await this.publicApps.read()), ...(await this.readOwnServerApps()) }
   }
 
-  /** `apps.enc` first: an app that gets an address has to be out of it before it is anywhere else. */
-  async write(apps: Apps<T>): Promise<void> {
-    const { shared, own } = split(apps)
-    await this.publicApps.write(shared)
-    await this.writeAddresses(own)
-    await this.ownServerApps.write(own)
-  }
-
-  /** Saves one app when a file can't be read; what the other file still holds stays. */
-  async overwriteWith(app: T): Promise<void> {
-    const readable = async (file: CredentialRecordFile<T>): Promise<Apps<T>> => {
-      try {
-        return await file.read()
-      } catch (error) {
-        if (error instanceof CredentialDecryptionError) {
-          return {}
-        }
+  /** Public apps work on when this file can't be read; the others ask for their login again. */
+  private async readOwnServerApps(): Promise<Apps<T>> {
+    try {
+      return await this.ownServerApps.read()
+    } catch (error) {
+      if (!(error instanceof CredentialDecryptionError)) {
         throw error
       }
-    }
-    const kept = { ...(await readable(this.publicApps)), ...(await readable(this.ownServerApps)) }
-    const { shared, own } = split({ ...kept, [app.appId]: app })
-    const seal = (file: CredentialRecordFile<T>, apps: Apps<T>): Promise<void> =>
-      Object.keys(apps).length > 0
-        ? writeSealedConnectorCredentials('Lark', file.path, JSON.stringify({ version: 1, apps }))
-        : file.write(apps)
-    // The one that takes the app first: with no secret store it throws before anything is removed.
-    if (app.serverAddress) {
-      await this.writeAddresses(own)
-      await seal(this.ownServerApps, own)
-      await seal(this.publicApps, shared)
-    } else {
-      await seal(this.publicApps, shared)
-      await seal(this.ownServerApps, own)
-      await this.writeAddresses(own)
+      console.warn('[lark] could not read the logins of own servers', error.message)
+      return {}
     }
   }
 
-  /** Unencrypted, so that a secret typed again while the logins can't be read goes to the same server. */
-  private async writeAddresses(own: Apps<T>): Promise<void> {
-    const path = beside(this.path, 'json')
-    const addresses = Object.values(own).map((app) => [app.appId, app.serverAddress])
-    await (addresses.length > 0
-      ? writeCredentialEnvelope(path, JSON.stringify(Object.fromEntries(addresses)))
-      : rm(path, { force: true }))
+  /** Writes only the files of the `changed` apps: the other one may just be unreadable for now. */
+  async write(apps: Apps<T>, changed: readonly string[]): Promise<void> {
+    for (const own of new Set(changed.map(isOwnServer))) {
+      const kept = Object.entries(apps).filter(([key]) => isOwnServer(key) === own)
+      await (own ? this.ownServerApps : this.publicApps).write(Object.fromEntries(kept))
+    }
   }
-}
 
-function split<T extends SavedApp>(apps: Apps<T>): { shared: Apps<T>; own: Apps<T> } {
-  const entries = Object.entries(apps)
-  return {
-    shared: Object.fromEntries(entries.filter(([, app]) => !app.serverAddress)),
-    own: Object.fromEntries(entries.filter(([, app]) => app.serverAddress))
-  }
-}
-
-/** The address an app was saved with, also when its login can't be read; throws when that is unsure. */
-export async function savedLarkServerAddress(
-  path: string,
-  appId: string
-): Promise<string | undefined> {
-  if (await credentialFileIsAbsent(beside(path, 'enc'))) {
-    return undefined
-  }
-  try {
-    return AddressesSchema.parse(JSON.parse(await readFile(beside(path, 'json'), 'utf-8')))[appId]
-  } catch {
-    throw new CredentialDecryptionError('Lark')
+  /** Saves `app` when `apps.enc` can't be read, which is lost with it. */
+  async overwriteWith(app: T): Promise<void> {
+    const own = isOwnServer(app.appId)
+    const apps = { ...(own ? await this.readOwnServerApps() : {}), [app.appId]: app }
+    const { path } = own ? this.ownServerApps : this.publicApps
+    await writeSealedConnectorCredentials('Lark', path, JSON.stringify({ version: 1, apps }))
+    if (own) {
+      await this.publicApps.write({})
+    }
   }
 }

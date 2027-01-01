@@ -1,6 +1,6 @@
 // Host lifecycle coordinator for Feishu/Lark: runs on Desktop and paired orca serve / orcad.
 import { join } from 'node:path'
-import { larkServerBaseUrl } from '#shared/connector-bot-lark-contract'
+import { larkAppOfKey } from '#shared/connector-bot-lark-contract'
 import { localItemCards } from '../bots/items/bot-item-local-cards'
 import { createLocalReplyBinding } from '../local-connectors/disconnect-replies'
 import { listLarkAppStates } from './lark-app-runtime-states'
@@ -216,7 +216,8 @@ export class LarkHostService {
       const bot = bots.get(app.botId)
       // An older Orca that removed the app could not delete a login it doesn't know of.
       const removed =
-        app.serverAddress && !(bot?.larkApps ?? []).some((link) => link.appId === app.appId)
+        larkAppOfKey(app.appId).serverAddress &&
+        !(bot?.larkApps ?? []).some((link) => link.appId === app.appId)
       if (bot && !removed && (await this.connectAppWithRetry(app))) {
         this.recheck(app)
       }
@@ -246,12 +247,11 @@ export class LarkHostService {
       return false
     }
     const { appId, appSecret, region } = credential
-    const baseUrl = larkServerBaseUrl(credential.serverAddress) ?? this.deps.domainOverride
+    const baseUrl = this.deps.domainOverride
     const login = { appId, appSecret, region }
     const client = new LarkRestClient({
       ...login,
       ...(baseUrl ? { baseUrl } : {}),
-      ownServer: Boolean(credential.serverAddress),
       onQuotaChange: this.deps.onStateChanged
     })
     this.clearRetryTimer(appId)
@@ -262,11 +262,7 @@ export class LarkHostService {
     }
     this.clients.set(appId, client)
     this.bridge.startWatching(true)
-    const started = await this.wsManager.connectApp({
-      ...login,
-      domainOverride: baseUrl,
-      ownServer: Boolean(credential.serverAddress)
-    })
+    const started = await this.wsManager.connectApp({ ...login, domainOverride: baseUrl })
     this.connectAttempts.delete(appId)
     void this.bridge.drainReplies(appId)
     return started

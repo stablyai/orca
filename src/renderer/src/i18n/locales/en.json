@@ -36130,10 +36130,9 @@
         "updateStorageNote": "Stored on {{host}}. Never sent to Orca Cloud.",
         "saveAndReconnect": "Save & reconnect",
         "updateSecretTail": "→ <strong>Credentials & Basic Info</strong>, then paste the new <strong>App Secret</strong> below. To use a different app, remove this connector and set it up again.",
-        "serverLabelSaved": "{{service}} address",
-        "serverHintSaved": "The Developer Console address of your self-hosted {{service}}. The keys go only there.",
         "serverCertificate": "The certificate of {{address}} isn’t trusted on {{host}}. Install your company’s certificate there, then try again.",
-        "serverNeedsUpdate": "Self-hosted {{service}} needs a newer Orca. Update Orca on {{host}}."
+        "serverNeedsUpdate": "Self-hosted {{service}} needs a newer Orca. Update Orca on {{host}}.",
+        "serverOf": "{{service}} address: {{address}}"
       },
       "manualFinish": {
         "title": "Finish in {{service}}",

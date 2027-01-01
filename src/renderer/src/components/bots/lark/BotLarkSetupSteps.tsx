@@ -144,7 +144,7 @@ export function CopyFieldRow(p: { text: string; label: string }): React.JSX.Elem
 
 export function LarkAdminLinkRow(p: { app: ConnectorLarkAppStatus }): React.JSX.Element | null {
   const t = useTranslate()
-  const link = larkAdminApprovalUrl(p.app)
+  const link = larkAdminApprovalUrl(p.app.region, p.app.appId)
   return link ? (
     <CopyFieldRow
       text={link}

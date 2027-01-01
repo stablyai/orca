@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { LarkRegion } from '#shared/connector-bot-lark-contract'
+import { larkAppKey, type LarkRegion } from '#shared/connector-bot-lark-contract'
 import { pollLarkQrSession, saveAndConnectLarkApp, startLarkQrSession } from './lark-setup-service'
 
 const wire = vi.hoisted(() => {
@@ -44,11 +44,10 @@ afterEach(() => vi.useRealTimers())
 
 it("sends the secret of a company's own server only there", async () => {
   const result = await saveAndConnectLarkApp(null, async () => {}, {
-    appId: LOGIN.client_id,
+    appId: larkAppKey(LOGIN.client_id, 'open.feishu.example.com'),
     appSecret: LOGIN.client_secret,
     botId: 'bot-1',
-    region: 'feishu',
-    serverAddress: 'open.feishu.example.com'
+    region: 'feishu'
   })
   expect(result).toEqual({ status: 'auth_error', error: 'invalid_credentials' })
   expect(wire.asked).toEqual(['open.feishu.example.com gets the secret'])

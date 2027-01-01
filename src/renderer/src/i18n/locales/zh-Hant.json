@@ -36012,10 +36012,9 @@
         "serverLabel": "{{service}} 位址（選填）",
         "serverHint": "用於自行架設的 {{service}}：填寫其開發者後台位址。使用 {{site}} 請留空。",
         "serverUnreachable": "{{address}} 上沒有 {{service}} 伺服器回應。請檢查位址和網路。",
-        "serverLabelSaved": "{{service}} 位址",
-        "serverHintSaved": "自行架設的 {{service}} 開發者後台位址。金鑰只會傳送到這裡。",
         "serverCertificate": "{{host}} 不信任 {{address}} 的憑證。請在該電腦上安裝公司的憑證，然後再試一次。",
-        "serverNeedsUpdate": "自行架設的 {{service}} 需要較新的 Orca。請在 {{host}} 上更新 Orca。"
+        "serverNeedsUpdate": "自行架設的 {{service}} 需要較新的 Orca。請在 {{host}} 上更新 Orca。",
+        "serverOf": "{{service}} 位址：{{address}}"
       },
       "manualFinish": {
         "title": "在 {{service}} 中完成設定",

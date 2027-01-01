@@ -47,7 +47,7 @@ export function AdvancedAddressField(p: {
           </Label>
           <Input
             id={fieldId}
-            className="w-64"
+            className="w-full max-w-64"
             autoFocus
             autoComplete="off"
             spellCheck={false}
@@ -60,7 +60,10 @@ export function AdvancedAddressField(p: {
           <p
             id={hintId}
             role={p.error ? 'alert' : undefined}
-            className={cn('mt-1.5 text-xs', p.error ? 'text-destructive' : 'text-muted-foreground')}
+            className={cn(
+              'mt-1.5 text-xs break-words',
+              p.error ? 'text-destructive' : 'text-muted-foreground'
+            )}
           >
             {p.error ?? p.hint}
           </p>

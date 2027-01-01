@@ -8,10 +8,30 @@ import { LARK_SETUP_ERR, type LarkSetupError } from './lark-setup-step'
 
 const EXAMPLE_ADDRESS = 'open.example.com'
 
-/** Whether the typed address itself has to answer for `error`; the field shows it then. */
-export const isLarkAddressError = (address: string, error: LarkSetupError | null): boolean =>
-  Boolean(botMcpAppHost(address)) &&
-  (error === LARK_SETUP_ERR.network || error === LARK_SETUP_ERR.certificate)
+/** What is wrong with a company's own server, if `error` is about it. */
+export function useLarkAddressError(
+  address: string | undefined,
+  p: { service: string; hostLabel: string; error: LarkSetupError | null }
+): string | null {
+  const t = useTranslate()
+  if (!address) {
+    return null
+  }
+  const vars = { service: p.service, host: p.hostLabel, address }
+  return p.error === LARK_SETUP_ERR.certificate
+    ? t(
+        'bots.lark.manual.serverCertificate',
+        'The certificate of {{address}} isn’t trusted on {{host}}. Install your company’s certificate there, then try again.',
+        vars
+      )
+    : p.error === LARK_SETUP_ERR.network
+      ? t(
+          'bots.lark.manual.serverUnreachable',
+          'No {{service}} server answered at {{address}}. Check the address and your network.',
+          vars
+        )
+      : null
+}
 
 /** The address of a company's own server, tucked away: hardly anybody has one. */
 export function LarkServerAddressField(p: {
@@ -20,8 +40,6 @@ export function LarkServerAddressField(p: {
   hostLabel: string
   /** An older host would drop the address and send the secret to the public server. */
   supported: boolean
-  /** The app is on such a server already, so there is no going without. */
-  saved: boolean
   invalid: boolean
   error: LarkSetupError | null
   value: string
@@ -30,60 +48,29 @@ export function LarkServerAddressField(p: {
   onExpanded: (expanded: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const answered = {
-    service: p.service,
-    host: p.hostLabel,
-    address: botMcpAppHost(p.value) ?? p.value
-  }
+  const addressError = useLarkAddressError(botMcpAppHost(p.value) || undefined, p)
   const error = p.invalid
     ? t('bots.apps.mcp.hostInvalid', 'Enter a host name, like {{example}}.', {
         example: EXAMPLE_ADDRESS
       })
-    : !isLarkAddressError(p.value, p.error)
-      ? null
-      : p.error === LARK_SETUP_ERR.certificate
-        ? t(
-            'bots.lark.manual.serverCertificate',
-            'The certificate of {{address}} isn’t trusted on {{host}}. Install your company’s certificate there, then try again.',
-            answered
-          )
-        : t(
-            'bots.lark.manual.serverUnreachable',
-            'No {{service}} server answered at {{address}}. Check the address and your network.',
-            answered
-          )
+    : addressError
   return (
     <div>
       <AdvancedAddressField
-        label={
-          p.saved
-            ? t('bots.lark.manual.serverLabelSaved', '{{service}} address', p)
-            : t('bots.lark.manual.serverLabel', '{{service}} address (optional)', p)
-        }
+        label={t('bots.lark.manual.serverLabel', '{{service}} address (optional)', p)}
         placeholder={EXAMPLE_ADDRESS}
-        hint={
-          p.saved
-            ? t(
-                'bots.lark.manual.serverHintSaved',
-                'The Developer Console address of your self-hosted {{service}}. The keys go only there.',
-                p
-              )
-            : t(
-                'bots.lark.manual.serverHint',
-                'For self-hosted {{service}}: its Developer Console address. Leave empty for {{site}}.',
-                {
-                  service: p.service,
-                  site: p.region === 'feishu' ? 'feishu.cn' : 'larksuite.com'
-                }
-              )
-        }
+        hint={t(
+          'bots.lark.manual.serverHint',
+          'For self-hosted {{service}}: its Developer Console address. Leave empty for {{site}}.',
+          { service: p.service, site: p.region === 'feishu' ? 'feishu.cn' : 'larksuite.com' }
+        )}
         unavailable={
           p.supported
             ? null
             : t(
                 'bots.lark.manual.serverNeedsUpdate',
                 'Self-hosted {{service}} needs a newer Orca. Update Orca on {{host}}.',
-                answered
+                { service: p.service, host: p.hostLabel }
               )
         }
         error={error}

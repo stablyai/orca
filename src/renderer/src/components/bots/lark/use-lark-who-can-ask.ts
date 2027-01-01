@@ -25,7 +25,6 @@ export function useLarkWhoCanAsk(bot: Bot, app: BotLarkApp): BotWhoCanAskService
       : t('bots.lark.service.lark', 'Lark')
   const tenant = face.live?.tenantName || app.tenantName || null
   const place = tenant || service
-  const serverAddress = face.live?.serverAddress
   const ownerId = face.live?.ownerOpenId ?? app.ownerOpenId ?? null
   const ownerName = face.live?.ownerName ?? app.ownerName ?? null
 
@@ -73,11 +72,7 @@ export function useLarkWhoCanAsk(bot: Bot, app: BotLarkApp): BotWhoCanAskService
               { name: bot.name, org: place }
             )
       }),
-      findColleaguesUrl: larkFindColleaguesUrl({
-        region: app.region,
-        appId: app.appId,
-        serverAddress
-      }),
+      findColleaguesUrl: larkFindColleaguesUrl(app.region, app.appId),
       ownerId,
       ownerName,
       kind: 'lark',
@@ -111,7 +106,6 @@ export function useLarkWhoCanAsk(bot: Bot, app: BotLarkApp): BotWhoCanAskService
     ownerName,
     place,
     ready,
-    serverAddress,
     service,
     tenant,
     t

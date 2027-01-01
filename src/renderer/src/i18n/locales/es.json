@@ -36756,10 +36756,9 @@
         "serverLabel": "Dirección de {{service}} (opcional)",
         "serverHint": "Para {{service}} autoalojado: la dirección de su Developer Console. Déjalo vacío para {{site}}.",
         "serverUnreachable": "Ningún servidor de {{service}} respondió en {{address}}. Comprueba la dirección y tu red.",
-        "serverLabelSaved": "Dirección de {{service}}",
-        "serverHintSaved": "La dirección de la Developer Console de tu {{service}} autoalojado. Las claves solo se envían allí.",
         "serverCertificate": "El certificado de {{address}} no es de confianza en {{host}}. Instala allí el certificado de tu empresa e inténtalo de nuevo.",
-        "serverNeedsUpdate": "{{service}} autoalojado necesita una versión más reciente de Orca. Actualiza Orca en {{host}}."
+        "serverNeedsUpdate": "{{service}} autoalojado necesita una versión más reciente de Orca. Actualiza Orca en {{host}}.",
+        "serverOf": "Dirección de {{service}}: {{address}}"
       },
       "manualFinish": {
         "title": "Finalizar en {{service}}",

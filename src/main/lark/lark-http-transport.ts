@@ -1,5 +1,10 @@
 // Authenticated fetch transport for Feishu/Lark Open APIs: token cache, 429 backoff, and error ring.
-import { larkEndpoints, type LarkRegion } from '#shared/connector-bot-lark-contract'
+import {
+  larkAppKey,
+  larkAppOfKey,
+  larkEndpoints,
+  type LarkRegion
+} from '#shared/connector-bot-lark-contract'
 import type { MainHttpFetchInit } from '../network/http-client'
 import { mainSessionFetch } from '../network/main-session-fetch'
 import {
@@ -121,8 +126,6 @@ export type LarkRestClientOptions = {
   appSecret: string
   region: LarkRegion
   baseUrl?: string
-  /** A company's own server: nothing it is sent may follow a redirect elsewhere. */
-  ownServer?: boolean
   fetchImpl?: typeof mainSessionFetch
   now?: () => number
   sleep?: (ms: number) => Promise<void>
@@ -141,8 +144,10 @@ export class LarkHttpTransport {
   readonly appId: string
   readonly region: LarkRegion
   readonly baseUrl: string
+  /** The App ID that the server knows. */
+  readonly wireAppId: string
+  private readonly serverAddress: string | undefined
   private readonly appSecret: string
-  private readonly ownServer: boolean
   private readonly fetchImpl: typeof mainSessionFetch
   private readonly now: () => number
   private readonly sleep: (ms: number) => Promise<void>
@@ -157,11 +162,13 @@ export class LarkHttpTransport {
     this.appId = options.appId
     this.appSecret = options.appSecret
     this.region = options.region
-    this.ownServer = options.ownServer ?? false
-    this.baseUrl = resolveLarkEndpoints(
-      larkEndpoints(options.region).openApiBaseUrl,
-      options.baseUrl
-    ).apiBaseUrl
+    const { appId, serverAddress } = larkAppOfKey(options.appId)
+    this.wireAppId = appId
+    this.serverAddress = serverAddress
+    this.baseUrl = serverAddress
+      ? `https://${serverAddress}`
+      : resolveLarkEndpoints(larkEndpoints(options.region).openApiBaseUrl, options.baseUrl)
+          .apiBaseUrl
     this.fetchImpl = options.fetchImpl ?? mainSessionFetch
     this.now = options.now ?? Date.now
     this.sleep = options.sleep ?? defaultSleep
@@ -169,6 +176,9 @@ export class LarkHttpTransport {
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
     this.quota = new LarkQuotaPause(this.appId, this.now, options.onQuotaChange)
   }
+
+  /** Orca's id of an app that this server names. */
+  localAppId = (appId: string): string => larkAppKey(appId, this.serverAddress)
 
   quotaPause = () => this.quota.delayMs()
 
@@ -270,7 +280,7 @@ export class LarkHttpTransport {
       method: 'POST',
       redirect: 'error',
       headers: { 'Content-Type': 'application/json; charset=utf-8' },
-      body: JSON.stringify({ app_id: this.appId, app_secret: this.appSecret })
+      body: JSON.stringify({ app_id: this.wireAppId, app_secret: this.appSecret })
     }
     const body = await this.request(path, init, (response) => this.readJsonResponse(path, response))
     const token = asLarkString(body.tenant_access_token)
@@ -365,7 +375,8 @@ export class LarkHttpTransport {
       return await read(
         await this.fetchImpl(url, {
           ...init,
-          ...(this.ownServer ? { redirect: 'error' as const } : {}),
+          // Nothing that a company's own server is sent may follow a redirect elsewhere.
+          ...(this.serverAddress ? { redirect: 'error' as const } : {}),
           signal
         })
       )

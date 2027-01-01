@@ -36756,10 +36756,9 @@
         "serverLabel": "Adresse {{service}} (facultatif)",
         "serverHint": "Pour {{service}} auto-hébergé : l’adresse de sa Developer Console. Laissez vide pour {{site}}.",
         "serverUnreachable": "Aucun serveur {{service}} n’a répondu à l’adresse {{address}}. Vérifiez l’adresse et votre réseau.",
-        "serverLabelSaved": "Adresse {{service}}",
-        "serverHintSaved": "L’adresse de la Developer Console de votre {{service}} auto-hébergé. Les clés ne sont envoyées qu’à cette adresse.",
         "serverCertificate": "Le certificat de {{address}} n’est pas approuvé sur {{host}}. Installez-y le certificat de votre entreprise, puis réessayez.",
-        "serverNeedsUpdate": "{{service}} auto-hébergé nécessite une version plus récente d’Orca. Mettez Orca à jour sur {{host}}."
+        "serverNeedsUpdate": "{{service}} auto-hébergé nécessite une version plus récente d’Orca. Mettez Orca à jour sur {{host}}.",
+        "serverOf": "Adresse {{service}} : {{address}}"
       },
       "manualFinish": {
         "title": "Terminer dans {{service}}",

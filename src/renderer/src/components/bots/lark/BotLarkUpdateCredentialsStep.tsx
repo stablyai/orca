@@ -1,6 +1,6 @@
 // @protected-copy: drawn inside the security-surface setup dialog
 import { useSubmitAttempt, useFieldError } from '@/components/ui/field-error'
-import React, { useState } from 'react'
+import React from 'react'
 import { ExternalLink, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
@@ -8,52 +8,36 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import { botMcpAppHost } from '#shared/bots/connectors/bot-mcp-apps'
+import { larkAppOfKey } from '#shared/connector-bot-lark-contract'
 import { BotHowToAsk } from '../connectors/BotHowToAsk'
-import type { LarkManualDraft } from './BotLarkManualSteps'
 import { LarkErrorAlert, type LarkStepCommon } from './BotLarkSetupSteps'
-import { isLarkAddressError, LarkServerAddressField } from './LarkServerAddressField'
+import { useLarkAddressError } from './LarkServerAddressField'
 import { larkAppSettingsUrl, type LarkSetupStep } from './lark-setup-step'
 
-/** A new App Secret for a connected app, and a new address when it is on a company's own server. */
+/** A new App Secret for a connected app. */
 export function LarkUpdateCredentialsStep(
   p: LarkStepCommon & {
     step: Extract<LarkSetupStep, { kind: 'manual' }>
     appId: string
-    savedAddress?: string
-    draft: LarkManualDraft
-    onDraft: (patch: Partial<LarkManualDraft>) => void
-    onConnect: (appId: string, appSecret: string, serverAddress?: string) => void
-    onClearError: () => void
+    secret: string
+    onSecret: (secret: string) => void
+    onConnect: (appId: string, appSecret: string) => void
   }
 ): React.JSX.Element {
   const t = useTranslate()
-  const { draft } = p
+  const { appId, serverAddress } = larkAppOfKey(p.appId)
   const [attempted, setAttempted] = useSubmitAttempt()
-  const [addressInvalid, setAddressInvalid] = useState(false)
-  const secretError = useFieldError(attempted && !draft.appSecret.trim())
-  const serverAddress = p.savedAddress ? botMcpAppHost(draft.address) || undefined : undefined
-  const edit = (patch: Partial<LarkManualDraft>): void => {
-    p.onDraft(patch)
-    setAddressInvalid(false)
-    if (p.step.error) {
-      p.onClearError()
-    }
-  }
+  const secretError = useFieldError(attempted && !p.secret.trim())
+  const addressError = useLarkAddressError(serverAddress, { ...p, error: p.step.error })
   return (
     <form
       className="space-y-4"
       onSubmit={(e) => {
         e.preventDefault()
         setAttempted(true)
-        const badAddress = Boolean(p.savedAddress) && !serverAddress
-        setAddressInvalid(badAddress)
-        if (badAddress) {
-          p.onDraft({ advancedOpen: true })
-        }
-        const secret = draft.appSecret.trim()
-        if (!p.busy && !badAddress && secret) {
-          p.onConnect(p.appId, secret, serverAddress)
+        const secret = p.secret.trim()
+        if (!p.busy && secret) {
+          p.onConnect(p.appId, secret)
         }
       }}
     >
@@ -63,15 +47,7 @@ export function LarkUpdateCredentialsStep(
             type="button"
             variant="link"
             size="inlineText"
-            onClick={() =>
-              openAppHttpLink(
-                larkAppSettingsUrl({
-                  region: p.step.region,
-                  appId: p.appId,
-                  serverAddress: serverAddress ?? p.savedAddress
-                })
-              )
-            }
+            onClick={() => openAppHttpLink(larkAppSettingsUrl(p.step.region, p.appId))}
           >
             {t('bots.lark.manual.devConsole', 'Open {{service}} Developer Console', p)}
             <ExternalLink className="size-3" />
@@ -86,7 +62,7 @@ export function LarkUpdateCredentialsStep(
         <div className="grid grid-cols-2 gap-2.5 text-foreground">
           <div className="space-y-1">
             <Label htmlFor="lark-app-id">{t('bots.lark.manual.appId', 'App ID')}</Label>
-            <Input id="lark-app-id" value={p.appId} readOnly disabled />
+            <Input id="lark-app-id" value={appId} readOnly disabled />
           </div>
           <div className="space-y-1">
             <Label htmlFor="lark-app-secret">{t('bots.lark.manual.appSecret', 'App Secret')}</Label>
@@ -95,28 +71,21 @@ export function LarkUpdateCredentialsStep(
               type="password"
               autoFocus
               {...secretError.props}
-              value={draft.appSecret}
-              onChange={(e) => edit({ appSecret: e.target.value })}
+              value={p.secret}
+              onChange={(e) => p.onSecret(e.target.value)}
               placeholder={t('bots.lark.manual.secretPlaceholder', 'Paste App Secret')}
               autoComplete="off"
             />
             {secretError.hint}
           </div>
         </div>
-        {p.savedAddress ? (
-          <LarkServerAddressField
-            service={p.service}
-            region={p.step.region}
-            hostLabel={p.hostLabel}
-            supported
-            saved
-            invalid={addressInvalid}
-            error={p.step.error}
-            value={draft.address}
-            onValue={(address) => edit({ address })}
-            expanded={draft.advancedOpen}
-            onExpanded={(advancedOpen) => p.onDraft({ advancedOpen })}
-          />
+        {serverAddress ? (
+          <p className="text-xs break-all text-muted-foreground">
+            {t('bots.lark.manual.serverOf', '{{service}} address: {{address}}', {
+              service: p.service,
+              address: serverAddress
+            })}
+          </p>
         ) : null}
       </div>
       <p className="text-xs leading-relaxed text-muted-foreground">
@@ -124,10 +93,13 @@ export function LarkUpdateCredentialsStep(
           host: p.hostLabel
         })}
       </p>
+      {addressError ? (
+        <p role="alert" className="text-sm text-destructive">
+          {addressError}
+        </p>
+      ) : null}
       <LarkErrorAlert
-        error={
-          p.savedAddress && isLarkAddressError(draft.address, p.step.error) ? null : p.step.error
-        }
+        error={addressError ? null : p.step.error}
         service={p.service}
         hostLabel={p.hostLabel}
         manual

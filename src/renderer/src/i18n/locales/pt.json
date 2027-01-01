@@ -36663,10 +36663,9 @@
         "serverLabel": "Endereço do {{service}} (opcional)",
         "serverHint": "Para {{service}} auto-hospedado: o endereço do Developer Console. Deixe vazio para {{site}}.",
         "serverUnreachable": "Nenhum servidor {{service}} respondeu em {{address}}. Verifique o endereço e sua rede.",
-        "serverLabelSaved": "Endereço do {{service}}",
-        "serverHintSaved": "O endereço do Developer Console do seu {{service}} auto-hospedado. As chaves são enviadas somente para lá.",
         "serverCertificate": "O certificado de {{address}} não é confiável em {{host}}. Instale o certificado da sua empresa lá e tente novamente.",
-        "serverNeedsUpdate": "{{service}} auto-hospedado precisa de um Orca mais recente. Atualize o Orca em {{host}}."
+        "serverNeedsUpdate": "{{service}} auto-hospedado precisa de um Orca mais recente. Atualize o Orca em {{host}}.",
+        "serverOf": "Endereço do {{service}}: {{address}}"
       },
       "manualFinish": {
         "title": "Concluir no {{service}}",

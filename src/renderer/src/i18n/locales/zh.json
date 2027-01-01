@@ -36006,10 +36006,9 @@
         "serverLabel": "{{service}}地址（可选）",
         "serverHint": "用于私有化部署的{{service}}：填写其开发者后台地址。使用 {{site}} 请留空。",
         "serverUnreachable": "{{address}} 上没有{{service}}服务器响应。请检查地址和网络。",
-        "serverLabelSaved": "{{service}}地址",
-        "serverHintSaved": "你私有化部署的{{service}}的开发者后台地址。密钥只会发送到这里。",
         "serverCertificate": "{{host}} 不信任 {{address}} 的证书。请在该电脑上安装公司的证书，然后重试。",
-        "serverNeedsUpdate": "私有化部署的{{service}}需要较新的 Orca。请在 {{host}} 上更新 Orca。"
+        "serverNeedsUpdate": "私有化部署的{{service}}需要较新的 Orca。请在 {{host}} 上更新 Orca。",
+        "serverOf": "{{service}}地址：{{address}}"
       },
       "manualFinish": {
         "title": "在 {{service}} 中完成设置",

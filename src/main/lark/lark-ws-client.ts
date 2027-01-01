@@ -35,8 +35,8 @@ type LarkWsClientOptions = {
   appId: string
   appSecret: string
   domain: string
-  /** A company's own server: its socket has to be encrypted, and may use the company's certificates. */
-  ownServer?: boolean
+  /** `host[:port]` of a company's own server; it may use the company's certificates. */
+  serverAddress?: string
   handshakeTimeoutMs?: number
   pingTimeoutSec?: number
   onReady?: () => void
@@ -67,6 +67,7 @@ export class LarkWsClient {
   private readonly fragments: LarkFragmentMap = new Map()
   private readonly timers: Partial<Record<TimerKey, ReturnType<typeof setTimeout>>> = {}
   private readonly wsAgentFor = createRoutedWebSocketAgentSelector()
+  private readonly ca: string[] | undefined
   private handlers: LarkWsEventHandlers = {}
   private serviceId = 0
   private socket: WebSocket | null = null
@@ -77,7 +78,9 @@ export class LarkWsClient {
   private hasEverConnected = false
   private lastWarnAt = 0
 
-  constructor(private readonly opts: LarkWsClientOptions) {}
+  constructor(private readonly opts: LarkWsClientOptions) {
+    this.ca = opts.serverAddress ? computerCertificates() : undefined
+  }
 
   private warn(msg: string, err?: unknown): void {
     const now = Date.now()
@@ -147,7 +150,7 @@ export class LarkWsClient {
           (this.opts.handshakeTimeoutMs ?? 0) > 0 ? this.opts.handshakeTimeoutMs : 15_000
         ws = new WebSocket(url, {
           agent: this.wsAgentFor(url),
-          ...(this.opts.ownServer ? { ca: computerCertificates() } : {}),
+          ...(this.ca ? { ca: this.ca } : {}),
           perMessageDeflate: false,
           maxPayload: 4 * 1024 * 1024,
           handshakeTimeout

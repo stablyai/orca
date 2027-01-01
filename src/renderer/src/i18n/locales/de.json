@@ -35958,10 +35958,9 @@
         "serverLabel": "{{service}}-Adresse (optional)",
         "serverHint": "Für selbst gehostetes {{service}}: die Adresse der Developer Console. Für {{site}} leer lassen.",
         "serverUnreachable": "Unter {{address}} hat kein {{service}}-Server geantwortet. Prüfe die Adresse und dein Netzwerk.",
-        "serverLabelSaved": "{{service}}-Adresse",
-        "serverHintSaved": "Die Adresse der Developer Console deines selbst gehosteten {{service}}. Die Schlüssel gehen nur dorthin.",
         "serverCertificate": "Dem Zertifikat von {{address}} wird auf {{host}} nicht vertraut. Installiere dort das Zertifikat deiner Firma und versuche es erneut.",
-        "serverNeedsUpdate": "Selbst gehostetes {{service}} braucht ein neueres Orca. Aktualisiere Orca auf {{host}}."
+        "serverNeedsUpdate": "Selbst gehostetes {{service}} braucht ein neueres Orca. Aktualisiere Orca auf {{host}}.",
+        "serverOf": "{{service}}-Adresse: {{address}}"
       },
       "manualFinish": {
         "title": "In {{service}} abschließen",

@@ -17,7 +17,6 @@ const LarkAppCredentialSchema = lazyZodSchema(() =>
     appId: z.string().min(1),
     appSecret: z.string().min(1),
     region: LarkRegionSchema,
-    serverAddress: z.string().min(1).optional(),
     botId: z.string().min(1),
     ownerOpenId: z.string().min(1).optional(),
     ownerName: z.string().optional(),
@@ -36,8 +35,6 @@ export type LarkAppCredential = {
   appId: string
   appSecret: string
   region: LarkRegion
-  /** `host[:port]` of a company's own server; none for the public one. */
-  serverAddress?: string
   botId: string
   ownerOpenId?: string
   ownerName?: string
@@ -108,12 +105,12 @@ export class LarkCredentialStore {
         updatedAt: input.updatedAt ?? new Date().toISOString()
       })
       map[saved.appId] = saved
-      await this.file.write(map)
+      await this.file.write(map, [saved.appId])
       return saved
     })
   }
 
-  /** Replaces what can't be read of the store with a single validated app entry. */
+  /** Atomically overwrites an unreadable store with a single validated app entry. */
   overwriteWithApp(input: LarkAppCredentialInput): Promise<LarkAppCredential> {
     return this.file.serialized(async () => {
       const saved: LarkAppCredential = LarkAppCredentialSchema.parse({
@@ -145,7 +142,7 @@ export class LarkCredentialStore {
         updatedAt: patch.updatedAt ?? new Date().toISOString()
       })
       map[appId] = next
-      await this.file.write(map)
+      await this.file.write(map, [appId])
       return next
     })
   }
@@ -157,7 +154,7 @@ export class LarkCredentialStore {
         return false
       }
       delete map[appId]
-      await this.file.write(map)
+      await this.file.write(map, [appId])
       return true
     })
   }
@@ -173,7 +170,7 @@ export class LarkCredentialStore {
         }
       }
       if (removed.length > 0) {
-        await this.file.write(map)
+        await this.file.write(map, removed)
       }
       return removed
     })

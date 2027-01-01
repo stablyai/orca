@@ -3,8 +3,8 @@ import {
   LARK_CONNECT_ERRORS,
   LARK_FIND_COLLEAGUES_SCOPES,
   LARK_SETUP_TENANT_SCOPES,
+  larkAppOfKey,
   larkEndpoints,
-  larkServerBaseUrl,
   type ConnectorLarkAppStatus,
   type ConnectorLarkQrStartResult,
   type LarkRegion
@@ -188,26 +188,26 @@ export function reduceLarkSetupStep(state: LarkSetupStep, event: LarkSetupEvent)
   }
 }
 
-type LarkAppPlace = Pick<ConnectorLarkAppStatus, 'region' | 'appId' | 'serverAddress'>
-
 export const larkDeveloperConsoleUrl = (region: LarkRegion, serverAddress?: string): string =>
-  `${larkServerBaseUrl(serverAddress) ?? larkEndpoints(region).openApiBaseUrl}/app`
+  `${serverAddress ? `https://${serverAddress}` : larkEndpoints(region).openApiBaseUrl}/app`
 
-export const larkAppSettingsUrl = (app: LarkAppPlace): string =>
-  `${larkDeveloperConsoleUrl(app.region, app.serverAddress)}/${encodeURIComponent(app.appId)}`
+export function larkAppSettingsUrl(region: LarkRegion, appKey: string): string {
+  const { appId, serverAddress } = larkAppOfKey(appKey)
+  return `${larkDeveloperConsoleUrl(region, serverAddress)}/${encodeURIComponent(appId)}`
+}
 
-export const larkAppPermissionsUrl = (app: LarkAppPlace): string =>
-  `${larkAppSettingsUrl(app)}/auth`
+export const larkAppPermissionsUrl = (region: LarkRegion, appKey: string): string =>
+  `${larkAppSettingsUrl(region, appKey)}/auth`
 
 /** The same page with what searching for colleagues needs already filled in. */
-export const larkFindColleaguesUrl = (app: LarkAppPlace): string =>
-  `${larkAppPermissionsUrl(app)}?q=${LARK_FIND_COLLEAGUES_SCOPES.join(',')}&op_from=openapi&token_type=tenant`
+export const larkFindColleaguesUrl = (region: LarkRegion, appKey: string): string =>
+  `${larkAppPermissionsUrl(region, appKey)}?q=${LARK_FIND_COLLEAGUES_SCOPES.join(',')}&op_from=openapi&token_type=tenant`
 
 /** None for a company's own server: where its admin pages are is not known. */
-export const larkAdminApprovalUrl = (app: LarkAppPlace): string | null =>
-  app.serverAddress
+export const larkAdminApprovalUrl = (region: LarkRegion, appKey: string): string | null =>
+  larkAppOfKey(appKey).serverAddress
     ? null
-    : `${app.region === 'feishu' ? 'https://feishu.cn' : 'https://www.larksuite.com'}/admin/app/${encodeURIComponent(app.appId)}`
+    : `${region === 'feishu' ? 'https://feishu.cn' : 'https://www.larksuite.com'}/admin/app/${encodeURIComponent(appKey)}`
 
 export const larkOpenAppUrl = (region: LarkRegion): string =>
   region === 'feishu' ? 'https://www.feishu.cn/messenger/' : 'https://www.larksuite.com/messenger/'

@@ -1,4 +1,5 @@
 // Endpoint discovery for Feishu/Lark WebSocket Long Connections (`POST /callback/ws/endpoint`).
+import { getDomain } from 'tldts'
 import { mainSessionFetch } from '../network/main-session-fetch'
 import {
   asLarkNumber,
@@ -16,6 +17,16 @@ const WS_ENDPOINT_RETRYABLE_CODE = 1000040343
 // Live `/callback/ws/endpoint` rejects bad AppID/AppSecret with 1000040345 rather than REST codes.
 const WS_ENDPOINT_INVALID_CREDENTIALS_CODE = 1000040345
 
+/** Feishu names a second host for the socket, such as msg-frontier.feishu.cn for open.feishu.cn. */
+function isSocketOfServer(socketUrl: string, serverAddress: string): boolean {
+  const { protocol, hostname } = new URL(socketUrl)
+  const own = new URL(`https://${serverAddress}`).hostname
+  const domain = getDomain(own)
+  return (
+    protocol === 'wss:' && (hostname === own || (domain !== null && domain === getDomain(hostname)))
+  )
+}
+
 type LarkWsEndpointResult =
   | { ok: true; url: string; serviceId: number; rawConfig: unknown }
   | { ok: false; retryable: true }
@@ -25,7 +36,7 @@ export async function pullLarkWsEndpoint(opts: {
   domain: string
   appId: string
   appSecret: string
-  ownServer?: boolean
+  serverAddress?: string
 }): Promise<LarkWsEndpointResult> {
   try {
     const res = await mainSessionFetch(`${opts.domain.replace(/\/+$/, '')}/callback/ws/endpoint`, {
@@ -57,8 +68,12 @@ export async function pullLarkWsEndpoint(opts: {
     }
     const data = asLarkRecord(body?.data)
     const url = asLarkString(data?.URL)
-    if (!url || (opts.ownServer && !url.startsWith('wss://'))) {
+    if (!url) {
       return { ok: false, retryable: true }
+    }
+    if (opts.serverAddress && !isSocketOfServer(url, opts.serverAddress)) {
+      const error = `live connection refused: not an encrypted address of ${opts.serverAddress}'s domain`
+      return { ok: false, retryable: false, code: 0, authRejected: false, error }
     }
     const sid = Number(new URL(url).searchParams.get('service_id') ?? '')
     return {

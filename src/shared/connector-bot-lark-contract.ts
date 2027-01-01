@@ -27,6 +27,22 @@ export const LARK_CONNECT_ERRORS = {
 /** The SDK's own App ID check: its WebSocket client silently never starts for any other shape. */
 export const LARK_APP_ID_PATTERN = /^cli_[0-9a-fA-F]{16}$/
 
+/**
+ * Orca's id of an app, called `appId` all over Orca: its App ID, and the address after it on a company's
+ * own server. One App ID on two servers is two apps, with separate logins, access lists and chats.
+ */
+export const larkAppKey = (appId: string, serverAddress?: string): string =>
+  // Chat ids are `<app>:<chat>`, so a port can't keep its colon.
+  serverAddress ? `${appId}@${serverAddress.replaceAll(':', '~')}` : appId
+
+/** The App ID that Feishu/Lark knows, and the `host[:port]` of its own server if it is on one. */
+export function larkAppOfKey(key: string): { appId: string; serverAddress?: string } {
+  const at = key.indexOf('@')
+  return at === -1
+    ? { appId: key }
+    : { appId: key.slice(0, at), serverAddress: key.slice(at + 1).replaceAll('~', ':') }
+}
+
 type LarkEndpoints = {
   region: LarkRegion
   openApiBaseUrl: string
@@ -51,10 +67,6 @@ const REGION_ENDPOINTS: Record<LarkRegion, LarkEndpoints> = {
     adminConsoleUrl: 'https://www.larksuite.com/admin'
   }
 }
-
-/** Where a company's own server is; its API, socket discovery and developer console share one host. */
-export const larkServerBaseUrl = (serverAddress?: string): string | undefined =>
-  serverAddress ? `https://${serverAddress}` : undefined
 
 export function larkEndpoints(region: LarkRegion): LarkEndpoints {
   return REGION_ENDPOINTS[region]
@@ -126,8 +138,6 @@ export type ConnectorLarkAppStatus = {
   appEnabled?: boolean
   canSendReplies?: boolean
   overQuota?: boolean
-  /** `host[:port]` of a company's own server; absent for the public one. */
-  serverAddress?: string
   wsState: 'connecting' | 'connected' | 'reconnecting' | 'disconnected' | 'failed'
   wsFailureReason?: LarkWsFailureReason
   wsFailureDetail?: string

@@ -1,6 +1,8 @@
 // Host RPC methods for local Feishu/Lark setup, approval checks, people lookup, and disconnect.
 import {
   LARK_APP_ID_PATTERN,
+  larkAppKey,
+  larkAppOfKey,
   type ConnectorLarkAppStatus,
   type ConnectorLarkCheckApprovalResult,
   type ConnectorLarkDiagnosticsResult,
@@ -10,8 +12,7 @@ import {
   type ConnectorLarkQrPollResult,
   type ConnectorLarkQrStartResult,
   type ConnectorLarkResult,
-  type ConnectorLarkState,
-  larkServerBaseUrl
+  type ConnectorLarkState
 } from '../../../../../../shared/connector-bot-lark-contract'
 import {
   BotLarkAppId,
@@ -21,12 +22,12 @@ import {
   BotLarkQrSession,
   BotLarkStartQr
 } from '../../../../../../shared/rpc-contract/bots-connector-setup-params'
-import { savedLarkServerAddress } from '../../../../../lark/lark-app-files'
 import { buildLarkDiagnosticsBundle } from '../../../../../lark/lark-diagnostics'
 import { reportLarkConnectError } from '../../../../../lark/lark-probe-error'
 import { LarkRestClient } from '../../../../../lark/lark-rest-client'
 import { checkLarkHearsApps } from '../../../../../lark/lark-send-permission'
 import { listLarkCandidatePeople } from '../../../../../lark/lark-people-directory'
+import { botMcpAppHost } from '#shared/bots/connectors/bot-mcp-apps'
 import { botLarkApps } from '../../../../../../shared/bot-types'
 import {
   cancelLarkQrSession,
@@ -143,6 +144,8 @@ export const BOT_LARK_METHODS = [
         if (!targetBot) {
           return fail('bot_not_found')
         }
+        const appId = params.replaceAppId ?? larkAppKey(params.appId, params.serverAddress)
+        const { appId: wireAppId, serverAddress } = larkAppOfKey(appId)
         let existingApp: ReturnType<typeof botLarkApps>[number] | undefined
         if (params.replaceAppId) {
           if (params.replaceAppId !== params.appId) {
@@ -158,37 +161,32 @@ export const BOT_LARK_METHODS = [
         }
         if (
           bots.some(
-            (bot) =>
-              bot.id !== params.botId && botLarkApps(bot).some((app) => app.appId === params.appId)
+            (bot) => bot.id !== params.botId && botLarkApps(bot).some((app) => app.appId === appId)
           )
         ) {
           return fail('app_already_linked')
         }
         // The SDK's socket never starts for any other shape, with no error to show.
-        if (!LARK_APP_ID_PATTERN.test(params.appId)) {
+        if (
+          !LARK_APP_ID_PATTERN.test(wireAppId) ||
+          (serverAddress && botMcpAppHost(serverAddress) !== serverAddress)
+        ) {
           return ok({ status: 'auth_error', error: 'invalid_credentials' })
         }
         // Stops it before the secret is saved, as a cancelled scan: past that, linking has to finish.
         const ended = new AbortController()
         let isOpen = true
-        let { serverAddress } = params
         endSignInWithAccess(ctx, {
           isOpen: () => isOpen,
           end: () => ended.abort(new Error('denied'))
         })
         try {
-          const lifecycle = ctx.runtime.parts.bots.larkHostLifecycle
-          serverAddress ??= host
-            ? (await host.credentialStore.getApp(params.appId))?.serverAddress
-            : lifecycle
-              ? await savedLarkServerAddress(lifecycle.credentialFilePath(), params.appId)
-              : undefined
           const res = await saveAndConnectLarkApp(
             host,
             (id, u) => ctx.runtime.parts.bots.records.update(id, u),
             {
               ...params,
-              serverAddress,
+              appId,
               ...(!host && existingApp
                 ? {
                     ownerOpenId: existingApp.ownerOpenId,
@@ -267,15 +265,13 @@ export const BOT_LARK_METHODS = [
         if (!cred) {
           return fail('app_not_found')
         }
-        const baseUrl = larkServerBaseUrl(cred.serverAddress) ?? host.domainOverride
         const client =
           host.getRestClient(appId) ??
           new LarkRestClient({
             appId: cred.appId,
             appSecret: cred.appSecret,
             region: cred.region,
-            ...(baseUrl ? { baseUrl } : {}),
-            ownServer: Boolean(cred.serverAddress)
+            ...(host.domainOverride ? { baseUrl: host.domainOverride } : {})
           })
         const probe = await client.probeAccess()
         const flags = {

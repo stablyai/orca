@@ -37291,10 +37291,9 @@
         "serverLabel": "Адрес {{service}} (необязательно)",
         "serverHint": "Для собственного сервера {{service}}: адрес его Developer Console. Для {{site}} оставьте пустым.",
         "serverUnreachable": "По адресу {{address}} сервер {{service}} не ответил. Проверьте адрес и сеть.",
-        "serverLabelSaved": "Адрес {{service}}",
-        "serverHintSaved": "Адрес Developer Console вашего сервера {{service}}. Ключи отправляются только туда.",
         "serverCertificate": "Сертификат {{address}} не является доверенным на {{host}}. Установите там сертификат вашей компании и повторите попытку.",
-        "serverNeedsUpdate": "Для собственного сервера {{service}} нужна более новая версия Orca. Обновите Orca на {{host}}."
+        "serverNeedsUpdate": "Для собственного сервера {{service}} нужна более новая версия Orca. Обновите Orca на {{host}}.",
+        "serverOf": "Адрес {{service}}: {{address}}"
       },
       "manualFinish": {
         "title": "Завершите настройку в {{service}}",

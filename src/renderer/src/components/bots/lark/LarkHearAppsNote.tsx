@@ -14,13 +14,10 @@ import { larkAppPermissionsUrl } from './lark-setup-step'
 export function LarkHearAppsNote({
   bot,
   app,
-  serverAddress,
   className
 }: {
   bot: Bot
   app: BotLarkApp
-  /** Of a company's own server. */
-  serverAddress?: string
   className?: string
 }): React.JSX.Element | null {
   const t = useTranslate()
@@ -91,9 +88,7 @@ export function LarkHearAppsNote({
         components={{
           // Not <link>: that is a void HTML tag, so its words would land outside the button.
           permissions: (
-            <PermissionsLink
-              open={() => openAppHttpLink(larkAppPermissionsUrl({ region, appId, serverAddress }))}
-            />
+            <PermissionsLink open={() => openAppHttpLink(larkAppPermissionsUrl(region, appId))} />
           )
         }}
       />

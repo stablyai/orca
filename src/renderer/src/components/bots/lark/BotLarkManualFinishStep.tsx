@@ -12,6 +12,7 @@ import type { Bot } from '#shared/bot-types'
 import {
   LARK_CALLBACKS,
   LARK_TENANT_EVENTS,
+  larkAppOfKey,
   type ConnectorLarkAppStatus,
   type LarkRegion
 } from '#shared/connector-bot-lark-contract'
@@ -149,7 +150,7 @@ export function LarkConnectedStep(
       <p className="text-xs leading-relaxed text-muted-foreground">{awake}</p>
       <LarkErrorAlert error={p.error} service={p.service} hostLabel={p.hostLabel} manual />
       <DialogFooter>
-        {p.app.serverAddress ? null : (
+        {larkAppOfKey(p.app.appId).serverAddress ? null : (
           <Button variant="outline" onClick={() => openAppHttpLink(larkOpenAppUrl(p.region))}>
             {t('bots.lark.setup.openService', 'Open in {{service}}', { service: p.service })}
             <ExternalLink className="size-3.5" />
@@ -257,7 +258,10 @@ export function LarkManualFinishStep(
       </LarkSteps>
       <LarkErrorAlert error={p.step.error} service={p.service} hostLabel={p.hostLabel} manual />
       <DialogFooter>
-        <Button variant="outline" onClick={() => openAppHttpLink(larkAppSettingsUrl(app))}>
+        <Button
+          variant="outline"
+          onClick={() => openAppHttpLink(larkAppSettingsUrl(p.step.region, app.appId))}
+        >
           {t('bots.lark.manualFinish.openConsole', 'Open {{service}} Console', p)}
           <ExternalLink className="size-3.5" />
         </Button>

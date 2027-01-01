@@ -35849,10 +35849,9 @@
         "serverLabel": "{{service}} adresi (isteğe bağlı)",
         "serverHint": "Kendi sunucunuzdaki {{service}} için: Developer Console adresi. {{site}} için boş bırakın.",
         "serverUnreachable": "{{address}} adresinde hiçbir {{service}} sunucusu yanıt vermedi. Adresi ve ağınızı kontrol edin.",
-        "serverLabelSaved": "{{service}} adresi",
-        "serverHintSaved": "Kendi sunucunuzdaki {{service}} için Developer Console adresi. Anahtarlar yalnızca oraya gönderilir.",
         "serverCertificate": "{{address}} sertifikasına {{host}} üzerinde güvenilmiyor. Şirketinizin sertifikasını oraya yükleyip yeniden deneyin.",
-        "serverNeedsUpdate": "Kendi sunucunuzdaki {{service}} daha yeni bir Orca gerektirir. {{host}} üzerinde Orca’yı güncelleyin."
+        "serverNeedsUpdate": "Kendi sunucunuzdaki {{service}} daha yeni bir Orca gerektirir. {{host}} üzerinde Orca’yı güncelleyin.",
+        "serverOf": "{{service}} adresi: {{address}}"
       },
       "manualFinish": {
         "title": "{{service}} içinde tamamla",

@@ -36102,10 +36102,9 @@
         "serverLabel": "{{service}} 주소(선택 사항)",
         "serverHint": "자체 호스팅 {{service}}용: Developer Console 주소입니다. {{site}}를 사용하면 비워 두세요.",
         "serverUnreachable": "{{address}}에서 응답한 {{service}} 서버가 없습니다. 주소와 네트워크를 확인하세요.",
-        "serverLabelSaved": "{{service}} 주소",
-        "serverHintSaved": "자체 호스팅 {{service}}의 Developer Console 주소입니다. 키는 이 주소로만 전송됩니다.",
         "serverCertificate": "{{host}}에서 {{address}}의 인증서를 신뢰하지 않습니다. 회사 인증서를 설치한 다음 다시 시도하세요.",
-        "serverNeedsUpdate": "자체 호스팅 {{service}}를 사용하려면 최신 Orca가 필요합니다. {{host}}에서 Orca를 업데이트하세요."
+        "serverNeedsUpdate": "자체 호스팅 {{service}}를 사용하려면 최신 Orca가 필요합니다. {{host}}에서 Orca를 업데이트하세요.",
+        "serverOf": "{{service}} 주소: {{address}}"
       },
       "manualFinish": {
         "title": "{{service}}에서 완료",

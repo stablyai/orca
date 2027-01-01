@@ -40,9 +40,9 @@ Open **Connectors → Add → Feishu / Lark** and choose your region. Feishu set
 In the manual setup, open **Advanced** under the keys and type the address of your server's Developer Console, for example `open.example.com`.
 
 - Only HTTPS is used. A path is dropped, and a server that redirects is refused.
-- The App ID, App Secret and everything Orca sends go only to that address. The server names the WebSocket address for live messages, which has to be `wss://`. If the server does not answer, Orca shows an error and never tries the public one.
+- The App ID, App Secret and everything Orca sends go only to that address. The server names the WebSocket address for live messages; Orca opens it only over `wss://` and only on the same host or the same company domain (for example `ws.example.com`). If the server does not answer, Orca shows an error and never tries the public one.
 - If your company signs its own certificates, install its certificate on the computer that runs Orca.
-- To change the address, open **Update credentials** when the login stopped working, or remove the app and add it again. Orca asks for the App Secret again, so the saved one never goes to a new address.
+- The same App ID on another server is another app. To change the address, remove the app and add it again; the people under **Who can ask** are chosen anew. **Update credentials** changes only the App Secret.
 - An older Orca on the same computer can't use such an app: it shows it as disconnected. A paired computer needs a current Orca too; until then **Advanced** says so.
 - The QR code works only with the public Feishu and Lark.
 
