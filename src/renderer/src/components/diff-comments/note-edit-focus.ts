@@ -3,39 +3,25 @@ type Caret = [start: number, end: number]
 // Edit boxes that had the focus when their card was torn down; the rebuilt card takes it back.
 const interruptedCarets = new Map<string, Caret>()
 
-// The note box used last in each diff and each editor slot, until something else in there is used.
-const lastUsedBoxes = new WeakMap<EventTarget, HTMLTextAreaElement>()
+// The note box used last in each diff, until something else in that diff is used.
+const lastUsedBoxes = new WeakMap<HTMLElement, HTMLTextAreaElement>()
 const boxesLeftInUse = new WeakSet<HTMLTextAreaElement>()
 
-function rememberLastUsedNoteBox({ currentTarget, target }: FocusEvent): void {
-  if (!currentTarget) {
-    return
-  }
-  if (
-    target instanceof HTMLTextAreaElement &&
-    target.classList.contains('orca-diff-comment-popover-textarea')
-  ) {
-    lastUsedBoxes.set(currentTarget, target)
-  } else {
-    lastUsedBoxes.delete(currentTarget)
-  }
-}
-
-/** Pressing a tab takes the focus first, so the last box in a diff or an editor slot is remembered here. */
-export function trackLastUsedNoteBox(container: HTMLElement): void {
-  container.addEventListener('focusin', rememberLastUsedNoteBox)
-}
-
-/** The note box in use in this diff or editor slot, if it has text. */
-export function lastUsedNoteBox(container: HTMLElement): HTMLTextAreaElement | null {
-  const box = lastUsedBoxes.get(container)
-  return box?.isConnected && box.value.trim() ? box : null
+/** Pressing a tab takes the focus before the diff leaves, so its last box is remembered here. */
+export function trackLastUsedNoteBox(diffNode: HTMLElement): void {
+  diffNode.addEventListener('focusin', ({ target }) => {
+    if (target instanceof HTMLTextAreaElement && target.closest('.orca-diff-comment-inline')) {
+      lastUsedBoxes.set(diffNode, target)
+    } else {
+      lastUsedBoxes.delete(diffNode)
+    }
+  })
 }
 
 /** Call when the diff leaves, before its boxes do. Returns whether a box with text was in use. */
 export function leaveLastUsedNoteBox(diffNode: HTMLElement): boolean {
-  const box = lastUsedNoteBox(diffNode)
-  if (!box) {
+  const box = lastUsedBoxes.get(diffNode)
+  if (!box?.isConnected || !box.value.trim()) {
     return false
   }
   boxesLeftInUse.add(box)

@@ -10,12 +10,12 @@ import {
   hasActiveDiffCommentDraft,
   useHasActiveDiffCommentDraft
 } from '../diff-comments/active-diff-comment-drafts'
-import { trackLastUsedNoteBox } from '../diff-comments/note-edit-focus'
 import {
   hasEditorFrameFlush,
   hasPendingEditorBufferChange
 } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { EditorRevealFlash } from './editor-reveal/EditorRevealFlash'
+import { noteTypedField } from './last-typed-field'
 import { PaneCard } from './panel/PaneCard'
 import { useUnparkedEditorSlotPresence } from '../terminal/workbench/unparked-editor-slot-presence'
 
@@ -118,9 +118,6 @@ export function TabGroupEditorSlot({
   const attachSlotNode = useCallback(
     (node: HTMLDivElement | null) => {
       slotNodeRef.current = node
-      if (node) {
-        trackLastUsedNoteBox(node)
-      }
       attachEditorFileDropOwner(node)
     },
     [attachEditorFileDropOwner]
@@ -218,6 +215,7 @@ export function TabGroupEditorSlot({
       ref={attachSlotNode}
       tabIndex={-1}
       {...{ [EDITOR_PARK_SCOPE_ATTR]: activeViewStateId }}
+      onFocus={(event) => noteTypedField(event.currentTarget, event.target)}
       className={isVisible ? 'absolute inset-0 flex min-h-0 min-w-0' : 'hidden'}
     >
       <PaneCard surfaceClassName="bg-editor-surface">
