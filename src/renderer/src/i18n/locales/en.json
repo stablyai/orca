@@ -23491,6 +23491,14 @@
     }
   },
   "components": {
+    "plugins": {
+      "events": {
+        "agentToolCompleted": "When a chat tool finishes"
+      },
+      "permissions": {
+        "readToolOutcomes": "Read chat tool outcomes and exit codes"
+      }
+    },
     "onboarding": {
       "wslHost": {
         "title": "Working in WSL?",

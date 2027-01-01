@@ -32,6 +32,8 @@ function eventTitle(event: PluginEventName, t: Translate = translate): string {
         'auto.components.settings.PluginContributionActionEvents.agentStatusChanged',
         'When an agent’s status changes'
       )
+    case 'agent.tool.completed':
+      return t('components.plugins.events.agentToolCompleted', 'When a chat tool finishes')
     case 'workspace.changed':
       return t(
         'auto.components.settings.PluginContributionActionEvents.workspaceChanged',

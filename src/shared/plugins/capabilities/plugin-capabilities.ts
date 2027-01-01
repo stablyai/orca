@@ -8,7 +8,8 @@ import {
   pluginFieldDoc,
   PLUGIN_HOST_ACTIONS_SINCE,
   PLUGIN_MANIFEST_V2_SINCE,
-  PLUGIN_SCHEMA_SINCE_V1
+  PLUGIN_SCHEMA_SINCE_V1,
+  PLUGIN_TOOL_OUTCOMES_SINCE
 } from '../manifest/plugin-schema-field-docs'
 
 /** Closed v0 capabilities fail unknown kinds instead of silently granting nothing. Consent binds capabilities and worker trust;
@@ -18,6 +19,7 @@ export const PLUGIN_CAPABILITY_KINDS = [
   'workspace:read',
   'workspace:write',
   'agent:read',
+  'tool-outcomes:read',
   'agent:launch',
   'terminal:send',
   'terminal:read',
@@ -39,6 +41,7 @@ export const PLUGIN_CAPABILITY_SINCE: Record<PluginCapabilityKind, string> = {
   'workspace:read': PLUGIN_SCHEMA_SINCE_V1,
   'workspace:write': PLUGIN_HOST_ACTIONS_SINCE,
   'agent:read': PLUGIN_MANIFEST_V2_SINCE,
+  'tool-outcomes:read': PLUGIN_TOOL_OUTCOMES_SINCE,
   'agent:launch': PLUGIN_HOST_ACTIONS_SINCE,
   'terminal:send': PLUGIN_SCHEMA_SINCE_V1,
   'terminal:read': PLUGIN_HOST_ACTIONS_SINCE,
@@ -67,7 +70,10 @@ export const pluginCapabilitySchema = lazyZodSchema(() =>
   z
     .object({
       kind: z.enum(PLUGIN_CAPABILITY_KINDS).meta({
-        ...pluginFieldDoc('Capability granted on user consent.', PLUGIN_SCHEMA_SINCE_V1),
+        ...pluginFieldDoc(
+          `Capability granted on user consent. \`tool-outcomes:read\` requires \`engines.orca\` \`>=${PLUGIN_TOOL_OUTCOMES_SINCE}\`.`,
+          PLUGIN_SCHEMA_SINCE_V1
+        ),
         [PLUGIN_ENUM_SINCE_KEY]: PLUGIN_CAPABILITY_SINCE
       })
     })
@@ -87,6 +93,7 @@ export const PLUGIN_CAPABILITY_DESCRIPTIONS: Record<PluginCapabilityKind, string
   'workspace:write':
     'Open and rename your workspaces, hide projects from the sidebar or show them again, focus their terminals, open their files in Orca, and run its built-in commands',
   'agent:read': 'Get notified when agent status changes',
+  'tool-outcomes:read': 'Read chat tool outcomes and exit codes',
   'agent:launch': 'Start and resume agents in your workspaces, local and SSH',
   'terminal:send':
     'Open terminals, close the ones it opened or that are in your focused workspace, and type and run commands in your terminals, local and SSH',

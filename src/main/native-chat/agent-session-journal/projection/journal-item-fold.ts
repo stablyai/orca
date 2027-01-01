@@ -60,6 +60,18 @@ export function upsertJournalItem(
   getJournalInputOrder(state)?.noteItem(state, itemId)
 }
 
+export function journalCompletedToolTurn(item: AgentJournalRenderItem): string | undefined {
+  const { body, turnScope, completedToolTurnItemId } = item
+  if (completedToolTurnItemId) {
+    return completedToolTurnItemId
+  }
+  const turn = turnScope?.kind === 'turn' ? turnScope.turnItemId : undefined
+  if (body.kind === 'tool-call' && body.state !== 'running') {
+    return body.codexHelperTurnId ?? turn
+  }
+  return body.kind === 'diff' ? turn : undefined
+}
+
 /** Revisions preserve the current placement, including a handover or rejection's later move. */
 export function journalItemRevisionValue(
   existing: AgentJournalRenderItem,
@@ -70,7 +82,7 @@ export function journalItemRevisionValue(
     existing.body.role === 'user' &&
     parseAgentJournalItemKey(existing.itemId)?.provider === 'orca'
   const { sequenceIndex: _revisedAt, ...revised } = next
-  return {
+  const item = {
     ...revised,
     ...(namesAgentJournalProducer(next) ? {} : agentJournalLinkageFields(existing)),
     body: submitted ? existing.body : next.body,
@@ -79,6 +91,16 @@ export function journalItemRevisionValue(
     observedAt: existing.observedAt,
     turnScope: existing.turnScope ?? next.turnScope
   }
+  if (next.body.kind === 'tool-call' || next.body.kind === 'diff') {
+    // Only store a turn when placement or a replayed running revision would hide the last completion.
+    const completed =
+      journalCompletedToolTurn(next) ??
+      (item.attempt === existing.attempt ? journalCompletedToolTurn(existing) : undefined)
+    if (completed && completed !== journalCompletedToolTurn(item)) {
+      item.completedToolTurnItemId = completed
+    }
+  }
+  return item
 }
 
 export function removeJournalItem(

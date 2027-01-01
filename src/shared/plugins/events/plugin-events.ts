@@ -13,8 +13,7 @@ import { pluginWorkspaceIdSchema } from '../workers/plugin-host-api-workspace-me
 import { pluginAgentSessionIdSchema } from '../workers/plugin-host-api-panel-methods'
 
 /**
- * Payload contracts for the v0 plugin event set (workspace lifecycle + agent
- * status only). Payloads are bounded projections — never raw runtime
+ * Payload contracts for plugin events. Payloads are bounded projections — never raw runtime
  * objects — so nothing sensitive (absolute repo paths beyond the worktree's
  * own, remotes, credentials) can leak through the event stream.
  */
@@ -89,6 +88,46 @@ const agentStatusChangedPayloadSchema = lazyZodSchema(() =>
   })
 )
 
+export const pluginChatToolSchema = lazyZodSchema(() =>
+  z.enum([
+    'shell',
+    'bash',
+    'read',
+    'search',
+    'list',
+    'web_search',
+    'edit',
+    'write',
+    'apply_patch',
+    'other'
+  ])
+)
+
+const agentToolCompletedPayloadSchema = lazyZodSchema(() =>
+  z.object({
+    agent: z.enum(['codex', 'pi']),
+    chatId: z
+      .string()
+      .min(1)
+      .max(512)
+      .regex(/^[\w:.-]+$/),
+    workspaceId: pluginWorkspaceIdSchema.optional(),
+    callId: z.string().regex(/^[a-f0-9]{64}$/),
+    tool: pluginChatToolSchema,
+    outcome: z.enum(['completed', 'failed', 'interrupted', 'unverifiable']),
+    exitCode: z.number().int().optional(),
+    cursor: z.object({
+      epoch: z
+        .string()
+        .min(1)
+        .max(128)
+        .regex(/^[\w:.-]+$/),
+      sequence: z.number().int().positive(),
+      index: z.number().int().nonnegative()
+    })
+  })
+)
+
 export const workspaceChangedPayloadSchema = lazyZodSchema(() =>
   z.object({
     /** What `workspace.readContext` answers now; null when no workspace is focused. */
@@ -100,6 +139,7 @@ export const PLUGIN_EVENT_PAYLOAD_SCHEMAS = {
   'workspace.created': workspaceCreatedPayloadSchema,
   'workspace.removed': workspaceRemovedPayloadSchema,
   'agent.status.changed': agentStatusChangedPayloadSchema,
+  'agent.tool.completed': agentToolCompletedPayloadSchema,
   'workspace.changed': workspaceChangedPayloadSchema,
   'editor.typography.changed': pluginEditorTypographySchema
 } satisfies Record<PluginEventName, z.ZodType>
@@ -112,6 +152,8 @@ export const PLUGIN_EVENT_SUMMARIES: Record<PluginEventName, string> = {
     'A worktree workspace was removed; `workspaceListId` (host API 1.7) is the id `workspace.list` gave it.',
   'agent.status.changed':
     'An agent in a terminal pane changed status; `workspaceId` is null when Orca cannot tie the pane to a workspace, `workspaceListId` (host API 1.7) is the id `workspace.list` gives that workspace, `terminalId` names its terminal when Orca lists it, and `sessionId` (host API 1.8) is what `agent.resume` takes. `blocked` and `waiting` both mean the agent needs a person; which one appears depends on the agent.',
+  'agent.tool.completed':
+    'A tool finished in a live Codex or Pi chat. Delivery is best effort with no replay. Deduplicate by `callId`. Within each `chatId` and `cursor.epoch`, sort by `cursor.sequence` then `cursor.index`. Other writes share the sequence, so gaps cannot prove loss and a missing final event is undetectable. Never infer success from silence. `workspaceId` is omitted without a path-free id. Unlisted tools are `other`. `outcome` records the journal verdict, including refusals as failures. `exitCode` is present only when reported.',
   'workspace.changed':
     'The focused workspace changed, or its terminals were opened, closed or renamed; `context` is what `workspace.readContext` now answers, its `workspaceId` included. Each new subscriber first gets the current context.',
   'editor.typography.changed':

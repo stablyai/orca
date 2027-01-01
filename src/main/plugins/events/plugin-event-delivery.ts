@@ -27,6 +27,7 @@ export function pluginWorkersWantEvent(
 
 export type PluginEventDeliveryContext = {
   plugins: () => readonly DiscoveredPlugin[]
+  pendingToolWorkers: WeakMap<ValidDiscoveredPlugin, Promise<PluginWorkerHandle>>
   ensureWorker: (plugin: ValidDiscoveredPlugin) => Promise<PluginWorkerHandle>
   isRuntimeApproved: (plugin: ValidDiscoveredPlugin) => boolean
   grantedCapabilities: (pluginKey: string) => readonly PluginCapabilityKind[] | null
@@ -69,9 +70,19 @@ export async function deliverPluginEventToWorker(
   plugin: ValidDiscoveredPlugin,
   event: PluginEventName,
   projectedPayload: unknown,
-  context: Pick<PluginEventDeliveryContext, 'ensureWorker'>
+  context: Pick<PluginEventDeliveryContext, 'ensureWorker' | 'pendingToolWorkers'>
 ): Promise<void> {
-  const handle = await context.ensureWorker(plugin)
+  // Concurrent artifact checks can otherwise reorder a burst of committed tool outcomes.
+  const pending = event === 'agent.tool.completed' ? context.pendingToolWorkers : undefined
+  let ready = pending?.get(plugin)
+  if (!ready) {
+    ready = context.ensureWorker(plugin)
+    if (pending) {
+      ready = ready.finally(() => pending.delete(plugin))
+      pending.set(plugin, ready)
+    }
+  }
+  const handle = await ready
   handle.deliverEvent(event, projectedPayload)
 }
 

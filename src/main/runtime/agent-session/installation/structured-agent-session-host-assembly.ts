@@ -248,7 +248,16 @@ export async function installOnJournal(
       const record = store.getRecord(sessionId)
       return record && chatFileCleanup ? chatFileCleanup.chatAgentEnded(record) : Promise.resolve()
     },
-    observeCommittedRows: observePRWatchCommittedRows,
+    observeCommittedRows: (sessionId, journal, rows) => {
+      observePRWatchCommittedRows(sessionId, journal, rows)
+      if (rows?.publication?.toolCompletions && !rows.openRecovery && !rows.forkInstalled) {
+        deps.onChatToolCompletions?.(
+          journal.identity,
+          rows.cursor.epoch,
+          rows.publication.toolCompletions
+        )
+      }
+    },
     onSessionStatusChanged: structuredQuestionStatusObserver(deps, store),
     onSessionAtRest: deps.onSessionAtRest,
     readDetachedJobs: readProviderDetachedJobs,

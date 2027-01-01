@@ -317,6 +317,7 @@ export class PluginService {
   /** The real event path; `orca plugin dev emit` reuses it for one development plugin. */
   readonly eventDelivery: PluginEventDeliveryContext = {
     plugins: () => this.installed.discovered,
+    pendingToolWorkers: new WeakMap(),
     ensureWorker: (plugin) => this.workerController.ensure(plugin),
     isRuntimeApproved: (plugin) => this.isApprovedPlugin(plugin),
     grantedCapabilities: (pluginKey) => this.getGrantedCapabilities(pluginKey),

@@ -1,4 +1,8 @@
-import { PLUGIN_V1_EVENT_ALIASES } from '../../contributions/plugin-event-contribution'
+import {
+  PLUGIN_EVENT_CAPABILITY,
+  PLUGIN_V1_EVENT_ALIASES,
+  pluginEventCapabilityGranted
+} from '../../contributions/plugin-event-contribution'
 import { PLUGIN_EVENT_PAYLOAD_SCHEMAS } from '../../events/plugin-events'
 import { isPluginHookName } from '../../contributions/plugin-hook-contribution'
 import { PLUGIN_HOOK_SPECS } from '../../events/plugin-hook-payloads'
@@ -124,6 +128,16 @@ export async function mountWorker(module: WorkerModule, options: MountWorkerOpti
       }
       if (!subscribed.has(event)) {
         throw new Error(`emit: "${event}" never arrives: it is not in contributes.events`)
+      }
+      // Older event fixtures can supply subscriptions without restating their grants.
+      if (
+        event === 'agent.tool.completed' &&
+        !pluginEventCapabilityGranted(event, host.capabilities)
+      ) {
+        throw hostError(
+          'capability_denied',
+          `emit: "${event}" needs the ${PLUGIN_EVENT_CAPABILITY[event]} capability`
+        )
       }
       const parsed = PLUGIN_EVENT_PAYLOAD_SCHEMAS[event].safeParse(payload)
       if (!parsed.success) {

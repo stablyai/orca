@@ -2196,6 +2196,8 @@
     "components.notes.sendButton.clearNotes",
     "components.notes.sendButton.clearPageNotes",
     "components.notes.sendButton.copyNotes",
+    "components.plugins.events.agentToolCompleted",
+    "components.plugins.permissions.readToolOutcomes",
     "components.settings.agents.deleteHistoryWithWorkspace.cancel",
     "components.settings.agents.deleteHistoryWithWorkspace.chat",
     "components.settings.agents.deleteHistoryWithWorkspace.chatHistory",

@@ -6,12 +6,14 @@ import type { JournalGoalAttachmentSnapshot } from './journal-goal-attachment-in
 import type { UsageLimitContinueIdentity } from '#shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import type {
   AgentJournalRenderItem,
+  AgentJournalPosition,
   AgentJournalAcceptanceReceipt
 } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { QueuedMessageRow } from '../queued-messages/queued-message-table'
 import type { JournalSqlAcceptedInputs } from '../submissions/journal-sql-accepted-inputs'
 import { SENT_SESSION_REQUEST_PRESENTATION } from '#shared/native-chat/transcript/events/sent-session-request'
 import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { journalCompletedToolTurn } from '../projection/journal-item-fold'
 
 export type JournalPromptDispatch = {
   clientMessageId: string
@@ -20,6 +22,7 @@ export type JournalPromptDispatch = {
 }
 
 export type JournalWriterPublication = {
+  toolCompletions?: JournalToolCompletion[]
   resetPrompts?: true
   promptDispatches?: JournalPromptDispatch[]
   /** Whole in the writer; the copy posted to main is bounded (history catch-up messages are `journalPreviewSkeleton`s), so read bodies from the journal. */
@@ -34,6 +37,57 @@ export type JournalWriterPublication = {
   acceptedInputs?: JournalSqlAcceptedInputs
   editDeadline?: number | null
   referencedUploads?: string[]
+}
+
+export type JournalToolCompletion = AgentJournalPosition & {
+  itemId: string
+  turnItemId?: string
+  attempt?: number
+  name: string
+  outcome: 'completed' | 'failed' | 'interrupted' | 'unverifiable'
+  exitCode?: number
+}
+
+/** Revisions keep their original placement. Capture the first terminal write before steps coalesce. */
+export function noteJournalToolCompletion(
+  result: Pick<JournalWriterPublication, 'toolCompletions'>,
+  item: AgentJournalRenderItem,
+  previous: AgentJournalRenderItem | undefined,
+  sequence: number,
+  index = 0
+): void {
+  const { body, itemId, attempt } = item
+  if (item.recovered || (body.kind !== 'tool-call' && body.kind !== 'diff')) {
+    return
+  }
+  const running =
+    previous?.body.kind === 'tool-call' && previous.body.state === 'running'
+      ? previous.body
+      : undefined
+  const tool = body.kind === 'tool-call' ? body : running
+  const outcome = body.kind === 'diff' ? 'completed' : (body.endedAs ?? body.state)
+  if (!tool || outcome === 'running') {
+    return
+  }
+  const turnItemId = journalCompletedToolTurn(item)
+  if (previous && previous.attempt === attempt) {
+    const last = journalCompletedToolTurn(previous)
+    const repeated = turnItemId && last ? last === turnItemId : !running
+    if (repeated) {
+      return
+    }
+  }
+  result.toolCompletions ??= []
+  result.toolCompletions.push({
+    itemId,
+    turnItemId,
+    attempt,
+    sequence,
+    index,
+    name: tool.name,
+    outcome,
+    ...(body.kind === 'tool-call' && body.exitCode !== undefined ? { exitCode: body.exitCode } : {})
+  })
 }
 
 export function journalPlanWrite(

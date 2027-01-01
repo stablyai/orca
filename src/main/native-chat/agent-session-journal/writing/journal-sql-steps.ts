@@ -58,6 +58,10 @@ export function runJournalSqlSteps(
       db.exec('RELEASE journal_step')
       if (commit) {
         result.cursor = commit.cursor
+        if (commit.toolCompletions && !isToolReplay(step)) {
+          result.toolCompletions ??= []
+          result.toolCompletions.push(...commit.toolCompletions)
+        }
         result.items.push(...commit.items)
         result.insertedItemIds ??= []
         result.insertedItemIds.push(...(commit.insertedItemIds ?? []))
@@ -105,6 +109,14 @@ export function runJournalSqlSteps(
   result.value.cursor = result.cursor
   result.value.items = result.items
   return result
+}
+
+function isToolReplay(step: JournalWriterStep): boolean {
+  return (
+    (step.kind === 'settlement' && step.resolution.kind === 'history-catch-up') ||
+    (step.kind === 'resolved-item' &&
+      (step.resolution.kind === 'codex-kept-item' || step.resolution.kind === 'codex-kept-tool'))
+  )
 }
 
 function writeStep(
@@ -264,6 +276,16 @@ function writeStep(
     savedAt,
     command.facts?.stopSettle
   )
+  const completion = written.toolCompletions?.[0]
+  if (completion && step.kind === 'resolved-item' && step.resolution.kind === 'guarded-item') {
+    const result = step.resolution.toolResult
+    if (result?.unverifiable) {
+      completion.outcome = 'unverifiable'
+    }
+    if (result?.exitCode !== undefined) {
+      completion.exitCode = result.exitCode
+    }
+  }
   const snapshot = step.kind === 'resolved-item' && step.resolution.kind === 'text-snapshot'
   const commit: JournalDomainLifecycleCommit = {
     ...written,

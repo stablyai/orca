@@ -1,4 +1,6 @@
 import type { ActivityMarks } from '#shared/agent-status/activity-marks/activity-mark-patch'
+import type { AgentSessionJournalIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { JournalToolCompletion } from '../../native-chat/agent-session-journal/writing/journal-writer-changes'
 import type { NotificationAttentionAcknowledgement } from '#shared/notifications/notification-settings-types'
 import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import type { RuntimeBots } from '../agent-session/runtime-bots-contract'
@@ -21,6 +23,11 @@ import type { StructuredPromptSettlements } from './structured-prompt-settlement
 
 /** The client event bus and the change notices sent on it. */
 export type RuntimeEvents = {
+  onChatToolCompletions?: (
+    chat: AgentSessionJournalIdentity,
+    epoch: string,
+    tools: readonly JournalToolCompletion[]
+  ) => void
   readonly clientEvents: RuntimeClientEventBus
   readonly worktreeLifecycleEvents: RuntimeWorktreeLifecycleEvents<RuntimeWorktreeLifecycleEvent>
   readonly mobileNotifications: RuntimeMobileNotificationController
