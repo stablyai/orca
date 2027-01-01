@@ -1,6 +1,7 @@
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getRequiredStringFlag } from '../arguments/flags'
+import { resolveWindowsCliShell } from '../arguments/shell-command-quote'
 import { environmentFlag as formatJoinedEnvironment } from '../hosts/remote-server-selection'
 import { printResult } from '../output/command-result-output'
 import { isReplyLost, isRequestUnsent } from '../runtime/connection/client-error-recovery'
@@ -154,6 +155,14 @@ function formatAgentSend(
 }
 
 function formatEnvironmentFlag(value: string): string {
+  // Legacy PowerShell drops embedded quotes when passing arguments to a native command.
+  if (
+    value.includes('"') &&
+    process.platform === 'win32' &&
+    resolveWindowsCliShell(process.env) === 'powershell'
+  ) {
+    return '--environment <same server>'
+  }
   return value === '-h' || value.startsWith('--')
     ? formatJoinedEnvironment(value)
     : `--environment ${JSON.stringify(value)}`
