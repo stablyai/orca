@@ -18,6 +18,9 @@ import { setStructuredAgentSessionHost } from '../../../../../../native-chat/age
 import { structuredAgentRuntimeMetadata } from '../../../../../agent-session/installation/structured-agent-runtime-metadata'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import { createWorkerReleaseFixture } from '../release/worker-release.test-fixture'
+import { AGENT_LAUNCH_AGENT_COPY_RUNTIME_CAPABILITY } from '#shared/agent-launch/contracts/agent-launch-runtime-capability'
+import { FederationAttachStartParams } from '#shared/rpc-contract/orchestration/orchestration-federation-start-params'
+import { prepareFederationAttachmentWorkerStart } from './launch/worker-start-validation'
 import { startWorker } from '../worker-start-method'
 
 const SESSION = testOrcaSessionId('4a1f6c2e-8b3d-4e7a-9c15-0d2b6e8f1a37')
@@ -48,6 +51,7 @@ type Start = {
   /** The user's own command for Claude in Settings. */
   claudeCommand?: string
   copyCommand?: string
+  oldServer?: boolean
 }
 
 afterEach(() => {
@@ -137,7 +141,8 @@ async function startFromChat(start: Start) {
           capabilities: [
             ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
             ORCHESTRATION_FEDERATION_RUNTIME_CAPABILITY,
-            ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
+            ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY,
+            ...(start.oldServer ? [] : [AGENT_LAUNCH_AGENT_COPY_RUNTIME_CAPABILITY])
           ]
         }
       }
@@ -394,7 +399,12 @@ it('starts workers as the bot chat copy unless a different agent is selected', a
   const saved = await startFromChat({ chat: null, agentCopy, chatSupported: false })
   expect(saved.terminal?.launchPreferences).toMatchObject({ agentCopy, model: 'saved-model' })
   const base = await startFromChat({ chat: OPUS_HIGH, agentCopy, flags: { agent: 'claude' } })
-  expect(base.chat?.agentCopy).toBeUndefined()
+  expect(base.chat).toEqual({
+    agent: 'claude',
+    agentCopy: undefined,
+    model: undefined,
+    effort: undefined
+  })
   const switched = await startFromChat({
     chat: { agent: 'codex', model: 'gpt-6.2-sol' },
     agentCopy
@@ -437,4 +447,57 @@ it('checks the copy command for conflicts before inheriting a bot chat model or 
     copyCommand: 'claude --effort low'
   })
   expect(named.terminal?.launchPreferences).toEqual({ agentCopy, model: 'opus' })
+})
+
+it('keeps model and effort only on the same copy for chat and terminal workers', async () => {
+  const agentCopy = 'claude.work'
+  const start = { chat: OPUS_HIGH, agentCopy, chatSupported: false }
+  const terminal = await startFromChat({ ...start, flags: { agent: agentCopy } })
+  expect(terminal.terminal?.launchPreferences).toEqual({ agentCopy, model: 'opus', effort: 'high' })
+  const base = await startFromChat({ ...start, flags: { agent: 'claude' } })
+  expect(base.terminal?.startupAgent).toBe('claude')
+  expect(base.terminal?.launchPreferences).toBeUndefined()
+  const saved = await startFromChat({ chat: null, agentCopy })
+  expect(saved.chat).toEqual({ agent: 'claude', agentCopy, model: 'saved-model', effort: 'low' })
+})
+
+it('refuses a bot copy on a paired server without copy support', async () => {
+  await expect(
+    startFromChat({
+      chat: OPUS_HIGH,
+      agentCopy: 'claude.work',
+      oldServer: true,
+      flags: { on: 'server', worktree: 'id:repo::remote' }
+    })
+  ).rejects.toMatchObject({
+    code: 'capability_unsupported',
+    message: expect.stringContaining('claude.work')
+  })
+})
+
+it('refuses an inherited copy missing from the paired server', async () => {
+  const paired = await startFromChat({
+    chat: OPUS_HIGH,
+    agentCopy: 'claude.work',
+    flags: { on: 'server', worktree: 'id:repo::remote' }
+  })
+  const { db, runtime } = createWorkerReleaseFixture()
+  try {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a missing copy stops validation at settings lookup.
+    vi.spyOn(runtime.parts.host, 'requireStore').mockReturnValue({
+      getSettings: () => ({ agentCopies: [] })
+    } as never)
+    await expect(
+      prepareFederationAttachmentWorkerStart({
+        params: FederationAttachStartParams.parse(paired.sentToServer),
+        runtime,
+        createsWorktree: false
+      })
+    ).rejects.toMatchObject({
+      code: 'agent_unconfigured',
+      message: 'Unknown agent copy "claude.work".'
+    })
+  } finally {
+    db.close()
+  }
 })

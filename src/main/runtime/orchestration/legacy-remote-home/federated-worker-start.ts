@@ -17,6 +17,7 @@ import {
   resolveFederatedWorkerLaunchReceipt
 } from '../../rpc/methods/orchestration/worker/start/launch/worker-launch-preferences'
 import { callRemoteStartWithRetryLaunchFallback } from '../../rpc/methods/orchestration/worker/start/worker-retry-launch-defaults'
+import { refuseUnsupportedWorkerCopy } from '../../rpc/methods/orchestration/worker/start/launch/worker-start-remote-surface'
 import { validateFederatedWorkerStartPlacement } from '../../rpc/methods/orchestration/worker/start/launch/worker-start-validation'
 import { resolveFederatedWorkerStartBudgets } from '../../rpc/methods/orchestration/worker/start/launch/worker-start-budgets'
 import { startingDispatchCreator } from '../../rpc/methods/orchestration/runs/dispatch-creator'
@@ -99,6 +100,11 @@ export async function startFederatedWorker(
       `Connected server ${server.name} does not support orchestration federation.`
     )
   }
+  await refuseUnsupportedWorkerCopy(
+    params.agent,
+    server.name,
+    async (capability) => status.capabilities?.includes(capability) ?? false
+  )
   const launchPlan = resolveFederatedWorkerLaunchPreferences({
     params,
     createsWorktree,

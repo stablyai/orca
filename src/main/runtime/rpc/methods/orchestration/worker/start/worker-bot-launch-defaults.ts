@@ -70,6 +70,9 @@ export function withBotWorkerLaunchDefaults(
     : { agent: bot.agent, options: botLaunchSeedOptions(bot.launch) }
   const copy = agentCopyForAgent((record ?? bot).agentCopy ?? undefined, chat.agent)
   const agent = params.agent ?? copy ?? chat.agent
+  if (copy && agent !== copy) {
+    return params
+  }
   // A paired server resolves its own aliases, so only the agent's id is known to match there.
   const launcher =
     agent === copy ? chat.agent : params.on ? agent : resolveLauncher(parts.workers, agent)
@@ -111,7 +114,7 @@ export function withBotWorkerLaunchDefaults(
     !agentCommandOverrideRefusal(parts.host, chat.agent, {
       model,
       effort,
-      agentCopy: agent === copy ? copy : undefined
+      agentCopy: copy
     })
   return { ...params, agent, ...(keepsEffort ? { effort, effortFromBotChat: true } : {}) }
 }
