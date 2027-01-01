@@ -46,22 +46,14 @@ export function createJournalQueueState(
 
 // A waiting recovery copy can carry unconfirmed delivery details without ever having been returned.
 export function dispatchedQueueCard(card: QueuedMessageRow, consumedAs: string): QueuedMessageRow {
-  const keepNote = card.state === 'returned' || card.returnedRejection?.kind === 'hostRestarted'
   return {
     ...card,
     state: 'dispatched',
     holdReason: null,
     consumedAs,
-    returnedReason: keepNote ? card.returnedReason : null,
-    returnedRejection: keepNote ? card.returnedRejection : null
+    returnedReason: card.state === 'returned' ? card.returnedReason : null,
+    returnedRejection: card.state === 'returned' ? card.returnedRejection : null
   }
-}
-
-export function isPersonalQueueSend(
-  origin: AgentJournalSubmission['origin'] | null,
-  card: Pick<QueuedMessageRow, 'body' | 'unattended'>
-): boolean {
-  return origin === 'client' && queuedByPersonInOrca(card) && !card.body.command
 }
 
 /** Proven non-delivery waits again; uncertainty stays spent; reported command refusals need no returned card. */
@@ -71,26 +63,15 @@ export function rejectedCardTransition(
   commandTurnReported: boolean
 ): QueuedMessageRow {
   const outcome = queuedHandOffOutcome(rejected)
-  const personal =
-    isPersonalQueueSend(rejected.origin, card) &&
+  // A press on a returned card authorizes one attempt, including after Send All or a crash.
+  const retry =
+    rejected.origin === 'client' &&
     rejected.handoverRecorded &&
     rejected.handedOverAt === undefined &&
-    rejected.rejection?.kind !== 'cancelled'
-  const retry = personal && (card.returnedReason != null || card.returnedRejection != null)
-  if (personal && rejected.rejection?.kind === 'hostRestarted') {
-    // An interrupted retry of a refusal still needs Send, even after Resume.
-    if (retry && card.returnedRejection?.kind !== 'hostRestarted') {
-      return { ...card, state: 'returned' }
-    }
-    return {
-      ...card,
-      state: 'waiting',
-      holdReason: null,
-      consumedAs: null,
-      returnedReason: rejected.reason,
-      returnedRejection: rejected.rejection
-    }
-  }
+    rejected.rejection?.kind !== 'cancelled' &&
+    (card.returnedReason != null || card.returnedRejection != null) &&
+    queuedByPersonInOrca(card) &&
+    !card.body.command
   if (outcome === 'waiting' && !retry && rejected.keptAsQueuedMessageId !== card.messageId) {
     return {
       ...card,
