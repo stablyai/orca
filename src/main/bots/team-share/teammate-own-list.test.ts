@@ -242,6 +242,21 @@ describe('teammate view tabs', () => {
   })
 })
 
+/** Holds the chat host's next start, and so a Home being made, until `unstick`. */
+function stickChatHost(r: Awaited<ReturnType<typeof rig>>) {
+  const { chatHost } = r.runtime.parts
+  const install = chatHost.ensureStructuredAgentSessionHost.bind(chatHost)
+  let unstick = (): void => {}
+  const stuck = new Promise<void>((resolve) => (unstick = resolve))
+  const opening = vi
+    .spyOn(chatHost, 'ensureStructuredAgentSessionHost')
+    .mockImplementationOnce(async () => {
+      await stuck
+      return install()
+    })
+  return { opening, unstick }
+}
+
 describe('teammate home first', () => {
   // A teammate's own list in their agent's Home is never published empty: their Home is in it, selected,
   // on every first read, so their computer's empty-workspace terminal seeder never fires. Through the
@@ -292,18 +307,8 @@ describe('teammate home first', () => {
   it('joins the in-flight open on retry after timeout and withholds authority until Home lands', async () => {
     const r = await rig({ firstOpen: true })
     const ownerBefore = await r.ownerView()
-    const install = r.runtime.parts.chatHost.ensureStructuredAgentSessionHost.bind(
-      r.runtime.parts.chatHost
-    )
-    let unstick = (): void => {}
-    const stuck = new Promise<void>((resolve) => (unstick = resolve))
     const assertEnabled = vi.spyOn(r.runtime.parts.bots.records, 'assertEnabled')
-    vi.spyOn(r.runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockImplementationOnce(
-      async () => {
-        await stuck
-        return install()
-      }
-    )
+    const { unstick } = stickChatHost(r)
     try {
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       const first = r.list('mate-desk')
@@ -474,6 +479,29 @@ describe('someone else’s view of a teammate’s workspace', () => {
     expect(home).not.toBeNull()
     expect(sessions(first).sort()).toEqual([O, home].sort())
     expect(first.activeTabId).toBe(`agent-session:${home}`)
+  })
+
+  it('opens their Home, selected, when the viewer opens a chat there while it is being made', async () => {
+    const r = await rig({ firstOpen: true })
+    const { opening, unstick } = stickChatHost(r)
+    try {
+      const first = r.list('mate-desk')
+      await vi.waitFor(() => expect(opening).toHaveBeenCalled())
+      await viewOf(r)('agentSession.reveal', { sessionId: O, navigation: 'caller' })
+      expect(r.mine().chats).toEqual([O])
+      expect(r.homeOf()).toBeNull()
+      unstick()
+      await first
+      await teammateHomeFirstSettled(r.runtime)
+
+      const frame = await r.list('mate-desk')
+      const home = r.homeOf()
+      expect(sessions(frame).sort()).toEqual([O, home].sort())
+      expect(frame.activeTabId).toBe(`agent-session:${home}`)
+    } finally {
+      unstick()
+      await teammateHomeFirstSettled(r.runtime)
+    }
   })
 })
 

@@ -45,8 +45,7 @@ export function teammateHomeFirst(
   })
   const frames = runtime.parts.tabs.teammateWorkspaceFrames
   const neverHadHome = botHome(agent, of) === null && botHomeStartedAt(agent, of) === undefined
-  const held = frames.hasHeldTabs(list)
-  if (held && !neverHadHome) {
+  if (frames.hasHeldTabs(list) && !neverHadHome) {
     return Promise.resolve()
   }
   const share = agent.shares?.find(
@@ -61,8 +60,8 @@ export function teammateHomeFirst(
       .then(() => runtime.parts.bots.records.assertEnabled())
       .then(() =>
         runtimeBotChats(runtime).withChat(teammate.botId, of, async (sessionId) => {
-          // A reveal of theirs may have filed a tab meanwhile; theirs then stands.
-          if (held || !frames.hasHeldTabs(list)) {
+          // A tab filed meanwhile stands, unless this is their first Home: a viewer may have filed it.
+          if (neverHadHome || !frames.hasHeldTabs(list)) {
             await showBotSessionTab(runtime.parts.chats, agent, sessionId)
           }
         })
