@@ -124,7 +124,12 @@ export function renewRuntimeMobileAgentStatusFromPtyTitle(
   if (!titleConfirmsState) {
     // A repaint of the idle interval preceding this hook is not a new turn boundary.
     if (workingHookOwnsIdleTitleInterval(status, agentStatusAuthorityObservedAt(status), pty)) {
-      return advancePastPtyStatusEvidence(status, pty, titleEvidenceAt)
+      // The row must outrank a title-only frame from before this idle interval, so it moves to the
+      // interval's start; a repaint moves it no further. A running Codex row keeps its own time, or
+      // an interrupted turn would displace a client's newer Done.
+      return codexHookReportsRunningTurn(status, agentStatusAuthorityObservedAt(status), pty)
+        ? status
+        : advancePastPtyStatusEvidence(status, pty, 0)
     }
     if (
       richStatusCanOwnTitleInterval &&

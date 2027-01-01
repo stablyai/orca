@@ -117,68 +117,103 @@ it('still lets a silent foreground turn fall back to the title', () => {
   expect(resolveRuntimeHookLiveAgentRow(live, restingClaudeTitle, false)).toBeNull()
 })
 
-it('stamps a child-held hook row after a title-only working frame (#49963)', () => {
+const claudeTab: RuntimeMobileSessionTerminalTab = {
+  type: 'terminal',
+  id: 'tab',
+  title: '\u2733 Claude Code',
+  parentTabId: 'tab',
+  leafId: 'leaf',
+  ptyId: 'pty-1',
+  isActive: true
+}
+
+const claudePaneHost = {
+  getPaneKey: () => 'tab:leaf',
+  getLeaf: () => null,
+  getTrackedTitle: () => null
+}
+
+it.each([
+  ['a direct title change', now - 59_000, now - 2_000],
+  ['a change through a title without a status', null, null]
+])(
+  'stamps a child-held hook row after a title-only working frame: %s (#49963)',
+  (_case, invalidatedByWorking, invalidatedByIdle) => {
+    const row = hookRow({
+      receivedAt: now - 60_000,
+      stateStartedAt: now - 60_000,
+      subagents: [
+        {
+          id: 'background-worker',
+          agentType: 'claude',
+          description: 'background task',
+          state: 'working',
+          startedAt: now - 90_000
+        }
+      ]
+    })
+    const publish = (pty: RuntimePtyWorktreeRecord) =>
+      buildRuntimeMobileAgentStatus(pty, claudeTab, null, null, () => [row], claudePaneHost)
+        .agentStatus
+
+    const working = publish({
+      ...restingClaudeTitle,
+      lastAgentStatus: 'working',
+      lastOscTitle: '⠋ Claude Code',
+      lastOscTitleEpochMs: now - 50_000,
+      lastAgentStatusStartedAtEpochMs: now - 59_000,
+      lastAgentStatusRichInvalidatedAtEpochMs: invalidatedByWorking
+    })
+    expect(working).toMatchObject({ state: 'working', updatedAt: now - 50_000 })
+    expect(working?.subagents).toBeUndefined()
+
+    const restored = publish({
+      ...restingClaudeTitle,
+      // Repainted since the title went idle.
+      lastOscTitleEpochMs: now - 1_000,
+      lastAgentStatusStartedAtEpochMs: now - 2_000,
+      lastAgentStatusRichInvalidatedAtEpochMs: invalidatedByIdle
+    })
+    expect(restored).toMatchObject({
+      state: 'working',
+      subagents: row.subagents,
+      updatedAt: now - 2_000,
+      evidenceObservedAt: row.receivedAt
+    })
+  }
+)
+
+it('keeps the time of a running Codex row under an idle title, so it cannot outrank a newer Done', () => {
   const row = hookRow({
+    agentType: 'codex',
+    mainAgent: { state: 'working', stateStartedAt: now - 60_000 },
     receivedAt: now - 60_000,
-    stateStartedAt: now - 60_000,
-    subagents: [
-      {
-        id: 'background-worker',
-        agentType: 'claude',
-        description: 'background task',
-        state: 'working',
-        startedAt: now - 90_000
-      }
-    ]
+    stateStartedAt: now - 60_000
   })
   const status = { ...row, updatedAt: row.receivedAt, stateHistory: [] }
-  const pty: RuntimePtyWorktreeRecord = {
+  const idleTitle: RuntimePtyWorktreeRecord = {
     ...restingClaudeTitle,
-    lastOscTitleEpochMs: now - 120_000,
-    lastAgentStatusStartedAtEpochMs: now - 120_000
+    launchAgent: 'codex',
+    lastOscTitle: 'Codex',
+    lastOscTitleEpochMs: now - 2_000,
+    lastAgentStatusStartedAtEpochMs: now - 2_000,
+    lastAgentStatusRichInvalidatedAtEpochMs: now - 2_000
   }
-  expect(renewRuntimeMobileAgentStatusFromPtyTitle(status, pty)).toMatchObject({
+
+  expect(renewRuntimeMobileAgentStatusFromPtyTitle(status, idleTitle)).toMatchObject({
     state: 'working',
-    subagents: row.subagents
+    updatedAt: row.receivedAt
   })
-
-  pty.lastAgentStatus = 'working'
-  pty.lastOscTitle = '⠋ Claude Code'
-  pty.lastAgentStatusStartedAtEpochMs = now - 59_000
-  pty.lastAgentStatusRichInvalidatedAtEpochMs = now - 59_000
-  const working = renewRuntimeMobileAgentStatusFromPtyTitle(status, pty)
-  expect(working).toMatchObject({ state: 'working', updatedAt: now - 59_000 })
-  expect(working?.subagents).toBeUndefined()
-
-  pty.lastAgentStatus = 'idle'
-  pty.lastOscTitle = restingClaudeTitle.lastOscTitle
-  pty.lastAgentStatusStartedAtEpochMs = now - 2_000
-  const restored = renewRuntimeMobileAgentStatusFromPtyTitle(status, pty)
-  expect(restored).toMatchObject({ state: 'working', subagents: row.subagents })
-  expect(restored?.updatedAt).toBeGreaterThanOrEqual(now - 59_000)
 })
 
 it('publishes a turn held by a watched background shell as monitoring after hours without hooks', () => {
-  const tab: RuntimeMobileSessionTerminalTab = {
-    type: 'terminal',
-    id: 'tab',
-    title: '\u2733 Claude Code',
-    parentTabId: 'tab',
-    leafId: 'leaf',
-    ptyId: 'pty-1',
-    isActive: true
-  }
   const built = buildRuntimeMobileAgentStatus(
     restingClaudeTitle,
-    tab,
+    claudeTab,
     null,
     null,
     () => [monitoring],
-    {
-      getPaneKey: () => 'tab:leaf',
-      getLeaf: () => null,
-      getTrackedTitle: () => null
-    }
+    claudePaneHost
   )
   expect(built.agentStatus?.state).toBe('working')
   expect(built.agentStatus?.workingMode).toBe('monitoring')
