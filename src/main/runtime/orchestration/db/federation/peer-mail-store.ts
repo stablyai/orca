@@ -233,8 +233,8 @@ export class PeerMailStore {
     /** With `peerFingerprint`: the server this Orca dials that opened it. */
     environmentId?: string
     remoteParty: string | null
-    /** The teammate whose share it came over, never as the mail itself says. */
-    teammateAsker?: BotRequestPerson
+    /** The teammate whose share it came over, never as the mail itself says; read after `onFirstStore`. */
+    teammateAsker?: BotRequestPerson | (() => BotRequestPerson | undefined)
     message: MessageInsert & { id: string; from: string }
     /** Resolve the first delivery's payload inside the savepoint. A duplicate skips it. */
     onFirstStore?: () => Pick<MessageInsert, 'payload'> | undefined
@@ -279,7 +279,11 @@ export class PeerMailStore {
           params.conversationId,
           params.message.from,
           params.remoteParty,
-          storedAsker(params.teammateAsker)
+          storedAsker(
+            typeof params.teammateAsker === 'function'
+              ? params.teammateAsker()
+              : params.teammateAsker
+          )
         )
       this.db.exec('RELEASE peer_mail_insert')
       return { message, duplicate: false }
