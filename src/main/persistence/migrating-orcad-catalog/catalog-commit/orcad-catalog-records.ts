@@ -60,7 +60,9 @@ export function prepareOrcadMigrationCatalog(
   const newProjectGroups = selectNewRows(
     projectGroups,
     state.projectGroups,
-    catalogConflict('project_group')
+    catalogConflict('project_group'),
+    // An earlier move brought the group along; this host's name, order and parent stand.
+    isRepoOnCatalogHost
   )
   const newFolderWorkspaces = selectNewRows(
     folderWorkspaces,
@@ -70,7 +72,7 @@ export function prepareOrcadMigrationCatalog(
   assertNoRepositoryPathConflicts(repositories, state.repos)
   assertCatalogReferences({
     repositories,
-    projectGroups,
+    projectGroups: newProjectGroups,
     folderWorkspaces,
     existingProjectGroups: state.projectGroups
   })
