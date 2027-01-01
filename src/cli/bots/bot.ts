@@ -1,6 +1,7 @@
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choice-values'
 import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
+import { BotNameSchema } from '#shared/bot-types'
 import {
   botRosterCommands,
   formatBotRosterEntry,
@@ -11,7 +12,8 @@ import type { CommandHandler } from '../dispatch/dispatch'
 import {
   getOptionalStringFlag,
   getPresentStringFlag,
-  getRepeatedStringFlag
+  getRepeatedStringFlag,
+  getRequiredStringFlag
 } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -25,6 +27,22 @@ import { callBots, findBot } from './bot-client'
 export { callBots, findBot }
 
 export const BOT_HANDLERS: Record<string, CommandHandler> = {
+  'bot rename': async ({ flags, client, json }) => {
+    const selector = getRequiredStringFlag(flags, 'bot')
+    const name = BotNameSchema.safeParse(getRequiredStringFlag(flags, 'name'))
+    if (!name.success) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        name.error.issues[0]?.message ?? 'Invalid bot name'
+      )
+    }
+    const bot = await findBot(client, selector)
+    const result = await callBots(client, 'bots.update', {
+      botId: bot.id,
+      updates: { name: name.data }
+    })
+    printResult(result, json, ({ bot: saved }) => `Renamed bot to ${JSON.stringify(saved.name)}.`)
+  },
   'bot new-chat': async ({ flags, client, json }) => {
     const selector = getPresentStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined
