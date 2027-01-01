@@ -1,13 +1,14 @@
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type {
   AutomationDispatchResult,
-  AutomationPrecheckResult,
   AutomationRun
 } from '../../../shared/automations/history/automation-run'
 import {
   didAutomationPrecheckPass,
-  formatAutomationPrecheckFailure
-} from '../../../shared/automations/launch/automation-precheck'
+  formatAutomationPrecheckFailure,
+  isAutomationPrecheckError
+} from '#shared/automations/launch/automation-precheck'
+import type { AutomationPrecheckRunResult } from './precheck-runner'
 import type { AutomationMainLauncher, AutomationLaunch } from '../launch/automation-launch'
 import {
   AutomationRetryableStartError,
@@ -41,7 +42,7 @@ export type AutomationLaunchContext<Target extends RunTarget = RunTarget> = {
     applied: boolean
     run: Promise<AutomationRun>
   }
-  runPrecheck: (signal: AbortSignal) => Promise<AutomationPrecheckResult | null>
+  runPrecheck: (signal: AbortSignal) => Promise<AutomationPrecheckRunResult | null>
   finishPrecheck: () => Promise<void>
   markDispatchResult: (result: ObservedAutomationDispatchResult) => Promise<AutomationRun>
   watchRun: (run: AutomationRun) => void
@@ -78,7 +79,7 @@ export async function runAutomationLaunch<Target extends RunTarget>(
   let dispatched = false
   // A late wake-up of a timed-out step finds the gate closed, so it never starts, sends or posts.
   const gate = createAutomationLaunchGate(() => dispatched || ctx.isDispatching())
-  let precheckResult: AutomationPrecheckResult | null
+  let precheckResult: AutomationPrecheckRunResult | null
   const precheck =
     run.trigger === 'scheduled' && automation.precheck
       ? precheckStep(automation.precheck.timeoutSeconds)
@@ -107,12 +108,20 @@ export async function runAutomationLaunch<Target extends RunTarget>(
     )
   }
   if (precheckResult && !didAutomationPrecheckPass(precheckResult)) {
-    return ctx.transition({
-      status: 'skipped_precheck',
-      workspaceId: automation.workspaceId,
-      precheckResult,
-      error: formatAutomationPrecheckFailure(precheckResult)
-    }).run
+    const runOnError =
+      automation.precheck?.onError === 'run' &&
+      !precheckResult.refused &&
+      isAutomationPrecheckError(precheckResult, {
+        posixExitCodes: automation.executionTargetType === 'ssh' || process.platform !== 'win32'
+      })
+    if (!runOnError) {
+      return ctx.transition({
+        status: 'skipped_precheck',
+        workspaceId: automation.workspaceId,
+        precheckResult,
+        error: formatAutomationPrecheckFailure(precheckResult)
+      }).run
+    }
   }
   let launch: AutomationLaunch
   // The agent can finish before launch returns.

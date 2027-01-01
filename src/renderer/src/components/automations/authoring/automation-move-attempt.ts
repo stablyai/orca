@@ -133,6 +133,14 @@ export function automationMoveRevision(
   if (fields.has('setupDecision')) {
     updates.setupDecision = definition.setupDecision ?? (copy.setupDecision ? 'skip' : undefined)
   }
+  if (
+    fields.has('precheck') &&
+    definition.precheck &&
+    copy.precheck?.onError &&
+    !definition.precheck.onError
+  ) {
+    updates.precheck = { ...definition.precheck, onError: 'skip' }
+  }
   if (fields.has('launchSetupPatch')) {
     const setup = automationCanonicalLaunchSetup(applyAutomationLaunchSetupPatch(definition))
     delete updates.extraAgentArgs

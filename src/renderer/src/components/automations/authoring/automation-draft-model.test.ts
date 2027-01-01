@@ -67,11 +67,14 @@ describe('draftEdits', () => {
 describe('buildDraftPrecheck', () => {
   it('preserves a concurrently updated precheck command when only the timeout changed', () => {
     const draft: AutomationDraft = { ...draftAtOpen, precheckTimeoutSeconds: '120' }
-    const current = { precheck: { command: 'npm run lint', timeoutSeconds: 60 } }
+    const current = {
+      precheck: { command: 'npm run lint', timeoutSeconds: 60, onError: 'run' as const }
+    }
 
     expect(buildDraftPrecheck(draft, draftAtOpen, current)).toEqual({
       command: 'npm run lint',
-      timeoutSeconds: 120
+      timeoutSeconds: 120,
+      onError: 'run'
     })
   })
 })

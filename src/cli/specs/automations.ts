@@ -17,7 +17,7 @@ const AUTOMATION_TARGET_FLAGS = [
   'setup'
 ]
 const AUTOMATION_SCHEDULE_FLAGS = ['trigger', 'schedule', 'time', 'day', 'timezone']
-const AUTOMATION_PRECHECK_FLAGS = ['precheck', 'precheck-timeout']
+const AUTOMATION_PRECHECK_FLAGS = ['precheck', 'precheck-timeout', 'precheck-on-error']
 const AUTOMATION_STATE_SWITCHES = ['enabled', 'disabled', 'reuse-session', 'fresh-session']
 const AUTOMATION_STATE_FLAGS = [...AUTOMATION_STATE_SWITCHES, 'missed-run-grace-minutes']
 
@@ -77,7 +77,7 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
       'Use --workspace to run in an existing worktree. With --repo or a project target, the automation creates a new worktree per run; with no target, a local create runs in the current Orca worktree unless you pass --workspace-mode new-per-run.',
       'Use --setup run|skip for repository setup on new-per-run automations. Explicit choices override the repository setup policy and need a host running current Orca. When omitted on create, no choice is saved; current Orca skips setup.',
       'Use --precheck to run a command only before scheduled runs; exit code 0 continues, any other exit, error, or timeout skips the run.',
-      'Use --precheck-timeout <seconds> to set the time limit (default 60 seconds). Skips appear in Orca run history and orca automations runs --id <automation-id> as skipped_precheck.',
+      'Use --precheck-timeout <seconds> to set the time limit (default 60 seconds), and --precheck-on-error skip|run (default skip) to run anyway when the precheck itself breaks (a timeout, a command that cannot start, exit 126-255 on POSIX/SSH, or 9009 on Windows). Skips appear in Orca run history and orca automations runs --id <automation-id> as skipped_precheck.',
       'Run now in Orca and orca automations run intentionally bypass the precheck so you can test or override the scheduled condition.',
       'Use --reuse-session only with existing-workspace automations to submit later runs to the previous live automation session when it is still available. Use --fresh-session to disable reuse.',
       "Use --bot <name> to run as a bot, in its folder with its agent; --provider and the project flags do not apply. --runs-in new (default) starts a new conversation each run, except that one made from a chat other than its Home Chat runs in that chat and its results stay there, not in a thread that chat answers (one with --results-to thread still starts a new conversation), and one made from a group room runs in that room as its owner's post (only the human owner, or that room seat's own bot from the room or its owner's chats, can create or edit one that runs in a group room); chat continues the bot's Chat; chat:<id> (from `orca bot chats`) continues that chat, a group room's member chat included, where each run posts in that room, and a run fails if it was closed. --results-to says where the result goes: chat (the default), thread, owner (your Feishu, Telegram or iMessage DM with the bot), none, channel:<channel> (a #name, link or id in Slack, the name or ref of a Feishu / Lark or Telegram group the bot is in, or the link of a Discord channel), or linear:<issue> (a bot on Linear; ENG-123 or a link); keep the default unless asked for another place. thread answers in the Slack thread, pull request or issue the event happened on, where the run can also post updates with `orca bot reply`; it is the default for eligible event-only automations that start a new conversation, except for --once. create and show print where the result goes as `results to:`.",
@@ -169,7 +169,7 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
       'To run a thread-reply automation in an existing chat, also change --results-to in the same edit.',
       "--agent, --model and --effort change a bot automation's own agent: --model or --effort alone keeps its agent and other choices; another --agent starts that agent on its defaults; --agent bot goes back to the bot's agent.",
       'Use --setup run|skip only for new-per-run automations. Omit it to preserve the saved setup choice.',
-      'Omit --precheck to keep the saved precheck and its timeout; pass --precheck-timeout alone to retime the saved command, or --precheck "" to remove the precheck.',
+      'Omit --precheck to keep the saved precheck, timeout, and error policy; pass --precheck-timeout or --precheck-on-error skip|run alone to change them on the saved command, or --precheck "" to remove the precheck.',
       'Omit --base-branch to keep the saved base branch; pass --base-branch= or --base-branch "" to go back to the repository default base (--base-branch= is safer on Windows PowerShell 5.1).'
     ],
     examples: [

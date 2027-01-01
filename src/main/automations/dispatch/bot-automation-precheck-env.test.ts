@@ -145,11 +145,13 @@ describe('the chat a bot automation precheck runs as', () => {
     expect((await check('full'))?.stdout).toContain('named-chat')
     expect(await check('none')).toMatchObject({
       stdout: '',
-      error: 'The person this automation is for no longer has this bot.'
+      error: 'The person this automation is for no longer has this bot.',
+      refused: true
     })
     expect(await check('member')).toMatchObject({
       stdout: '',
-      error: 'A Member’s automation may not run a check command.'
+      error: 'A Member’s automation may not run a check command.',
+      refused: true
     })
   })
 })

@@ -49,7 +49,8 @@ export const AutomationPrecheck = lazyZodSchema(() =>
         normalizeAutomationPrecheckTimeoutSeconds(value)
       ).refine((value) => value <= MAX_AUTOMATION_PRECHECK_TIMEOUT_SECONDS, {
         message: 'Precheck timeout is too large'
-      })
+      }),
+      onError: z.enum(['skip', 'run']).optional()
     })
     .nullable()
     .optional()

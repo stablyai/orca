@@ -20,7 +20,10 @@ export function formatAutomationRunPrecheck(run: AutomationRun): string {
     : result.error
       ? 'error'
       : `exit ${result.exitCode ?? 'unknown'}`
-  const output = result.stderr.trim() || result.stdout.trim()
+  const output =
+    result.stderr.trim() ||
+    result.stdout.trim() ||
+    (run.status !== 'skipped_precheck' && !result.timedOut ? (result.error?.trim() ?? '') : '')
   return output ? `${outcome}; ${output}` : outcome
 }
 

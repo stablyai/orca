@@ -198,7 +198,7 @@ export function formatAutomationShow(result: AutomationShowPayload): string {
       automation.precheck
         ? `${automation.precheck.command} (timeout ${formatAutomationPrecheckTimeout(
             automation.precheck.timeoutSeconds
-          )})`
+          )}${automation.precheck.onError === 'run' ? ', on error: run' : ''})`
         : 'none'
     }`,
     ...(hasAutomationSchedule(automation)

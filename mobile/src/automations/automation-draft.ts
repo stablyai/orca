@@ -205,11 +205,12 @@ function mergeAutomationPrecheck(
   if (!command) {
     return null
   }
+  const onError = saved?.onError ? { onError: saved.onError } : {}
   if (saved && !timeoutEdited) {
-    return { command, timeoutSeconds: saved.timeoutSeconds }
+    return { command, timeoutSeconds: saved.timeoutSeconds, ...onError }
   }
   const rawTimeout = Number(draft.precheckTimeout)
-  return { command, timeoutSeconds: Number.isFinite(rawTimeout) ? rawTimeout : 60 }
+  return { command, timeoutSeconds: Number.isFinite(rawTimeout) ? rawTimeout : 60, ...onError }
 }
 
 export function automationDraftPatch(

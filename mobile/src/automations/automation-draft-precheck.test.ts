@@ -23,9 +23,13 @@ describe('mobile automation precheck merge', () => {
   it('keeps a concurrent command change when only the timeout is edited', () => {
     const draft = { ...original, precheckTimeout: '120' }
     const patch = automationDraftPatch(draft, original, {
-      precheck: { command: 'npm run lint', timeoutSeconds: 60 }
+      precheck: { command: 'npm run lint', timeoutSeconds: 60, onError: 'run' }
     })
-    expect(patch.precheck).toEqual({ command: 'npm run lint', timeoutSeconds: 120 })
+    expect(patch.precheck).toEqual({
+      command: 'npm run lint',
+      timeoutSeconds: 120,
+      onError: 'run'
+    })
   })
 
   it('does not revive a concurrently removed precheck when only the timeout is edited', () => {
