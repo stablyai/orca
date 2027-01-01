@@ -246,7 +246,7 @@ export function createGitStatusActions(
       if (filesBefore && filesBefore !== get().openFiles) {
         closeDroppedEditorFileTabsThroughLayoutOwner(get(), filesBefore, worktreeId)
       }
-      // Why: the conflict view unmounts a plugin's frame, so the frame hands over its edits first; one that cannot is asked again at the next status.
+      // Why: the conflict view unmounts a plugin's text frame, so a frame hands over its edits first; one that cannot is asked again at the next status.
       for (const fileId of framedFileIds) {
         void flushEditorFrames(get(), fileId).then((flushed) => {
           if (flushed) {

@@ -88,9 +88,10 @@ function findEligibleCustomEditors(
     content !== undefined &&
     !content.loadError &&
     content.csvPreview === undefined &&
-    activeFile.conflict === undefined
-  // Read-only tabs keep raw source, as for every other rich view.
-  const textEligible = contentReady && !textBlocked && content.isBinary !== true
+    activeFile.conflict?.kind !== 'conflict-placeholder'
+  // Read-only tabs and conflicted text keep raw source, as for every other rich view.
+  const textEligible =
+    contentReady && !textBlocked && content.isBinary !== true && activeFile.conflict === undefined
   // Bytes editors honor read-only themselves, so they open read-only tabs too; they need a pageable route.
   const bytesEligible = contentReady && content.byteSource !== undefined
   return editors.filter((editor) => (editor.contentKind === 'bytes' ? bytesEligible : textEligible))
