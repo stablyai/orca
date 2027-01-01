@@ -229,7 +229,7 @@ describe('a bot that moves here', () => {
     signIn('ada')
     await arrive(here)
     signIn('grace')
-    await expect(here.arrivals.take(move)).rejects.toThrow('bot_move_changed')
+    await expect(here.arrivals.take(move)).rejects.toThrow('bot_move_other_account')
     expect([here.asked, here.live()]).toEqual([[], []])
   })
 

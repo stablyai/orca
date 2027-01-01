@@ -476,10 +476,10 @@ export function botArrivals(
             return undefined
           }
           before = saved
-          if (
-            !saved?.asked &&
-            !(isSignedInFor(move) && (await saveReady(store, saved, { asked: true })))
-          ) {
+          if (!saved?.asked && !isSignedInFor(move)) {
+            throw new Error('bot_move_other_account')
+          }
+          if (!saved?.asked && !(await saveReady(store, saved, { asked: true }))) {
             throw new Error('bot_move_changed')
           }
           return store.parts.bots.getBotOfferRow('botArrival', move.moveId)

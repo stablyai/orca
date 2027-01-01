@@ -115,8 +115,15 @@ const there = async (step: BotMoveStep): Promise<BotMoveStepReply> => {
       return take()
     case 'arrive':
       return { answer: 'absent', copy: lost ? undefined : sent.at(-1)?.copy }
-    default:
+    case 'give-up':
       return { answer: 'cancelled' }
+    case 'look':
+    case 'lock':
+    case 'compare':
+    case 'open':
+    case 'hear':
+    case 'call-off':
+      throw new Error(`not asked there: ${step.action}`)
   }
 }
 
@@ -143,8 +150,12 @@ const here = async (_ctx: RpcContext, step: BotMoveStep): Promise<BotMoveStepRep
     case 'call-off':
       cloud = cloud === 'gone' ? 'gone' : 'here'
       return { state: cloud }
-    default:
+    case 'hear':
       return { state: cloud }
+    case 'arrive':
+    case 'take':
+    case 'give-up':
+      throw new Error(`not asked here: ${step.action}`)
   }
 }
 function move(said: BotMoveProgress[] = []) {
