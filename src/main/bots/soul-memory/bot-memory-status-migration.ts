@@ -5,7 +5,8 @@ import { botMemoryLineKey } from '#shared/bot-memory-lines'
 import { redactSecretLike } from '#shared/crash-reporting/crash-report-redaction'
 import { botMemoryLineKind, isOwnerRuleLine } from '#shared/bot-memory-line-kinds'
 import type { TidyUpPlan } from './bot-memory-tidy-up-draft'
-import { lineGroups, memorySnapshot } from './bot-memory-ops'
+import { memorySnapshot } from './bot-memory-ops'
+import { lineGroups } from './bot-memory-tidy-up-groups'
 
 /** Lines one run moves, oldest first; the rest wait for the next run. */
 const STATUS_MIGRATION_MAX_LINES = 1_000
@@ -95,7 +96,6 @@ export function statusMigrationPlan(
   const topic = journalTopic(today)
   return {
     change: { added: [], removed: status.map(({ raw, after }) => ({ line: raw, after })) },
-    kept: new Map(),
     topics: new Map([
       [
         topic,

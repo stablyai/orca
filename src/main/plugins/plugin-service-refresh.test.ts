@@ -2,6 +2,8 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { pluginHostVersion } from '#shared/plugins/installation/plugin-host-version'
+import { PLUGIN_TOOL_OUTCOMES_SINCE } from '#shared/plugins/manifest/plugin-schema-field-docs'
 import { PluginService } from './plugin-service'
 import type { PluginServiceOptions } from './plugin-service-options'
 import { installTestPlugin, type InstalledTestPlugin } from './plugin-service.test-fixture'
@@ -194,20 +196,22 @@ describe('PluginService refresh approval continuity', () => {
         userDataPath,
         {
           id,
+          manifestVersion: 2,
+          execution: 'sandboxed-ui',
           engines: { orca },
           capabilities: [{ kind }],
           contributes: { panels: [{ id: 'example', title: 'Example', entry: 'panel.html' }] }
         },
         { 'panel.html': '<script>orca.on("agent.tool.completed", () => {})</script>' }
       )
-    const alpha = await panel('alpha', 'tool-outcomes:read', '>=1.4.329')
+    const alpha = await panel('alpha', 'tool-outcomes:read', `>=${PLUGIN_TOOL_OUTCOMES_SINCE}`)
     const other = await panel('other', 'agent:read', '>=1.4.245')
     const consents: Record<string, string> = {
       [alpha.pluginKey]: alpha.consentFingerprint,
       [other.pluginKey]: other.consentFingerprint
     }
     const service = createService(userDataPath, {
-      hostVersion: '1.4.329',
+      hostVersion: pluginHostVersion('1.4.214'),
       getPluginConsents: () => consents
     })
     const { db, commitCommands, published } = messageFixture()

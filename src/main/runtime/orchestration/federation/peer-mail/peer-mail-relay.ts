@@ -14,9 +14,6 @@ import * as remoteRunLinks from '../../db/remote-owned/remote-run-links'
 import { resendOwedRemoteActions } from '../remote-owned/remote-owed-actions'
 import { remoteServerName } from '../remote-owned/remote-owned-reads'
 import { isRemoteServerUnreachable } from '../remote-owned/remote-server-unreachable'
-import { retryRemoteAskNotices } from '../../../rpc/methods/orchestration/messaging/remote-ask-notices'
-import { deletedCoordinatorChat } from '../../../rpc/methods/orchestration/messaging/deleted-coordinator-chat'
-import { settleRemovedPairedServer, settleRepairedServer } from './paired-server-changes'
 import * as asksLoop from '../paired-server-asks/paired-server-asks-loop'
 import { knownServerAsksSupport } from '../paired-server-asks/paired-server-asks-pull'
 import { peerMailAcknowledgment } from '../../db/peer-runs/peer-worker-reports'
@@ -143,6 +140,11 @@ export class PeerMailRelay {
         }
         loop.forceOnce = false
         asksLoop.afterPairedServerPull(this.runtime, loop.asks)
+        const { retryRemoteAskNotices } =
+          await import('../../../rpc/methods/orchestration/messaging/remote-ask-notices')
+        if (!this.isCurrent(environmentId, loop)) {
+          break
+        }
         retryRemoteAskNotices(environmentId)
         if (failures > 0) {
           // The server answers again: what this Orca owes it goes out now, not after its backoff.
@@ -156,6 +158,7 @@ export class PeerMailRelay {
         if (await this.isEnvironmentRemoved(environmentId)) {
           // A removed server cannot answer for its Runs' work again; their Tasks here fail with why.
           try {
+            const { settleRemovedPairedServer } = await import('./paired-server-changes')
             settleRemovedPairedServer(this.runtime, loop.db, environmentId, serverName)
           } catch (error) {
             console.warn(
@@ -196,8 +199,10 @@ export class PeerMailRelay {
 
   private async pullOnce(environmentId: string, loop: Loop): Promise<void> {
     // A re-pair is noticed here, not only by the next call through a link: its held Tasks fail now.
-    const server =
-      await this.runtime.parts.orchestration.resolveOrchestrationWorkerServer(environmentId)
+    const [server, { settleRepairedServer }] = await Promise.all([
+      this.runtime.parts.orchestration.resolveOrchestrationWorkerServer(environmentId),
+      import('./paired-server-changes')
+    ])
     settleRepairedServer(this.runtime, loop.db, server)
     await asksLoop.refreshPairedServerAsks(this.runtime, loop, server, this.transport())
     this.resendOwed(environmentId, loop)
@@ -331,8 +336,10 @@ export class PeerMailRelay {
     replyOptions?: { verifiedHostId?: string; stripBotIdentity?: boolean }
   ): Promise<{ to: string; type: MessageRow['type'] } | undefined> {
     if (remoteRunLinks.getRemoteRunLink(db, item.conversationId)) {
-      const server =
-        await this.runtime.parts.orchestration.resolveOrchestrationWorkerServer(environmentId)
+      const [server, { deletedCoordinatorChat }] = await Promise.all([
+        this.runtime.parts.orchestration.resolveOrchestrationWorkerServer(environmentId),
+        import('../../../rpc/methods/orchestration/messaging/deleted-coordinator-chat')
+      ])
       return importRemoteOwnedItem(db, remoteRunLinks.remoteServerPin(server), item, {
         name: server.name,
         notify: (handle, type) => this.runtime.parts.mail.notifyMessageArrived(handle, type),

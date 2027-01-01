@@ -4186,7 +4186,7 @@ M 1659 src/main/daemon/terminal-host/terminal-host-handover-bundle.ts
 F 1659 0 b0 - 1:1
 M 1660 src/main/daemon/protocol/daemon-launch-note-protocol.ts
 F 1660 0 b0 - 1:1
-M 1661 src/main/network/macos-system-resolver-health.ts
+M 1661 src/main/daemon/health/macos-system-resolver-health.ts
 F 1661 0 b0 - 1:1
 M 1662 src/main/macos-permissions/macos-full-disk-access-status.ts
 F 1662 0 b0 - 1:1
@@ -12104,7 +12104,7 @@ M 4517 src/shared/file-write/staged-file-save.ts
 F 4517 0 b0 - 1:1
 M 4518 src/shared/file-write/file-bytes-write.ts
 F 4518 0 b0 - 1:1
-M 4519 src/shared/file-search/mobile-file-content-search.ts
+M 4519 src/shared/file-access/mobile-file-content-search.ts
 F 4519 0 b0 - 1:1
 M 4520 src/shared/file-access/files-runtime-capabilities.ts
 F 4520 0 b0 - 1:1
@@ -16791,7 +16791,7 @@ M 6786 src/main/runtime/events/event-listener-fanout.ts
 F 6786 0 b0 - 1:1
 M 6787 src/main/ipc/renderer-requests/renderer-lifetime-abort.ts
 F 6787 0 b0 - 1:1
-M 6788 src/main/ipc/pty/pane/renderer-terminal-serializer-readiness.ts
+M 6788 src/main/pty/pane/renderer-terminal-serializer-readiness.ts
 F 6788 0 b0 - 1:1
 M 6789 src/main/ipc/pty/pane/serializer-state.ts
 F 6789 0 b0 - 1:1
@@ -16825,7 +16825,7 @@ M 6803 src/shared/terminal/pty/lifecycle/pane-attach-only-view.ts
 F 6803 0 b0 - 1:1
 M 6804 src/main/daemon/providers/lifecycle/daemon-unasked-rescan.ts
 F 6804 0 b0 - 1:1
-M 6805 src/main/ipc/pty/pane/unasked-daemon-pane-owner.ts
+M 6805 src/main/pty/pane/unasked-daemon-pane-owner.ts
 F 6805 0 b0 - 1:1
 M 6806 src/main/agent-hooks/installation/bare-shell-plugin-agent-presence.ts
 F 6806 0 b0 - 1:1
@@ -16835,7 +16835,7 @@ M 6808 src/main/ipc/pty/pane/launch-authority.ts
 F 6808 0 b0 - 1:1
 M 6809 src/main/pty/host-env/types.ts
 F 6809 0 b0 - 1:1
-M 6810 src/main/ipc/pty/spawn/pty-starts-in-progress.ts
+M 6810 src/main/pty/spawn/pty-starts-in-progress.ts
 F 6810 0 b0 - 1:1
 M 6811 src/main/claude/configuration/claude-os-policy-settings.ts
 F 6811 0 b0 - 1:1
@@ -17060,7 +17060,7 @@ M 6914 src/main/ipc/pty/spawn/claude-plugin-update-env.ts
 F 6914 0 b0 - 1:1
 M 6915 src/shared/workspace-layout/terminal-topology/terminal-pane-placement.ts
 F 6915 0 b0 - 1:1
-M 6916 src/main/ipc/pty/spawn/pty-spawn-timing.ts
+M 6916 src/main/pty/spawn/pty-spawn-timing.ts
 F 6916 0 b0 - 1:1
 M 6917 src/shared/terminal/pty/lifecycle/pane-attach-reply.ts
 F 6917 0 b0 - 1:1
@@ -17095,7 +17095,7 @@ M 6931 src/main/ipc/pty/session.ts
 F 6931 0 b0 - 1:1
 M 6932 src/main/runtime/terminal/pty-endpoint-loss-signal.ts
 F 6932 0 b0 - 1:1
-M 6933 src/main/ipc/pty/pane/terminal-pane-status-lifecycle.ts
+M 6933 src/main/pty/pane/terminal-pane-status-lifecycle.ts
 F 6933 0 b0 - 1:1
 M 6934 src/main/ipc/pty/register-handlers.ts
 F 6934 0 b0 - 1:1
@@ -17405,9 +17405,9 @@ M 7076 src/main/persistence/loading-store/codex-reset-credits/codex-reset-credit
 F 7076 0 b0 - 1:1
 M 7077 src/main/remote-layout-snapshot/remote-layout-snapshot-persistence.ts
 F 7077 0 b0 - 1:1
-M 7078 src/main/host-repo-catalog-snapshot/host-repo-catalog-snapshot-persistence.ts
+M 7078 src/main/persistence/tracking-repos/host-repo-catalog-snapshot-persistence.ts
 F 7078 0 b0 - 1:1
-M 7079 src/main/ports/paired-forwards/paired-port-forward-persistence.ts
+M 7079 src/main/persistence/loading-store/paired-port-forward-persistence.ts
 F 7079 0 b0 - 1:1
 M 7080 src/main/persistence/loading-store/project-catalog/sparse-preset-persistence.ts
 F 7080 0 b0 - 1:1
@@ -27819,7 +27819,7 @@ M 8873 src/main/ipc/pty/spawn/claude-fork-resume-fallback.ts
 F 8873 0 o0 - 28:1
 M 8874 src/main/ipc/pty/spawn/claude-never-prompted-resume.ts
 F 8874 0 o0 - 45:1
-M 8875 src/main/ipc/pty/spawn/terminal-project-env.ts
+M 8875 src/main/pty/host-env/terminal-project-env.ts
 F 8875 1 o0 - 45:1
 F 8875 2 b0 - 9:1
 F 5353 2 o0 - 222:1
@@ -27899,7 +27899,7 @@ F 3416 13 b0 - 87:52
 F 3416 11 b0 - 30:34
 F 3416 12 b0 - 32:26
 F 3481 2 b0 - 262:1
-M 8885 src/main/ipc/pty/spawn/spawn-size-seed.ts
+M 8885 src/main/pty/delivery/spawn-size-seed.ts
 F 8885 1 b0 - 12:1
 F 8839 0 b0 - 30:1
 F 2195 8 b0 - 180:1
@@ -28783,7 +28783,7 @@ F 6193 1 o1 - 147:1
 F 6193 1 b0 - 147:1
 F 8946 1 o1 - 36:1
 F 8946 1 b0 - 36:1
-M 8951 src/main/ipc/pty/delivery/attached-pty-size.ts
+M 8951 src/main/pty/delivery/attached-pty-size.ts
 F 8951 0 b0 - 66:1
 F 8951 3 b0 - 39:1
 F 8951 2 o1 - 53:1
@@ -28805,7 +28805,7 @@ F 3007 3 b0 - 24:3
 M 8952 src/main/agent-hooks/server/panes/pane-agent-identity.ts
 F 8952 2 b0 - 26:1
 F 2929 6 b0 - 22:1
-M 8953 src/main/ipc/pty/pane/resume-launch-identity.ts
+M 8953 src/main/pty/pane/resume-launch-identity.ts
 F 8953 1 b0 - 9:1
 F 8953 0 b0 - 38:1
 F 4404 14 b0 - 145:1

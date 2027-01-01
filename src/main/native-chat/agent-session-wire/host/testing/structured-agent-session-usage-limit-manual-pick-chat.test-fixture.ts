@@ -47,6 +47,7 @@ export async function manualPickChat({
   reset = NOW + 3_600_000,
   switchingOn = false,
   read = false,
+  refresh,
   continueOn = true,
   endUnknown = false,
   model,
@@ -57,6 +58,7 @@ export async function manualPickChat({
   endUnknown?: boolean
   /** The chat's own account has usage readings from the start. */
   read?: boolean
+  refresh?: (now: number) => ProviderRateLimits
   sessionId?: string
   reset?: number | null
   switchingOn?: boolean
@@ -81,7 +83,12 @@ export async function manualPickChat({
     rateLimits: () => ({
       usageReadingAccount: () => (limits ? readingSource : null),
       usageReading: () => limits,
-      requestUsageReading: () => true
+      requestUsageReading: () => {
+        if (refresh) {
+          limits = refresh(clock)
+        }
+        return true
+      }
     }),
     settings: () => settings,
     shellEnvironment: async () => ({}),
@@ -169,7 +176,7 @@ export async function manualPickChat({
       autoSwitch = next
       settings = {}
     },
-    pass: async (offset: number, next: ProviderRateLimits | null) => {
+    pass: async (offset: number, next: ProviderRateLimits | null = limits) => {
       clock = NOW + offset
       limits = next
       await current.host.usageLimitContinue.tick()

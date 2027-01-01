@@ -92,7 +92,8 @@ export function SourceControlFixSplitButton({
   const t = useTranslate()
   const scope = useSourceControlScope()
   const owner = useSourceControlScopeOwner()
-  const [composerOpen, setComposerOpen] = useState(false)
+  // Captured on open: a review that drops out of the store must not discard the draft.
+  const [composerPrompt, setComposerPrompt] = useState<string | null>(null)
   const canLaunch = Boolean(worktreeId && groupId && prompt && !disabledReason)
   const dividerClass = variant === 'default' ? 'border-primary-foreground/20' : 'border-border'
 
@@ -134,7 +135,7 @@ export function SourceControlFixSplitButton({
         <DropdownMenuContent align="end" className="min-w-[210px] p-1">
           {worktreeId && groupId && prompt && !disabledReason ? (
             <DropdownMenuItem
-              onSelect={() => setComposerOpen(true)}
+              onSelect={() => setComposerPrompt(prompt)}
               className="gap-2 rounded-[7px] px-2 py-1.5 text-[12px] leading-5 font-medium"
             >
               <SlidersHorizontal className="size-4 text-muted-foreground" />
@@ -145,14 +146,18 @@ export function SourceControlFixSplitButton({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-      {worktreeId && groupId && prompt ? (
+      {worktreeId && groupId && composerPrompt !== null ? (
         <SourceControlAgentActionDialog
-          open={composerOpen}
-          onOpenChange={setComposerOpen}
+          open
+          onOpenChange={(open) => {
+            if (!open) {
+              setComposerPrompt(null)
+            }
+          }}
           actionId={actionId}
           title={dialogTitle}
           description={dialogDescription}
-          baseCommandInput={prompt}
+          baseCommandInput={composerPrompt}
           placementWorkspaceId={scope?.placementWorkspaceId}
           initialCwd={scope ? owner?.worktree.path : undefined}
           worktreeId={worktreeId}

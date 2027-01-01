@@ -30,7 +30,7 @@ export const PLUGIN_PANEL_WHEN_HIDDEN_SINCE = '1.4.291'
 /** Chat apps are still switched off; set this to the release that turns them on. */
 export const PLUGIN_CHAT_APPS_SINCE = '1.4.328'
 /** Provisional engine floor for the chat tool event and its separate grant. */
-export const PLUGIN_TOOL_OUTCOMES_SINCE = '1.4.329'
+export const PLUGIN_TOOL_OUTCOMES_SINCE = '1.4.330'
 
 type PluginFieldDoc = {
   description: string

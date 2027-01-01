@@ -21,6 +21,7 @@ export function useCombinedDiffVirtualizer({
   renderedIndicesRef,
   rowKeys,
   scrollContainerRef,
+  scrollMargin,
   scrollOffsetRef,
   sectionHeights,
   sections,
@@ -31,6 +32,8 @@ export function useCombinedDiffVirtualizer({
   renderedIndicesRef: React.RefObject<Set<number>>
   rowKeys: readonly string[]
   scrollContainerRef: React.RefObject<HTMLDivElement | null>
+  /** Height of the content above the rows. */
+  scrollMargin: number
   scrollOffsetRef: React.RefObject<number>
   sectionHeights: Record<number, number>
   sections: DiffSection[]
@@ -66,6 +69,7 @@ export function useCombinedDiffVirtualizer({
     count: sections.length,
     getScrollElement: () => scrollContainerRef.current,
     estimateSize,
+    scrollMargin,
     // Retain visible heights while hidden rows measure zero so anchors survive reopening.
     measureElement: measureVirtualRowRetainingHiddenSize,
     // Offscreen Monaco sections render their full height; bound that work by pixels, too.

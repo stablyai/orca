@@ -26,7 +26,10 @@ import type {
   readConsumedWorkerReports
 } from '../peer-runs/peer-worker-report-queries'
 import type { InboxReplyArgs, InboxReplyPage } from '../messages/inbox-reply-read'
-import type { readWorkerHandoffs } from '../bot-requests/worker-handoff-reports'
+import type {
+  readRemoteWorkPending,
+  readWorkerHandoffs
+} from '../bot-requests/worker-handoff-reports'
 import type { readMailboxesHoldingMail } from '../messages/mailboxes-holding-mail'
 import type {
   readAutomationRunsDailyOutcomes,
@@ -86,6 +89,10 @@ export type OrchestrationReads = {
     args: { dispatchIds: readonly string[] }
     value: ServerOwnedWorkerRow[]
   }
+  unreadReportDispatches: {
+    args: { dispatchIds: readonly string[] }
+    value: string[]
+  }
   workerAttentionInputs: {
     args: { dispatchIds: readonly string[] }
     value: Map<string, WorkerAttentionInput>
@@ -112,6 +119,10 @@ export type OrchestrationReads = {
   workerHandoffs: {
     args: Parameters<typeof readWorkerHandoffs>[1]
     value: ReturnType<typeof readWorkerHandoffs>
+  }
+  remoteWorkPending: {
+    args: Parameters<typeof readRemoteWorkPending>[1]
+    value: boolean
   }
   mailboxesHoldingMail: {
     args: Parameters<typeof readMailboxesHoldingMail>[1]

@@ -244,8 +244,8 @@ export function TabWindowSidebarHost({
       cancel()
       return
     }
-    return watchSidebarInput(cancel, (event) => {
-      if (readWorktreeListShortcut(event, true) === 'focus') {
+    return watchSidebarInput(cancel, (event, input) => {
+      if (readWorktreeListShortcut(event, input, true) === 'focus') {
         event.preventDefault()
         setFocusSource(tabIdentity)
       } else {
