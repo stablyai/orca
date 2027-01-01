@@ -1,4 +1,9 @@
-import type { AdmissionClass, AdmissionSlotKind, AdmissionWaiter } from './git-admission-state'
+import type {
+  AdmissionBudget,
+  AdmissionClass,
+  AdmissionSlotKind,
+  AdmissionWaiter
+} from './git-admission-state'
 import { CandidateHeap, type Candidate, type WaiterLane } from './git-admission-candidate-heap'
 import type { GitAdmissionTier } from '../../rpc-contract/source-control/git-admission-tier-params'
 
@@ -8,6 +13,7 @@ type SelectedWaiter = {
 }
 
 const TIERS = ['interactive', 'status', 'background'] as const
+const CLASSES = ['general', 'network', 'checkout'] as const
 const createLane = (): WaiterLane => ({
   items: [],
   head: 0,
@@ -61,7 +67,7 @@ export class GitAdmissionWaiterQueue {
   /** @internal - exposed for bounded-storage regression tests only. */
   get candidateCountForTests(): number {
     let count = 0
-    for (const admissionClass of ['general', 'network', 'checkout'] as const) {
+    for (const admissionClass of CLASSES) {
       count += this.headroomCandidates[admissionClass].size
       for (const tier of TIERS) {
         count += this.baseCandidates[admissionClass][tier].size
@@ -144,39 +150,58 @@ export class GitAdmissionWaiterQueue {
   }
 
   snapshot(): AdmissionWaiter[] {
-    return (['general', 'network', 'checkout'] as const)
-      .flatMap((admissionClass) =>
-        TIERS.flatMap((tier) => {
-          return [...this.lanes[admissionClass][tier].values()].flatMap((lane) =>
-            lane.items.slice(lane.head).filter((waiter) => waiter.state === 'queued')
-          )
-        })
-      )
-      .sort((left, right) => left.id - right.id)
+    return CLASSES.flatMap((admissionClass) =>
+      TIERS.flatMap((tier) => {
+        return [...this.lanes[admissionClass][tier].values()].flatMap((lane) =>
+          lane.items.slice(lane.head).filter((waiter) => waiter.state === 'queued')
+        )
+      })
+    ).sort((left, right) => left.id - right.id)
   }
 
   nextFitting(
     admissionClass: AdmissionClass,
     effectiveTier: (waiter: AdmissionWaiter) => number,
-    allowBase: boolean,
-    allowHeadroom: boolean,
+    budgets: ReadonlyMap<string, AdmissionBudget>,
+    maxConcurrent: number | undefined,
     abort: (waiter: AdmissionWaiter) => void
   ): SelectedWaiter | null {
-    while (true) {
-      const candidates: SelectedWaiter[] = []
-      if (allowBase) {
-        // Aging preserves order within a raw tier, so only its oldest eligible head can win.
-        for (const tier of TIERS) {
-          const candidate = this.peekValid(this.baseCandidates[admissionClass][tier], 'base')
-          if (candidate) {
-            candidates.push({ waiter: candidate.waiter, slotKind: 'base' })
-          }
+    if (maxConcurrent !== undefined) {
+      // Route budgets count the same grants as their class.
+      let active = 0
+      for (const key of CLASSES) {
+        const budget = budgets.get(key)
+        if (budget) {
+          active += budget.baseUsed + budget.headroomUsed
         }
       }
-      if (allowHeadroom) {
-        const candidate = this.peekValid(this.headroomCandidates[admissionClass], 'headroom')
-        if (candidate) {
-          candidates.push({ waiter: candidate.waiter, slotKind: 'headroom' })
+      if (active >= maxConcurrent) {
+        return null
+      }
+    }
+    // Releasing a shared slot can unblock a different class.
+    const eligibleClasses = maxConcurrent === undefined ? [admissionClass] : CLASSES
+    while (true) {
+      const candidates: SelectedWaiter[] = []
+      for (const key of eligibleClasses) {
+        const budget = budgets.get(key)
+        if (!budget) {
+          continue
+        }
+        if (budget.baseUsed < budget.baseCapacity) {
+          // Aging preserves order within a raw tier, so only its oldest eligible head can win.
+          for (const tier of TIERS) {
+            const candidate = this.peekValid(this.baseCandidates[key][tier], 'base')
+            if (candidate) {
+              candidates.push({ waiter: candidate.waiter, slotKind: 'base' })
+            }
+          }
+        }
+        if (budget.headroomUsed < budget.headroomCapacity) {
+          const candidate = this.peekValid(this.headroomCandidates[key], 'headroom')
+          if (candidate) {
+            candidates.push({ waiter: candidate.waiter, slotKind: 'headroom' })
+          }
         }
       }
       const selected = candidates.sort(

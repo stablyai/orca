@@ -1,11 +1,15 @@
 import { GitAdmissionScheduler } from '#shared/git/admission/git-admission-scheduler'
+import { isPositiveSafeInteger } from '#shared/validation/positive-safe-integer'
 import type {
   GitAdmissionGrant,
   GitAdmissionRequest
 } from '#shared/git/admission/git-admission-state'
 import { resolveGitAdmissionTier } from './git-operation-executor'
 
-let scheduler = new GitAdmissionScheduler()
+const maxConcurrent = Number(process.env.ORCA_GIT_MAX_CONCURRENCY)
+const scheduler = new GitAdmissionScheduler(
+  isPositiveSafeInteger(maxConcurrent) ? { maxConcurrent } : {}
+)
 
 export function acquireGitAdmission(request: GitAdmissionRequest): Promise<GitAdmissionGrant> {
   if (process.env.ORCA_GIT_ADMISSION_DISABLED === '1') {

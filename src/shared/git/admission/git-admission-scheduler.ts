@@ -162,12 +162,11 @@ export class GitAdmissionScheduler {
   private drain(admissionClass: AdmissionClass): void {
     while (true) {
       const now = this.config.now()
-      const globalBudget = this.ensureBudget(admissionClass)
       const selected = this.waiters.nextFitting(
         admissionClass,
         (waiter) => this.effectiveTier(waiter, now),
-        globalBudget.baseUsed < globalBudget.baseCapacity,
-        globalBudget.headroomUsed < globalBudget.headroomCapacity,
+        this.budgets,
+        this.config.maxConcurrent,
         (waiter) => this.abort(waiter)
       )
       if (!selected) {
