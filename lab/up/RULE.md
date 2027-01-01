@@ -686,3 +686,7 @@ rare (telemetry: under 0.1% of first starts after an update), so the lab is susp
 
 First one uncounted `a+b` session. It uses 20 terminals; if the load is still 1.5 or more after 3 minutes, that session ends before the new app opens and one with 10 follows. If launchd doesn't take over there, stop and report the
 step times. Only otherwise the nine counted sessions run, with the trial's number of terminals in all of them.
+
+Trial, run 53149202768, not counted. 20 terminals: load still 4.0 after 3 minutes, so it ended as planned before the new app opened. 10 terminals: load 2.3 after 3 minutes, launchd's service took over, verify 3.0 s, copy and
+signature reads under 0.25 s each. So the nine counted sessions run with 10 terminals, and the new app opens after the 3 minutes even if the load is above 1.5. One change that only records: the watch of the first start now lasts
+until the terminals are open, because the service starts later than it ended.

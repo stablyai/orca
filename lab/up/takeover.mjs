@@ -97,11 +97,12 @@ async function session(spec) {
     await o.open()
     need(o.version === from, `version ${o.version}`)
     await sleep(3000)
-    unwatch()
     await clear(o)
     for (let i = 1; i <= r.size; i++) {
       T.push(await make(o, `t${i}`))
     }
+    // Here the first service runs for certain.
+    unwatch()
     for (const t of T) {
       await send(
         o,
