@@ -5,18 +5,26 @@ import { signInGettingProgram, type MissingProgramRun } from './missing-program-
 const host = vi.hoisted(() => ({
   published: new Map<'operation', ManagedRuntimeOperation>(),
   listeners: new Set<() => void>(),
-  unanswered: new Set<'yes'>(),
+  answers: new Set<() => void>(),
+  holdAnswer: vi.fn(() => false),
   install: vi.fn<() => Promise<void>>(),
   cancel: vi.fn<(subject: unknown, id: string) => Promise<void>>(async () => {})
 }))
 vi.mock('@/runtime/hosts/installation/managed-runtime-install-status', () => ({
   installManagedRuntime: host.install,
   cancelManagedRuntimeInstall: host.cancel,
-  observeManagedRuntimeInstall: () => () => {},
-  readManagedRuntimeInstall: () =>
-    host.unanswered.size
-      ? { kind: 'unknown' }
-      : { kind: 'known', state: { operation: host.published.get('operation') ?? null } },
+  observeManagedRuntimeInstall: (_subject: unknown, onAnswered?: () => void) => {
+    if (onAnswered && host.holdAnswer()) {
+      host.answers.add(onAnswered)
+    } else {
+      onAnswered?.()
+    }
+    return () => {}
+  },
+  readManagedRuntimeInstall: () => ({
+    kind: 'known',
+    state: { operation: host.published.get('operation') ?? null }
+  }),
   subscribeManagedRuntimeInstalls: (listener: () => void) => {
     host.listeners.add(listener)
     return () => host.listeners.delete(listener)
@@ -66,7 +74,8 @@ function start(answers: ('missing' | 'ok')[]) {
 
 beforeEach(() => {
   host.published.clear()
-  host.unanswered.clear()
+  host.answers.clear()
+  host.holdAnswer.mockReturnValue(false)
   host.install.mockReset().mockImplementation(async () => {
     publish('run', 'downloading')
   })
@@ -100,16 +109,16 @@ it.each([
   ['its own', null, 1],
   ['nobody else’s', 'run', 0]
 ])('stops %s download on cancel and never signs in afterwards', async (_, running, cancels) => {
-  // A window that never watched this download hears of it only after subscribing.
-  host.unanswered.add('yes')
+  // The answer kept from an earlier look says nothing of a download started since.
+  publish('earlier', 'cancelled')
+  host.holdAnswer.mockReturnValue(true)
   const flow = start(['missing', 'ok'])
-  await vi.waitFor(() => expect(host.listeners.size).toBe(1))
-  host.unanswered.clear()
+  await vi.waitFor(() => expect(host.answers.size).toBe(1))
+  expect(host.install).not.toHaveBeenCalled()
   if (running) {
     publish(running, 'downloading')
-  } else {
-    host.listeners.forEach((listener) => listener())
   }
+  host.answers.forEach((answered) => answered())
   await vi.waitFor(() => expect(host.install).toHaveBeenCalledTimes(1))
   await vi.waitFor(() => expect(host.listeners.size).toBe(1))
   flow.controller.abort(new Error('cancelled'))
