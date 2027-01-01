@@ -741,3 +741,4 @@ KILLED START  Added before its run, asked for by the coordinator. PR #102254 at 
 
 SLOWSTART HOURLY, changed before its run, asked for by the coordinator: the hourly must also contain the merge of #102254, so that the tested app has both changes. Every judged line stays.
           What that does not show: freeze.c stops Bun within ms of its start, before Bun writes its run file. So the misses here don't reach the case #102254 fixes; its proof stays KILLED START.
+          Subject found, before the run: v1.4.330-hourly.202701012101, commit 3522ad50ca37. It contains 54678f21162a and 770cd8e695ed (#102254), and has both Bun files with their sha256.

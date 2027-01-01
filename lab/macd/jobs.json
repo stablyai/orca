@@ -1,8 +1,17 @@
 {
-  "adhoc": "1.4.330-hourly.202701011801",
+  "adhoc": "1.4.330-hourly.202701012101",
   "helper_run": "",
-  "check": [],
-  "linux": [],
-  "killed": "8d1e9b4c4b7a808307600c2f71ed66a1bea8e22f",
-  "killed_round": 2
+  "check": [
+    {
+      "os": "macos-15",
+      "part": "slow-hourly",
+      "new": "1.4.330-hourly.202701012101"
+    },
+    {
+      "os": "macos-15-intel",
+      "part": "slow-hourly",
+      "new": "1.4.330-hourly.202701012101"
+    }
+  ],
+  "linux": []
 }
