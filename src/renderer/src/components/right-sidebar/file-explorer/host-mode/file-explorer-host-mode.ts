@@ -62,7 +62,7 @@ function requireDesktopFs(): Required<
 export type HostBrowseFilter = { query: string; showDotfiles: boolean }
 
 // About 124 KB: a 1 MB/s link moves it in the time a host needs to list 100,000 entries.
-const HOST_BROWSE_PAGE_SIZE = 2_000
+export const HOST_BROWSE_PAGE_SIZE = 2_000
 
 /** A server answers with one filtered page, appended to `previous`; a local folder is listed whole. */
 export async function fetchHostDirectoryListing(

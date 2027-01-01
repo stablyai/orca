@@ -17,6 +17,7 @@ import {
 } from '#shared/file-access/host-browse-paths'
 import {
   fetchHostDirectoryListing,
+  HOST_BROWSE_PAGE_SIZE,
   hostFileToOpen,
   resolveHostEntry,
   type HostBrowseFilter,
@@ -73,6 +74,18 @@ function answersFilter(
   return (
     !listing.hasMore && listedFor.query === '' && (listedFor.showDotfiles || !filter.showDotfiles)
   )
+}
+
+/** Whether the reply to `requestedFor` will answer `filter`; only a listing of one page tells it will be whole. */
+function willAnswerFilter(
+  listing: HostDirectoryListing,
+  listedFor: HostBrowseFilter,
+  requestedFor: HostBrowseFilter,
+  filter: HostBrowseFilter
+): boolean {
+  const onePage = listing.hasMore !== false || listing.entries.length <= HOST_BROWSE_PAGE_SIZE
+  const staysWhole = onePage && answersFilter(listing, listedFor, requestedFor)
+  return answersFilter(staysWhole ? listing : { ...listing, hasMore: true }, requestedFor, filter)
 }
 
 /** Whether every folder from the workspace root down to the listed one is known to be no link. */
@@ -207,8 +220,9 @@ export function useFileExplorerHostBrowser({
       const shown = sessionRef.current?.key === sessionKey ? sessionRef.current : null
       if (shown?.listing?.resolvedPath === dirPath) {
         const { listing, listedFor } = shown
+        const filter = filterRef.current
         // Asking as before keeps a whole folder whole, whatever is typed by the time it arrives.
-        relist(answersFilter(listing, listedFor, filterRef.current) ? listedFor : filterRef.current)
+        relist(willAnswerFilter(listing, listedFor, listedFor, filter) ? listedFor : filter)
         return
       }
       // The typed filter belongs to the folder being left.
@@ -223,9 +237,9 @@ export function useFileExplorerHostBrowser({
   )
 
   const listing = current?.listing ?? null
+  const listedFor = current?.listedFor ?? filter
   const tooLarge = isRemoteFileBrowserFilterQueryTooLarge(filter.query)
-  const answered =
-    tooLarge || !current?.listing || answersFilter(current.listing, current.listedFor, filter)
+  const answered = tooLarge || !listing || answersFilter(listing, listedFor, filter)
   const incomplete = !tooLarge && (listing?.hasMore === true || !answered)
   const pendingPath = current?.pendingPath ?? null
   const leaving = pendingPath !== null && pendingPath !== listing?.resolvedPath
@@ -236,7 +250,8 @@ export function useFileExplorerHostBrowser({
     const requestedFor = requestedForRef.current
     if (
       leaving ||
-      (answered && (!listing || !requestedFor || answersFilter(listing, requestedFor, filter)))
+      (answered &&
+        (!listing || !requestedFor || willAnswerFilter(listing, listedFor, requestedFor, filter)))
     ) {
       return
     }
@@ -254,7 +269,7 @@ export function useFileExplorerHostBrowser({
       }
     }, HOST_FILTER_DEBOUNCE_MS)
     return () => clearTimeout(timer)
-  }, [answered, filter, leaving, listing, relist])
+  }, [answered, filter, leaving, listedFor, listing, relist])
 
   const loadMore = useCallback(() => {
     if (listing && incomplete && pendingPath === null) {

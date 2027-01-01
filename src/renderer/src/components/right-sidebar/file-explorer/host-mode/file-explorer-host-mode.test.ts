@@ -188,15 +188,15 @@ it('starts over when an entry moved before the cursor, which the last page canno
   expect(listing.entries).toEqual(entries)
 })
 
-it('the filter timer does not drop the answer Load more is already waiting for', async () => {
+it('a filter answer is not lost to the filter timer, nor to a late page of a clear that was undone', async () => {
   vi.useFakeTimers()
-  const found = Promise.withResolvers<void>()
+  let gate = Promise.withResolvers<void>()
   let asked = 0
   callRuntimeRpc.mockImplementation(async (_target, _method, { path, query }) => {
     if (query && ++asked > 1) {
       throw new Error('timed out')
     }
-    await (query && found.promise)
+    await (asked && gate.promise)
     const entries = [file(query || 'a')]
     return { resolvedPath: path, entries, pathFlavor: 'posix', total: 9, hasMore: !query }
   })
@@ -209,8 +209,14 @@ it('the filter timer does not drop the answer Load more is already waiting for',
   rerender({ ...filter, query: 'z' })
   act(() => result.current.loadMore())
   await act(() => vi.advanceTimersByTimeAsync(300))
-  await act(async () => found.resolve())
+  await act(async () => gate.resolve())
+  expect(result.current.listing?.entries).toEqual([file('z')])
 
+  gate = Promise.withResolvers<void>()
+  rerender(filter)
+  await act(() => vi.advanceTimersByTimeAsync(300))
+  rerender({ ...filter, query: 'z' })
+  await act(async () => gate.resolve())
   expect(result.current.listing?.entries).toEqual([file('z')])
 })
 
