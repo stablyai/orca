@@ -270,7 +270,10 @@ function PeopleList({
   ].map(sameName)
   /** Tells two people of one name apart; anyone else's is left to the Share dialog and the search. */
   const emailOfNamesake = (name: string, email: string): string =>
-    name !== email && shownNames.filter((other) => other === sameName(name)).length > 1 ? email : ''
+    sameName(name) !== sameName(email) &&
+    shownNames.filter((other) => other === sameName(name)).length > 1
+      ? email
+      : ''
   /** Only the owner's copy says for sure who never opened the bot. */
   const activityOf = ({ accountId, lastActiveAt }: Teammate): string =>
     lastActiveAt > 0

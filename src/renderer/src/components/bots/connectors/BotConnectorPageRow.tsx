@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react'
+import React, { useEffect, useId, useRef } from 'react'
 import { ChevronLeft, ChevronRight, LoaderCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -49,6 +49,8 @@ export function BotConnectorPageRow({
   // A chevron promises a page of its own; a row with another act has none.
   const opensPage = onOpen === undefined
   const openRow = opensPage ? open : onOpen
+  const secondLineId = useId()
+  const hasSecondLine = Boolean(props.fix || props.status || props.description)
   const rowButton = useRef<HTMLButtonElement>(null)
   const backButton = useRef<HTMLButtonElement>(null)
   const wasShown = useRef(false)
@@ -153,9 +155,11 @@ export function BotConnectorPageRow({
                 type="button"
                 onClick={openRow}
                 aria-label={openLabel}
+                aria-describedby={hasSecondLine ? secondLineId : undefined}
                 className={cn(
                   'flex max-w-full min-w-0 text-left text-sm outline-none after:absolute after:inset-0 after:rounded-[inherit] focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50',
-                  emphasized ? 'font-semibold' : 'font-medium'
+                  emphasized ? 'font-semibold' : 'font-medium',
+                  !opensPage && 'wrap-anywhere'
                 )}
               >
                 <RowName name={name} />
@@ -164,6 +168,7 @@ export function BotConnectorPageRow({
               <span
                 className={cn(
                   'flex max-w-full min-w-0 text-sm font-medium',
+                  !opensPage && 'wrap-anywhere',
                   muted && 'text-muted-foreground'
                 )}
               >
@@ -172,7 +177,10 @@ export function BotConnectorPageRow({
             )}
             {/* What needs the owner takes the line; its fix waits on the page. */}
             {props.fix || props.status ? (
-              <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+              <p
+                id={secondLineId}
+                className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"
+              >
                 {props.fix ? (
                   <AttentionDot />
                 ) : (
@@ -185,6 +193,7 @@ export function BotConnectorPageRow({
               </p>
             ) : props.description ? (
               <p
+                id={secondLineId}
                 className={cn(
                   'text-xs text-muted-foreground',
                   opensPage ? 'truncate' : 'wrap-anywhere'
