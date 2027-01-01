@@ -238,6 +238,21 @@ describe('Claude render gate with its simulated caret (#62583)', () => {
       expect(pane.writes.find((w) => w.data === 'ls -la')!.at - startedAt).toBeLessThan(100)
       expect(pane.writes.map((w) => w.data).join('')).toBe('\r1\rls -la\r')
     })
+    await withWatchedPane(async (pane) => {
+      pane.feed('$ claude\r\n')
+      await vi.advanceTimersByTimeAsync(7_000)
+      pane.feed(
+        '\x1b[?2004h\x1b[?2031hWARNING: Claude Code running in Bypass Permissions mode\r\n\r\n  ❯ 1. No, exit\r\n    2. Yes, I accept\r\n\r\n  Enter to confirm · Esc to cancel\r\n'
+      )
+      await vi.advanceTimersByTimeAsync(13_000)
+      pane.setForeground('bash')
+      pane.feed(`\x1b[?2004l\x1b[?2031l\r\n${'file\r\n'.repeat(40)}\x1b[?2004h$ `)
+      await pane.settleScreen()
+      expect(await settle(pane.submit('ls -la'))).toMatchObject({ accepted: true })
+      expect(await settle(pane.submit())).toMatchObject({ accepted: true })
+      expect(await settle(pane.submit('git status'))).toMatchObject({ accepted: true })
+      expect(pane.writes.map((w) => w.data).join('')).toBe('ls -la\r\rgit status\r')
+    })
   })
 
   // Catches phone, CLI and post-wake sends being refused when neither sign nor a recognised question shows.

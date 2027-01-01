@@ -96,6 +96,7 @@ export function watchLaunchComposer(
     (readyPtyId) => readyPtyId !== null || stop.signal.aborted,
     () => false
   )
+  let settled = false
   const drop = () => watches.get(ptyId) === watch && watches.delete(ptyId)
   const blocked = async () =>
     !host.showsReadySign(ptyId) && (await host.readHold(ptyId)) === 'dialog'
@@ -105,6 +106,7 @@ export function watchLaunchComposer(
       if (
         !host.showsReadySign(ptyId) &&
         (await host.readHold(ptyId)) !== 'dialog' &&
+        !settled &&
         !(await ready) &&
         (await host.readForeground(ptyId, agent)) === 'shell'
       ) {
@@ -126,5 +128,8 @@ export function watchLaunchComposer(
     }
   }
   watches.set(ptyId, watch)
-  void ready.then(async () => !(await blocked()) && drop())
+  void ready.then(async () => {
+    settled = true
+    return !(await blocked()) && drop()
+  })
 }
