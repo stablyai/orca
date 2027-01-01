@@ -1,4 +1,4 @@
-import type { FileHandle } from 'node:fs/promises'
+import { rm, type FileHandle } from 'node:fs/promises'
 import type { Store } from '../../persistence/loading-store/store'
 import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generation/execution/commit-message-agent-environment'
 import type { DownloadDestinationVersion } from '../../filesystem/downloads/filesystem-download-promotion'
@@ -18,7 +18,8 @@ export type DownloadSessionContext = {
   downloadSessions: Map<string, DownloadSession>
   closeDownloadSession: (
     transferId: string,
-    cleanupTemp: boolean
+    cleanupTemp: boolean,
+    reportFailedCleanup?: boolean
   ) => Promise<DownloadSession | null>
 }
 
@@ -40,7 +41,8 @@ export function createDownloadSessionContext(): DownloadSessionContext {
 
   const closeDownloadSession = async (
     transferId: string,
-    cleanupTemp: boolean
+    cleanupTemp: boolean,
+    reportFailedCleanup = false
   ): Promise<DownloadSession | null> => {
     const session = downloadSessions.get(transferId)
     if (!session) {
@@ -61,9 +63,11 @@ export function createDownloadSessionContext(): DownloadSessionContext {
       }
     }
     if (cleanupTemp) {
-      const { cleanupLocalTransferPath } =
-        await import('../../filesystem/downloads/filesystem-download-promotion')
-      await cleanupLocalTransferPath(session.tempPath)
+      await rm(session.tempPath, { force: true }).catch((error: unknown) => {
+        if (reportFailedCleanup) {
+          throw error
+        }
+      })
     }
     return session
   }
