@@ -3,6 +3,7 @@ import type {
   CodexRateLimitAccountsState
 } from '#shared/agent-accounts/managed-account-types'
 import type {
+  KeptChatSignIn,
   HostAccountSignInProvider,
   HostAccountSignInStatus
 } from '#shared/agent-accounts/host-account-sign-in-types'
@@ -44,6 +45,7 @@ type Attempt = {
   provider: HostAccountSignInProvider
   /** The saved account to re-authenticate; undefined adds a new one. */
   accountId: string | undefined
+  kept?: KeptChatSignIn
   /** Set once the capability check passes; Cancel before then ends the attempt here. */
   run: HostAccountSignInRun | null
   cancelRequested: boolean
@@ -61,7 +63,8 @@ function transportFor(
   owner: EnvironmentTarget,
   provider: HostAccountSignInProvider,
   pairingRevision: number | undefined,
-  pinnedRuntimeId: string | undefined
+  pinnedRuntimeId: string | undefined,
+  kept?: KeptChatSignIn
 ): HostAccountSignInTransport {
   const call = <Method extends HostSignInMethod>(
     method: Method,
@@ -76,7 +79,8 @@ function transportFor(
     })
   return {
     // Why pinned: a replacement runtime may predate re-auth and would add a second account.
-    start: (params) => call('accounts.hostSignInStart', params, CALL_TIMEOUT_MS, pinnedRuntimeId),
+    start: (params) =>
+      call('accounts.hostSignInStart', kept ?? params, CALL_TIMEOUT_MS, pinnedRuntimeId),
     wait: (params, timeoutMs) => call('accounts.hostSignInWait', params, timeoutMs),
     submitCode: (params) => call('accounts.hostSignInSubmitCode', params),
     cancel: (params) => call('accounts.hostSignInCancel', params),
@@ -88,15 +92,14 @@ function transportFor(
 
 async function follow(attempt: Attempt): Promise<HostAccountSignInStatus> {
   const pairingRevision = captureRuntimeEnvironmentRequestRevision(attempt.owner.environmentId)
+  const reauth = attempt.accountId || attempt.kept
   const proof = await runtimeEnvironmentCapabilityProof(
     attempt.owner.environmentId,
-    attempt.accountId
-      ? HOST_ACCOUNT_REAUTH_RUNTIME_CAPABILITY
-      : HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY
+    reauth ? HOST_ACCOUNT_REAUTH_RUNTIME_CAPABILITY : HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY
   )
   if (!proof.supported) {
     throw new Error(
-      attempt.accountId
+      reauth
         ? translate(
             'accounts.hostSignIn.errors.reauthUnsupported',
             'This server runs an older Orca that cannot re-authenticate accounts from here. Update Orca on that server, or remove the account and add it again.'
@@ -117,7 +120,8 @@ async function follow(attempt: Attempt): Promise<HostAccountSignInStatus> {
       attempt.owner,
       attempt.provider,
       pairingRevision,
-      attempt.accountId ? proof.runtimeId : undefined
+      reauth ? proof.runtimeId : undefined,
+      attempt.kept
     ),
     listeners.notify
   )
@@ -129,11 +133,17 @@ async function follow(attempt: Attempt): Promise<HostAccountSignInStatus> {
 function runHostAccountSignIn(
   owner: EnvironmentTarget,
   provider: HostAccountSignInProvider,
-  accountId: string | undefined
+  accountId: string | undefined,
+  kept?: KeptChatSignIn
 ): Promise<HostAccountSignInStatus> {
   const key = keyOf(owner, provider)
   const running = attempts.get(key)
-  if (running && running.accountId !== accountId) {
+  if (
+    running &&
+    (running.accountId !== accountId ||
+      running.kept?.itemId !== kept?.itemId ||
+      running.kept?.sessionId !== kept?.sessionId)
+  ) {
     return Promise.reject(
       new Error('Another sign-in is already running on this server. Finish or cancel it first.')
     )
@@ -153,6 +163,7 @@ function runHostAccountSignIn(
     owner,
     provider,
     accountId,
+    kept,
     run: null,
     cancelRequested: false,
     done: null
@@ -189,9 +200,20 @@ function runningHostAccountSignInOwner(
 /** Whether this client runs a sign-in for `provider` on `owner`, answered by the host yet or not. */
 export function hasHostAccountSignIn(
   owner: RuntimeClientTarget,
-  provider: HostAccountSignInProvider
+  provider: HostAccountSignInProvider,
+  accountId?: string
 ): boolean {
-  return owner.kind === 'environment' && attempts.has(keyOf(owner, provider))
+  const attempt = owner.kind === 'environment' && attempts.get(keyOf(owner, provider))
+  return !!attempt && (accountId === undefined || attempt.accountId === accountId)
+}
+
+export function keptSignInRunning(owner: EnvironmentTarget, kept: KeptChatSignIn) {
+  const current = attempts.get(keyOf(owner, 'claude'))?.kept
+  return current?.sessionId === kept.sessionId && current.itemId === kept.itemId
+}
+
+export function signInKeptChat(owner: EnvironmentTarget, kept: KeptChatSignIn) {
+  return runHostAccountSignIn(owner, 'claude', undefined, kept)
 }
 
 export const subscribeHostAccountSignIns = listeners.subscribe

@@ -91,6 +91,7 @@ export function useMobileSessionActionGroups(
   })
   const bulkClose = useMobileSessionBulkClose({
     route,
+    hostFeatures,
     connection,
     tabState,
     documents,

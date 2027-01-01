@@ -232,6 +232,7 @@ export function MobileNativeChatOverlayContent({
     () => ({
       hostName,
       view: 'chat' as const,
+      sessionId,
       ...(agent ? { agentName: tuiAgentDisplayName(agent) ?? agent } : {}),
       onRunInTerminal: runInTerminal,
       usageLimit,
@@ -257,6 +258,7 @@ export function MobileNativeChatOverlayContent({
     }),
     [
       hostName,
+      sessionId,
       agent,
       continuation,
       onClearSendError,

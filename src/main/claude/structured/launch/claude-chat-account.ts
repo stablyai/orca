@@ -94,10 +94,12 @@ export function keptStartFailure(
   }
   if (reason === 'claudeAccountFolderMissing' || reason === 'notSignedIn') {
     const problem = reason === 'notSignedIn' ? 'signed_out' : (chat.reason ?? 'cannot_check')
-    result.failure = agentSessionFailureFact(
-      problem === 'signed_out' ? 'notSignedIn' : 'launchPreparationFailed',
-      { keptAccount: problem, account: 'managed', detail: result.diagnostic }
-    )
+    // Older clients offer the selected account for every notSignedIn row.
+    result.failure = agentSessionFailureFact('launchPreparationFailed', {
+      keptAccount: problem,
+      account: 'managed',
+      detail: result.diagnostic
+    })
   }
 }
 

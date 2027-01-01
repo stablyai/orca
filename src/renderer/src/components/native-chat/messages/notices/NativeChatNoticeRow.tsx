@@ -418,7 +418,7 @@ export function NativeChatNoticeRow({
         plain={plainRow}
       />
     )
-  if (!orcaStop && failure?.kind === 'notSignedIn') {
+  if (!orcaStop && (failure?.kind === 'notSignedIn' || failure?.keptAccount === 'signed_out')) {
     // The fact names the failure, so an older host's longer sentence still reads as the short one;
     // words beyond the standard sentence stay under Details.
     const hostWords = nativeChatSignInHostWords(block.text, failure, agentName)
@@ -432,6 +432,7 @@ export function NativeChatNoticeRow({
     return (
       <NativeChatTranscriptSignInNotice
         agentName={agentName}
+        kept={failure.keptAccount === 'signed_out'}
         account={failure.account}
         rowId={messageId}
         fallback={row}

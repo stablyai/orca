@@ -8,6 +8,7 @@ import type { MobileNativeChatUsageLimit } from '../../status/use-mobile-native-
 /** What a notice row needs: the Orca host behind the chat (null when unnamed), the agent, and Continue for an Orca-stopped turn. */
 export type MobileNativeChatNoticeView = {
   hostName: string | null
+  sessionId?: string | null
   agentName?: string
   /** A group room has no /clear, so some notices say another way out there. */
   view?: 'chat' | 'group'

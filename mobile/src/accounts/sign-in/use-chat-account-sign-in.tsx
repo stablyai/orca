@@ -37,6 +37,8 @@ async function selectedManagedAccount(
 /** A chat notice's Sign in, and the notice row whose Sign in last finished. */
 export type ChatAccountSignIn = {
   signIn: (provider: HostAccountSignInProvider, rowId: string | undefined) => void
+  signInSaved: (accountId: string) => void
+  signInKept: (sessionId: string, itemId: string) => void
   signedInRow: string | null
 }
 
@@ -110,11 +112,31 @@ export function useChatAccountSignIn(input: {
     },
     [client, onOpenAccounts, start]
   )
+  const signInKept = useCallback(
+    (sessionId: string, itemId: string) => {
+      if (!looking.current) {
+        start({
+          provider: 'claude',
+          askedBy: itemId,
+          kept: { provider: 'claude-kept', sessionId, itemId }
+        })
+      }
+    },
+    [start]
+  )
+  const signInSaved = useCallback(
+    (accountId: string) => {
+      if (!looking.current) {
+        start({ provider: 'claude', accountId })
+      }
+    },
+    [start]
+  )
   const offered = supported && input.onPairedHost
   // Why memoized: notice rows read it through context, and a chat re-renders on every streamed token.
   const accountSignIn = useMemo(
-    () => (offered ? { signIn: signInAccount, signedInRow } : undefined),
-    [offered, signInAccount, signedInRow]
+    () => (offered ? { signIn: signInAccount, signInKept, signInSaved, signedInRow } : undefined),
+    [offered, signInAccount, signInKept, signInSaved, signedInRow]
   )
   return {
     openAccounts: onOpenAccounts,

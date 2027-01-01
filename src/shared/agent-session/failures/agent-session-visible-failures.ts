@@ -84,9 +84,10 @@ export function agentSessionUnresolvedFailureRows(
       failedSetup = false
     }
     answered ||= showsModelAnswering(item)
+    const failure =
+      body.kind === 'status' ? readWholeAgentSessionFailureFact(body.failure) : undefined
     const setupFailure =
-      body.kind === 'status' &&
-      isAgentSessionSetupFailureKind(readWholeAgentSessionFailureFact(body.failure)?.kind)
+      failure?.keptAccount === 'signed_out' || isAgentSessionSetupFailureKind(failure?.kind)
     failedSetup ||= setupFailure
     if (setupFailure || (options.sentMessages && body.kind === 'message' && body.role === 'user')) {
       rows.push(item.itemId)

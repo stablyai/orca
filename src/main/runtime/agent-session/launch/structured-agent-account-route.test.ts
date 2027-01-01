@@ -285,6 +285,7 @@ it.each([false, true])(
           await result
           await eventually(async () =>
             expect((await rig.submission(message))?.rejection).toMatchObject({
+              kind: 'launchPreparationFailed',
               keptAccount: reason
             })
           )

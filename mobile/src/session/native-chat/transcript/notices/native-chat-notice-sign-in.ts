@@ -25,7 +25,9 @@ export function nativeChatNoticeSignIn(input: {
   signedIn: boolean
 } {
   const { failure, names, lineText, failureDetail, rowId, t } = input
-  if (failure?.keptAccount === 'signed_out') {
+  const kept = failure?.keptAccount === 'signed_out'
+  const session = names.sessionId
+  if (kept && (!session || !rowId || !names.accountSignIn)) {
     const shownText = names.hostName
       ? mobileAgentSessionFailureSay(t)('keptSignIn', { host: names.hostName })
       : lineText
@@ -35,9 +37,11 @@ export function nativeChatNoticeSignIn(input: {
     failure?.account === 'managed' ? agentSessionSetupFor(names.agentName)?.agent : undefined
   const accountSignIn = names.accountSignIn
   const onHost =
-    accountSignIn && (managedAgent === 'claude' || managedAgent === 'codex')
-      ? () => accountSignIn.signIn(managedAgent, rowId)
-      : null
+    kept && session && rowId && accountSignIn
+      ? () => accountSignIn.signInKept(session, rowId)
+      : accountSignIn && (managedAgent === 'claude' || managedAgent === 'codex')
+        ? () => accountSignIn.signIn(managedAgent, rowId)
+        : null
   const command =
     failure && !onHost
       ? agentSessionSignInCommand(names.agentName, { account: failure.account, remote: true })
