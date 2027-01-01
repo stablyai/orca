@@ -25,7 +25,7 @@ import type {
 import type { SavedSessions } from '../../workspaces/session-hosts/saved-sessions-contract'
 import type { SessionTabLists } from '../publication/session-tab-lists-contract'
 
-export type HeadlessEditorTab = RuntimeMobileSessionMarkdownTab | RuntimeMobileSessionFileTab
+type HeadlessEditorTab = RuntimeMobileSessionMarkdownTab | RuntimeMobileSessionFileTab
 
 function editorWorkspace(session: WorkspaceSessionState, worktreeId: string) {
   return {

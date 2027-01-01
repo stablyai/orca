@@ -30,7 +30,7 @@ import {
 } from '../../main/skills/bundled-skill-install/bundled-skill-installation'
 import { localBundledSkillInput } from '../../main/skills/bundled-skill-install/bundled-skill-local-host'
 
-export type SkillMutationVerb = 'install' | 'update'
+type SkillMutationVerb = 'install' | 'update'
 
 const SHARED_FOLDER_ONLY = 'universal'
 

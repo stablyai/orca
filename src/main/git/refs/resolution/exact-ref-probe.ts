@@ -11,7 +11,7 @@ export type ExactRefProbeExec = (
   options?: ExactRefProbeExecOptions
 ) => Promise<{ stdout: string }>
 
-export type ExactRefProbeSetResult = {
+type ExactRefProbeSetResult = {
   presentRefs: string[]
   absentRefs: string[]
   unknownRefs: string[]

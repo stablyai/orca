@@ -95,7 +95,7 @@ export class CloudSharesSupport {
 
 /** A shares answer says the cloud takes shares; a 404 (an older cloud), a sign-out or no cloud says it
  *  doesn't; anything else (no answer, a 5xx) leaves what was known. */
-export function sharesSupported(
+function sharesSupported(
   answer: Awaited<ReturnType<SharedBotsCloud['mine']>> | null,
   known: boolean | null
 ): boolean | null {

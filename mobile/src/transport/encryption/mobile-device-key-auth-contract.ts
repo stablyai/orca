@@ -1,4 +1,4 @@
-import type { PairedE2EEClientCredential } from '../../../../src/shared/remote-runtime/relay/client/paired-e2ee-v2-physical-channel'
+import type { PairedE2EEClientCredential } from '#shared/remote-runtime/relay/client/paired-e2ee-v2-physical-channel'
 
 type MobileDeviceKeyRejectionDisposition = 'retry' | 'fallback-to-token' | 'reject'
 

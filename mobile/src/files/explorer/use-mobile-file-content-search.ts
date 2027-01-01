@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { lowerFileNameFilterText } from '../../../../src/shared/file-listing/file-name-filter-tokens'
+import { lowerFileNameFilterText } from '#shared/file-listing/file-name-filter-tokens'
 import { hostReadClient, readViewBase } from '../../query/host-read-client'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {

@@ -35,7 +35,7 @@ export type WorktreeStartupReadinessHost = {
   hasChildProcesses?: (ptyId: string) => Promise<boolean>
   subscribeToData: (ptyId: string, listener: (data: string) => void) => () => void
   readRecentOutput: (ptyId: string) => string | undefined
-  write: (ptyId: string, data: string, inputKind: TerminalInputKind) => void
+  write: (ptyId: string, data: string, inputKind: TerminalInputKind) => boolean | void
 }
 
 export type StartupFollowupPromptOptions = {
@@ -148,7 +148,7 @@ export async function waitForWorktreeStartupFollowup(
   return fail(!!lastForeground?.trim() && isShellProcess(lastForeground))
 }
 
-export type StartupDraftReadinessOptions = {
+type StartupDraftReadinessOptions = {
   timeoutMs?: number
   requireComposerMarker?: boolean
   signal?: AbortSignal
@@ -165,14 +165,17 @@ export type StartupDraftReadinessOptions = {
 export function waitForWorktreeStartupDraft(
   host: WorktreeStartupReadinessHost,
   handle: string,
-  agent: TuiAgent,
+  agent: TuiAgent | null,
   options: StartupDraftReadinessOptions = {}
 ): Promise<string | null> {
   const ptyId = host.getPtyId(handle)
   if (!ptyId || options.signal?.aborted) {
     return Promise.resolve(null)
   }
-  const signal = resolvePasteReadySignal(TUI_AGENT_CONFIG[agent], options.submit === true)
+  const signal = resolvePasteReadySignal(
+    agent ? TUI_AGENT_CONFIG[agent] : null,
+    options.submit === true
+  )
   const isShellInFront = options.isShellInFront
   return new Promise((resolve) => {
     let settled = false
@@ -312,7 +315,7 @@ export function waitForWorktreeStartupDraft(
       )
     }
     const armDeadline = (
-      ms = options.timeoutMs ?? resolveDraftPasteReadyTimeoutMs(agent)
+      ms = options.timeoutMs ?? resolveDraftPasteReadyTimeoutMs(agent ?? undefined)
     ): void => {
       hardTimer = setTimeout(onDeadline, ms)
     }

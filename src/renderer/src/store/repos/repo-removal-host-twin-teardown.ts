@@ -17,7 +17,7 @@ import {
   type RemovedHostTwinState
 } from './repo-removal-host-twin-attribution'
 
-export type RemovedHostTwins = {
+type RemovedHostTwins = {
   /** Twin ids with the hosts that still publish them. */
   twinHostIds: Map<string, ExecutionHostId[]>
   /** Per attributed host (a paired runtime's copy names its SSH host), its surfaces there. */

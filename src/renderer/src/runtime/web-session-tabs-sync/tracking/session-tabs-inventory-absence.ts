@@ -24,7 +24,7 @@ function trackedWorktreeOmissionFingerprint(
   ].join('\0')
 }
 
-export function clearTrackedWebSessionTabsInventoryAbsence(
+function clearTrackedWebSessionTabsInventoryAbsence(
   environmentId: string,
   worktreeId: string
 ): void {
@@ -32,7 +32,7 @@ export function clearTrackedWebSessionTabsInventoryAbsence(
 }
 
 /** Require two omissions for unlabeled/unverifiable censuses; a declined authority label is only visibility evidence (confirmSurfaceInventoryAbsence). */
-export function confirmTrackedWebSessionTabsInventoryAbsence(
+function confirmTrackedWebSessionTabsInventoryAbsence(
   environmentId: string,
   trackedWorktree: TrackedWebSessionTabsWorktree
 ): boolean {
@@ -57,7 +57,7 @@ export function confirmTrackedWebSessionTabsInventoryAbsence(
   return observations >= 2
 }
 
-export function isTrackedWebSessionTabsOmissionCurrent(
+function isTrackedWebSessionTabsOmissionCurrent(
   environmentId: string,
   trackedWorktree: TrackedWebSessionTabsWorktree
 ): boolean {

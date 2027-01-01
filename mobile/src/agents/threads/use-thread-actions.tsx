@@ -15,6 +15,7 @@ import type { ThreadHandlers } from './thread-row-actions'
 import type { ThreadSubject } from './thread-subject'
 import { ThreadSnoozeSheet } from './ThreadSnoozeSheet'
 import type { ThreadChange, ThreadChangeOutcome } from './use-thread-writes'
+import { failToast } from '../../components/feedback/fail-toast'
 
 type PutAsideThread = Omit<ThreadPutAsideNotice, 'at'>
 
@@ -50,7 +51,8 @@ export function useThreadActions(
         thread_close_failed: () =>
           t('agents.threads.closeFailed', 'Couldn’t close the thread’s tab.')
       }
-      showToast(
+      failToast(
+        showToast,
         outcome.refusal
           ? words[outcome.refusal]()
           : t('agents.threads.failed', 'Couldn’t update the thread.'),
@@ -200,7 +202,7 @@ export function useThreadActions(
     <>
       <ThreadSnoozeSheet
         visible={sheet === 'snooze'}
-        subtitle={asked?.workspaceName ?? ''}
+        subtitle={asked?.title ?? ''}
         onClose={() => setSheet(null)}
         onSnooze={(until) => asked && snooze(asked, until)}
       />
@@ -213,11 +215,11 @@ export function useThreadActions(
           asked?.thread.closed
             ? t(
                 'agents.threads.deleteClosed',
-                'This removes the thread from your list. Saved sessions and workspace files are kept.'
+                'This removes the thread from your list on all your devices. Saved sessions and workspace files are kept.'
               )
             : t(
                 'agents.threads.deleteOpen',
-                'This closes its tab, stops any running agent, and removes the thread from your list. Saved sessions and workspace files are kept.'
+                'This closes its tab, stops any running agent, and removes the thread from your list on all your devices. Saved sessions and workspace files are kept.'
               )
         }
         confirmLabel={t('agents.threads.delete', 'Delete thread')}

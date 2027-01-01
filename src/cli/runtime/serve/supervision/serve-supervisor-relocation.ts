@@ -28,7 +28,7 @@ export type SupervisorRelocationDeps = {
   log: (line: string) => void
 }
 
-export function serveSupervisorSnapshotRoot(userDataPath: string): string {
+function serveSupervisorSnapshotRoot(userDataPath: string): string {
   return join(userDataPath, 'serve-supervisor')
 }
 
@@ -149,7 +149,7 @@ function runsFromAppImage(appRoot: string, env: NodeJS.ProcessEnv): boolean {
 }
 
 /** A successful relocation replaces this process at the same PID and never returns. */
-export async function relocateServeSupervisor(
+async function relocateServeSupervisor(
   deps: SupervisorRelocationDeps
 ): Promise<'in-place' | 'already-relocated' | 'relocated'> {
   if (deps.env[SERVE_SUPERVISOR_APP_ROOT_ENV]) {

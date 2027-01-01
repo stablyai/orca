@@ -22,7 +22,7 @@ export type PluginGrammarWorker = {
 /** Why a grammar stopped highlighting. `stalled` and `crashed` end the engine for good. */
 export type PluginGrammarFailure = 'size' | 'stalled' | 'crashed' | 'unavailable'
 
-export type PluginGrammarOutcome =
+type PluginGrammarOutcome =
   | { ok: true; tokens: PluginGrammarTokens }
   | { ok: false; reason: PluginGrammarFailure | 'aborted' }
 

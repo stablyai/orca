@@ -41,7 +41,7 @@ export type CrossHostIndex = {
   eligiblePairedHostIds: ReadonlySet<ExecutionHostId>
 }
 
-export type BotIndex = {
+type BotIndex = {
   byHostAndId: ReadonlyMap<ExecutionHostId, ReadonlyMap<string, Bot>>
   byId: ReadonlyMap<string, readonly Bot[]>
   byHostAndLowerName: ReadonlyMap<ExecutionHostId, ReadonlyMap<string, Bot | null>>

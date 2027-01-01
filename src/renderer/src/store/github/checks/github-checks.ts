@@ -9,7 +9,7 @@ import {
 import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
 import { derivePRCheckStatus } from '#shared/source-control/checks/pr-check-status'
 
-export function normalizeBranchName(branch: string): string {
+function normalizeBranchName(branch: string): string {
   return branch.replace(/^refs\/heads\//, '')
 }
 

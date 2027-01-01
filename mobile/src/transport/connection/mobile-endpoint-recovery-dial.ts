@@ -10,7 +10,7 @@ import type { MobileEndpointSupervisorDependencies } from './mobile-endpoint-sup
 import type { MobileEndpointHysteresis } from './mobile-endpoint-hysteresis'
 import type { RelayLeaseRotationTimer } from '../relay/mobile-relay-lease-rotation-timer'
 import type { DirectReturnProbe } from '../relay/mobile-direct-return-probe'
-import type { MobileRelayEndpoint } from '../../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
+import type { MobileRelayEndpoint } from '#shared/remote-runtime/relay/mobile-relay-credential-contract'
 import type { StableLogicalRpcClient } from './stable-logical-rpc-client'
 import type { RelayRecoveryLog } from '../../diagnostics/connection/mobile-relay-recovery-log'
 

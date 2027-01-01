@@ -21,7 +21,7 @@ import {
 import type { StaleWorktreeBase } from '#shared/worktree/base-refs/stale-worktree-base'
 import { runtimePathExists } from '../catalog/runtime-worktree-filesystem'
 
-export type RuntimeLocalBaseRefRefresh = {
+type RuntimeLocalBaseRefRefresh = {
   /** Awaits the deferred refresh started before naming, if any; returns why when it failed. */
   finish: (
     checkoutExistingBranch: boolean,

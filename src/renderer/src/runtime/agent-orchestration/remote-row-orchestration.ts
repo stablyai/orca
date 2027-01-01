@@ -11,12 +11,12 @@ import { aliasKey, rowIdentities, type RowIdentities } from './orchestration-row
 import { terminalProvenance } from './terminal-provenance'
 
 type Contexts = Record<string, AgentStatusOrchestrationContext>
-export type TerminalHosts = {
+type TerminalHosts = {
   ptys: ReadonlyMap<string, string | null>
   tabs: ReadonlyMap<string, string | null>
 }
 
-export const EMPTY_REMOTE_ROWS: Contexts = Object.freeze({})
+const EMPTY_REMOTE_ROWS: Contexts = Object.freeze({})
 type RemoteRowState = Parameters<typeof rowIdentities>[0] &
   Parameters<typeof terminalProvenance>[0] &
   Partial<Pick<AppState, 'runtimeAgentOrchestrationByPaneKey' | 'remoteAgentOrchestrationByHost'>>

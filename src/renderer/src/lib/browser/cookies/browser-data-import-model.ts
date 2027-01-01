@@ -1,6 +1,5 @@
 import { isFirefoxCustomProfileId } from '#shared/browser/import/firefox-profile-labels'
 import type {
-  BrowserDataImportCategoryResults,
   BrowserImportFile,
   BrowserImportFileKind,
   BrowserDataImportSelection,
@@ -27,9 +26,7 @@ export type BrowserImportSourceOption = {
   profileDirectory: string
   directoryLabel?: string
   profileName: string
-  dropdownName?: string
   available: BrowserDataImportSelection
-  account?: string
   duplicateName?: boolean
   /** The computer it was listed on, for a paired server's import from Settings. */
   machine?: 'client' | 'remote'
@@ -70,17 +67,6 @@ export const DEFAULT_BROWSER_IMPORT_SELECTION: BrowserDataImportSelection = {
   history: true,
   extensions: false
 }
-
-export const CHROMIUM_DATA_IMPORT_FAMILIES = new Set([
-  'chrome',
-  'chromium',
-  'brave',
-  'arc',
-  'edge',
-  'comet',
-  'helium',
-  'vivaldi'
-])
 
 const COOKIES_ONLY = { cookies: true, passwords: false, history: false, extensions: false }
 
@@ -123,9 +109,7 @@ export function buildBrowserImportGroups(
         profileDirectory: profile.directory,
         directoryLabel,
         profileName: name,
-        dropdownName: profile.name,
         duplicateName: Boolean(duplicate),
-        ...(profile.account ? { account: profile.account } : {}),
         ...(machine ? { machine } : {})
       }
       seen.set(name, option)
@@ -147,56 +131,6 @@ export function effectiveImportCategories(
     cookies: Boolean(available?.cookies && selection.cookies),
     history: Boolean(available?.history && selection.history),
     extensions: Boolean(available?.extensions && selection.extensions)
-  }
-}
-
-export function resolveActiveOrcaProfileAccountEmail(state: {
-  orcaProfileAuthStatus: { cloud?: { email?: string | null } } | null
-  activeOrcaProfileId: string | null
-  orcaProfiles: readonly { id: string; cloud?: { email?: string | null } }[]
-}): string | null {
-  if (state.orcaProfileAuthStatus) {
-    return state.orcaProfileAuthStatus.cloud?.email ?? null
-  }
-  return state.orcaProfiles.find((p) => p.id === state.activeOrcaProfileId)?.cloud?.email ?? null
-}
-
-function normalizeAccountEmail(value: string | null | undefined): string | null {
-  const trimmed = value?.trim().toLowerCase()
-  return trimmed ? trimmed : null
-}
-
-export function defaultBrowserImportSourceOption(
-  browsers: readonly DetectedImportBrowser[],
-  options: readonly BrowserImportSourceOption[],
-  activeAccountEmail?: string | null
-): BrowserImportSourceOption | null {
-  const targetAccount = normalizeAccountEmail(activeAccountEmail)
-  const matches = targetAccount
-    ? options.filter((option) => normalizeAccountEmail(option.account) === targetAccount)
-    : []
-  const candidates = matches.length ? matches : options
-  const first = candidates[0]
-  if (!first) {
-    return null
-  }
-  const preferred = browsers.find((b) => b.family === first.browserFamily)?.selectedProfile
-  return (
-    candidates.find(
-      (option) =>
-        option.browserFamily === first.browserFamily && option.profileDirectory === preferred
-    ) ?? first
-  )
-}
-
-export function failedCategoriesFromResults(
-  results: BrowserDataImportCategoryResults | null
-): BrowserDataImportSelection {
-  return {
-    passwords: results?.passwords?.status === 'error',
-    cookies: results?.cookies?.status === 'error',
-    history: results?.history?.status === 'error',
-    extensions: results?.extensions?.status === 'error'
   }
 }
 

@@ -17,7 +17,7 @@ import {
   saveStructuredAgentSessionListing,
   saveStructuredAgentSessionStartReadbackListing
 } from './structured-agent-session-start-listing'
-import type { StructuredAgentSessionStartupAttempts } from './structured-agent-session-startup-attempt'
+import type { StructuredAgentSessionStartupAttempts } from './structured-agent-session-startup-deadlines'
 import {
   noteStructuredAgentSessionRuntimeOptions,
   noteStructuredAgentSessionReportedOptions
@@ -62,10 +62,7 @@ export type StructuredAgentSessionProviderStartedContext = {
 
 /** A failure is the adapter's verdict on required provider work or on this child ending before it
  *  was ready, or Orca refusing what the open answered; `stale` retires only this owner. */
-export type StructuredAgentSessionProviderStartedOutcome =
-  | 'ready'
-  | 'stale'
-  | AgentSessionStartFailure
+type StructuredAgentSessionProviderStartedOutcome = 'ready' | 'stale' | AgentSessionStartFailure
 
 export async function settleStructuredAgentSessionProviderStarted(
   context: StructuredAgentSessionProviderStartedContext,
@@ -287,10 +284,14 @@ function saveCommandSelection(
           context.sessions.get(sessionId)?.child !== child ||
           child.close ||
           childHasResetLaunchOptions(child) ||
-          input?.clientMessageId !== change.clientMessageId ||
+          !input ||
+          (input.clientMessageId !== change.clientMessageId &&
+            !input.earlier?.includes(change.clientMessageId)) ||
           !saved?.model ||
           saved.model !== previous.model ||
-          (saved.effort !== undefined && saved.effort !== previous.effort)
+          ('effort' in change.previous &&
+            saved.effort !== undefined &&
+            saved.effort !== previous.effort)
         ) {
           return
         }
@@ -357,7 +358,7 @@ export async function settleStructuredAgentSessionOptionsReported(
   if (event.catalogListing) {
     void saveStructuredAgentSessionStartReadbackListing(context, event, event.catalogListing)
   }
-  await noteStructuredAgentSessionReportedOptions(
+  const committed = await noteStructuredAgentSessionReportedOptions(
     context,
     event.sessionId,
     event.fence,
@@ -368,6 +369,8 @@ export async function settleStructuredAgentSessionOptionsReported(
     if (context.sessions.get(event.sessionId)?.child === child) {
       context.publishStatus?.(event.sessionId)
     }
+  } else if (committed && context.sessions.get(event.sessionId)?.child === child) {
+    context.publishStatus?.(event.sessionId)
   }
   return undefined
 }

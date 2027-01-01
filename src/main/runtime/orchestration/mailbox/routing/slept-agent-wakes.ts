@@ -22,7 +22,7 @@ type TerminalWaitOptions = {
   signal?: AbortSignal
 }
 
-export type SleptAgentWakesHost = {
+type SleptAgentWakesHost = {
   readonly identity: TerminalIdentitySource
   readonly agents: Pick<SleptAgentPanes, 'paneForHandle' | 'wokenPtyId' | 'paneState'>
   readonly resumer: SleptPaneResumer

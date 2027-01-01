@@ -206,7 +206,7 @@ export function workspaceLayoutFrameBuildPatch(
 
 /** What one flush builds; a `rebound` workspace whose bindings only a build shows joins `workspaceBuilt`.
  *  Rebound workspaces' tab title changes land in `titles`. */
-export type LayoutFrameFlushBuilds = {
+type LayoutFrameFlushBuilds = {
   fullBuilt: readonly string[]
   workspaceBuilt: string[]
   rebound: readonly string[]

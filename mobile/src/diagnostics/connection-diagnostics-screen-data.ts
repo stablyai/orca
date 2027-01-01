@@ -12,7 +12,7 @@ export type DiagnosticsHostSelection = {
   routeKey?: DiagnosticsRouteKey
 }
 
-export type DiagnosticsSubmissionState = 'sending' | 'sent' | 'failed'
+export type DiagnosticsSubmissionState = 'sending' | 'sent'
 export type DiagnosticsSubmissionStates = Readonly<Record<string, DiagnosticsSubmissionState>>
 
 function selectDiagnosticsHostId(

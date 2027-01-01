@@ -1,11 +1,14 @@
 // @vitest-environment happy-dom
 import { act, renderHook } from '@testing-library/react'
+import { Terminal } from '@xterm/xterm'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION,
   RUNTIME_PROTOCOL_VERSION
 } from '#shared/remote-runtime/protocol/protocol-version'
 import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import { readTerminalComposerDraft } from '@/components/terminal-pane/chat/terminal-composer-draft-read'
+import { resolveNativeChatLaunchDraftSend } from '../../drafts/native-chat-launch-draft-send'
 import { useNativeChatPendingDelivery } from '../../session/terminal/delivery/use-native-chat-pending-delivery'
 import { useNativeChatSendLifecycle } from '../../session/terminal/send/use-native-chat-send-lifecycle'
 import { useNativeChatPtyComposerSend } from './use-native-chat-pty-composer-send'
@@ -127,4 +130,38 @@ it('marks a message when the core dies with its text in flight and never resends
   expect(pending.map((entry) => entry.text)).toEqual([MESSAGE])
   expect(notices.get(`pending:${pending[0]!.id}`)).toEqual({ text: expect.any(String) })
   expect(chat.typed).toEqual([MESSAGE])
+})
+
+it('refuses a send over a scrolled terminal draft that no clear can empty', async () => {
+  const terminal = new Terminal({ cols: 80, rows: 40, allowProposedApi: true })
+  const clearFor = async (lines: number, seed?: string, launchDraftResolved = false) => {
+    const draft = Array.from({ length: lines }, (_, index) => `line ${index + 1}`).join('\r\n  ')
+    const written = Promise.withResolvers<void>()
+    terminal.write(
+      `\x1b[H\x1b[2J─── ↑ 1 more ${'─'.repeat(67)}\r\n  \x1b7${draft}\r\n─── ↓ 2 more ${'─'.repeat(67)}\x1b8`,
+      written.resolve
+    )
+    await vi.advanceTimersByTimeAsync(50)
+    await written.promise
+    expect(readTerminalComposerDraft(terminal)).toBeNull()
+    return resolveNativeChatLaunchDraftSend({
+      launchDraft: seed === undefined ? null : { agent: 'claude', text: seed },
+      launchDraftResolved,
+      agent: 'claude',
+      readInputLine: (options) => readTerminalComposerDraft(terminal, options)
+    }).sendOptions.clearInput
+  }
+  try {
+    expect(await clearFor(13)).toBeNull()
+    expect(await clearFor(10)).toHaveLength(58)
+    // Orca's own unsent launch prompt is one line here, however many rows it wraps to.
+    const wrapped = Array.from({ length: 20 }, (_, index) => `line ${index + 1}`).join(' ')
+    expect(await clearFor(13, wrapped)).toHaveLength(34)
+    expect(await clearFor(13, wrapped, true)).toBeNull()
+    // The person typed more into it, so the seed no longer tells how much there is to clear.
+    expect(await clearFor(13, 'line 1')).toBeNull()
+    expect(await clearFor(13, 'line\n'.repeat(15))).toBeNull()
+  } finally {
+    terminal.dispose()
+  }
 })

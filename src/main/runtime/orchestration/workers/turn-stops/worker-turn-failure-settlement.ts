@@ -33,13 +33,13 @@ import {
   type WorkerTurnStopReportDeps
 } from './worker-turn-stop-report'
 
-export type WorkerTurnFailure = {
+type WorkerTurnFailure = {
   from: string
   turnKey: string
   requestError: WorkerRequestError
   startFailed?: boolean
 }
-export type TurnFailureSettlement = 'settled' | 'refused' | 'failed'
+type TurnFailureSettlement = 'settled' | 'refused' | 'failed'
 const SUBJECT = 'Worker failed on an error'
 class NotSettled extends Error {}
 

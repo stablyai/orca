@@ -14,7 +14,7 @@ const PRINT_HOLD_MS = 5 * 60_000
 const PRINT_MAX_BYTES = 256 * 1024 * 1024
 
 /** A device streaming a server page that saves what its own input makes the page print. */
-export type BrowserPrintViewer = {
+type BrowserPrintViewer = {
   pairedDeviceId: string
   print: (event: BrowserScreencastPrintResult) => void
 }

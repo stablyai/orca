@@ -12,6 +12,8 @@ export type NativeChatPendingSend = {
   recovery?: true
   /** The same text was sent again after this failed, so it never claims a row. */
   superseded?: true
+  /** A card cut this send off after its Enter had left. Only the notice reads it, never the matching. */
+  mayHaveArrived?: { since: number; shown?: true }
   /** Sent into a working turn from outside the chat, so no transcript row bounds it. */
   outsideChat?: true
   /** When a write's acknowledgment was lost, so a remount keeps the original hold deadline. */
@@ -42,10 +44,10 @@ export type NativeChatPendingSend = {
   claimedGluedRowIds?: readonly string[]
 }
 
-export function rejectNativeChatPendingSend(
-  entries: NativeChatPendingSend[],
+export function rejectNativeChatPendingSend<T extends NativeChatPendingSend>(
+  entries: T[],
   id: string
-): NativeChatPendingSend[] {
+): T[] {
   const index = entries.findIndex((entry) => entry.id === id)
   const failed = entries[index]
   if (!failed || failed.delivery === 'rejected') {

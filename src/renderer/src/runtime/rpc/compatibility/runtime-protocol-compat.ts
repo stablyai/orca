@@ -6,7 +6,7 @@ import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime
 /** Marker on the compat-gate block error. Tagged as a `.code` on a plain Error
  *  (not a subclass) so the gate keeps throwing an `Error` — its other consumer,
  *  the runtime-environment switch flow, reads only `.message` and is unaffected. */
-export const RUNTIME_COMPAT_BLOCK_CODE = 'runtime_compat_block'
+const RUNTIME_COMPAT_BLOCK_CODE = 'runtime_compat_block'
 
 /** True when `error` is the protocol-compat block thrown by
  *  `assertRuntimeStatusCompatible` (vs a transient transport/timeout error). */

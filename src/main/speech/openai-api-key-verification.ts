@@ -1,3 +1,4 @@
+import { liveElectronSyncEncryptionAvailable } from '../credentials/electron-sync-secret-sealing'
 import { saveOpenAiSpeechApiKey } from './openai-api-key-store'
 import { OPENAI_TRANSCRIPTION_URL } from './cloud-transcription-target'
 import { assertTeamAllowsCloudVoice } from './voice-team-policy'
@@ -18,11 +19,12 @@ const KEY_CHECK_TIMEOUT_MS = 10_000
 /** Refuses keys OpenAI rejects for transcription; offline or other failures still save, as before. */
 export async function saveVerifiedOpenAiSpeechApiKey(apiKey: string): Promise<void> {
   assertTeamAllowsCloudVoice()
+  const available = await liveElectronSyncEncryptionAvailable()
   const trimmed = apiKey.trim()
   if (trimmed) {
     await rejectUnauthorizedKey(OPENAI_TRANSCRIPTION_URL, trimmed, 'OpenAI')
   }
-  await saveOpenAiSpeechApiKey(apiKey)
+  await saveOpenAiSpeechApiKey(apiKey, available)
 }
 
 /** Same check against the provider's own endpoint, which also catches a wrong base URL. */
@@ -30,10 +32,11 @@ export async function saveVerifiedOpenAiCompatibleSpeechProvider(
   input: OpenAiCompatibleSpeechProvider
 ): Promise<void> {
   assertTeamAllowsCloudVoice()
-  const provider = await resolveOpenAiCompatibleSpeechProviderInput(input)
+  const available = await liveElectronSyncEncryptionAvailable()
+  const provider = await resolveOpenAiCompatibleSpeechProviderInput(input, available)
   const url = openAiCompatibleTranscriptionUrl(provider.baseUrl)
   await rejectUnauthorizedKey(url, provider.apiKey, new URL(url).host)
-  await saveOpenAiCompatibleSpeechProvider(provider)
+  await saveOpenAiCompatibleSpeechProvider(provider, available)
 }
 
 async function rejectUnauthorizedKey(url: string, apiKey: string, label: string): Promise<void> {

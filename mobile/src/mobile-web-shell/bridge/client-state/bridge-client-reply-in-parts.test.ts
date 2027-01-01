@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   RUNTIME_RPC_STAGED_REPLY_PART_CHARS,
   RuntimeRpcReadStagedReplyParamsSchema
-} from '../../../../../src/shared/remote-runtime/rpc/runtime-rpc-staged-reply'
+} from '#shared/remote-runtime/rpc/runtime-rpc-staged-reply'
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
 import type { SendRequestOptions } from '../../../transport/rpc/unvalidated-rpc-request-port'
 import { LogicalClientCutoverError } from '../../../transport/connection/logical-client-cutover-error'

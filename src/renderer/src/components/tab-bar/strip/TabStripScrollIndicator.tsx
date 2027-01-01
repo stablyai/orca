@@ -219,6 +219,7 @@ export function TabStripScrollIndicator({
     <div
       ref={trackRef}
       data-testid="tab-strip-scroll-indicator"
+      data-floating-terminal-no-drag=""
       data-orca-history-swipe-ignore={disabled ? undefined : ''}
       style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
       className={`absolute inset-x-0 bottom-0 z-[12] select-none transition-[height,background-color,opacity] duration-150 ease-out ${

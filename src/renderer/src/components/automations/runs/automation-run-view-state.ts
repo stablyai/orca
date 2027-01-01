@@ -113,19 +113,8 @@ export function getAutomationRunViewState({
     }
   }
 
-  if (run.workspaceId && workspaceExists && hasTerminalIdentity) {
-    return {
-      availability: 'terminal',
-      actionLabel: translate('auto.components.automations.runViewState.viewRun', 'View run'),
-      statusLabel: translate(
-        'auto.components.automations.runViewState.terminalUnavailable',
-        'Run terminal is unavailable.'
-      ),
-      canOpen: true
-    }
-  }
-
   // Why: a run that never dispatched left no agent to resume; opening seeds an empty shell (STA-10103).
+  // Dispatched runs with stale terminal refs open the workspace, matching post-retention behavior.
   if (run.workspaceId && workspaceExists && run.dispatchedAt !== null) {
     return {
       availability: 'workspace',
@@ -136,6 +125,18 @@ export function getAutomationRunViewState({
       statusLabel: translate(
         'auto.components.automations.runViewState.workspaceAvailable',
         'Workspace is available.'
+      ),
+      canOpen: true
+    }
+  }
+
+  if (run.workspaceId && workspaceExists && hasTerminalIdentity) {
+    return {
+      availability: 'terminal',
+      actionLabel: translate('auto.components.automations.runViewState.viewRun', 'View run'),
+      statusLabel: translate(
+        'auto.components.automations.runViewState.terminalUnavailable',
+        'Run terminal is unavailable.'
       ),
       canOpen: true
     }

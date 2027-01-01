@@ -15,6 +15,8 @@ import type { WslHostDistroCandidate } from './wsl-host-distro-list'
 import type { WslHostConnector } from './wsl-host-connector-contract'
 import { noteWslHostUserAction } from './wsl-host-user-actions'
 import { forgetWslHostKeptForPeers, recordWslHostKeptForPeers } from './wsl-host-kept-for-peers'
+import { wslHostQuotedCommand } from './wsl-host-quoted-command'
+import { isSshExecTimeout } from '../../ssh/remote-exec/remote-exec-command'
 import { stopAsHostAccount } from './wsl-host-account-migration'
 import { WslDistroStoppedMeanwhileError } from '../orcad/connection/wsl-orcad-connection-errors'
 import { WslDistroReplacedError } from '../orcad/wsl-orcad-replaced-distro'
@@ -74,7 +76,11 @@ export async function removeWslHostServer(
                 ...wslHostServerStopReason('serverIdentityReset'),
                 forgotten: true
               }
-            : { stopped: false, verdict: 'unverifiable', reason: errorMessage(error) }
+            : {
+                stopped: false,
+                verdict: 'unverifiable',
+                ...(rawCommandStopReason(error, name) ?? { reason: errorMessage(error) })
+              }
         }
       )
     }
@@ -102,6 +108,22 @@ export async function removeWslHostServer(
     verdict: serverStop.verdict ?? 'unverifiable'
   })
   return { serverStop: { ...serverStop, kept: true }, removed: false }
+}
+
+/** Short words for a stop that failed in a guest command; the log keeps the whole error. */
+function rawCommandStopReason(
+  error: unknown,
+  distro: string
+): ReturnType<typeof wslHostServerStopReason> | null {
+  const command = wslHostQuotedCommand(error)
+  if (!command) {
+    return null
+  }
+  console.warn(`[wsl] Stopping the server of ${distro} for its Remove failed:`, error)
+  return wslHostServerStopReason(
+    isSshExecTimeout(command) ? 'removeCommandUnanswered' : 'removeCommandFailed',
+    { distro }
+  )
 }
 
 /** A repeated Remove drops the host only when Orca couldn't reach it, never past proven live work. */

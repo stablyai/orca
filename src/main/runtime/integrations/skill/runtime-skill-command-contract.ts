@@ -43,7 +43,15 @@ import type {
   BundledSkillPlan,
   LocalBundledSkillPlanRequest
 } from '#shared/skills/bundled/bundled-skill-plan'
-export type RuntimeSkillCommandSurface = {
+import type { RuntimeSkillCommands } from './runtime-skill-command-surface'
+
+/** Picked from the class, so go-to-definition on the service reaches the method. */
+export type RuntimeSkillCommandSurface = Pick<
+  RuntimeSkillCommands,
+  keyof RuntimeSkillCommandContract
+>
+
+export type RuntimeSkillCommandContract = {
   setSkillCloudService(service: SkillCloudService): void
   assertAgentSkillSharingAllowed(): void
   publishDiscoveredSkillsFromAgent(

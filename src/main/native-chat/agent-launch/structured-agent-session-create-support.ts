@@ -36,7 +36,7 @@ export function resolveStructuredAgentSessionCreateSupport(input: {
   return { supported: true }
 }
 
-export type StructuredAgentSessionCreateSupportCheck = 'location' | 'installed-agent'
+type StructuredAgentSessionCreateSupportCheck = 'location' | 'installed-agent'
 
 /** Log the failing check once per terminal fallback; omit paths and environment values. */
 export function warnStructuredAgentSessionCreateUnsupported(

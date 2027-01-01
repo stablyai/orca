@@ -188,7 +188,7 @@ export function selectListedWslMovedChatWorkspaces(
   )
 }
 
-export type WslMovedWorkspaceSurface = { id: string; path: string }
+type WslMovedWorkspaceSurface = { id: string; path: string }
 
 /**
  * The workbench mounts only catalog workspaces, so a moved one needs its own surface to show its

@@ -140,7 +140,7 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
     justifyContent: 'center',
     gap: spacing.xs,
     paddingHorizontal: spacing.sm,
-    borderRadius: radii.control
+    borderRadius: radii.button
   },
   card: {
     minHeight: MIN_TOUCH_TARGET
@@ -173,6 +173,8 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
     paddingLeft: 0,
     gap: 6
   },
+  // A card still being sent has no grip yet; its text must not move when it gets one.
+  gripSlot: { width: 18 + 2 * spacing.xs },
   divided: {
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.composerBorder
@@ -265,6 +267,6 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
   },
   // The lit row's Send fills like the composer's primary (orca #40820).
   litAction: {
-    backgroundColor: colors.surfaceBright
+    backgroundColor: colors.accentBlue
   }
 }))

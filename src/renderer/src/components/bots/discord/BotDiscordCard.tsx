@@ -10,7 +10,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { readBots, setBotConnection, updateBot, useBots } from '@/lib/bot-catalog'
 import { isSameBot } from '@/lib/bot-hosts'
 import { botDiscordCalls } from '@/lib/bot-connector-host-calls'
-import { refreshBotDiscord, useBotDiscord } from '@/lib/bot-discord-state'
+import { refreshBotDiscord, useBotDiscord } from '@/lib/bots/connectors/bot-discord-state'
 import { useMaySetBotConnection } from '@/lib/bot-host-status'
 import {
   botDiscordServers,
@@ -133,7 +133,7 @@ export function BotDiscordCard(p: {
         : keepConnected
           ? t(
               'bots.discord.connection.removeSharedNote',
-              'People in {{server}} can no longer ask {{name}}, and its Discord people and roles here are cleared. Your account stays connected in {{server}}; disconnect it in Settings › Discord if no other computer uses it.',
+              'People in {{server}} can no longer ask {{name}}, and its Discord people and roles here are cleared. Your account stays connected in {{server}}; disconnect it in Settings › Bots › Discord if no other computer uses it.',
               vars
             )
           : t(
@@ -168,7 +168,7 @@ export function BotDiscordCard(p: {
         toast.error(
           t(
             'bots.discord.connection.disconnectRetryHint',
-            '{{error}} You can retry disconnecting {{server}} in Settings › Discord.',
+            '{{error}} You can retry disconnecting {{server}} in Settings › Bots › Discord.',
             { error, server: place }
           )
         )

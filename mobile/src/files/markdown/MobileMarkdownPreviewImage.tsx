@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import { Image, Pressable, Text, View } from 'react-native'
-import { classifyRemoteChatImageUrl } from '../../../../src/shared/native-chat/media/remote-chat-image-url'
+import { classifyRemoteChatImageUrl } from '#shared/native-chat/media/remote-chat-image-url'
 import { MarkdownTableContext } from '../../components/markdown/blocks/MobileMarkdownEdgeFadeScroll'
 import { MobileMarkdownRemoteImageGate } from '../../components/markdown/blocks/MobileMarkdownRemoteImageGate'
 import { ImageFadeIn } from '../../components/motion/ImageFadeIn'

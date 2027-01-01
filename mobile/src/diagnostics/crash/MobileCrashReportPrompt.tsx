@@ -256,7 +256,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     marginHorizontal: spacing.lg,
     marginBottom: spacing.md,
     padding: spacing.md,
-    borderRadius: radii.surface,
+    borderRadius: radii.group,
     borderWidth: 1,
     borderColor: colors.borderSubtle,
     backgroundColor: colors.sheetGroup

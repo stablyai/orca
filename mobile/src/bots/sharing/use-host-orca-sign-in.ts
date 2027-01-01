@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import * as z from 'zod'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { isOrcaCloudSignInPage } from '../../../../src/shared/orca-account-server-sign-in'
+import { isOrcaCloudSignInPage } from '#shared/orca-account-server-sign-in'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'

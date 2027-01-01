@@ -13,7 +13,7 @@ import {
   saveNotificationDeliveryPreferences,
   type NotificationDeliveryPreferences
 } from './delivery-policy/notification-delivery-preferences'
-import { NOTIFICATIONS_REMOTE_PUSH_RUNTIME_CAPABILITY as NOTIFICATIONS_REMOTE_PUSH_CAPABILITY } from '../../../src/shared/remote-runtime/protocol/mobile-runtime-capabilities'
+import { NOTIFICATIONS_REMOTE_PUSH_RUNTIME_CAPABILITY as NOTIFICATIONS_REMOTE_PUSH_CAPABILITY } from '#shared/remote-runtime/protocol/mobile-runtime-capabilities'
 import type { UnvalidatedRpcRequestPort } from '../transport/rpc/unvalidated-rpc-request-port'
 import { startRuntimeCapabilityProbe } from '../transport/connection/runtime-capability-probe'
 import {
@@ -293,7 +293,7 @@ export async function setNotificationDeliveryPreferences(
   value: NotificationDeliveryPreferences
 ): Promise<void> {
   await saveConsent(() => saveNotificationDeliveryPreferences(value))
-  await reconcileAllHosts()
+  void reconcileAllHosts()
 }
 
 // Offline hosts retain the registration until unpaired or its mobile-use lease expires.

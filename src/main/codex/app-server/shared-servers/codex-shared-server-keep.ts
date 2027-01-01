@@ -39,7 +39,7 @@ const FORGETTABLE_ON_HAND_BACK = [
 ]
 
 /** What the keep side reads of its server. */
-export type CodexKeptServer = {
+type CodexKeptServer = {
   readonly leases: Set<CodexSharedServerLease>
   readonly router: CodexSharedServerRouter
   readonly physicalConnection: CodexAppServerConnection | null

@@ -14,7 +14,7 @@ export function isPtyIdMintedForAnotherWorkspace(ptyId: string, worktreeId: stri
   )
 }
 
-export type PaneBinding = { worktreeId: string; tabId: string; leafId: string; ptyId: string }
+type PaneBinding = { worktreeId: string; tabId: string; leafId: string; ptyId: string }
 
 /** Every pane `session` binds to a terminal minted for another workspace. */
 export function panesBoundToAnotherWorkspace(session: WorkspaceSessionState): PaneBinding[] {

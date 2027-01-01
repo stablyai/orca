@@ -10,7 +10,7 @@ import {
 } from './regional-rehome-safety.js'
 import type { CellAdmissionState } from '../../cell/admission/cell-admission-selector.js'
 import type { RelayDatabase, SqlRow } from '../../database/database.js'
-import type { RegionalRehomeSafetySnapshot } from '../../observability/relay-observability.js'
+import type { RegionalRehomeSafetySnapshot } from '../../observability/relay-runtime-observer.js'
 
 export type RegionalRehomeFleetSafety = RegionalRehomeSafetySnapshot & {
   requiredCells: number

@@ -24,7 +24,7 @@ import {
 import { handleGlobalSessionInventoryEvent } from './global-session-inventory-event'
 import type { VisibilityResumeCoordinator } from '../visibility-resume/visibility-resume-coordinator'
 
-export type GlobalSessionEventArgs = {
+type GlobalSessionEventArgs = {
   environmentId: string
   expectedEnvironmentConnectionGeneration: number
   expectedEnvironmentPairingRevision?: number

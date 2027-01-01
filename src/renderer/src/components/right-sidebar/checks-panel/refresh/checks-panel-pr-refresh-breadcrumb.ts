@@ -1,4 +1,3 @@
-import '@/diagnostics/crash-reporting/crash-diagnostics'
 import { recordRendererCrashBreadcrumb } from '../../../../diagnostics/crash-reporting/crash-breadcrumb-recorder'
 import {
   getGitHubPRRefreshStateExpiryAt,

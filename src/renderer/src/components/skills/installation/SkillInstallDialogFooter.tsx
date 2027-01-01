@@ -65,7 +65,7 @@ export function SkillInstallDialogFooter({
           type="button"
           disabled={busy || hostBlocked || (scope === 'workspace' && !workspace)}
           onClick={() => onInstall()}
-          className="w-32"
+          className="min-w-32"
         >
           {busy ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
           {busy

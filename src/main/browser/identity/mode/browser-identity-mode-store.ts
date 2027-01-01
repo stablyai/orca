@@ -73,7 +73,7 @@ function requireModeStore(): BrowserIdentityModeStore {
   return modeStore
 }
 
-export function getBrowserIdentityModeSnapshot(): BrowserIdentityModeSnapshot {
+function getBrowserIdentityModeSnapshot(): BrowserIdentityModeSnapshot {
   return requireModeStore().snapshot
 }
 

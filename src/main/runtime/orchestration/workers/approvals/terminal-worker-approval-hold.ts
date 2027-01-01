@@ -92,7 +92,7 @@ export function recordHoldDialogWarning(
 }
 
 /** Claude lets only a person at its terminal allow this prompt. */
-export function holdIsPersonOnly(
+function holdIsPersonOnly(
   hold: Pick<TerminalWorkerApprovalHold, 'summary' | 'redactedAcrossLines'>
 ): boolean {
   return hold.redactedAcrossLines === true || HOOKS_CANNOT_APPROVE.test(hold.summary.reason ?? '')

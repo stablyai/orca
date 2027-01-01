@@ -7,14 +7,19 @@ const PUPPET_LOCATION_SUFFIX_REGEX = /, line: (\d+)(?:, column: (\d+))?\)/y
 // Tcl appends `(file "path" line 12)` to a failing command; only that label names the script.
 const TCL_FILE_PREFIX = '(file "'
 const TCL_LINE_SUFFIX_REGEX = /" line (\d+)\)/y
+// Robot Framework prints `Error in file 'path' on line 12: message`.
+// Why its whole wording: `'a.json' on line 12 of b.ts` names a line of b.ts.
+const ROBOT_FILE_PREFIX = "Error in file '"
+const ROBOT_LINE_SUFFIX_REGEX = /' on line (\d+):/y
 // gdb breakpoints and BSD/MSVC assert print `file a.c, line 12.`
 const FILE_PREFIX = 'file '
 const FILE_LINE_SUFFIX_REGEX = /, line (\d+)(?!\w)/y
-// Erlang's shell, escript and EUnit print `in function a:foo/1 (src/a.erl, line 12)`.
-// Why the extension check: `(notes.txt, line 3)` in prose is not a stack frame.
-const ERLANG_FILE_PREFIX = '('
-const ERLANG_PATH_REGEX = /\.(?:erl|hrl|escript)$/i
-const ERLANG_LINE_SUFFIX_REGEX = /, line (\d+)\)/y
+// Erlang's shell, escript and EUnit print `in function a:foo/1 (src/a.erl, line 12)`,
+// and a Python syntax error on one line ends in `(app.py, line 2)`.
+// Why the extension check: `(notes.txt, line 3)` in prose is not an error location.
+const PAREN_FILE_PREFIX = '('
+const PAREN_FILE_PATH_REGEX = /\.(?:erl|hrl|escript|pyw?)$/i
+const PAREN_FILE_LINE_SUFFIX_REGEX = /, line (\d+)\)/y
 
 function withLocationInFileLabel(
   link: ParsedTerminalFileLink,
@@ -43,12 +48,13 @@ export function withFileLabelLocation(
     PUPPET_LOCATION_SUFFIX_REGEX
   )
   resolved = withLocationInFileLabel(resolved, lineText, TCL_FILE_PREFIX, TCL_LINE_SUFFIX_REGEX)
-  if (ERLANG_PATH_REGEX.test(link.pathText)) {
+  resolved = withLocationInFileLabel(resolved, lineText, ROBOT_FILE_PREFIX, ROBOT_LINE_SUFFIX_REGEX)
+  if (PAREN_FILE_PATH_REGEX.test(link.pathText)) {
     resolved = withLocationInFileLabel(
       resolved,
       lineText,
-      ERLANG_FILE_PREFIX,
-      ERLANG_LINE_SUFFIX_REGEX
+      PAREN_FILE_PREFIX,
+      PAREN_FILE_LINE_SUFFIX_REGEX
     )
   }
   // `profile a.c, line 3` ends in `file ` without being a `file` label.

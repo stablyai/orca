@@ -7,7 +7,7 @@ import {
   type WindowsDriveMount
 } from '../../../wsl/filesystem/wsl-guest-drive-mountinfo'
 
-export type WslHostWindowsDriveGuardDeps = {
+type WslHostWindowsDriveGuardDeps = {
   isWslHost: () => boolean
   readMounts: () => Promise<readonly WindowsDriveMount[]>
   realpath: (path: string) => Promise<string>

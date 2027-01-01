@@ -1,9 +1,9 @@
 import { useCallback, useContext, useEffect, useRef, useState } from 'react'
-import type { NativeChatToolResultBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatToolResultBlock } from '#shared/native-chat/native-chat-types'
 import {
   nativeChatToolFullPayload,
   nativeChatToolOutputPartialSizes
-} from '../../../../../../src/shared/native-chat/tools/native-chat-tool-output'
+} from '#shared/native-chat/tools/native-chat-tool-output'
 import type { MobileNativeChatVisualSource } from '../../visual/mobile-native-chat-visual-read'
 import {
   MobileNativeChatItemSourceContext,

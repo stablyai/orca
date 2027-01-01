@@ -377,7 +377,7 @@ export const BOT_TEAMS_METHODS = [
     ): Promise<RpcResultByMethod['bots.teams.people']> =>
       lookUp(context, (client) => client.teamsPeople(botId, companyId, query))
   }),
-  // "It's me": links the person who pressed it in Teams to this Orca's own account.
+  // "Link Orca account": links the person who pressed it in Teams to this Orca's own account.
   defineMethod({
     name: 'bots.teams.linkMe',
     permission: 'accounts-admin',

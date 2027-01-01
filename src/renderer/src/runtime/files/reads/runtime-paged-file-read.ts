@@ -44,7 +44,7 @@ export type RendererRuntimeFilePreviewResult = RuntimeFilePreviewResult & {
   binaryBytes?: Uint8Array<ArrayBuffer>
 }
 
-export type PagedRemoteFileRead =
+type PagedRemoteFileRead =
   | { kind: 'ok'; bytes: Uint8Array<ArrayBuffer> }
   // An older host without files.stat/files.readChunk: the caller keeps its one-reply error.
   | { kind: 'unsupported' }
@@ -97,7 +97,7 @@ export function assertStillWanted(isWanted: (() => boolean) | undefined): void {
 }
 
 /** Host calls for one file; a paired web client binds them to its own session. */
-export type ChunkedFileReader = {
+type ChunkedFileReader = {
   stat: () => Promise<RuntimeFileSnapshot>
   readChunk: (offset: number, length: number) => Promise<RuntimeFileReadChunkResult>
 }

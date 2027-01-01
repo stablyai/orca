@@ -27,7 +27,7 @@ import type {
   WorktreeSetupLaunch
 } from '#shared/worktree/creation/launch-types'
 
-export type DirectWorkItemWindowLaunchOutcome = {
+type DirectWorkItemWindowLaunchOutcome = {
   readonly ok: boolean
   readonly message?: string
 }
@@ -154,6 +154,7 @@ export function launchPreparedDirectWorkItemInWindow(args: {
     return { ok: false, message: workspaceActivationErrorMessage() }
   }
   const ok = routing.finishDirectWorkItemPrompt({
+    worktreeId: args.worktreeId,
     primaryTabId: activation.primaryTabId,
     effectiveAgent: args.effectiveAgent,
     promptDelivery: args.promptDelivery,

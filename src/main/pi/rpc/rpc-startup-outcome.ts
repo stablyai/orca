@@ -9,7 +9,7 @@ import { JsonlRpcResponseError } from '../../jsonl-rpc/peer-reply'
 
 /** Pi declares no temporary startup answers. Only its process's own exit, once its output
  *  drained, leaves a start unanswered; a closed stream alone proves no exit. */
-export const piStartupAnswer: AgentSessionStartAnswer = (cause) => {
+const piStartupAnswer: AgentSessionStartAnswer = (cause) => {
   if (cause instanceof JsonlRpcResponseError) {
     return 'final'
   }

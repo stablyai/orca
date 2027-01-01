@@ -106,7 +106,7 @@ export async function catchUpPlugins(
     const { installManagedAgentHooks } = await import('./managed-agent-hook-controls')
     await installManagedAgentHooks(getSettings(), {
       agents,
-      birthProof: true,
+      waitingPanesOnly: true,
       shouldContinue: allowed
     })
   }

@@ -23,7 +23,7 @@ import {
 
 type HostedReviewDependencies = ConstructorParameters<typeof LazyRuntimeHostedReviewCommands>[0]
 
-export type RuntimeReviewCommandHost = {
+type RuntimeReviewCommandHost = {
   getStore: () => RuntimeStore | null
   resolveRepo: (selector: RuntimeRepoSelector) => Promise<Repo>
   getLocalGitArgs: (repo: Repo) => [] | [LocalProjectGhExecOptions]

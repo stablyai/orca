@@ -1,4 +1,4 @@
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import type { MobileNativeChatTurnRow } from '../projection/use-mobile-native-chat-row-props'
 import {
   clearSavedMobileNativeChatHeights,
@@ -48,6 +48,7 @@ type RowDisclosure = Pick<
   | 'turnDiff'
   | 'workRun'
   | 'rowGap'
+  | 'keptOpen'
 > &
   Partial<Pick<MobileNativeChatTurnRow, 'withoutMeta' | 'effectPlace'>>
 

@@ -43,7 +43,7 @@ export function sleepLayoutCommandRun(
 }
 
 /** Main's restored-pane starter: the pane's terminal, or null once main no longer holds it. */
-export type LayoutPaneStart = (pane: RestoredPane) => Promise<StartedPty | null>
+type LayoutPaneStart = (pane: RestoredPane) => Promise<StartedPty | null>
 
 const STARTING_COMMANDS: ReadonlySet<LayoutCommand['type']> = new Set([
   'startPane',
@@ -83,7 +83,7 @@ export type OrphanPtyStopHost = {
   clearPtyStopRequest(ptyId: string): void
 }
 
-export type OrphanPtyStopTarget = {
+type OrphanPtyStopTarget = {
   ptyId: string
   worktreeId: string
   incarnationId?: string | null

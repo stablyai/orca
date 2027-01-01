@@ -10,6 +10,7 @@ import {
 } from '#shared/execution-host/execution-host'
 import { folderWorkspaceKey, parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
+import { listOwnProjectGroups } from '#shared/folder-workspaces/folder-project-group-lookup'
 import { getFolderWorkspaceHostId } from '#shared/folder-workspaces/folder-workspace-host-id'
 import { catalogOwnsHost } from '../project-groups/project-group-owner-routing'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
@@ -79,6 +80,14 @@ function createFolderWorkspaceHostResolver(
     hostByGroupId ??= createFolderWorkspaceHostIndex(projectGroups)
     return getFolderWorkspaceHostIdFromIndex(workspace, hostByGroupId)
   }
+}
+
+/** The host of a row this app lists itself. Its groups alone may name it: a paired computer set up from
+ *  a copy of this app's data has a group with the same id. */
+export function createLocalFolderWorkspaceHostResolver(
+  projectGroups: readonly ProjectGroup[]
+): (workspace: FolderWorkspace) => ExecutionHostId {
+  return createFolderWorkspaceHostResolver(listOwnProjectGroups(projectGroups))
 }
 
 function getFolderWorkspaceHostIdentity(
@@ -232,7 +241,7 @@ export async function fetchFolderWorkspaceCatalogForTarget(
             reuseRecentCompatibilityFailure: true
           })
         ).folderWorkspaces
-  const resolveOwnHostId = createFolderWorkspaceHostResolver(projectGroups)
+  const resolveOwnHostId = createLocalFolderWorkspaceHostResolver(projectGroups)
   const ownedFolderWorkspaces = fetchedFolderWorkspaces.map((row) =>
     adoptFromEndpoint(target, { kind: 'folderWorkspace', row, resolveOwnHostId })
   )

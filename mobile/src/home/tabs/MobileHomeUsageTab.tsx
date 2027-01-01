@@ -38,10 +38,10 @@ import { useHomeTabComputer } from './MobileHomeTabComputer'
 import { useHomeTabHost } from './home-tab-host'
 import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
 import { mobileHomeUsageStylesSheet } from './mobile-home-usage-styles'
-import { cliLoginLabel } from '../../../../src/shared/agent-accounts/cli-login-label'
-import { getManagedAccountPrimaryLabel } from '../../../../src/shared/agent-accounts/managed-account-display-names'
-import { usageAfterReset } from '../../../../src/shared/agent-usage/display/usage-after-reset'
-import { getProviderDisplayName } from '../../../../src/shared/agent-usage/display/usage-provider-windows'
+import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
+import { getManagedAccountPrimaryLabel } from '#shared/agent-accounts/managed-account-display-names'
+import { usageAfterReset } from '#shared/agent-usage/display/usage-after-reset'
+import { getProviderDisplayName } from '#shared/agent-usage/display/usage-provider-windows'
 
 function formatUpdatedLabel(
   updatedAt: number | null,

@@ -104,7 +104,7 @@ function call(
               target.kind === 'environment' &&
               !status?.capabilities?.includes(requiredCapability)
             ) {
-              throw new Error('host_lacks_scoped_slack_remove')
+              throw new Error('host_lacks_capability')
             }
             return params
           }
@@ -122,7 +122,6 @@ export function botSlackCalls(hostId: ExecutionHostId) {
     saveGrant: (args: { refreshToken: string }) => call(hostId, 'bots.slack.saveGrant', args),
     /** Without a team, the bot's first workspace; `teams` lists every one, from a newer cloud. */
     state: (args: { botId: string; teamId?: string }) => call(hostId, 'bots.slack.state', args),
-    ownerSignInOffered: () => call(hostId, 'bots.slack.ownerSignInOffered'),
     setUpApp: (args: SlackSetUpArgs) => call(hostId, 'bots.slack.setUpApp', args),
     setUpAppForAccount: (args: SlackSetUpArgs & { expectedAccountId: string }) =>
       callRuntimeRpc(botHostTarget(hostId), BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD, args).catch(
@@ -180,6 +179,20 @@ export function botGitHubCalls(hostId: ExecutionHostId) {
     unlink: (args: { userId?: string } = {}) => call(hostId, 'bots.github.unlink', args),
     setDefaultBot: (args: { botId: string | null; userId?: string }) =>
       call(hostId, 'bots.github.setDefaultBot', args)
+  }
+}
+
+/** Connecting an account to one bot; each call fails as the host's refusal or its absence does. */
+export function botGitHubConnectCalls(hostId: ExecutionHostId, botId: string) {
+  const target = botHostTarget(hostId)
+  return {
+    start: () => callRuntimeRpc(target, 'bots.github.connectAccount', { botId }),
+    state: (connectId: string) => callRuntimeRpc(target, 'bots.github.connectState', { connectId }),
+    use: (connectId: string) => callRuntimeRpc(target, 'bots.github.useAccount', { connectId }),
+    cancel: (connectId: string) =>
+      callRuntimeRpc(target, 'bots.github.cancelConnect', { connectId }),
+    disconnect: (login: string) =>
+      callRuntimeRpc(target, 'bots.github.disconnectAccount', { botId, login })
   }
 }
 

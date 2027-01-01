@@ -49,7 +49,8 @@ export function useAutomationSearchSelection({
   selectedRowKey,
   selectedExternalKey,
   selectAutomationRow,
-  selectExternalKey
+  selectExternalKey,
+  onAutoSelect
 }: {
   searchActive: boolean
   /** Final display order, after sort and grouping. */
@@ -59,6 +60,8 @@ export function useAutomationSearchSelection({
   selectedExternalKey: string | null
   selectAutomationRow: (rowKey: string | null) => void
   selectExternalKey: (externalKey: string | null) => void
+  /** Called just before search replaces a selection that left the results. */
+  onAutoSelect?: () => void
 }): void {
   useEffect(() => {
     if (!searchActive) {
@@ -71,6 +74,7 @@ export function useAutomationSearchSelection({
     if (!first) {
       return
     }
+    onAutoSelect?.()
     if (first.kind === 'local') {
       if (selectedExternalKey !== null) {
         selectExternalKey(null)
@@ -88,6 +92,7 @@ export function useAutomationSearchSelection({
     visibleItems,
     selectAutomationRow,
     selectExternalKey,
+    onAutoSelect,
     selectedExternalKey,
     selectedRowKey
   ])

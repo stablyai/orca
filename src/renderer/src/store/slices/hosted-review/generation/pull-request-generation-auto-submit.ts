@@ -14,7 +14,7 @@ type ResolvableRecord = Pick<
   Pick<Partial<PullRequestGenerationRecord>, 'context'>
 
 /** Agent may mark unfinished work Draft, but must never undo the user’s Draft choice and silently open a ready review. */
-export function resolveGeneratedDraft(
+function resolveGeneratedDraft(
   { seed, seedFieldRevisions }: Omit<ResolvableRecord, 'autoSubmit'>,
   result: PullRequestGenerationFields
 ): boolean {

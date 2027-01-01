@@ -16,7 +16,7 @@ import { collectHostTwinPurgeScopes } from './purge/host-twin-purge-scopes'
 import { noteTextTooLargeToKeep } from './removed-workspace-unsaved-files'
 
 /** Characters of missing workspaces' texts a window keeps in its saved session. */
-export const MISSING_WORKSPACE_TEXT_LIMIT = 16 * 1024 * 1024
+const MISSING_WORKSPACE_TEXT_LIMIT = 16 * 1024 * 1024
 
 const offeredInNotice = new WeakSet<object>()
 

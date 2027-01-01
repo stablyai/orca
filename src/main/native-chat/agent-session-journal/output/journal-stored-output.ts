@@ -291,7 +291,7 @@ export function hydrateJournalItemOutput<T extends AgentJournalRenderItem>(
   return result.status === 'hydrated' ? result.item : item
 }
 
-export type BoundedStoredOutputHydration<T extends AgentJournalRenderItem> =
+type BoundedStoredOutputHydration<T extends AgentJournalRenderItem> =
   | { status: 'hydrated'; item: T }
   | { status: 'exceeds-bound' }
   | { status: 'unreadable'; item: T }

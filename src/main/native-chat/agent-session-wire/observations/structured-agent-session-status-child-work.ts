@@ -8,9 +8,9 @@ import { structuredChildWorkLegacyTasks } from '#shared/agent-session/background
 import { structuredRunningChildWork } from '#shared/agent-status/child-work/agent-child-work-listing'
 
 /** Summary readers show minute-level staleness; index-wise comparison requires stable insertion order. */
-export const SUMMARY_CHILD_CLOCK_TOLERANCE_MS = 60_000
+const SUMMARY_CHILD_CLOCK_TOLERANCE_MS = 60_000
 
-export type StructuredStatusChildWork = {
+type StructuredStatusChildWork = {
   children?: AgentChildWorkView[]
   backgroundTasks?: AgentSessionBackgroundTask[]
 }

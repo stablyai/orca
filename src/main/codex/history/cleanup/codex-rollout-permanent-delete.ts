@@ -20,7 +20,11 @@ import type { RolloutHistoryMode } from './codex-rollout-history-base-header'
 import { createCodexRolloutHistoryReferences } from './codex-rollout-history-references'
 import type { CodexRolloutHistoryReferences } from './codex-rollout-history-references-contract'
 import { codexRolloutHistoryCachePath } from './codex-rollout-history-references-client'
-import { resolveProtectedRoots, type RolloutHomes } from './codex-rollout-protected-roots'
+import {
+  resolveProtectedRoots,
+  wslDistroRoot,
+  type RolloutHomes
+} from './codex-rollout-protected-roots'
 import {
   createBackfillUnlinkGuard,
   referencedByChild,
@@ -46,9 +50,9 @@ import { reconcileAndUnlinkRollout } from './codex-rollout-reconcile-unlink'
 
 export { createCodexRolloutDeleteKeptCounts, type CodexRolloutDeleteKeptCounts }
 
-export type DeleteResult = RolloutDeleteTotals
+type DeleteResult = RolloutDeleteTotals
 
-export type CodexRolloutDeleteOptions = {
+type CodexRolloutDeleteOptions = {
   referenceScope?: 'workspace' | 'backfill'
   writerLocks?: CodexWriterLockSession
   reconciler?: CodexRolloutStateReconciler
@@ -56,6 +60,10 @@ export type CodexRolloutDeleteOptions = {
   kept?: CodexRolloutDeleteKeptCounts
   signal?: AbortSignal
 }
+
+/** A fork in the import folder keeps its original too, unless reading it could boot a WSL distro. */
+const importedHomes = ({ protectedRoots }: RolloutHomes): string[] =>
+  protectedRoots.filter((root) => !wslDistroRoot(root))
 
 type DeleteOutcome = 'done' | { waitOn: RolloutWaitKey }
 
@@ -109,7 +117,7 @@ async function deleteRollout(
     }
     const references = ctx.historyModes.get(rolloutId) === 'legacy' ? null : ctx.references
     if (references) {
-      if (!(await references.scan(homes))) {
+      if (!(await references.scan(homes, importedHomes(listed)))) {
         const reasons = (await references.getIncompleteReasons?.()) ?? []
         if (reasons.includes('emptyPlainWithCompressedSibling')) {
           ctx.kept.emptyPlainWithCompressedSibling += 1
@@ -149,7 +157,14 @@ async function deleteRollout(
       return 'done'
     }
     const unlinkGuard = references?.refresh
-      ? createBackfillUnlinkGuard(references, homes, rolloutId, threadId, ctx.stillAllowed)
+      ? createBackfillUnlinkGuard(
+          references,
+          homes,
+          importedHomes(listed),
+          rolloutId,
+          threadId,
+          ctx.stillAllowed
+        )
       : undefined
     if (!unlinkGuard && !(await ctx.stillAllowed())) {
       ctx.kept.stillAllowedFalse += 1
@@ -223,14 +238,13 @@ export async function deleteCodexRolloutsPermanently(
   let ownedReferences: CodexRolloutHistoryReferences | null = null
 
   try {
-    const initialHomes: readonly string[] = await listHomes()
-      .then(({ homes }) => homes)
-      .catch((error: unknown) => {
-        if (error instanceof Error && error.name === 'AbortError') {
-          throw error
-        }
-        return []
-      })
+    const initial: RolloutHomes = await listHomes().catch((error: unknown) => {
+      if (error instanceof Error && error.name === 'AbortError') {
+        throw error
+      }
+      return { homes: [], protectedRoots: [] }
+    })
+    const initialHomes = initial.homes
     if (initialHomes.length > 0) {
       const sweepIds = targets.flatMap((target) => extractCodexLockIds(target.filePath))
       await writerLocks.prepare(initialHomes, sweepIds, options.signal)
@@ -239,6 +253,7 @@ export async function deleteCodexRolloutsPermanently(
       referenceScope,
       targets,
       homes: initialHomes,
+      imported: importedHomes(initial),
       historyModes,
       sweepReferences,
       isOpen: async (homes, filePath) => {

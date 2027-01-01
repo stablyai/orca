@@ -109,7 +109,7 @@ function remoteWorkspaceNotificationOwner(
     : null
 }
 
-export type TerminalNotificationOwnerOptions = {
+type TerminalNotificationOwnerOptions = {
   /** Allow unbound/foreign remote terminals to fall back to the workspace's remote host for notification muting. */
   allowRemoteWorkspaceFallback?: boolean
 }

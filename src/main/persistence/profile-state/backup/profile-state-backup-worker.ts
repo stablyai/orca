@@ -14,7 +14,7 @@ import { isPlainRecord } from '#shared/validation/plain-record'
 const WORKER_FILENAME = 'profile-state-backup-worker-entry.js'
 const BACKUP_TIMEOUT_MS = 10 * 60_000
 
-export function resolveProfileStateBackupWorkerPath(moduleDir = __dirname): string {
+function resolveProfileStateBackupWorkerPath(moduleDir = __dirname): string {
   const entry = resolveWorkerThreadEntryPath(currentWorkerEntryLayout(moduleDir), WORKER_FILENAME)
   // Rollup can place this launcher in a shared chunk beside the worker entries.
   return [entry, join(dirname(entry), '..', WORKER_FILENAME)].find(existsSync) ?? entry

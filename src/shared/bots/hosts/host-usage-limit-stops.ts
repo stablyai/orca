@@ -4,7 +4,7 @@ import type { AgentSessionStatusSnapshot } from '../../agent-session/view/agent-
 import { usageLimitStops, type NamedUsageLimitStop } from '../core/bot-usage-limit-stop'
 
 /** A host's status feed, the desktop's or the phone's. */
-type UsageLimitStopFeed = {
+export type UsageLimitStopFeed = {
   getSnapshot: () => AgentSessionStatusSnapshot
   /** `change`: the sessions an update touched; null or absent when it doesn't say. */
   subscribe: (listener: (change?: ReadonlySet<string> | null) => void) => () => void

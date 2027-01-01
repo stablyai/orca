@@ -89,7 +89,7 @@ export function terminalRowsBySurface(
   return rows
 }
 
-export type TerminalLayoutLeaf = { leafId: string; offTree: boolean }
+type TerminalLayoutLeaf = { leafId: string; offTree: boolean }
 
 export function terminalLayoutLeafIds(
   layout: TerminalLayoutSnapshot | null | undefined

@@ -1,6 +1,6 @@
 import { AlertTriangle, CircleCheck } from 'lucide-react-native'
-import type { AgentCliUpdateRun } from '../../../../../../src/shared/agent-launch/installation/agent-cli-update-runs'
-import type { AgentSessionHostStatusPresentation } from '../../../../../../src/shared/agent-session/view/agent-session-host-status-rows'
+import type { AgentCliUpdateRun } from '#shared/agent-launch/installation/agent-cli-update-runs'
+import type { AgentSessionHostStatusPresentation } from '#shared/agent-session/view/agent-session-host-status-rows'
 import { useHostAgentCliUpdates } from '../../../../host-screen/identity/updates/host-agent-cli-updates'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MobileNativeChatQuietNotice } from './MobileNativeChatQuietNotice'

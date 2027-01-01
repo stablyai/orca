@@ -67,7 +67,7 @@ export const TEXT_GENERATION_FAILURE_COPY = {
     'Agent "{{agent}}" does not support dictation cleanup. Supported agents: {{agents}}, or Custom command.',
   noModelForAgent: 'No model is available for {{label}}.',
   planCustomCommandEmpty:
-    'Custom command is empty. Add one in Settings → Git → AI Commit Messages.',
+    'Custom command is empty. Add one in Settings → Git & review → Source Control AI defaults.',
   planAgentUnsupported: 'Agent "{{agent}}" does not support AI commit messages.',
   planModelUnavailable: 'Model "{{model}}" is not available for {{label}}.',
   planModelWithoutThinking: 'Model "{{model}}" does not support a thinking effort level.',

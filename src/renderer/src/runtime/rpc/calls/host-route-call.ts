@@ -15,7 +15,7 @@ import {
 import { translate } from '@/i18n/i18n'
 
 /** The host behind the route changed while the call was in flight; it may or may not have run. */
-export class HostRouteUnverifiableError extends Error {
+class HostRouteUnverifiableError extends Error {
   readonly verdict = 'unverifiable'
   constructor(readonly method: string) {
     super(

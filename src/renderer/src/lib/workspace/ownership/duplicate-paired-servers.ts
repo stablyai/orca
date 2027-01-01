@@ -18,7 +18,7 @@ type DuplicateServerEnvironment = Pick<
 
 type WorkspaceOwnerRow = { id: string; hostId?: string; runtimeOwnerEnvironmentId?: string }
 
-export type DuplicateServerState = {
+type DuplicateServerState = {
   runtimeEnvironments?: readonly DuplicateServerEnvironment[]
   worktreesByRepo?: Record<string, readonly WorkspaceOwnerRow[]>
   detectedWorktreesByRepo?: Record<string, { worktrees: readonly WorkspaceOwnerRow[] }>
@@ -121,7 +121,7 @@ function workspacePublishers(
 }
 
 /** Name twins only if every publisher shares one server host key and one target; removing a twin must actually resolve the ambiguity. */
-export function findDuplicatePairedServersForWorkspace(
+function findDuplicatePairedServersForWorkspace(
   state: DuplicateServerState,
   workspaceId: string
 ): [string, string] | null {

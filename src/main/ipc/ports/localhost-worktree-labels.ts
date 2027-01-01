@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import { URL } from 'node:url'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import {
@@ -16,7 +15,7 @@ import {
 
 export function registerLocalhostWorktreeLabelHandlers(
   store: Store,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   ipc.handle(
     'localhostWorktreeLabels:register',

@@ -99,7 +99,7 @@ export function isFolderWorkspacePathError(message: string): boolean {
 }
 
 /** Maps a main-process folder path error code to user-facing copy, or null for anything else. */
-export function getFolderWorkspacePathErrorCopy(message: string): {
+function getFolderWorkspacePathErrorCopy(message: string): {
   title: string
   description: string
 } | null {
@@ -158,7 +158,7 @@ export function getFolderWorkspacePathErrorCopy(message: string): {
   }
 }
 
-export function humanizeFolderWorkspacePathError(message: string): string {
+function humanizeFolderWorkspacePathError(message: string): string {
   const copy = getFolderWorkspacePathErrorCopy(message)
   return copy
     ? message.replace(FOLDER_WORKSPACE_PATH_ERROR_PATTERN, (_match, prefix: string) =>

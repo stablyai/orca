@@ -5,7 +5,7 @@ import { I18nProvider } from '../i18n/I18nProvider'
 import type { ComponentFixture } from './component-fixture'
 import { errorMessage } from '#shared/errors/error-message'
 
-export type ComponentFixtureState = 'loading' | 'ready' | 'error'
+type ComponentFixtureState = 'loading' | 'ready' | 'error'
 
 const FRAME_ID = 'component-fixture-frame'
 const CLIP_PADDING_PX = 8

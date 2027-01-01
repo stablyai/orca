@@ -39,7 +39,7 @@ export type ServedSshRuntimeChannelState = Omit<
   activeWorkspaceExecutionHostId?: ExecutionHostId | null
 }
 
-export type ServedSshRuntimeChannel = {
+type ServedSshRuntimeChannel = {
   runtimeEnvironmentId: string
   worktreeId: string
   worktreePath: string | null

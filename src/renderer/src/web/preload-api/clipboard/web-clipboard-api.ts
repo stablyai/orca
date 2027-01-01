@@ -26,11 +26,11 @@ import { blobToBase64, convertImageBlobToPng } from '@/lib/clipboard/images/imag
 import { copyClipboardTextViaExecCommand } from './web-clipboard-copy-fallback'
 import { callRuntimeEnvelope, callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 
-export const CLIPBOARD_IMAGE_UPLOAD_CHUNK_BASE64_CHARS = 512 * 1024
+const CLIPBOARD_IMAGE_UPLOAD_CHUNK_BASE64_CHARS = 512 * 1024
 
-export const CLIPBOARD_IMAGE_SAVE_TIMEOUT_MS = 30_000
+const CLIPBOARD_IMAGE_SAVE_TIMEOUT_MS = 30_000
 
-export function assertClipboardImageBlobWithinLimit(blob: Blob): void {
+function assertClipboardImageBlobWithinLimit(blob: Blob): void {
   assertClipboardImageByteLengthWithinLimit(blob.size)
 }
 

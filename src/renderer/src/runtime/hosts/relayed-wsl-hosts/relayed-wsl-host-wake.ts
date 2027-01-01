@@ -81,7 +81,7 @@ const RELIST_AFTER_WAKE_TIMEOUT_MS = 15_000
 // Between list reads while the machine's socket to the woken host reconnects.
 const RELIST_AFTER_WAKE_PAUSE_MS = 1_000
 
-export type RelayedWslHostUserActWake = 'not-asleep' | 'woken' | 'wake-failed'
+type RelayedWslHostUserActWake = 'not-asleep' | 'woken' | 'wake-failed'
 
 /** A person's act (New Terminal, a host command, a resume) on a host its machine stopped idle and
  *  can wake now: wake it, then read its machine's list until that machine relays to it again (or

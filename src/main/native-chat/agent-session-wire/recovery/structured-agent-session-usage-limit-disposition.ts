@@ -1,9 +1,13 @@
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type {
   HostUsageLimitCut,
   MigratedUsageLimitCutRead,
   SwitchReset
 } from './structured-agent-session-usage-limit-chain'
 import {
+  attemptIdentity,
+  matchesUsageLimitReply,
+  usageLimitReplyTurns,
   isEligibleSwitchChain,
   switchFreeIdentity,
   USAGE_LIMIT_CONTINUE_CHAIN_LIMIT
@@ -43,6 +47,48 @@ export function cutPredatesProviderSwitch(
     cut?.fence !== undefined &&
     cut.fence < record.providerSwitchedAtFence
   )
+}
+
+/** True once a person moved the chat off the model that hit the limit. A one-off message model, a
+ *  reported default or an agent's own change leaves no pick, so mail still waits. */
+export function cutPredatesModelSwitch(
+  record: Pick<AgentSessionRecord, 'options' | 'lastModelPick'> | null | undefined,
+  cut: Pick<HostUsageLimitCut, 'model' | 'turnStartedAt' | 'turnEndedAt'> | null | undefined
+): boolean {
+  const model = record?.options?.model
+  const pick = record?.lastModelPick
+  const since = cut?.turnStartedAt ?? cut?.turnEndedAt
+  return (
+    model !== undefined &&
+    since !== undefined &&
+    pick?.toModel === model &&
+    pick.changedBy.at > since &&
+    model !== (cut?.model ?? pick.fromModel)
+  )
+}
+
+/** A person's model pick gives the scheduled continue one try per chain before the reset, unless the
+ *  limit covers every model or the account's reading shows no room. */
+export function usageLimitContinueReadiness(
+  store: Pick<UsageLimitContinueDeps['host']['store'], 'getRecord'>,
+  holds: UsageLimitAccountHolds,
+  attempts: ReadonlyMap<string, UsageLimitContinueAttempt>,
+  id: string,
+  cut: HostUsageLimitCut & { resetsAt: number },
+  now: number,
+  sweep?: { retryAt: number }
+): ReturnType<UsageLimitAccountHolds['readiness']> {
+  const readiness = holds.readiness(id, cut, now, sweep)
+  return readiness !== 'queue_or_busy' &&
+    !cut.signedOut &&
+    !cut.switchOnly &&
+    cut.chain === 0 &&
+    !attempts.get(id)?.count &&
+    !wholeAccountStillSpent(cut, now) &&
+    !holds.readsSpent(id, now) &&
+    cutPredatesModelSwitch(store.getRecord(id), cut)
+    ? 'ready'
+    : readiness
 }
 
 /** Filters out cuts superseded by an in-chat harness switch. */
@@ -110,7 +156,7 @@ export function waitingForManualContinue(
     cut.turnEndedAt &&
     cut.turnEndedAt <= floor &&
     (cut.resetFromSwitch || (cut.resetsAt ?? Infinity) > deps.now()) &&
-    holds.isSwitchedMove(id, cut)
+    holds.movesAccount(id, cut)
   )
 }
 
@@ -169,7 +215,7 @@ export function usageLimitCutDisposition(facts: {
   const { cut, attempt } = facts
   if (
     !cut ||
-    cut.turnItemId !== facts.turnItemId ||
+    !matchesUsageLimitReply(cut, facts.turnItemId) ||
     !facts.continuable ||
     cut.chain >= USAGE_LIMIT_CONTINUE_CHAIN_LIMIT ||
     cancelsCut(facts.cancel, cut) ||
@@ -186,14 +232,16 @@ export type UsageLimitContinueAttempt = {
   unconfirmed?: boolean
 }
 
-function isUsageLimitAttemptExhausted(
+export const canRetryUsageLimitAttempt = (attempt?: UsageLimitContinueAttempt) =>
+  !attempt?.unconfirmed && (attempt?.count ?? 0) < 5
+
+export function isUsageLimitAttemptExhausted(
   cut: HostUsageLimitCut,
   attempt: UsageLimitContinueAttempt | undefined
 ): boolean {
   return (
     cut.chain >= USAGE_LIMIT_CONTINUE_CHAIN_LIMIT ||
-    (attempt?.identity === switchFreeIdentity(cut) &&
-      (attempt.count >= 5 || attempt.unconfirmed === true))
+    (attempt?.identity === attemptIdentity(cut) && !canRetryUsageLimitAttempt(attempt))
   )
 }
 
@@ -245,33 +293,51 @@ export function resolvePublishedUsageLimitState(args: {
     : published
 }
 
+export function usageLimitCutStanding(
+  host: UsageLimitContinueDeps['host'],
+  id: string,
+  cut: HostUsageLimitCut & SwitchReset,
+  record = host.store.getRecord(id)
+): boolean {
+  return (
+    cut.chain < USAGE_LIMIT_CONTINUE_CHAIN_LIMIT &&
+    host.usageLimitAutoContinue?.isEnabled(record?.provider) === true &&
+    host.ephemeralSession?.(id) !== true &&
+    record?.location.executionHostId === host.store.hostId &&
+    host.usageLimitAutoContinue?.isSupersededRun?.(id, cut.turnEndedAt) !== true &&
+    isUsageLimitChatOpen(host.store, id) &&
+    !cancelsCut(record?.usageLimitContinueCancel, cut)
+  )
+}
+
 export function readUsageLimitCutDispositionForController(
   id: string,
   turnItemId: string,
   deps: UsageLimitContinueDeps,
   cold: UsageLimitColdCuts,
   holds: UsageLimitAccountHolds,
-  attempts: ReadonlyMap<string, UsageLimitContinueAttempt>
-): Promise<UsageLimitCutDisposition> {
+  attempts: ReadonlyMap<string, UsageLimitContinueAttempt>,
+  switching: (id: string, cut: HostUsageLimitCut) => boolean
+): Promise<{ disposition: UsageLimitCutDisposition; turnItemId: string }> {
   return cold.read(id, true, 'fresh').then((raw) => {
     const record = deps.host.store.getRecord(id)
     const active = activeUsageLimitCut(record, raw)
+    if (active?.signedOut && matchesUsageLimitReply(active, turnItemId) && switching(id, active)) {
+      return { disposition: 'pending', turnItemId: active.turnItemId }
+    }
     const cut = active && !active.signedOut ? active : null
     const attempt = attempts.get(id)
-    return usageLimitCutDisposition({
+    const disposition = usageLimitCutDisposition({
       cut,
       turnItemId,
       continuable:
         cut !== null &&
-        deps.host.usageLimitAutoContinue?.isEnabled(record?.provider) === true &&
-        deps.host.ephemeralSession?.(id) !== true &&
-        holds.schedulable(id, cut, deps.now()) &&
-        record?.location.executionHostId === deps.host.store.hostId &&
-        deps.host.usageLimitAutoContinue?.isSupersededRun?.(id, cut.turnEndedAt) !== true &&
-        isUsageLimitChatOpen(deps.host.store, id),
+        usageLimitCutStanding(deps.host, id, cut, record) &&
+        holds.schedulable(id, cut, deps.now()),
       cancel: record?.usageLimitContinueCancel,
       attempt: cut && attempt?.identity === switchFreeIdentity(cut) ? attempt : undefined
     })
+    return { disposition, turnItemId: cut ? usageLimitReplyTurns(cut).turnId : turnItemId }
   })
 }
 

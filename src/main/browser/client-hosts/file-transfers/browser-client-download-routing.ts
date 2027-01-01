@@ -37,7 +37,7 @@ export type BrowserClientDownloadRouter = {
   route(input: BrowserClientDownloadRouteInput): BrowserClientDownloadRouteOutcome
 }
 
-export type BrowserClientDownloadDecision =
+type BrowserClientDownloadDecision =
   | { kind: 'remote'; route: BrowserClientDownloadRoute }
   /** Ordinary guest or a legacy host without the file channel. */
   | { kind: 'local' }

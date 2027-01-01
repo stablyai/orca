@@ -8,12 +8,12 @@ import type {
 // Row-owned recovery survives remount disposal that erased module-map budgets (b5cfc6ca). Pending attempts block repeats; observed failure refuses the same reason until a new trigger.
 
 // Breadcrumb-emitting backstop for loops the outcome gate misses.
-export const MAX_RECOVERIES_PER_WINDOW = 3
+const MAX_RECOVERIES_PER_WINDOW = 3
 export const RECOVERY_WINDOW_MS = 5 * 60_000
 // Coalesce concurrent detectors so later ones cannot remount mid-reattach.
 export const RECOVERY_COOLDOWN_MS = 15_000
 // Expire unreported attempts so panes without settlement cannot wedge recovery forever.
-export const RECOVERY_SETTLEMENT_TIMEOUT_MS = 31_000
+const RECOVERY_SETTLEMENT_TIMEOUT_MS = 31_000
 
 /** Host evidence respects the pane cap. Backend restarts use their own backoff and spend no pane attempts. */
 export type TerminalRecoveryTrigger =
@@ -39,7 +39,7 @@ export type TerminalRecoveryDecline =
   | { declinedBy: 'unsettled'; retryInMs: number }
   | { declinedBy: 'cooldown'; retryInMs: number }
 
-export type TerminalRecoveryAdmission =
+type TerminalRecoveryAdmission =
   | { admitted: true }
   | ({ admitted: false } & TerminalRecoveryDecline)
 

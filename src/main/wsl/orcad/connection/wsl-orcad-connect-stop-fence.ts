@@ -24,9 +24,9 @@ import {
 } from '../wsl-orcad-background-stop-fences'
 
 // A previous run's holder has no exit listener here; its process-table row is polled instead.
-export const ADOPTED_HOLDER_POLL_MS = 1_000
+const ADOPTED_HOLDER_POLL_MS = 1_000
 
-export type WslConnectStopFence = {
+type WslConnectStopFence = {
   /** Throws once a stop of the distro was proven since the fence opened. */
   assertNotStopped(): void
   /** `assertNotStopped`, after a running read past any unproven stop (no wsl.exe that could boot). */
@@ -147,10 +147,7 @@ export async function whileBackgroundFenced<T>(distro: string, run: () => Promis
 }
 
 /** A holder spawn re-checks the fence too: it would boot a distro stopped since the check. */
-export function fenceHolderOnStop(
-  holder: WslDistroHolder,
-  fence: WslConnectStopFence
-): WslDistroHolder {
+function fenceHolderOnStop(holder: WslDistroHolder, fence: WslConnectStopFence): WslDistroHolder {
   return {
     ...holder,
     ensureHeld: async (distro, options) => {

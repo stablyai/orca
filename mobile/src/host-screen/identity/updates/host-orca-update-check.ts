@@ -2,10 +2,10 @@ import * as z from 'zod'
 import {
   isPrereleaseAppVersion,
   isValidAppVersion
-} from '../../../../../src/shared/app-lifecycle/identity/app-version'
-import { errorMessage } from '../../../../../src/shared/errors/error-message'
-import type { RemoteServerUpdaterSnapshot } from '../../../../../src/shared/remote-runtime/host-catalog/remote-server-update'
-import type { UpdateCheckOptions } from '../../../../../src/shared/updater/update-status-types'
+} from '#shared/app-lifecycle/identity/app-version'
+import { errorMessage } from '#shared/errors/error-message'
+import type { RemoteServerUpdaterSnapshot } from '#shared/remote-runtime/host-catalog/remote-server-update'
+import type { UpdateCheckOptions } from '#shared/updater/update-status-types'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { updaterCheck } from './host-orca-update-operations'
 

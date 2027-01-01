@@ -100,7 +100,7 @@ export async function waitForAgentModelCatalogRead(input: {
   store: AgentModelCatalogStore
   refresh: () => AgentModelCatalogRefresh | undefined
   binding: () => AgentModelCatalogBinding | undefined
-}): Promise<void> {
+}): Promise<AgentModelCatalogRefresh | undefined> {
   const { params, store } = input
   // Once the reader stops waiting, nothing it left behind subscribes to or holds a listing wait.
   const left = new AbortController()
@@ -134,6 +134,7 @@ export async function waitForAgentModelCatalogRead(input: {
   }
   await waitWithinAgentModelCatalogRead(input.reader, wait())
   left.abort()
+  return refresh
 }
 
 /** The operation owns its original budget even while a resolver cannot be cancelled. */

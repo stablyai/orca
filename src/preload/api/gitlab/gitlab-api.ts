@@ -26,7 +26,7 @@ import type {
   MRListState
 } from '#shared/gitlab/gitlab-types'
 
-export type GitLabRepoSelectorArgs = {
+type GitLabRepoSelectorArgs = {
   repoPath: string
   repoId?: string | null
   sourceContext?: TaskSourceContext | null

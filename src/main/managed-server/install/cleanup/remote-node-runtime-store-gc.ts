@@ -67,7 +67,7 @@ function holdReason(
   return null
 }
 
-export function planRuntimeStoreGc(
+function planRuntimeStoreGc(
   inventory: RuntimeStoreInventory,
   currentPins: readonly string[],
   now: number = Date.now()
@@ -119,10 +119,7 @@ type RuntimeStoreGcResult =
 const SWEPT_STAGE = 'SWEPT'
 
 /** File mtimes reveal active uploads; directory mtimes alone do not. Failed listings keep stages. */
-export function sweepStaleRuntimeStagesCommand(
-  storeDir: string,
-  host?: RemoteHostPlatform
-): string {
+function sweepStaleRuntimeStagesCommand(storeDir: string, host?: RemoteHostPlatform): string {
   const staleMinutes = Math.ceil(INSTALL_LOCK_STALE_MS / 60_000)
   if (host && isWindowsRemoteHost(host)) {
     return windowsSweepStaleRuntimeStagesCommand(storeDir, staleMinutes, SWEPT_STAGE)
@@ -138,7 +135,7 @@ export function sweepStaleRuntimeStagesCommand(
   ].join('\n')
 }
 
-export function parseSweptRuntimeStages(output: string): string[] {
+function parseSweptRuntimeStages(output: string): string[] {
   return output
     .split(/\r?\n/)
     .map((line) => line.trim())

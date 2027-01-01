@@ -13,13 +13,13 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { botOwnerOf } from '../../../bots/workspaces/bot-workspace-place'
 import { workerCreatedLineage } from './runtime-worker-created-lineage'
 
-export type BotCaller = {
+type BotCaller = {
   home?: ResolvedWorkspaceParent
   replaces?: WorkspaceKey
   botOwner?: WorkspaceBotOwner
 }
 
-export type BotActorLookupDeps = {
+type BotActorLookupDeps = {
   getStore(): RuntimeStore | null
   readStoreInstallationId(): Promise<string | undefined>
   groupHomeMemberBot?: (

@@ -181,5 +181,9 @@ export const runtimeApi = {
   onMcpServersChanged: (callback: () => void): (() => void) => {
     const listener = (): void => callback()
     return subscribeToIpc('runtime:mcpServersChanged', listener)
+  },
+  onThreadsChanged: (callback: () => void): (() => void) => {
+    const listener = (): void => callback()
+    return subscribeToIpc('runtime:threadsChanged', listener)
   }
 } satisfies PreloadApi['runtime']

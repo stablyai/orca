@@ -47,7 +47,7 @@ export function remoteHostCollisionError(): Error {
   )
 }
 
-export function pairedServerUpdateRequiredForHostCollisionError(serverName?: string): Error {
+function pairedServerUpdateRequiredForHostCollisionError(serverName?: string): Error {
   const trimmedName = serverName?.trim()
   return new PairedServerUpdateRequiredRemovalError(
     trimmedName

@@ -287,7 +287,7 @@ export const isBrowserPageAttachWaiting = (webview: Electron.WebviewTag): boolea
   ['true', 'restoring', 'stopped'].includes(webview.dataset.orcaAttachWaiting ?? '')
 
 /** A tab remounted after its wait ended while it was out of the document attaches now. */
-export function resumeParkedBrowserPageAttach(webview: Electron.WebviewTag): void {
+function resumeParkedBrowserPageAttach(webview: Electron.WebviewTag): void {
   const marker = webview.dataset.orcaAttachMarker
   delete webview.dataset.orcaAttachMarker
   if (marker) {
@@ -312,7 +312,7 @@ export function resumeMountedBrowserPageAttach(args: {
 }
 
 /** Attached while parked: its first load may have finished with no listener bound to see it. */
-export function settleParkedBrowserPageAttach(webview: Electron.WebviewTag): void {
+function settleParkedBrowserPageAttach(webview: Electron.WebviewTag): void {
   if (webview.dataset.orcaAttachPending) {
     try {
       if (!webview.isLoading()) {
