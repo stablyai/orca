@@ -38,6 +38,18 @@ const formSchema = lazyZodSchema(() =>
   })
 )
 
+const emptyFormSchema = lazyZodSchema(() =>
+  z.object({
+    mode: z.literal('form'),
+    message: z.string(),
+    requestedSchema: z.looseObject({
+      type: z.literal('object').optional(),
+      properties: z.strictObject({}).optional(),
+      required: z.array(z.never()).nullish()
+    })
+  })
+)
+
 type Field = {
   key: string
   otherKey?: string
@@ -191,6 +203,36 @@ function pairFormFields(
   return { keys, otherKeys, otherChoiceKeys }
 }
 
+/** A form with no fields only asks the person to say yes or no. */
+function confirmPresentation(message: string): AcpRequestPresentation {
+  return {
+    body: {
+      kind: 'approval',
+      title: 'The agent is asking for your OK',
+      ...(message.trim() ? { description: message } : {}),
+      personOnly: true,
+      detail: null,
+      options: [
+        { id: 'accept', label: 'Accept', intent: 'allow_once' },
+        { id: 'decline', label: 'Decline', intent: 'reject_once' }
+      ],
+      resolution: pendingAcpResolution
+    },
+    reply: (response) => {
+      if (response === null) {
+        return { action: 'cancel' }
+      }
+      if (response.kind === 'option' && response.optionId === 'accept') {
+        return { action: 'accept', content: {} }
+      }
+      if (response.kind === 'option' && response.optionId === 'decline') {
+        return { action: 'decline' }
+      }
+      throw new AcpRpcError(-32602, 'The request takes Accept or Decline')
+    }
+  }
+}
+
 /** Keeps form field identity while presenting choices and text on the existing question card.
  *  With `writeIns`, a choice field without a text companion also takes typed text as its value
  *  (added to an array's). */
@@ -198,6 +240,10 @@ export function acpFormElicitationPresentation(
   params: unknown,
   { writeIns = false }: { writeIns?: boolean } = {}
 ): AcpRequestPresentation {
+  const empty = emptyFormSchema.safeParse(params)
+  if (empty.success) {
+    return confirmPresentation(empty.data.message)
+  }
   const parsed = formSchema.safeParse(params)
   if (!parsed.success) {
     throw unsupportedForm()
