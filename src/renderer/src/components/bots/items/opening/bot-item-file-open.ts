@@ -4,7 +4,7 @@
 import type { MouseEvent as ReactMouseEvent } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { selectFocusedTab } from '@/lib/focused-chat-workers'
+import { selectFirstPaneTab } from '@/lib/focused-chat-workers'
 import { showFileLinkOpenFailureToast } from '@/lib/files/open/file-link-open-failure-toast'
 import { readHostBots } from '@/lib/bot-catalog-snapshot'
 import { botTarget } from '@/lib/bot-hosts'
@@ -149,7 +149,7 @@ function botItemFileDeps(
     omitOpenInNewTab: true,
     confineTo,
     sourceTabId:
-      selectFocusedTab(useAppStore.getState(), worktreeId)?.id ??
+      selectFirstPaneTab(useAppStore.getState(), worktreeId)?.id ??
       context.fileLinkContext.sourceTabId,
     onContainmentRefused: (reason) =>
       reason === 'is-directory' ? refuseFolder(path) : refuse(path),
@@ -245,7 +245,7 @@ export function openRoutedBotItemFile(
     worktreeId,
     worktreePath,
     runtimeEnvironmentId: runtimeTargetEnvironmentId(runtimeTarget),
-    sourceTabId: selectFocusedTab(useAppStore.getState(), worktreeId)?.id
+    sourceTabId: selectFirstPaneTab(useAppStore.getState(), worktreeId)?.id
   }
   // Literal hrefs resolve without a position, so the sender's line and column are passed as is.
   const line = target.line ?? null

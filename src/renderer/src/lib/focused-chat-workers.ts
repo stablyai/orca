@@ -5,6 +5,7 @@ import {
   structuredAgentSessionOwnerForTab,
   structuredAgentSessionTargetForHost
 } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { collectTabGroupLayoutGroupIds } from '#shared/workspace-layout/tab-groups/tab-group-moves'
 import type { Tab } from '../../../shared/workspace-layout/tab-groups/tab-types'
 import type { OrchestrationSessionWorker } from '../../../shared/orchestration-session-workers'
 import type { RuntimeClientTarget } from '../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -23,6 +24,19 @@ export function selectFocusedTab(state: AppState, worktreeId: string | null): Ta
   const groupId = state.activeGroupIdByWorktree[worktreeId] ?? groups?.[0]?.id
   const tabId = groups?.find((group) => group.id === groupId)?.activeTabId
   return (tabId && state.unifiedTabsByWorktree[worktreeId]?.find((t) => t.id === tabId)) || null
+}
+
+/** The tab shown in the workspace's first pane (left or top), whichever pane has focus. */
+export function selectFirstPaneTab(state: AppState, worktreeId: string): Tab | null {
+  const groups = state.groupsByWorktree[worktreeId]
+  for (const groupId of collectTabGroupLayoutGroupIds(state.layoutByWorktree[worktreeId])) {
+    const tabId = groups?.find((group) => group.id === groupId)?.activeTabId
+    const tab = tabId && state.unifiedTabsByWorktree[worktreeId]?.find((t) => t.id === tabId)
+    if (tab) {
+      return tab
+    }
+  }
+  return selectFocusedTab(state, worktreeId)
 }
 
 /** The native chat in the workspace's focused tab group, if that group shows one. */
