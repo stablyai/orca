@@ -306,7 +306,12 @@ function savedAnswer(key: string, prefix: string): PromptDraft | undefined {
 export function useMobileStructuredAskDrafts(
   key: string | undefined,
   questions: readonly AgentJournalQuestion[]
-): { drafts: MobileNativeChatAskDrafts | undefined; ready: boolean } {
+): {
+  drafts: MobileNativeChatAskDrafts | undefined
+  ready: boolean
+  /** Saves an answer that changed without its card. */
+  keep: (key: string) => void
+} {
   const [settledKey, setSettledKey] = useState<string>()
   // Picks are positions, so they come back only to the very same questions.
   const prefix = `${key}\0${fingerprintString(canonicalJson(questions))}\0`
@@ -361,7 +366,8 @@ export function useMobileStructuredAskDrafts(
   const kept = mobileNativeChatAskDrafts(key, null, keep)
   return {
     drafts: kept && restored ? { ...kept, ...restored } : kept,
-    ready: settled || loaded || drafts.has(key)
+    ready: settled || loaded || drafts.has(key),
+    keep
   }
 }
 

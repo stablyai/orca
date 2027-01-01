@@ -9,7 +9,9 @@ import { useMobileNativeChatDraftHasText } from '../../composer/drafts/mobile-na
 import type { MobileChatPermission } from './mobile-native-chat-permission'
 import type { MobileNativeChatCollapsedPrompt } from './MobileNativeChatPromptStrip'
 import type { MobileChatQuestion } from './mobile-native-chat-question'
-import type { AskDictation } from './MobileNativeChatAskOtherInput'
+import type { MobileNativeChatMicProps } from '../../composer/dictation/MobileNativeChatComposerMic'
+import type { TerminalAskWait } from './mobile-native-chat-prompt-drafts'
+import { useMobileNativeChatAskDictation } from './use-mobile-native-chat-ask-dictation'
 import { useMobileNativeChatPromptInputOwner } from './use-mobile-native-chat-prompt-input-owner'
 import {
   activeMobileNativeChatPrompt,
@@ -19,20 +21,21 @@ import { useMobileNativeChatWorkerApprovalSlot } from './MobileNativeChatWorkerA
 import type { MobileWorkerApprovals } from './use-mobile-worker-approvals'
 import { useMobileNativeChatPromptCardState } from '../../transcript/messages/mobile-native-chat-prompt-card-state'
 
-/** Coordinates prompt deferral while composing, worker approvals, input ownership, and error routing. */
+/** Coordinates prompt deferral while composing, dictation into the card, worker approvals, input ownership, and error routing. */
 export function useMobileNativeChatPromptSlot(
   composer: {
     sendSurfaceId: string
+    sessionId: string | null
     composerScopeKey?: string | null
     draftKey: string | null
     hasAttachments: boolean
-    micActive?: boolean
-    micProcessing?: boolean
-    askDictation?: AskDictation | null
+    dictationMode?: MobileNativeChatMicProps['dictationMode']
   },
+  mic: Omit<MobileNativeChatMicProps, 'dictationMode'>,
   prompt: {
     ask?: AskPrompt | null
     askKey?: string | null
+    askWait?: TerminalAskWait | null
     askRequiresTerminal: boolean
     permission?: MobileChatPermission | null
     promptKey?: string | null
@@ -48,13 +51,18 @@ export function useMobileNativeChatPromptSlot(
 ) {
   const focused = useMobileComposerFocused(composer.composerScopeKey)
   const hasDraft = useMobileNativeChatDraftHasText(composer.draftKey)
+  const dictation = useMobileNativeChatAskDictation(
+    composer,
+    { ...mic, dictationMode: composer.dictationMode },
+    prompt
+  )
   // Dictating into the card's own answer leaves the card up instead of handing the input back.
-  const cardDictates = composer.askDictation?.activeQuestionKey != null
+  const cardDictates = dictation?.activeQuestionKey != null
   const composerActive =
     focused ||
     hasDraft ||
     composer.hasAttachments ||
-    (!cardDictates && (composer.micActive === true || composer.micProcessing === true))
+    (!cardDictates && (mic.micActive === true || mic.micProcessing === true))
   const active = activeMobileNativeChatPrompt({ surfaceId: composer.sendSurfaceId, ...prompt })
   const deferral = useMobilePromptTypingDeferral(
     active?.id ?? null,
@@ -94,6 +102,8 @@ export function useMobileNativeChatPromptSlot(
     chat.onDismissSendError ? null : chat.sendErrorMessage,
     composerActive
   )
+  // A folded card has no mic on screen, so the composer shows the one that is running.
+  const composerShowsMic = !cardDictates || collapsed !== null
   const promptOwnsInput = useMobileNativeChatPromptInputOwner(
     {
       // A collapsed structured question still holds the input: the agent waits on that answer alone.
@@ -101,9 +111,8 @@ export function useMobileNativeChatPromptSlot(
       ask: prompt.ask,
       askRequiresTerminal: prompt.askRequiresTerminal,
       permission: prompt.permission,
-      // A folded card has no mic on screen, so the composer shows the one that is running.
-      micActive: composer.micActive && (!cardDictates || collapsed !== null),
-      micProcessing: composer.micProcessing && (!cardDictates || collapsed !== null)
+      micActive: mic.micActive && composerShowsMic,
+      micProcessing: mic.micProcessing && composerShowsMic
     },
     inputRef
   )
@@ -130,7 +139,11 @@ export function useMobileNativeChatPromptSlot(
     promptDeferred,
     promptOwnsInput,
     workerApproval,
-    notice: onCard ? chat.sendErrorMessage : null,
+    promptCardProps: {
+      dictation,
+      notice: onCard ? chat.sendErrorMessage : null,
+      collapsedPrompt: collapsed
+    },
     banner: onCard ? null : chat.sendErrorMessage
   }
 }

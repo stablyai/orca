@@ -2,20 +2,36 @@ import { useContext } from 'react'
 import { MobileDictationHostContext } from '../../../../dictation/mobile-dictation-host-context'
 import { MobileDictationLiveContext } from '../../../../dictation/mobile-dictation-live-context'
 import type { MobileNativeChatMicProps } from '../../composer/dictation/MobileNativeChatComposerMic'
+import type { AskPrompt } from '#shared/native-chat/input/questions/native-chat-ask-types'
 import type { AskDictation } from './MobileNativeChatAskOtherInput'
+import type { MobileChatPermission } from './mobile-native-chat-permission'
+import type { MobileChatQuestion } from './mobile-native-chat-question'
 import {
   captureMobileNativeChatAskAnswer,
+  mobileNativeChatAskDraftKey,
   type TerminalAskWait
 } from './mobile-native-chat-prompt-drafts'
 
 /** The chat's one dictation for its question card's typed answer; none while it serves another field. */
 export function useMobileNativeChatAskDictation(
-  draftKey: string | undefined,
+  chat: { sendSurfaceId: string; sessionId: string | null },
   mic: MobileNativeChatMicProps,
-  wait: TerminalAskWait | null
+  prompt: {
+    ask?: AskPrompt | null
+    askWait?: TerminalAskWait | null
+    permission?: MobileChatPermission | null
+    question?: MobileChatQuestion | null
+  }
 ): AskDictation | null {
   const target = useContext(MobileDictationHostContext)?.owner?.target
   const failed = useContext(MobileDictationLiveContext)?.failureReason != null
+  const { ask, permission, question } = prompt
+  const wait = ask ? (prompt.askWait ?? null) : null
+  const draftKey = ask
+    ? mobileNativeChatAskDraftKey(chat.sendSurfaceId, chat.sessionId, ask)
+    : permission
+      ? undefined
+      : question?.draftKey
   if (draftKey === undefined || !mic.onMicPress) {
     return null
   }

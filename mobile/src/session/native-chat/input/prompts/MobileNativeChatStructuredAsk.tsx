@@ -38,10 +38,11 @@ export function MobileNativeChatStructuredAsk({
   /** Where the unsent answer is kept while the card is away or the app is closed. */
   draftKey?: string
 }): React.JSX.Element | null {
-  const { drafts, ready } = useMobileStructuredAskDrafts(draftKey, questions)
+  const { drafts, ready, keep } = useMobileStructuredAskDrafts(draftKey, questions)
   if (!ready) {
     return null
   }
+  const captureAway = dictation?.captureAway
   const settle = async (request: Promise<boolean>): Promise<boolean> => {
     const accepted = await request
     if (accepted) {
@@ -63,7 +64,27 @@ export function MobileNativeChatStructuredAsk({
       notice={notice}
       autoFocus={autoFocus}
       files={files}
-      dictation={dictation}
+      dictation={
+        dictation && {
+          ...dictation,
+          // Words that land after the card closed are kept like typed ones.
+          captureAway:
+            captureAway &&
+            ((...spoken) => {
+              const writer = captureAway(...spoken)
+              return {
+                ...writer,
+                insert: (text) => {
+                  const landed = writer.insert(text)
+                  if (landed && draftKey !== undefined) {
+                    keep(draftKey)
+                  }
+                  return landed
+                }
+              }
+            })
+        }
+      }
       onStepChange={onStepChange}
     />
   )
