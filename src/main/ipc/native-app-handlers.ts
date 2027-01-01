@@ -15,6 +15,7 @@ import {
 } from '../startup/quit/installed-bundle-replacement'
 import { rebuildSystemTrayMenu } from '../tray/system-tray'
 import { resolveSenderWindow } from '../window/app-window-routing'
+import { startNativeFileDrag } from '../window/desktop-integration/native-file-drag'
 import { setWindowMaterialSuppressed } from '../window/presentation/window-material-suppression'
 import { readCommandStdout } from '../keyboard/macos-keyboard-input-source'
 import { registerMacKeyboardLayoutChangeNotifications } from './keyboard/macos-keyboard-layout-change-notifications'
@@ -43,6 +44,7 @@ const NATIVE_APP_IPC_CHANNELS = [
   'app:getKeyboardInputSourceId',
   'app:getKeyboardLayoutSnapshot',
   'app:setWindowMaterialSuppressed',
+  'app:startNativeFileDrag',
   'app:isInstalledBundleReplaced',
   'app:quit',
   'app:setUnreadDockBadgeCount',
@@ -141,6 +143,11 @@ export function registerNativeAppHandlers(
     const window = isFullTrustUIRenderer(event.sender) ? resolveSenderWindow(event.sender) : null
     if (window && typeof suppressed === 'boolean') {
       setWindowMaterialSuppressed(window, suppressed)
+    }
+  })
+  ipcMain.handle('app:startNativeFileDrag', (event, paths: unknown) => {
+    if (isFullTrustUIRendererMainFrame(event)) {
+      startNativeFileDrag(event.sender, paths)
     }
   })
   ipcMain.handle(

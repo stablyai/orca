@@ -169,14 +169,15 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
           />
           <span
             className={cn(
-              'min-w-0 shrink truncate',
+              // Chromium starts no drag from a Shift-press on text, so let the row take the press.
+              'pointer-events-none min-w-0 shrink truncate',
               row.match.ignored ? 'pr-0.5 italic text-muted-foreground' : 'text-foreground'
             )}
           >
             <HighlightedName name={row.match.name} query={query} />
           </span>
           {row.match.dir ? (
-            <span className="min-w-0 flex-1 basis-0 truncate text-2xs text-muted-foreground">
+            <span className="pointer-events-none min-w-0 flex-1 basis-0 truncate text-2xs text-muted-foreground">
               {row.match.dir}
             </span>
           ) : null}

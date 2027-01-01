@@ -225,7 +225,7 @@ function getUniqueWorkspaceFilePathEntries(
   return uniquePaths
 }
 
-function getTopLevelWorkspaceFilePaths(paths: readonly string[]): string[] {
+export function getTopLevelWorkspaceFilePaths(paths: readonly string[]): string[] {
   const uniquePaths = getUniqueWorkspaceFilePathEntries(paths)
 
   // Moving a selected folder includes descendants; extra child moves race paths already removed.

@@ -19,6 +19,7 @@ import {
   captureFileExplorerOperationGuard,
   type FileExplorerOperationGuard
 } from '@/lib/files/explorer/file-explorer-operation-owner'
+import { isNativeDragBackInPlace } from './file-explorer-drag-out'
 import {
   dropFileExplorerHistoryThrough,
   getFileExplorerHistoryMark
@@ -128,6 +129,13 @@ export function useFileExplorerImport({
       }
       try {
         const { destinationDir, guard } = destination
+        const sourcePaths =
+          operationOwner?.kind === 'local'
+            ? prepared.paths.filter((path) => !isNativeDragBackInPlace(path, destinationDir))
+            : prepared.paths
+        if (sourcePaths.length === 0) {
+          return
+        }
         guard.assertCurrent()
         const { results } = await importExternalPathsToRuntime(
           {
@@ -139,7 +147,7 @@ export function useFileExplorerImport({
             expectedSshTargetId: guard.route.expectedSshTargetId,
             expectedSshConnectionGeneration: guard.route.expectedSshConnectionGeneration
           },
-          prepared.paths,
+          sourcePaths,
           destinationDir,
           { assertCurrent: guard.assertCurrent, wake: true }
         )

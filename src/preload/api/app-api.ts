@@ -38,6 +38,8 @@ export type AppApi = {
   getLocalHostname: () => Promise<string>
   /** Drops macOS vibrancy while an opaque theme image covers it; no-op otherwise. */
   setWindowMaterialSuppressed: (suppressed: boolean) => Promise<void>
+  /** Replaces an in-page drag with an OS drag of files on this computer. */
+  startNativeFileDrag: (paths: readonly string[]) => Promise<void>
   /** Uses app.exit(0), bypassing normal quit handling. */
   relaunch: () => Promise<void>
   /** Uses normal quit handling so daemon terminals survive for reattachment. */

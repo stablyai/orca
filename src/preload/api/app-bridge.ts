@@ -56,6 +56,8 @@ export const appApi = {
   getLocalHostname: (): Promise<string> => ipcRenderer.invoke('app:getLocalHostname'),
   setWindowMaterialSuppressed: (suppressed: boolean): Promise<void> =>
     ipcRenderer.invoke('app:setWindowMaterialSuppressed', suppressed),
+  startNativeFileDrag: (paths: readonly string[]): Promise<void> =>
+    ipcRenderer.invoke('app:startNativeFileDrag', paths),
   relaunch: (): Promise<void> =>
     prepareAndInvokeAppRestart(
       window,
