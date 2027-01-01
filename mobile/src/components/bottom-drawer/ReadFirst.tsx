@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { View } from 'react-native'
+import { useEffect, useState, type RefObject } from 'react'
+import { View, type HostInstance } from 'react-native'
 import { ALIKE_TAP_MS, SECOND_TAP_MS } from '../motion/sheet-motion-values'
 import type { ReadFirstProps } from './read-first-props'
 
@@ -13,3 +13,6 @@ export function ReadFirst({ alike = false, inBox: _inBox, ...props }: ReadFirstP
   }, [alike])
   return <View {...props} pointerEvents={read ? props.pointerEvents : 'none'} />
 }
+
+/** The page's: no screen the app draws itself has a view like that. */
+export function useReadFirst(_ref: RefObject<HostInstance | null>, _asks: string | null): void {}

@@ -6,6 +6,7 @@ import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-te
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
 import { Button } from '@/components/ui/button'
+import { detachedHeadTooltip } from '@/components/source-control/detached-head-labels'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { usePublishedMachineName } from '@/components/machine-identity/use-published-machine-name'
@@ -116,7 +117,7 @@ export function NativeChatComposerWorkspace({
           </Button>
         </TooltipTrigger>
         <TooltipContent side="top" sideOffset={4}>
-          {identity.kind === 'detached' ? identity.tooltip : label}
+          {identity.kind === 'detached' ? detachedHeadTooltip(t, identity.shortHead) : label}
         </TooltipContent>
       </Tooltip>
     ) : null

@@ -31,6 +31,12 @@ const matchesRow = (
 
 const rowIdentity = (row: Worktree): string => `${row.hostId ?? ''}\0${row.worktreeId}`
 
+/** The All heading names no workspace, so neither it nor its rows match its title. */
+const isAllLane = (section: Section): boolean => {
+  const key = section.collapseKey ?? section.key
+  return key === 'all' || key.startsWith('all:host:')
+}
+
 /**
  * Narrow feed sections to `query` while preserving enclosing host and project-group headers;
  * typos get their turn only when no row matched exactly.
@@ -94,7 +100,9 @@ function narrowSections(
     if (keepAll) {
       return section.data
     }
-    const headerTitles = headerTitlesOf(section)
+    const headerTitles = isAllLane(section)
+      ? headerTitlesOf(section).filter((title) => title !== section.title)
+      : headerTitlesOf(section)
     let matchedGroupDepth = Number.POSITIVE_INFINITY
     return section.data.filter((item) => {
       const depth = item.view.lineageDepth ?? 0
@@ -141,7 +149,8 @@ function narrowSections(
     while (groups.length > 0 && (groups.at(-1)?.depth ?? -1) >= depth) {
       groups.pop()
     }
-    const matchedByTitle = inMatchedAncestor() || nameSearchMatches(query, [section.title])
+    const matchedByTitle =
+      inMatchedAncestor() || (!isAllLane(section) && nameSearchMatches(query, [section.title]))
     if (section.isProjectGroup) {
       const data = filterData(section, matchedByTitle)
       const folderCount = data.filter(

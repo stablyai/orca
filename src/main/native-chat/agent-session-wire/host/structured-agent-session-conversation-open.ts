@@ -210,14 +210,20 @@ export async function openStructuredAgentSessionConversationJournal(
         return { session }
       }
       // CI lines that landed while the chat was closed go in before any new turn can start.
-      const delivery = await import('../../../github/pr-watch/pr-event-delivery')
-      await delivery.deliverPendingPullRequestEvents({
-        database: prWatchStorage(deps.journalDatabase),
-        journal,
-        sessionId,
-        fence,
-        signal: options.signal
-      })
+      const database = prWatchStorage(deps.journalDatabase)
+      if (
+        !database.readOnly &&
+        (await database.read({ kind: 'has-delivery', chatId: sessionId }))
+      ) {
+        const delivery = await import('../../../github/pr-watch/pr-event-delivery')
+        await delivery.deliverPendingPullRequestEvents({
+          database,
+          journal,
+          sessionId,
+          fence,
+          signal: options.signal
+        })
+      }
     } catch (error) {
       deps.logger.warn('appending CI lines on open failed', {
         scope: 'open-pr-events',

@@ -1,3 +1,5 @@
+import { unrefTimer } from '#shared/timers/unref-timer'
+
 // A file's text kept briefly after a read, so `drive read --offset` pages through the same text
 // instead of fetching and converting the whole file again for every page.
 const TTL_MS = 5 * 60_000
@@ -6,6 +8,22 @@ const MAX_FILES = 8
 type Entry = { text: string; source: string; at: number }
 const entries = new Map<string, Entry>()
 const pending = new Map<string, Promise<Entry>>()
+let expiryTimer: ReturnType<typeof setTimeout> | undefined
+
+function dropExpired(): void {
+  clearTimeout(expiryTimer)
+  const now = Date.now()
+  for (const [name, entry] of entries) {
+    if (now - entry.at >= TTL_MS) {
+      entries.delete(name)
+    }
+  }
+  if (entries.size > 0) {
+    const oldest = Math.min(...[...entries.values()].map((entry) => entry.at))
+    expiryTimer = setTimeout(dropExpired, Math.max(1_000, oldest + TTL_MS - now))
+    unrefTimer(expiryTimer)
+  }
+}
 
 /** The text for this version of the file, made once and reused for a few minutes. */
 export async function cachedFileText(
@@ -36,6 +54,7 @@ export async function cachedFileText(
       }
       entries.delete(old)
     }
+    dropExpired()
     return made
   })()
   pending.set(name, work)

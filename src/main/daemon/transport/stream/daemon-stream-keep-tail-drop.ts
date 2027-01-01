@@ -30,28 +30,41 @@ export function backgroundSessionDropCapChars(droppableSessionsWithQueuedData: n
 // Bound query salvage across repeated drops; re-salvage prior entries to retain query order.
 const DROPPED_QUERY_SALVAGE_MAX_CHARS = 4096
 
-/** Gaps reset downstream previews, so kept tails may begin inside escapes; control events survive trimming. */
-export function dropOldestQueuedForSession(
+type TrimmedOutput = {
+  droppedChars: number
+  droppedSequenceChars: number
+  /** Queries from the dropped output that programs still wait on. */
+  salvaged: string
+  /** Where the first dropped output stood. */
+  droppedAt: number
+  /** An earlier drop's gap among the scanned entries; only dropped output behind it moves. */
+  earlierGap: { event: DataGapEvent; index: number } | null
+}
+
+function trimOldestOutput(
   batch: PendingStreamDataBatch,
   sessionId: string,
-  keepTailChars: number,
+  excessChars: number,
   salvageDroppedData: (dropped: string) => string
-): void {
-  let toDrop = (batch.queuedCharsBySession.get(sessionId) ?? 0) - keepTailChars
-  if (toDrop <= 0) {
-    return
+): TrimmedOutput {
+  const trimmed: TrimmedOutput = {
+    droppedChars: 0,
+    droppedSequenceChars: 0,
+    salvaged: '',
+    droppedAt: -1,
+    earlierGap: null
   }
-  const totalDropped = toDrop
-  let droppedSequenceChars = 0
-  let salvaged = ''
-  const salvageIntoCap = (dropped: string): void => {
-    if (salvaged.length >= DROPPED_QUERY_SALVAGE_MAX_CHARS) {
-      return
+  const noteDropped = (data: string, sequenceChars: number, index: number): void => {
+    trimmed.droppedSequenceChars += sequenceChars
+    if (trimmed.salvaged.length < DROPPED_QUERY_SALVAGE_MAX_CHARS) {
+      const salvaged = trimmed.salvaged + salvageDroppedData(data)
+      trimmed.salvaged = salvaged.slice(0, DROPPED_QUERY_SALVAGE_MAX_CHARS)
     }
-    salvaged = (salvaged + salvageDroppedData(dropped)).slice(0, DROPPED_QUERY_SALVAGE_MAX_CHARS)
+    if (trimmed.droppedAt === -1) {
+      trimmed.droppedAt = index
+    }
   }
-  let existingGap: DataGapEvent | null = null
-  let insertGapAt = -1
+  let toDrop = excessChars
   for (let i = 0; i < batch.queue.length && toDrop > 0; i++) {
     const entry = batch.queue[i]
     if (entry.sessionId !== sessionId) {
@@ -59,88 +72,90 @@ export function dropOldestQueuedForSession(
     }
     if (entry.control) {
       if (entry.control.event === 'dataGap') {
-        existingGap = entry.control
+        trimmed.earlierGap = { event: entry.control, index: i }
       }
       continue
     }
+    const sequenceChars = entry.sequenceChars ?? entry.data.length
     if (entry.data.length <= toDrop) {
       toDrop -= entry.data.length
-      droppedSequenceChars += entry.sequenceChars ?? entry.data.length
-      salvageIntoCap(entry.data)
-      if (insertGapAt === -1) {
-        insertGapAt = i
-      }
+      noteDropped(entry.data, sequenceChars, i)
       releaseDaemonStreamEntry(batch, entry)
       batch.queue.splice(i, 1)
       i--
-    } else {
-      const cut = clampToSafeSplitIndex(entry.data, 0, toDrop)
-      if (cut > 0) {
-        const entrySequenceChars = entry.sequenceChars ?? entry.data.length
-        const cutSequenceChars = entrySequenceChars === 0 ? 0 : cut
-        droppedSequenceChars += cutSequenceChars
-        salvageIntoCap(entry.data.slice(0, cut))
-        entry.data = entry.data.slice(cut)
-        const remainingSequenceChars = entrySequenceChars - cutSequenceChars
-        entry.sequenceChars =
-          remainingSequenceChars === entry.data.length ? undefined : remainingSequenceChars
-        if (insertGapAt === -1) {
-          insertGapAt = i
-        }
-      }
-      toDrop = 0
+      continue
     }
+    const cut = clampToSafeSplitIndex(entry.data, 0, toDrop)
+    if (cut > 0) {
+      const cutSequenceChars = sequenceChars === 0 ? 0 : cut
+      noteDropped(entry.data.slice(0, cut), cutSequenceChars, i)
+      entry.data = entry.data.slice(cut)
+      const remaining = sequenceChars - cutSequenceChars
+      entry.sequenceChars = remaining === entry.data.length ? undefined : remaining
+    }
+    // Keeping a surrogate pair whole still counts as the full excess.
+    toDrop = 0
   }
-  const dropped = totalDropped - toDrop
-  if (dropped <= 0) {
+  trimmed.droppedChars = excessChars - toDrop
+  return trimmed
+}
+
+/** Returns the queue position right after the gap. */
+function publishGap(
+  batch: PendingStreamDataBatch,
+  sessionId: string,
+  { droppedChars, droppedSequenceChars, droppedAt, earlierGap }: TrimmedOutput
+): number {
+  if (earlierGap) {
+    const { payload } = earlierGap.event
+    const priorSequenceChars = payload.sequenceChars ?? payload.droppedChars
+    payload.droppedChars += droppedChars
+    payload.sequenceChars = priorSequenceChars + droppedSequenceChars
+    return earlierGap.index + 1
+  }
+  const gap = createStreamQueueEntry(sessionId, '', undefined, undefined, undefined, {
+    type: 'event',
+    event: 'dataGap',
+    sessionId,
+    payload: { droppedChars, sequenceChars: droppedSequenceChars }
+  })
+  const at = Math.max(0, droppedAt)
+  batch.queue.splice(at, 0, accountDaemonStreamEntry(batch, gap))
+  return at + 1
+}
+
+/** Gaps reset downstream previews, so kept tails may begin inside escapes; control events survive trimming. */
+export function dropOldestQueuedForSession(
+  batch: PendingStreamDataBatch,
+  sessionId: string,
+  keepTailChars: number,
+  salvageDroppedData: (dropped: string) => string
+): void {
+  const queuedChars = batch.queuedCharsBySession.get(sessionId) ?? 0
+  const excessChars = queuedChars - keepTailChars
+  if (excessChars <= 0) {
     return
   }
-  batch.queuedChars -= dropped
+  const trimmed = trimOldestOutput(batch, sessionId, excessChars, salvageDroppedData)
+  const { droppedChars, salvaged } = trimmed
+  if (droppedChars === 0) {
+    return
+  }
+  batch.queuedChars += salvaged.length - droppedChars
   batch.queuedCharsBySession.set(
     sessionId,
-    Math.max(0, (batch.queuedCharsBySession.get(sessionId) ?? 0) - dropped)
+    Math.max(0, queuedChars - droppedChars) + salvaged.length
   )
-  if (existingGap) {
-    const priorSequenceChars = existingGap.payload.sequenceChars ?? existingGap.payload.droppedChars
-    existingGap.payload.droppedChars += dropped
-    existingGap.payload.sequenceChars = priorSequenceChars + droppedSequenceChars
-  } else {
+  if (!trimmed.earlierGap) {
     recordDaemonStreamBacklogEvent('backgroundKeepTailDrop', {
       sessionIdSuffix: sessionId.slice(-10),
-      droppedChars: dropped
+      droppedChars
     })
-    batch.queue.splice(
-      Math.max(0, insertGapAt),
-      0,
-      accountDaemonStreamEntry(
-        batch,
-        createStreamQueueEntry(sessionId, '', undefined, undefined, undefined, {
-          type: 'event',
-          event: 'dataGap',
-          sessionId,
-          payload: { droppedChars: dropped, sequenceChars: droppedSequenceChars }
-        })
-      )
-    )
-    insertGapAt = Math.max(0, insertGapAt) + 1
   }
+  const behindGap = publishGap(batch, sessionId, trimmed)
   if (salvaged.length > 0) {
     // Deliver salvaged queries after the gap so programs waiting on their replies can proceed.
-    const at = existingGap
-      ? batch.queue.findIndex((e) => e.control === existingGap) + 1
-      : insertGapAt
-    batch.queue.splice(
-      at,
-      0,
-      accountDaemonStreamEntry(
-        batch,
-        createStreamQueueEntry(sessionId, salvaged, 0, undefined, undefined, undefined)
-      )
-    )
-    batch.queuedChars += salvaged.length
-    batch.queuedCharsBySession.set(
-      sessionId,
-      (batch.queuedCharsBySession.get(sessionId) ?? 0) + salvaged.length
-    )
+    const queries = createStreamQueueEntry(sessionId, salvaged, 0, undefined, undefined, undefined)
+    batch.queue.splice(behindGap, 0, accountDaemonStreamEntry(batch, queries))
   }
 }

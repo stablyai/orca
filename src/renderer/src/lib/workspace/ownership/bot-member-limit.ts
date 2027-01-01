@@ -6,6 +6,7 @@ import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktr
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { Bot } from '#shared/bot-types'
 import { resolveWorkspaceAgent } from '#shared/bots/work/workspace-agent-resolution'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { teammateViewKeyOf } from '#shared/workspace/identity/teammate-view-owner-name'
 import {
   parseExecutionHostId,
@@ -18,6 +19,27 @@ export function botMemberReason(bot: Pick<Bot, 'shareViewer'> | null | undefined
   return bot?.shareViewer?.role === 'member'
     ? botMemberSentence(bot.shareViewer.admins ?? [])
     : null
+}
+
+/** Where a worker or another chat runs, as far as its row or link knows. */
+export type AgentPlace = { worktreeId?: string | null; sessionId?: string | null }
+
+/** Whether this person can open what runs at `place`: a Member only a chat in the bot's Home, as
+ *  their host opens no terminal, no other workspace and no Dispatch. Every row and link asks this. */
+export function opensAgentAt(
+  memberReason: string | null,
+  homeId: string | null,
+  place?: AgentPlace | null
+): boolean {
+  return memberReason === null || Boolean(homeId && place?.sessionId && place.worktreeId === homeId)
+}
+
+/** The same for what one of `bot`'s lists names. */
+export function botOpensAgentAt(
+  bot: Pick<Bot, 'shareViewer' | 'folderWorkspaceId'>,
+  place?: AgentPlace | null
+): boolean {
+  return opensAgentAt(botMemberReason(bot), folderWorkspaceKey(bot.folderWorkspaceId), place)
 }
 
 /** The same for everything on `hostId`: a shared bot's host lists that bot alone. */

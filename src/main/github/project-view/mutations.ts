@@ -1,6 +1,6 @@
 import { githubBodyImageUrls, githubBodyMediaHeaders } from '../attachments/body-image-urls'
 import { acquire, release } from '../execution/github-operation-slots'
-import { assertPositiveInt, validateSlugArgs } from './project-argument-validation'
+import { assertPositiveInt, validateSlugItemArgs } from './project-argument-validation'
 import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
 import { closeGitHubIssue } from '../issues/issue-update'
@@ -15,13 +15,9 @@ import type { UpdateIssueBySlugArgs } from '#shared/github/projects/project-requ
 export async function updateIssueBySlug(
   args: UpdateIssueBySlugArgs
 ): Promise<GitHubProjectMutationResult> {
-  const validation = validateSlugArgs(args.owner, args.repo)
-  if (!validation.ok) {
-    return validation
-  }
-  const number = assertPositiveInt(args.number, 'number')
-  if (!number.ok) {
-    return { ok: false, error: number.error }
+  const valid = validateSlugItemArgs(args.owner, args.repo, args.number, 'number')
+  if (!valid.ok) {
+    return valid
   }
   if (!args.updates || typeof args.updates !== 'object') {
     return {

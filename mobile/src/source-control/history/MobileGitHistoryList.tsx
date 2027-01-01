@@ -131,8 +131,9 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
     retryAction()
   }
 
-  // Force Push can take the place of Push.
-  const once = usePressOnce(pushId)
+  // Force Push can take the place of Push, and another branch's the place of either.
+  const pushKey = `${branchName}:${pushId}`
+  const once = usePressOnce(pushKey)
   const inRail = useNavRail()
   const runHere = useCallback(
     (action: () => Promise<unknown>) => {
@@ -296,10 +297,10 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
       />
       {body}
       {!pushAction ? null : inRail ? (
-        <RailMainAction key={pushId} {...pushAction} />
+        <RailMainAction key={pushKey} {...pushAction} />
       ) : (
         <MobileNextStepButtonBar bottomInset={bottomInset} onHeightChange={setPushBarHeight}>
-          <SheetPrimaryButton key={pushId} {...pushAction} />
+          <SheetPrimaryButton key={pushKey} {...pushAction} />
         </MobileNextStepButtonBar>
       )}
     </View>

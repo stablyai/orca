@@ -67,10 +67,12 @@ export function planProviderTimelineBarrier(
     event.type === 'input.accepted' ||
     event.type === 'request.withdrawn' ||
     event.type === 'request.subject' ||
+    (event.type === 'provider.frame' && event.keepsOpenText === true) ||
     (event.type === 'item.update' &&
-      event.body.kind === 'message' &&
-      event.body.role === 'system' &&
-      event.body.blocks.some(isBackgroundTaskBlock))
+      (event.keepsOpenText ||
+        (event.body.kind === 'message' &&
+          event.body.role === 'system' &&
+          event.body.blocks.some(isBackgroundTaskBlock))))
   const release = !keepsOpenText
     ? (() => {
         const agentId = 'producer' in event ? event.producer?.agentId : undefined

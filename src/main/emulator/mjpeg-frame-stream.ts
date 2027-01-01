@@ -7,7 +7,7 @@ const REQUEST_TIMEOUT_MS = 10_000
 const MAX_FPS = 30
 const MIN_FRAME_INTERVAL_MS = Math.floor(1_000 / MAX_FPS)
 
-export type MjpegFrameStreamCallbacks = {
+type MjpegFrameStreamCallbacks = {
   onError: (message: string) => void
   onFrame: (frame: Buffer<ArrayBufferLike>) => void
   /** The response ended cleanly; a reconnect follows, so this is no error. */

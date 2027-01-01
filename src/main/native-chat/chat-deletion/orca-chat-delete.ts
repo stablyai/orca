@@ -20,6 +20,7 @@ import { handOverBotChatToHome } from '../../bots/runs/bot-side-chat-handover'
 import type { Bot } from '../../../shared/bot-types'
 import { withoutBotHome } from '../../../shared/bots/chats/bot-home-of'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { deleteAgentCopies, isCopyAgent } from './agent-chat-copies'
 import type { DeletedChatConversation } from './deleted-chats'
 import { structuredAgentRuntimeMetadata } from '../../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import { getStructuredAgentSessionHost } from '../agent-session-wire/host/structured-agent-session-registry'
@@ -29,6 +30,7 @@ import {
   historyOwnershipKeys,
   ownershipKey
 } from '../agent-session-wire/host/structured-provider-session-ownership'
+import { dropOffers } from '../../bots/connectors/bot-offered-files'
 import { forgetHostChatFiles } from '../chat-files/chat-file-cleanup'
 import { withdrawClientAsksOf } from '../../runtime/orchestration/federation/client-asks/client-ask-queue'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../shared/agent-session/identity/orca-session-address-prefix'
@@ -118,8 +120,8 @@ function commitChatDeletion(
   host: ChatHost,
   chatId: string,
   records: readonly AgentSessionRecord[],
-  /** Its whole bot goes, so an orchestration waiting on it hears that instead. */
-  evenOwingWork = false
+  /** Its whole bot goes: an orchestration waiting on it hears that instead, and the copies go later. */
+  deletedBot?: Bot
 ): Promise<Commit> {
   const sessionIds = records.map((record) => record.sessionId)
   return inLanes(host, sessionIds, async (): Promise<Commit> => {
@@ -128,14 +130,15 @@ function commitChatDeletion(
     }
     // Read again in the lanes: a send since the first read may have added a provider conversation.
     const current = sessionIds.flatMap((id) => host.deps.store.getRecord(id) ?? [])
-    if (!evenOwingWork && ownsOpenDispatch(host, current)) {
+    if (!deletedBot && ownsOpenDispatch(host, current)) {
       return 'worker'
     }
     const forgotten = await host.deps.store
       .forgetChat({
         chatId,
         sessionIds,
-        conversations: () => conversationsHeldOnlyBy(host.deps.store, sessionIds)
+        conversations: () => conversationsHeldOnlyBy(host.deps.store, sessionIds),
+        copiesOwed: deletedBot && { botId: deletedBot.id, tries: 0 }
       })
       .catch((error: unknown) => {
         console.warn('[chat-delete] the chat store refused the delete', error)
@@ -238,6 +241,9 @@ function settleDeletedChat(
   records: readonly AgentSessionRecord[]
 ): void {
   runtime.parts.threads.dropDeletedChats()
+  void dropOffers((offer) => records.some(({ sessionId }) => sessionId === offer.sessionId)).catch(
+    () => undefined
+  )
   for (const record of records) {
     runtime.parts.events.mobileNotifications.reconcileStructuredQuestionAttention(
       record.location,
@@ -291,14 +297,14 @@ async function stopAndForget(
   runtime: OrcaRuntimeService,
   host: ChatHost,
   chat: { root: string; records: AgentSessionRecord[] },
-  evenOwingWork = false
+  deletedBot?: Bot
 ): Promise<Commit> {
   let committed: Commit = 'reopened'
   for (let attempt = 0; attempt < STOP_ATTEMPTS && committed === 'reopened'; attempt++) {
     if (!(await stopChat(runtime, host, chat.records))) {
       return 'refused'
     }
-    committed = await commitChatDeletion(host, chat.root, chat.records, evenOwingWork)
+    committed = await commitChatDeletion(host, chat.root, chat.records, deletedBot)
   }
   return committed
 }
@@ -345,18 +351,23 @@ export async function readBotChats(runtime: OrcaRuntimeService, bot: Bot) {
 
 type BotChats = Awaited<ReturnType<typeof readBotChats>>
 
-/** The agents that list a conversation of these chats in a history of their own. */
-export function agentsKeepingCopies({ host, chats }: BotChats): string[] {
-  const providers = chats.flatMap(({ records }) =>
+const conversationsOf = ({ host, chats }: BotChats) =>
+  chats.flatMap(({ records }) =>
     records.flatMap(({ sessionId }) => {
       const chat = host.deps.store.getConversation(sessionId)
-      return chat ? chatConversations(chat).map(({ provider }) => provider) : []
+      return chat ? chatConversations(chat) : []
     })
   )
-  return [...new Set(providers)]
-    .filter((agent) => structuredAgentRuntimeMetadata(agent)?.sessionHistory.rowAgents.length)
+
+/** The agents that list a conversation of these chats in a history of their own, which stays. */
+export const agentsKeepingCopies = (chats: BotChats): string[] =>
+  [...new Set(conversationsOf(chats).map(({ provider }) => provider))]
+    .filter(
+      (agent) =>
+        !isCopyAgent(agent) &&
+        structuredAgentRuntimeMetadata(agent)?.sessionHistory.rowAgents.length
+    )
     .sort()
-}
 
 /** Whether no agent of these chats is coming up any more: until then they can't be deleted. */
 export function botChatStartsEnded({ host, chats }: BotChats): Promise<boolean> {
@@ -365,17 +376,53 @@ export function botChatStartsEnded({ host, chats }: BotChats): Promise<boolean> 
   return withTimeout(ended.then(Boolean), START_END_MS, false)
 }
 
-/** Deletes a deleted bot's chats: nothing is handed on. */
+/** Deletes a deleted bot's chats: nothing is handed on. What copies they leave is saved with them. */
 export async function deleteBotChats(
   runtime: OrcaRuntimeService,
+  bot: Bot,
   { host, chats }: BotChats
 ): Promise<void> {
   for (const chat of chats) {
-    if ((await stopAndForget(runtime, host, chat, true)) !== 'forgotten') {
+    if ((await stopAndForget(runtime, host, chat, bot)) !== 'forgotten') {
       throw new BotFailureError('deleteUnfinished')
     }
     settleDeletedChat(runtime, chat.records)
     retireDeletedChat(runtime, host, chat.records)
+  }
+}
+
+/** A kept bot's chats that are gone leave their copies where they are. */
+export const keepOwedCopies = (store: ChatHost['deps']['store'], botId: string): Promise<void> =>
+  store.noteCopies(store.deletedChats.takeOwing((id) => id === botId))
+
+const COPY_TRIES = 3
+
+/** Deletes the copies a removed bot's chats left in Claude Code and Codex: once after its delete, and for
+ *  one in use or refused once at each of the next starts, for every bot no longer saved. */
+export async function deleteOwedCopies(runtime: OrcaRuntimeService, only?: string): Promise<void> {
+  const store = (await writableChatHost(runtime))?.deps.store
+  if (!store) {
+    return
+  }
+  const profile = runtime.parts.host.requireStore()
+  const saved = profile.getBotsIncludingPending()
+  // A bot can be gone from memory only, its removal not saved: it is back at the next start, so its copies stay.
+  await profile.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
+  const owing = store.deletedChats.takeOwing(
+    (id) => (!only || id === only) && !saved.some((bot) => bot.id === id)
+  )
+  for (const [botId, chats] of Map.groupBy(owing, ({ copiesOwed }) => copiesOwed.botId)) {
+    const copies = chats.flatMap(({ conversations }) =>
+      conversations.flatMap(({ provider, providerSessionId: id }) =>
+        isCopyAgent(provider) ? { agent: provider, id } : []
+      )
+    )
+    const leaving = new Set(chats.flatMap((chat) => chat.sessionIds))
+    const agents = await deleteAgentCopies(runtime, store, leaving, copies)
+    const tries = chats[0].copiesOwed.tries + 1
+    const again = agents.length > 0 && tries < COPY_TRIES
+    await store.noteCopies(chats, again ? { botId, tries } : undefined)
+    runtime.parts.bots.notifyCopiesLeft(botId, agents)
   }
 }
 

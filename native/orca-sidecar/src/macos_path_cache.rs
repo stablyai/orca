@@ -1,11 +1,12 @@
 use std::collections::{HashMap, VecDeque};
+use std::sync::Arc;
 
 /// Bounded FIFO observations of macOS paths; updating a path keeps its FIFO position.
 /// Uses per-entry monotonic generations so remove+reinsert never lets a stale FIFO entry evict
 /// the newer incarnation, and supports subtree invalidation on directory deletion.
 pub(crate) struct MacosPathCache<T> {
-    map: HashMap<String, (u64, T)>,
-    order: VecDeque<(String, u64)>,
+    map: HashMap<Arc<str>, (u64, T)>,
+    order: VecDeque<(Arc<str>, u64)>,
     next_gen: u64,
     cap: usize,
 }
@@ -38,14 +39,15 @@ impl<T> MacosPathCache<T> {
             let Some((oldest, gen_id)) = self.order.pop_front() else {
                 break;
             };
-            if self.map.get(&oldest).map(|(generation, _)| *generation) == Some(gen_id) {
-                self.map.remove(&oldest);
+            if self.map.get(oldest.as_ref()).map(|(generation, _)| *generation) == Some(gen_id) {
+                self.map.remove(oldest.as_ref());
             }
         }
         let gen_id = self.next_gen;
         self.next_gen = self.next_gen.wrapping_add(1);
-        self.order.push_back((path.to_owned(), gen_id));
-        self.map.insert(path.to_owned(), (gen_id, value));
+        let key: Arc<str> = Arc::from(path);
+        self.order.push_back((Arc::clone(&key), gen_id));
+        self.map.insert(key, (gen_id, value));
         None
     }
 
@@ -64,14 +66,17 @@ impl<T> MacosPathCache<T> {
 
     fn compact_order(&mut self) {
         if self.order.len() > self.cap.saturating_mul(2) {
-            self.order
-                .retain(|(p, g)| self.map.get(p).map(|(generation, _)| *generation) == Some(*g));
+            self.order.retain(|(p, g)| {
+                self.map.get(p.as_ref()).map(|(generation, _)| *generation) == Some(*g)
+            });
         }
     }
 
     #[cfg(target_os = "macos")]
     pub(crate) fn clear(&mut self) {
         self.map.clear();
+        self.map.shrink_to_fit();
         self.order.clear();
+        self.order.shrink_to_fit();
     }
 }

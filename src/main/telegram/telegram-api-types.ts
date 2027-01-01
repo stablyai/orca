@@ -66,9 +66,10 @@ export type TelegramMessage = {
   sender_chat?: TelegramChat
   chat: TelegramChat
   date: number
+  edit_date?: number
   is_topic_message?: boolean
   reply_to_message?: TelegramMessage
-  quote?: { text: string }
+  quote?: { text: string; position?: number }
   /** Set on a reply to another chat's message, which names none here. */
   external_reply?: unknown
   /** Set on a forwarded message, whose words are someone else's. */

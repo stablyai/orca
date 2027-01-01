@@ -3,13 +3,13 @@ import React from 'react'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import type { BotGitHubView } from '@/lib/bot-github-state'
+import type { BotGitHubView } from '@/lib/bots/connectors/bot-github-state'
 import { ghSignedOut } from '#shared/connector-bot-github-contract'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { useBotComputerLabel } from '../hosts/use-bot-host-label'
 import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
 
-const GH_AUTH_LOGIN = 'gh auth login'
+export const GH_AUTH_LOGIN = 'gh auth login'
 
 /** The computer gh is signed out on (its name, or this computer), or null while gh is signed in. */
 export function useGhSignedOutHost(hostId: ExecutionHostId, view: BotGitHubView): string | null {

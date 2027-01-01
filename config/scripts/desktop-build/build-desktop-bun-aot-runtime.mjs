@@ -37,7 +37,7 @@ import {
   mergePortableAotOrderFiles,
   supportsBunAotOrder
 } from './bun-aot-order-file.mjs'
-import { runBunAotBuild } from './bun-aot-compile.mjs'
+import { BUN_AOT_UNSHIPPED_MODULES, runBunAotBuild } from './bun-aot-compile.mjs'
 import { BUN_AOT_TSCONFIG } from './bun-aot-typed-source.mjs'
 
 const ROOT = join(import.meta.dirname, '../../..')
@@ -138,14 +138,6 @@ const stageDir =
   shouldSmoke || recordOrder ? mkdtempSync(join(tmpdir(), 'orca-desktop-bun-aot-stage-')) : null
 const buildBinPath = stageDir ? join(stageDir, binaryFileName) : runtimeBinPath
 
-const externalModules = [
-  'electron',
-  'node-pty',
-  '@parcel/watcher',
-  'fsevents',
-  'cpu-features',
-  ...core.externalModules
-]
 const bunBuildConfig = {
   entrypoints: [entryPoint, ...bundledWorkerEntries, ...core.entries],
   minify: true,
@@ -159,7 +151,8 @@ const bunBuildConfig = {
     __ORCA_DESKTOP_AOT_USAGE_ONLY__: String(!includeCore),
     ...core.defines
   },
-  external: externalModules,
+  external: core.externalModules,
+  externalIfImported: BUN_AOT_UNSHIPPED_MODULES,
   compile: {
     outfile: buildBinPath,
     aot: true,

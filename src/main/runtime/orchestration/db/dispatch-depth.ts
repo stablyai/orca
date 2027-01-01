@@ -1,3 +1,4 @@
+import { dispatchWithoutGitHub } from '../workers/launch/worker-without-github-mark'
 import { OrchestrationStore } from './orchestration-store'
 import { createDispatchCreatorEvaluation } from './dispatch-creator-evaluation'
 import { requireOrchestrationAdmission } from '../addressing/orchestration-admission'
@@ -195,12 +196,21 @@ export function liveDispatchCreatorEvaluation(db: OrchestrationDb, creator: Disp
 }
 
 export class DispatchDepthStore extends OrchestrationStore {
-  /** Whether the creator's own live Dispatch starts its workers as chats: the row depth reads, one indexed lookup. */
+  /** The row depth reads, one indexed lookup. */
+  liveDispatchOf(creator: DispatchCreator): DispatchContextRow | undefined {
+    return creator.kind === 'system'
+      ? undefined
+      : findActiveDispatchForCreator(this.orchestration, creator)
+  }
+
+  /** Whether the creator's own live Dispatch starts its workers as chats. */
   creatorStartsChatWorkers(creator: DispatchCreator): boolean {
-    return (
-      creator.kind !== 'system' &&
-      findActiveDispatchForCreator(this.orchestration, creator)?.chat_lineage === 1
-    )
+    return this.liveDispatchOf(creator)?.chat_lineage === 1
+  }
+
+  /** Whether the creator's own live Dispatch was ordered without GitHub. */
+  creatorIsWithoutGitHub(creator: DispatchCreator): boolean {
+    return dispatchWithoutGitHub(this.orchestration, this.liveDispatchOf(creator)?.id)
   }
 
   resolveCreatorDepth(creator: DispatchCreator): number {

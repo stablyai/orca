@@ -25,16 +25,6 @@ export function pullRequestStatusMenuItems(
   return [...readiness, ...(legacy || access.canClose ? (['close'] as const) : [])]
 }
 
-/** Status choices for the PR header action menus: Ready is the draft primary button, not a menu row. */
-export function pullRequestHeaderStatusItems(
-  state: HostedReviewState,
-  access: PullRequestStatusAccess | null
-): PullRequestStatusMenuItem[] {
-  return pullRequestStatusMenuItems(state, access).filter(
-    (item) => item !== 'ready' && !(state === 'draft' && item === 'draft')
-  )
-}
-
 export function pullRequestStatusMenuTarget(
   item: PullRequestStatusMenuItem
 ): PullRequestStatusTarget {
