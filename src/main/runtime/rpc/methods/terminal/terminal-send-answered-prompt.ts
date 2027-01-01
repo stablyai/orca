@@ -24,6 +24,9 @@ const lastAsked = new Map<string, { question: string; at: number }>()
 /** What each terminal's question looked like as it got its last key. */
 const lastAnswered = new Map<string, { shown: string; at: number }>()
 
+/** For a key that turned out not to be written. */
+export const forgetTerminalAnswer = (ptyId: string): void => void lastAnswered.delete(ptyId)
+
 /** Whether the pane has asked this only since. Its agent can report the same question again while it waits. */
 function justAsked(paneKey: string, question: string, at: number): boolean {
   const known = lastAsked.get(paneKey)
@@ -71,7 +74,10 @@ export function answeredPromptAssertion(
   /** One question takes one answer. Keys pressed apart can arrive together, and the next question is drawn only
    *  once the first has landed, so this one waits to see what it would answer. */
   const isAlreadyAnswered = async (ptyId: string): Promise<boolean> => {
-    const isUnchanged = () => lastAnswered.get(ptyId)?.shown === (readShown(ptyId) ?? '')
+    const isUnchanged = () => {
+      const last = lastAnswered.get(ptyId)
+      return last !== undefined && last.shown === readShown(ptyId)
+    }
     let waited = false
     while (isUnchanged() && Date.now() - lastAnswered.get(ptyId)!.at < ANSWER_LANDS_MS) {
       waited = true

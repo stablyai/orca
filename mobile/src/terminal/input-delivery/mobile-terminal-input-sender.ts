@@ -1,4 +1,7 @@
-import { BRACKETED_PASTE_END } from '#shared/terminal/input/terminal-bracketed-paste-text'
+import {
+  BRACKETED_PASTE_END,
+  BRACKETED_PASTE_START
+} from '#shared/terminal/input/terminal-bracketed-paste-text'
 import { readTerminalSendAcknowledgment } from '#shared/terminal/pty/lifecycle/terminal-send-acknowledgment'
 import {
   TERMINAL_ORDERED_INPUT_MAX_BYTES,
@@ -222,9 +225,11 @@ export class MobileTerminalInputSender {
     ) {
       return refuseAll()
     }
-    const normalized = chunks.map((chunk) => ({
+    const framed = chunks[0].text?.startsWith(BRACKETED_PASTE_START)
+    const normalized = chunks.map((chunk, index) => ({
       ...chunk,
-      ...seen,
+      // The rest of a framed paste answers nothing, and has to follow its start.
+      ...(framed && index > 0 ? {} : seen),
       ...(target.strict ? terminalOrderedInputControls(chunk) : {})
     }))
     const chunkBytes = normalized.map((chunk) => terminalOrderedInputByteLength(chunk))

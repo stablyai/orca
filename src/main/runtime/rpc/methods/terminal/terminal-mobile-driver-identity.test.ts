@@ -282,7 +282,7 @@ describe('mobile terminal driver identity boundary', () => {
       const sawSecond = {
         screenQuestionSeen: threadPromptDigest(readTerminalQuestion(live('rm a'))!)
       }
-      draw(field(''))
+      draw(field('Type something'))
       const [o, k] = [send('o', sawSecond), send('k', sawSecond)]
       await o
       draw(field('o'))
