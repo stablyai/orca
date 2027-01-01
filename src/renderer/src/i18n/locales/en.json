@@ -29570,6 +29570,7 @@
       "deletedApproveBody": "The workspace was deleted without running it. Approve to run it when future workspaces are removed. Only approve if you trust <repo/>.",
       "inspectionFailed": "Couldn't load orca.yaml for approval.",
       "inspectionFailedDescription": "Check that the repository host is reachable and orca.yaml is valid, then try again.",
+      "timeoutKept": "The archive script timed out and Orca could not confirm that it stopped, so the workspace was kept. Check for running processes, then try again.",
       "unreadableKept": "Archive script didn't run: orca.yaml can't be read. The workspace was kept. Fix the file, or delete again to delete without the script.",
       "saveFailed": "Couldn't save orca.yaml approval.",
       "saveFailedDescription": "Check that the repository host is reachable, then try again."

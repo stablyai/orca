@@ -101,6 +101,9 @@ export const ARCHIVE_HOOK_CHANGED_REMOVAL_ERROR =
 export const ARCHIVE_HOOK_UNREADABLE_REMOVAL_ERROR =
   "Archive script didn't run: orca.yaml can't be read. The workspace was kept. Fix the file, or delete again to delete without the script."
 
+export const ARCHIVE_HOOK_UNCONFIRMED_STOP_ERROR =
+  'The archive script timed out and Orca could not confirm that its processes stopped. Check them before retrying removal.'
+
 /** Shape both the local and the SSH archive runners answer with. */
 export type ArchiveHookRunResult = {
   success: boolean
