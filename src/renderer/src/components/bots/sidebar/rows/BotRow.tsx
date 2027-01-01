@@ -45,6 +45,7 @@ import {
   useSharedBotHostOf
 } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { BotTeamShareDialogHost } from '../../team-share/BotTeamShareDialogHost'
+import { BotRowChatInfoPopover } from './BotRowChatInfoPopover'
 import { useBotPanelSharing } from '../../team-share/use-bot-panel-sharing'
 
 type BotRowFold = {
@@ -219,7 +220,12 @@ export function BotRow({
             />
           ) : null
         }
-        lineEnd={showsUpNext ? <BotUpNextCount count={upNextNew} /> : null}
+        lineEnd={
+          <span className="flex items-center gap-1">
+            {showsUpNext ? <BotUpNextCount count={upNextNew} /> : null}
+            <BotRowChatInfoPopover bot={bot} />
+          </span>
+        }
         foldedStatus={
           offline
             ? null

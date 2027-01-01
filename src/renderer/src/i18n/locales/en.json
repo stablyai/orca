@@ -33566,6 +33566,8 @@
       "removingDefault": "Removing {{name}} changes Replies to Only when mentioned.",
       "unavailableBot": "Unavailable bot",
       "removeFromGroup": "Remove from group",
+      "chatInfo": "Show chats for {{name}}",
+      "chatInfoPanel": "{{name}} chats",
       "allBotsCount": "All bots · {{count}}",
       "mentionedCount": "{{count}} mentioned",
       "correctMention": "Correct mention",
