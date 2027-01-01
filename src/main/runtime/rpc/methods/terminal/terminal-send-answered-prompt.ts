@@ -21,13 +21,16 @@ const ESCAPE = '\x1b'
 // Why String.raw: the orcad bundle must stay ASCII, and the formatter unescapes regex literals.
 const BACKSPACE_KEYS_RE = new RegExp(String.raw`^[\b\x7F]+$`)
 const PREVIEW_OPTION_KEY_RE = /^[1-9]$/
-const OPTION_ROW_RE = new RegExp(String.raw`^\s*(?:[\u276F\u203A]\s*)?(\d{1,2})\.\s+(.+)$`)
+const OPTION_ROW_RE = new RegExp(String.raw`^(\s*(?:([\u276F\u203A])\s*)?)(\d{1,2})\. (\S.*)$`)
 const TRAILING_ELLIPSIS_RE = new RegExp(String.raw`(?:\u2026|\.{3})+$`)
-const SUBMIT_TAB_RE = /ready\s+to\s+submit\s+your\s+answers/i
-const SUBMIT_ANSWERS_ROW_RE = new RegExp(
-  String.raw`^\s*(?:[\u276F\u203A]\s*)?1\.\s+Submit answers\b`,
-  'm'
-)
+const PREVIEW_PANE_SPLIT_RE = new RegExp(String.raw`\s*\u2502.*$`)
+const SUBMIT_TAB_PROMPT = 'readytosubmityouranswers'
+const SUBMIT_TAB_REVIEW = 'reviewyouranswers'
+const SUBMIT_TAB_PROMPT_RE = /readytosubmityouranswers/i
+const SUBMIT_TAB_REVIEW_RE = /reviewyouranswers/i
+const SUBMIT_TAB_TRUNCATED_PROMPT_MIN = 'readytosubmit'
+const SUBMIT_TAB_TRUNCATED_REVIEW_MIN = 'reviewyour'
+const SUBMIT_TAB_FOOTER_RE = /enter\s+to\s+(?:select|submit)|esc\s+to\s+cancel|to\s+navigate/i
 
 type PendingAnswer = { shown: string; at: number; send: object }
 
@@ -90,20 +93,191 @@ const clearsPendingAnswer = (text: string): boolean => BACKSPACE_KEYS_RE.test(te
 
 const normalizeQuestionText = (text: string): string => text.replace(/\s+/g, '')
 
-function readRenderedOptionLabel(
-  answers: string,
-  digit: string
-): { label: string; truncated: boolean } | null {
+type RenderedOption = {
+  lines: string[]
+  label: string
+  truncated: boolean
+  block: string
+  blockTruncated: boolean
+}
+
+const stripPreviewPane = (text: string): string => text.replace(PREVIEW_PANE_SPLIT_RE, '').trimEnd()
+
+function readRenderedOptions(answers: string): RenderedOption[] {
+  const options: RenderedOption[] = []
+  let firstNumberCol = -1
+  let activeOption: RenderedOption | null = null
+  const finalizeActive = (): void => {
+    if (!activeOption) {
+      return
+    }
+    const joined = activeOption.lines.join('').trimEnd()
+    activeOption.blockTruncated = TRAILING_ELLIPSIS_RE.test(joined)
+    activeOption.block = normalizeQuestionText(joined.replace(TRAILING_ELLIPSIS_RE, ''))
+    activeOption = null
+  }
   for (const line of answers.split('\n')) {
     const match = OPTION_ROW_RE.exec(line)
-    if (match?.[1] === digit) {
-      const raw = match[2]!
-      const truncated = TRAILING_ELLIPSIS_RE.test(raw)
-      const label = normalizeQuestionText(raw.replace(TRAILING_ELLIPSIS_RE, ''))
-      return label ? { label, truncated } : null
+    if (match) {
+      const numberCol = match[1]!.length
+      const hasCursor = Boolean(match[2])
+      const number = Number(match[3])
+      const aligned = firstNumberCol === -1 || numberCol <= firstNumberCol + (hasCursor ? 2 : 0)
+      if (aligned && number === options.length + 1) {
+        finalizeActive()
+        if (firstNumberCol === -1) {
+          firstNumberCol = numberCol
+        }
+        const raw = stripPreviewPane(match[4]!)
+        const truncated = TRAILING_ELLIPSIS_RE.test(raw)
+        const label = normalizeQuestionText(raw.replace(TRAILING_ELLIPSIS_RE, ''))
+        if (!label) {
+          return []
+        }
+        const option: RenderedOption = {
+          lines: [raw],
+          label,
+          truncated,
+          block: label,
+          blockTruncated: truncated
+        }
+        options.push(option)
+        activeOption = option
+        continue
+      }
+      if (aligned) {
+        finalizeActive()
+        continue
+      }
+    }
+    if (activeOption) {
+      activeOption.lines.push(stripPreviewPane(line))
     }
   }
-  return null
+  finalizeActive()
+  return options
+}
+
+function isExactRenderedOption(label: string, truncated: boolean, expected: string): boolean {
+  const target = normalizeQuestionText(expected).toLowerCase()
+  const actual = label.toLowerCase()
+  return actual === target || (truncated && actual.length > 0 && target.startsWith(actual))
+}
+
+function matchesTruncatedSubmitText(text: string, target: string, minPrefix: string): boolean {
+  const trimmed = text.trimEnd()
+  if (!TRAILING_ELLIPSIS_RE.test(trimmed)) {
+    return false
+  }
+  const normalized = normalizeQuestionText(trimmed.replace(TRAILING_ELLIPSIS_RE, '')).toLowerCase()
+  const at = normalized.lastIndexOf(minPrefix)
+  return at !== -1 && target.startsWith(normalized.slice(at))
+}
+
+function hasSubmitTabHeader(question: string, shown: string): boolean {
+  if (SUBMIT_TAB_PROMPT_RE.test(shown) || SUBMIT_TAB_REVIEW_RE.test(shown)) {
+    return true
+  }
+  let prefix = ''
+  for (const line of question.split('\n')) {
+    prefix += line
+    if (
+      matchesTruncatedSubmitText(prefix, SUBMIT_TAB_PROMPT, SUBMIT_TAB_TRUNCATED_PROMPT_MIN) ||
+      matchesTruncatedSubmitText(prefix, SUBMIT_TAB_REVIEW, SUBMIT_TAB_TRUNCATED_REVIEW_MIN)
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
+function matchesSubmitTabOption(
+  option: RenderedOption,
+  submitLabel: string,
+  expectedLabel?: string
+): boolean {
+  const submitTarget = normalizeQuestionText(submitLabel).toLowerCase()
+  const expected = normalizeQuestionText(expectedLabel ?? '').toLowerCase()
+  // A longer label wrapping right after the Submit tab label (e.g. "Submit answers\n now") is not the Submit tab.
+  if (
+    !option.truncated &&
+    option.lines.length > 1 &&
+    expected.length > submitTarget.length &&
+    expected.startsWith(submitTarget) &&
+    !SUBMIT_TAB_FOOTER_RE.test(option.lines[1]!) &&
+    matchesRenderedOption(option, expectedLabel!)
+  ) {
+    return false
+  }
+  if (isExactRenderedOption(option.label, option.truncated, submitLabel)) {
+    return true
+  }
+  const label = option.label.toLowerCase()
+  if (!label || !submitTarget.startsWith(label)) {
+    return false
+  }
+  let joined = ''
+  for (const line of option.lines) {
+    joined += line
+    const trimmed = joined.trimEnd()
+    const truncated = TRAILING_ELLIPSIS_RE.test(trimmed)
+    const normalized = normalizeQuestionText(
+      trimmed.replace(TRAILING_ELLIPSIS_RE, '')
+    ).toLowerCase()
+    if (isExactRenderedOption(normalized, truncated, submitLabel)) {
+      return true
+    }
+    if (!submitTarget.startsWith(normalized)) {
+      return false
+    }
+  }
+  return false
+}
+
+function isSubmitTabShownForQuestion(
+  hasSubmitHeader: boolean,
+  renderedOptions: readonly RenderedOption[],
+  questionOptions: readonly { label: string }[]
+): boolean {
+  if (!hasSubmitHeader || renderedOptions.length < 2) {
+    return false
+  }
+  if (renderedOptions.length > 2 && questionOptions.length > 2) {
+    return false
+  }
+  const [first, second] = renderedOptions
+  return (
+    matchesSubmitTabOption(first!, 'Submit answers', questionOptions[0]?.label) &&
+    matchesSubmitTabOption(second!, 'Cancel', questionOptions[1]?.label)
+  )
+}
+
+function matchesRenderedOption(rendered: RenderedOption, expectedLabel: string): boolean {
+  const expected = normalizeQuestionText(expectedLabel)
+  if (!expected) {
+    return false
+  }
+  if (
+    rendered.label.startsWith(expected) ||
+    rendered.block.startsWith(expected) ||
+    (rendered.truncated && expected.startsWith(rendered.label)) ||
+    (rendered.blockTruncated && rendered.block.length > 0 && expected.startsWith(rendered.block))
+  ) {
+    return true
+  }
+  // A wrapped option can truncate on a continuation line before a preview or footer follows.
+  let joined = ''
+  for (const line of rendered.lines) {
+    joined += line
+    const trimmed = joined.trimEnd()
+    if (TRAILING_ELLIPSIS_RE.test(trimmed)) {
+      const prefix = normalizeQuestionText(trimmed.replace(TRAILING_ELLIPSIS_RE, ''))
+      if (prefix.length > 0 && expected.startsWith(prefix)) {
+        return true
+      }
+    }
+  }
+  return false
 }
 
 function isPreviewQuestionShown(
@@ -113,17 +287,12 @@ function isPreviewQuestionShown(
   digit: string
 ): boolean {
   const shown = question ? normalizeQuestionText(question) : ''
-  if (
-    !shown ||
-    asked.length === 0 ||
-    SUBMIT_TAB_RE.test(question ?? '') ||
-    SUBMIT_ANSWERS_ROW_RE.test(answers)
-  ) {
+  if (!shown || !question || asked.length === 0) {
     return false
   }
   const optionIndex = Number(digit) - 1
-  const renderedOption = readRenderedOptionLabel(answers, digit)
-  if (!renderedOption) {
+  const renderedOptions = readRenderedOptions(answers)
+  if (optionIndex >= renderedOptions.length) {
     return false
   }
   const parsed: NonNullable<ReturnType<typeof parseAskFromStatus>>[] = []
@@ -146,17 +315,20 @@ function isPreviewQuestionShown(
     const text = normalizeQuestionText(q.question)
     return text.length > 0 ? shown.includes(text) : questions.length === 1
   })
+  const hasSubmitHeader = hasSubmitTabHeader(question, shown)
   return (
     matched.length > 0 &&
     matched.every((q) => {
-      if (q.hasPreviews !== true || optionIndex >= q.options.length) {
+      if (
+        q.hasPreviews !== true ||
+        optionIndex >= q.options.length ||
+        renderedOptions.length < q.options.length ||
+        isSubmitTabShownForQuestion(hasSubmitHeader, renderedOptions, q.options)
+      ) {
         return false
       }
-      const expected = normalizeQuestionText(q.options[optionIndex]?.label ?? '')
-      return (
-        expected.length > 0 &&
-        (renderedOption.label.startsWith(expected) ||
-          (renderedOption.truncated && expected.startsWith(renderedOption.label)))
+      return q.options.every((option, index) =>
+        matchesRenderedOption(renderedOptions[index]!, option.label)
       )
     })
   )
