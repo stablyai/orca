@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { formatNativeChatLiveToolLabel } from '#shared/native-chat/tools/native-chat-tool-line-label'
+import { pairToolBlocks } from '#shared/native-chat/tools/native-chat-tool-pairs'
 import type {
   NativeChatBlock,
   NativeChatToolCallBlock
@@ -55,11 +56,16 @@ export function useNativeChatLiveRunLine(
     return undefined
   }
   const { call, key, running } = shown
+  const result =
+    !running && call.state === undefined
+      ? pairToolBlocks(work).find((pair) => pair.call === call)?.result
+      : undefined
   return {
     call,
     running,
     named: formatNativeChatLiveToolLabel(call, {
       running,
+      result,
       translateVerb: (verb) => nativeChatToolRowVerb(verb, t)
     }),
     callStartedAt: running ? (started?.key === key ? started.at : stepStartedAt) : null,

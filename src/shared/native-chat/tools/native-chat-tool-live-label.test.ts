@@ -87,4 +87,27 @@ describe('plan-mode classification and live tool labels', () => {
     expect(selectActiveToolCall([call], { activeTurnIsWorking: true })).toBe(call)
     expect(selectActiveToolCall([call, result], { activeTurnIsWorking: true })).toBeNull()
   })
+
+  it('uses failed verbs for stateless calls paired with an error result', () => {
+    const call = {
+      type: 'tool-call' as const,
+      callId: 'edit-1',
+      name: 'Edit',
+      input: { file_path: '/workspace/foo.ts' }
+    }
+    const result = {
+      type: 'tool-result' as const,
+      callId: 'edit-1',
+      output: 'permission denied',
+      isError: true
+    }
+    expect(formatNativeChatLiveToolLabel(call, { running: false, result })).toEqual({
+      label: 'Tried to edit foo.ts',
+      command: '/workspace/foo.ts'
+    })
+    expect(
+      nativeChatToolRunHeader([call, result], { activeTurnIsWorking: true, trailing: true })
+        .latestCallLabel
+    ).toBe('Tried to edit foo.ts')
+  })
 })

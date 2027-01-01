@@ -345,16 +345,21 @@ export function formatNativeChatLiveToolLabel(
   call: NativeChatToolCallBlock,
   {
     running = call.state === 'running',
+    result,
     translateVerb = (verb: NativeChatToolRowVerb) => NATIVE_CHAT_TOOL_ROW_VERB_COPY[verb]
   }: {
     running?: boolean
+    result?: NativeChatToolResultBlock
     translateVerb?: (verb: NativeChatToolRowVerb) => string
   } = {}
 ): { label: string; command: string | null } {
-  const line = nativeChatToolLineLabel({
-    ...call,
-    state: running ? 'running' : (call.state ?? 'completed')
-  })
+  const line = nativeChatToolLineLabel(
+    {
+      ...call,
+      state: running ? 'running' : (call.state ?? (result?.isError ? 'failed' : 'completed'))
+    },
+    result
+  )
   if (line.command) {
     const row = nativeChatCommandRow(call.name, call.input)
     return {
