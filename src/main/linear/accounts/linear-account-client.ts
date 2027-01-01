@@ -238,16 +238,12 @@ export async function testConnection(
     const org = await me.organization
     const workspace = workspaceFromLinearData(me, org)
     if (!('apiKey' in credential)) {
-      // Whose login it is stays as its sign-in said; another may have been saved since this one was read.
       await upsertWorkspace(workspace, { select: true })
     } else if (resolvedWorkspaceId === LEGACY_WORKSPACE_ID) {
       await replaceLegacyWorkspace(workspace, credential.apiKey)
     } else {
-      const { apiKey } = credential
-      await inWorkspaceRegistryOrder(async (upsert) => {
-        await saveWorkspaceToken(workspace.id, apiKey)
-        await upsert(workspace, { select: true, keyAccepted: true })
-      })
+      await saveWorkspaceToken(workspace.id, credential.apiKey)
+      await upsertWorkspace(workspace, { select: true, keyAccepted: true })
     }
     return { ok: true, viewer: workspace, workspace }
   } catch (error) {
