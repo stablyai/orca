@@ -192,7 +192,7 @@ export async function scanWorkspaceSymbolsWithStatus(
   }[] = []
 
   for (const openFile of prioritizedOpenFiles) {
-    if (scannedPaths.size + pendingDiskOpenFiles.length >= maxFiles || options.signal?.aborted) {
+    if (scannedPaths.size >= maxFiles || options.signal?.aborted) {
       break
     }
     const parsed = resolveWorktreeRelativeSegments(

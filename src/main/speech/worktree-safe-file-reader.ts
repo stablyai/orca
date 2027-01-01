@@ -10,6 +10,7 @@ import {
   readMacOsRootPinnedBatch,
   resolveMacOsHandlePathsViaLsof
 } from './worktree-macos-pinned-reader'
+import { readWindowsRootPinnedBatch } from './worktree-windows-pinned-reader'
 
 const BINARY_PROBE_BYTES = 8 * 1024
 const MAX_OPEN_HANDLE_BATCH = 24
@@ -257,7 +258,8 @@ async function readHandleBoundChunk(
 /**
  * Opens and reads up to `maxBytes` from a batch of files strictly bound to `worktreeRootRealPath`.
  * Uses Linux `/proc/self/fd` traversal + `readlink`, macOS `fchdir` + `O_NOFOLLOW` + `F_GETPATH`,
- * and fails closed whenever fd-bound containment verification is unavailable.
+ * Windows handle-bound `GetFinalPathNameByHandleW` + `ReadFile` via `@orca/windows-security`, and
+ * fails closed whenever fd/handle-bound containment verification is unavailable.
  */
 export async function readVerifiedWorktreeTextFiles(
   worktreeRootRealPath: string,
@@ -305,6 +307,18 @@ export async function readVerifiedWorktreeTextFiles(
       maxBytes,
       (fdPath) => isVerifiedContainedHandlePath(worktreeRootRealPath, fdPath),
       options.signal
+    )
+    for (let i = 0; i < valid.length; i += 1) {
+      results[valid[i]!.index] = contents[i] ?? null
+    }
+    return results
+  }
+  if (fsOps === DEFAULT_SCANNER_FS_OPS && process.platform === 'win32') {
+    const contents = await readWindowsRootPinnedBatch(
+      worktreeRootRealPath,
+      valid.map((entry) => entry.targetPath),
+      maxBytes,
+      { signal: options.signal }
     )
     for (let i = 0; i < valid.length; i += 1) {
       results[valid[i]!.index] = contents[i] ?? null

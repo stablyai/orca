@@ -13,7 +13,7 @@ import {
 } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   getDefaultVoiceSettings,
   getDefaultWorkspaceSession
@@ -296,6 +296,65 @@ describe('scanWorkspaceSymbols', () => {
     expect(terms.has('TailPastByteCapSymbol')).toBe(false)
     const boundedCount = [...terms].filter((term) => term.startsWith('BoundedFileSymbol')).length
     expect(boundedCount).toBeLessThanOrEqual(9)
+  })
+
+  it('counts each pending disk open file once so unsaved open-file drafts are not skipped at maxFiles', async () => {
+    const worktree = await createTempDir('orca-vocab-open-budget-')
+    await mkdir(join(worktree, 'src'), { recursive: true })
+    const diskOpenFile = join(worktree, 'src', 'disk_open.ts')
+    const draftOpenFile = join(worktree, 'src', 'router.ts')
+    const extraWorkspaceFile = join(worktree, 'src', 'extra.ts')
+    await writeFile(diskOpenFile, 'export const DiskOpenSymbol = 1\n')
+    await writeFile(draftOpenFile, 'export const SavedRouter = 1\n')
+    await writeFile(extraWorkspaceFile, 'export const ExtraSkippedSymbol = 1\n')
+
+    const candidates = await scanWorkspaceSymbols({
+      worktreePath: worktree,
+      maxFiles: 2,
+      openFiles: [
+        { filePath: diskOpenFile, active: true },
+        { filePath: draftOpenFile, dirtyDraftContent: 'export const UnsavedRouter = 2\n' }
+      ]
+    })
+    const terms = candidates.map((candidate) => candidate.term)
+    expect(terms).toContain('DiskOpenSymbol')
+    expect(terms).toContain('UnsavedRouter')
+    expect(terms).not.toContain('SavedRouter')
+    expect(terms).not.toContain('ExtraSkippedSymbol')
+  })
+
+  it('uses handle-bound verification on win32 instead of failing closed on every saved file, while failing closed on unsupported platforms', async () => {
+    const worktree = await createTempDir('orca-vocab-win32-dispatch-')
+    await mkdir(join(worktree, 'src'), { recursive: true })
+    const realWorktree = await realpath(worktree)
+    const targetFile = join(realWorktree, 'src', 'win_saved.ts')
+    await writeFile(targetFile, 'export const WindowsSavedSymbol = 1\n')
+
+    const platformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('freebsd')
+    try {
+      expect(await readVerifiedWorktreeTextFile(realWorktree, targetFile, 4096)).toBeNull()
+    } finally {
+      platformSpy.mockRestore()
+    }
+
+    const winSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    try {
+      const { createFakeWindowsSecurity } =
+        await import('#shared/secure-storage/windows-security-addon.test-fixture')
+      const { resetWindowsSecurityLoadForTests, setWindowsSecurityForTests } =
+        await import('#shared/secure-storage/windows-security-addon')
+      const fake = createFakeWindowsSecurity()
+      setWindowsSecurityForTests(fake)
+      try {
+        expect(await readVerifiedWorktreeTextFile(realWorktree, targetFile, 4096)).toContain(
+          'WindowsSavedSymbol'
+        )
+      } finally {
+        resetWindowsSecurityLoadForTests()
+      }
+    } finally {
+      winSpy.mockRestore()
+    }
   })
 })
 
