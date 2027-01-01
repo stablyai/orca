@@ -95,6 +95,15 @@ async function assertCanGoLive(path: string, botsRoot: string): Promise<void> {
 }
 
 /** On disk, or as it was. The queue lets nobody read what is in between. */
+/** Once the cloud was asked, the copy that was checked before is the one that may have to live here. */
+function assertCopyMayChange(row: BotArrivalState | undefined): void {
+  if (row?.asked && row.state === 'arriving') {
+    throw new Error('bot_move_changed')
+  }
+}
+
+const copyOf = ({ path, home, chats }: BotArrivalState) => ({ path, home, chats })
+
 async function save(
   store: BotStore,
   next: BotArrivalState,
@@ -105,6 +114,9 @@ async function save(
   const { bots } = store.parts
   const { moveId } = next.move
   const before = bots.getBotOfferRow('botArrival', moveId)
+  if (before && next.state === 'arriving' && !isDeepStrictEqual(copyOf(before), copyOf(next))) {
+    assertCopyMayChange(before)
+  }
   const left = bot && bots.getBotOfferRow('botDeparture', bot.id)
   let undo: (() => void) | undefined
   try {
@@ -413,12 +425,14 @@ export function botArrivals(
     take: (input: BotMoveIdentity) =>
       inLane(input.moveId, async (): Promise<ChatMoveAnswer | { refused: string }> => {
         const asked = deps().connectorCloud?.()?.signedInAccount()
+        let before: BotArrivalState | undefined
         // On disk before the cloud hears of it, whose answer can get lost.
         const row = await queue(async (store) => {
           const { move, row: saved } = readMove(store, input)
           if (saved && saved.state !== 'arriving') {
             return undefined
           }
+          before = saved
           if (!saved?.asked && !(asked && (await saveReady(store, saved, { asked })))) {
             throw new Error('bot_move_changed')
           }
@@ -426,6 +440,9 @@ export function botArrivals(
         })
         const answer = row && (await ask(row, 'take'))
         if (answer && 'refused' in answer && answer.refused !== 'unknown_move') {
+          // As before this ask: free to change again, unless an earlier one can still get there.
+          const earlier = before
+          await (earlier && queue((store) => save(store, earlier)))
           return answer
         }
         await settle(input.moveId)
@@ -486,6 +503,8 @@ export function botArrivals(
         ) {
           throw new Error('bot_move_changed')
         }
+        // Here already, as the file of a kept chat is written in its place.
+        assertCopyMayChange(row)
         const at = chatIn(path, chat)
         // Sent again once the bot is here, the kept file is no good, whatever it looks like.
         const same = state === 'arriving' && isDeepStrictEqual(kept?.file, chat.file)

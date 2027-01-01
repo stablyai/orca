@@ -56,6 +56,7 @@ afterEach(async () => {
 
 const homes = () => (existsSync(join(root, 'bots')) ? readdirSync(join(root, 'bots')) : [])
 const waiting = () => readdirSync(join(root, 'arriving-bots'))
+const textOfFile = (path: string) => readFileSync(path, 'utf8')
 const textOf = (...path: string[]) => readFileSync(join(root, ...path), 'utf8')
 
 type Step = 'take' | undefined
@@ -688,6 +689,43 @@ describe('a bot that moves here', () => {
     }
   })
 
+  // The cloud may have given the bot to this computer: then the checked copy is all there is of it.
+  it('keeps the copy it asked with until the move is decided', async () => {
+    let answer: ReturnType<Says> = null
+    const here = start(() => answer)
+    const installed: string[] = []
+    here.deps.installArrivedChat = async (_chat, file) => void installed.push(textOfFile(file))
+    await arrive(here)
+    await here.arrivals.keepChat(move.moveId, chatOf('one'), take)
+    expect(await here.arrivals.take(move)).toBe('absent')
+    const changed = () => [
+      sendHome(here, 2, 'I am broken'),
+      here.arrivals.keepChat(move.moveId, chatOf('one', 'newer', 2), take),
+      here.arrivals.keepChat(
+        move.moveId,
+        { ...chatOf('one', 'one', 2), file: { id: 'one', byteLength: 6, sha256: '' } },
+        async (to) => writeFileSync(to, 'broken')
+      )
+    ]
+    const refused = async () => {
+      for (const done of await Promise.allSettled(changed())) {
+        expect(String(done.status === 'rejected' && done.reason)).toContain('bot_move_changed')
+      }
+    }
+    await refused()
+    // A refusal now says nothing about the one before, whose answer was lost.
+    answer = { error: 'not_yet' }
+    expect(await here.arrivals.take(move)).toEqual({ refused: 'not_yet' })
+    await refused()
+    answer = { state: 'taken', here: true }
+    expect(await here.arrivals.take(move)).toBe('arrived')
+    expect([here.live(), textOf('bots', homes()[0]!, 'SOUL.md'), installed]).toEqual([
+      [[BOT_ID, 'Scout']],
+      'I am Scout',
+      ['rows of one']
+    ])
+  })
+
   it('takes the bot only when the cloud gives it', async () => {
     let answer: ReturnType<Says> = { error: 'not_yet' }
     const here = start(() => answer)
@@ -698,6 +736,8 @@ describe('a bot that moves here', () => {
     await sendHome(here, 1)
     expect(await here.arrivals.take(move)).toEqual({ refused: 'not_yet' })
     expect([here.live(), waiting().length]).toEqual([[], 1])
+    // Refused for sure, so what changed since may still come.
+    await sendHome(here, 2)
     answer = { state: 'taken', here: true }
     expect(await here.arrivals.take(move)).toBe('arrived')
     expect([here.live(), waiting()]).toEqual([[[BOT_ID, 'Scout']], []])
