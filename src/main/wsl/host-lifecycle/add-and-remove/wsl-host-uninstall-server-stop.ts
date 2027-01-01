@@ -19,7 +19,7 @@ import type { WslOrcadHostTarget } from '../../orcad/wsl-orcad-host-target'
 
 /** Per distro; the uninstaller waits on the whole preflight. The guest steps below are a fixed
  * handful of wsl.exe calls whatever the terminal count, leaving most of this for decommission. */
-export const WSL_HOST_UNINSTALL_STOP_TIMEOUT_MS = 30_000
+const WSL_HOST_UNINSTALL_STOP_TIMEOUT_MS = 30_000
 
 /** orcad writes this launcher into its data root; older slots without a CLI have none. */
 const GUEST_CLI = '"$HOME/.orca/cli/bin/orca"'
@@ -57,7 +57,7 @@ const CENSUS_CALL_SECONDS = 4
 type GuestTerminal = { handle: string; worktreeId: string }
 
 /** One wsl.exe call closes every worktree's terminals in parallel; returns those that refused. */
-export function buildCloseTerminalsCommand(worktreeIds: readonly string[]): string {
+function buildCloseTerminalsCommand(worktreeIds: readonly string[]): string {
   const closes = worktreeIds.map(
     (id, index) =>
       `( $t "$cli" terminal close --worktree ${quotePosixShell(`id:${id}`)} --all --json >/dev/null 2>&1; echo "UNINSTALL_CLOSE ${index} $?" ) &`
@@ -67,7 +67,7 @@ export function buildCloseTerminalsCommand(worktreeIds: readonly string[]): stri
 
 /** One wsl.exe call that waits in the guest, up to an overall deadline, for the terminal list to
  * empty; a list the CLI couldn't produce is unknown, never zero. */
-export function buildCensusCommand(deadlineSeconds = CENSUS_DEADLINE_SECONDS): string {
+function buildCensusCommand(deadlineSeconds = CENSUS_DEADLINE_SECONDS): string {
   return (
     `${guestPrelude(CENSUS_CALL_SECONDS)} end=$(($(date +%s) + ${deadlineSeconds})); ` +
     `while :; do out=$($t "$cli" terminal list --limit 1000 --json) || { echo UNINSTALL_CENSUS unknown; exit 0; }; ` +
@@ -101,7 +101,7 @@ function parseCensus(stdout: string): number | null {
 }
 
 /** Remove host's teardown, driven through the in-distro CLI in a fixed number of wsl.exe calls. */
-export async function stopWslHostServerFromGuest(
+async function stopWslHostServerFromGuest(
   distro: string,
   signal: AbortSignal
 ): Promise<WslHostServerStop> {
@@ -145,7 +145,7 @@ export async function stopWslHostServerFromGuest(
   }
 }
 
-export type WslHostUninstallStopDependencies = {
+type WslHostUninstallStopDependencies = {
   distros: () => string[] | Promise<string[]>
   /** Confirmed running list; null when it can't be read. Must never start a distro. */
   listRunning: () => Promise<string[] | null>

@@ -61,8 +61,9 @@ export function updateIpynbCellKind(
   kind: IpynbCellKind
 ): string {
   const notebook = readNotebook(content)
+  const cell = notebook.cells[index]
   // Why: converting a cell's type mutates its content and metadata, so it requires editable permission.
-  if (notebook.cells[index]?.editable === false) {
+  if (cell?.editable === false || cell?.kind === kind) {
     return notebook.sourceText
   }
   const changes =
