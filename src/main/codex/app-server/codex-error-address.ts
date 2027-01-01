@@ -13,9 +13,8 @@ export function codexErrorText(text: string): string {
     while (end > 0 && TRAILING.includes(rest[end - 1]!)) {
       end -= 1
     }
-    const kept = PUBLIC_HOST.test(rest)
-      ? scheme + rest.slice(0, end).split('?')[0]
-      : '[address hidden]'
+    const address = rest.slice(0, end)
+    const kept = PUBLIC_HOST.test(address) ? scheme + address.split('?')[0] : '[address hidden]'
     return kept + rest.slice(end)
   })
 }

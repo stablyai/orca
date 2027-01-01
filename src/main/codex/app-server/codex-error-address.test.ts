@@ -30,4 +30,12 @@ it("keeps an own provider's address out of a failed turn and leaves OpenAI's tex
   expect(codexErrorText('{"upstream":"https://me:PW@gw.corp/v1?key=K","status":502}')).toBe(
     '{"upstream":"[address hidden]","status":502}'
   )
+  for (const text of [
+    'Please check https://status.openai.com.',
+    'failed for url (https://api.openai.com)',
+    'unexpected status 503, url: https://chatgpt.com, id: 1',
+    'see https://github.com;'
+  ]) {
+    expect(codexErrorText(text)).toBe(text)
+  }
 })
