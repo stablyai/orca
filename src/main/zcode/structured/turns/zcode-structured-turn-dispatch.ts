@@ -1,11 +1,12 @@
-import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import {
+  abortSignalReason,
   isAbortSignalReason,
   throwIfSignalAborted,
   waitForPromiseWithSignal
 } from '#shared/concurrency/abort-signal-reason'
+import { sharedPromiseSettlementWaiters } from '#shared/concurrency/promise-settlement-waiters'
 import { errorMessage } from '#shared/errors/error-message'
 import {
   agentSessionFailureFact,
@@ -218,16 +219,23 @@ async function admitZcodeTurn(input: ZcodeTurn, identity: ZcodeInputIdentity) {
     const context = input.instructions?.signal
     const prepared = await beforeSending(dispatch.signal, prepareZcodeTurn(input, body))
     const writing = connection.pendingWrite
-    if (
-      writing &&
-      !(
-        await waitForPromiseWithSignal(
-          withTimeoutResult(writing, DISPATCH_TIMEOUT_MS),
-          dispatch.signal
-        )
-      ).ok
-    ) {
-      throw new StructuredAgentSessionInputNotAdmitted(undefined, 'replaced')
+    if (writing) {
+      const { signal } = dispatch
+      await sharedPromiseSettlementWaiters(writing).wait({
+        signal,
+        createAbortError: signal ? () => abortSignalReason(signal) : undefined,
+        timeoutMs: DISPATCH_TIMEOUT_MS,
+        createTimeoutError: () =>
+          new StructuredAgentSessionInputNotAdmitted({
+            state: 'rejected',
+            ...agentSessionFailureWords(
+              agentSessionFailureFact('writeFailed', { neverReachedAgent: true }),
+              {
+                surface: 'rejection'
+              }
+            )
+          })
+      })
     }
     await modeWrites?.waitForTurn(OPTION_TIMEOUT_MS, dispatch.signal)
     let sentPlan: boolean | undefined
