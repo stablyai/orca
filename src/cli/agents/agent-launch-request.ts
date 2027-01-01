@@ -29,7 +29,7 @@ import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   getOptionalPromptFlag,
-  getOptionalStringFlag,
+  getPresentNonBlankStringFlag,
   getRequiredStringFlag,
   getRequiredStringFlagAllowingEmpty
 } from '../arguments/flags'
@@ -90,8 +90,8 @@ export function readCliAgentLaunch(
   const checked = checkModelPreferences({
     agent,
     surface,
-    model: getOptionalStringFlag(flags, 'model'),
-    effort: getOptionalStringFlag(flags, 'effort'),
+    model: getPresentNonBlankStringFlag(flags, 'model'),
+    effort: getPresentNonBlankStringFlag(flags, 'effort'),
     createsWorktree: target.createsWorktree,
     // The execution host verifies an OpenCode model itself before it starts one.
     openCodeModelLaunchSupported: true,
@@ -165,8 +165,8 @@ export function readCliCustomAcpLaunch(flags: Flags): {
     )
   }
   const prompt = getOptionalPromptFlag(flags)
-  const model = getOptionalStringFlag(flags, 'model')
-  const effort = getOptionalStringFlag(flags, 'effort')
+  const model = getPresentNonBlankStringFlag(flags, 'model')
+  const effort = getPresentNonBlankStringFlag(flags, 'effort')
   return {
     ...(prompt !== undefined ? { prompt } : {}),
     ...(model !== undefined ? { model } : {}),
