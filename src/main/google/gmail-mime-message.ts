@@ -147,6 +147,53 @@ function foldHeader(header: string): string {
   return result
 }
 
+/** Edit only the outer headers. The MIME entity may contain arbitrary bytes. */
+export function reviseMimeHeaders(
+  raw: string,
+  draft: Pick<MimeDraft, 'to' | 'cc' | 'bcc'> & { subject?: string }
+): string {
+  const message = Buffer.from(raw, 'base64url')
+  const crlfEnd = message.indexOf('\r\n\r\n')
+  const lfEnd = message.subarray(0, crlfEnd === -1 ? message.length : crlfEnd).indexOf('\n\n')
+  const useLf = lfEnd !== -1
+  const headerEnd = useLf ? lfEnd : crlfEnd
+  if (headerEnd === -1) {
+    throw new GoogleToolError(
+      "Couldn't read the draft's original MIME. Open it in Gmail to edit it."
+    )
+  }
+  const newline = useLf ? '\n' : '\r\n'
+  const changes = new Map<string, string>()
+  for (const [name, recipients] of [
+    ['To', draft.to],
+    ['Cc', draft.cc],
+    ['Bcc', draft.bcc]
+  ] as const) {
+    if (recipients.length > 0) {
+      changes.set(name.toLowerCase(), `${name}: ${recipients.map(formatAddress).join(', ')}`)
+    }
+  }
+  if (draft.subject !== undefined) {
+    changes.set('subject', `Subject: ${encodeHeaderText(draft.subject)}`)
+  }
+
+  // Latin-1 is a byte-for-byte view of the original headers, including folded lines.
+  const fields = message
+    .subarray(0, headerEnd)
+    .toString('latin1')
+    .split(/\r?\n(?![ \t])/)
+  const retained = fields.filter(
+    (field) => !changes.has(field.split(':', 1)[0].trim().toLowerCase())
+  )
+  const edited = [...changes.values()].map((field) =>
+    Buffer.from(foldHeader(field).replaceAll('\r\n', newline)).toString('latin1')
+  )
+  return Buffer.concat([
+    Buffer.from([...retained, ...edited].join(newline), 'latin1'),
+    message.subarray(headerEnd)
+  ]).toString('base64url')
+}
+
 export function buildMimeMessage(
   draft: MimeDraft,
   boundary = randomBytes(12).toString('hex')

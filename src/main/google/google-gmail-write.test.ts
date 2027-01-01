@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { isRecord } from '#shared/validation/record'
 import { GoogleToolError, type GoogleApi } from './google-api-client'
 import { modifyGmail, saveGmailDraft, sendGmailDraft, trashGmailDraft } from './google-gmail-write'
 
@@ -124,6 +125,85 @@ it.each([
 })
 
 const GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me'
+
+it('keeps a related MIME body and inline image when revising only the subject', async () => {
+  const content = [
+    'MIME-Version: 1.0',
+    'Content-Type: multipart/related;',
+    ' boundary="related"; start="<body@example.net>"',
+    '',
+    '--related',
+    'Content-Type: text/html; charset=UTF-8',
+    'Content-ID: <body@example.net>',
+    '',
+    '<b>Project update</b><img src="cid:chart@example.net">',
+    '--related',
+    'Content-Type: image/png',
+    'Content-ID: <chart@example.net>',
+    'Content-Disposition: inline; filename="chart.png"',
+    'Content-Transfer-Encoding: base64',
+    '',
+    'iVBORw0KGgo=',
+    '--related--',
+    ''
+  ].join('\r\n')
+  const headers = 'From: alias@example.com\r\nTo: ada@example.net\r\n'
+  const raw = Buffer.from(`${headers}sUbJeCt: Old\r\n subject\r\n${content}`).toString('base64url')
+  const message = {
+    id: '1234567890abcdef',
+    threadId: 'fedcba0987654321',
+    payload: {
+      mimeType: 'multipart/related',
+      headers: [
+        { name: 'To', value: 'ada@example.net' },
+        { name: 'Subject', value: 'Old subject' }
+      ],
+      parts: [
+        {
+          partId: '0',
+          mimeType: 'text/html',
+          body: { data: Buffer.from('<b>Project update</b>').toString('base64url') }
+        },
+        { partId: '1', mimeType: 'image/png', filename: 'chart.png', body: { data: 'iVBORw0KGgo' } }
+      ]
+    }
+  }
+  let savedMessage = ''
+  const api: GoogleApi = {
+    email: 'reader@example.com',
+    get: async (_service, url, read) =>
+      readOrThrow(
+        read(url.endsWith('=raw') ? { id: 'r-1', message: { ...message, raw } } : message)
+      ),
+    find: async (_service, _url, read) => readOrThrow(read({ id: 'r-1', message })),
+    send: async (_service, write, read) => {
+      const draft = isRecord(write.json) ? write.json.message : undefined
+      savedMessage =
+        isRecord(draft) && typeof draft.raw === 'string'
+          ? Buffer.from(draft.raw, 'base64url').toString()
+          : String(write.raw?.body)
+      return readOrThrow(read({ id: 'r-1', message: { ...message, id: 'revised' } }))
+    },
+    bytes: async () => new Uint8Array()
+  }
+
+  const result = await saveGmailDraft(api, {
+    draft: 'gmail:draft:r-1',
+    to: [],
+    cc: [],
+    bcc: [],
+    attachments: [],
+    subject: 'Plan revised'
+  })
+
+  expect(savedMessage).toContain('\r\nSubject: Plan revised\r\n\r\n')
+  expect(savedMessage.replace('\r\nSubject: Plan revised\r\n', '\r\n')).toBe(`${headers}${content}`)
+  expect(result).toMatchObject({
+    subject: 'Plan revised',
+    attachments: ['chart.png'],
+    threadRef: 'gmail:thread:fedcba0987654321'
+  })
+})
 
 it.each(['gmail:msg:1234567890abcdef', 'gmail:thread:1234567890abcdef'])(
   'takes %s out of Spam, and leaves Trash alone, with --add Inbox',
