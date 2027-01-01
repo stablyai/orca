@@ -545,6 +545,10 @@ it('brings what lies in files of its own, and runs the calls its webhooks took',
     calls: [{ ...call('x'), hookId: 'wh_bbbbbbbbbbbbbbbb', state: 'received', updatedAt: 1 }]
   })
   await refused(its, { webhooks: null })
+  // Nor are they left out of a move that was decided before Orca started again without Orca Cloud.
+  const without = { ...here.stores, webhooks: null }
+  const decided = writeMovedRecords(without, move, file, {}, here.home.id, here.uploads)
+  await expect(decided).rejects.toThrow('invalid')
   here.stores.webhooks.putMoved({ hooks: [robins], calls: [] }, root)
   await refused({ hooks: [{ ...robins, botId: 'scout' }], calls: [] })
   here.signedIn.as = null
