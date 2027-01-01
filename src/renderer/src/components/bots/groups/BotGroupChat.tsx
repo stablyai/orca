@@ -95,7 +95,7 @@ export function BotGroupChat({
   const bots = useBots()
 
   const { notices: roomNotices, setError } = useBotGroupRoomNotices(placeGroup)
-  const { sessions, report } = useBotGroupSessions()
+  const { sessions, startFailures, report } = useBotGroupSessions()
   const { data, apply, loadEarlier, loadEarlierUntil, stopLoading } = useBotGroupTranscript(
     place?.group,
     threadId,
@@ -126,7 +126,7 @@ export function BotGroupChat({
     bots,
     (group) => apply({ kind: 'group', group: botGroupRoom(group, threadId) })
   )
-  const notices = useBotGroupStartFailureNotices(roomNotices, group, localBots, sessions)
+  const notices = useBotGroupStartFailureNotices(roomNotices, group, localBots, startFailures)
   const chosenId = group?.members.find((member) => member.botId === recipientId)?.sessionId
   const chosen = chosenId ? sessions.get(chosenId) : undefined
   const composerRef = useRef<NativeChatComposerHandle>(null)

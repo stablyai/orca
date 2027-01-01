@@ -2,18 +2,17 @@ import { useMemo } from 'react'
 import type { Bot } from '#shared/bot-types'
 import type { BotGroup } from '#shared/bots/groups/bot-group'
 import type { NativeChatComposerNotice } from '../../native-chat/composer/controls/native-chat-composer-notice'
-import type { BotGroupSession } from './BotGroupSessionReader'
 
 /** The room's own notices, then each member's failed start as its own chat says it, under its name. */
 export function useBotGroupStartFailureNotices(
   roomNotices: readonly NativeChatComposerNotice[],
   group: Pick<BotGroup, 'members'> | undefined,
   bots: readonly Pick<Bot, 'id' | 'name'>[],
-  sessions: ReadonlyMap<string, Pick<BotGroupSession, 'startFailure'>>
+  startFailures: ReadonlyMap<string, NativeChatComposerNotice>
 ): readonly NativeChatComposerNotice[] {
   return useMemo(() => {
     const failed = (group?.members ?? []).flatMap(({ botId, sessionId }) => {
-      const notice = sessions.get(sessionId)?.startFailure
+      const notice = startFailures.get(sessionId)
       if (!notice) {
         return []
       }
@@ -31,5 +30,5 @@ export function useBotGroupStartFailureNotices(
       ]
     })
     return failed.length > 0 ? [...roomNotices, ...failed] : roomNotices
-  }, [roomNotices, group, bots, sessions])
+  }, [roomNotices, group, bots, startFailures])
 }

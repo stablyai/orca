@@ -50,9 +50,14 @@ export type BotGroupSession = ReturnType<typeof useStructuredAgentSession> & {
 
 export function useBotGroupSessions(): {
   sessions: ReadonlyMap<string, BotGroupSession>
+  /** Kept while other members stream, so the composer does not draw again for each word. */
+  startFailures: ReadonlyMap<string, NativeChatComposerNotice>
   report: (sessionId: string, session: BotGroupSession | null) => void
 } {
-  const [sessions, setSessions] = useState<ReadonlyMap<string, BotGroupSession>>(() => new Map())
+  const [{ sessions, startFailures }, setSessions] = useState<{
+    sessions: ReadonlyMap<string, BotGroupSession>
+    startFailures: ReadonlyMap<string, NativeChatComposerNotice>
+  }>(() => ({ sessions: new Map(), startFailures: new Map() }))
   const mountedRef = useRef(true)
   const [pending] = useState(() => new Map<string, BotGroupSession | null>())
   const flushScheduledRef = useRef(false)
@@ -82,11 +87,11 @@ export function useBotGroupSessions(): {
           setSessions((current) => {
             let next: Map<string, BotGroupSession> | null = null
             for (const [id, value] of batch) {
-              if (value ? current.get(id) === value : !current.has(id)) {
+              if (value ? current.sessions.get(id) === value : !current.sessions.has(id)) {
                 continue
               }
               if (next === null) {
-                next = new Map(current)
+                next = new Map(current.sessions)
               }
               if (value) {
                 next.set(id, value)
@@ -94,14 +99,26 @@ export function useBotGroupSessions(): {
                 next.delete(id)
               }
             }
-            return next ?? current
+            return next ? { sessions: next, startFailures: failuresOf(next, current) } : current
           })
         )
       })
     },
     [pending]
   )
-  return { sessions, report }
+  return { sessions, startFailures, report }
+}
+
+function failuresOf(
+  sessions: ReadonlyMap<string, BotGroupSession>,
+  { startFailures: last }: { startFailures: ReadonlyMap<string, NativeChatComposerNotice> }
+): ReadonlyMap<string, NativeChatComposerNotice> {
+  const next = new Map(
+    [...sessions].flatMap(([id, { startFailure }]) => (startFailure ? [[id, startFailure]] : []))
+  )
+  return next.size === last.size && [...next].every(([id, notice]) => last.get(id) === notice)
+    ? last
+    : next
 }
 
 export const BotGroupSessionReader = memo(function BotGroupSessionReader({
