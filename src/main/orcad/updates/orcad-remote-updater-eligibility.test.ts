@@ -4,12 +4,21 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { orcadPendingActivationPath } from '#shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
-import { writePendingOrcadActivationIntent } from './orcad-remote-updater-eligibility'
-import { resetRemoteServerUpdaterForTests } from '../../runtime/hosts/management/remote-server-updater'
+import {
+  configureOrcadRemoteUpdaterForLaunch,
+  writePendingOrcadActivationIntent
+} from './orcad-remote-updater-eligibility'
+import {
+  closeRemoteServerUpdater,
+  getRemoteServerUpdaterSnapshot,
+  isRemoteServerUpdaterConfigured,
+  resetRemoteServerUpdaterForTests
+} from '../../runtime/hosts/management/remote-server-updater'
 
 const roots: string[] = []
 beforeEach(resetRemoteServerUpdaterForTests)
 afterEach(async () => {
+  await closeRemoteServerUpdater()
   resetRemoteServerUpdaterForTests()
   while (roots.length > 0) {
     await rm(roots.pop()!, { recursive: true, force: true })
@@ -68,5 +77,82 @@ describe('writePendingOrcadActivationIntent', () => {
     await expect(writePendingOrcadActivationIntent(data, intent, stop)).rejects.toThrow(/stopping/)
 
     await expect(readdir(join(data, '.orca-remote'))).resolves.toEqual([])
+  })
+})
+
+describe('configureOrcadRemoteUpdaterForLaunch', () => {
+  it.each([
+    ['x64', 'linux-x64-glibc'],
+    ['arm64', 'linux-arm64-glibc']
+  ] as const)(
+    'enables supervised headless updates and reports remoteUpdateSupport for Linux %s',
+    async (arch, target) => {
+      const { installRoot, data } = await basePackage(
+        `orca 1.4.329\norcad 0.1.0+aaaaaaaaaaaa\nnode 24.22.3\ntarget ${target}\n`
+      )
+      await mkdir(data, { recursive: true })
+
+      await expect(
+        configureOrcadRemoteUpdaterForLaunch(
+          { platform: 'linux', arch, supervisorOwned: true, supervised: true, managed: false },
+          { userDataPath: data, installRoot, getShutdownTrigger: () => null }
+        )
+      ).resolves.toBe(true)
+
+      expect(isRemoteServerUpdaterConfigured()).toBe(true)
+      const snapshot = await getRemoteServerUpdaterSnapshot('rt_1')
+      expect(snapshot.support).toEqual({
+        installMode: 'supervised-headless-serve',
+        automatic: true,
+        reason: 'available',
+        distribution: { kind: 'server', arch }
+      })
+    }
+  )
+
+  it('keeps unsupported Linux architectures, non-Linux arm64, and unsupervised Linux arm64 manual-only', async () => {
+    const { installRoot, data } = await basePackage(
+      'orca 1.4.329\norcad 0.1.0+aaaaaaaaaaaa\nnode 24.22.3\ntarget linux-arm64-glibc\n'
+    )
+    await mkdir(data, { recursive: true })
+    const opts = { userDataPath: data, installRoot, getShutdownTrigger: () => null }
+
+    for (const launch of [
+      { platform: 'linux' as const, arch: 'riscv64', supervisorOwned: true, supervised: true },
+      { platform: 'linux' as const, arch: 'arm', supervisorOwned: true, supervised: true },
+      { platform: 'darwin' as const, arch: 'arm64', supervisorOwned: true, supervised: true }
+    ]) {
+      resetRemoteServerUpdaterForTests()
+      await expect(
+        configureOrcadRemoteUpdaterForLaunch({ ...launch, managed: false }, opts)
+      ).resolves.toBe(false)
+      expect(isRemoteServerUpdaterConfigured()).toBe(false)
+      expect((await getRemoteServerUpdaterSnapshot('rt_1')).support).toEqual({
+        installMode: 'unsupported-headless-serve',
+        automatic: false,
+        reason: 'updater-unavailable',
+        manualOnly: true
+      })
+    }
+
+    resetRemoteServerUpdaterForTests()
+    await expect(
+      configureOrcadRemoteUpdaterForLaunch(
+        {
+          platform: 'linux',
+          arch: 'arm64',
+          supervisorOwned: false,
+          supervised: false,
+          managed: false
+        },
+        opts
+      )
+    ).resolves.toBe(false)
+    expect(isRemoteServerUpdaterConfigured()).toBe(false)
+    expect((await getRemoteServerUpdaterSnapshot('rt_1')).support).toEqual({
+      installMode: 'unsupported-headless-serve',
+      automatic: false,
+      reason: 'manual-service-update-required'
+    })
   })
 })

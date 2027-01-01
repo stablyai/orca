@@ -14,6 +14,7 @@ import {
 import { getServeOptionValidationError } from '#shared/remote-runtime/serve-supervisor/serve-option-validation'
 import { ORCAD_STANDALONE_TARBALL_CORE_ARTIFACTS } from '#shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import { superviseServeService } from '../supervision/serve-supervised-service'
+import { loadSupervisedOrcadUpdate } from '../startup/serve-orcad-launch'
 import { runForegroundOrcadServe } from '../../launch'
 import { currentServeChild, resetSupervisedServeStop } from '../supervision/serve-supervised-stop'
 import { serveSupervisorBrakePath } from '../supervision/serve-supervisor-brake'
@@ -627,5 +628,60 @@ describe.skipIf(process.platform === 'win32')('supervised server generations', (
     expect(served).toEqual([bunVersion, bunVersion])
     const saved = JSON.parse(await readFile(fallbackPath, 'utf8'))
     expect(saved.failed).toMatchObject({ bun: bunVersion, bunRuntime: '1.2.0' })
+  })
+
+  it('loads the supervised update controller on Linux arm64 tarballs and refuses unsupported architectures', async () => {
+    const profile = await createProfile({
+      versionFile: 'orca 1.5.0\norcad 0.1.0+111111111111\nnode 24.22.3\ntarget linux-arm64-glibc\n'
+    })
+    const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
+    const originalArch = Object.getOwnPropertyDescriptor(process, 'arch')
+    const withProcess = async <T>(
+      platform: NodeJS.Platform,
+      arch: string,
+      run: () => Promise<T>
+    ): Promise<T> => {
+      Object.defineProperty(process, 'platform', { value: platform, configurable: true })
+      Object.defineProperty(process, 'arch', { value: arch, configurable: true })
+      try {
+        return await run()
+      } finally {
+        if (originalPlatform) {
+          Object.defineProperty(process, 'platform', originalPlatform)
+        }
+        if (originalArch) {
+          Object.defineProperty(process, 'arch', originalArch)
+        }
+      }
+    }
+    const served: string[] = []
+    const baseOptions = {
+      executable: join(profile.appRoot, 'bin', 'orca-ide'),
+      appRoot: profile.appRoot,
+      userDataPath: profile.userDataPath,
+      args: { supervise: true },
+      serve: async (slot: { version: string } | null) => {
+        served.push(slot?.version ?? 'base')
+        return 0
+      }
+    }
+
+    expect(
+      await withProcess('linux', 'riscv64', () => loadSupervisedOrcadUpdate(baseOptions))
+    ).toBeNull()
+    expect(
+      await withProcess('darwin', 'arm64', () => loadSupervisedOrcadUpdate(baseOptions))
+    ).toBeNull()
+
+    const arm64Controller = await withProcess('linux', 'arm64', () =>
+      loadSupervisedOrcadUpdate(baseOptions)
+    )
+    expect(arm64Controller).not.toBeNull()
+    try {
+      expect(await arm64Controller!.runGeneration(null)).toBe(0)
+      expect(served).toEqual(['base'])
+    } finally {
+      await arm64Controller?.close()
+    }
   })
 })

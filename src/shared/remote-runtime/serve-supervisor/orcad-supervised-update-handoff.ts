@@ -6,6 +6,15 @@ export const ORCAD_REMOTE_DIRNAME = '.orca-remote'
 const ORCAD_PENDING_ACTIVATION_FILENAME = 'orcad-pending-activation.json'
 const ORCAD_UPDATE_NOTICE_FILENAME = 'orcad-update-notice.json'
 
+export type LinuxServerArch = 'x64' | 'arm64'
+
+export function asLinuxServerArch(platform: NodeJS.Platform, arch: string): LinuxServerArch | null {
+  if (platform !== 'linux') {
+    return null
+  }
+  return arch === 'x64' || arch === 'arm64' ? arch : null
+}
+
 /** Version-stable slot files; a newer tarball's full manifest is unknown to an older supervisor. */
 export const ORCAD_TARBALL_CORE_ARTIFACTS: readonly string[] = [
   'orcad.js',

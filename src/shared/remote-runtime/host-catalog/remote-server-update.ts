@@ -28,7 +28,7 @@ export type RemoteServerUpdateSupport = {
     | 'updates-disabled-by-policy'
     | 'disabled-by-host-policy'
   distribution?: RemoteServerUpdateDistribution
-  /** Set by current orcad builds that cannot update remotely (arm64, Bun, AppImage, unwritable store). */
+  /** Set by current orcad builds that cannot update remotely (unsupported platform/arch, unrecognized install, or unwritable store). */
   manualOnly?: true
 }
 

@@ -511,4 +511,54 @@ describe('a server that updates itself', () => {
     expect(restarted.state()).toBe('available')
     expect(restarted.host.stops).toEqual([])
   })
+
+  it('runs the full supervised self-update flow on Linux arm64 with arm64 asset, host platform, and idle safety', async () => {
+    const resolvedArches: string[] = []
+    const stagedTargets: { arch: string; platform: string; assetName: string }[] = []
+    const server = await scheduled({
+      arch: 'arm64',
+      resolveRelease: async ({ arch, targetTag }) => {
+        resolvedArches.push(arch)
+        return {
+          available: true,
+          release: {
+            tag: targetTag ?? 'v1.4.301',
+            version: (targetTag ?? 'v1.4.301').slice(1),
+            assetName: `orca-server-linux-${arch}.tar.gz`,
+            tarballUrl: `https://example.invalid/orca-server-linux-${arch}.tar.gz`,
+            expectedSha256: 'b'.repeat(64)
+          }
+        }
+      },
+      stageRelease: async ({ arch, host, release }) => {
+        stagedTargets.push({ arch, platform: host.relayPlatform, assetName: release.assetName })
+        return { ...CANDIDATE, appVersion: release.version }
+      }
+    })
+
+    expect(server.updater.getSnapshot('runtime').support).toEqual({
+      installMode: 'supervised-headless-serve',
+      automatic: true,
+      reason: 'available',
+      distribution: { kind: 'server', arch: 'arm64' }
+    })
+
+    server.work.running = true
+    await server.look(4)
+    expect(resolvedArches).toEqual(['arm64'])
+    expect(stagedTargets).toEqual([
+      { arch: 'arm64', platform: 'linux-arm64', assetName: 'orca-server-linux-arm64.tar.gz' }
+    ])
+    expect(server.state()).toBe('downloaded')
+    expect(server.host.stops).toEqual([])
+
+    server.work.running = false
+    await server.look(3)
+    expect(server.host.stops).toEqual(['remote update'])
+    expect(JSON.parse(await readFile(server.intentPath, 'utf8'))).toMatchObject({
+      candidateVersion: '0.1.0+aaaaaaaaaaaa',
+      candidateAppVersion: '1.4.301',
+      fromVersion: '1.4.300'
+    })
+  })
 })
