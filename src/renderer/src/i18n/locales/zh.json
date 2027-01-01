@@ -14465,6 +14465,8 @@
         "PluginContributionActionPanel": {
           "open": "打开面板",
           "openName": "打开面板：{{value0}}",
+          "openPage": "打开页面",
+          "openPageName": "打开页面：{{value0}}",
           "needsWorkspace": "需要打开工作区"
         },
         "PluginContributionActionLanguage": {
@@ -15615,6 +15617,7 @@
           "changeShortcuts": "在“快捷键”中更改",
           "command": "命令",
           "panel": "侧边栏面板",
+          "page": "整页",
           "recipe": "机器配方",
           "access": "可访问",
           "accessLoading": "正在读取插件…",
@@ -22335,6 +22338,7 @@
         "startNoAnswerStep": "请检查它是否负载过重，然后重新发送你的消息。",
         "startNoAnswerHint": "如果是 Linux，可能是其用户服务 (systemd) 没有响应。",
         "startServiceRestarted": "此聊天启动时，Orca 的后台服务重启了。",
+        "startModelProviderMissing": "{{agent}} 找不到此聊天的模型提供商。请将其重新添加到 config.toml，或开始新的聊天。",
         "startServerLog": "更多信息请查看该计算机上 Orca 数据文件夹中的服务器日志 logs/orcad.trace.ndjson。",
         "mcpServerFailed": "无法连接到 {{server}} MCP 服务器。请重新连接或将其移除。",
         "codexSystemHomeMissing": "启动此聊天时，找不到 “Codex CLI 登录”的文件夹。请在运行此聊天的电脑上打开终端，确保 HOME 与此聊天一致，并使用同一个受支持的 Codex 安装运行 `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`。等 Codex 创建 ~/.codex 后，停止该命令并重试聊天。",
@@ -29158,8 +29162,7 @@
       "switch": "切换",
       "usageOnly": "仅用量",
       "openBrowser": "打开浏览器",
-      "approveAccess": "授权后，Orca 会自动添加此账户。",
-      "googleCode": "输入 Google 提供的代码"
+      "approveAccess": "授权后，Orca 会自动添加此账户。"
     },
     "mistralVibe": {
       "title": "Mistral Vibe",
@@ -37248,6 +37251,12 @@
       "workerOwed": "仍有编排在等待此聊天",
       "home": "托管智能体的主聊天无法删除"
     }
+  },
+  "pluginPages": {
+    "toolbar": "插件页面",
+    "more": "更多插件页面",
+    "moveOutOfMore": "移出“更多”",
+    "description": "{{name}} 插件页面"
   },
   "activityBar": {
     "moveUp": "上移",

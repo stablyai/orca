@@ -2,6 +2,8 @@
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { randomUUID } from 'node:crypto'
 import type { AgentJournalTurnOutcome } from '#shared/agent-status/lifecycle/agent-turn-outcome'
+import type { AutomationClaudeChatTurn } from '#shared/backend/backend-service-constants'
+import { claudeUsageTurn } from '../../automations/observation/claude-automation-usage-turn'
 import { readAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import type {
   AgentJournalSubmission,
@@ -60,6 +62,7 @@ export type BotTurnEnd = {
   followedLimit?: LimitFollowKind
   gaveUpWait?: true
   followedFallback?: true
+  claudeChatTurn?: AutomationClaudeChatTurn
 } & (
   | {
       outcome: AgentJournalTurnOutcome
@@ -93,7 +96,7 @@ export type BotRunSend = {
 
 export type BotTurnWatch = {
   /** Follows the prompt to its turn's end, updating send in place if the queue moves to a new Home. */
-  next(send: BotRunSend): Promise<BotTurnEnd>
+  next(send: BotRunSend, includeClaudeUsage?: true): Promise<BotTurnEnd>
   dispose(): void
 }
 
@@ -136,7 +139,8 @@ async function readRunTurn(
   signal: AbortSignal,
   waitForBackground: boolean,
   capExpired: boolean,
-  undecidedIn: string | undefined
+  undecidedIn: string | undefined,
+  includeClaudeUsage: boolean
 ): Promise<
   | BotTurnEnd
   | (BackgroundWaitScope & { undecidedIn?: string })
@@ -216,14 +220,33 @@ async function readRunTurn(
     const fallback = await runFallbackMove(host, send.sessionId, sent.itemId)
     return fallback ? { fallback, end } : end
   }
+  const readUsageTurn = () => {
+    if (!includeClaudeUsage || shared || cut || outcome !== 'success') {
+      return undefined
+    }
+    const { submissions } = observed.journal
+    const submission =
+      submissions.findLast((entry) => entry.queuedMessageId === send.clientMessageId) ??
+      submissions.find((entry) => entry.clientMessageId === send.clientMessageId)
+    return claudeUsageTurn(sent.turn, submission, sent.itemId, items)
+  }
   if (waitForBackground && !shared && !cut && outcome === 'success') {
     const live = [liveBefore, liveWork()]
     const closedItsChat = chatClosedOnItsOwnTurn(send)
-    return resolveRunBackgroundWork(observed.journal, sent, live, capExpired, closedItsChat)
+    return resolveRunBackgroundWork(
+      observed.journal,
+      sent,
+      live,
+      capExpired,
+      closedItsChat,
+      readUsageTurn
+    )
   }
   const message = shared ? '' : runTurnMessage(items, sent.itemId, outcome)
+  const claudeChatTurn = readUsageTurn()
   const end: BotTurnEnd = {
     outcome,
+    ...(claudeChatTurn ? { claudeChatTurn } : {}),
     ...(outcome === 'failure' ? { turnItemId: sent.itemId, shared } : {}),
     message,
     ...(outcome === 'success'
@@ -312,7 +335,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
   }
   return {
     dispose,
-    next: async (send) => {
+    next: async (send, includeClaudeUsage) => {
       if (ended) {
         throw stopped()
       }
@@ -393,7 +416,8 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
             abort.signal,
             waitForBackground,
             bgWait.expired(),
-            undecidedIn
+            undecidedIn,
+            includeClaudeUsage === true
           ).catch(() => unavailable('unread'))
           const { move, end } = splitFallbackMove(read)
           if (move?.kind === 'moved') {
