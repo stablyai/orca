@@ -2178,6 +2178,9 @@
       "permissionOverrideMore_other": "另外 {{count}} 個",
       "permissionOverridesUse": "使用 {{mode}}",
       "approveForMe": "代為核准",
+      "agentStatusHooks": {
+        "wslDescription": "顯示代理程式工作中、等待中與完成的狀態。關閉後會停止此 WSL 主機上的 Orca 狀態掛鉤；與 Windows 橋接共用的掛鉤項目仍會保留。"
+      },
       "codexHistorySharing": {
         "title": "在帳戶之間共用 Codex 歷史記錄",
         "description": "跨 Codex 帳戶繼續聊天，包括 ~/.codex。關閉後仍會保留已共用的記錄。",
@@ -2499,6 +2502,9 @@
         "undoAction": "復原",
         "nothingToUndo": "沒有可復原的內容：這幾行的內容後來又變更了。",
         "empty": "還沒有更改。",
+        "approved": "核准者：{{name}}，請求者：{{asker}}",
+        "theOwner": "擁有者",
+        "somebody": "某人",
         "tidied_one": "已整理 {{count}} 行"
       },
       "muteNotifications": "將通知設為靜音",
@@ -2541,6 +2547,7 @@
       },
       "noLinearBots": "Linear 上還沒有 bots",
       "githubStatus": {
+        "ipAllowList": "被 IP 允許清單封鎖",
         "checking": "檢查中",
         "unknown": "無法檢查",
         "unlinked": "未連結",
@@ -3719,13 +3726,14 @@
         "emptyPlain": "空白",
         "editValue": "編輯值",
         "windowsPathIgnored": "Linux 和 macOS 會忽略此 Windows 路徑。",
-        "ownFolderInstead": "那裡的代理程式通常會使用該電腦本身的資料夾，或在 Orca 中選擇的帳號。",
+        "ownFolderInstead": "那裡的代理程式通常會使用該電腦本身的資料夾，或在 Orca 中選擇的帳戶。",
         "remove": "移除環境變數",
         "removeShort": "移除變數",
         "importEmpty": "在 .env 文字中找不到有效的 KEY=VALUE 配對。",
         "importedOne": "已新增 1 個變數",
         "importedMany": "已新增 {{count}} 個變數",
         "invalidNameShort": "請使用 A–Z、0–9 和 _",
+        "invalidNameMixedCase": "請使用 A–Z、a–z、0–9 和 _",
         "duplicateName": "{{key}} 已存在",
         "removedToast": "已移除 {{key}}",
         "title": "環境變數",
@@ -4318,7 +4326,7 @@
           "5366d13eec": "工作區已刪除，分支已保留",
           "2e17f825d4": "工作樹已刪除，分支已保留",
           "runtimeScopeForbiddenTitle": "此連線具有受限（行動版）存取權限",
-          "runtimeScopeForbiddenDescription": "行動版範圍的配對無法使用工作區。請透過設定 → 執行環境 → 分享此 Orca 伺服器中的瀏覽器存取連結重新連線。",
+          "runtimeScopeForbiddenDescription": "使用行動版存取權限時無法使用工作區。請在執行 Orca 的電腦上前往「設定 → 遠端主機 → 此電腦」並建立連結，再用該連結在這裡重新連線。",
           "a17f4d2e93": "無法更新此工作區。",
           "preservedBranchCleanupHostAmbiguous": "「{{value0}}」的多個保留分支清理正在等待；指定主機。",
           "metadata": {
@@ -16062,7 +16070,7 @@
           "activeLinksDescription": "只有持有連結的人才能開啟。取消分享連結後，便無法再透過該連結檢視或安裝技能。",
           "noActiveLinks": "目前沒有啟用中的連結。從「技能」發布技能套件即可建立連結。",
           "copyLink": "複製連結",
-          "confirmUnshare": "確認取消共享",
+          "confirmUnshare": "確認取消分享",
           "unshare": "取消分享",
           "showButton": "顯示技能按鈕",
           "showButtonDescription": "在側邊欄顯示技能捷徑。",
@@ -24664,7 +24672,6 @@
       },
       "agentMessage": {
         "automationsSender": "自動化",
-        "itemsSender": "項目",
         "backgroundTasksSender": "背景任務",
         "sideChatSender": "側邊聊天",
         "unnamedSender": "一個代理程式",
@@ -26107,6 +26114,7 @@
       "duration": {
         "seconds": "{{seconds}} 秒",
         "minutesSeconds": "{{minutes}} 分 {{seconds}} 秒",
+        "hoursMinutes": "{{hours}} 小時 {{minutes}} 分",
         "hoursMinutesSeconds": "{{hours}} 小時 {{minutes}} 分 {{seconds}} 秒"
       },
       "workflowRun": {
@@ -26397,6 +26405,8 @@
         "lostTexts": {
           "chatDrafts_one": "{{count}} 則未傳送的聊天訊息將被刪除。",
           "chatDrafts_other": "{{count}} 則未傳送的聊天訊息將被刪除。",
+          "commitMessages_one": "{{count}} 則未傳送的提交訊息將被刪除。",
+          "commitMessages_other": "{{count}} 則未傳送的提交訊息將被刪除。",
           "savedTerminals_one": "{{count}} 個終端機中已儲存的文字將被刪除。",
           "savedTerminals_other": "{{count}} 個終端機中已儲存的文字將被刪除。",
           "keptFiles_one": "{{count}} 個檔案的未儲存編輯內容（來自已找不到的工作區）將被刪除：{{files}}",
@@ -33715,7 +33725,6 @@
     "hover": {
       "asksQuestion": "正在等待你的回答",
       "wantsApproval": "需要你的核准",
-      "signIn": "需要你登入",
       "access": "已要求存取權限",
       "review": "檢視",
       "openHome": "開啟 {{name}} 的 Home",
@@ -33796,15 +33805,12 @@
     "needs": {
       "access": "{{person}} 申請了存取權限",
       "chat": "你與 {{name}} 的對話",
-      "connector": "{{name}} 需要你重新登入或修復。",
       "fixConnector": "開啟 {{name}}",
       "open": "開啟",
       "openRun": "開啟執行紀錄",
       "permission": "需要權限",
       "runSignIn": "需登入後才能執行。",
       "waiting": "等待你處理",
-      "signIn": "{{name}} 需要你登入。",
-      "signInAgain": "{{name}} 需要你重新登入。",
       "actionFor": "{{action}}：{{title}}",
       "worker": "工作者：{{name}}",
       "permissionTool": "權限 · {{tool}}",
@@ -35074,6 +35080,7 @@
         "view": "查看邀請",
         "sharedWithYou": "{{owner}} 與你分享了它",
         "uses": "使用",
+        "ownChats": "你會在 {{owner}} 的電腦上擁有自己的聊天，並使用 {{owner}} 的帳戶。",
         "ownWorkspace": "你會在 {{owner}} 的電腦上擁有自己的聊天、終端機和瀏覽器分頁，並使用 {{owner}} 的帳戶。",
         "everyoneSeesChats": "所有有權存取的人都能看到 {{name}} 的全部聊天。",
         "pausesThere": "那台電腦關機時它會暫停。"
@@ -35320,12 +35327,12 @@
       "composioKeyNeedsPermission": "此 Composio 金鑰缺少下列權限：{{permission}}。",
       "composioKeyMissingPermission": "此 Composio 金鑰缺少 Orca 所需的權限。",
       "itemsReadOnly": "此 Orca 的版本比上次變更你的項目時所用的版本舊。請更新 Orca 以編輯這些項目。",
-      "deleteChatsUnavailable": "Orca 目前無法開啟這個機器人的聊天，因此沒有刪除任何內容。",
-      "deleteWorkerRunning": "它的資料夾中仍有一個不是由它啟動的 worker 在執行。請先停止它，再刪除機器人。",
-      "deleteSharedWorkspace": "另一個機器人正在使用這個機器人的工作區，因此無法刪除。",
+      "deleteChatsUnavailable": "Orca 目前無法開啟這個 bot 的聊天，因此沒有刪除任何內容。",
+      "deleteWorkerRunning": "它的資料夾中仍有一個不是由它啟動的工作者在執行。請先停止它，再刪除 bot。",
+      "deleteSharedWorkspace": "另一個 bot 正在使用這個 bot 的工作區，因此無法刪除。",
       "deleteTrashFailed": "無法將它的檔案移至垃圾桶，因此沒有刪除任何內容。",
       "deleteRecycleBinFailed": "無法將它的檔案移至資源回收筒，因此沒有刪除任何內容。",
-      "deleteUnfinished": "這個機器人的其中一個聊天無法刪除。請再次刪除機器人以完成。"
+      "deleteUnfinished": "這個 bot 的其中一個聊天無法刪除。請再次刪除 bot 以完成。"
     },
     "google": {
       "turnOn": {
@@ -35600,6 +35607,8 @@
       "noMatch": "找不到符合「{{query}}」的結果",
       "owner": "擁有者",
       "peopleWithAccess": "擁有存取權限的人員",
+      "accessWarningTeam": "你分享的對象可能對 {{host}} 和你的帳戶擁有與你相同的存取權限。",
+      "fullAccess": "完整存取權",
       "remove": "移除",
       "removePerson": "移除 {{name}}",
       "resendInvite": "重新傳送邀請",
@@ -35619,6 +35628,7 @@
       "discardTitleOne": "要捨棄邀請嗎？",
       "discardTitleMany": "要捨棄 {{count}} 份邀請嗎？",
       "removeAccess": {
+        "stillTeam": "{{firstName}} 仍可透過團隊再次取得 {{agent}}。",
         "title": "要移除 {{name}} 的存取權限嗎？",
         "body": "{{firstName}} 將失去對 {{agent}} 的存取權限，對方的裝置也會與其中斷連線。對方在你電腦上的工作區（包含其中的終端機）將會關閉，為對方建立的自動化也會暫停。對方的聊天會保留。",
         "confirm": "移除存取權限"
@@ -35638,7 +35648,17 @@
         "confirm": "授予存取權限",
         "warning": "對方將擁有與你在這台電腦上相同的存取權限。"
       },
-      "teammate": "隊友"
+      "teammate": "隊友",
+      "everyone": {
+        "title": "團隊所有人",
+        "tooMany": "{{team}} 的人數過多。一個 bot 最多可與 {{max}} 人共用。",
+        "paused": "已暫停，因為 Orca 目前無法確認 {{team}} 中有哪些人。",
+        "unreadable": "Orca 目前無法讀取哪些人透過團隊擁有 {{agent}}。",
+        "leftOutOne": "{{team}} 中有 1 人還沒有 {{agent}}。一個 bot 最多可與 {{max}} 人共用。",
+        "leftOutMany": "{{team}} 中有 {{people}} 人還沒有 {{agent}}。一個 bot 最多可與 {{max}} 人共用。",
+        "what": "{{team}} 的成員可以使用 {{agent}}。其管理員還可以變更它並使用 {{host}}。"
+      },
+      "member": "成員"
     },
     "sharingPage": {
       "teammates": "隊友",
@@ -35687,18 +35707,18 @@
       "notDeleted": "未刪除：{{names}}。",
       "unclear_other": "無法確認 {{names}} 已被刪除。",
       "unclear_one": "無法確認 {{names}} 已被刪除。",
-      "chats_one": "這會永久刪除這個機器人及其所有聊天。",
-      "chats_other": "這會永久刪除這 {{count}} 個機器人及其所有聊天。",
-      "chatsShared_one": "這會永久刪除這個機器人以及所有人與它的聊天。",
-      "chatsShared_other": "這會永久刪除這 {{count}} 個機器人以及所有人與它們的聊天。",
-      "botsOnly_one": "這會永久刪除這個機器人。",
-      "botsOnly_other": "這會永久刪除這 {{count}} 個機器人。",
+      "chats_one": "這會永久刪除這個 bot 及其所有聊天。",
+      "chats_other": "這會永久刪除這 {{count}} 個 bot 及其所有聊天。",
+      "chatsShared_one": "這會永久刪除這個 bot 以及所有人與它的聊天。",
+      "chatsShared_other": "這會永久刪除這 {{count}} 個 bot 以及所有人與它們的聊天。",
+      "botsOnly_one": "這會永久刪除這個 bot。",
+      "botsOnly_other": "這會永久刪除這 {{count}} 個 bot。",
       "bothBins": "它們的檔案會移至垃圾桶或資源回收筒。",
       "filesStay": "它們的檔案會留在原處。",
       "someFilesStay": "它們的部分檔案會留在原處。",
       "olderStay": "它們的聊天和檔案會保留。",
       "olderExcept": "它們的聊天也會刪除，但 Orca 版本較舊的電腦除外。",
-      "changed": "情況有變，因此這些機器人尚未刪除。",
+      "changed": "情況有變，因此這些 bot 尚未刪除。",
       "olderExceptShared": "所有人與它們的聊天也會刪除，但 Orca 版本較舊的電腦除外。"
     },
     "discord": {

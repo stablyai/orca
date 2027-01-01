@@ -859,6 +859,9 @@
       "permissionOverrideMore_many": "y {{count}} más",
       "permissionOverridesUse": "Usar {{mode}}",
       "approveForMe": "aprobar por mí",
+      "agentStatusHooks": {
+        "wslDescription": "Muestra cuándo los agentes trabajan, esperan o terminan. Desactivarlo detiene los hooks de estado de Orca en este host WSL; las entradas de hooks compartidas con el puente de Windows permanecen."
+      },
       "codexHistorySharing": {
         "title": "Compartir el historial de Codex entre cuentas",
         "description": "Reanuda chats entre cuentas de Codex, incluido ~/.codex. Desactivarlo conserva el historial compartido.",
@@ -1364,7 +1367,10 @@
         "secret": "{{author}} · No se puede deshacer: contenía un secreto",
         "undoAction": "Deshacer",
         "nothingToUndo": "No queda nada que deshacer: esas líneas han cambiado desde entonces.",
-        "empty": "Aún no hay cambios."
+        "empty": "Aún no hay cambios.",
+        "approved": "Aprobado por {{name}}, solicitado por {{asker}}",
+        "theOwner": "el propietario",
+        "somebody": "alguien"
       },
       "muteNotifications": "Silenciar notificaciones",
       "muteNotificationsDescription": "Deja de enviar notificaciones del sistema. Los indicadores de no leídos siguen apareciendo.",
@@ -1406,6 +1412,7 @@
       },
       "noLinearBots": "Aún no hay bots en Linear",
       "githubStatus": {
+        "ipAllowList": "Bloqueado por la lista de IP permitidas",
         "checking": "Comprobando",
         "unknown": "No se puede comprobar",
         "unlinked": "Sin vincular",
@@ -2455,6 +2462,7 @@
         "importedOne": "Se agregó 1 variable",
         "importedMany": "Se agregaron {{count}} variables",
         "invalidNameShort": "Usa A–Z, 0–9 y _",
+        "invalidNameMixedCase": "Usa A–Z, a–z, 0–9 y _",
         "duplicateName": "{{key}} ya existe",
         "removedToast": "Se quitó {{key}}",
         "title": "Variables de entorno",
@@ -3037,7 +3045,7 @@
           "5366d13eec": "Espacio de trabajo eliminado, rama conservada",
           "2e17f825d4": "Worktree eliminado, rama conservada",
           "runtimeScopeForbiddenTitle": "Esta conexión tiene acceso limitado (móvil)",
-          "runtimeScopeForbiddenDescription": "Los espacios de trabajo no están disponibles con un emparejamiento de acceso móvil. Vuelve a conectarte con el enlace del navegador desde Ajustes → Servidores remotos de Orca → Comparte este servidor Orca.",
+          "runtimeScopeForbiddenDescription": "Los espacios de trabajo no están disponibles con acceso móvil. En el equipo donde se ejecuta Orca, ve a Ajustes → Hosts remotos → Este equipo y crea un enlace. Úsalo para volver a conectarte aquí.",
           "createdWithoutParentNesting": "Creado sin anidarlo bajo \"{{value0}}\"",
           "createdWithoutParentNestingUnnamed": "Creado sin anidarlo bajo el worktree padre seleccionado",
           "createdWithoutParentNestingDetail": "El espacio de trabajo padre ya no estaba disponible. Puedes establecerlo desde el menú del espacio de trabajo.",
@@ -23661,7 +23669,6 @@
       },
       "agentMessage": {
         "automationsSender": "Automatizaciones",
-        "itemsSender": "Elementos",
         "backgroundTasksSender": "Tareas en segundo plano",
         "sideChatSender": "Chat lateral",
         "unnamedSender": "un agente",
@@ -25051,6 +25058,7 @@
         "messageTrust": "No volver a preguntar por esta aplicación en este chat"
       },
       "duration": {
+        "hoursMinutes": "{{hours}} h {{minutes}} min",
         "hoursMinutesSeconds": "{{hours}} h {{minutes}} min {{seconds}} s",
         "minutesSeconds": "{{minutes}} min {{seconds}} s",
         "seconds": "{{seconds}} s"
@@ -25364,6 +25372,9 @@
           "chatDrafts_one": "Se eliminará {{count}} mensaje de chat sin enviar.",
           "chatDrafts_other": "Se eliminarán {{count}} mensajes de chat sin enviar.",
           "chatDrafts_many": "Se eliminarán {{count}} mensajes de chat sin enviar.",
+          "commitMessages_one": "Se eliminará {{count}} mensaje de commit sin enviar.",
+          "commitMessages_other": "Se eliminarán {{count}} mensajes de commit sin enviar.",
+          "commitMessages_many": "Se eliminarán {{count}} mensajes de commit sin enviar.",
           "savedTerminals_one": "Se eliminará el texto guardado de {{count}} terminal.",
           "savedTerminals_other": "Se eliminará el texto guardado de {{count}} terminales.",
           "savedTerminals_many": "Se eliminará el texto guardado de {{count}} terminales.",
@@ -31597,7 +31608,7 @@
     "searchAllModelsAndAgents": "Buscar en todos los modelos y agentes",
     "moreModelsWithCount": "Más modelos ({{total}})",
     "select": "Seleccionar agente",
-    "launchPromptPlaceholder": "¿Qué debe hacer {{agent}}? / para skills, @ para archivos",
+    "launchPromptPlaceholder": "¿Qué debe hacer {{agent}}? / para habilidades, @ para archivos",
     "launchPromptPlaceholderFilesOnly": "¿Qué debe hacer {{agent}}? @ para archivos",
     "workspaceStartupFailed": "No se pudo iniciar {{agent}}. Comprueba los argumentos de esta configuración e inténtalo de nuevo.",
     "sameAsTextDefault": "Igual que el predeterminado · {{value0}}",
@@ -34576,7 +34587,6 @@
     "hover": {
       "asksQuestion": "Espera tu respuesta",
       "wantsApproval": "Solicita tu aprobación",
-      "signIn": "Necesita que inicies sesión",
       "access": "Ha solicitado acceso",
       "review": "Revisar",
       "openHome": "Abrir Home de {{name}}",
@@ -34663,15 +34673,12 @@
     "needs": {
       "access": "{{person}} pidió acceso",
       "chat": "Tu chat con {{name}}",
-      "connector": "{{name}} necesita que inicies sesión de nuevo o lo corrijas.",
       "fixConnector": "Abrir {{name}}",
       "open": "Abrir",
       "openRun": "Abrir ejecución",
       "permission": "Se necesita permiso",
       "runSignIn": "No se pudo ejecutar por falta de inicio de sesión.",
       "waiting": "Esperándote",
-      "signIn": "{{name}} necesita que inicies sesión.",
-      "signInAgain": "{{name}} necesita que inicies sesión de nuevo.",
       "actionFor": "{{action}}: {{title}}",
       "worker": "Worker: {{name}}",
       "permissionTool": "Permiso · {{tool}}",
@@ -35869,6 +35876,7 @@
         "view": "Ver invitación",
         "sharedWithYou": "{{owner}} lo compartió contigo",
         "uses": "Usa",
+        "ownChats": "Tienes tus propios chats en el equipo de {{owner}}, con las cuentas de {{owner}}.",
         "ownWorkspace": "Tienes tus propios chats, terminales y pestañas del navegador en el equipo de {{owner}}, con las cuentas de {{owner}}.",
         "everyoneSeesChats": "Todas las personas con acceso ven todos los chats de {{name}}.",
         "pausesThere": "Se pausa mientras ese equipo está apagado."
@@ -36428,6 +36436,8 @@
       "noMatch": "Sin coincidencias para {{query}}",
       "owner": "Propietario",
       "peopleWithAccess": "Personas con acceso",
+      "accessWarningTeam": "Las personas con las que compartes pueden tener el mismo acceso que tú a {{host}} y a tus cuentas.",
+      "fullAccess": "Acceso total",
       "remove": "Quitar",
       "removePerson": "Quitar a {{name}}",
       "resendInvite": "Reenviar invitación",
@@ -36447,6 +36457,7 @@
       "discardTitleOne": "¿Descartar invitación?",
       "discardTitleMany": "¿Descartar {{count}} invitaciones?",
       "removeAccess": {
+        "stillTeam": "{{firstName}} puede volver a obtener {{agent}} a través del equipo.",
         "title": "¿Quitar el acceso de {{name}}?",
         "body": "{{firstName}} pierde acceso a {{agent}} y sus dispositivos se desconectan de él. Su espacio de trabajo en tu equipo se cierra, incluidas sus terminales, y las automatizaciones creadas para esta persona se pausan. Sus chats se conservan.",
         "confirm": "Quitar acceso"
@@ -36466,7 +36477,17 @@
         "confirm": "Dar acceso",
         "warning": "Tendrán el mismo acceso que tienes tú en este equipo."
       },
-      "teammate": "Compañero"
+      "teammate": "Compañero",
+      "everyone": {
+        "title": "Todo el equipo",
+        "tooMany": "{{team}} tiene demasiadas personas. Un bot se puede compartir con un máximo de {{max}}.",
+        "paused": "En pausa porque Orca no puede comprobar ahora quién está en {{team}}.",
+        "unreadable": "Orca no puede leer ahora quién tiene {{agent}} a través del equipo.",
+        "leftOutOne": "1 persona de {{team}} aún no tiene {{agent}}. Un bot se puede compartir con un máximo de {{max}}.",
+        "leftOutMany": "{{people}} personas de {{team}} aún no tienen {{agent}}. Un bot se puede compartir con un máximo de {{max}}.",
+        "what": "Los miembros de {{team}} pueden usar {{agent}}. Sus administradores también pueden cambiarlo y usar {{host}}."
+      },
+      "member": "Miembro"
     },
     "sharingPage": {
       "teammates": "Compañeros",
