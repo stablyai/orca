@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useQueryClient, type Query, type QueryClient, type QueryKey } from '@tanstack/react-query'
 import { recomputeOn } from '../hooks/recompute-on'
+import { randomV4Uuid } from '../platform/random-v4-uuid'
 import { useCalmConnectionState } from '../transport/connection/calm-connection-state'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
@@ -15,12 +16,17 @@ import { hostWriteClient } from './host-read-client'
  */
 type HostMutationOfflineMode = 'block' | 'draft' | 'queue'
 
+/** Per-attempt identity shared across the initial send and any lost-reply confirms. */
+export type HostMutationAttempt = {
+  readonly operationId: string
+}
+
 type HostMutation<TVars, TResult> = {
   offline: HostMutationOfflineMode
   /** Sends the write; throws the host's refusal. */
-  send: (client: RpcClient, vars: TVars) => Promise<TResult>
+  send: (client: RpcClient, vars: TVars, attempt: HostMutationAttempt) => Promise<TResult>
   /** Settles a write whose reply was lost, once the host is back: resolves if the host has it, throws its refusal. */
-  confirm: (client: RpcClient, vars: TVars) => Promise<TResult>
+  confirm: (client: RpcClient, vars: TVars, attempt: HostMutationAttempt) => Promise<TResult>
   optimistic?: {
     keys: (hostId: string, vars: TVars) => QueryKey[]
     apply: (queryClient: QueryClient, hostId: string, vars: TVars) => void
@@ -130,6 +136,7 @@ export async function runHostMutation<TVars, TResult>(
   vars: TVars
 ): Promise<TResult> {
   const onPhase = context.onPhase ?? (() => {})
+  const attempt: HostMutationAttempt = { operationId: randomV4Uuid() }
   onPhase('pending')
   try {
     const client = writeClient(context, mutation.offline !== 'queue')
@@ -138,14 +145,14 @@ export async function runHostMutation<TVars, TResult>(
       : null
     let result: TResult
     try {
-      result = await mutation.send(client, vars)
+      result = await mutation.send(client, vars, attempt)
     } catch (error) {
       if (!isUnconfirmed(error)) {
         rollback?.()
         throw error
       }
       onPhase('unconfirmed')
-      result = await confirmOnceConnected(mutation, context, vars, rollback)
+      result = await confirmOnceConnected(mutation, context, vars, attempt, rollback)
     }
     mutation.accept?.(context.queryClient, context.hostId, vars, result)
     invalidate(mutation, context, vars)
@@ -159,12 +166,13 @@ async function confirmOnceConnected<TVars, TResult>(
   mutation: HostMutation<TVars, TResult>,
   context: HostMutationContext,
   vars: TVars,
+  attempt: HostMutationAttempt,
   rollback: (() => void) | null
 ): Promise<TResult> {
   for (;;) {
     await context.connected()
     try {
-      return await mutation.confirm(writeClient(context, true), vars)
+      return await mutation.confirm(writeClient(context, true), vars, attempt)
     } catch (error) {
       if (!isUnconfirmed(error) && !isHostNotConnectedError(error)) {
         rollback?.()

@@ -24,8 +24,35 @@ type RuntimeFileMutationHost = Pick<
   'requireStore' | 'resolveRuntimeFileTarget' | 'beforeEditorSave'
 >
 
+const MAX_RENAME_OPERATIONS = 1024
+const RENAME_OPERATION_TTL_MS = 15 * 60 * 1000
+
+type RenameOperationEntry = {
+  oldPath: string
+  newPath: string
+  createdAt: number
+  promise: Promise<{ ok: true }>
+}
+
 export class RuntimeFileMutations {
+  private readonly renameOperations = new Map<string, RenameOperationEntry>()
+
   constructor(private readonly host: RuntimeFileMutationHost) {}
+
+  private pruneRenameOperations(now: number): void {
+    for (const [key, entry] of this.renameOperations) {
+      if (now - entry.createdAt >= RENAME_OPERATION_TTL_MS) {
+        this.renameOperations.delete(key)
+      }
+    }
+    while (this.renameOperations.size >= MAX_RENAME_OPERATIONS) {
+      const oldest = this.renameOperations.keys().next().value
+      if (oldest === undefined) {
+        break
+      }
+      this.renameOperations.delete(oldest)
+    }
+  }
 
   async formatFileExplorerText(
     worktreeSelector: string,
@@ -250,7 +277,8 @@ export class RuntimeFileMutations {
     newRelativePath: string,
     expectedSshConnectionGeneration?: number,
     expectedSshTargetId?: string,
-    expectedExecutionHostId?: string
+    expectedExecutionHostId?: string,
+    operationId?: string
   ): Promise<{ ok: true }> {
     const [oldTarget, newTarget] = await resolveFileExplorerPaths(this.host, worktreeSelector, [
       oldRelativePath,
@@ -262,11 +290,40 @@ export class RuntimeFileMutations {
       expectedSshTargetId,
       expectedSshConnectionGeneration
     )
-    await requireRuntimeFileProvider(oldTarget, this.host).renameNoClobber(
-      oldTarget.path,
-      newTarget.path
-    )
-    return { ok: true }
+    const provider = requireRuntimeFileProvider(oldTarget, this.host)
+    if (!operationId) {
+      await provider.renameNoClobber(oldTarget.path, newTarget.path)
+      return { ok: true }
+    }
+    const now = Date.now()
+    this.pruneRenameOperations(now)
+    const key = `${oldTarget.executionHostId}\0${operationId}`
+    const existing = this.renameOperations.get(key)
+    if (existing) {
+      if (existing.oldPath !== oldTarget.path || existing.newPath !== newTarget.path) {
+        throw new Error('Rename operation ID was already used for a different path.')
+      }
+      return await existing.promise
+    }
+    const promise = (async (): Promise<{ ok: true }> => {
+      await provider.renameNoClobber(oldTarget.path, newTarget.path)
+      return { ok: true }
+    })()
+    const entry: RenameOperationEntry = {
+      oldPath: oldTarget.path,
+      newPath: newTarget.path,
+      createdAt: now,
+      promise
+    }
+    this.renameOperations.set(key, entry)
+    try {
+      return await promise
+    } catch (error) {
+      if (this.renameOperations.get(key) === entry) {
+        this.renameOperations.delete(key)
+      }
+      throw error
+    }
   }
 
   async copyFileExplorerPath(

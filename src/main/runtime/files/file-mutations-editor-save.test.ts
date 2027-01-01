@@ -57,3 +57,96 @@ it('takes what a save replaced under the lock its guarded write holds', async ()
     ...replaced.slice(0, -1).map(([, saved]) => saved)
   ])
 })
+
+it('treats a replayed rename operationId as already completed without moving a new file at the old path', async () => {
+  const subDir = mkdtempSync(join(dir, 'rename-op-'))
+  const oldPath = join(subDir, 'old.txt')
+  const newPath = join(subDir, 'new.txt')
+  writeFileSync(oldPath, 'original')
+
+  const mutations = new RuntimeFileMutations({
+    requireStore: vi.fn(),
+    resolveRuntimeFileTarget: vi
+      .fn()
+      .mockResolvedValue({ worktree: { path: subDir }, executionHostId: 'local' })
+  })
+  const opId = 'rename-op-0000000000000001'
+
+  expect(
+    await mutations.renameFileExplorerPath(
+      'wt',
+      'old.txt',
+      'new.txt',
+      undefined,
+      undefined,
+      'local',
+      opId
+    )
+  ).toEqual({ ok: true })
+  expect(readFileSync(newPath, 'utf8')).toBe('original')
+
+  // Simulate a new unrelated file created at the old path and the renamed file moved away.
+  rmSync(newPath)
+  writeFileSync(oldPath, 'replacement')
+
+  expect(
+    await mutations.renameFileExplorerPath(
+      'wt',
+      'old.txt',
+      'new.txt',
+      undefined,
+      undefined,
+      'local',
+      opId
+    )
+  ).toEqual({ ok: true })
+  expect(readFileSync(oldPath, 'utf8')).toBe('replacement')
+  await expect(
+    mutations.renameFileExplorerPath(
+      'wt',
+      'old.txt',
+      'other.txt',
+      undefined,
+      undefined,
+      'local',
+      opId
+    )
+  ).rejects.toThrow('different path')
+})
+
+it('clears a failed rename operationId so a later retry can run', async () => {
+  const subDir = mkdtempSync(join(dir, 'rename-op-fail-'))
+  const mutations = new RuntimeFileMutations({
+    requireStore: vi.fn(),
+    resolveRuntimeFileTarget: vi
+      .fn()
+      .mockResolvedValue({ worktree: { path: subDir }, executionHostId: 'local' })
+  })
+  const opId = 'rename-op-0000000000000002'
+
+  await expect(
+    mutations.renameFileExplorerPath(
+      'wt',
+      'missing.txt',
+      'dest.txt',
+      undefined,
+      undefined,
+      'local',
+      opId
+    )
+  ).rejects.toThrow()
+
+  writeFileSync(join(subDir, 'missing.txt'), 'now-present')
+  expect(
+    await mutations.renameFileExplorerPath(
+      'wt',
+      'missing.txt',
+      'dest.txt',
+      undefined,
+      undefined,
+      'local',
+      opId
+    )
+  ).toEqual({ ok: true })
+  expect(readFileSync(join(subDir, 'dest.txt'), 'utf8')).toBe('now-present')
+})

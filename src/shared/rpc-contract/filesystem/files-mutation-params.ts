@@ -76,6 +76,10 @@ export const FileRename = lazyZodSchema(() =>
     expectedExecutionHostId: z.string().min(1).optional(),
     expectedSshTargetId: z.string().min(1).optional(),
     expectedSshConnectionGeneration: z.number().int().nonnegative().optional(),
+    operationId: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{16,128}$/, 'Invalid rename operationId')
+      .optional(),
     oldRelativePath: z
       .unknown()
       .transform((v) => (typeof v === 'string' ? v : ''))

@@ -52,10 +52,13 @@ function buildMobileFileMutationOwnership(
   }
 }
 
-export async function captureMobileFileMutationOwnership(
+export async function captureMobileFileMutationOwnershipWithCapabilities(
   client: MobileFileOwnershipRpcSender,
   worktree: string
-): Promise<MobileFileMutationOwnership> {
+): Promise<{
+  ownership: MobileFileMutationOwnership
+  capabilities: readonly string[]
+}> {
   const statusReply = await taskRuntimeStatusRead.request(client, undefined, {
     timeoutMs: FILE_MUTATION_TIMEOUT_MS
   })
@@ -82,5 +85,15 @@ export async function captureMobileFileMutationOwnership(
     )
     sshState = fileOwnershipSshStateRead.interpret(stateReply)
   }
-  return buildMobileFileMutationOwnership(summary.hostId, sshState)
+  return {
+    ownership: buildMobileFileMutationOwnership(summary.hostId, sshState),
+    capabilities: status.capabilities ?? []
+  }
+}
+
+export async function captureMobileFileMutationOwnership(
+  client: MobileFileOwnershipRpcSender,
+  worktree: string
+): Promise<MobileFileMutationOwnership> {
+  return (await captureMobileFileMutationOwnershipWithCapabilities(client, worktree)).ownership
 }

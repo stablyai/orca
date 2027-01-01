@@ -1,10 +1,14 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { translate } from '../../i18n/mobile-i18n'
 import { copyNameCandidate } from '#shared/file-import/import-copy-name'
-import { defineHostMutation } from '../../query/host-mutation'
+import { FILE_RENAME_OPERATION_ID_RUNTIME_CAPABILITY } from '#shared/file-access/files-runtime-capabilities'
+import { defineHostMutation, type HostMutationAttempt } from '../../query/host-mutation'
 import { hostQueryKey, hostScopeKey, type HostQueryTarget } from '../../query/host-query-key'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { captureMobileFileMutationOwnership } from '../mutation-ownership/mobile-file-mutation-ownership'
+import {
+  captureMobileFileMutationOwnership,
+  captureMobileFileMutationOwnershipWithCapabilities
+} from '../mutation-ownership/mobile-file-mutation-ownership'
 import { isFileExistsErrorMessage } from '../mutation-ownership/file-exists-error'
 import { fileDirectoryQuery } from './mobile-file-explorer-operations'
 import {
@@ -151,25 +155,64 @@ export const explorerCreate = defineHostMutation({
 
 export type RenameVars = { target: ExplorerTarget; from: string; to: string }
 
-async function sendRename(client: RpcClient, vars: RenameVars): Promise<void> {
+function sendRenameRequest(
+  client: RpcClient,
+  vars: RenameVars,
+  ownershipFields: Awaited<ReturnType<typeof captureMobileFileMutationOwnership>>,
+  operationId?: string
+): Promise<void> {
   const params = {
     worktree: explorerWorktreeSelector(vars.target),
     oldRelativePath: vars.from,
     newRelativePath: vars.to,
-    ...(await ownership(client, vars.target))
+    ...ownershipFields,
+    ...(operationId ? { operationId } : {})
   }
-  explorerPathRename.interpret(
-    await explorerPathRename.request(client, params, { timeoutMs: FILE_MUTATION_TIMEOUT_MS })
-  )
+  return explorerPathRename
+    .request(client, params, { timeoutMs: FILE_MUTATION_TIMEOUT_MS })
+    .then((reply) => {
+      explorerPathRename.interpret(reply)
+    })
+}
+
+async function sendRename(
+  client: RpcClient,
+  vars: RenameVars,
+  attempt: HostMutationAttempt
+): Promise<void> {
+  const { ownership: ownershipFields, capabilities } =
+    await captureMobileFileMutationOwnershipWithCapabilities(
+      client,
+      explorerWorktreeSelector(vars.target)
+    )
+  const operationId = capabilities.includes(FILE_RENAME_OPERATION_ID_RUNTIME_CAPABILITY)
+    ? attempt.operationId
+    : undefined
+  await sendRenameRequest(client, vars, ownershipFields, operationId)
 }
 
 export const explorerRename = defineHostMutation({
   offline: 'draft',
   send: sendRename,
-  confirm: async (client, vars: RenameVars) => {
+  confirm: async (client, vars: RenameVars, attempt: HostMutationAttempt) => {
+    const { ownership: ownershipFields, capabilities } =
+      await captureMobileFileMutationOwnershipWithCapabilities(
+        client,
+        explorerWorktreeSelector(vars.target)
+      )
+    if (capabilities.includes(FILE_RENAME_OPERATION_ID_RUNTIME_CAPABILITY)) {
+      await sendRenameRequest(client, vars, ownershipFields, attempt.operationId)
+      return
+    }
+    // Older hosts ignore operationId, so never resend rename when a new file may sit at `from`.
     const [fromExists, toExists] = await pathsExist(client, vars.target, [vars.from, vars.to])
     if (fromExists || !toExists) {
-      await sendRename(client, vars)
+      throw new Error(
+        translate(
+          'files.fileExplorerRowActions.renameUnconfirmed',
+          "Couldn't confirm the rename. Check the folder and try again."
+        )
+      )
     }
   },
   // Neither the old path's listings nor any cached at the new path describe what is there now.

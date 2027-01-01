@@ -222,7 +222,8 @@ export const FILE_MUTATION_METHODS = [
         params.worktree,
         params.oldRelativePath,
         params.newRelativePath,
-        ...sshMutationArguments(params)
+        ...sshMutationArguments(params),
+        params.operationId
       )
   }),
   defineMethod({

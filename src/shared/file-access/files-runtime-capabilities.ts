@@ -29,6 +29,9 @@ export const TERMINAL_ARTIFACT_CHUNK_RUNTIME_CAPABILITY =
 export const FILE_MOBILE_EXPLORER_MUTATIONS_RUNTIME_CAPABILITY =
   'files.mobile-explorer-mutations.v1' as const
 
+// Why: older hosts strip operationId from files.rename, so clients must not blindly replay on reconnect.
+export const FILE_RENAME_OPERATION_ID_RUNTIME_CAPABILITY = 'files.rename.operation-id.v1' as const
+
 export const FILES_RUNTIME_CAPABILITIES = [
   'files.pathsExist',
   'files.hostPathsExist',
@@ -47,5 +50,6 @@ export const FILES_RUNTIME_CAPABILITIES = [
   MOBILE_FILE_WRITE_RUNTIME_CAPABILITY,
   MOBILE_STAGED_FILE_SAVE_RUNTIME_CAPABILITY,
   MOBILE_FILE_CONTENT_SEARCH_RUNTIME_CAPABILITY,
-  FILE_MOBILE_EXPLORER_MUTATIONS_RUNTIME_CAPABILITY
+  FILE_MOBILE_EXPLORER_MUTATIONS_RUNTIME_CAPABILITY,
+  FILE_RENAME_OPERATION_ID_RUNTIME_CAPABILITY
 ] as const
