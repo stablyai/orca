@@ -88,11 +88,11 @@ type GlobalInstructionsSourceResolution =
   | { kind: 'absent'; homePath: string }
   | { kind: 'skip' }
 
-/** Where the user keeps global instructions; skip when unreadable or told apart only with indeterminate probes. */
+/** Where the user keeps `entryName`; skip when that cannot be read or told apart from an Orca home. */
 function resolveGlobalInstructionsHome(
   systemHomePath: string,
-  entryName: string = CODEX_GLOBAL_INSTRUCTIONS_ENTRY,
-  fallbackHome: string | null = systemHomePath
+  entryName: string,
+  fallbackHome: string | null
 ): GlobalInstructionsSourceResolution {
   const userHome = getUserCodexHomeOverride()
   if (!userHome) {
@@ -187,12 +187,7 @@ function linkSystemCodexResource(
     console.warn('[codex-home] Ignoring non-file system Codex resource:', entryName)
   }
 
-  let targetLink: ReturnType<typeof observe<string>> | undefined
-  const targetPointsTo = (expectedSource: string): boolean => {
-    targetLink ??= observe(() => readlinkSync(targetPath))
-    return targetLink.kind === 'present' && linkTargetsMatch(targetLink.value, expectedSource)
-  }
-  if (isUsable && !preferCopy && targetPointsTo(sourcePath)) {
+  if (isUsable && !preferCopy && targetPointsTo(targetPath, sourcePath)) {
     if (!mirrored.isLink || !isSameSource) {
       clearCopiedResourceMarker(managedHomePath, entryName)
     }
@@ -206,7 +201,7 @@ function linkSystemCodexResource(
   ) {
     return
   }
-  if (targetPointsTo(mirrored.sourcePath)) {
+  if (targetPointsTo(targetPath, mirrored.sourcePath)) {
     if (!removeSymlinkEntry(targetPath)) {
       return
     }
@@ -437,12 +432,21 @@ function discardResourceCopy(
     }
     if (entryName === CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_ENTRY) {
       verifyMovedOverride = (ownPath) => {
+        // Another launch's link is not an edit; restoring it as a file would freeze its contents.
+        if (replacementPath && targetPointsTo(ownPath, replacementPath)) {
+          return true
+        }
         const moved = observe(() => readBytes(ownPath))
         return moved.kind === 'present' && !mayHoldUserEdits(ownedCopy, moved.value)
       }
     }
   }
   return removeUnderOwnName(targetPath, verifyMovedOverride)
+}
+
+function targetPointsTo(targetPath: string, sourcePath: string): boolean {
+  const link = observe(() => readlinkSync(targetPath))
+  return link.kind === 'present' && linkTargetsMatch(link.value, sourcePath)
 }
 
 function removeSymlinkEntry(targetPath: string): boolean {
