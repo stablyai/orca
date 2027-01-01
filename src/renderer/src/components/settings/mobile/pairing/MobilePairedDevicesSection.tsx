@@ -50,6 +50,15 @@ export function MobilePairedDevicesSection({
                   <div className="text-muted-foreground text-xs">
                     {t('auto.components.settings.MobilePane.254a6d09e4', 'Paired')}{' '}
                     {new Date(device.pairedAt).toLocaleDateString(intlLocale)}
+                    {device.lastSeenAt > 0
+                      ? ` · ${t(
+                          'auto.components.settings.RuntimeAccessGrantList.b18d1764ef',
+                          'Last used {{value0}}',
+                          {
+                            value0: new Date(device.lastSeenAt).toLocaleDateString(intlLocale)
+                          }
+                        )}`
+                      : null}
                     {device.keyFingerprint ? (
                       <span className="ml-2 font-mono text-[11px]">{device.keyFingerprint}</span>
                     ) : null}
