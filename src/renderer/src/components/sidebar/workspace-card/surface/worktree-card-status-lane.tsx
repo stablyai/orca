@@ -44,7 +44,7 @@ export function WorktreeCardStatusLane({
     <div
       className={cn(
         'flex shrink-0 justify-center',
-        card.newCardStyle ? 'mr-1 w-5 items-center' : 'items-start pt-[2px]',
+        card.newCardStyle ? 'mr-1 w-5 items-center empty:mr-0 empty:w-1.5' : 'items-start pt-[2px]',
         card.affiliateListMode && 'px-1',
         // Compact centers this on a lone title; rows below the title must not lift it.
         card.compactCards && !card.newCardStyle && card.threadRows && 'pt-[3px]'
@@ -64,6 +64,7 @@ export function WorktreeCardStatusLane({
         prDisplay={card.statusLaneReview}
         reviewChecks={card.reviewChecks.total > 0 ? card.reviewChecks : undefined}
         newCardStyle={card.newCardStyle}
+        hideIdleIcon={card.newCardStyle && card.settings?.worktreeCardHideIdleIcon}
         hasBranchIdentity={Boolean(card.branchIdentityDisplay)}
         reviewStale={reviewStale}
       />
