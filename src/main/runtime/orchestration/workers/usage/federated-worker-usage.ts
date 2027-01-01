@@ -96,7 +96,7 @@ export function federatedWorkerUsageReader(runtime: {
         )
       )
     } catch (error) {
-      const olderHost = isMethodMissing(error, HOSTS_BEFORE.v1_4_328)
+      const olderHost = isMethodMissing(error, HOSTS_BEFORE.v1_4_330)
       if (
         olderHost ||
         (error instanceof OrchestrationError && error.code === 'dispatch_not_found')
