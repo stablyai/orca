@@ -4,13 +4,16 @@ import { translate } from '@/i18n/i18n'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import {
   getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
+  toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import type { Repo } from '#shared/repository/repo-types'
 import type { UiMutateOrcaHookTrustParams } from '#shared/rpc-contract/client-ui/client-ui-hook-trust-params'
 import { applyOrcaHookTrustMutation } from '#shared/workspace-setup/hooks/orca-hook-trust-entries'
 export { applyOrcaHookTrustMutation } from '#shared/workspace-setup/hooks/orca-hook-trust-entries'
+import { renameProjectGroupHookTrustHost } from '#shared/workspace-setup/hooks/workspace-hook-owner'
 import type { PersistedTrustedOrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
 import { sanitizeTrustedOrcaHooks } from '@/store/slices/ui/ui-slice-hydration-sanitizers'
 import { runtimeEnvironmentPairingId } from '../hosts/teammate-views/teammate-view-environment'
@@ -105,6 +108,17 @@ export function reposForPairedHookTrustHost(
     : repos
 }
 
+/** The host files its own groups under `local`; only this app calls them `runtime:<id>`. */
+function readHostTrust(environmentId: string, value: unknown): PersistedTrustedOrcaHooks {
+  const host = toRuntimeExecutionHostId(environmentId)
+  return Object.fromEntries(
+    Object.entries(sanitizeTrustedOrcaHooks(value)).flatMap(([key, entry]) => {
+      const ours = renameProjectGroupHookTrustHost(key, LOCAL_EXECUTION_HOST_ID, host)
+      return ours === null ? [] : [[ours, entry]]
+    })
+  )
+}
+
 function notifyPairedTrustListeners(
   environmentId: string,
   trust: PersistedTrustedOrcaHooks | null
@@ -190,7 +204,7 @@ export async function readPairedHostOrcaHookTrust(
     if ((pairedTrustAdmittedWriteSeqByEnv.get(envId) ?? 0) !== startWriteSeq) {
       continue
     }
-    const trust = sanitizeTrustedOrcaHooks(response?.ui?.trustedOrcaHooks)
+    const trust = readHostTrust(envId, response?.ui?.trustedOrcaHooks)
     pairedTrustLatestByEnv.set(envId, trust)
     notifyPairedTrustListeners(envId, trust)
     return trust
@@ -205,7 +219,7 @@ export async function readPairedHostOrcaHookTrust(
 /** Mutate `trustedOrcaHooks` atomically on a paired server, falling back to serialized `ui.get`/`ui.set` on older hosts. */
 export function mutatePairedHostOrcaHookTrust(
   hostId: ExecutionHostId | null | undefined,
-  mutation: UiMutateOrcaHookTrustParams,
+  requested: UiMutateOrcaHookTrustParams,
   options: { pairing?: PairedHookTrustPairing } = {}
 ): Promise<PersistedTrustedOrcaHooks | null> {
   const pairing = options.pairing ?? capturePairedHookTrustPairing(hostId)
@@ -213,6 +227,16 @@ export function mutatePairedHostOrcaHookTrust(
     return Promise.resolve(null)
   }
   const envId = pairing.target.environmentId
+  const repoId = renameProjectGroupHookTrustHost(
+    requested.repoId,
+    toRuntimeExecutionHostId(envId),
+    LOCAL_EXECUTION_HOST_ID
+  )
+  if (repoId === null) {
+    // Sent as is, this app's own `local` group would read as one of the host's.
+    return Promise.reject(new Error('This folder group belongs to another host'))
+  }
+  const mutation = { ...requested, repoId }
   // Bump synchronously so any concurrent ui.get already in flight discards its pre-write snapshot.
   pairedTrustAdmittedWriteSeqByEnv.set(
     envId,
@@ -227,7 +251,7 @@ export function mutatePairedHostOrcaHookTrust(
       })
       return recordWrittenPairedTrust(
         envId,
-        sanitizeTrustedOrcaHooks(saved?.ui?.trustedOrcaHooks),
+        readHostTrust(envId, saved?.ui?.trustedOrcaHooks),
         pairing
       )
     } catch (error) {
@@ -242,7 +266,7 @@ export function mutatePairedHostOrcaHookTrust(
       const current = sanitizeTrustedOrcaHooks(response?.ui?.trustedOrcaHooks)
       const updated = applyOrcaHookTrustMutation(current, mutation)
       if (updated === current) {
-        return recordWrittenPairedTrust(envId, current, pairing)
+        return recordWrittenPairedTrust(envId, readHostTrust(envId, current), pairing)
       }
       const saved = await callRuntimeRpc(
         pairing.target,
@@ -252,7 +276,7 @@ export function mutatePairedHostOrcaHookTrust(
       )
       return recordWrittenPairedTrust(
         envId,
-        sanitizeTrustedOrcaHooks(saved?.ui?.trustedOrcaHooks ?? updated),
+        readHostTrust(envId, saved?.ui?.trustedOrcaHooks ?? updated),
         pairing
       )
     }
