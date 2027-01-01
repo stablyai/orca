@@ -19,6 +19,19 @@ export function samePasswordInput(
   )
 }
 
+const MAX_ENDPOINT_LENGTH = 2048
+
+export function webEndpoint(url: string | null | undefined): string | null {
+  // Never parse or keep an unbounded GET query while the login is pending.
+  const path = url?.slice(0, MAX_ENDPOINT_LENGTH + 1).split(/[?#]/, 1)[0]
+  const parsed = path && path.length <= MAX_ENDPOINT_LENGTH && URL.parse(path)
+  if (!parsed || (parsed.protocol !== 'https:' && parsed.protocol !== 'http:')) {
+    return null
+  }
+  const endpoint = `${parsed.origin}${parsed.pathname}`
+  return endpoint.length <= MAX_ENDPOINT_LENGTH ? endpoint : null
+}
+
 // Chromium already canonicalizes form and navigation URLs. Never parse a potentially large GET query.
 export function targetsPasswordAction(
   url: string | undefined,

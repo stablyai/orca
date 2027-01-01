@@ -6,7 +6,8 @@ import {
   BROWSER_PASSWORD_SAME_DOCUMENT_FAILURE_MS,
   isSameBrowserPasswordForm,
   samePasswordInput,
-  targetsPasswordAction
+  targetsPasswordAction,
+  webEndpoint
 } from '../../shared/browser/passwords/browser-password-same-form'
 import { registrableDomainOf } from './browser-password-origin'
 
@@ -26,6 +27,7 @@ type Attempt = {
   startedAt: number
   // With overlapping logins, only this action can confirm the submission. Null means ambiguous.
   requiredAction?: string | null
+  pendingDestination?: string | null
   canConfirmRetry: boolean
   // submitted: still on the same document, and only the form going away counts as success (an
   // in-page route change alone doesn't, as in Chromium); navigating: a cross-document load
@@ -54,10 +56,7 @@ const MAX_USERNAME_CANDIDATES = 10
 
 function endpoint(capture: BrowserPasswordGuestCapture): string | null {
   const { action, submitterAction: url = action } = capture
-  const parsed = url && URL.parse(url)
-  return parsed && (parsed.protocol === 'https:' || parsed.protocol === 'http:')
-    ? `${parsed.origin}${parsed.pathname}`
-    : null
+  return webEndpoint(url)
 }
 
 function requiredAction(
@@ -116,14 +115,21 @@ export class BrowserPasswordLoginTracker {
       return
     }
     const previous = this.attempt ?? undefined
-    // A blocked repeat Enter can only confirm the identical login already in flight.
+    // A repeat may be blocked while the original request is still in flight.
     if (
       loading &&
       previous?.stage === 'navigating' &&
-      capture.submitterAction === null &&
+      (capture.submitterAction === null ||
+        capture.submitterAction === previous.capture.submitterAction) &&
       samePasswordInput(capture, previous.capture)
     ) {
-      previous.requiredAction = null
+      if (this.pendingCapture && samePasswordInput(capture, this.pendingCapture.capture)) {
+        this.pendingCapture = null
+      }
+      if (previous.requiredAction === undefined) {
+        // A script can restart its pending load at a different URL from the form action.
+        previous.requiredAction = previous.pendingDestination ?? endpoint(previous.capture)
+      }
       return
     }
     // Allow corrections after inline validation unless another form or a live load can still win.
@@ -153,29 +159,33 @@ export class BrowserPasswordLoginTracker {
 
   navigationStarted(rendererInitiated: boolean, url?: string): void {
     this.lastSameDocSuccess = null
+    // A form POST or script navigation the detector saw no submit signal for still counts.
+    if (!this.attempt && this.pendingCapture && rendererInitiated) {
+      this.startAttempt(this.pendingCapture.origin, this.pendingCapture.capture, 'navigating')
+    }
     const attempt = this.attempt
     if (attempt && (attempt.stage === 'submitted' || rendererInitiated)) {
-      const action = requiredAction(
+      let action = requiredAction(
         attempt.capture,
         attempt.stage === 'loaded' ? undefined : this.pendingCapture?.capture,
         attempt.requiredAction
       )
+      // An identical retry can also fall through to the original form's native action.
+      if (action && action === attempt.pendingDestination && !targetsPasswordAction(url, action)) {
+        action = endpoint(attempt.capture)
+      }
       if (action !== undefined && (!rendererInitiated || !targetsPasswordAction(url, action))) {
         return this.dropAttempt()
       }
       this.pendingCapture = null
       // A replacement's native retry can only confirm its first navigation.
       attempt.requiredAction = attempt.canConfirmRetry ? null : action
+      attempt.pendingDestination =
+        rendererInitiated && action === undefined ? webEndpoint(url) : null
       attempt.stage = 'navigating'
       this.cancelTimer()
       return
     }
-    // A form POST or script navigation the detector saw no submit signal for still counts.
-    if (this.pendingCapture && rendererInitiated) {
-      this.startAttempt(this.pendingCapture.origin, this.pendingCapture.capture, 'navigating')
-      return
-    }
-    this.pendingCapture = null
     this.dropAttempt()
   }
 
@@ -187,9 +197,8 @@ export class BrowserPasswordLoginTracker {
     if (this.attempt?.stage !== 'navigating') {
       return
     }
-    if (this.attempt.requiredAction !== null) {
-      this.attempt.requiredAction = undefined
-    }
+    this.attempt.pendingDestination = null
+    this.attempt.requiredAction = undefined
     this.pendingCapture = null
     if (httpStatus >= 400) {
       this.dropAttempt()

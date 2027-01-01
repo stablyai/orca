@@ -11,7 +11,8 @@ import type {
 } from '../../../shared/browser/passwords/browser-passwords-types'
 import {
   BROWSER_PASSWORD_SAME_DOCUMENT_FAILURE_MS,
-  samePasswordInput
+  samePasswordInput,
+  webEndpoint
 } from '../../../shared/browser/passwords/browser-password-same-form'
 import { PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS } from './browser-password-guest-channels'
 import type { BrowserPasswordGuestPort } from './browser-password-guest-port'
@@ -47,6 +48,7 @@ type SubmitTrackerContext = {
   captureOf: (form: ScannedPasswordForm) => BrowserPasswordGuestCapture
   /** Sends any pending `typed` first, so main sees captures in the order the user made them. */
   flushTyped: () => void
+  onNavigate: () => void
   /** Discovers any newly attached shadow roots before a synchronous settle scan. */
   prepareScan?: () => void
 }
@@ -120,10 +122,7 @@ function submitterActionOf(
   if (!button?.hasAttribute('formaction')) {
     return undefined
   }
-  const url = URL.parse(button.formAction)
-  return url && (url.protocol === 'https:' || url.protocol === 'http:')
-    ? `${url.origin}${url.pathname}`
-    : null
+  return webEndpoint(button.formAction)
 }
 
 function hasSubmitterOverride(root: BrowserPasswordFormRoot): boolean {
@@ -152,6 +151,13 @@ export function createBrowserPasswordSubmitTracker(
   let lastGesture: { capture: BrowserPasswordGuestSubmitted; at: number } | null = null
   let watched: WatchedSubmission | null = null
   let pendingEnter: ReturnType<typeof setTimeout> | undefined
+  let resumeExpiredEnter: (() => void) | undefined
+  let navigatingFrom: string | undefined
+
+  const clearPendingEnter = (): void => {
+    clearTimeout(pendingEnter)
+    resumeExpiredEnter = undefined
+  }
 
   const clearWatched = (): void => {
     if (watched?.settleTimer !== null && watched?.settleTimer !== undefined) {
@@ -218,22 +224,29 @@ export function createBrowserPasswordSubmitTracker(
     source: BrowserPasswordSubmitSource,
     submitter?: Element | null
   ): void => {
-    clearTimeout(pendingEnter)
+    clearPendingEnter()
     context.flushTyped()
     const capture = context.captureOf(form)
     if (!hasTypedValue(capture)) {
       return
     }
     // Prefer a real submitter to distinguish alternate routes and a blocked repeat Enter.
-    if (
-      source === 'enter' &&
-      ((lastGesture && samePasswordInput(lastGesture.capture, capture)) ||
-        hasSubmitterOverride(form.root))
-    ) {
-      pendingEnter = setTimeout(
-        () => submit(form, { ...capture, source, submitterAction: null }),
-        0
-      )
+    const repeat =
+      source === 'enter' && lastGesture && samePasswordInput(lastGesture.capture, capture)
+        ? lastGesture
+        : null
+    if (source === 'enter' && (repeat || hasSubmitterOverride(form.root))) {
+      const send = (): void => submit(form, { ...capture, source, submitterAction: null })
+      if (repeat && performance.now() - repeat.at >= BROWSER_PASSWORD_SAME_DOCUMENT_FAILURE_MS) {
+        resumeExpiredEnter = send
+      }
+      navigatingFrom = undefined
+      pendingEnter = setTimeout(() => {
+        resumeExpiredEnter = undefined
+        if (navigatingFrom === undefined || navigatingFrom !== window.navigation.currentEntry?.id) {
+          send()
+        }
+      }, 0)
     } else {
       submit(form, { ...capture, source, submitterAction: submitterActionOf(form.root, submitter) })
     }
@@ -244,7 +257,8 @@ export function createBrowserPasswordSubmitTracker(
     if (
       lastGesture &&
       samePasswordInput(lastGesture.capture, capture) &&
-      lastGesture.capture.submitterAction === capture.submitterAction &&
+      (lastGesture.capture.submitterAction === capture.submitterAction ||
+        (capture.source === 'enter' && lastGesture.capture.source === 'enter')) &&
       now - lastGesture.at < SAME_GESTURE_MS
     ) {
       return
@@ -287,14 +301,22 @@ export function createBrowserPasswordSubmitTracker(
     if (!event.isTrusted || event.defaultPrevented || event.destination.sameDocument) {
       return
     }
-    clearTimeout(pendingEnter)
+    // A later listener can intercept the navigation and change this document's history entry.
+    navigatingFrom = window.navigation.currentEntry?.id
+    context.onNavigate()
+    // A script can navigate before the deferred Enter fires, after main's six-second timeout.
+    const retry = resumeExpiredEnter
+    if (retry) {
+      clearPendingEnter()
+      retry()
+    }
     const entry = watched
-    if (!entry?.replacement) {
+    if (!entry || (!retry && !entry.replacement)) {
       return
     }
     const source = event.sourceElement
     const root = isSubmitter(source) ? source.form : source
-    if (root && root === entry.snapshot.root.deref()) {
+    if (retry || (root && root === entry.snapshot.root.deref())) {
       // A later page listener can still cancel this load or intercept it in the current document.
       const retract = (): void => {
         if (watched === entry) {
@@ -302,6 +324,9 @@ export function createBrowserPasswordSubmitTracker(
         }
       }
       event.signal.addEventListener('abort', retract, { once: true })
+      if (retry) {
+        return
+      }
       window.navigation.addEventListener('currententrychange', retract, {
         once: true,
         signal: event.signal
@@ -384,7 +409,7 @@ export function createBrowserPasswordSubmitTracker(
       scheduleSettle(watched)
     },
     reset() {
-      clearTimeout(pendingEnter)
+      clearPendingEnter()
       clearWatched()
     }
   }
