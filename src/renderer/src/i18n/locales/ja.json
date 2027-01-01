@@ -22448,7 +22448,7 @@
         "mcpServerFailed": "MCP サーバー「{{server}}」に接続できませんでした。再接続するか削除してください。",
         "codexSystemHomeMissing": "このチャットを開始しようとしたときに Codex CLI ログインのフォルダーが見つかりませんでした。このチャットを実行しているコンピュータで、同じ HOME を持つターミナルを開き、対応している同じ Codex インストールで `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` を実行してください。Codex が ~/.codex を作成したら、そのコマンドを停止してチャットを再試行してください。",
         "autoPermissionUnavailable": "このコンピュータまたはアカウントでは、{{agent}} は「代わりに承認」を提供していません。別の権限を選択してから、メッセージをもう一度送信してください。",
-        "conversationOpenElsewhere": "別の Codex ウィンドウ、ターミナル、またはチャットでこの会話が開かれています。そちらを閉じてから、もう一度お試しください。",
+        "conversationOpenElsewhere": "このチャットは別のアプリ、ターミナル、またはチャットで開かれています。そちらを閉じてから、もう一度お試しください。",
         "conversationHeldByOrcaServer": "Orca 自身の Codex サーバーでこの会話がまだ開かれています。他の Codex チャットを閉じて 2 分ほど待ってから、もう一度お試しください。",
         "sessionSignInChanged": "ログイン設定が変わったため、このチャットは新しい Antigravity の会話で続行します。",
         "sessionModels": "Antigravity で利用可能なモデルがこのチャットの以前の会話と一致しなかったため、新しい会話で続行します。",
@@ -23935,7 +23935,7 @@
       "fork": {
         "action": "この応答から分岐",
         "lockedAction": "チャットを分岐",
-        "lockedHint": "または、最後の応答から分岐し、新しいチャットでメッセージを送信してください。",
+        "lockedHint": "このチャットは別のアプリ、ターミナル、またはチャットで開かれています。そちらを閉じるか、チャットを分岐してください。",
         "pending": "このチャットを分岐中…",
         "checking": "このチャットを分岐できるか確認中…",
         "tooltip": "この応答から分岐します。新しいチャットには、このターンの終わりまでの応答全体が含まれます。",
