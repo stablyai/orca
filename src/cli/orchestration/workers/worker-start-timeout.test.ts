@@ -5,7 +5,10 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, vi } from 'vitest'
-import { ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
+import {
+  ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
+} from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import { getRuntimeMetadataPath } from '../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
 import { RuntimeClient } from '../../runtime/client'
 import { attachMutationRecovery } from '../../runtime/connection/client-error-recovery'
@@ -231,3 +234,101 @@ test.each([
     expect(printed).toEqual([])
   }
 )
+
+test('worker-start refuses empty or blank link, launch, and naming flags before sending', async () => {
+  const client = new RuntimeClient(tmpdir(), 1_000, null, null)
+  const call = vi.spyOn(client, 'call').mockImplementation(async (method) => {
+    if (method === 'status.get') {
+      return {
+        id: 'status',
+        ok: true,
+        result: { capabilities: [ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY] },
+        _meta: { runtimeId: 'r' }
+      }
+    }
+    return {
+      id: 'start',
+      ok: true,
+      result: RECEIPT,
+      _meta: { runtimeId: 'r' }
+    }
+  })
+  const output = vi.spyOn(console, 'log').mockImplementation(() => {})
+  const run = (extra: (readonly [string, string | boolean])[]) =>
+    ORCHESTRATION_WORKER_LAUNCH_HANDLER['orchestration worker-start']({
+      flags: new Map<string, string | boolean>([
+        ['task', RECEIPT.taskId],
+        ['from', 'term_fixture'],
+        ['full', true],
+        ...extra
+      ]),
+      client,
+      cwd: tmpdir(),
+      json: true
+    })
+
+  try {
+    for (const flag of ['item', 'for', 'agent', 'model', 'effort', 'setup', 'name']) {
+      for (const value of ['', '   ']) {
+        call.mockClear()
+        await expect(run([[flag, value]])).rejects.toThrow(`Missing value for --${flag}`)
+        expect(call.mock.calls.map(([method]) => method)).not.toContain('orchestration.workerStart')
+        expect(call.mock.calls.map(([method]) => method)).not.toContain('status.get')
+      }
+    }
+
+    for (const [extra, expectedError] of [
+      [
+        [
+          ['model', 'gpt-5'],
+          ['item', '   ']
+        ],
+        'Missing value for --item'
+      ],
+      [
+        [
+          ['effort', 'high'],
+          ['model', '   ']
+        ],
+        'Missing value for --model'
+      ]
+    ] as const) {
+      call.mockClear()
+      await expect(run([...extra])).rejects.toThrow(expectedError)
+      expect(call.mock.calls.map(([method]) => method)).not.toContain('orchestration.workerStart')
+    }
+
+    call.mockClear()
+    await run([])
+    expect(call).toHaveBeenCalledWith(
+      'orchestration.workerStart',
+      expect.objectContaining({ task: RECEIPT.taskId })
+    )
+
+    call.mockClear()
+    await run([
+      ['item', '7'],
+      ['for', 'q_1'],
+      ['agent', 'codex'],
+      ['model', 'gpt-5'],
+      ['effort', 'high'],
+      ['setup', 'skip'],
+      ['name', 'worker-a']
+    ])
+    expect(call).toHaveBeenCalledWith(
+      'orchestration.workerStart',
+      expect.objectContaining({
+        task: RECEIPT.taskId,
+        origin: 'bot-item:7',
+        forQuestion: 'q_1',
+        agent: 'codex',
+        model: 'gpt-5',
+        effort: 'high',
+        setup: 'skip',
+        name: 'worker-a'
+      })
+    )
+  } finally {
+    output.mockRestore()
+  }
+})
