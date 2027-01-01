@@ -14,7 +14,7 @@ export type VisibleTabRef = {
   isPinned?: boolean
 }
 
-export type ActiveTabNavOrderIds = {
+type ActiveTabNavOrderIds = {
   terminalIds?: string[]
   editorIds?: string[]
   browserIds?: string[]

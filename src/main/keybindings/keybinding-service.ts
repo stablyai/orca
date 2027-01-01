@@ -23,7 +23,7 @@ import {
 import { resolveStoredKeybindingOverrides } from '#shared/keybindings/profile-defaults'
 import { maskUnavailableKeybindingOverrides } from '#shared/keybindings/keybinding-feature-gates'
 
-export type KeybindingServiceOptions = {
+type KeybindingServiceOptions = {
   homePath: string
   platform?: NodeJS.Platform
   getLegacyOverrides?: () => KeybindingOverrides | undefined

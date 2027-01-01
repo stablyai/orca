@@ -183,6 +183,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
           {
             clientMessageId: input.clientMessageId,
             liveTurnId,
+            automaticRelease: input.automaticRelease,
+            unwatched: input.unwatched,
             prompt,
             requestedAt: input.requestedAt ?? this.now(),
             steerCommand: acpSteerCommand(session, input.body),
@@ -315,6 +317,15 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       !this.dispatchGates.preparing(session)
       ? 'inject'
       : 'queue'
+  }
+
+  takesMailNow = (id: string): boolean => {
+    const session = this.children.sessions.get(id)
+    return (
+      childState.isAcpReadySession(session) &&
+      session.turns.takesMailNow &&
+      !this.dispatchGates.preparing(session)
+    )
   }
 
   takesSendNow = (id: string) => childState.takesSteer(this.children.sessions.get(id))

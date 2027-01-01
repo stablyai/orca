@@ -3,7 +3,7 @@ import { agentsOfferedForLaunch } from '@/lib/agent-session/launch/inventory/hos
 import { worktreeLaunchWorkspace } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
-import { withShownTerminalEffort } from '@/components/agent/agent-picker-shown-effort'
+import { withShownTerminalEffort } from '@/components/agent/launch-setup/agent-picker-shown-effort'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
 import { useComposerAgentPreferences } from '@/components/new-workspace/composer/use-composer-agent-preferences'
 import {

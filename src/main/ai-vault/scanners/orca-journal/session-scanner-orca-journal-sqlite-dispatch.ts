@@ -35,8 +35,9 @@ export function readOrcaJournalDiscoveryRows(args: {
   taskFolderRootsByWorkspaceId?: Readonly<Record<string, string>>
   pageSize?: number
   onSnapshot?: (durationMs: number) => void
+  isCancelled?: () => boolean
 }): OrcaJournalDiscoverValue {
-  if (!existsSync(args.dbPath)) {
+  if (args.isCancelled?.() || !existsSync(args.dbPath)) {
     return { rows: [], issues: [] }
   }
   const pageSize = Math.max(1, Math.floor(args.pageSize ?? ORCA_JOURNAL_DISCOVERY_PAGE_SIZE))
@@ -105,12 +106,18 @@ export function readOrcaJournalDiscoveryRows(args: {
         const found: OrcaJournalDiscoveryRow[] = []
         let afterSessionId = ''
         for (;;) {
+          if (args.isCancelled?.()) {
+            break
+          }
           const startedAt = performance.now()
           let page: unknown[]
           try {
             page = statement.all(afterSessionId, LOCAL_EXECUTION_HOST_ID, pageSize)
           } finally {
             args.onSnapshot?.(performance.now() - startedAt)
+          }
+          if (args.isCancelled?.()) {
+            break
           }
           for (const raw of page) {
             const row = asRecord(raw)
@@ -178,8 +185,12 @@ function slowSnapshotField(maxSnapshotMs: number): { maxSnapshotMs?: number } {
 }
 
 export function handleOrcaJournalSqliteRequest(
-  request: OrcaJournalSqliteRequest
+  request: OrcaJournalSqliteRequest,
+  isCancelled?: () => boolean
 ): OrcaJournalSqliteResponse {
+  if (isCancelled?.()) {
+    return { id: request.id, ok: false, error: 'Orca journal SQLite request cancelled' }
+  }
   let maxSnapshotMs = 0
   const onSnapshot = (durationMs: number): void => {
     if (durationMs > maxSnapshotMs) {
@@ -193,7 +204,8 @@ export function handleOrcaJournalSqliteRequest(
           dbPath: request.dbPath,
           folderWorkspacePathsById: request.folderWorkspacePathsById,
           taskFolderRootsByWorkspaceId: request.taskFolderRootsByWorkspaceId,
-          onSnapshot
+          onSnapshot,
+          isCancelled
         })
         return {
           id: request.id,
@@ -211,7 +223,8 @@ export function handleOrcaJournalSqliteRequest(
           fullFirstUserPrompt: request.fullFirstUserPrompt,
           folderWorkspacePathsById: request.folderWorkspacePathsById,
           taskFolderRootsByWorkspaceId: request.taskFolderRootsByWorkspaceId,
-          onSnapshot
+          onSnapshot,
+          isCancelled
         })
         return {
           id: request.id,
@@ -229,7 +242,8 @@ export function handleOrcaJournalSqliteRequest(
           folderWorkspacePathsById: request.folderWorkspacePathsById,
           taskFolderRootsByWorkspaceId: request.taskFolderRootsByWorkspaceId,
           resume: request.resume,
-          onSnapshot
+          onSnapshot,
+          isCancelled
         })
         return {
           id: request.id,
@@ -244,7 +258,7 @@ export function handleOrcaJournalSqliteRequest(
           id: request.id,
           ok: true,
           kind: 'orcaJournalHoldsChats',
-          value: journalFileMayHoldChats(request.dbPath)
+          value: journalFileMayHoldChats(request.dbPath, isCancelled)
         }
     }
   } catch (err) {
@@ -258,18 +272,26 @@ export function handleOrcaJournalSqliteRequest(
 }
 
 /** For deletion checks: a legacy journal not yet converted has history but no record tables, so it counts too. */
-function journalFileMayHoldChats(databasePath: string): boolean {
+function journalFileMayHoldChats(databasePath: string, isCancelled?: () => boolean): boolean {
+  if (isCancelled?.()) {
+    return false
+  }
   const db = new Database(databasePath, {
     readonly: true,
     fileMustExist: true,
     timeout: JOURNAL_BUSY_TIMEOUT_MS
   })
   try {
+    if (journalDatabaseHoldsAgentSessions(db)) {
+      return true
+    }
+    if (isCancelled?.()) {
+      return false
+    }
     return (
-      journalDatabaseHoldsAgentSessions(db) ||
-      (!tableExists(db, 'agent_session_records') &&
-        tableExists(db, 'journal_sessions') &&
-        db.prepare('SELECT 1 FROM journal_sessions LIMIT 1').get() !== undefined)
+      !tableExists(db, 'agent_session_records') &&
+      tableExists(db, 'journal_sessions') &&
+      db.prepare('SELECT 1 FROM journal_sessions LIMIT 1').get() !== undefined
     )
   } finally {
     db.close()
