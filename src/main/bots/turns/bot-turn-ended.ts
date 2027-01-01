@@ -49,6 +49,7 @@ export function botTurnEnded(
         void closeFinishedBotChat(runtime, bot.id, sessionId, 'task').catch((error: unknown) =>
           console.warn('[bots] could not close finished task chat', error)
         )
+        void runtime.parts.bots.botWishes.tellOwed()
       }
     })
 }

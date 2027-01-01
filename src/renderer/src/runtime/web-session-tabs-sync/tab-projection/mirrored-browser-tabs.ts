@@ -1,4 +1,5 @@
 import { redactBrowserMetadata } from '#shared/browser/browser-metadata-redaction'
+import { forwardConversionAfterNavigation } from '@/store/slices/browser/pages/browser-page-conversion'
 import {
   browserInitializationPresentation,
   browserInitializationReceiptCurrent,
@@ -253,6 +254,7 @@ export function buildMirroredBrowserTabs(
       workspaceId,
       worktreeId: snapshot.worktree,
       ...content,
+      convertedTo: forwardConversionAfterNavigation(existing?.page, content),
       // Guest owns client-hosted loadError; host omission must not clear it.
       loadError:
         (tab.placement?.kind === 'client'

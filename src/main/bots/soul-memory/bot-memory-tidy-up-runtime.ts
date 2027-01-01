@@ -24,6 +24,8 @@ import { LOOK_FAILURES_TO_TURN_OFF } from '../look-around/bot-look-around-failur
 import {
   chatsSpokenInSince,
   ownerChatLines,
+  teamMemberItems,
+  tidyUpChatTitle,
   TIDY_UP_ARCHIVE,
   TIDY_UP_CHATS,
   TIDY_UP_MEMORY_FILES,
@@ -121,6 +123,7 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
     store,
     newChats: async (bot, since) => {
       const reads = botChatReads(runtime)
+      const { shareRoles } = runtime.parts.bots.records
       const chats: TidyUpChat[] = []
       let leftOut = false
       // Newest first, and no more than the prompt reads.
@@ -138,9 +141,13 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
           leftOut = true
           continue
         }
-        const lines = ownerChatLines(journal, since)
+        const lines = ownerChatLines(
+          journal,
+          since,
+          teamMemberItems(journal, shareRoles, bot.id, since)
+        )
         if (lines.some(({ by }) => by === 'owner')) {
-          chats.push({ title: record.conversationName ?? null, lines })
+          chats.push({ title: tidyUpChatTitle(bot, record.conversationName, journal), lines })
         }
       }
       // With nothing read the run fails, so its chats are read again instead of passed over.

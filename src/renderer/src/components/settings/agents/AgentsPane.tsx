@@ -50,6 +50,7 @@ import {
   getAgentGeneratedTabTitlesTitle
 } from './behavior/agent-generated-tab-title-copy'
 import { AgentStatusHooksSetting } from './behavior/AgentStatusHooksSetting'
+import { AgentCliAutoUpdateHelpPopover } from './behavior/AgentCliAutoUpdateHelpPopover'
 import {
   getAgentCliUpdateCheckDescription,
   getAgentCliUpdateCheckSearchKeywords,
@@ -412,8 +413,10 @@ export function AgentCliUpdateCheckSetting({
     )
   ) : mode === 'off' ? (
     t('agentCliUpdate.offHelp', 'Orca won’t check for CLI updates')
+  ) : mode === 'auto' && !paired && consent?.explicit ? (
+    t('agentCliUpdate.automaticHelp', 'Updates supported CLIs. Update others manually.')
   ) : mode === 'auto' && !paired ? (
-    t('agentCliUpdate.automaticHelp', 'Update supported CLIs between sessions')
+    t('agentCliUpdate.automaticDefaultHelp', 'Updates Claude Code. Select again to add more.')
   ) : (
     t('agentCliUpdate.remindHelp', 'Show update reminders')
   )
@@ -447,6 +450,7 @@ export function AgentCliUpdateCheckSetting({
       <SettingsRow
         className="@max-sm:[&>div:last-child]:w-full @max-sm:[&_[role=radiogroup]]:w-full @max-sm:[&_[role=radio]]:w-full"
         label={title}
+        labelAccessory={<AgentCliAutoUpdateHelpPopover />}
         description={unavailable ?? description}
         control={
           <SettingsSegmentedControl<AgentCliUpdateMode>

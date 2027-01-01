@@ -2,6 +2,7 @@ import { useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { FlatList, Text, View } from 'react-native'
 import { X } from 'lucide-react-native'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
+import { SheetTopFade } from '../../components/bottom-drawer/sheet-top-fade'
 import { MobileSearchField } from '../../components/controls/MobileSearchField'
 import { ListRow, SectionHeader } from '../../components/list/ListGroup'
 import {
@@ -141,6 +142,7 @@ function SearchSheetBody({ placeholder, onClose, onSearch, children }: SearchShe
           }
         />
         <SearchScroll query={query} list={list} />
+        <SheetTopFade list={list} />
       </View>
     </View>
   )
