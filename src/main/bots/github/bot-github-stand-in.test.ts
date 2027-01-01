@@ -11,6 +11,7 @@ import {
   neverPersonSshEnv
 } from '#shared/bots/connectors/bot-github-stand-in-env'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
+import { _resetSecretStoreForTests, setSecretStore } from '#shared/secure-storage/secret-store'
 import { CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE } from '#shared/connectors/connector-works-as'
 import { botGitHubOf } from './bot-github-runtime'
 import { BotGitHubSignIns } from './bot-github-sign-in'
@@ -303,6 +304,48 @@ it("leaves a team's bot alone where its computer's GitHub sign-in is handled out
     expect(await starts()).toEqual({})
   } finally {
     vi.unstubAllEnvs()
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+// Otherwise the chat works on as whoever it started with, while the page names another account.
+it("knows an open chat that started with another account than its bot's", async () => {
+  const home = await mkdtemp(join(tmpdir(), 'bot-git-changed-'))
+  installFakeAppEnvironment({ getPath: () => home })
+  const same = { encryptString: Buffer.from, decryptString: String }
+  setSecretStore({ isEncryptionAvailable: () => true, describeProtectionGap: () => null, ...same })
+  const parts = {
+    records: { shareRoles: { onTeam: () => false }, list: () => [{ id: 'scout' }] },
+    getConnectorCloud: () => ({
+      cloudFeatures: () => new Set([CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE])
+    })
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a chat's start reads only these parts of the host.
+  const gitHub = botGitHubOf(parts as unknown as Parameters<typeof botGitHubOf>[0])
+  const start = () => gitHub.launchEnv('chat', { id: 'scout' }, 'cursor', {})
+  const connect = (userId: string) =>
+    gitHub.accounts.connect('scout', { userId, login: `bot-${userId}` }, { token: 't' }, () => true)
+  const isOld = () => gitHub.startedWithOtherAccount('chat')
+  try {
+    await start()
+    expect(isOld()).toBe(false)
+    for (const change of [
+      () => connect('1'),
+      () => connect('2'),
+      () => gitHub.disconnect('scout')
+    ]) {
+      await change()
+      expect(isOld()).toBe(true)
+      await start()
+      expect(isOld()).toBe(false)
+    }
+    // Signing in again as the same account reaches the chat at its next command.
+    await connect('2')
+    await start()
+    await connect('2')
+    expect(isOld()).toBe(false)
+  } finally {
+    _resetSecretStoreForTests()
     await rm(home, { recursive: true, force: true })
   }
 })
