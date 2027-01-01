@@ -13,6 +13,8 @@ const ASK_AGAIN_MS = 3_000
 const COMES_AGAIN_MS = 60_000
 
 type Ended = 'here' | 'gone'
+/** A step of an earlier move changes nothing in a later one of the same bot. */
+type Move = Pick<BotMoveIdentity, 'botId' | 'moveId'>
 
 export function botDepartures(
   deps: () => BotControllerDependencies,
@@ -99,11 +101,14 @@ export function botDepartures(
   }
 
   /** Null while nobody knows. `cancel`: calls the move off unless the other computer was first. */
-  const ask = (botId: string, step?: 'open' | 'cancel') =>
+  const ask = ({ botId, moveId }: Move, step?: 'open' | 'cancel') =>
     inLane(botId, async (): Promise<Ended | 'open' | { refused: string } | null> => {
       let row = rowOf(botId)
-      if (!row || row.state === 'gone') {
-        return row ? 'gone' : 'here'
+      if (row?.move.moveId !== moveId) {
+        return 'here'
+      }
+      if (row.state === 'gone') {
+        return 'gone'
       }
       const cloud = deps().connectorCloud?.()
       const account = cloud?.signedInAccount() ?? undefined
@@ -139,14 +144,14 @@ export function botDepartures(
     })
 
   /** Ends with the bot at work here, or with the other computer: whoever was first at the cloud. */
-  const callOff = (botId: string): Promise<Ended> => {
-    const running = calledOff.get(botId)
+  const callOff = (move: Move): Promise<Ended> => {
+    const running = calledOff.get(move.moveId)
     if (running) {
       return running
     }
     const run = (async () => {
       for (;;) {
-        const ended = await ask(botId, 'cancel').catch((error: unknown) => {
+        const ended = await ask(move, 'cancel').catch((error: unknown) => {
           console.warn('[bots] could not call off a move; trying again', error)
           return null
         })
@@ -155,8 +160,8 @@ export function botDepartures(
         }
         await wait(ASK_AGAIN_MS)
       }
-    })().finally(() => calledOff.delete(botId))
-    calledOff.set(botId, run)
+    })().finally(() => calledOff.delete(move.moveId))
+    calledOff.set(move.moveId, run)
     return run
   }
 
@@ -169,7 +174,7 @@ export function botDepartures(
       const row = deps().getStore()?.parts.bots.getBotOfferRow('botDeparture', botId)
       if (row && row.state !== 'gone') {
         turnedAwayAt.set(botId, Date.now())
-        void callOff(botId)
+        void callOff(row.move)
       }
       return row !== undefined
     },
@@ -200,15 +205,15 @@ export function botDepartures(
       return botId === undefined ? null : inLane(botId, async () => (held() ? save() : null))
     },
     /** Says that the other computer may take it, and later how that stands. */
-    open: (botId: string) => ask(botId, 'open'),
-    hear: (botId: string) => ask(botId),
+    open: (move: Move) => ask(move, 'open'),
+    hear: (move: Move) => ask(move),
     /** What the other computer doesn't have of a bot that went. */
     leftBehind: (botId: string) => rowOf(botId)?.left,
     callOff,
     /** At start, when nothing copies any more: the move is called off unless the bot went. */
     resume: (): void => {
-      for (const [botId, { state }] of store().parts.bots.getBotDepartures()) {
-        void (state === 'gone' ? inLane(botId, () => endedChats(botId)) : callOff(botId))
+      for (const [botId, { state, move }] of store().parts.bots.getBotDepartures()) {
+        void (state === 'gone' ? inLane(botId, () => endedChats(botId)) : callOff(move))
       }
     }
   }

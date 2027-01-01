@@ -73,12 +73,15 @@ async function runStep(
     case 'lock': {
       const bot = findBot()
       await departures.lock(step.move)
-      // Nothing starts any more, so what it says now holds.
-      if (!(await look(ctx, bot, signal)).works) {
-        return { state: 'locked' }
+      let isLocked = false
+      try {
+        // Nothing starts any more, so what it says now holds.
+        isLocked = !(await look(ctx, bot, signal)).works && !signal.aborted
+        return isLocked ? { state: 'locked' } : { reason: 'busy' }
+      } finally {
+        // Nobody else would end a lock that the desktop never heard of.
+        await (isLocked || departures.callOff(step.move))
       }
-      await departures.callOff(botId)
-      return { reason: 'busy' }
     }
     case 'compare': {
       const changed = await changedInMovingBot(ctx, step.move)
@@ -87,7 +90,7 @@ async function runStep(
     }
     case 'open':
     case 'hear': {
-      const answer = await departures[step.action](step.move.botId)
+      const answer = await departures[step.action](step.move)
       return answer === null
         ? { reason: 'offline' }
         : typeof answer === 'string'
@@ -95,7 +98,7 @@ async function runStep(
           : answer
     }
     case 'call-off':
-      return { state: await departures.callOff(botId) }
+      return { state: await departures.callOff(step.move), left: departures.leftBehind(botId) }
     case 'arrive':
       return { answer: await arrivals.arrive(step.move, step.bot) }
     case 'take': {

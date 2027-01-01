@@ -101,6 +101,7 @@ async function isOwnSkillsLink(home: string, path: string): Promise<boolean> {
   return (await Promise.all(links)).includes(true)
 }
 
+const modeOf = (stat: Stats): number => stat.mode & 0o777
 const isSameFile = (a: Stats, b: Stats): boolean =>
   a.ino === b.ino && a.size === b.size && a.ctimeMs === b.ctimeMs
 
@@ -131,12 +132,12 @@ async function listHome(home: string, leave: (path: string) => void) {
       const at = join(home, path)
       const stat = await lstat(at).catch(unreadable)
       if (stat?.isDirectory()) {
-        index.folders.push({ path, mode: stat.mode & 0o777 })
+        index.folders.push({ path, mode: modeOf(stat) })
         await walk(path)
       } else if (stat?.isFile()) {
         listed.set(path, stat)
         const mtime = Math.max(0, Math.trunc(stat.mtimeMs))
-        index.files.push({ path, mode: stat.mode & 0o777, size: stat.size, mtime })
+        index.files.push({ path, mode: modeOf(stat), size: stat.size, mtime })
       } else {
         const to = stat?.isSymbolicLink() ? await readlink(at).catch(unreadable) : null
         if (to !== null && (await isOwnSkillsLink(home, path))) {
@@ -281,7 +282,7 @@ export async function changedSinceCopy(
       } finally {
         await input?.close()
       }
-      if (sum.digest('hex') !== earlier?.sha256) {
+      if (sum.digest('hex') !== earlier?.sha256 || modeOf(earlier.stat) !== modeOf(stat)) {
         changed.add(path)
       }
     }
