@@ -4,7 +4,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   readBotMemberRefusal,
   readBotTeamPausedRefusal,
@@ -28,6 +28,7 @@ import {
   type Rig,
   rolesOf,
   saveTeam,
+  setLevel,
   team
 } from './team-member-rig.test-support'
 import { withTeamSharingOn } from './team-sharing-switch.test-fixture'
@@ -53,6 +54,13 @@ vi.mock('#shared/secure-storage/secure-file-async-write', async (original) => {
 vi.mock('#shared/bots/sharing/bot-chat-sharing-release', () => ({
   isBotChatSharingReleased: () => true
 }))
+const levels = vi.hoisted(() => ({ released: false }))
+vi.mock('#shared/bots/sharing/bot-levels-release', () => ({
+  isBotLevelsReleased: () => levels.released
+}))
+beforeEach(() => {
+  levels.released = false
+})
 withTeamSharingOn()
 
 const HOUR = 60 * 60 * 1000
@@ -544,6 +552,60 @@ it('answers an app that only chats as before, by hand, about the folder’s file
       error: { code: 'forbidden', message: expect.stringContaining('not available') }
     })
   }
+})
+
+describe('a level of one’s own', () => {
+  it.each([true, false])(
+    'holds a Member on a bot without a team, released: %s, until they are an Admin again',
+    async (released) => {
+      levels.released = released
+      const r = await rigByHand()
+      startTerminalsOnTheHost(r)
+      const mate = await matesComputer(r)
+      const { botId } = TEAMMATE
+      expect(rolesOf(r).hasMembers(botId)).toBe(false)
+      const { terminal } = await openTerminal(r, 'mate-desk')
+      const stream = await mate.open('terminal.subscribe', { terminal })
+
+      await setLevel(r, 'member')
+
+      await vi.waitFor(() => expect(stream.closed).toBe(true))
+      expect(rolesOf(r).hasMembers(botId)).toBe(true)
+      const rename = { botId, updates: { name: 'Two' } }
+      for (const [method, params] of [
+        ['bots.update', rename],
+        ['terminal.send', { terminal, text: 'x' }],
+        ['files.write', {}]
+      ] as const) {
+        expect(await mate.call(method, params), method).toMatchObject(refusedAsMember)
+      }
+      expect(await mate.call('bots.list')).toMatchObject({
+        ok: true,
+        result: { bots: [{ shareViewer: { role: 'member' } }] }
+      })
+
+      await setLevel(r, 'admin')
+      expect(await mate.call('bots.update', rename)).toMatchObject({ ok: true })
+    }
+  )
+
+  it('gives a team’s people a Member’s, its admins too, and an Admin’s only to whom the owner picked', async () => {
+    levels.released = true
+    const r = await rig()
+    await saveTeam(r, team('admin'))
+    const access = () => rolesOf(r).accessOf(TEAMMATE)
+    expect([access(), rolesOf(r).decides(TEAMMATE)]).toEqual(['member', false])
+    // Added by hand before levels: nothing is lost.
+    expect(rolesOf(r).accessOf(OTHER)).toBe('full')
+    expect(rolesOf(r).decides(OTHER)).toBe(true)
+    await setLevel(r, 'admin')
+    expect([access(), rolesOf(r).decides(TEAMMATE)]).toEqual(['full', true])
+    // Theirs, not the team's: it stays when the team no longer has the bot.
+    await saveTeam(r, null)
+    expect(access()).toBe('full')
+    await setLevel(r, undefined)
+    expect(access()).toBe('none')
+  })
 })
 
 describe('where a share’s role is kept', () => {

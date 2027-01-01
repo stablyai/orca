@@ -8,6 +8,7 @@ import {
   withBotShareResolved,
   type BotShare
 } from './bot-team-shares'
+import { splitBotShares, withStoredBotShares } from './bot-share-store'
 import {
   automationActsFor,
   botHome,
@@ -62,6 +63,43 @@ describe('bot share list', () => {
     expect(BotSharesSchema.parse([invite, { kind: 'team', shareId: 'c' }])).toEqual([invite])
     expect(BotSchema.shape.shares.parse(null)).toBeUndefined()
     expect(BotSchema.shape.shares.parse({ kind: 'invite' })).toBeUndefined()
+  })
+
+  it('saves a Member so that an Orca from before levels gives them nothing, and reads them back', () => {
+    const member: BotShare = { ...withBotShareResolved([invite], resolved)![0]!, level: 'member' }
+    const asked: BotShare = { ...invite, shareId: 'b', email: 'bob@example.com', level: 'member' }
+    const admin: BotShare = { ...invite, shareId: 'c', email: 'cleo@example.com' }
+    const bot = { ...BotSchema.parse(OLD_BOT_FILE), shares: [member, asked, admin] }
+    for (const unreadable of [undefined, { 'bot-1': 'not an entry' }]) {
+      const { records, store } = splitBotShares([bot], unreadable)
+      const saved = JSON.parse(JSON.stringify({ records, store }))
+      const entry = unreadable ? saved.records[0] : saved.store['bot-1']
+      // Any row an older Orca knows, 'account' or 'invite', gives everything there.
+      expect(entry.shares.map((row: { kind: string }) => row.kind)).toEqual([
+        'member',
+        'member-invite',
+        'invite'
+      ])
+      expect(withStoredBotShares(saved.records[0], saved.store).shares).toEqual(bot.shares)
+    }
+  })
+
+  it('keeps the level from invite to account, and the higher one when asked twice', () => {
+    const asked: BotShare = { ...invite, level: 'member' }
+    const [account] = withBotShareResolved([asked], resolved)!
+    expect(account).toMatchObject({ kind: 'account', level: 'member' })
+    // Another address of Alice's, from before levels: an Admin's.
+    const other: BotShare = { ...invite, shareId: 'b', email: 'al@example.com' }
+    const twice = { ...resolved, shareId: 'b', email: 'al@example.com' }
+    expect(withBotShareResolved([account!, other], twice)).toEqual([{ ...account, level: 'admin' }])
+    expect(withBotShareResolved([account!, { ...other, level: 'member' }], twice)).toEqual([
+      account
+    ])
+  })
+
+  it('reads a level it doesn’t know as a Member’s', () => {
+    const [read] = BotSharesSchema.parse([{ ...invite, level: 'somebody-new' }])
+    expect(read?.level).toBe('member')
   })
 })
 

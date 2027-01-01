@@ -14,6 +14,7 @@ import {
   refusedAsMember,
   rig,
   saveTeam,
+  setLevel,
   team,
   type Rig
 } from './team-member-rig.test-support'
@@ -58,7 +59,7 @@ describe("a shared bot's settings", () => {
   it('changes and reads none of the settings somebody with full access does', async () => {
     const r = await rig()
     withOwnersProjects(r)
-    await saveTeam(r, team('admin'))
+    await setLevel(r, 'admin')
     const mate = await matesComputer(r)
     const { botId } = TEAMMATE
     const calls: [method: string, params: object][] = [
@@ -132,7 +133,7 @@ describe("a shared bot's settings", () => {
     expect(bot().projectSecretGrants ?? []).toEqual([])
     expect(await grant('project-1')).toMatchObject({ ok: true })
     expect(bot().projectSecretGrants).toEqual(['DEPLOY'])
-    await saveTeam(r, team('member'))
+    await setLevel(r, 'member')
     const edit = { botId, text: 'Release notes are due on Friday' }
     for (const [method, params] of [...calls, ['bots.memory.edit', edit] as const]) {
       expect(await mate.call(method, params), method).toMatchObject(refusedAsMember)
@@ -145,7 +146,7 @@ describe("a shared bot's settings", () => {
   it('offers and takes only projects on this computer, and names no others', async () => {
     const r = await rig()
     withOwnersProjects(r)
-    await saveTeam(r, team('admin'))
+    await setLevel(r, 'admin')
     const mate = await matesComputer(r)
     const { botId } = TEAMMATE
     const { records } = r.runtime.parts.bots
@@ -174,7 +175,7 @@ describe("a shared bot's settings", () => {
 
   it('names folders and skills without where the owner keeps them', async () => {
     const r = await rig()
-    await saveTeam(r, team('admin'))
+    await setLevel(r, 'admin')
     const { botId } = TEAMMATE
     const { records } = r.runtime.parts.bots
     const home = botHomeFolder(records.list().find(({ id }) => id === botId)!)
@@ -200,7 +201,7 @@ describe("a shared bot's settings", () => {
 
   it('gives somebody whose connection only chats none of those settings', async () => {
     const r = await rig()
-    await saveTeam(r, team('admin'))
+    await setLevel(r, 'admin')
     const mate = await matesComputer(r, { worksInWorkspaces: false })
     const { botId } = TEAMMATE
     const { records } = r.runtime.parts.bots

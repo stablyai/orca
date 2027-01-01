@@ -53,7 +53,7 @@ it.each([
           list: () => [],
           get: () => null,
           enabled: () => true,
-          shareRoles: { readable: () => true, teamOf: () => undefined }
+          shareRoles: { hasMembers: () => false, mayHaveMembers: () => false }
         },
         lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
         inAutomationLane: (_id: string, operation: () => Promise<unknown>) => operation()

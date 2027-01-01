@@ -294,6 +294,7 @@ export class BotController {
       store.saveBot(next)
       if (updates.shares) {
         await this.persistShares(store, stored)
+        this.shareRoles.sharesSaved(bot.id, bot.shares, next.shares)
       }
       this.shareNames.saved(bot, next)
       this.deps.notifyBotsWritten(next.name !== bot.name)

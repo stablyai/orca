@@ -65,7 +65,10 @@ const db = {
 const runtime = {
   parts: {
     bots: {
-      records: { list: () => [bot], shareRoles: { readable: () => true, teamOf: () => undefined } }
+      records: {
+        list: () => [bot],
+        shareRoles: { hasMembers: () => false, mayHaveMembers: () => false }
+      }
     },
     orchestration: {
       getOrchestrationDb: () => db,

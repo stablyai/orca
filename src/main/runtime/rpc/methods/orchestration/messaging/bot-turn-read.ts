@@ -96,7 +96,7 @@ function botTurnPeople(
   return {
     bot,
     // Not known counts as one: whoever asked is looked for past Orca's own messages.
-    onTeam: bot !== null && (!records.shareRoles.readable() || !!records.shareRoles.teamOf(bot.id)),
+    onTeam: bot !== null && records.shareRoles.mayHaveMembers(bot.id),
     personName: (accountId) => (bot && botShareAskerOf(bot, accountId).name) ?? null
   }
 }

@@ -43,7 +43,7 @@ export async function readBotShareActivity(
     title: chat.title ?? ''
   }))
   // Not the shared build cache: that one holds the owner's rows.
-  const onTeam = runtime.parts.bots.records.shareRoles.teamOf(scope.botId) !== undefined
+  const onTeam = runtime.parts.bots.records.shareRoles.hasMembers(scope.botId)
   const made = base
     .automations()
     .filter((entry) => teammateHomeListsAutomation(scope, entry, onTeam))

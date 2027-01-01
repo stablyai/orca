@@ -28,15 +28,15 @@ import { readBotWriteTurn } from './write-turn'
 /** `unnamed`: also somebody Orca can't name, who isn't the owner. */
 type Held = { botId: string; people: BotRequestPerson[]; unnamed: boolean }
 
-/** Whoever among these people may use the bot but not change it: its team's Members, by today's roles,
- *  whoever lost it meanwhile, and on a team anybody Orca knows no account of. `alone`: nobody else is. */
+/** Whoever among these people may use the bot but not change it: its Members, by today's levels,
+ *  whoever lost it meanwhile, and where there are Members anybody Orca knows no account of. `alone`: nobody else is. */
 function heldAmong(
   runtime: OrcaRuntimeService,
   botId: string,
   wrote: readonly BotRequestAsker[]
 ): Held & { alone: boolean } {
   const { shareRoles } = runtime.parts.bots.records
-  const onTeam = shareRoles.teamOf(botId) !== undefined
+  const onTeam = shareRoles.hasMembers(botId)
   const unnamed = wrote.filter((asker) => onTeam && asker.kind === 'unknown' && asker.notOwner)
   const people = wrote.filter((asker): asker is BotRequestPerson => {
     if (asker.kind !== 'person' || asker.role === 'owner') {
@@ -101,7 +101,7 @@ export async function chatsOfMembersTurn(
     const held = await onlyHeldOfHelper(runtime, sessionId, terminal)
     return held && seesOf(held.people)
   }
-  if (shareRoles.readable() && !shareRoles.teamOf(botId)) {
+  if (!shareRoles.mayHaveMembers(botId)) {
     return null
   }
   const read = await readBotWriteTurn(runtime, sessionId, undefined).catch(() => null)
@@ -121,8 +121,8 @@ async function heldOf(
   botId: string
 ): Promise<Held> {
   const { shareRoles } = runtime.parts.bots.records
-  const mayHaveTeam = !shareRoles.readable() || shareRoles.teamOf(botId)
-  const read = mayHaveTeam && (await readBotWriteTurn(runtime, sessionId, undefined))
+  const read =
+    shareRoles.mayHaveMembers(botId) && (await readBotWriteTurn(runtime, sessionId, undefined))
   return heldAmong(runtime, botId, (read && read.turn.wrote) || [])
 }
 
@@ -159,7 +159,7 @@ type AutomationWrite = AutomationFields & {
 }
 
 /** Whether to refuse a command a bot's chat, or a helper it started, runs in a Member's turn; false, with
- *  nothing read, for a call that changes no bot, that a person makes, or of a bot without a team. A session
+ *  nothing read, for a call that changes no bot, that a person makes, or of a bot that has no Members. A session
  *  id names a chat only on its own host. */
 export function memberTurnRefuses(
   runtime: OrcaRuntimeService,
@@ -188,7 +188,7 @@ export function memberTurnRefuses(
   const callingBot = sessionId ? botOfSession(records, sessionId) : null
   const { shareRoles } = records
   const bots = callingBot ? [callingBot] : records.list()
-  if (shareRoles.readable() && !bots.some(({ id }) => shareRoles.teamOf(id))) {
+  if (!bots.some(({ id }) => shareRoles.mayHaveMembers(id))) {
     return false
   }
   const written =

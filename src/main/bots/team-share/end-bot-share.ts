@@ -16,7 +16,7 @@ export async function endBotShare(
     .list()
     .find((bot) => bot.id === botId)
     ?.shares?.find((share) => share.shareId === shareId)
-  const onTeam = isTeamShareId(shareId) || shareRoles.teamOf(botId) !== undefined
+  const onTeam = isTeamShareId(shareId) || shareRoles.hasMembers(botId)
   // By hand until now: the team offers them the bot afresh, whatever they answered before.
   if (ending?.kind === 'account' && !isTeamShareId(shareId) && shareRoles.teamOf(botId)) {
     await shareRoles.saveTeams(() => {

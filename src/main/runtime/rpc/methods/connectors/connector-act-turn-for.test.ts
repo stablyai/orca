@@ -202,8 +202,8 @@ function context(callerSessionId?: string) {
           records: {
             enabled: () => true,
             shareRoles: {
-              readable: () => true,
-              teamOf: () => undefined,
+              hasMembers: () => false,
+              mayHaveMembers: () => false,
               accessOf: ({ accountId }: { accountId: string }) =>
                 accountId === ROWAN.userId ? 'full' : 'member'
             }

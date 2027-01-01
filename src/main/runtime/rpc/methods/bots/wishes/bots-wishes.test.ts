@@ -122,7 +122,7 @@ function opened(more: Partial<ConstructorParameters<typeof BotWishes>[0]> = {}):
     },
     memory,
     changed: () => {},
-    onTeam: (botId) => shareRoles.teamOf(botId) !== undefined,
+    onTeam: (botId) => shareRoles.hasMembers(botId),
     ownerName: () => 'Maya Lind',
     reaches: async () => reach.kind === 'reachable',
     tell: (wish, bot) => tellBotWish(runtime(), wish, bot),

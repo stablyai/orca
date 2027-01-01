@@ -70,9 +70,9 @@ export async function askForBotChange(
       (accountId !== undefined && shareRoles.accessOf({ botId: bot.id, accountId }) === 'full')
     )
   }
-  const noTeam = shareRoles.readable() && !shareRoles.teamOf(bot.id)
+  const nobodyAsks = !shareRoles.mayHaveMembers(bot.id)
   const allMay = turn.onlyPeopleWrote === true && wrote.length > 0 && wrote.every(mayChange)
-  if (!requestId && (noTeam || allMay)) {
+  if (!requestId && (nobodyAsks || allMay)) {
     return { kind: 'allowed' }
   }
   const lines = (text: string) => text.replace(/\r\n?/g, '\n').replace(/\n$/, '')
@@ -83,7 +83,9 @@ export async function askForBotChange(
     edits: [{ old: lines(old), next: lines(next) }]
   }
   // Outside Orca the bot may repeat it to anyone, so it names nobody else.
-  const approvers = inConversation ? [] : decidersForBot(shareRoles.teamOf(bot.id), hostOwnerName())
+  const approvers = inConversation
+    ? []
+    : decidersForBot(shareRoles.deciders(bot.id), hostOwnerName())
   if (requestId) {
     const id = await botWishes.reword(requestId, words)
     return { kind: 'asked', id, again: false, approvers }

@@ -2,7 +2,13 @@
 // that predates them reads agent records with a closed schema and would save them back without their
 // shares; it leaves a profile key it doesn't know as it was.
 import type { Bot } from '../../bot-types'
-import { BOT_MAX_SHARES, BotShareSchema, type BotShare } from './bot-team-shares'
+import {
+  BOT_MAX_SHARES,
+  BotShareSchema,
+  BotSharesSchema,
+  savedBotShare,
+  type BotShare
+} from './bot-team-shares'
 import { isPlainRecord } from '../../validation/plain-record'
 
 /** Fields an earlier preview kept on the agent record; they move here once, on load. */
@@ -32,7 +38,8 @@ function readBotShareEntry(entry: unknown): BotShareEntry | null {
     const share = BotShareSchema.safeParse(raw)
     // Known fields as this build reads them, over the share's own: a newer build's fields stay.
     if (share.success && isPlainRecord(raw) && shares.length < BOT_MAX_SHARES) {
-      const kept: BotShare = { ...raw, ...share.data }
+      const { kind: _kind, ...fields } = raw
+      const kept: BotShare = { ...fields, ...share.data }
       shares.push(kept)
     } else {
       unread.push(raw)
@@ -70,10 +77,16 @@ export function removeBotShares(
 export function withStoredBotShares(bot: Bot, store: BotShareStore | undefined): Bot {
   const entry = isPlainRecord(store) ? readBotShareEntry(store[bot.id]) : null
   if (!entry) {
-    return bot
+    return bot.shares ? { ...bot, shares: BotSharesSchema.parse(bot.shares) } : bot
   }
   const { shares: _record, ...rest } = bot
   return entry.shares.length > 0 ? { ...rest, shares: entry.shares } : rest
+}
+
+/** A record that keeps its shares itself, each as it is saved. */
+function withSavedShares(bot: Bot): Bot {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only saved, and read back by BotSharesSchema.
+  return bot.shares ? { ...bot, shares: bot.shares.map(savedBotShare) as BotShare[] } : bot
 }
 
 /** The records to save, with no share fields, and the store holding each agent's shares. An entry
@@ -83,15 +96,15 @@ export function splitBotShares(
   store: BotShareStore | undefined
 ): { records: Bot[]; store: BotShareStore | undefined } {
   if (store !== undefined && !isPlainRecord(store)) {
-    return { records: [...bots], store }
+    return { records: bots.map(withSavedShares), store }
   }
   const next: BotShareStore = { ...store }
   const records = bots.map((bot) => {
     if (!sharesLiveInStore(next, bot.id)) {
-      return bot
+      return withSavedShares(bot)
     }
     const entry = readBotShareEntry(next[bot.id])
-    const shares = [...(bot.shares ?? []), ...(entry?.unread ?? [])]
+    const shares = [...(bot.shares ?? []).map(savedBotShare), ...(entry?.unread ?? [])]
     const rest = entry?.rest ?? {}
     if (shares.length > 0 || Object.keys(rest).length > 0) {
       next[bot.id] = { ...rest, shares }
