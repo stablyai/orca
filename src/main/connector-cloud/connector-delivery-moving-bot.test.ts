@@ -1,63 +1,115 @@
 import { expect, it, vi } from 'vitest'
+import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
 import type { ConnectorAck } from '#shared/connectors/connector-cloud-contract'
+import { deliveriesToTake } from '../bots/move/bot-move-intake'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { ConnectorDeliveryAcks } from './connector-delivery-acks'
 import { fakeMachine, fakeSeam } from './fake-connector-seam.test-fixture'
 
-const send = (deliveryId: string, externalId: string) => ({
-  kind: 'send',
+const message = (deliveryId: string, channel: string, place?: string) => ({
+  kind: place ? 'start' : 'send',
   deliveryId,
   expiresAt: 1_900_000_000_000,
-  conversation: { source: 'slack', externalId },
-  text: 'Check the build',
-  asker: {
-    userId: 'U1',
-    role: 'member',
-    place: { kind: 'public_channel', id: 'C1' },
-    text: 'Check the build',
-    context: [],
-    messageRef: `slack:${externalId}:1800000000.000200`
-  }
+  conversation: { source: 'slack', externalId: `T1:${channel}:1800000000.000100:U0BOT` },
+  ...(place
+    ? {
+        agent: 'claude',
+        placeId: Buffer.from(JSON.stringify(['bot', place])).toString('base64url'),
+        prompt: 'Check the build'
+      }
+    : { text: 'Check the build' })
+})
+const declined = (shareId: string, botId: string) => ({
+  kind: 'share_declined',
+  deliveryId: shareId,
+  expiresAt: 1_900_000_000_000,
+  conversation: { source: 'orca', externalId: shareId },
+  shareId,
+  botId,
+  accountId: 'grace'
 })
 
-// Confirmed too early, a message is answered by neither computer; taken twice, by both.
-it.each(['here', 'gone'] as const)(
-  'confirms nothing for a bot that is being moved until that is decided (%s)',
-  async (where) => {
-    const fake = fakeSeam()
-    const sent: ConnectorAck[] = []
-    const decided = Promise.withResolvers<'here' | 'gone'>()
-    let isMoving = true
-    const waits = 'T1:C1:1800000000.000100:U0BOT'
-    const acks = new ConnectorDeliveryAcks({
-      seam: fake.seam,
-      host: {},
-      machine: {
-        ...fakeMachine(() => fake),
-        botDecided: (raw) =>
-          isMoving && JSON.stringify(raw).includes(waits) ? decided.promise : undefined
-      },
-      send: async (batch) => {
-        sent.push(...batch)
-        return null
-      },
-      helloRev: () => 1,
-      random: () => 0.5,
-      signal: new AbortController().signal
-    })
-    const batch = [send('d1', waits), send('d2', 'T1:C2:1800000000.000900:U0TWO')]
-    const ids = () => fake.calls.send.mock.calls.map(([, , id]) => id)
-    acks.deliverAll(batch, () => 60_000, null)
-    // The cloud hands out again what is not confirmed.
-    acks.deliverAll(batch, () => 60_000, null)
-    await vi.waitFor(() => expect(sent.some(({ step }) => step === 'done')).toBe(true))
-    expect([ids(), sent.filter(({ deliveryId }) => deliveryId === 'd1')]).toEqual([['d2'], []])
-    isMoving = false
-    decided.resolve(where)
-    // Everything that follows the decision at once has run.
-    await new Promise((resolve) => setImmediate(resolve))
-    await vi.waitFor(() => expect(acks.settled).toBe(true))
-    expect(ids()).toEqual(where === 'here' ? ['d2', 'd1'] : ['d2'])
-    expect(sent.some(({ deliveryId }) => deliveryId === 'd1')).toBe(where === 'here')
-    acks.stop()
+/** A poll's deliveries for a computer that Scout is leaving and Wren stays on. */
+function setup() {
+  const fake = fakeSeam()
+  const sent: ConnectorAck[] = []
+  const leaving = new Set(['scout'])
+  const turnsAway = vi.fn(() => true)
+  const bots = [makeTestBot({ id: 'scout' }), makeTestBot({ id: 'wren' })]
+  // By its channel: the chat host isn't there yet, so only the link says whose chat it is.
+  const links = new Map([
+    ['C1', { sessionId: 'gone', worktreeId: 'none', bot: { kind: 'bot-chat', botId: 'scout' } }],
+    ['C2', { sessionId: 'one', worktreeId: 'none', bot: { kind: 'bot', botId: 'wren' } }]
+  ])
+  const runtime = {
+    parts: {
+      bots: {
+        records: { list: () => bots, departures: { leaving: () => leaving, turnsAway } },
+        getExternalConversationSeam: () => ({
+          linkedChat: ({ externalId }: { externalId: string }) =>
+            links.get(externalId.split(':')[1]!)
+        })
+      }
+    }
   }
-)
+  const acks = new ConnectorDeliveryAcks({
+    seam: fake.seam,
+    host: {},
+    machine: {
+      ...fakeMachine(() => fake),
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: it reads only the bots and the links
+      deliveriesToTake: (raws) => deliveriesToTake(runtime as unknown as OrcaRuntimeService, raws)
+    },
+    send: async (batch) => {
+      sent.push(...batch)
+      return null
+    },
+    helloRev: () => 1,
+    random: () => 0.5,
+    signal: new AbortController().signal
+  })
+  const taken = () =>
+    [...fake.calls.start.mock.calls, ...fake.calls.send.mock.calls].map(([, , id]) => id)
+  const poll = (...batch: unknown[]) => acks.deliverAll(batch, () => 60_000, null)
+  return { leaving, turnsAway, acks, poll, taken, sent }
+}
+
+// Confirmed here, a message is answered by neither computer.
+it('confirms nothing for a bot that is being moved, and takes it when it comes again', async () => {
+  const { leaving, turnsAway, acks, poll, taken, sent } = setup()
+  const batch = [
+    message('first', 'C9', 'scout'),
+    // Its start made no chat yet.
+    message('follow-up', 'C9'),
+    message('linked', 'C1'),
+    declined('share', 'scout'),
+    message('other', 'C8', 'wren'),
+    message('other-follow-up', 'C8'),
+    message('other-linked', 'C2'),
+    declined('other-share', 'wren')
+  ]
+  poll(...batch)
+  poll(...batch)
+  await vi.waitFor(() => expect(acks.settled).toBe(true))
+  const confirmed = () => [...new Set(sent.map(({ deliveryId }) => deliveryId))].sort()
+  const others = ['other', 'other-follow-up', 'other-linked', 'other-share']
+  expect(confirmed()).toEqual(others)
+  expect(new Set(turnsAway.mock.calls.map(([id]: unknown[]) => id))).toEqual(new Set(['scout']))
+
+  leaving.clear()
+  // The cloud hands out again what is not confirmed.
+  poll(...batch.slice(0, 4))
+  await vi.waitFor(() => expect(acks.settled).toBe(true))
+  expect(confirmed()).toEqual(['first', 'follow-up', 'linked', ...others, 'share'])
+  // The follow-up goes in the turn of its start.
+  expect(taken().sort()).toEqual(['first', 'linked', 'other', 'other-linked'])
+  acks.stop()
+})
+
+it('leaves one that does not say whose it is while a bot is being moved', async () => {
+  const { turnsAway, acks, poll, sent } = setup()
+  poll(message('unknown', 'C7'), { deliveryId: 'from-a-newer-cloud' })
+  await new Promise((resolve) => setImmediate(resolve))
+  expect([sent, turnsAway.mock.calls.length]).toEqual([[], 2])
+  acks.stop()
+})

@@ -1,4 +1,5 @@
 // Host lifecycle coordinator for Feishu/Lark: runs on Desktop and paired orca serve / orcad.
+import { BOT_IS_MOVING } from '#shared/bots/move/bot-move'
 import { larkToast } from './lark-card-tap-responses'
 import { join } from 'node:path'
 import { localItemCards } from '../bots/items/bot-item-local-cards'
@@ -126,10 +127,10 @@ export class LarkHostService {
       onStopRequested: (...args) => this.bridge.cancelConversation(...args),
       now: deps.now
     })
-    const isMoving = (appId: string) =>
-      Boolean(deps.movingAway?.(this.appsCache.get(appId)?.botId ?? ''))
+    const turnsAway = (appId: string) =>
+      Boolean(deps.turnsAway?.(this.appsCache.get(appId)?.botId ?? ''))
     this.wsManager = new LarkWsManager({
-      isMoving,
+      turnsAway,
       stateStore: this.stateStore,
       isEnabled: this.isEnabled,
       now: deps.now,
@@ -146,8 +147,8 @@ export class LarkHostService {
         },
         onMessage: (event) => this.router.handleMessage(event),
         onCardAction: (event) =>
-          isMoving(event.appId)
-            ? larkToast('warning', 'This bot is moving to another computer. Try again in a moment.')
+          turnsAway(event.appId)
+            ? larkToast('warning', BOT_IS_MOVING)
             : this.router.handleCardAction(event),
         onBotChat: (event) => invalidateLarkDirectory(event.appId)
       }

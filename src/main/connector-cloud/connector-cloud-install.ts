@@ -1,4 +1,4 @@
-import { botDecidedForDelivery } from '../bots/move/bot-move-intake'
+import { deliveriesToTake } from '../bots/move/bot-move-intake'
 import { botMarksHeard, botMarksSaid, type BotMarkStore } from '../bots/move/bot-move-server'
 import { ConnectorBotPurposes } from './connector-bot-purposes'
 import { withTeamOffers } from '../bots/team-share/team-offers'
@@ -225,7 +225,7 @@ export function createConnectorCloud({
       sharesSaved: () => runtime.parts.bots.records.sharesSaved(),
       triggers: () =>
         connectorTriggers(store.listAutomations(), (hookId) => webhooks.pausing(hookId)),
-      botDecided: (raw) => botDecidedForDelivery(runtime, raw),
+      deliveriesToTake: (raws) => deliveriesToTake(runtime, raws),
       runTrigger: (delivery) =>
         runTriggerDelivery(
           {

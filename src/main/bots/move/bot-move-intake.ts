@@ -1,49 +1,58 @@
-// What comes in from outside for a bot that is being moved waits until that is decided: then it is answered
-// here, or left to the other computer.
+// What comes through the cloud for a bot that is being moved is left unconfirmed: the cloud hands it out
+// again, here or where the bot went.
 import { ConnectorDelivery } from '#shared/connectors/connector-cloud-schemas'
+import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
 import { placeLaunchTarget } from '../../connector-cloud/connector-places'
-import type { StorePartsPick } from '../../persistence/loading-store/store-parts'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { botOfSession } from '../chats/bot-session-tabs'
 
-export type MovingAway = (botId: string) => 'leaving' | 'gone' | undefined
-
-/** For a chat app of this computer, which finds its bot itself and must not confirm what the bot won't see. */
-export const movingAwayIn =
-  (store: StorePartsPick<{ bots: 'getBotOfferRow' }>): MovingAway =>
-  (botId) => {
-    const row = store.parts.bots.getBotOfferRow('botDeparture', botId)
-    return row && (row.state === 'gone' ? 'gone' : 'leaving')
-  }
-
-function botOfDelivery(runtime: OrcaRuntimeService, raw: unknown): string | null {
-  const parsed = ConnectorDelivery.safeParse(raw)
-  if (!parsed.success) {
-    return null
-  }
-  const delivery = parsed.data
+/** Null where it is for none of the bots, undefined where it doesn't say. */
+function botOfDelivery(
+  { records, getExternalConversationSeam }: OrcaRuntimeService['parts']['bots'],
+  delivery: ConnectorDelivery
+): string | null | undefined {
   if ('botId' in delivery) {
     return delivery.botId
   }
   if (delivery.kind === 'start') {
     return placeLaunchTarget(delivery.placeId)?.botId ?? null
   }
-  const { bots } = runtime.parts
-  const chat = bots.getExternalConversationSeam()?.linkedChat(delivery.conversation)
-  return chat ? (botOfSession(bots.records, chat.sessionId)?.id ?? null) : null
+  if (delivery.kind === 'pr_event') {
+    return null
+  }
+  const chat = getExternalConversationSeam()?.linkedChat(delivery.conversation)
+  return (
+    chat &&
+    (chat.bot?.botId ??
+      (botOfHomeWorkspace(records.list(), chat.worktreeId) ?? botOfSession(records, chat.sessionId))
+        ?.id ??
+      null)
+  )
 }
 
-/** The cloud lets the other computer take a bot only once nothing waits for the old one, so a delivery
- *  ends the move, which starts again when the bot has answered. */
-export function botDecidedForDelivery(
+/** The deliveries of a poll that can be taken now, in their order. The cloud gives a bot away only once
+ *  nothing waits for it, so each of the others ends the move. */
+export function deliveriesToTake(
   runtime: OrcaRuntimeService,
-  raw: unknown
-): Promise<'here' | 'gone'> | undefined {
-  const { departures } = runtime.parts.bots.records
-  const botId = departures.leaving().size > 0 ? botOfDelivery(runtime, raw) : null
-  const decided = botId ? departures.decided(botId) : undefined
-  if (botId && decided) {
-    void departures.callOff(botId)
+  raws: readonly unknown[]
+): readonly unknown[] {
+  const { bots } = runtime.parts
+  const { departures } = bots.records
+  const leaving = departures.leaving()
+  if (leaving.size === 0) {
+    return raws
   }
-  return decided
+  // A conversation has no chat yet while its start is in the same poll.
+  const started = new Map<string, string | null | undefined>()
+  return raws.filter((raw) => {
+    const delivery = ConnectorDelivery.safeParse(raw).data
+    const conversation = JSON.stringify(delivery?.conversation)
+    const botId = (delivery && botOfDelivery(bots, delivery)) ?? started.get(conversation)
+    if (delivery?.kind === 'start') {
+      started.set(conversation, botId)
+    }
+    const waiting = botId === undefined ? [...leaving] : leaving.has(botId ?? '') ? [botId!] : []
+    waiting.forEach(departures.turnsAway)
+    return waiting.length === 0
+  })
 }

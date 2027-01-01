@@ -1,3 +1,5 @@
+import type { Automation } from '#shared/automations/automation-definition'
+import { DeliverAgainError } from '../../../connector-cloud/connector-deliver-again'
 import type { RuntimeCommandsDeps } from '../../construction/runtime-commands-contract'
 import { RuntimeAutomationCommands } from './runtime-automation-commands'
 import { RuntimeAutomationController } from './runtime-automation-controller'
@@ -22,11 +24,14 @@ export function createRuntimeAutomations(deps: AutomationDeps): {
     store,
     notifyAutomationsChanged: (payload) =>
       deps.events.workspaceChanges.notifyAutomationsChanged(payload),
-    untilBotStays: async (automationId) => {
-      const botId = store?.listAutomations().find(({ id }) => id === automationId)?.bot?.botId
-      const { records } = deps.host.service.parts.bots
-      if (botId && (await records.departures.decided(botId)) === 'gone') {
-        throw new Error('bot_not_found')
+    assertTakesEvents: (automationId) => {
+      const leaving = deps.host.service.parts.bots.records.departures.leaving()
+      const isOfLeaving = (each: Automation) => leaving.has(each.bot?.botId ?? '')
+      if (
+        leaving.size > 0 &&
+        store?.listAutomations().some((each) => each.id === automationId && isOfLeaving(each))
+      ) {
+        throw new DeliverAgainError('its bot is being moved')
       }
     },
     servesWithoutWindow: () => deps.window.graphAuthority.servesHeadless

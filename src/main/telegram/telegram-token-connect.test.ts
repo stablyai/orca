@@ -54,7 +54,7 @@ describe('connect Telegram with a pasted token', () => {
   let logged: string[]
   let nextUpdate = 1
   let failRecordWrites = 0
-  let move: 'leaving' | 'gone' | undefined
+  let isMoving = false
   let askedForMove = 0
   let pendingSettings: Promise<unknown>[]
   let trackedFetch: typeof fetch
@@ -111,7 +111,7 @@ describe('connect Telegram with a pasted token', () => {
     logged = []
     nextUpdate = 1
     failRecordWrites = 0
-    move = undefined
+    isMoving = false
     askedForMove = 0
     pendingSettings = []
     trackedFetch = (input, init) => {
@@ -149,9 +149,9 @@ describe('connect Telegram with a pasted token', () => {
     host = new TelegramHostService({
       userDataPath: dir,
       getBots: () => bots,
-      movingAway: () => {
+      turnsAway: () => {
         askedForMove += 1
-        return move
+        return isMoving
       },
       seam: () => seam,
       host: () => ({}),
@@ -177,9 +177,9 @@ describe('connect Telegram with a pasted token', () => {
   })
 
   // A message that Telegram holds for confirmed is never read by the other computer.
-  it.each(['gone', undefined] as const)(
-    'does not confirm what comes while its bot is being moved (then: %s)',
-    async (ends) => {
+  it.each([true, false])(
+    'does not confirm what comes while its bot is being moved (then gone: %s)',
+    async (isGone) => {
       fake.registerBot(TOKEN, WREN_INFO)
       const res = await connect()
       if (!res.ok || res.value.status !== 'pending') {
@@ -188,20 +188,21 @@ describe('connect Telegram with a pasted token', () => {
       await handled(dm(7001, 'Ada', res.value.code))
       const confirmed = (id: number) =>
         fake.recordedCalls.some((c) => c.method === 'getUpdates' && Number(c.body.offset) > id)
-      move = 'leaving'
+      isMoving = true
       const id = dm(7001, 'Ada', 'Check the build')
       const before = askedForMove
-      // It has the message, and still waits with it when it asks again.
-      await vi.waitFor(() => expect(askedForMove).toBeGreaterThan(before + 1), { timeout: 5_000 })
+      // More often than an update that fails is tried.
+      await vi.waitFor(() => expect(askedForMove).toBeGreaterThan(before + 3), { timeout: 8_000 })
       expect([confirmed(id), turns]).toEqual([false, []])
-      move = ends
-      if (ends === 'gone') {
+      if (isGone) {
+        host.leaveBot(bots[0]!.id)
         await vi.waitFor(() => expect(host.listBotStatuses()).toEqual([]))
         await host.poller.stopAll()
         expect([confirmed(id), turns]).toEqual([false, []])
         // Its login stays saved here.
         expect(await host.credentialStore.listBots()).toHaveLength(1)
       } else {
+        isMoving = false
         await handled(id)
         expect(turns).toMatchObject([{ asker: '7001' }])
       }
