@@ -1,16 +1,39 @@
 {
- "atOnce": 1,
- "rule": "rule-node-repair.txt on main, second host of main",
+ "atOnce": 3,
+ "rule": "rule-merged-on-main.txt, again",
  "jobs": [
   {
    "arch": "x64",
    "mode": "node-faults",
    "from": "fresh",
-   "part": "K",
-   "cases": "29",
+   "part": "3",
+   "cases": "",
+   "host": "",
    "build": 53136901296,
    "version": "1.4.329-hourly.202701011000",
-   "n": "-base2"
+   "n": "-whole"
+  },
+  {
+   "arch": "x64",
+   "mode": "node-faults",
+   "from": "fresh",
+   "part": "K",
+   "cases": "32",
+   "host": "",
+   "build": 53136901296,
+   "version": "1.4.329-hourly.202701011000",
+   "n": "-killed"
+  },
+  {
+   "arch": "x64",
+   "mode": "node-faults",
+   "from": "fresh",
+   "part": "K",
+   "cases": "32 1",
+   "host": "ubuntu26",
+   "build": 53136901296,
+   "version": "1.4.329-hourly.202701011000",
+   "n": "-u2604"
   }
  ]
 }

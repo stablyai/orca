@@ -43,7 +43,7 @@ jobs:
           # The live switch-board is out of reach, so the test's own copy stays in force. The release's files stay reachable.
           echo '127.0.0.1 raw.githubusercontent.com' | sudo tee -a /etc/hosts; sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           mkdir -p ~/lab/run; chmod 700 ~/lab/run; ssh-keygen -q -t ed25519 -N '' -f ~/lab/key
-          docker network create --subnet 172.30.0.0/24 lab; if [ "$HOSTOS" = ubuntu26 ]; then sed -i 's/^FROM debian:12/FROM ubuntu:26.04/; s/ chromium / /' lab/rel327/ui/Dockerfile; grep -q '^FROM ubuntu:26.04' lab/rel327/ui/Dockerfile; fi; docker build -q -t uihost lab/rel327/ui
+          docker network create --subnet 172.30.0.0/24 lab; if [ "$HOSTOS" = ubuntu26 ]; then sed -i 's/^FROM debian:12/FROM ubuntu:26.04/; s/ chromium / /; s/useradd -m /{ userdel -r ubuntu 2>\/dev\/null || true; } \&\& useradd -u 1000 -m /' lab/rel327/ui/Dockerfile; grep -q '^FROM ubuntu:26.04' lab/rel327/ui/Dockerfile; fi; docker build -q -t uihost lab/rel327/ui
           if [ "$MODE" = bun-hosts ]; then for h in hmusl hglibc hrocky; do docker build -q -t $h -f lab/rel327/hosts/$h.Dockerfile lab/rel327/hosts; done; fi
           cd lab/rel327/ui; npm init -y >/dev/null; npm install --no-audit --no-fund --silent playwright-core@1.64.1
           if [ "$MODE" = bun-files ]; then node makefiles.mjs ~/rel ~/rel/other.zst; ls -l ~/rel; cat ~/rel/*.sha256; fi

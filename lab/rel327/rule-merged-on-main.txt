@@ -5,3 +5,9 @@ BUILD: main 4cdb444c5a8d, x64 (build 53136901296). Each case has a host and an a
  C. Healthy host (case 6), three kills: no reinstall, no file changed.
  D. The app is killed during the upload of the repair, then opened again (case 32). The link is slowed so the kill surely falls into the upload; VOID unless a half-made upload is on the host, the file is still gone, and no process of the app is left. Opened again: Node answers within 5 minutes, or within 5 minutes of one Connect (listed which), after exactly one more reinstall; same shells and daemon; no lock folder that was not there before the fault and no lock holder is left one minute later.
  26.04: cases 1 and 32.
+
+RUN 53139013726. HELD: cases 1, 2, 6, 11; only the two program files gone, and the whole folder gone.
+ Folder not readable: nothing was touched meanwhile and there was no reinstall, but the lab counted two files that every start of a server writes (.orcad-startup-qualified, .orcad-pid-boot). The other cases leave them out already; now this one does too.
+ Second loss: no reinstall and the right card, then the lab pressed "Disconnect", which a card in error has not offered since #93883. Now it presses Connect.
+ Case 32 is VOID: the lab took the host's own browser for a process of the app. Ubuntu 26.04 is VOID: that image has a user of its own with the number 1000, so the made-up user could not write to his folder.
+ Again, limits as before: part 3, case 32, and both cases on Ubuntu 26.04.

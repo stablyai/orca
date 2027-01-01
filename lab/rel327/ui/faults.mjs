@@ -223,7 +223,8 @@ const secondLoss = (want) =>
       if (!/Its program is missing\. It was installed again and went missing again\./.test(s.reason)) wrong.push(`the reason is: ${s.reason}`)
     } else {
       n.back = {}
-      await ui.disconnect('h1')
+      // A card in error offers Connect only.
+      if (/Disconnect/.test(s.card)) await ui.disconnect('h1')
       n.back.connectMs = await ui.connect('h1', 300000)
       await settle(n.back, [s.pid], 300000, any)
       if (n.back.byHand) wrong.push('one connect by hand did not recover it')
@@ -1026,7 +1027,7 @@ async function nodeCases() {
       process.kill(-app.child.pid, 'SIGKILL')
       await sleep(3000)
       n.atKill = { stage: stage(), locks: locks(), installs: installs(), file: r.root(`test -e '${file}' && echo there || echo gone`) }
-      n.appLeft = spawnSync('pgrep', ['-af', 'remote-debugging-port=0'], { encoding: 'utf8' }).stdout.trim()
+      n.appLeft = spawnSync('pgrep', ['-af', '^/opt/Orca/orca-ide'], { encoding: 'utf8' }).stdout.trim()
     } finally {
       slow('del', 'dev', bridge, 'root')
     }
@@ -1098,6 +1099,7 @@ const unreadable = () =>
     await ended(n, ['node'], 'unreadable')
     must(n.daemonPid === daemonPid, 'another daemon')
     must(n.reinstalls === 0, `${n.reinstalls} reinstalls`)
+    for (const l of [n.inside, n.after]) for (const k of ['slot', 'runtimes']) for (const x of ['missing', 'changed']) l[k][x] = l[k][x].filter((y) => !OWN.test(y))
     for (const l of [n.inside, n.after]) must(l.folder && [l.slot, l.runtimes].every((x) => !x.missing.length && !x.changed.length), `files differ: ${JSON.stringify(l)}`)
     must(!n.inside.slot.new.length, `new files while unreadable: ${n.inside.slot.new}`)
     must(!n.held?.failed && !n.held?.crashes?.length, `held against Bun: ${JSON.stringify(n.held)}`)
