@@ -49,7 +49,7 @@ When you create a GitHub pull request whose selected base already has an open PR
 
 When GitHub registers a pull request as part of a **stack**, the PR sidebar shows a collapsible **Stack #N** map: your position in the stack, stack size, and the stack base branch. Expand it to see the ordered layers with status (open, draft, checks pending/failed, review needed, conflicts, merged, closed). Click a layer to open that PR in Orca.
 
-Stack-aware merge replaces the single-PR merge label with **Merge through #N · M PRs** (or **Queue through #N · M PRs** when the repo uses a merge queue). That action covers the current PR and every PR below it in the stack. Confirmation lists the included numbers when stack metadata is complete. Atomic stack merge fails closed — if any layer cannot merge, none merge. Ordinary dependent PR chains without GitHub-registered stack metadata keep the normal single-PR merge flow. GitLab merge requests are unchanged.
+Stack-aware merge replaces the single-PR merge label with **Merge through #N | M PRs** (or **Queue through #N | M PRs** when the repo uses a merge queue). That action covers the current PR and every PR below it in the stack. Confirmation lists the included numbers when stack metadata is complete. Atomic stack merge fails closed — if any layer cannot merge, none merge. Ordinary dependent PR chains without GitHub-registered stack metadata keep the normal single-PR merge flow. GitLab merge requests are unchanged.
 
 ## Issues
 
