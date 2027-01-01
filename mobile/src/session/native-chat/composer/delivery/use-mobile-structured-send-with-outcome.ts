@@ -136,7 +136,7 @@ export function useMobileStructuredSendWithOutcome(args: {
   preserveHostStagedTarget?: boolean
   hostSupport?: Pick<
     StructuredAgentSessionHostSupport,
-    'sendSkills' | 'sendsWithoutFence' | 'switchProvider'
+    'sendBehindTurn' | 'sendSkills' | 'sendsWithoutFence' | 'switchProvider'
   > | null
 }): (
   text: string,
@@ -312,6 +312,7 @@ export function useMobileStructuredSendWithOutcome(args: {
       const sendControl = resolveMobileStructuredSendControl({
         ...a,
         switchCapable,
+        behindTurnSupported: hostSupport?.sendBehindTurn === true,
         state: stateRef.current,
         alternate: intent?.alternate,
         isWorking: mobileStructuredAgentSessionWorking(stateRef.current) || queueSendsNext,
