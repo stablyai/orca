@@ -18,6 +18,8 @@ export const browserPasswordsApi: BrowserPasswordsApi = {
   copyPassword: (args) =>
     trackClipboardWrite(ipcRenderer.invoke('browserPasswords:copyPassword', args)),
   deleteEntry: (args) => ipcRenderer.invoke('browserPasswords:deleteEntry', args),
+  setAgentAccess: (args) => ipcRenderer.invoke('browserPasswords:setAgentAccess', args),
+  listAgentAudit: (args) => ipcRenderer.invoke('browserPasswords:listAgentAudit', args),
   listNever: (args) => ipcRenderer.invoke('browserPasswords:listNever', args),
   removeNever: (args) => ipcRenderer.invoke('browserPasswords:removeNever', args),
   importCsv: (args) => ipcRenderer.invoke('browserPasswords:importCsv', args),

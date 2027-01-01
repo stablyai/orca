@@ -132,6 +132,7 @@ export function createAgentBrowserBridgeParts(
     sessions,
     lifecycle,
     tabs,
+    commands,
     groups: createAgentBrowserCommandGroups(executor)
   }
 }
