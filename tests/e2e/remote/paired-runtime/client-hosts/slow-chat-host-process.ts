@@ -1,4 +1,3 @@
-// Child Node entrypoint hosting the real paired OrcaRuntimeRpcServer with wrapped production RPCs.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -34,9 +33,7 @@ const asRec = (v: unknown): Record<string, unknown> =>
 async function main(): Promise<void> {
   const userDataPath =
     process.env.ORCA_SLOW_CHAT_USER_DATA_DIR ||
-    mkdtempSync(
-      path.join(process.env.ORCA_SLOW_CHAT_BASE_DIR || os.tmpdir(), 'orca-slow-chat-host-')
-    )
+    mkdtempSync(path.join(os.tmpdir(), 'orca-slow-chat-host-'))
   const homeDir = process.env.ORCA_E2E_HOME_DIR || path.join(userDataPath, 'home')
   mkdirSync(homeDir, { recursive: true })
 

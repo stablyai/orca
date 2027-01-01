@@ -1,4 +1,3 @@
-// Seeded SQLite journal and worker-dock snapshot builders for the slow paired Home Chat E2E host.
 import type {
   AgentSessionHistoryRequest,
   AgentSessionHistoryResult
