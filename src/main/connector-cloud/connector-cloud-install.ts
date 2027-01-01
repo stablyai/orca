@@ -27,6 +27,7 @@ import { botPlaceMigrationOnHello } from '../automations/bot-automation-ref-migr
 import { turnAutomations } from './connector-turn-automations'
 import { eventRun, takingAutomation } from '../automations/automation-trigger-runs'
 import { BotPrWaker } from '../bots/automations/bot-pr-events'
+import { botGitHubOf } from '../bots/github/bot-github-runtime'
 import {
   handleBotItemAnswerDelivery,
   runtimeBotItemAnswerDeps
@@ -190,6 +191,7 @@ export function createConnectorCloud({
     onStatusChanged: () => runtime.parts.bots.notifyConnectorStatusChanged(),
     onAccountSwitched: () => {
       cancelConnectorConnectsForAccountChange()
+      botGitHubOf(runtime.parts.bots).connects.drop()
       slackDrain.resetForSwitch()
       void dropAllOffers().catch((error: unknown) =>
         console.warn('[bots] files offered in Teams stayed', error)
