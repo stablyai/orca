@@ -1,11 +1,11 @@
 // The warning a Full access chat gets, as a new row, when Claude runs it in another mode.
 
 import { randomUUID } from 'node:crypto'
-import type { AgentJournalStatusItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
-import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../../shared/agent-session/journal/agent-session-turn-notice'
-import { isAgentChatPermissionMode } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import { agentChatPermissionModeCopy } from '../../../../shared/agent-session/options/permissions/structured-agent-session-permission-option'
+import type { AgentJournalStatusItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
+import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '#shared/agent-session/journal/agent-session-turn-notice'
+import { isAgentChatPermissionMode } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import { agentChatPermissionModeCopy } from '#shared/agent-session/options/permissions/structured-agent-session-permission-option'
 import { readClaudeReportedPermissionMode } from '../startup/claude-structured-init-proof'
 import type { ClaudeSession } from '../claude-structured-session-state'
 import type { ClaudeJournalTranslatorDeps } from '../journal/claude-journal-translator-contract'

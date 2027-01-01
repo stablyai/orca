@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { View, ScrollView, ActivityIndicator, type HostInstance } from 'react-native'
+import { View, ScrollView, ActivityIndicator, Text, type HostInstance } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { CheckCircle2, RefreshCw, XCircle, AlertTriangle } from 'lucide-react-native'
 import { spacing } from '../theme/mobile-theme'
@@ -13,18 +13,24 @@ import {
   SettingsSection,
   settingsScreenStylesSheet
 } from '../settings/settings-screen-frame'
-import { LIST_LEADING_INSET, ListRow } from '../components/list/ListGroup'
+import { LIST_LEADING_INSET, ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
+import { AutoHeight, Presence } from '../components/motion/AutoHeight'
+import { ControlSwap } from '../components/motion/ControlSwap'
+import type { CheckOutcome } from './computer-check'
+
 export type DiagnosticStatus = 'idle' | 'running' | 'done'
 
-export type CheckResult = {
+export type CheckResult = Omit<CheckOutcome, 'status'> & {
+  id: string
   label: string
-  status: 'pass' | 'fail' | 'warn'
-  detail: string
+  status: CheckOutcome['status'] | 'pending'
 }
 
 function StatusIcon({ status }: { status: CheckResult['status'] }) {
   const colors = useMobileColors()
   switch (status) {
+    case 'pending':
+      return <ActivityIndicator size="small" color={colors.textSecondary} />
     case 'pass':
       return <CheckCircle2 size={18} color={colors.statusGreen} />
     case 'fail':
@@ -64,8 +70,8 @@ export function TroubleshootView({
   const insets = useSafeAreaInsets()
   const problems = checks.filter((check) => check.status === 'fail').length
   const summary =
-    diagnosticStatus !== 'done'
-      ? undefined
+    diagnosticStatus === 'running'
+      ? t('settings.appUpdateSettingsRows.checking', 'Checking…')
       : problems === 0
         ? t('diagnostics.troubleshootView.allGood', 'All good')
         : problems === 1
@@ -89,16 +95,33 @@ export function TroubleshootView({
         ]}
         showsVerticalScrollIndicator={false}
       >
-        <SettingsSection first title={summary} separatorInset={LIST_LEADING_INSET}>
-          {checks.map((check) => (
-            <ListRow
-              key={check.label}
-              title={check.label}
-              subtitle={check.detail}
-              subtitleColor={check.status === 'fail' ? colors.statusRed : undefined}
-              leading={<StatusIcon status={check.status} />}
-            />
-          ))}
+        <Presence>
+          {diagnosticStatus === 'idle' ? null : <SectionHeader first title={summary} />}
+        </Presence>
+        <SettingsSection first separatorInset={LIST_LEADING_INSET}>
+          {checks.length > 0 ? (
+            <AutoHeight key="checks" startCollapsed>
+              <ListGroup separatorInset={LIST_LEADING_INSET} style={styles.checks}>
+                {checks.map((check) => (
+                  <ListRow
+                    key={check.id}
+                    title={check.label}
+                    subtitle={check.detail}
+                    subtitleColor={check.status === 'fail' ? colors.statusRed : undefined}
+                    detail={
+                      check.nextStep ? <Text style={styles.nextStep}>{check.nextStep}</Text> : null
+                    }
+                    leadingAlign={check.nextStep ? 'firstLine' : 'center'}
+                    leading={
+                      <ControlSwap icon swapKey={check.status}>
+                        <StatusIcon status={check.status} />
+                      </ControlSwap>
+                    }
+                  />
+                ))}
+              </ListGroup>
+            </AutoHeight>
+          ) : null}
           <ListRow
             key="run"
             title={

@@ -7,7 +7,7 @@ import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useNativeChatFontScale } from '../preferences/native-chat-text-settings'
 import { chatMetaType } from '../transcript/messages/mobile-native-chat-message-styles'
-import { slackMirrorView } from '../../../../../src/shared/connectors/slack-mirror-state'
+import { slackMirrorView } from '#shared/connectors/slack-mirror-state'
 import { useMobileSlackMirrorContext } from './use-mobile-slack-mirror'
 import { useMobileSlackMirrorCopy } from './mobile-slack-mirror-copy'
 

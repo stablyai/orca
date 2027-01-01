@@ -4,7 +4,7 @@ import type {
   TerminalBufferKind,
   TerminalGridLine,
   TerminalGridSnapshot
-} from '../../../../../../shared/terminal/predictive-echo/contracts'
+} from '#shared/terminal/predictive-echo/contracts'
 
 type TerminalBufferSource = Pick<Terminal, 'cols' | 'rows' | 'modes' | 'buffer'>
 

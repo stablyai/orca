@@ -1,4 +1,4 @@
-import { createListenerSet } from '../../../../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 import { resolveMovedTab } from './mobile-native-chat-persisted-draft-tracker'
 
 const unsavedByWorkspace = new Map<string, Set<string>>()

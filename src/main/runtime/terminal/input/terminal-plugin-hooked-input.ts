@@ -19,7 +19,7 @@ import type { TerminalResumeScopes } from './terminal-resume-scopes'
 
 type TerminalSendAction = { text?: string; enter?: boolean; interrupt?: boolean }
 
-export type PluginHookedTerminalInputHost = {
+type PluginHookedTerminalInputHost = {
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   getLivePty(handle: string): RuntimePtyWorktreeRecord | undefined
   getPtyId(handle: string): string | undefined

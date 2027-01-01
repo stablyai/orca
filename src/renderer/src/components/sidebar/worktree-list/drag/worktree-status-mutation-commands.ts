@@ -1,5 +1,6 @@
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
+import { toastFailedWorkspaceChange } from '@/store/slices/worktrees/metadata/workspace-change-not-saved-toast'
 import { toast } from 'sonner'
 import type {
   WorkspaceStatus,
@@ -127,7 +128,7 @@ export function moveWorktreeToStatus(
         worktreeId,
         { workspaceStatus: status },
         { executionHostId: row.hostId ?? 'local' }
-      )
+      ).then(toastFailedWorkspaceChange)
     }
   }
 }

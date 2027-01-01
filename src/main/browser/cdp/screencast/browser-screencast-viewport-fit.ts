@@ -5,8 +5,8 @@ import type {
   ScreencastImageSize
 } from './browser-screencast-stream-types'
 
-export const SCREENCAST_MAX_WIDTH = 3840
-export const SCREENCAST_MAX_HEIGHT = 2160
+const SCREENCAST_MAX_WIDTH = 3840
+const SCREENCAST_MAX_HEIGHT = 2160
 export function screencastViewportScale(viewport: BrowserScreencastViewport): number {
   const dpr = positiveNumber(viewport.deviceScaleFactor) ?? 1
   return Math.min(

@@ -28,6 +28,19 @@ type PasteImagesArgs = {
   readonly onWriteStarted?: () => void
 }
 
+/** Each path in its own write: two in one would read as one paste. */
+export function mobileNativeChatImageWrites(
+  agent: string | null | undefined,
+  imagePaths: readonly string[],
+  followedByText: boolean
+): string[] {
+  return agentImagePasteWrites(
+    agent,
+    imagePaths.map((path) => buildNativeChatImagePasteBytes(agentImagePastePath(agent, path))),
+    followedByText
+  )
+}
+
 // Paste paths without Enter and stop on rejection so callers cannot submit partial image input.
 export async function pasteMobileNativeChatImagePaths({
   client,
@@ -57,11 +70,7 @@ export async function pasteMobileNativeChatImagePaths({
   }
   for (const text of [
     inputClear,
-    ...agentImagePasteWrites(
-      agent,
-      imagePaths.map((path) => buildNativeChatImagePasteBytes(agentImagePastePath(agent, path))),
-      followedByText
-    )
+    ...mobileNativeChatImageWrites(agent, imagePaths, followedByText)
   ]) {
     const remainingMs = deadline - Date.now()
     // Do not start a write the remaining sequence budget cannot fund.

@@ -6,30 +6,30 @@ import type { Page } from '@stablyai/playwright-test'
 import type {
   RuntimeTerminalListResult,
   RuntimeTerminalRead
-} from '../../src/shared/terminal/runtime/runtime-terminal-contracts'
-import type { RuntimeTerminalCreate } from '../../src/shared/terminal/runtime/runtime-terminal-create-contract'
+} from '#shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
 import {
   HOST_TERMINAL_SURFACE_SEPARATOR,
   toWebTerminalSurfaceTabId
-} from '../../src/shared/workspace-layout/terminal-surface-id'
-import { expect, test } from './helpers/orca-app'
+} from '#shared/workspace-layout/terminal-surface-id'
+import { expect, test } from './electron-app/orca-app'
 import {
   cliClient,
   startHeadlessOracleHost,
   type HeadlessOracleHost
-} from './helpers/headless-layout-oracle-hosts'
-import { readPublishedLayout } from './helpers/layout-compat-baseline'
+} from './server-hosts/headless-layout-oracle-hosts'
+import { readPublishedLayout } from './layout-checks/layout-compat-baseline'
 import {
   launchPackagedPairedClient,
   packagedExecutable,
   packagedExecutableMissing,
   PACKAGED_EXECUTABLE_ENV
-} from './helpers/packaged-old-orca'
+} from './released-orca/packaged-old-orca'
 import {
   launchPairedElectronClient,
   type PairedElectronClient
-} from './helpers/paired-electron-client'
-import { openTab } from './helpers/paired-desktop-server-terminal-tab'
+} from './paired-clients/paired-electron-client'
+import { openTab } from './paired-clients/paired-desktop-server-terminal-tab'
 
 const PANE = '.pane[data-leaf-id]:visible'
 const SPLIT_RIGHT = process.platform === 'darwin' ? 'Meta+d' : 'Control+Shift+D'

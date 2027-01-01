@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { ProjectConfig } from '../../../../../../shared/project/project-types'
+import type { ProjectConfig } from '#shared/project/project-types'
 import { saveProjectEnvChanges, type EnvChange } from './project-env-writes'
 
 it('merges pending writes and only undoes values that still match the original write', async () => {

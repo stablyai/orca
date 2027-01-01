@@ -36,7 +36,7 @@ const COPY_BYTES = Buffer.from('copy')
 const EXISTING_BYTES = Buffer.from('existing')
 
 // Bump after semantics changes to retry outcomes recorded under older versions.
-export const CODEX_SESSION_INDEX_HEAL_VERSION = 3
+const CODEX_SESSION_INDEX_HEAL_VERSION = 3
 
 // Daily probes detect CLI upgrades without spawning on every startup.
 const HEAL_UNSUPPORTED_RETRY_INTERVAL_MS = 24 * 60 * 60 * 1000
@@ -61,7 +61,7 @@ export type PendingHealThread = {
   rolloutPath: string
 }
 
-export type HealMarkerSummary = {
+type HealMarkerSummary = {
   healedThreads: number
   missingThreads: number
   failedThreads: number

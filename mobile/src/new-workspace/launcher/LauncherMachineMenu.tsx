@@ -49,7 +49,7 @@ function MachineMenu({
     id: `paired:${id}`,
     label,
     status:
-      [detail, offline && !here ? t('app.terminalSettings.offline', 'Offline') : '']
+      [detail, offline ? t('app.terminalSettings.offline', 'Offline') : '']
         .filter(Boolean)
         .join(' · ') || undefined,
     checked: here && !remote,

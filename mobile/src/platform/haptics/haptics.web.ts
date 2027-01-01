@@ -10,12 +10,35 @@ export function publishHapticsNotifier(notify: HapticsNotifier): void {
   post = notify
 }
 
+// Shared parts and callers can both report one event; it buzzes once.
+const SAME_EVENT_MS = 100
+let buzzedAt = -Infinity
+let failedAt = -Infinity
+
+// A destructive confirm often starts a send that ticks in the same press; the press buzzes once.
+let pressBuzzed = false
+
 export function triggerMediumImpact(): void {
   post('mediumImpact')
+  buzzedAt = Date.now()
+  pressBuzzed = true
+  queueMicrotask(() => {
+    pressBuzzed = false
+  })
 }
 
 export function triggerSelection(): void {
-  post('selection')
+  if (!pressBuzzed) {
+    post('selection')
+    buzzedAt = Date.now()
+  }
+}
+
+/** A send starts; silent when the press that started it has just buzzed. */
+export function triggerStart(): void {
+  if (Date.now() - buzzedAt >= SAME_EVENT_MS) {
+    triggerSelection()
+  }
 }
 
 export function triggerSuccess(): void {
@@ -23,7 +46,11 @@ export function triggerSuccess(): void {
 }
 
 export function triggerError(): void {
-  post('error')
+  const now = Date.now()
+  if (now - failedAt >= SAME_EVENT_MS) {
+    failedAt = now
+    post('error')
+  }
 }
 
 export function triggerEdgeBump(): void {

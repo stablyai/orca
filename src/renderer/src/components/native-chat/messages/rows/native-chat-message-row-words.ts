@@ -1,11 +1,8 @@
-import type {
-  NativeChatBlock,
-  NativeChatMessage
-} from '../../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatBlock, NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { isNativeChatThought } from '#shared/native-chat/transcript/row-content/native-chat-narration'
-import { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
-import { withoutSentImagePromptMarkers } from '../../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
-import { nativeChatBlocksInOwnWords } from '../../../../../../shared/native-chat/transcript/pending-sends/native-chat-stopped-before-start'
+import { deriveNativeChatRowContent } from '#shared/native-chat/transcript/row-content/native-chat-row-content'
+import { withoutSentImagePromptMarkers } from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+import { nativeChatBlocksInOwnWords } from '#shared/native-chat/transcript/pending-sends/native-chat-stopped-before-start'
 import { nativeChatStoppedBeforeStartLabel } from './native-chat-stopped-before-start-row'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '../../../../i18n/use-translate'

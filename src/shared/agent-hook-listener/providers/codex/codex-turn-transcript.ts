@@ -11,7 +11,7 @@ import { SAFE_THREAD_ID } from './codex-rollout-paths'
 const NEARLY_SPENT_PERCENT = 90
 const SAFE_ERROR_CODE = /^[a-z][a-z0-9_]{0,63}$/
 
-export type CodexRateLimitWindow = { usedPercent?: unknown; resetsAt?: unknown; minutes?: unknown }
+type CodexRateLimitWindow = { usedPercent?: unknown; resetsAt?: unknown; minutes?: unknown }
 export type CodexRolloutRateLimitsSnapshot = {
   primary?: CodexRateLimitWindow | null
   secondary?: CodexRateLimitWindow | null
@@ -116,7 +116,7 @@ export function mergeCodexRolloutRateLimits(
 
 /** The windows a usage-limit rejection spent, from Codex's last report (resets in epoch seconds).
  *  A window that reset at or before `resetBefore` cannot be the one that rejected. */
-export function codexSpentRateLimitWindows<T extends { usedPercent: number; resetsAt?: unknown }>(
+function codexSpentRateLimitWindows<T extends { usedPercent: number; resetsAt?: unknown }>(
   windows: readonly T[],
   resetBefore: number
 ): T[] {
@@ -242,7 +242,7 @@ export function childTurnState(
   return turn
 }
 
-export type CodexSubagentActivityRecord = {
+type CodexSubagentActivityRecord = {
   id: string
   description?: string
   kind: 'started' | 'interacted' | 'interrupted'

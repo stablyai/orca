@@ -2,7 +2,7 @@ import {
   PLUGIN_EDITOR_SUBSCRIBE_TIMEOUT_MS,
   type PluginViewEditorCapture,
   type PluginViewReply
-} from '../../../../../shared/plugins/view/plugin-view-protocol'
+} from '#shared/plugins/view/plugin-view-protocol'
 import {
   pluginEditorCaptureStatus,
   subscribePluginEditorCapture,

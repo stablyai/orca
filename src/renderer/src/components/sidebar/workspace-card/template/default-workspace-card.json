@@ -20,7 +20,7 @@
     "title": "trim(ws.title)",
     "branch": "!vars.folder && len(ws.branch) > 0 && !vars.newStyle && ws.branch != vars.title",
     "identityInMeta": "place.tab != true && vars.newStyle && vars.metaRow && options.show.branch && ws.identity != null && (vars.folder || ws.identity != vars.title)",
-    "folderInMeta": "place.tab != true && (vars.v1 ? vars.metaRow && options.show.branch && vars.folder && ws.identity != null : !vars.v2 && vars.folder)",
+    "folderInMeta": "place.tab != true && (vars.v1 ? vars.metaRow && options.show.branch && vars.folder && ws.identity != null : !vars.v2 && vars.folder && !ws.isThread)",
     "conflict": "git.conflictOperation == 'cherry-pick'",
     "hasComment": "len(trim(ws.comment)) > 0",
     "titlePr": "!vars.hasWindowMarker && !place.compactLine && vars.v2 && options.show.pr && (review != null || links.hasReview == true || (links.nonReviewCount != null && links.count > links.nonReviewCount))",
@@ -41,7 +41,7 @@
     "inlineAgents": "!vars.hasWindowMarker && options.show.inlineAgents && !vars.compact && !place.compactLine",
     "hoverBranch": "vars.compact && vars.branch ? ws.branch : null",
     "hoverDetails": "!vars.hasWindowMarker && (ws.hasRenameError || place.compactLine || (!vars.v2 && !vars.classic && (links.count > 0 || links.issue || links.linearIssue || links.jiraIssue || review != null || vars.hasComment || (options.show.automation && provenance.automation) || (options.show.cli && provenance.cli) || provenance.bot || ports.count > 0 || vars.hoverBranch != null)))",
-    "singleLine": "vars.hasWindowMarker ? true : !(vars.hasMetaRow || place.listsThreads == true || git.remoteBranchConflict != null || (vars.v2 && ws.removalError != null) || lineage.toggleable || (vars.inlineAgents && (!vars.v2 || (agents != null && agents.count > 0))))"
+    "singleLine": "vars.hasWindowMarker ? !lineage.toggleable : !(vars.hasMetaRow || place.listsThreads == true || git.remoteBranchConflict != null || (vars.v2 && ws.removalError != null) || lineage.toggleable || (vars.inlineAgents && (!vars.v2 || (agents != null && agents.count > 0))))"
   },
   "frame": {
     "singleLine": "=vars.singleLine",
@@ -317,7 +317,7 @@
         "props": {
           "grow": true,
           "gap": "md",
-          "overflow": "=vars.inlineAgents || place.listsThreads == true || links.count > 1 ? 'visible' : 'clip'"
+          "overflow": "=vars.inlineAgents || place.listsThreads == true || links.count > 1 || (vars.hasWindowMarker && lineage.toggleable) ? 'visible' : 'clip'"
         },
         "children": [
           {
@@ -356,7 +356,8 @@
           },
           {
             "el": "ChildToggle",
-            "when": "!vars.v2 && !vars.hasWindowMarker && lineage.toggleable"
+            "when": "(!vars.v2 || vars.hasWindowMarker) && lineage.toggleable",
+            "props": { "inline": "=vars.v2" }
           }
         ]
       }

@@ -6,12 +6,12 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { cn } from '@/lib/class-names'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import { getPortOpenBrowserTooltipLabel } from '@/lib/workspace-ports/workspace-port-browser-open'
+import { usePortOpenBrowserTooltipLabel } from '@/lib/workspace-ports/workspace-port-browser-open'
 import {
   addressForPortForwardEntry,
   advertisedBrowserUrlForForwardedRow
 } from '@/lib/workspace-ports/workspace-port-urls'
-import type { PortForwardEntry } from '../../../../../shared/remote-runtime/ssh/ssh-types'
+import type { PortForwardEntry } from '#shared/remote-runtime/ssh/ssh-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { copyPortText } from './copy-port-text'
 import { removePortForward, type PortForwardOwner } from './port-forward-owner'
@@ -101,7 +101,7 @@ export function SshForwardedPortRow({
     'auto.components.right.sidebar.PortsPanel.b22b128b2a',
     'Open in Browser'
   )
-  const openBrowserTitle = getPortOpenBrowserTooltipLabel(
+  const openBrowserTitle = usePortOpenBrowserTooltipLabel(
     advertisedBrowserUrl
       ? t('auto.components.right.sidebar.PortsPanel.75aeea592f', 'Open {{value0}} in Browser', {
           value0: advertisedBrowserUrl

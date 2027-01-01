@@ -70,13 +70,15 @@ export const BOT_ITEM_LIMITS = {
   wait: 200,
   /** A sanity bound, not a budget: a busy item gathers hundreds of workers. */
   links: 1_000,
+  /** A group's rooms and threads hold one session per member, and keep each one a member left. */
+  listChatsMax: 5_000,
   listPage: 50,
   /** Also the most items one list read names by uid. */
   listPageMax: 100,
   eventsPage: 50
 } as const
 
-export const BOT_ITEM_LINK_KINDS = ['dispatch', 'pr', 'url', 'file', 'automation'] as const
+export const BOT_ITEM_LINK_KINDS = ['dispatch', 'pr', 'url', 'file', 'automation', 'item'] as const
 export type BotItemLinkKind = (typeof BOT_ITEM_LINK_KINDS)[number]
 
 export type BotItemChatKind = 'home' | 'chat' | 'thread' | 'automation'
@@ -185,6 +187,9 @@ export type BotItemLinkView =
       /** When an active wait's deadline or schedule next wakes the bot; absent from older hosts or event-only waits with no deadline. */
       wakesAt?: number
     }
+  /** Another item on this host, by number, that a Waiting item waits for. Without its title: whoever
+   *  sees this item may not see that one. */
+  | { kind: 'item'; ref: string }
 
 /** One link per worker: a bot can link several steps of one follow-up chain, and each step reads as the
  *  chain's newest Dispatch, so all but the first are the same worker again. */
@@ -340,6 +345,12 @@ export function botItemEventId(id: number): string {
 /** `e41` or `41`; null for anything else. */
 export function parseBotItemEventId(value: string): number | null {
   const match = /^e?(\d+)$/.exec(value.trim())
+  return match ? Number(match[1]) : null
+}
+
+/** An item's number as Orca shows it: `7`, `#7` in the app, `item:7` in a link; null for a uid. */
+export function parseBotItemNumber(value: string): number | null {
+  const match = /^(?:#|item:)?(\d+)$/.exec(value.trim())
   return match ? Number(match[1]) : null
 }
 

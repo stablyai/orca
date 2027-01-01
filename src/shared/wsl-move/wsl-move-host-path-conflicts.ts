@@ -9,7 +9,7 @@ import { wslMoveSourcePathToLinux, type WslMappedDrive } from './wsl-mapped-driv
 type PathRow = { readonly id: string; readonly path: string }
 
 /** Why such a project stays: a folder that is another project on the host, or named twice. */
-export type WslMovePathConflict = 'host-path-conflict' | 'move-path-duplicate'
+type WslMovePathConflict = 'host-path-conflict' | 'move-path-duplicate'
 
 /**
  * `moving` repos to leave out, with why; the host's rows and earlier `moving` rows keep a folder.

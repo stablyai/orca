@@ -1,15 +1,17 @@
 // Whom a bot chat's turns are for, from Orca's acting-for record: the one place that decides what of
 // the owner's a turn hears, and who it is told is asking.
-import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
-import type { BotAgent } from '../../../shared/bot-types'
-import { actsForOwner, type BotRequestAsker } from '../../../shared/bots/access/bot-acts-for'
-import { inlineUntrusted, quotedFor } from '../../../shared/quoted-text-fence'
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import type { BotAgent } from '#shared/bot-types'
+import { actsForOwner, type BotRequestAsker } from '#shared/bots/access/bot-acts-for'
+import { BOT_TEAMMATE_FALLBACK_NAME } from '#shared/bots/chats/bot-home-of'
+import { inlineUntrusted, quotedFor } from '#shared/quoted-text-fence'
 import { canonicalOrcaSessionId } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import {
   readBotConversationActsFor,
   type BotConversationActsForSources
 } from '../access/bot-conversation-acts-for'
 import type { BotLookAroundStore } from '../look-around/bot-look-around-store'
+import { nameForBot } from '../team-share/name-for-bot'
 
 export type BotTurnTeammate = { accountId: string; name: string }
 
@@ -86,7 +88,9 @@ export function teammateOf(asker: BotRequestAsker): BotTurnTeammate | null {
   }
   const accountId =
     asker.source === 'orca' ? asker.userId : asker.source === 'slack' ? asker.viaAccount : undefined
-  return accountId ? { accountId, name: asker.name ?? accountId } : null
+  return accountId
+    ? { accountId, name: nameForBot(asker.name) ?? BOT_TEAMMATE_FALLBACK_NAME }
+    : null
 }
 
 /** From a chat's acting-for record, the same for every channel; undefined when Orca hasn't

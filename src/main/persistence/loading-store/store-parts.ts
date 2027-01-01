@@ -22,8 +22,8 @@ import { MobileTabSelectionPersistence } from './profile-preferences/mobile-tab-
 import { BotPersistence } from './bot-state/bot-persistence'
 import { CodexResetCreditPersistence } from './codex-reset-credits/codex-reset-credit-persistence'
 import { RemoteLayoutSnapshotPersistence } from '../../remote-layout-snapshot/remote-layout-snapshot-persistence'
-import { HostRepoCatalogSnapshotPersistence } from '../../host-repo-catalog-snapshot/host-repo-catalog-snapshot-persistence'
-import { PairedPortForwardPersistence } from '../../ports/paired-forwards/paired-port-forward-persistence'
+import { HostRepoCatalogSnapshotPersistence } from '../tracking-repos/host-repo-catalog-snapshot-persistence'
+import { PairedPortForwardPersistence } from './paired-port-forward-persistence'
 import { SparsePresetPersistence } from './project-catalog/sparse-preset-persistence'
 import { PtyBindingPersistenceOperations } from './terminal-bindings/pty-binding-persistence'
 import { LayoutCommandPersistence } from '../terminal-topology/layout-command-persistence'
@@ -36,8 +36,8 @@ import { OrcadStayedTabImportPersistence } from '../migrating-orcad-catalog/stay
 import { OrcadCommitDurability } from '../migrating-orcad-catalog/catalog-commit/orcad-commit-durability'
 import { OrcadMigrationBlobInstallPersistence } from '../migrating-orcad-catalog/blob-transfer/orcad-migration-blob-install-persistence'
 import { areHostBotsEnabled } from '../../bots/access/bot-team-policy'
-import { botOfHomeWorkspace } from '../../../shared/bots/workspaces/bot-homes'
-import { botHome } from '../../../shared/bots/chats/bot-home-of'
+import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
+import { botHome } from '#shared/bots/chats/bot-home-of'
 
 export type StoreParts = ReturnType<typeof createStoreParts>
 

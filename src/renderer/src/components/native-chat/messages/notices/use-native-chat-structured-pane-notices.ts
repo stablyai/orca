@@ -21,6 +21,7 @@ import { useAntigravityChatAuthDetection } from '@/runtime/provider-accounts/sig
 import { useAntigravityChatSignIn } from '@/components/provider-accounts/use-antigravity-chat-sign-in'
 import { isAntigravityGoogleMethod } from '@/components/provider-accounts/antigravity-chat-runtime-sign-in-policy'
 import { useNativeChatAvailabilityNotice } from './use-native-chat-availability-notice'
+import { useNativeChatStartFailureNotice } from './use-native-chat-start-failure-notice'
 import { structuredSessionNotices } from './native-chat-structured-session-notices'
 import { structuredAgentSessionHostPlace } from '../../pane/ownership/use-structured-agent-session-host-label'
 import type { NativeChatStructuredViewProps } from '../../native-chat-view-types'
@@ -30,7 +31,10 @@ import type { useStructuredAgentSession } from '../../session/structured/use-str
 import type { NativeChatInterruptedContinuation } from '../../usage/NativeChatInterruptedContinue'
 import type { NativeChatViewState } from '../../session/status/native-chat-view-state'
 import type { StructuredAgentSessionReadFailureNotice } from './structured-agent-session-read-failure-notice'
-import type { useNativeChatInstallSlot } from '../../host-access/NativeChatInstallSlot'
+import {
+  nativeChatInstallShown,
+  type useNativeChatInstallSlot
+} from '../../host-access/NativeChatInstallSlot'
 import type { useNativeChatHostSendGate } from '../../host-access/use-native-chat-host-send-gate'
 import type { NativeChatComposerNotice } from '../../composer/controls/native-chat-composer-notice'
 import {
@@ -55,6 +59,7 @@ export function useNativeChatStructuredPaneNotices({
   composerError,
   install,
   sessionActive = false,
+  hostPhase = null,
   hostSendGate,
   hostNotice,
   kickoffSignIn
@@ -73,6 +78,7 @@ export function useNativeChatStructuredPaneNotices({
   composerError: Parameters<typeof structuredSessionNotices>[0]['composerError']
   install: ReturnType<typeof useNativeChatInstallSlot>
   sessionActive?: boolean
+  hostPhase?: 'starting' | 'ready' | null
   hostSendGate: ReturnType<typeof useNativeChatHostSendGate>
   /** The account a new bot's refused kickoff needs signed in, which its setup card offers. */
   kickoffSignIn?: { account?: AgentSessionAccountKind } | null
@@ -83,7 +89,8 @@ export function useNativeChatStructuredPaneNotices({
   const kickoffOwed = kickoffSignIn != null
   const details = provisionalLaunch.failure?.details
   const { demandModelCatalog } = controller.optionSurface
-  const installing = install.slot.kind === 'install'
+  const installing = nativeChatInstallShown(install.slot)
+  const installsInTerminal = install.slot.kind === 'terminalInstall'
   // A listing read before Orca installed the agent said it was missing; read again once installed.
   const wasInstalling = useRef(installing)
   useEffect(() => {
@@ -205,6 +212,15 @@ export function useNativeChatStructuredPaneNotices({
     },
     t
   )
+  const startFailure = useNativeChatStartFailureNotice({
+    live: { items: controller.liveJournalItems, submissions: controller.liveSubmissions },
+    phase: hostPhase,
+    agentName: agentLabel,
+    host: continuation.view
+  })
+  if (startFailure && !installing) {
+    notices.push(startFailure)
+  }
   if (hostNotice) {
     notices.push(hostNotice)
   }
@@ -214,6 +230,17 @@ export function useNativeChatStructuredPaneNotices({
     install.signIn !== null || notices.some((notice) => notice.signIn !== undefined)
   // A new bot's setup card offers the kickoff's sign-in, so the composer doesn't repeat it.
   const shown = kickoffOwed ? notices.filter((notice) => notice.signIn === undefined) : notices
-  const rowSetup = useMemo(() => ({ ...setup, signInInComposer }), [setup, signInInComposer])
+  // The install view has the one Install, and once the agent is there none is left to offer.
+  const hideRowInstall = installsInTerminal || install.agentFound
+  const backgroundWork = controller.backgroundTasks.holdsWork
+  const rowSetup = useMemo(
+    () => ({
+      ...setup,
+      signInInComposer,
+      backgroundWork,
+      ...(hideRowInstall ? { install: null } : {})
+    }),
+    [setup, signInInComposer, backgroundWork, hideRowInstall]
+  )
   return { setup: rowSetup, notices: shown }
 }

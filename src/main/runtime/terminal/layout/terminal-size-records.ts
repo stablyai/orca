@@ -1,7 +1,7 @@
 import { TerminalFreshLayoutGuards } from './terminal-fresh-layout-guards'
 import type { PtyLayoutState } from './terminal-layout-state'
 
-export type TerminalFitOverride = {
+type TerminalFitOverride = {
   mode: 'mobile-fit'
   cols: number
   rows: number

@@ -90,10 +90,7 @@ export function mergeUpdatedProjectCompatibilityProject(
   return project
 }
 
-export function getCurrentSourceRepoIds(
-  project: Project,
-  currentRepoIds: ReadonlySet<string>
-): string[] {
+function getCurrentSourceRepoIds(project: Project, currentRepoIds: ReadonlySet<string>): string[] {
   return project.sourceRepoIds.filter((repoId) => currentRepoIds.has(repoId))
 }
 
@@ -121,7 +118,7 @@ export function getSourceRepoIdsOutsideHost(
   })
 }
 
-export function getMergedSourceRepoIdsForHostRefresh(
+function getMergedSourceRepoIdsForHostRefresh(
   previous: Project,
   current: Project,
   reposById: ReadonlyMap<string, readonly Repo[]>,
@@ -169,7 +166,7 @@ export function getLocalHostRepo(
 }
 
 // Why: the project name is per-machine repo metadata, like badge color; another host's checkout name must not replace it.
-export function getLocalHostRepoDisplayName(
+function getLocalHostRepoDisplayName(
   project: Project,
   reposById: ReadonlyMap<string, readonly Repo[]>
 ): string | null {
@@ -247,7 +244,7 @@ export function mergeProjectHostSetupCompatibility(
   }
 }
 
-export function getRepoDerivedSetupKey(setup: ProjectHostSetup): string {
+function getRepoDerivedSetupKey(setup: ProjectHostSetup): string {
   // Why: authoritative routing provenance may be absent from the repo-derived fallback it replaces.
   return JSON.stringify([setup.hostId, setup.repoId || setup.id])
 }

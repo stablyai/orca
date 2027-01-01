@@ -15,7 +15,7 @@ export type TerminalTabCloseResponse = {
 }
 
 /** Captured presentation facts only narrow the authenticated terminal close. */
-export type TerminalSurfaceCloseIdentity = {
+type TerminalSurfaceCloseIdentity = {
   worktreeId: string
   tabId: string
   leafId: string

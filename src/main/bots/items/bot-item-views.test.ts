@@ -44,13 +44,7 @@ it('names who asked an open question after the item is handed on', async () => {
   store.set(uid, { status: 'needs_you', comment: 'Which hall?' }, AGENT, NOW + 1000)
   const next = { kind: 'bot', botId: 'next', name: 'Next', chatId: 'next-chat', source } as const
   store.reassign(uid, next, OWNER, { fromBotId: AGENT.botId }, NOW + 2000)
-  const [view] = await botItemViewsFromRows(
-    deps,
-    [store.get(uid)!],
-    store.viewRows([uid]),
-    true,
-    true
-  )
+  const [view] = await botItemViewsFromRows(deps, [store.get(uid)!], store.viewRows([uid]), true)
   expect(view!.owner.botId).toBe('next')
   expect(view!.question?.asked).toEqual({ actor: AGENT, at: NOW + 1000 })
 })

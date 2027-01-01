@@ -2,7 +2,7 @@ import nacl from 'tweetnacl'
 import {
   MOBILE_WEB_PAGE_STATEMENT_VERSION,
   mobileWebPageStatement
-} from '../../../../src/shared/mobile-web-bundle/page-statement'
+} from '#shared/mobile-web-bundle/page-statement'
 import { decodeBase64Bytes } from '../../transport/encryption/base64-byte-codec'
 import type { MobileWebBundleManifestRead } from '../../transport/web-bundle/mobile-web-bundle-reply-schemas'
 

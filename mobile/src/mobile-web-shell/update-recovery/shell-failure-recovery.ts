@@ -71,7 +71,7 @@ export type RefetchAfterDelete = (
   buildId: string
 ) => MobileWebShellStep
 
-export type ShellFailureContext = {
+type ShellFailureContext = {
   readonly reclaimed?: boolean
   readonly detail?: string
   readonly detailKind?: MobileWebShellOpenFailureDetailKind

@@ -1,10 +1,12 @@
-import type {
-  ComputersAnswer,
-  ListedComputer
-} from '../../../../src/shared/connector-computer-contract'
+import type { ComputersAnswer, ListedComputer } from '#shared/connector-computer-contract'
 import { isLeftover } from '../../host-catalog/host-metadata-store'
 import { isConfirmed, type ComputerKeys } from './computer-keys'
+import {
+  selectConnectableHostProfiles,
+  sortHostsByLastConnected
+} from '../../host-catalog/host-catalog-selection'
 import type { HostCatalogEntry } from '../../host-catalog/host-profile'
+import { HOME_AUTO_CONNECT_LIMIT } from '../../transport/hosts/home-host-auto-connect'
 
 const UNUSED_AFTER_MS = 30 * 24 * 60 * 60_000
 const MINUTE_MS = 60_000
@@ -126,6 +128,28 @@ export function withAccountComputers(
 }
 
 type Shown = readonly Pick<HostCatalogEntry, 'publicKeyB64'>[]
+
+/**
+ * The computer the phone connects to next by itself: one that is on, until the phone has as many as
+ * Home keeps connected. One the account lists as off leaves its place to another, as on Home.
+ */
+export function nextToConnect(
+  stored: HostCatalogEntry[],
+  read: Checked,
+  signInKey: string | null | undefined,
+  skip: ReadonlySet<string>
+): ListedComputer | undefined {
+  const all = withAccountComputers(stored, read, signInKey)
+  const off = new Set(read.list?.computers.flatMap((one) => (one.online ? [] : one.publicKey)))
+  const kept = selectConnectableHostProfiles(all).filter(
+    (host) => !host.userDisconnected && !off.has(host.publicKeyB64)
+  )
+  return kept.length >= HOME_AUTO_CONNECT_LIMIT
+    ? undefined
+    : sortHostsByLastConnected(all).find(
+        ({ unopened }) => unopened?.online && !unopened.unavailable && !skip.has(unopened.publicKey)
+      )?.unopened
+}
 
 /** The list has one that is not among `shown`, as the sign-in service did not confirm its key. */
 export function isOneHeldBack(shown: Shown, { list, known }: Checked): boolean {

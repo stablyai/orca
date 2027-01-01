@@ -5,7 +5,7 @@ import { useBotHostLabels } from '@/components/bots/hosts/use-bot-host-label'
 import { CommandItem } from '@/components/ui/command'
 import { cn } from '@/lib/class-names'
 import { botRefKey, isSameBot, type BotRef } from '@/lib/bot-hosts'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { botTargetLabel } from './automation-bot-target-label'
 
 /** The bots the target picker offers, each marked with the paired server it runs on. */

@@ -22,6 +22,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
 } from '#shared/execution-host/execution-host'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import type { Worktree } from '#shared/worktree/types'
 import type { ChatStart } from './StartPageDefaultPlaceQuestion'
 
@@ -166,9 +167,11 @@ export function StartPagePlacementMenu({
     const name = placeName(row, isGit, t)
     const branch = row && isGit && row.branch ? branchDisplayName(row.branch) : undefined
     // Says why a search found it.
+    const foldedQuery = foldSearchText(query.normalize())
     const isFoundByBranch =
-      branch?.toLowerCase().includes(query.toLowerCase()) &&
-      !name.toLowerCase().includes(query.toLowerCase())
+      branch !== undefined &&
+      foldSearchText(branch.normalize()).includes(foldedQuery) &&
+      !foldSearchText(name.normalize()).includes(foldedQuery)
     return (
       <CommandPlaceItem
         key={row?.id ?? NEW_WORKSPACE}
@@ -327,8 +330,8 @@ export function StartPagePlacementMenu({
       <CommandList
         ref={setList}
         animateHeight
-        // Ends halfway through a row, which shows that there are more.
-        className="max-h-[min(21.875rem,calc(var(--radix-popover-content-available-height)-2.5rem))] scroll-py-1.5"
+        // Bound the first virtualized render before Radix publishes the available height.
+        className="max-h-[min(21.875rem,calc(var(--radix-popover-content-available-height,100vh)-2.5rem))] scroll-py-1.5"
       >
         {query ? (
           <CommandGroup variant="search">{results()}</CommandGroup>

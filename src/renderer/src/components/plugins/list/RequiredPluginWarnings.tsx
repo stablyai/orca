@@ -1,7 +1,7 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { useRequiredPluginFailures } from '@/store/plugins/updates/required-plugin-failures'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { getOrcaCloudTeamCapabilities } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
+import { getOrcaCloudTeamCapabilities } from '#shared/orca-profiles/orca-cloud-team-policy'
 import { PluginWarningBanner } from '../review/PluginWarningBanner'
 
 export function RequiredPluginWarnings(): React.JSX.Element | null {

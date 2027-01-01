@@ -1,7 +1,7 @@
 import type {
   RemotePairingFailure,
   RemotePairingFailureKind
-} from '../../../../shared/remote-runtime/pairing/remote-pairing-verification'
+} from '#shared/remote-runtime/pairing/remote-pairing-verification'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { describeServerTooOld } from '@/runtime/hosts/display/runtime-host-copy'

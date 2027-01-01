@@ -6,8 +6,8 @@ import {
   isWindowsAbsolutePathLike,
   normalizeRelativePath,
   relativePathInsideRoot
-} from '../../../../../../shared/file-access/cross-platform-path'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+} from '#shared/file-access/cross-platform-path'
+import type { Worktree } from '#shared/worktree/types'
 import type { MarkdownPreviewSourceOpenFile } from '../render-tree/markdown-preview-types'
 
 export function findMarkdownPreviewSourceOpenFile(

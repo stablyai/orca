@@ -1,6 +1,6 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../../types'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 export type CommitMessageGenerationContext = {
   worktreeId: string
@@ -11,7 +11,7 @@ export type CommitMessageGenerationContext = {
   runtimeTarget: RuntimeClientTarget
 }
 
-export type CommitMessageGenerationStatus = 'idle' | 'running' | 'canceled' | 'failed' | 'succeeded'
+type CommitMessageGenerationStatus = 'idle' | 'running' | 'canceled' | 'failed' | 'succeeded'
 
 export type CommitMessageGenerationRecord = {
   context: CommitMessageGenerationContext
@@ -22,7 +22,7 @@ export type CommitMessageGenerationRecord = {
 }
 
 /** Keyed by the commit draft each message is written for. */
-export type CommitMessageGenerationRecords = Record<string, CommitMessageGenerationRecord>
+type CommitMessageGenerationRecords = Record<string, CommitMessageGenerationRecord>
 
 export type CommitMessageGenerationSlice = {
   commitMessageGenerationRequestSeq: number

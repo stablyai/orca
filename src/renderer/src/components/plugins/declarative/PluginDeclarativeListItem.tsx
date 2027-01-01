@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { PluginDeclarativeProps } from '../../../../../shared/plugins/declarative/plugin-declarative-catalog'
+import type { PluginDeclarativeProps } from '#shared/plugins/declarative/plugin-declarative-catalog'
 import { PluginDeclarativeIconGlyph } from './plugin-declarative-icons'
 
 /** One list row: a button when the plugin handles presses, otherwise static content. */

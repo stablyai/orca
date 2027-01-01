@@ -41,9 +41,25 @@ import { resolveZcodeV4SendAttachments } from './zcode-v4-attachments'
 const DISPATCH_TIMEOUT_MS = 30_000
 const OPTION_TIMEOUT_MS = 15_000
 
-export function rejectedZcodeDispatch(message: string) {
+/** The message could not be prepared, so none of it was sent. */
+class ZcodeTurnNotSentError extends Error {
+  constructor(cause: unknown) {
+    super(errorMessage(cause), { cause })
+  }
+}
+
+async function beforeSending<T>(signal: AbortSignal | undefined, step: Promise<T>): Promise<T> {
+  try {
+    return await step
+  } catch (error) {
+    throw isAbortSignalReason(signal, error) ? error : new ZcodeTurnNotSentError(error)
+  }
+}
+
+export function rejectedZcodeDispatch(message: string, extra: { neverReachedAgent?: true } = {}) {
   const fact = agentSessionFailureFact('providerRejected', {
-    detail: providerDiagnostic(message, 'person')
+    detail: providerDiagnostic(message, 'person'),
+    ...extra
   })
   return {
     state: 'rejected' as const,
@@ -197,7 +213,7 @@ async function admitZcodeTurn(input: ZcodeTurn, identity: ZcodeInputIdentity) {
     }
     throwIfSignalAborted(dispatch.signal)
     assertLiveInputTurn(dispatch.liveTurnId, lane.openTurnId)
-    const prepared = await prepareZcodeTurn(input, body)
+    const prepared = await beforeSending(dispatch.signal, prepareZcodeTurn(input, body))
     await modeWrites?.waitForTurn(OPTION_TIMEOUT_MS, dispatch.signal)
     let sentPlan: boolean | undefined
     let context: AbortSignal | undefined
@@ -284,7 +300,7 @@ export async function dispatchZcodeTurn(input: ZcodeTurn): Promise<AgentSessionD
     await modeWrites?.waitForTurn(OPTION_TIMEOUT_MS, dispatch.signal)
     throwIfSignalAborted(dispatch.signal)
     assertLiveInputTurn(dispatch.liveTurnId, lane.openTurnId)
-    await applyDispatchExecutionOptions(input)
+    await beforeSending(dispatch.signal, applyDispatchExecutionOptions(input))
     await dispatch.beforeDispatch?.()
     const sent = await admitZcodeTurn(input, identity)
     if (sent.state === 'unknown') {
@@ -335,7 +351,10 @@ export async function dispatchZcodeTurn(input: ZcodeTurn): Promise<AgentSessionD
       throw error
     }
     lane.translator.forgetSend(dispatch.clientMessageId)
-    return rejectedZcodeDispatch(errorMessage(error))
+    return rejectedZcodeDispatch(
+      errorMessage(error),
+      error instanceof ZcodeTurnNotSentError ? { neverReachedAgent: true } : {}
+    )
   } finally {
     input.instructions?.finishDelivery(identity, confirmed)
   }

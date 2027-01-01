@@ -9,7 +9,7 @@ import {
   WSL_MOVE_MAPPED_DRIVE_UNVERIFIABLE_DETAIL,
   type WslMoveProgressStep,
   type WslMoveRefusal
-} from '../../../../shared/wsl-move/wsl-move-driver-types'
+} from '#shared/wsl-move/wsl-move-driver-types'
 
 /** Moving a project leaves its existing chats local. */
 export function wslMoveChatsStayCopy(t: Translate = translate): string {

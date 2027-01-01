@@ -2,12 +2,12 @@ import { getLocalUsageDay } from '../reporting/range-query/usage-calendar-range'
 import { defaultUsageProjectLabel, normalizeComparablePath } from './usage-path-comparison'
 import type { UsageWorktreeResolver } from './usage-worktree-resolver'
 
-export type UnattributedUsageEvent = {
+type UnattributedUsageEvent = {
   timestamp: string
   cwd: string | null
 }
 
-export type UsageEventAttribution = {
+type UsageEventAttribution = {
   day: string
   projectKey: string
   projectLabel: string

@@ -1,5 +1,5 @@
 import type { SessionWriteOutcome } from './desktop-relay-write-plan'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   isKeyedSessionInput,
   KEYED_OUTPUT_FIELDS,
@@ -12,10 +12,10 @@ import {
   seedAcknowledgedHostBaseline,
   type DrawnChatLabelPatch
 } from './workspace-session-acknowledged-entries-diff'
-import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
-import { isWorkspaceSessionRecord } from '../../../../../shared/workspace-session/workspace-session-host-records'
-import type { WorkspaceSessionEntriesPatch } from '../../../../../shared/workspace-session/workspace-session-entries-patch'
-import type { WorkspaceSessionPatch } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import { structuralValuesEqual } from '#shared/collections/structural-value-equality'
+import { isWorkspaceSessionRecord } from '#shared/workspace-session/workspace-session-host-records'
+import type { WorkspaceSessionEntriesPatch } from '#shared/workspace-session/workspace-session-entries-patch'
+import type { WorkspaceSessionPatch } from '#shared/workspace-session/workspace-session-state-types'
 import type { HostSessionRouting } from './workspace-session-host-persistence'
 
 export type WorkspaceSessionEntriesDiff = {

@@ -1,13 +1,13 @@
 import { useAppStore } from '@/store'
 import { selectSidebarProjectsShown } from './sidebar-keyboard-cycle-state'
 import type { PendingSidebarWorktreeReveal } from '@/store/slices/ui/ui-slice-contract-core'
-import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   getProjectGroupHeaderKey,
   PROJECTS_SECTION_GROUP_KEY
-} from '../../../../../../shared/sidebar-list/sections/group-keys'
-import type { ProjectGroupingModel } from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
+} from '#shared/sidebar-list/sections/group-keys'
+import type { ProjectGroupingModel } from '#shared/sidebar-list/sections/project-section-grouping'
 
 function getProjectIdFromHeaderRowKey(rowKey: string): string | null {
   if (!rowKey.startsWith('project:')) {

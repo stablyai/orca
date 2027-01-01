@@ -4,7 +4,7 @@ import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-befo
 import type {
   RuntimeReopenedClientBrowserTab,
   RuntimeSessionTabsReopenClosedResult
-} from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
 import { buildFrameDrawnTabSelectionPatch } from '@/store/slices/tabs/frame-drawn-follow-selection'
 import { useAppStore } from '../../../store/index'
@@ -24,7 +24,7 @@ import {
   sendTabChangeToLayoutOwner,
   type TabChange
 } from '@/store/terminals/tabs/presentation/tab-change-through-layout-owner'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 
 /** 'unsupported': no server frames draw the workspace, or its server predates the method; the window's stack applies. */
 export type ServerClosedTabReopen = 'reopened' | 'none' | 'failed' | 'unsupported'

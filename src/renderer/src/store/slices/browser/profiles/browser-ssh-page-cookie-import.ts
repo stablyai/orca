@@ -1,6 +1,6 @@
-import type { BrowserCookieImportResult } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
-import { toSshExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { BrowserCookieImportResult } from '#shared/browser/workspaces/browser-workspace-types'
+import { errorMessage } from '#shared/errors/error-message'
+import { toSshExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   BrowserCookieImportExecutionResult,
   BrowserSshPageCookieImportRoute

@@ -24,10 +24,10 @@ const TeamsFile = lazyZodSchema(() =>
 
 type SharedBots = readonly Pick<Bot, 'id' | 'shares'>[]
 type Person = { botId: string; accountId: string }
+/** `isOpen`: this attempt itself still waits, not a newer one that took its place. `id`: for one a
+ *  repeated start answers again, so it is kept once. */
+type SignIn = { id?: string; isOpen: () => boolean; end: () => unknown }
 
-const samePerson = (a: Person, b: Person) => a.botId === b.botId && a.accountId === b.accountId
-// A finished sign-in is never taken off: past this many of one person, the oldest ends.
-const MAX_SIGN_INS = 20
 /** Without a read of the team for this long, the people who have the bot through it wait. */
 export const TEAM_UNREAD_PAUSE_MS = 60 * 60 * 1000
 const READ_AGAIN_MS = 60 * 1000
@@ -47,14 +47,17 @@ function withChanges(
   return next
 }
 
+type TeamChanges = ReadonlyMap<string, BotTeam | null>
+
 export class BotShareRoles {
   private loaded: ReadonlyMap<string, BotTeam> | null = null
-  /** The file is there but can't be read: nobody is known to be more than a Member. */
+  /** The file is there but can't be read: whoever has a bot through a team waits. */
   private unreadable = false
   private readAgainAt = 0
   private writing: Promise<void> = Promise.resolve()
   private readonly accessListeners = new Set<(people: readonly Person[]) => void>()
-  private signIns: { person: Person; end: () => unknown }[] = []
+  private pausedSeen = ''
+  private signIns: (SignIn & { person: Person })[] = []
 
   constructor(
     private readonly deps: {
@@ -62,6 +65,8 @@ export class BotShareRoles {
       file: () => string
       bots: () => SharedBots
       now?: () => number
+      /** Who is signed in here; null for nobody, when nothing is shared at all. */
+      account?: () => string | null
       /** After people or roles changed: the shared bots read differently. */
       changed: () => void
     }
@@ -72,14 +77,29 @@ export class BotShareRoles {
     return this.standingOf(person).access
   }
 
-  /** Absent when they have the bot by hand alone. */
+  /** Absent when they have the bot by hand, on the team or not. */
   roleOf(person: Person): TeamRole | undefined {
     return this.standingOf(person).role
+  }
+
+  /** Whether a known person may not change a bot that has a team: a Member, and anybody without the bot
+   *  now. For a bot without a known team, only somebody whose team can't be read. */
+  mayOnlyUse(person: Person): boolean {
+    const access = this.accessOf(person)
+    return access !== 'full' && (access !== 'none' || this.teamOf(person.botId) !== undefined)
   }
 
   /** `roleOf` as the team was last read; absent while that can't be read, when nobody's is certain. */
   teamRoleNow(person: Person): TeamRole | undefined {
     return this.teamOf(person.botId) ? this.roleOf(person) : undefined
+  }
+
+  /** Whether they have the bot and the team has them as owner or admin, as it was last read. The bot by
+   *  hand alone is full access, but no role. */
+  isTeamAdmin({ botId, accountId }: Person): boolean {
+    const access = this.accessOf({ botId, accountId })
+    const role = this.teamOf(botId)?.people.find((one) => one.accountId === accountId)?.role
+    return access !== 'none' && !!role && role !== 'member' && !this.isPaused(botId)
   }
 
   /** Who a Member is sent to: the bot's owner, then the team's owners and admins, by name: an unnamed
@@ -95,26 +115,43 @@ export class BotShareRoles {
     return this.teams().get(botId)
   }
 
-  /** The people who have the bot through the team alone wait for its next good read. */
+  /** False while the file can't be read: whether a share still has its team is not known. */
+  readable(): boolean {
+    this.teams()
+    return !this.unreadable
+  }
+
+  /** The team the bot is offered to now: nobody new gets it while its people wait. */
+  offeringTeam(botId: string): BotTeam | undefined {
+    return this.isPaused(botId) ? undefined : this.teamOf(botId)
+  }
+
+  /** The people who have the bot through the team alone wait for its next good read, and for its owner
+   *  to be the one signed in here. */
   isPaused(botId: string): boolean {
     const team = this.teamOf(botId)
     const now = this.now()
+    const account = this.deps.account?.()
     // Either way: a read from the future is as unsure as an old one.
     return (
       team !== undefined &&
-      (team.notOnItSince !== undefined || Math.abs(now - team.readAt) > TEAM_UNREAD_PAUSE_MS)
+      ((account && account !== team.ownerId) ||
+        team.notOnItSince !== undefined ||
+        Math.abs(now - team.readAt) > TEAM_UNREAD_PAUSE_MS)
     )
   }
 
   /** Turns "Everyone on the team" on for bots, updates it, or with null turns it off. A switch counts
-   *  once it is on the disk; a newer list of the same team counts whatever the disk does. */
-  async saveTeams(changes: ReadonlyMap<string, BotTeam | null>): Promise<void> {
+   *  once it is on the disk; a newer list of the same team counts whatever the disk does. What builds
+   *  on the saved teams comes as a function, called in its turn. */
+  async saveTeams(asked: TeamChanges | (() => TeamChanges)): Promise<void> {
     // Decided in its turn: what it changes is known only once the saves before it have ended.
     const write = this.writing.then(async () => {
       const teams = this.teams()
       if (this.unreadable) {
         throw new Error(`Cannot read ${this.deps.file()}; refusing to overwrite it.`)
       }
+      const changes = typeof asked === 'function' ? asked() : asked
       // A bot deleted meanwhile stays without a team, and one that has none needs no write.
       const bots = new Set(this.deps.bots().map((bot) => bot.id))
       const real = [...changes].filter(([id, team]) => (team ? bots.has(id) : teams.has(id)))
@@ -137,8 +174,13 @@ export class BotShareRoles {
     await write
   }
 
-  /** Time alone pauses people: this closes what they still have open. */
+  /** Time, or another sign-in, pauses people by itself: this closes what they still have open. */
   endPaused(): void {
+    const paused = [...this.teams().keys()].filter((botId) => this.isPaused(botId)).join()
+    if (paused !== this.pausedSeen) {
+      this.pausedSeen = paused
+      this.deps.changed()
+    }
     const people = [...this.teams().keys()].flatMap((botId) => this.peopleOf(botId))
     this.endWhatTheyHaveOpen(people.filter((person) => this.accessOf(person) === 'paused'))
   }
@@ -149,14 +191,10 @@ export class BotShareRoles {
     return () => this.accessListeners.delete(listener)
   }
 
-  /** `end` stops a connector sign-in this person started, once they may no longer change the bot. */
-  endWithAccess(person: Person, end: () => unknown): void {
-    const theirs = this.signIns.filter((entry) => samePerson(entry.person, person))
-    const oldest = theirs.length >= MAX_SIGN_INS ? theirs[0] : undefined
-    this.signIns = [...this.signIns.filter((entry) => entry !== oldest), { person, end }]
-    if (oldest) {
-      this.end([oldest])
-    }
+  /** Ends a connector sign-in this person started, once they may no longer change the bot. */
+  endWithAccess(person: Person, signIn: SignIn): void {
+    const others = this.signIns.filter(({ id, isOpen }) => (!id || id !== signIn.id) && isOpen())
+    this.signIns = [...others, { ...signIn, person }]
     this.endSignIns()
   }
 
@@ -170,11 +208,11 @@ export class BotShareRoles {
     this.end(lost)
   }
 
-  private end(signIns: readonly { end: () => unknown }[]): void {
-    for (const { end } of signIns) {
-      // One already finished or gone may throw; the others still end.
+  private end(signIns: readonly SignIn[]): void {
+    for (const { isOpen, end } of signIns) {
+      // One may throw; the others still end.
       void Promise.resolve()
-        .then(end)
+        .then(() => (isOpen() ? end() : undefined))
         .catch((error: unknown) => console.warn('[bots] a sign-in did not end', error))
     }
   }
@@ -224,17 +262,20 @@ export class BotShareRoles {
     if (!share) {
       return { access: 'none' }
     }
+    // By hand is full access, whatever the team says of them: it gives, and never takes away.
+    if (!isTeamShareId(share.shareId)) {
+      return { access: 'full' }
+    }
     const team = this.teamOf(person.botId)
-    const throughTeam = isTeamShareId(share.shareId)
     if (this.unreadable) {
-      return { access: throughTeam ? 'paused' : 'member', role: 'member' }
+      return { access: 'paused', role: 'member' }
     }
     // A share of an earlier time the team had this bot gives nothing.
     const role =
-      team && (!throughTeam || share.shareId.startsWith(teamShareIdPrefix(team.key)))
+      team && share.shareId.startsWith(teamShareIdPrefix(team.key))
         ? team.people.find(({ accountId }) => accountId === person.accountId)?.role
         : undefined
-    if (throughTeam && (!role || this.isPaused(person.botId))) {
+    if (!role || this.isPaused(person.botId)) {
       return role ? { access: 'paused', role } : { access: 'none' }
     }
     return { access: role === 'member' ? 'member' : 'full', role }
@@ -271,7 +312,7 @@ export class BotShareRoles {
       if (!isFileMissing(error)) {
         this.unreadable = true
         this.readAgainAt = this.now() + READ_AGAIN_MS
-        console.error('[bots] could not read who may change shared bots; nobody else can:', error)
+        console.error('[bots] could not read who has shared bots through a team; they wait:', error)
       } else {
         this.unreadable = false
       }

@@ -1,6 +1,6 @@
-import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
-import type { BrowserSessionProfile } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import type { BrowserSessionProfile } from '#shared/browser/workspaces/browser-workspace-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { RepositoryBrowserProfileSection } from './RepositoryBrowserProfileSection'
 

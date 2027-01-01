@@ -1,13 +1,13 @@
 // A turn the member opened on its own, as a background task's end wakes it, answers no post, so its
 // reply gets a follow-up line of its own, as a worker report's does.
-import { isQuietBotResult } from '../../../shared/bot-quiet-result'
+import { isQuietBotResult } from '#shared/bot-quiet-result'
 import {
   botGroupCompletedReply,
   botGroupWokenOperation,
   type BotGroupTurn
-} from '../../../shared/bots/groups/bot-group'
-import { ownTurnOpener } from '../../../shared/bots/groups/bot-group-turn-operations'
-import { rowsOfTurn, type GroupJournal } from '../../../shared/bots/groups/bot-group-turn-takeovers'
+} from '#shared/bots/groups/bot-group'
+import { ownTurnOpener } from '#shared/bots/groups/bot-group-turn-operations'
+import { rowsOfTurn, type GroupJournal } from '#shared/bots/groups/bot-group-turn-takeovers'
 import type { BotGroupReplyIntent } from '../../runtime/orchestration/db/bot-groups/bot-group-reply-intents-db'
 import { requireStructuredHost } from '../chats/bot-chat-session'
 import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'

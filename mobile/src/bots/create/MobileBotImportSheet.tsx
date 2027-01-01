@@ -1,8 +1,9 @@
 // Import from another app, from New bot: pick a bot OpenClaw, Hermes or OpenBot keeps on the bot's computer, or
 // the folder an old bot exported there; the new bot's first turn brings it over. The desktop's ImportBotDialog.
 import { useRef, useState, type ReactElement, type ReactNode } from 'react'
-import { ScrollView, View, type HostInstance } from 'react-native'
+import { ScrollView, View, type HostInstance, type ScrollViewInstance } from 'react-native'
 import { Ellipsis, Plus } from 'lucide-react-native'
+import { SheetTopFade } from '../../components/bottom-drawer/sheet-top-fade'
 import {
   BottomDrawer,
   OptionPager,
@@ -23,17 +24,17 @@ import { SettingsNote, SettingsSection } from '../../settings/settings-screen-fr
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { BOT_NAME_MAX_LENGTH } from '../../../../src/shared/bot-types'
+import { BOT_NAME_MAX_LENGTH } from '#shared/bot-types'
 import {
   BOT_IMPORT_APP_LABELS,
   BOT_IMPORT_EXPORT_PROMPT,
   BOT_IMPORT_REPLY_MAX,
   botNameFromExportFolder
-} from '../../../../src/shared/bots/create/bot-import'
+} from '#shared/bots/create/bot-import'
 import { pickKey } from './bot-import-picks'
-import type { BotCreateParams } from '../../../../src/shared/rpc-contract/bots-params'
-import { getRuntimePathBasename } from '../../../../src/shared/file-access/cross-platform-path'
-import { sliceAtCodeUnitLimit } from '../../../../src/shared/text/surrogate-safe-text-slice'
+import type { BotCreateParams } from '#shared/rpc-contract/bots-params'
+import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { BotImportSourcesRead } from './bot-import-host-reads'
 import type { ListedBot } from '../core/host-bots-operations'
 import { MobileBotImportHero } from './MobileBotImportHero'
@@ -85,6 +86,7 @@ export function MobileBotImportSheet(props: {
   // Make a new bot instead: a pick imported before names another bot rather than updating it.
   const [copying, setCopying] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  const page = useRef<ScrollViewInstance>(null)
   const menuAnchor = useRef<HostInstance>(null)
   useBottomDrawerModalHostBackClaim(pager.page ? pager.close : null)
   useBackClaim(
@@ -204,7 +206,9 @@ export function MobileBotImportSheet(props: {
               }
             })}
       />
+      <SheetTopFade list={page} />
       <ScrollView
+        ref={page}
         style={styles.page}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
@@ -340,6 +344,7 @@ export function MobileBotImportSheet(props: {
           ) : null
         }
         fill
+        inset
       />
     </BottomDrawer>
   )

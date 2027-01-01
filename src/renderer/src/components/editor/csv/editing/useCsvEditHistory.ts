@@ -19,13 +19,13 @@ import { editorBufferIdentityOf } from '@/store/slices/editor/buffers/editor-buf
 import { firstOpenFileById } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { keybindingMatchesInput } from '#shared/keybindings/matching'
 import { moveCsvSelection, type CsvCellSelection } from '../grid/csv-cell-selection'
-import { csvSourceRow } from './csv-inspection'
+import { csvSourceRow, undoneCsvRowChange, type CsvRowChange } from './csv-inspection'
 
 export type CsvColumnWidthChange = Record<CsvHistoryDirection, CsvColumnWidths>
-type CsvEditView = {
+type CsvEditEffects = { rowChange?: CsvRowChange; columnWidths?: CsvColumnWidthChange }
+type CsvEditView = CsvEditEffects & {
   /** Rows are file rows: a sort or filter can change before the step is undone. */
   selection: CsvCellSelection | null
-  columnWidths?: CsvColumnWidthChange
 }
 
 const csvEditHistoryCache = new EditorViewStateCache<CsvEditHistory<CsvEditView>>()
@@ -38,6 +38,7 @@ export function useCsvEditHistory({
   ownerId,
   selection,
   inspectionRows,
+  onRowsRestore,
   onColumnWidthsRestore,
   apply
 }: {
@@ -47,12 +48,13 @@ export function useCsvEditHistory({
   ownerId: string
   selection: CsvCellSelection | null
   inspectionRows: readonly number[] | null
+  onRowsRestore: (change: CsvRowChange, restoredSource: string) => void
   onColumnWidthsRestore: (widths: CsvColumnWidths) => void
   apply: (source: string, restoredSelection: CsvCellSelection | null) => void
 }) {
   const store = (historyKey: string, history: CsvEditHistory<CsvEditView>): void =>
     setWithLRU(csvEditHistoryCache, historyKey, history, MAX_CLOSED_FILE_HISTORIES, viewStateOwner)
-  const record = (before: string, after: string, columnWidths?: CsvColumnWidthChange): void => {
+  const record = (before: string, after: string, effects?: CsvEditEffects): void => {
     const historyKey = csvHistoryKey(viewStateOwner)
     if (historyKey === null) {
       return
@@ -62,7 +64,7 @@ export function useCsvEditHistory({
         selection && inspectionRows
           ? focusCell(selection, csvSourceRow(selection.focus.row, inspectionRows))
           : selection,
-      columnWidths
+      ...effects
     })
     if (history) {
       store(historyKey, history)
@@ -78,11 +80,18 @@ export function useCsvEditHistory({
       return
     }
     store(historyKey, result.history)
-    const { selection: edited, columnWidths } = result.view
+    const restoredSource = result.history.text
+    const { selection: edited, rowChange, columnWidths } = result.view
     apply(
-      result.history.text,
+      restoredSource,
       edited && direction === 'redo' ? focusCell(edited, edited.focus.row) : edited
     )
+    if (rowChange) {
+      onRowsRestore(
+        direction === 'undo' ? undoneCsvRowChange(rowChange) : rowChange,
+        restoredSource
+      )
+    }
     if (columnWidths) {
       onColumnWidthsRestore(columnWidths[direction])
     }

@@ -4,8 +4,8 @@ import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-co
 import { useTranslate } from '@/i18n/use-translate'
 import { botTelegramCalls } from '@/lib/bot-connector-host-calls'
 import { refreshBotTelegram } from '@/lib/bot-telegram-state'
-import type { Bot } from '../../../../../shared/bot-types'
-import { BOT_TELEGRAM_CONNECT_FAILED } from '../../../../../shared/connector-bot-telegram-contract'
+import type { Bot } from '#shared/bot-types'
+import { BOT_TELEGRAM_CONNECT_FAILED } from '#shared/connector-bot-telegram-contract'
 import { ConnectorSetupDialog, useSetupStepAside } from '../connectors/connector-setup-surface'
 import {
   TELEGRAM_BRAND,

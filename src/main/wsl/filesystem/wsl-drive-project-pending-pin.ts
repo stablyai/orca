@@ -3,7 +3,7 @@
 const pending = new Map<string, Promise<void>>()
 
 /** The longest an add waits; the lookup's own PowerShell timeout is the same. */
-export const NEW_DRIVE_PIN_WAIT_MS = 5_000
+const NEW_DRIVE_PIN_WAIT_MS = 5_000
 
 export function trackNewDriveProjectPin(repoId: string, settled: Promise<void>): void {
   const tracked = settled

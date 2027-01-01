@@ -1,4 +1,4 @@
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { formatLocalDay } from '../../usage/reporting/range-query/usage-calendar-range'
 import {
   API_SPEND_PROVIDERS,

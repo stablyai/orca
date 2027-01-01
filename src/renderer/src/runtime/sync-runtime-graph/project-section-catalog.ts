@@ -1,14 +1,14 @@
 import {
   buildMobileProjectSectionCatalog,
   type MobileProjectSectionCatalog
-} from '../../../../shared/sidebar-list/catalog/mobile-project-sections-contract'
+} from '#shared/sidebar-list/catalog/mobile-project-sections-contract'
 import {
   isProjectsHiddenHost,
   projectsHiddenHostsRevision,
   userManagedRepos
 } from '#shared/project/catalog/hidden-projects'
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
-import type { ProjectHostSetupProjection } from '../../../../shared/project/host-setup/project-host-setup-projection'
+import type { ProjectHostSetupProjection } from '#shared/project/host-setup/project-host-setup-projection'
 import { getProjectHostSetupProjectionFromState } from '@/store/projects/project-host-setup-selector'
 import type { AppState } from '@/store/types'
 

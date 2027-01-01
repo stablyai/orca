@@ -1,5 +1,6 @@
 import type { MobileDiffReviewQueueItem } from '../diff-state/mobile-diff-review-queue'
 import type { ComposerState, SendSheetState } from '../diff-state/mobile-diff-review-screen-model'
+import type { PickedLines } from '../diff-state/mobile-diff-line-changes'
 
 export type ReviewSheet =
   /** `only` limits the sheet to these notes, e.g. the one just written. */
@@ -8,18 +9,18 @@ export type ReviewSheet =
   | { kind: 'composer'; composer: ComposerState }
   | { kind: 'completion' }
   | { kind: 'files' }
-  /** Lines picked in the diff, inclusive, in the file `itemKey` names, waiting for a note to send or post. */
-  | { kind: 'range'; startLine: number; line: number; itemKey: string }
+  /** Lines picked in the diff, waiting for a note to send or post. `noteId` is the id that note gets. */
+  | { kind: 'range'; picked: PickedLines; noteId: string }
 
-export type ReviewSheetKind = ReviewSheet['kind']
+type ReviewSheetKind = ReviewSheet['kind']
 
-export type ReviewSheetsState = {
+type ReviewSheetsState = {
   requested: ReviewSheet | null
   /** A background sheet waiting for `requested` to close; never of the same kind. */
   deferred: ReviewSheet | null
 }
 
-export type ReviewSheetsAction =
+type ReviewSheetsAction =
   | { type: 'open'; sheet: ReviewSheet }
   | { type: 'openWhenIdle'; sheet: ReviewSheet }
   /** With `sheet`, closes only that very presentation, so a slow completion can't close a newer one. */

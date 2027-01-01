@@ -3,15 +3,15 @@ import {
   classifyRejectedWindowsPath,
   type WindowsPathAccess,
   type WindowsPathRejection
-} from '../../../../../shared/file-access/windows-path-access'
+} from '#shared/file-access/windows-path-access'
 import {
   normalizeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   wslHostWindowsDriveRefusalForPickedPath,
   type WslHostWindowsDriveRefusal
-} from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
 import { translate } from '@/i18n/i18n'
 
 export type DroppedHostPath = {

@@ -1,7 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { persistMirrored } from './mirrored-storage-keys'
-import type { AgentLaunchSurface } from '../../../src/shared/agent-launch/contracts/agent-launch-surface'
-import { isNativeChatSupportedAgent } from '../../../src/shared/native-chat/native-chat-agent-support'
+import { persistMirrored, persistMirroredReadBack } from './mirrored-storage-keys'
+import type { AgentLaunchSurface } from '#shared/agent-launch/contracts/agent-launch-surface'
+import { isNativeChatSupportedAgent } from '#shared/native-chat/native-chat-agent-support'
+import {
+  decodeDeviceStoreValue,
+  encodeDeviceStoreValue
+} from '../device-store/device-store-value-codec'
+import { draftStoreKey } from '../drafts/durable-draft-rows'
+import { readPageDeviceStore } from '../mobile-web-shell/bridge/page-storage/page-device-store'
 import { PAGE_STORAGE_MAX_VALUE_CHARS } from '../mobile-web-shell/page-storage/page-storage-keys'
 
 export type MobileSessionView = 'terminal' | 'chat'
@@ -16,7 +22,7 @@ export const DEFAULT_SESSION_VIEW: MobileSessionView = 'terminal'
 let defaultViewWriteBarrier = Promise.resolve()
 const overrideUpdateBarriers = new Map<string, Promise<void>>()
 
-function sessionViewOverridesKey(hostId: string, worktreeId: string): string {
+export function sessionViewOverridesKey(hostId: string, worktreeId: string): string {
   return `${NATIVE_CHAT_TABS_PREFIX}${encodeURIComponent(hostId)}:${encodeURIComponent(worktreeId)}`
 }
 
@@ -85,8 +91,14 @@ export function saveNewAgentSurface(surface: AgentLaunchSurface | null): Promise
   return enqueueDefaultViewWrite(() => persistMirrored(NEW_AGENT_SURFACE_KEY, surface))
 }
 
+/** What Settings shows and the launcher starts; a CLI pick in the New Tab sheet alone doesn't undo Chat UI. */
+export async function loadPhoneAgentSurface(): Promise<AgentLaunchSurface | null> {
+  const picked = await loadNewAgentSurface()
+  return (await loadDefaultSessionView()) === 'chat' ? 'chat' : picked
+}
+
 export async function loadSettingsDefaultSessionView(): Promise<MobileSessionView> {
-  return (await loadNewAgentSurface()) ?? loadDefaultSessionView()
+  return (await loadPhoneAgentSurface()) ?? DEFAULT_SESSION_VIEW
 }
 
 export function saveSettingsDefaultSessionView(view: MobileSessionView): Promise<void> {
@@ -101,42 +113,65 @@ export type SessionViewOverridesPreference = {
   loaded: boolean
 }
 
+// Home's page can't reach `sessionViewOverridesKey`, so pages also keep the choices in the computer's own row.
+function sessionViewRow(hostId: string, worktreeId: string) {
+  const store = readPageDeviceStore(hostId)
+  return store?.available() ? { store, key: draftStoreKey('sessionView', worktreeId, '') } : null
+}
+
 async function readSessionViewOverridesStorage(
-  key: string
-): Promise<SessionViewOverridesPreference> {
-  let raw: string | null
+  hostId: string,
+  worktreeId: string
+): Promise<SessionViewOverridesPreference & { row?: 'held' | 'empty' | 'unread' }> {
+  const row = sessionViewRow(hostId, worktreeId)
   try {
-    raw = await AsyncStorage.getItem(key)
+    const [raw, kept] = await Promise.all([
+      AsyncStorage.getItem(sessionViewOverridesKey(hostId, worktreeId)),
+      row?.store.read('draft', [row.key])
+    ])
+    const stored = kept?.status === 'ok' ? kept.values[0] : null
+    const value = stored ? decodeDeviceStoreValue(stored) : null
+    const overrides = parseSessionViewOverrides(raw)
+    // Re-inserted, so the row's order stays the order the choices were made in.
+    for (const [tabId, view] of parseSessionViewOverrides(typeof value === 'string' ? value : '')) {
+      overrides.delete(tabId)
+      overrides.set(tabId, view)
+    }
+    const state = kept?.status === 'unavailable' ? 'unread' : value === null ? 'empty' : 'held'
+    // Home's page has the row alone, so there an unreadable one is not an empty one.
+    const loaded = state !== 'unread' || row?.store.followOtherPages === undefined
+    return { overrides, loaded, row: state }
   } catch {
     return { overrides: new Map(), loaded: false }
   }
+}
+
+export function parseSessionViewOverrides(
+  raw: string | null | undefined
+): Map<string, MobileSessionView> {
   if (!raw) {
-    return { overrides: new Map(), loaded: true }
+    return new Map()
   }
   let parsed: unknown
   try {
     parsed = JSON.parse(raw) as unknown
   } catch {
-    return { overrides: new Map(), loaded: true }
+    return new Map()
   }
   if (Array.isArray(parsed)) {
-    return {
-      overrides: new Map(
-        parsed
-          .filter((id): id is string => typeof id === 'string')
-          .map((id) => [id, 'chat' as const])
-      ),
-      loaded: true
-    }
+    return new Map(
+      parsed.filter((id): id is string => typeof id === 'string').map((id) => [id, 'chat' as const])
+    )
   }
   if (parsed && typeof parsed === 'object') {
-    const entries = Object.entries(parsed as Record<string, unknown>).filter(
-      (entry): entry is [string, MobileSessionView] =>
-        entry[1] === 'terminal' || entry[1] === 'chat'
+    return new Map(
+      Object.entries(parsed as Record<string, unknown>).filter(
+        (entry): entry is [string, MobileSessionView] =>
+          entry[1] === 'terminal' || entry[1] === 'chat'
+      )
     )
-    return { overrides: new Map(entries), loaded: true }
   }
-  return { overrides: new Map(), loaded: true }
+  return new Map()
 }
 
 // Closed tabs never clear their entries, so the oldest choices go first to stay under the page-storage cap.
@@ -172,7 +207,7 @@ export async function readSessionViewOverridesPreference(
 ): Promise<SessionViewOverridesPreference> {
   const key = sessionViewOverridesKey(hostId, worktreeId)
   await overrideUpdateBarriers.get(key)
-  return readSessionViewOverridesStorage(key)
+  return readSessionViewOverridesStorage(hostId, worktreeId)
 }
 
 // Apply one mutation without replacing another mount’s sibling overrides.
@@ -185,12 +220,22 @@ export async function updateSessionViewOverride(
   const key = sessionViewOverridesKey(hostId, worktreeId)
   const previous = overrideUpdateBarriers.get(key) ?? Promise.resolve()
   const update = previous.then(async () => {
-    const current = await readSessionViewOverridesStorage(key)
+    const current = await readSessionViewOverridesStorage(hostId, worktreeId)
     // Read failure must not replace saved siblings with a partial map containing only this tab.
     if (!current.loaded) {
       throw new Error('Session view overrides could not be read')
     }
-    await persistMirrored(key, boundedSessionViewOverrides(current.overrides, tabId, view))
+    const value = boundedSessionViewOverrides(current.overrides, tabId, view)
+    // An unread row may hold choices missing here, so it is left alone.
+    const row = current.row === 'unread' ? null : sessionViewRow(hostId, worktreeId)
+    const [stored, kept] = await Promise.all([
+      persistMirroredReadBack(key, value),
+      row?.store.write('draft', [{ key: row.key, value: encodeDeviceStoreValue(value) }])
+    ])
+    // A row left as it was would win over this choice at the next read.
+    if (kept?.written === false && (stored !== value || current.row === 'held')) {
+      throw new Error('Session view override could not be saved')
+    }
   })
   const barrier = update.catch(() => undefined)
   overrideUpdateBarriers.set(key, barrier)

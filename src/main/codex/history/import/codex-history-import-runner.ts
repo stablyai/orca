@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { isCodexHistorySharedAcrossAccounts } from '../../../codex-accounts/runtime-home/routing/codex-history-sharing'
 import {
   getOrcaUserDataPath,

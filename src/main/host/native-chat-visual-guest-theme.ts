@@ -10,7 +10,7 @@ import {
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { nativeChatScratchRootFor } from '../native-chat/conversation-files/native-chat-scratch-folder'
 import { getLoadedBrowserHub } from '../browser/hub/browser-hub-loader'
-import { isNativeChatVisualGuestLocation } from '../native-chat/conversation-files/native-chat-visual-guest-location'
+import { isNativeChatVisualGuestLocation } from '../browser/document-preview/native-chat-visual-guest-location'
 
 type HostThemeState = {
   theme: NativeChatVisualGuestTheme | null

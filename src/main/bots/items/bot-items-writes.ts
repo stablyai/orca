@@ -2,8 +2,8 @@
 // bot that made one with `--for`; the rest only on open ones), any agent linking its own work to any
 // open item, and a bot or the owner handing an item to someone else.
 import type SyncDatabase from '../../sqlite/sync-database'
-import { isOpenBotItemStatus, type BotItemCommentImage } from '../../../shared/bots/items/bot-items'
-import type { BotRequestAsker } from '../../../shared/bots/access/bot-acts-for'
+import { isOpenBotItemStatus, type BotItemCommentImage } from '#shared/bots/items/bot-items'
+import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import { BotItemError } from './bot-item-error'
 import { botItemStillAsks } from './bot-item-still-asks'
 import { assertBotItemVersion } from './bot-items-edits'
@@ -21,7 +21,7 @@ import {
   type BotItemOwnerActor,
   type BotItemWriteOutcome
 } from './bot-items-input'
-import type { ItemWaitFacts } from '../../../shared/automations/item-wait-events'
+import type { ItemWaitFacts } from '#shared/automations/item-wait-events'
 import { reassignEventData, relativeFileLinkResolutions } from './bot-items-rows'
 import type { BotItemReassignOptions, BotItemReassignTarget } from './bot-items-schema'
 import type { BotItemSteps } from './bot-item-steps'
@@ -94,7 +94,7 @@ export class BotItemsWrites {
       const item = this.tables.requireItem(uid)
       this.tables.requireOwnerWrite(item, actor)
       assertCheckedLinksUnchanged(item, this.tables.links(item.uid), options?.checkedLinks)
-      this.steps.writeStatus(uid, to, null, actor, now, closeNote)
+      const advice = this.steps.writeStatus(uid, to, null, actor, now, closeNote)
       const data = {
         from: item.status,
         to,
@@ -104,7 +104,8 @@ export class BotItemsWrites {
         ...(actsFor ? { actsFor } : {})
       }
       const mail = mailsItemChat(item, actor)
-      return { uid, eventId: this.transactions.appendEvent(uid, 'status', actor, data, mail, now) }
+      const eventId = this.transactions.appendEvent(uid, 'status', actor, data, mail, now)
+      return { uid, eventId, ...(advice ? { advice } : {}) }
     })
   }
 

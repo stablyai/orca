@@ -66,7 +66,7 @@ export function withCurrentRequestsRetention<
     : state
 }
 
-export function applyCurrentRequestsMarker(
+function applyCurrentRequestsMarker(
   state: AgentSessionCurrentRequestsState,
   marker: AgentSessionCurrentRequestsMarker,
   retainHistory = false
@@ -170,7 +170,7 @@ export function currentRequestsAfterAction(
     : undefined
 }
 
-export type AgentSessionCurrentRequest = AgentJournalRenderItem & {
+type AgentSessionCurrentRequest = AgentJournalRenderItem & {
   body: Extract<AgentJournalRenderItem['body'], { kind: 'approval' | 'question' }>
 }
 

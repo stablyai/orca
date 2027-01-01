@@ -1,12 +1,12 @@
-import type { BotItem } from '../../src/shared/bots/items/bot-items'
+import type { BotItem } from '#shared/bots/items/bot-items'
 import {
   BOTS_ITEMS_RUNTIME_CAPABILITY,
   BOTS_MOBILE_RUNTIME_CAPABILITY
-} from '../../src/shared/bot-runtime-capabilities'
+} from '#shared/bot-runtime-capabilities'
 import {
   MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION,
   RUNTIME_PROTOCOL_VERSION
-} from '../../src/shared/remote-runtime/protocol/protocol-version'
+} from '#shared/remote-runtime/protocol/protocol-version'
 import type { RpcRequest, RpcResponse } from './mock-server-rpc-handlers'
 
 // The bot's home shows the forked-chats scenario's tabs; the item's chat is another of them.

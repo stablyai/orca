@@ -16,7 +16,7 @@ import {
   type HooksJsonSnapshot
 } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { readTextFileRemote } from '../agent-hooks/installation/remote/hook-text-files-remote'
-import { isPlainRecord } from '../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 // SessionStart clears prompt/tool caches on resume before the next user prompt.
 export const DROID_EVENTS = [

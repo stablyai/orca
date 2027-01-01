@@ -6,6 +6,7 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
 import { BottomDrawer } from '../bottom-drawer/BottomDrawer'
 import { BOTTOM_DRAWER_HIDE_DURATION_MS } from '../bottom-drawer/bottom-drawer-constants'
+import { SheetTopFade } from '../bottom-drawer/sheet-top-fade'
 import { LIST_LEADING_INSET, LIST_ROW_PADDING, ListRow } from '../list/ListGroup'
 import { SheetHeader } from '../nav-bar/SheetHeader'
 
@@ -41,6 +42,7 @@ export function PickerListDrawer<T extends PickerListItem>({
 }: Props<T>) {
   const styles = useThemedStyles(stylesSheet)
   const colorScheme = useMobileColorScheme()
+  const list = useRef<FlatList<T>>(null)
   const [closing, setClosing] = useState(false)
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const drawerVisible = visible && !closing
@@ -87,7 +89,9 @@ export function PickerListDrawer<T extends PickerListItem>({
       <View style={styles.header}>
         <SheetHeader title={title} />
       </View>
+      <SheetTopFade list={list} />
       <FlatList
+        ref={list}
         data={items}
         extraData={colorScheme}
         keyExtractor={(item) => item.id}
@@ -129,7 +133,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   group: {
     backgroundColor: colors.sheetGroup,
-    borderRadius: radii.surface,
+    borderRadius: radii.group,
     overflow: 'hidden',
     maxHeight: 460,
     flexGrow: 0
@@ -146,8 +150,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   separator: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.borderSubtle,
-    marginLeft: LIST_ROW_PADDING
+    backgroundColor: colors.separator,
+    marginLeft: LIST_ROW_PADDING,
+    marginRight: spacing.lg
   },
   separatorIcon: {
     marginLeft: LIST_LEADING_INSET

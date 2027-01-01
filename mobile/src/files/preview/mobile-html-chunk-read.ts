@@ -31,7 +31,7 @@ import {
 
 const BINARY_PROBE_BYTES = 8192
 
-export type MobileHtmlChunkReadResult =
+type MobileHtmlChunkReadResult =
   | { status: 'ready'; content: string; byteLength: number }
   | { status: 'unavailable' }
 

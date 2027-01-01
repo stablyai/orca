@@ -74,6 +74,8 @@ export type BotControllerDependencies = {
   deleteBotAutomations: (botId: string) => Promise<void>
   /** Saved on another agent: its automations that follow it record that agent. */
   botAgentChanged?: (bot: Bot) => void
+  /** Writes down that its chat app logins go; while the bot is being deleted, no new one is let in. */
+  forgetLogins?: (botId: string) => Promise<void>
   /** Takes the bot out of every group room, as removing it from each would. */
   leaveBotGroups?: (botId: string) => Promise<void>
   botsRoot: () => string
@@ -110,7 +112,8 @@ export class BotController {
     this.shareRoles = new BotShareRoles({
       file: deps.shareRolesFile,
       bots: () => this.list(),
-      changed: () => deps.notifyBotsWritten(false)
+      changed: () => deps.notifyBotsWritten(false),
+      ...(deps.accountUserId ? { account: deps.accountUserId } : {})
     })
     this.slackIcons = botSlackIconsOf(this, deps, (work) => this.serialize(work))
     this.avatarUploads = new BotAvatarUploadGate(
@@ -245,6 +248,10 @@ export class BotController {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
       const stored = requireStoredBot(store, botId)
+      // Saving writes its folder again, which may be in the Trash by now.
+      if (stored.deleting) {
+        throw new Error('bot_not_found')
+      }
       const home = await readBotHomePicture(this.deps, stored)
       const updates = typeof edit === 'function' ? edit(home.bot) : edit
       if (updates === null) {
@@ -381,6 +388,16 @@ export class BotController {
     return this.serialize(async () => saveHomePermissionFollowed(this.deps, changes))
   }
 
+  /** For a delete: in the record only and on the disk, as its folder may be another bot's or gone. */
+  setDeleting(botId: string, state: Pick<Bot, 'paused' | 'deleting'>): Promise<void> {
+    return this.serialize(async () => {
+      const store = requireBotStore(this.deps.getStore())
+      store.saveBot({ ...requireStoredBot(store, botId), ...state, updatedAt: Date.now() })
+      this.deps.notifyBotsWritten(false)
+      await persistBotStore(store)
+    })
+  }
+
   /** Its owner's first turn in its Chat is handled, so first-run rules end; a no-op for a bot not in them. */
   endFirstRun(botId: string): Promise<void> {
     return this.serialize(async () => {
@@ -403,6 +420,8 @@ export class BotController {
       if (deleteFolder) {
         await assertBotOwnsHome(this.deps.filesystem, folderPath, botId)
       }
+      // After the checks that refuse a delete; a failure leaves the bot, and its logins, to retry.
+      await this.deps.forgetLogins?.(botId)
       // First, so none starts a run in a workspace being torn down; a failure leaves the bot to retry.
       await this.deps.deleteBotAutomations(botId)
       // Before its workspace goes, so its group turns freeze and a room it anchored moves.

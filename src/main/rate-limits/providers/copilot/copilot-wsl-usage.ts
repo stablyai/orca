@@ -1,7 +1,7 @@
 import type {
   ProviderRateLimits,
   RateLimitRuntimeTarget
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { decodeWslBase64Payload } from '../../../codex-accounts/runtime-home/wsl/wsl-codex-auth-batch-reader'
 import { runWslProcess, type WslResult, type WslSpec } from '../../../wsl/execution/wsl-runner'
 import { usageReadError } from '../../service/target-usage-read-error'

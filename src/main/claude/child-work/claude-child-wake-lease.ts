@@ -13,7 +13,7 @@ type Wake = { at: number; owner: EndedClaudeTask }
 const monotonicNow = (): number => performance.now()
 
 /** What a wake reaches back into the decoder to undo or confirm. */
-export type ClaudeChildWakeHost = {
+type ClaudeChildWakeHost = {
   /** The ending a wake guesses past, when this owner is a finished agent a task can wake. */
   endedOwner(id: string): EndedClaudeTask | undefined
   /** Show the owner working again while the guess holds. */
@@ -25,7 +25,7 @@ export type ClaudeChildWakeHost = {
 }
 
 /** Wakes by owner id, each with the moment it stops guessing, and the ones already spent. */
-export class ClaudeChildWake {
+class ClaudeChildWake {
   /** In deadline order: every lease is the same length on a clock that never goes back, and a
    *  re-wake moves to the end, so the first entry is always the next to expire. */
   private readonly wakes = new Map<string, Wake>()

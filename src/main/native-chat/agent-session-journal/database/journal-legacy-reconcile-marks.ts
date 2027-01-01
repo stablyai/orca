@@ -51,7 +51,7 @@ export function recordJournalLegacyFailure(
   }
 }
 
-export function failureMessage(error: unknown): string {
+function failureMessage(error: unknown): string {
   return errorMessage(error).slice(0, 500)
 }
 
