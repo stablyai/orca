@@ -287,6 +287,8 @@ it('uses real directory emptiness so an empty mount folder keeps tabs while a si
   }
   if (process.platform !== 'win32' && process.getuid?.() !== 0) {
     try {
+      mkdirSync(join(repo.path, '.git', 'worktrees', 'on-drive'), { recursive: true })
+      record('on-drive', direct)
       chmodSync(mount, 0o111)
       await expect(kept(direct)).resolves.toEqual([])
     } finally {
