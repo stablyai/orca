@@ -109,3 +109,39 @@ it('revives in a tab window only the terminals a failed sleep did stop', async (
   expect(generations).toEqual([1, 0])
   expect(hasWorktreeSleepIntent(WT)).toBe(false)
 })
+
+it('remounts slept tabs on open though a terminal started in the workspace meanwhile', async () => {
+  const sleptTab = makeTab('tab-slept', 'pty-slept', 0)
+  const endedTab = makeTab('tab-ended', 'pty-ended', 1)
+  const startedTab = makeTab('tab-started', null, 2)
+  useAppStore.setState({
+    activeWorktreeId: WT,
+    tabsByWorktree: { [WT]: [sleptTab, endedTab] },
+    ptyIdsByTabId: { [sleptTab.id]: ['pty-slept'], [endedTab.id]: [] }
+  })
+  followWorkspaceSleep({ worktreeId: WT, phase: 'started' }, { keepBrowserTabs: true })
+  // A glance at the workspace before the sleep ends must not use up the remount.
+  useAppStore.getState().setActiveWorktree(WT)
+  useAppStore.getState().setActiveWorktree(null)
+  await followWorkspaceSleep({
+    worktreeId: WT,
+    phase: 'ended',
+    slept: true,
+    stoppedPtyIds: ['pty-slept'],
+    records: null
+  })
+
+  useAppStore.setState({ tabsByWorktree: { [WT]: [sleptTab, endedTab, startedTab] } })
+  // The bind of an agent or CLI terminal already counts as a wake.
+  useAppStore.getState().updateTabPtyId(startedTab.id, 'pty-started')
+  expect(hasWorktreeSleepIntent(WT)).toBe(false)
+  const generations = () => useAppStore.getState().tabsByWorktree[WT]?.map((tab) => tab.generation)
+
+  useAppStore.getState().setActiveWorktree(WT)
+  expect(generations()).toEqual([1, 0, 0])
+
+  // Only the first open after the sleep: a shell that ended later must not start again.
+  useAppStore.getState().setActiveWorktree(null)
+  useAppStore.getState().setActiveWorktree(WT)
+  expect(generations()).toEqual([1, 0, 0])
+})

@@ -60,6 +60,8 @@ export async function inspectRuntimeTerminalProcess(
     foregroundOnly?: boolean
     /** Never start a host that stopped while idle; nothing runs there once it proved its terminals ended. */
     leaveStoppedHost?: boolean
+    /** A person is closing this terminal, so the check waits for a restarting backend. */
+    closing?: boolean
   }
 ): Promise<RuntimeTerminalProcessInspection> {
   const owner = getRemoteRuntimePtyOwner(ptyId)
@@ -111,6 +113,11 @@ export async function inspectRuntimeTerminalProcess(
     }
     throw error
   }
+}
+
+/** Whether an agent in this local terminal waits for its prompt editor, which a restart would end. */
+export async function isPromptEditorOpenInTerminal(ptyId: string): Promise<boolean> {
+  return (await window.api?.pty?.isPromptEditorOpen?.(ptyId).catch(() => false)) ?? false
 }
 
 /**

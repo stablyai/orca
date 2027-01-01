@@ -21,6 +21,7 @@ import type { TerminalRunFactsRegister } from '../lifecycle/terminal-run-facts'
 import type { HeldPromptDrafts } from './held-prompt-drafts'
 
 type AgentPromptPermissionGuardsHost = {
+  catchUpRestoringScreen(ptyId: string): Promise<void> | null
   getActivity(
     handle: string,
     ptyId: string,
@@ -78,6 +79,10 @@ export class AgentPromptPermissionGuards {
       if (waitTextCache) {
         waitTextCache.waitText = undefined
       }
+    }
+    const restoring = options.refuseComposerDraft && this.host.catchUpRestoringScreen(ptyId)
+    if (restoring) {
+      await waitForAgentPromptPromise(restoring, admissionSignal)
     }
     let baseline = this.host.getActivity(handle, ptyId)
     if (needsCatchUp(null, baseline)) {

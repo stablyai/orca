@@ -130,6 +130,8 @@ const FILES_REPAIR_SQL =
   filesRepairSql('jcode_system_reminder_files_version', 'jcode') +
   // OpenCode transcripts indexed before text added for the model only was skipped.
   filesRepairSql('opencode_synthetic_text_files_version', 'opencode') +
+  // Kimi transcripts that joined an interrupted reply to the next one or counted blank replies.
+  filesRepairSql('kimi_interrupted_reply_files_version', 'kimi') +
   // Cursor transcripts whose title retained injected <timestamp>/<user_query> wrappers.
   sessionFilesRepairSql(
     'cursor_metadata_title_files_version',

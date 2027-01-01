@@ -3,7 +3,7 @@ import type { Repo } from '#shared/repository/repo-types'
 import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 
 export type RepoOrderMutationOperations = {
-  state: PersistedState
+  runtime: { readonly state: PersistedState }
   syncProjectHostSetupCompatibilityState: () => void
   scheduleSave: () => void
 }
@@ -12,7 +12,7 @@ export class RepoOrderPersistenceOperations {
   constructor(private readonly operations: RepoOrderMutationOperations) {}
 
   private get state(): PersistedState {
-    return this.operations.state
+    return this.operations.runtime.state
   }
 
   private syncProjectHostSetupCompatibilityState(): void {

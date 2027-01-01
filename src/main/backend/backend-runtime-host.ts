@@ -1,3 +1,4 @@
+import type { BackendRpcDispatch } from '#shared/backend/backend-port-rpc-limits'
 import { setTerminalViewAttributes } from '../runtime/terminal/view/terminal-view-attribute-store'
 import { installBackendMobileHost } from './backend-mobile-host'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
@@ -45,8 +46,7 @@ import { registerBackendIpcRows } from './backend-ipc-rows'
 import { sendBackendHostPush } from './backend-window-broadcast'
 import { installBackendJiraBridge } from './backend-jira-bridge'
 import { createBackendTerminalIpcHost } from './backend-terminal-ipc-host'
-import type { BrowserTabLiveRowFields } from '../browser/guest-lifecycle/manager/browser-tab-live-row-fields'
-import { attachBackendBrowserRows } from './backend-browser-rows'
+import { attachBackendBrowserRows, type BrowserPageRow } from './backend-browser-rows'
 import type { RuntimeBrowserCommandHost } from '../runtime/browser/commands/browser-command-contracts'
 import { createBackendRuntimeControl } from './backend-runtime-control'
 import { setBrowserHostClientProfileResolver } from '../runtime/browser-host/profiles/browser-host-client-profile-metadata'
@@ -60,9 +60,11 @@ import { configureBackendWslHostsGate, createBackendWslStartup } from './backend
 import { setDesktopCoreWslStartup } from '../orcad/profile-state/orcad-profile-state-startup'
 import { startSkillTransactionRecovery } from '../skills/transaction-state/lazy-skill-transaction-startup-recovery'
 import { adoptOrcaRootTraceAtEntry } from '../agent-hooks/installation/orca-root-trace'
+import { initializeSharedCodexServerRollout } from '../codex/app-server/shared-servers/codex-shared-server-rollout'
 import { prepareBackendFirstRunEducation } from '../startup/profile-startup/onboarding-settlement'
 import { prepareNodeTerminalFastPath } from '../runtime/node-terminal-fast-path'
 import { installBackendTelemetry, type BackendTelemetryHost } from './backend-telemetry-host'
+import { profileStateWriterFailureOutcome } from '../persistence/profile-state/writer/profile-state-writer-errors'
 
 export type DesktopBackendRuntimeHost = {
   terminal: ReturnType<typeof createBackendTerminalIpcHost>['direct']
@@ -70,7 +72,8 @@ export type DesktopBackendRuntimeHost = {
     method: string,
     params: unknown,
     signal: AbortSignal,
-    binding?: BackendDocumentBinding
+    binding?: BackendDocumentBinding,
+    ports?: Electron.MessagePortMain[]
   ): Promise<unknown>
   invokeDocument: BackendDocumentOperation
 }
@@ -101,16 +104,19 @@ export async function startDesktopBackendRuntimeHost(args: {
   if (config.orcaRootTrace) {
     adoptOrcaRootTraceAtEntry(config.orcaRootTrace)
   }
-  // Main skips its foundation when the backend owns the core: its WSL steps run at the store load.
-  setDesktopCoreWslStartup(createBackendWslStartup(config.paths.userData, progress))
   // Retain profile-state runtime admission until after Store writers stop (cleanups run in reverse).
   const profileAdmission = acquireProfileStateRuntimeAdmission(config.paths.userData)
   registerCleanup(() => profileAdmission.release())
-  const callHost = (params: BackendRuntimeCoreIpcHostParams, signal?: AbortSignal) =>
+  const callHost = (
+    params: BackendRuntimeCoreIpcHostParams,
+    signal?: AbortSignal,
+    dispatch?: BackendRpcDispatch
+  ) =>
     control.call(
       BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
       params,
-      signal ? AbortSignal.any([signal, abortSignal]) : abortSignal
+      signal ? AbortSignal.any([signal, abortSignal]) : abortSignal,
+      dispatch && { dispatch }
     )
   const environment = getAppEnvironment()
   environment.readDesktopMetrics = async (signal) =>
@@ -118,9 +124,21 @@ export async function startDesktopBackendRuntimeHost(args: {
   registerCleanup(() => {
     delete environment.readDesktopMetrics
   })
-  const notifyHost = async (params: BackendRuntimeCoreIpcHostParams): Promise<void> => {
-    await callHost(params).catch(() => {})
+  const notifyHost = async (
+    params: BackendRuntimeCoreIpcHostParams,
+    dispatch?: BackendRpcDispatch
+  ): Promise<void> => {
+    await callHost(params, undefined, dispatch).catch(() => {})
   }
+  // Main skips its foundation when the backend owns the core: its WSL steps run at the store load.
+  setDesktopCoreWslStartup(
+    createBackendWslStartup(
+      config,
+      progress,
+      callHost,
+      (reason) => void notifyHost({ op: 'restartToFinishMove', reason })
+    )
+  )
   const hostSend = (
     senderId: number | null,
     channel: BackendCoreIpcHostSendChannel,
@@ -137,15 +155,16 @@ export async function startDesktopBackendRuntimeHost(args: {
   const sendToDocument = (
     senderId: number | null,
     channel: BackendCoreIpcHostSendChannel,
-    args: unknown[]
+    args: unknown[],
+    dispatch?: BackendRpcDispatch
   ) => {
     const documentId = senderId === null ? undefined : documentLifecycle.current(senderId)
-    return notifyHost({ op: 'send', senderId, channel, args, documentId })
+    return notifyHost({ op: 'send', senderId, channel, args, documentId }, dispatch)
   }
   const coreIpcHost = createBackendCoreIpcHost({
     push: (senderId, channel, args) => documentLifecycle.push(senderId, channel, args),
-    sendToRenderer: (senderId, channel, sendArgs) =>
-      sendBackendHostPush(sendToDocument, senderId, channel, sendArgs)
+    sendToRenderer: (senderId, channel, sendArgs, dispatch) =>
+      sendBackendHostPush(sendToDocument, senderId, channel, sendArgs, dispatch)
   })
   registerCleanup(() => coreIpcHost.dispose())
   const appearance = createBackendAppearance(
@@ -156,7 +175,7 @@ export async function startDesktopBackendRuntimeHost(args: {
     setTerminalViewAttributes(config.terminalViewAttributes)
   }
   const terminalIpcHost = createBackendTerminalIpcHost(
-    createBackendNoticeSurface(notifyHost, (signal) =>
+    createBackendNoticeSurface(callHost, (signal) =>
       control.call(
         BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
         { op: 'desktopAway' },
@@ -187,7 +206,7 @@ export async function startDesktopBackendRuntimeHost(args: {
   })
   const mobile = installBackendMobileHost({ callHost, notifyHost, hostSend, registerCleanup })
   const backendBrowser = prepareDesktopBackendBrowserHost(registerCleanup)
-  const liveBrowserPages = new Map<string, BrowserTabLiveRowFields>()
+  const liveBrowserPages = new Map<string, BrowserPageRow>()
   let browserHost: RuntimeBrowserCommandHost | undefined
   setRuntimeBrowserCommandsFactory(
     (host) => {
@@ -205,7 +224,7 @@ export async function startDesktopBackendRuntimeHost(args: {
       supervised: true,
       desktopProfile: true,
       ...mobile,
-      callPluginDesktop: (action) => callHost({ op: 'plugin', action }),
+      callPluginDesktop: (action, signal) => callHost({ op: 'plugin', action }, signal),
       windowRestoresTerminals: config.windowRestoresTerminals,
       pluginShortcuts: config.pluginShortcuts,
       onRuntimeRpcStartFailure(failure) {
@@ -220,8 +239,13 @@ export async function startDesktopBackendRuntimeHost(args: {
             }
           : undefined,
       relayNetwork: () => httpClient?.relayNetwork,
-      openBrowser: async (url, consoleOrigin) => {
-        await callHost({ op: 'openExternal', url, consoleOrigin })
+      browsers: {
+        async openAccount(url, consoleOrigin) {
+          await callHost({ op: 'openExternal', url, consoleOrigin })
+        },
+        async openSignIn(url) {
+          await callHost({ op: 'openSignInPage', url })
+        }
       },
       hasSavedTabWindows: config.windowRestore?.records.some((record) => record.kind === 'tab'),
       desktopTerminal: { ...terminalIpcHost.desktopTerminal, systemAppearance: appearance },
@@ -278,13 +302,25 @@ export async function startDesktopBackendRuntimeHost(args: {
         setNetworkProxySettingsSource(() => store.getSettings())
         registerCleanup(() => setNetworkProxySettingsSource(null))
         // Publishes the saved proxy before telemetry or hooks can emit; main waits for this per backend run.
-        httpClient = installBackendHttpClient(store, callHost, args.desktopRequest, abortSignal)
+        httpClient = installBackendHttpClient(
+          store,
+          callHost,
+          args.desktopRequest,
+          abortSignal,
+          control
+        )
         registerCleanup(httpClient.dispose)
         // First desktop callback after store load, before worktree recovery can launch Git.
         if (process.platform === 'win32') {
           registerCleanup(await installBackendWindowsGitEnvironment(store, config.isPackaged))
         }
-        await prepareBackendFirstRunEducation(store, config)
+        await Promise.all([
+          prepareBackendFirstRunEducation(store, config),
+          initializeSharedCodexServerRollout(
+            config.build,
+            store.getSettings().telemetry?.installId ?? null
+          )
+        ])
         backendTelemetry = installBackendTelemetry({
           config,
           store,
@@ -304,6 +340,14 @@ export async function startDesktopBackendRuntimeHost(args: {
       onPersistenceSaveDelayChanged: (delayed) => {
         profileSaveDelayed = delayed
         void notifyHost({ op: 'profileSaveDelay', delayed })
+      },
+      onPersistenceFailure: (error) => {
+        console.error('[persistence] Saving has stopped. Restart Orca before continuing.', error)
+        void notifyHost({
+          op: 'profileSaveFailure',
+          message: error.message,
+          outcome: profileStateWriterFailureOutcome(error)
+        })
       },
       runQuitHandlers,
       onProgress: progress,
@@ -371,10 +415,16 @@ export async function startDesktopBackendRuntimeHost(args: {
       runtime,
       store,
       callHost,
-      coreIpcHost
+      coreIpcHost,
+      (sender, channel, args) => {
+        void coreIpcHost
+          .invoke({ channel, senderId: sender.id, args }, abortSignal, sender)
+          .catch(() => {})
+      }
     ),
     ...createBackendRuntimeControl({
       incarnation: args.incarnation,
+      userDataPath: config.paths.userData,
       plugins: activatedServices.plugins,
       control,
       store,

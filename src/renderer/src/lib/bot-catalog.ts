@@ -11,6 +11,8 @@ import {
   type BotTakeOverParams,
   type BotUpdateParams
 } from '../../../shared/rpc-contract/bots-params'
+import type { BotDeleted, BotDeletePlan } from '#shared/bots/deletion/bot-delete-plan'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { BotConnectionChange } from '#shared/rpc-contract/bots-connector-setup-params'
 import type { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { callRememberedRuntimeWrite } from '@/runtime/rpc/calls/remembered-runtime-write'
@@ -33,6 +35,7 @@ import {
   readBotHostConnectorStatus,
   readConnectorNeedsSignIn,
   type BotHostConnectorStatus,
+  readBotsListedOrPending,
   readHasBot,
   readHasSyncedBot,
   readBotHostIds,
@@ -135,6 +138,15 @@ export function useHasSyncedConnectorBot(enabled: boolean): boolean {
 export function useHasListedBot(enabled: boolean): boolean {
   const read = enabled ? readHasAnyBot : readFalse
   return useSyncExternalStore(enabled ? subscribeToBotChanges : subscribeToNothing, read, read)
+}
+
+/** `readBotsListedOrPending`, kept current. Passive: starts no listing itself. */
+export function useBotsListedOrPending(): boolean {
+  return useSyncExternalStore(
+    subscribeToBotChanges,
+    readBotsListedOrPending,
+    readBotsListedOrPending
+  )
 }
 
 /** The bots' and groups' homes: the store's, and each away server's kept homes. Other folder
@@ -428,7 +440,17 @@ export { readBotAvatarPng, readBotAvatarUpload, uploadBotAvatar } from './bot-av
 export const deleteBot = async (
   bot: BotRef,
   params: Omit<BotDeleteParams, 'botId'> = {}
-): Promise<void> => {
-  await callBotRpc(bot, 'bots.delete', { ...params, botId: bot.id })
+): Promise<BotDeleted> => {
+  const deleted = await callBotRpc(bot, 'bots.delete', { ...params, botId: bot.id })
   await refreshBotHost(bot.hostId)
+  return deleted
 }
+
+/** What a whole delete will do; null on a host that only knows how to keep the folder and chats. */
+export const readBotDeletePlan = (bot: BotRef): Promise<BotDeletePlan | null> =>
+  callBotRpc(bot, 'bots.deletePlan', { botId: bot.id }).catch((error: unknown) => {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_330)) {
+      return null
+    }
+    throw error
+  })

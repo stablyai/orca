@@ -19,7 +19,7 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useRowDeletes } from '../../worktree/catalog/row-deletes'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { MobileHomeData } from '../use-mobile-home-data'
-import { MobileHomeTabEmpty } from '../tabs/MobileHomeTabEmpty'
+import { MobileHomeTabEmpty, MobileHomeTabOffline } from '../tabs/MobileHomeTabEmpty'
 import type { MobileHomeTabTitleState } from '../tabs/MobileHomeTabHeader'
 import { useOrderHold, useStillWhileHeld } from '../tabs/use-list-order-hold'
 import { useWhileActive } from '../tabs/use-while-active'
@@ -237,13 +237,7 @@ export function MobileHomeWorkspaces(props: {
       return waiting ? (
         <MobileStateView loading title={t('homeWorkspaces.loading', 'Loading workspaces…')} />
       ) : (
-        <WorkspacesEmpty
-          title={t('agents.list.noComputerTitle', 'No computer connected')}
-          message={t(
-            'homeWorkspaces.noComputerBody',
-            'Workspaces show up here once a computer connects.'
-          )}
-        />
+        <MobileHomeTabOffline icon={FolderGit2} />
       )
     }
     return listed.activeFilterCount > 0 ? (

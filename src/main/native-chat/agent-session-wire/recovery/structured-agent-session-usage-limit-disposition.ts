@@ -1,3 +1,4 @@
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type {
   HostUsageLimitCut,
   MigratedUsageLimitCutRead,
@@ -46,6 +47,48 @@ export function cutPredatesProviderSwitch(
     cut?.fence !== undefined &&
     cut.fence < record.providerSwitchedAtFence
   )
+}
+
+/** True once a person moved the chat off the model that hit the limit. A one-off message model, a
+ *  reported default or an agent's own change leaves no pick, so mail still waits. */
+export function cutPredatesModelSwitch(
+  record: Pick<AgentSessionRecord, 'options' | 'lastModelPick'> | null | undefined,
+  cut: Pick<HostUsageLimitCut, 'model' | 'turnStartedAt' | 'turnEndedAt'> | null | undefined
+): boolean {
+  const model = record?.options?.model
+  const pick = record?.lastModelPick
+  const since = cut?.turnStartedAt ?? cut?.turnEndedAt
+  return (
+    model !== undefined &&
+    since !== undefined &&
+    pick?.toModel === model &&
+    pick.changedBy.at > since &&
+    model !== (cut?.model ?? pick.fromModel)
+  )
+}
+
+/** A person's model pick gives the scheduled continue one try per chain before the reset, unless the
+ *  limit covers every model or the account's reading shows no room. */
+export function usageLimitContinueReadiness(
+  store: Pick<UsageLimitContinueDeps['host']['store'], 'getRecord'>,
+  holds: UsageLimitAccountHolds,
+  attempts: ReadonlyMap<string, UsageLimitContinueAttempt>,
+  id: string,
+  cut: HostUsageLimitCut & { resetsAt: number },
+  now: number,
+  sweep?: { retryAt: number }
+): ReturnType<UsageLimitAccountHolds['readiness']> {
+  const readiness = holds.readiness(id, cut, now, sweep)
+  return readiness !== 'queue_or_busy' &&
+    !cut.signedOut &&
+    !cut.switchOnly &&
+    cut.chain === 0 &&
+    !attempts.get(id)?.count &&
+    !wholeAccountStillSpent(cut, now) &&
+    !holds.readsSpent(id, now) &&
+    cutPredatesModelSwitch(store.getRecord(id), cut)
+    ? 'ready'
+    : readiness
 }
 
 /** Filters out cuts superseded by an in-chat harness switch. */

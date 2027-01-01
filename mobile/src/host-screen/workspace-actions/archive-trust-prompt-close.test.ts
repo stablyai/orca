@@ -57,6 +57,7 @@ vi.mock('react-native-reanimated', async () => {
   }
   return {
     default: { View: 'View', ScrollView: 'ScrollView' },
+    cubicBezier: () => '',
     Easing: { bezier: () => (value: number) => value },
     ReduceMotion: { Never: 'never' },
     cancelAnimation: () => {},
@@ -100,8 +101,9 @@ vi.mock('lucide-react-native', () => ({
 }))
 vi.mock('../../components/motion/AutoHeight', () => ({ AutoHeight: 'AutoHeight' }))
 vi.mock('../../layout/responsive-layout', () => ({
-  useResponsiveLayout: () => ({ isWideLayout: false, modalMaxWidth: 0 })
+  useWindowLayout: () => ({ isWideLayout: false, modalMaxWidth: 0 })
 }))
+vi.mock('../../layout/nav-rail', () => ({ useNavRail: () => false }))
 vi.mock('../../layout/side-safe-area', () => ({
   useWindowSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 })
 }))
@@ -214,7 +216,7 @@ beforeEach(async () => {
           : null
     })
   })
-  await settle(() => void deletes.handleDeleteWorktree(row))
+  await settle(() => void deletes.handleDeleteWorktree(row, true))
   await reply(0, script('A'))
   await reply(1, { ui: { trustedOrcaHooks: {} } })
   await finishAnimations()

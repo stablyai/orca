@@ -18,8 +18,8 @@ import {
 } from '../../../pty/host-env/codex-home'
 import { closeStartupQueryAuthorityForPty } from '../../../providers/pty/registry'
 import { recordTerminalMcpPaneForSpawn } from '../../../mcp-servers/terminal/terminal-mcp-panes'
-import { commitAttachedPtySize } from '../delivery/attached-pty-size'
-import { ptySizes } from '../delivery/visibility-state'
+import { commitAttachedPtySize } from '../../../pty/delivery/attached-pty-size'
+import { ptySizes } from '../../../pty/delivery/visibility-state'
 import { startGridToRecord } from '../../../runtime/terminal/layout/pane-grid-recording'
 import { rememberPaneKeyForPty } from '../../../pty/pane/key-state'
 import {
@@ -28,7 +28,7 @@ import {
   rendererSerializerReadiness
 } from '../pane/serializer-state'
 import { seedTerminalRestoreRecordsFromSpawnResult } from '../pane/agent-session-owners'
-import { seedResumeLaunchIdentityFromSpawn } from '../pane/resume-launch-identity'
+import { seedResumeLaunchIdentityFromSpawn } from '../../../pty/pane/resume-launch-identity'
 import { track } from '../../../telemetry/client'
 import { recordAgentStartTelemetry } from '../pane/spawn-telemetry'
 import type { PtySpawnOutcome } from './spawn-outcome'

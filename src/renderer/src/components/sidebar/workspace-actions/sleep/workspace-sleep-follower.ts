@@ -13,6 +13,7 @@ import {
   isPaneSleepingInView,
   markPaneSleepingInView,
   markWorktreeSleepIntent,
+  noteTabStoppedBySleep,
   withWorktreeSleepTeardown
 } from '@/lib/workspace/sleep/worktree-sleep-intent'
 import { notePanesPausedInView } from '@/lib/workspace/sleep/move-paused-view'
@@ -34,6 +35,8 @@ type FollowedSleep = {
   selectionBeforeSleep: WorkspaceSelection | null
   /** By tab, the panes this sleep put to sleep in a tab window, which keeps showing them. */
   paneKeysInView: Map<string, string[]>
+  /** The tabs with a live terminal when the sleep started. */
+  liveTabIds: string[]
 }
 
 const followed = new Map<string, FollowedSleep>()
@@ -116,6 +119,9 @@ export function followWorkspaceSleep(
     const selectionBeforeSleep = wasActive ? captureWorkspaceSelection(state) : null
     // Why first: clearing the active workspace unmounts its panes, whose exits must not stamp activity.
     markWorktreeSleepIntent(worktreeId)
+    const liveTabIds = (state.tabsByWorktree[worktreeId] ?? [])
+      .map((tab) => tab.id)
+      .filter((id) => tabHasLivePty(state.ptyIdsByTabId, id))
     const paneKeysInView = staysShown
       ? markRunningTabsSleepingInView(worktreeId)
       : new Map<string, string[]>()
@@ -146,6 +152,7 @@ export function followWorkspaceSleep(
       teardown,
       selectionBeforeSleep,
       paneKeysInView,
+      liveTabIds,
       stopWatchingReopen: staysShown ? () => {} : watchReopenDuringSleep(worktreeId)
     })
     return
@@ -177,6 +184,11 @@ export function followWorkspaceSleep(
           bumpGeneration: true
         })
       })
+    } else {
+      // Opening the workspace later remounts these, even if another terminal is live by then.
+      entry?.liveTabIds
+        .filter((id) => !tabHasLivePty(state.ptyIdsByTabId, id))
+        .forEach(noteTabStoppedBySleep)
     }
     if (!notice.slept) {
       entry?.paneKeysInView.forEach((paneKeys) => paneKeys.forEach(clearPaneSleepingInView))

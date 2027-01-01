@@ -1,5 +1,5 @@
 import { Puzzle } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Collapse } from '@/components/ui/collapse'
@@ -153,7 +153,7 @@ function PromptBody({ request }: { request: BrowserExtensionInstallPromptRequest
             })
           : t('browserExtensions.install.title', 'Add {{name}}?', { name })
 
-  // Why only the body scrolls: the focused approve button must stay visible.
+  // Why only the body scrolls: the approve button must stay visible.
   // Why the bottom padding: the scroll fade covers it, so text is dimmed only while more lies below.
   // Why a Tab stop: without a Details toggle, the keyboard has no other way to scroll the text.
   const needsTabStop = asksAccess && !hasDetails
@@ -267,13 +267,17 @@ export function BrowserExtensionInstallDialogSurface({
   respond: (accepted: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const confirmRef = useRef<HTMLButtonElement | null>(null)
   // Keep the last request on screen while the dialog animates closed.
   const [lastRequest, setLastRequest] = useState(activeRequest)
   if (activeRequest && activeRequest !== lastRequest) {
     setLastRequest(activeRequest)
   }
   const displayed = activeRequest ?? lastRequest
+  const contentRef = useRef<HTMLDivElement>(null)
+  // initialFocus only runs on mount; the next prompt can replace this one in the open dialog.
+  useLayoutEffect(() => {
+    contentRef.current?.focus()
+  }, [displayed?.requestId])
 
   const isInstall = displayed?.kind !== 'uninstall'
   const isPermissionRequest = displayed?.kind === 'permissions'
@@ -282,15 +286,13 @@ export function BrowserExtensionInstallDialogSurface({
   return (
     <Dialog open={activeRequest !== null} onOpenChange={(open) => !open && respond(false)}>
       <DialogContent
+        ref={contentRef}
         surface="security"
         size="form"
-        // Opens by itself with its action focused, so it must never sit behind a z-80 close question.
+        // Opens by itself, so it must never sit behind a z-80 close question.
         className="z-[80] max-h-[calc(100vh-3rem)] grid-rows-[minmax(0,1fr)_auto] sm:max-w-md"
         overlayClassName="z-[80]"
-        onOpenAutoFocus={(event) => {
-          event.preventDefault()
-          confirmRef.current?.focus()
-        }}
+        initialFocus="dialog"
       >
         {displayed ? <PromptBody key={displayed.requestId} request={displayed} /> : null}
 
@@ -310,14 +312,13 @@ export function BrowserExtensionInstallDialogSurface({
               : t('browserExtensions.install.cancel', 'Cancel')}
           </Button>
           {isInstall ? (
-            <Button ref={confirmRef} type="button" disabled={busy} onClick={() => respond(true)}>
+            <Button type="button" disabled={busy} onClick={() => respond(true)}>
               {isPermissionRequest
                 ? t('browserExtensions.permissions.confirm', 'Allow')
                 : t('browserExtensions.install.add', 'Add')}
             </Button>
           ) : (
             <Button
-              ref={confirmRef}
               type="button"
               variant="destructive"
               disabled={busy}
