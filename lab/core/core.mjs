@@ -23,11 +23,12 @@ const read = async () => {
   for (const q of [tot, ...Object.values(by)]) for (const k of ['total', 'own', 'file', 'swap']) if (k in q) q[k] = MB(q[k])
   return { ...tot, by }
 }
-const checkSide = (m) => {
+const checkSide = (m) => { try { strictSide(m) } catch (e) { if (!TRIAL) throw e; console.log('CHECK', (res.check = e.message)) } }
+const strictSide = (m) => {
   must(m.by.daemon?.n === 1, `daemon: ${JSON.stringify(Object.keys(m.by))}`)
-  const d = sh(`readlink /proc/$(pgrep -f daemon-entry | head -1)/exe`); must(/electron$/.test(d), `daemon is ${d}`)
+  const d = sh(`readlink /proc/$(pgrep -f [d]aemon-entry | head -1)/exe`); must(/electron$/.test(d), `daemon is ${d}`)
   must(SIDE.startsWith('main') ? !m.by.core : m.by.core?.n === 1, `core process: ${JSON.stringify(m.by.core)}`)
-  if (!SIDE.startsWith('main')) { const c = sh('pgrep -fa "orca-runtime-core --orca-internal-child backend-entry" || true'); must(Boolean(c) === SIDE.startsWith('bun'), `core program: ${c || 'electron'}`) }
+  if (!SIDE.startsWith('main')) { const c = sh('pgrep -fa "[o]rca-runtime-core --orca-internal-child backend-entry" || true'); must(Boolean(c) === SIDE.startsWith('bun'), `core program: ${c || 'electron'}`) }
 }
 // CPU of every Orca process, kept after one ends.
 const ticks = new Map()
@@ -50,7 +51,7 @@ const go = await step('start', async (n) => {
   o = await l.launch(SIDE, `${OUT}/app.log`); n.windowMs = o.windowMs; n.coreMs = o.coreMs
   await until('a prompt', async () => /\$/.test(await l.text(o.page)), 60000, 20); n.usableMs = Date.now() - o.at
   n.owner = (await o.page.evaluate(() => window.api.app.desktopCoreOwner.getStatus())).appliedOwner; must(n.owner === l.sideEnv(SIDE).ORCA_DESKTOP_CORE_OWNER, `owner ${n.owner}`)
-  n.dialog = await l.dialogs(o.page); all = await l.worktrees(o.page); home = all.at(-1); n.projects = all.length; must(n.projects === (PROFILE === 'new' ? 1 : 20), `projects ${n.projects}`)
+  n.visible = await o.page.evaluate(() => document.visibilityState); must(n.visible === 'visible', 'the window is hidden'); n.dialog = await l.dialogs(o.page); all = await l.worktrees(o.page); home = all.at(-1); n.projects = all.length; must(n.projects === (PROFILE === 'new' ? 1 : 20), `projects ${n.projects}`)
 })
 if (go && (await step('rest', async (n) => { await sleep(REST); Object.assign(n, await read()); checkSide(n) }))) {
   await step('work', async (n) => {

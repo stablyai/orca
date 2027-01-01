@@ -4,7 +4,8 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
-if (process.env.GITHUB_ACTIONS !== 'true') throw new Error('CI only')
+// The window is really shown: a hidden one draws once a second. Only ever on the runner's own virtual display.
+if (process.env.GITHUB_ACTIONS !== 'true' || process.env.DISPLAY !== ':99') throw new Error('CI only')
 export const ROOT = path.resolve(import.meta.dirname, '../..'), LAB = '/home/runner/lab', UD = `${LAB}/cur/ud`, HOME = `${LAB}/cur/home`, REPOS = `${LAB}/repos/wt`, STUB = `${LAB}/stub`
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 export const must = (c, m) => { if (!c) throw new Error(m) }
@@ -27,7 +28,8 @@ export const sideEnv = (side) => ({
   ORCA_DESKTOP_CORE_OWNER: side.startsWith('main') ? 'main' : 'backend',
   // One Bun program per side: what ships today, or the one that also holds the core.
   ORCA_DESKTOP_BUN_AOT_RUNTIME: helperLauncher(side.startsWith('bun') ? CORE : SHIPPED),
-  ...(side.startsWith('bun') ? { ORCA_DESKTOP_BUN_AOT_CORE_RUNTIME: CORE } : {})
+  // Read only by the line the workflow adds: a core on Bun otherwise always starts the daemon from its own program.
+  ...(side.startsWith('bun') ? { ORCA_DESKTOP_BUN_AOT_CORE_RUNTIME: CORE, ORCA_LAB_DAEMON: helperLauncher(CORE) } : {})
 })
 export async function launch(side, log) {
   for (const d of ['.config', '.cache', '.local/share', '.claude', '.codex', 'tmp']) fs.mkdirSync(`${HOME}/${d}`, { recursive: true })
@@ -40,7 +42,7 @@ export async function launch(side, log) {
     env: {
       PATH: `${STUB}:${path.dirname(process.execPath)}:/usr/local/bin:/usr/bin:/bin`, LANG: 'C.UTF-8', SHELL: '/bin/bash', USER: 'runner', DISPLAY: process.env.DISPLAY, HOME, TMPDIR: `${HOME}/tmp`,
       XDG_CONFIG_HOME: `${HOME}/.config`, XDG_CACHE_HOME: `${HOME}/.cache`, XDG_DATA_HOME: `${HOME}/.local/share`, CLAUDE_CONFIG_DIR: `${HOME}/.claude`, CODEX_HOME: `${HOME}/.codex`,
-      NODE_ENV: 'development', ORCA_BACKGROUND_LAUNCH: '1', ORCA_E2E_HEADFUL: '1', ORCA_E2E_USER_DATA_DIR: UD, ORCA_E2E_HOME_DIR: HOME, ORCA_USER_DATA: UD, ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1', ...sideEnv(side)
+      NODE_ENV: 'development', ORCA_E2E_FOREGROUND: '1', ORCA_E2E_USER_DATA_DIR: UD, ORCA_E2E_HOME_DIR: HOME, ORCA_USER_DATA: UD, ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1', ...sideEnv(side)
     }
   })
   const child = app.process()

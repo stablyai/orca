@@ -26,6 +26,9 @@ jobs:
         if: steps.m.outputs.from == ''
         env: { VITE_EXPOSE_STORE: 'true', ORCA_CI_MAIN_SOURCEMAPS: '0' }
         run: |
+          # The one change to the product, in this build only and the same for every side: lets the rig choose the daemon's program.
+          f=src/main/daemon/launch/daemon-launched-child-spawn.ts; l='command: desktopAotRuntime ?? relocatedExecPath ?? process.execPath,'; test "$(grep -cF "$l" $f)" = 1
+          sed -i "s/command: desktopAotRuntime ?? relocatedExecPath ??/command: desktopAotRuntime ?? process.env.ORCA_LAB_DAEMON ?? relocatedExecPath ??/" $f; git diff
           pnpm run build:electron-vite:parallel --mode e2e
           pnpm run build:cli
           pnpm run build:desktop:bun-aot-core --smoke
