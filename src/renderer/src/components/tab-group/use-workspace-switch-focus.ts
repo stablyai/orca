@@ -10,15 +10,19 @@ import { focusFrontPane } from './front-pane-focus'
 export function useWorkspaceSwitchFocus(): void {
   useEffect(() => {
     let frame = 0
+    let previousWorktreeId = useAppStore.getState().activeWorktreeId
     const focusFrontEditor = (): void => {
       const state = useAppStore.getState()
       const { activeWorktreeId } = state
+      // After a switch, a late Markdown editor would take the keyboard from a row clicked meanwhile.
+      const waitForContent = activeWorktreeId === previousWorktreeId
+      previousWorktreeId = activeWorktreeId
       if (!activeWorktreeId || !selectWorkspaceShown(state, activeWorktreeId)) {
         return
       }
       const tab = state.getActiveTab(activeWorktreeId)
       if (tab && isEditorTabContentType(tab.contentType)) {
-        focusFrontPane(activeWorktreeId, null, { waitForContent: true })
+        focusFrontPane(activeWorktreeId, null, { waitForContent })
       }
     }
     const unsubscribe = subscribeAppStoreKeys(['activeWorktreeId', 'activeView'], () => {
