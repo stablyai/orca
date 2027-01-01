@@ -304,7 +304,7 @@ function PdfDocumentViewer({
         <div className="flex items-center gap-1">
           <button
             type="button"
-            className="rounded p-1 hover:bg-accent hover:text-foreground aria-disabled:opacity-50"
+            className="rounded p-1 hover:bg-accent hover:text-foreground aria-disabled:cursor-default aria-disabled:opacity-50"
             onClick={zoomOut}
             aria-disabled={scale <= MIN_SCALE}
             title={t('auto.components.editor.PdfViewer.fa5d096b00', 'Zoom out')}
@@ -321,7 +321,7 @@ function PdfDocumentViewer({
           </button>
           <button
             type="button"
-            className="rounded p-1 hover:bg-accent hover:text-foreground aria-disabled:opacity-50"
+            className="rounded p-1 hover:bg-accent hover:text-foreground aria-disabled:cursor-default aria-disabled:opacity-50"
             onClick={zoomIn}
             aria-disabled={scale >= MAX_SCALE}
             title={t('auto.components.editor.PdfViewer.2b6eb1ccd6', 'Zoom in')}
