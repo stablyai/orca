@@ -2,7 +2,7 @@ import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { agentSessionConversationView } from '../../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { codexProviderHandle } from '../../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -26,6 +26,7 @@ import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-
 import { agentSessionRecordFixture } from '../../../../../native-chat/testing/agent-session-record-test-fixture'
 import { openTestAgentSessionDatabase } from '../../../../agent-session/records/agent-session-record-store-test-harness'
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import { orchestrationReader } from '../../../../orchestration/db/reader-worker/orchestration-reader-client'
 import { structuredMailBatchMessage } from '../../../../orchestration/mailbox/structured-mail/structured-mail-batch'
 import { structuredMailMessage } from '../../../../orchestration/mailbox/structured-mail/structured-mail-source'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
@@ -46,6 +47,7 @@ const OWNER_ACTOR = { kind: 'owner' } as const
 let cleanup: (() => Promise<void>) | null = null
 
 afterEach(async () => {
+  vi.restoreAllMocks()
   const fn = cleanup
   cleanup = null
   setStructuredAgentSessionHost(null)
@@ -251,6 +253,7 @@ async function createRig() {
           }
         },
         orchestration: { getOrchestrationDb: () => mail },
+        commands: { automations: { list: () => [] } },
         chatHost: { ensureStructuredAgentSessionHost: async () => {} },
         mail: {
           notifyMessageArrived: (to: string, type: string) => void wakes.push({ to, type })
@@ -393,6 +396,8 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
     rig.items.close(target, 'done', undefined, SIBLING_ACTOR)
     const [owed] = rig.items.owedMail(0).mails
     expect(await sendBotItemMail(rig.runtime, owed!)).toBe(true)
+    // No worker runs; the reader thread's built entry isn't there in tests.
+    vi.spyOn(orchestrationReader(), 'read').mockResolvedValue([])
     const stoppedIn = async (messageId: string) => {
       const turn: Parameters<typeof readStoppedItem>[1] = {
         botId: BOT_ID,

@@ -3,12 +3,14 @@ import type { AgentMessageSource } from '#shared/agent-session/journal/agent-ses
 import { type BotItem, isBotItemLive } from '#shared/bots/items/bot-items'
 import type { BotAgent } from '#shared/bot-types'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { orchestrationReader } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-client'
 import { botItemTitleInTurn } from '../chats/bot-active-work'
 import { type BotItemAccess, botItemListScope } from './bot-item-access'
 import { isMailToActOn, itemUidsInMail, mailItemUids } from './bot-item-report-fact'
 
-/** Read at most: those with a worker or reminder behind them are told apart only afterwards. */
+/** Read at most: whether a worker or reminder is really behind one is told apart only afterwards. */
 const READ = 48
+const LIVE_WORKERS = 2_000
 
 /** `next`: the longest stopped not among `said`. `again`: of those, what a worker's report since makes new. */
 export type ReadStoppedItem = (said: readonly number[]) => Promise<{
@@ -52,6 +54,12 @@ export const readStoppedItem =
       chatIds,
       said,
       again: mailItemUids(db, turn.from, true),
+      live: [
+        ...(await orchestrationReader().read(db, 'unsettledDispatchChains', {
+          limit: LIVE_WORKERS
+        })),
+        ...runtime.parts.commands.automations.list().flatMap((a) => (a.enabled ? [a.id] : []))
+      ],
       now: Date.now(),
       limit: READ
     })

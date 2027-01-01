@@ -45,6 +45,7 @@ describe('Waiting items', () => {
           chatIds: ['home'],
           said: [],
           again: [],
+          live: [],
           now: 0,
           limit: 9
         })
