@@ -135,13 +135,12 @@ export const worktreeListRowStylesSheet = themedStyleSheet((colors) => ({
   hostBadge: {
     flexShrink: 1
   },
-  // The name gives up its width before the health word truncates.
   hostBadgeText: {
-    flexShrink: 1000,
+    flexShrink: 1,
     maxWidth: 100
   },
   hostHealthText: {
-    flexShrink: 1
+    flexShrink: 0
   },
   lineageToggle: {
     alignSelf: 'flex-start',

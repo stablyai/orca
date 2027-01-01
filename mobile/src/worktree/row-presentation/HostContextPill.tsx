@@ -28,7 +28,7 @@ export function HostContextPill({
       ) : null}
       {/* Why separate Text: the name truncates first so the health word stays readable. */}
       {healthLabel ? (
-        <Text style={[styles.childBadgeText, styles.hostHealthText]} numberOfLines={1}>
+        <Text style={[styles.childBadgeText, styles.hostHealthText]}>
           {label ? `· ${healthLabel}` : healthLabel}
         </Text>
       ) : null}
