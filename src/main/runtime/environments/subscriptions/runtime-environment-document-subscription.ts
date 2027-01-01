@@ -35,15 +35,19 @@ export async function subscribeRuntimeEnvironmentForDocument(
   const setupController = new AbortController()
   const rendererLifetime = document.watchRetirement()
   let closeOperation = (): void => {}
+  const isPending = (): boolean => pendingSubscriptions.get(subscriptionId) === pending
+  const forgetPending = (): void => {
+    if (isPending()) {
+      pendingSubscriptions.delete(subscriptionId)
+    }
+  }
   const pending = {
     ownerWebContentsId: document.hostId,
     environmentId: args.selector,
     close: (): void => {
       setupController.abort()
       rendererLifetime.dispose()
-      if (pendingSubscriptions.get(subscriptionId) === pending) {
-        pendingSubscriptions.delete(subscriptionId)
-      }
+      forgetPending()
       closeOperation()
     }
   }
@@ -101,9 +105,7 @@ export async function subscribeRuntimeEnvironmentForDocument(
     const closeSubscription = (): void => {
       rendererGone = true
       setupController.abort()
-      if (pendingSubscriptions.get(subscriptionId) === pending) {
-        pendingSubscriptions.delete(subscriptionId)
-      }
+      forgetPending()
       const retained = remoteRuntimeSubscriptions.get(subscriptionId) ?? null
       if (retained?.setupController === setupController) {
         remoteRuntimeSubscriptions.delete(subscriptionId)
@@ -139,7 +141,7 @@ export async function subscribeRuntimeEnvironmentForDocument(
           onEvent: (payload) => {
             if (
               rendererGone ||
-              (pendingSubscriptions.get(subscriptionId) !== pending &&
+              (!isPending() &&
                 remoteRuntimeSubscriptions.get(subscriptionId)?.setupController !== setupController)
             ) {
               return
@@ -214,14 +216,12 @@ export async function subscribeRuntimeEnvironmentForDocument(
         relayed ? relayedWslExecutionHost(relayed) : undefined
       )
     } catch (error) {
-      if (pendingSubscriptions.get(subscriptionId) === pending) {
-        pendingSubscriptions.delete(subscriptionId)
-      }
+      forgetPending()
       disposeRendererLifetime()
       throw error
     }
     try {
-      if (pendingSubscriptions.get(subscriptionId) !== pending || setupController.signal.aborted) {
+      if (!isPending() || setupController.signal.aborted) {
         subscription.close()
         return { subscriptionId, requestId: subscription.requestId }
       }
@@ -234,7 +234,7 @@ export async function subscribeRuntimeEnvironmentForDocument(
         subscription
       )
       if (
-        pendingSubscriptions.get(subscriptionId) !== pending ||
+        !isPending() ||
         setupController.signal.aborted ||
         rendererGone ||
         !document.isCurrent() ||
@@ -258,18 +258,14 @@ export async function subscribeRuntimeEnvironmentForDocument(
         }
       })
     } finally {
-      if (pendingSubscriptions.get(subscriptionId) === pending) {
-        pendingSubscriptions.delete(subscriptionId)
-      }
+      forgetPending()
     }
     return { subscriptionId, requestId: subscription.requestId }
   } catch (error) {
     pending.close()
     throw error
   } finally {
-    if (pendingSubscriptions.get(subscriptionId) === pending) {
-      pendingSubscriptions.delete(subscriptionId)
-    }
+    forgetPending()
     if (remoteRuntimeSubscriptions.get(subscriptionId)?.setupController !== setupController) {
       rendererLifetime.dispose()
     }
