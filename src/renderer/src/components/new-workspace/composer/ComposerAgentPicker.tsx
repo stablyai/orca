@@ -4,10 +4,12 @@ import { Settings, Terminal } from 'lucide-react'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { listedAgentIds } from '#shared/agent-launch/picker/agent-launch-picker-listing'
 import { agentPickerEntriesFromRows } from '#shared/agent-launch/picker/agent-launch-picker'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   AGENT_SETTINGS_CHOICE,
   type AgentPickerChoice
 } from '@/components/agent/agent-picker-search-rows'
+import { useComposerCustomChatChoices } from './use-composer-custom-chat-choices'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
 import { useAgentPickerDraftScope } from '@/components/agent/agent-launch-picker-drafts'
 import { withShownTerminalEffort } from '@/components/agent/agent-picker-shown-effort'
@@ -67,12 +69,24 @@ export function ComposerAgentPicker({
   } & Pick<ComponentProps<typeof AgentLaunchPicker>, 'chip' | 'stepEffortRef'>): React.JSX.Element {
   const t = useTranslate()
   const draftScope = useAgentPickerDraftScope(agentSurfaceRows?.contextKey)
+  const customChoices = useComposerCustomChatChoices({
+    agentSurfaceRows,
+    quickAgent: contact ? null : quickAgent,
+    agentPickerDraft,
+    onQuickAgentChange
+  })
+  const customChoice = customChoices.find((choice) => choice.checked)
+  // Memoized like the choices, so the memoized picker keeps its props.
+  const customIcon = React.useMemo(
+    () => customChoice?.iconAt?.(chip ? 12 : 16),
+    [customChoice, chip]
+  )
   const pendingAgents = React.useMemo(
     () =>
       listedAgentIds({
         detected: detectedAgentIds,
         disabled: disabledTuiAgents,
-        kept: quickAgent
+        kept: quickAgent && isTuiAgent(quickAgent) ? quickAgent : undefined
       }),
     [detectedAgentIds, disabledTuiAgents, quickAgent]
   )
@@ -101,23 +115,22 @@ export function ComposerAgentPicker({
   })
   const settingsLabel = t('auto.components.tab.bar.QuickLaunchButton.348a04c1ad', 'Agent settings…')
   const hasSettings = !!onOpenAgentSettings
-  const choices = React.useMemo(
-    () =>
-      hasSettings
-        ? [
-            ...contacts,
-            {
-              id: AGENT_SETTINGS_CHOICE,
-              label: settingsLabel,
-              icon: <Settings className="size-4" />,
-              onSelect: openSettings
-            }
-          ]
-        : contacts.length
-          ? contacts
-          : undefined,
-    [contacts, hasSettings, settingsLabel, openSettings]
-  )
+  const choices = React.useMemo(() => {
+    const base = [...contacts, ...customChoices]
+    return hasSettings
+      ? [
+          ...base,
+          {
+            id: AGENT_SETTINGS_CHOICE,
+            label: settingsLabel,
+            icon: <Settings className="size-4" />,
+            onSelect: openSettings
+          }
+        ]
+      : base.length
+        ? base
+        : undefined
+  }, [contacts, customChoices, hasSettings, settingsLabel, openSettings])
   const close = useLatestHandler((event: Event) => {
     if (!opensSettings.current && onPicked) {
       event.preventDefault()
@@ -134,7 +147,7 @@ export function ComposerAgentPicker({
     Parameters<ComponentProps<typeof AgentLaunchPicker>['onPick']>,
     void
   >((agent, picked, entry) => {
-    const draft = chip && picked && entry ? withShownTerminalEffort(entry, picked) : picked
+    const draft = picked && entry ? withShownTerminalEffort(entry, picked) : picked
     onQuickAgentChange(agent, draft?.surface, draft, entry)
   })
   const create = useLatestHandler(onCreate)
@@ -160,7 +173,10 @@ export function ComposerAgentPicker({
       emptyLabel={t('auto.components.agent.AgentCombobox.986f946354', 'Blank Terminal')}
       defaultAgent={contact ? undefined : defaultTuiAgent}
       onSetDefault={contact ? undefined : onSetDefaultAgent}
-      triggerIcon={contact?.picture ?? (chip && quickAgent === null ? terminalIcon : undefined)}
+      triggerIcon={
+        contact?.picture ?? customIcon ?? (chip && quickAgent === null ? terminalIcon : undefined)
+      }
+      triggerNamesAgent={!contact && customIcon !== undefined}
       choices={choices}
       onCloseAutoFocus={onPicked ? close : undefined}
       onSelectBlankTerminal={blank}

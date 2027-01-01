@@ -20,7 +20,7 @@ type OlderReleasesInFlightResult =
   | { kind: 'ok'; tags: DatedReleaseTag[]; exhaustive: boolean }
   | { kind: 'error'; codedFailure?: UpdaterCodedMessage }
 
-export type OlderReleaseTagsResult = {
+type OlderReleaseTagsResult = {
   tags: DatedReleaseTag[] | null
   codedFailure?: UpdaterCodedMessage
 }
@@ -34,7 +34,7 @@ export type DatedReleaseTag = {
   releasedAt: number | null
 }
 
-export type HeldRelease = DatedReleaseTag
+type HeldRelease = DatedReleaseTag
 
 export type ReleaseDelayResult = {
   /** Newest newer release still inside the delay window. */
@@ -139,7 +139,10 @@ export async function fetchOlderReleaseTagsWithStatus(
   }
   const targetPlatform = options.platform ?? process.platform
   const targetArch = targetPlatform === process.platform ? process.arch : undefined
-  const cacheKey = `${targetPlatform}\0${targetArch ?? ''}\0${options.requiredAsset ?? ''}`
+  // An explicit requiredAsset identifies the exact manifest/checksums file, so fleets sharing it share one history walk.
+  const cacheKey = options.requiredAsset
+    ? `${targetPlatform}\0\0${options.requiredAsset}`
+    : `${targetPlatform}\0${targetArch ?? ''}\0`
   for (;;) {
     const cached = olderReleasesCache.get(cacheKey)
     if (cached && cached.expiresAt > now && (cached.exhaustive || settlesDelay(cached.tags))) {

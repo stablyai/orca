@@ -15,6 +15,9 @@ export const LOCAL_PATH_CHAR = String.raw`[\p{L}\p{N}\p{M}._~\-/%+@\\()[\]\u30FB
 export const LOCAL_PATH_FOLDER_MARK = String.raw`(?:(?<=[\\/]\[{1,2}\w+)=(?=\w+\]{1,2}[\\/])|(?<=[\\/])\{-\$\w+\}(?=[\\/.])|(?<=[\\/][CFJQ])#(?=[\\/]))`
 export const LOCAL_PATH_LOCATION = String.raw`(?::\d+(?::\d+)?(?:${PROSE_LINE_RANGE_END})?)?(?:${TERMINAL_LINE_HASH_FRAGMENT})?`
 
+export const FILENAME_PATTERN =
+  /\.[\p{L}\p{N}][\p{L}\p{N}\p{M}_+-]*(?::\d+(?:-\d+(?::\d+)?|:\d+(?:-\d+(?::\d+)?)?)?)?[.,;:!?]*$/u
+
 export type DetectedTerminalFileLinkRange = {
   startIndex: number
   endIndex: number

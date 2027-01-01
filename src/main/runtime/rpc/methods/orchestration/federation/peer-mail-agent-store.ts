@@ -1,6 +1,7 @@
 import type { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { PeerMailDeliverParams } from '#shared/rpc-contract/orchestration/orchestration-peer-mail-params'
+import type { BotRequestPerson } from '#shared/bots/access/bot-acts-for'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { resolveOrchestrationParty } from '../../../../orchestration/addressing/orchestration-party'
 import { resolveBareOrchestrationRecipient } from '../messaging/recipient-routing'
@@ -32,6 +33,8 @@ export async function storePeerMailForAgent<R>(
     /** The server this Orca dials that opened the conversation, for mail it pulled. */
     environmentId?: string
     senderSnapshot: string | undefined
+    /** The teammate whose share it came over. */
+    teammateAsker?: BotRequestPerson
     /** Whether the resolved recipient may take it; otherwise it is dropped with a warning. */
     admits?: (to: string) => boolean
     /** A reply coming home to this Orca's own asker: see `resolveBareOrchestrationRecipient`. */
@@ -110,6 +113,7 @@ export async function storePeerMailForAgent<R>(
     peerFingerprint: params.peerFingerprint,
     ...(params.environmentId ? { environmentId: params.environmentId } : {}),
     remoteParty: null,
+    ...(params.teammateAsker ? { teammateAsker: params.teammateAsker } : {}),
     message: {
       id: params.messageId,
       from: params.senderLabel,

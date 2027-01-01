@@ -233,7 +233,7 @@ export function PrThreadRow({
           </View>
         ) : atLine ? (
           <View style={styles.markdown}>
-            <PrMarkdown content={root.body} url={root.url} compact />
+            <PrMarkdown content={root.body} imageUrls={root.bodyImageUrls} url={root.url} compact />
           </View>
         ) : preview ? (
           <Text style={styles.body} numberOfLines={BODY_LINES}>
@@ -390,7 +390,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   hairline: {
     position: 'absolute',
     left: PR_COMMENT_TEXT_INSET,
-    right: 0,
+    right: spacing.lg,
     bottom: 0,
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.separator

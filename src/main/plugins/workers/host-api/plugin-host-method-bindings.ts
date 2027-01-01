@@ -74,6 +74,8 @@ export type PluginDesktopFrameServices = {
   ): Promise<boolean>
 }
 
+type MaybePromise<T> = T | Promise<T>
+
 export type PluginHostServices = {
   appearance?: PluginAppearanceService | null
   /** This Orca's own editor settings; absent where no profile is loaded (relay conformance). */
@@ -106,10 +108,16 @@ export type PluginHostServices = {
   secrets: {
     get(
       pluginId: string,
-      key: string
-    ): { ok: true; value: string | null } | { ok: false; error: string }
-    set(pluginId: string, key: string, value: string): { ok: true } | { ok: false; error: string }
-    delete(pluginId: string, key: string): void
+      key: string,
+      scope: PluginHostCallScope
+    ): MaybePromise<{ ok: true; value: string | null } | { ok: false; error: string }>
+    set(
+      pluginId: string,
+      key: string,
+      value: string,
+      scope: PluginHostCallScope
+    ): MaybePromise<{ ok: true } | { ok: false; error: string }>
+    delete(pluginId: string, key: string, scope: PluginHostCallScope): MaybePromise<void>
     protection(): 'os-keyring' | 'unavailable'
   }
   desktop?: PluginDesktopFrameServices | null
@@ -236,18 +244,19 @@ const HANDLERS: Record<PluginHostMethodName, BoundPluginHostMethod> = {
   'storage.keys': bind(api['storage.keys'], async (_params, { pluginId, services }) => ({
     keys: services.storage.keys(pluginId)
   })),
-  'secrets.get': bind(api['secrets.get'], async ({ key }, { pluginId, services }) => {
-    const result = services.secrets.get(pluginId, key)
+  'secrets.get': bind(api['secrets.get'], async ({ key }, { pluginId, services, scope }) => {
+    const result = await services.secrets.get(pluginId, key, scope)
+    scope.assertActive()
     if (!result.ok) {
       throw new Error(result.error)
     }
     return { value: result.value }
   }),
-  'secrets.set': bind(api['secrets.set'], async ({ key, value }, { pluginId, services }) =>
-    okOrThrow(services.secrets.set(pluginId, key, value))
+  'secrets.set': bind(api['secrets.set'], async ({ key, value }, { pluginId, services, scope }) =>
+    okOrThrow(await services.secrets.set(pluginId, key, value, scope))
   ),
-  'secrets.delete': bind(api['secrets.delete'], async ({ key }, { pluginId, services }) => {
-    services.secrets.delete(pluginId, key)
+  'secrets.delete': bind(api['secrets.delete'], async ({ key }, { pluginId, services, scope }) => {
+    await services.secrets.delete(pluginId, key, scope)
     return OK
   }),
   'secrets.protection': bind(api['secrets.protection'], async (_params, { services }) => ({

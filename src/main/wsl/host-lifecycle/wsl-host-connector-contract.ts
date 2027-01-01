@@ -41,8 +41,13 @@ export type WslHostConnector = {
   /** Liveness is deciding whether the distro stopped; its running list may be stale. */
   isSettling(distro: string): boolean
   disconnect(distro: string): Promise<void>
-  /** Ends the host's terminals, orcad and its terminal daemon; never boots a stopped distro. */
-  stopServer(distro: string, environmentId: string): Promise<WslHostServerStop>
+  /** Ends the host's terminals, orcad and its terminal daemon; never boots a stopped distro. A kept
+   *  chat refuses it before anything ends; `toRestart` refuses an unanswered count there too. */
+  stopServer(
+    distro: string,
+    environmentId: string,
+    options?: { toRestart: boolean }
+  ): Promise<WslHostServerStop>
   /** The current name by GUID (a rename) or name; false when gone, null when unreadable. Never boots. */
   resolveDistroName(distro: string, distroId?: string): Promise<string | false | null>
   releaseHolder(distro: string): Promise<void>

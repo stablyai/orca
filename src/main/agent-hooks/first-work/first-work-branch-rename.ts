@@ -94,6 +94,10 @@ export async function maybeAutoRenameBranchOnFirstWork(
   ) {
     return
   }
+  // Not settled: the first agent that works in this workspace still names it.
+  if (deps.isAgentOfOtherWorkspace?.(worktreeId, event)) {
+    return
+  }
   const prompt = namingMessageText(event.prompt ?? '')
   if (!prompt) {
     return

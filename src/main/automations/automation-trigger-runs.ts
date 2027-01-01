@@ -229,7 +229,7 @@ export async function runForEvent(
   }
   if (gate && 'skip' in gate) {
     return await ctx.inLane(automationId, async () => {
-      const automation = takingAutomation(ctx.store, automationId, event)
+      const automation = matchingAutomation(ctx.store, automationId, event)
       const claimed =
         automation?.once && onceClaimed(automation, ctx.store.listAutomationRuns(automationId))
       return automation && !claimed && !eventRun(ctx.store, automationId, event)
@@ -258,14 +258,7 @@ async function admitEvent(
   gate: EventStartGate | undefined
 ): Promise<EventAdmission | null> {
   const automation = takingAutomation(ctx.store, automationId, event)
-  // A wait whose run started (or is retrying a failed start) takes nothing more.
-  const existingRuns = automation?.once ? ctx.store.listAutomationRuns(automationId) : null
-  if (
-    !automation ||
-    (existingRuns &&
-      (onceClaimed(automation, existingRuns) ||
-        onceHasRetryableStartFailure(automation, existingRuns)))
-  ) {
+  if (!automation) {
     return null
   }
   const seen = eventRun(ctx.store, automationId, event)
@@ -304,8 +297,8 @@ async function admitEvent(
   return { run, launch: { automation, target } }
 }
 
-/** The automation, while it takes the event; one from before it existed or became a wait (a source's late resend) starts nothing. */
-export function takingAutomation(
+/** A source's late resend from before the automation existed or became a wait starts nothing. */
+function matchingAutomation(
   store: Pick<Store, 'listAutomations'>,
   automationId: string,
   event: AutomationRunEvent
@@ -316,6 +309,22 @@ export function takingAutomation(
     automation.on?.some((trigger) => trigger.id === event.triggerId)
     ? automation
     : null
+}
+
+/** The automation, while the event may start or be given its work. */
+export function takingAutomation(
+  store: Pick<Store, 'listAutomations' | 'listAutomationRuns'>,
+  automationId: string,
+  event: AutomationRunEvent
+): Automation | null {
+  const automation = matchingAutomation(store, automationId, event)
+  if (!automation?.once) {
+    return automation
+  }
+  const runs = store.listAutomationRuns(automationId)
+  return onceClaimed(automation, runs) || onceHasRetryableStartFailure(automation, runs)
+    ? null
+    : automation
 }
 
 /** The run the source event already reached, if any. */
@@ -341,7 +350,7 @@ async function recordRunInTurn(
   chat: EventInTurn['inTurn']
 ): Promise<AutomationRun | null> {
   return await ctx.inLane(automationId, async () => {
-    const automation = takingAutomation(ctx.store, automationId, event)
+    const automation = matchingAutomation(ctx.store, automationId, event)
     if (!automation || eventRun(ctx.store, automationId, event)) {
       return null
     }

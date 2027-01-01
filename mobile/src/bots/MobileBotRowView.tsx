@@ -169,7 +169,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   divider: {
     position: 'absolute',
     top: 0,
-    right: 0,
+    right: spacing.lg,
     // The title's edge: the row's padding, the face's lane and its gap.
     left: spacing.lg + BOT_LANE + spacing.md,
     height: StyleSheet.hairlineWidth,

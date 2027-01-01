@@ -165,7 +165,10 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     },
     acceptState: (connection) => acceptState(cache.apply(connection)),
     acceptConnectionPath: (connection) => acceptState(cache.applyPath(connection)),
-    acceptBack: back.press,
+    acceptBack: () => {
+      options.onBack?.()
+      back.press()
+    },
     // Only a page booted before its screen, with no init yet, is parked; the shell answers its ready on adoption.
     acceptParked: (pathname) => {
       handshake.stop()

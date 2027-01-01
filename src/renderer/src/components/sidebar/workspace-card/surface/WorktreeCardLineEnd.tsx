@@ -32,8 +32,8 @@ export function WorktreeCardLineEnd({
   const markId = useId()
   const countId = useId()
   const { lineageChildCount, lineageCollapsed, onLineageToggle } = card
-  const fold =
-    !card.windowMarkerOwnerKey && lineageChildCount > 0 && onLineageToggle ? onLineageToggle : null
+  const moved = Boolean(card.windowMarkerOwnerKey)
+  const fold = lineageChildCount > 0 && onLineageToggle ? onLineageToggle : null
   const showCount = fold !== null && lineageCollapsed
   const mark = worktreeLineMark(status)
   const display = useAppStoreKey('botSidebarView', (view) => view.workerDisplay)
@@ -56,16 +56,21 @@ export function WorktreeCardLineEnd({
       ? t('browserTab.pendingPrompt', 'Page is waiting for a response')
       : mark && getWorktreeStatusLabel(mark)
   const foldDescribedBy = [showCount && countId, mark && markId].filter(Boolean).join(' ')
-  // Open in another window: only its end-slot state shows, before the window icon.
-  if (card.windowMarkerOwnerKey && !endMark) {
+  // Open in another window: only its end-slot state and fold arrow show, before the window icon.
+  if (moved && !endMark && !fold) {
     return null
   }
-  const hasState = Boolean(endMark || (status.vmState && status.showStatus) || status.offline)
+  const vmState = !moved && status.showStatus ? status.vmState : null
+  const offline = !moved && status.offline
+  const hasState = Boolean(endMark || vmState || offline)
   const stateShown = hasState && display.status
   // Empty, the slot keeps marks and the fold arrow lined up.
   const time =
-    !card.windowMarkerOwnerKey && (display.timestamp || display.status || fold) ? (
-      <LiveTitleTime exceptions={status.exceptions} at={display.timestamp ? status.at : null} />
+    fold || (!moved && (display.timestamp || display.status)) ? (
+      <LiveTitleTime
+        exceptions={status.exceptions}
+        at={display.timestamp && !moved ? status.at : null}
+      />
     ) : null
   const slotClassName = cn('inline-flex', fold && 'row-end-active:opacity-0')
   return (
@@ -108,18 +113,18 @@ export function WorktreeCardLineEnd({
           <span id={markId} hidden>
             {label}
           </span>
-        ) : status.vmState && status.showStatus ? (
+        ) : vmState ? (
           <WorktreeCardVmStateBadge
-            state={status.vmState}
+            state={vmState}
             failure={status.vmFailure}
             className="size-3.5 p-0"
           />
-        ) : status.offline ? (
+        ) : offline ? (
           <WorktreeCardSlot signal={OFFLINE_SLOT_SIGNAL} now={0} />
         ) : null}
       </span>
       {!stateShown && time ? <span className={slotClassName}>{time}</span> : null}
-      {!stateShown && !time && card.showDeleteQuickAction && !card.windowMarkerOwnerKey ? (
+      {!stateShown && !time && card.showDeleteQuickAction && !moved ? (
         // Keep the delete button's slot reserved so hover does not shift or re-truncate the title.
         <span aria-hidden="true" className="block w-5.5 shrink-0" />
       ) : null}
@@ -128,6 +133,7 @@ export function WorktreeCardLineEnd({
           <BotRowChevron
             fold={{ open: !lineageCollapsed, name: card.visibleCardTitle, onToggle: fold }}
             describedBy={foldDescribedBy || undefined}
+            besideBadge={moved}
           />
         </span>
       ) : null}

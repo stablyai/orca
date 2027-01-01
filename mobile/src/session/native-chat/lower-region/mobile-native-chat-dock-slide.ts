@@ -154,7 +154,8 @@ export function createMobileNativeChatDockSlide(markRows: () => unknown) {
 
   /** Keeps the rows drawn down to the dock's old edge while it rises over them. */
   const extendRows = (scroller: Node | null, by: number): void => {
-    if (scroller instanceof HTMLElement) {
+    // Under glass the rows already run on beneath the dock, by a padding of their own.
+    if (scroller instanceof HTMLElement && !scroller.style.paddingBottom) {
       const { marginBottom, paddingBottom } = scroller.style
       Object.assign(scroller.style, { marginBottom: `${-by}px`, paddingBottom: `${by}px` })
       undo.push(() => Object.assign(scroller.style, { marginBottom, paddingBottom }))

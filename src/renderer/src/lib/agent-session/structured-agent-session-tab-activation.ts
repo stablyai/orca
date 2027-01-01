@@ -4,6 +4,7 @@ import { flashChatPaneRim } from '@/lib/pane-manager/pane-focus/focused-pane-rim
 import { useAppStore } from '@/store/index'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   executionHostIdForStructuredTarget,
@@ -18,7 +19,12 @@ import {
 
 export function findStructuredAgentSessionTab(
   unifiedTabsByWorktree: Readonly<Record<string, readonly Tab[]>>,
-  args: { workspaceId: string; sessionId: string; target?: RuntimeClientTarget }
+  args: {
+    workspaceId: string
+    sessionId: string
+    target?: RuntimeClientTarget
+    executionHostId?: ExecutionHostId
+  }
 ): Tab | null {
   return (
     unifiedTabsByWorktree[args.workspaceId]?.find(
@@ -26,6 +32,9 @@ export function findStructuredAgentSessionTab(
         candidate.worktreeId === args.workspaceId &&
         candidate.contentType === 'agent-session' &&
         candidate.entityId === args.sessionId &&
+        (!args.executionHostId ||
+          structuredAgentSessionOwnerForTab(useAppStore.getState(), candidate) ===
+            args.executionHostId) &&
         (!args.target ||
           structuredAgentSessionOwnerForTab(useAppStore.getState(), candidate) ===
             executionHostIdForStructuredTarget(args.target))

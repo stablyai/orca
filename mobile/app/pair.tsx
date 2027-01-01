@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ActivityIndicator, Linking, Pressable, Text, View } from 'react-native'
+import { ActivityIndicator, Linking, Text, View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { radii, spacing, typography, pressedStyle } from '../src/theme/mobile-theme'
+import { SheetPrimaryButton } from '../src/components/sheets/SheetPrimaryButton'
+import { spacing, typography } from '../src/theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../src/theme/themed-styles'
 import { useMobileColors } from '../src/theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../src/i18n/use-mobile-translation'
@@ -52,13 +53,11 @@ export default function PairRedirectScreen() {
       {missingCode ? (
         <>
           <Text style={styles.errorText}>{t('app.pair.missingCode', 'Missing pairing code')}</Text>
-          <Pressable
-            style={({ pressed }) => [styles.primaryButton, pressed && pressedStyle]}
+          <SheetPrimaryButton
+            wraps
+            label={t('app.pair.backToHome', 'Back to home')}
             onPress={goHome}
-            accessibilityRole="button"
-          >
-            <Text style={styles.primaryButtonText}>{t('app.pair.backToHome', 'Back to home')}</Text>
-          </Pressable>
+          />
         </>
       ) : (
         <ActivityIndicator size="large" color={colors.textSecondary} />
@@ -81,17 +80,5 @@ const stylesSheet = themedStyleSheet((colors) => ({
     lineHeight: 20,
     marginBottom: spacing.xl,
     textAlign: 'center'
-  },
-  primaryButton: {
-    alignItems: 'center',
-    backgroundColor: colors.textPrimary,
-    borderRadius: radii.control,
-    paddingHorizontal: spacing.xl,
-    paddingVertical: spacing.sm + 2
-  },
-  primaryButtonText: {
-    color: colors.bgBase,
-    fontSize: typography.bodySize,
-    fontWeight: '600'
   }
 }))

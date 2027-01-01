@@ -10,7 +10,7 @@ import {
  * paired phone's host lists and the jump palette read the union, so none lists a checkout the
  * create has not adopted yet.
  */
-export class PendingVmCheckoutRegistry {
+class PendingVmCheckoutRegistry {
   private readonly byOwner = new Map<number, PendingVmCheckout[]>()
   private index: PendingVmCheckoutIndex = EMPTY_PENDING_VM_CHECKOUT_INDEX
   private readonly listeners = new Set<() => void>()

@@ -12,6 +12,7 @@ import {
 } from 'react-native'
 import { ChevronLeft, ChevronRight, ImageOff, X } from 'lucide-react-native'
 import { useWindowSafeAreaInsets } from '../../../layout/side-safe-area'
+import { glassSurface } from '../../../components/glass/glass-surface'
 import { feedback, radii, spacing, typography } from '../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
@@ -283,7 +284,7 @@ function ViewerLoading(): React.JSX.Element {
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
+const stylesSheet = themedStyleSheet((colors, scheme) => ({
   viewer: { flex: 1 },
   backdrop: { ...StyleSheet.absoluteFill, backgroundColor: colors.bgBase },
   controls: { ...StyleSheet.absoluteFill },
@@ -309,6 +310,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radii.pill,
-    backgroundColor: colors.bgRaised
+    ...glassSurface('control', scheme, {
+      backgroundColor: colors.sheetGroup,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.composerBorder
+    })
   }
 }))

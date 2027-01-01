@@ -21,7 +21,7 @@ type ContentTabOpen = {
   drawHere: () => string | null
 }
 
-/** False when main is not asked (a paired server owns the workspace's layout); draw as today. */
+/** False when no main is asked (a paired server owns the layout and does not take this command): the caller draws the tab itself. */
 export function openContentTabThroughLayoutOwner(
   state: Parameters<typeof sendLayoutApply>[0],
   open: ContentTabOpen

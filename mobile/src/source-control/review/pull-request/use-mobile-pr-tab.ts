@@ -77,6 +77,8 @@ export type MobilePrCreateSettled = { created: MobilePrCreated | null; committed
 type MobilePrCreated = {
   url: string
   warning: string | null
+  /** One was already open, so none was made. */
+  existing: boolean
   provider: string
   committed: boolean
 }
@@ -175,7 +177,9 @@ export function useMobilePrTab(input: Input) {
     workspaceLabel: launchWorkspaceLabel,
     hostCapabilities,
     hostStatusPending: statusPending,
-    hostStatusReadable: statusReadable
+    hostStatusReadable: statusReadable,
+    branch: gitBranch,
+    prResource: prScope.resource
   })
   const actions = input.shared?.actions ?? ownActions
   const triage = input.shared?.triage ?? ownTriage

@@ -63,7 +63,11 @@ export function AutomationPageBotEditor(props: {
         <View>
           <SheetHeader
             title={t('automations.mobile.editAutomation', 'Edit automation')}
-            leading={{ label: t('automations.mobile.cancel', 'Cancel'), onPress: props.onClose }}
+            leading={{
+              label: t('automations.mobile.cancel', 'Cancel'),
+              symbol: 'close',
+              onPress: props.onClose
+            }}
           />
           {read === 'no-capability' ? (
             <ListGroup>
@@ -83,7 +87,7 @@ export function AutomationPageBotEditor(props: {
               <SettingsNote error>
                 {t(
                   'automations.mobile.hostUnreachable',
-                  'Could not reach this host. Reconnect, then refresh to check its current state.'
+                  "Couldn't reach your computer. Reconnect, then refresh to check."
                 )}
               </SettingsNote>
               <ListGroup>

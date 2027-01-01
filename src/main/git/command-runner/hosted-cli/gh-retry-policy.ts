@@ -10,6 +10,7 @@ export function isTransientGhError(stderr: string): boolean {
     s.includes('http 503') ||
     s.includes('http 504') ||
     s.includes('econnreset') ||
+    s.trimEnd().endsWith(': read: connection reset by peer') ||
     s.includes('etimedout') ||
     s.includes('socket hang up')
   ) {

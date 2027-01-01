@@ -1,9 +1,12 @@
+import { isAbsolute } from 'node:path'
 import {
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
   CLAUDE_USER_CONFIG_DIR_ENV
 } from '#shared/agent-accounts/claude/claude-profile-routing'
 import { CUSTOM_CLI_AGENT_ID_ENV } from '#shared/agent-launch/custom-cli-agents'
+import { expandCustomCliHomeEnv } from '../../pty/host-env/custom-cli-hook-env'
 import { readUserClaudeConfigDirAsSet } from '../profiles/claude-profile-paths'
+import type { ClaudeAccountSelectionTarget } from '../selection/runtime-selection'
 import { applyClaudeLaunchPreparation } from './environment'
 import type { ClaudeRuntimeAuthPreparation } from './runtime-auth-types'
 
@@ -15,8 +18,19 @@ export function paneOverridesClaudeAccount(paneEnv: Record<string, string>): boo
 }
 
 /** A custom CLI agent's own CLAUDE_CONFIG_DIR is the profile the user picked in the launch menu. */
-export function customCliNamesClaudeFolder(paneEnv: Record<string, string> | undefined): boolean {
-  return Boolean(paneEnv?.[CUSTOM_CLI_AGENT_ID_ENV]) && paneOverridesClaudeAccount(paneEnv ?? {})
+export function customCliNamesClaudeFolder(
+  paneEnv: Record<string, string> | undefined,
+  target: ClaudeAccountSelectionTarget
+): boolean {
+  if (!paneEnv?.[CUSTOM_CLI_AGENT_ID_ENV] || !paneOverridesClaudeAccount(paneEnv)) {
+    return false
+  }
+  const isWsl = target.runtime === 'wsl'
+  const childEnv = { ...paneEnv }
+  expandCustomCliHomeEnv(childEnv, isWsl)
+  // Claude would keep its login inside the project if the folder it receives were not absolute.
+  const folder = readUserClaudeConfigDirAsSet(childEnv) ?? ''
+  return isWsl ? folder.startsWith('/') : isAbsolute(folder)
 }
 
 /** What a pane's env must change for a direct Claude start to match the pane's `claude` function. */
