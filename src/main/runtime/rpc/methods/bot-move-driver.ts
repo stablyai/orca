@@ -418,7 +418,14 @@ export async function startBotMove(
   try {
     // An update in between would leave the bot locked.
     let last = await holdChatMoveInstall(botId, () =>
-      driveBotMove(ctx, params, say, cancel.signal, local)
+      // Without the window's connection: what a step holds on to would end with it.
+      driveBotMove(
+        { ...ctx, signal: undefined, connectionId: undefined },
+        params,
+        say,
+        cancel.signal,
+        local
+      )
     )
     releaseChatMoveInstall(botId)
     while ('hear' in last) {

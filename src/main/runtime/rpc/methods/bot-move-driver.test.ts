@@ -430,3 +430,17 @@ it('begins no step of a try that ended while its chats were being copied', async
   expect(asked).toEqual(before)
   expect(asked).not.toContain('lock')
 })
+
+// Every chat's lock would fail, and the move would begin again for ever.
+it('goes on without the window that began it', async () => {
+  const closed = { ...ctx, signal: AbortSignal.abort(), connectionId: 'window' }
+  const step = async (from: RpcContext, asks: BotMoveStep) => {
+    expect([from.signal, from.connectionId]).toEqual([undefined, undefined])
+    return here(from, asks)
+  }
+  const local = { step, chat: async () => ({ reason: 'invalid' as const }) }
+  expect(await startBotMove(closed, params, () => {}, local)).toEqual({
+    result: 'moved',
+    leftOut: []
+  })
+})
