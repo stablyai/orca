@@ -34,8 +34,8 @@ function collectLinkUrls(node: unknown): string[] {
 function resolveChatTree(
   cache: ReturnType<typeof createMobileMarkdownSettledCache>,
   source: string,
-  fileLinkExists: FileLinkExists | undefined,
-  githubRepo: GitHubRepoReference | null = null
+  fileLinkExists?: FileLinkExists,
+  githubRepo?: GitHubRepoReference
 ) {
   const variant = mobileMarkdownSettledVariantKey({
     chatMath: true,
@@ -118,30 +118,30 @@ describe('createMobileMarkdownSettledCache', () => {
   it('reuses >64 KB settled trees and evicts oldest entries under the byte budget', () => {
     const defaultCache = createMobileMarkdownSettledCache()
     const large = `\`\`\`txt\n${'a'.repeat(72_000)}\n\`\`\``
-    const firstLarge = resolveChatTree(defaultCache, large, undefined)
-    expect(resolveChatTree(defaultCache, large, undefined)).toBe(firstLarge)
+    const firstLarge = resolveChatTree(defaultCache, large)
+    expect(resolveChatTree(defaultCache, large)).toBe(firstLarge)
 
     const smallCache = createMobileMarkdownSettledCache({
       maxEntryBytes: 1_500,
       maxLinkedBytes: 1_500,
       maxBaseBytes: 1_500
     })
-    const rootA = resolveChatTree(smallCache, 'alpha 1', undefined)
-    const rootB = resolveChatTree(smallCache, 'alpha 2', undefined)
-    const rootC = resolveChatTree(smallCache, 'alpha 3', undefined)
+    const rootA = resolveChatTree(smallCache, 'alpha 1')
+    const rootB = resolveChatTree(smallCache, 'alpha 2')
+    const rootC = resolveChatTree(smallCache, 'alpha 3')
     const oversized = 'x'.repeat(400)
-    const overFirst = resolveChatTree(smallCache, oversized, undefined)
+    const overFirst = resolveChatTree(smallCache, oversized)
 
-    expect(resolveChatTree(smallCache, 'alpha 2', undefined)).toBe(rootB)
-    expect(resolveChatTree(smallCache, 'alpha 3', undefined)).toBe(rootC)
-    expect(resolveChatTree(smallCache, oversized, undefined)).not.toBe(overFirst)
-    expect(resolveChatTree(smallCache, 'alpha 1', undefined)).not.toBe(rootA)
+    expect(resolveChatTree(smallCache, 'alpha 2')).toBe(rootB)
+    expect(resolveChatTree(smallCache, 'alpha 3')).toBe(rootC)
+    expect(resolveChatTree(smallCache, oversized)).not.toBe(overFirst)
+    expect(resolveChatTree(smallCache, 'alpha 1')).not.toBe(rootA)
   })
 
   it('re-links on async githubRepo and fileLinkExists updates without mutating trees', () => {
     const cache = createMobileMarkdownSettledCache()
     const source = 'Check src/a.ts and #123'
-    const initial = resolveChatTree(cache, source, () => false, null)
+    const initial = resolveChatTree(cache, source, () => false)
     expect(collectLinkUrls(initial)).toEqual([])
 
     const repo: GitHubRepoReference = { owner: 'stablyai', repo: 'orca' }
