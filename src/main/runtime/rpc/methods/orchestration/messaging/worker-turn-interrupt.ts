@@ -3,7 +3,7 @@ import type { OrchestrationSendResult } from '#shared/orchestration/mailbox/orch
 import {
   INTERRUPT_UNAVAILABLE,
   type SendInterruptStatus
-} from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
+} from '#shared/rpc-contract/orchestration/orchestration-params'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { AgentSessionCancelOutcome } from '../../../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-stop'
 import { sendFederatedControlMail } from '../../../../orchestration/legacy-remote-home/send-control-mail'

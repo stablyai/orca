@@ -14,6 +14,7 @@ import { relayIdentityKey } from './authentication/relay-auth-identity'
 import { RelayAuthCoordinator } from './authentication/relay-auth-coordinator'
 import { RelayUnavailableError } from './authentication/relay-readiness'
 import { RelaySessionBroker } from './session-lifecycle/relay-session-broker'
+import type { ProxyLookupSession } from '../../network/electron-default-proxy-session'
 import type { MobileRelayStatusPublisher } from '../../../shared/remote-runtime/relay/mobile-relay-status'
 import type { PairingRelay } from '../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import type {
@@ -32,6 +33,7 @@ type DesktopRelayServiceOptions = {
   userDataPath: string
   appVersion: string
   runtimeRpc: OrcaRuntimeRpcServer
+  proxySession?: ProxyLookupSession
   onStatus: MobileRelayStatusPublisher
 }
 
@@ -85,7 +87,7 @@ export class DesktopRelayService {
           measureRegionDecision: regionPreference.measureRegionDecision,
           onAssignedCellActive: regionPreference.noteAssignedCell,
           onStatus: options.onStatus,
-          ...createRelayNetworkRoutes()
+          ...createRelayNetworkRoutes(options.proxySession)
         })
         void this.flushRevokeOutbox(broker)
         return broker

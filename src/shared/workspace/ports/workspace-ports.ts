@@ -11,7 +11,7 @@ export type WorkspacePortProbe = {
   checkoutPath?: string
 }
 
-export type WorkspacePortAttributionConfidence = 'cwd' | 'command' | 'none'
+type WorkspacePortAttributionConfidence = 'cwd' | 'command' | 'none'
 
 export type WorkspacePortOwner = {
   worktreeId: string

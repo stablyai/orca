@@ -72,6 +72,42 @@ describe('upsertTableSettingsInContent dotted multiline values', () => {
     expect(parseToml(result)).toEqual({ tui: { status_line: ['model'], theme: 'dark' } })
   })
 
+  it('skips only the update that would break or change a multiline inline table', () => {
+    const content = [
+      'model = "gpt-5"',
+      'approval_policy = {',
+      '  granular = { sandbox_approval = true, rules = true, mcp_elicitations = false },',
+      '}',
+      ''
+    ].join('\n')
+    const updates = new Map([
+      ['approval_policy', '"on-request"'],
+      ['model', '"gpt-5.5"']
+    ])
+    expect(upsertPromotedSettingsInContent(content, updates)).toBe(
+      content.replace('"gpt-5"', '"gpt-5.5"')
+    )
+
+    // This edit would still parse, but it would change the model of the profile.
+    const profile = 'profiles.work = {\n  model = "gpt-5-codex"\n}\n'
+    expect(upsertPromotedSettingsInContent(profile, new Map([['model', '"gpt-5.5"']]))).toBe(
+      profile
+    )
+
+    // An unfinished file is already broken, so its settings are still updated in place.
+    const unfinished = content.replace(
+      '\n}\n',
+      '\nsandbox_mode = "read-only"\n[tui]\ntheme = "dark"\n'
+    )
+    const unfinishedUpdates = new Map([
+      ['sandbox_mode', '"workspace-write"'],
+      ['tui.theme', '"light"']
+    ])
+    expect(upsertPromotedSettingsInContent(unfinished, unfinishedUpdates)).toBe(
+      unfinished.replace('"read-only"', '"workspace-write"').replace('"dark"', '"light"')
+    )
+  })
+
   it('skips a root scalar update that would collide with an existing table of the same name', () => {
     const updates = new Map([
       ['model', '"gpt-5.2"'],

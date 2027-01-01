@@ -35,7 +35,7 @@ export function panesRefusedOffline(layouts: readonly PublishedWorkspaceLayout[]
   )
 }
 
-export type HeldPaneReopenPorts = {
+type HeldPaneReopenPorts = {
   /** Main publishes the pane 'held' now. */
   isHeld: (pane: RestoredPane) => boolean
   /** Stops every newer terminal service this build holds for; false while one may still run. */

@@ -1,8 +1,8 @@
 import { constants, open } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import type { EnvironmentDoctorCheck } from '../../shared/workspace-setup/environment-doctor/environment-doctor-types'
+import type { EnvironmentDoctorCheck } from '#shared/workspace-setup/environment-doctor/environment-doctor-types'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
-import { getGitCurrentBranchName } from '../../shared/git/refs/git-current-branch'
+import { getGitCurrentBranchName } from '#shared/git/refs/git-current-branch'
 import {
   check,
   PROBE_TIMEOUT_MS,

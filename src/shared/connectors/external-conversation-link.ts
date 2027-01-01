@@ -15,6 +15,21 @@ export const CONNECTOR_SOURCES = [
 ] as const
 export type ConnectorSource = (typeof CONNECTOR_SOURCES)[number]
 
+/** Chat apps that this computer talks to itself, without the cloud. */
+const LOCAL_CHAT_APP_SOURCES = ['lark', 'telegram', 'imessage', 'plugin'] as const
+export type LocalChatAppSource = (typeof LOCAL_CHAT_APP_SOURCES)[number]
+
+export const isLocalChatAppSource = <Source extends string>(
+  source: Source
+): source is Source & LocalChatAppSource => LOCAL_CHAT_APP_SOURCES.some((each) => each === source)
+
+/** Those of them with groups: threads to leave and mute, and questions answered in words. */
+export const LOCAL_GROUP_CHAT_SOURCES = ['lark', 'telegram', 'plugin'] as const
+export type LocalGroupChatSource = (typeof LOCAL_GROUP_CHAT_SOURCES)[number]
+
+export const isLocalGroupChatSource = (source: string): source is LocalGroupChatSource =>
+  LOCAL_GROUP_CHAT_SOURCES.some((each) => each === source)
+
 /** How agent-facing text names where a conversation comes from. */
 export const CONNECTOR_SOURCE_NAMES: Record<ConnectorSource, string> = {
   slack: 'Slack',
@@ -46,9 +61,7 @@ export function conversationPlaceText(link: {
   return link.source === 'slack' ||
     link.source === 'discord' ||
     link.source === 'teams' ||
-    link.source === 'telegram' ||
-    link.source === 'lark' ||
-    link.source === 'plugin'
+    isLocalGroupChatSource(link.source)
     ? `the ${source} thread in ${link.place}`
     : `${link.place} on ${source}`
 }
@@ -100,6 +113,15 @@ export type ExternalConversationLink = {
   /** Teams only, whose external id doesn't say: a channel's thread, which a bot can leave. */
   teamsChannel?: true
   sessionId: string
+  /** `!compact`s whose end the conversation is still to be told: the message each is in the chat, and
+   *  the delivery Orca's line answers. Main-process data. */
+  compacting?: {
+    messageId: string
+    sessionId: string
+    deliveryId: string
+    account: string
+    bindingId?: string
+  }[]
   agent: BotAgent
   /** The chat's `providerSwitchedAtFence` from the last bot-driven switch; distinguishes manual round-trips. */
   agentSwitchFence?: number

@@ -9,7 +9,7 @@ import { app } from 'electron'
 import {
   WSL_MOVE_PROGRESS_CHANNEL,
   type WslMoveProgressEvent
-} from '../../../shared/wsl-move/wsl-move-driver-types'
+} from '#shared/wsl-move/wsl-move-driver-types'
 import { currentWslMoveOrchestrator } from './wsl-move-orchestrator-start'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { getDaemonHistoryDir } from '../../daemon/launch/daemon-launch-paths'
@@ -19,7 +19,7 @@ import { exportWslMoveManifest } from '../../persistence/moving-wsl-projects/man
 import { runGatedWslMoveDesktopRewritePass } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-desktop-rewrite'
 import { wslMovedChatSource } from '../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import { setWslMoveSavedTextKeeper } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-rewrite-step'
-import type { WslMoveCutover } from '../../../shared/wsl-move/wsl-move-cutover'
+import type { WslMoveCutover } from '#shared/wsl-move/wsl-move-cutover'
 import { keepWslMoveUnsavedEdits } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-unsaved-edits'
 import { ensureWslMoveStartupRegisteredInMain } from '../../persistence/moving-wsl-projects/startup/wsl-move-main-registration'
 import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
@@ -40,7 +40,7 @@ import {
 import { holdsUnsavedText } from '../../persistence/moving-wsl-projects/terminal-state/wsl-move-unsaved-text'
 import { wslMoveOpenableTabs } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-openable-tabs'
 import { wslMoveSessionFocus } from '../../persistence/moving-wsl-projects/terminal-state/wsl-move-session-rewrite'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { scheduleWslMoveRewriteRetry } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-rewrite-retry'
 import { captureWslMoveRestoreHints } from '../../persistence/moving-wsl-projects/terminal-state/wsl-move-restore-hints'
 import {
@@ -166,7 +166,7 @@ export function createWslMoveDriverDeps(
 ): WslMoveDriverDeps {
   const { wslMoveTerminals } = runtime.parts.hostMoves
   const userDataPath = app.getPath('userData')
-  ensureWslMoveStartupRegisteredInMain(userDataPath, store)
+  const browser = ensureWslMoveStartupRegisteredInMain(userDataPath, store)
   const facts: WslMoveGateFactSources = {
     listTerminals: (workspaceIds) => wslMoveTerminals.list(workspaceIds),
     liveSessions: (scope) => listWslMoveLiveSessions(store.getWorkspaceSession(), scope, use),
@@ -223,7 +223,7 @@ export function createWslMoveDriverDeps(
       savedTabs: wslMoveOpenableTabs(store),
       gitDistroOf: (repo) => getWorktreeMirrorDistro(store, repo)
     }),
-    connectHost: (distro) => connectWslMoveHost(userDataPath, distro, hostConnect),
+    connectHost: (distro) => connectWslMoveHost(userDataPath, distro, hostConnect, browser),
     isDistroRegistered: (distro, distroGuid) => isWslDistroRegistered(distro, distroGuid),
     checkDistro: (distro) => checkWslMoveDistroNow(userDataPath, distro),
     exportManifest: (request) => exportWslMoveManifest(store, request),
@@ -309,6 +309,7 @@ export function createWslMoveDriverDeps(
             }
           : slept
       },
+      lateSleepEnds: (workspaceId) => wslMoveTerminals.lateSleepEnds(workspaceId),
       livePtyIds: (workspaceIds) =>
         wslMoveTerminals.list(workspaceIds).map((terminal) => terminal.ptyId),
       terminalName,

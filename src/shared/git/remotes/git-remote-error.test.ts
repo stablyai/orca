@@ -75,6 +75,19 @@ describe('normalizeGitErrorMessage', () => {
       ].join('\n')
     )
   })
+
+  it.each([
+    'Rebasing (1/1)\rerror: custom merge failed\nerror: could not apply 0280d60... needs merge\n',
+    'Rebasing (4/4)\rCould not apply 0280d60... needs merge'
+  ])('keeps the rebase stop line of a conflicted pull: %j', (stderr) => {
+    const error = Object.assign(new Error(`Command failed: git pull\n${stderr}`), {
+      stdout: 'Auto-merging a.txt\nCONFLICT (content): Merge conflict in a.txt\n'
+    })
+
+    expect(normalizeGitErrorMessage(error, 'pull')).toMatch(
+      /^CONFLICT \(content\): Merge conflict in a\.txt\n(?:error: c|C)ould not apply 0280d60\.\.\. needs merge$/
+    )
+  })
 })
 
 describe('gitFetchFailureReason', () => {

@@ -1,7 +1,7 @@
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { retryAgentPickerCatalog } from './agent-launch-picker-acquisition'
-import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
+import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
 
 /** Why the agent's model list is short or missing, with Retry when another read can help. */
 export function AgentPickerCatalogStatus({
@@ -26,7 +26,13 @@ export function AgentPickerCatalogStatus({
           type="button"
           variant="ghost"
           size="xs"
-          onClick={() => retryAgentPickerCatalog(ownerKey, entry.agent)}
+          onClick={() => retryAgentPickerCatalog(ownerKey, entry.agent, true)}
+          // The model list picks its highlighted row on Enter; keep Enter on Retry.
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.stopPropagation()
+            }
+          }}
         >
           {t('agentPicker.retryModels', 'Retry')}
         </Button>

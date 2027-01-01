@@ -11,7 +11,7 @@ export type TerminalQuickCommandScope =
 
 export type TerminalQuickCommandAction = 'terminal-command' | 'agent-prompt'
 
-export type TerminalQuickCommandBase = {
+type TerminalQuickCommandBase = {
   id: string
   label: string
   scope?: TerminalQuickCommandScope

@@ -1,11 +1,11 @@
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import type { WorkspaceIdentity } from '../../../../shared/window-ownership/window-claims'
-import type { WorkspaceShare } from '../../../../shared/window-ownership/window-group-claims'
-import type { EditorDraft } from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import type { LayoutClosedTab } from '../../../../shared/workspace-layout/workspace-layout-model'
-import type { WorkspaceLayoutRecordChange } from '../../../../shared/workspace-layout/published-layout/workspace-layout-records'
-import type { WorkspaceLayoutStreamEvent } from '../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
+import type { WorkspaceShare } from '#shared/window-ownership/window-group-claims'
+import type { EditorDraft } from '#shared/workspace-layout/persistence/workspace-layout-beside'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import type { LayoutClosedTab } from '#shared/workspace-layout/workspace-layout-model'
+import type { WorkspaceLayoutRecordChange } from '#shared/workspace-layout/published-layout/workspace-layout-records'
+import type { WorkspaceLayoutStreamEvent } from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import {
   createWindowDraftSync,
   currentDraftWriteWindowKey,

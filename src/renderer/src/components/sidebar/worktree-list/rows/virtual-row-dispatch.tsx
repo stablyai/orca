@@ -307,7 +307,7 @@ export function renderWorktreeVirtualRow(
 }
 
 /** Paint one continuous backdrop per visible active family so virtual row boundaries never show seams. */
-export function renderActiveFamilyBackdrops(
+function renderActiveFamilyBackdrops(
   ctx: WorktreeVirtualRowContext,
   virtualItems: readonly VirtualItem[]
 ): React.JSX.Element[] | null {

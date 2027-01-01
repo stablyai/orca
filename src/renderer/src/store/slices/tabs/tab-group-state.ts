@@ -1,6 +1,6 @@
-import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { workspaceRootGroupId } from '../../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
+import { workspaceRootGroupId } from '#shared/workspace-layout/persistence/workspace-layout-minted-ids'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import {
   replaceRecordEntries,
   replaceTabBuckets
@@ -171,13 +171,14 @@ export function patchTab(
 export type TabLabelUpdate = {
   tabId: string
   label: string
+  agentSessionAgent?: Tab['agentSessionAgent']
   /** Optional workspace hint to avoid scanning all worktrees. */
   worktreeId?: string
 }
 
 function applyLabelsToWorkspaceTabs(
   tabs: Tab[],
-  labelByTabId: ReadonlyMap<string, string>,
+  updateByTabId: ReadonlyMap<string, TabLabelUpdate>,
   alreadyCloned: boolean,
   matchedTabIds: Set<string>
 ): Tab[] | null {
@@ -185,14 +186,20 @@ function applyLabelsToWorkspaceTabs(
   let changed = false
   for (let i = 0; i < tabs.length; i++) {
     const tab = tabs[i]
-    const nextLabel = labelByTabId.get(tab.id)
-    if (nextLabel === undefined) {
+    const update = updateByTabId.get(tab.id)
+    if (update === undefined) {
       continue
     }
     matchedTabIds.add(tab.id)
-    if (tab.label !== nextLabel) {
+    const nextAgent = update.agentSessionAgent
+    const agentChanged = nextAgent !== undefined && tab.agentSessionAgent !== nextAgent
+    if (tab.label !== update.label || agentChanged) {
       nextTabs ??= tabs.slice()
-      nextTabs[i] = { ...tab, label: nextLabel }
+      nextTabs[i] = {
+        ...tab,
+        label: update.label,
+        ...(agentChanged ? { agentSessionAgent: nextAgent } : {})
+      }
       changed = true
     }
   }
@@ -212,32 +219,33 @@ export function patchTabLabels(
   for (const update of updates) {
     finalByTabId.set(update.tabId, update)
   }
-  const hintedByWorktree = new Map<string, Map<string, string>>()
-  const unresolved = new Map<string, string>()
-  for (const { tabId, label, worktreeId } of finalByTabId.values()) {
+  const hintedByWorktree = new Map<string, Map<string, TabLabelUpdate>>()
+  const unresolved = new Map<string, TabLabelUpdate>()
+  for (const update of finalByTabId.values()) {
+    const { tabId, worktreeId } = update
     if (worktreeId !== undefined && Object.hasOwn(tabsByWorktree, worktreeId)) {
       let bucket = hintedByWorktree.get(worktreeId)
       if (!bucket) {
         bucket = new Map()
         hintedByWorktree.set(worktreeId, bucket)
       }
-      bucket.set(tabId, label)
+      bucket.set(tabId, update)
     } else {
-      unresolved.set(tabId, label)
+      unresolved.set(tabId, update)
     }
   }
   const replacements = new Map<string, Tab[]>()
-  for (const [worktreeId, labelByTabId] of hintedByWorktree) {
+  for (const [worktreeId, updateByTabId] of hintedByWorktree) {
     const tabs = tabsByWorktree[worktreeId] ?? []
     const matchedTabIds = new Set<string>()
-    const nextTabs = applyLabelsToWorkspaceTabs(tabs, labelByTabId, false, matchedTabIds)
+    const nextTabs = applyLabelsToWorkspaceTabs(tabs, updateByTabId, false, matchedTabIds)
     if (nextTabs) {
       replacements.set(worktreeId, nextTabs)
     }
-    if (matchedTabIds.size < labelByTabId.size) {
-      for (const [tabId, label] of labelByTabId) {
+    if (matchedTabIds.size < updateByTabId.size) {
+      for (const [tabId, update] of updateByTabId) {
         if (!matchedTabIds.has(tabId)) {
-          unresolved.set(tabId, label)
+          unresolved.set(tabId, update)
         }
       }
     }

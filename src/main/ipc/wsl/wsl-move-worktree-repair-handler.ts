@@ -22,7 +22,7 @@ import { wslMoveMappedDrivePorts } from './wsl-move-mapped-drive-ports'
 const isDistroRunning = (distro: string): Promise<boolean> =>
   isWslDistroRunning(distro, { startedAfter: performance.now() })
 
-export const WSL_MOVE_WORKTREE_REPAIR_CHANNEL = 'wslMove:repairWindowsGitWorktrees'
+const WSL_MOVE_WORKTREE_REPAIR_CHANNEL = 'wslMove:repairWindowsGitWorktrees'
 
 // Repair rewrites a few small files per worktree; a slow share still finishes well inside this.
 const REPAIR_TIMEOUT_MS = 60_000

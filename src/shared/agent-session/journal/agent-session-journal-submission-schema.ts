@@ -26,6 +26,7 @@ export const AgentJournalSubmissionSchema = lazyZodSchema(() =>
     handedOverAt: z.number().optional(),
     rejection: AgentSessionFailureFactSchema.optional(),
     queuedMessageId: z.string().min(1).optional(),
+    continuesTurnItemId: z.string().min(1).optional(),
     usageLimitContinuation: z
       .object({
         turnItemId: z.string().min(1),

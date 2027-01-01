@@ -1,12 +1,12 @@
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import type { Project, ProjectUpdateArgs } from '../../../../../../shared/project/project-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { Project, ProjectUpdateArgs } from '#shared/project/project-types'
 
 import {
   type LocalWindowsRuntimePreference,
   normalizeGlobalWindowsRuntimeDefault,
   normalizeProjectRuntimePreference
-} from '../../../../../../shared/execution-host/project-runtime-preference'
-import { resolveProjectExecutionRuntime } from '../../../../../../shared/execution-host/project-execution-runtime'
+} from '#shared/execution-host/project-runtime-preference'
+import { resolveProjectExecutionRuntime } from '#shared/execution-host/project-execution-runtime'
 import { useState } from 'react'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
 import { SettingsRow, SettingsSegmentedControl } from '../../form-controls/SettingsFormControls'
@@ -14,7 +14,7 @@ import type { ProjectRuntimeSessionSummary } from './repository-runtime-session-
 import { getRuntimeSessionWarning, hasActiveRuntimeSessions } from './runtime-session-warning'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { projectRuntimeRepairSentence } from '../../../../../../shared/execution-host/project-runtime-repair-message'
+import { projectRuntimeRepairSentence } from '#shared/execution-host/project-runtime-repair-message'
 import {
   projectLeavesWslForGood,
   projectRuntimeChoices,
@@ -170,7 +170,11 @@ export function ProjectWindowsRuntimeSetting({
                 onValueChange={handleDistroChange}
                 disabled={wslCapabilitiesLoading || !wslAvailable}
               >
-                <SelectTrigger size="sm" className="w-full min-w-52">
+                <SelectTrigger
+                  size="sm"
+                  aria-label={t('auto.components.RunTargetCombobox.wslDistro', 'WSL distro')}
+                  className="w-full min-w-52"
+                >
                   <SelectValue
                     placeholder={t(
                       'auto.components.settings.ProjectWindowsRuntimeSetting.selectDistro',

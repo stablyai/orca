@@ -57,6 +57,7 @@ type CodexOpenContext = {
   acquisitions: sessionState.CodexAcquisitionRegistry
   attempt: sessionState.CodexAcquisitionAttempt
   connection: CodexAppServerConnection
+  sharedServer: boolean
   translator: CodexJournalTranslator | null
   dispatchEchoes: CodexDispatchEchoes
   subagentExecutions: CodexSubagentExecutions
@@ -119,6 +120,7 @@ export async function openCodexStructuredSession(
   start.setPrimaryThreadId(threadId)
   attempt.window.appliedSettings.observe(opened)
   const returnedTurns = Array.isArray(opened.thread?.turns) ? opened.thread.turns : []
+  const resumed = launch.resumeThreadId !== null && !opened.supersededThreadId
   const keptRunning = connection.relay?.reattached === true
   const rebuilt = connection.relay?.rebuilt === true
   const leads: KeptCodexHelperLeads = { spawned: new Map(), working: new Map() }
@@ -129,12 +131,7 @@ export async function openCodexStructuredSession(
     assertCurrent: current,
     ...(deps.requestTimeoutMs !== undefined ? { timeoutMs: deps.requestTimeoutMs } : {})
   })
-  if (
-    !keptRunning &&
-    translator &&
-    input.events &&
-    (returnedTurns.length > 0 || (launch.resumeThreadId !== null && !opened.supersededThreadId))
-  ) {
+  if (!keptRunning && translator && input.events && (returnedTurns.length > 0 || resumed)) {
     await waitForPromiseWithSignal(
       catchUp(input.events, threadId, {
         returnedTurns,
@@ -167,9 +164,9 @@ export async function openCodexStructuredSession(
             catchUp(events, threadId, { liveTurns: true, helper, onSpawn, onTurnIds, timeoutMs })
         }
       : undefined
-  // A replacement thread was just started, so it has no turns; Codex refuses to list them.
+  // Even a kept server can start a new thread. Codex can't list turns before its first message.
   const kept: KeptCodexSnapshot =
-    (keptRunning || rebuilt) && translator && !opened.ephemeral && !opened.supersededThreadId
+    (keptRunning || rebuilt) && translator && !opened.ephemeral && resumed
       ? await waitForPromiseWithSignal(
           reopenKeptCodexState({
             connection,
@@ -219,6 +216,8 @@ export async function openCodexStructuredSession(
     connection,
     ...sessionState.codexSessionLifecycle(input.fence, generation, attempt.auth ?? { epoch: 0 }),
     threadId,
+    modelProvider: opened.modelProvider,
+    modelProviderDefaultEndpoint: opened.modelProviderDefaultEndpoint,
     historyMode: opened.historyMode,
     permissions: {
       acquiredMode: input.permissionMode ?? 'ask',
@@ -299,11 +298,15 @@ export async function openCodexStructuredSession(
       ...(suffix ? { codexRolloutSuffix: suffix } : {}),
       ...(opened.supersededThreadId
         ? { resumed: false, supersedesThreadId: opened.supersededThreadId }
-        : { resumed: launch.resumeThreadId !== null }),
+        : { resumed }),
       fence: input.fence,
       linkId: deps.mintLinkId?.(),
       observedAt: deps.now?.() ?? Date.now()
     }),
-    reportedOptions: codexSessionOptions.reportedCodexSessionOptions(session)
+    reportedOptions: codexSessionOptions.reportedCodexSessionOptions(session),
+    // A compaction restores this launch's instructions, but a thread already loaded keeps older ones.
+    ...(!resumed || !(keptRunning || rebuilt || start.sharedServer)
+      ? { promptAfterCompaction: 'opening-or-launch' as const }
+      : {})
   }
 }

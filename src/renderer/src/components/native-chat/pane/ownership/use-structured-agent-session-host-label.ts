@@ -9,7 +9,7 @@ import { useAppStore } from '../../../../store/index'
 import type { AppState } from '../../../../store/types'
 
 /** Return the host’s display name, or null for unnamed paired servers; raw IDs are not names. */
-export function structuredAgentSessionHostLabel(
+function structuredAgentSessionHostLabel(
   state: AppState,
   target: RuntimeClientTarget,
   t: Translate

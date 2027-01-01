@@ -9,22 +9,22 @@ import {
   resolvePaneAgentConversation,
   resolvePaneLastAgentConversation
 } from '../../../lib/agent-session/identity/pane-agent-conversations'
-import type { AiVaultSession } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostScope
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   adoptsCliConversations,
   CLI_CONVERSATION_ADOPTING_AGENTS,
   cliConversationRowsShareAgent,
   hostSupportsCliConversationResume,
   type CliConversationRowAgent
-} from '../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
-import { agentForksConversations } from '../../../../../shared/agent-launch/startup/agent-resume-argv'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
+} from '#shared/agent-session/view/structured-agent-cli-conversation-adoption'
+import { agentForksConversations } from '#shared/agent-launch/startup/agent-resume-argv'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import { workerDispatchHidesChatResume } from '@/lib/agent-session/resume/history/cli-chat-resume-worker-guard'
 import { resolveAiVaultTargetWorkspacePath } from '@/lib/agent-session/resume/history/ai-vault-session-launch-target'
 import type { AiVaultSessionListRequest } from '@/lib/agent-session/history/ai-vault-session-list-request'
@@ -33,7 +33,7 @@ import { resolveAiVaultHostScopeDefaults } from '../../right-sidebar/ai-vault/sc
 import { getAiVaultResumeWorkspaceExecutionHostId } from '@/lib/agent-session/resume/history/ai-vault-resume-target'
 import { structuredAgentSessionLaunchFeasible } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import { hostCapabilitiesFrom } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
-import { workspaceKindForWorktreeId } from '../../../../../shared/agent-launch/contracts/workspace-launch-kind'
+import { workspaceKindForWorktreeId } from '#shared/agent-launch/contracts/workspace-launch-kind'
 
 /** Find native chats by Orca session ID and terminal tabs by their provider conversation. */
 export type TabSessionHistorySubject = {
@@ -58,7 +58,7 @@ function canHostOfferTabSessionMove(hostScope: ExecutionHostScope): boolean {
 }
 
 /** Null when the pane has nothing to move; `host-update-required` when its host predates chat resume. */
-export type PaneResumeInNewChatOffer = 'available' | 'host-update-required' | null
+type PaneResumeInNewChatOffer = 'available' | 'host-update-required' | null
 
 /** The pane's known identity and launch route, without a History request. */
 export function resolvePaneResumeInNewChatOffer(

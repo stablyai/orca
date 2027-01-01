@@ -5,13 +5,13 @@ import {
 import { stripWin32LongPathPrefix } from '../file-access/windows-path-access'
 import { isWslUncPath } from '../file-access/wsl-paths'
 
-export type NormalizedAbsolutePath = {
+type NormalizedAbsolutePath = {
   normalized: string
   comparisonKey: string
   rootKind: 'posix' | 'windows' | 'unc'
 }
 
-export type WindowsDriveRelativePath = {
+type WindowsDriveRelativePath = {
   driveLetter: string
   relativePath: string
 }

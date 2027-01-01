@@ -6,7 +6,7 @@ import {
   readClaudePermissionMode,
   readClaudeReportedPermissionMode
 } from '../startup/claude-structured-init-proof'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type ClaudeFullAccessPolicy = {
   /** Each raw stdout chunk, no later than the SDK reads it. */

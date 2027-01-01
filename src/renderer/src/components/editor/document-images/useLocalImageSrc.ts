@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useState, useSyncExternalStore } from 'react'
 import { readLocalImagePreview } from './local-image-src-reader'
-import type { LocalFileAccess } from '../../../../../shared/file-access/local-file-access'
+import type { LocalFileAccess } from '#shared/file-access/local-file-access'
 import {
   beginLocalImageRead,
   blobUrlCache,
@@ -11,6 +11,7 @@ import {
   getLocalImageCacheGeneration,
   getLocalImageRetryRevision,
   inFlightBlobUrlLoads,
+  isLocalImageInUse,
   isPendingLocalImageRevocation,
   retryLocalImage,
   touchLocalImageCache,
@@ -93,7 +94,7 @@ export function useLocalImageSrcResult(
     !externalSrc && cacheKey ? blobUrlCache.get(cacheKey) : undefined
   )
   const readImage = useEffectEvent(async (): Promise<string | null> =>
-    rawSrc ? loadLocalImageSrc(rawSrc, filePath, connectionId, runtimeContext, access) : null
+    rawSrc ? loadLocalImageSrc(rawSrc, filePath, connectionId, runtimeContext, access, true) : null
   )
 
   useEffect(() => {
@@ -173,13 +174,17 @@ export function useLocalImageSrcResult(
   return { src: externalSrc ?? cachedSrc ?? retainedSrc, status, cacheKey, retry }
 }
 
+// Chat reads only tiles asked for: one nobody shows any more is skipped, or stops between pieces.
+const tileOnlyReads = new WeakSet<Promise<string | null>>()
+
 /** Load through the same IPC/blob cache outside React, including ProseMirror node views. */
 export async function loadLocalImageSrc(
   rawSrc: string,
   filePath: string,
   connectionId?: string | null,
   runtimeContext?: LocalImageRuntimeContext | null,
-  access?: LocalFileAccess
+  access?: LocalFileAccess,
+  forTile = false
 ): Promise<string | null> {
   if (readBrowserAttachmentFile(rawSrc)) {
     return loadLocalImageAbsolutePath(rawSrc)
@@ -200,7 +205,8 @@ export async function loadLocalImageSrc(
     connectionId,
     runtimeContext,
     access,
-    paths.rootPath
+    paths.rootPath,
+    forTile
   )
 }
 
@@ -209,7 +215,8 @@ export function loadLocalImageAbsolutePath(
   connectionId?: string | null,
   runtimeContext?: LocalImageRuntimeContext | null,
   access?: LocalFileAccess,
-  rootPath?: string | null
+  rootPath?: string | null,
+  forTile = false
 ): Promise<string | null> {
   if (runtimeContext === null) {
     return Promise.resolve(null)
@@ -234,6 +241,9 @@ export function loadLocalImageAbsolutePath(
 
   const inFlight = inFlightBlobUrlLoads.get(cacheKey)
   if (inFlight) {
+    if (!forTile) {
+      tileOnlyReads.delete(inFlight)
+    }
     return inFlight
   }
 
@@ -241,9 +251,20 @@ export function loadLocalImageAbsolutePath(
   let loadPromise: Promise<string | null> | undefined = undefined
   const superseded = () =>
     loadPromise !== undefined && inFlightBlobUrlLoads.get(cacheKey) !== loadPromise
+  const unwanted = () =>
+    superseded() ||
+    (loadPromise !== undefined && tileOnlyReads.has(loadPromise) && !isLocalImageInUse(cacheKey))
+  // Gone from the running reads at once: whoever asks from here on needs a read of their own.
+  const giveUpUnwanted = (): boolean => {
+    if (unwanted() && !superseded()) {
+      finishLocalImageRead(cacheKey, null)
+    }
+    return unwanted()
+  }
+  const source = { rootPath, isWanted: () => !giveUpUnwanted() }
   loadPromise = enqueueLocalImageLoad(() => {
     beginLocalImageRead(cacheKey)
-    return readLocalImagePreview(absolutePath, connectionId, runtimeContext, access, rootPath).then(
+    return readLocalImagePreview(absolutePath, connectionId, runtimeContext, access, source).then(
       async (result) => {
         if (superseded()) {
           return null
@@ -276,9 +297,11 @@ export function loadLocalImageAbsolutePath(
         return cacheLocalImageBlob(cacheKey, url, blob.size) ? url : null
       }
     )
-  }, superseded)
+  }, giveUpUnwanted)
     .catch((error: unknown) => {
-      logLocalImageReadFailure(cacheKey, absolutePath, 'read-error', error)
+      if (!unwanted()) {
+        logLocalImageReadFailure(cacheKey, absolutePath, 'read-error', error)
+      }
       return null
     })
     .then((url) => {
@@ -287,6 +310,9 @@ export function loadLocalImageAbsolutePath(
       }
       return url
     })
+  if (forTile && access?.kind === 'chat-image') {
+    tileOnlyReads.add(loadPromise)
+  }
   inFlightBlobUrlLoads.set(cacheKey, loadPromise)
   return loadPromise
 }

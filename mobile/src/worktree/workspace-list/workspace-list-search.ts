@@ -1,6 +1,7 @@
 import { projectGroupIdFromRepoId } from '../../../../src/shared/folder-workspaces/folder-workspace-worktree'
 import type { ProjectGroup } from '../../../../src/shared/project/groups/project-group-types'
 import { buildProjectGroupChildIndex } from '../../../../src/shared/project/groups/project-groups'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
@@ -21,9 +22,9 @@ export function buildProjectGroupSearchScope(
   repos: readonly SectionRepo[],
   query: string
 ): ProjectGroupSearchScope {
-  const searchQuery = toComposedSearchQuery(query)
+  const searchQuery = toComposedSearchQuery(foldSearchText(query))
   const matchesRepoName = (repo: SectionRepo): boolean =>
-    includesComposedSearchText(repo.displayName.toLowerCase(), searchQuery)
+    includesComposedSearchText(foldSearchText(repo.displayName.toLowerCase()), searchQuery)
   if (!query || projectGroups.length === 0) {
     return { matchedGroupIds: EMPTY_MATCHED_GROUP_IDS, matchesRow: undefined, matchesRepoName }
   }
@@ -32,7 +33,7 @@ export function buildProjectGroupSearchScope(
   for (const group of projectGroups) {
     if (
       matchedGroupIds.has(group.id) ||
-      !includesComposedSearchText(group.name.toLowerCase(), searchQuery)
+      !includesComposedSearchText(foldSearchText(group.name.toLowerCase()), searchQuery)
     ) {
       continue
     }

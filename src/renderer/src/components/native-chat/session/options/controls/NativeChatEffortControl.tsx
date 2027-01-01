@@ -6,18 +6,18 @@ import { Toggle } from '@/components/ui/toggle'
 import {
   isReadOnlySessionOptionValue,
   type SessionOptionDescriptor
-} from '../../../../../../../shared/native-chat/input/native-chat-session-options'
+} from '#shared/native-chat/input/native-chat-session-options'
 import {
   nativeChatSessionChoiceLabel,
   nativeChatSessionChoiceShortLabel,
   nativeChatSessionOptionLabel,
   selectedNativeChatChoice
-} from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
+} from '#shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
 import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWriteGroup'
 import { NativeChatEffortSlider } from './NativeChatEffortSlider'
-import { KNOWN_EFFORT_LEVELS } from '../../../../../../../shared/agent-session/options/view/effort-level-order'
-import { TEXT_ACTION_DEFAULT_MODEL } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-text-action'
+import { KNOWN_EFFORT_LEVELS } from '#shared/agent-session/options/view/effort-level-order'
+import { TEXT_ACTION_DEFAULT_MODEL } from '#shared/agent-launch/picker/agent-launch-picker-text-action'
 import {
   effortLevelUnderUltracode,
   effortSliderLevels,

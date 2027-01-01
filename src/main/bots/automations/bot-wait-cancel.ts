@@ -1,5 +1,5 @@
 // A bot's wait deleted while it still waits was cancelled; the bot keeps that so the wait's chat card says so.
-import { onceClaimed } from '#shared/automation-once'
+import { onceClaimed, waitRuns } from '#shared/automation-once'
 import {
   itemWaitEndedByRun,
   itemWaitFacts,
@@ -70,7 +70,7 @@ async function withdrawsClaimedPrompt(
     return await deleteWithdrawsRunPrompt(
       () => runtime.parts.host.openAgentSessionRecordStore(),
       automation,
-      runs.filter((run) => run.trigger !== 'manual')
+      waitRuns(automation, runs).filter((run) => run.trigger !== 'manual')
     )
   } catch (error) {
     console.warn("[bots] could not read a deleted wait's queued prompt", error)
@@ -93,7 +93,10 @@ async function waitEndingOnDelete(
     const runs = runtime.parts.commands.automations
       .listRuns(id)
       .filter((run) => run.id !== precheckingRunId)
-    if (!onceClaimed(runs) || (await withdrawsClaimedPrompt(runtime, automation, runs))) {
+    if (
+      !onceClaimed(automation, runs) ||
+      (await withdrawsClaimedPrompt(runtime, automation, runs))
+    ) {
       return {
         kind: 'cancelled',
         botId: automation.bot?.botId,

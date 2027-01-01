@@ -4,14 +4,14 @@ import type { AutomationHostCache } from './automation-host-cache'
 import { classifyAutomationHostQueryError } from './automation-host-cache-error'
 import type { PlannedAutomationHostTarget } from './automation-host-scheduler-plan'
 
-export type AutomationHostRetrySchedule = {
+type AutomationHostRetrySchedule = {
   /** False when the fence rejected the failure, which is a discard like any other. */
   record: (target: PlannedAutomationHostTarget, error: unknown) => boolean
   cancel: (stableKey: string) => void
   dispose: () => void
 }
 
-export type AutomationHostRetryScheduleOptions = {
+type AutomationHostRetryScheduleOptions = {
   cache: AutomationHostCache
   now: () => number
   random?: () => number

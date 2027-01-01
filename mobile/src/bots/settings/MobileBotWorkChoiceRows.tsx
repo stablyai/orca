@@ -1,16 +1,13 @@
 // How the bot works, in the desktop's words: it follows its computer's default until switched here.
 import { useContext, useEffect, useRef, useState } from 'react'
 import { Pressable, Text, View, type ViewInstance } from 'react-native'
-import type { BotWorkTopic } from '../../../../src/shared/bots/settings/bot-work-intro'
-import type { BotWorkChoicesEdit } from '../../../../src/shared/bots/settings/bot-work-choices'
-import {
-  BOT_WORK_SWITCHES,
-  listedBotWorkChoices
-} from '../../../../src/shared/bots/settings/bot-work-switches'
+import type { BotWorkTopic } from '#shared/bots/settings/bot-work-intro'
+import type { BotWorkChoicesEdit } from '#shared/bots/settings/bot-work-choices'
+import { BOT_WORK_SWITCHES, listedBotWorkChoices } from '#shared/bots/settings/bot-work-switches'
 import { MobileSwitch } from '../../components/controls/MobileSwitch'
 import { ListRow } from '../../components/list/ListGroup'
 import { SheetPageScrollContext } from '../../components/nav-bar/sheet-page-scroll'
-import { spacing, type } from '../../theme/mobile-theme'
+import { pressedStyle, spacing, type } from '../../theme/mobile-theme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { SheetBot } from '../core/bot-sheet-operations'
@@ -84,6 +81,7 @@ export function useBotWorkChoiceRows(
                   disabled={locked}
                   hitSlop={8}
                   onPress={() => save(edit(null))}
+                  style={({ pressed }) => pressed && pressedStyle}
                 >
                   <Text
                     style={[

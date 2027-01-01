@@ -1,4 +1,5 @@
-import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
+import type { InputAck, InputReply, NumberedInput } from '#shared/terminal/input/numbered-input'
+import type { PtyCellSize } from '#shared/terminal/pty/pty-cell-size'
 import type { DaemonPtyClosure } from './daemon-pty-closure'
 import type { DaemonPtyDaemonRecovery } from './daemon-pty-daemon-recovery'
 import type { DaemonPtyDaemonRespawn } from './daemon-pty-daemon-respawn'
@@ -13,7 +14,7 @@ import { PtyWriteUnavailableError } from '../../../providers/pty/write-unavailab
 import {
   writeRefused,
   type WriteSettlement
-} from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+} from '#shared/terminal/pty/lifecycle/pty-write-settlement'
 
 type SessionInputParts = {
   client: Pick<
@@ -23,6 +24,7 @@ type SessionInputParts = {
     | 'notify'
     | 'notifyWithSettlement'
     | 'request'
+    | 'supportsNumberedInput'
     | 'supportsInputFocusClaim'
   >
   closure: Pick<DaemonPtyClosure, 'adoptionClosed'>
@@ -36,6 +38,17 @@ type SessionInputParts = {
 
 /** Everything Orca sends into a terminal, refused while its daemon cannot take it. */
 export class DaemonPtySessionInput {
+  private readonly pending = new Map<
+    string,
+    {
+      id: string
+      shell: string
+      seq: number
+      reply: InputReply
+      applied: number
+      timer: NodeJS.Timeout
+    }
+  >()
   private focusLossReportRejected = false
 
   constructor(private readonly parts: SessionInputParts) {}
@@ -117,8 +130,63 @@ export class DaemonPtySessionInput {
     return delivered
   }
 
+  writeNumbered(
+    id: string,
+    data: string,
+    frame: NumberedInput,
+    reply: InputReply
+  ): InputAck['reason'] {
+    const { client } = this.parts
+    if (this.reportClosedInput(id)) {
+      return 'closed'
+    }
+    const recoverable = this.prepareWrite(id)
+    if (!client.isConnected()) {
+      return 'not-ready'
+    }
+    if (!client.supportsNumberedInput()) {
+      return 'unsupported'
+    }
+    const { stream, shell, seq } = frame
+    let pending = this.pending.get(stream)
+    if (pending && (pending.id !== id || pending.shell !== shell)) {
+      return 'other-shell'
+    }
+    const delivered = client.notify('write', { sessionId: id, data, numbered: frame })
+    if (!this.finishWrite(id, delivered, recoverable)) {
+      return 'not-ready'
+    }
+    if (!pending) {
+      const timer = setTimeout(() => {
+        this.acknowledge(id, { stream, shell, applied: 0, reason: 'not-ready' })
+      }, 5000)
+      pending = { id, shell, seq, reply, timer, applied: 0 }
+      this.pending.set(stream, pending)
+    }
+    pending.reply = reply
+    pending.seq = Math.max(seq, pending.seq)
+    return undefined
+  }
+
+  acknowledge(id: string, ack: InputAck): void {
+    const pending = this.pending.get(ack.stream)
+    if (!pending || pending.id !== id || pending.shell !== ack.shell) {
+      return
+    }
+    if (ack.reason !== 'gap' && (ack.reason || ack.applied >= pending.seq)) {
+      clearTimeout(pending.timer)
+      this.pending.delete(ack.stream)
+    } else if (ack.applied > pending.applied) {
+      pending.applied = ack.applied
+      if (!ack.reason) {
+        pending.timer.refresh()
+      }
+    }
+    pending.reply(ack)
+  }
+
   /** Preserve ambiguous delivery as a settlement: throwing would look like proven refusal and permit replay. */
-  async writeWithSettlement(id: string, data: string): Promise<WriteSettlement> {
+  async writeWithSettlement(id: string, data: string, policy?: 'typing'): Promise<WriteSettlement> {
     if (this.reportClosedInput(id)) {
       return writeRefused('provider_refused_write')
     }
@@ -135,7 +203,12 @@ export class DaemonPtySessionInput {
     const focusInToken = this.parts.focusTracker.observeWrite(id, data)
     let settlement: WriteSettlement | undefined
     try {
-      settlement = await this.parts.client.notifyWithSettlement('write', { sessionId: id, data })
+      // A slow reader must not let a keystroke disconnect every terminal sharing this socket.
+      settlement = await this.parts.client.notifyWithSettlement(
+        'write',
+        { sessionId: id, data },
+        policy === 'typing' ? Number.POSITIVE_INFINITY : undefined
+      )
     } finally {
       if (focusInToken) {
         if (settlement?.outcome === 'accepted' && this.parts.client.isConnected()) {

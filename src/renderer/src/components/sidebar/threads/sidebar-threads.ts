@@ -46,7 +46,6 @@ export function visibleThread(
 ) {
   return (
     !thread.worktree.isArchived &&
-    !thread.worktree.botOwner &&
     !thread.worktree.orchestrationProvenance &&
     !isBotWorkspace(thread.worktree) &&
     !workerThread(thread, store.runtimeAgentOrchestrationByPaneKey)

@@ -18,6 +18,8 @@ type Params = {
   generatingMessage: boolean
   mountedRef: MutableRefObject<boolean>
   busyActionRef: MutableRefObject<string | null>
+  /** Waits for files just staged; false when Git refused one. */
+  stagingSettled: () => Promise<boolean>
   setGeneratingMessage: (next: boolean) => void
   setCommitMessage: Dispatch<SetStateAction<string>>
   setActionError: (next: string | null) => void
@@ -30,6 +32,7 @@ export function useMobileCommitMessageGeneration(params: Params) {
     generatingMessage,
     mountedRef,
     busyActionRef,
+    stagingSettled,
     setGeneratingMessage,
     setCommitMessage,
     setActionError
@@ -57,6 +60,10 @@ export function useMobileCommitMessageGeneration(params: Params) {
     setActionError(null)
     triggerSelection()
     try {
+      // The message describes what is staged, so it waits for the files just tapped.
+      if (!(await stagingSettled()) || !mountedRef.current || run !== runRef.current) {
+        return
+      }
       const result = await requestMobileCommitMessage(client, worktreeId)
       if (!mountedRef.current || run !== runRef.current) {
         return
@@ -97,6 +104,7 @@ export function useMobileCommitMessageGeneration(params: Params) {
     setActionError,
     setCommitMessage,
     setGeneratingMessage,
+    stagingSettled,
     worktreeId
   ])
 

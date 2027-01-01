@@ -1,4 +1,4 @@
-import { BoundedMap } from '../../../shared/collections/bounded-map'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
 import { warmGitCheckpointIndex } from './git/git-checkpoint-capture'
 import { CheckpointDiskSpaceError } from './git/git-checkpoint-disk-space'

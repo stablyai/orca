@@ -49,6 +49,7 @@ const RUST_MOD_PATTERN = /^[^\S\r\n]*(?:pub(?:\([^)\r\n]{0,64}\))?\s+)?mod\s+([A
 const RUST_ALIAS_PATTERN = /^([A-Za-z_]\w*(?:\s*::\s*[A-Za-z_]\w*)*)\s+as\s+([A-Za-z_]\w*)$/
 const RUST_PATH_SEP = /\s*::\s*/
 const MAX_RUST_USE_NESTING_DEPTH = 16
+const RUST_CRATE_ROOT_DIR = /(?:^|\/)(?:tests|examples|benches|src\/bin)$/
 
 const RUST_PATH_KEYWORDS: ReadonlySet<string> = new Set(['crate', 'super', 'self'])
 
@@ -223,7 +224,7 @@ export function findRustLocalSymbolImport(
 }
 
 /** Converts Rust path segments (`['crate', 'net', 'frame', 'parse']`) into candidate `.rs` paths. */
-export function buildRustModuleCandidates(
+function buildRustModuleCandidates(
   currentRelativePath: string,
   segments: readonly string[],
   options?: { childModuleOnly?: boolean; childModuleFirst?: boolean }
@@ -282,21 +283,25 @@ export function buildRustModuleCandidates(
   if (options?.childModuleOnly || options?.childModuleFirst) {
     addModule(childModuleParts)
   }
-  if (options?.childModuleOnly) {
-    return candidates
-  }
-  if (tailParts.length >= 2) {
-    addModule([...baseParts, ...tailParts.slice(0, -1)])
-  } else {
-    if (segments[0] === 'crate' || baseParts.at(-1) === 'src') {
-      addFile([...baseParts, 'lib.rs'].join('/'))
-      addFile([...baseParts, 'main.rs'].join('/'))
+  if (!options?.childModuleOnly) {
+    if (tailParts.length >= 2) {
+      addModule([...baseParts, ...tailParts.slice(0, -1)])
+    } else {
+      if (segments[0] === 'crate' || baseParts.at(-1) === 'src') {
+        addFile([...baseParts, 'lib.rs'].join('/'))
+        addFile([...baseParts, 'main.rs'].join('/'))
+      }
+      if (segments[0] === 'super' && baseParts.length > 0) {
+        addModule(baseParts)
+      }
     }
-    if (segments[0] === 'super' && baseParts.length > 0) {
-      addModule(baseParts)
-    }
+    addModule(childModuleParts)
   }
-  addModule(childModuleParts)
+  // Cargo can root a crate at this file, whose modules are then siblings, as they are for `mod.rs`.
+  const curDir = curDirParts.join('/')
+  if (segments[0] === 'self' && !isModEntry && RUST_CRATE_ROOT_DIR.test(curDir)) {
+    buildRustModuleCandidates(`${curDir}/mod.rs`, segments, options).forEach(addFile)
+  }
   return candidates
 }
 

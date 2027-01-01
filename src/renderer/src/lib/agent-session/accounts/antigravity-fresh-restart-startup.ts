@@ -1,8 +1,8 @@
 import type { AgentResumeLaunchTarget } from '@/lib/agent-session/resume/agent-resume-launch-target'
 import type { AppState } from '@/store/types'
-import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import { withStartupUpdatePromptSuppressionEnv } from '../../../../../shared/agent-launch/startup/agent-startup-update-prompt'
-import { withPowerShellCallOperator } from '../../../../../shared/agent-launch/startup/powershell-call-operator'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { withStartupUpdatePromptSuppressionEnv } from '#shared/agent-launch/startup/agent-startup-update-prompt'
+import { withPowerShellCallOperator } from '#shared/agent-launch/startup/powershell-call-operator'
 import type { AgentAccountRestartStartup } from './agent-account-restart-startup'
 
 /** Replays a pane's recorded Antigravity launch recipe when restarted before any conversation id exists. */

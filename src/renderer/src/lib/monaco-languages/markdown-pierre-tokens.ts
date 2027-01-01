@@ -63,10 +63,11 @@ export function readMarkdownLineTokens(
 }
 
 export async function createMarkdownTokensProvider(
-  monaco: MonacoModule
+  monaco: MonacoModule,
+  grammar: 'markdown' | 'mdx'
 ): Promise<Monaco.languages.TokensProvider> {
   const [provider] = await Promise.all([
-    createPierreTokensProvider('markdown', mapMarkdownTokenName, readMarkdownLineTokens),
+    createPierreTokensProvider(grammar, mapMarkdownTokenName, readMarkdownLineTokens),
     ensurePierreThemes(monaco)
   ])
 

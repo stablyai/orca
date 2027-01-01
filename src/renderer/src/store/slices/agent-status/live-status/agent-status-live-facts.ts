@@ -1,10 +1,10 @@
 import type { AppState } from '../../../types'
-import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import type {
   SleepingAgentLaunchConfig,
   SleepingAgentSessionRecord
-} from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { isSmartSortRelevantAgentChange } from '../../../../../../shared/sidebar-list/sorting/smart-sort-agent-change'
+} from '#shared/agent-session/lifecycle/agent-session-resume'
+import { isSmartSortRelevantAgentChange } from '#shared/sidebar-list/sorting/smart-sort-agent-change'
 import { recordHibernationBoundaryResolved } from '@/lib/agent-session/hibernation/agent-hibernation-pane-age'
 import {
   findAgentPaneWorktreeId,
@@ -12,10 +12,10 @@ import {
   isAgentCompletionState
 } from '../pane-authority/agent-status-pane-key-tab-binding'
 import { pruneMigrationUnsupportedEntries } from '../retirement/agent-status-migration-unsupported-entries'
-import { liveResumeRecord } from '../../../../../../shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
-import { agentMainAgentVerdict } from '../../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
+import { liveResumeRecord } from '#shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
+import { agentMainAgentVerdict } from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
 
-export type AgentStatusLiveFacts = {
+type AgentStatusLiveFacts = {
   existingSleepingRecord: SleepingAgentSessionRecord | undefined
   liveRecoveryRecord: SleepingAgentSessionRecord | null
   migrationUnsupported: ReturnType<typeof pruneMigrationUnsupportedEntries>
@@ -25,7 +25,7 @@ export type AgentStatusLiveFacts = {
   boundaryResolved: boolean
 }
 
-export type AgentStatusLiveFactsArgs = {
+type AgentStatusLiveFactsArgs = {
   state: AppState
   paneKey: string
   entry: AgentStatusEntry

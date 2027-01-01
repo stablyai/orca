@@ -5,6 +5,7 @@ import {
   WSL_MOVE_FINISH_PENDING_DETAIL,
   WSL_MOVE_TEXT_NOT_KEPT_DETAIL,
   WSL_MOVE_THREW_AFTER_PAUSE,
+  type WslMoveBlocker,
   type WslMovePreview,
   type WslMoveRefusalCode,
   type WslMoveRefusedProject,
@@ -18,7 +19,8 @@ import {
   type WslMoveOrchestratorState
 } from '#shared/wsl-move/wsl-move-orchestrator-types'
 
-import { wslHostNotAtFault } from './wsl-move-orchestrator-failing'
+import { wslHostNotAtFault, type WslMoveThrough } from './wsl-move-orchestrator-failing'
+import { wslMoveOnlyChanged } from './wsl-move-orchestrator-failures'
 
 /** An in-flight refusal whose earlier move could not be checked is a failed attempt after all. */
 const IN_FLIGHT_UNVERIFIABLE = 'wsl_move_already_in_flight_unverifiable'
@@ -50,8 +52,9 @@ export type WslMoveOutcome =
       excused?: true
     }
   | { next: 'parked'; reason: WslMoveOrchestratorParkReason; conflictPath?: string }
-  | ({ next: 'waiting'; migrationId: string } & WslMoveOutcomeSkipped)
-  | ({ next: 'done'; migrationId: string } & WslMoveOutcomeSkipped)
+  /** `later`: how many projects wait for the next move, as one could not carry them all. */
+  | ({ next: 'waiting'; migrationId: string; later?: number } & WslMoveOutcomeSkipped)
+  | ({ next: 'done'; migrationId: string; later?: number } & WslMoveOutcomeSkipped)
   | { next: 'distro-replaced' }
 
 /** The projects a move left on this computer, as its notice keeps them. */
@@ -84,7 +87,10 @@ function refusalOutcome(
     case 'wsl_move_undo_running':
       return { next: 'stay' }
     case 'wsl_move_terminals_blocked':
-      return { next: 'deferred', blockers: 'blockers' in preview ? (preview.blockers ?? []) : [] }
+      return {
+        next: 'deferred',
+        blockers: 'blockers' in preview ? (preview.blockers ?? []) : []
+      }
     case 'wsl_move_export_incomplete':
       return { next: 'parked', reason: 'export-incomplete' }
     case 'wsl_move_manifest_too_large':
@@ -134,7 +140,15 @@ function refusalOutcome(
     case 'wsl_move_pause_failed':
       return refusalDetail(preview).detail === WSL_MOVE_THREW_AFTER_PAUSE
         ? { next: 'transient', reason: code }
-        : { next: 'transient', reason: code, undone: true }
+        : {
+            next: 'transient',
+            reason: code,
+            undone: true,
+            // Kept only where it decides the next try; other details can hold names.
+            ...(wslMoveOnlyChanged({ reason: code, ...refusalDetail(preview) })
+              ? refusalDetail(preview)
+              : {})
+          }
   }
 }
 
@@ -166,19 +180,64 @@ function skippedOf(refused: readonly WslMoveRefusedProject[] | undefined): WslMo
   }
 }
 
+/** Only Wait is offered for a terminal that is still starting. */
+export const lastingWslMoveBlockers = (blockers: readonly WslMoveBlocker[]): WslMoveBlocker[] =>
+  blockers.filter(({ actions }) => actions.some((action) => action !== 'wait'))
+
+/** How far it got; `leaves`: a project is still here that a move could take. */
+export function wslMoveThrough(
+  result: WslMovePreview | WslMoveResult,
+  leaves: boolean
+): WslMoveThrough {
+  if (result.outcome === 'moved') {
+    return leaves ? 'part' : 'move'
+  }
+  if (leaves) {
+    return 'answer'
+  }
+  // With nothing new there is nothing left that a move could take.
+  const isNothingNew = result.outcome === 'refused' && result.code === 'wsl_move_nothing_new'
+  return isNothingNew ? 'move' : wslMoveCheckThrough(result)
+}
+
+/**
+ * Whether a check got through. Not if a terminal that is still starting is all that is in the way: it
+ * may never get there, and holds nothing itself.
+ */
+export function wslMoveCheckThrough(preview: WslMovePreview | WslMoveResult): 'answer' | 'check' {
+  if (preview.outcome !== 'ready') {
+    return 'answer'
+  }
+  const { blockers } = preview
+  return blockers.length === 0 || lastingWslMoveBlockers(blockers).length > 0 ? 'check' : 'answer'
+}
+
 export function classifyWslMoveOutcome(result: WslMovePreview | WslMoveResult): WslMoveOutcome {
   switch (result.outcome) {
     case 'ready':
       return result.blockers.length > 0
-        ? { next: 'deferred', blockers: result.blockers }
+        ? {
+            next: 'deferred',
+            blockers: result.blockers
+          }
         : { next: 'start' }
     case 'refused':
       return refusalOutcome(result.code, result)
     case 'moved':
-      return { next: 'done', migrationId: result.migrationId, ...skippedOf(result.refused) }
+      return {
+        next: 'done',
+        migrationId: result.migrationId,
+        ...(result.later?.length ? { later: result.later.length } : {}),
+        ...skippedOf(result.refused)
+      }
     case 'reset':
       return pathConflictOutcome(result.detail) ?? { next: 'transient', reason: result.detail }
     case 'waiting-for-host':
-      return { next: 'waiting', migrationId: result.migrationId, ...skippedOf(result.refused) }
+      return {
+        next: 'waiting',
+        migrationId: result.migrationId,
+        ...(result.later?.length ? { later: result.later.length } : {}),
+        ...skippedOf(result.refused)
+      }
   }
 }

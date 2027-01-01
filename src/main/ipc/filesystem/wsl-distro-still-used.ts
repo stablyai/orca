@@ -58,7 +58,7 @@ function addProjectRuntimeDistros(store: RuntimeStore, repos: Repo[], add: (d: u
 }
 
 /** Every distro a local project or folder workspace still uses, built in one pass over the catalog. */
-export function readWslDistrosUsedByProjects(store: RuntimeStore): ReadonlySet<string> | null {
+function readWslDistrosUsedByProjects(store: RuntimeStore): ReadonlySet<string> | null {
   if (typeof store.getRepos !== 'function') {
     return null
   }

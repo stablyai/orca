@@ -6,6 +6,7 @@ import { isOrcaSessionId, type OrcaSessionId } from '../identity/orca-session-ad
 import type { OrchestrationPartyIdentity } from '../../orchestration/mailbox/orchestration-party-identity'
 import type { AgentType } from '../../agent-status/contracts/agent-status-types'
 import { AGENT_TYPE_MAX_LENGTH } from '../../agent-status/contracts/agent-status-field-normalization'
+import { CUSTOM_ACP_AGENT_ID_MAX_LENGTH } from '../../acp/custom-acp-agent-id'
 import {
   openEnum,
   salvagedField,
@@ -30,6 +31,8 @@ export type AgentMessageSender = Readonly<{
   answerDeliveryId?: string
   /** `name` is the bot whose home the sender's chat is in; it outranks the chat's own live name. */
   bot?: true
+  /** A worker whose chat is in a bot's home: `name` is its own, so its place never makes it the bot. */
+  botWorker?: true
   /** The paired computer the mail came from, by the name it gave; absent for this Orca's own senders. */
   host?: string
   /** That bot's avatar as its own Orca stores it, for a bot this Orca's catalog doesn't hold. */
@@ -178,11 +181,15 @@ const senderSchema = lazyZodSchema(() =>
       orcaSessionId: orcaSessionIdSchema.nullable()
     }),
     // Any bounded string: a kind a newer build knows still draws as its first letter.
-    agent: salvagedOptional('agent', z.string().min(1).max(AGENT_TYPE_MAX_LENGTH)),
+    agent: salvagedOptional(
+      'agent',
+      z.string().min(1).max(Math.max(AGENT_TYPE_MAX_LENGTH, CUSTOM_ACP_AGENT_ID_MAX_LENGTH))
+    ),
     relation: salvagedOptional('relation', z.enum(['worker', 'coordinator', 'none'])),
     toConversation: salvagedOptional('toConversation', z.literal(true)),
     answerDeliveryId: salvagedOptional('answerDeliveryId', z.string().min(1)),
     bot: salvagedOptional('bot', z.literal(true)),
+    botWorker: salvagedOptional('botWorker', z.literal(true)),
     host: salvagedOptional('host', z.string().transform(agentMessageSenderName).pipe(z.string())),
     botAvatar: salvagedOptional('botAvatar', z.string().min(1).max(200)),
     botId: salvagedOptional('botId', z.string().min(1).max(200)),

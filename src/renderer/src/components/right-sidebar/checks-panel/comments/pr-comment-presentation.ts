@@ -2,9 +2,9 @@ import type { PRCommentGroupActionState } from '@/lib/source-control/review/comm
 import { cn } from '@/lib/class-names'
 
 /** PR comment sidebar typography and layout variants. */
-export type PRCommentPresentationVariant = 'flat' | 'cards' | 'focus'
+type PRCommentPresentationVariant = 'flat' | 'cards' | 'focus'
 
-export const DEFAULT_PR_COMMENT_PRESENTATION_VARIANT: PRCommentPresentationVariant = 'cards'
+const DEFAULT_PR_COMMENT_PRESENTATION_VARIANT: PRCommentPresentationVariant = 'cards'
 
 const STORAGE_KEY = 'orca:pr-comment-presentation'
 
@@ -128,7 +128,7 @@ function isVariant(value: string | null): value is PRCommentPresentationVariant 
 }
 
 /** Dev override: localStorage.setItem('orca:pr-comment-presentation', 'cards' | 'flat' | 'focus'). */
-export function resolvePRCommentPresentationVariant(): PRCommentPresentationVariant {
+function resolvePRCommentPresentationVariant(): PRCommentPresentationVariant {
   if (typeof window === 'undefined') {
     return DEFAULT_PR_COMMENT_PRESENTATION_VARIANT
   }

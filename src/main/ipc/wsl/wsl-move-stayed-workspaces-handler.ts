@@ -7,7 +7,7 @@ import {
 import { fullAppWindows } from '../../window/app-window-registry'
 import { sendToAllFullWindows } from '../../window/app-window-routing'
 
-export const WSL_MOVE_LIST_STAYED_WORKSPACES_CHANNEL = 'wslMove:listStayedWorkspaces'
+const WSL_MOVE_LIST_STAYED_WORKSPACES_CHANNEL = 'wslMove:listStayedWorkspaces'
 
 const noted = new Map<string, WslMoveStayedWorkspace>()
 

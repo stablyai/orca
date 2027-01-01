@@ -13,7 +13,7 @@ type AccountRuntime = {
 
 type CodexAccountAuthWarning = 'missing-sign-in' | 'stale-sign-in'
 
-export function codexRateLimitTargetMatchesAccountRuntime(
+function codexRateLimitTargetMatchesAccountRuntime(
   target: RateLimitRuntimeTarget,
   runtime: AccountRuntime
 ): boolean {
@@ -71,11 +71,10 @@ export function getCodexAccountAuthWarning(args: {
   ) {
     return null
   }
-  // WSL system defaults have no resolved authKind; the fetcher marks a home it proved has no ChatGPT login instead.
+  // WSL and keyring system defaults have no resolved authKind; the fetcher marks a login it proved is not ChatGPT instead.
   if (
     args.accountId === null &&
     args.authKind === undefined &&
-    args.runtime.runtime === 'wsl' &&
     args.limits.usageMetadata?.failureKind === 'usage-unavailable'
   ) {
     return null

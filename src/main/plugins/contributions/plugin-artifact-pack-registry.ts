@@ -1,9 +1,6 @@
 import type { PluginContentVerifier } from '../artifacts/plugin-content-integrity'
-import {
-  mapWithConcurrency,
-  settleAllOrThrowFirst
-} from '../../../shared/concurrency/map-with-concurrency'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { mapWithConcurrency, settleAllOrThrowFirst } from '#shared/concurrency/map-with-concurrency'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   isInvalidDiscoveredPlugin,
   type DiscoveredPlugin,
