@@ -60,6 +60,9 @@ export function normalizeDshUsageState(state: DshUsagePersistedState): DshUsageP
         typeof row?.day === 'string' &&
         typeof row.projectKey === 'string' &&
         typeof row.projectLabel === 'string' &&
+        Array.isArray(row.sessionIds) &&
+        row.sessionIds.length > 0 &&
+        row.sessionIds.every((id) => typeof id === 'string') &&
         (row.model === null || typeof row.model === 'string') &&
         validTotals(row)
     )

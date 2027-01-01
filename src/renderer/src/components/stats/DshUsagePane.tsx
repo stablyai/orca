@@ -153,7 +153,8 @@ export function DshUsagePane(): React.JSX.Element {
       ]}
       selectionSummary={
         <>
-          {SCOPE_OPTIONS.find((option) => option.value === scope)?.label} • {RANGE_LABELS[range]}
+          {SCOPE_OPTIONS.find((option) => option.value === (summary?.scope ?? scope))?.label} •{' '}
+          {RANGE_LABELS[summary?.range ?? range]}
           {daily.length > 0 && (
             <>
               {' '}

@@ -52,8 +52,8 @@ export class DshUsageStore extends UsageProviderStoreLifecycle<
       scanState: this.getScanState(),
       summary: buildDshUsageSummary(scope, range, daily, sessions),
       daily: buildDshUsageDailyPoints(daily),
-      modelBreakdown: buildDshUsageBreakdownRows('model', scope, daily, sessions),
-      projectBreakdown: buildDshUsageBreakdownRows('project', scope, daily, sessions),
+      modelBreakdown: buildDshUsageBreakdownRows('model', daily),
+      projectBreakdown: buildDshUsageBreakdownRows('project', daily),
       recentSessions: buildDshRecentSessions(scope, sessions, recentSessionLimit)
     }
   }
@@ -74,7 +74,7 @@ export class DshUsageStore extends UsageProviderStoreLifecycle<
     kind: DshUsageBreakdownKind
   ): Promise<DshUsageBreakdownRow[]> {
     await this.refresh(false)
-    return this.buildBreakdown(scope, range, kind)
+    return buildDshUsageBreakdownRows(kind, this.getFilteredDaily(scope, range))
   }
 
   async getRecentSessions(
@@ -90,19 +90,6 @@ export class DshUsageStore extends UsageProviderStoreLifecycle<
     return buildDshUsageSummary(
       scope,
       range,
-      this.getFilteredDaily(scope, range),
-      this.getFilteredSessions(scope, range)
-    )
-  }
-
-  private buildBreakdown(
-    scope: DshUsageScope,
-    range: DshUsageRange,
-    kind: DshUsageBreakdownKind
-  ): DshUsageBreakdownRow[] {
-    return buildDshUsageBreakdownRows(
-      kind,
-      scope,
       this.getFilteredDaily(scope, range),
       this.getFilteredSessions(scope, range)
     )

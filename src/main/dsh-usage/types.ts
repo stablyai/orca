@@ -1,6 +1,7 @@
 export type DshUsageEvent = {
   cacheCreationTokens: number
-  eventKey: string
+  eventId: string | null
+  ordinal: number
   timestamp: string
   model: string | null
   inputTokens: number
@@ -17,6 +18,7 @@ export type DshUsageFile = {
 
 export type DshUsagePersistedFile = DshUsageFile & {
   sessionId: string
+  parentSession: string | null
   createdAt: number | null
   cwd: string | null
   events: DshUsageEvent[]

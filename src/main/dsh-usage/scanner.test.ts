@@ -33,6 +33,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   await rm(root, { recursive: true, force: true })
 })
@@ -161,6 +162,21 @@ it('scopes legacy sequence numbers to their originating session at the fork boun
   expect((await scan()).dailyAggregates).toMatchObject([{ eventCount: 3, totalTokens: 495 }])
 })
 
+it('counts a legacy ancestor once through nested forks and keeps independent same-ms events', async () => {
+  const prefix = event(undefined, time - 800)
+  const own = { ...event(), seq: 3 }
+  const a = await log('a', lines(header('a'), prefix, own))
+  await log('b', lines({ ...header('b'), parentSession: 'a', createdAt: time - 600 }, prefix, own))
+  await log('c', lines({ ...header('c'), parentSession: 'b', createdAt: time }, prefix, own))
+  const cold = await scan()
+  expect(cold.dailyAggregates).toMatchObject([{ eventCount: 4, totalTokens: 660 }])
+  expect(cold.sessions.map((s) => s.eventCount).sort()).toEqual([1, 1, 2])
+  await rm(a)
+  const warm = await scan(cold.processedFiles)
+  expect(warm.dailyAggregates).toMatchObject([{ eventCount: 3, totalTokens: 495 }])
+  expect(warm.sessions.map((s) => s.eventCount).sort()).toEqual([1, 2])
+})
+
 it('isolates unreadable buckets, session directories and corrupt files without losing the healthy copy', async () => {
   await mkdir(join(sessions, 'denied'), { recursive: true })
   await log('denied', lines(header('denied'), event('bad')))
@@ -189,14 +205,53 @@ function store() {
   })
 }
 
-it('restricts worktree reports, preserves the scan timezone on toggle, and rebuilds stale or damaged caches', async () => {
-  const path = join(root, 'orca-dsh-usage.json')
-  await log('a', lines(header('a'), event('a')))
-  await log('b', lines({ ...header('b'), cwd: undefined }, event('b')))
+function scanTestSessions() {
   vi.spyOn(dshUsageProvider, 'scan').mockImplementation(async (worktrees) => ({
     ...(await scanDshUsageFiles(worktrees, [], undefined, sessions)),
     timeZone: getUsageTimeZoneKey()
   }))
+}
+
+it('counts only sessions that used each model in the selected days and scope', async () => {
+  scanTestSessions()
+  vi.useFakeTimers({ toFake: ['Date'], now: time })
+  const earlier = time - 10 * 86400000
+  const pro = event('a-pro')
+  pro.data.message.source.model = 'pro'
+  await log('a', lines({ ...header('a'), createdAt: earlier }, event('a-flash', earlier), pro))
+  await log('b', lines({ ...header('b'), cwd: undefined }, event('b-flash')))
+  const usage = store()
+  await usage.setEnabled(true)
+  await usage.refresh()
+  await usage.flush()
+  const week = usage.getSnapshot('all', '7d')
+  expect(week.modelBreakdown.find((row) => row.label === 'deepseek/flash')).toMatchObject({
+    sessions: 1,
+    events: 1
+  })
+  expect(week.modelBreakdown.find((row) => row.label === 'deepseek/pro')).toMatchObject({
+    sessions: 1,
+    events: 1
+  })
+  expect(usage.getSnapshot('orca', '7d').modelBreakdown).toMatchObject([
+    { label: 'deepseek/pro', sessions: 1, events: 1 }
+  ])
+  const month = usage.getSnapshot('all', '30d')
+  expect(month.modelBreakdown.find((row) => row.label === 'deepseek/flash')).toMatchObject({
+    sessions: 2,
+    events: 2
+  })
+  expect(month.projectBreakdown.find((row) => row.label === 'Project')).toMatchObject({
+    sessions: 1,
+    events: 2
+  })
+})
+
+it('restricts worktree reports, preserves the scan timezone on toggle, and rebuilds stale or damaged caches', async () => {
+  const path = join(root, 'orca-dsh-usage.json')
+  await log('a', lines(header('a'), event('a')))
+  await log('b', lines({ ...header('b'), cwd: undefined }, event('b')))
+  scanTestSessions()
   const first = store()
   await first.refresh(true)
   expect(first.getScanState().lastScanCompletedAt).toBeNull()

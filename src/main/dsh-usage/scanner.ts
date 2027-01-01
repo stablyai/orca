@@ -5,12 +5,14 @@ import { readDshUsageFile } from './dsh-usage-record-parser'
 function validSource(file: DshUsagePersistedFile): boolean {
   return (
     typeof file?.sessionId === 'string' &&
+    (file.parentSession === null || typeof file.parentSession === 'string') &&
     (file.cwd === null || typeof file.cwd === 'string') &&
     (file.createdAt === null || Number.isFinite(file.createdAt)) &&
     Array.isArray(file.events) &&
     file.events.every(
       (e) =>
-        typeof e?.eventKey === 'string' &&
+        (e?.eventId === null || typeof e?.eventId === 'string') &&
+        Number.isSafeInteger(e.ordinal) &&
         typeof e.timestamp === 'string' &&
         Number.isFinite(Date.parse(e.timestamp)) &&
         (e.model === null || typeof e.model === 'string') &&

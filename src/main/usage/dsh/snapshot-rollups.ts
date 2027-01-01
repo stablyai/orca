@@ -1,6 +1,5 @@
 import { buildScopedUsageSessionRow } from '../rollups/scoped-recent-session-rows'
 import { highestUsageKey, highestUsageProjectLabel } from '../rollups/highest-usage-key'
-import { countScopedBreakdownSessions } from '../rollups/scoped-breakdown-session-counts'
 import type {
   DshUsageBreakdownKind,
   DshUsageBreakdownRow,
@@ -84,21 +83,24 @@ export function buildDshUsageDailyPoints(
 
 export function buildDshUsageBreakdownRows(
   kind: DshUsageBreakdownKind,
-  scope: DshUsageScope,
-  filteredDaily: DshUsageDailyAggregate[],
-  filteredSessions: DshUsageSession[]
+  filteredDaily: DshUsageDailyAggregate[]
 ): DshUsageBreakdownRow[] {
   const rows = new Map<string, DshUsageBreakdownRow>()
+  const sessionsByKey = new Map<string, Set<string>>()
   for (const daily of filteredDaily) {
     const key = kind === 'model' ? (daily.model ?? 'unknown') : daily.projectKey
     const label = kind === 'model' ? (daily.model ?? 'Unknown model') : daily.projectLabel
     const existing = rows.get(key) ?? { key, label, sessions: 0, events: 0, ...emptyTotals() }
+    const sessions = sessionsByKey.get(key) ?? new Set<string>()
+    for (const id of daily.sessionIds) {
+      sessions.add(id)
+    }
+    sessionsByKey.set(key, sessions)
+    existing.sessions = sessions.size
     existing.events += daily.eventCount
     addTotals(existing, daily)
     rows.set(key, existing)
   }
-
-  countScopedBreakdownSessions(rows, kind, scope, filteredSessions)
 
   return [...rows.values()].sort((left, right) => right.totalTokens - left.totalTokens)
 }
