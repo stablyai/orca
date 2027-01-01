@@ -7,7 +7,11 @@ import type {
 } from '#shared/wsl-move/wsl-move-orchestrator-types'
 import { wslMovePausedNextStep, wslMovePausedReason } from './wsl-move-paused-copy'
 import { wslFailureWithoutCommand } from './wsl-failure-reason'
-import { isWslMoveFailingRepeatedly, wslMoveFailureReason } from './wsl-move-failing-tries'
+import {
+  isWslMoveFailingRepeatedly,
+  wslMoveFailureReason,
+  wslMoveOpenAtLastTry
+} from './wsl-move-failing-tries'
 
 export type WslMoveOrchestratorLine =
   | { kind: 'deferred'; text: string }
@@ -138,7 +142,8 @@ export function wslMoveOrchestratorLine(
             'Moving projects to the {{distro}} host is paused: {{reason}}.',
             { distro: record.distro, reason: wslMovePausedReason(state.reason, t) }
           ),
-          ...wslMovePausedNextStep(state.reason, record.distro, t)
+          ...wslMovePausedNextStep(state.reason, record.distro, t),
+          ...(state.openTerminals?.length ? [wslMoveOpenAtLastTry(state.openTerminals, t)] : [])
         ].join(' ')
       }
     case 'path-conflict':

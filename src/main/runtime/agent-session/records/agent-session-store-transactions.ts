@@ -44,6 +44,7 @@ export class AgentSessionStoreTransactions {
   private queue: Promise<unknown> = Promise.resolve()
   // Reads/reopens do not admit work; a count survives handle eviction without replaying history.
   private readonly admittedSends = new Map<string, number>()
+  private readonly userNameVersions = new Map<string, number>()
   readonly acceptedSendListeners = new Set<(sessionId: string) => void>()
   readonly deathEvidenceListeners = new Set<(sessionId: string) => void>()
   readonly heldChangeListeners = new Set<() => void>()
@@ -98,6 +99,7 @@ export class AgentSessionStoreTransactions {
   }
 
   admittedSendCount = (sessionId: string): number => this.admittedSends.get(sessionId) ?? 0
+  userNameVersion = (sessionId: string): number => this.userNameVersions.get(sessionId) ?? 0
   queueTail = (): Promise<unknown> => this.queue
   drain = (): Promise<void> => drainSerializedPromiseQueue(() => this.queue)
 
@@ -114,7 +116,33 @@ export class AgentSessionStoreTransactions {
     command: C,
     check?: () => void
   ): Promise<AgentSessionRecordCommandResult<C>> {
-    return this.enqueue(() => (check?.(), this.runMutation({ kind: 'record', sessionId, command })))
+    return this.enqueue(async () => {
+      check?.()
+      if (
+        command.kind === 'name-if-current' &&
+        command.expectedUserNameVersion !== undefined &&
+        this.userNameVersion(sessionId) !== command.expectedUserNameVersion
+      ) {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: name-if-current's result type includes null.
+        return null as AgentSessionRecordCommandResult<C>
+      }
+      const result = await this.runMutation<AgentSessionRecordCommandResult<C>>({
+        kind: 'record',
+        sessionId,
+        command
+      })
+      if (
+        command.kind === 'user-name' &&
+        command.write !== 'release' &&
+        result !== null &&
+        'applied' in result &&
+        result.applied &&
+        result.changed
+      ) {
+        this.userNameVersions.set(sessionId, this.userNameVersion(sessionId) + 1)
+      }
+      return result
+    })
   }
 
   command<C extends AgentSessionStoreCommand>(

@@ -18,10 +18,12 @@ import { clampUsedPercent } from '../../../../../../shared/agent-usage/display/u
 import { formatRateLimitUserFacingError } from '../../../../../../shared/agent-usage/status-copy/rate-limit-user-facing-error'
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
+import { needsKeychainPermission } from '../../../status-bar/usage/usage-roster-row-state'
 import { UsageUpdatedAge } from '../../../status-bar/usage/provider-usage-panel'
 import { useUsageAfterReset } from '../../../status-bar/usage/useResetCountdownClock'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { AccountProvider } from '../account-provider'
+import { AccountUsagePercentage } from '../AccountUsagePercentage'
 import { CopilotCachedUsageNote } from './CopilotCachedUsageNote'
 import {
   REMOTE_CLI_PROVIDER_META,
@@ -208,6 +210,22 @@ export function RemoteCliUsageAccountsSection({
             <p className="text-xs text-muted-foreground">
               {t('auto.components.settings.GrokAccountsSection.ad47a33f72', 'Loading…')}
             </p>
+          ) : usage && needsKeychainPermission(usage) ? (
+            <>
+              <p className="text-xs font-medium">
+                {t(
+                  'auto.components.settings.CursorAccountsSection.permissionNeeded',
+                  'Click Refresh usage to read your Cursor usage'
+                )}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {t(
+                  'auto.components.settings.RemoteCliUsageAccountsSection.permissionNeededHelp',
+                  "macOS may ask about Cursor's Keychain entry on {{server}}. Answer there, and choose Always Allow to be asked only once.",
+                  { server: hostLabel }
+                )}
+              </p>
+            </>
           ) : signedIn ? (
             <>
               <p className="truncate text-xs font-medium">
@@ -278,7 +296,7 @@ export function RemoteCliUsageAccountsSection({
           <div className="space-y-1">
             <div className="flex items-center gap-2 text-xs">
               <Badge variant="secondary">
-                <span className="tabular-nums">{Math.round(grokWindow.usedPercent)}%</span>
+                <AccountUsagePercentage usedPercent={grokWindow.usedPercent} />
               </Badge>
               {grokWindow.resetDescription ? (
                 <span className="text-muted-foreground">
@@ -314,7 +332,7 @@ export function RemoteCliUsageAccountsSection({
             {cursorPools.map((pool) => (
               <div key={pool.name} className="flex items-center gap-2 text-xs">
                 <Badge variant="secondary">
-                  <span className="tabular-nums">{Math.round(pool.usedPercent)}%</span>
+                  <AccountUsagePercentage usedPercent={pool.usedPercent} />
                 </Badge>
                 <span className="text-muted-foreground">{pool.name}</span>
               </div>
@@ -322,7 +340,7 @@ export function RemoteCliUsageAccountsSection({
             {cursorMonthly ? (
               <div className="flex items-center gap-2 text-xs">
                 <Badge variant="secondary">
-                  <span className="tabular-nums">{Math.round(cursorMonthly.usedPercent)}%</span>
+                  <AccountUsagePercentage usedPercent={cursorMonthly.usedPercent} />
                 </Badge>
                 <span className="text-muted-foreground">
                   {t('auto.components.settings.CursorAccountsSection.planTotal', 'Plan')}
