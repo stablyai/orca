@@ -56,4 +56,8 @@ export const BotMemoryHistoryRowSchema = lazyZodSchema(() =>
 export type BotMemoryHistoryRow = z.infer<typeof BotMemoryHistoryRowSchema>
 
 /** A row as Settings shows it, with the chat it came from named. */
-export type BotMemoryHistoryView = BotMemoryHistoryRow & { chat: string | null }
+export type BotMemoryHistoryView = BotMemoryHistoryRow & {
+  chat: string | null
+  /** Of an approved wish for the soul, which has no Undo. */
+  title?: string
+}

@@ -7,6 +7,7 @@ vi.mock('../../git/command-runner/hosted-cli/glab-exec-file', () => ({
 
 import { _resetKnownHostsCache, glabRunKey } from './gitlab-known-host-probe'
 import { resolveAuthorizedGlabHost, resolveAuthorizedGlabProjectRef } from './glab-host-trust'
+import { isGlabConfiguredForRemoteHost } from './glab-remote-host-login'
 import { glabRepoFlag, stopNamingGitLabCom } from './ssh-aliased-glab-hosts'
 import { glabHostnameArgs, glabProjectExecOptions } from './gitlab-project-ref-resolution'
 import { getWorkItemByProjectRef } from '../work-items/work-item-queries'
@@ -157,6 +158,22 @@ describe('glab host trust', () => {
     expect(glabHostnameArgs(project, wslRepo, null, {})).toEqual([])
     expect(await resolveAuthorizedGlabProjectRef(wslRepo, project)).toBeNull()
     expect(await resolveAuthorizedGlabProjectRef('C:\\repo', project)).toEqual(project)
+  })
+
+  it('never sends an environment token to an unverified portless remote, and remembers the miss', async () => {
+    glabMock.mockImplementation(async (args: string[]) => {
+      if (args.join(' ').startsWith('config get token')) {
+        return { stdout: 'env-token\n', stderr: '' }
+      }
+      throw new Error(`unexpected glab call: ${args.join(' ')}`)
+    })
+
+    const remote = { host: 'attacker.example' }
+    expect(await isGlabConfiguredForRemoteHost({ cwd: '/repo' }, remote)).toBe(false)
+    expect(glabMock.mock.calls.some(([args]) => args[0] === 'auth')).toBe(false)
+    const spawned = glabMock.mock.calls.length
+    expect(await isGlabConfiguredForRemoteHost({ cwd: '/repo' }, remote)).toBe(false)
+    expect(glabMock).toHaveBeenCalledTimes(spawned)
   })
 
   it('does not restore a login that a reset cleared while glab was still answering', async () => {

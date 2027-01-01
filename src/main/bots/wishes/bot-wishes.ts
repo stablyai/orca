@@ -1,21 +1,29 @@
 // A bot's wishes, decided by its owner or a team admin, one step at a time. Before a yes writes the
 // text, the press is noted with the whole text before and after, so after a stop the file itself says
 // whether it was saved; Orca never writes it a second time.
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import { applyBotMemoryChange, botMemoryChange } from '#shared/bot-memory-lines'
+import { isDeepStrictEqual } from 'node:util'
+import { diffArrays } from 'diff'
+import { applyBotMemoryChange, botMemoryChange, botMemoryDate } from '#shared/bot-memory-lines'
 import type { Bot } from '#shared/bot-types'
-import type { BotWish, BotWishPage } from '#shared/bots/wishes/bot-wish'
+import { whoAsked } from '#shared/bots/access/bot-acts-for'
+import { botAccountDisplayName } from '#shared/bots/chats/bot-home-of'
+import type { BotMemoryHistoryView } from '#shared/bots/soul-memory/bot-memory-history'
+import { BOT_WISH_LIMITS, type BotWish, type BotWishPage } from '#shared/bots/wishes/bot-wish'
 import { BotItemError } from '../items/bot-item-error'
 import type { BotMemoryRecord } from '../soul-memory/bot-memory-record'
+import { deciderForBot } from '../team-share/name-for-bot'
+import { teammateOf } from '../turns/bot-turn-audience'
 import { botHomeFolder, type BotHomeFilesystem } from '../workspaces/bot-home'
 import type { BotWishStore, StoredWish } from './bot-wish-store'
-import { readBotWish, type BotWishReading } from './bot-wish-text'
+import { readBotWish, readNewerLine, type BotWishReading } from './bot-wish-text'
+
+type BotWishWords = Pick<StoredWish, 'botId' | 'chatId' | 'file' | 'edits' | 'title' | 'why'>
 
 type BotWishAnswer = {
   botId: string
   id: string
-  yes: boolean
   /** Of the page the person saw. */
   mark: string
   /** Their name; null for the owner. */
@@ -34,8 +42,13 @@ export class BotWishes {
       fs: Pick<BotHomeFilesystem, 'readText' | 'replaceText' | 'fileMissing'>
       memory: Pick<BotMemoryRecord, 'change'>
       changed: (botId: string) => void
-      /** Tells the asking chat; false to try again later. */
-      tell: (wish: StoredWish, bot: Bot) => Promise<boolean>
+      onTeam: (botId: string) => boolean
+      /** Null while this computer is signed out of Orca. */
+      ownerName: () => string | null
+      /** Whether mail to the asking chat goes out now. */
+      reaches: (wish: StoredWish, bot: Bot) => Promise<boolean>
+      /** Tells the asking chat; `later` when it can't be reached now. */
+      tell: (wish: StoredWish, bot: Bot) => Promise<'done' | 'later' | 'closed'>
     }
   ) {}
 
@@ -45,7 +58,9 @@ export class BotWishes {
       Promise.all(
         this.ofBot(botId)
           .filter(({ decided }) => !decided)
-          .map(async (wish) => viewOf(wish, wish.saving ? undefined : (await this.read(wish)).fit))
+          .map(async (wish) =>
+            viewOf(this.named(wish), wish.saving ? undefined : (await this.read(wish)).fit)
+          )
       )
     )
   }
@@ -53,35 +68,116 @@ export class BotWishes {
   show(botId: string, id: string): Promise<BotWishPage> {
     return this.asked(async () => {
       const wish = this.find(botId, id)
-      const { edits, decided, saving } = wish
+      const { edits, decided, saving, told } = wish
       if (decided || saving) {
         const { text, by, at } = (decided ?? saving)!
-        return { ...viewOf(wish), edits, text, ...(decided ? { decided: { by, at } } : {}) }
+        return {
+          ...viewOf(this.named(wish)),
+          edits,
+          text,
+          ...(decided ? { decided: { by, at } } : {})
+        }
       }
       const { fit, ...seen } = await this.read(wish)
-      return { ...viewOf(wish, fit), edits, ...seen }
+      return { ...viewOf(this.named(wish), fit), edits, told, ...seen }
     })
   }
 
-  decide({ botId, id, mark, yes, by, mayDecide }: BotWishAnswer): Promise<void> {
+  /** The approved changes to the soul, newest first, as the memory's history lists its own. */
+  soulHistory(botId: string): Promise<BotMemoryHistoryView[]> {
+    return this.asked(async () =>
+      this.ofBot(botId)
+        .filter(({ file, decided }) => file === 'soul' && decided?.how === 'yes')
+        .map(({ id, edits, title, askedBy, decided }) => ({
+          id,
+          at: decided!.at,
+          by: { kind: 'owner' as const, approved: { by: decided!.name ?? decided!.by, askedBy } },
+          change: changedLines(edits, decided!.text),
+          undoable: false,
+          chat: null,
+          title
+        }))
+        .toSorted((a, b) => b.at - a.at)
+    )
+  }
+
+  /** The bot asks; `again`: the same people's same request from this chat already waits. */
+  make(
+    words: BotWishWords & Pick<StoredWish, 'askedBy' | 'people'>
+  ): Promise<{ id: string; again: boolean }> {
     return this.asked(async () => {
-      if (!mayDecide()) {
+      const key = ({ chatId, file, edits, people }: typeof words) => ({
+        chatId,
+        file,
+        edits,
+        people
+      })
+      const same = this.ofBot(words.botId).find(
+        (wish) => !wish.decided && isDeepStrictEqual(key(wish), key(words))
+      )
+      if (same) {
+        return { id: same.id, again: true }
+      }
+      const now = new Date()
+      const wish = {
+        ...words,
+        id: randomUUID(),
+        date: botMemoryDate(now),
+        createdAt: now.getTime()
+      }
+      await this.assertFits(wish)
+      await this.put(wish)
+      return { id: wish.id, again: false }
+    })
+  }
+
+  /** The bot's new version of a request of the same chat: it needs a yes of its own. */
+  reword(requestId: string, { botId, chatId, file, ...words }: BotWishWords): Promise<string> {
+    return this.asked(async () => {
+      const [id = '', answer] = requestId.split('.')
+      const { told, owed: _owed, ...wish } = this.waiting(botId, id)
+      if (wish.chatId !== chatId || wish.file !== file) {
         throw noWish()
       }
-      const wish = this.find(botId, id)
-      if (wish.decided) {
-        const did = wish.decided.how === 'no' ? 'said no' : 'approved this'
-        throw new BotItemError('item_closed', `${wish.decided.by ?? 'The owner'} already ${did}.`)
+      if ((told && String(told.at)) !== answer) {
+        throw new BotItemError(
+          'item_changed',
+          'This request changed since that answer, so nothing was sent. If a newer answer comes to this chat, send a version that follows it.'
+        )
       }
-      if (wish.saving) {
-        throw notKnownYet()
+      const next = { ...wish, ...words, reworded: true as const }
+      await this.assertFits(next)
+      await this.put(next)
+      return id
+    })
+  }
+
+  /** Words to the bot, which are never a yes; none ask it to combine both texts. */
+  say({ words, by, ...answer }: BotWishAnswer & { words: string | null }): Promise<void> {
+    return this.asked(async () => {
+      const { wish } = await this.answered(answer)
+      const bot = this.botOf(answer.botId)
+      if (!bot || !(await this.deps.reaches(wish, bot))) {
+        throw new BotItemError(
+          'item_closed',
+          'Orca can’t reach the chat this was asked in, so your answer was not sent. You can still approve or decline it.'
+        )
       }
-      const seen = await this.read(wish)
-      if (!mayDecide()) {
+      if (!answer.mayDecide()) {
         throw noWish()
       }
-      const { fit, text } = seen
-      if (seen.mark !== mark || (yes && !text && fit !== 'there')) {
+      await this.put({ ...wish, told: { words, by, at: Date.now() }, owed: true })
+    })
+  }
+
+  decide({ yes, by, ...answer }: BotWishAnswer & { yes: boolean }): Promise<void> {
+    return this.asked(async () => {
+      const { botId, id } = answer
+      const {
+        wish,
+        seen: { fit, text }
+      } = await this.answered(answer)
+      if (yes && !text && fit !== 'there') {
         throw changedSince()
       }
       const at = Date.now()
@@ -89,7 +185,7 @@ export class BotWishes {
         await this.put({ ...wish, decided: { how: yes ? 'there' : 'no', by, at }, owed: true })
         return
       }
-      const saving = { by, at, text }
+      const saving = { by, name: by ?? this.deps.ownerName(), at, text }
       await this.put({ ...wish, saving })
       if (await this.saveText(wish, saving)) {
         await this.put({ ...wish, decided: { how: 'yes', ...saving }, owed: true })
@@ -123,10 +219,16 @@ export class BotWishes {
   private async tell(wish: StoredWish): Promise<void> {
     const { store, tell } = this.deps
     const bot = this.botOf(wish.botId)
-    if (bot && (await tell(wish, bot))) {
+    const went = bot ? await tell(wish, bot) : 'later'
+    if (went !== 'later') {
       await this.step(async () => {
-        if (store.all().some(({ id }) => id === wish.id)) {
-          await store.put({ ...wish, owed: false })
+        // An answer given meanwhile is owed itself.
+        if (store.all().some((now) => isDeepStrictEqual(now, wish))) {
+          const { told, ...open } = wish
+          // Words nobody heard leave the request to whoever decides, in sight.
+          await (told && !wish.decided && went === 'closed'
+            ? this.put({ ...open, owed: false })
+            : store.put({ ...wish, owed: false }))
         }
       })
     }
@@ -170,14 +272,17 @@ export class BotWishes {
 
   private async saveText(
     wish: StoredWish,
-    { text, by }: NonNullable<StoredWish['saving']>
+    { text, by, name }: NonNullable<StoredWish['saving']>
   ): Promise<boolean> {
     const bot = this.botOf(wish.botId)
     try {
       if (!bot || wish.file === 'soul') {
         return !!bot && (await this.deps.fs.replaceText(fileOf(bot, wish), text.before, text.after))
       }
-      const author = { kind: 'owner', approved: { by, askedBy: wish.askedBy } } as const
+      const author = {
+        kind: 'owner',
+        approved: { by: name ?? by, askedBy: wish.askedBy }
+      } as const
       await this.deps.memory.change(bot.id, botHomeFolder(bot), author, (today) => {
         const change = botMemoryChange(text.before, text.after)
         if (today !== text.before || applyBotMemoryChange(today, change) !== text.after) {
@@ -192,12 +297,80 @@ export class BotWishes {
     }
   }
 
+  private async answered({ botId, id, mark, mayDecide }: Omit<BotWishAnswer, 'by'>) {
+    if (!mayDecide()) {
+      throw noWish()
+    }
+    const wish = this.waiting(botId, id)
+    const seen = await this.read(wish)
+    if (!mayDecide()) {
+      throw noWish()
+    }
+    if (seen.mark !== mark) {
+      throw changedSince()
+    }
+    return { wish, seen }
+  }
+
+  private waiting(botId: string, id: string): StoredWish {
+    const wish = this.find(botId, id)
+    if (wish.decided) {
+      const did = wish.decided.how === 'no' ? 'said no' : 'approved this'
+      const who = deciderForBot(wish.decided.by, 'The owner')
+      throw new BotItemError('item_closed', `${who} already ${did}.`)
+    }
+    if (wish.saving) {
+      throw notKnownYet()
+    }
+    return wish
+  }
+
+  private async assertFits(wish: StoredWish): Promise<void> {
+    const { edits, file } = wish
+    const length = edits.reduce((sum, { old, next }) => sum + old.length + next.length, 0)
+    if (length > BOT_WISH_LIMITS.text) {
+      throw new BotItemError('invalid_argument', 'This change is too long. Ask for it in parts.')
+    }
+    const { fit } = await this.read(wish)
+    if (fit !== 'fits') {
+      throw new BotItemError('invalid_argument', NO_FIT[fit](file))
+    }
+  }
+
   private async read(wish: StoredWish): Promise<BotWishReading & { mark: string }> {
     const bot = this.botOf(wish.botId)
     const today = bot ? await this.deps.fs.readText(fileOf(bot, wish)) : null
-    const seen: BotWishReading = today === null ? { fit: 'unread' } : readBotWish(wish, today)
-    const shown = JSON.stringify([wish.id, wish.edits, today, seen])
+    const read: BotWishReading = today === null ? { fit: 'unread' } : readBotWish(wish, today)
+    const seen =
+      today !== null && read.fit === 'changed'
+        ? {
+            ...read,
+            ...readNewerLine(
+              wish,
+              today,
+              this.ofBot(wish.botId).map((one) => this.named(one))
+            )
+          }
+        : read
+    const { id, edits, title, why, told } = wish
+    const shown = JSON.stringify([id, edits, title, why, told, today, seen])
     return { ...seen, mark: createHash('sha256').update(shown).digest('hex') }
+  }
+
+  /** As the owner and admins see it: whoever asked without a name, as the Share window names them. Their mail
+   *  is never stored here, nor told to the bot. */
+  private named(wish: StoredWish): StoredWish {
+    const shares = this.botOf(wish.botId)?.shares ?? []
+    const onTeam = this.deps.onTeam(wish.botId)
+    const unnamed = whoAsked(wish.people).filter((one) => one.kind === 'person' && !one.name)
+    const names = unnamed.flatMap((one) => {
+      const share = shares.find(
+        (entry) =>
+          entry.kind === 'account' && entry.accountId === teammateOf(one, onTeam)?.accountId
+      )
+      return botAccountDisplayName(share) ?? []
+    })
+    return wish.askedBy ? wish : { ...wish, askedBy: [...new Set(names)].join(', ') || null }
   }
 
   /** None once the bot is gone, even if its wishes could not be deleted. */
@@ -226,14 +399,43 @@ export class BotWishes {
   }
 }
 
+const MAX_CHANGED_LINES = 256
+const linesOf = (text = ''): string[] => text.split(/\r?\n/)
+
+/** What a yes really changed: some of what a request names may have been there already. Past the bound,
+ *  all that it names. */
+function changedLines(edits: StoredWish['edits'], text?: { before: string; after: string }) {
+  const hunks = diffArrays(linesOf(text?.before), linesOf(text?.after), {
+    maxEditLength: MAX_CHANGED_LINES
+  })
+  const named = { added: edits.map(({ next }) => next), removed: edits.map(({ old }) => old) }
+  const of = (kind: 'added' | 'removed') =>
+    (
+      hunks?.flatMap((hunk) => (hunk[kind] ? hunk.value : [])) ??
+      named[kind].flatMap((lines) => linesOf(lines))
+    )
+      .filter((line) => line.trim())
+      .map((line) => ({ line, after: null }))
+  return { added: of('added'), removed: of('removed') }
+}
+
 const fileOf = (bot: Bot, { file }: Pick<StoredWish, 'file'>): string =>
   join(botHomeFolder(bot), file === 'soul' ? 'SOUL.md' : 'MEMORY.md')
 
 function viewOf(wish: StoredWish, fit?: BotWish['fit']): BotWish {
-  const { id, botId, file, title, why, askedBy, createdAt, saving, decided } = wish
-  const open = saving ? 'saving' : 'open'
+  const { id, botId, file, title, why, askedBy, createdAt, saving, told, decided } = wish
+  const open = saving ? 'saving' : told ? 'told' : 'open'
   const status = !decided ? open : decided.how === 'no' ? 'declined' : 'approved'
   return { id, botId, file, title, why, askedBy, createdAt, status, fit }
+}
+
+const NO_FIT = {
+  there: (file: string) => `Your ${file} already has this. There is nothing to ask for.`,
+  changed: (file: string) =>
+    file === 'soul'
+      ? 'Copy whole lines from SOUL.md into --old exactly as they stand there; they must be there once. A line to add must not be there yet.'
+      : 'Copy one whole line from MEMORY.md into --old exactly as it stands there. Ask for one line at a time.',
+  unread: (file: string) => `Your ${file} can’t be read now. Try again later.`
 }
 
 const noWish = () => new BotItemError('not_found', 'This request is not there.')
