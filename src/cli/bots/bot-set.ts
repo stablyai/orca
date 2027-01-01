@@ -168,8 +168,8 @@ function parseBotProjectBinding(flags: Map<string, string | boolean>): string[] 
   return [...seen]
 }
 
-/** Resolves each `--project` value (id or name) on the connected host; an unknown or ambiguous value fails. */
-async function resolveBotProjectBinding(
+/** Resolves each `--project` value (id or name) on the connected host; anything it cannot resolve fails. */
+export async function resolveBotProjectBinding(
   client: HandlerContext['client'],
   projectIds: string[]
 ): Promise<string[]> {
@@ -180,8 +180,8 @@ async function resolveBotProjectBinding(
   try {
     projects = (await client.call('project.list')).result.projects
   } catch {
-    // A failed list must not block a valid id from reaching the host.
-    return projectIds
+    // Never guess a binding: an unvalidated id would save an invalid binding and clear secret grants.
+    invalid(`Could not list the host's Projects to check --project, so nothing was changed.`)
   }
   const listed = new Set(projects.map((project) => project.id))
   return projectIds.map((value) => {
