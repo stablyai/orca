@@ -40,8 +40,12 @@ const { clearToken, saveWorkspaceToken } = await import('./linear-token-store')
 const { LEGACY_WORKSPACE_ID, getLegacyViewerPath, getWorkspaceFilePath } =
   await import('./linear-credential-paths')
 const { resetLegacyViewerCache } = await import('./linear-legacy-viewer-store')
-const { resetCredentialCaches, resetWorkspaceFileCacheToEmpty, saveApiKeyRefusal } =
-  await import('./linear-workspace-registry')
+const {
+  resetCredentialCaches,
+  resetWorkspaceFileCacheToEmpty,
+  saveApiKeyRefusal,
+  upsertWorkspace
+} = await import('./linear-workspace-registry')
 const { RuntimeLinearConnectionCommands } =
   await import('../../runtime/integrations/linear/runtime-linear-connection-commands')
 const { RuntimeLinearIssueCommands } =
@@ -269,6 +273,15 @@ describe('a saved Linear API key', () => {
     expect(await readLinearSignIn(WORKSPACE)).toEqual({ name: 'Ada', stopped: false })
     await saveApiKeyRefusal(WORKSPACE, async () => true)
     expect(await readLinearSignIn(WORKSPACE)).toEqual({ name: 'Grace', stopped: false })
+  })
+
+  it('keeps the name an older Orca saved it with when a login is read', async () => {
+    const list = JSON.parse(readFileSync(getWorkspaceFilePath(), 'utf-8'))
+    delete list.workspaces[0].keyName
+    writeFileSync(getWorkspaceFilePath(), JSON.stringify(list))
+    resetWorkspaceFileCacheToEmpty()
+    await upsertWorkspace({ ...list.workspaces[0], displayName: 'Grace' })
+    expect(await readLinearSignIn(WORKSPACE)).toEqual({ name: 'Ada', stopped: false })
   })
 
   const signIn = (): Promise<void> =>
