@@ -24,9 +24,12 @@ export async function gitHubOfRemoteStart(
   runtime: OrcaRuntimeService,
   server: OrchestrationWorkerServer,
   from: string | undefined,
-  caller: Caller
+  caller: Caller,
+  retryOf?: string
 ): Promise<{ withoutGitHub?: true }> {
-  if (!(await startsWithoutGitHub(runtime, from, caller))) {
+  const db = runtime.parts.orchestration.getOrchestrationDb()
+  // Another try keeps it, whoever asks for it.
+  if (!dispatchWithoutGitHub(db, retryOf) && !(await startsWithoutGitHub(runtime, from, caller))) {
     return {}
   }
   if (

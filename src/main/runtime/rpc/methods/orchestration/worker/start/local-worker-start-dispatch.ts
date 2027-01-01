@@ -89,19 +89,16 @@ export function createLocalWorkerStartDispatch(
         { kind: 'setup', action: 'not_applicable', state: 'not_applicable' }
       ]
     : []
-  const sameTask = existingTask?.id ?? params.adoptTaskId
-  const lastRun = sameTask ? db.dispatches.getDispatchContext(sameTask) : undefined
-  const withoutGitHub =
-    // Only a paired Orca orders it; a retry or follow-up, and every worker under one, keeps it.
-    (params.withoutGitHub === true && callerSession?.kind === 'peer') ||
-    [params.retryOf, followUp?.of, lastRun?.id].some((id) => dispatchWithoutGitHub(db, id)) ||
-    db.dispatchDepth.creatorIsWithoutGitHub(
-      resolveDispatchCreator(runtime, params.from, callerSession)
-    )
-  // What a follow-up continues is a chat already.
-  if (withoutGitHub && !followUp && (params.terminal || !keepsGitHubApart(mode.mode, agent))) {
-    throw cannotKeepGitHubApart(agent)
-  }
+  const gitHub = admitWithoutGitHub({
+    runtime,
+    db,
+    params,
+    callerSession,
+    followUp,
+    existingTask,
+    mode: mode.mode,
+    agent
+  })
   const startOptions = {
     itemWaitEvent,
     worktree: requestedWorktree,
@@ -120,7 +117,7 @@ export function createLocalWorkerStartDispatch(
         ? 'explicit_request'
         : 'orchestration_default'
       : 'existing_worktree',
-    ...(withoutGitHub ? { withoutGitHub } : {})
+    ...gitHub
   }
   const started = db.workerStarts.createStartingWorkerDispatch({
     creator: startingDispatchCreator(runtime, params.from, callerSession, callerScope, startedFor),
@@ -169,4 +166,37 @@ export function createLocalWorkerStartDispatch(
     ...(chatLineage ? { chatLineage } : {})
   })
   return { run, started, retained, effects }
+}
+
+/** Whether this worker was ordered without GitHub, here or by an earlier run or the worker it is under. */
+function admitWithoutGitHub({
+  runtime,
+  db,
+  params,
+  callerSession,
+  followUp,
+  existingTask,
+  mode,
+  agent
+}: Pick<
+  Parameters<typeof startLocalWorker>[0],
+  'runtime' | 'db' | 'params' | 'callerSession' | 'followUp' | 'existingTask'
+> & {
+  mode: WorkerStartModeReceipt['mode']
+  agent: string | undefined
+}): { withoutGitHub?: true } {
+  const sameTask = existingTask?.id ?? params.adoptTaskId
+  const lastRun = sameTask ? db.dispatches.getDispatchContext(sameTask) : undefined
+  const withoutGitHub =
+    // Only a paired Orca orders it; a retry or follow-up, and every worker under one, keeps it.
+    (params.withoutGitHub === true && callerSession?.kind === 'peer') ||
+    [params.retryOf, followUp?.of, lastRun?.id].some((id) => dispatchWithoutGitHub(db, id)) ||
+    db.dispatchDepth.creatorIsWithoutGitHub(
+      resolveDispatchCreator(runtime, params.from, callerSession)
+    )
+  // What a follow-up continues is a chat already.
+  if (withoutGitHub && !followUp && (params.terminal || !keepsGitHubApart(mode, agent))) {
+    throw cannotKeepGitHubApart(agent)
+  }
+  return withoutGitHub ? { withoutGitHub } : {}
 }
