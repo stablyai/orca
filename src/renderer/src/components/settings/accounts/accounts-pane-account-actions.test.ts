@@ -28,6 +28,8 @@ import {
   getCodexStatusSelection
 } from '../../status-bar/accounts/status-bar-codex-accounts'
 import { cancelAccountAddition, trackAccountAddition } from './sign-in/account-add-cancel-target'
+import { agyAddSignInChangesAccount } from './providers/antigravity-account-view'
+import type { AntigravityAccountState } from '#shared/agent-accounts/antigravity/antigravity-account-types'
 
 const mocks = vi.hoisted(() => ({
   markRestart: vi.fn(),
@@ -608,3 +610,67 @@ it.each(['ends without an answer', 'fails'])(
     await act(async () => root.unmount())
   }
 )
+
+describe('agyAddSignInChangesAccount', () => {
+  const base: AntigravityAccountState = {
+    accounts: [
+      {
+        id: 'alex',
+        email: 'alex@example.com',
+        subject: '3001',
+        authMethod: 'consumer',
+        createdAt: 1,
+        updatedAt: 1
+      }
+    ],
+    activeAccountId: null,
+    selectedAccountId: 'alex',
+    currentAccount: null
+  }
+
+  it('sends changeAccount for + and the computer row under separate logins even when the chosen account needs sign-in', () => {
+    // Computer signed out, chosen saved account needs sign-in -> must still add, not repair alex.
+    expect(
+      agyAddSignInChangesAccount({
+        ...base,
+        signedOutAccountIds: ['alex'],
+        systemDefault: null
+      })
+    ).toBe(true)
+    // Computer signed in as someone else, chosen saved account needs sign-in.
+    expect(
+      agyAddSignInChangesAccount({
+        ...base,
+        signedOutAccountIds: ['alex'],
+        systemDefault: {
+          email: 'sam@example.com',
+          subject: '3000',
+          authMethod: 'consumer',
+          identityKnown: true
+        }
+      })
+    ).toBe(true)
+    // Separate logins with no signed-out accounts and computer signed out.
+    expect(
+      agyAddSignInChangesAccount({
+        ...base,
+        selectedAccountId: null,
+        signedOutAccountIds: [],
+        systemDefault: null
+      })
+    ).toBe(true)
+    // Shared logins keep the pre-move rule: changeAccount only when a current login exists.
+    expect(agyAddSignInChangesAccount(base)).toBe(false)
+    expect(
+      agyAddSignInChangesAccount({
+        ...base,
+        currentAccount: {
+          email: 'alex@example.com',
+          subject: '3001',
+          authMethod: 'consumer',
+          identityKnown: true
+        }
+      })
+    ).toBe(true)
+  })
+})

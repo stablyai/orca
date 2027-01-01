@@ -17,6 +17,9 @@ export function agyAccountSearchText(account: AntigravityAccountSummary, fallbac
     .join(' ')
 }
 
+export const agyAddSignInChangesAccount = (state: AntigravityAccountState | null): boolean =>
+  Boolean(state?.signedOutAccountIds || state?.currentAccount)
+
 export function agyAccountView(
   state: AntigravityAccountState | null,
   limits?: ProviderRateLimits | null,
