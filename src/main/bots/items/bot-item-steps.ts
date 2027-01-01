@@ -13,7 +13,7 @@ import {
   type BotItemLinkInput,
   type BotItemWriteOutcome
 } from './bot-items-input'
-import { BOT_ITEM_WAITED_FOR_CLOSED_WHY } from './bot-item-waits-for-item'
+import { BOT_ITEM_WAITED_FOR_CLOSED_WHY, waitersLine } from './bot-item-waits-for-item'
 import type { BotItemRecord } from './bot-items-schema'
 import type { BotItemsTables } from './bot-items-tables'
 import type { BotItemTransactions } from './bot-item-transactions'
@@ -73,6 +73,7 @@ export class BotItemSteps {
     }
     // Never its title: whoever reads the waiting item, now or later, may not see this one.
     const text = `Item ${closed.number} is ${closed.status === 'done' ? 'Done' : 'Canceled'}.`
+    const data = { text, closed: closed.number }
     const here = this.db
       .prepare(
         `SELECT uid FROM items WHERE status = 'waiting'
@@ -84,13 +85,16 @@ export class BotItemSteps {
         const mails = actor.kind === 'orca' || mailsItemChat(item, actor)
         const owed = mails && item.assigneeKind !== 'owner'
         const by = { kind: 'orca', why: BOT_ITEM_WAITED_FOR_CLOSED_WHY } as const
-        this.transactions.appendEvent(item.uid, 'commented', by, { text }, owed, now)
+        this.transactions.appendEvent(item.uid, 'commented', by, data, owed, now)
         return !mails
       })
     return here.length > 0
       ? {
           codes: ['waited_for_closed'],
-          tip: here.map(({ number }) => `Item ${number} was waiting for this.`).join('\n')
+          tip: waitersLine(
+            closed.number,
+            here.map(({ number }) => number)
+          )
         }
       : undefined
   }

@@ -22,7 +22,7 @@ import {
 } from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { statusOf } from './bot-items-rows'
 import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
-import { BOT_ITEM_WAITED_FOR_CLOSED_WHY } from './bot-item-waits-for-item'
+import { BOT_ITEM_WAITED_FOR_CLOSED_WHY, waitersLine } from './bot-item-waits-for-item'
 import { BOT_ITEM_WAITING_CHECK_BACK_WHY } from './bot-item-waiting-check-back'
 
 const STATUS_WORDS: Record<BotItemStatus, string> = {
@@ -95,14 +95,24 @@ export function botItemChangeMail(
   const named = items.size === 1 ? itemName(first.item) : `${items.size} items`
   // The mail carries every comment's images in order, so each comment's [Image #N] counts past the last's.
   let imagesBefore = 0
-  const body = lines.map(({ event, item, what }) => {
+  const body = lines.flatMap(({ event, item, what }) => {
     if (isWaitingCheckBack(event)) {
       const note = str(event.data.note)
       const on = note ? ` on '${inlineUntrusted(note, 400)}'` : ''
       return `- Item ${item.number} has waited 3 days${on}. Check it, then set a wait, move it, or close it. (event ${botItemEventId(event.id)})`
     }
     if (isWaitedForClosed(event)) {
-      return `- ${itemName(item)} was waiting for this: ${str(event.data.text)} (event ${botItemEventId(event.id)})`
+      const closed = Number(event.data.closed)
+      const waited = lines.filter(
+        (line) => isWaitedForClosed(line.event) && line.event.data.closed === closed
+      )
+      const waiters = waitersLine(
+        closed,
+        waited.map((line) => line.item.number)
+      )
+      return waited[0].event === event
+        ? `- ${str(event.data.text)} ${waiters} (event ${botItemEventId(event.id)})`
+        : []
     }
     const said =
       event.kind === 'commented' ? commentWords(event, imagesBefore, questions.reaskSkipped) : ''

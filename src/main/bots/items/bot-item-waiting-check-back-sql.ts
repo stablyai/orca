@@ -1,6 +1,6 @@
 // Bots DB worker SQL for 3-day note-only Waiting item check-backs.
 import type SyncDatabase from '../../sqlite/sync-database'
-import { TOLD_CLOSED_AT_SQL, WAITS_FOR_CLOSE_SQL } from './bot-item-waits-for-item'
+import { TOLD_CLOSED_AT_SQL, TOLD_CLOSED_SQL, WAITS_FOR_CLOSE_SQL } from './bot-item-waits-for-item'
 import type { BotItemRecord } from './bot-items-schema'
 import {
   BOT_ITEM_USAGE_LIMIT_WAIT,
@@ -33,7 +33,7 @@ function eligibleWaitingWhere(
       AND NOT EXISTS (
         SELECT 1 FROM item_events cb
         WHERE cb.item_uid = items.uid
-          AND cb.id > items.wait_event
+          AND cb.id > COALESCE(${TOLD_CLOSED_SQL}, items.wait_event)
           AND cb.kind = 'commented'
           AND json_extract(cb.actor, '$.kind') = 'orca'
           AND json_extract(cb.actor, '$.why') = '${BOT_ITEM_WAITING_CHECK_BACK_WHY}'
@@ -43,7 +43,7 @@ function eligibleWaitingWhere(
         WHERE w.item_uid = items.uid
           AND w.paused_reason IS NULL
       )
-      AND (${TOLD_CLOSED_AT_SQL} IS NULL OR ${WAITS_FOR_CLOSE_SQL})`
+      AND (${TOLD_CLOSED_SQL} IS NULL OR ${WAITS_FOR_CLOSE_SQL})`
   const args: string[] = [JSON.stringify(activeBotIds)]
   if (skipUids.length > 0) {
     args.push(JSON.stringify(skipUids))

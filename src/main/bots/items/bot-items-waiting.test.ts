@@ -88,17 +88,19 @@ describe('Waiting items', () => {
     store.ownerStatus({ uids: [first, second], to: 'done' }, OWNER)
     expect(owed().filter(([, text]) => text)).toEqual([])
 
-    // Of two it waits for, one closes: the other still gets its check, 3 days after that.
+    // Of two it waits for, one closes after a check: the other still gets one, 3 days after that.
     const [one, two, both] = [addWorking(store), addWorking(store), addWorking(store)]
     waitFor(both, one)
     store.link(both, [{ kind: 'item', ref: String(store.get(two)?.number) }], BOT)
     const day = 24 * 60 * 60 * 1000
-    const closedAt = (store.get(both)?.updatedAt ?? 0) + 5 * day
+    const since = store.get(both)?.updatedAt ?? 0
+    const checked = (at: number) => store.waitingCheckBacks(at, ['bot'], []).map(({ uid }) => uid)
+    expect(checked(since + 3 * day)).toEqual([both])
+    const closedAt = since + 5 * day
     store.ownerStatus({ uids: [one], to: 'done' }, OWNER, closedAt)
     expect(store.nextWaitingCheckBackAt(['bot'], [])).toBe(closedAt + 3 * day)
-    expect(store.waitingCheckBacks(closedAt + 3 * day, ['bot'], []).map(({ uid }) => uid)).toEqual([
-      both
-    ])
+    expect(checked(closedAt + 3 * day)).toEqual([both])
+    expect(checked(late)).toEqual([])
   })
 
   it('keeps an older file’s items and links through the migration that adds Waiting', () => {
