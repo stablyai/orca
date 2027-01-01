@@ -61,9 +61,15 @@ function CopyPathMenu({
   onFocusLost: () => void
 }): React.JSX.Element {
   return (
-    <ContextMenu onOpenChange={(open) => !open && onFocusLost()}>
+    <ContextMenu>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
-      <ContextMenuContent onPointerUpCapture={preventSecondaryMenuSelection}>
+      <ContextMenuContent
+        onPointerUpCapture={preventSecondaryMenuSelection}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          onFocusLost()
+        }}
+      >
         <ContextMenuItem onClick={() => window.api.ui.writeClipboardText(copyValue)}>
           <Copy className="size-3.5" />
           {label}
