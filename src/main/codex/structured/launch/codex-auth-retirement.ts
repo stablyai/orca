@@ -101,6 +101,8 @@ export function retireCodexAuthForHome(
 export function noteCodexSessionTurnSucceeded(
   session: Pick<CodexSession, 'ended' | 'connection' | 'codexHome' | 'auth'>
 ): void {
+  // Replays count: they decide what a kept server's latest result was.
+  session.connection.lastTurnSignedOut = false
   if (isCodexHistoricalReplay(session) || isCodexSessionAuthRetired(session)) {
     return
   }
@@ -116,6 +118,7 @@ export function noteCodexSessionTurnSucceeded(
 export function noteCodexSessionAuthFailure(
   session: Pick<CodexSession, 'connection' | 'codexHome' | 'auth'>
 ): void {
+  session.connection.lastTurnSignedOut = true
   const alreadyRetired = session.auth?.retired === true || session.connection.authRetired === true
   session.connection.markAuthRetired?.()
   const auth = session.auth ?? (session.auth = { epoch: 0 })
@@ -146,8 +149,9 @@ export function noteCodexAcquisitionAuthFailure(
   const published = sessions.get(sessionId)
   if (published?.connection === acquisition.connection) {
     noteCodexSessionAuthFailure(published)
-  } else {
-    acquisition.connection?.markAuthRetired?.()
+  } else if (acquisition.connection) {
+    acquisition.connection.lastTurnSignedOut = true
+    acquisition.connection.markAuthRetired?.()
   }
 }
 
@@ -164,15 +168,18 @@ export function isCodexSessionAuthRetired(
   )
 }
 
-/** The home is signed in to another account than the one this retired server started on. Codex
- *  reloads a changed login only for the same account, so this server's turns can't recover. */
+/** This retired server's latest result is a 401 and its home is signed in to another account than
+ *  it started on. Codex reloads a changed login only for the same account, so it can't recover. */
 export async function isCodexSessionAuthSwitched(
   session: Pick<CodexSession, 'ended' | 'connection' | 'codexHome' | 'auth'> | undefined
 ): Promise<boolean> {
-  if (!session?.codexHome || !isCodexSessionAuthRetired(session)) {
+  const failing = () =>
+    isCodexSessionAuthRetired(session) && session?.connection.lastTurnSignedOut === true
+  if (!session?.codexHome || !failing()) {
     return false
   }
   const launched = await session.connection.launchLogin
   const current = launched ? await readCodexLoginKey(session.codexHome) : null
-  return current !== null && current !== launched
+  // A turn may have completed during the reads.
+  return current !== null && current !== launched && failing()
 }

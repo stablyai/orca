@@ -265,6 +265,12 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
   get authRetired(): boolean {
     return this.host.authRetired === true
   }
+  get lastTurnSignedOut(): boolean {
+    return this.host.connection.lastTurnSignedOut === true
+  }
+  set lastTurnSignedOut(signedOut: boolean) {
+    this.host.connection.lastTurnSignedOut = signedOut
+  }
   markOutdated = (stuckThreadId?: string): void => drainCodexSharedHost(this.host, stuckThreadId)
   markAuthRetired = (): void => {
     this.host.draining = this.host.authRetired = true

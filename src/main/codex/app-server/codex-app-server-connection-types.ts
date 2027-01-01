@@ -75,6 +75,8 @@ export type CodexAppServerConnection = {
   markAuthRetired?: () => void
   /** True once this connection's shared server had its auth retired. */
   readonly authRetired?: boolean
+  /** The app-server's latest auth result, from any chat on it, was a 401. */
+  lastTurnSignedOut?: boolean
   /** The last close's separate root and workload observations. */
   readonly closeResult?: ProviderProcessCloseResult | null
   /** The root exited, but the forced kill of its process tree could not prove the tree gone. */

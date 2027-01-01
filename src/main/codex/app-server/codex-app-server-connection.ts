@@ -45,7 +45,7 @@ async function connectCodexAppServer(
 ): Promise<CodexAppServerConnection> {
   // Answers to this app's own requests pass a reattach's hold; everything else waits for the chat.
   let requestFloor = Number.POSITIVE_INFINITY
-  // Read before the spawn: a later sign-in to the same home isn't this server's.
+  // Started before the spawn: a later sign-in to the same home isn't this server's.
   const startLogin = initialize ? undefined : readCodexLaunchLoginKey(launch)
   const relayed = relayAs
     ? await openRelayedCodexAppServer(launch, { ...relayAs, login: startLogin }, () => requestFloor)
