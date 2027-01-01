@@ -124,7 +124,9 @@ export async function startSlowChatHost(options?: {
       if (child) {
         try {
           send({ type: 'dispose' })
-        } catch {}
+        } catch {
+          // If IPC closes during disposal, the exit wait still forces cleanup.
+        }
         const proc = child
         if (proc.exitCode === null && proc.signalCode === null) {
           await new Promise<void>((resolve) => {
