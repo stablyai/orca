@@ -3,6 +3,7 @@ import { errorMessage } from '#shared/errors/error-message'
 import type { ManagedRuntimeInstallFailure } from '#shared/agent-launch/installation/managed-runtime-install'
 import type { HostAccountSignInProvider } from '#shared/agent-accounts/host-account-sign-in-types'
 import type { AccountSignInResultProps } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import {
   cancelManagedRuntimeInstall,
@@ -82,17 +83,30 @@ export async function signInGettingProgram<T>(input: {
     const ends = createListenerSet()
     const ended = next(ends)
     present({ kind: 'install', phase: 'running', attempt }, ends.notify)
-    await ended
+    await ended.catch((reason: unknown) => {
+      countProgram(agent, 'maker_installer', 'cancelled')
+      throw reason
+    })
+  }
+  // The installer's own exit code says nothing; the sign-in after it shows whether it worked.
+  const countInstaller = (attempt: number, result: 'ok' | 'failed'): void => {
+    if (attempt > 1 && !input.opensAsChat) {
+      countProgram(agent, 'maker_installer', result)
+    }
   }
   for (let attempt = 1; ; attempt += 1) {
     const found =
       attempt > 1 && !input.opensAsChat ? setTimeout(() => show(null), FOUND_AFTER_MS) : undefined
     try {
-      return await input.signIn()
+      const signedIn = await input.signIn()
+      countInstaller(attempt, 'ok')
+      return signedIn
     } catch (error) {
       if (!input.isMissing(error)) {
+        countInstaller(attempt, 'ok')
         throw error
       }
+      countInstaller(attempt, 'failed')
     } finally {
       clearTimeout(found)
     }
@@ -121,6 +135,22 @@ export async function signInGettingProgram<T>(input: {
   }
 }
 
+type ProgramResult = EventProps<'account_program_result'>
+
+function countProgram(
+  provider: HostAccountSignInProvider,
+  program: ProgramResult['program'],
+  result: ProgramResult['result'],
+  cause?: ManagedRuntimeInstallFailure
+): void {
+  track('account_program_result', {
+    provider,
+    program,
+    result,
+    ...(result === 'failed' && { reason: cause?.code ?? 'other' })
+  })
+}
+
 /** Null once Orca's copy is ready, else why it isn't. */
 async function downloadProgram(
   agent: HostAccountSignInProvider,
@@ -132,16 +162,8 @@ async function downloadProgram(
     return snapshot.kind === 'known' ? snapshot.state.operation : null
   }
   const release = observeManagedRuntimeInstall(subject)
-  const ended = (
-    result: 'ok' | 'failed' | 'cancelled',
-    cause?: ManagedRuntimeInstallFailure
-  ): void =>
-    track('account_program_result', {
-      provider: agent,
-      program: 'orca_copy',
-      result,
-      ...(result === 'failed' && { reason: cause?.code ?? 'other' })
-    })
+  const ended = (result: ProgramResult['result'], cause?: ManagedRuntimeInstallFailure): void =>
+    countProgram(agent, 'orca_copy', result, cause)
   try {
     const before = read()
     const running = before && !SETTLED.has(before.phase) ? before.id : null
