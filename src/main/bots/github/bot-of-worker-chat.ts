@@ -74,6 +74,7 @@ export function botOfWorker(
   const dispatch = db?.dispatchLookup.getLatestDispatchForTerminal(handle, paneKey)
   const started = dispatch?.process_incarnation
   const running = started && records.getTerminalProcessIncarnation(handle)
-  // Another process in the same pane is not that worker.
+  // Another process in the same pane is not that worker. An unknown one still counts, or a real worker
+  // would write with the owner's sign-in.
   return db && !(running && running !== started) ? workerOf(bots, db, dispatch) : null
 }
