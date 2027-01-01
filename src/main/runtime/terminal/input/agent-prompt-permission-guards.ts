@@ -90,7 +90,7 @@ export class AgentPromptPermissionGuards {
       options.refuseComposerDraft &&
       (await waitForAgentPromptPromise(this.host.readEditorOpen(ptyId), admissionSignal))
     ) {
-      throw composerOccupiedRefusal(handle, 'editor')
+      throw composerOccupiedRefusal(handle)
     }
     let baseline = this.host.getActivity(handle, ptyId)
     if (needsCatchUp(null, baseline)) {

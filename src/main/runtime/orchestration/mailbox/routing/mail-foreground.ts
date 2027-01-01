@@ -48,7 +48,7 @@ type MailForegroundHost = {
     seen?: ExactAgentName
   ): Promise<LaunchedAgentForeground>
   /** Whether a person writes in an editor the pane's agent opened, which mail would be typed into. */
-  readEditorOpen(ptyId: string, front: ExactAgentName): Promise<boolean>
+  readEditorOpen(ptyId: string, front?: ExactAgentName): Promise<boolean>
   getDeliveryRecheck(): TerminalDeliveryRecheck
 }
 
@@ -149,7 +149,7 @@ export class MailForeground {
           : await this.readHookOwnerFront(ptyId, pty.incarnationId ?? undefined, hookOwner)
         if (front === 'in-front') {
           this.unprovenHookOwners.delete(pty)
-          return false
+          return this.host.readEditorOpen(ptyId, seen)
         }
         this.unprovenHookOwners.set(pty, {
           owner: hookOwner,
@@ -239,7 +239,7 @@ export class MailForeground {
       read: async () => {
         const named = (await this.readScreenIdleForeground(pty)) === 'agent'
         pty.screenIdleRefusals = named ? 0 : (pty.screenIdleRefusals ?? 0) + 1
-        return !named
+        return !named || this.host.readEditorOpen(ptyId)
       },
       onHeld: (mailboxes) => {
         this.screenIdle.withdraw(ptyId)
