@@ -122,4 +122,11 @@ it('calls an account signed out unless the provider has a key Codex can send', a
 
   await writeFile(join(directory, '.env'), 'LOCAL_KEY=')
   expect(await list(keyed, 'local', { LOCAL_KEY: 'key' })).toEqual(signedOut)
+
+  await rm(join(directory, 'p.config.toml'))
+  const reserved = { requires_openai_auth: true, env_key: 'CODEX_LOCAL_KEY' }
+  await writeFile(join(directory, '.env'), 'CODEX_LOCAL_KEY=key')
+  expect(await list(reserved, 'local', {})).toEqual(signedOut)
+  await writeFile(join(directory, '.env'), 'CODEX_LOCAL_KEY=')
+  expect(await list(reserved, 'local', { CODEX_LOCAL_KEY: 'key' })).toEqual(ready)
 })

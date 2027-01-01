@@ -180,8 +180,12 @@ export function createCodexModelCatalogProbe(
           origin: 'probe',
           ...(unavailable ? { unavailable } : {})
         })
-        // Codex lets its home's .env replace what it inherits.
-        const envFile = parseEnv(await readCodexHomeFile(accountHomePath, '.env').catch(() => ''))
+        // Codex lets its home's .env replace what it inherits, except names starting with CODEX_.
+        const envFile = Object.fromEntries(
+          Object.entries(
+            parseEnv(await readCodexHomeFile(accountHomePath, '.env').catch(() => ''))
+          ).filter(([name]) => !name.toUpperCase().startsWith('CODEX_'))
+        )
         const cacheBefore = await readCodexModelsCacheStat(accountHomePath)
         checkActive()
         const { listing, unavailable, accountKnown, accountRead } = await run(
