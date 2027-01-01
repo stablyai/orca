@@ -5568,6 +5568,22 @@
     "terminalInput": {
       "notSentAsking": "Não enviado, o agente tem uma pergunta",
       "notSentReconnecting": "Não enviado, reconectando"
+    },
+    "botHomeClear": {
+      "action": "Limpar conversa",
+      "confirmTitle": "Limpar conversa?",
+      "confirmMessage": "Limpa o contexto deste chat principal e começa do zero, o mesmo que /clear.",
+      "confirmAction": "Limpar",
+      "hintClearing": "Limpando conversa…",
+      "hintOffline": "Conecte-se para limpar esta conversa",
+      "hintPaused": "Retome este bot para limpar",
+      "hintLoading": "Aguarde o carregamento da conversa",
+      "hintUnsupported": "Não suportado para este chat",
+      "hintBackground": "Aguarde a conclusão das tarefas em segundo plano",
+      "hintPrompt": "Responda primeiro à solicitação aberta",
+      "hintWorking": "Aguarde a conclusão do turno atual",
+      "hintSending": "Aguarde o envio da sua mensagem",
+      "hintEmpty": "A conversa já está limpa"
     }
   },
   "settings": {

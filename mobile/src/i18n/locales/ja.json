@@ -5431,6 +5431,22 @@
     "terminalInput": {
       "notSentAsking": "送信されませんでした。Agent から質問があります",
       "notSentReconnecting": "送信されませんでした。再接続中です"
+    },
+    "botHomeClear": {
+      "action": "会話をクリア",
+      "confirmTitle": "会話をクリアしますか？",
+      "confirmMessage": "このホームチャットのコンテキストをクリアして新しく始めます（/clear と同じです）。",
+      "confirmAction": "クリア",
+      "hintClearing": "会話をクリアしています…",
+      "hintOffline": "この会話をクリアするには接続してください",
+      "hintPaused": "クリアするにはこのボットを再開してください",
+      "hintLoading": "会話の読み込みが完了するまでお待ちください",
+      "hintUnsupported": "このチャットではサポートされていません",
+      "hintBackground": "バックグラウンドタスクが完了するまでお待ちください",
+      "hintPrompt": "先に表示中のプロンプトに回答してください",
+      "hintWorking": "現在のターンが完了するまでお待ちください",
+      "hintSending": "メッセージの送信が完了するまでお待ちください",
+      "hintEmpty": "会話はすでにクリアされています"
     }
   },
   "settings": {

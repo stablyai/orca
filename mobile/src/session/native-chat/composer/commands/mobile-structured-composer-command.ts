@@ -13,6 +13,7 @@ import {
   type AgentSessionConversationCommand
 } from '#shared/agent-session/conversation-context/agent-session-conversation-command'
 import type { AgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionVisibleFailureFacts } from '#shared/agent-session/failures/agent-session-visible-failures'
 import {
   dispatchStructuredAgentSessionComposerCommand,
   isStructuredAgentSessionHostCommand,
@@ -224,4 +225,53 @@ export async function dispatchMobileStructuredCommand(input: {
     )
   }
   return unknown ? 'unknown' : outcome.accepted ? 'accepted' : 'rejected'
+}
+
+export type MobileStructuredCommandDispatcher = (
+  text: string,
+  hasAttachments: boolean,
+  fence: number,
+  timeoutMs: number,
+  requireConfirmed?: boolean
+) => Promise<MobileNativeChatSendOutcome | null>
+
+export function createMobileStructuredCommandDispatcher(args: {
+  client: RpcClient
+  sessionId: string
+  stateRef: { readonly current: StructuredAgentSessionState }
+  queueSendsNext: boolean
+  commandsWait: boolean
+  commandPending: { current: boolean }
+  sendsOut: { sending: () => boolean }
+  controller: StructuredAgentSessionComposerOptions
+  agentName?: string
+  onError: MobileNativeChatSendErrorReporter
+  onClearSent?: () => () => void
+  hostUpdate?: string
+}): MobileStructuredCommandDispatcher {
+  return (text, hasAttachments, fence, timeoutMs, requireConfirmed) =>
+    dispatchMobileStructuredCommand({
+      text,
+      hasAttachments,
+      client: args.client,
+      sessionId: args.sessionId,
+      fence,
+      pending: args.commandPending,
+      controller: args.controller,
+      agentName: args.agentName,
+      holds: () =>
+        mobileStructuredCommandHolds(
+          args.stateRef.current,
+          args.queueSendsNext,
+          args.sendsOut.sending()
+        ),
+      startFailures: () => agentSessionVisibleFailureFacts(args.stateRef.current.items),
+      waitsInLine: (command) =>
+        mobileStructuredCommandWaitsInLine(args.stateRef.current, command, args.commandsWait),
+      onError: args.onError,
+      onClearSent: args.onClearSent,
+      timeoutMs,
+      hostUpdate: args.hostUpdate,
+      ...(requireConfirmed ? { requireConfirmed } : {})
+    })
 }

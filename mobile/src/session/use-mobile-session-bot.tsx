@@ -55,6 +55,7 @@ import { useSessionRouteRequest } from './use-session-route-request'
 import { useOpenMobileSession } from './use-open-mobile-session'
 import { ITEM_ONLY_PARAM } from '../navigation/host-stack-navigation'
 import { failToast } from '../components/feedback/fail-toast'
+import { useMobileBotHomeClear } from './use-mobile-bot-home-clear'
 
 const ITEMS_LIST: BotPanelOpen = { tab: 'items' }
 
@@ -430,6 +431,8 @@ export function useMobileSessionBot(
     }
   }
 
+  const homeClear = useMobileBotHomeClear(scope, routeBot)
+
   return {
     routeBot,
     coverBot,
@@ -444,6 +447,7 @@ export function useMobileSessionBot(
     botNewTabActions,
     confirmingHomeChat,
     setConfirmingHomeChat,
-    startNewHomeChat
+    startNewHomeChat,
+    homeClear
   }
 }

@@ -5437,6 +5437,22 @@
     "terminalInput": {
       "notSentAsking": "전송되지 않음, 에이전트가 질문했습니다",
       "notSentReconnecting": "전송되지 않음, 다시 연결하는 중"
+    },
+    "botHomeClear": {
+      "action": "대화 지우기",
+      "confirmTitle": "대화를 지울까요?",
+      "confirmMessage": "이 홈 채팅의 컨텍스트를 지우고 새로 시작합니다(/clear와 동일).",
+      "confirmAction": "지우기",
+      "hintClearing": "대화를 지우는 중…",
+      "hintOffline": "이 대화를 지우려면 연결하세요",
+      "hintPaused": "지우려면 이 봇을 재개하세요",
+      "hintLoading": "대화가 로드될 때까지 기다리세요",
+      "hintUnsupported": "이 채팅에서는 지원되지 않습니다",
+      "hintBackground": "백그라운드 작업이 끝날 때까지 기다리세요",
+      "hintPrompt": "열려 있는 요청에 먼저 응답하세요",
+      "hintWorking": "현재 턴이 끝날 때까지 기다리세요",
+      "hintSending": "메시지가 전송될 때까지 기다리세요",
+      "hintEmpty": "대화가 이미 비어 있습니다"
     }
   },
   "settings": {

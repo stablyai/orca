@@ -5366,6 +5366,22 @@
     "terminalInput": {
       "notSentAsking": "Gönderilmedi, ajanın bir sorusu var",
       "notSentReconnecting": "Gönderilmedi, yeniden bağlanılıyor"
+    },
+    "botHomeClear": {
+      "action": "Sohbeti temizle",
+      "confirmTitle": "Sohbet temizlensin mi?",
+      "confirmMessage": "Bu Ana sohbet bağlamını temizler ve /clear ile aynı şekilde sıfırdan başlar.",
+      "confirmAction": "Temizle",
+      "hintClearing": "Sohbet temizleniyor…",
+      "hintOffline": "Bu sohbeti temizlemek için bağlanın",
+      "hintPaused": "Temizlemek için bu botu devam ettirin",
+      "hintLoading": "Sohbetin yüklenmesini bekleyin",
+      "hintUnsupported": "Bu sohbet için desteklenmiyor",
+      "hintBackground": "Arka plan görevlerinin bitmesini bekleyin",
+      "hintPrompt": "Önce açık isteği yanıtlayın",
+      "hintWorking": "Mevcut turun bitmesini bekleyin",
+      "hintSending": "Mesajınızın gönderilmesini bekleyin",
+      "hintEmpty": "Sohbet zaten temiz"
     }
   },
   "settings": {

@@ -5438,6 +5438,22 @@
     "terminalInput": {
       "notSentAsking": "Nicht gesendet, der Agent hat eine Frage",
       "notSentReconnecting": "Nicht gesendet, Verbindung wird wiederhergestellt"
+    },
+    "botHomeClear": {
+      "action": "Unterhaltung leeren",
+      "confirmTitle": "Unterhaltung leeren?",
+      "confirmMessage": "Leert den Kontext dieses Home-Chats und startet neu, genau wie /clear.",
+      "confirmAction": "Leeren",
+      "hintClearing": "Unterhaltung wird geleert…",
+      "hintOffline": "Zum Leeren dieser Unterhaltung verbinden",
+      "hintPaused": "Zum Leeren diesen Bot fortsetzen",
+      "hintLoading": "Warten, bis die Unterhaltung geladen ist",
+      "hintUnsupported": "Für diesen Chat nicht unterstützt",
+      "hintBackground": "Warten, bis Hintergrundaufgaben abgeschlossen sind",
+      "hintPrompt": "Zuerst die offene Anfrage beantworten",
+      "hintWorking": "Warten, bis der aktuelle Durchgang abgeschlossen ist",
+      "hintSending": "Warten, bis deine Nachricht gesendet wurde",
+      "hintEmpty": "Unterhaltung ist bereits leer"
     }
   },
   "settings": {

@@ -5362,6 +5362,22 @@
     "terminalInput": {
       "notSentAsking": "未发送，智能体有问题要问你",
       "notSentReconnecting": "未发送，正在重新连接"
+    },
+    "botHomeClear": {
+      "action": "清除对话",
+      "confirmTitle": "清除对话？",
+      "confirmMessage": "清除此主聊天上下文并重新开始，效果与 /clear 相同。",
+      "confirmAction": "清除",
+      "hintClearing": "正在清除对话…",
+      "hintOffline": "连接后即可清除此对话",
+      "hintPaused": "恢复此 bot 后即可清除",
+      "hintLoading": "请等待对话加载完成",
+      "hintUnsupported": "此聊天不支持此操作",
+      "hintBackground": "请等待后台任务完成",
+      "hintPrompt": "请先回复当前打开的请求",
+      "hintWorking": "请等待当前轮次完成",
+      "hintSending": "请等待你的消息发送完成",
+      "hintEmpty": "对话已清空"
     }
   },
   "settings": {
