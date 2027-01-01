@@ -66,7 +66,7 @@ function useBotChatComposerRoomState(
   const bots = useBots(useBotsEnabled() && hostId !== null, 'roster')
   // On a paired server: the bots of every host here its agents can message list after its own.
   const clientHosts = usePairedServerClientHosts(hostId)
-  const outboundServers = usePairedServerOutboundHosts(hostId)
+  const outboundServers = usePairedServerOutboundHosts(hostId, { requireVerifiedInbound: true })
   const listed = useMemo(() => {
     const here = bots.filter((bot) => bot.hostId === hostId)
     const first = orderActiveHostMentionBots(

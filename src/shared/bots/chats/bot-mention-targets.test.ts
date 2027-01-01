@@ -12,6 +12,12 @@ import {
   selectRemoteMentionBots,
   shouldShowBotMentionChipHost
 } from './bot-mention-targets'
+import {
+  outboundServersOfHost,
+  resolvePairedServerClients,
+  verifiedOneWayOutboundServers,
+  type PairedServerHostRead
+} from '../hosts/paired-server-host-match'
 
 describe('shared cross-host bot mention targets', () => {
   it('detects cross-host mention name collisions once and checks chip host visibility in O(1)', () => {
@@ -215,5 +221,207 @@ describe('shared cross-host bot mention targets', () => {
         mention: { server: DESKTOP_ENV_B }
       })
     ).toBe(HOST_B)
+  })
+
+  it('selects Server B bots under the connected Desktop alias when a disconnected alias precedes it for the same serverKey', () => {
+    const local: PairedServerHostRead = {
+      installationId: INSTALL_DESKTOP,
+      servers: [
+        {
+          environmentId: DESKTOP_ENV_A,
+          serverName: 'A',
+          serverKey: 'key-a',
+          access: null,
+          supported: true
+        },
+        {
+          environmentId: 'desktop-env-b-stale',
+          serverName: 'B stale',
+          serverKey: 'key-b',
+          access: null,
+          supported: null
+        },
+        {
+          environmentId: DESKTOP_ENV_B,
+          serverName: 'B live',
+          serverKey: 'key-b',
+          access: null,
+          supported: true
+        }
+      ]
+    }
+    const serverA: PairedServerHostRead = {
+      installationId: 'inst-a',
+      servers: [
+        {
+          environmentId: SERVER_A_ENV_FOR_B,
+          serverName: 'B',
+          serverKey: 'key-b',
+          access: null,
+          supported: null
+        }
+      ]
+    }
+    const outbound = outboundServersOfHost(
+      local,
+      serverA,
+      HOST_A,
+      new Set<ExecutionHostId>([HOST_A, HOST_B])
+    )
+    const remote = selectRemoteMentionBots({
+      bots: catalog,
+      activeHost: HOST_A,
+      localHostId: LOCAL_EXECUTION_HOST_ID,
+      clientHosts: new Map(),
+      outboundServers: outbound
+    })
+    expect(remote.map((bot) => bot.id)).toEqual(['bot-b'])
+  })
+
+  it('blocks server-form token emission while peer inbound read is pending, transitions cleanly on settle, and keeps existing chips resolved', () => {
+    const local: PairedServerHostRead = {
+      installationId: INSTALL_DESKTOP,
+      servers: [
+        {
+          environmentId: DESKTOP_ENV_A,
+          serverName: 'A',
+          serverKey: 'key-a',
+          access: null,
+          supported: true
+        },
+        {
+          environmentId: DESKTOP_ENV_B,
+          serverName: 'B',
+          serverKey: 'key-b',
+          access: null,
+          supported: true
+        }
+      ]
+    }
+    const serverA: PairedServerHostRead = {
+      installationId: 'inst-a',
+      servers: [
+        {
+          environmentId: SERVER_A_ENV_FOR_B,
+          serverName: 'B',
+          serverKey: 'key-b',
+          access: null,
+          supported: true
+        }
+      ]
+    }
+    const fullOutbound = outboundServersOfHost(
+      local,
+      serverA,
+      HOST_A,
+      new Set<ExecutionHostId>([HOST_A, HOST_B])
+    )
+
+    // Phase 1: HOST_B inbound read still in flight -> picker withholds outbound target, existing chip still resolves.
+    const pendingReads = new Map<ExecutionHostId, PairedServerHostRead>([
+      [LOCAL_EXECUTION_HOST_ID, local],
+      [HOST_A, serverA]
+    ])
+    const pendingClients = resolvePairedServerClients({
+      reads: pendingReads,
+      serverHostId: HOST_A,
+      localHostId: LOCAL_EXECUTION_HOST_ID,
+      environmentId: DESKTOP_ENV_A
+    })
+    const pendingOutbound = verifiedOneWayOutboundServers({
+      outboundServers: fullOutbound,
+      reads: pendingReads,
+      localHostId: LOCAL_EXECUTION_HOST_ID,
+      serverHostId: HOST_A
+    })
+    expect(
+      selectRemoteMentionBots({
+        bots: catalog,
+        activeHost: HOST_A,
+        localHostId: LOCAL_EXECUTION_HOST_ID,
+        clientHosts: pendingClients,
+        outboundServers: pendingOutbound
+      }).map((bot) => bot.id)
+    ).toEqual(['bot-local'])
+    expect(
+      resolveCrossHostBotMentionTarget({
+        activeHost: HOST_A,
+        localHostId: LOCAL_EXECUTION_HOST_ID,
+        targetHostId: HOST_B,
+        clientHosts: pendingClients,
+        outboundServers: pendingOutbound
+      })
+    ).toBeNull()
+    expect(
+      resolvePairedServerMentionHost({
+        activeHost: HOST_A,
+        localHostId: LOCAL_EXECUTION_HOST_ID,
+        clientHosts: pendingClients,
+        outboundServers: fullOutbound,
+        mention: { server: SERVER_A_ENV_FOR_B }
+      })
+    ).toBe(HOST_B)
+
+    // Phase 2a: HOST_B settles as bidirectional (paired back to key-a) -> emits approval-bearing @client token.
+    const bidirReads = new Map<ExecutionHostId, PairedServerHostRead>([
+      ...pendingReads,
+      [
+        HOST_B,
+        {
+          installationId: INSTALL_B,
+          servers: [
+            {
+              environmentId: 'b-to-a',
+              serverName: 'A',
+              serverKey: 'key-a',
+              access: null,
+              supported: true
+            }
+          ]
+        }
+      ]
+    ])
+    const bidirClients = resolvePairedServerClients({
+      reads: bidirReads,
+      serverHostId: HOST_A,
+      localHostId: LOCAL_EXECUTION_HOST_ID,
+      environmentId: DESKTOP_ENV_A
+    })
+    const bidirOutbound = verifiedOneWayOutboundServers({
+      outboundServers: fullOutbound,
+      reads: bidirReads,
+      localHostId: LOCAL_EXECUTION_HOST_ID,
+      serverHostId: HOST_A
+    })
+    expect(
+      resolveCrossHostBotMentionTarget({
+        activeHost: HOST_A,
+        localHostId: LOCAL_EXECUTION_HOST_ID,
+        targetHostId: HOST_B,
+        clientHosts: bidirClients,
+        outboundServers: bidirOutbound
+      })
+    ).toEqual({ client: INSTALL_B })
+
+    // Phase 2b: HOST_B settles as one-way (not paired to key-a) -> included and emits Server A's env id.
+    const oneWayReads = new Map<ExecutionHostId, PairedServerHostRead>([
+      ...pendingReads,
+      [HOST_B, { installationId: INSTALL_B, servers: [] }]
+    ])
+    const oneWayOutbound = verifiedOneWayOutboundServers({
+      outboundServers: fullOutbound,
+      reads: oneWayReads,
+      localHostId: LOCAL_EXECUTION_HOST_ID,
+      serverHostId: HOST_A
+    })
+    expect(
+      resolveCrossHostBotMentionTarget({
+        activeHost: HOST_A,
+        localHostId: LOCAL_EXECUTION_HOST_ID,
+        targetHostId: HOST_B,
+        clientHosts: pendingClients,
+        outboundServers: oneWayOutbound
+      })
+    ).toEqual({ server: SERVER_A_ENV_FOR_B })
   })
 })

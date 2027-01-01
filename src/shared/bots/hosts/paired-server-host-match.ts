@@ -70,11 +70,13 @@ export function resolvePairedServerClients<HostKey extends string = ExecutionHos
 }
 
 /** Other servers `serverHost` is paired to outbound, mapped from Desktop's host id to `serverHost`'s
- *  own environment id for `--on <server>`. Excludes shared agents, WSL hosts, self, and duplicate keys. */
+ *  own environment id for `--on <server>`. Excludes shared agents, WSL hosts, self, and duplicate keys,
+ *  preferring a connected Desktop alias in `preferredDesktopHostIds` before falling back to earlier aliases. */
 export function outboundServersOfHost(
   local: PairedServerHostRead | undefined,
   serverHost: PairedServerHostRead | undefined,
-  serverHostId: ExecutionHostId
+  serverHostId: ExecutionHostId,
+  preferredDesktopHostIds?: ReadonlySet<ExecutionHostId>
 ): ReadonlyMap<ExecutionHostId, string> {
   if (!local || !serverHost) {
     return emptyClients<ExecutionHostId>()
@@ -102,9 +104,11 @@ export function outboundServersOfHost(
   if (outboundByKey.size === 0) {
     return emptyClients<ExecutionHostId>()
   }
-  const outbound = new Map<ExecutionHostId, string>()
-  const seenKeys = new Set<string>()
-  const seenRemoteEnvIds = new Set<string>()
+  const candidates: {
+    key: string
+    desktopHostId: ExecutionHostId
+    remoteEnvironmentId: string
+  }[] = []
   for (const entry of local.servers) {
     const key = entry.serverKey?.trim() ?? ''
     if (
@@ -112,8 +116,7 @@ export function outboundServersOfHost(
       !entry.environmentId ||
       entry.sharedAgentName ||
       parseRelayedWslHostEnvironmentId(entry.environmentId) !== null ||
-      (selfKey !== null && key === selfKey) ||
-      seenKeys.has(key)
+      (selfKey !== null && key === selfKey)
     ) {
       continue
     }
@@ -122,11 +125,72 @@ export function outboundServersOfHost(
       continue
     }
     const remoteEnvironmentId = outboundByKey.get(key)
-    if (remoteEnvironmentId && !seenRemoteEnvIds.has(remoteEnvironmentId)) {
-      seenKeys.add(key)
-      seenRemoteEnvIds.add(remoteEnvironmentId)
-      outbound.set(desktopHostId, remoteEnvironmentId)
+    if (remoteEnvironmentId) {
+      candidates.push({ key, desktopHostId, remoteEnvironmentId })
     }
   }
+  const outbound = new Map<ExecutionHostId, string>()
+  const seenKeys = new Set<string>()
+  const seenRemoteEnvIds = new Set<string>()
+  const select = (onlyPreferred: boolean): void => {
+    for (const candidate of candidates) {
+      if (onlyPreferred && !preferredDesktopHostIds?.has(candidate.desktopHostId)) {
+        continue
+      }
+      if (seenKeys.has(candidate.key) || seenRemoteEnvIds.has(candidate.remoteEnvironmentId)) {
+        continue
+      }
+      seenKeys.add(candidate.key)
+      seenRemoteEnvIds.add(candidate.remoteEnvironmentId)
+      outbound.set(candidate.desktopHostId, candidate.remoteEnvironmentId)
+    }
+  }
+  if (preferredDesktopHostIds && preferredDesktopHostIds.size > 0) {
+    select(true)
+  }
+  select(false)
   return outbound.size > 0 ? outbound : emptyClients<ExecutionHostId>()
+}
+
+/** Filters `outboundServers` to peers confirmed not to have an inbound pairing back to `serverHostId`,
+ *  preventing server-form `--on` tokens while a peer's inbound read is pending, incomplete, offline,
+ *  or paired back to `serverHostId` (preserving `@client:` approval holds). */
+export function verifiedOneWayOutboundServers(p: {
+  outboundServers: ReadonlyMap<ExecutionHostId, string>
+  reads: ReadonlyMap<ExecutionHostId, PairedServerHostRead>
+  localHostId: ExecutionHostId
+  serverHostId: ExecutionHostId
+  incompleteHosts?: ReadonlySet<ExecutionHostId>
+}): ReadonlyMap<ExecutionHostId, string> {
+  if (p.outboundServers.size === 0) {
+    return emptyClients<ExecutionHostId>()
+  }
+  const selfEntry = p.reads
+    .get(p.localHostId)
+    ?.servers.find((entry) => toRuntimeExecutionHostId(entry.environmentId) === p.serverHostId)
+  if (!selfEntry) {
+    return emptyClients<ExecutionHostId>()
+  }
+  // An older server cannot send `--on-client` asks, so no peer can route via `@client:`.
+  if (selfEntry.supported === false) {
+    return p.outboundServers
+  }
+  const selfKey = selfEntry.supported === true ? (selfEntry.serverKey?.trim() ?? '') : ''
+  if (!selfKey) {
+    return emptyClients<ExecutionHostId>()
+  }
+  const verified = new Map<ExecutionHostId, string>()
+  for (const [desktopHostId, remoteEnvironmentId] of p.outboundServers) {
+    const peerRead = p.reads.get(desktopHostId)
+    if (!peerRead || p.incompleteHosts?.has(desktopHostId)) {
+      continue
+    }
+    const pairedInbound = peerRead.servers.some(
+      (entry) => entry.serverKey?.trim() === selfKey && entry.supported !== false
+    )
+    if (!pairedInbound) {
+      verified.set(desktopHostId, remoteEnvironmentId)
+    }
+  }
+  return verified.size > 0 ? verified : emptyClients<ExecutionHostId>()
 }

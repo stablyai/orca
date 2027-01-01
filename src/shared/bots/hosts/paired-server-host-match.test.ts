@@ -6,6 +6,7 @@ import {
   hostWithInstallation,
   outboundServersOfHost,
   pairedServerKeyOf,
+  verifiedOneWayOutboundServers,
   type PairedServerHostRead
 } from './paired-server-host-match'
 
@@ -200,5 +201,137 @@ describe('outboundServersOfHost', () => {
     expect(outboundServersOfHost(local, serverA, HOST_A)).toEqual(new Map())
     expect(outboundServersOfHost(undefined, serverA, HOST_A)).toEqual(new Map())
     expect(outboundServersOfHost(local, undefined, HOST_A)).toEqual(new Map())
+  })
+
+  it('prefers a connected Desktop alias over an earlier disconnected alias sharing the same serverKey', () => {
+    const local: PairedServerHostRead = {
+      installationId: 'inst-mac',
+      servers: [
+        server('mac-a', 'key-a'),
+        server('mac-b-disconnected', 'key-b'),
+        server('mac-b-connected', 'key-b')
+      ]
+    }
+    const serverA: PairedServerHostRead = {
+      installationId: 'inst-a',
+      servers: [server('a-to-b', 'key-b')]
+    }
+    const preferred = new Set<ExecutionHostId>(['runtime:mac-a', 'runtime:mac-b-connected'])
+    expect([...outboundServersOfHost(local, serverA, HOST_A, preferred)]).toEqual([
+      ['runtime:mac-b-connected', 'a-to-b']
+    ])
+    // Both aliases preferred or neither preferred: deterministically picks first matching alias once.
+    const both = new Set<ExecutionHostId>(['runtime:mac-b-disconnected', 'runtime:mac-b-connected'])
+    expect([...outboundServersOfHost(local, serverA, HOST_A, both)]).toEqual([
+      ['runtime:mac-b-disconnected', 'a-to-b']
+    ])
+    expect([...outboundServersOfHost(local, serverA, HOST_A, new Set())]).toEqual([
+      ['runtime:mac-b-disconnected', 'a-to-b']
+    ])
+  })
+})
+
+describe('verifiedOneWayOutboundServers', () => {
+  const HOST_A: ExecutionHostId = 'runtime:mac-a'
+  const HOST_B: ExecutionHostId = 'runtime:mac-b'
+  const outbound = new Map<ExecutionHostId, string>([[HOST_B, 'a-to-b']])
+  const localRead: PairedServerHostRead = {
+    installationId: 'inst-mac',
+    servers: [server('mac-a', 'key-a', true), server('mac-b', 'key-b', true)]
+  }
+  const serverARead: PairedServerHostRead = {
+    installationId: 'inst-a',
+    servers: [server('a-to-b', 'key-b', true)]
+  }
+
+  it('withholds outbound server-form targets while peer inbound read is pending, incomplete, or paired back to Server A', () => {
+    const pendingReads = new Map<ExecutionHostId, PairedServerHostRead>([
+      ['local', localRead],
+      [HOST_A, serverARead]
+    ])
+    expect(
+      verifiedOneWayOutboundServers({
+        outboundServers: outbound,
+        reads: pendingReads,
+        localHostId: 'local',
+        serverHostId: HOST_A
+      })
+    ).toEqual(new Map())
+
+    // Settled bidirectional read (supported: true or null) stays withheld from outbound-only map.
+    const bidirReads = new Map<ExecutionHostId, PairedServerHostRead>([
+      ['local', localRead],
+      [HOST_A, serverARead],
+      [HOST_B, { installationId: 'inst-b', servers: [server('b-to-a', 'key-a', null)] }]
+    ])
+    expect(
+      verifiedOneWayOutboundServers({
+        outboundServers: outbound,
+        reads: bidirReads,
+        localHostId: 'local',
+        serverHostId: HOST_A
+      })
+    ).toEqual(new Map())
+
+    // Incomplete peer read (servers RPC rejected) stays withheld.
+    const oneWayReads = new Map<ExecutionHostId, PairedServerHostRead>([
+      ['local', localRead],
+      [HOST_A, serverARead],
+      [HOST_B, { installationId: 'inst-b', servers: [] }]
+    ])
+    expect(
+      verifiedOneWayOutboundServers({
+        outboundServers: outbound,
+        reads: oneWayReads,
+        localHostId: 'local',
+        serverHostId: HOST_A,
+        incompleteHosts: new Set<ExecutionHostId>([HOST_B])
+      })
+    ).toEqual(new Map())
+
+    // Settled complete one-way read exposes HOST_B -> a-to-b.
+    expect([
+      ...verifiedOneWayOutboundServers({
+        outboundServers: outbound,
+        reads: oneWayReads,
+        localHostId: 'local',
+        serverHostId: HOST_A
+      })
+    ]).toEqual([[HOST_B, 'a-to-b']])
+  })
+
+  it('allows outbound targets when Server A itself cannot send inbound asks and withholds while Server A probe is null', () => {
+    const oldLocal: PairedServerHostRead = {
+      installationId: 'inst-mac',
+      servers: [server('mac-a', 'key-a', false), server('mac-b', 'key-b', null)]
+    }
+    expect([
+      ...verifiedOneWayOutboundServers({
+        outboundServers: outbound,
+        reads: new Map<ExecutionHostId, PairedServerHostRead>([
+          ['local', oldLocal],
+          [HOST_A, serverARead]
+        ]),
+        localHostId: 'local',
+        serverHostId: HOST_A
+      })
+    ]).toEqual([[HOST_B, 'a-to-b']])
+
+    const unprobedLocal: PairedServerHostRead = {
+      installationId: 'inst-mac',
+      servers: [server('mac-a', 'key-a', null), server('mac-b', 'key-b', null)]
+    }
+    expect(
+      verifiedOneWayOutboundServers({
+        outboundServers: outbound,
+        reads: new Map<ExecutionHostId, PairedServerHostRead>([
+          ['local', unprobedLocal],
+          [HOST_A, serverARead],
+          [HOST_B, { installationId: 'inst-b', servers: [] }]
+        ]),
+        localHostId: 'local',
+        serverHostId: HOST_A
+      })
+    ).toEqual(new Map())
   })
 })

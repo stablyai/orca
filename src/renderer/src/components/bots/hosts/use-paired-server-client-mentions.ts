@@ -20,6 +20,7 @@ import { botMentionServer } from './bot-mention-server'
 import {
   outboundServersOfHost,
   resolvePairedServerClients,
+  verifiedOneWayOutboundServers,
   type PairedServerHostRead
 } from './paired-server-host-match'
 import { readsPairedServerAsks } from './paired-server-read-hosts'
@@ -38,7 +39,7 @@ const store = createPairedServerHostStore<ExecutionHostId>({
 async function readHost(
   hostId: ExecutionHostId,
   kept: PairedServerHostRead | undefined
-): Promise<PairedServerHostRead> {
+): Promise<{ read: PairedServerHostRead; complete: boolean }> {
   const target = botHostTarget(hostId)
   const [status, servers] = await Promise.allSettled([
     callRuntimeRpc(target, 'status.get', {}).then(
@@ -64,8 +65,11 @@ async function readHost(
     }
   }
   return {
-    installationId: status.status === 'fulfilled' ? status.value : (kept?.installationId ?? null),
-    servers: servers.status === 'fulfilled' ? servers.value : (kept?.servers ?? [])
+    read: {
+      installationId: status.status === 'fulfilled' ? status.value : (kept?.installationId ?? null),
+      servers: servers.status === 'fulfilled' ? servers.value : (kept?.servers ?? [])
+    },
+    complete: servers.status === 'fulfilled'
   }
 }
 
@@ -81,9 +85,7 @@ export function showPairedServerAccess(
 
 /** Reads `hostId`'s pairings unless a recent read stands; `fresh` re-reads after a change made here. */
 export function requestPairedServerHost(hostId: ExecutionHostId, fresh = false): void {
-  void store.request(hostId, (kept) => readHost(hostId, kept?.read).then((read) => ({ read })), {
-    fresh
-  })
+  void store.request(hostId, (kept) => readHost(hostId, kept?.read), { fresh })
 }
 
 const NO_READS: ReadonlyMap<ExecutionHostId, PairedServerHostRead> = new Map()
@@ -144,21 +146,51 @@ export function usePairedServerClientHosts(
 const NO_OUTBOUND: ReadonlyMap<ExecutionHostId, string> = new Map()
 
 /** For a chat on a paired server: the other servers that server is paired to outbound, mapped from
- *  this app's host id to that server's own environment id. Empty for a chat on this computer. */
+ *  this app's host id to that server's own environment id. With `requireVerifiedInbound: true`
+ *  (for picker listing and new tokens), omits peers whose inbound pairing read has not settled
+ *  as one-way so bidirectional peers keep `@client:` approval holds. */
 export function usePairedServerOutboundHosts(
-  hostId: ExecutionHostId | null
+  hostId: ExecutionHostId | null,
+  options?: { requireVerifiedInbound?: boolean }
 ): ReadonlyMap<ExecutionHostId, string> {
   const environmentId = hostId ? botMentionServer(hostId) : null
-  const reads = usePairedServerHosts(environmentId !== null)
+  const wanted = environmentId !== null
+  const live = useLiveBotHostIds(wanted)
+  const reads = usePairedServerHosts(wanted)
+  const requireVerified = options?.requireVerifiedInbound === true
   return useMemo(() => {
     if (!hostId || !environmentId) {
       return NO_OUTBOUND
     }
+    const preferred = live.length > 0 ? new Set(live) : undefined
     const outbound = outboundServersOfHost(
       reads.get(LOCAL_EXECUTION_HOST_ID),
       reads.get(hostId),
-      hostId
+      hostId,
+      preferred
     )
-    return outbound.size > 0 ? outbound : NO_OUTBOUND
-  }, [reads, hostId, environmentId])
+    if (outbound.size === 0) {
+      return NO_OUTBOUND
+    }
+    if (!requireVerified) {
+      return outbound
+    }
+    let incompleteHosts: Set<ExecutionHostId> | undefined
+    for (const desktopHostId of outbound.keys()) {
+      if (store.getEntry(desktopHostId)?.complete === false) {
+        if (!incompleteHosts) {
+          incompleteHosts = new Set()
+        }
+        incompleteHosts.add(desktopHostId)
+      }
+    }
+    const verified = verifiedOneWayOutboundServers({
+      outboundServers: outbound,
+      reads,
+      localHostId: LOCAL_EXECUTION_HOST_ID,
+      serverHostId: hostId,
+      incompleteHosts
+    })
+    return verified.size > 0 ? verified : NO_OUTBOUND
+  }, [reads, live, hostId, environmentId, requireVerified])
 }
