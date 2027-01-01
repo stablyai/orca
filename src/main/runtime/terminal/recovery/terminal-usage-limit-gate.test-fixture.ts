@@ -298,6 +298,7 @@ export async function createClaudeHookGate(
   return {
     refusedBefore,
     type: (k: string) => inputs.forEach((send) => send(panes.get(k)!.pty.ptyId, clock, 'x')),
+    server,
     detector,
     trigger,
     panes,

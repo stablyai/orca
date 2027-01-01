@@ -22,7 +22,7 @@ import { rereadWslDistroRegistryIdShared } from '../../discovery/wsl-distro-regi
 import { askAgainAfterSleep } from '../setup-failures/wsl-host-failure-reason'
 import { connectReplacedWslDistro, replacedWslDistroGuid } from './wsl-host-replaced-distro-connect'
 
-export type WslHostUserConnectPort = {
+type WslHostUserConnectPort = {
   deps: WslHostServiceDependencies
   connector: WslHostConnector
   /** Hosts whose server is stopping; nothing else reconnects them meanwhile. */

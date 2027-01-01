@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { canRevealRightSidebar } from '@/store/slices/right-sidebar/right-sidebar-visibility'
-import { selectPendingCreationShown } from '@/lib/workspace/creation/worktree-creation-surface'
+import { selectActiveWorkspaceCovered } from '@/lib/workspace/creation/worktree-creation-surface'
 import { getSelectedTextForFileSearch } from '@/lib/files/search/file-search-selection'
 import { registerAppCommandDispatcher } from '@/lib/app-commands/app-command-dispatch'
 import { runPluginCommandFromKeybinding } from '@/lib/plugins/commands/plugin-command-execution'
@@ -57,6 +57,7 @@ import { isAgentTerminalPreviewTarget } from '@/components/dashboard/terminal-pr
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 
 const MODAL_EXCLUSIVE_ACTION_IDS: ReadonlySet<KeybindingActionId> = new Set<KeybindingActionId>([
+  'floatingWorkspace.maximize',
   'sidebar.explorer.toggle',
   'sidebar.search.toggle',
   'sidebar.sourceControl.toggle',
@@ -202,7 +203,7 @@ export function useGlobalKeybindings(args: {
 
       const rightSidebarRevealable = canRevealRightSidebar({
         activeView,
-        creationLayoutActive: selectPendingCreationShown(useAppStore.getState())
+        creationLayoutActive: selectActiveWorkspaceCovered(useAppStore.getState())
       })
 
       if (
@@ -253,7 +254,8 @@ export function useGlobalKeybindings(args: {
       if (
         !floatingTerminalOpen &&
         matchShortcut('floatingWorkspace.maximize') &&
-        floatingWorkspaceShortcutsActive
+        floatingWorkspaceShortcutsActive &&
+        !isModalBackdropShown()
       ) {
         input.preventDefault()
         runBuiltInOrReplacement('floatingWorkspace.maximize', openFloatingWorkspaceMaximized)

@@ -24,6 +24,7 @@ import { createClaudeAutomaticTerminalAdapter } from '../../session-lifecycle/pr
 import { AgentTerminalLaunches } from '../launch/agent-terminal-launches'
 import { createClaudeHookGate, startOnwardMove } from './terminal-usage-limit-gate.test-fixture'
 import {
+  observeLimitAlerts,
   endHeldCommand,
   heldEnd,
   heldLimit,
@@ -231,6 +232,15 @@ function makeClaudeHarness(options?: {
 }
 
 describe('TerminalUsageLimit', () => {
+  it.each(['open', 'closed'])('alerts once after command exit, pane %s', async (pane) => {
+    vi.useFakeTimers({ now: NOW })
+    const row = heldLimit()
+    const { trigger } = makeClaudeHarness({ row, switchImpl: async () => undefined })
+    const { alerts, finished } = await observeLimitAlerts(trigger, row, pane)
+    expect(finished).toBe(pane === 'closed' ? 0 : 1)
+    expect(alerts).toEqual([10_000])
+  })
+
   it('rechecks the inventory before interrupting the next failed turn', async () => {
     for (const extra of ['cron', 'local_workflow', 'unknown', 'subagent']) {
       const blocked = makeClaudeHarness({ row: heldLimit(extra) })

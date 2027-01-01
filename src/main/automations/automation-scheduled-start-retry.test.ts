@@ -250,7 +250,7 @@ describe('a recurring run whose agent fails to start', () => {
             completion: Promise.resolve({ status: 'completed' as const })
           }
         },
-        { prepare: () => starting.held }
+        { prepare: starting.wait }
       )
     })
     const statuses = () => store.listAutomationRuns(automation.id).map((run) => run.status)

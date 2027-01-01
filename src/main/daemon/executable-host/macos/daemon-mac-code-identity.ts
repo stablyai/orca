@@ -12,7 +12,7 @@ const UNLINKED_EXECUTABLE_PATTERN = /No such file or directory/
 // Squirrel parks the outgoing bundle under a `…ShipIt…` directory in $TMPDIR or ~/Library/Caches.
 const PARKED_BUNDLE_PATTERN = /\/[^/]*ShipIt[^/]*\//
 
-export type MacProcessCodeIdentity = {
+type MacProcessCodeIdentity = {
   identity: DaemonCodeIdentity
   executablePath: string | null
 }
@@ -26,10 +26,7 @@ function executablePathFromDisplay(output: string): string | null {
   return null
 }
 
-export function classifyCodesignDisplayOutput(
-  output: string,
-  code: number | null
-): DaemonCodeIdentity {
+function classifyCodesignDisplayOutput(output: string, code: number | null): DaemonCodeIdentity {
   for (const line of output.split(/\r?\n/)) {
     if (line.startsWith('Executable=')) {
       const executablePath = line.slice('Executable='.length).trim()
