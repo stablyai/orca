@@ -37953,7 +37953,7 @@
     "messageContact": "傳訊息給 {{name}}",
     "contactAway": "{{name}} 目前無法聊天。",
     "notSaid": "無法連線到 {{name}}，請再試一次。",
-    "keptAsDraft": "未能送出，Orca 已將它保留為草稿。",
+    "keptAsDraft": "未能送出。你的草稿已儲存。",
     "openTerminal": "開啟終端機",
     "openAgent": "開啟 {{agent}}",
     "createWorkspace": "建立工作區",
