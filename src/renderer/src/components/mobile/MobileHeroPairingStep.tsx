@@ -272,7 +272,7 @@ export function MobileHeroPairingStep({
               </span>
             </p>
           ) : null}
-          <span className="text-xs text-muted-foreground">
+          <span className="text-[12px] text-muted-foreground">
             {t('auto.components.mobile.MobileHero.4c1df4eba7', "Can't scan?")}
           </span>
           <button

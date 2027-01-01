@@ -204,7 +204,7 @@ export function MobilePairingConnectionOptions({
             reconnectRequired={reconnectRequired}
             className={
               columns
-                ? 'order-last col-span-full border-0 bg-transparent p-0 [&>:first-child]:min-w-48'
+                ? 'order-last col-span-full border-0 bg-transparent p-0 [&>:first-child]:min-w-[min(12rem,100%)] [&>button]:h-auto [&>button]:min-h-8 [&>button]:max-w-full [&>button]:whitespace-normal'
                 : undefined
             }
           />
