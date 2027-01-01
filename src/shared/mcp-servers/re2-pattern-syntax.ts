@@ -192,6 +192,36 @@ function readRepeat(s: string, i: number): { min: number; max: number; end: numb
     : null
 }
 
+/** Weight of an operand of weight `weight` repeated `min` to `max` times, or -1 when Go refuses it. */
+function repeatedWeight(weight: number, min: number, max: number): number {
+  if (min > MAX_REPEAT || max > MAX_REPEAT || (max >= 0 && min > max)) {
+    return -1
+  }
+  const repeated = max === 0 ? 1 : weight * Math.max(max < 0 ? min : max, 1)
+  return repeated > MAX_REPEAT ? -1 : repeated
+}
+
+/** Index after the `\Q…\E` literal at `i`; without `\E` it runs to the end. */
+function skipQuoted(s: string, i: number): number {
+  const close = s.indexOf('\\E', i + 2)
+  return close === -1 ? s.length : close + 2
+}
+
+/** Index after the escape, class or plain character at `i`, or -1 when Go rejects it. */
+function skipOperand(s: string, i: number, lastPosixClose: number): number {
+  if (s[i] === '[') {
+    return skipClass(s, i + 1, lastPosixClose)
+  }
+  if (s[i] !== '\\') {
+    return i + 1
+  }
+  const escaped = s[i + 1]
+  if (escaped !== undefined && TOP_LEVEL_ESCAPES.includes(escaped)) {
+    return i + 2
+  }
+  return escaped === 'p' || escaped === 'P' ? skipUnicodeClass(s, i + 2) : skipEscape(s, i + 1)
+}
+
 /** Whether Go's `regexp.Compile` (RE2 syntax) accepts `s`; false for lookarounds, backreferences and the like. */
 export function isRe2CompatiblePattern(s: string): boolean {
   // Weight = product of nested `{n,m}` bounds, which Go caps at 1000 (repeatIsValid). `last` is the
@@ -211,12 +241,8 @@ export function isRe2CompatiblePattern(s: string): boolean {
       }
       let end = i + 1
       if (repeat !== null) {
-        const { min, max } = repeat
-        if (min > MAX_REPEAT || max > MAX_REPEAT || (max >= 0 && min > max)) {
-          return false
-        }
-        last = max === 0 ? 1 : last * Math.max(max < 0 ? min : max, 1)
-        if (last > MAX_REPEAT) {
+        last = repeatedWeight(last, repeat.min, repeat.max)
+        if (last < 0) {
           return false
         }
         end = repeat.end
@@ -226,7 +252,6 @@ export function isRe2CompatiblePattern(s: string): boolean {
       continue
     }
     afterRepeat = false
-    let next: number
     if (c === '(') {
       const prefix = s[i + 1] === '?' ? skipGroupPrefix(s, i + 2) : { end: i + 1, opens: true }
       if (prefix === null) {
@@ -256,23 +281,12 @@ export function isRe2CompatiblePattern(s: string): boolean {
       i += 1
       continue
     }
-    if (c === '\\' && s[i + 1] === 'Q') {
-      const close = s.indexOf('\\E', i + 2)
-      next = close === -1 ? s.length : close + 2
-      if (next - i === (close === -1 ? 2 : 4)) {
-        i = next
-        continue
-      }
-    } else if (c === '\\') {
-      const e = s[i + 1]
-      next =
-        e !== undefined && TOP_LEVEL_ESCAPES.includes(e)
-          ? i + 2
-          : e === 'p' || e === 'P'
-            ? skipUnicodeClass(s, i + 2)
-            : skipEscape(s, i + 1)
-    } else {
-      next = c === '[' ? skipClass(s, i + 1, lastPosixClose) : i + 1
+    const quoted = c === '\\' && s[i + 1] === 'Q'
+    const next = quoted ? skipQuoted(s, i) : skipOperand(s, i, lastPosixClose)
+    // An empty quote leaves nothing to repeat.
+    if (quoted && (i + 2 === s.length || s.startsWith('\\E', i + 2))) {
+      i = next
+      continue
     }
     if (next < 0) {
       return false
