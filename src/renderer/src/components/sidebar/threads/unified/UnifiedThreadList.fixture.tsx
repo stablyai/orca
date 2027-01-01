@@ -12,6 +12,7 @@ import { fixtureCos } from '../../../../component-fixtures/fixture-bot-panel'
 import { stubBots } from '../../../../component-fixtures/fixture-bots'
 import { subscribeThroughCall } from '../../../../component-fixtures/fixture-runtime-subscribe'
 import { finishCustomSnooze } from '../snooze/custom-snooze-request'
+import { SidebarLoadingBoundary } from '../../SidebarLoadingStatus'
 import SidebarWorkspaceOptionsMenu from '../../worktree-list/controls/SidebarWorkspaceOptionsMenu'
 import {
   ARCHIVED,
@@ -48,6 +49,8 @@ type Options = {
   /** The thread without a project is on another computer as well. */
   twoComputers?: boolean
   empty?: boolean
+  /** Tabs and workspaces are still being restored. */
+  restoring?: boolean
   width?: number
   height?: number
   /** What the pointer rests on. */
@@ -107,6 +110,8 @@ function seed(view: Partial<UnifiedSidebarView> | null, options: Options = {}): 
       ...(options.snoozed === 'open' ? [SNOOZED_GROUP_KEY] : []),
       ...(options.folded ?? []).map((id) => `threads:project:repo:${id}`)
     ]),
+    workspaceSessionReady: !options.restoring,
+    startupWorktreeRefreshCompleted: !options.restoring,
     activeView: 'terminal',
     activeWorktreeId: worktreeId,
     activeWorkspaceKey: worktreeWorkspaceKey(worktreeId),
@@ -203,14 +208,21 @@ function list(view: Partial<UnifiedSidebarView>, options: Options = {}) {
   return defineFixture({
     width: options.width ?? 300,
     setup: () => seed({ workspaces: false, ...view }, options),
-    interact: options.hover ? (frame) => hoverRow(frame, options.hover ?? '') : undefined,
+    interact: options.hover
+      ? (frame) => hoverRow(frame, options.hover ?? '')
+      : options.restoring
+        ? // The indicator waits before it shows.
+          () => new Promise((resolve) => setTimeout(resolve, 400))
+        : undefined,
     render: () => (
       <div
         className="flex flex-col bg-worktree-sidebar text-worktree-sidebar-foreground"
         style={{ height: options.height ?? 900 }}
       >
         <ConfirmationDialogProvider>
-          <UnifiedThreadList />
+          <SidebarLoadingBoundary section="threads">
+            <UnifiedThreadList />
+          </SidebarLoadingBoundary>
         </ConfirmationDialogProvider>
       </div>
     )
@@ -280,6 +292,8 @@ export const fewerParts = list(
   { front: 'totals' }
 )
 export const empty = list({}, { empty: true, height: 240 })
+export const restoringEmpty = list({}, { empty: true, restoring: true, height: 240 })
+export const restoringSome = list({}, { front: 'totals', restoring: true, height: 480 })
 
 function menu(view: Partial<UnifiedSidebarView> | null, bots: Bot[] = []) {
   return defineFixture({
