@@ -59,7 +59,7 @@ export async function discoverFiles(args: {
   excludeFile?: (file: Omit<FileWithMtime, 'modifiedAt'>, signal?: AbortSignal) => Promise<boolean>
   // Sees each listing the walk already made, so callers can read layout without another readdir.
   onDirectoryEntries?: (dirPath: string, entries: readonly Dirent[]) => void
-  onDirectoryListed?: (dirPath: string, entries: readonly Dirent[]) => void
+  onOmittedPath?: (path: string) => void
   // A scoped scan walks every file this agent has, not only the newest `limit`.
   keepScopeFiles?: boolean
   // Unlimited scans stream files past `limit` here instead of keeping them.
@@ -116,6 +116,8 @@ export async function discoverFiles(args: {
               modifiedAt: modifiedAt.toISOString()
             })
           )
+        } else {
+          args.onOmittedPath?.(observation.file.path)
         }
       } catch (err) {
         recordSessionScanIssue(args.issues, {
@@ -131,8 +133,10 @@ export async function discoverFiles(args: {
   function keepOverflow(left: FileWithMtime | null): void {
     if (left && args.overflow) {
       args.overflow.add(left)
+    } else if (left && scopeFiles) {
+      scopeFiles.push(left)
     } else if (left) {
-      scopeFiles?.push(left)
+      args.onOmittedPath?.(left.path)
     }
   }
 
@@ -207,7 +211,6 @@ export async function discoverFiles(args: {
       source.close = openAiVaultScanSource(args.signal, args.agent)
     }
     args.onDirectoryEntries?.(path, entries)
-    args.onDirectoryListed?.(path, entries)
     return entries
   }
 
@@ -259,6 +262,8 @@ export async function discoverFiles(args: {
       if (files.wouldRetain(file.mtimeMs) || scopeFiles || args.overflow) {
         keepOverflow(files.add(file))
         await args.overflow?.settle()
+      } else {
+        args.onOmittedPath?.(file.path)
       }
     }
   }

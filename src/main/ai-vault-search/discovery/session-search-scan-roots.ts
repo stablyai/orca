@@ -15,7 +15,7 @@ type SessionSearchRootListing = { root: string; files: number }
 type ScanPassOption = 'signal' | 'limit' | 'unlimited' | 'limitPerAgent' | 'scopePaths'
 export type SessionSearchScanRoots = Omit<
   AiVaultScanOptions,
-  ScanPassOption | 'statCache' | 'onDirectoryListed'
+  ScanPassOption | 'statCache' | 'onOmittedPath'
 >
 
 export type SessionSearchDiscovery = {
@@ -34,7 +34,7 @@ function searchDiscoveryRoots(roots: SessionSearchScanRoots): AiVaultScanOptions
 /** Infinity sweeps every candidate; finite limits use the sidebar’s newest-per-root rule. */
 export async function discoverSessionSearchCandidates(
   roots: SessionSearchScanRoots,
-  args: Pick<AiVaultScanOptions, 'statCache' | 'onDirectoryListed' | 'signal'> & {
+  args: Pick<AiVaultScanOptions, 'statCache' | 'onOmittedPath' | 'signal'> & {
     limitPerAgent: number
   }
 ): Promise<SessionSearchDiscovery> {

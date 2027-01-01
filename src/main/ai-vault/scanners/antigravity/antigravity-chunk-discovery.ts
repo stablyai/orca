@@ -64,16 +64,12 @@ function fastPathWithinTtl(observedAt: number, statCache?: SessionDiscoveryStatC
 const EMPTY_SERIES: ObservedSeries = { file: null, dirMissing: false, wslFailed: false }
 const WSL_FAILED_SERIES: ObservedSeries = { file: null, dirMissing: false, wslFailed: true }
 
-function hasDirIdentity(stat: { dev: number; ino: number }): boolean {
-  return stat.dev !== 0 || stat.ino !== 0
-}
-
 function matchesDirIdentity(
   cached: { dirMtimeMs: number; dirDev: number; dirIno: number },
   stat: { mtimeMs: number; dev: number; ino: number }
 ): boolean {
   return (
-    hasDirIdentity(stat) &&
+    stat.dev !== 0 &&
     cached.dirDev === stat.dev &&
     cached.dirIno === stat.ino &&
     cached.dirMtimeMs === stat.mtimeMs
@@ -112,7 +108,7 @@ export async function observeChunkedLogsDir(
     throwIfAiVaultScanCancelled(signal)
     const series = await observeChunkSeries(join(chunksDir, kind), issues, statCache, signal)
     if (kind === 'transcript_full') {
-      if (series.dirMissing && !series.wslFailed && hasDirIdentity(chunksStat)) {
+      if (series.dirMissing && !series.wslFailed && chunksStat.dev !== 0) {
         setBounded(missingFullChunkDirCache, chunksDir, {
           dirMtimeMs: chunksStat.mtimeMs,
           dirDev: chunksStat.dev,
@@ -225,7 +221,7 @@ function storeSeriesCache(
   dirStat: { mtimeMs: number; dev: number; ino: number },
   entry: Omit<CachedChunkSeries, 'dirMtimeMs' | 'dirDev' | 'dirIno'>
 ): void {
-  if (hasDirIdentity(dirStat)) {
+  if (dirStat.dev !== 0) {
     setBounded(chunkSeriesCache, seriesDir, {
       ...entry,
       dirMtimeMs: dirStat.mtimeMs,

@@ -132,13 +132,7 @@ export async function discoverAntigravitySessionSlotRoot(args: {
         ? { dev: stats.dev, ino: stats.ino, mtimeMs: stats.mtimeMs }
         : null
     },
-    readDirSafe: async (dirPath) => {
-      const entries = await safeFs(() => wslGatedReaddir(dirPath, 'scan', signal))
-      if (entries) {
-        options.onDirectoryListed?.(dirPath, entries)
-      }
-      return entries
-    }
+    readDirSafe: (dirPath) => safeFs(() => wslGatedReaddir(dirPath, 'scan', signal))
   }
 
   const observeTranscript = async (filePath: string): Promise<FileWithMtime | null> => {

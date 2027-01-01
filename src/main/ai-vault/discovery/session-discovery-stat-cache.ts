@@ -138,9 +138,12 @@ export class SessionDiscoveryStatCache {
         mtimeMs: row.mtimeMs,
         sizeBytes: row.sizeBytes,
         sidecar: 'none',
-        // Rows lack link counts; reporting a possible link lets Codex alias collapsing compare
-        // the inodes of same-name files, as a fresh stat of a linked file would.
-        ...(row.identity ? { dev: row.identity.dev, ino: row.identity.ino, nlink: 2 } : {})
+        // Rows lack link counts; only a nonzero device proves same-volume hardlinks.
+        ...(row.identity
+          ? row.identity.dev !== 0
+            ? { dev: row.identity.dev, ino: row.identity.ino, nlink: 2 }
+            : { dev: 0, ino: row.identity.ino }
+          : {})
       }
     }
   }

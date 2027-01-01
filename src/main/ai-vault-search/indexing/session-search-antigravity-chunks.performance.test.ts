@@ -2,7 +2,8 @@
 // Warm Antigravity chunk discovery must not readdir/stat every chunk on unchanged series,
 // and chunked Antigravity transcripts must resume incrementally on tail append and chunk rotation.
 
-import { appendFile, mkdir, mkdtemp, rm, unlink, utimes, writeFile } from 'node:fs/promises'
+import { renameSync } from 'node:fs'
+import { appendFile, mkdir, mkdtemp, rename, rm, unlink, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
@@ -12,7 +13,6 @@ import {
   parseAgentSessionFileCached
 } from '../../ai-vault/parse-cache/session-scanner-parse-cache'
 import { antigravityDiscoveries } from '../../ai-vault/scanners/antigravity/session-scanner-antigravity-sources'
-import { resolveCachedConversationLogs } from '../../ai-vault/scanners/antigravity/antigravity-slot-layout-cache'
 import { isolatedScanRoots } from '../../ai-vault/scanner-fixtures/session-scanner-test-fixtures'
 import * as wslFs from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { SessionSearchDirectoryListings } from '../discovery/session-search-directory-listings'
@@ -163,52 +163,27 @@ it('avoids full chunk readdir/stat on warm scans and resumes chunked parses incr
   }
 })
 
-it('reuses dev=0 nonzero-ino stats, observes slot logs dirs, and shares discovery listings with retirement', async () => {
-  // A & B: dev=0 with nonzero inode reuses; dev=0 & ino=0 does not; slot logs observation feeds statCache.
-  const logsDir = join('/slot-root', 'brain', 'conv-1', '.system_generated', 'logs')
-  const wslPath = join(logsDir, 'transcript.jsonl')
-  const zeroPath = join(logsDir, 'transcript_full.jsonl')
+it('reuses dev=0 nonzero-ino stats without fabricating nlink and avoids redundant retirement reads safely', async () => {
+  const dir = '/wsl-dir'
+  const wslPath = join(dir, 'a.jsonl')
+  const zeroPath = join(dir, 'b.jsonl')
   const rows = new Map([
     [wslPath, { mtimeMs: QUIET_TIME_MS, sizeBytes: 42, identity: { dev: 0, ino: 99 } }],
     [zeroPath, { mtimeMs: QUIET_TIME_MS, sizeBytes: 42, identity: { dev: 0, ino: 0 } }]
   ])
   const statCache = new SessionDiscoveryStatCache((path) => rows.get(path))
-  const brain = {
-    brainDev: 1,
-    brainIno: 1,
-    brainMtimeMs: QUIET_TIME_MS,
-    observedAt: QUIET_CUTOFF_MS,
-    conversationIds: ['conv-1'],
-    conversationsById: new Map(),
-    logsByConversationId: new Map()
-  }
-  const dirFs = {
-    lstatDirIdentity: async () => ({ dev: 1, ino: 2, mtimeMs: QUIET_TIME_MS }),
-    readDirSafe: async () => []
-  }
   statCache.beginPass(QUIET_CUTOFF_MS, false)
-  await resolveCachedConversationLogs(
-    brain,
-    join('/slot-root', 'brain'),
-    'conv-1',
-    dirFs,
-    statCache
-  )
+  statCache.observeDirectory(dir, QUIET_TIME_MS)
   statCache.endPass()
   statCache.beginPass(QUIET_CUTOFF_MS, true)
-  await resolveCachedConversationLogs(
-    brain,
-    join('/slot-root', 'brain'),
-    'conv-1',
-    dirFs,
-    statCache
-  )
-  expect(statCache.reusable(wslPath)?.file.sizeBytes).toBe(42)
+  statCache.observeDirectory(dir, QUIET_TIME_MS)
+  const reused = statCache.reusable(wslPath)
+  expect(reused?.file.sizeBytes).toBe(42)
+  expect(reused?.file.nlink).toBeUndefined()
   expect(statCache.reusable(zeroPath)).toBeUndefined()
   statCache.endPass()
 
-  // C: retirement reuses this pass's discovery listing without a second readdir, yet still retires deleted files.
-  const root = await mkdtemp(join(tmpdir(), 'orca-search-pass-listings-'))
+  const root = await mkdtemp(join(tmpdir(), 'orca-search-pass-present-'))
   const store = new SessionSearchStore(join(root, 'search.sqlite'))
   const unregister = registerSessionSearchIndexConsumer(store)
   const readdirSpy = vi.spyOn(wslFs, 'wslGatedReaddir')
@@ -236,18 +211,39 @@ it('reuses dev=0 nonzero-ino stats, observes slot logs dirs, and shares discover
     })
     expect(store.files()).toHaveLength(3)
 
+    // Present omitted files skip retirement readdir; discovery leaves listings untouched.
     readdirSpy.mockClear()
+    const idleListings = new SessionSearchDirectoryListings()
     await runSessionSearchPass({
       store,
       roots,
       full: false,
       recentPerAgent: 1,
-      listings: new SessionSearchDirectoryListings()
+      listings: idleListings
     })
-    expect(readdirSpy.mock.calls.filter(([dir]) => dir === projDir)).toHaveLength(1)
+    expect(readdirSpy.mock.calls.filter(([d]) => d === projDir)).toHaveLength(1)
+    expect(
+      idleListings.caseVariantsIn(projDir, '00000000-0000-4000-8000-00000000000a.jsonl')
+    ).toEqual([])
 
+    // A file missing during discovery and restored before retirement is re-checked fresh and kept.
+    const movedAway = join(root, 'moved.jsonl')
+    await rename(paths[0]!, movedAway)
+    await runSessionSearchPass({
+      store,
+      roots,
+      full: false,
+      recentPerAgent: 1,
+      listings: new SessionSearchDirectoryListings(),
+      readDeadline: () => {
+        renameSync(movedAway, paths[0]!)
+        return () => false
+      }
+    })
+    expect(store.files()).toHaveLength(3)
+
+    // A file actually deleted before discovery is re-checked fresh at retirement and retired.
     await unlink(paths[0]!)
-    readdirSpy.mockClear()
     await runSessionSearchPass({
       store,
       roots,
@@ -255,7 +251,6 @@ it('reuses dev=0 nonzero-ino stats, observes slot logs dirs, and shares discover
       recentPerAgent: 1,
       listings: new SessionSearchDirectoryListings()
     })
-    expect(readdirSpy.mock.calls.filter(([dir]) => dir === projDir)).toHaveLength(1)
     expect(store.files().map((row) => row.path)).not.toContain(paths[0])
   } finally {
     readdirSpy.mockRestore()
