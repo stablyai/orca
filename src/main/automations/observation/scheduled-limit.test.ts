@@ -158,7 +158,8 @@ async function setup(
     msg: string,
     name: string,
     kind: 'running' | 'limit' | 'ok' | 'failed' | 'out',
-    at: number
+    at: number,
+    resetsAt: number | null = at < NOW + HOUR ? NOW + HOUR : at + HOUR
   ) => {
     journal = (await rig.host.conversation(SESSION)).journal
     await rig.settleAccepted(msg, name)
@@ -174,7 +175,7 @@ async function setup(
         name,
         at,
         userItemId: agentJournalSubmissionKey(msg),
-        resetsAt: at < NOW + HOUR ? NOW + HOUR : at + HOUR
+        resetsAt
       })
     } else if (kind === 'out') {
       await appendFailedTurn(
@@ -465,19 +466,24 @@ const settledOrOpen = async <T>(p: Promise<T>): Promise<T | 'open'> => {
 }
 
 function trackDispositionChecks(host: Setup['host']) {
-  let n = 0
+  const checked: string[] = []
   const orig = host.usageLimitContinue.disposition.bind(host.usageLimitContinue)
   vi.spyOn(host.usageLimitContinue, 'disposition').mockImplementation((...a) =>
-    orig(...a).finally(() => n++)
+    orig(...a).finally(() => checked.push(a[1]))
   )
-  return async <T>(p: Promise<T>, min = 1) => {
-    await eventually(() => expect(n).toBeGreaterThanOrEqual(min))
+  return async <T>(p: Promise<T>, min = 1, turn?: string) => {
+    await eventually(() =>
+      expect(
+        turn ? checked.filter((id) => id === turn).length : checked.length
+      ).toBeGreaterThanOrEqual(min)
+    )
     return settledOrOpen(p)
   }
 }
 
 it.each([
   'overdue',
+  'overdue after a switch',
   'overdue while asleep',
   'overdue while paused',
   'five refusals',
@@ -489,7 +495,8 @@ it.each([
   let pick = -1
   const signedOut = reason === 'signed-out account picked again'
   const run = makeAutomationRun({ chatSessionId: SESSION })
-  const t = await setup(signedOut ? 1 : 0, undefined, {
+  const switched = reason === 'overdue after a switch'
+  const t = await setup(signedOut || switched ? 1 : 0, undefined, {
     asleep: () => asleep,
     pick: () => pick,
     ...(signedOut ? { asRun: run } : {})
@@ -503,7 +510,7 @@ it.each([
   let wakes = 0
   const stopWake = t.host.usageLimitContinue.onDispositionChange(() => (wakes += 1))
   const end = t.bot()
-  await t.turn(t.id, 'a', 'limit', NOW + 500)
+  await t.turn(t.id, 'a', 'limit', NOW + 500, switched ? null : undefined)
   if (signedOut) {
     const next = await t.continued(2)
     pick = 2
@@ -511,18 +518,24 @@ it.each([
     await tick()
     expect(await checks()).toEqual([true, true, true])
   }
+  if (switched) {
+    await t.turn(await t.continued(2), 'b', 'limit', NOW + 2000)
+  }
   await tick()
   const wakesAfterFirstPass = wakes
   await tick()
   await tick()
   expect(wakes).toBe(wakesAfterFirstPass)
-  expect(await awaitOpen(end, signedOut ? 2 : 1)).toBe('open')
+  const waitedTurn = switched
+    ? agentJournalItemKey({ provider: 'orca', clientMessageId: 'b' })
+    : undefined
+  expect(await awaitOpen(end, signedOut ? 2 : 1, waitedTurn)).toBe('open')
   if (signedOut) {
     pick = 1
     await tick()
     expect(await checks()).toEqual([false, false, false])
   } else if (reason.startsWith('overdue')) {
-    if (reason !== 'overdue') {
+    if (reason !== 'overdue' && !switched) {
       asleep = reason === 'overdue while asleep'
       paused = reason === 'overdue while paused'
       await tick()
@@ -548,7 +561,7 @@ it.each([
   expect(wakes).toBe(wakesAfterFirstPass + 1)
   expect(await end).toMatchObject({ outcome: 'failure', followedLimit: 'wait' })
   if (reason.startsWith('overdue')) {
-    expect(t.rig.dispatch).toHaveBeenCalledTimes(1)
+    expect(t.rig.dispatch).toHaveBeenCalledTimes(switched ? 2 : 1)
   }
   stopWake()
 })

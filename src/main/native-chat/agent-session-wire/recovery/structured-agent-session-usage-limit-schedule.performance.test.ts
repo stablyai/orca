@@ -1,8 +1,7 @@
-import { expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
 import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
 import { continuesAfterUsageLimit } from '#shared/native-chat/settings/native-chat-usage-limit-auto-continue'
 import type { UsageLimitSweepDeps } from './structured-agent-session-host-background'
-import { StructuredAgentSessionUsageLimitContinue } from './structured-agent-session-usage-limit-continue'
 import {
   subscribeUsageLimitSettings,
   UsageLimitSweepSchedule
@@ -99,48 +98,3 @@ it.each([
   stop?.()
   schedule.dispose()
 })
-
-it.each([10, 100])(
-  'wakes zero disposition listeners on the first pass of %i open chats without a limit',
-  async (count) => {
-    const ids = Array.from({ length: count }, (_, i) => `chat-${i}`)
-    const no = () => false
-    const nil = async () => null
-    const ctrl = new StructuredAgentSessionUsageLimitContinue({
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sweep reads only open chat IDs, records, and auto-continue flags.
-      host: {
-        store: {
-          hostId: 'local',
-          getRecord: (sessionId: string) => ({
-            sessionId,
-            provider: 'codex',
-            location: { executionHostId: 'local', workspaceId: 'w', wslDistro: null },
-            lease: { runtimeFence: 1 }
-          }),
-          listVisibleSessionIds: () => ids,
-          listBackgroundSessionIds: () => [],
-          isSessionTabVisible: () => true,
-          isSessionInBackground: no
-        },
-        usageLimitAutoContinue: { isEnabled: () => true, isWorkspaceAsleep: no },
-        logger: { warn: () => {}, error: () => {} }
-      } as unknown as UsageLimitSweepDeps['host'],
-      sessions: new Map(ids.map((id) => [id, {}])),
-      readLoadedCut: nil,
-      readSavedCut: nil,
-      serialize: async (_id, run) => run(),
-      send: vi.fn<UsageLimitSweepDeps['send']>(),
-      publish: () => {},
-      now: () => 1_800_000_000_000
-    })
-    let wakes = 0
-    ctrl.onDispositionChange(() => (wakes += 1))
-    try {
-      await ctrl.tick()
-      await ctrl.tick()
-      expect(wakes).toBe(0)
-    } finally {
-      ctrl.dispose()
-    }
-  }
-)

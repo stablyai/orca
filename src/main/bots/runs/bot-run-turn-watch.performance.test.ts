@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { watchBotTurnEnds } from './bot-run-turn-watch'
 
-// A run waiting for its usage limit to reset keeps its watch for days, beside every other chat.
+// #98893: A run waiting for its usage limit to reset keeps its watch for days, beside every other chat.
 it('keeps nothing for chats that finish elsewhere while a watch stays open', () => {
   let emit: Parameters<StructuredAgentSessionHost['subscribeTurnCompletions']>[0]['emit'] = () => {}
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an unsent watch only subscribes to completions

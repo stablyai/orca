@@ -1,4 +1,14 @@
 import { expect } from 'vitest'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { makeTestBot } from '../../bots/core/bot.test-fixture'
+import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  appendRunningTurn,
+  appendUsageLimitedTurn
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limited-turn.test-fixture'
+import { foldAutomationEvent } from '../../persistence/scheduling-automations/automation-run-occurrence-folding'
+import { runForEvent, type AutomationTriggerRunContext } from '../automation-trigger-runs'
 import type { Automation } from '#shared/automations/automation-definition'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
 import { agentSessionConversationCommandFields } from '#shared/agent-session/conversation-context/agent-session-conversation-command'
@@ -16,6 +26,7 @@ import {
   hostTestOperationId
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import {
+  createQueuedMessageTestRig,
   type QueuedMessageTestRig,
   QUEUED_RIG_CALLER
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
@@ -113,4 +124,122 @@ export async function clearChat(t: { rig: QueuedMessageTestRig; fence: () => num
     command: 'clear'
   })
   expect(res).toMatchObject({ ok: true })
+}
+
+export async function setupSlotWaits(options?: { asleep?: () => boolean; asRun?: AutomationRun }) {
+  let clock = NOW + 1000
+  const home = { variable: 'CLAUDE_CONFIG_DIR' as const, path: '/A' }
+  const rig = await createQueuedMessageTestRig({
+    agent: 'claude',
+    restartable: true,
+    attach: { accountHome: home },
+    acquiredAccountHome: () => home,
+    now: () => clock,
+    usageLimitAutoContinue: {
+      accountWitness: () => '/A',
+      isEnabled: () => true,
+      isWorkspaceAsleep: () => options?.asleep?.() ?? false,
+      subscribe: () => () => {}
+    }
+  })
+  const { host, store } = rig
+  setStructuredAgentSessionHost(host)
+  await eventually(() =>
+    expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+  )
+  host.deps.launchAccountHome = async () => home
+  await host.tabs.setSessionTabVisibility(SESSION, true)
+  const { journal } = await host.conversation(SESSION)
+  const fence = () => store.getRecord(SESSION)!.lease.runtimeFence
+  const id = options?.asRun ? await sendRunPrompt(rig, options.asRun) : await rig.workingSend()
+  const limitTurn = async (msg: string, name: string, at: number, resetsAt = NOW + HOUR) => {
+    await rig.settleAccepted(msg, name)
+    const userItemId = agentJournalSubmissionKey(msg)
+    await appendRunningTurn(journal, { fence: fence(), name, at, userItemId })
+    await appendUsageLimitedTurn(journal, { fence: fence(), name, at, userItemId, resetsAt })
+    host.collaboratorsForTests().clientDelivery.publishJournal(SESSION, journal)
+    await host.collaboratorsForTests().clientDelivery.drainStatusWrites()
+  }
+  const continued = async (count: number) => {
+    await eventually(async () => {
+      await host.usageLimitContinue.tick()
+      if (host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase === 'starting') {
+        rig.proveOpen()
+      }
+      expect(rig.dispatch.mock.calls.length).toBe(count)
+    })
+    return rig.dispatch.mock.calls.at(-1)![0].clientMessageId
+  }
+  return { rig, host, journal, id, limitTurn, continued, fence, clock: (t: number) => (clock = t) }
+}
+
+export function setupLimitEvents() {
+  const ev = (key: string) => ({
+    triggerId: 'tr-1',
+    source: 'github' as const,
+    event: 'comment' as const,
+    key,
+    subject: 'PR#42',
+    occurredAt: NOW
+  })
+  const auto = makeAutomation({ on: [{ id: 'tr-1', source: 'github', event: 'comment' }] })
+  const runs = [
+    makeAutomationRun({
+      id: 'run-ev-1',
+      trigger: 'event',
+      chatSessionId: SESSION,
+      event: ev('ev-1')
+    })
+  ]
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: foldAutomationEvent only reads and updates automations and automationRuns
+  const state = { automations: [auto], automationRuns: runs } as unknown as PersistedState
+  const dispatched: string[] = []
+  const noop = () => {}
+  const nil = async () => null
+  const fail = () => Promise.reject(new Error('unexpected'))
+  const ops = { state, flush: noop, recordManualRun: noop, getWorkspaceDisplayName: () => null }
+  const ctx: AutomationTriggerRunContext = {
+    store: {
+      listAutomations: () => [auto],
+      listAutomationRuns: () => runs.toReversed(),
+      parts: {
+        automations: {
+          getLatestAutomationOccurrence: () => null,
+          getAutomationScheduleSpreadMs: () => 0
+        }
+      }
+    },
+    runs: {
+      foldEvent: async (_id, runId, event) => foldAutomationEvent(ops, runId, event),
+      createRun: async (_a, _for, trigger = 'event', event) => {
+        const next = makeAutomationRun({
+          id: `run-${runs.length + 1}`,
+          trigger,
+          status: 'pending',
+          event
+        })
+        runs.push(next)
+        return next
+      },
+      updateRun: fail,
+      commitRun: fail,
+      repeatSkip: nil,
+      advanceNextRun: async () => auto
+    },
+    wakeGateDelayMs: 0,
+    inLane: (_id, op) => op(),
+    describeRefusal: nil,
+    resolveTarget: () => ({
+      ok: true,
+      cwd: '/ws',
+      bot: makeTestBot(),
+      workspaceId: 'ws-1',
+      runsIn: 'new'
+    }),
+    dispatch: async (_a, run) => (dispatched.push(run.id), run),
+    launch: noop,
+    once: null
+  }
+  const offer = (key: string) => runForEvent(ctx, 'auto-1', ev(key))
+  return { offer, runs, dispatched }
 }

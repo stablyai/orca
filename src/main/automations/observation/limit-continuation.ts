@@ -38,12 +38,15 @@ export function createLimitFollower(host: LimitContinuationHost, sessionId: stri
       const owed = await host.usageLimitContinue.disposition(sessionId, last)
       const reads = await host.journalReads(sessionId)
       const sent = await reads.turnContinuation(turns)
-      if (switching || sent?.usageLimitContinuation?.resetFromSwitch) {
+      const next = sent?.clientMessageId === sentAs ? null : sent
+      if (owed === 'pending' && sent && !next) {
+        followed = 'wait'
+      } else if (switching || next?.usageLimitContinuation?.resetFromSwitch) {
         followed ??= 'switch'
-      } else if (owed === 'pending' || sent) {
+      } else if (owed === 'pending' || next) {
         followed = 'wait'
       }
-      return sent && sent.clientMessageId !== sentAs ? sent : owed === 'pending' ? 'waiting' : null
+      return next ?? (owed === 'pending' ? 'waiting' : null)
     }
   }
 }
