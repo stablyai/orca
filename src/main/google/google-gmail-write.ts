@@ -56,22 +56,34 @@ function parseDraftRef(ref: string): string {
   return id
 }
 
-function multipartUpload(metadata: unknown, raw: string): { body: string; contentType: string } {
+function draftUpload(
+  draftId: string | undefined,
+  threadId: string | undefined,
+  mime: Buffer
+): GoogleWrite {
   const boundary = `orca-${randomBytes(12).toString('hex')}`
+  const metadata = {
+    ...(draftId ? { id: draftId } : {}),
+    message: threadId ? { threadId } : {}
+  }
+  const head = [
+    `--${boundary}`,
+    'Content-Type: application/json; charset=UTF-8',
+    '',
+    JSON.stringify(metadata),
+    `--${boundary}`,
+    'Content-Type: message/rfc822',
+    '',
+    ''
+  ].join('\r\n')
   return {
-    contentType: `multipart/related; boundary=${boundary}`,
-    body: [
-      `--${boundary}`,
-      'Content-Type: application/json; charset=UTF-8',
-      '',
-      JSON.stringify(metadata),
-      `--${boundary}`,
-      'Content-Type: message/rfc822',
-      '',
-      raw,
-      `--${boundary}--`,
-      ''
-    ].join('\r\n')
+    method: draftId ? 'PUT' : 'POST',
+    url: `${UPLOAD}/drafts${draftId ? `/${draftId}` : ''}?uploadType=multipart`,
+    raw: {
+      contentType: `multipart/related; boundary=${boundary}`,
+      // Bytes, not text: a saved draft's MIME may hold content that is not UTF-8.
+      body: Buffer.concat([Buffer.from(head), mime, Buffer.from(`\r\n--${boundary}--\r\n`)])
+    }
   }
 }
 
@@ -107,25 +119,21 @@ async function prepareHeaderRevision(
   draftId: string,
   existing: Message
 ): Promise<PreparedDraft> {
-  const url = `${GMAIL}/drafts/${draftId}`
-  const { message } = await api.get('gmail', `${url}?format=raw`, parseGoogleJson(RawDraftSchema))
-  // Gmail gives a draft a new message ID on each revision.
-  if (message.id !== existing.id) {
-    throw new GoogleToolError('The draft changed while Orca was reading it. Try again.')
-  }
+  const { message } = await api.get(
+    'gmail',
+    `${GMAIL}/drafts/${draftId}?format=raw`,
+    parseGoogleJson(RawDraftSchema)
+  )
+  // Gmail gives a draft a new message ID on each revision; the raw read is the later one.
+  const current =
+    message.id === existing.id ? existing : (await readDraft(api, draftId, 'full')).message
+  const mail = revisionMail(args, current)
   return {
-    write: {
-      method: 'PUT',
-      url,
-      json: {
-        id: draftId,
-        message: { threadId: existing.threadId, raw: reviseMimeHeaders(message.raw, args) }
-      }
-    },
+    write: draftUpload(draftId, current.threadId, reviseMimeHeaders(message.raw, args, mail.bcc)),
     view: {
-      ...revisionMail(args, existing),
-      kind: header(existing, 'In-Reply-To') ? 'reply' : 'new',
-      attachments: attachmentsOf(existing).map((file) => file.name)
+      ...mail,
+      kind: header(current, 'In-Reply-To') ? 'reply' : 'new',
+      attachments: attachmentsOf(current).map((file) => file.name)
     }
   }
 }
@@ -188,16 +196,8 @@ async function prepareDraftUpload(
     )
   }
   const mime = { ...composed.mime, attachments }
-  const metadata = {
-    ...(draftId ? { id: draftId } : {}),
-    message: composed.threadId ? { threadId: composed.threadId } : {}
-  }
   return {
-    write: {
-      method: draftId ? 'PUT' : 'POST',
-      url: `${UPLOAD}/drafts${draftId ? `/${draftId}` : ''}?uploadType=multipart`,
-      raw: multipartUpload(metadata, buildMimeMessage(mime))
-    },
+    write: draftUpload(draftId, composed.threadId, Buffer.from(buildMimeMessage(mime))),
     view: {
       to: mime.to,
       cc: mime.cc,

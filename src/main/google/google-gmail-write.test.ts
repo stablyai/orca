@@ -1,5 +1,4 @@
 import { expect, it } from 'vitest'
-import { isRecord } from '#shared/validation/record'
 import { GoogleToolError, type GoogleApi } from './google-api-client'
 import { modifyGmail, saveGmailDraft, sendGmailDraft, trashGmailDraft } from './google-gmail-write'
 
@@ -126,7 +125,7 @@ it.each([
 
 const GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me'
 
-it('keeps a related MIME body and inline image when revising only the subject', async () => {
+it('keeps the latest MIME bytes and a Bcc missing from them when revising only the subject', async () => {
   const content = [
     'MIME-Version: 1.0',
     'Content-Type: multipart/related;',
@@ -136,7 +135,8 @@ it('keeps a related MIME body and inline image when revising only the subject', 
     'Content-Type: text/html; charset=UTF-8',
     'Content-ID: <body@example.net>',
     '',
-    '<b>Project update</b><img src="cid:chart@example.net">',
+    '<b>Project update caf\xe9</b><img src="cid:chart@example.net">',
+    'Subject: a body line',
     '--related',
     'Content-Type: image/png',
     'Content-ID: <chart@example.net>',
@@ -147,8 +147,11 @@ it('keeps a related MIME body and inline image when revising only the subject', 
     '--related--',
     ''
   ].join('\r\n')
-  const headers = 'From: alias@example.com\r\nTo: ada@example.net\r\n'
-  const raw = Buffer.from(`${headers}sUbJeCt: Old\r\n subject\r\n${content}`).toString('base64url')
+  const headers =
+    'From: alias@example.com\r\nTo: ada@example.net\r\nIn-Reply-To: <a@example.net>\r\nReferences: <b@example.net>\r\n <a@example.net>\r\n'
+  const raw = Buffer.from(`${headers}sUbJeCt: Old\r\n subject\r\n${content}`, 'latin1').toString(
+    'base64url'
+  )
   const message = {
     id: '1234567890abcdef',
     threadId: 'fedcba0987654321',
@@ -156,6 +159,8 @@ it('keeps a related MIME body and inline image when revising only the subject', 
       mimeType: 'multipart/related',
       headers: [
         { name: 'To', value: 'ada@example.net' },
+        { name: 'Bcc', value: 'hidden@example.net' },
+        { name: 'In-Reply-To', value: '<a@example.net>' },
         { name: 'Subject', value: 'Old subject' }
       ],
       parts: [
@@ -168,20 +173,17 @@ it('keeps a related MIME body and inline image when revising only the subject', 
       ]
     }
   }
-  let savedMessage = ''
+  const beforeLastEdit = { ...message, id: 'stale', payload: { headers: [] } }
+  const fullReads = [beforeLastEdit, message]
+  let upload = ''
   const api: GoogleApi = {
     email: 'reader@example.com',
-    get: async (_service, url, read) =>
-      readOrThrow(
-        read(url.endsWith('=raw') ? { id: 'r-1', message: { ...message, raw } } : message)
-      ),
-    find: async (_service, _url, read) => readOrThrow(read({ id: 'r-1', message })),
+    get: async (_service, _url, read) =>
+      readOrThrow(read({ id: 'r-1', message: { ...message, raw } })),
+    find: async (_service, _url, read) =>
+      readOrThrow(read({ id: 'r-1', message: fullReads.shift() })),
     send: async (_service, write, read) => {
-      const draft = isRecord(write.json) ? write.json.message : undefined
-      savedMessage =
-        isRecord(draft) && typeof draft.raw === 'string'
-          ? Buffer.from(draft.raw, 'base64url').toString()
-          : String(write.raw?.body)
+      upload = Buffer.from(write.raw?.body ?? '').toString('latin1')
       return readOrThrow(read({ id: 'r-1', message: { ...message, id: 'revised' } }))
     },
     bytes: async () => new Uint8Array()
@@ -196,10 +198,17 @@ it('keeps a related MIME body and inline image when revising only the subject', 
     subject: 'Plan revised'
   })
 
-  expect(savedMessage).toContain('\r\nSubject: Plan revised\r\n\r\n')
-  expect(savedMessage.replace('\r\nSubject: Plan revised\r\n', '\r\n')).toBe(`${headers}${content}`)
+  expect(upload).toContain('{"id":"r-1","message":{"threadId":"fedcba0987654321"}}')
+  // `content` opens with the last headers, so the edited ones land between it and its blank line.
+  const [lastHeaders, ...body] = content.split('\r\n\r\n')
+  const edited = 'Bcc: hidden@example.net\r\nSubject: Plan revised'
+  expect(upload).toContain(
+    `message/rfc822\r\n\r\n${headers}${[`${lastHeaders}\r\n${edited}`, ...body].join('\r\n\r\n')}\r\n--orca-`
+  )
   expect(result).toMatchObject({
     subject: 'Plan revised',
+    bcc: ['hidden@example.net'],
+    kind: 'reply',
     attachments: ['chart.png'],
     threadRef: 'gmail:thread:fedcba0987654321'
   })
