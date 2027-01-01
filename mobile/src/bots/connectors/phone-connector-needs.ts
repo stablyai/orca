@@ -79,7 +79,17 @@ function connectorNeed(entry: PhoneConnectorEntry, hostName: string, t: Translat
       return entry.problem
         ? composioProblemLine(entry.problem, t)
         : t('bots.tools.face.signInAgain', 'Sign in again')
-    default:
+    case 'slack':
+    case 'linear':
+    case 'discord':
+    case 'teams':
+    case 'telegram':
+    case 'lark':
+    case 'plugin':
+    case 'github':
+    case 'google':
+    case 'webhooks':
+    case 'imessage':
       return entry.need ?? t('bots.tools.face.needsSignIn', 'Needs sign-in')
   }
 }

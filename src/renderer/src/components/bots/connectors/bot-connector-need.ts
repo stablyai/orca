@@ -41,7 +41,16 @@ export function connectorNeed(
       return entry.imessage.status === 'permission'
         ? t('bots.imessage.needsPermission', 'Needs permission')
         : t('bots.imessage.signedOut', 'Signed out')
-    default:
+    case 'slack':
+    case 'linear':
+    case 'discord':
+    case 'teams':
+    case 'telegram':
+    case 'lark':
+    case 'plugin':
+    case 'github':
+    case 'google':
+    case 'webhooks':
       return entry.need ?? t('bots.toolApp.needsSignIn', 'Needs sign-in')
   }
 }
