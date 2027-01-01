@@ -47,6 +47,7 @@ function MobileSessionScreen() {
     openIntent?: string | string[]
     paneIntent?: string | string[]
     itemOnly?: string | string[]
+    newTerminal?: string | string[]
   }>()
   const hostId = firstParam(params.hostId)
   const worktreeId = firstParam(params.worktreeId)
@@ -58,6 +59,7 @@ function MobileSessionScreen() {
   const homeDraft = firstParam(params.homeDraft) ?? ''
   const expectedBotRuntimeId = firstParam(params.expectedBotRuntimeId)
   const openIntent = firstParam(params.openIntent) ?? ''
+  const newTerminal = firstParam(params.newTerminal) ?? ''
   // Clear only the consumed request; a newer tap must survive.
   const eraseRequest = useCallback(
     (param: BridgeClearableRouteParam, value: string) => {
@@ -67,7 +69,8 @@ function MobileSessionScreen() {
         botItem,
         homeDraft,
         expectedBotRuntimeId,
-        openIntent
+        openIntent,
+        newTerminal
       }
       if (value === '' || value !== held[param]) {
         return
@@ -96,7 +99,7 @@ function MobileSessionScreen() {
           : { [param]: '' }
       )
     },
-    [botItem, expectedBotRuntimeId, homeDraft, openIntent, paneIntent, paneKey, router]
+    [botItem, expectedBotRuntimeId, homeDraft, newTerminal, openIntent, paneIntent, paneKey, router]
   )
 
   // Omit empty params: created=1 is one-shot, warning is host text, absent name derives a label, and empty paneKey marks a spent tap.

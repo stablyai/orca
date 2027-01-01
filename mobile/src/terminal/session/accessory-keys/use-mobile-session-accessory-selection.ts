@@ -264,7 +264,7 @@ export function useMobileSessionAccessorySelection(
   }, [])
 
   const getActiveWorktreeConnectionId = useCallback(async (): Promise<string | null> => {
-    // Why: the floating workspace always runs on the paired host itself, never an SSH repo target.
+    // Why: the floating workspace runs on its machine itself (paired host or relayed server), never an SSH repo target.
     if (!client || isFloatingWorkspaceRoute) {
       return null
     }
