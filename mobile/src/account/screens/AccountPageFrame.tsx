@@ -36,7 +36,8 @@ export function AccountPageFrame({
   const keyboardLift = useMobileSessionKeyboardLift(insets.bottom)
   const scroll = useRef<ScrollViewInstance>(null)
   return (
-    <SafeAreaView style={styles.container} edges={['top']}>
+    // Without Back there is no field either, and nothing scrolls under the system's bar.
+    <SafeAreaView style={styles.container} edges={onBack ? ['top'] : ['top', 'bottom']}>
       {backdrop}
       {onBack ? (
         <NavBar
@@ -58,7 +59,10 @@ export function AccountPageFrame({
         style={{ marginBottom: keyboardLift }}
         // A keyboard on a short screen would otherwise cover the field it opened for.
         onLayout={() => (keyboardLift > 0 ? scroll.current?.scrollToEnd() : undefined)}
-        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing.md }]}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: (onBack ? insets.bottom : 0) + spacing.md }
+        ]}
         onTouchStart={onTouchStart}
         keyboardShouldPersistTaps="handled"
         alwaysBounceVertical={false}

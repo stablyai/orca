@@ -1,104 +1,113 @@
-import { useIsFocused } from 'expo-router'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Image, StyleSheet, View } from 'react-native'
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type RefObject } from 'react'
+import { Image, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { WebView } from 'react-native-webview'
 import { OrcaLogo } from '../../../components/icons/OrcaLogo'
 import { MobileEdgeFade } from '../../../components/list/MobileEdgeFade'
 import { useAppInForeground } from '../../../home/use-app-in-foreground'
+import { useAppScreenFocused } from '../../../navigation/use-app-screen-focus'
 import { useReduceMotion } from '../../../platform/accessibility/use-reduced-motion'
-import { useMobileColorScheme, useMobileColors } from '../../../theme/use-mobile-color-scheme'
+import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { logoLinesHtml } from './logo-lines-html'
+import { LOGO_LINES_ART, type LogoLinesPlace } from './place-logo-lines'
 
-export const LOGO_LINES_ART = { width: 640, height: 620 } as const
 const MARK = { left: 155, top: 195.04, height: 209.92 } as const
+const SIDE_FADE = 90
 /** The lines come to rest when nobody has touched the page for this long. */
-const RESTS_AFTER_MS = 30_000
-
+const MOVES_FOR_S = 30
 const INLINE_ORIGINS = ['about:blank']
 
-/**
- * The Orca mark in a slow current. A still picture shows at once and stays for Reduce Motion; the moving
- * lines take its place once a small WebView has drawn them, and rest while nobody can see them or
- * touches the page.
- */
+/** Makes the lines move for a while, where they can. */
+export type MoveLines = () => void
+
+/** The Orca mark in a slow current: a still picture, which the moving lines cover once they are drawn. */
 export function LogoLines({
-  width,
-  height,
-  scale,
-  touches
+  place,
+  moveRef
 }: {
-  width: number
-  height: number
-  scale: number
-  /** How often the page has been touched; each touch sets them moving again. */
-  touches: number
+  place: LogoLinesPlace
+  moveRef: RefObject<MoveLines | null>
 }) {
   const colors = useMobileColors()
-  const dark = useMobileColorScheme() === 'dark'
+  const screen = useWindowDimensions()
   const reduceMotion = useReduceMotion()
-  const seen = useAppInForeground(useIsFocused())
-  const web = useRef<WebView>(null)
-  const [live, setLive] = useState(false)
-  const source = useMemo(
-    () => ({
-      html: logoLinesHtml({ ink: dark ? 0.98 : 0.04, page: dark ? 10 / 255 : 245 / 255, scale })
-    }),
-    [dark, scale]
+  const { scale, left, top, width, height } = place
+  const html = useMemo(
+    () => logoLinesHtml({ ink: colors.textPrimary, page: colors.groupedPage, scale }),
+    [colors, scale]
   )
-  useEffect(() => {
-    if (!live) {
-      return undefined
-    }
-    const run = (on: boolean) =>
-      web.current?.injectJavaScript(`window.orcaRun&&window.orcaRun(${on});true;`)
-    run(seen)
-    if (!seen) {
-      return undefined
-    }
-    const rest = setTimeout(() => run(false), RESTS_AFTER_MS)
-    return () => clearTimeout(rest)
-  }, [live, seen, touches])
-  const left = width / 2 - (LOGO_LINES_ART.width / 2) * scale
+  const artLeft = (width - LOGO_LINES_ART.width * scale) / 2
   return (
     <View
       pointerEvents="none"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={[styles.box, { width, height }]}
+      style={[styles.box, { left, top, width, height }]}
     >
-      {live && !reduceMotion ? null : (
-        <Image
-          source={require('../../../../assets/logo-lines/still.webp')}
-          fadeDuration={0}
-          tintColor={colors.textPrimary}
-          style={[
-            styles.box,
-            { left, width: LOGO_LINES_ART.width * scale, height: LOGO_LINES_ART.height * scale }
-          ]}
-        />
-      )}
-      {reduceMotion ? null : (
-        <WebView
-          key={dark ? 'dark' : 'light'}
-          ref={web}
-          source={source}
-          originWhitelist={INLINE_ORIGINS}
-          onMessage={(event) => setLive(event.nativeEvent.data === 'drawn')}
-          onRenderProcessGone={() => setLive(false)}
-          onContentProcessDidTerminate={() => setLive(false)}
-          cacheEnabled={false}
-          setSupportMultipleWindows={false}
-          allowFileAccess={false}
-          scrollEnabled={false}
-          textZoom={100}
-          style={[StyleSheet.absoluteFill, styles.web, { opacity: live ? 1 : 0 }]}
-        />
-      )}
+      <Image
+        source={require('../../../../assets/logo-lines/still.webp')}
+        fadeDuration={0}
+        tintColor={colors.textPrimary}
+        style={[
+          styles.box,
+          {
+            left: artLeft,
+            width: LOGO_LINES_ART.width * scale,
+            height: LOGO_LINES_ART.height * scale
+          }
+        ]}
+      />
+      {reduceMotion ? null : <MovingLines key={html} html={html} moveRef={moveRef} />}
       <MobileEdgeFade edge="bottom" size={70} color={colors.groupedPage} />
-      <View style={[styles.box, { left: left + MARK.left * scale, top: MARK.top * scale }]}>
+      {width < screen.width ? (
+        <>
+          <MobileEdgeFade edge="left" size={SIDE_FADE} color={colors.groupedPage} />
+          <MobileEdgeFade edge="right" size={SIDE_FADE} color={colors.groupedPage} />
+        </>
+      ) : null}
+      <View style={[styles.box, { left: artLeft + MARK.left * scale, top: MARK.top * scale }]}>
         <OrcaLogo size={MARK.height * scale} />
       </View>
     </View>
+  )
+}
+
+/** Its page starts still, moves only when told to, and comes to rest by itself. */
+function MovingLines({ html, moveRef }: { html: string; moveRef: RefObject<MoveLines | null> }) {
+  const web = useRef<WebView>(null)
+  const seen = useAppInForeground(useAppScreenFocused())
+  const [page, setPage] = useState<'loading' | 'drawn' | 'gone'>('loading')
+  const source = useMemo(() => ({ html }), [html])
+  const moves = page === 'drawn' && seen
+  useImperativeHandle(
+    moveRef,
+    () => () => {
+      if (moves) {
+        web.current?.injectJavaScript(`orcaMove(${MOVES_FOR_S});true;`)
+      }
+    },
+    [moves]
+  )
+  useEffect(() => {
+    if (page === 'drawn') {
+      web.current?.injectJavaScript(`orcaMove(${seen ? MOVES_FOR_S : 0});true;`)
+    }
+  }, [page, seen])
+  // A page that is gone has to leave the screen too; the still picture stays.
+  return page === 'gone' ? null : (
+    <WebView
+      ref={web}
+      source={source}
+      originWhitelist={INLINE_ORIGINS}
+      onMessage={(event) => setPage(event.nativeEvent.data === 'drawn' ? 'drawn' : 'gone')}
+      onRenderProcessGone={() => setPage('gone')}
+      onContentProcessDidTerminate={() => setPage('gone')}
+      cacheEnabled={false}
+      setSupportMultipleWindows={false}
+      allowFileAccess={false}
+      scrollEnabled={false}
+      textZoom={100}
+      style={[StyleSheet.absoluteFill, styles.web, { opacity: page === 'drawn' ? 1 : 0 }]}
+    />
   )
 }
 

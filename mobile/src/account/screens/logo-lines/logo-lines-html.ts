@@ -4,9 +4,9 @@ import { LOGO_LINES_FLOW } from './logo-lines-flow'
 const STILL_AT_S = 8
 
 type LogoLinesLook = {
-  /** 0 to 1: the grey of the lines, and of the page under them. */
-  ink: number
-  page: number
+  /** The greys of the lines and of the page under them, as `#rrggbb`. */
+  ink: string
+  page: string
   /** Points of the phone per point of the art. */
   scale: number
 }
@@ -31,7 +31,7 @@ const PROGRAM = `
 var cv=document.getElementById('c'),g=cv.getContext('webgl',{alpha:false,antialias:false,powerPreference:'low-power'});
 function say(m){window.ReactNativeWebView&&window.ReactNativeWebView.postMessage(m)}
 function un(s,T){var r=atob(s),b=new Uint8Array(r.length);for(var i=0;i<r.length;i++)b[i]=r.charCodeAt(i);return new T(b.buffer)}
-var running=true,asked=0,last=0,speed=1,t=LOOK.at,since=0,drawn=0,slow=0;
+var until=0,asked=0,last=0,speed=0,slow=0,t=LOOK.at;
 function chance(n){var v=Math.sin(n*91.7)*4731.3;return v-Math.floor(v)}
 function start(){
   var P=un(FLOW.points,Int16Array),K=un(FLOW.looks,Uint8Array),v=[],ix=[],k=0;
@@ -52,20 +52,22 @@ function start(){
   function size(){var d=Math.min(window.devicePixelRatio||1,3),w=innerWidth,h=innerHeight;cv.width=Math.round(w*d);cv.height=Math.round(h*d);
     g.viewport(0,0,cv.width,cv.height);g.uniform4f(at('view'),320-w/2/LOOK.scale,0,w/LOOK.scale,h/LOOK.scale);g.uniform1f(at('px'),LOOK.scale*d);g.uniform1f(at('ink'),LOOK.ink)}
   function draw(){g.clearColor(LOOK.page,LOOK.page,LOOK.page,1);g.clear(g.COLOR_BUFFER_BIT);g.uniform1f(uT,t);g.drawElements(g.TRIANGLES,ix.length,g.UNSIGNED_SHORT,0)}
-  // 30 frames a second: the current is slow, and it saves about a third of the work. It slows to a stop.
-  // A phone that manages fewer than about 12 for some seconds gets a still picture, as the lines would slow its taps too.
-  function frame(now){if(now-last<25){asked=requestAnimationFrame(frame);return}
-    if(now-since>2000){slow=drawn<25?slow+1:0;if(slow>1){asked=0;window.orcaRun=function(){};return}since=now;drawn=0}
-    drawn++;var dt=Math.min(.05,(now-last)/1000);last=now;speed+=((running?1:0)-speed)*Math.min(1,dt*2.5);
-    asked=running||speed>.02?requestAnimationFrame(frame):0;t+=dt*speed;draw()}
-  window.orcaRun=function(on){running=on;if(on&&!asked){last=performance.now()-33;since=last+1033;drawn=0;asked=requestAnimationFrame(frame)}};
+  // 30 frames a second: the current is slow, and it saves about a third of the work.
+  // It slows to its rest. A phone that takes too long for many frames in a row stays still, as the lines would slow its taps too.
+  function frame(now){var ms=now-last,left=(until-now)/1000;if(ms<25){asked=requestAnimationFrame(frame);return}
+    slow=ms>80?slow+1:0;last=now;if(left<=0||slow>12){asked=0;return}
+    speed=Math.min(1,speed+ms/1000,left/1.5);t+=Math.min(.05,ms/1000)*speed;draw();asked=requestAnimationFrame(frame)}
+  window.orcaMove=function(seconds){if(slow>12)return;var now=performance.now();until=now+seconds*1000;
+    if(!seconds){cancelAnimationFrame(asked);asked=speed=0}else if(!asked){last=now;slow=0;asked=requestAnimationFrame(frame)}};
   size();draw();addEventListener('resize',function(){size();draw()});
-  cv.addEventListener('webglcontextlost',function(){running=false;say('lost')});
-  requestAnimationFrame(function(){say('drawn')});window.orcaRun(running)}
+  cv.addEventListener('webglcontextlost',function(){say('gone')});say('drawn')}
 if(g)start();
 `
 
-export function logoLinesHtml(look: LogoLinesLook): string {
-  const grey = Math.round(look.page * 255)
-  return `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><style>html,body{margin:0;height:100%;overflow:hidden;background:rgb(${grey},${grey},${grey})}canvas{display:block;width:100%;height:100%}</style><canvas id="c"></canvas><script>const LOOK=${JSON.stringify({ ...look, at: STILL_AT_S })},FLOW=${JSON.stringify(LOGO_LINES_FLOW)},VERTEX=${JSON.stringify(VERTEX)},FRAGMENT=${JSON.stringify(FRAGMENT)};${PROGRAM}</script>`
+/** 0 to 1. */
+const greyOf = (color: string) => Number.parseInt(color.slice(1, 3), 16) / 255
+
+export function logoLinesHtml({ ink, page, scale }: LogoLinesLook): string {
+  const look = { ink: greyOf(ink), page: greyOf(page), scale, at: STILL_AT_S }
+  return `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><style>html,body{margin:0;height:100%;overflow:hidden;background:${page}}canvas{display:block;width:100%;height:100%}</style><canvas id="c"></canvas><script>const LOOK=${JSON.stringify(look)},FLOW=${JSON.stringify(LOGO_LINES_FLOW)},VERTEX=${JSON.stringify(VERTEX)},FRAGMENT=${JSON.stringify(FRAGMENT)};${PROGRAM}</script>`
 }

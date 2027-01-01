@@ -19,7 +19,7 @@ import { accountOn, usePhoneAccountState } from '../phone-account'
 import { AccountButton } from './AccountButton'
 import { AccountPageFrame } from './AccountPageFrame'
 import { accountTextStylesSheet } from './account-text-styles'
-import { LogoLines } from './logo-lines/LogoLines'
+import { LogoLines, type MoveLines } from './logo-lines/LogoLines'
 import { placeLogoLines } from './logo-lines/place-logo-lines'
 
 const SIGN_IN_FADE = { duration: MOTION_ROLES.contentSwap.crossfadeMs, curve: EASE_OUT }
@@ -36,7 +36,7 @@ export function AccountStartScreen() {
   const insets = useSafeAreaInsets()
   const words = useRef<HostInstance>(null)
   const [wordsTop, setWordsTop] = useState<number | null>(null)
-  const [touches, setTouches] = useState(0)
+  const moveLines = useRef<MoveLines>(null)
   const state = usePhoneAccountState()
   // Scanning works before the service has said whether this phone can sign in.
   const known = state !== 'unknown'
@@ -45,14 +45,8 @@ export function AccountStartScreen() {
   const place = wordsTop === null ? null : placeLogoLines(wordsTop, width, insets.top)
   return (
     <AccountPageFrame
-      onTouchStart={() => setTouches((count) => count + 1)}
-      backdrop={
-        place === null ? null : (
-          <View style={[styles.art, { top: place.top }]}>
-            <LogoLines width={width} height={place.height} scale={place.scale} touches={touches} />
-          </View>
-        )
-      }
+      onTouchStart={() => moveLines.current?.()}
+      backdrop={place === null ? null : <LogoLines place={place} moveRef={moveLines} />}
       header={
         <MobileHomeTabHeader
           tabTitle={tabTitle}
@@ -90,6 +84,7 @@ export function AccountStartScreen() {
             >
               <AccountButton
                 tone="primary"
+                disabled={!known}
                 label={t('account.signIn.title', 'Sign in to Orca')}
                 onPress={() => router.push('/sign-in')}
               />
@@ -132,7 +127,6 @@ export function AccountStartScreen() {
 }
 
 const stylesSheet = themedStyleSheet(() => ({
-  art: { position: 'absolute', left: 0 },
   words: { marginTop: 'auto', paddingBottom: 28, alignItems: 'center' },
   message: { maxWidth: 320 },
   foot: { gap: spacing.sm },

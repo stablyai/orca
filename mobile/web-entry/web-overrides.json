@@ -268,6 +268,10 @@
     {
       "file": "src/components/list/RefreshControl.web.tsx",
       "reason": "React Native Web's RefreshControl renders a plain View and drops onRefresh, so pulling a page list down did nothing, including the computer page's forced fresh snapshot after a stale reconnect (#8498). The web file draws the pull from touch events at the list's top: the edge rubber band, a release past the line to refresh, the spinner held while refreshing, and the snap haptic over the bridge. The native file is React Native's own control."
+    },
+    {
+      "file": "src/account/screens/AccountStartScreen.web.tsx",
+      "reason": "Home imports the first screen, but only a phone without a computer shows it, and there the app draws it itself. The native file draws its lines in a WebView, whose package does not work on a page, from 387 KB of data that a page would only carry."
     }
   ]
 }
