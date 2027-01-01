@@ -105,6 +105,73 @@ function hangUp(session: Session, forceAfterMs: number): void {
   void session.exited.then(() => clearTimeout(forceKill))
 }
 
+/** Null while another window has this host open. */
+function claimSlot(targetId: string, owner: number): Slot | null {
+  const held = slots.get(targetId)
+  if (held && held.owner !== owner) {
+    return null
+  }
+  // Same-window opens supersede their own stale per-host claim.
+  if (held) {
+    releaseSlot(targetId, held)
+  }
+  const slot: Slot = { owner, token: Symbol(targetId), session: null }
+  slots.set(targetId, slot)
+  return slot
+}
+
+/** Puts a running ssh into its claimed slot and sends its output and exit to `sink`. */
+function startSession(
+  targetId: string,
+  slot: Slot,
+  proc: pty.IPty,
+  sink: PlainSshTerminalSink
+): Session {
+  let markExited: () => void = () => {}
+  const session: Session = {
+    id: randomUUID(),
+    owner: slot.owner,
+    proc,
+    exited: new Promise((resolve) => {
+      markExited = resolve
+    }),
+    hungUp: false,
+    unacked: 0,
+    paused: false
+  }
+  sessions.set(session.id, session)
+  slot.session = session
+  proc.onData((data) => {
+    if (session.hungUp) {
+      return
+    }
+    if (!sink({ kind: 'data', sessionId: session.id, data })) {
+      releaseSlot(targetId, slot)
+      return
+    }
+    session.unacked += data.length
+    if (!session.paused && session.unacked > PAUSE_ABOVE_UNACKED) {
+      session.paused = true
+      onLivePty(session, (live) => live.pause())
+    }
+  })
+  proc.onExit(({ exitCode, signal }) => {
+    sessions.delete(session.id)
+    if (slots.get(targetId) === slot) {
+      slots.delete(targetId)
+    }
+    destroyPtyProcess(proc, { alreadyKilled: true })
+    markExited()
+    sink({
+      kind: 'exit',
+      sessionId: session.id,
+      exitCode,
+      ...(signal ? { signal } : {})
+    })
+  })
+  return session
+}
+
 export async function openPlainSshTerminal(
   deps: PlainSshTerminalDeps,
   request: { targetId: unknown; cols: unknown; rows: unknown; owner: number },
@@ -122,16 +189,10 @@ export async function openPlainSshTerminal(
   if (quitting) {
     return { ok: false, reason: 'cancelled' }
   }
-  const held = slots.get(target.id)
-  if (held && held.owner !== request.owner) {
+  const slot = claimSlot(target.id, request.owner)
+  if (!slot) {
     return { ok: false, reason: 'already-open' }
   }
-  // Same-window opens supersede their own stale per-host claim.
-  if (held) {
-    releaseSlot(target.id, held)
-  }
-  const slot: Slot = { owner: request.owner, token: Symbol(target.id), session: null }
-  slots.set(target.id, slot)
   const stillClaimed = (): boolean => !quitting && slots.get(target.id)?.token === slot.token
 
   const sshPath = deps.findSsh()
@@ -172,48 +233,7 @@ export async function openPlainSshTerminal(
       message: errorMessage(error)
     }
   }
-  let markExited: () => void = () => {}
-  const session: Session = {
-    id: randomUUID(),
-    owner: request.owner,
-    proc,
-    exited: new Promise((resolve) => {
-      markExited = resolve
-    }),
-    hungUp: false,
-    unacked: 0,
-    paused: false
-  }
-  sessions.set(session.id, session)
-  slot.session = session
-  proc.onData((data) => {
-    if (session.hungUp) {
-      return
-    }
-    if (!sink({ kind: 'data', sessionId: session.id, data })) {
-      releaseSlot(target.id, slot)
-      return
-    }
-    session.unacked += data.length
-    if (!session.paused && session.unacked > PAUSE_ABOVE_UNACKED) {
-      session.paused = true
-      onLivePty(session, (live) => live.pause())
-    }
-  })
-  proc.onExit(({ exitCode, signal }) => {
-    sessions.delete(session.id)
-    if (slots.get(target.id) === slot) {
-      slots.delete(target.id)
-    }
-    destroyPtyProcess(proc, { alreadyKilled: true })
-    markExited()
-    sink({
-      kind: 'exit',
-      sessionId: session.id,
-      exitCode,
-      ...(signal ? { signal } : {})
-    })
-  })
+  const session = startSession(target.id, slot, proc, sink)
   return { ok: true, sessionId: session.id, label: target.label }
 }
 
