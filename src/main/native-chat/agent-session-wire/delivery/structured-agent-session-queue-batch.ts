@@ -1,3 +1,9 @@
+import type { AgentSessionTurnContext } from '../operations/structured-agent-session-turns'
+import {
+  QueuedMessageAdmissionUnavailableError,
+  QueuedMessageNotOwedError
+} from '../../agent-session-journal/queued-messages/queued-message-consume-error'
+import { isTeammatesMessage } from '#shared/agent-session/journal/agent-journal-typed-by'
 import { settleRefusedQueuedCard } from './structured-agent-session-queued-mail'
 import type {
   AgentSessionMutationEnvelope,
@@ -78,6 +84,29 @@ function invalid(message: string) {
   }
 }
 
+/** Why a batch can't go because of a teammate's message in it: its author lost the chat, and it is taken
+ *  back, or that can't be read now, and everything stays as it is. */
+async function refusedTeammateCard(
+  { deps }: StructuredAgentSessionMutationContext,
+  { journal, sessionId }: Pick<AgentSessionTurnContext, 'journal' | 'sessionId'>,
+  messageIds: readonly string[]
+): Promise<'changed' | 'unavailable' | null> {
+  for (const { messageId, body } of await journal.queuedMessages.list()) {
+    if (messageIds.includes(messageId) && isTeammatesMessage(body.typedBy)) {
+      try {
+        deps.assertQueuedMessageAllowed?.(sessionId, messageId, body.typedBy)
+      } catch (error) {
+        if (error instanceof QueuedMessageAdmissionUnavailableError) {
+          return 'unavailable'
+        }
+        await settleRefusedQueuedCard(journal.queuedMessages, messageId, error)
+        return 'changed'
+      }
+    }
+  }
+  return null
+}
+
 export function sendAllQueuedStructuredAgentMessages(
   context: StructuredAgentSessionMutationContext,
   caller: StructuredAgentSessionCaller,
@@ -133,17 +162,6 @@ export function sendAllQueuedStructuredAgentMessages(
           }
         }
       }
-      for (const messageId of batch.messageIds) {
-        const typedBy = (await ctx.journal.queuedMessages.get(messageId))?.body.typedBy
-        try {
-          if (typedBy?.by === 'device' && typedBy.share) {
-            context.deps.assertQueuedMessageAllowed?.(ctx.sessionId, messageId, typedBy)
-          }
-        } catch (error) {
-          await settleRefusedQueuedCard(ctx.journal.queuedMessages, messageId, error)
-          return invalid(QUEUE_BATCH_BLOCK_COPY.changed)
-        }
-      }
       const limited = switchesAgent
         ? null
         : await usageLimitRefusal(context, ctx, context.deps.store.getRecord(ctx.sessionId))
@@ -152,31 +170,49 @@ export function sendAllQueuedStructuredAgentMessages(
       }
       bindLiveBatchTurn(ctx.journal, clientMessageId, batch.liveTurnId)
       try {
-        await ctx.journal.appendQueueBatch(
-          batch,
-          clientMessageId,
-          ctx.fence,
-          (): JournalBatchAuthority => {
-            assertChatTakesSend(context, ctx.sessionId, switchesAgent)
-            if (batch.liveTurnId === undefined) {
-              return captureHostStructuredAgentSessionWork(
-                { store: context.deps.store, sessions: context.sessions },
+        const append = (teammatesMayRun: boolean) =>
+          ctx.journal.appendQueueBatch(
+            batch,
+            clientMessageId,
+            ctx.fence,
+            (): JournalBatchAuthority => {
+              assertChatTakesSend(context, ctx.sessionId, switchesAgent)
+              if (batch.liveTurnId === undefined) {
+                return captureHostStructuredAgentSessionWork(
+                  { store: context.deps.store, sessions: context.sessions },
+                  ctx.sessionId,
+                  ctx.journal
+                )
+              }
+              const { authority, ...live } = captureQueuedLiveSelection(
+                context,
                 ctx.sessionId,
-                ctx.journal
+                ctx.journal,
+                stopping,
+                context.deps.store.getRecord(ctx.sessionId)
               )
+              return { ...authority, live }
+            },
+            ctx.operationReceipt,
+            picksApply,
+            teammatesMayRun
+          )
+        try {
+          await append(false)
+        } catch (error) {
+          // Only a batch with a teammate's message stops here, and only theirs are asked about.
+          if (!(error instanceof QueuedMessageNotOwedError)) {
+            throw error
+          }
+          const refused = await refusedTeammateCard(context, ctx, batch.messageIds)
+          if (refused) {
+            if (batch.liveTurnId !== undefined) {
+              unbindLiveBatchTurn(ctx.journal, clientMessageId)
             }
-            const { authority, ...live } = captureQueuedLiveSelection(
-              context,
-              ctx.sessionId,
-              ctx.journal,
-              stopping,
-              context.deps.store.getRecord(ctx.sessionId)
-            )
-            return { ...authority, live }
-          },
-          ctx.operationReceipt,
-          picksApply
-        )
+            return invalid(QUEUE_BATCH_BLOCK_COPY[refused])
+          }
+          await append(true)
+        }
       } catch (error) {
         if (batch.liveTurnId !== undefined && !ctx.operationReceipt?.isCommitted()) {
           unbindLiveBatchTurn(ctx.journal, clientMessageId)

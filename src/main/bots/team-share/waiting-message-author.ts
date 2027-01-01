@@ -1,7 +1,13 @@
 // Whether a message that waits in a bot's chat may still run, asked right before it does: that covers a
 // chat that wasn't open when its author lost it, a worker's, a restart and a failed cut.
-import type { AgentJournalTypedBy } from '#shared/agent-session/journal/agent-journal-typed-by'
-import { QueuedMessageNotOwedError } from '../../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
+import {
+  isTeammatesMessage,
+  type AgentJournalTypedBy
+} from '#shared/agent-session/journal/agent-journal-typed-by'
+import {
+  QueuedMessageAdmissionUnavailableError,
+  QueuedMessageNotOwedError
+} from '../../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { botOfSession } from '../chats/bot-session-tabs'
 import { botShareSeesChat } from './bot-share-chats'
@@ -14,13 +20,12 @@ export function authorLostChat(
   typedBy: AgentJournalTypedBy | undefined
 ): boolean {
   const { records } = runtime.parts.bots
-  // The owner's own devices never carry the teammate's mark.
-  const accountId = typedBy?.by === 'device' && typedBy.share ? typedBy.accountId : undefined
-  const bot = accountId ? botOfSession(records, sessionId) : null
-  if (!accountId || !bot) {
+  // By the mark it carries: nothing is looked up for the owner, a bot, a worker or an automation.
+  const bot = isTeammatesMessage(typedBy) ? botOfSession(records, sessionId) : null
+  if (!isTeammatesMessage(typedBy) || !bot) {
     return false
   }
-  const person = { botId: bot.id, accountId }
+  const person = { botId: bot.id, accountId: typedBy.accountId }
   const { shareRoles } = records
   return (
     shareRoles.accessOf(person) === 'none' ||
@@ -30,14 +35,20 @@ export function authorLostChat(
   )
 }
 
-/** Stale, so whoever hands it over takes it back instead. */
+/** Stale, so whoever hands it over takes it back instead; a failed look means later, never that. */
 export function assertAuthorStillInChat(
   runtime: OrcaRuntimeService,
   sessionId: string,
   messageId: string,
   typedBy: AgentJournalTypedBy | undefined
 ): void {
-  if (authorLostChat(runtime, sessionId, typedBy)) {
+  let lost: boolean
+  try {
+    lost = authorLostChat(runtime, sessionId, typedBy)
+  } catch (error) {
+    throw new QueuedMessageAdmissionUnavailableError(error)
+  }
+  if (lost) {
     throw new QueuedMessageNotOwedError(messageId, 'stale')
   }
 }

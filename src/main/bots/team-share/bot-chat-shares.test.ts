@@ -1,7 +1,11 @@
 // A chat shared with a Member opens that chat to them and nothing else, and closes again when it is taken
 // back. What this catches is somebody reading a chat nobody shared with them, or no longer does.
 import { afterEach, expect, it, vi } from 'vitest'
-import { QueuedMessageNotOwedError } from '../../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
+import type { AgentJournalTypedBy } from '#shared/agent-session/journal/agent-journal-typed-by'
+import {
+  QueuedMessageAdmissionUnavailableError,
+  QueuedMessageNotOwedError
+} from '../../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredWorkerIdentities } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import { endChatSharesOfFormerTeammates } from './bot-chat-share-changes'
@@ -186,6 +190,8 @@ it('takes back the waiting messages of who loses the chat, never those of who sh
     )
   }))
   const waiting = await messagesWaiting(r, B, [accountId, OTHER.accountId])
+  const lost: string[] = []
+  r.runtime.parts.bots.onChatSharesChanged((change) => lost.push(...change.lost))
   const share = async (everyone: boolean, accountIds: string[]) => {
     expect(await shareAs(r, 'mate-desk', B, accountIds, everyone)).toMatchObject({ ok: true })
     return waiting()
@@ -194,6 +200,8 @@ it('takes back the waiting messages of who loses the chat, never those of who sh
   expect(await share(false, [OTHER.accountId])).toEqual([accountId, OTHER.accountId])
   expect(await share(true, [])).toEqual([accountId, OTHER.accountId])
   expect(await share(false, [])).toEqual([accountId])
+  // Nor is their connection closed.
+  expect(lost).toEqual([OTHER.accountId])
 })
 
 it.each([
@@ -267,6 +275,26 @@ it('lets a waiting message run only while its author may be in the chat, in a wo
   expect(chats()).toEqual([true, true, true])
   await saveTeam(r, team(null))
   expect(chats()).toEqual([false, false, false])
+
+  // Nothing is looked up for anybody else's, and a look that fails means later.
+  const roles = vi.spyOn(rolesOf(r), 'accessOf').mockImplementation(() => {
+    throw new Error('not readable now')
+  })
+  const ask = (typedBy?: AgentJournalTypedBy) => () =>
+    r.host.deps.assertQueuedMessageAllowed!(O, 'message-1', typedBy)
+  for (const typedBy of [
+    undefined,
+    { by: 'host' },
+    { by: 'agent', share: true },
+    { by: 'device', deviceId: 'owners-phone', accountId: 'usr_owner' }
+  ] as const) {
+    expect(ask(typedBy)).not.toThrow()
+  }
+  expect(roles).not.toHaveBeenCalled()
+  expect(ask({ by: 'device', deviceId: 'device-1', accountId, share: true })).toThrow(
+    QueuedMessageAdmissionUnavailableError
+  )
+  roles.mockRestore()
 })
 
 it('never lets a Member send the messages others have waiting by lifting a pause', async () => {

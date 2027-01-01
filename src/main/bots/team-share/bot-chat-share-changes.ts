@@ -34,23 +34,33 @@ function peopleOf(runtime: OrcaRuntimeService, { id: botId, shares = [] }: Share
 }
 
 /** Who may be in a chat now because it is shared like this, and what of the sharing still counts: nobody
- *  without the bot, and nobody at all once its own person lost it. That person is in it anyway. */
+ *  without the bot, and nobody at all once its own person lost it. That person is in it anyway, so never
+ *  among the people, nor those who `gained` or `lost` it since it was shared as `before`. */
 function whoIsIn(
   runtime: OrcaRuntimeService,
   bot: SharedBot,
   chatId: string,
-  share: BotChatShare
-): { people: string[]; share: BotChatShare } {
+  share: BotChatShare,
+  before = NOT_SHARED
+): Record<'people' | 'gained' | 'lost', string[]> & { share: BotChatShare } {
   const have = peopleOf(runtime, bot)
   // Its stamp itself: `workPersonOfSession` calls every chat the owner's once no teammate is left.
   const person = chatWorkPerson(readBotConversationActsFor(runtime, chatId))
   const whose = person === 'owner' ? null : person.accountId
-  return whose !== null && !have.includes(whose)
-    ? { people: [], share: NOT_SHARED }
-    : {
-        people: have.filter((id) => id !== whose && chatSharedWith(share, id)),
-        share: { ...share, accountIds: share.accountIds.filter((id) => have.includes(id)) }
-      }
+  const counts =
+    whose !== null && !have.includes(whose)
+      ? NOT_SHARED
+      : { ...share, accountIds: share.accountIds.filter((id) => have.includes(id)) }
+  const among = (shared: BotChatShare) =>
+    have.filter((id) => id !== whose && chatSharedWith(shared, id))
+  const people = among(counts)
+  const had = among(before)
+  return {
+    people,
+    gained: people.filter((id) => !had.includes(id)),
+    lost: had.filter((id) => !people.includes(id)),
+    share: counts
+  }
 }
 
 /** Whom a chat's person may share it with. */
@@ -84,15 +94,10 @@ export async function setBotChatShare(
 ): Promise<void> {
   const { botChatShares } = runtime.parts.orchestration.getOrchestrationDb()
   const before = botChatShares.listBotChatShares([chatId]).get(chatId) ?? NOT_SHARED
-  const now = whoIsIn(runtime, bot, chatId, share)
-  if (!isDeepStrictEqual(now.share, before)) {
-    botChatShares.setBotChatShare(bot.id, chatId, now.share)
-    const had = peopleOf(runtime, bot).filter((id) => chatSharedWith(before, id))
-    runtime.parts.bots.chatSharesChanged({
-      botId: bot.id,
-      gained: now.people.filter((id) => !had.includes(id)),
-      lost: had.filter((id) => !now.people.includes(id))
-    })
+  const { share: now, gained, lost } = whoIsIn(runtime, bot, chatId, share, before)
+  if (!isDeepStrictEqual(now, before)) {
+    botChatShares.setBotChatShare(bot.id, chatId, now)
+    runtime.parts.bots.chatSharesChanged({ botId: bot.id, gained, lost })
   }
   const host = getStructuredAgentSessionHost()
   if (host) {
