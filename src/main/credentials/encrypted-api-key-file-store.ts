@@ -186,24 +186,8 @@ export function createEncryptedApiKeyFileStore({
 
   // Dictation can use a cached key. Before replacing it, check the actual file and key store.
   async function readForUpdate(liveAvailable?: boolean): Promise<string | null> {
-    const path = getApiKeyPath()
-    let raw: Buffer
-    try {
-      if (!(await statKeyFile(path)).exists) {
-        return null
-      }
-      await hardenCredentialFile(path)
-      raw = await readFile(path)
-    } catch (cause) {
-      if (isDefinitiveAbsence(cause)) {
-        return null
-      }
-      throw new ApiKeyFileUnreadableError(`${providerLabel} API key file could not be read`, {
-        cause
-      })
-    }
-
-    return readEnvelope(decodeApiKeyEnvelope(raw), liveAvailable, true)
+    const raw = await readFileForUpdate(getApiKeyPath(), providerLabel)
+    return raw === null ? null : readEnvelope(decodeApiKeyEnvelope(raw), liveAvailable, true)
   }
 
   async function read(liveAvailable?: boolean): Promise<string | null> {
@@ -301,5 +285,20 @@ export function createEncryptedApiKeyFileStore({
     clear: () => inCredentialFileOrder(getApiKeyPath(), clear),
     protection: () => inCredentialFileOrder(getApiKeyPath(), protection),
     envelopeFile: () => ({ path: getApiKeyPath(), envelopePrefix })
+  }
+}
+
+async function readFileForUpdate(path: string, providerLabel: string): Promise<Buffer | null> {
+  try {
+    await stat(path)
+    await hardenCredentialFile(path)
+    return await readFile(path)
+  } catch (cause) {
+    if (isDefinitiveAbsence(cause)) {
+      return null
+    }
+    throw new ApiKeyFileUnreadableError(`${providerLabel} API key file could not be read`, {
+      cause
+    })
   }
 }
