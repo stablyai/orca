@@ -3,7 +3,9 @@ import {
   automationRunBlockedPrompt,
   type AutomationRunFailureCode
 } from '#shared/automations/history/automation-run-failure-copy'
+import { automationRunAgentAuthErrorText } from '#shared/automations/history/automation-run-auth-failure'
 import type { Translate } from '../i18n/mobile-i18n'
+import { mobileAgentSessionFailureSay } from '../session/native-chat/agent-session/agent-session-failure-copy'
 import { blockedAgentText } from './automation-blocked-agent-text'
 import {
   offlineWslDriveProjectText,
@@ -300,6 +302,11 @@ export function automationRunErrorText(
 ): string | null {
   if (run.error === null) {
     return null
+  }
+  if (run.errorCode === 'agentAuthFailed') {
+    return (
+      automationRunAgentAuthErrorText(run.errorParams, mobileAgentSessionFailureSay(t)) ?? run.error
+    )
   }
   if (!isAutomationRunFailureCode(run.errorCode)) {
     const blocked = automationRunBlockedPrompt(run.error)

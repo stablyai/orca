@@ -133,11 +133,39 @@ export async function observeAutomationChatRun(
           if (!current()) {
             continue
           }
+          let returnedRejection: unknown
+          if (queued && 'queued' in queued && queued.queued.state === 'returned') {
+            try {
+              const reads = await host.journalReads(sessionId)
+              if (!current()) {
+                continue
+              }
+              const got = await reads.queue(
+                { kind: 'get', messageId, facts: { reopenFloor: null } },
+                { signal }
+              )
+              if (!current()) {
+                continue
+              }
+              if (
+                got.kind === 'get' &&
+                got.card?.messageId === messageId &&
+                got.card.state === 'returned'
+              ) {
+                returnedRejection = got.card.returnedRejection
+              }
+            } catch {
+              if (!current()) {
+                continue
+              }
+            }
+          }
           const { submission, turnItem, observation } = resolveChatAutomationRun(
             snapshot,
             messageId,
             agent,
-            queued
+            queued,
+            returnedRejection
           )
           // The snapshot was read without this handed-over message's id, so it may lack its turn.
           if (submission && submission.clientMessageId !== submissionId) {
@@ -166,7 +194,7 @@ export async function observeAutomationChatRun(
             }
           }
           if (observation) {
-            finish(await withProviderDetail(observation, turnItem, host, sessionId))
+            finish(await withProviderDetail(observation, turnItem, host, sessionId, agent))
             return
           }
         } while (dirty && !settled)

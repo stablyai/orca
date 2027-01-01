@@ -3,10 +3,28 @@ import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type { AgentJournalSnapshot } from '#shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { isAutomationRunDailyFailureCode } from '#shared/automations/history/automation-run-failure-copy'
+import { createOrcaI18n, type OrcaI18n } from '#shared/i18n/orca-i18n-instance'
+import desktopSpanish from '../../../renderer/src/i18n/locales/es.json'
+import mobileSpanish from '../../../../mobile/src/i18n/locales/es.json'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { automationRunOperationId } from '../launch/automation-run-operation'
 import { observeAutomationChatRun } from './runtime-chat-run-observer'
+
+type RunErrorFields = Pick<AutomationRun, 'error' | 'errorCode' | 'errorParams'>
+const { i18n: desktopI18n } = await vi.importActual<{
+  i18n: {
+    addResourceBundle: (lng: string, ns: string, res: unknown, deep: boolean, over: boolean) => void
+    changeLanguage: (lng: string) => Promise<unknown>
+  }
+}>('../../../renderer/src/i18n/i18n')
+const { automationRunErrorText: desktopRunErrorText } = await vi.importActual<{
+  automationRunErrorText: (run: RunErrorFields) => string | null
+}>('../../../renderer/src/components/automations/runs/automation-run-error-copy')
+const { automationRunErrorText: mobileRunErrorText } = await vi.importActual<{
+  automationRunErrorText: (run: RunErrorFields, t: OrcaI18n['translate']) => string | null
+}>('../../../../mobile/src/automations/automation-run-presentation')
 
 // After a restart: a run that sends its own prompt is found by its run-derived message id, in a chat
 // or a room; one sent before those ids existed settles failed once its chat is idle; a launched Chat
@@ -76,17 +94,21 @@ function chatWith(messageId: string, outcome: 'success' | 'failure'): AgentJourn
 type Chat = {
   snapshot: AgentJournalSnapshot
   working: boolean
+  provider?: string
   workReads?: number
   operationRow?: unknown
   turnEnded?: () => void
   cancel?: () => void
   reads?: number
+  queueReads?: number
   journal?: unknown
   queued?: unknown
+  queueCard?: unknown | ((signal?: AbortSignal) => Promise<unknown>)
   publish?: (hint: unknown) => void
   afterSnapshot?: () => void
   afterQueued?: () => void
   failureDetail?: string | Error
+  failureItems?: unknown[]
 }
 
 function observeAfterRestart(chat: Chat, sentByRun: boolean) {
@@ -110,13 +132,24 @@ function observeAfterRestart(chat: Chat, sentByRun: boolean) {
     },
 
     journalReads: async () => ({
+      queue: async (_query: unknown, options?: { signal?: AbortSignal }) => {
+        chat.queueReads = (chat.queueReads ?? 0) + 1
+        const card =
+          typeof chat.queueCard === 'function'
+            ? await chat.queueCard(options?.signal)
+            : chat.queueCard
+        if (card instanceof Error) {
+          throw card
+        }
+        return { kind: 'get', card: card ?? null }
+      },
       requestFailure: async () => {
         if (chat.failureDetail instanceof Error) {
           throw chat.failureDetail
         }
         return {
           submissions: [],
-          items: [
+          items: chat.failureItems ?? [
             {
               itemId: 'err-1',
               turnScope: { kind: 'turn', turnItemId: 'turn-1' },
@@ -159,7 +192,10 @@ function observeAfterRestart(chat: Chat, sentByRun: boolean) {
       host: {
         openAgentSessionRecordStore: async () => ({
           getOperationRow: () => chat.operationRow,
-          getConversation: () => ({ provider: 'claude', location: { workspaceId: 'ws-1' } })
+          getConversation: () => ({
+            provider: chat.provider ?? 'claude',
+            location: { workspaceId: 'ws-1' }
+          })
         }),
         requireStore: () => ({ listAutomations: () => [] })
       },
@@ -245,4 +281,243 @@ it('settles a run whose turn ends right after the run was read as still going', 
   await observerIdle()
   expect(seen.settled?.status).toBe('completed')
   expect(seen.settled?.outputSnapshot?.content.trim()).toBe('Report sent.')
+})
+
+const fact = agentSessionFailureFact
+const emptyChat = (): AgentJournalSnapshot =>
+  ({
+    sessionId: 'chat-1',
+    cursor: { epoch: 'e', sequence: 1 },
+    submissions: [],
+    items: []
+  }) as never
+const runWith = (patch: Partial<Chat>) =>
+  observeAfterRestart({ snapshot: emptyChat(), working: false, ...patch }, true)
+const queued = (state: 'returned' | 'withdrawn') => ({
+  clientMessageId: derivedId,
+  queued: { messageId: derivedId, position: 0, state }
+})
+const card = (state: string, rejection: unknown, messageId = derivedId) => ({
+  messageId,
+  state,
+  returnedRejection: rejection
+})
+const rejected = (dispatchState: 'rejected' | 'unknown', rejection: unknown) =>
+  ({
+    ...emptyChat(),
+    submissions: [
+      {
+        clientMessageId: derivedId,
+        fence: 1,
+        payloadFingerprint: '',
+        dispatchState,
+        providerItemId: null,
+        reason: null,
+        rejection
+      }
+    ]
+  }) as never
+const row = (body: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({
+  itemId: 'err-1',
+  turnScope: { kind: 'turn', turnItemId: 'turn-1' },
+  ...extra,
+  body: { kind: 'status', tone: 'error', text: '', ...body }
+})
+
+it('codes typed sign-in failures on returned cards, rejected sends and failed turns, and localizes them with fallbacks', async () => {
+  const fromCard = await runWith({
+    queued: queued('returned'),
+    queueCard: card(
+      'returned',
+      fact('notSignedIn', {
+        account: 'managed',
+        detail: { text: 'secret-token', audience: 'person' }
+      })
+    )
+  })
+  expect(fromCard).toMatchObject({
+    status: 'dispatch_failed',
+    errorCode: 'agentAuthFailed',
+    errorParams: { agent: 'Claude', account: 'managed' }
+  })
+  expect(fromCard.error).not.toContain('secret-token')
+  expect(fromCard.providerDetail).toBeUndefined()
+  expect(isAutomationRunDailyFailureCode(fromCard.errorCode)).toBe(true)
+
+  const fromRejected = await runWith({
+    provider: 'codex',
+    snapshot: rejected('rejected', fact('notSignedIn'))
+  })
+  expect(fromRejected).toMatchObject({
+    status: 'dispatch_failed',
+    errorCode: 'agentAuthFailed',
+    errorParams: { agent: 'Codex' }
+  })
+  expect(fromRejected.providerDetail).toBeUndefined()
+
+  const fromTurn = await runWith({
+    snapshot: chatWith(derivedId, 'failure'),
+    failureItems: [
+      row({
+        failure: fact('notSignedIn', {
+          account: 'system',
+          detail: { text: 'oauth-secret', audience: 'log' }
+        })
+      })
+    ]
+  })
+  expect(fromTurn).toMatchObject({
+    status: 'dispatch_failed',
+    errorCode: 'agentAuthFailed',
+    errorParams: { agent: 'Claude', account: 'system' }
+  })
+  expect(fromTurn.outputSnapshot?.content.trim()).toBe('Report sent.')
+  expect(fromTurn.error).not.toContain('oauth-secret')
+  expect(fromTurn.providerDetail).toBeUndefined()
+
+  desktopI18n.addResourceBundle('es', 'translation', desktopSpanish, true, true)
+  const { i18n: mobileI18n, translate: mobileT } = createOrcaI18n({
+    englishResources: {},
+    loadCatalog: async () => mobileSpanish
+  })
+  try {
+    await desktopI18n.changeLanguage('es')
+    await mobileI18n.changeLanguage('es')
+    const asRun = {
+      error: fromTurn.error ?? null,
+      errorCode: fromTurn.errorCode,
+      errorParams: fromTurn.errorParams
+    }
+    expect(desktopRunErrorText(asRun)).not.toBe(fromTurn.error)
+    expect(mobileRunErrorText(asRun, mobileT)).not.toBe(fromTurn.error)
+    for (const fallback of [
+      { error: 'Stored fallback', errorCode: 'agentAuthFailed' },
+      {
+        error: 'Future host',
+        errorCode: 'agentAuthFailed',
+        errorParams: { agent: 'Claude', account: 'future' }
+      },
+      { error: 'Old row' }
+    ]) {
+      expect(desktopRunErrorText(fallback)).toBe(fallback.error)
+      expect(mobileRunErrorText(fallback, mobileT)).toBe(fallback.error)
+    }
+  } finally {
+    await desktopI18n.changeLanguage('en')
+  }
+})
+
+it('never reports sign-in on non-auth failures, withdrawn or replaced cards, stale turns, child items or aborts', async () => {
+  const withdrawn: Chat = {
+    snapshot: emptyChat(),
+    working: false,
+    queued: queued('withdrawn'),
+    queueCard: card('returned', fact('notSignedIn'))
+  }
+  expect((await observeAfterRestart(withdrawn, true)).errorCode).toBe(
+    'agentDidNotReceiveQueuedPrompt'
+  )
+  expect(withdrawn.queueReads ?? 0).toBe(0)
+
+  for (const queueCard of [
+    card('returned', fact('cliMissing')),
+    card('returned', fact('providerRejected')),
+    card('waiting', fact('notSignedIn')),
+    card('returned', fact('notSignedIn'), 'other'),
+    null,
+    new Error('unreadable')
+  ]) {
+    expect((await runWith({ queued: queued('returned'), queueCard })).errorCode).toBe(
+      'agentDidNotReceiveQueuedPrompt'
+    )
+  }
+
+  for (const [state, kind] of [
+    ['rejected', 'cliMissing'],
+    ['rejected', 'providerRejected'],
+    ['unknown', 'notSignedIn']
+  ] as const) {
+    expect((await runWith({ snapshot: rejected(state, fact(kind)) })).errorCode).toBe(
+      'agentCouldNotConfirmPromptOpenChatRunningItAgain'
+    )
+  }
+
+  const rawFrame = {
+    provider: 'claude',
+    kind: 'error',
+    payload: { head: '', byteLength: 0, digest: '', truncated: false }
+  }
+  const authRow = row({ failure: fact('notSignedIn') })
+  for (const failureItems of [
+    [row({ text: 'Claude is not signed in', providerFrame: rawFrame })],
+    [authRow, row({ failure: fact('providerRejected') })],
+    [authRow, row({ text: 'Forbidden', providerFrame: rawFrame })],
+    [row({ failure: fact('notSignedIn') }, { agentId: 'child-1' })],
+    [
+      row(
+        { failure: fact('notSignedIn') },
+        { turnScope: { kind: 'turn', turnItemId: 'other-turn' } }
+      )
+    ],
+    [row({ failure: fact('providerRetrying') })]
+  ]) {
+    expect(
+      (await runWith({ snapshot: chatWith(derivedId, 'failure'), failureItems })).errorCode
+    ).toBe('agentDidNotComplete')
+  }
+  expect(
+    (
+      await runWith({
+        snapshot: chatWith(derivedId, 'failure'),
+        failureDetail: new Error('unreadable')
+      })
+    ).errorCode
+  ).toBe('agentDidNotComplete')
+
+  for (const patch of [
+    { state: 'interrupted', outcome: 'failure' },
+    { outcome: 'cancellation' },
+    { outcome: 'superseded' }
+  ] as const) {
+    const snap = chatWith(derivedId, 'failure')
+    const [turn, ...rest] = snap.items
+    expect(
+      (
+        await runWith({
+          snapshot: {
+            ...snap,
+            items: [{ ...turn, body: { ...turn.body, ...patch } }, ...rest]
+          } as never,
+          failureItems: [authRow]
+        })
+      ).errorCode
+    ).not.toBe('agentAuthFailed')
+  }
+
+  let releaseCard: (() => void) | undefined
+  const dirtyChat: Chat = {
+    snapshot: emptyChat(),
+    working: true,
+    queued: queued('returned'),
+    queueCard: () =>
+      new Promise((resolve) => (releaseCard = () => resolve(card('returned', fact('notSignedIn')))))
+  }
+  const dirtyPending = observeAfterRestart(dirtyChat, true)
+  await observerIdle()
+  dirtyChat.queued = null
+  dirtyChat.snapshot = chatWith(derivedId, 'success')
+  dirtyChat.publish?.(RESET)
+  releaseCard?.()
+  expect(await dirtyPending).toMatchObject({ status: 'completed', error: null })
+
+  const abortChat: Chat = {
+    snapshot: emptyChat(),
+    working: true,
+    queued: queued('returned'),
+    queueCard: () => new Promise(() => {})
+  }
+  const abortPending = observeAfterRestart(abortChat, true)
+  await observerIdle()
+  abortChat.cancel?.()
+  await expect(abortPending).rejects.toThrow('request_aborted')
 })

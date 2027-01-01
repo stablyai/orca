@@ -1,5 +1,6 @@
 import { wslSetVersion2Command } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import { translate } from '@/i18n/i18n'
+import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
 import { blockedAgentText } from './automation-run-blocked-agent-text'
 import type { Translate } from '@/i18n/use-translate'
 import {
@@ -7,6 +8,7 @@ import {
   automationRunBlockedPrompt,
   type AutomationRunFailureCode
 } from '../../../../../shared/automations/history/automation-run-failure-copy'
+import { automationRunAgentAuthErrorText } from '#shared/automations/history/automation-run-auth-failure'
 import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
 
 // One whole sentence per non-ready setup state; unknown states keep the stored English.
@@ -270,6 +272,12 @@ export function automationRunErrorText(
 ): string | null {
   if (run.error === null) {
     return null
+  }
+  if (run.errorCode === 'agentAuthFailed') {
+    return (
+      automationRunAgentAuthErrorText(run.errorParams, sayAgentSessionFailureTranslated) ??
+      run.error
+    )
   }
   if (!isAutomationRunFailureCode(run.errorCode)) {
     const blocked = automationRunBlockedPrompt(run.error)
