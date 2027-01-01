@@ -140,8 +140,10 @@ it('a move that ends in the app ends the locks of the chats of the bot', async (
     store.parts.bots.saveBotOfferRow('botDeparture', bot.id, gone)
     store.removeBot(bot)
     records.departures.resume()
-    await vi.waitFor(() =>
-      expect(store.parts.bots.getBotOfferRow('botDeparture', bot.id)?.chatsEnded).toBe(true)
+    // It loads its modules first.
+    await vi.waitFor(
+      () => expect(store.parts.bots.getBotOfferRow('botDeparture', bot.id)?.chatsEnded).toBe(true),
+      { timeout: 20_000 }
     )
     expect(chats.chatMove('chat-one')).toMatchObject({ state: 'moved', label: 'Mac mini' })
   } finally {

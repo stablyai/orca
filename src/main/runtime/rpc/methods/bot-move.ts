@@ -13,6 +13,9 @@ import { changedInMovingBot } from './bot-move-copy'
 
 const refusedWith = (error: unknown): BotMoveStepReply => {
   const code = error instanceof Error ? error.message : ''
+  if (code === 'bot_move_busy') {
+    return { reason: 'busy' }
+  }
   // Only what this move's own code says no with: anything else is a fault, and is told as one.
   if (/^bot_\w+$/.test(code)) {
     return code === 'bot_move_unreachable' ? { reason: 'offline' } : { refused: code }

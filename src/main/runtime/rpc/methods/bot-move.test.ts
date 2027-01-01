@@ -63,11 +63,14 @@ function start() {
 it('lets a bot go again that began to work before it was locked', async () => {
   mocks.chats.mockReturnValue([{ records: [{ sessionId: 'one' }] }])
   mocks.works.mockReturnValue({ working: true, asks: false })
-  const { ask, done } = start()
+  const { ask, done, departures } = start()
   expect(await ask({ action: 'lock', move })).toEqual({ reason: 'busy' })
   expect(done).toEqual(['lock', 'call-off'])
   mocks.works.mockReturnValue({ working: false, asks: false })
   expect(await ask({ action: 'lock', move })).toEqual({ state: 'locked' })
+  // A message that ended the last try is still on its way back: the desktop waits and asks again.
+  departures.lock = async () => Promise.reject(new Error('bot_move_busy'))
+  expect(await ask({ action: 'lock', move })).toEqual({ reason: 'busy' })
 })
 
 it('takes along each chat once, and none that a group or an earlier chat keeps', async () => {
