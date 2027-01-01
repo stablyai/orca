@@ -97,7 +97,7 @@ type QueuedAction = { envelope: AgentSessionMutationEnvelope; messageId: string 
 export async function sendQueuedStructuredAgentMessage(
   context: StructuredAgentSessionMutationContext,
   caller: StructuredAgentSessionCaller,
-  { envelope, ...fields }: QueuedAction & { expectedBodyFingerprint?: string }
+  { envelope, ...fields }: QueuedAction & { expectedBodyFingerprint?: string; retry?: true }
 ): Promise<AgentSessionMutationResult<AgentSessionSendResult>> {
   const { messageId, expectedBodyFingerprint } = fields
   const operationId = envelope.clientOperationId
@@ -141,6 +141,10 @@ export async function sendQueuedStructuredAgentMessage(
       }
       if (expectedBodyFingerprint !== undefined && row.fingerprint !== expectedBodyFingerprint) {
         return invalid(QUEUE_BATCH_BLOCK_COPY.changed)
+      }
+      // Another device already retried this card. Only an explicit Send now may interrupt.
+      if (fields.retry && !canRequeue(row)) {
+        return { ok: true, value: { clientMessageId: operationId, queued: queuedReceipt(row) } }
       }
       const picksApply =
         !row.body.command &&

@@ -147,7 +147,7 @@ function computePublishedQueuedMessages(
       queuePaused: queuePauseHolding(pauses, row) !== undefined,
       ...(!journalDomainAdmittedPersonal(row) ? { unattended: true as const } : {}),
       ...(itemOwner ? { itemOwner } : {}),
-      ...(canRequeue(row) ? { canRequeue: true as const } : {}),
+      ...(canRequeue(row) ? { canRequeue: true as const, retry: true as const } : {}),
       ...(held ? { paused: true as const } : {}),
       // Unknown stored reasons remain plain holds.
       ...(held && row.holdReason === QUEUED_MESSAGE_PAUSED_SEND_FAILED

@@ -503,3 +503,36 @@ it('requeues refused automations once while another answer runs', async () => {
     options: target.options
   })
 })
+
+it('keeps a stale Retry from interrupting a running turn until Send now', async () => {
+  await seedQueue([hostTestMessage('personal')], undefined, {
+    hostDeps: {
+      resolveSwitchAccountHome: async () => ({
+        variable: 'CLAUDE_CONFIG_DIR',
+        path: '/private-fixture/claude'
+      })
+    }
+  })
+  const current = rig!
+  const { messageId } = (await publishedCards())[0]!
+  await journal().queuedMessages.returnStopped([messageId])
+  expect(await stageTarget(current, { agent: 'claude' })).toMatchObject({ ok: true })
+  const [card] = await publishedCards()
+  const fields = { messageId, ...(card?.retry && { retry: true as const }) }
+  for (const callerKey of ['first', 'second']) {
+    const envelope = current.envelope(
+      fields,
+      'agentSession.queuedMessageSend',
+      hostTestOperationId()
+    )
+    expect(
+      await current.host.queued.queuedMessageSend({ callerKey }, { envelope, ...fields })
+    ).toMatchObject({
+      ok: true,
+      value: { queued: { state: 'waiting' } }
+    })
+    expect(current.interruptTurn).not.toHaveBeenCalled()
+  }
+  expect(await current.sendNow(messageId)).toMatchObject({ ok: true })
+  await eventually(() => expect(current.interruptTurn).toHaveBeenCalledTimes(1))
+})
