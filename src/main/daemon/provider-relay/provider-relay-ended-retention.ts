@@ -14,18 +14,22 @@ export class ProviderRelayEndedRetention<Relay extends EndedRelay> {
   constructor(private readonly expire: (relay: Relay) => void) {}
 
   schedule(relay: Relay): void {
+    const isCapStopped = relay.stoppedBy === 'cap' || relay.stoppedBy === 'cap-finished'
+    this.arm(relay, isCapStopped ? CAP_STOPPED_RETENTION_MS : ENDED_RELAY_RETENTION_MS)
+  }
+
+  scheduleRetry(relay: Relay): void {
+    this.arm(relay, ENDED_RELAY_RETENTION_MS)
+  }
+
+  private arm(relay: Relay, delayMs: number): void {
     if (relay.live || this.timers.has(relay)) {
       return
     }
-    const timer = setTimeout(
-      () => {
-        this.timers.delete(relay)
-        this.expire(relay)
-      },
-      relay.stoppedBy === 'cap' || relay.stoppedBy === 'cap-finished'
-        ? CAP_STOPPED_RETENTION_MS
-        : ENDED_RELAY_RETENTION_MS
-    )
+    const timer = setTimeout(() => {
+      this.timers.delete(relay)
+      this.expire(relay)
+    }, delayMs)
     timer.unref?.()
     this.timers.set(relay, timer)
   }

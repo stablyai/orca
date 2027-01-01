@@ -194,6 +194,7 @@
         "editTooltip": "编辑",
         "removeAria": "移除 {{name}}",
         "removeTooltip": "移除",
+        "removeDescription": "Orca 会删除 {{host}} 上此智能体的命令、环境变量和其他设置。此操作无法撤销。",
         "probeFailed": "无法连接到 ACP 智能体",
         "probeTitle": "连接检查",
         "probing": "正在测试…",
@@ -15102,6 +15103,9 @@
           "updating": "正在更新 {{host}} 上的 Orca…",
           "starting": "正在启动 {{host}} 上的 Orca…",
           "notServing": "Orca 无法确认其在 {{host}} 上的服务器是否正在响应",
+          "programMissing": "Orca 服务器未在 {{host}} 上运行，因为其文件缺失或无法读取。连接即可重新安装。",
+          "hostDiskFull": "Orca 服务器未在 {{host}} 上运行，因为该主机的磁盘已满。请释放空间，然后重新连接。",
+          "hostNoWrite": "Orca 服务器未在 {{host}} 上运行，因为 Orca 无法写入该主机上的 Orca 文件夹。请授予您的账户写入权限。如果服务器没有自动启动，请重新连接。",
           "hostNewer": "运行的 Orca 服务器比此应用新，它会保留该版本",
           "failureDetails": "详情",
           "cause": {
@@ -34889,7 +34893,10 @@
         "connected": "以 @{{name}} 的身份工作。",
         "stoppedStatus": "登录已失效",
         "stopped": "@{{name}} 的登录已失效。重新连接之前，{{bot}} 不会在 GitHub 中工作。",
-        "stoppedConnect": "@{{name}} 的登录已失效。重新连接之前，{{bot}} 不会在 GitHub 中工作。<action>重新连接</action>"
+        "stoppedConnect": "@{{name}} 的登录已失效。重新连接之前，{{bot}} 不会在 GitHub 中工作。<action>重新连接</action>",
+        "appTeam": "以 orca-bots 的身份工作。",
+        "appConnect": "以 orca-bots 的身份工作。<action>连接账户</action>",
+        "none": "{{bot}} 暂时无法在 {{host}} 上使用 GitHub。"
       },
       "connectAccount": {
         "title": "连接 GitHub 账户",
@@ -38197,6 +38204,13 @@
     "queued": "已加入队列",
     "readyForReview": "标记为可评审",
     "resolveComments": "解决评论",
-    "resolveConflicts": "解决冲突"
+    "resolveConflicts": "解决冲突",
+    "copyLink": "复制链接",
+    "copyLinkFailed": "无法复制链接",
+    "editTitle": "编辑标题",
+    "linkCopied": "链接已复制",
+    "notLinked": "此 {{review}} 未关联到此工作区",
+    "openedAt": "创建于 {{date}}",
+    "refreshing": "正在刷新…"
   }
 }

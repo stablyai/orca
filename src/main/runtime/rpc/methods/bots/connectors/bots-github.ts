@@ -35,11 +35,15 @@ export const BOT_GITHUB_METHODS = [
       const { bots, host } = context.runtime.parts
       // Read once, so that the answer never waits for a second gh after the cloud.
       const ghSignIn = readGhSignIn()
-      // Whose sign-in it is stays with the owner; a server's bots work as before.
+      // Whose sign-in it is stays with the owner.
       const worksAs = async () =>
-        shared || host.servesWithoutWindow()
+        shared
           ? {}
-          : botGitHubOf(bots).worksAs(bots.records.list(), () => ghSignIn)
+          : botGitHubOf(bots).worksAs(
+              bots.records.list(),
+              host.servesWithoutWindow(),
+              () => ghSignIn
+            )
       const [state, gh] = await Promise.all([
         withHostCloudClient(context, (client) => {
           const { runtime } = context
