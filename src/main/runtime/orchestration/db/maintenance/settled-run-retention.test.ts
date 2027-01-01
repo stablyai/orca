@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import { OrchestrationDb } from '../orchestration-db'
@@ -12,8 +12,14 @@ import {
   listRetiredRunCandidates
 } from './settled-run-retention'
 import { deleteRetiredRun, retireSettledRun, type RunPartyLiveness } from './settled-run-retirement'
+import { unavailableAgentUsage } from '../../../../usage/agent-window/agent-window-usage'
 import { hasSavedSleepingPane } from './settled-run-pane-liveness'
 import { readWorkerDispatchUsage } from '../../workers/usage/worker-dispatch-usage'
+import { writeWorkerDispatchUsage } from '../../workers/usage/worker-dispatch-usage-write'
+import { OrchestrationDbMaintenance } from './orchestration-db-maintenance'
+// Maintenance loads these on demand, which a busy machine can take seconds over.
+import './settled-chat-output-copy-prune'
+import './settled-run-retirement-holds'
 import '../contract-constants'
 import '../messages/mailbox-routing-page'
 import '../dispatch-row-writer'
@@ -213,6 +219,70 @@ describe('settled Run retention', () => {
     expect(reported()).toEqual([])
     expireRows()
     expect(count('worker_usage_history')).toBe(0)
+  })
+
+  describe('the first retirement after a start', () => {
+    async function startMaintenance(
+      recordUsage: (db: OrchestrationDb, dispatchId: string) => Promise<unknown>
+    ) {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      const { run, dispatchId } = createRunWithWorker('unrecorded')
+      settle(run.id)
+      ageEveryTimestamp()
+      db!.db.exec("UPDATE dispatch_contexts SET completed_at = datetime('now', '-2 days')")
+      const record = vi.fn(() => recordUsage(db!, dispatchId))
+      const maintenance = new OrchestrationDbMaintenance(
+        db!,
+        () => true,
+        nobodyIsLive,
+        undefined,
+        undefined,
+        undefined,
+        record
+      )
+      maintenance.start()
+      await vi.advanceTimersByTimeAsync(60_000)
+      await vi.waitFor(() => expect(record).toHaveBeenCalledTimes(1), 4_000)
+      const kept = () => count('dispatch_contexts WHERE id = ?', dispatchId)
+      return { maintenance, kept, retired: () => vi.waitFor(() => expect(kept()).toBe(0), 4_000) }
+    }
+
+    afterEach(() => {
+      vi.useRealTimers()
+      vi.restoreAllMocks()
+    })
+
+    it('comes after a usage pass, so the report keeps what that pass recorded', async () => {
+      const usage = {
+        agent: 'claude',
+        resumed: false,
+        usage: unavailableAgentUsage(0, 'claude', 'no_matching_session', 'seeded')
+      }
+      const { maintenance, retired } = await startMaintenance(async (opened, dispatchId) =>
+        writeWorkerDispatchUsage(opened, dispatchId, usage)
+      )
+      await retired()
+      expect(readWorkerDispatchUsage(db!, { now: Date.now() })).toEqual([usage])
+      await maintenance.stop()
+    })
+
+    it('still runs when that pass fails', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const { maintenance, retired } = await startMaintenance(async () => {
+        throw new Error('usage store unavailable')
+      })
+      await retired()
+      expect(warn).toHaveBeenCalledTimes(1)
+      await maintenance.stop()
+    })
+
+    it('still runs when that pass hangs', async () => {
+      const { maintenance, kept, retired } = await startMaintenance(() => new Promise(() => {}))
+      expect(kept()).toBe(1)
+      await vi.advanceTimersByTimeAsync(60_000)
+      await retired()
+      await maintenance.stop()
+    })
   })
 
   it('stops retiring a Run whose coordinator pane comes back between pages', () => {

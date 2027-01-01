@@ -17,12 +17,15 @@ const MAX_RECHECKS = 15
 const RETRY_MARGIN_MS = 1_000
 
 /** Records each settled worker Dispatch's usage on its own, so it does not wait for someone to open
- *  the prompt cache report: some providers keep a response's usage only while Orca runs. */
+ *  the prompt cache report: some providers keep a response's usage only while Orca runs. Returns one
+ *  pass, for a caller that can't wait for the next. */
 export function watchSettledWorkerUsage(
   db: OrchestrationDb,
   clients: () => AgentUsageClients | null,
   readFederated: FederatedWorkerUsageRead | null = null
-): void {
+): () => Promise<boolean> {
+  const pass = (): Promise<boolean> =>
+    recordSettledWorkerUsage(db, clients(), Date.now(), readFederated)
   let timer: ReturnType<typeof setTimeout> | null = null
   let rechecks = 0
   let stopped = false
@@ -43,7 +46,7 @@ export function watchSettledWorkerUsage(
         stop()
         return
       }
-      void recordSettledWorkerUsage(db, clients(), Date.now(), readFederated)
+      void pass()
         .catch((error: unknown) => {
           console.warn('[orchestration] recording worker usage failed', error)
           return true
@@ -74,4 +77,5 @@ export function watchSettledWorkerUsage(
   db.onClose(stop)
   // Dispatches that settled while Orca was not running.
   arm(FIRST_PASS_DELAY_MS)
+  return pass
 }

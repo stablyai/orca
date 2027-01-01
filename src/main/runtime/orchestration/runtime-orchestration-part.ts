@@ -72,6 +72,7 @@ export class RuntimeOrchestrationPart implements RuntimeOrchestration {
       waitedMailboxes: () => this.deps.input().messageWaiters.map.keys()
     },
     getItemDispatchHolds: () => this.deps.bots().botItemDispatchHolds,
+    recordWorkerUsage: async () => this.passWorkerUsage?.(),
     startServices: (db) => this.startDatabaseServices(db),
     stopDelivery: () => this.stopDatabaseDelivery(),
     releaseForConversion: () => this.releaseDatabaseTimers()
@@ -133,6 +134,7 @@ export class RuntimeOrchestrationPart implements RuntimeOrchestration {
   }
 
   private hostUsageClients: AgentUsageClients | null = null
+  private passWorkerUsage: (() => Promise<unknown>) | undefined
 
   /** The host's usage stores, available while the automation service is still deferred. */
   setAgentUsageClients(clients: AgentUsageClients): void {
@@ -313,7 +315,11 @@ export class RuntimeOrchestrationPart implements RuntimeOrchestration {
 
   private startDatabaseServices(db: OrchestrationDb): void {
     this.deps.crew().bindOrchestrationReaders(db)
-    watchSettledWorkerUsage(db, () => this.agentUsageClients(), federatedWorkerUsageReader(this))
+    this.passWorkerUsage = watchSettledWorkerUsage(
+      db,
+      () => this.agentUsageClients(),
+      federatedWorkerUsageReader(this)
+    )
     // Recover deadlines armed before a restart.
     getWorkerTerminalAutoReleaseScheduler(this.deps.host.service).rearm()
     this.deps.crew().continueRestoredWorkerMail(db)

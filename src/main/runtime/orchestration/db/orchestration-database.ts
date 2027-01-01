@@ -20,6 +20,8 @@ type OrchestrationDatabaseHost = {
   path(): string
   liveness: MaintenanceArguments[2]
   getItemDispatchHolds: NonNullable<MaintenanceArguments[5]>
+  /** One usage pass over settled Dispatches, run before the first retirement can delete them. */
+  recordWorkerUsage(): Promise<unknown>
   /** Starts what reads the database, once its maintenance runs. */
   startServices(db: OrchestrationDb): void
   /** Quit has begun: nothing may be delivered from the database any more. */
@@ -83,7 +85,8 @@ export class OrchestrationDatabase {
         this.host.liveness,
         filename,
         this.checkpoints,
-        this.host.getItemDispatchHolds
+        this.host.getItemDispatchHolds,
+        () => this.host.recordWorkerUsage()
       )
       this.maintenance = maintenance
       try {
