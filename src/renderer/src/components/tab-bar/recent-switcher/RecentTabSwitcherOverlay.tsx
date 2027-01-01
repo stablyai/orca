@@ -12,7 +12,7 @@ function TabIcon({ item }: { item: RecentTabSwitcherItem }): React.JSX.Element {
   if (item.agent) {
     return (
       <span className="inline-flex shrink-0" data-agent-icon={item.agent} aria-hidden="true">
-        <AgentIcon agent={item.agent} size={14} />
+        <AgentIcon agent={item.agent} size={14} executionHostId={item.agentHostId} />
       </span>
     )
   }
