@@ -296,7 +296,6 @@ export function NativeChatMessageList({
     catchUp,
     rowCount: slots.length,
     awayFromEnd: historyRetention.browsing || showJump,
-    selecting: historyRetention.selecting,
     transcriptKey
   })
   const olderHistory = useNativeChatOlderHistoryAutoload({
