@@ -1,14 +1,6 @@
 {
-  "adhoc": "1.4.330-adhoc.20270101145906",
+  "adhoc": "1.4.330-hourly.202701011801",
   "helper_run": "",
-  "check": [
-    {
-      "os": "macos-15",
-      "part": "early",
-      "old": "1.4.329",
-      "new": "1.4.330-hourly.202701011501",
-      "smoke": true
-    }
-  ],
+  "check": [{ "os": "macos-15", "part": "ends-hourly", "new": "1.4.330-hourly.202701011801" }],
   "linux": []
 }

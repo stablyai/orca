@@ -660,6 +660,7 @@ ENDS HOURLY  Added before its run, asked for by the coordinator. The open Bun ca
           First start, Restart terminals, and quit and reopen with a live terminal: nothing; after the reopen the same Bun service and the same shell.
           NONCE  After SIGKILL and SIGTERM with the app closed, the stopped job still prints the nonce of the pid record.
           A row whose service isn't on Bun under launchd is unanswered, never passed. The line doesn't show that a telemetry row is accepted; that was checked apart.
+          Subject found, before the run: 1.4.330-hourly.202701011801, commit 299874a. It contains the merge and has the arm64 Bun file. There is no 1701 release.
 
 EARLY   Added before its run, asked for by the coordinator. Explains the two unanswered D rounds of REOPEN 2. One macOS 15 arm64 Mac, v1.4.329 and hourly 1.4.330-hourly.202701011501,
           20 relaunches each in blocks of 5, order 329 1501 1501 329 329 1501 1501 329, a new profile per block. Terminals on Node, found by shell pid and terminal id.
