@@ -11,6 +11,7 @@ import {
   refuseEndedTeammateView
 } from '../../../runtime/environments/teammate-view/teammate-view-window-subscription'
 import { isTeammateViewSelector } from '../../../bots/team-share/teammate-view-caller'
+import { refusedWindowCall } from '../../../runtime/environments/connectivity/main-only-host-methods'
 import { subscribeRuntimeEnvironmentForDocument } from '../../../runtime/environments/subscriptions/runtime-environment-document-subscription'
 
 import type { Store } from '../../../persistence/loading-store/store'
@@ -47,6 +48,10 @@ export function openServerSubscription(
   subscribe: RuntimeEnvironmentSubscribeArgs,
   fromWindow: () => boolean
 ) {
+  const refused = refusedWindowCall(subscribe.method)
+  if (refused) {
+    return Promise.reject(new Error(refused.error.message))
+  }
   const named = { ...subscribe, subscriptionId: runtimeEnvironmentSubscriptionId(subscribe) }
   return isTeammateViewSelector(subscribe.selector)
     ? openTeammateViewSubscription(document, named, fromWindow(), args.remoteRuntimeSubscriptions)
