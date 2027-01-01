@@ -49,6 +49,7 @@ export function reserveRemotePlacement(
     taskId: string
     requestKey: string
     create?: TaskCreation
+    taskKind?: 'worker' | 'reviewer'
     retryOf?: string
     retriesAttemptHere?: boolean
     /** Who is starting it, recorded as a local start records its Dispatch's creator. */
@@ -70,6 +71,9 @@ export function reserveRemotePlacement(
       existing?.request_key === params.requestKey &&
       existing.conversation_id === link.conversation_id
     ) {
+      if (params.taskKind) {
+        db.tasks.setTaskKind(params.taskId, params.taskKind)
+      }
       resendRemoteReservation(db, existing, params.creator, params)
       const sendAttempt = existing.send_attempt + 1
       db.db
@@ -85,13 +89,21 @@ export function reserveRemotePlacement(
     const task =
       db.tasks.getTask(params.taskId) ??
       (params.create
-        ? db.tasks.createTask({ ...params.create, id: params.taskId, runId: link.run_id })
+        ? db.tasks.createTask({
+            ...params.create,
+            ...(params.taskKind ? { kind: params.taskKind } : {}),
+            id: params.taskId,
+            runId: link.run_id
+          })
         : undefined)
     if (!task || task.run_id !== link.run_id) {
       throw taskNotFoundError(`Task ${params.taskId} was not found in Run ${link.run_id}.`, {
         taskId: params.taskId,
         runId: link.run_id
       })
+    }
+    if (params.taskKind && task.kind !== params.taskKind) {
+      db.tasks.setTaskKind(task.id, params.taskKind)
     }
     const { retryOf, retriesAttemptHere } = params
     claimTaskForStart(db, task, { retryOf, retriesAttemptHere, onServer: link.environment_id })

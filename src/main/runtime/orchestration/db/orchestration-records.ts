@@ -1,5 +1,6 @@
 import type { TerminalExitCause } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 import type { OrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import type { OrchestrationAgentKind } from '#shared/agent-status/contracts/agent-status-types'
 import type { WorkerDispatchState } from './worker-dispatch/worker-dispatch-state'
 import type { DispatchBriefRowFields } from './dispatch-context/dispatch-brief-record'
 
@@ -273,6 +274,7 @@ export type TaskRow = {
   created_by_run_generation: number | null
   task_title: string | null
   display_name: string | null
+  kind: OrchestrationAgentKind | null
   spec: string
   status: TaskStatus
   deps: string

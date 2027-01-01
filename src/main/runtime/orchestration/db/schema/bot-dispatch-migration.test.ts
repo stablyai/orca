@@ -77,7 +77,7 @@ describe('v47-v48 bot dispatch migrations', () => {
   function expectCurrentSchema(path: string, seededTaskId?: string): void {
     const db = new OrchestrationDb(path)
     try {
-      expect(db.db.pragma('user_version', { simple: true })).toBe(58)
+      expect(db.db.pragma('user_version', { simple: true })).toBe(59)
       expect(hasColumn(db.db, 'dispatch_contexts', 'chat_lineage')).toBe(true)
       expect(hasColumn(db.db, 'dispatch_contexts', 'acts_for')).toBe(true)
       expect(hasColumn(db.db, 'dispatch_contexts', 'starter_person')).toBe(true)

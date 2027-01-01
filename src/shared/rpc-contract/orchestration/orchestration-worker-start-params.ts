@@ -23,6 +23,8 @@ export const WorkerStartParams = lazyZodSchema(() =>
       taskTitle: OptionalString,
       /** Only from the paired Orca coordinating this Run: its Task's display name. */
       taskDisplayName: OptionalString,
+      /** Agent role recorded on the Task for worktree ps classification; default is worker. */
+      kind: z.enum(['worker', 'reviewer']).optional(),
       deps: OptionalString,
       parent: OptionalString,
       on: OptionalString,

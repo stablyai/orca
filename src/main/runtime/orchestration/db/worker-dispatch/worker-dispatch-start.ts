@@ -125,6 +125,7 @@ export class WorkerStartStore extends OrchestrationStore {
                 spec: params.taskSpec,
                 taskTitle: params.taskTitle,
                 displayName: params.taskDisplayName,
+                kind: params.taskKind,
                 deps: params.taskDeps,
                 parentId: params.taskParentId,
                 createdByTerminalHandle: params.taskCreatedByTerminalHandle,
@@ -138,6 +139,9 @@ export class WorkerStartStore extends OrchestrationStore {
           // An inline spec already creates its Task; missing rows here imply an explicit id.
           const taskId = params.taskId ?? ''
           throw taskNotFoundError(`Task ${taskId} was not found.`, { taskId })
+        }
+        if (params.taskKind && task.kind !== params.taskKind) {
+          this.orchestration.tasks.setTaskKind(task.id, params.taskKind)
         }
         const peerRun = this.orchestration.peerRuns.getPeerRun(task.run_id)
         if (peerRun?.state === 'closed') {

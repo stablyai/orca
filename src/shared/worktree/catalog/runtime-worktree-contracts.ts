@@ -5,7 +5,8 @@ import type { SmartTier } from '../../sidebar-list/sorting/sort-stamps'
 import type {
   AgentStatusState,
   AgentType,
-  AgentWorkingMode
+  AgentWorkingMode,
+  OrchestrationAgentKind
 } from '../../agent-status/contracts/agent-status-types'
 import type { AgentMainAgentStatus } from '../../agent-status/lifecycle/main-agent-status'
 import type { ProgramStatusFacet } from '../../program-status/facet'
@@ -29,7 +30,7 @@ import type { RuntimeListingHostScope } from '../../execution-host/runtime-listi
 import type { GitWorktreeInfo, Worktree } from '../types'
 import type { WorktreeStatus } from '../row-display/worktree-status-rollup'
 
-export type RuntimeWorktreeAgentKind = 'worker' | 'reviewer' | 'chat'
+export type RuntimeWorktreeAgentKind = OrchestrationAgentKind
 
 export type RuntimeWorktreeAgentRow = {
   paneKey: string

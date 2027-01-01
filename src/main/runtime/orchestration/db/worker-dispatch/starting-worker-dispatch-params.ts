@@ -13,6 +13,7 @@ export type StartingWorkerDispatchParams = {
   taskCreatedByRunGeneration?: number
   taskTitle?: string
   taskDisplayName?: string
+  taskKind?: 'worker' | 'reviewer'
   taskDeps?: string[]
   taskParentId?: string
   startOptions: unknown

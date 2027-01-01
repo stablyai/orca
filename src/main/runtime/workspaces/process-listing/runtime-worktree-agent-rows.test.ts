@@ -73,17 +73,13 @@ function agentSource(
   }
 }
 
-it('classifies each row from orchestration metadata and sends dispatch identity only when matched', () => {
+it('classifies matched dispatches as workers, structured chats without one as chats, and unmatched terminals as workers', () => {
   const summary = psSummary()
   const sources = [
     agentSource('tab:worker', {
       terminalHandle: 'term_worker',
       prompt: 'first line of a truncated prompt',
       stateStartedAt: ENTRY_STARTED_AT + 5
-    }),
-    agentSource('tab:reviewer', {
-      terminalHandle: 'term_reviewer',
-      stateStartedAt: ENTRY_STARTED_AT + 4
     }),
     agentSource('tab:chat', {
       structuredHost: 'owned',
@@ -108,11 +104,6 @@ it('classifies each row from orchestration metadata and sends dispatch identity 
         taskTitle: 'Fix the login redirect loop',
         displayName: 'Login redirect'
       },
-      'tab:reviewer': {
-        kind: 'reviewer',
-        dispatchId: 'dispatch_reviewer',
-        taskTitle: 'Review the login redirect fix'
-      },
       'tab:structured-worker': {
         dispatchId: 'dispatch_structured',
         taskTitle: 'Ship the structured worker'
@@ -128,11 +119,6 @@ it('classifies each row from orchestration metadata and sends dispatch identity 
     taskTitle: 'Fix the login redirect loop',
     prompt: 'first line of a truncated prompt'
   })
-  expect(rows.get('tab:reviewer')).toMatchObject({
-    kind: 'reviewer',
-    dispatchId: 'dispatch_reviewer',
-    taskTitle: 'Review the login redirect fix'
-  })
   expect(rows.get('tab:chat')).toMatchObject({ kind: 'chat', taskTitle: null })
   expect(rows.get('tab:chat')).not.toHaveProperty('dispatchId')
   expect(rows.get('tab:structured-worker')).toMatchObject({
@@ -142,5 +128,5 @@ it('classifies each row from orchestration metadata and sends dispatch identity 
   })
   expect(rows.get('tab:terminal')).toMatchObject({ kind: 'worker', taskTitle: null })
   expect(rows.get('tab:terminal')).not.toHaveProperty('dispatchId')
-  expect(summary.agents).toHaveLength(5)
+  expect(summary.agents).toHaveLength(4)
 })

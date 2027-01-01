@@ -136,6 +136,7 @@ export async function startFederatedWorker(
     taskSpec: params.spec,
     taskTitle: params.taskTitle,
     taskDisplayName: params.taskDisplayName,
+    taskKind: params.kind,
     taskDeps: args.taskDeps,
     taskParentId: params.parent,
     taskRunId: runId,

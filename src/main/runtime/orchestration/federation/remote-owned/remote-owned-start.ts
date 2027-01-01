@@ -153,6 +153,7 @@ export async function startRemoteOwnedWorker(
     link,
     taskId,
     requestKey: forward.key,
+    taskKind: params.kind,
     retryOf: params.retryOf,
     retriesAttemptHere: attemptHere !== undefined,
     creator: resolveDispatchCreator(runtime, params.from, ctx.orchestrationCaller),
@@ -185,6 +186,7 @@ export async function startRemoteOwnedWorker(
   )
   const baseParams = {
     ...options,
+    ...(task.kind ? { kind: task.kind } : {}),
     // A retry names the server's existing Task, whose ordinary retry checks refuse a spec.
     ...(params.retryOf && !attemptHere
       ? { retryOf: params.retryOf, task: task.id }
