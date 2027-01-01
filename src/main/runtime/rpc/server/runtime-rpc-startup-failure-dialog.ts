@@ -55,7 +55,7 @@ const GUIDANCE_BY_ERROR_CLASS: Readonly<
   }
 }
 
-export type RuntimeRpcStartupFailureDialog = {
+type RuntimeRpcStartupFailureDialog = {
   type: 'error'
   buttons: string[]
   defaultId: number

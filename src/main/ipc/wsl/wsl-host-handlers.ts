@@ -19,11 +19,11 @@ import {
 import {
   createFakeWslHostConnector,
   readFakeWslHostsConfig
-} from '../../wsl/host-lifecycle/wsl-host-e2e-fake-connector'
+} from '../../wsl/host-lifecycle/connecting/wsl-host-e2e-fake-connector'
 import { hasOrcadTemplate } from '../../orcad/artifact-slots/orcad-artifact-materializer'
 import { WslHostService } from '../../wsl/host-lifecycle/wsl-host-service'
 import { WslHostVisibleWorkByWindow } from './wsl-host-visible-work-windows'
-import type { WslHostAutomationWake } from '../../wsl/host-lifecycle/wsl-host-automation-wake'
+import type { WslHostAutomationWake } from '../../wsl/host-lifecycle/automations/wsl-host-automation-wake'
 import { lookForLegacyWslAuthLater } from './wsl-legacy-auth-look-wiring'
 import { createWslHostAutomationWake } from './wsl-host-automation-wake-wiring'
 import { retryWslMoveRewriteOnHostReady } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-rewrite-retry'
@@ -33,14 +33,14 @@ import {
   pushWslHostCapabilityOnNewWorkChange,
   wslHostWindowPublishers
 } from './wsl-host-window-broadcast'
-import { wslHostAddRefusal } from '../../wsl/host-lifecycle/wsl-host-add-admission'
+import { wslHostAddRefusal } from '../../wsl/host-lifecycle/add-and-remove/wsl-host-add-admission'
 import {
   getWslHostService,
   setWslHostPhoneGate,
   setWslHostService
 } from '../../wsl/host-lifecycle/wsl-host-service-instance'
-import { WslHostPhoneGate } from '../../wsl/host-lifecycle/wsl-host-phone-reach'
-import { readWslHostRecordsQuietly } from '../../wsl/host-lifecycle/wsl-host-connection-record'
+import { WslHostPhoneGate } from '../../wsl/host-lifecycle/connecting/wsl-host-phone-reach'
+import { readWslHostRecordsQuietly } from '../../wsl/host-lifecycle/connecting/wsl-host-connection-record'
 import { retireRemovedRuntimeEnvironment } from '../../runtime/environments/catalog/runtime-environment-removal-cleanup'
 import { getRuntimeEnvironmentStatus } from '../../runtime/environments/status/runtime-environment-status-probe'
 import { reconcileWslHostBridgePorts } from '#shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
@@ -52,7 +52,7 @@ import {
   pushHostChatAutoName,
   seedHostPermission
 } from './wsl-host-desktop-settings-push'
-import { wslHostConnectOptions } from '../../wsl/host-lifecycle/wsl-host-connect-request'
+import { wslHostConnectOptions } from '../../wsl/host-lifecycle/connecting/wsl-host-connect-request'
 import { wireWslNodeRuntimePrefetch } from '../../wsl/execution/wsl-node-runtime-prefetch'
 import { isWslHostsSettingOn } from '#shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import { wslHostRuntimeAccess } from './wsl-host-runtime-access'

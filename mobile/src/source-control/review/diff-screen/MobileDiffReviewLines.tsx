@@ -52,7 +52,7 @@ import { useNow } from '../../../hooks/use-now'
 import { triggerSelection } from '../../../platform/haptics/haptics'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { spacing } from '../../../theme/mobile-theme'
-import { useNavRail } from '../../../layout/nav-rail'
+import { useNavRailHasRoom } from '../../../layout/nav-rail'
 
 const RANGE_PICK_LONG_PRESS_MS = 350
 const MAX_SCROLL_ATTEMPTS = 10
@@ -100,7 +100,7 @@ export function MobileDiffReviewLines({
   const now = useNow(60_000, threadsByLine.size > 0)
   const insets = useSafeAreaInsets()
   // The review's footer stands in the side strip there, so the last line needs no room for it.
-  const inRail = useNavRail()
+  const inRail = useNavRailHasRoom()
   // What the reader opened stays open when an agent's edit brings new lines.
   const [opened, setOpened] = useState<OpenedLines>(() => ({
     lines,

@@ -12,7 +12,7 @@ import {
 } from '#shared/bots/groups/bot-group-turn-takeovers'
 import { botGroupWokenOperation } from '#shared/bots/groups/bot-group'
 import type { ChatHostRuntime } from '../../runtime/session-tabs/chat/structured-chat-host-contract'
-import { requireStructuredHost } from './bot-chat-session'
+import { requireStructuredHost } from '../hosts/bot-structured-host'
 import type { JournalOperationWindowAnchors } from '../../native-chat/agent-session-journal/operation-window/journal-domain-operation-window'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { type BotChatJournal, NO_BOT_MEMORY_SOURCES } from '../turns/bot-turn-rows'

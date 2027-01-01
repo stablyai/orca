@@ -52,6 +52,7 @@ export const MobileHomeAutomationRow = memo(function MobileHomeAutomationRow(pro
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${automation.name}, ${mobileTuiAgentLabel(automation.agentId)}, ${subtitle}`}
+        aria-current={lit || undefined}
         onPress={() => props.onOpen(automation.id)}
         style={({ pressed }) => [list.row, styles.besideSwitch, pressed && list.rowPressed]}
       >
@@ -106,6 +107,7 @@ export const MobileHomeAutomationRunRow = memo(function MobileHomeAutomationRunR
         status,
         date: automationDate(run.scheduledFor, t, intlLocale)
       })}
+      aria-current={lit || undefined}
       onPress={() => props.onOpen(run.automationId, run.id)}
       style={({ pressed }) => [list.row, pressed && list.rowPressed]}
     >

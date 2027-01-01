@@ -27,7 +27,8 @@ function files(readText: TidyUpFiles['readText']): TidyUpFiles {
     statFile: async () => null,
     writeText: unused,
     replaceText: unused,
-    makeDirectory: unused
+    makeDirectory: unused,
+    fileMissing: unused
   }
 }
 
@@ -212,7 +213,8 @@ it('bounds stalled apply runs, fences late writers, preserves same-bot ownership
         memoryText.set(path, after)
         return true
       },
-      makeDirectory: async () => {}
+      makeDirectory: async () => {},
+      fileMissing: async () => false
     }
     deps.fs = fs
     deps.memory = createBotMemoryRecord(fs)
@@ -296,7 +298,8 @@ it('defers turning off Tidy-up while a timed-out apply is still in flight and sk
             resolve(true)
           }
         }),
-      makeDirectory: async () => {}
+      makeDirectory: async () => {},
+      fileMissing: async () => false
     }
     deps.fs = fs
     deps.memory = createBotMemoryRecord(fs)
@@ -339,7 +342,7 @@ it('defers turning off Tidy-up while a timed-out apply is still in flight and sk
   }
 })
 
-it('reads the same chats again after a draft over the nightly limit, so facts it cut are not lost', async () => {
+it('reads the same chats again after a refused draft or one over the nightly limit, so no fact is lost', async () => {
   vi.useFakeTimers()
   try {
     const { ends, deps } = rig(1)
@@ -352,28 +355,32 @@ it('reads the same chats again after a draft over the nightly limit, so facts it
     const fs: TidyUpFiles = {
       ...files(async (path) => (path.endsWith('MEMORY.md') ? memory : null)),
       replaceText: async (_path, _before, after) => ((memory = after), true),
-      makeDirectory: async () => {}
+      makeDirectory: async () => {},
+      fileMissing: async () => true
     }
     deps.fs = fs
     deps.memory = createBotMemoryRecord(fs)
     const runner = new BotTidyUpRunner(deps)
     const facts = Array.from({ length: 10 }, (_, n) => `- 2026-11-29 new fact ${n}`)
     const all = `${[...facts, '- 2026-11-01 old fact'].join('\n')}\n`
-    const night = async () => {
+    const night = async (index = all) => {
       await runner.tick()
       await vi.advanceTimersByTimeAsync(0)
       const [sessionId, end] = [...ends][0]
       ends.delete(sessionId)
-      end({ outcome: 'success', message: `BEGIN MEMORY.md\n${all}END MEMORY.md` })
+      end({ outcome: 'success', message: `BEGIN MEMORY.md\n${index}END MEMORY.md` })
       await vi.advanceTimersByTimeAsync(0)
       clock += 86_400_000
     }
+    await night('- 2026-11-29 new fact 0: memory/gone.md\n- 2026-11-01 old fact\n')
+    expect(memory).toBe('- 2026-11-01 old fact\n')
     await night()
     expect(memory).toBe(`${[...facts.slice(0, 6), '- 2026-11-01 old fact'].join('\n')}\n`)
     await night()
     expect(memory).toBe(all)
     await night()
-    expect(readFrom).toEqual([NIGHT - 86_400_000, NIGHT - 86_400_000, NIGHT + 86_400_000])
+    const first = NIGHT - 86_400_000
+    expect(readFrom).toEqual([first, first, first, NIGHT + 2 * 86_400_000])
   } finally {
     vi.useRealTimers()
   }

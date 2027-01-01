@@ -105,6 +105,8 @@ export class AcpPendingSteers {
       launchPromptSteer?: (send: AcpTurnSend) => void
       /** Remaining ms to defer a promptRequired cancel while the active turn still has live work. */
       liveWorkWaitMs?: () => number
+      /** The prompt only waits for input, so mail may cancel it. */
+      waitsForInput?: () => boolean
       onSettled: () => void
     }
   ) {}
@@ -130,10 +132,20 @@ export class AcpPendingSteers {
   }
 
   private cancelsToSteer(send: AcpTurnSend, mode: AcpSteerMode): boolean {
-    // Mail must wait if /steer disappears during dispatch or cannot carry the prompt.
-    return (
-      mode !== 'mail' && !this.deps.steering && !this.deps.steeringUnconfirmed && !send.steerCommand
-    )
+    if (mode === 'mail' && this.deps.dialect?.steerCommand) {
+      // Wait for the next prompt if /steer disappears or cannot carry the full notice.
+      return false
+    }
+    if (
+      mode === 'mail' &&
+      send.automaticRelease &&
+      this.deps.dialect?.inputWait &&
+      !this.turns.waitsForInput?.()
+    ) {
+      // The wait ended while this mail was prepared; only a person may cut working turns.
+      return false
+    }
+    return !this.deps.steering && !this.deps.steeringUnconfirmed && !send.steerCommand
   }
 
   /** Held steers join the running turn now, or interrupt it when the agent turned out not to steer. */
