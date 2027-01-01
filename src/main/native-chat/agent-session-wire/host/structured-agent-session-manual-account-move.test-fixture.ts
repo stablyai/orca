@@ -157,7 +157,7 @@ export async function enqueue(text: string) {
   return queued.id
 }
 
-export async function ask(kind: 'approval' | 'question', turnItemId: string) {
+export async function ask(kind: 'approval' | 'question', turnItemId: string, answer?: 'yes') {
   const prompt =
     kind === 'approval'
       ? { kind, title: 'Run command?', detail: null }
@@ -167,8 +167,20 @@ export async function ask(kind: 'approval' | 'question', turnItemId: string) {
     {
       ...prompt,
       options: [{ id: 'yes', label: 'Yes' }],
-      resolution: { state: 'pending', selectedOptionId: null, resolvedBy: null, resolvedAt: null }
+      resolution: answer
+        ? {
+            state: 'resolved',
+            selectedOptionId: answer,
+            resolvedBy: 'user',
+            resolvedAt: HOST_TEST_NOW
+          }
+        : { state: 'pending', selectedOptionId: null, resolvedBy: null, resolvedAt: null }
     },
     { fence: 1, turnScope: { kind: 'turn', turnItemId } }
   )
+}
+
+export async function storedTurnEnd(itemId: string) {
+  const { outcome, state } = readAgentJournalTurn((await rig.journal().reads.item(itemId))?.body)!
+  return outcome ?? state
 }

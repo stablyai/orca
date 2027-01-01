@@ -19,9 +19,11 @@ type Request = { provider: Provider; accountId: string | null; version: 1 } & (
   | { statusId: string }
 )
 type Offer = {
-  sleeping: Awaited<ReturnType<typeof sleepingPanes>>
   id: string
   keys: Map<string, string>
+  turns: Map<string, string>
+  warned: boolean
+  sleeping: Awaited<ReturnType<typeof sleepingPanes>>
   running?: Batch['running']
 }
 const lane = (p: Provider) =>
@@ -33,6 +35,7 @@ type Receipt = {
   queue: accounts.HostAccountMutationQueue
   pick: Pick
   sessions: typeof discoverChats
+  pressed?: Promise<string | undefined>
   owner?: string
   listing?: Promise<Answer>
   offer?: Offer
@@ -77,17 +80,40 @@ export function watchSelectionReceipts(
       const receipt: Receipt = { queue, pick, sessions, slots, timer, expires, remove }
       active.set(provider, receipt)
       pick.signal.onabort = remove
-      accounts.selectionReceipts.set(result, (owner, id) => {
+      accounts.selectionReceipts.set(result, (owner, id, limitedChat) => {
         if (id !== accountId || receipt.owner || !pick.current()) {
           return
         }
         receipt.owner = owner
+        if (limitedChat && provider === 'claude') {
+          receipt.pressed = movePressedChat(receipt, limitedChat).catch(() => {
+            listFailed(receipt)
+            return undefined
+          })
+        }
         return pick.manualSwitchId
       })
     } catch (error) {
       console.warn('[accounts] Cannot offer an account move', error)
     }
   })
+}
+
+async function movePressedChat(receipt: Receipt, { sessionId, turnItemId }: accounts.LimitedChat) {
+  const { pick, queue } = receipt
+  if (!(await queue.waitForIdle(Date.now() + 30_000)) || !pick.current()) {
+    return
+  }
+  const batch: Batch = { rows: new Map(), pressed: sessionId }
+  try {
+    await receipt.sessions(pick, batch)
+    const row = await batch.rows.get(sessionId)?.(true)
+    return row?.limitTurn === turnItemId && pick.current() && row.run && !(await row.run())
+      ? sessionId
+      : undefined
+  } finally {
+    batch.release?.()
+  }
 }
 
 type Tracking = ReturnType<typeof beginProgress>
@@ -167,7 +193,7 @@ async function execute(
 async function inspect(receipt: Receipt, previous?: Offer, admitted?: Tracking) {
   const { pick, sessions, queue } = receipt
   const { runtime } = pick
-  const batch: Batch = { rows: new Map() }
+  const batch: Batch = { rows: new Map(), asked: previous?.turns, warned: previous?.warned }
   try {
     const pending = queue.movesFinished
     if (!admitted && pending) {
@@ -181,13 +207,18 @@ async function inspect(receipt: Receipt, previous?: Offer, admitted?: Tracking) 
     if (!(await pick.credentials()) || !pick.current()) {
       return none
     }
+    const pressed = await receipt.pressed
     await sessions(pick, batch, previous?.keys)
+    if (pressed) {
+      batch.rows.delete(pressed)
+    }
     if (admitted && previous) {
       await queue.runMoves(() => execute(receipt, batch, previous.keys, admitted), pick.running)
       return none
     }
     const keys = new Map<string, string>()
-    let liveCount = 0
+    const turns = new Map<string, string>()
+    let [liveCount, workingCount] = [0, 0]
     let unread = 0
     for (const [id, check] of batch.rows) {
       pick.signal.throwIfAborted()
@@ -196,7 +227,11 @@ async function inspect(receipt: Receipt, previous?: Offer, admitted?: Tracking) 
       unread += Number(!read.ok)
       if (row && (!previous || previous.keys.get(id) === row.key)) {
         keys.set(id, row.key)
+        if (row.turn) {
+          turns.set(id, row.turn)
+        }
         liveCount += Number(row.live)
+        workingCount += Number(row.live && !!row.turn && !row.waitsForPerson)
       }
     }
     if (unread && pick.current()) {
@@ -212,10 +247,18 @@ async function inspect(receipt: Receipt, previous?: Offer, admitted?: Tracking) 
       offered: keys.size + sleeping.size
     })
     const offerId = randomUUID()
-    receipt.offer = { sleeping, id: offerId, keys, running: liveCount ? undefined : batch.running }
+    receipt.offer = {
+      sleeping,
+      id: offerId,
+      keys,
+      turns,
+      warned: workingCount > 0,
+      running: liveCount ? undefined : batch.running
+    }
     receipt.timer.refresh()
     receipt.expires = Date.now() + 300_000
-    const counts = { count: keys.size + sleeping.size, liveCount, ...batch.counts?.(keys) }
+    const live = { liveCount, workingCount }
+    const counts = { count: keys.size + sleeping.size, ...live, ...batch.counts?.(keys) }
     return { action: 'offer', offerId, accountLabel: pick.accountLabel, ...counts } as const
   } finally {
     batch.release?.()

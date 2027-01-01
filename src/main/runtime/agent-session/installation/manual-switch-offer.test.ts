@@ -21,7 +21,12 @@ import { afterEach, assert, expect, it, vi } from 'vitest'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { desktopSelection } from '../../../providers/accounts/host-account-mutation-queue'
-import { rig } from '../../../native-chat/agent-session-wire/host/structured-agent-session-manual-account-move.test-fixture'
+import {
+  ask,
+  rig,
+  startCodexTurn,
+  storedTurnEnd
+} from '../../../native-chat/agent-session-wire/host/structured-agent-session-manual-account-move.test-fixture'
 import {
   HOST_TEST_SESSION as id,
   HOST_TEST_THREAD as threadId,
@@ -39,7 +44,7 @@ it('admits only the original desktop once and leaves an idle chat on its exact h
     const { manualSwitchId } = await select(null)
     const [a, b] = await Promise.all([list(manualSwitchId!), list(manualSwitchId!)])
     expect(a).toEqual(b)
-    expect(a).toMatchObject({ action: 'offer', count: 1, liveCount: 1 })
+    expect(a).toMatchObject({ action: 'offer', count: 1, liveCount: 1, workingCount: 0 })
     assert(a.action === 'offer')
     expect(await answer(a.offerId, 'paired:other')).toEqual({ action: 'none' })
     vi.spyOn(rig.host, 'currentWork').mockRejectedValueOnce(new Error('read failed'))
@@ -299,7 +304,7 @@ it('moves all twelve counted chats when the last turn ends while two moves are i
   }
 })
 
-it('asks again if a sleeping chat starts before confirmation', async () => {
+it('lets work that started after the question finish, without asking again', async () => {
   const track = vi.spyOn(telemetry, 'track').mockReturnValue(true)
   const { home, select, list, answer } = await fixture()
   try {
@@ -309,20 +314,42 @@ it('asks again if a sleeping chat starts before confirmation', async () => {
     const offer = await list((await select(null)).manualSwitchId!)
     expect(offer).toMatchObject({ action: 'offer', liveCount: 0 })
     assert(offer.action === 'offer')
-    const release = rig.holdNextStart()
-    const sent = rig.send('go')
-    await vi.waitFor(() => expect(rig.starts).toHaveBeenCalledTimes(2))
-    const again = await answer(offer.offerId)
-    release()
-    await vi.waitFor(() => expect(rig.dispatch).toHaveBeenCalled())
-    await rig.settleAccepted(rig.dispatch.mock.calls[0][0].clientMessageId, 'work')
-    await sent.result
-    expect(again).toMatchObject({ action: 'offer', count: 1, liveCount: 1 })
-    const asked = expect.objectContaining({ stage: 'asked', offered: 1 })
-    const counted = track.mock.calls.filter(([name]) => name === 'account_session_move')
-    expect(counted.map(([, props]) => props)).toEqual([asked, asked])
-    expect(await answer(offer.offerId)).toEqual({ action: 'none' })
+    await startCodexTurn(await rig.workingSend())
+    expect(await answer(offer.offerId)).toEqual({ action: 'admitted' })
+    await vi.waitFor(() =>
+      expect(rig.store.getRecord(id)?.pendingAccountMove?.accountId).toBeNull()
+    )
     expect(rig.host.reads.agentRunning(id)).toBe(true)
+    expect((await rig.host.currentWork(id))?.working()).toBe(true)
+    await vi.waitFor(async () =>
+      expect(await list((await select(null)).manualSwitchId!)).toEqual({ action: 'none' })
+    )
+    expect(
+      track.mock.calls.filter(([, props]) => 'stage' in props && props.stage === 'asked')
+    ).toHaveLength(1)
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+})
+
+it('calls a chat working only while its agent is, and never cuts off work it did not warn about', async () => {
+  const { home, select, list, answer } = await fixture(true)
+  try {
+    await select('other')
+    const working = await list((await select(null)).manualSwitchId!)
+    expect(working).toMatchObject({ action: 'offer', liveCount: 1, workingCount: 1 })
+    const turnItemId = (await rig.host.currentWork(id))!.activeTurn()!.item.itemId
+    await ask('approval', turnItemId)
+    await select('other')
+    const waiting = await list((await select(null)).manualSwitchId!)
+    expect(waiting).toMatchObject({ action: 'offer', liveCount: 1, workingCount: 0 })
+    assert(waiting.action === 'offer')
+    await ask('approval', turnItemId, 'yes')
+    expect(await answer(waiting.offerId)).toEqual({ action: 'admitted' })
+    await vi.waitFor(() =>
+      expect(rig.store.getRecord(id)?.pendingAccountMove?.accountId).toBeNull()
+    )
+    expect(await storedTurnEnd(turnItemId)).toBe('running')
   } finally {
     rmSync(home, { recursive: true, force: true })
   }
@@ -439,6 +466,62 @@ it('turns an automatic pick into a hand pick once, without undoing Move all', ()
     expect(set(moved, 'b', undefined, 'person').hostPick).toEqual(moved.hostPick)
   }
 })
+
+it.each(['desktop', 'paired:web', 'mobile'])(
+  'moves only the named limited turn before asking about other sessions for %s',
+  async (owner) => {
+    const { home, runtime, store } = await fixture()
+    try {
+      const service = claudeService(store, home)
+      const adapter = runtime.parts.usageLimits.getAutomaticSwitchRuntime().adapters.get('claude')!
+      adapter.idle = service.accountMutationIdle
+      adapter.terminal!.hostAccount = () => 'a'
+      const moved: string[] = []
+      watchSelectionReceipts(runtime, store, async (_pick, batch) => {
+        for (const key of ['pressed', 'other']) {
+          batch.rows.set(key, async () => ({
+            key,
+            live: false,
+            limitTurn: 'limit',
+            run: async () => {
+              moved.push(key)
+              return undefined
+            }
+          }))
+        }
+      })
+      store.updateSettings({
+        activeClaudeManagedAccountId: 'a',
+        activeClaudeManagedAccountIdsByRuntime: {
+          host: 'a',
+          wsl: {},
+          hostPick: { id: 'a', by: 'automatic' }
+        }
+      })
+      const select = (turnItemId: string) =>
+        desktopSelection(service.selectAccount('a'), 'a', owner, {
+          sessionId: 'pressed',
+          turnItemId
+        })
+      await select('old')
+      const result = await select('limit')
+      await vi.waitFor(() => expect(moved).toEqual(['pressed']))
+      expect(store.getSettings().activeClaudeManagedAccountIdsByRuntime?.hostPick?.keep).toBe(true)
+      if (owner !== 'mobile') {
+        expect(
+          await manualSwitch(runtime, owner, {
+            provider: 'claude',
+            version: 1,
+            accountId: 'a',
+            manualSwitchId: result.manualSwitchId!
+          })
+        ).toMatchObject({ action: 'offer', count: 1 })
+      }
+    } finally {
+      rmSync(home, { recursive: true, force: true })
+    }
+  }
+)
 
 it('releases automatic switching when a confirmed move never settles', async () => {
   const f = await fixture(false, 'b')

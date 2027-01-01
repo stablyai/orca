@@ -78,9 +78,10 @@ type SelectionListener = (
   result?: unknown
 ) => void
 export const selectionCommits = new WeakMap<object, SelectionListener>()
+export type LimitedChat = { sessionId: string; turnItemId: string }
 export const selectionReceipts = new WeakMap<
   object,
-  (owner: string, id: string | null) => string | undefined
+  (owner: string, id: string | null, limitedChat?: LimitedChat) => string | undefined
 >()
 
 type SelectionReply = {
@@ -92,7 +93,8 @@ type SelectionReply = {
 export async function desktopSelection<T extends SelectionReply>(
   operation: Promise<T>,
   accountId: string | null,
-  owner?: string
+  owner?: string,
+  limitedChat?: LimitedChat
 ): Promise<T & { manualSwitchId?: string }> {
   const result = await operation
   const bind = owner && selectionReceipts.get(result)
@@ -108,8 +110,8 @@ export async function desktopSelection<T extends SelectionReply>(
   ) {
     return result
   }
-  const manualSwitchId = bind(owner, accountId)
-  return manualSwitchId ? { ...result, manualSwitchId } : result
+  const manualSwitchId = bind(owner, accountId, limitedChat)
+  return manualSwitchId && owner !== 'mobile' ? { ...result, manualSwitchId } : result
 }
 
 export class AccountMovesPending extends Error {

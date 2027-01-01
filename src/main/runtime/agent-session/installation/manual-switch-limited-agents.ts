@@ -1,3 +1,4 @@
+import { manualAccountMovesEnabled } from '../launch/structured-agent-account-route'
 import { paneFailure, type Reason } from './manual-switch-progress'
 import { discoverSessions } from './manual-switch-panes'
 import type { scanAutomaticPaneHolders } from '../../session-lifecycle/projection/automatic-pane-holders'
@@ -295,7 +296,11 @@ export function watchManualAccountSwitches(runtime: Runtime, store: RuntimeStore
   host.manualHostSelections.set(store, (provider, accountId) => {
     const settings = store.getSettings()
     const switchedAt = settings.automaticAccountSwitchFloors?.[provider]
-    if (!isAutomaticSwitchingOn(settings, provider) || !switchedAt) {
+    if (
+      !isAutomaticSwitchingOn(settings, provider) ||
+      !switchedAt ||
+      manualAccountMovesEnabled(provider)
+    ) {
       return undefined
     }
     return usageLimitedAgents(runtime, { provider, accountId }, { switchedAt }).catch((error) =>

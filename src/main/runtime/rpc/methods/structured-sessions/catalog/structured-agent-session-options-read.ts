@@ -1,3 +1,6 @@
+import { isPersonRpcCaller } from '../../../callers/rpc-caller-identity'
+import { chatAccountId } from '../../../../agent-session/records/agent-session-account-move'
+import { manualAccountMovesEnabled } from '../../../../agent-session/launch/structured-agent-account-route'
 import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import { runAsWslMovedChat } from '../../../../../wsl/host-lifecycle/wsl-moved-chat-scope'
 import {
@@ -166,8 +169,18 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
       const host = await requireInstalledStructuredHost(ctx, params.sessionId)
       const options = await host.mutations.readOptions(params.sessionId, { readsWithoutModel })
       const conversation = host.deps.store.getConversation(params.sessionId)
+      const limited =
+        options.canSwitchAccount &&
+        isPersonRpcCaller(ctx) &&
+        !ctx.orchestrationCaller &&
+        ctx.callerScope?.kind !== 'bot-share' &&
+        manualAccountMovesEnabled('claude') &&
+        host.deps.store.getRecord(params.sessionId)
       const result = {
         ...options,
+        ...(limited && limited.provider === 'claude' && limited.location.wslDistro === null
+          ? { limitedClaudeAccountId: chatAccountId(limited) }
+          : {}),
         sessionNeverStarted: conversation?.neverStarted
       } satisfies RpcResultByMethod['agentSession.options']
       if (result.current.model === undefined && !readsWithoutModel) {

@@ -1,3 +1,4 @@
+import { callAgentSession } from '../../agent-session/mobile-structured-agent-session-rpc'
 import { useOptionalHostProtocolGates } from '../../../../components/host-connection/host-protocol-gates-context'
 import { KEPT_CLAUDE_CREATE } from '#shared/terminal/pty/lifecycle/pane-attach-only-view'
 import {
@@ -177,6 +178,26 @@ function MobileChatProviderAccountSheet({
         ? getActiveCodexAccountIdForRateLimitTarget(snapshot)
         : snapshot[provider].activeAccountId) ?? SYSTEM_DEFAULT_ID)
     : null
+  const [chatAccount, setChatAccount] = useState<string>()
+  const sessionId = limitedChat?.sessionId
+  useEffect(() => {
+    if (!client || !sessionId) {
+      return
+    }
+    let current = true
+    void callAgentSession(client, 'agentSession.options', { sessionId }).then(
+      ({ limitedClaudeAccountId: id }) => {
+        if (current) {
+          setChatAccount(id === null ? SYSTEM_DEFAULT_ID : id)
+        }
+      },
+      () => {}
+    )
+    return () => {
+      current = false
+    }
+  }, [client, sessionId])
+  const selectedId = limitedChat ? chatAccount : activeId
   const readingFor = snapshot ? getAccountUsageReadings(snapshot, provider) : null
   const placeName = accountPlaceNames(saved)
   const defaultPlace = snapshot && systemDefaultPlace(snapshot, provider)
@@ -218,7 +239,7 @@ function MobileChatProviderAccountSheet({
       onNoChoice()
       return
     }
-    if (!client || (!limitedChat && accountId === activeId)) {
+    if (!client || accountId === selectedId) {
       return
     }
     requestProviderAccountSelect(client, snapshot, provider, accountId || null, limitedChat).catch(
@@ -235,7 +256,7 @@ function MobileChatProviderAccountSheet({
       visible={accounts.live && !noChoice}
       title={t('chat.usageLimit.providerAccounts', '{{agent}} account', { agent })}
       items={items}
-      selectedId={activeId ?? ''}
+      selectedId={selectedId ?? 'unknown'}
       onSelect={select}
       onClose={onClose}
       renderDetail={(item) => <AccountUsageLine limits={item.usage} now={now} />}

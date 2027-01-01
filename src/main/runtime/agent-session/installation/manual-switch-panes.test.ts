@@ -58,6 +58,7 @@ async function question({ settings, runtime }: ReturnType<typeof setup>, count: 
   }
   const answer = () => manualSwitch(runtime, 'desktop', { ...params, offerId: offer.offerId })
   return Object.assign(answer, {
+    offer,
     status: () => manualSwitch(runtime, 'desktop', { ...params, statusId: offer.offerId })
   })
 }
@@ -299,15 +300,82 @@ it.each([
     runtime.parts.usageLimits.reconcileHydratedTerminalLimit(panes[11].paneKey)
     fixture.settings.automaticAccountSwitching = enabled
     gate.resolve()
-    await vi.waitFor(() => expect(starts).toHaveLength(12))
+    await vi.waitFor(() => expect(starts).toHaveLength(11))
     await followup.promise
     expect(continued).toEqual(enabled ? [] : ['11'])
     expect(starts).toContain('9:idle')
-    expect(starts).toContain('10:continue')
+    expect(starts.some((entry) => entry.startsWith('10:'))).toBe(false)
     expect(starts.filter((entry) => entry.startsWith('11:'))).toEqual(['11:limit'])
     expect(await answer()).toEqual({ action: 'none' })
   }
 )
+
+it('interrupts only the terminal turns the question counted and moves later ones when they end', async () => {
+  const fixture = setup(false)
+  const { runtime, panes } = fixture
+  const { agentTransitions } = runtime.parts.agents
+  const ids = ['asked', 'later', 'undated', 'began']
+  const keys = ids.map(
+    (_, i) => `aaaaaaaa-0000-4000-8000-00000000000${i}:bbbbbbbb-0000-4000-8000-00000000000${i}`
+  )
+  panes.splice(
+    0,
+    panes.length,
+    ...ids.map((id, i) => ({
+      agent: 'codex' as const,
+      paneKey: keys[i],
+      pty: { ...makePty(id), incarnationId: `inc-${id}` },
+      session: { key: 'session_id' as const, id }
+    }))
+  )
+  const turns: (number | undefined)[] = [1, 1, undefined, undefined]
+  const working = new Set(keys.slice(0, 3))
+  const phaseOf = (key: string) => (working.has(key) ? ('working' as const) : ('done' as const))
+  vi.mocked(runtime.parts.agents.agentTransitions.phaseOf).mockImplementation(phaseOf)
+  vi.mocked(runtime.parts.agents.agentTransitions.latestRow).mockImplementation((paneKey) => ({
+    ...makeRow({ paneKey, agentType: 'codex' }),
+    turnStartedAt: turns[keys.indexOf(paneKey)]
+  }))
+  vi.spyOn(runtime.parts.restarts, 'manualPaneRestartRefusal').mockResolvedValue(null)
+  const started: string[] = []
+  vi.spyOn(runtime.parts.restarts, 'restartAgentPaneInPlace').mockImplementation(async (id) => {
+    started.push(id)
+    return { ok: true, ptyId: `new-${id}`, followupAccepted: Promise.resolve(true) }
+  })
+  runtime.parts.usageLimits.getAutomaticSwitchRuntime().paneMover = new AutomaticPaneMover({
+    isSwitchingEnabled: () => false,
+    phaseOf,
+    capturePaneRestartWorker: (pane) => runtime.parts.recovery.capturePaneRestartWorker(pane),
+    restartRefusalBeforeStop: () => null,
+    restartAgentPaneInPlace: runtime.parts.restarts.restartAgentPaneInPlace
+  })
+  const listeners = new Set<Parameters<typeof agentTransitions.subscribe>[0]>()
+  vi.spyOn(agentTransitions, 'subscribe').mockImplementation((listener) => {
+    listeners.add(listener)
+    return () => listeners.delete(listener)
+  })
+  const answer = await question(fixture, 4)
+  expect(answer.offer).toMatchObject({ workingCount: 2 })
+  turns[1] = 2
+  turns[3] = 2
+  working.add(keys[3])
+  expect(await answer()).toEqual({ action: 'admitted' })
+  await vi.waitFor(() =>
+    expect({ started, waits: listeners.size }).toEqual({ started: ['asked'], waits: 3 })
+  )
+  expect(await answer.status()).toMatchObject({ done: false, skipped: {} })
+  working.clear()
+  for (const paneKey of keys) {
+    listeners.forEach((listener) =>
+      listener({ kind: 'observed', paneKey, workspace: null, phase: 'done', at: Date.now() })
+    )
+  }
+  await vi.waitFor(async () =>
+    expect(await answer.status()).toMatchObject({ action: 'progress', done: true })
+  )
+  expect(started.sort()).toEqual(['asked', 'began', 'later', 'undated'])
+  expect(listeners.size).toBe(0)
+})
 
 it('offers limited terminals without a usage reading but sends nothing without proof of room', async () => {
   const fixture = setup(false)

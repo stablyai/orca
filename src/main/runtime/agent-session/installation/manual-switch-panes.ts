@@ -1,6 +1,10 @@
 import { paneMoveFailure } from './manual-switch-progress'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
-import { TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS as timeout } from '../../session-lifecycle/projection/automatic-pane-move'
+import {
+  isAgentPaneIdlePhase,
+  TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS as timeout,
+  type AutomaticPaneMover
+} from '../../session-lifecycle/projection/automatic-pane-move'
 import { inspectManualPaneMove } from '../../session-lifecycle/projection/manual-pane-move'
 import { discoverChats, quotaCheck } from './manual-switch-chats'
 import type { Batch, Pick } from './manual-switch-selection'
@@ -12,6 +16,9 @@ const isPane = (id: string) => id.startsWith(prefix)
 export async function discoverSessions(pick: Pick, batch: Batch, counted?: Map<string, string>) {
   const chats = counted && new Map([...counted].filter(([id]) => !isPane(id) && !isWaitingPane(id)))
   await discoverChats(pick, batch, chats)
+  if (batch.pressed) {
+    return
+  }
   batch.counts = (keys) => ({ terminalCount: [...keys.keys()].filter(isPane).length })
   if (pick.current()) {
     const panes = counted && [...counted.keys()].filter(isPane).map((id) => id.slice(prefix.length))
@@ -54,9 +61,7 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
     const row = runtime.parts.agents.agentTransitions.latestRow(key)
     return !!row && !!terminal.limit?.(row, Date.now())
   }
-  const chatsRunning = batch.running
-  batch.running = (ids) =>
-    chatsRunning?.(ids) || keys.some((key) => ids.has(prefix + key) && !limited(key))
+  batch.running = (ids) => keys.some((key) => ids.has(prefix + key) && !limited(key))
   const chatStayed = batch.stayed
   batch.stayed = (id) => {
     if (!isPane(id)) {
@@ -86,7 +91,8 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
       return JSON.stringify([...origin, source, dispatchId, generation])
     }
     if (limited(paneKey)) {
-      if (pick.auto && !starting) {
+      const auto = provider !== 'claude' && pick.auto
+      if (auto && !starting) {
         return
       }
       const { stoppedTerminals } = await import('./manual-switch-limited-agents')
@@ -98,7 +104,7 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
         return
       }
       const key = identity(cut.source, cut.dispatchId)
-      if (pick.auto) {
+      if (auto) {
         const run = async () => {
           runtime.parts.usageLimits.reconcileHydratedTerminalLimit(paneKey)
           const pending =
@@ -125,6 +131,12 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
       const allowed = () => !!usable && usable(cut.source, cut.model, cut.group)
       return allowed() ? { key, live: false, run: () => cut.run(allowed, 'confirmed') } : undefined
     }
+    const { agentTransitions } = runtime.parts.agents
+    const turn = () => agentTransitions.latestRow(paneKey)?.turnStartedAt?.toString()
+    const atWork = () =>
+      mover.phaseOf(paneKey) === 'working' ||
+      !!agentTransitions.latestRow(paneKey)?.subagents?.some(({ state }) => state === 'working')
+    const offered = starting ? batch.asked?.get(prefix + paneKey) : turn()
     const move = await inspectManualPaneMove({
       runtime,
       mover,
@@ -133,15 +145,42 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
       holders,
       target,
       deadline: Date.now() + timeout,
+      mayInterrupt: () =>
+        !starting || (!!offered && turn() === offered && (batch.warned || !atWork())),
       isCurrent: () => (starting ? pick.running() : current()) && !limited(paneKey)
     })
     if ('reason' in move) {
-      return
+      return starting && move.reason === 'turn_started'
+        ? { key: '', live: true, wait: () => turnEnded(runtime, mover, paneKey) }
+        : undefined
     }
     const run = async () => paneMoveFailure(await move.move())
-    return { key: identity(move.source, move.dispatchId), live: true, run }
+    const key = identity(move.source, move.dispatchId)
+    return {
+      key,
+      live: true,
+      waitsForPerson: !atWork(),
+      turn: move.busy ? offered : undefined,
+      run
+    }
   }
   for (const key of keys) {
     batch.rows.set(prefix + key, (starting) => inspect(key, starting))
   }
+}
+
+/** Work begun after the question finishes before its terminal moves. */
+function turnEnded(runtime: Pick['runtime'], mover: AutomaticPaneMover, paneKey: string) {
+  const { promise, resolve } = Promise.withResolvers<void>()
+  const check = () => {
+    if (isAgentPaneIdlePhase(mover.phaseOf(paneKey))) {
+      off()
+      resolve()
+    }
+  }
+  const off = runtime.parts.agents.agentTransitions.subscribe(
+    (change) => change.paneKey === paneKey && check()
+  )
+  check()
+  return promise
 }

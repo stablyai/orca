@@ -1,3 +1,4 @@
+import { claudeChatAccount } from '../../../claude/structured/launch/claude-chat-account'
 import { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import { manualAccountMovesEnabled } from '../../../runtime/agent-session/launch/structured-agent-account-route'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
@@ -32,6 +33,7 @@ type Selection = {
 export class SelectedAccountChats {
   private readonly pending = new Map<string, Selection>()
   constructor(private readonly context: Context) {}
+
   private open(provider: string) {
     const { store } = this.context.deps.host
     const ids = cuts.openUsageLimitChats(store)
@@ -124,6 +126,7 @@ export class SelectedAccountChats {
       title: record.conversationName,
       model: record.options?.model,
       group: record.options?.model ? undefined : agyRecordQuotaGroup(record) || undefined,
+      turnItemId: read.turnItemId,
       cutId: `${id}:${chain.attemptIdentity(read)}${owners?.length ? JSON.stringify(owners) : ''}`,
       eligible
     }
@@ -135,6 +138,16 @@ export class SelectedAccountChats {
     }
     const holds = new UsageLimitAccountHolds(this.context.deps.agentHasOpenWork)
     return new SelectedAccountChats({ ...this.context, holds, preview: true })
+  }
+
+  async stillStopped(id: string, turnItemId: string) {
+    const { activeCut, cold, deps } = this.context
+    const cut = activeCut(id, await cold.read(id, true, 'fresh'))
+    return (
+      !!cut &&
+      cut.turnItemId === turnItemId &&
+      cuts.usageLimitCutContinuable(deps.host, id, cut, true)
+    )
   }
 
   async prepare(ids: string[]) {
@@ -257,7 +270,12 @@ export function selectedMoveTarget(
       return { kind: 'wait' }
     }
     const accountId = terminal.hostAccount()
+    const kept = provider === 'claude' ? claudeChatAccount(record) : undefined
+    if (kept && kept.accountId !== accountId) {
+      return { kind: 'unchanged' }
+    }
     const revision = terminal.accountRevision?.()
+    // Not the witness: starting Claude re-reads the shell environment, which moves it.
     const current = () => {
       const latest = host.store.getRecord(id)
       return (
@@ -266,8 +284,7 @@ export function selectedMoveTarget(
         cuts.isUsageLimitChatOpen(host.store, id) &&
         adapter.idle() &&
         terminal.accountRevision?.() === revision &&
-        terminal.hostAccount() === accountId &&
-        auto?.accountWitness?.(provider) === binding.witness
+        terminal.hostAccount() === accountId
       )
     }
     return { kind: 'move', target: { accountId, current } }

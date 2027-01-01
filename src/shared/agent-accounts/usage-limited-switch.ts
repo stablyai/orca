@@ -25,6 +25,8 @@ export type SessionMoveReply =
       accountLabel: string
       count: number
       liveCount: number
+      /** Of the live ones, those at work that moving interrupts. Older hosts leave it out. */
+      workingCount?: number
       terminalCount?: number
     }
   | { action: 'admitted' }
