@@ -11,14 +11,12 @@ export type AgentRowState = AgentStatusState | 'idle' | 'unverifiable'
 
 type DecayInput = Pick<AgentStatusEntry, 'state' | 'restoredUnconfirmed'>
 
-/** Silence proves no completion: live-PTY rows become unverifiable, absent-PTY rows idle. Restored seeds predate this process and have no silence duration to report (docs/agents-md-refs/ssh-execution-boundary.md). */
+/** Silence proves no completion: nonterminal live-PTY rows, including restored seeds, are unverifiable; absent-PTY rows are idle. */
 export function resolveDecayedAgentRowState(
   entry: DecayInput,
   hasLivePty: boolean
 ): 'idle' | 'unverifiable' {
-  return hasLivePty && entry.state !== 'done' && entry.restoredUnconfirmed !== true
-    ? 'unverifiable'
-    : 'idle'
+  return hasLivePty && entry.state !== 'done' ? 'unverifiable' : 'idle'
 }
 
 /** The row state the workspace card and Activity both show: stale working/blocked/waiting decays by PTY evidence. */

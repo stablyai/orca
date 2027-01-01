@@ -42,9 +42,10 @@ it('lets another agent claim the pane once that turn is quiet for too long', () 
   })
 })
 
-it('still decays a restored hold that no hook has confirmed', () => {
+it('keeps a restored hold on a live terminal listed as unverifiable', () => {
   const restored = { ...monitoring, restoredUnconfirmed: true }
-  expect(resolveAgentRowState(restored, now, true)).toBe('idle')
+  expect(resolveAgentRowState(restored, now, true)).toBe('unverifiable')
+  expect(resolveAgentRowState(restored, now, false)).toBe('idle')
 })
 
 it('still decays a quiet foreground turn to unverifiable', () => {
