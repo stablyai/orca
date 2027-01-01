@@ -52,6 +52,14 @@ export type RunApprovedWorktreeSetupResult =
   // The content changed again since the prompt; nothing ran.
   | { status: 'mismatch'; setupTrustMismatch: SetupTrustMismatch }
 
+/** Run a created worktree's Setup on this machine and settle when it ends, before its chat opens. */
+export type RunSetupBeforeChatArgs = {
+  worktreeId: string
+  worktreePath: string
+  setup: WorktreeSetupLaunch
+  defaultTabs?: WorktreeDefaultTabsLaunch
+}
+
 export type WorktreeCreateTimingPhase = {
   phase: string
   startedAtMs: number
