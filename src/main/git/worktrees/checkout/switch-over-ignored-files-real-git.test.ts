@@ -174,6 +174,40 @@ it('keeps an untracked file in an ignored submodule that the target replaces wit
   expect(readFileSync(join(repo, 'replaced', 'new'), 'utf8')).toBe('mine\n')
 })
 
+it('keeps files ignored by a submodule that the target replaces with a file', async () => {
+  git('init', '-q', 'lib')
+  writeFileSync(join(repo, 'lib', '.gitignore'), '*.env\n')
+  git('-C', 'lib', 'add', '.gitignore')
+  git(
+    '-C',
+    'lib',
+    '-c',
+    'user.name=Dev',
+    '-c',
+    'user.email=dev@example.invalid',
+    'commit',
+    '-qm',
+    'ignore local configs'
+  )
+  git('submodule', 'add', './lib', 'lib')
+  git('submodule', 'absorbgitdirs')
+  git('config', 'submodule.recurse', 'false')
+  git('commit', '-qm', 'add lib')
+  git('checkout', '-q', '-B', 'feat')
+  git('rm', '-q', 'lib')
+  writeFileSync(join(repo, 'lib'), 'replacement\n')
+  git('add', 'lib')
+  git('commit', '-qm', 'replace lib')
+  git('checkout', '-q', 'main')
+  git('submodule', 'update', '-q', '--init')
+  const localConfig = join(repo, 'lib', 'local.env')
+  writeFileSync(localConfig, 'MINE=1\n')
+
+  await expect(switchToFeat()).rejects.toThrow(BranchSwitchRefusedError)
+  expect(git('branch', '--show-current')).toBe('main')
+  expect(readFileSync(localConfig, 'utf8')).toBe('MINE=1\n')
+})
+
 it.each([
   [
     'error: The following untracked working tree files would be removed by checkout:\r\n\ta.env\r\n\tb c.env\r\nPlease move or remove them before you switch branches.\r\nAborting\r\n',
