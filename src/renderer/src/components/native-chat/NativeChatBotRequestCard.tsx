@@ -18,8 +18,7 @@ import {
 } from '#shared/bots/requests/bot-request-card'
 import { BoundedMap } from '#shared/collections/bounded-map'
 import { foldBotRequestMail } from './bot-request-folded-mail'
-import { agentMessagePreviewLine } from '#shared/agent-session/view/messages/agent-message-preview-line'
-import { answeredBotFace, botRequestDetails } from './bot-request-answer-details'
+import { answeredBotFace, botRequestDetails, useAnswerLine } from './bot-request-answer-details'
 import {
   BOT_REQUEST_CARD_COPY,
   botRequestCardView,
@@ -155,7 +154,7 @@ function KnownBotRequestCard({
   // Bot chats fold reply mail into this card; project chats already show the reply separately.
   const answer = view.dot === 'done' && reading.mailIds?.length ? view.answer : null
   const answered = answer && t('components.native-chat.botRequest.answered', 'answered')
-  const line = answer ? agentMessagePreviewLine(answer).line : subject
+  const line = useAnswerLine(answer) ?? subject
   const state =
     view.dot === 'interrupted'
       ? t('components.native-chat.clientAsk.notAnswered', 'Not answered')

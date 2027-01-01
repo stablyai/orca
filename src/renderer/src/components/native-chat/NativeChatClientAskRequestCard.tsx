@@ -14,9 +14,8 @@ import {
   toRuntimeExecutionHostId
 } from '#shared/execution-host/execution-host'
 import { useHeldPairedServerAskState } from '@/components/bots/hosts/use-paired-server-asks'
-import { agentMessagePreviewLine } from '#shared/agent-session/view/messages/agent-message-preview-line'
 import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
-import { answeredBotFace, botRequestDetails } from './bot-request-answer-details'
+import { answeredBotFace, botRequestDetails, useAnswerLine } from './bot-request-answer-details'
 import { foldBotRequestMail } from './bot-request-folded-mail'
 import { clientAskCardTarget } from './client-ask-card-target'
 import { NativeChatEventRow } from './messages/events/NativeChatEventRow'
@@ -148,7 +147,7 @@ export function NativeChatClientAskRequestCard({
           : 'running'
   const answer = reading.outcome === 'answered' ? reading.answer : null
   const answered = answer && t('components.native-chat.botRequest.answered', 'answered')
-  const line = answer ? agentMessagePreviewLine(answer).line : card.subject
+  const line = useAnswerLine(answer) ?? card.subject
   const words = answered ? `${name} ${answered}` : `${heading} ${name}`
   return (
     <NativeChatEventRow

@@ -2,12 +2,16 @@
 // its face, what was asked and its answer's first line, reread from the host as that bot's row changes.
 // One that didn't go is a status card. One sent to an agent on a computer paired to the chat's host
 // names that computer and rereads with the host's changes.
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Text } from 'react-native'
 import { Send } from 'lucide-react-native'
 import { botRequestCardView, sentRequestHeading } from '#shared/bots/requests/bot-request-card-view'
 import type { SentSessionRequest } from '#shared/native-chat/transcript/events/sent-session-request'
-import type { BotRequestCard, BotRequestCardReading } from '#shared/bots/requests/bot-request-card'
+import {
+  botRequestCardRereads,
+  type BotRequestCard,
+  type BotRequestCardReading
+} from '#shared/bots/requests/bot-request-card'
 import type { PhoneBot } from '../../../../bots/core/host-bots-operations'
 import { mobileBotAvatarSource } from '../../../../bots/host-bot-row-facts'
 import { useHostBotStatus } from '../../../../bots/core/host-bot-store'
@@ -26,7 +30,7 @@ import {
   useMobileNativeChatDetailsSheet,
   type MobileNativeChatSheetClose
 } from '../kit/MobileNativeChatDetailsSheet'
-import { mobileNativeChatFirstLine } from '../kit/mobile-native-chat-first-line'
+import { answerPreviewLine } from '#shared/agent-session/view/messages/agent-message-preview-line'
 import {
   MobileNativeChatNotificationRow,
   NOTIFICATION_MARK
@@ -45,19 +49,21 @@ const UNREAD: Pick<BotRequestCardReading, 'outcome' | 'answer' | 'chatId' | 'del
 
 /** The host's reading of a sent request; reread as the asked bot's row changes, until it's answered.
  *  `onClient`: asked of an agent on a paired computer, read from the host's record of the ask with each
- *  bot change and returned peer mail there, until it ends, as the desktop does. */
+ *  bot change and returned peer mail there, until no answer can follow, as the desktop does. */
 function useRequestReading(
   client: RpcClient | null,
   messageId: string | undefined,
   rereadKey: string,
-  onClient = false
+  onClient = false,
+  sentAt: number | null = null
 ): Pick<BotRequestCardReading, 'outcome' | 'answer' | 'chatId' | 'delivered'> {
   const [reading, setReading] = useState(UNREAD)
   const settled = onClient
     ? reading.outcome !== null
     : reading.outcome === 'answered' && reading.answer !== null
   useEffect(() => {
-    if (settled || !messageId || !client) {
+    const ended = onClient ? !botRequestCardRereads(settled, sentAt, Date.now()) : settled
+    if (ended || !messageId || !client) {
       return
     }
     let live = true
@@ -98,8 +104,13 @@ function useRequestReading(
       live = false
       stop()
     }
-  }, [client, messageId, rereadKey, settled, onClient])
+  }, [client, messageId, rereadKey, settled, sentAt, onClient])
   return reading
+}
+
+/** Read once per answer, however often its card redraws. */
+function useAnswerLine(answer: string | null): string | null {
+  return useMemo(() => answer && answerPreviewLine(answer), [answer])
 }
 
 function SendGlyph(): React.JSX.Element {
@@ -111,6 +122,8 @@ type RequestFace = {
   leading: ReactNode
   title: string
   preview: string | null
+  /** How it stands, at the line's end, where a long name can't push it out. */
+  state?: string | null
   /** Spoken alongside the row when it isn't already the preview (e.g. the question once answered). */
   subject?: string | null
   dimmed?: boolean
@@ -131,6 +144,7 @@ function MobileBotRequestFace({
   leading,
   title,
   preview,
+  state,
   subject,
   dimmed,
   failure,
@@ -150,7 +164,8 @@ function MobileBotRequestFace({
   const opens = details !== undefined && details !== null
   const trimmedSubject = subject?.trim() || null
   const spokenSubject = trimmedSubject && trimmedSubject !== preview ? trimmedSubject : null
-  const accessibilityLabel = [title, spokenSubject, preview, time?.full].filter(Boolean).join(', ')
+  const words = [title, spokenSubject, preview, state, time?.full]
+  const accessibilityLabel = words.filter(Boolean).join(', ')
   return (
     <>
       <MobileNativeChatNotificationRow
@@ -169,6 +184,7 @@ function MobileBotRequestFace({
             : title
         }
         preview={failed ? failure : preview}
+        trailing={failed ? null : state}
         dimmed={dimmed && !failed}
         onPress={opens ? sheet.show : undefined}
         accessibilityLabel={failed ? undefined : accessibilityLabel}
@@ -247,7 +263,8 @@ function ClientAskRequestRow({
     useMobileBotCardHost()?.client ?? null,
     card.messageId,
     '',
-    true
+    true,
+    timestamp
   )
   const computer = client.computer || t('chat.botCards.request.pairedComputer', 'Paired computer')
   const view = botRequestCardView(card, reading, '', mobileBotRequestSay(t))
@@ -259,6 +276,7 @@ function ClientAskRequestRow({
       : null
   const waiting = reading.outcome === null
   const answer = reading.outcome === 'answered' ? view.answer : null
+  const answerLine = useAnswerLine(answer)
   const stands = waiting
     ? t('chat.botCards.request.waiting', 'Waiting for an answer')
     : reading.outcome === 'dropped'
@@ -271,10 +289,9 @@ function ClientAskRequestRow({
       testID={`bot-request-card:${cardId}`}
       leading={SEND_GLYPH}
       title={answer ? card.toBotName : `${view.heading} ${card.toBotName}`}
-      preview={
-        answer ? mobileNativeChatFirstLine(answer) : [stands, subject].filter(Boolean).join(' · ')
-      }
-      subject={answer ? subject : null}
+      preview={answerLine ?? (subject || null)}
+      state={answer ? null : stands}
+      subject={subject}
       dimmed={waiting}
       failure={failure}
       recipient={card.toBotName}
@@ -353,6 +370,7 @@ function HostBotRequestRow({
     `${status}:${bot?.paused}:${bot?.chatSessionId}`
   )
   const view = botRequestCardView(card, reading, status ?? '', mobileBotRequestSay(t))
+  const answerLine = useAnswerLine(view.answer)
   const name = bot?.name ?? card.toBotName
   const text = scaledType(typography.bodySize, fontScale)
   // The request's own chat when the host names one other than Home; else Home.
@@ -381,12 +399,9 @@ function HostBotRequestRow({
         )
       }
       title={view.answer ? name : `${view.heading} ${name}`}
-      preview={
-        view.answer
-          ? mobileNativeChatFirstLine(view.answer)
-          : [stands, subject].filter(Boolean).join(' · ') || null
-      }
-      subject={view.answer ? subject : null}
+      preview={answerLine ?? (subject || null)}
+      state={view.answer ? null : stands}
+      subject={subject}
       dimmed={waiting}
       failure={view.sent ? null : view.line.replace(/\.$/, '')}
       recipient={name}
