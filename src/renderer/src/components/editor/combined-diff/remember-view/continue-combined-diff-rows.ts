@@ -111,7 +111,11 @@ export function updateSnapshotRows({
   setSections(next.sections)
   // These rows keep their key, so they do not mount again and ask for their own load.
   for (const index of reloadIndices) {
-    registry.requestSectionReloadRef.current(index)
+    const entry = entrySet.entries[index]
+    registry.requestSectionReloadRef.current(
+      index,
+      'indexOid' in entry ? entry.indexOid : undefined
+    )
   }
   return true
 }

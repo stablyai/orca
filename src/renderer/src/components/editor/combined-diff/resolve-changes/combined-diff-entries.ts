@@ -77,7 +77,8 @@ export function resolveCombinedUncommittedSnapshotEntries(
       oldPath: movedEntry.oldPath,
       added: movedEntry.added,
       removed: movedEntry.removed,
-      submodule: movedEntry.submodule
+      submodule: movedEntry.submodule,
+      indexOid: movedEntry.indexOid
     })
   }
 
