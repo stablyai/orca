@@ -11,6 +11,7 @@ import type { PtyOutputIngestion, PtyOutputIngestionDeps } from './pty-output-in
 import { SeededTerminalTitles } from './seeded-terminal-titles'
 import { ShellCommandFinishes } from './shell-command-finishes'
 import type { ShellCommandMarks } from './shell-command-marks'
+import { observeTerminalInputScreen } from './terminal-input-screen-observation'
 import { TerminalChunkTails } from './terminal-chunk-tails'
 import { TerminalTitleTrackers } from './terminal-title-trackers'
 
@@ -69,6 +70,11 @@ export class PtyOutputIngestionPart implements PtyOutputIngestion {
       escapeTail,
       ...(titleScan.headlessOscTitle ? { oscTitle: titleScan.headlessOscTitle } : {})
     })
+    observeTerminalInputScreen(
+      records.terminalRunFacts,
+      ptyId,
+      screens.headlessTerminals.get(ptyId)
+    )
     this.chunkTails.record(ptyId, data, at)
     this.applyTitlesAndStatus(ptyId, statusChunk, titleScan, previousTitleTail)
     output.terminalStreamConsumers.publish(

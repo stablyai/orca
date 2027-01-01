@@ -36,6 +36,7 @@ export function apnsBody(delivery: PushDelivery): string {
             alert: { title: delivery.title, body: delivery.body },
             ...(delivery.sound === false ? {} : { sound: 'default' }),
             'thread-id': delivery.hostFingerprint,
+            ...(delivery.orca.category ? { category: delivery.orca.category } : {}),
             // Wake suspended iOS clients on alert arrival so fresh state is cached before the user taps (#86942).
             'content-available': 1
           },
