@@ -2,7 +2,6 @@
 // answer first, so a git that works today goes on as it is; only then does the Orca app's sign-in.
 import { runProcess } from '@orca/process-host'
 import { readFileSync } from 'node:fs'
-import { readInjectedBotToken } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { BOT_GIT_PARAMETERS } from '#shared/bots/connectors/bot-github-stand-in-env'
 import type { AskSignIn } from './bot-gh'
 import { repositoryNamed } from './gh-command'
@@ -30,12 +29,11 @@ export async function runBotGitCredential(operation: string, ask: AskSignIn): Pr
     process.stdout.write(own)
     return
   }
-  const botToken = readInjectedBotToken()
   const target = repositoryNamed(`https://${fields.get('host')}/${fields.get('path') ?? ''}`)
-  if (!botToken || target.kind !== 'repository') {
+  if (target.kind !== 'repository') {
     return
   }
-  const signIn = await ask(botToken, target.repository)
+  const signIn = await ask(target.repository)
   if (signIn.as === 'app') {
     if (await changesWorkflows()) {
       process.stderr.write(

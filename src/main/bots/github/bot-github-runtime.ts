@@ -5,6 +5,7 @@ import * as z from 'zod'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { Bot } from '#shared/bot-types'
 import type { BotGitHubSignIn, GitHubAppUser } from '#shared/bots/connectors/bot-github-sign-in'
+import { CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE } from '#shared/connectors/connector-works-as'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
 import { withBotsCloudClient } from '../../connector-cloud/bots-cloud-client'
@@ -51,6 +52,11 @@ class BotGitHub {
         )
     }
     this.signIns = new BotGitHubSignIns(this.deps)
+  }
+
+  /** Read first, so that no chat's start looks for a bot while this is off. */
+  isOn(): boolean {
+    return this.deps.cloudFeatures()?.has(CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE) === true
   }
 
   signIn(bot: Pick<Bot, 'id'>, repository: string | null): Promise<BotGitHubSignIn> {

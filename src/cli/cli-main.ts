@@ -4,6 +4,7 @@ import {
   BOT_GH_COMMAND,
   BOT_GIT_CREDENTIAL_COMMAND
 } from '#shared/bots/connectors/bot-github-stand-in-env'
+import { readInjectedBotToken } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { AskSignIn } from './bot-github/bot-gh'
 import {
   findCommandSpec,
@@ -319,12 +320,13 @@ async function runClaudeTeams(argv: string[], cwd: string): Promise<void> {
   }
 }
 
-/** `gh` and git's credential helper in a bot's chat; their arguments are gh's and git's own. */
+/** `gh` and git's credential helper in the chats of a bot and its workers; their arguments are gh's and git's own. */
 async function runBotGitHub(argv: string[]): Promise<void> {
   try {
     const client = await loadLocalRuntimeClient()
-    const ask: AskSignIn = async (botToken, repository) =>
-      (await client.call('bots.github.signIn', { botToken, repository })).result
+    const ask: AskSignIn = async (repository) =>
+      (await client.call('bots.github.signIn', { botToken: readInjectedBotToken(), repository }))
+        .result
     if (argv[0] === BOT_GH_COMMAND) {
       const { runBotGh } = await import('./bot-github/bot-gh.js')
       process.exitCode = await runBotGh(argv.slice(1), ask)

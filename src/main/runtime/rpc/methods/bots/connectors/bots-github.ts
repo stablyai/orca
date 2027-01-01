@@ -11,6 +11,7 @@ import {
 import { readGhSignIn } from '../../../../../bots/connectors/bot-local-sign-ins'
 import { defineMethod, InvalidArgumentError } from '../../../core'
 import { botGitHubOf } from '../../../../../bots/github/bot-github-runtime'
+import { botOfWorkerChat } from '../../../../../bots/github/bot-of-worker-chat'
 import { BOT_TOKEN_ENDED, botOfToken } from '../../../../../bots/access/bot-of-caller'
 import { withHostCloudClient } from './bots-slack'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
@@ -75,14 +76,20 @@ export const BOT_GITHUB_METHODS = [
     params: BotGitHubSignInParams,
     handler: async (
       { botToken, repository },
-      { runtime, pairedDeviceId }
+      { runtime, pairedDeviceId, orchestrationCompatibilityEvidence }
     ): Promise<RpcResultByMethod['bots.github.signIn']> => {
-      runtime.parts.bots.records.assertEnabled()
+      const { bots, orchestration } = runtime.parts
+      bots.records.assertEnabled()
+      if (!botToken) {
+        const chat = pairedDeviceId ? undefined : orchestrationCompatibilityEvidence?.agentSessionId
+        const bot = chat ? botOfWorkerChat(bots, orchestration, chat) : null
+        return bot ? await botGitHubOf(bots).signIn(bot, repository) : { as: 'computer' }
+      }
       const caller = botOfToken(runtime, botToken, pairedDeviceId)
       if (caller.kind !== 'bot') {
         throw new InvalidArgumentError(BOT_TOKEN_ENDED)
       }
-      return await botGitHubOf(runtime.parts.bots).signIn(caller.bot, repository)
+      return await botGitHubOf(bots).signIn(caller.bot, repository)
     }
   }),
   defineMethod({

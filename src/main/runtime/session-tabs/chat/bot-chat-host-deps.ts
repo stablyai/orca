@@ -47,16 +47,22 @@ export function botChatHostDeps(
       })
     },
     resolveGitHubEnv: async (record: AgentSessionRecord, env: Readonly<Record<string, string>>) => {
-      const bot = botOfHomeWorkspace(bots.records.list(), record.location.workspaceId)
       // Only these two are known to start their commands with it; others work as before.
       const takesIt = record.provider === 'claude' || record.provider === 'codex'
       // A server's own gh stays what its bots work with.
-      return bot &&
-        takesIt &&
-        !host.servesWithoutWindow() &&
-        !wired.readOnlySession(record.sessionId)
-        ? botGitHubOf(bots).launchEnv(bot, env)
-        : {}
+      if (
+        !takesIt ||
+        host.servesWithoutWindow() ||
+        !botGitHubOf(bots).isOn() ||
+        wired.readOnlySession(record.sessionId)
+      ) {
+        return {}
+      }
+      const { botOfWorkerChat } = await import('../../../bots/github/bot-of-worker-chat')
+      const bot =
+        botOfHomeWorkspace(bots.records.list(), record.location.workspaceId) ??
+        botOfWorkerChat(bots, orchestration, record.sessionId)
+      return bot ? botGitHubOf(bots).launchEnv(bot, env) : {}
     },
     assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
       mail.assertStructuredQueuedMessageAllowed(sessionId, messageId),
