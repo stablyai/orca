@@ -42,20 +42,45 @@ export function loadPierreRuntime(): Promise<PierreRuntime> {
   return runtimePromise
 }
 
-const activeTokenizers = new Map<PierreLineSession, LiveTokenizer>()
+type ActiveTokenizerEntry = {
+  sessionRef: WeakRef<PierreLineSession>
+  tokenizer: LiveTokenizer
+}
+
+let nextSessionId = 0
+// Weakly reference sessions so GC can reclaim disposed models and release their WASM tokenizers via finalization or capacity sweep.
+const activeTokenizers = new Map<number, ActiveTokenizerEntry>()
+
+function disposeActiveTokenizer(sessionId: number): void {
+  const entry = activeTokenizers.get(sessionId)
+  if (!entry) {
+    return
+  }
+  activeTokenizers.delete(sessionId)
+  tokenizerFinalizer.unregister(entry)
+  entry.tokenizer.dispose()
+}
+
+const tokenizerFinalizer = new FinalizationRegistry<number>(disposeActiveTokenizer)
 
 function acquireTokenizer(runtime: PierreRuntime, session: PierreLineSession): LiveTokenizer {
-  const existing = activeTokenizers.get(session)
+  const existing = activeTokenizers.get(session.id)
   if (existing) {
-    activeTokenizers.delete(session)
-    activeTokenizers.set(session, existing)
-    return existing
+    activeTokenizers.delete(session.id)
+    activeTokenizers.set(session.id, existing)
+    return existing.tokenizer
   }
   if (activeTokenizers.size >= MAX_ACTIVE_TOKENIZERS) {
-    const oldest = activeTokenizers.entries().next().value
-    if (oldest) {
-      activeTokenizers.delete(oldest[0])
-      oldest[1].dispose()
+    for (const [id, entry] of activeTokenizers) {
+      if (entry.sessionRef.deref() === undefined) {
+        disposeActiveTokenizer(id)
+      }
+    }
+    if (activeTokenizers.size >= MAX_ACTIVE_TOKENIZERS) {
+      const oldest = activeTokenizers.keys().next().value
+      if (oldest !== undefined) {
+        disposeActiveTokenizer(oldest)
+      }
     }
   }
   const tokenizer = new runtime.LiveTokenizer({
@@ -64,7 +89,9 @@ function acquireTokenizer(runtime: PierreRuntime, session: PierreLineSession): L
     code: session.lines.map((line) => line.text).join('\n'),
     tokenizeMaxLineLength: MAX_TOKENIZED_LINE_LENGTH
   })
-  activeTokenizers.set(session, tokenizer)
+  const entry: ActiveTokenizerEntry = { sessionRef: new WeakRef(session), tokenizer }
+  activeTokenizers.set(session.id, entry)
+  tokenizerFinalizer.register(session, session.id, entry)
   return tokenizer
 }
 
@@ -78,6 +105,7 @@ function sanitize(line: string): string {
 }
 
 class PierreLineSession {
+  readonly id = ++nextSessionId
   lines: Line[] = []
   readonly start: Line = { text: '', index: -1, epoch: 0 }
 
@@ -198,8 +226,7 @@ class PierreTokenizerState implements Monaco.languages.IState {
           change.range.startLineNumber - 1
         )
       }
-      activeTokenizers.get(this.session)?.dispose()
-      activeTokenizers.delete(this.session)
+      disposeActiveTokenizer(this.session.id)
     }
   }
 
