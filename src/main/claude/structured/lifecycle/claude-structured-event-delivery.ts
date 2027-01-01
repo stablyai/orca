@@ -1,4 +1,3 @@
-import { moveClaudeWorkForWaitingSteers } from '../turns/claude-steer-background-work'
 import { ClaudePluginInputError } from '../../sdk-transport/claude-plugin-ui'
 import { claudePromptCardWritten } from '../../child-work/claude-child-work-evidence'
 import type {
@@ -77,9 +76,6 @@ export function emitClaudeStructuredSessionEvent({
   } else if (event.type === 'message') {
     session?.recordUsage?.(event.message)
     session?.childWork.observe(event.message, session.translator?.childToolOwner)
-    if (session) {
-      moveClaudeWorkForWaitingSteers(session)
-    }
     session?.schedules.observe(event.message)
     session?.backgroundTasks.observe(event.message, event.startsTurn === true)
   } else if (event.type === 'prompt-cancelled') {

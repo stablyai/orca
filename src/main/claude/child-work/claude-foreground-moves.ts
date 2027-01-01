@@ -6,30 +6,48 @@ import {
 } from '../structured/journal/claude-structured-item-translation'
 import { claudeSessionStateEndsTurn } from '../structured/turns/claude-session-state-turn-over'
 
-/** How far each of the lead's calls is on its way to the background: called, reported, asked to move. */
+type Move = (toolUseId: string) => Promise<void>
+type Call = { reported?: true; asked?: true; stopped?: boolean; move?: Move }
+
+/** The lead's commands on their way to the background. Claude cannot move one before it reports it, and
+ *  a message sent as `now` makes it drop one. Each ends with its own result, its move or its turn. */
 export class ClaudeForegroundMoves {
-  /** Commands called but not reported: Claude cannot move them yet, and `now` makes it drop them. */
-  private readonly starting = new Set<unknown>()
-  /** True until Claude answers. */
-  private readonly asked = new Map<string, boolean>()
+  private readonly calls = new Map<unknown, Call>()
 
-  /** Whether any is still to move; `foreground` are the calls Claude has reported. */
-  pending(foreground: readonly string[]): boolean {
-    return (
-      this.starting.size > 0 || foreground.some((id) => !this.asked.has(id) || this.asked.get(id))
-    )
+  pending(): unknown[] {
+    return [...this.calls.keys()]
   }
 
-  unasked(foreground: readonly string[]): string[] {
-    return foreground.filter((id) => !this.asked.has(id))
+  /** A written message waits for these commands: each is moved once Claude reports it. */
+  waitFor(ids: readonly unknown[], move: Move): void {
+    for (const id of ids) {
+      const call = this.calls.get(id)
+      if (call) {
+        call.move ??= move
+      }
+    }
+    this.run()
   }
 
-  async ask(toolUseId: string, move: () => Promise<unknown>): Promise<void> {
-    this.asked.set(toolUseId, true)
+  async ask(toolUseId: string, request: () => Promise<unknown>): Promise<void> {
+    const call = this.calls.get(toolUseId)
+    if (call) {
+      call.asked = true
+    }
     try {
-      await move()
+      await request()
     } finally {
-      this.asked.set(toolUseId, false)
+      this.calls.delete(toolUseId)
+    }
+  }
+
+  /** A Stop keeps these commands from moving; call the result if Claude refuses it. */
+  stop(): () => void {
+    const stopped = [...this.calls.values()]
+    stopped.forEach((call) => (call.stopped = true))
+    return () => {
+      stopped.forEach((call) => (call.stopped = false))
+      this.run()
     }
   }
 
@@ -37,18 +55,31 @@ export class ClaudeForegroundMoves {
     const envelope = readClaudeMessageEnvelope(message)
     if (envelope?.role === 'assistant' && !envelope.parentToolUseId) {
       const commands = claudeToolUses(envelope).filter(isClaudeCommandTool)
-      commands.forEach(({ id }) => this.starting.add(id))
+      commands.forEach(({ id }) => this.calls.set(id, this.calls.get(id) ?? {}))
     } else if (message.type === 'result' || claudeSessionStateEndsTurn(message)) {
       this.clear()
     } else if (message.subtype === 'task_started') {
-      this.starting.delete(message.tool_use_id)
-    } else if (envelope && this.starting.size > 0) {
-      claudeToolResults(envelope).forEach(({ toolUseId }) => this.starting.delete(toolUseId))
+      const call = this.calls.get(message.tool_use_id)
+      if (call && message.is_backgrounded === true) {
+        this.calls.delete(message.tool_use_id)
+      } else if (call) {
+        call.reported = true
+        this.run()
+      }
+    } else if (envelope && this.calls.size > 0) {
+      claudeToolResults(envelope).forEach(({ toolUseId }) => this.calls.delete(toolUseId))
     }
   }
 
   clear(): void {
-    this.starting.clear()
-    this.asked.clear()
+    this.calls.clear()
+  }
+
+  private run(): void {
+    for (const [id, { reported, asked, stopped, move }] of this.calls) {
+      if (reported && !asked && !stopped && typeof id === 'string') {
+        void move?.(id)
+      }
+    }
   }
 }

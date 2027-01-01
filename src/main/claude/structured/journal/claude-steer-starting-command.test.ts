@@ -187,6 +187,25 @@ it('moves a command called, or called and reported, while the message is let in'
   expect(chat.claude.moved).toEqual(['one', 'two'])
 })
 
+it('moves no command of the turn the message opens', async () => {
+  const chat = await working()
+  chat.begin('one')
+  await chat.rig.send('first').result
+  await eventually(() => expect(chat.got()).toEqual([['first', 'next']]))
+  // The command ends unreported and with it the turn; Claude echoes the message late.
+  chat.emit({
+    type: 'user',
+    message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'one', content: '' }] }
+  })
+  chat.emit({ type: 'result', subtype: 'success', is_error: false, result: '' })
+  chat.emit({ type: 'system', subtype: 'session_state_changed', state: 'idle' })
+  chat.emit({ type: 'system', subtype: 'session_state_changed', state: 'running' })
+  chat.begin('unrelated')
+  chat.report('unrelated')
+  chat.echo(1)
+  expect(chat.claude.moved).toEqual([])
+})
+
 it('moves nothing for a message that was never written', async () => {
   const chat = await working()
   chat.begin('one')

@@ -15,11 +15,6 @@ import type { AgentJournalMessageItem } from '../../../../shared/agent-session/j
 import type { AgentSessionDispatchOutcome } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { ClaudeDispatchWaiter } from '../claude-structured-dispatch-state'
 import type { ClaudeSession } from '../claude-structured-session-state'
-import {
-  awaitClaudeSteerMoves,
-  moveClaudeWorkForWaitingSteers,
-  type ClaudeSteerMoveWait
-} from '../turns/claude-steer-background-work'
 import { admitClaudeModelCommand, type ClaudeModelCommand } from '../turns/claude-model-command'
 import type { ClaudeLateDispatchSettlement } from '../turns/claude-replay-turn-resolution'
 import {
@@ -144,7 +139,7 @@ export async function dispatchClaudeTurn(
   },
   /** `moveWork` is set for a steer. */
   beforeDispatch?: () => Promise<{
-    moveWork?: ClaudeSteerMoveWait['move']
+    moveWork?: (toolUseId: string) => Promise<void>
     modelCommand?: ClaudeModelCommand
   }>
 ): Promise<AgentSessionDispatchOutcome> {
@@ -214,7 +209,7 @@ export async function dispatchClaudeTurn(
     dispatchInput.assertLiveInputTurn(input.liveTurnId, active)
   }
   const pending = { replay: beforeDispatch ? undefined : arm() }
-  let moveWait: ClaudeSteerMoveWait | undefined
+  let moveOnceWritten = () => {}
   const authorize = beforeDispatch
     ? async () => {
         checkTarget()
@@ -237,9 +232,11 @@ export async function dispatchClaudeTurn(
             // the summary. Read at commit, after admission's wait, so the write sees current state.
             // `now` also makes Claude drop a command it has called but not begun; `next` waits
             // for that step, which ends once Claude reports the command and it is moved.
-            moveWait = awaitClaudeSteerMoves(session, pending.replay.waiter, moveWork)
+            const { moves } = session.childWork
+            const commands = moves.pending()
+            moveOnceWritten = () => moves.waitFor(commands, moveWork)
             message.priority =
-              moveWait ||
+              commands.length > 0 ||
               (session.compacting &&
                 claudeNextJoinsCompactedRequest(session.translator?.cliVersion))
                 ? 'next'
@@ -253,10 +250,7 @@ export async function dispatchClaudeTurn(
     await (authorize
       ? session.connection.send(message, authorize)
       : session.connection.send(message))
-    if (moveWait) {
-      moveWait.written = true
-      moveClaudeWorkForWaitingSteers(session)
-    }
+    moveOnceWritten()
   } catch (error) {
     const replay = pending.replay
     if (!replay) {
