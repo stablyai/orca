@@ -8,7 +8,7 @@ import {
   isLocalEnvironmentSelector,
   LOCAL_ENVIRONMENT
 } from '../hosts/local-environment-selector'
-import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
+import { environmentFlag } from '../hosts/remote-server-selection'
 import { hasStructuredSessionMarker } from '#shared/agent-launch/environment/structured-session-marker'
 import { readInjectedAgentSessionId } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
@@ -91,7 +91,7 @@ export async function getScopedBrowserWorktreeSelector(
   if (client.isRemote) {
     const environment = client.environmentSelector
     const remote = environment
-      ? ` --environment ${quoteCliCommandArgument(environment)}`
+      ? ` ${environmentFlag(environment)}`
       : ' --pairing-code <the same code>'
     if (options?.withoutPage) {
       throw new RuntimeClientError(
