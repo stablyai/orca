@@ -2216,7 +2216,7 @@
       "defaultSurfaceServerDescription": "由 {{host}} 啟動的代理程式使用此預設值，包括 CLI 與編排工作者。你從這台電腦開啟的代理程式則使用這台電腦的設定。",
       "cliUpdateCheck": {
         "title": "代理程式 CLI 更新",
-        "description": "在工作階段之間更新支援的本機 CLI",
+        "description": "提醒你更新或自動更新支援的 CLI（macOS、Linux）；其他請手動更新。",
         "keywordCli": "cli",
         "keywordUpdate": "更新",
         "keywordUpdates": "更新",
@@ -36861,7 +36861,7 @@
     "unconfirmed": "未確認",
     "loading": "載入中…",
     "choose": "選擇…",
-    "automaticHelp": "在工作階段之間更新支援的 CLI",
+    "automaticHelp": "更新支援的 CLI。其他請手動更新。",
     "automaticDefaultHelp": "會更新 Claude Code。再次選取即可加入更多。",
     "autoHelpLabel": "關於代理程式 CLI 自動更新",
     "autoHelpTitle": "「自動更新」的適用範圍",
