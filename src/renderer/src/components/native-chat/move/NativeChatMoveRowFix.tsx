@@ -29,7 +29,6 @@ export function NativeChatMoveRowFix({
   chat,
   onConnect,
   onLocate,
-  onAskAgain,
   onClose
 }: {
   reason: MoveComputer['reason']
@@ -37,7 +36,6 @@ export function NativeChatMoveRowFix({
   chat: MovableChat
   onConnect: () => void
   onLocate: () => void
-  onAskAgain: () => void
   onClose: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
@@ -56,14 +54,18 @@ export function NativeChatMoveRowFix({
       }
     ],
     'project-missing': location,
-    'project-ambiguous': location,
-    invalid: [t('components.native-chat.move.tryAgain', 'Try again'), onAskAgain]
+    'project-ambiguous': location
   }
   if (reason === 'signed-out') {
     return <SignInFix environmentId={environmentId} chat={chat} onClose={onClose} />
   }
   const fix = reason && fixes[reason]
   return fix ? <FixButton fix={fix} /> : null
+}
+
+export function NativeChatMoveRetry({ onAskAgain }: { onAskAgain: () => void }): React.JSX.Element {
+  const t = useTranslate()
+  return <FixButton fix={[t('components.native-chat.move.tryAgain', 'Try again'), onAskAgain]} />
 }
 
 function FixButton({ fix: [label, run] }: { fix: Fix }): React.JSX.Element {

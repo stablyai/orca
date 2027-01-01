@@ -169,8 +169,13 @@ export function useChatMoveComputers({ sessionId, target }: MovableChat) {
     thisComputer: thisComputer ?? '',
     /** Asks this one computer again; the others keep their answers. */
     askAgain: (id: string | null) => {
+      const host = id ?? from
+      const retry = host === null ? undefined : reachable.get(host)
+      if (!retry) {
+        return
+      }
       const keys = [...reachable.values()]
-      checks.current?.reach(keys.filter((key) => key !== reachable.get(id ?? '')))
+      checks.current?.reach(keys.filter((key) => key !== retry))
       checks.current?.reach(keys)
     }
   }

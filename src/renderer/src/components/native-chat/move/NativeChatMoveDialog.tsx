@@ -18,7 +18,11 @@ import { connectRuntimeHostAndReloadProjects } from '@/runtime/hosts/connections
 import { readComputerName } from '@/runtime/hosts/display/computer-name'
 import { runChatMove } from '@/runtime/native-chat/chat-move-runs'
 import { appStoreActions } from '@/store/actions'
-import { NativeChatMoveRowFix, NativeChatMoveSetLocation } from './NativeChatMoveRowFix'
+import {
+  NativeChatMoveRetry,
+  NativeChatMoveRowFix,
+  NativeChatMoveSetLocation
+} from './NativeChatMoveRowFix'
 import type { MovableChat } from './native-chat-move-context'
 import {
   chatMoveBlockedWords,
@@ -275,7 +279,9 @@ function ComputerRow({
         {shown ? (
           <p className="text-xs text-muted-foreground">
             <span id={`${id}-why`}>{shown}</span>
-            {environmentId && !blocked && !connecting ? (
+            {blocked || connecting ? null : reason === 'invalid' ? (
+              <NativeChatMoveRetry onAskAgain={onAskAgain} />
+            ) : environmentId ? (
               <NativeChatMoveRowFix
                 reason={reason}
                 environmentId={environmentId}
@@ -287,7 +293,6 @@ function ComputerRow({
                   )
                 }}
                 onLocate={onLocate}
-                onAskAgain={onAskAgain}
                 onClose={onClose}
               />
             ) : null}
