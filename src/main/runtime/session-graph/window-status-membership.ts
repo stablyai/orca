@@ -6,20 +6,21 @@ import {
   makePaneKey,
   parsePaneKey
 } from '#shared/workspace-layout/stable-pane-id'
-import {
-  hasValidMobileTerminalTabIdentity,
-  warnInvalidMobileTerminalTab
-} from '../session-lifecycle/projection/mobile-terminal-tab-pane-key'
+import { hasValidMobileTerminalTabIdentity } from '../session-lifecycle/projection/mobile-terminal-tab-pane-key'
 import type {
   RuntimeMobileSessionTabsSnapshot,
   RuntimeSyncWindowGraph
 } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
-import { isTabWide } from '../session-tabs/layout/main-session-tab-rows'
 import type {
   MainRowStatusMembersCollector,
   MainRowStatusMembersContext
 } from './main-row-status-members'
 import type { RendererStatusMember } from './renderer-status-replica'
+import {
+  boundRendererPtyId,
+  storedTabStatusMember,
+  terminalTabStatusPaneKey
+} from './terminal-tab-status-member'
 import type { WindowStatusReplicaPool } from './window-status-replica-pool'
 
 type AcceptedMobileSnapshotStamp = {
@@ -123,19 +124,18 @@ export function collectWindowStatusMembers(host: WindowStatusMembershipHost): {
     }
     const storedIds = new Set(host.getStoredSnapshot(snapshot.worktree)?.tabs.map((tab) => tab.id))
     for (const tab of snapshot.tabs) {
-      if (tab.type !== 'terminal' || !storedIds.has(tab.id) || !isTerminalLeafId(tab.leafId)) {
+      if (tab.type !== 'terminal' || !storedIds.has(tab.id)) {
         continue
       }
-      if (!hasValidMobileTerminalTabIdentity(tab)) {
-        warnInvalidMobileTerminalTab('session-graph', snapshot.worktree, tab)
+      const paneKey = terminalTabStatusPaneKey(snapshot.worktree, tab)
+      if (paneKey === null) {
         continue
       }
-      const paneKey = makePaneKey(tab.parentTabId, tab.leafId)
       members.set(paneKey, {
         paneKey,
         leafId: tab.leafId,
         worktreeId: snapshot.worktree,
-        rendererPtyId: rawBindings.has(paneKey) ? rawBindings.get(paneKey)! : (tab.ptyId ?? null),
+        rendererPtyId: boundRendererPtyId(rawBindings, paneKey, tab.ptyId ?? null),
         statusSuppressionTitle: tab.statusSuppressionTitle ?? ''
       })
     }
@@ -180,25 +180,18 @@ export function collectWindowStatusMembers(host: WindowStatusMembershipHost): {
       reconciled.add(worktreeId)
       retained.delete(worktreeId)
       for (const tab of stored.tabs) {
-        if (tab.type !== 'terminal' || !isTerminalLeafId(tab.leafId)) {
+        if (tab.type !== 'terminal') {
           continue
         }
-        if (!hasValidMobileTerminalTabIdentity(tab)) {
-          warnInvalidMobileTerminalTab('session-graph', worktreeId, tab)
+        const paneKey = terminalTabStatusPaneKey(worktreeId, tab)
+        if (paneKey === null) {
           continue
         }
-        const paneKey = makePaneKey(tab.parentTabId, tab.leafId)
-        const leafTitle =
-          host.getLeafPaneTitle(tab.parentTabId, tab.leafId)?.trim() ||
-          tab.parentLayout?.titlesByLeafId?.[tab.leafId]?.trim()
-        members.set(paneKey, {
+        const paneTitle = host.getLeafPaneTitle(tab.parentTabId, tab.leafId)
+        members.set(
           paneKey,
-          leafId: tab.leafId,
-          worktreeId,
-          rendererPtyId: rawBindings.has(paneKey) ? rawBindings.get(paneKey)! : (tab.ptyId ?? null),
-          // What hides a Claude management title's status, as the window's rows named it.
-          statusSuppressionTitle: leafTitle || (isTabWide(tab) ? tab.title : '')
-        })
+          storedTabStatusMember(paneKey, worktreeId, tab, paneTitle, rawBindings)
+        )
       }
     }
   }
@@ -217,9 +210,7 @@ export function collectWindowStatusMembers(host: WindowStatusMembershipHost): {
       if (storedKeys.has(member.paneKey)) {
         members.set(member.paneKey, {
           ...member,
-          rendererPtyId: rawBindings.has(member.paneKey)
-            ? rawBindings.get(member.paneKey)!
-            : member.rendererPtyId
+          rendererPtyId: boundRendererPtyId(rawBindings, member.paneKey, member.rendererPtyId)
         })
       }
     }
