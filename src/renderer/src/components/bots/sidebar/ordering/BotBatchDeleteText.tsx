@@ -5,8 +5,12 @@ import { useTranslate } from '@/i18n/use-translate'
 import { agentCopiesText } from '#shared/bots/deletion/bot-delete-copy'
 import type { Bot } from '#shared/bot-types'
 import { joinSentences } from '#shared/text/sentence-joining'
+import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { useAppStore } from '@/store'
+import { useShallow } from '@/store/shallow'
 import { botAgentNames } from '../../core/bot-presentation'
 import { deleteQuestionText, type BotToDelete } from '../../core/use-delete-bot'
+import { selectBotComputerLabel } from '../../hosts/use-bot-host-label'
 
 type Translate = ReturnType<typeof useTranslate>
 
@@ -16,6 +20,42 @@ function namesText(t: Translate, all: readonly string[]): string {
   return count > 0
     ? t('bots.batchMenu.andMore', '{{names}} and {{count}} more', { names, count })
     : names
+}
+
+/** The computer a bot runs on, or null when that is this computer. */
+function botComputerLabel(bot: Bot): string | null {
+  return selectBotComputerLabel(useAppStore.getState(), bot.hostId)
+}
+
+/** The one computer the whole batch runs on, when it shares a non-local one. */
+export function batchComputerTitle(asked: readonly BotToDelete[]): string | null {
+  const computers = asked.map(({ bot }) => botComputerLabel(bot))
+  if (computers.some((computer) => computer === null)) {
+    return null
+  }
+  const distinct = new Set(computers)
+  return distinct.size === 1 ? ([...distinct][0] ?? null) : null
+}
+
+/** Names every bot with its computer whenever the batch is not all on this computer. */
+function botComputersText(
+  t: Translate,
+  asked: readonly BotToDelete[],
+  computers: readonly (string | null)[]
+): string {
+  if (computers.every((computer) => computer === null)) {
+    return ''
+  }
+  const state = useAppStore.getState()
+  const names = asked.map(({ bot }, index) =>
+    t('bots.batchMenu.botOnComputer', '{{name}} on {{computer}}', {
+      name: bot.name,
+      computer: computers[index] ?? selectExecutionHostDisplayLabel(state, bot.hostId, { t })
+    })
+  )
+  return t('bots.batchMenu.botsOnComputers', 'Bots to delete: {{names}}.', {
+    names: namesText(t, names)
+  })
 }
 
 export type BotDeleteOutcomes = Map<Bot, 'deleted' | 'kept' | 'unclear'>
@@ -65,9 +105,13 @@ function filesText(t: Translate, asked: readonly BotToDelete[]): string {
   return trash ? t('bots.batchMenu.trash', 'Their files move to the Trash.') : ''
 }
 
-function questionText(t: Translate, asked: readonly BotToDelete[]): string {
+function questionText(
+  t: Translate,
+  asked: readonly BotToDelete[],
+  computers: readonly (string | null)[]
+): string {
   if (asked.length === 1) {
-    return deleteQuestionText(t, asked[0])
+    return joinSentences([botComputersText(t, asked, computers), deleteQuestionText(t, asked[0])])
   }
   const count = asked.length
   const plans = asked.flatMap(({ plan }) => plan ?? [])
@@ -77,6 +121,7 @@ function questionText(t: Translate, asked: readonly BotToDelete[]): string {
     : ''
   if (plans.length < count) {
     return joinSentences([
+      botComputersText(t, asked, computers),
       changed,
       t('bots.batchMenu.botsOnly', 'This permanently deletes these {{count}} bots.', {
         count,
@@ -99,6 +144,7 @@ function questionText(t: Translate, asked: readonly BotToDelete[]): string {
     ])
   }
   return joinSentences([
+    botComputersText(t, asked, computers),
     changed,
     shared
       ? t(
@@ -137,7 +183,7 @@ export function BotBatchDeleteText({
       <div className="space-y-2 break-words">
         {soFar ? <p>{deletedSoFarText(t, soFar)}</p> : null}
         {named ? null : <p>{namesText(t, names)}</p>}
-        <p>{joinSentences([questionText(t, asked), copies])}</p>
+        <p>{joinSentences([questionText(t, asked, computers), copies])}</p>
       </div>
     </DialogDescription>
   )
