@@ -22,8 +22,8 @@ export type QuestionPartyReads = {
   /** The chat a structured delivery pass would send this mailbox's mail to now, if it can take it. */
   chatReceiving(mailbox: string): string | null
   chatHandingOver(mailbox: string): boolean
-  /** The chat takes no mail until a person continues it. */
-  mailNeedsPerson?(sessionId: string): Promise<boolean>
+  /** A bot's chat stopped at a usage limit: 'over' once only a person can continue it. */
+  limitStop?(sessionId: string): Promise<'open' | 'over' | null>
   /** A live terminal agent: its pty, panes, whether typed input would answer a prompt, whether a
    *  person is being asked (its hook says so before the prompt is painted), whether delivery would
    *  type into it now (an agent that exited to its shell would not), its hook phase, and
@@ -63,10 +63,13 @@ export async function readQuestionPartyFacts(
   const mailboxes = new Map<string, readonly string[]>()
   const ptys = new Map<string, string>()
   const resting = new Set<string>()
+  const limitStops = new Map<string, 'open' | 'over' | null | undefined>()
   for (const party of new Set(parties)) {
     if (party.startsWith('session:')) {
       const root = party.slice('session:'.length)
       const live = reads.liveSession(root)
+      // Read before the turn: a chat that leaves its limit in between runs.
+      limitStops.set(party, await reads.limitStop?.(live))
       const turn = await reads.chatRunning(live)
       running.set(party, turn === true)
       if (turn === false) {
@@ -98,10 +101,11 @@ export async function readQuestionPartyFacts(
       if (turn === 'awaits-person') {
         awaitingPerson.set(party, all)
       }
-      const needsPerson = turn === null && (await reads.mailNeedsPerson?.(live))
       mailboxes.set(
         party,
-        needsPerson ? [] : [...all].filter((mailbox) => reads.chatReceiving(mailbox) === live)
+        limitStops.get(party) === 'over' && turn === null
+          ? []
+          : [...all].filter((mailbox) => reads.chatReceiving(mailbox) === live)
       )
     } else if (party.startsWith('terminal:')) {
       const handle = party.slice('terminal:'.length)
@@ -130,6 +134,7 @@ export async function readQuestionPartyFacts(
   }
   return {
     running: (party) => running.get(party) ?? false,
+    stoppedAtLimit: (party) => limitStops.get(party) === 'open',
     awaitsPerson: (party, mailbox) => awaitingPerson.get(party)?.has(mailbox) === true,
     mailboxes: (party) => mailboxes.get(party) ?? [],
     stillReads: (party, mailbox) =>

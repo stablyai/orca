@@ -15,12 +15,7 @@ export function watchBotHandoffLimits(runtime: OrcaRuntimeService, db: Orchestra
       return
     }
     const changed = (only?: string) => {
-      const questions = runtime.parts.bots.questionReconciler
-      if (only) {
-        questions?.chatObserved(only, false)
-      } else {
-        questions?.decideAll()
-      }
+      runtime.parts.bots.questionReconciler?.decideAll()
       void import('../../rpc/methods/orchestration/messaging/bot-request-outcome')
         .then(({ recheckBotHandoffs }) => recheckBotHandoffs(runtime, db, only))
         .catch((error: unknown) => console.warn('[bots] could not check a held handoff', error))

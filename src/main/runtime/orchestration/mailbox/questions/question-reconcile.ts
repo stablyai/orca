@@ -17,6 +17,8 @@ export type QuestionPartyFacts = {
   /** Its lead turn runs, owes a queued send or left background work that may bring the answer, with
    *  no person asked. Unreadable → false. */
   running(party: string): boolean
+  /** A bot's chat stopped at a usage limit, and not plainly for good. Unreadable → false. */
+  stoppedAtLimit(party: string): boolean
   /** Its turn waits on a person while it still reads this mailbox, so it may still
    *  answer what was asked there. Unreadable → false. */
   awaitsPerson(party: string, mailbox: string): boolean
@@ -230,7 +232,7 @@ function passedOnWorking(
       return true
     }
     const party = mailboxChatParty(db, toHandle)
-    return party !== null && busy(db, facts, party)
+    return party !== null && (facts.stoppedAtLimit(party) || busy(db, facts, party))
   })
 }
 
@@ -336,7 +338,7 @@ export function reconcileQuestions(
         busy(db, facts, taker) ||
         linkedWorking(db, facts, messageId) ||
         facts.awaitsPerson(taker, mailbox) ||
-        (kind === 'bot' && passedOnWorking(db, facts, messageId))
+        (kind === 'bot' && (facts.stoppedAtLimit(taker) || passedOnWorking(db, facts, messageId)))
       ) {
         return null
       }

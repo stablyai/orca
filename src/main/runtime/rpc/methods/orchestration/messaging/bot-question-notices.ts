@@ -13,7 +13,6 @@ import {
   type BotRequestNoticeWhy
 } from '../../../../../bots/requests/bot-request-view'
 import { botTurnFailuresReported } from '../../../../../bots/requests/bot-turn-failure-reports'
-import { limitedChatContinues } from '../../../../../bots/chats/limited-chat-continues'
 import { ensureSenderRecords, tellSender, tellSenderHeld } from './bot-request-sender-notice'
 
 type FailureWords = {
@@ -45,15 +44,9 @@ type NoticeWords = {
   reason?: string
   /** Its owner is being asked, so it may still answer. */
   awaitsPerson?: boolean
-  /** Its turn stopped at a usage limit and Orca continues it, so it may still answer. */
-  goesOn?: boolean
 }
 
-async function noticeWords(
-  runtime: OrcaRuntimeService,
-  taker: string,
-  readChat?: ChatStateReader
-): Promise<NoticeWords> {
+async function noticeWords(taker: string, readChat?: ChatStateReader): Promise<NoticeWords> {
   if (taker.startsWith('dropped:')) {
     const why = taker.slice('dropped:'.length)
     return { why: isDropReason(why) ? why : 'withdrawn' }
@@ -62,11 +55,8 @@ async function noticeWords(
     return { why: 'ended' }
   }
   const live = liveLineageSession(taker.slice('session:'.length))
-  // A chat reads as failed before its report knows why, and whether it moves to another account.
+  // A chat reads as failed before its report knows why.
   await botTurnFailuresReported(live)
-  if (await limitedChatContinues(runtime, live)) {
-    return { why: 'failed', goesOn: true }
-  }
   // A read that fails words the notice generically and never holds it.
   const state = await Promise.resolve()
     .then(() => readChat?.(live))
@@ -92,15 +82,12 @@ export async function botQuestionNotices(
     runtime,
     messageIds.map((id) => db.inbox.getMessageById(id))
   )
-  const words = await noticeWords(runtime, taker, readChat)
+  const words = await noticeWords(taker, readChat)
   const outcome = taker.startsWith('dropped:') ? 'dropped' : 'unanswered'
   return ({ messageId }) => {
     const message = db.inbox.getMessageById(messageId)
     if (!message) {
       return 'told'
-    }
-    if (words.goesOn) {
-      return 'held'
     }
     // A sender that can be told the request is still open waits for its end; any other ends now.
     const held = words.awaitsPerson ? tellSenderHeld(runtime, db, message) : null
