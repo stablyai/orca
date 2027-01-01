@@ -6,7 +6,7 @@ import { CircleAlert } from 'lucide-react-native'
 import { GITHUB_CODE_PAGE } from '#shared/bots/connectors/bot-github-connect'
 import {
   BotGitHubConnectRun,
-  BotHostOutOfReach,
+  BotRequestUnsent,
   type BotGitHubConnectCalls,
   type BotGitHubConnectView
 } from '#shared/bots/connectors/bot-github-connect-run'
@@ -29,23 +29,23 @@ import {
 
 export const NOW_OR_NEVER = { failWhenDisconnected: true }
 
-function outOfReach(error: unknown): never {
-  throw new BotHostOutOfReach(isRpcDeliveryUnknown(error))
+function unlessUnsent(error: unknown): never {
+  throw isRpcDeliveryUnknown(error) ? error : new BotRequestUnsent()
 }
 
 function connectCalls(client: RpcClient, botId: string): BotGitHubConnectCalls {
   return {
     start: async () =>
       gitHubConnectAccount.interpret(
-        await gitHubConnectAccount.request(client, { botId }, NOW_OR_NEVER).catch(outOfReach)
+        await gitHubConnectAccount.request(client, { botId }, NOW_OR_NEVER).catch(unlessUnsent)
       ),
     state: async (connectId) =>
       gitHubConnectState.interpret(
-        await gitHubConnectState.request(client, { connectId }, NOW_OR_NEVER).catch(outOfReach)
+        await gitHubConnectState.request(client, { connectId }, NOW_OR_NEVER)
       ),
     use: async (connectId) =>
       gitHubUseAccount.interpret(
-        await gitHubUseAccount.request(client, { connectId }, NOW_OR_NEVER).catch(outOfReach)
+        await gitHubUseAccount.request(client, { connectId }, NOW_OR_NEVER).catch(unlessUnsent)
       ),
     cancel: (connectId) => gitHubCancelConnect.request(client, { connectId }, NOW_OR_NEVER)
   }
@@ -58,7 +58,6 @@ export function MobileGitHubConnectAccount({
   onClose,
   onConnected,
   refresh,
-  offline,
   onUnreachable
 }: {
   client: RpcClient
@@ -69,7 +68,7 @@ export function MobileGitHubConnectAccount({
   onConnected: () => void
   /** Reads the bot's page again: the computer may have saved the account. */
   refresh: () => Promise<void>
-  offline: string
+  /** Says so, in passing. */
   onUnreachable: () => void
 }) {
   const t = useMobileTranslation()
@@ -164,11 +163,9 @@ export function MobileGitHubConnectAccount({
                 ? t('bots.github.connectAccount.denied', 'The sign-in was cancelled on GitHub.')
                 : view.reason === 'notSaved'
                   ? t('bots.github.connectAccount.notSaved', 'Orca couldn’t save the account.')
-                  : view.reason === 'offline'
-                    ? offline
-                    : view.reason === 'unclear'
-                      ? t('bots.errors.generic', 'Something went wrong. Try again.')
-                      : t('bots.github.connectAccount.failed', 'GitHub couldn’t be reached.')
+                  : view.reason === 'unclear'
+                    ? t('bots.errors.generic', 'Something went wrong. Try again.')
+                    : t('bots.github.connectAccount.failed', 'GitHub couldn’t be reached.')
           }
           action={{
             label: t('bots.github.connectAccount.newCode', 'Get a new code'),

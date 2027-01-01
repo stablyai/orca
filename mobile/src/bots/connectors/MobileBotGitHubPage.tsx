@@ -206,7 +206,6 @@ export function MobileBotGitHubPage(props: {
     online: props.online,
     banner: props.banner,
     refresh: github.refresh,
-    offline: connectorAccountErrorMessage('github', HOST_OFFLINE, hostName, t),
     onUnreachable: () => void report({ ok: false, error: HOST_OFFLINE })
   })
   const addRepositories = () => {

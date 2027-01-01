@@ -1,7 +1,6 @@
 // Connecting a GitHub account to a bot: the person types a code on GitHub's page, sees who signed in,
 // and only then does the bot work as that account.
 import { randomUUID } from 'node:crypto'
-import { BoundedMap } from '#shared/collections/bounded-map'
 import type {
   BotGitHubConnectStart,
   BotGitHubConnectState,
@@ -33,8 +32,6 @@ export class GitHubAccountConnects {
   private readonly open = new Map<string, Connecting>()
   // Each bot's last one, from before GitHub gave its code; only that one may still connect.
   private readonly latest = new Map<string, string>()
-  // For whoever lost the answer to a yes.
-  private readonly used = new BoundedMap<string, Promise<BotGitHubConnectUsed>>({ maxEntries: 50 })
 
   constructor(
     private readonly http: GitHubHttp,
@@ -63,12 +60,6 @@ export class GitHubAccountConnects {
   }
 
   async state(connectId: string): Promise<BotGitHubConnectState> {
-    const used = await this.used.get(connectId)
-    if (used) {
-      return used.connected
-        ? { kind: 'connected' }
-        : { kind: 'ended', reason: used.reason ?? 'expired' }
-    }
     const one = this.open.get(connectId)
     if (!one || this.now() >= one.code.expiresAt || !this.isWanted(one.botId, connectId)) {
       this.cancel(connectId)
@@ -113,15 +104,7 @@ export class GitHubAccountConnects {
   }
 
   /** The person said yes to the account they saw. */
-  use(connectId: string): Promise<BotGitHubConnectUsed> {
-    const answer = this.used.get(connectId) ?? this.save(connectId)
-    if (this.open.has(connectId)) {
-      this.used.set(connectId, answer)
-    }
-    return answer
-  }
-
-  private async save(connectId: string): Promise<BotGitHubConnectUsed> {
+  async use(connectId: string): Promise<BotGitHubConnectUsed> {
     const one = this.open.get(connectId)
     if (!one?.tokens || !one.user || this.now() >= one.code.expiresAt) {
       return { connected: false, reason: 'expired' }

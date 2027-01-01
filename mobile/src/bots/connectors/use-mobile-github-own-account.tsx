@@ -18,7 +18,6 @@ export function useMobileGitHubOwnAccount({
   online,
   banner,
   refresh,
-  offline,
   onUnreachable
 }: {
   client: RpcClient | null
@@ -27,7 +26,6 @@ export function useMobileGitHubOwnAccount({
   online: boolean
   banner: ReactNode
   refresh: () => Promise<void>
-  offline: string
   onUnreachable: () => void
 }) {
   const t = useMobileTranslation()
@@ -53,7 +51,6 @@ export function useMobileGitHubOwnAccount({
           onClose={close}
           onConnected={connected}
           refresh={refresh}
-          offline={offline}
           onUnreachable={onUnreachable}
         />
       )

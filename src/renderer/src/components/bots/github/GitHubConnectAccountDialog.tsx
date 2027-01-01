@@ -81,9 +81,6 @@ function ConnectSteps({
   const t = useTranslate()
   const { view, run } = useConnectRun(bot, onClose)
   const hostName = useBotComputerLabel(bot.hostId)
-  const offline = hostName
-    ? t('bots.slack.problem.offline', 'Orca can’t reach {{host}}.', { host: hostName })
-    : t('bots.errors.generic', 'Something went wrong. Try again.')
   const again = (): void => void run?.start()
   const cancel = (
     <Button variant="ghost" size="sm" onClick={onClose}>
@@ -105,7 +102,9 @@ function ConnectSteps({
           </DialogDescription>
           {view.unsent ? (
             <p role="alert" className="text-sm text-destructive">
-              {offline}
+              {hostName
+                ? t('bots.slack.problem.offline', 'Orca can’t reach {{host}}.', { host: hostName })
+                : t('bots.errors.generic', 'Something went wrong. Try again.')}
             </p>
           ) : null}
         </DialogHeader>
@@ -135,11 +134,9 @@ function ConnectSteps({
                   ? t('bots.github.connectAccount.denied', 'The sign-in was cancelled on GitHub.')
                   : view.reason === 'notSaved'
                     ? t('bots.github.connectAccount.notSaved', 'Orca couldn’t save the account.')
-                    : view.reason === 'offline'
-                      ? offline
-                      : view.reason === 'unclear'
-                        ? t('bots.errors.generic', 'Something went wrong. Try again.')
-                        : t('bots.github.connectAccount.failed', 'GitHub couldn’t be reached.')}
+                    : view.reason === 'unclear'
+                      ? t('bots.errors.generic', 'Something went wrong. Try again.')
+                      : t('bots.github.connectAccount.failed', 'GitHub couldn’t be reached.')}
             </span>
           </DialogDescription>
         ) : (

@@ -150,10 +150,7 @@ it('connects nothing once the account was taken off, the bot deleted, Orca signe
   await writeFile(join(dir, 'ranger.enc'), Buffer.from([0, 1, 2]))
   expect((await accounts.byBot()).get('ranger')).toBeNull()
   expect((await accounts.byBot()).get('scout')?.login).toBe('acme-bot')
-  const yes = await signedIn()
-  expect(await connects.use(yes)).toEqual({ connected: true })
-  // Looked up after a lost answer.
-  expect(await connects.state(yes)).toEqual({ kind: 'connected' })
+  expect(await connects.use(await signedIn())).toEqual({ connected: true })
   expect([...(await accounts.byBot()).keys()].sort()).toEqual(['ranger', 'scout'])
   connects.drop('ranger')
   await accounts.disconnect('ranger')

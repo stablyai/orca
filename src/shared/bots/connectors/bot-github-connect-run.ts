@@ -11,12 +11,8 @@ const ASK_HOST_EVERY_MS = 1_500
 // How long GitHub's codes last.
 const CODE_LASTS_MS = 15 * 60_000
 
-/** The bot's computer couldn't be asked, or its answer got lost; any other failure is its refusal. */
-export class BotHostOutOfReach extends Error {
-  constructor(readonly wasSent: boolean) {
-    super('host_out_of_reach')
-  }
-}
+/** The request never left, so the bot's computer did nothing. */
+export class BotRequestUnsent extends Error {}
 
 export type BotGitHubConnectCalls = {
   start: () => Promise<BotGitHubConnectStart>
@@ -26,12 +22,12 @@ export type BotGitHubConnectCalls = {
 }
 
 /** `unclear`: the computer didn't say why. */
-type EndReason = 'expired' | 'denied' | 'failed' | 'notSaved' | 'offline' | 'unclear'
+type EndReason = 'expired' | 'denied' | 'failed' | 'notSaved' | 'unclear'
 
 export type BotGitHubConnectView =
   | { kind: 'starting' }
   | { kind: 'code'; userCode: string }
-  /** `unsent`: the yes never reached the bot's computer, and can be said again. */
+  /** `unsent`: the yes never left, and can be said again. */
   | { kind: 'signed-in'; login: string; using: boolean; unsent?: true }
   | { kind: 'connected' }
   | { kind: 'ended'; reason: EndReason }
@@ -67,7 +63,7 @@ export class BotGitHubConnectRun {
       this.show({ kind: 'code', userCode })
       this.askSoon(connectId, round)
     } catch (error) {
-      this.end(round, error instanceof BotHostOutOfReach ? 'offline' : 'failed')
+      this.end(round, error instanceof BotRequestUnsent ? 'unclear' : 'failed')
     }
   }
 
@@ -78,43 +74,24 @@ export class BotGitHubConnectRun {
     }
     this.connectId = null
     this.show({ kind: 'signed-in', login, using: true })
-    const view = await this.calls.use(connectId).then(
-      ({ connected, reason = 'unclear' as const }): BotGitHubConnectView =>
-        connected ? { kind: 'connected' } : { kind: 'ended', reason },
-      (error: unknown) =>
-        error instanceof BotHostOutOfReach && !error.wasSent
-          ? { kind: 'signed-in' as const, login, using: false, unsent: true as const }
-          : this.outcome(connectId, round)
-    )
-    if (view.kind !== 'signed-in') {
-      this.mayHaveChanged()
+    const answer = await this.calls
+      .use(connectId)
+      .catch((error: unknown): BotGitHubConnectUsed | null =>
+        error instanceof BotRequestUnsent ? null : { connected: false }
+      )
+    if (!answer) {
+      if (round === this.round) {
+        this.connectId = connectId
+        this.show({ kind: 'signed-in', login, using: false, unsent: true })
+      }
+      return
     }
+    // Without an answer only the bot's page can say, so that is read again.
+    this.mayHaveChanged()
+    const { connected, reason = 'unclear' } = answer
     if (round === this.round) {
-      this.connectId = view.kind === 'signed-in' ? connectId : null
-      this.show(view)
+      this.show(connected ? { kind: 'connected' } : { kind: 'ended', reason })
     }
-  }
-
-  /** Of a yes whose answer is missing: looked up, as only the person may say it again. */
-  private async outcome(connectId: string, round: number): Promise<BotGitHubConnectView> {
-    const until = Date.now() + CODE_LASTS_MS
-    while (round === this.round && Date.now() < until) {
-      const state = await this.calls
-        .state(connectId)
-        .catch((error: unknown) => (error instanceof BotHostOutOfReach ? null : undefined))
-      if (state?.kind === 'signed-in') {
-        return { ...state, using: false }
-      }
-      if (state?.kind === 'connected' || (state?.kind === 'ended' && state.reason === 'notSaved')) {
-        return state
-      }
-      if (state !== null) {
-        break
-      }
-      await new Promise((resolve) => setTimeout(resolve, ASK_HOST_EVERY_MS))
-    }
-    // A computer that started again, or an older one, no longer knows it.
-    return { kind: 'ended', reason: 'unclear' }
   }
 
   /** Closed or started again: a code nobody confirmed connects nothing. */
@@ -144,10 +121,10 @@ export class BotGitHubConnectRun {
     }
     if (state.kind === 'waiting') {
       this.askSoon(connectId, round)
-    } else if (state.kind === 'ended') {
-      this.end(round, state.reason)
+    } else if (state.kind === 'signed-in') {
+      this.show({ ...state, using: false })
     } else {
-      this.show(state.kind === 'signed-in' ? { ...state, using: false } : state)
+      this.end(round, state.reason)
     }
   }
 
