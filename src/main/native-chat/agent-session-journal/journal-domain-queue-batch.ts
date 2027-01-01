@@ -28,6 +28,7 @@ import type { JournalSubmissionInput } from './journal-store-contracts'
 import type { JournalWriterOperation, JournalWriterTarget } from './writing/journal-writer-command'
 import type { JournalWriterHostFacts } from './writing/journal-writer-host-facts'
 import { writeJournalDomainQueueReopenMark } from './queued-messages/journal-domain-queue-reopen-mark'
+import { applyJournalDomainControlCommand } from './writing/journal-domain-control-command'
 import { queueSplitHold } from './queued-messages/queued-message-split-hold'
 import { pausesAtUsageLimit, queuePauseHolding } from './queued-messages/queued-message-pause'
 import { visibleResumableQueuePause } from './queued-messages/queued-message-pause-visible'
@@ -192,7 +193,10 @@ export function admitJournalQueueBatch(
     if (!failed) {
       refuseBatch(block)
     }
-    return { retry, rows, fence, resume: pauses.length > 0 }
+    if (pauses.length > 0) {
+      applyJournalDomainControlCommand(db, target, { kind: 'queue-resume', fence }, facts, savedAt)
+    }
+    return { retry, rows }
   }
   const compatible = queueBatchCompatibility(
     rows.map(({ card }) => (card.state === 'returned' ? requeuedCard(card, retry) : card)),

@@ -101,15 +101,6 @@ export async function runJournalSqlCommand(
           ? admitJournalQueueBatch(db, target, operation, command.facts, savedAt)
           : undefined
       if (batch && 'retry' in batch) {
-        if (batch.resume) {
-          applyJournalDomainControlCommand(
-            db,
-            target,
-            { kind: 'queue-resume', fence: batch.fence },
-            command.facts,
-            savedAt
-          )
-        }
         const result = applyJournalDomainQueueCommand(
           db,
           stateDirectory,

@@ -1,4 +1,3 @@
-import type { QueueRequeue } from '../queued-messages/queued-message-table'
 import type { JournalForkInstall } from '../forks/journal-fork-stages'
 import type { JournalSendAdmission } from '../journal-send-admission'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
@@ -14,7 +13,7 @@ import type {
   JournalStopEvent
 } from '../durable-rows/journal-row-schema'
 import type { JournalReplacementItem } from '../context-epochs/journal-epoch-replacement'
-import type { QueuedMessageHoldReason } from '../queued-messages/queued-message-table'
+import type { QueuedMessageHoldReason, QueueRequeue } from '../queued-messages/queued-message-table'
 import type { JournalQueueReopenCause } from '../queued-messages/queued-message-pause-marks'
 import type { AgentJournalDispatchRejection } from '#shared/agent-session/failures/agent-session-failure-words'
 import type { JournalSubmissionSelector } from '../submissions/journal-submission-selector'
