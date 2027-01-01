@@ -8,7 +8,6 @@ import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
   getOptionalPositiveIntegerFlag,
-  getOptionalStringFlag,
   getPresentNonBlankRepeatedStringFlag,
   getPresentStringFlag,
   getRequiredStringFlag
@@ -138,7 +137,7 @@ async function linkRefArg(ref: string, cwd: string): Promise<string> {
 export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
   'bot item add': async (ctx) => {
     const { flags, cwd } = ctx
-    const status = getOptionalStringFlag(flags, 'status')
+    const status = getPresentStringFlag(flags, 'status')
     const links = await Promise.all(
       getPresentNonBlankRepeatedStringFlag(flags, 'link').map((ref) => linkRefArg(ref, cwd))
     )
@@ -154,7 +153,7 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
   },
   'bot item set': async (ctx) => {
     const { flags, cwd } = ctx
-    const status = getOptionalStringFlag(flags, 'status')
+    const status = getPresentStringFlag(flags, 'status')
     const expectedVersion = getOptionalPositiveIntegerFlag(flags, 'expected-version')
     if (flags.has('expected-version') && expectedVersion === undefined) {
       throw new RuntimeClientError(
@@ -167,7 +166,7 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
     await write(ctx, 'bots.items.set', {
       item: itemId(flags),
       ...(expectedVersion === undefined ? {} : { expectedVersion }),
-      ...optional('title', getOptionalStringFlag(flags, 'title')),
+      ...optional('title', getPresentStringFlag(flags, 'title')),
       ...optional('description', await readTextOrFileFlag(flags, cwd, 'description', false)),
       ...optional('doneMeans', await readTextOrFileFlag(flags, cwd, 'done-means', false)),
       ...(status ? { status: statusFlag(status) } : {}),
@@ -233,9 +232,9 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
   'bot item list': async ({ flags, client, cwd, json }) => {
     const selector = getPresentStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined
-    const status = getOptionalStringFlag(flags, 'status')
+    const status = getPresentStringFlag(flags, 'status')
     const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
-    const link = getOptionalStringFlag(flags, 'link')
+    const link = getPresentStringFlag(flags, 'link')
     const result = await callBots(client, 'bots.items.list', {
       ...callerChat(),
       ...(botId ? { botId } : {}),
@@ -243,11 +242,11 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
       ...(flags.has('all') ? { all: true } : {}),
       ...(flags.has('here') ? { here: true } : {}),
       ...(flags.has('everyone') ? { everyone: true } : {}),
-      ...optional('chat', getOptionalStringFlag(flags, 'chat')),
+      ...optional('chat', getPresentStringFlag(flags, 'chat')),
       ...optional('link', link),
       ...optional('linkPath', link && linkFilePath(link, cwd)),
       ...(limit !== undefined ? { limit } : {}),
-      ...optional('cursor', getOptionalStringFlag(flags, 'cursor'))
+      ...optional('cursor', getPresentStringFlag(flags, 'cursor'))
     })
     print(result, json, (value) => formatBotItemList(value, Date.now()))
   },
@@ -255,7 +254,7 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
     const result = await callBots(client, 'bots.items.show', {
       ...callerChat(),
       item: itemId(flags),
-      ...optional('after', getOptionalStringFlag(flags, 'after'))
+      ...optional('after', getPresentStringFlag(flags, 'after'))
     })
     // `item:<n>` opens on the chat's own computer, where another computer's number is another item.
     const localId = tryReadMetadata(client.userDataPath)?.runtimeId
