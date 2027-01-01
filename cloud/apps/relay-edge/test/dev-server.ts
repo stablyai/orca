@@ -1,6 +1,7 @@
 // What the local suites need to start wrangler dev. .dev.vars is one file per checkout and overrides
 // wrangler's own vars, so one left behind misconfigures the next suite, and two suites that write
 // it must not run at once in one checkout.
+import type { ChildProcess } from 'node:child_process'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type AddressInfo } from 'node:net'
 
@@ -26,6 +27,29 @@ export function writeDevVars(lines: string[]): () => void {
   process.once('SIGTERM', () => process.exit(143))
   writeFileSync(DEV_VARS, lines.join('\n'))
   return undo
+}
+
+// Linux and macOS only, like the suites: they spawn `npx` without a shell, which Windows cannot.
+// For a `detached` child: ends its whole group (npx, perhaps a shell, wrangler), now or when the suite stops early.
+export function groupStop(child: ChildProcess): () => void {
+  let stopped = false
+  const stop = () => {
+    if (stopped) {
+      return
+    }
+    stopped = true
+    try {
+      process.kill(-child.pid!, 'SIGTERM')
+    } catch {
+      // Already gone.
+    }
+  }
+  // Once, and no later than the leader's end: after that the group's id could become another process's.
+  child.once('exit', stop)
+  process.once('exit', stop)
+  process.once('SIGINT', () => process.exit(130))
+  process.once('SIGTERM', () => process.exit(143))
+  return stop
 }
 
 export async function freePort(): Promise<number> {

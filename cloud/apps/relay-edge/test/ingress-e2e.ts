@@ -25,7 +25,7 @@ import {
   type Account,
   type Host
 } from './relay-clients'
-import { freePort, writeDevVars } from './dev-server'
+import { freePort, groupStop, writeDevVars } from './dev-server'
 
 const EDGE_PORT = await freePort()
 const PROXY_PORT = 8443
@@ -48,6 +48,9 @@ if (!process.env.INGRESS_E2E_DIR) {
     stdio: 'inherit',
     env: { ...process.env, INGRESS_E2E_DIR: dir, NODE_EXTRA_CA_CERTS: join(dir, 'cert.pem') }
   })
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+    process.on(signal, () => child.kill(signal))
+  }
   child.on('exit', (code) => {
     rmSync(dir, { recursive: true, force: true })
     process.exit(code ?? 1)
@@ -89,6 +92,7 @@ function startProxy(port: number, secret: string): { child: ChildProcess; log: (
     },
     stdio: ['ignore', 'pipe', 'pipe']
   })
+  process.once('exit', () => child.kill('SIGKILL'))
   let out = ''
   child.stdout?.on('data', (d) => (out += d))
   child.stderr?.on('data', (d) => (out += d))
@@ -127,8 +131,9 @@ async function main(): Promise<void> {
     'npx',
     ['wrangler', 'dev', '--port', String(EDGE_PORT), '--ip', '127.0.0.1', '--persist-to', stateDir, '--local-protocol', 'https',
       '--https-key-path', join(DIR, 'key.pem'), '--https-cert-path', join(DIR, 'cert.pem')],
-    { cwd: new URL('..', import.meta.url).pathname, stdio: ['ignore', 'pipe', 'pipe'] }
+    { cwd: new URL('..', import.meta.url).pathname, stdio: ['ignore', 'pipe', 'pipe'], detached: true }
   )
+  const stopDev = groupStop(dev)
   let devLog = ''
   dev.stdout?.on('data', (d) => (devLog += d))
   dev.stderr?.on('data', (d) => (devLog += d))
@@ -148,7 +153,7 @@ async function main(): Promise<void> {
     restoreDevVars()
     proxy.child.kill('SIGKILL')
     wrong.child.kill('SIGKILL')
-    dev.kill('SIGINT')
+    stopDev()
     jwks.close()
     await sleep(500)
     rmSync(stateDir, { recursive: true, force: true })
