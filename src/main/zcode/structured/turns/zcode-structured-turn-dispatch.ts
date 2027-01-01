@@ -129,6 +129,7 @@ async function prepareZcodeTurn(
   body: StructuredAgentSessionDispatchInput['body']
 ) {
   const { connection, providerSessionId, workspacePath, dispatch, options } = input
+  const context = input.instructions?.signal
   const { content, attachments } = await formatZcodeUserMessage(body)
   const workspace = { workspaceKey: `local:${workspacePath}`, workspacePath }
   const useV4 = options.modes.needsPlanSync
@@ -143,7 +144,7 @@ async function prepareZcodeTurn(
           signal: dispatch.signal
         })
       : []
-  return { content, attachments, workspace, useV4, staged }
+  return { body, context, providerSessionId, content, attachments, workspace, useV4, staged }
 }
 
 function sendZcodeTurn(
@@ -208,6 +209,7 @@ function sendZcodeTurn(
 async function admitZcodeTurn(input: ZcodeTurn, identity: ZcodeInputIdentity) {
   const { connection, lane, dispatch, options, modeWrites } = input
   let body = dispatch.body
+  let previous: Awaited<ReturnType<typeof prepareZcodeTurn>> | undefined
   for (let attempt = 0; attempt < 8; attempt += 1) {
     // Wait outside host ordering until a matching event or reply confirms the first input.
     const pending = input.instructions?.pendingBefore(identity)
@@ -216,8 +218,15 @@ async function admitZcodeTurn(input: ZcodeTurn, identity: ZcodeInputIdentity) {
     }
     throwIfSignalAborted(dispatch.signal)
     assertLiveInputTurn(dispatch.liveTurnId, lane.openTurnId)
-    const context = input.instructions?.signal
-    const prepared = await beforeSending(dispatch.signal, prepareZcodeTurn(input, body))
+    const prepared =
+      previous?.body === body &&
+      previous.useV4 === options.modes.needsPlanSync &&
+      previous.context === input.instructions?.signal &&
+      previous.providerSessionId === input.providerSessionId
+        ? previous
+        : await beforeSending(dispatch.signal, prepareZcodeTurn(input, body))
+    previous = prepared
+    const { context } = prepared
     const writing = connection.pendingWrite
     if (writing) {
       const { signal } = dispatch
