@@ -36,9 +36,6 @@ export class RuntimeClientError extends Error {
   }
 }
 
-/** Local runtime metadata is absent or its process has exited. */
-export class RuntimeNotRunningError extends RuntimeClientError {}
-
 /** The dial failed before the host answered the handshake, so the request was never sent. */
 export class RuntimeNeverConnectedError extends RuntimeClientError {}
 

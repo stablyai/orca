@@ -71,12 +71,6 @@ async function loadLocalRuntimeClient(): Promise<RuntimeClient> {
   return new (await loadRuntimeClientClass())(undefined, undefined, null, null)
 }
 
-async function isLocalRuntimeStopped(): Promise<boolean> {
-  const client = await loadLocalRuntimeClient()
-  const { result } = await client.getCliStatus()
-  return !result.app.running && !result.app.restarting && !result.runtime.reachable
-}
-
 export async function runCliMain(
   argv: string[],
   cwd: string,
@@ -159,13 +153,8 @@ export async function runCliMain(
     configureExecutable?.(parsed.commandPath)
     const commandSpec = findCommandSpec(COMMAND_SPECS, parsed.commandPath)
     // A local client only: the token names a session on this host.
-    const command = parsed.commandPath.join(' ')
-    await adoptSessionToolCaller(
-      process.env,
-      async (token) => tradeSessionToolToken(await loadLocalRuntimeClient(), token),
-      command === 'profile state exports' || command === 'profile state rollback'
-        ? isLocalRuntimeStopped
-        : undefined
+    await adoptSessionToolCaller(process.env, async (token) =>
+      tradeSessionToolToken(await loadLocalRuntimeClient(), token)
     )
     // Every client below uses the default profile; a foreign pane handle must not reach it.
     if (process.env.ORCA_TERMINAL_HANDLE) {

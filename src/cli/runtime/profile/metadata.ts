@@ -7,8 +7,7 @@ import {
   type RuntimeMetadata
 } from '#shared/remote-runtime/bootstrap/runtime-bootstrap'
 import { runtimeAccessDeniedError } from '../connection/runtime-access-denied'
-import { isFileMissing } from '#shared/errors/errno-code'
-import { RuntimeClientError, RuntimeNotRunningError } from '../connection/types'
+import { RuntimeClientError } from '../connection/types'
 
 export function readMetadata(userDataPath: string): RuntimeMetadata {
   const metadataPath = getRuntimeMetadataPath(userDataPath)
@@ -27,10 +26,9 @@ export function readMetadata(userDataPath: string): RuntimeMetadata {
       throw error
     }
     const denied = error instanceof Error ? runtimeAccessDeniedError(error, metadataPath) : null
-    const Unavailable = isFileMissing(error) ? RuntimeNotRunningError : RuntimeClientError
     throw (
       denied ??
-      new Unavailable(
+      new RuntimeClientError(
         'runtime_unavailable',
         `Could not read Orca runtime metadata at ${metadataPath}.`,
         { requestSent: false }

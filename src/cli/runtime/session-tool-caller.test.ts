@@ -1,9 +1,7 @@
 import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { sharedToolProcessSessionEnv } from '../../main/runtime/agent-session/environment/shared-tool-process-session-env'
-import { runCliMain } from '../cli-main'
+import { describe, expect, it } from 'vitest'
 import { adoptSessionToolCaller } from './session-tool-caller'
 
 // A shared tool process keeps the identity of whichever chat started it.
@@ -230,81 +228,5 @@ describe('adoptSessionToolCaller', () => {
       await chmod(lockedFile, 0o600).catch(() => undefined)
       await rm(appDataDir, { recursive: true, force: true })
     }
-  })
-})
-
-describe('profile recovery from a shared tool process', () => {
-  const env = process.env
-  const exitCode = process.exitCode
-  let root: string
-  let tools: Record<string, string | null>
-
-  beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), 'orca-offline-caller-'))
-    tools = sharedToolProcessSessionEnv(
-      {
-        ORCA_AGENT_SESSION_ID: 'chat',
-        ORCA_STRUCTURED_SESSION: '1',
-        ORCA_USER_DATA_PATH: root
-      },
-      'session-token'
-    ).tools
-    process.env = {
-      ORCA_BACKGROUND_LAUNCH: '1',
-      HERMES_HOME: root,
-      HERMES_SESSION_ID: 'chat',
-      ...Object.fromEntries(
-        Object.entries(tools).filter((entry): entry is [string, string] => entry[1] !== null)
-      )
-    }
-    await mkdir(join(root, 'profiles', 'demo'), { recursive: true })
-    await writeFile(
-      join(root, 'orca-profile-index.json'),
-      JSON.stringify({
-        activeProfileId: 'demo',
-        profiles: [{ id: 'demo' }]
-      })
-    )
-  })
-
-  afterEach(async () => {
-    process.env = env
-    process.exitCode = exitCode
-    await rm(root, { recursive: true, force: true })
-  })
-
-  async function run(...args: string[]) {
-    using output = vi.spyOn(console, 'log').mockImplementation(() => {})
-    await runCliMain([...args, '--json'], root)
-    return JSON.parse(String(output.mock.calls.at(-1)?.[0])) as unknown
-  }
-
-  it('lists and restores a profile after the chat runtime has stopped', async () => {
-    expect(await run('profile', 'state', 'exports')).toMatchObject({
-      ok: true,
-      result: { profileId: 'demo' }
-    })
-    await writeFile(join(root, 'profiles', 'demo', 'orca-data.json'), '{"settings":{}}')
-    expect(await run('profile', 'state', 'rollback', '--current-json')).toMatchObject({
-      ok: true,
-      result: { profileId: 'demo', storage: 'json' }
-    })
-  })
-
-  it('still refuses ordinary commands without a confirmed caller', async () => {
-    expect(await run('status')).toMatchObject({
-      ok: false,
-      error: { code: 'session_tool_caller_unavailable' }
-    })
-  })
-
-  it('recovers the published profile even when the shared process inherited a different one', async () => {
-    await mkdir(join(root, 'orca-sessions'))
-    await writeFile(join(root, 'orca-sessions', 'chat.json'), JSON.stringify(tools))
-    process.env.ORCA_USER_DATA_PATH = join(root, 'other')
-    expect(await run('profile', 'state', 'exports')).toMatchObject({
-      ok: true,
-      result: { dataFile: join(root, 'profiles', 'demo', 'orca-data.json') }
-    })
   })
 })
