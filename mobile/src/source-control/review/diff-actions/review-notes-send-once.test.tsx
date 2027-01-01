@@ -2,8 +2,13 @@ import { useReducer, useState } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { DiffComment } from '#shared/file-review/diff-comment-types'
-import { createFakeRpcClient } from '../../../mobile-web-shell/test-support/bridge-host-test-fakes'
+import { formatDiffComments } from '#shared/file-review/diff-comments-format'
+import {
+  createFakeRpcClient,
+  rpcSuccess
+} from '../../../mobile-web-shell/test-support/bridge-host-test-fakes'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
+import { markRpcDeliveryUnknown } from '../../../transport/rpc/rpc-delivery-ambiguity'
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
 import type { ReviewScreenState } from '../diff-state/mobile-diff-review-screen-model'
 import { updateMobileDiffComment } from '../review-notes/mobile-diff-comment-edit'
@@ -118,7 +123,9 @@ function renderSendActions({
     saved,
     edit: (id: string, body: string) => edit(id, body),
     send: (terminal: string, comments: readonly DiffComment[]) =>
-      actions.sendPromptToTerminal(terminal, comments),
+      actions.sendNotes({ id: terminal, terminal, title: terminal }, comments),
+    sendToChat: (sessionId: string, comments: readonly DiffComment[]) =>
+      actions.sendNotes({ id: sessionId, sessionId, title: 'Chat', agent: 'claude' }, comments),
     launch: (comments: readonly DiffComment[]) => actions.createTerminalAndSend(comments)
   }
 }
@@ -144,6 +151,7 @@ it('sends each note once while a send waits, and lets a failed one go again', as
       terminal: 't1',
       text: 'File: a.ts\nLine: 1\nUser comment: "first"',
       enter: true,
+      interactivePromptSeen: null,
       clientWriteId: expect.any(String)
     }
   ]
@@ -153,6 +161,7 @@ it('sends each note once while a send waits, and lets a failed one go again', as
       terminal: 't1',
       text: 'File: a.ts\nLine: 1\nUser comment: "second"',
       enter: true,
+      interactivePromptSeen: null,
       clientWriteId: expect.any(String)
     }
   ]
@@ -175,6 +184,49 @@ it('never types the noted code, which a shell would run, and still marks the not
     text: 'File: a.ts\nLine: 1\nUser comment: "first"'
   })
   await act(async () => client.requests[0].resolve(ACCEPTED))
+  expect(saved.map(sentIds)).toEqual([['first']])
+})
+
+it('gives a chat the note with its code once, though the answers were lost and it is sent again', async () => {
+  const noted = { ...note('first'), selectedText: 'const rate = 1.19' }
+  const { client, saved, sendToChat } = renderSendActions({ comments: [noted] })
+  const sends = () => client.requests.filter(({ method }) => method === 'agentSession.send')
+  const replies: Record<string, unknown> = {
+    'agentSession.history': { ok: true, page: { fence: 3 } }
+  }
+  const sendNoted = async () => {
+    const before = client.requests.length
+    await act(async () => {
+      void sendToChat('s1', [noted])
+    })
+    await act(async () =>
+      client.requests
+        .slice(before)
+        .forEach(({ method, resolve }) => resolve(rpcSuccess('r', replies[method] ?? {})))
+    )
+  }
+  await sendNoted()
+  await act(async () => sends()[0].reject(markRpcDeliveryUnknown(new Error('Lost'))))
+  await act(async () => sends()[1].reject(markRpcDeliveryUnknown(new Error('Lost'))))
+  expect(sends()[0].args[1]).toMatchObject({
+    envelope: { sessionId: 's1', expectedRuntimeFence: 3 },
+    body: { blocks: [{ text: formatDiffComments([noted]) }] }
+  })
+  expect(saved).toEqual([])
+
+  // The host refuses a known id that now asks to wait in the queue.
+  replies['status.get'] = { capabilities: ['agent-session.queued-messages.v2'] }
+  replies['agentSession.options'] = { steering: 'queue' }
+  await sendNoted()
+  expect(sends()).toHaveLength(3)
+  expect(sends()[1].args[1]).toEqual(sends()[0].args[1])
+  expect(sends()[2].args[1]).toEqual(sends()[0].args[1])
+
+  await act(async () =>
+    sends()[2].resolve(
+      rpcSuccess('r', { ok: true, value: { clientMessageId: 'm', submission: {} } })
+    )
+  )
   expect(saved.map(sentIds)).toEqual([['first']])
 })
 

@@ -15,8 +15,8 @@ import { readJournalTurnOpenerRows } from '../agent-session-journal/items/journa
 export type StructuredAgentSessionTurnContextPlan = {
   /** Goes ahead of the person's words, before any automation results. */
   text: string
-  /** The changed standing instructions in `text`, and `text` without them. */
-  standing?: { text: string; rest: string }
+  /** The changed standing instructions in `text` (SOUL.md, Orca's rules), and `text` without them. */
+  standing?: { text?: string; rules?: string; rest: string }
   /** A row for the turn, if any; written, like `given`, only once the agent took the turn. */
   note?: AgentJournalPlainStatusItem
   /** The row's own id, for a note the chat gets once; absent, the row is this turn's. */
@@ -97,6 +97,13 @@ export type StructuredAgentSessionTurnContext = {
     message: AgentJournalMessageItem,
     joins: boolean
   ) => Promise<{ text: string; given: () => void } | null>
+  /** How to answer agent mail, for mail to a chat not known to hold it in this `context`
+   *  (`agentSessionInstructionsContext`). Rides on a running turn too. Null adds nothing. */
+  mailRule?: (
+    sessionId: string,
+    message: AgentJournalMessageItem,
+    chat: { agent: string | undefined; context: string }
+  ) => { text: string; given: () => void } | null
   /** A person's message started a turn, whether or not it carries the plan (attachments don't). */
   handedOver?: (sessionId: string, message: AgentJournalMessageItem) => void
   /** Releases host-scoped background watchers and timers on runtime teardown. */

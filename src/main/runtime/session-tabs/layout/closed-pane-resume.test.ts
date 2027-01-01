@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { isTerminalPanePlaced } from '../../../ipc/pty/pane/terminal-pane-status-lifecycle'
+import { isTerminalPanePlaced } from '../../../pty/pane/terminal-pane-status-lifecycle'
 import { agentHookRuntimeDeps } from '../../../agent-hooks/runtime/agent-hook-runtime-deps'
 import { AgentHookServer, agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import {

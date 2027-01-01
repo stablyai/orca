@@ -1,10 +1,10 @@
 import { useEffect } from 'react'
 import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
 import { keybindingMatchesAction } from '#shared/keybindings/matching'
+import type { KeybindingInput } from '#shared/keybindings/types'
 import { isTerminalLeafId, makePaneKey } from '#shared/workspace-layout/stable-pane-id'
-import { createKeyboardDoubleTapReader } from '@/hooks/app-commands/keyboard-double-tap-reader'
+import { listenForAppShortcuts } from '@/hooks/app-commands/keyboard-double-tap-reader'
 import { getKeybindingContext } from '@/lib/app-commands/app-command-input'
-import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { textFieldClaimsActionKey } from '@/lib/keyboard/text-field-shortcut-policy'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
@@ -17,8 +17,6 @@ import { plainTerminalKey } from './plain-terminal-threads'
 import { useUnifiedThreads, type UnifiedThreadActions } from './unified-threads-store'
 
 const ACTION = 'thread.markAsDone'
-// The list and host see the same keydown. The reader counts each event once.
-const doubleTap = createKeyboardDoubleTapReader()
 
 // The list may be folded or paused. Check the focused surface against the live front tab.
 function activeThread(target: Element): string | undefined {
@@ -60,6 +58,7 @@ function activeThread(target: Element): string | undefined {
 /** Only the list supplies its focus-preserving archive action. Never fall back from a row to a tab. */
 export function handleThreadDoneShortcut(
   event: KeyboardEvent,
+  input: KeybindingInput,
   archiveRow?: UnifiedThreadActions['archive']
 ): void {
   const { target } = event
@@ -67,8 +66,6 @@ export function handleThreadDoneShortcut(
   if (!keybindings?.[ACTION]?.length) {
     return
   }
-  const detected = doubleTap.readKeyDown(event)
-  const input = detected ? { doubleTapModifier: detected.modifier } : event
   if (
     event.defaultPrevented ||
     event.isComposing ||
@@ -110,21 +107,5 @@ export function handleThreadDoneShortcut(
 
 /** The host outlives the list, so the active pane's shortcut works with the sidebar closed. */
 export function useActiveThreadDoneShortcut(): void {
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent): void => handleThreadDoneShortcut(event)
-    const onKeyUp = (event: KeyboardEvent): void => {
-      if (useAppStore.getState().keybindings?.[ACTION]?.length) {
-        doubleTap.readKeyUp(event)
-      }
-    }
-    addAppKeyListener('keydown', onKeyDown)
-    addAppKeyListener('keyup', onKeyUp)
-    window.addEventListener('blur', doubleTap.reset)
-    return () => {
-      removeAppKeyListener('keydown', onKeyDown)
-      removeAppKeyListener('keyup', onKeyUp)
-      window.removeEventListener('blur', doubleTap.reset)
-      doubleTap.reset()
-    }
-  }, [])
+  useEffect(() => listenForAppShortcuts(handleThreadDoneShortcut), [])
 }
