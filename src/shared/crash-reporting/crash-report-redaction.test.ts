@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { containsSecretLike } from './contains-secret-like'
 import { redactSecretLike, sanitizeCrashReportString } from './crash-report-redaction'
+import { formatUncapturedCrashReportText } from './crash-reporting'
 
 it('redacts env-style secret assignments whose key word has a prefix', () => {
   expect(
@@ -497,6 +498,62 @@ it('redacts a password after a Chinese, Japanese or Korean label or a fullwidth 
 it('leaves prose about passwords alone when no colon or equals sign follows the label', () => {
   const prose = '忘记密码后页面卡死，密码错误。パスワードを忘れた。비밀번호 오류'
   expect(sanitizeCrashReportString(prose)).toBe(prose)
+})
+
+function sentNotes(notes: string): string | undefined {
+  const report = formatUncapturedCrashReportText(
+    {
+      reportSource: 'help_menu',
+      createdAt: '2027-01-01T00:00:00.000Z',
+      appVersion: '0.0.0',
+      platform: 'darwin',
+      osRelease: '0',
+      arch: 'arm64',
+      electronVersion: '0',
+      chromeVersion: '0'
+    },
+    notes
+  )
+  return /--- begin user notes ---\n {2}(.*)\n--- end user notes ---/.exec(report)?.[1]
+}
+
+it('keeps prose after a path that ends at CJK punctuation, but no file name, profile name or password', () => {
+  for (const [notes, expected] of [
+    ['打开/Users/ada/app，点击后卡死。', '打开[redacted-path]，点击后卡死。'],
+    ['/Users/ada/app、APIキー画面で固まる', '[redacted-path]、APIキー画面で固まる'],
+    ['/Users/ada/app、入力トークン：1200で停止', '[redacted-path]、入力トークン：1200で停止'],
+    ['/Users/ada/app，암호화 설정 화면에서 멈춤', '[redacted-path]，암호화 설정 화면에서 멈춤'],
+    ['（C:/Users/ada/app）を開いて、固まる', '（[redacted-path]）を開いて、固まる'],
+    ['打开 ~/a.png，password: demo-not-real x', '打开 [redacted-path] x'],
+    ['密码：x)/Users/ada/app，点击)demo-x1', '密码=[redacted]'],
+    [
+      '打开 /Users/ada/a.png，password: demo-not-real x',
+      '打开 [redacted-path]，password=[redacted] x'
+    ]
+  ]) {
+    expect(sentNotes(notes)).toBe(expected)
+  }
+
+  const token = 'a1b2c3d4e5f6g7h8i9j0'
+  for (const path of [
+    '/Users/ada/合同，终稿.pdf',
+    '/Users/ada/合同，终稿/a.txt',
+    '/Users/张三，李四',
+    'C:\\Users\\张三，李四',
+    'C:/Users/张\\ 三，李四',
+    '/tmp/a%2FUsers%2F张三，李四',
+    '/tmp/a\\u002fUsers\\u002f张三，李四',
+    '/Users/ada/a.png，password：demo，not-real',
+    '/Users/ada/a.png，密码是demo-x1，点击',
+    '/Users/ada/a.png、APIキーはdemo-x1です',
+    '/Users/ada/a.png，API키는demo-x1',
+    '/Users/ada/a.png，암호는demo-x1',
+    '/Users/ada/a.png，토큰:1200-demo',
+    '/Users/ada/a.png、トークン：1200、パスワード：demo-x1',
+    `/Users/ada/a.png，xghp_${token}`
+  ]) {
+    expect(sentNotes(`打开 ${path} x`)).toBe('打开 [redacted-path] x')
+  }
 })
 
 it('redacts Google and Gemini API keys without touching lookalikes', () => {

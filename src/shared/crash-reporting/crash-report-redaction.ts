@@ -39,11 +39,11 @@ const BARE_SECRET_VALUE = new RegExp(String.raw`(?!${NEXT_SECRET}\s*[^=,;&\s])[^
 const CJK_LABEL_QUOTE = String.raw`(?:\\?["']|[\u201d\u2019\u300d\u300f])?`
 const CJK_KEY_END = String.raw`${CJK_LABEL_QUOTE}(?:\s*[:=\uff1a\uff1d])+`
 // Fullwidth punctuation ends a value only before CJK text, a space or the end; a password may hold it.
-const CJK_VALUE_END = String.raw`[\uff0c\u3002\uff1b\u3001\uff01\uff1f\u2026\uff08\uff09\u201d\u2019\u300d\u300f](?:[\s\u3040-\u9fff\uac00-\ud7a3]|$)`
+export const CJK_VALUE_END = String.raw`[\uff0c\u3002\uff1b\u3001\uff01\uff1f\u2026\uff08\uff09\u201d\u2019\u300d\u300f](?:[\s\u3040-\u9fff\uac00-\ud7a3]|$)`
 // A short number after the ja or ko word for token is a usage count, not a credential.
 const CJK_TOKEN_COUNT = String.raw`\s*\d{1,5}(?:[\s,;\u3040-\u9fff\uac00-\ud7a3]|${CJK_VALUE_END}|$)`
 // Orca's own zh, zh-Hant, ja and ko words for password, passphrase and token, and the Chinese ones for key.
-const CJK_SECRET_WORD = String.raw`(?:\u5bc6[\u7801\u78bc\u94a5\u9470]|\u91d1\u9470|\u53e3\u4ee4|\u4ee4\u724c|\u6b0a\u6756|\u30d1\u30b9(?:\u30ef\u30fc\u30c9|\u30d5\u30ec\u30fc\u30ba)|\ube44\ubc00\ubc88\ud638|\uc554\ud638(?:\s?\ubb38\uad6c)?|(?:\u30c8\u30fc\u30af\u30f3|\ud1a0\ud070)(?!${CJK_KEY_END}${CJK_TOKEN_COUNT}))`
+export const CJK_SECRET_WORD = String.raw`(?:\u5bc6[\u7801\u78bc\u94a5\u9470]|\u91d1\u9470|\u53e3\u4ee4|\u4ee4\u724c|\u6b0a\u6756|\u30d1\u30b9(?:\u30ef\u30fc\u30c9|\u30d5\u30ec\u30fc\u30ba)|\ube44\ubc00\ubc88\ud638|\uc554\ud638(?:\s?\ubb38\uad6c)?|(?:\u30c8\u30fc\u30af\u30f3|\ud1a0\ud070)(?!${CJK_KEY_END}${CJK_TOKEN_COUNT}))`
 // Input methods type a fullwidth colon or equals sign, also after an English key.
 const CJK_SECRET_KEY = String.raw`(?:${CJK_SECRET_WORD}|\b${SECRET_KEY}(?=${CJK_LABEL_QUOTE}\s*[\uff1a\uff1d]))`
 const CJK_SECRET_LABEL = new RegExp(
@@ -102,7 +102,7 @@ const LATE_PATH_PATTERNS = [
 ]
 
 /** A path that ran into a CJK label leaves a fixed label behind, so the value after it is still found. */
-function redactPath(path: string, ...args: (string | number)[]): string {
+export function redactPath(path: string, ...args: (string | number)[]): string {
   const rest = String(args.at(-1)).slice(Number(args.at(-2)) + path.length)
   const colon = /^(?:\s*[:=\uff1a\uff1d])?/.exec(rest)?.[0] ?? ''
   // Before a backslash the path goes on, and a later rule needs the marker next to it.
@@ -168,7 +168,8 @@ export function redactSecretLike(value: string): string {
 
 export function sanitizeCrashReportString(
   value: string,
-  maxLength = MAX_STRING_DETAIL_LENGTH
+  maxLength = MAX_STRING_DETAIL_LENGTH,
+  replacePath = redactPath
 ): string {
   let sanitized = value
   // Also before the path rules, which would take the BEGIN marker of a key that directly follows a path.
@@ -180,12 +181,12 @@ export function sanitizeCrashReportString(
     sanitized = sanitized.replace(pattern, (path, ...args) =>
       pattern === SPACED_PROFILE_PATH && SECRET_KEY_IN_PATH.test(path)
         ? path
-        : redactPath(path, ...args)
+        : replacePath(path, ...args)
     )
   }
   sanitized = redactSecretLike(sanitized)
   for (const pattern of LATE_PATH_PATTERNS) {
-    sanitized = sanitized.replace(pattern, redactPath)
+    sanitized = sanitized.replace(pattern, replacePath)
   }
   // Last, so it can only hide more than the rules above, and only in crash reports.
   sanitized = redactSecretAssignments(sanitized, CJK_SECRET_LABEL, CJK_SECRET_VALUE)

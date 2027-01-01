@@ -6,6 +6,7 @@ import { appendCrashReportSignatureLines } from './crash-report-signature-lines'
 import { formatCrashReportExitCode } from './crash-report-exit-code'
 import { appendBoundaryAttributionLines } from './crash-report-attribution-lines'
 import type { CrashReportAttribution } from './react-update-depth-attribution'
+import { sanitizeCrashReportNotes } from './crash-note-path-prose'
 import { sanitizeCrashReportString } from './crash-report-redaction'
 import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 
@@ -167,7 +168,7 @@ function appendUserNotesLines(lines: string[], notes: string | undefined): void 
   if (!boundedNotes) {
     return
   }
-  const sanitized = sanitizeCrashReportString(boundedNotes, MAX_USER_NOTES_SANITIZE_LENGTH)
+  const sanitized = sanitizeCrashReportNotes(boundedNotes)
   const wasTruncated = inputWasClamped || sanitized.length > MAX_USER_NOTES_LENGTH
   const formattedNotes = wasTruncated
     ? `${sliceAtCodeUnitLimit(
