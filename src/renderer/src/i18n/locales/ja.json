@@ -38125,6 +38125,16 @@
     "statusRefreshFailed": "ステータスを更新できませんでした",
     "writePermissionDenied": "この {{review}} を変更する権限がありません。",
     "writeUnreachable": "{{host}} に接続できません。",
-    "writeFailureDetails": "詳細"
+    "writeFailureDetails": "詳細",
+    "branchNotCheckedOut": "このブランチはここではチェックアウトされていません。",
+    "convertToDraft": "下書きに変換",
+    "fixChecks": "チェックを修正",
+    "inMergeQueue": "マージキュー内で待機中",
+    "leaveQueue": "キューから外す",
+    "moreConflictingFiles": "ほか {{count}} 件",
+    "queued": "キュー待ち",
+    "readyForReview": "レビュー可能にする",
+    "resolveComments": "コメントを解決",
+    "resolveConflicts": "競合を解決"
   }
 }

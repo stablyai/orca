@@ -38866,6 +38866,16 @@
     "statusRefreshFailed": "No se pudo actualizar el estado",
     "writePermissionDenied": "No tienes permiso para modificar esta solicitud de revisión ({{review}}).",
     "writeUnreachable": "No se puede conectar con {{host}}.",
-    "writeFailureDetails": "Detalles"
+    "writeFailureDetails": "Detalles",
+    "branchNotCheckedOut": "No se ha hecho checkout de esta rama aquí.",
+    "convertToDraft": "Convertir en borrador",
+    "fixChecks": "Arreglar checks",
+    "inMergeQueue": "En la cola de fusión",
+    "leaveQueue": "Salir de la cola",
+    "moreConflictingFiles": "+{{count}} más",
+    "queued": "En cola",
+    "readyForReview": "Pasar a revisión",
+    "resolveComments": "Resolver comentarios",
+    "resolveConflicts": "Resolver conflictos"
   }
 }

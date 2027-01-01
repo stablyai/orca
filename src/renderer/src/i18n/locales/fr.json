@@ -38866,6 +38866,16 @@
     "statusRefreshFailed": "Impossible d’actualiser le statut",
     "writePermissionDenied": "Vous n’avez pas l’autorisation de modifier cette {{review}}.",
     "writeUnreachable": "Impossible de joindre {{host}}.",
-    "writeFailureDetails": "Détails"
+    "writeFailureDetails": "Détails",
+    "branchNotCheckedOut": "Cette branche n’est pas extraite ici.",
+    "convertToDraft": "Convertir en brouillon",
+    "fixChecks": "Corriger les vérifications",
+    "inMergeQueue": "Dans la file d’attente de fusion",
+    "leaveQueue": "Quitter la file d’attente",
+    "moreConflictingFiles": "+{{count}} de plus",
+    "queued": "En file d’attente",
+    "readyForReview": "Prête pour la revue",
+    "resolveComments": "Résoudre les commentaires",
+    "resolveConflicts": "Résoudre les conflits"
   }
 }

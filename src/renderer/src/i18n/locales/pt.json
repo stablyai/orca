@@ -38882,6 +38882,16 @@
     "statusRefreshFailed": "Não foi possível atualizar o status",
     "writePermissionDenied": "Você não tem permissão para alterar este {{review}}.",
     "writeUnreachable": "Não é possível acessar {{host}}.",
-    "writeFailureDetails": "Detalhes"
+    "writeFailureDetails": "Detalhes",
+    "branchNotCheckedOut": "O checkout desta branch não foi feito aqui.",
+    "convertToDraft": "Converter em rascunho",
+    "fixChecks": "Corrigir verificações",
+    "inMergeQueue": "Na fila de merge",
+    "leaveQueue": "Sair da fila",
+    "moreConflictingFiles": "+{{count}} mais",
+    "queued": "Na fila",
+    "readyForReview": "Pronto para revisão",
+    "resolveComments": "Resolver comentários",
+    "resolveConflicts": "Resolver conflitos"
   }
 }

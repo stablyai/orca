@@ -38157,6 +38157,16 @@
     "statusRefreshFailed": "无法刷新状态",
     "writePermissionDenied": "你没有权限更改此 {{review}}",
     "writeUnreachable": "无法连接到 {{host}}",
-    "writeFailureDetails": "详情"
+    "writeFailureDetails": "详情",
+    "branchNotCheckedOut": "此分支未在此处检出",
+    "convertToDraft": "转为草稿",
+    "fixChecks": "修复检查",
+    "inMergeQueue": "在合并队列中",
+    "leaveQueue": "退出队列",
+    "moreConflictingFiles": "另有 {{count}} 个",
+    "queued": "已加入队列",
+    "readyForReview": "标记为可评审",
+    "resolveComments": "解决评论",
+    "resolveConflicts": "解决冲突"
   }
 }
