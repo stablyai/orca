@@ -72,23 +72,11 @@ export function answeredPromptAssertion(
   const stops = hidden && requireInteractivePrompt === undefined && params.text === ESCAPE
   const answers = !stops && canAnswerTerminalQuestion(params.text ?? '')
 
-  const readShown = (ptyId: string): string | undefined =>
-    readTerminalQuestionAndAnswers(screens.trustedScreens.read(ptyId)?.lines ?? [])
-
-  /** One question takes one answer. Keys pressed apart can arrive together, and the next question is drawn only
-   *  once the first has landed, so this one waits to see what it would answer. */
-  const isAlreadyAnswered = async (ptyId: string): Promise<boolean> => {
-    const isUnchanged = () => {
-      const last = lastAnswered.get(ptyId)
-      return last !== undefined && last.shown === readShown(ptyId)
-    }
-    let waited = false
-    while (isUnchanged() && Date.now() - lastAnswered.get(ptyId)!.at < ANSWER_LANDS_MS) {
-      waited = true
-      await sleep(LOOK_AGAIN_MS)
-      await screens.trustedScreens.catchUp(ptyId)
-    }
-    return waited && isUnchanged()
+  /** The last key a question got, until the screen tells what came of it. */
+  const readPendingAnswer = (ptyId: string) => {
+    const last = lastAnswered.get(ptyId)
+    const screen = last && screens.trustedScreens.read(ptyId)
+    return screen && readTerminalQuestionAndAnswers(screen.lines) !== last.shown ? undefined : last
   }
 
   /** For a terminal whose screen doesn't tell. No question on record proves nothing: a row can lag it. */
@@ -121,7 +109,18 @@ export function answeredPromptAssertion(
     if (screenQuestionSeen || readRows().some(needsPerson)) {
       await screens.trustedScreens.catchUp(ptyId)
     }
-    if (answers && (await isAlreadyAnswered(ptyId))) {
+    // One question takes one answer. Keys pressed apart can arrive together, and the next question is drawn only
+    // once the first has landed, so this one waits to see what it would answer. Nothing may be awaited from the
+    // last look on, or two could pass at once.
+    let waited = false
+    let pending = answers ? readPendingAnswer(ptyId) : undefined
+    while (pending && Date.now() - pending.at < ANSWER_LANDS_MS) {
+      waited = true
+      await sleep(LOOK_AGAIN_MS)
+      await screens.trustedScreens.catchUp(ptyId)
+      pending = readPendingAnswer(ptyId)
+    }
+    if (waited && pending) {
       throw new Error('terminal_guard_not_writable')
     }
     const rows = readRows()
@@ -142,7 +141,8 @@ export function answeredPromptAssertion(
     if (answersAnother || answersUnseen) {
       throw new Error('terminal_guard_not_writable')
     }
-    const shown = answers && readShown(ptyId)
+    const screen = answers && screens.trustedScreens.read(ptyId)
+    const shown = screen && readTerminalQuestionAndAnswers(screen.lines)
     if (shown) {
       lastAnswered.set(ptyId, { shown, at: Date.now(), send: params })
     }
