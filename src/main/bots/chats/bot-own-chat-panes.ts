@@ -158,7 +158,7 @@ export async function readBotOwnWork(
   }
   const othersWork =
     ownership && people
-      ? readOthersWork(bots, built, live, workers, people, ownsChat, shared, ownership.reader)
+      ? readOthersWork(built, live, workers, people, ownsChat, shared, ownership.reader)
       : {}
   return { chats, othersWork }
 }
@@ -256,7 +256,6 @@ function sharedNotTheirs(
  *  with others. A live Dispatch is its Run's, else (a paired server's own, with no row here) its
  *  chat's; a workspace with no live Dispatch is the Run that made it; work with no stamp is the owner's. */
 function readOthersWork(
-  bots: readonly Bot[],
   built: readonly Built[],
   live: readonly { bot: Bot; dispatch: BotChatTreeDispatch }[],
   workers: ReadonlyMap<string, readonly AgentWorkerWorkspace[]>,
@@ -267,8 +266,7 @@ function readOthersWork(
 ): Record<string, BotOthersWork> {
   const theirs = (person: WorkPerson | undefined) => !isWorkOf(person ?? 'owner', reader)
   const byBot: Record<string, BotOthersWork> = {}
-  for (const bot of bots) {
-    const entry = built.find((candidate) => candidate.bot === bot)
+  for (const { bot, build, inputs } of built) {
     const others: BotOthersWork = {
       chatIds: [],
       paneKeys: [],
@@ -276,13 +274,13 @@ function readOthersWork(
       workspaces: [],
       automationIds: []
     }
-    for (const chat of entry?.build.chats.values() ?? []) {
+    for (const chat of build.chats.values()) {
       if (!chat.closed && !ownsChat(chat)) {
         others.chatIds.push(chat.chatId)
         others.paneKeys.push(chat.paneKey)
       }
     }
-    const sharedIds = entry ? sharedNotTheirs(entry.build, shared, people, theirs) : []
+    const sharedIds = sharedNotTheirs(build, shared, people, theirs)
     if (sharedIds.length > 0) {
       others.sharedChatIds = sharedIds
     }
@@ -330,7 +328,7 @@ function readOthersWork(
         others.workspaces.push({ key: worker.key })
       }
     }
-    for (const automation of entry?.inputs.automationById.values() ?? []) {
+    for (const automation of inputs.automationById.values()) {
       const target = automation.bot
       const person: WorkPerson = target?.home
         ? { accountId: target.home }
