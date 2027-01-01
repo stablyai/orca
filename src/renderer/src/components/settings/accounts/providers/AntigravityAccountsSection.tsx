@@ -45,7 +45,12 @@ import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
 import type { AccountsPanePaused } from '../accounts-pane-types'
 import { AccountRowActionButton } from '../provider-account-list'
 import { runAntigravityAccountRename } from './antigravity-account-rename-runner'
-import { agyAccountSearchText, agyAccountView, agyCurrentLabel } from './antigravity-account-view'
+import {
+  agyAccountSearchText,
+  agyAccountView,
+  agyAddSignInChangesAccount,
+  agyCurrentLabel
+} from './antigravity-account-view'
 import {
   AntigravityAgyAccountRows,
   type AntigravityAccountAction,
@@ -281,7 +286,7 @@ export function AntigravityAccountsSection({
   })
   const startAdd = () => {
     directory?.revealAddition(ACCOUNTS_SECTION_IDS.antigravity)
-    signIn.startForAccount({ changeAccount: Boolean(state?.currentAccount) })
+    signIn.startForAccount({ changeAccount: agyAddSignInChangesAccount(state) })
   }
   const { cli, updateAgy, closed } = antigravityLoginRows({
     state,
