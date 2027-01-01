@@ -81,6 +81,8 @@ export function BotItemsSection({
   teammate?: string | null
   /** Active search state when filtering loaded items by title or number. */
   search?: {
+    /** Search bar is open, even with an empty query: Escape closes it before clearing the last viewed mark. */
+    open?: boolean
     query: string
     result: BotItemsSearchResult | null
     enterTargetUid?: string | null
@@ -93,6 +95,7 @@ export function BotItemsSection({
   const read = seenEventId === null ? null : list.read
   const searchResult = search?.result ?? null
   const searching = searchResult !== null
+  const searchOpen = search?.open ?? false
   const groups = read ? (searchResult?.groups ?? list.groups) : NO_GROUPS
   const filtered = isBotItemFilterOn(filter)
   const asking = asks.needs.length + asks.stoppedForSignIn.length > 0
@@ -193,6 +196,7 @@ export function BotItemsSection({
         focusUid={focusUid}
         lastViewedUid={lastViewedUid}
         onClearLastViewed={onClearLastViewed}
+        searchOpen={searchOpen}
         onOpen={openItem}
         asks={activeAsks}
         offline={offline}

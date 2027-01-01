@@ -438,6 +438,7 @@ function BotActivityTab({
           personMark={personMark}
           teammate={teammate}
           search={{
+            open: search.open,
             query: search.query,
             result: search.result,
             enterTargetUid: search.firstMatch?.uid ?? null,
