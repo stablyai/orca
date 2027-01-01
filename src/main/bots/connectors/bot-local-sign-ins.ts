@@ -67,11 +67,19 @@ async function readGhLogin(): Promise<string | null | undefined> {
   )
 }
 
+let lastGhSignIn: LocalSignIns['gh']
+
+/** As last read, for whoever can't wait; it is read again for the next ask. */
+export function knownGhSignIn(): LocalSignIns['gh'] {
+  void readGhSignIn()
+  return lastGhSignIn
+}
+
 /** `gh auth token` reads the keyring (or GH_TOKEN) offline; a token means gh is signed in here. */
 export function readGhSignIn(): Promise<LocalSignIns['gh']> {
   const now = Date.now()
   if (!ghSignIn || now - ghSignIn.at >= GH_SIGN_IN_FRESH_MS) {
-    ghSignIn = { read: askGhSignIn(), at: now }
+    ghSignIn = { read: askGhSignIn().then((gh) => (lastGhSignIn = gh)), at: now }
   }
   return ghSignIn.read
 }

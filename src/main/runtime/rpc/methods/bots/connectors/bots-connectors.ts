@@ -259,7 +259,9 @@ export const BOT_CONNECTORS_METHOD = defineMethod({
       readBotOwnNames(runtime.parts.bots, bot, runtime.parts.host.servesWithoutWindow()).then(
         async (ownNames) => ({
           ...(ownNames ? { ownNames } : {}),
-          ...(ownNames?.github ? { ownerGitHubLogins: await ownerGitHubLogins(context) } : {})
+          ...(ownNames?.github === 'bot'
+            ? { ownerGitHubLogins: await ownerGitHubLogins(context) }
+            : {})
         })
       ),
       act('capabilities').catch((error: unknown) => (error instanceof Error ? error : null)),

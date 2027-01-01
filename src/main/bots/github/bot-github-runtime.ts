@@ -16,6 +16,7 @@ import {
   BotGitHubSignIns,
   botWorksAsApp,
   gitHubWorksAs,
+  mayWorkAsApp,
   type BotGitHubSignInDeps
 } from './bot-github-sign-in'
 import { prepareBotGitHubStandIn, putInPlace } from './bot-github-stand-in'
@@ -63,6 +64,10 @@ class BotGitHub {
   /** Read first, so that no chat's start looks for a bot while this is off. */
   isOn(): boolean {
     return this.deps.cloudFeatures()?.has(CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE) === true
+  }
+
+  mayWorkAsApp(bot: Pick<Bot, 'id'>): boolean {
+    return mayWorkAsApp(this.deps, bot.id)
   }
 
   signIn(

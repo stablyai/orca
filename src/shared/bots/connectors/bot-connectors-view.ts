@@ -40,8 +40,10 @@ export type BotConnectorService = {
   tool: string
   /** Who what the tool does shows as: the bot's owner, or the bot itself. */
   actsAs: 'owner' | 'bot'
-  /** The name it shows as there, where that isn't the bot's own. */
+  /** The name it shows as there, where that isn't the bot's own or just the owner. */
   shownAs?: string
+  /** Nobody is named: it couldn't be read, or differs between workspaces. */
+  accountUnknown?: true
   signedIn: boolean
   connectionUnknown?: true
   /** The one line to tell the owner when it isn't signed in. */
@@ -80,6 +82,8 @@ const GH_MISSING_OWN_NAME =
 export const GH_MISSING = 'Install the GitHub CLI (gh) on this computer, then run `gh auth login`.'
 export const GH_UNREAD =
   "Orca couldn't read gh's sign-in on this computer; `gh auth status` shows it."
+const LINEAR_STOPPED =
+  'That sign-in stopped working. Your owner has to sign in to Linear again in Settings › Integrations.'
 export const LINEAR_NO_KEY =
   'Connect Linear to your bot, or add a Linear API key in Settings › Integrations.'
 
@@ -198,6 +202,59 @@ export type CloudSource = {
   verbs?: Record<string, CloudSourceVerb>
 }
 
+function gitHubService(
+  bot: Pick<Bot, 'github'>,
+  { gh, ownNames, ownerGitHubLogins = [], server }: LocalSignIns
+): BotConnectorService {
+  const own = ownNames?.github === 'bot'
+  const signedIn = gh === 'signed-in' || (own && gh !== 'missing')
+  const signedOutGap = gh === 'signed-out' ? ghSignedOutGap(server ?? null) : GH_UNREAD
+  return {
+    source: 'github',
+    tool: 'gh',
+    actsAs: own ? 'bot' : 'owner',
+    ...(own ? { shownAs: 'orca-bots' } : {}),
+    ...(ownNames && !ownNames.github ? { accountUnknown: true as const } : {}),
+    ...(own && ownerGitHubLogins.length > 0
+      ? {
+          detail: `Your owner is ${ownerGitHubLogins.map((login) => `@${login}`).join(' or ')} there.`
+        }
+      : {}),
+    signedIn,
+    ...(signedIn
+      ? {}
+      : { gap: gh === 'missing' ? (own ? GH_MISSING_OWN_NAME : GH_MISSING) : signedOutGap }),
+    wakes: bot.github !== null
+  }
+}
+
+function linearService(
+  bot: Pick<Bot, 'linear' | 'linearWorkspaces'>,
+  { linear: signedIn, ownNames }: LocalSignIns
+): BotConnectorService {
+  const base = {
+    source: 'linear' as const,
+    tool: 'orca linear',
+    wakes: botLinearWorkspaces(bot).length > 0
+  }
+  const as = ownNames?.linear
+  if (as === 'bot') {
+    const detail = `Under this name only \`${LINEAR_OWN_NAME_COMMANDS}\`.`
+    return { ...base, actsAs: 'bot', signedIn: true, detail }
+  }
+  if (typeof as === 'object') {
+    const shown = as.stopped ? { shownAs: as.stopped } : { accountUnknown: true as const }
+    return { ...base, actsAs: 'owner', ...shown, signedIn: false, gap: LINEAR_STOPPED }
+  }
+  return {
+    ...base,
+    actsAs: 'owner',
+    ...(ownNames && !as ? { accountUnknown: true as const } : {}),
+    signedIn,
+    ...(signedIn ? {} : { gap: LINEAR_NO_KEY })
+  }
+}
+
 /**
  * Each service's row, from the bot's links and what this computer is signed in to. `cloud`: Orca
  * Cloud's sources, when it answered; a local app record alone does not confirm an install.
@@ -219,48 +276,8 @@ export function botConnectorServices(
   const slackCaps = slack ? summarizeCapabilities(cloudSlack.verbs) : {}
   const slackDetail = formatCapabilityDetail(slackCaps.verbs, slackCaps.restrictions)
   return [
-    {
-      source: 'github',
-      tool: 'gh',
-      actsAs: local.ownNames?.github ? 'bot' : 'owner',
-      ...(local.ownNames?.github ? { shownAs: 'orca-bots' } : {}),
-      ...(local.ownNames?.github && local.ownerGitHubLogins?.length
-        ? {
-            detail: `Your owner is ${local.ownerGitHubLogins.map((login) => `@${login}`).join(' or ')} there.`
-          }
-        : {}),
-      signedIn:
-        local.gh === 'signed-in' || (local.ownNames?.github === true && local.gh !== 'missing'),
-      ...(local.gh === 'signed-in' || (local.ownNames?.github && local.gh !== 'missing')
-        ? {}
-        : {
-            gap:
-              local.gh === 'missing'
-                ? local.ownNames?.github
-                  ? GH_MISSING_OWN_NAME
-                  : GH_MISSING
-                : local.gh === 'signed-out'
-                  ? ghSignedOutGap(local.server ?? null)
-                  : GH_UNREAD
-          }),
-      wakes: bot.github !== null
-    },
-    {
-      source: 'linear',
-      tool: 'orca linear',
-      ...(local.ownNames?.linear
-        ? {
-            actsAs: 'bot' as const,
-            signedIn: true,
-            detail: `Under this name only \`${LINEAR_OWN_NAME_COMMANDS}\`.`
-          }
-        : {
-            actsAs: 'owner' as const,
-            signedIn: local.linear,
-            ...(local.linear ? {} : { gap: LINEAR_NO_KEY })
-          }),
-      wakes: botLinearWorkspaces(bot).length > 0
-    },
+    gitHubService(bot, local),
+    linearService(bot, local),
     {
       source: 'slack',
       tool: 'orca slack',
@@ -298,7 +315,8 @@ export function botConnectorServices(
 
 function serviceLines(service: BotConnectorService, botName: string): string[] {
   const name = service.name ?? BOT_CONNECTOR_SOURCE_NAMES[service.source]
-  const as = service.actsAs === 'owner' ? 'as your owner' : `as ${service.shownAs ?? botName}`
+  const shownAs = service.shownAs ?? (service.actsAs === 'owner' ? 'your owner' : botName)
+  const as = service.accountUnknown ? '' : `, as ${shownAs}`
   const state = service.connectionUnknown
     ? `Couldn’t check connection. ${service.gap ?? ''}`.trim()
     : service.signedIn
@@ -316,7 +334,7 @@ function serviceLines(service: BotConnectorService, botName: string): string[] {
         ? `  Connected: Orca wakes ${botName} on @mentions and watched events here.`
         : `  Not connected for wakes: \`orca bot connectors --offer ${service.source}\` to be @mentioned or to watch.`
   return [
-    `${name}: \`${service.tool}\`, ${as}. ${state}`,
+    `${name}: \`${service.tool}\`${as}. ${state}`,
     ...(service.detail ? [`  ${service.detail}`] : []),
     ...(wakes ? [wakes] : []),
     ...(service.approveUrl ? [`  Ask your owner to approve: ${service.approveUrl}`] : [])
