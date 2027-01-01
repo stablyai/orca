@@ -1,9 +1,6 @@
 import { WSL_HOST_PUSH_CHANNELS } from '#shared/backend/backend-wsl-ipc-channels'
 import { routeWslHostSend } from './backend-host-signals'
-import {
-  setInstalledBunAotRuntimePath,
-  setBunAotHelpersHeld
-} from '#shared/runtime/desktop-bun-aot-runtime'
+import { applyBunAotRuntimeState } from '#shared/runtime/desktop-bun-aot-runtime'
 import { readDesktopMetrics } from './backend-resource-view'
 import { BACKEND_EMULATOR_PUSHES } from '#shared/backend/backend-emulator-ipc-channels'
 import { acceptSavedBrowserTabs } from '../../browser/extensions/tabs-and-windows/backend-saved-browser-tabs'
@@ -381,8 +378,7 @@ export async function handleDesktopHostAction(
     return null
   }
   if (parsed.op === 'bunAotRuntime') {
-    setBunAotHelpersHeld(parsed.held)
-    setInstalledBunAotRuntimePath(parsed.path)
+    applyBunAotRuntimeState(parsed)
     return null
   }
   if (parsed.op === 'profileSaveDelay') {

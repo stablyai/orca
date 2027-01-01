@@ -3,11 +3,13 @@ import {
   NOTIFICATIONS_DESKTOP_PRESENCE_RUNTIME_CAPABILITY
 } from '#shared/app-lifecycle/presence/desktop-client-presence'
 import {
+  BACKEND_DRIVE_MOUNTED_NOTIFY_CHANNEL,
   BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL,
   BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL,
   BACKEND_SYSTEM_UNLOCK_NOTIFY_CHANNEL,
   BACKEND_WINDOW_FOCUSED_NOTIFY_CHANNEL
 } from '#shared/backend/backend-control-lane'
+import { lookForMissingPathsSoon } from '../filesystem/path-availability-watch'
 import { setPRRefreshDesktopState } from '../github/pull-requests/refresh/pr-refresh-ease'
 import {
   createDesktopPresenceReporter,
@@ -121,6 +123,7 @@ export function installBackendPowerSignals({
   registrar.on('system:presence', sample)
   registrar.on(BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL, suspend)
   registrar.on(BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL, resume)
+  registrar.on(BACKEND_DRIVE_MOUNTED_NOTIFY_CHANNEL, lookForMissingPathsSoon)
   registrar.on(BACKEND_SYSTEM_UNLOCK_NOTIFY_CHANNEL, unlock)
   registrar.on(BACKEND_WINDOW_FOCUSED_NOTIFY_CHANNEL, focus)
   scheduleKeepalive()
@@ -137,6 +140,7 @@ export function installBackendPowerSignals({
     registrar.removeListener?.('system:presence', sample)
     registrar.removeListener?.(BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL, suspend)
     registrar.removeListener?.(BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL, resume)
+    registrar.removeListener?.(BACKEND_DRIVE_MOUNTED_NOTIFY_CHANNEL, lookForMissingPathsSoon)
     registrar.removeListener?.(BACKEND_SYSTEM_UNLOCK_NOTIFY_CHANNEL, unlock)
     registrar.removeListener?.(BACKEND_WINDOW_FOCUSED_NOTIFY_CHANNEL, focus)
     holds.dispose()

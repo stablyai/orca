@@ -5,7 +5,10 @@ import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/terminal-shortcut-capture-notification'
 import { TOGGLE_FLOATING_TERMINAL_EVENT } from '@/store/workspaces/floating/floating-workspace-open-intent'
 import { isUnsavedDraftDialogOpen } from '@/lib/overlay-interaction/outside-dismiss-guard'
-import { isModalShownAboveDefaultLayer } from '@/lib/overlay-interaction/visible-overlay'
+import {
+  isModalBackdropShown,
+  isModalShownAboveDefaultLayer
+} from '@/lib/overlay-interaction/visible-overlay'
 import { isFloatingWorkspacePanelFocused } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 import { subscribeToUnpairedDeviceAuthNotification } from '@/components/mobile/pairing/unpaired-device-auth-notification'
 import { subscribeToDesktopPairingNotifications } from '@/components/mobile/pairing/desktop-pairing-notification-subscription'
@@ -24,10 +27,16 @@ import { registerMobilePairingIpcBridge } from '@/components/settings/mobile/pai
 import { createLazyEventBridge } from '@/hooks/ipc-events/lazy-event-bridge'
 
 export function openSettingsFromShortcut(): void {
+  if (isModalBackdropShown()) {
+    return
+  }
   useAppStore.getState().openSettingsPage()
 }
 
 export function toggleLeftSidebarFromShortcut(): void {
+  if (isModalBackdropShown()) {
+    return
+  }
   runBuiltInOrReplacement('sidebar.left.toggle', () => {
     if (!showWorkspaceListThen(useAppStore)) {
       useAppStore.getState().toggleSidebar()
@@ -38,6 +47,9 @@ export function toggleLeftSidebarFromShortcut(): void {
 export function toggleRightSidebarFromShortcut(options?: {
   preferBrowserAddressBar?: boolean
 }): void {
+  if (isModalBackdropShown()) {
+    return
+  }
   const store = useAppStore.getState()
   if (options?.preferBrowserAddressBar && tryFocusActiveBrowserAddressBar(store)) {
     return
