@@ -9,7 +9,11 @@ import { HostFileRefusal } from '@/lib/files/open/host-file-refusal'
 import type { DirEntry } from '#shared/file-listing/directory-entry'
 import type { HostDirectoryListing } from '#shared/file-listing/host-directory-browse'
 import { relativePathInsideRoot } from '#shared/file-access/cross-platform-path'
-import { joinHostBrowsePath, parentHostBrowsePath } from '#shared/file-access/host-browse-paths'
+import {
+  hostBrowsePathKey,
+  joinHostBrowsePath,
+  parentHostBrowsePath
+} from '#shared/file-access/host-browse-paths'
 import {
   fetchHostDirectoryListing,
   hostFileToOpen,
@@ -48,7 +52,10 @@ function isPlainWorkspaceFolder(
   plainFolders: ReadonlySet<string>
 ): boolean {
   let folder = resolvedPath
-  while (plainFolders.has(folder) && relativePathInsideRoot(worktreePath, folder)) {
+  while (
+    plainFolders.has(hostBrowsePathKey(folder, pathFlavor)) &&
+    relativePathInsideRoot(worktreePath, folder)
+  ) {
     folder = parentHostBrowsePath(folder, pathFlavor)
   }
   return relativePathInsideRoot(worktreePath, folder) === ''
@@ -185,10 +192,11 @@ export function useFileExplorerHostBrowser({
       }
       const entryPath = joinHostBrowsePath(listing.resolvedPath, entry.name, listing.pathFlavor)
       const openFolder = (): void => {
+        const key = hostBrowsePathKey(entryPath, listing.pathFlavor)
         if (entry.isSymlink) {
-          plainFoldersRef.current.delete(entryPath)
+          plainFoldersRef.current.delete(key)
         } else {
-          plainFoldersRef.current.add(entryPath)
+          plainFoldersRef.current.add(key)
         }
         navigate(entryPath)
       }
