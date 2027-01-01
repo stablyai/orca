@@ -198,6 +198,14 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
     session.forkedFrom === undefined &&
     (deps.rootOfSession?.(session.sessionId) ?? session.sessionId) === session.sessionId &&
     (unsavedHold(owner, session.sessionId) ?? savedHold(owner, session.sessionId)) === undefined
+  /** Whether a person picked the effort of an entry that names all the chat runs on. */
+  const pickedEntryEffort = (bot: Bot, { provider, options, effortPicked }: AgentSessionRecord) =>
+    effortPicked === true &&
+    options?.effort !== undefined &&
+    effectiveBotFallbackEntries(bot, deps.getSettings?.()).some(
+      (entry) =>
+        entry.agent === provider && entry.model === options.model && entry.effort === options.effort
+    )
   /** The entry the chat's last move put it on, unless someone picked another agent, model or effort
    *  since. */
   const movedTo = (owner: Bot, session: AgentSessionRecord): BotFallbackEntry | undefined => {
@@ -267,6 +275,7 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
             deps.getSettings?.(),
             movedTo(owner, session) ??
               (from.pinnedModel !== true &&
+              !pickedEntryEffort(from.bot, session) &&
               (neverMoved(from.bot, owner, session) || onPrimaryDefault(from.bot, session))
                 ? 'primary'
                 : undefined)

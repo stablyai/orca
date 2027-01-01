@@ -305,6 +305,9 @@ function saveCommandSelection(
           expectedOptions: saved,
           options,
           ...(options.model !== saved.model ? { pendingModelChange: null } : {}),
+          ...(options.effort !== undefined && options.effort !== saved.effort
+            ? { effortPicked: true as const }
+            : {}),
           now: context.now()
         })
         if (written && written.model === options.model && written.effort === options.effort) {

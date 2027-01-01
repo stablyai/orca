@@ -64,8 +64,9 @@ export function replaceAgentSessionRecordOptions(
     return {
       ...rest,
       options: { ...replacement.options },
-      ...(effortPicked && replacement.options.effort === record.options?.effort
-        ? { effortPicked }
+      ...(replacement.effortPicked ||
+      (effortPicked && replacement.options.effort === record.options?.effort)
+        ? { effortPicked: true as const }
         : {}),
       ...(changedBy && isPersonsPick(changedBy)
         ? { lastModelPick: modelPick(record, replacement.options.model, changedBy.at) }

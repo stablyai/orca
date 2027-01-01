@@ -525,6 +525,25 @@ describe('bot agent fallback on a usage limit', () => {
     expect(candidates({ ...startedOnSonnet, lastModelPick })).toEqual(named('codex'))
   })
 
+  it('goes on from the entry whose effort a person picked in a chat that never moved', () => {
+    const low = { agent: 'claude', model: 'opus', effort: 'low' } as const
+    const { candidates } = placed(
+      botOf({
+        fallbackAgents: ['codex', 'claude', 'gemini'],
+        fallbackEntries: [{ agent: 'codex' }, low, { agent: 'gemini' }]
+      }),
+      { agentLaunchChoices: { claude: { model: 'opus' } } }
+    ).fallback
+    const on = (effort: string) => ({
+      ...homeRecord('claude'),
+      options: { model: 'opus', effort }
+    })
+    expect(candidates({ ...on('low'), effortPicked: true })).toEqual(named('gemini'))
+    // An effort that was only reported, or that no entry names, leaves the chat where it started.
+    expect(candidates(on('low'))).toEqual(named('codex', 'gemini'))
+    expect(candidates({ ...on('high'), effortPicked: true })).toEqual(named('codex', 'gemini'))
+  })
+
   it('goes on from the entry a chat moved to, whatever model it reports, over restarts and edits', async () => {
     const sonnet = { agent: 'claude', model: 'sonnet' } as const
     const before = placed(
