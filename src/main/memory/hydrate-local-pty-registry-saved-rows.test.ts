@@ -5,11 +5,11 @@ import type * as DaemonProviderState from '../daemon/providers/lifecycle/daemon-
 import type * as RepoWorktrees from '../workspaces/catalog/repo-worktrees'
 import type { Store } from '../persistence/loading-store/store'
 
-const harness = vi.hoisted(() => ({
-  sessionIds: [] as string[],
-  gitListedRepoIds: [] as string[],
-  gitPathsByRepo: new Map<string, string[]>()
-}))
+const harness = vi.hoisted(() => {
+  const sessionIds: string[] = []
+  const gitListedRepoIds: string[] = []
+  return { sessionIds, gitListedRepoIds, gitPathsByRepo: new Map<string, string[]>() }
+})
 
 vi.mock('../daemon/providers/lifecycle/daemon-provider-state', async (importOriginal) => ({
   ...(await importOriginal<typeof DaemonProviderState>()),
