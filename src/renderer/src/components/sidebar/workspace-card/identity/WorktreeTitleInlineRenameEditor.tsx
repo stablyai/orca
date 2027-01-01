@@ -1,4 +1,5 @@
 import React, { useCallback, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { LoaderCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { Input } from '@/components/ui/input'
@@ -133,7 +134,11 @@ export function WorktreeTitleInlineRenameEditor({
       }
       savingRef.current = false
       if (mountedRef.current) {
-        setSaving(false)
+        flushSync(() => setSaving(false))
+        // Disabling the field while saving dropped its focus; give it back unless focus moved on.
+        if (restoreFocus && document.activeElement === document.body) {
+          inputElementRef.current?.focus({ preventScroll: true })
+        }
       }
     },
     [cancelRename, displayName, maxLength, onClose, onRename, pendingShortcodes, value]
