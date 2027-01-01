@@ -88,6 +88,8 @@ export type AgentSessionProcessIdentity = {
   /** The Orca runtime that started this process and holds its transport, stamped when the owner is
    *  recorded; absent on owners older builds recorded. */
   runtime?: string
+  /** True when chats share this server process; single-chat recovery must never signal it. */
+  shared?: true
 }
 
 /** released has no owner; conflicted retains a legacy terminal owner that recovery waits for and never stops because it is the user's agent. */
@@ -247,7 +249,8 @@ export function isAgentSessionProcessIdentity(
       (Number.isSafeInteger(identity.processStartTimeMs) &&
         (identity.processStartTimeMs as number) >= 0)) &&
     isBoundedString(identity.spawnToken, MAX_ID_LENGTH) &&
-    (identity.runtime === undefined || isBoundedString(identity.runtime, MAX_ID_LENGTH))
+    (identity.runtime === undefined || isBoundedString(identity.runtime, MAX_ID_LENGTH)) &&
+    (identity.shared === undefined || identity.shared === true)
   )
 }
 

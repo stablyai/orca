@@ -1,4 +1,8 @@
-import type { AgentSessionOwnerProbe } from '#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
+import {
+  isProvenAliveProbe,
+  type AgentSessionOwnerProbe
+} from '#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
+import { isSharedAgentSessionOwner } from '#shared/agent-session/lifecycle/agent-session-run-placement'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import {
   probeAgentSessionProcessIdentities,
@@ -31,6 +35,16 @@ async function keptRunningProbe(
         ? 'owner kept running under the terminal host'
         : "the terminal host holding this run can't say yet whether it still runs"
   }
+}
+
+/** A live shared server serves other chats too, so its liveness cannot prove this single chat's lease or authorize signalling it. */
+function resolveSharedOwnerProbe(
+  record: AgentSessionRecord,
+  probe: AgentSessionOwnerProbe
+): AgentSessionOwnerProbe {
+  return isSharedAgentSessionOwner(record) && isProvenAliveProbe(probe)
+    ? { outcome: 'indeterminate', reason: 'owner runs on a shared server' }
+    : probe
 }
 
 /** Probe previous owners with PID-reuse-safe evidence; unresolved ownership remains indeterminate. */
@@ -73,10 +87,13 @@ export function createStructuredAgentSessionOwnerProbe(
       }
     }
     // Environment read-back can prove identity without start time; unsupported hosts return null.
-    return probe({
+    const result = await probe({
       identity: owner,
-      deps: { readEchoedSpawnToken: readEchoedAgentSessionSpawnToken }
+      deps: isSharedAgentSessionOwner(record)
+        ? {}
+        : { readEchoedSpawnToken: readEchoedAgentSessionSpawnToken }
     })
+    return resolveSharedOwnerProbe(record, result)
   }
 }
 
@@ -105,14 +122,19 @@ export function createStructuredAgentSessionOwnerProbes(
       }
     }
     const probes = await probeMany({
-      identities: localOwners.map(({ owner }) => owner),
+      identities: localOwners.map(({ record, owner }) =>
+        isSharedAgentSessionOwner(record) && !owner.shared
+          ? { ...owner, shared: true as const }
+          : owner
+      ),
       deps: { readEchoedSpawnToken: readEchoedAgentSessionSpawnToken }
     })
     for (const [index, { record }] of localOwners.entries()) {
-      results.set(
-        record.sessionId,
-        probes[index] ?? { outcome: 'indeterminate', reason: 'owner probe returned no result' }
-      )
+      const result = probes[index] ?? {
+        outcome: 'indeterminate',
+        reason: 'owner probe returned no result'
+      }
+      results.set(record.sessionId, resolveSharedOwnerProbe(record, result))
     }
     return results
   }

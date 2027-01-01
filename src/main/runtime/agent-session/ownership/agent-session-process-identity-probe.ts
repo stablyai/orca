@@ -208,7 +208,10 @@ export async function probeAgentSessionProcessIdentity(args: {
     return { outcome: 'pid-absent' }
   }
   const matchedOn: AgentSessionProcessIdentityField[] = []
-  const echoedToken = await deps.readEchoedSpawnToken?.(identity).catch(() => null)
+  // Shared server environments strip per-chat spawn tokens; verify them by PID and start time.
+  const echoedToken = identity.shared
+    ? null
+    : await deps.readEchoedSpawnToken?.(identity).catch(() => null)
   if (echoedToken !== null && echoedToken !== undefined) {
     if (echoedToken !== identity.spawnToken) {
       return { outcome: 'identity-mismatch', field: 'spawn-token' }

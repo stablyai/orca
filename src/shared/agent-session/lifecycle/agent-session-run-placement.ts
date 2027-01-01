@@ -47,8 +47,7 @@ export type AgentSessionRunPlacementLaunch =
       relayId: string
       daemon: AgentSessionRunDaemon
       workload?: string
-      /** A shared agent's start time: its chat's owner identity has none (recovery never signals
-       *  a server other chats share), but its run's exit proof needs one. */
+      /** A shared agent's start time captured at server start, backfilled if the chat's read missed it. */
       agentStartTimeMs?: number
     }
 
@@ -231,6 +230,22 @@ export function relayedPlacementRootExited(
   const deathEvidence =
     record.lease?.deathEvidence ?? record.ownerObservation?.deathEvidence ?? null
   return deathEvidenceProvesRelayedRootExit(deathEvidence, placement.fence)
+}
+
+/** True when the current lease's owner is a shared server that outlives any single chat. */
+export function isSharedAgentSessionOwner(record: {
+  lease: { runtimeFence: number; ownerProcess: AgentSessionProcessIdentity | null }
+  lastRunPlacement?: unknown
+}): boolean {
+  if (record.lease.ownerProcess?.shared === true) {
+    return true
+  }
+  const placement = agentSessionRunPlacement(record)
+  return (
+    placement?.kind === 'relayed' &&
+    placement.fence === record.lease.runtimeFence &&
+    Boolean(placement.workload)
+  )
 }
 
 /**

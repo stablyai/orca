@@ -141,15 +141,17 @@ export function commitAgentSessionProcessIdentity(
     })
   }
   const launch = args.placement ?? { kind: 'direct' as const }
+  const ownerProcess =
+    launch.kind === 'relayed' ? relayedOwnerProcess(launch, args.process) : args.process
   return {
     ...withLease(record, {
       ...record.lease,
-      ownerProcess: args.process,
+      ownerProcess,
       lastRenewedAt: args.now
     }),
     lastRunPlacement:
       launch.kind === 'relayed'
-        ? relayedPlacement(launch, args)
+        ? relayedPlacement(launch, { ...args, process: ownerProcess })
         : { kind: 'direct', fence: args.fence }
   }
 }
@@ -221,6 +223,7 @@ export function renewAgentSessionLease(args: {
   }
   return withLease(record, {
     ...record.lease,
+    ownerProcess: reconciledLeaseOwnerProcess(record, record.lease.ownerProcess),
     leaseDeadlineAt: args.now + args.leaseTtlMs,
     lastRenewedAt: args.now
   })
@@ -297,8 +300,49 @@ function releasedAgentSessionLease(
   })
 }
 
-/** The run's agent as its exit proof needs it: a shared agent's start time, which its chat's owner
- *  identity leaves out, so a reused pid never reads as that agent. */
+/** Backfill a missing start time (and pooled shared marker) from the shared server's placement
+ *  so the lease owner and run placement never disagree. */
+function relayedOwnerProcess(
+  launch: Extract<AgentSessionRunPlacementLaunch, { kind: 'relayed' }>,
+  process: AgentSessionProcessIdentity
+): AgentSessionProcessIdentity {
+  if (launch.agentStartTimeMs === undefined || process.processStartTimeMs !== null) {
+    return process
+  }
+  return {
+    ...process,
+    processStartTimeMs: launch.agentStartTimeMs,
+    ...(launch.workload ? { shared: true as const } : {})
+  }
+}
+
+/** Reconcile a pre-fix live lease whose start time was null from its matching same-fence placement. */
+function reconciledLeaseOwnerProcess(
+  record: AgentSessionRecord,
+  ownerProcess: AgentSessionProcessIdentity
+): AgentSessionProcessIdentity {
+  if (ownerProcess.processStartTimeMs !== null) {
+    return ownerProcess
+  }
+  const placement = agentSessionRunPlacement(record)
+  if (
+    placement?.kind !== 'relayed' ||
+    placement.fence !== record.lease.runtimeFence ||
+    placement.agent.processStartTimeMs === null ||
+    placement.agent.hostId !== ownerProcess.hostId ||
+    placement.agent.pid !== ownerProcess.pid ||
+    placement.agent.spawnToken !== ownerProcess.spawnToken
+  ) {
+    return ownerProcess
+  }
+  return {
+    ...ownerProcess,
+    processStartTimeMs: placement.agent.processStartTimeMs,
+    ...(placement.workload ? { shared: true as const } : {})
+  }
+}
+
+/** The run's agent as its exit proof needs it, kept consistent with the lease's owner identity. */
 function relayedPlacement(
   { agentStartTimeMs, ...launch }: Extract<AgentSessionRunPlacementLaunch, { kind: 'relayed' }>,
   args: { fence: number; process: AgentSessionProcessIdentity; record: AgentSessionRecord }

@@ -48,7 +48,16 @@ function sameOwnerProcess(
 ): boolean {
   const { runtime: _storedRuntime, ...storedProcess } = stored
   const { runtime: _acquiredRuntime, ...acquiredProcess } = acquired
-  return isDeepStrictEqual(storedProcess, acquiredProcess)
+  // commitProcessIdentity may backfill a null start time (and shared marker) from relay placement.
+  const normalizedAcquired =
+    acquiredProcess.processStartTimeMs === null && storedProcess.processStartTimeMs !== null
+      ? {
+          ...acquiredProcess,
+          processStartTimeMs: storedProcess.processStartTimeMs,
+          ...(storedProcess.shared ? { shared: true as const } : {})
+        }
+      : acquiredProcess
+  return isDeepStrictEqual(storedProcess, normalizedAcquired)
 }
 
 /** Spawn makes a reservation real; the store grants write authority afterward. */

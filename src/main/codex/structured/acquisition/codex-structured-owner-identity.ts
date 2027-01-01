@@ -21,20 +21,20 @@ export function codexSpawnedProcessIdentity(
   }: {
     readProcessStartTime?: (pid: number) => Promise<number | null>
   },
-  /** A shared server outlives the chat; without a start time recovery never signals it. */
+  /** A shared server outlives the chat; mark it shared so single-chat recovery never signals it. */
   sharedServer: () => boolean = () => false
 ): {
   onSpawned: (pid: number) => Promise<void>
   read: (pid: number | undefined) => Promise<AgentSessionProcessIdentity>
 } {
   let spawned: Promise<AgentSessionProcessIdentity> | undefined
-  const startTime = async (pid: number) => (sharedServer() ? null : readStartTime(pid))
   return {
     onSpawned: async (pid) => {
-      spawned = codexProcessIdentity({ ...input, pid }, startTime)
+      spawned = codexProcessIdentity({ ...input, pid, shared: sharedServer() }, readStartTime)
       await input.onSpawned?.(await spawned)
     },
-    read: (pid) => spawned ?? codexProcessIdentity({ ...input, pid }, startTime)
+    read: (pid) =>
+      spawned ?? codexProcessIdentity({ ...input, pid, shared: sharedServer() }, readStartTime)
   }
 }
 
@@ -43,6 +43,7 @@ async function codexProcessIdentity(
     identity: AgentSessionJournalIdentity
     spawnToken: string
     pid: number | undefined
+    shared?: boolean
   },
   readStartTime: (pid: number) => Promise<number | null> = readProcessStartTimeMs
 ): Promise<AgentSessionProcessIdentity> {
@@ -62,7 +63,8 @@ async function codexProcessIdentity(
     hostId: input.identity.hostId,
     pid: input.pid,
     processStartTimeMs,
-    spawnToken: input.spawnToken
+    spawnToken: input.spawnToken,
+    ...(input.shared ? { shared: true as const } : {})
   }
 }
 

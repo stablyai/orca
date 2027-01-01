@@ -7,15 +7,22 @@ import {
   isProvenDeadProbe,
   type AgentSessionOwnerProbe
 } from '#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
+import { isSharedAgentSessionOwner } from '#shared/agent-session/lifecycle/agent-session-run-placement'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { errorMessage } from '#shared/errors/error-message'
 import { PROVIDER_SUPERVISOR_MAX_STOP_MS } from '../../../provider-process/provider-process-supervisor'
+import type { AgentSessionRecordCommand } from '../../../runtime/agent-session/records/agent-session-record-command'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 
 type StructuredSessionRecoveryStopSignal = 'SIGTERM' | 'SIGKILL'
 
 type StructuredSessionRecoveryResolutionDeps = {
-  store: AgentSessionRecordStore
+  store: Pick<AgentSessionRecordStore, 'hostId' | 'getRecord' | 'evictProvenDeadOwner'> & {
+    updateRecord: (
+      sessionId: string,
+      command: Extract<AgentSessionRecordCommand, { kind: 'release-unproven' }>
+    ) => Promise<AgentSessionRecord>
+  }
   probeRecord: (record: AgentSessionRecord) => Promise<AgentSessionOwnerProbe>
   now: () => number
   stopOwnerProcess?: (pid: number, signal: StructuredSessionRecoveryStopSignal) => void
@@ -51,7 +58,7 @@ export async function resolveStructuredSessionRecovery(
     // Terminal transport survives runtime restart; require proven exit.
     return 'unresolved'
   }
-  if (owner && isProvenAliveProbe(probe)) {
+  if (owner && !isSharedAgentSessionOwner(record) && isProvenAliveProbe(probe)) {
     if (owner.hostId !== deps.store.hostId) {
       return 'unresolved'
     }
