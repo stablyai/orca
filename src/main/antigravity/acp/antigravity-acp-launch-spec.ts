@@ -1,6 +1,7 @@
 // Every Antigravity chat runs `agy acp`: on agy's own home and login for a Google account, or on a
 // home Orca owns (`--gemini-dir`) for any other method, and for chats Orca's retired server started.
 
+import { privateChatAccount } from '../profiles/antigravity-profile-session'
 import { join } from 'node:path'
 import type { AcpLaunchSpec } from '../../acp/launch/acp-launch-contract'
 import {
@@ -44,7 +45,10 @@ import { deliverAntigravityInstructions } from '../../acp/launch/acp-instruction
 import { antigravityOrcaHostSessionMeta } from './antigravity-orca-host-prompt'
 import { scrubAgyOrcaHomeEnvironment } from '../orca-home/antigravity-agy-orca-home-environment'
 import { ANTIGRAVITY_LAUNCH_GATE } from '../chat/antigravity-chat-account'
-import { AGY_HOST_SELECTION } from '../accounts/agy-account-selection'
+import {
+  AGY_HOST_SELECTION,
+  privateAntigravityAccountsEnabled
+} from '../accounts/agy-account-selection'
 import {
   agyDirectSharedServerRevision,
   onAgySharedServersRetire
@@ -177,7 +181,14 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
         return prepareAntigravityOverrideAuth(env, config, purpose)
       }
       if (purpose !== 'listing') {
+        const account = await privateChatAccount(env, envToDelete)
+        if (account && 'key' in account && account.key) {
+          return account
+        }
         await clearStaleAgyOverrideAuthState(env, config, envToDelete)
+        if (account) {
+          return account
+        }
       }
       return restoreSelectedAntigravityAccount(env, envToDelete, invocation)
     }
@@ -228,7 +239,10 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   // apart; an Orca home on a key or gcloud runs on no saved account.
   launchAccount: {
     atLaunch: async () => {
-      const selected = await AGY_HOST_SELECTION.atLaunch()
+      // Private chats first need the resolved environment to know whether they use the vault.
+      const selected = privateAntigravityAccountsEnabled()
+        ? AGY_HOST_SELECTION.current()
+        : await AGY_HOST_SELECTION.atLaunch()
       if (selected === '') {
         await reconcileAgyDirectLoginFromDisk()
       }

@@ -107,13 +107,19 @@ export class AntigravityAccountService {
         )
   }
 
-  prepareProfile(id: string) {
+  prepareProfile(id: string, purpose?: 'chat') {
     const root = this.privateUserData
     if (!root) {
       throw new Error('Private Antigravity accounts are unavailable.')
     }
-    const prepare = () => profiles.prepareAccountProfile(root, id, this.usageReadDeps(), this.now)
-    return this.serialize(() => this.withVaultWrite(prepare))
+    return profiles.prepareAccountProfile(
+      root,
+      id,
+      this.usageReadDeps(),
+      this.now,
+      purpose,
+      (sync) => this.serialize(() => this.withVaultWrite(sync), purpose !== 'chat')
+    )
   }
 
   /** Reads only Orca's saved accounts, never agy's login, and waits on no other account work. */
@@ -286,12 +292,21 @@ export class AntigravityAccountService {
   }
 
   removeAccount(id: string): Promise<AntigravityAccountState> {
+    const root = this.privateUserData
+    if (root) {
+      const remove = () => profiles.removePrivateAccount(root, id, this.store)
+      // A chat waiting for the account queue may itself hold the session lock.
+      return this.serialize(() => this.withVaultWrite(remove)).then(
+        async ({ vault, removeCopies }) => {
+          const state = this.summary(vault)
+          await removeCopies().catch(() =>
+            console.warn('[antigravity] Chat login cleanup deferred.')
+          )
+          return state
+        }
+      )
+    }
     return this.serialize(async () => {
-      const root = this.privateUserData
-      if (root) {
-        const remove = () => profiles.removePrivateAccount(root, id, this.store)
-        return this.summary(await this.withVaultWrite(remove))
-      }
       const { vault: initial, current } = await this.reconcile()
       const account = stateHelpers.assertRemovable(initial, id, current, this.resolveLogin)
       // Forget only Orca's saved copy. agy's native login remains available as an unsaved login.

@@ -90,19 +90,23 @@ const NO_DIALOG = 36 // errSecInteractionNotAllowed: a locked keychain with no d
 /** The keychain refused agy's login or didn't answer: a dialog was denied, cancelled, left
  *  unanswered or couldn't be shown. */
 export class AntigravityKeychainAccessError extends HostCopyError {
-  constructor(code: 'antigravityKeychainUnanswered' | 'antigravityKeychainDenied') {
+  constructor(
+    code: 'antigravityKeychainUnanswered' | 'antigravityKeychainDenied',
+    readonly locked = false
+  ) {
     super(code)
   }
 }
-
-const unanswered = () => new AntigravityKeychainAccessError('antigravityKeychainUnanswered')
 
 /** A refused or unanswered keychain call, or null when the failure was something else. */
 function accessFailure(
   result: Awaited<ReturnType<typeof runProcess>>
 ): AntigravityKeychainAccessError | null {
   if (result.timedOut || result.code === NO_DIALOG) {
-    return unanswered()
+    return new AntigravityKeychainAccessError(
+      'antigravityKeychainUnanswered',
+      result.code === NO_DIALOG
+    )
   }
   if (result.code !== null && ACCESS_REFUSED.has(result.code)) {
     return new AntigravityKeychainAccessError('antigravityKeychainDenied')

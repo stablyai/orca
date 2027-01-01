@@ -10,8 +10,17 @@ import {
   ANTIGRAVITY_LEGACY_TOKEN_FILE,
   ANTIGRAVITY_UNIFIED_TOKEN_FILE
 } from '../credentials/native-credential-slot'
+import {
+  AntigravityKeychainAccessError,
+  keychainAccessIsBrief
+} from '../credentials/native-macos-credentials'
 import { AntigravityAccountService } from './native-account-service'
 import { credential, harness, refreshedWithoutIdToken } from './native-account-test-fixtures'
+
+const chatHost = vi.hoisted(() => vi.fn())
+vi.mock('../../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
+  getStructuredAgentSessionHost: chatHost
+}))
 
 // Two saved accounts, `b` selected, and agy's keychain item rewritten since Orca last read it: a
 // read of the login that names it could raise a keychain dialog.
@@ -66,7 +75,7 @@ async function privateAccounts(initial = credential('a')) {
   const app = (id: string) => antigravityProfileAppDataDir(antigravityProfileDir(dir, id))
   const file = (id: string) => join(app(id), ANTIGRAVITY_LEGACY_TOKEN_FILE)
   const row = () => h.getVault().accounts.find((row) => row.id === a)!
-  return { h, a, b, reopen, file, app, row }
+  return { h, a, b, reopen, file, app, row, dir }
 }
 
 privateTest(
@@ -147,6 +156,23 @@ privateTest('a vault edit queued during first use sees the committed folder rene
   expect(row().displayName).toBe('Work')
 })
 
+privateTest(
+  'a first chat gives the keychain brief access without blocking another account',
+  async () => {
+    const { a, b, reopen, file } = await privateAccounts()
+    await reopen().prepareProfile(b)
+    const service = reopen(async () => {
+      expect(keychainAccessIsBrief()).toBe(true)
+      await service.selectAccount(null)
+      await service.prepareProfile(b, 'chat')
+      throw new AntigravityKeychainAccessError('antigravityKeychainUnanswered', true)
+    })
+    await expect(service.prepareProfile(a, 'chat')).rejects.toThrow(/locked/)
+    expect((await service.readSelection()).selectedAccountId).toBeNull()
+    await expect(readFile(file(a))).rejects.toMatchObject({ code: 'ENOENT' })
+  }
+)
+
 privateTest('leaves first use pending until the computer login is readable', async () => {
   const { a, h, reopen, row, file } = await privateAccounts()
   const repaired = refreshedWithoutIdToken(7)
@@ -158,6 +184,53 @@ privateTest('leaves first use pending until the computer login is readable', asy
   await expect(readFile(file(a))).rejects.toMatchObject({ code: 'ENOENT' })
   await service.prepareProfile(a)
   expect(row().credentials).toBe(repaired)
+})
+
+privateTest('removes only the stopped chat copies of a removed login', async () => {
+  const { a, b, dir, reopen } = await privateAccounts()
+  const service = reopen()
+  const { antigravitySessionSlotDir } = await import('../sessions/antigravity-session-store')
+  const { copyAgyLoginIntoAppDataDir } = await import('../login/agy-login-copy')
+  const records = ['stopped', 'running', 'other', 'held', 'computer'].map((sessionId) => ({
+    sessionId,
+    provider: 'antigravity',
+    launchedAccount: { accountId: `auth:oauth-business:${a}` },
+    lease: { claimStatus: sessionId === 'held' ? 'live' : 'released', handoffStage: null }
+  }))
+  const host = {
+    deps: {
+      store: {
+        listRecords: () => records,
+        getRecord: (id: string) => records.find((r) => r.sessionId === id)
+      }
+    },
+    reads: { agentRunning: (id: string) => id === 'running' },
+    serialize: (_id: string, run: () => Promise<void>) => run()
+  }
+  chatHost.mockReturnValue(host)
+  onTestFinished(() => {
+    chatHost.mockReset()
+  })
+  const login = (id: string) =>
+    join(antigravitySessionSlotDir(dir, id), ANTIGRAVITY_LEGACY_TOKEN_FILE)
+  for (const { sessionId } of records) {
+    const folder = antigravitySessionSlotDir(dir, sessionId)
+    await mkdir(folder, { recursive: true, mode: 0o700 })
+    const profile = await service.prepareProfile(sessionId === 'other' ? b : a)
+    await copyAgyLoginIntoAppDataDir(folder, dir, true, {}, profile)
+  }
+  const { AGY_NO_LOGIN_MARKER } = await import('../login/agy-stranded-login')
+  await writeFile(join(antigravitySessionSlotDir(dir, 'computer'), AGY_NO_LOGIN_MARKER), '')
+  await service.removeAccount(a)
+  await expect(readFile(login('stopped')).then(() => true)).rejects.toMatchObject({
+    code: 'ENOENT'
+  })
+  for (const id of ['running', 'held', 'other', 'computer']) {
+    expect(
+      (await readFile(login(id), 'utf8')) ===
+        (id === 'other' ? credential('b', 2) : credential('a'))
+    ).toBe(true)
+  }
 })
 
 privateTest('restores the original owner without clearing a usage sign-out', async () => {

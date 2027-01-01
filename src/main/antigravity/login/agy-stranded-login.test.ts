@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as FsPromises from 'node:fs/promises'
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
@@ -112,6 +112,23 @@ describe.skipIf(process.platform === 'win32')('a login agy moved into a chat slo
     vi.unstubAllEnvs()
     vi.restoreAllMocks()
     await rm(home, { recursive: true, force: true })
+  })
+
+  it('rescues the only computer login before switching a chat to a saved account', async () => {
+    const profile = join(home, 'profile')
+    const app = join(profile, 'antigravity-cli')
+    const saved = LOGIN.replace('access"', 'saved"')
+    await mkdir(app, { recursive: true, mode: 0o700 })
+    await writeFile(join(app, 'antigravity-oauth-token'), saved, { mode: 0o600 })
+    await agyStrandsLoginIn('chat')
+    await chmod(slotDir('chat'), 0o700)
+    const move = () => copyAgyLoginIntoAppDataDir(slotDir('chat'), home, true, {}, profile)
+    denyKeychain()
+    expect(await move()).toBe(true)
+    expect(await present(agyLogin())).toBe(false)
+    expect(await readFile(slotLogin('chat'), 'utf8')).toBe(saved)
+    expect(await publishStrandedAgyLoginFromSlots(home, home, 'absent')).toBe(true)
+    expect(await readFile(agyLogin(), 'utf8')).toBe(LOGIN)
   })
 
   function denyKeychain(timedOut = false): void {
