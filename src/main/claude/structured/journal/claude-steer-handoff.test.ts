@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { readAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type {
+  AgentJournalMessageItem,
   AgentJournalSubmission,
   AgentJournalTurnLifecycle
 } from '#shared/agent-session/journal/agent-session-journal-types'
@@ -281,6 +282,39 @@ it('credits a mid-turn send with the cycle it opens when the CLI never reports c
   expect(submissions).toMatchObject([
     { clientMessageId: 'opener', answeredInTurn: { via: 'start' } },
     { clientMessageId: 'follow-up', answeredInTurn: { via: 'start' } }
+  ])
+})
+
+it('marks a steer as human only when the person typed it in Orca', async () => {
+  const h = openHarness()
+  await h.startSession()
+  await h.openFirstTurn()
+  const steers: Partial<AgentJournalMessageItem>[] = [
+    { typedBy: { by: 'host' } },
+    { typedBy: { by: 'device', deviceId: 'phone' } },
+    { typedBy: { by: 'agent' } },
+    { typedBy: { by: 'device', deviceId: 'theirs', own: false, share: true } },
+    { origin: 'connector' },
+    { from: { kind: 'agent', senders: [], orchestration: null }, typedBy: { by: 'host' } },
+    {}
+  ]
+  for (const [index, sender] of steers.entries()) {
+    await h.adapter.dispatch({
+      sessionId: 'chat-1',
+      clientMessageId: `steer-${index}`,
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'hi' }], ...sender },
+      fence: 1
+    })
+  }
+
+  expect(h.sent.slice(1).map(({ priority, origin }) => [priority, origin])).toEqual([
+    ['now', { kind: 'human' }],
+    ['now', { kind: 'human' }],
+    ['now', undefined],
+    ['now', undefined],
+    ['now', undefined],
+    ['now', undefined],
+    ['now', undefined]
   ])
 })
 
