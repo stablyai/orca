@@ -1,11 +1,11 @@
-import type { AgentJournalItemBody } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
-import { pullRequestsOpenedBy } from '../../../shared/native-chat/tools/native-chat-opened-pull-requests'
-import { nativeChatToolCallScript } from '../../../shared/native-chat/tools/native-chat-tool-call-script'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import { pullRequestsOpenedBy } from '#shared/native-chat/tools/native-chat-opened-pull-requests'
+import { nativeChatToolCallScript } from '#shared/native-chat/tools/native-chat-tool-call-script'
 import { gitPushUpdates, runsGitPush, type GitPushUpdate } from './git-push-update-lines'
 
 /** A finished shell call in a chat, with the output the journal kept for it. */
-export type PRChatToolCall = {
+type PRChatToolCall = {
   chatId: string
   anchor: { itemId: string; revision: number }
   script: string
@@ -59,7 +59,12 @@ export function pushUpdatesByCall(call: PRChatToolCall): GitPushUpdate[] {
 }
 
 /** A push target as resolved through the checkout's config, SSH aliases included. */
-export type PushRemote = { host: string; owner: string; repo: string }
+export type PushRemote = {
+  host: string
+  owner: string
+  repo: string
+  ssh?: { alias: string; port: number; configPort: number; retry: boolean }
+}
 
 /**
  * The head this push gave the PR, when its own update line proves the PR's head branch, in the

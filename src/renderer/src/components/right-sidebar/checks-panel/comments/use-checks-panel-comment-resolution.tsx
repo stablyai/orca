@@ -1,7 +1,8 @@
 import { useAgentMenuObservation } from '@/components/agent/launch-menu/use-new-tab-agent-menu-rows'
+import { appStoreActions } from '@/store/actions'
 import { useAgentDetectionTargetForWorktree } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
 import { resolveChecksActionAgent } from '@/lib/source-control/ai/source-control-agent-picker'
-import type { SourceControlActionId } from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
+import type { SourceControlActionId } from '#shared/source-control/ai/recipes/source-control-ai-actions'
 import { forgeOwnerHostIdForWorkspace } from '@/runtime/source-control/forge/forge-credential-target'
 import { useCallback, useEffect } from 'react'
 import { toast } from 'sonner'
@@ -9,70 +10,48 @@ import {
   markPRCommentThreadResolved,
   restorePRCommentThreadSnapshot
 } from '@/lib/source-control/review/comments/pr-comment-thread-resolution'
-import type { ChecksPanelControllerState } from '../panel/use-checks-panel-controller-state'
-import type { ChecksPanelContextState } from '../review-state/use-checks-panel-context-state'
-import type { ChecksPanelReviewState } from '../review-state/use-checks-panel-review-state'
 import { checksPanelAsyncResultKey } from '../refresh/checks-panel-async-result-key'
-import { resolveGitLabMRDiscussionForChecks } from '../review-data/gitlab-review-client'
+import {
+  isGitLabDiscussionResolutionInFlight,
+  resolveGitLabMRDiscussionForChecks
+} from '../review-data/gitlab-review-client'
 import { checksPanelReviewStableKey, clearPendingPRCommentAiAck } from './pr-comments-ai-launch-ack'
-import type { PRComment } from '../../../../../../shared/github/comments/comment-types'
+import type { PRComment } from '#shared/github/comments/comment-types'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { isReviewThreadResolutionInFlight } from '@/store/github/review-threads/review-thread-resolution-in-flight'
 import { worktreeLaunchWorkspace } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
-import type { GitLabDiscussionResolveResult } from '../../../../../../shared/gitlab/gitlab-types'
+import { errorMessage } from '#shared/errors/error-message'
+import type { GitLabDiscussionResolveResult } from '#shared/gitlab/gitlab-types'
+import type { ChecksPanelGroups } from '../panel/panel-groups'
 
-type ChecksPanelCommentResolutionInput = Pick<
-  ChecksPanelControllerState,
-  | 'activeWorktree'
-  | 'activeWorktreeId'
-  | 'asyncResultKeyRef'
-  | 'branch'
-  | 'claimedCommentResolutionRef'
-  | 'commentResolutionAckBusy'
-  | 'commentsLoading'
-  | 'detectedAgentIds'
-  | 'pendingCommentResolutionRef'
-  | 'repo'
-  | 'resolveReviewThread'
-  | 'setAgentComposerState'
-  | 'setComments'
-  | 'settings'
-  | 'commentResolutionLaunchAcceptedRef'
-> &
-  Pick<
-    ChecksPanelContextState,
-    'activeGitLabReview' | 'activeReview' | 'pr' | 'prCacheKey' | 'prNumber'
-  > &
-  Pick<ChecksPanelReviewState, 'sourceControlAiActionsVisible'>
-
-export function useChecksPanelCommentResolution(model: ChecksPanelCommentResolutionInput) {
+export function useChecksPanelCommentResolution({
+  workspace,
+  commentsRead,
+  readTracking,
+  agentLaunch,
+  review,
+  eligibility
+}: Pick<
+  ChecksPanelGroups,
+  'workspace' | 'commentsRead' | 'readTracking' | 'agentLaunch' | 'review' | 'eligibility'
+>) {
   const t = useTranslate()
+  const { activeWorktree, activeWorktreeId, branch, detectedAgentIds, repo } = workspace
+  const { commentsLoading, setComments } = commentsRead
+  const { asyncResultKeyRef } = readTracking
   const {
-    activeGitLabReview,
-    activeReview,
-    activeWorktree,
-    activeWorktreeId,
-    asyncResultKeyRef,
-    branch,
     claimedCommentResolutionRef,
     commentResolutionAckBusy,
-    commentsLoading,
-    detectedAgentIds,
     pendingCommentResolutionRef,
-    pr,
-    prCacheKey,
-    prNumber,
-    repo,
-    resolveReviewThread,
     setAgentComposerState,
-    setComments,
-    sourceControlAiActionsVisible,
     commentResolutionLaunchAcceptedRef
-  } = model
+  } = agentLaunch
+  const { resolveReviewThread } = appStoreActions
+  const { activeGitLabReview, activeReview, pr, prCacheKey, prNumber } = review
+  const { sourceControlAiActionsVisible } = eligibility
   const handleResolve = useCallback(
     async (
       threadId: string,
@@ -84,6 +63,10 @@ export function useChecksPanelCommentResolution(model: ChecksPanelCommentResolut
         setComments((prev) => restorePRCommentThreadSnapshot(prev, previousThreadComments))
       }
       if (repo && activeGitLabReview) {
+        if (isGitLabDiscussionResolutionInFlight(threadId)) {
+          return true
+        }
+        const requestKey = asyncResultKeyRef.current
         let previousThreadComments: PRComment[] = []
         let result: GitLabDiscussionResolveResult
         try {
@@ -105,7 +88,11 @@ export function useChecksPanelCommentResolution(model: ChecksPanelCommentResolut
           result = { ok: false, error: errorMessage(error) }
         }
         if (!result.ok) {
-          if (previousThreadComments.length > 0) {
+          if (
+            previousThreadComments.length > 0 &&
+            checksPanelReviewStableKey(asyncResultKeyRef.current) ===
+              checksPanelReviewStableKey(requestKey)
+          ) {
             rollbackThread(previousThreadComments)
           }
           if (notifyOnFailure) {
@@ -187,7 +174,7 @@ export function useChecksPanelCommentResolution(model: ChecksPanelCommentResolut
         'auto.components.right.sidebar.checks.panel.content.commentingRequiresGitHubPrTarget',
         'Commenting requires a GitHub PR repository target.'
       )
-  const workspace = worktreeLaunchWorkspace(activeWorktreeId ?? '')
+  const launchWorkspace = worktreeLaunchWorkspace(activeWorktreeId ?? '')
   const observation = useAgentMenuObservation(
     activeWorktreeId,
     sourceControlAiActionsVisible,
@@ -202,11 +189,10 @@ export function useChecksPanelCommentResolution(model: ChecksPanelCommentResolut
       launchState,
       actionId,
       repo?.id,
-      workspace,
+      launchWorkspace,
       detectedAgentIds,
       observation.preferences
     ) == null
-  const noEnabledAgentKnown = noAgentFor('resolveConflicts')
   const actionDisabledReason = (actionId: SourceControlActionId): string | undefined =>
     !activeWorktreeId
       ? t(
@@ -236,30 +222,46 @@ export function useChecksPanelCommentResolution(model: ChecksPanelCommentResolut
     commentResolutionLaunchAcceptedRef,
     setAgentComposerState
   ])
-  const resolveCommentsWithAIDisabledReason = commentResolutionAckBusy
-    ? 'Still finishing the previous comment launch.'
+  const commentResolutionBlockedReason = commentResolutionAckBusy
+    ? t(
+        'auto.components.right.sidebar.checks.panel.content.commentLaunchStillFinishing',
+        'Still finishing the previous comment launch.'
+      )
     : commentsLoading
-      ? 'Comments are still loading.'
+      ? t(
+          'auto.components.right.sidebar.checks.panel.content.commentsStillLoading',
+          'Comments are still loading.'
+        )
       : actionDisabledReason('resolveComments')
         ? actionDisabledReason('resolveComments')
         : !activeReview
-          ? 'Open a PR or MR before launching an AI action.'
+          ? t(
+              'auto.components.right.sidebar.checks.panel.content.openReviewBeforeAiAction',
+              'Open a PR or MR before launching an AI action.'
+            )
           : !repo
-            ? 'Select a repository before launching an AI action.'
+            ? t(
+                'auto.components.editor.check.run.details.fix.with.ai.4f2d9a8c17',
+                'Select a repository before launching an AI action.'
+              )
             : activeReview.provider === 'github' && !prNumber
-              ? 'Open a GitHub PR before resolving comments.'
+              ? t(
+                  'auto.components.right.sidebar.checks.panel.content.openGitHubPrBeforeResolvingComments',
+                  'Open a GitHub PR before resolving comments.'
+                )
               : activeReview.provider === 'gitlab' && !activeGitLabReview
-                ? 'Open a GitLab MR before resolving comments.'
+                ? t(
+                    'auto.components.right.sidebar.checks.panel.content.openGitLabMrBeforeResolvingComments',
+                    'Open a GitLab MR before resolving comments.'
+                  )
                 : undefined
   return {
     handleResolve,
     canTargetPRComments,
     commentsDisabledReason,
-    detectedAgentsForAI: detectedAgentIds,
-    noEnabledAgentKnown,
     aiActionDisabledReason,
     fixChecksDisabledReason,
-    resolveCommentsWithAIDisabledReason
+    commentResolutionBlockedReason
   }
 }
 

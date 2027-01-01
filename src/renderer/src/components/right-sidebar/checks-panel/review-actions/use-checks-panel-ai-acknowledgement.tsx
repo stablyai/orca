@@ -1,14 +1,13 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
+import { appStoreActions } from '@/store/actions'
 import { toast } from 'sonner'
+import { getPRCommentGroupId } from '#shared/source-control/review-comments/pr-comment-groups'
 import {
   acknowledgePRCommentsAfterAiLaunch,
   checksPanelReviewStableKey,
   setPendingPRCommentAiAck,
   takePendingPRCommentAiAck
 } from '../comments/pr-comments-ai-launch-ack'
-import type { ChecksPanelControllerState } from '../panel/use-checks-panel-controller-state'
-import type { ChecksPanelReviewDataState } from '../review-data/use-checks-panel-review-data'
-import type { ChecksPanelPollingState } from '../refresh/use-checks-panel-polling'
 import { buildSnapshottedThreadResolver } from '../comments/pr-comment-snapshotted-thread-resolver'
 import { markPRCommentThreadResolved } from '@/lib/source-control/review/comments/pr-comment-thread-resolution'
 import { resolveGitLabMRDiscussionForChecks } from '../review-data/gitlab-review-client'
@@ -16,46 +15,42 @@ import { clearPRCommentsListSelection } from '../comments/pr-comments-list-selec
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ChecksAgentComposerState } from '../panel/panel-state-types'
-import type { HostedReviewInfo as ChecksPanelReview } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { HostedReviewInfo as ChecksPanelReview } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import type { ChecksPanelGroups } from '../panel/panel-groups'
 
-type ChecksPanelAiAcknowledgementInput = Pick<
-  ChecksPanelControllerState,
-  | 'asyncResultKeyRef'
-  | 'claimedCommentResolutionRef'
-  | 'commentsSelectionClearTokenRef'
-  | 'pendingCommentResolutionRef'
-  | 'resolveReviewThread'
-  | 'setCommentResolutionAckBusyNow'
-  | 'setComments'
-  | 'setCommentsSelectionClearRequest'
-  | 'commentResolutionLaunchAcceptedRef'
-> &
-  Pick<ChecksPanelReviewDataState, 'fetchComments'> &
-  Pick<ChecksPanelPollingState, 'fetchGitLabDetails'>
-
-export function useChecksPanelAiAcknowledgement(model: ChecksPanelAiAcknowledgementInput) {
+export function useChecksPanelAiAcknowledgement({
+  commentsRead,
+  readTracking,
+  agentLaunch,
+  polling,
+  reviewData
+}: Pick<
+  ChecksPanelGroups,
+  'commentsRead' | 'readTracking' | 'agentLaunch' | 'polling' | 'reviewData'
+>) {
   const t = useTranslate()
+  const { commentsSelectionClearTokenRef, setComments, setCommentsSelectionClearRequest } =
+    commentsRead
+  const { asyncResultKeyRef } = readTracking
   const {
-    asyncResultKeyRef,
     claimedCommentResolutionRef,
-    commentsSelectionClearTokenRef,
-    fetchComments,
-    fetchGitLabDetails,
     pendingCommentResolutionRef,
-    resolveReviewThread,
     setCommentResolutionAckBusyNow,
-    setComments,
-    setCommentsSelectionClearRequest,
     commentResolutionLaunchAcceptedRef
-  } = model
+  } = agentLaunch
+  const { resolveReviewThread } = appStoreActions
+  const { fetchGitLabDetails } = polling
+  const { fetchComments } = reviewData
   const clearSentCommentSelection = useCallback(
-    (reviewContextKey: string): void => {
-      clearPRCommentsListSelection(reviewContextKey)
+    (contextKey: string, launchedGroupIds: readonly string[]): void => {
       commentsSelectionClearTokenRef.current += 1
-      setCommentsSelectionClearRequest({
-        contextKey: reviewContextKey,
+      const request = {
+        contextKey,
+        launchedGroupIds,
         token: commentsSelectionClearTokenRef.current
-      })
+      }
+      clearPRCommentsListSelection(request)
+      setCommentsSelectionClearRequest(request)
     },
     [commentsSelectionClearTokenRef, setCommentsSelectionClearRequest]
   )
@@ -78,9 +73,9 @@ export function useChecksPanelAiAcknowledgement(model: ChecksPanelAiAcknowledgem
 
   const resolveSelectedThreadsAfterLaunch = useCallback(
     async (resolution: NonNullable<ChecksAgentComposerState['commentResolution']>) => {
-      clearSentCommentSelection(resolution.reviewContextKey)
       // Ignore headSha churn; abort only when the user leaves this review/panel.
       const launchStableKey = checksPanelReviewStableKey(resolution.reviewContextKey)
+      clearSentCommentSelection(launchStableKey, resolution.selectedGroups.map(getPRCommentGroupId))
       // Host calls keep the snapshotted target; gate UI writes so resolves cannot appear in another review.
       const isPanelStillOnLaunchReview = (): boolean =>
         checksPanelReviewStableKey(asyncResultKeyRef.current) === launchStableKey
@@ -193,9 +188,6 @@ export function useChecksPanelAiAcknowledgement(model: ChecksPanelAiAcknowledgem
     }
   }
   return {
-    clearSentCommentSelection,
-    refreshCommentsAfterBulkResolve,
-    resolveSelectedThreadsAfterLaunch,
     commentLaunchCallbacks
   }
 }

@@ -1,19 +1,19 @@
 import { posix as pathPosix, win32 as pathWin32 } from 'node:path'
-import { skillFileMaxDepth } from '../../../shared/skills/discovery/skill-discovery-depth'
+import { skillFileMaxDepth } from '#shared/skills/discovery/skill-discovery-depth'
 import type {
   SkillDeleteBlockReason,
   SkillDeletePlacement
-} from '../../../shared/skills/deletion/skill-delete-contract'
+} from '#shared/skills/deletion/skill-delete-contract'
 import {
   skillPathDepthBelow,
   skillPathsEqual,
   type SkillPathSemantics
-} from '../../../shared/skills/paths/skill-path-containment'
+} from '#shared/skills/paths/skill-path-containment'
 import type { SkillScanRoot } from '../discovery/skill-discovery-sources'
 import type { SkillPlacementCandidate } from './skill-delete-placement-enumeration'
 
 /** Allow clock/read skew; WSL discovery and recheck use the same host stat precision. */
-export const SKILL_DELETE_FRESHNESS_TOLERANCE_MS = 1_000
+const SKILL_DELETE_FRESHNESS_TOLERANCE_MS = 1_000
 
 export type SkillDeleteGuardContext = {
   semantics: SkillPathSemantics

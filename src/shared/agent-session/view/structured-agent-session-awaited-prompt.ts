@@ -1,6 +1,10 @@
 import type { AgentSessionStatusSummary } from '../agent-session-wire'
 import type { AgentJournalRenderItem } from '../journal/agent-session-journal-types'
+import { isUnlabeledDiffDetail } from '../requests/prompts/agent-session-approval-detail-chip'
+import { isPlanApprovalSubject } from '../requests/prompts/agent-session-approval-subject'
 import { approvalRecordTool } from '../requests/prompts/agent-session-approval-tool'
+import { sayNativeChatApprovalEnglish } from '../../native-chat/input/native-chat-interactive-prompt'
+import { markdownFirstHeading } from '../../markdown/markdown-first-heading'
 import { describeToolInput } from '../../native-chat/tools/native-chat-tool-summary'
 import {
   AGENT_STATUS_MAX_FIELD_LENGTH,
@@ -31,6 +35,22 @@ export function structuredAgentSessionAwaitedPrompt(
     return {}
   }
   const { body } = first
+  // Read from the plan itself: folded to one line, it no longer shows where the title ends.
+  const planTitle = isPlanApprovalSubject(body.subject)
+    ? normalizeOptionalField(
+        markdownFirstHeading(body.subject.text),
+        AGENT_STATUS_TOOL_INPUT_MAX_LENGTH
+      )
+    : undefined
+  if (planTitle) {
+    return {
+      awaitsApproval: {
+        tool: sayNativeChatApprovalEnglish('planReviewTitle'),
+        input: planTitle,
+        inputIsPlanTitle: true
+      }
+    }
+  }
   const tool = normalizeOptionalField(
     approvalRecordTool(body.toolName, body.displayName ?? body.title),
     AGENT_STATUS_TOOL_NAME_MAX_LENGTH
@@ -40,7 +60,7 @@ export function structuredAgentSessionAwaitedPrompt(
   }
   // As the working status names a tool's input: its command, file or URL, not the JSON around it.
   const line =
-    body.detail === null
+    body.detail === null || isUnlabeledDiffDetail(body.detail)
       ? undefined
       : describeToolInput(body.detail)
           .split('\n')

@@ -6,15 +6,17 @@ import {
   GitBranch,
   GitCommitHorizontal,
   ListFilter,
+  Minus,
   Moon,
   Server,
   SquareArrowOutUpRight,
   SquareTerminal
 } from 'lucide-react'
 import { canHidePoppedOut } from '@/lib/workspace/ownership/window-ownership-client'
-import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
+import { Collapse } from '@/components/ui/collapse'
 import {
   Command,
   CommandEmpty,
@@ -37,14 +39,25 @@ import {
 } from './sleeping-workspaces-visibility'
 import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { isUnassignedShortcutLabel } from '@/i18n/unassigned-label'
-import { searchRepos } from '@/lib/workspace/catalog/repo-search'
+import { searchProjectEntries } from './project-filter-search'
+import {
+  projectFilterEntrySelection,
+  toggleProjectFilter,
+  type ProjectFilterEntry
+} from '#shared/sidebar-list/sections/project-filter-entries'
+import { useProjectFilterEntries } from './use-project-filter-entries'
 import { useWorkspaceOptionsFilterBadge } from './use-workspace-options-filter-badge'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { withoutHiddenRepos } from '../../../../../../shared/project/catalog/hidden-projects'
 
-const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
 const EMPTY_STRING_SET: ReadonlySet<string> = new Set()
+
+const isPlainKey = (event: React.KeyboardEvent, key: string): boolean =>
+  event.key === key && !(event.shiftKey || event.ctrlKey || event.altKey || event.metaKey)
+
+const lastSwitchIn = (menu: Element | null): HTMLElement | undefined =>
+  Array.from(menu?.querySelectorAll<HTMLElement>('[role="menuitemcheckbox"]') ?? []).at(-1)
 
 type SidebarFilterProps = {
   preserveWorkspaceBoardOpen?: boolean
@@ -77,6 +90,8 @@ const SidebarFilter = React.memo(function SidebarFilter({
   const filterRepoIds = useAppStoreKey('filterRepoIds')
   const allRepos = useAppStoreKey('repos')
   const repos = useMemo(() => withoutHiddenRepos(allRepos), [allRepos])
+  // Why: the sidebar lists one section per project, so this drawer's filter lists one row per project too.
+  const entries = useProjectFilterEntries(repos)
   const {
     setHideDefaultBranchWorkspace,
     setHideAutomationGeneratedWorkspaces,
@@ -86,7 +101,7 @@ const SidebarFilter = React.memo(function SidebarFilter({
     setAlwaysShowDefaultBranchWorkspace,
     setFilterRepoIds,
     addRepo
-  } = getAppStoreState()
+  } = appStoreActions
   const showHidePoppedOut = canHidePoppedOut()
 
   const [open, setOpen] = useState(false)
@@ -99,51 +114,60 @@ const SidebarFilter = React.memo(function SidebarFilter({
       onMenuOpenChange?.(next)
       if (!next) {
         setQuery('')
+        setCommandValueOverride(null)
       }
     },
     [onMenuOpenChange]
   )
 
-  const handleToggleRepo = useCallback(
-    (repoId: string) => {
-      setFilterRepoIds(
-        filterRepoIds.includes(repoId)
-          ? filterRepoIds.filter((id) => id !== repoId)
-          : [...filterRepoIds, repoId]
-      )
-    },
+  const handleToggleEntry = useCallback(
+    (entry: ProjectFilterEntry) =>
+      setFilterRepoIds(toggleProjectFilter(filterRepoIds, entry.repoIds)),
     [filterRepoIds, setFilterRepoIds]
   )
 
-  const canFilterRepos = repos.length > 1
   // Ignore removed repo IDs so they cannot inflate counts or imply an active filter.
   const selectedRepoIdSet = useMemo(() => {
     if (filterRepoIds.length === 0) {
       return EMPTY_STRING_SET
     }
     const set = new Set<string>()
-    for (const r of repos) {
-      if (filterRepoIds.includes(r.id)) {
-        set.add(r.id)
+    for (const entry of entries) {
+      for (const id of entry.repoIds) {
+        if (filterRepoIds.includes(id)) {
+          set.add(id)
+        }
       }
     }
     return set
-  }, [repos, filterRepoIds])
-  const selectedCount = selectedRepoIdSet.size
+  }, [entries, filterRepoIds])
+  const selectedCount = useMemo(
+    () =>
+      entries.filter((entry) => projectFilterEntrySelection(entry, selectedRepoIdSet).selected > 0)
+        .length,
+    [entries, selectedRepoIdSet]
+  )
   const hasRepoFilter = selectedCount > 0
+  // This drawer has no other way to clear a filter saved on one host of the only project.
+  const canFilterRepos = entries.length > 1 || hasRepoFilter
   const { hasAnyFilter, activeFilterCount } = useWorkspaceOptionsFilterBadge()
 
-  const filteredRepos = useMemo(() => searchRepos(repos, query), [repos, query])
+  const filteredEntries = useMemo(() => searchProjectEntries(entries, query), [entries, query])
   const commandValue =
-    commandValueOverride && filteredRepos.some((repo) => repo.id === commandValueOverride)
+    commandValueOverride && filteredEntries.some((entry) => entry.key === commandValueOverride)
       ? commandValueOverride
-      : (filteredRepos[0]?.id ?? '')
-  const allSelected = canFilterRepos && selectedCount === repos.length
+      : (filteredEntries[0]?.key ?? '')
+  const allSelected =
+    canFilterRepos &&
+    entries.every(
+      (entry) =>
+        projectFilterEntrySelection(entry, selectedRepoIdSet).selected === entry.repoIds.length
+    )
 
-  // Use current repos so Select All includes projects added while the popover stays open.
+  // Use current entries so Select All includes projects added while the popover stays open.
   const selectAllRepos = useCallback(() => {
-    setFilterRepoIds(repos.map((r) => r.id))
-  }, [repos, setFilterRepoIds])
+    setFilterRepoIds(entries.flatMap((entry) => entry.repoIds))
+  }, [entries, setFilterRepoIds])
 
   const clearRepos = useCallback(() => setFilterRepoIds([]), [setFilterRepoIds])
 
@@ -182,6 +206,14 @@ const SidebarFilter = React.memo(function SidebarFilter({
         align="start"
         sideOffset={8}
         className="w-72"
+        onKeyDown={(event) => {
+          if (
+            isPlainKey(event, 'ArrowDown') &&
+            event.target === lastSwitchIn(event.currentTarget)
+          ) {
+            event.currentTarget.querySelector('input')?.focus()
+          }
+        }}
         data-workspace-board-preserve-open={preserveWorkspaceBoardOpen ? '' : undefined}
       >
         <FilterToggleRow
@@ -192,7 +224,7 @@ const SidebarFilter = React.memo(function SidebarFilter({
           shortcutLabel={isUnassignedShortcutLabel(sleepingShortcut) ? undefined : sleepingShortcut}
         />
         {/* Show the exemption only while its parent sleeping-workspace filter can use it. */}
-        {!showSleepingWorkspaces && (
+        <Collapse open={!showSleepingWorkspaces}>
           <FilterToggleRow
             indented
             icon={<GitBranch className="size-3.5" />}
@@ -207,7 +239,7 @@ const SidebarFilter = React.memo(function SidebarFilter({
             checked={alwaysShowDefaultBranchWorkspace}
             onChange={setAlwaysShowDefaultBranchWorkspace}
           />
-        )}
+        </Collapse>
         <FilterToggleRow
           icon={<GitBranch className="size-3.5" />}
           label={t('auto.components.sidebar.SidebarFilter.e5cb32a898', 'Hide default branch')}
@@ -294,7 +326,26 @@ const SidebarFilter = React.memo(function SidebarFilter({
                   setCommandValueOverride(null)
                   setQuery(nextQuery)
                 }}
-                onKeyDown={(event) => event.stopPropagation()}
+                onKeyDown={(event) => {
+                  const { selectionStart, selectionEnd, value } = event.currentTarget
+                  const atStart = selectionEnd === 0
+                  const atEnd = selectionStart === value.length
+                  const up = isPlainKey(event, 'ArrowUp')
+                  const hasPrevious = commandValue !== (filteredEntries[0]?.key ?? '')
+                  // Let cmdk handle the results. Up above the first row still reaches the switches.
+                  if (
+                    isPlainKey(event, 'Enter') ||
+                    (isPlainKey(event, 'ArrowDown') && atEnd) ||
+                    (up && hasPrevious && (atStart || atEnd))
+                  ) {
+                    return
+                  }
+                  event.stopPropagation()
+                  if (up && atStart) {
+                    event.preventDefault()
+                    lastSwitchIn(event.currentTarget.closest('[role="menu"]'))?.focus()
+                  }
+                }}
                 className="h-8 py-2 text-xs"
                 wrapperClassName="mx-1 rounded-[7px] border border-border/70 px-2"
                 iconClassName="h-3.5 w-3.5"
@@ -303,23 +354,25 @@ const SidebarFilter = React.memo(function SidebarFilter({
                 <CommandEmpty className="py-4 text-[11px]">
                   {t('auto.components.sidebar.SidebarFilter.b9e8802e73', 'No projects match')}
                 </CommandEmpty>
-                {filteredRepos.map((r) => {
-                  const checked = selectedRepoIdSet.has(r.id)
+                {filteredEntries.map((entry) => {
+                  const selection = projectFilterEntrySelection(entry, selectedRepoIdSet)
+                  const checked = selection.selected === entry.repoIds.length
                   return (
                     <CommandItem
-                      key={r.id}
-                      value={r.id}
-                      onSelect={() => handleToggleRepo(r.id)}
+                      key={entry.key}
+                      value={entry.key}
+                      aria-checked={selection.partial ? 'mixed' : checked}
+                      onSelect={() => handleToggleEntry(entry)}
                       className="mx-1 my-0.5 items-center gap-2 rounded-[7px] px-2 py-1 text-[12px] leading-5 font-medium data-[selected=true]:bg-black/8 dark:data-[selected=true]:bg-white/14"
                     >
                       <span className="inline-flex min-w-0 flex-1 items-center gap-1.5">
                         <RepoBadgeLabel
-                          name={r.displayName}
-                          color={r.badgeColor}
-                          repo={r}
+                          name={entry.label}
+                          color={entry.repo.badgeColor}
+                          repo={entry.repo}
                           className="max-w-full"
                         />
-                        {r.connectionId && (
+                        {entry.allRemote && (
                           <span className="shrink-0 inline-flex items-center gap-0.5 rounded bg-muted px-1 py-0.5 text-[9px] font-medium leading-none text-muted-foreground">
                             <Server className="size-2.5" />
                             {t('auto.components.sidebar.SidebarFilter.81ded53722', 'SSH')}
@@ -328,6 +381,10 @@ const SidebarFilter = React.memo(function SidebarFilter({
                       </span>
                       {checked && (
                         <Check className="size-3 shrink-0 text-primary" strokeWidth={3} />
+                      )}
+                      {/* A filter saved per host selects only part of the project's copies. */}
+                      {selection.partial && (
+                        <Minus className="size-3 shrink-0 text-primary" strokeWidth={3} />
                       )}
                     </CommandItem>
                   )

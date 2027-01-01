@@ -11,14 +11,11 @@ import {
   toPosixRelative,
   type DaemonHostSources
 } from './daemon-host-manifest'
-import { mapWithConcurrencyUntilFailure } from '../../../../shared/concurrency/map-with-concurrency'
+import { mapWithConcurrencyUntilFailure } from '#shared/concurrency/map-with-concurrency'
 import { DAEMON_HOST_FS_CONCURRENCY } from './daemon-host-tree-walk'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type CodeFileSource = { sourcePath: string; destRel: string }
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 export function isSafeRelativePath(value: unknown): value is string {
   return (
@@ -33,15 +30,15 @@ export function isSafeRelativePath(value: unknown): value is string {
 function processHostExportPaths(manifestText: string, packageDir: string): string[] | null {
   const manifest: unknown = JSON.parse(manifestText)
   if (
-    !isRecord(manifest) ||
+    !isPlainRecord(manifest) ||
     manifest.name !== '@orca/process-host' ||
-    !isRecord(manifest.exports)
+    !isPlainRecord(manifest.exports)
   ) {
     return null
   }
   const paths: string[] = []
   for (const entry of Object.values(manifest.exports)) {
-    if (!isRecord(entry) || typeof entry.default !== 'string') {
+    if (!isPlainRecord(entry) || typeof entry.default !== 'string') {
       return null
     }
     const relative = entry.default.startsWith('./') ? entry.default.slice(2) : entry.default
@@ -120,7 +117,7 @@ export async function processHostExportsPresentAsync(packageDir: string): Promis
   return exportPaths !== null && (await allExist(exportPaths))
 }
 
-export type DaemonHostInventoryRootsWithClosure = {
+type DaemonHostInventoryRootsWithClosure = {
   roots: CodeFileSource[]
   daemonChunkPaths: string[]
 }

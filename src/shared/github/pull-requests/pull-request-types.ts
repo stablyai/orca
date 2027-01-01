@@ -2,7 +2,7 @@ import type { GitHubRepositoryIdentity } from '../repositories/repository-identi
 
 export type PRState = 'open' | 'closed' | 'merged' | 'draft'
 
-export type IssueState = 'open' | 'closed'
+type IssueState = 'open' | 'closed'
 
 export type CheckStatus = 'pending' | 'success' | 'failure' | 'neutral'
 
@@ -12,6 +12,8 @@ export type PRReviewDecision = 'APPROVED' | 'CHANGES_REQUESTED' | 'REVIEW_REQUIR
 
 export type PRConflictSummary = {
   baseRef: string
+  /** The remote that holds baseRef; absent when it is origin. */
+  baseRemote?: string
   baseCommit: string
   commitsBehind: number
   files: string[]
@@ -77,6 +79,8 @@ export type PRInfo = {
   headDivergedFromMergedPRAtOid?: string
   /** Target branch name for PR-created worktree compare-base repair. */
   baseRefName?: string
+  /** Phone only: the PR's own base, to show where it merges; never picks a compare or rebase base. */
+  mergeTargetRefName?: string
   /** PR branch name detects worktrees switching branches and stale durable links. */
   headRefName?: string
   baseSha?: string

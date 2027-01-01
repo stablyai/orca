@@ -8,8 +8,8 @@ import type { GitBlameResult } from '../../../../shared/git/blame/git-blame-type
 import type { GitDiffEncodingOptions } from '../../../../shared/git/diff/git-diff-encoding'
 import { assertGitDiffWithinTransportBudget } from '../../../../shared/git/diff/git-diff-transport-budget'
 import { getBranchDiff } from '../../../git/source-control/comparisons/branch-diff'
+import { forgeRemotes } from '../../../providers/git/forge-web-remote'
 import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
-import { normalizeRuntimeRelativePath } from '../../files/paths/runtime-relative-paths'
 import {
   localGitOptionsForTarget,
   normalizeRuntimeGitRelativePath,
@@ -30,17 +30,17 @@ export class RuntimeGitDiffCommands {
     compareAgainstHead?: boolean,
     maxContentBytes?: number,
     oldPath?: string,
-    encoding?: GitDiffEncodingOptions,
+    options?: GitDiffEncodingOptions & { stagedInSubmodule?: boolean },
     wakeWslDistro = false
   ): Promise<GitDiffResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
-    const relativePath = normalizeRuntimeGitRelativePath(filePath)
-    const oldRelativePath = oldPath ? normalizeRuntimeGitRelativePath(oldPath) : undefined
+    const relativePath = normalizeRuntimeGitRelativePath(filePath, target)
+    const oldRelativePath = oldPath ? normalizeRuntimeGitRelativePath(oldPath, target) : undefined
     const diff = await readRuntimeGitUnlessWslStopped(
       target,
       () => {
         const provider = requireRuntimeGitProvider(target, {
-          diffContent: { ...encoding, maxContentBytes }
+          diffContent: { ...options, maxContentBytes }
         })
         return readFolderAwareDiff(
           this.host.getFolderDiffCatalog?.(),
@@ -73,7 +73,7 @@ export class RuntimeGitDiffCommands {
     admissionTier: GitAdmissionTier = 'interactive'
   ): Promise<GitBranchCompareResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
-    // Polled while Source Control shows the branch; the status wake starts the distro (E9).
+    // Polled while Source Control shows the branch; the status wake starts the distro.
     return readRuntimeGitUnlessWslStopped(target, () =>
       requireRuntimeGitProvider(target).getBranchCompare(target.worktree.path, baseRef, {
         admissionTier
@@ -104,8 +104,8 @@ export class RuntimeGitDiffCommands {
     wakeWslDistro = false
   ): Promise<GitDiffResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
-    const relativePath = normalizeRuntimeGitRelativePath(filePath)
-    const oldRelativePath = oldPath ? normalizeRuntimeGitRelativePath(oldPath) : undefined
+    const relativePath = normalizeRuntimeGitRelativePath(filePath, target)
+    const oldRelativePath = oldPath ? normalizeRuntimeGitRelativePath(oldPath, target) : undefined
     requireLocalRuntimeGitRoute(target)
     const diff = await readRuntimeGitUnlessWslStopped(
       target,
@@ -138,8 +138,10 @@ export class RuntimeGitDiffCommands {
     wakeWslDistro = false
   ): Promise<GitDiffResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
-    const relativePath = normalizeRuntimeRelativePath(args.filePath)
-    const oldRelativePath = args.oldPath ? normalizeRuntimeRelativePath(args.oldPath) : undefined
+    const relativePath = normalizeRuntimeGitRelativePath(args.filePath, target)
+    const oldRelativePath = args.oldPath
+      ? normalizeRuntimeGitRelativePath(args.oldPath, target)
+      : undefined
     const diff = await readRuntimeGitUnlessWslStopped(
       target,
       () =>
@@ -164,11 +166,11 @@ export class RuntimeGitDiffCommands {
     wakeWslDistro = false
   ): Promise<string | null> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
-    const normalizedRelativePath = normalizeRuntimeGitRelativePath(relativePath)
+    const normalizedRelativePath = normalizeRuntimeGitRelativePath(relativePath, target)
     return readRuntimeGitUnlessWslStopped(
       target,
       () =>
-        requireRuntimeGitProvider(target).getRemoteFileUrl(
+        requireRuntimeGitProvider(target, { forgeRemotes }).getRemoteFileUrl(
           target.worktree.path,
           normalizedRelativePath,
           line,
@@ -186,7 +188,11 @@ export class RuntimeGitDiffCommands {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     return readRuntimeGitUnlessWslStopped(
       target,
-      () => requireRuntimeGitProvider(target).getRemoteCommitUrl(target.worktree.path, sha),
+      () =>
+        requireRuntimeGitProvider(target, { forgeRemotes }).getRemoteCommitUrl(
+          target.worktree.path,
+          sha
+        ),
       wakeWslDistro
     )
   }
@@ -197,7 +203,7 @@ export class RuntimeGitDiffCommands {
     knownHeadOid?: string
   ): Promise<GitBlameResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
-    const relativePath = normalizeRuntimeGitRelativePath(filePath)
+    const relativePath = normalizeRuntimeGitRelativePath(filePath, target)
     // Passive, as on desktop: blame follows the cursor, never a wake.
     return readRuntimeGitUnlessWslStopped(target, () =>
       requireRuntimeGitProvider(target).getBlame(target.worktree.path, relativePath, knownHeadOid)

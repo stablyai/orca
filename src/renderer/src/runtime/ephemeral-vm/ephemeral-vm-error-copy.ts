@@ -1,10 +1,11 @@
 import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
 import {
   EPHEMERAL_VM_FAILURE_COPY as EN,
   type EphemeralVmFailure,
   type EphemeralVmFailureCode
-} from '../../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
-import type { EphemeralVmRuntimeRecord } from '../../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
+} from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
+import type { EphemeralVmRuntimeRecord } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 
 type Params = Record<string, string | number>
 
@@ -19,109 +20,117 @@ function num(params: Params | undefined, name: string): number | null {
 }
 
 // null = required param missing; caller shows the host's English `error`.
-const COPY: Record<EphemeralVmFailureCode, (params: Params | undefined) => string | null> = {
-  repoNotFound: (p) => {
+const COPY: Record<
+  EphemeralVmFailureCode,
+  (t: Translate, params: Params | undefined) => string | null
+> = {
+  repoNotFound: (t, p) => {
     const repoId = text(p, 'repoId')
     return repoId === null
       ? null
-      : translate('ephemeralVm.errors.repoNotFound', EN.repoNotFound, { repoId })
+      : t('ephemeralVm.errors.repoNotFound', EN.repoNotFound, { repoId })
   },
-  remoteRepoUnsupported: () =>
-    translate('ephemeralVm.errors.remoteRepoUnsupported', EN.remoteRepoUnsupported),
-  recipeNotFound: (p) => {
+  remoteRepoUnsupported: (t) =>
+    t('ephemeralVm.errors.remoteRepoUnsupported', EN.remoteRepoUnsupported),
+  orcaYamlParseFailed: (t) =>
+    t(
+      'auto.components.settings.RepositoryHooksSection.623e0c9f31',
+      EN.orcaYamlParseFailed
+    ).replaceAll('`', ''),
+  recipeNotFound: (t, p) => {
     const recipeId = text(p, 'recipeId')
     return recipeId === null
       ? null
-      : translate('ephemeralVm.errors.recipeNotFound', EN.recipeNotFound, { recipeId })
+      : t('ephemeralVm.errors.recipeNotFound', EN.recipeNotFound, { recipeId })
   },
-  runtimeNotFound: (p) => {
+  recipeTrustMismatch: (t, p) => {
+    const recipeId = text(p, 'recipeId')
+    return recipeId === null
+      ? null
+      : t('ephemeralVm.errors.recipeTrustMismatch', EN.recipeTrustMismatch, { recipeId })
+  },
+  runtimeNotFound: (t, p) => {
     const runtimeId = text(p, 'runtimeId')
     return runtimeId === null
       ? null
-      : translate('ephemeralVm.errors.runtimeNotFound', EN.runtimeNotFound, { runtimeId })
+      : t('ephemeralVm.errors.runtimeNotFound', EN.runtimeNotFound, { runtimeId })
   },
-  runtimeRepoMissing: (p) => {
+  runtimeRepoMissing: (t, p) => {
     const runtimeId = text(p, 'runtimeId')
     return runtimeId === null
       ? null
-      : translate('ephemeralVm.errors.runtimeRepoMissing', EN.runtimeRepoMissing, { runtimeId })
+      : t('ephemeralVm.errors.runtimeRepoMissing', EN.runtimeRepoMissing, { runtimeId })
   },
-  provisionCancelled: () =>
-    translate('ephemeralVm.errors.provisionCancelled', EN.provisionCancelled),
-  provisionInterrupted: () =>
-    translate('ephemeralVm.errors.provisionInterrupted', EN.provisionInterrupted),
-  startRefUnresolved: (p) => {
+  provisionCancelled: (t) => t('ephemeralVm.errors.provisionCancelled', EN.provisionCancelled),
+  provisionInterrupted: (t) =>
+    t('ephemeralVm.errors.provisionInterrupted', EN.provisionInterrupted),
+  startRefUnresolved: (t, p) => {
     const ref = text(p, 'ref')
     return ref === null
       ? null
-      : translate('ephemeralVm.errors.startRefUnresolved', EN.startRefUnresolved, { ref })
+      : t('ephemeralVm.errors.startRefUnresolved', EN.startRefUnresolved, { ref })
   },
-  defaultStartRefUnresolved: () =>
-    translate('ephemeralVm.errors.defaultStartRefUnresolved', EN.defaultStartRefUnresolved),
-  recipeExited: (p) => {
+  defaultStartRefUnresolved: (t) =>
+    t('ephemeralVm.errors.defaultStartRefUnresolved', EN.defaultStartRefUnresolved),
+  recipeExited: (t, p) => {
     const exitCode = num(p, 'exitCode')
     return exitCode === null
       ? null
-      : translate('ephemeralVm.errors.recipeExited', EN.recipeExited, { exitCode })
+      : t('ephemeralVm.errors.recipeExited', EN.recipeExited, { exitCode })
   },
-  recipeExitedWithoutCode: () =>
-    translate('ephemeralVm.errors.recipeExitedWithoutCode', EN.recipeExitedWithoutCode),
-  recipeResultMissing: () =>
-    translate('ephemeralVm.errors.recipeResultMissing', EN.recipeResultMissing),
-  recipeResultNotJsonObject: () =>
-    translate('ephemeralVm.errors.recipeResultNotJsonObject', EN.recipeResultNotJsonObject),
-  recipeResultPairingCodeInvalid: () =>
-    translate(
-      'ephemeralVm.errors.recipeResultPairingCodeInvalid',
-      EN.recipeResultPairingCodeInvalid
-    ),
-  recipeResultProjectRootNotAbsolute: () =>
-    translate(
+  recipeExitedWithoutCode: (t) =>
+    t('ephemeralVm.errors.recipeExitedWithoutCode', EN.recipeExitedWithoutCode),
+  recipeResultMissing: (t) => t('ephemeralVm.errors.recipeResultMissing', EN.recipeResultMissing),
+  recipeResultNotJsonObject: (t) =>
+    t('ephemeralVm.errors.recipeResultNotJsonObject', EN.recipeResultNotJsonObject),
+  recipeResultPairingCodeInvalid: (t) =>
+    t('ephemeralVm.errors.recipeResultPairingCodeInvalid', EN.recipeResultPairingCodeInvalid),
+  recipeResultProjectRootNotAbsolute: (t) =>
+    t(
       'ephemeralVm.errors.recipeResultProjectRootNotAbsolute',
       EN.recipeResultProjectRootNotAbsolute
     ),
-  provisionedRootResultRequired: () =>
-    translate('ephemeralVm.errors.provisionedRootResultRequired', EN.provisionedRootResultRequired),
-  provisionedRootNotConfigured: () =>
-    translate('ephemeralVm.errors.provisionedRootNotConfigured', EN.provisionedRootNotConfigured),
-  suspendExited: (p) => {
+  provisionedRootResultRequired: (t) =>
+    t('ephemeralVm.errors.provisionedRootResultRequired', EN.provisionedRootResultRequired),
+  provisionedRootNotConfigured: (t) =>
+    t('ephemeralVm.errors.provisionedRootNotConfigured', EN.provisionedRootNotConfigured),
+  suspendExited: (t, p) => {
     const exitCode = num(p, 'exitCode')
     return exitCode === null
       ? null
-      : translate('ephemeralVm.errors.suspendExited', EN.suspendExited, { exitCode })
+      : t('ephemeralVm.errors.suspendExited', EN.suspendExited, { exitCode })
   },
-  suspendExitedWithoutCode: () =>
-    translate('ephemeralVm.errors.suspendExitedWithoutCode', EN.suspendExitedWithoutCode),
-  resumeExited: (p) => {
+  suspendExitedWithoutCode: (t) =>
+    t('ephemeralVm.errors.suspendExitedWithoutCode', EN.suspendExitedWithoutCode),
+  resumeExited: (t, p) => {
     const exitCode = num(p, 'exitCode')
     return exitCode === null
       ? null
-      : translate('ephemeralVm.errors.resumeExited', EN.resumeExited, { exitCode })
+      : t('ephemeralVm.errors.resumeExited', EN.resumeExited, { exitCode })
   },
-  resumeExitedWithoutCode: () =>
-    translate('ephemeralVm.errors.resumeExitedWithoutCode', EN.resumeExitedWithoutCode),
-  recipeTimedOut: (p) => {
+  resumeExitedWithoutCode: (t) =>
+    t('ephemeralVm.errors.resumeExitedWithoutCode', EN.resumeExitedWithoutCode),
+  recipeTimedOut: (t, p) => {
     const mode = text(p, 'mode')
     const timeout = text(p, 'timeout')
     return mode === null || timeout === null
       ? null
-      : translate('ephemeralVm.errors.recipeTimedOut', EN.recipeTimedOut, { mode, timeout })
+      : t('ephemeralVm.errors.recipeTimedOut', EN.recipeTimedOut, { mode, timeout })
   },
-  destroyExited: (p) => {
+  destroyExited: (t, p) => {
     const exitCode = num(p, 'exitCode')
     return exitCode === null
       ? null
-      : translate('ephemeralVm.errors.destroyExited', EN.destroyExited, { exitCode })
+      : t('ephemeralVm.errors.destroyExited', EN.destroyExited, { exitCode })
   },
-  destroyExitedWithoutCode: () =>
-    translate('ephemeralVm.errors.destroyExitedWithoutCode', EN.destroyExitedWithoutCode),
-  destroyFailed: () => translate('ephemeralVm.errors.destroyFailed', EN.destroyFailed),
-  destroyDisabled: () => translate('ephemeralVm.errors.destroyDisabled', EN.destroyDisabled),
-  cleanupStopped: () => translate('ephemeralVm.errors.cleanupStopped', EN.cleanupStopped),
-  cleanupInterrupted: () =>
-    translate('ephemeralVm.errors.cleanupInterrupted', EN.cleanupInterrupted),
-  sshTargetRemoveFailed: () =>
-    translate('ephemeralVm.errors.sshTargetRemoveFailed', EN.sshTargetRemoveFailed)
+  destroyExitedWithoutCode: (t) =>
+    t('ephemeralVm.errors.destroyExitedWithoutCode', EN.destroyExitedWithoutCode),
+  destroyFailed: (t) => t('ephemeralVm.errors.destroyFailed', EN.destroyFailed),
+  destroyDisabled: (t) => t('ephemeralVm.errors.destroyDisabled', EN.destroyDisabled),
+  cleanupStopped: (t) => t('ephemeralVm.errors.cleanupStopped', EN.cleanupStopped),
+  cleanupInterrupted: (t) => t('ephemeralVm.errors.cleanupInterrupted', EN.cleanupInterrupted),
+  sshTargetRemoveFailed: (t) =>
+    t('ephemeralVm.errors.sshTargetRemoveFailed', EN.sshTargetRemoveFailed)
 }
 
 function isEphemeralVmFailureCode(code: string): code is EphemeralVmFailureCode {
@@ -129,12 +138,15 @@ function isEphemeralVmFailureCode(code: string): code is EphemeralVmFailureCode 
 }
 
 /** Localized text for a coded failure; uncoded, unknown, or incomplete codes show the host's English. */
-export function ephemeralVmErrorText(failure: EphemeralVmFailure): string {
+export function ephemeralVmErrorText(
+  failure: EphemeralVmFailure,
+  t: Translate = translate
+): string {
   const code = failure.errorCode
   if (!code || !isEphemeralVmFailureCode(code)) {
     return failure.error
   }
-  return COPY[code](failure.errorParams) ?? failure.error
+  return COPY[code](t, failure.errorParams) ?? failure.error
 }
 
 export function ephemeralVmCleanupErrorText(

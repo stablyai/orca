@@ -1,4 +1,5 @@
-import type { SkillCloudVersion } from '../../../../../shared/skills/sharing/skill-cloud-contract'
+import type { SkillCloudVersion } from '#shared/skills/sharing/skill-cloud-contract'
+import type { ManagedSkillInstall } from '#shared/skills/installation/skill-install-contract'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { groupInstallState, type SkillManagedInstallGroup } from './skill-managed-install-groups'
@@ -55,6 +56,22 @@ export function managedInstalledOnLabel(
     : null
 }
 
+export function uncheckedNote(
+  unchecked: ManagedSkillInstall['unchecked'],
+  t: Translate
+): string | null {
+  if (!unchecked) {
+    return null
+  }
+  return unchecked.stopped
+    ? t('components.native-chat.hostOutage.stopped', '{{distro}} is stopped', {
+        distro: unchecked.distro
+      })
+    : t('auto.components.automations.externalScope.uncheckedHost', "Couldn't check {{host}}", {
+        host: unchecked.distro
+      })
+}
+
 /** Leave unchanged installs quiet; label only states the user can act on. */
 export function managedInstallStateNote(
   group: SkillManagedInstallGroup,
@@ -66,7 +83,7 @@ export function managedInstallStateNote(
   }
   return state === 'missing'
     ? t('auto.components.skills.managedInstall.stateMissing', 'Files are missing')
-    : null
+    : uncheckedNote(group.installs.find((install) => install.unchecked)?.unchecked, t)
 }
 
 export function managedSkillStateNote(state: string, t: Translate = translate): string | null {

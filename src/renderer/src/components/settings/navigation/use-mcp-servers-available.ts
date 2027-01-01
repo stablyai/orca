@@ -1,6 +1,6 @@
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
-import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../../../../shared/mcp-servers/mcp-servers'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { MCP_SERVERS_RUNTIME_CAPABILITY } from '#shared/mcp-servers/mcp-servers'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 const LOCAL: RuntimeClientTarget = { kind: 'local' }
 

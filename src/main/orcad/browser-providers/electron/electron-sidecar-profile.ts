@@ -3,18 +3,22 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { isSafeOwnedDirectory } from '../../../../shared/secure-storage/owned-private-directory'
-import { isProcessAlive } from '../../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
-import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { isSafeOwnedDirectory } from '#shared/secure-storage/owned-private-directory'
+import { isProcessAlive } from '#shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import { isDirectChild } from '../../../filesystem/owned-temp-staging-root'
 import { readRuntimeMetadataAsync } from '../../../runtime/rpc/server/runtime-metadata'
 import {
   getRuntimeMetadataPath,
   type RuntimeMetadata
-} from '../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
-import { unixSocketPathFits } from '../../../../shared/network/unix-socket-path-limit'
-import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
+} from '#shared/remote-runtime/bootstrap/runtime-bootstrap'
+import { unixSocketPathFits } from '#shared/network/unix-socket-path-limit'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
+import { ORCAD_LOCK_FILE_NAME } from '../../instance-lock/orcad-instance-lock'
+import { readBoundedLockFileAsync } from '../../instance-lock/orcad-instance-lock-reclaim'
+import { parseOrcadInstanceLockRecord } from '../../instance-lock/orcad-instance-lock-record'
+import { endedContainerLockNonce } from '../../instance-lock/orcad-lock-holder-socket'
 import { sendOrcadSidecarRequest } from '../orcad-sidecar-runtime-client'
 
 const STOP_TIMEOUT_MS = 5_000
@@ -99,7 +103,8 @@ export async function prepareElectronSidecarProfile(
   if (!(await isUsablePersistentProfile(profilePath))) {
     return { path: await createElectronSidecarProfile(orcadUserDataPath), persistent: false }
   }
-  if (!(await stopOrphanedSidecar(profilePath))) {
+  // Judged first: the metadata removed below is the proof that a killed container's sidecar ended.
+  if (!(await clearEndedContainerLock(profilePath)) && !(await stopOrphanedSidecar(profilePath))) {
     // A sidecar that won't answer or exit still locks the profile; its metadata stays to find it later.
     return createTemporaryElectronSidecarProfile(orcadUserDataPath)
   }
@@ -173,6 +178,24 @@ async function readRecordedProfile(orcadUserDataPath: string): Promise<string | 
   } catch {
     return null
   }
+}
+
+/** Clears a lock whose sidecar ended with its container, where its pid means nothing here. */
+async function clearEndedContainerLock(profilePath: string): Promise<boolean> {
+  const endedNonce = await endedContainerLockNonce(profilePath)
+  if (!endedNonce) {
+    return false
+  }
+  // Only the orcad holding the data root starts sidecars here, so no new holder can appear in between.
+  const lockPath = join(profilePath, ORCAD_LOCK_FILE_NAME)
+  const lock = parseOrcadInstanceLockRecord((await readBoundedLockFileAsync(lockPath)) ?? '')
+  if (lock?.nonce !== endedNonce) {
+    return false
+  }
+  return rm(lockPath).then(
+    () => true,
+    () => false
+  )
 }
 
 /** Whether no sidecar is left running on the profile. */

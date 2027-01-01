@@ -1,15 +1,23 @@
-import { agentSessionProviderHandleRoot } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { agentSessionCurrentContextRows } from '../../../../shared/agent-session/conversation-context/agent-session-context-clear'
-import { savedRewindKeys } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { isRootAgentJournalItem } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
-import type { AgentJournalSnapshot } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionProviderHandleRoot } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { agentSessionCurrentContextRows } from '#shared/agent-session/conversation-context/agent-session-context-clear'
+import { savedRewindKeys } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
+import type { AgentJournalSnapshot } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 
 type Checkpoint = NonNullable<
   Parameters<NonNullable<StructuredAgentSessionAdapter['copyConversation']>>[0]['checkpoint']
 >
+
+function messageAnchor(
+  identity: ReturnType<ReturnType<typeof savedRewindKeys>['nativeIdentity']> | undefined
+): { sessionId: string; uuid: string } | undefined {
+  return identity?.provider === 'claude' || identity?.provider === 'zcode'
+    ? { sessionId: identity.sessionId, uuid: identity.uuid }
+    : undefined
+}
 
 /** Fork admission follows the retained containing root, independently of rewind eligibility. */
 export function structuredAgentSessionForkBoundary(
@@ -56,20 +64,17 @@ export function structuredAgentSessionForkBoundary(
     (turn && (turn.state === 'completed' || turn.state === 'interrupted')) ||
     record.lease.deathEvidence
   )
+  const rootMessage = messageAnchor(opener)
+  const throughMessage = messageAnchor(identity)
+  const beforeMessage = messageAnchor(nextIdentity)
   const checkpoint: Checkpoint = {
     selectedItemId: keys.providerKey(selected.itemId),
     settled,
     ...(turn ? { turnId: turn.providerTurnId ?? turn.turnId } : {}),
     ...(identity?.provider === 'codex' ? { turnId: identity.turnId } : {}),
-    ...(opener?.provider === 'claude'
-      ? { rootMessage: { sessionId: opener.sessionId, uuid: opener.uuid } }
-      : {}),
-    ...(identity?.provider === 'claude'
-      ? { throughMessage: { sessionId: identity.sessionId, uuid: identity.uuid } }
-      : {}),
-    ...(nextIdentity?.provider === 'claude'
-      ? { beforeMessage: { sessionId: nextIdentity.sessionId, uuid: nextIdentity.uuid } }
-      : {})
+    ...(rootMessage ? { rootMessage } : {}),
+    ...(throughMessage ? { throughMessage } : {}),
+    ...(beforeMessage ? { beforeMessage } : {})
   }
   return {
     checkpoint,

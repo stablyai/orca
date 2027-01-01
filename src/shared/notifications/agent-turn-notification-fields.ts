@@ -16,14 +16,18 @@ type AgentTurnRow = AgentMainAgentVerdictSource &
   Partial<
     Pick<
       AgentStatusEntry,
+      | 'stateStartedAt'
+      | 'turnEndedAt'
+      | 'turnEndDisposition'
       | 'agentType'
       | 'prompt'
       | 'toolName'
       | 'toolInput'
       | 'interactivePrompt'
       | 'lastAssistantMessage'
+      | 'lastAssistantMessageIsToolOutput'
     >
-  >
+  > & { turnCompletedAt?: number }
 
 /** A terminal agent completion's agent fields, from the turn state attention decided on (`withApprovalTitle`). */
 export function agentTurnNotificationFields(
@@ -33,6 +37,7 @@ export function agentTurnNotificationFields(
 ): Pick<
   NotificationDispatchRequest,
   | 'agentState'
+  | 'agentAttentionAt'
   | 'agentType'
   | 'agentTurnOutcome'
   | 'agentPrompt'
@@ -45,15 +50,29 @@ export function agentTurnNotificationFields(
   const agentType = row ? row.agentType : turnState ? titleAgentType : null
   const outcome = row ? agentMainAgentVerdict(row) : null
   const pendingPrompt = row ? agentPendingPrompt(row) : undefined
+  // A failed turn's own error carries the tool-output mark too.
+  const lastMessage =
+    row?.lastAssistantMessageIsToolOutput && !(row.state === 'done' && outcome === 'failure')
+      ? undefined
+      : row?.lastAssistantMessage
+  // Consecutive stops can share a done state clock. Only a turn-end stamp identifies the finish.
+  let agentAttentionAt: number | undefined
+  if (row?.state === 'done' && turnState === 'done') {
+    agentAttentionAt =
+      row.turnCompletedAt ?? (row.turnEndDisposition === 'ambiguous' ? undefined : row.turnEndedAt)
+  } else if (row?.state === 'blocked' || row?.state === 'waiting') {
+    agentAttentionAt = row.stateStartedAt
+  }
   return {
     ...(turnState ? { agentState: turnState } : {}),
+    ...(agentAttentionAt ? { agentAttentionAt } : {}),
     ...(agentType ? { agentType } : {}),
     ...(outcome ? { agentTurnOutcome: outcome } : {}),
     ...(row?.prompt ? { agentPrompt: row.prompt } : {}),
     ...(row?.toolName ? { agentToolName: row.toolName } : {}),
     ...(row?.toolInput ? { agentToolInput: row.toolInput } : {}),
     ...(pendingPrompt ? { agentPendingPrompt: pendingPrompt } : {}),
-    ...(row?.lastAssistantMessage ? { agentLastAssistantMessage: row.lastAssistantMessage } : {})
+    ...(lastMessage ? { agentLastAssistantMessage: lastMessage } : {})
   }
 }
 
@@ -70,16 +89,31 @@ function agentPendingPrompt(row: AgentTurnRow): NotificationDispatchRequest['age
   }
   // The envelope proves a live approval; its summary can be raw JSON, so the preview comes from the row.
   const approval = parseNativeChatApprovalEnvelope(row.interactivePrompt)
-  return approval && approval.tool === row.toolName && row.toolInput
-    ? { approval: true }
-    : undefined
+  if (!approval || approval.tool !== row.toolName) {
+    return undefined
+  }
+  if (approval.tool === 'ExitPlanMode' && approval.planTitle) {
+    return { question: approval.planTitle }
+  }
+  return row.toolInput ? { approval: true } : undefined
 }
 
-/** Names the question a chat waits on, from its host status. An approval adds nothing: its
+/** Names the question or plan a chat waits on, from its host status. Other approvals add nothing: their
  *  `awaitsApproval.tool` is a prompt title for most providers, not a tool name. */
 export function agentSessionPendingQuestionFields(
-  summary: Pick<AgentSessionStatusSummary, 'awaitsBlockingQuestion'> | undefined
+  summary: Partial<AgentSessionStatusSummary> | undefined,
+  edge: { type: 'completion' } | { type: 'prompt'; prompt: { promptId: string } }
 ): Pick<NotificationDispatchRequest, 'agentPendingPrompt'> {
   const question = summary?.awaitsBlockingQuestion?.text
-  return question ? { agentPendingPrompt: { question } } : {}
+  if (question) {
+    return { agentPendingPrompt: { question } }
+  }
+  // `awaitsApproval` is the first pending prompt; a later one alerts on its own.
+  if (edge.type === 'prompt' && edge.prompt.promptId !== summary?.pendingPromptIds?.[0]) {
+    return {}
+  }
+  const approval = summary?.awaitsApproval
+  return approval?.inputIsPlanTitle && approval.input
+    ? { agentPendingPrompt: { question: approval.input } }
+    : {}
 }

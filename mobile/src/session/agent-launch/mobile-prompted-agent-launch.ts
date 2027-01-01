@@ -1,7 +1,7 @@
 import { translate } from '../../i18n/mobile-i18n'
 import { readAgentLaunchNotice } from './agent-launch-request'
-import type { AgentLaunchResult } from '../../../../src/shared/agent-launch/contracts/agent-launch-intent'
-import { chatPaneKey } from '../../../../src/shared/agent-session/view/structured-agent-session-projection'
+import type { AgentLaunchResult } from '#shared/agent-launch/contracts/agent-launch-intent'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import type { LaunchedAgentOpens } from './launched-agent-opener'
 import type { MobileExistingAgentLaunch } from './mobile-existing-agent-launch'
 
@@ -15,8 +15,6 @@ export type MobilePromptedAgentLaunch =
   | { kind: 'host-update' }
   /** The agent may be running; do not launch again until the user has looked. */
   | { kind: 'unconfirmed'; message: string }
-
-export const AGENT_PROMPT_NOT_SENT_MESSAGE = "The agent started, but the prompt wasn't sent."
 
 // A chat's pane key is derived as a notification's is, so the session finds the tab the same way.
 export function launchedAgentOpens(result: AgentLaunchResult): LaunchedAgentOpens {

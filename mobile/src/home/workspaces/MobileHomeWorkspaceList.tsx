@@ -1,11 +1,7 @@
 import { useCallback, useMemo, type ReactElement } from 'react'
-import {
-  Animated,
-  Platform,
-  type RefreshControlProps,
-  type StyleProp,
-  type ViewStyle
-} from 'react-native'
+import { Animated, type RefreshControlProps, type StyleProp, type ViewStyle } from 'react-native'
+import { closeSwipedRow } from '../../components/list/SwipeRowActions'
+import { ListMoves } from '../../components/motion/ListMoves'
 import { DEFAULT_REPO_BADGE_COLOR } from '../../../../src/shared/repository/appearance/repo-badge-color'
 import { getWorktreeCardDetails } from '../../../../src/shared/worktree/row-display/card-properties'
 import { useRepoLookById } from '../../host-screen/catalog/host-repo-looks'
@@ -27,7 +23,10 @@ import type {
 import type { MobileViewState } from '../../worktree/workspace-list/workspace-view-settings'
 import { homeRepoKey } from './use-home-repo-catalogs'
 import type { MobileHomeTabTitleState } from '../tabs/MobileHomeTabHeader'
+import type { OrderHoldProps } from '../tabs/use-list-order-hold'
+import type { MobileLineageScope } from '../../worktree/agent-lineage/mobile-workspace-lineage'
 import { useSimpleWorkspaceList } from '../list-style/use-simple-workspace-list'
+import { dragDismissesKeyboard } from '../../platform/keyboard/drag-dismisses-keyboard'
 
 /** The desktop list's sections in Simple rows, over every shown computer's workspaces. */
 export function MobileHomeWorkspaceList(props: {
@@ -41,7 +40,10 @@ export function MobileHomeWorkspaceList(props: {
   /** The paired computer a row came from: two computers may list the same workspace id. */
   computerOf: (row: Worktree) => string | undefined
   tabTitle: MobileHomeTabTitleState
-  onOpen: (row: Worktree, paneKey?: string) => void
+  holdProps: OrderHoldProps
+  onOpen: (row: Worktree, computerId?: string, paneKey?: string) => void
+  onOpenMenu: (row: Worktree, computerId?: string) => void
+  onDelete: (row: Worktree, computerId?: string) => void
   onToggleCollapsed: (key: string) => void
   onToggleLineage: (item: WorkspaceListItem) => void
   empty: ReactElement | null
@@ -49,8 +51,11 @@ export function MobileHomeWorkspaceList(props: {
   contentContainerStyle: StyleProp<ViewStyle>
   /** Every listed row, for a parent's children line. */
   allRows: readonly Worktree[]
+  lineageScopeOf: (row: Worktree) => MobileLineageScope | undefined
   /** The computer a Simple row names; null when the list spans only one. */
   computerTitle: (row: Worktree) => string | null
+  /** Its computer isn't answering: the row is as last read, and only opens. */
+  isAway: (row: Worktree) => boolean
 }) {
   const styles = useThemedStyles(hostScreenStylesSheet)
   const colorScheme = useMobileColorScheme()
@@ -65,16 +70,19 @@ export function MobileHomeWorkspaceList(props: {
       }),
     [view.worktreeCardProperties, view.compactWorktreeCards, view.newCardStyle]
   )
-  const openRow = useCallback((row: Worktree) => onOpen(row), [onOpen])
-  const { computerOf } = props
+  const { computerOf, isAway } = props
+  const openBotRow = useCallback(
+    (row: Worktree, paneKey?: string) => onOpen(row, computerOf(row), paneKey),
+    [onOpen, computerOf]
+  )
   // Bot rows keep the desktop card's drawing.
   const renderBotItem = useCallback(
     ({ item: { row, view: rowView } }: { item: WorkspaceListItem }) => (
       <WorktreeListRow
         item={row}
-        view={rowView}
+        view={isAway(row) ? { ...rowView, dimmed: true } : rowView}
         isReadOnly={false}
-        status={hasWorktreeAgentState(row) ? getWorktreeDotStatus(row) : null}
+        status={!isAway(row) && hasWorktreeAgentState(row) ? getWorktreeDotStatus(row) : null}
         repoColor={
           repoLookById.get(homeRepoKey(computerOf(row) ?? '', row.repoId))?.color ??
           DEFAULT_REPO_BADGE_COLOR
@@ -83,20 +91,20 @@ export function MobileHomeWorkspaceList(props: {
         hideRepo={groupByRepo && !rowView.showProjectName}
         cardDetails={cardDetails}
         agentActivityDisplayMode={view.agentActivityDisplayMode}
-        onPress={openRow}
-        onAgentPress={onOpen}
-        statusLive
+        onPress={openBotRow}
+        onAgentPress={openBotRow}
+        statusLive={!isAway(row)}
         onToggleLineage={searching ? ignoreToggle : onToggleLineage}
       />
     ),
     [
       repoLookById,
       computerOf,
+      isAway,
       groupByRepo,
       cardDetails,
       view.agentActivityDisplayMode,
-      openRow,
-      onOpen,
+      openBotRow,
       searching,
       onToggleLineage
     ]
@@ -104,40 +112,51 @@ export function MobileHomeWorkspaceList(props: {
   const simpleList = useSimpleWorkspaceList({
     sections: props.sections,
     allRows: props.allRows,
+    lineageScopeOf: props.lineageScopeOf,
     collapsedGroups,
     searching,
     computerOf,
     computerTitle: props.computerTitle,
+    isAway: props.isAway,
     groupByRepo,
-    onOpen: openRow,
+    onOpen,
+    onOpenMenu: props.onOpenMenu,
+    onDelete: props.onDelete,
     onToggleCollapsed,
     onToggleLineage,
     renderBotItem
   })
   return (
-    <Animated.SectionList<WorkspaceListItem, Section>
-      {...props.tabTitle.scrollProps}
-      sections={simpleList.sections}
-      extraData={colorScheme}
-      // An opening project adds 16 rows at once; what sits under it must stay mounted or it blinks.
-      initialNumToRender={22}
-      maxToRenderPerBatch={12}
-      windowSize={7}
-      // Avoid Android blanking clipped subviews inside a display:none tab pane on re-show.
-      removeClippedSubviews={false}
-      keyExtractor={({ row, view: rowView }) =>
-        `${props.computerOf(row) ?? ''}\u0000${rowView.sectionListKey ?? getWorktreeRowIdentity(row)}`
-      }
-      stickySectionHeadersEnabled={false}
-      keyboardShouldPersistTaps="handled"
-      keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
-      renderSectionHeader={simpleList.renderSectionHeader}
-      renderSectionFooter={simpleList.renderSectionFooter}
-      ListEmptyComponent={props.empty ?? undefined}
-      refreshControl={props.refreshControl}
-      contentContainerStyle={[styles.list, props.contentContainerStyle]}
-      renderItem={simpleList.renderItem}
-    />
+    <>
+      <Animated.SectionList<WorkspaceListItem, Section>
+        {...props.tabTitle.scrollProps}
+        {...props.holdProps}
+        sections={simpleList.sections}
+        extraData={colorScheme}
+        // An opening project adds 16 rows at once; what sits under it must stay mounted or it blinks.
+        initialNumToRender={22}
+        maxToRenderPerBatch={12}
+        windowSize={7}
+        // Avoid Android blanking clipped subviews inside a display:none tab pane on re-show.
+        removeClippedSubviews={false}
+        keyExtractor={({ row, view: rowView }) =>
+          `${props.computerOf(row) ?? ''}\u0000${rowView.sectionListKey ?? getWorktreeRowIdentity(row)}`
+        }
+        stickySectionHeadersEnabled={false}
+        keyboardShouldPersistTaps="handled"
+        {...dragDismissesKeyboard(() => {
+          closeSwipedRow()
+          props.holdProps.onScrollBeginDrag?.()
+        })}
+        renderSectionHeader={simpleList.renderSectionHeader}
+        renderSectionFooter={simpleList.renderSectionFooter}
+        ListEmptyComponent={props.empty ?? undefined}
+        refreshControl={props.refreshControl}
+        contentContainerStyle={[styles.list, props.contentContainerStyle]}
+        renderItem={simpleList.renderItem}
+      />
+      <ListMoves data={searching ? undefined : simpleList.sections} />
+    </>
   )
 }
 

@@ -1,12 +1,12 @@
-// Layout commands from windows and clients that touch a split workspace: S6 transfers and S7 claim joins.
+// Layout commands from windows and clients that touch a split workspace: transfers across owners and claim joins.
 
-import { joinAnchorGroupClaim } from '../../../shared/window-ownership/window-group-claims'
-import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
-import type { LayoutClientVisibility } from '../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
+import { joinAnchorGroupClaim } from '#shared/window-ownership/window-group-claims'
+import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
+import type { LayoutClientVisibility } from '#shared/workspace-layout/client-views/workspace-layout-client-visibility'
 import type {
   LayoutApplyReply,
   LayoutCommandResult
-} from '../../../shared/workspace-layout/workspace-layout-command-types'
+} from '#shared/workspace-layout/workspace-layout-command-types'
 import {
   claimedGroupsOf,
   finishHeld,
@@ -20,7 +20,7 @@ import {
 } from './window-group-commit'
 
 /** The tabs a cross-owner command moves, whose panes hold input during the transfer. */
-export function movedTabIdsOf(command: GroupLayoutCommand): string[] {
+function movedTabIdsOf(command: GroupLayoutCommand): string[] {
   if (command.type === 'moveTabs') {
     return command.moves.map((move) => move.tabId)
   }
@@ -39,13 +39,16 @@ const MOVES_ONE_TAB = new Set<GroupLayoutCommand['type']>([
   'splitGroup'
 ])
 
-/** The group a command makes a new group beside (S7), if any. */
+/** The group a command makes a new group beside, if any. */
 export function splitAnchorOf(command: GroupLayoutCommand): string | undefined {
   if (command.type === 'splitGroup') {
     return command.besideGroupId
   }
   if (command.type === 'createEmptyGroup') {
     return command.split.besideGroupId
+  }
+  if (command.type === 'moveTabToWorkspace') {
+    return command.splitSide && command.groupId
   }
   return 'split' in command && command.split && 'besideGroupId' in command.split
     ? command.split.besideGroupId
@@ -57,7 +60,7 @@ function newGroupIdOf(
   command: GroupLayoutCommand,
   result: LayoutCommandResult | null
 ): string | undefined {
-  if (command.type === 'splitGroup') {
+  if (command.type === 'splitGroup' || command.type === 'moveTabToWorkspace') {
     return result?.groupId
   }
   return splitAnchorOf(command) !== undefined && 'groupId' in command ? command.groupId : undefined
@@ -67,26 +70,28 @@ function newGroupIdOf(
 const BUSY: LayoutApplyReply = { ok: false, code: 'group_set_changed' }
 
 /**
- * S6: a command moving tabs across owners runs as a transfer (lock, quiesce the moved tabs, holders
- * re-resolved inside its write). S7: a group it splits beside a claimed group joins that claim.
+ * A command moving tabs across owners runs as a transfer (lock, quiesce the moved tabs, holders
+ * re-resolved inside its write). A group it splits beside a claimed group joins that claim.
  */
 export async function executeSplitWorkspaceCommand(
   ctx: GroupTransferContext,
   ws: WorkspaceIdentity,
   command: GroupLayoutCommand,
   visibility: LayoutClientVisibility | undefined,
-  crossesOwners: boolean
+  crossesOwners: boolean,
+  /** Another workspace than `ws` for a tab moving there. */
+  anchorWs: WorkspaceIdentity = ws
 ): Promise<LayoutApplyReply> {
   if (crossesOwners && command.type === 'movePaneToTab') {
     return { ok: false, code: 'window_not_owned' }
   }
   const { state, ports } = ctx
-  if (state.isTransferring(ws)) {
+  if (state.isTransferring(ws) || state.isTransferring(anchorWs)) {
     return BUSY
   }
   const anchorOf = () => {
     const anchorId = splitAnchorOf(command)
-    const holder = anchorId ? state.appliedGroups.get(ws)?.get(anchorId) : undefined
+    const holder = anchorId ? state.appliedGroups.get(anchorWs)?.get(anchorId) : undefined
     return holder
       ? claimedGroupsOf(state, holder).find((claim) => claim.groupId === anchorId)
       : undefined
@@ -94,7 +99,7 @@ export async function executeSplitWorkspaceCommand(
   // The window the command gives tabs to; it must outlive the quiesce.
   const destinationOf = (): string | undefined => {
     const groupId = 'toGroupId' in command ? command.toGroupId : splitAnchorOf(command)
-    const holder = groupId ? state.appliedGroups.get(ws)?.get(groupId) : undefined
+    const holder = groupId ? state.appliedGroups.get(anchorWs)?.get(groupId) : undefined
     return holder ?? undefined
   }
   const destination = destinationOf()

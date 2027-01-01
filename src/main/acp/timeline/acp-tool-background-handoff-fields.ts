@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { sliceTailAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { sliceTailAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { AcpBackgroundTaskUpdate } from '../acp-dialects/acp-dialect'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 
@@ -13,7 +13,14 @@ const BACKGROUND_REPORT_MAX_CHARS = 500
 export const UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS = 60 * 60_000
 
 export type ActiveBackgroundedCall =
-  | { state: 'running'; turn?: string; liveInTurn: boolean; holdUntil?: number }
+  | {
+      state: 'running'
+      turn?: string
+      liveInTurn: boolean
+      holdUntil?: number
+      name?: string
+      command?: boolean
+    }
   | {
       state: 'unverifiable'
       update: AcpBackgroundTaskUpdate
@@ -31,12 +38,12 @@ export function parseBackgroundCommand(input: unknown): string | undefined {
   return commandInputSchema.safeParse(input).data?.command
 }
 
-export function parseBackgroundExitCode(rawOutput: unknown): number | undefined {
+function parseBackgroundExitCode(rawOutput: unknown): number | undefined {
   return rawExitCodeSchema.safeParse(rawOutput).data?.exitCode
 }
 
 /** The output's end, which usually holds the result or error, led by an ellipsis when earlier output was cut. */
-export function backgroundOutputTail(output: string | undefined): string | undefined {
+function backgroundOutputTail(output: string | undefined): string | undefined {
   if (output === undefined || output.length <= BACKGROUND_REPORT_MAX_CHARS) {
     return output
   }

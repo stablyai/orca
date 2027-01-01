@@ -1,11 +1,11 @@
 import * as z from 'zod'
-import { salvagedOptional } from '../../../../../src/shared/validation/zod-salvage'
+import { salvagedOptional } from '#shared/validation/zod-salvage'
 import type { RelayHostReachability } from '../../../transport/relay/relay-host-reachability'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { MobileConnectionPath } from '../../../transport/connection/stable-logical-rpc-client'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 
-export const BRIDGE_CONNECTION_STATES = [
+const BRIDGE_CONNECTION_STATES = [
   'connecting',
   'handshaking',
   'connected',
@@ -14,16 +14,17 @@ export const BRIDGE_CONNECTION_STATES = [
   'auth-failed'
 ] as const
 
-export const BRIDGE_CONNECTION_PATHS = [
+const BRIDGE_CONNECTION_PATHS = [
   'lan',
   'tailscale',
   'relay'
 ] as const satisfies readonly MobileConnectionPath[]
 
-export const BRIDGE_RELAY_HOST_REACHABILITIES = [
+const BRIDGE_RELAY_HOST_REACHABILITIES = [
   'connecting',
   'signed-out',
   'host-offline',
+  'host-unresponsive',
   'credential-refused',
   'unreachable'
 ] as const satisfies readonly RelayHostReachability[]

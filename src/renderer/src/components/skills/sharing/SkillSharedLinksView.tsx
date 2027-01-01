@@ -1,17 +1,19 @@
 import { useMemo } from 'react'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '#shared/quick-open/quick-open-path-search'
+import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '@/components/settings/section-layout/SettingsGroup'
 import { SkillSharedLinkRow } from './SkillSharedLinkRow'
 import type { OwnedSkillShares } from './use-owned-skill-shares'
 
-function matchesQuery(name: string, query: string): boolean {
-  return !query || name.toLocaleLowerCase('en-US').includes(query.toLocaleLowerCase('en-US').trim())
-}
-
 export function SkillSharedLinksView({
   query,
-  shares: { shares, loading, error, busyShareId, revoke, refresh },
+  shares: { shares, loading, error, busyShareIds, revoke, refresh, packageDeleted },
   bounded = false
 }: {
   query: string
@@ -20,16 +22,26 @@ export function SkillSharedLinksView({
   bounded?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const visible = useMemo(
-    () => shares.filter((share) => matchesQuery(share.name, query)),
-    [query, shares]
-  )
+  const visible = useMemo(() => {
+    const searchQuery = toComposedSearchQuery(foldSearchText(query.trim()))
+    if (searchQuery.lower.length === 0) {
+      return shares
+    }
+    return shares.filter((share) =>
+      includesComposedSearchText(foldSearchText(share.name), searchQuery)
+    )
+  }, [query, shares])
 
   if (error) {
     return (
-      <p className="rounded-md border border-border p-3 text-xs text-destructive" role="alert">
-        {error}
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border p-3">
+        <p className="min-w-0 flex-1 text-xs text-destructive" role="alert">
+          {error}
+        </p>
+        <Button type="button" variant="outline" size="xs" disabled={loading} onClick={refresh}>
+          {t('auto.components.skills.SkillsPage.retry', 'Retry')}
+        </Button>
+      </div>
     )
   }
 
@@ -81,9 +93,9 @@ export function SkillSharedLinksView({
           <SkillSharedLinkRow
             key={share.id}
             share={share}
-            busy={busyShareId === share.id}
+            busy={busyShareIds.has(share.id)}
             onRevoke={() => void revoke(share)}
-            onDeleted={refresh}
+            onDeleted={() => packageDeleted(share.packageId)}
           />
         ))}
       </ul>

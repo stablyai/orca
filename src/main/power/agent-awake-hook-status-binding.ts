@@ -1,5 +1,5 @@
-import { isLocalHookConnectionId } from '../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
-import { isAgentExecuting } from '../../shared/agent-status/lifecycle/agent-works-behind-question'
+import { isLocalHookConnectionId } from '#shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+import { isAgentExecuting } from '#shared/agent-status/lifecycle/agent-works-behind-question'
 import type { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
 import type { AgentAwakeService } from './agent-awake-service'
 

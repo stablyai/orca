@@ -4,8 +4,8 @@ import type { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
 
 // Models may pause this long between frames mid-reply.
 const QUIET_MS = 20_000
-// Running calls may be slow commands; past this they continue as background tasks.
-const CALL_QUIET_MS = 120_000
+// Slow commands and unstreamed model steps; past this a running call continues as a background task.
+const SILENT_WORK_QUIET_MS = 120_000
 const PASSIVE_TURN_EVENTS = new Set(['context.usage', 'turn.end', 'session.ended'])
 
 type AcpAgentTurnLane = {
@@ -17,7 +17,8 @@ type AcpAgentTurnLane = {
   sessionLost?(error: Error): void
 }
 
-/** Unprompted agent work has no end of its own; quiet, Stop or the next send ends it. */
+/** Unprompted agent work rarely reports its end (`usageEndsAgentTurn`); else quiet, Stop or the
+ *  next send ends it. */
 export class AcpAgentTurnQuiet {
   private timer: ReturnType<typeof setTimeout> | null = null
   private asking = false
@@ -38,14 +39,22 @@ export class AcpAgentTurnQuiet {
     this.timer = setTimeout(
       () => {
         this.timer = null
-        const events = this.lane.translator.endAgentTurn(at)
+        const events = this.lane.translator
+          .endAgentTurn(at)
+          .map((event) =>
+            event.type === 'turn.end' && event.outcome === 'success'
+              ? { ...event, endInferred: true as const }
+              : event
+          )
         this.lane.apply(events)
         if (events.length > 0) {
           this.lane.agentTurnEnded?.()
           this.retireLostSession()
         }
       },
-      calls.running ? CALL_QUIET_MS : QUIET_MS
+      calls.running || this.lane.translator.dialect.sendsWholeMessages
+        ? SILENT_WORK_QUIET_MS
+        : QUIET_MS
     )
   }
 
@@ -73,6 +82,13 @@ export class AcpAgentTurnQuiet {
       this.lane.agentTurnEnded?.()
     }
     return events.length > 0
+  }
+
+  /** The agent reported its own turn over. */
+  finish(): void {
+    if (this.end()) {
+      this.retireLostSession()
+    }
   }
 
   /** When the agent's own turn reported session loss, end that turn and retire the child so no

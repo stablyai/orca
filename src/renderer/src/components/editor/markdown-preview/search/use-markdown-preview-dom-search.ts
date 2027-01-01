@@ -1,10 +1,34 @@
 import { useEffect } from 'react'
+import { useMarkdownCodeHighlightMode } from '@/lib/markdown/use-markdown-code-highlight-mode'
 import type { MarkdownPreviewFoundation } from '../surface/use-markdown-preview-foundation'
 import {
   applyMarkdownPreviewSearchHighlights,
   clearMarkdownPreviewSearchHighlights,
   setActiveMarkdownPreviewSearchMatch
 } from './markdown-preview-search'
+import { revealMatchInsideDetails } from './markdown-preview-match-details'
+import { getMarkdownPreviewAnchorScrollTop } from '../viewport/markdown-preview-anchor-navigation'
+
+function revealMatch(match: Range): void {
+  const parent = match.startContainer.parentElement
+  parent?.scrollIntoView({ block: 'center', inline: 'nearest' })
+  const preview = parent?.closest<HTMLElement>('.markdown-preview')
+  // Text in closed details can have bounds, and other unrendered text has no height.
+  if (!preview || !parent?.checkVisibility() || match.getBoundingClientRect().height === 0) {
+    return
+  }
+  // Front matter scrolls inside its own box.
+  const box = parent.closest('pre')
+  if (box && box.scrollHeight > box.clientHeight) {
+    box.scrollTo({ top: getMarkdownPreviewAnchorScrollTop(box, match, 'center') })
+  }
+  // Centering a tall code block can leave the match off screen.
+  const bounds = match.getBoundingClientRect()
+  const viewport = preview.getBoundingClientRect()
+  if (bounds.top < viewport.top || bounds.bottom > viewport.bottom) {
+    preview.scrollTo({ top: getMarkdownPreviewAnchorScrollTop(preview, match, 'center') })
+  }
+}
 
 export function useMarkdownPreviewDomSearch(
   foundation: MarkdownPreviewFoundation,
@@ -12,6 +36,7 @@ export function useMarkdownPreviewDomSearch(
 ): void {
   const {
     bodyRef,
+    rootRef,
     searchInstanceRef,
     isSearchOpen,
     matchesRef,
@@ -24,6 +49,8 @@ export function useMarkdownPreviewDomSearch(
     matchCount,
     searchRevision
   } = foundation
+  // A mode change replaces the code text nodes the matches point into.
+  const codeHighlightMode = useMarkdownCodeHighlightMode(disabled ? '' : renderedContent)
   useEffect(() => {
     const body = bodyRef.current
     if (disabled || !body) {
@@ -50,6 +77,7 @@ export function useMarkdownPreviewDomSearch(
     return () => clearMarkdownPreviewSearchHighlights(instanceId)
   }, [
     bodyRef,
+    codeHighlightMode,
     disabled,
     isSearchOpen,
     matchesRef,
@@ -70,5 +98,18 @@ export function useMarkdownPreviewDomSearch(
       matchesRef.current,
       activeMatchIndex
     )
-  }, [activeMatchIndex, disabled, matchCount, matchesRef, searchInstanceRef, searchRevision])
+    const active = matchesRef.current[activeMatchIndex]
+    if (active && rootRef.current) {
+      return revealMatchInsideDetails(rootRef.current, active, () => revealMatch(active))
+    }
+    return undefined
+  }, [
+    activeMatchIndex,
+    disabled,
+    matchCount,
+    matchesRef,
+    rootRef,
+    searchInstanceRef,
+    searchRevision
+  ])
 }

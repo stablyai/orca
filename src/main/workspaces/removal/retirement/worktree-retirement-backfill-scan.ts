@@ -1,8 +1,8 @@
 /** Bound generated-create waits on stalled NFS/SMB/WSL discovery. */
-export const RETIREMENT_BACKFILL_SCAN_TIMEOUT_MS = 15_000
+const RETIREMENT_BACKFILL_SCAN_TIMEOUT_MS = 15_000
 
 /** Back off failed mounts instead of probing on every create. */
-export const RETIREMENT_BACKFILL_RETRY_AFTER_FAILURE_MS = 60_000
+const RETIREMENT_BACKFILL_RETRY_AFTER_FAILURE_MS = 60_000
 
 export type RetirementScanResult = {
   names: Set<string>

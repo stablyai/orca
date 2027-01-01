@@ -1,14 +1,16 @@
-import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
-import { isClipboardTextByteLengthOverLimit } from '../../../../../../shared/clipboard/clipboard-text'
-import { composeQuickOpenText } from '../../../../../../shared/quick-open/quick-open-path-search'
+import type { MarkdownDocument } from '#shared/file-listing/file-document'
+import { compareFileNames } from '#shared/file-listing/file-name-sort'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
+import { composeQuickOpenText } from '#shared/quick-open/quick-open-path-search'
+import { markMarkdownDocumentListUsed } from './markdown-document-list-use'
 
-export type MarkdownDocCompletionContext = {
+type MarkdownDocCompletionContext = {
   partial: string
 }
 
-export const MARKDOWN_DOC_COMPLETION_QUERY_MAX_BYTES = 2 * 1024
+const MARKDOWN_DOC_COMPLETION_QUERY_MAX_BYTES = 2 * 1024
 
-export function isMarkdownDocCompletionQueryTooLarge(
+function isMarkdownDocCompletionQueryTooLarge(
   query: string,
   maxBytes = MARKDOWN_DOC_COMPLETION_QUERY_MAX_BYTES
 ): boolean {
@@ -19,7 +21,7 @@ function normalizeCompletionText(value: string): string {
   return value.trim().toLowerCase()
 }
 
-export type MarkdownDocCompletionMatch = {
+type MarkdownDocCompletionMatch = {
   readonly document: MarkdownDocument
   readonly filterText: string
 }
@@ -60,7 +62,7 @@ function getCompletionEntries(documents: readonly MarkdownDocument[]): Completio
               : `${document.name} ${composedDisplayName}`
         }
       })
-      .sort((a, b) => a.document.relativePath.localeCompare(b.document.relativePath))
+      .sort((a, b) => compareFileNames(a.document.relativePath, b.document.relativePath))
     completionEntriesByDocuments.set(documents, entries)
   }
   return entries
@@ -133,6 +135,7 @@ export function getMarkdownDocCompletionMatches(
   documents: readonly MarkdownDocument[],
   partial: string
 ): readonly MarkdownDocCompletionMatch[] {
+  markMarkdownDocumentListUsed(documents)
   if (isMarkdownDocCompletionQueryTooLarge(partial)) {
     return []
   }

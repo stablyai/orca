@@ -1,9 +1,11 @@
-import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
+import type { ChildWorkFilter } from '../observations/structured-agent-session-open-child-work'
+import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
 import type {
   AgentSessionMutationEnvelope,
-  AgentSessionMutationResult
-} from '../../../../shared/agent-session/agent-session-wire'
-import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
+  AgentSessionMutationResult,
+  AgentSessionStatusSummary
+} from '#shared/agent-session/agent-session-wire'
+import type { AgentChildWorkView } from '#shared/agent-status/child-work/agent-status-child-work-view'
 import {
   admitAndRunAgentSessionMutation,
   type AgentSessionMutationRequest,
@@ -17,7 +19,7 @@ import type { CapturedChildWorkStops } from '../observations/structured-agent-se
 import type { StructuredAgentSessionStartClaim } from '../startup/structured-agent-session-agent-start'
 import type { StructuredAgentSessionStartFlights } from '../startup/structured-agent-session-start-flight'
 import type { StructuredAgentSessionRewindCheckpoints } from '../../checkpoints/rewind-checkpoint-host'
-import type { StructuredAgentSessionStartupAttempts } from '../startup/structured-agent-session-startup-attempt'
+import type { StructuredAgentSessionStartupAttempts } from '../startup/structured-agent-session-startup-deadlines'
 import { hostStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-host-current-work'
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import type {
@@ -43,7 +45,7 @@ export type StructuredAgentSessionMutationContext = {
   sealEventSink: (sessionId: string) => void
   captureChildWorkStops: (sessionId: string, handleIds: readonly string[]) => CapturedChildWorkStops
   /** Includes running child work without records. */
-  childWorkOpen: (sessionId: string, filter?: 'non-agent') => boolean
+  childWorkOpen: (sessionId: string, filter?: ChildWorkFilter) => boolean
   childWorkIncomplete: (sessionId: string) => boolean
   serialize: <T>(sessionId: string, task: () => Promise<T>) => Promise<T>
   /** Open within the caller’s existing serialization. */
@@ -60,12 +62,15 @@ export type StructuredAgentSessionMutationContext = {
   /** Join without starting a child, inside existing serialization. */
   joinChildClose: (sessionId: string) => Promise<AgentSessionMutationSessionPreparation>
   readStopping: (sessionId: string) => Promise<boolean>
+  readStatusSummary: (sessionId: string) => AgentSessionStatusSummary | undefined
   wakeDelivery: (sessionId: string) => void
   awaitDelivery?: (sessionId: string) => Promise<void>
   /** Stop the provider child inside serialization, retaining the conversation. */
   stopAgent: (sessionId: string, ending: StructuredAgentSessionStopEnding) => Promise<void>
   /** Wake for row-free record-store gates; draft writes already notify through journal commits. */
   wakeQueuedDrain?: (sessionId: string) => void
+  /** Publishes the queue again if its last list left mail out; wakes nothing. */
+  publishLeftOut?: (sessionId: string) => void
   /** Abort provider waits from outside the serialization they block. */
   acquireAborts: Pick<StructuredAgentSessionAcquireAborts, 'abort' | 'begin' | 'captureOperations'>
   /** Advance on accepted child picks so earlier reports cannot persist stale values. */

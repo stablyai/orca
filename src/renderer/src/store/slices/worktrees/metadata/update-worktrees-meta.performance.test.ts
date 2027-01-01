@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import type { DetectedWorktree } from '../../../../../../shared/worktree/types'
+import type { DetectedWorktree } from '#shared/worktree/types'
 import { createTestStore } from '@/store/testing/app-store-test-fixture'
 import { makeWorktree } from '../worktree.test-fixture'
 

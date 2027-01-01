@@ -1,7 +1,7 @@
 import type { PRInfo } from '../pull-request-types'
 import type { GitHubPRRefreshCandidate } from './pull-request-refresh-types'
 
-export type PRBranchFallback = {
+type PRBranchFallback = {
   fallbackPRNumber: number | null
   fallbackPRSource: 'pr-cache' | 'hosted-review' | null
 }

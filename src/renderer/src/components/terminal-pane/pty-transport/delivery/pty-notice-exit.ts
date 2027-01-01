@@ -1,10 +1,10 @@
-import { isProvenProcessExit } from '../../../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import { isProvenProcessExit } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { isPtyDataHandlerShutdownPending } from '../shutdown/pty-shutdown-data-suspension'
 import { deferPtyShutdownExit } from '../shutdown/pty-shutdown-exit-deferral'
 import {
   retireTerminalNoticeLifetime,
   type TerminalNoticeLifetime
-} from '../../provider-notices/terminal-notice-lifetime'
+} from '@/store/terminals/retirement/terminal-notice-lifetime'
 
 let isStoreShutdownPending: (ptyId: string) => boolean = () => false
 
@@ -48,19 +48,4 @@ export function prepareAcceptedTerminalNoticeExit(
     return () => {}
   }
   return () => retireTerminalNoticeLifetime(lifetime)
-}
-
-/** Bind buffered-exit delivery to its original admitted contribution. */
-export function captureTerminalNoticeExitHandler(
-  lifetime: TerminalNoticeLifetime | undefined,
-  handler: (code: number) => void
-): (code: number, incarnationId?: string) => void {
-  return (code, incarnationId) => {
-    const finish = prepareTerminalNoticeExit(lifetime, code, incarnationId)
-    try {
-      handler(code)
-    } finally {
-      finish()
-    }
-  }
 }

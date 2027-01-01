@@ -17,7 +17,7 @@ import {
   isHostIdentityFenceCurrent
 } from '../../runtime/rpc/environment-revisions/host-identity-fence'
 
-export type HostCatalogKind = 'repos' | 'project-groups' | 'folder-workspaces'
+type HostCatalogKind = 'repos' | 'project-groups' | 'folder-workspaces'
 
 export type HostCatalogIdentity = {
   target: RuntimeClientTarget

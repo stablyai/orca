@@ -13,6 +13,8 @@ export type GitReviewBranchSource = {
   pushBranchName?: string | null
   trackedBranchName?: string
   trackedUrls?: string[]
+  /** The PR number a checkout recorded, in the repository the branch fetches from. May be stale. */
+  trackedPullRequest?: { number: number; remoteName: string; urls: string[] }
 }
 
 type GitExec = (args: string[]) => Promise<{ stdout: string }>
@@ -58,7 +60,151 @@ function mappedPushBranch(spec: string, branch: string): string | null {
   return target.replace(/^refs\/heads\//, '')
 }
 
-export type GitReviewBranchSourceResolver = (branch: string) => GitReviewBranchSource | Error
+/** What Git config says about pushing one branch. */
+type BranchPushConfig = {
+  branch: string
+  remote: string
+  /** The branch tracks a local branch and names no push remote, so `remote` is only a guess. */
+  tracksLocalBranch: boolean
+  trackedRemote: string | undefined
+  /** The full ref it tracks; `trackedBranch` is its name when it is a branch. */
+  trackedRef: string | undefined
+  trackedBranch: string | undefined
+  hasUpstream: boolean
+  pushesToTrackedRemote: boolean
+  /** Git refuses to push to an upstream that names several branches. */
+  hasSeveralUpstreams: boolean
+  /** Named for this branch or for the whole repository. */
+  hasPushRemote: boolean
+  /** Compared as written: a remote's name and its URL count as different here. */
+  pushRemoteIsTracked: boolean
+  /** `remote.<name>.push`: these rules win over `push.default`. */
+  specs: string[]
+  pushDefault: string
+  autoSetupRemote: boolean
+}
+
+function lastConfigValue(config: GitConfigSnapshot, key: string): string | undefined {
+  return config.get(key)?.at(-1)?.trim() || undefined
+}
+
+function readBranchPushConfig(
+  config: GitConfigSnapshot,
+  branch: string,
+  normalizeRemote: (remote: string) => string
+): BranchPushConfig {
+  const trackedRemoteValue = lastConfigValue(config, `branch.${branch}.remote`)
+  const trackedRemote = trackedRemoteValue ? normalizeRemote(trackedRemoteValue) : undefined
+  const pushRemoteValue =
+    lastConfigValue(config, `branch.${branch}.pushremote`) ??
+    lastConfigValue(config, 'remote.pushdefault')
+  const configuredRemote = normalizeRemote(pushRemoteValue ?? trackedRemote ?? 'origin')
+  const tracksLocalBranch = configuredRemote === '.' && !pushRemoteValue
+  const remote = tracksLocalBranch ? 'origin' : configuredRemote
+  if (remote === '.') {
+    throw new Error('Review publish remote is local')
+  }
+  const trackedRef = lastConfigValue(config, `branch.${branch}.merge`)
+  return {
+    branch,
+    remote,
+    tracksLocalBranch,
+    trackedRemote,
+    trackedRef,
+    trackedBranch: trackedRef?.startsWith('refs/heads/')
+      ? trackedRef.slice('refs/heads/'.length)
+      : undefined,
+    hasUpstream: Boolean(trackedRemote && trackedRef),
+    pushesToTrackedRemote: !tracksLocalBranch && remote === trackedRemote,
+    hasSeveralUpstreams:
+      Boolean(trackedRemote) && (config.get(`branch.${branch}.merge`)?.length ?? 0) > 1,
+    hasPushRemote: pushRemoteValue !== undefined,
+    pushRemoteIsTracked: !pushRemoteValue || pushRemoteValue === trackedRemoteValue,
+    specs: config.get(`remote.${remote}.push`) ?? [],
+    pushDefault: lastConfigValue(config, 'push.default') ?? 'simple',
+    autoSetupRemote: /^(true|yes|on|1)$/i.test(
+      lastConfigValue(config, 'push.autosetupremote') ?? ''
+    )
+  }
+}
+
+/** The name the remote's push rules give the branch, if one matches it. */
+function mappedDestination({ specs, branch }: BranchPushConfig): string | undefined {
+  const destinations = new Set(
+    specs.map((spec) => mappedPushBranch(spec, branch)).filter((value) => value !== null)
+  )
+  if (destinations.size > 1) {
+    throw new Error('Review push destination is ambiguous')
+  }
+  return destinations.values().next().value
+}
+
+/** The branch a plain `git push` updates when the remote has no push rules; null when it updates none. */
+function defaultPushDestination(push: BranchPushConfig, defaultRemote: string): string | null {
+  const { branch, trackedBranch } = push
+  switch (push.pushDefault) {
+    case 'nothing':
+      return null
+    case 'upstream':
+      if (push.pushesToTrackedRemote) {
+        if (!push.trackedRef) {
+          throw new Error('Review upstream is unavailable')
+        }
+        return push.hasSeveralUpstreams ? null : (trackedBranch ?? null)
+      }
+      if (push.hasPushRemote) {
+        throw new Error('Review upstream belongs to another remote')
+      }
+      if (!push.hasUpstream && !push.autoSetupRemote) {
+        return null
+      }
+      return push.hasSeveralUpstreams ? null : branch
+    // Git's old name for `upstream`. Only the number of upstreams is checked for it.
+    case 'tracking':
+      return push.hasSeveralUpstreams ? null : branch
+    case 'simple': {
+      const lacksUpstream =
+        !push.hasUpstream && push.remote === (push.trackedRemote ?? defaultRemote)
+      const upstreamHasOtherName =
+        push.pushesToTrackedRemote && Boolean(trackedBranch) && trackedBranch !== branch
+      const refuses =
+        (lacksUpstream && !push.autoSetupRemote) ||
+        upstreamHasOtherName ||
+        (push.hasSeveralUpstreams && push.pushRemoteIsTracked)
+      return refuses ? null : branch
+    }
+    default:
+      return branch
+  }
+}
+
+function pushDestination(
+  push: BranchPushConfig,
+  mapped: string | undefined,
+  defaultRemote: string
+): string | null {
+  if (push.tracksLocalBranch) {
+    return null
+  }
+  return push.specs.length > 0 ? (mapped ?? null) : defaultPushDestination(push, defaultRemote)
+}
+
+/** The tracked branch on the push remote, when it has another name and is not just the base. */
+function otherTrackedBranch(
+  config: GitConfigSnapshot,
+  { branch, remote, pushesToTrackedRemote, trackedBranch }: BranchPushConfig
+): string | undefined {
+  if (!pushesToTrackedRemote || !trackedBranch || trackedBranch === branch) {
+    return undefined
+  }
+  const base = lastConfigValue(config, `branch.${branch}.base`)
+  return gitRefTargetsBranchOnRemote(base, remote, trackedBranch) ? undefined : trackedBranch
+}
+
+export type GitReviewBranchSourceResolver = {
+  resolve: (branch: string) => GitReviewBranchSource | Error
+  remoteNames: string[]
+}
 
 /** One repository snapshot resolves any queried branch lazily, avoiding per-branch allocation for the whole repo. */
 export async function createGitReviewBranchSourceResolver(
@@ -76,7 +222,6 @@ export async function createGitReviewBranchSourceResolver(
     urls[entry.direction].push(entry.url)
     remotes.set(entry.name, urls)
   }
-  const get = (key: string): string | undefined => config.get(key)?.at(-1)?.trim() || undefined
   const remoteIdentities = new Map<string, string>()
   for (const [name, urls] of remotes) {
     for (const url of [...urls.fetch, ...(config.get(`remote.${name}.url`) ?? [])]) {
@@ -106,114 +251,65 @@ export async function createGitReviewBranchSourceResolver(
     expandedUrls.set(remote, result)
     return result
   }
+  // Without a remote called origin, the lookup of its URLs fails.
+  const [firstRemote] = remotes.keys()
+  const defaultRemote = remotes.size === 1 ? firstRemote : 'origin'
+  const readSource = (branch: string): GitReviewBranchSource => {
+    const push = readBranchPushConfig(config, branch, normalizeRemote)
+    const { remote, trackedRemote } = push
+    const mapped = mappedDestination(push)
+    const branchName = mapped ?? branch
+    const pushBranchName = pushDestination(push, mapped, defaultRemote)
+    const trackedBranchName = mapped === undefined ? otherTrackedBranch(config, push) : undefined
+    const pullNumber = checkedOutPullNumber(config, branch)
+    return {
+      remoteName: remote,
+      urls: urlsFor(remote),
+      branchName,
+      ...(pushBranchName !== branchName ? { pushBranchName } : {}),
+      ...(trackedBranchName
+        ? { trackedBranchName, trackedUrls: remotes.get(remote)?.fetch ?? [remote] }
+        : {}),
+      ...(pullNumber !== null && trackedRemote
+        ? {
+            trackedPullRequest: {
+              number: pullNumber,
+              remoteName: trackedRemote,
+              urls: remotes.get(trackedRemote)?.fetch ?? [trackedRemote]
+            }
+          }
+        : {})
+    }
+  }
   const resolved = new Map<string, GitReviewBranchSource | Error>()
-  return (branch: string): GitReviewBranchSource | Error => {
+  const resolve = (branch: string): GitReviewBranchSource | Error => {
     const cached = resolved.get(branch)
     if (cached) {
       return cached
     }
     let result: GitReviewBranchSource | Error
     try {
-      const trackedRemoteValue = get(`branch.${branch}.remote`)
-      const trackedRemote = trackedRemoteValue ? normalizeRemote(trackedRemoteValue) : undefined
-      const explicitRemote = get(`branch.${branch}.pushremote`) ?? get('remote.pushdefault')
-      let remote = normalizeRemote(explicitRemote ?? trackedRemote ?? 'origin')
-      const localTracking = remote === '.' && !explicitRemote
-      if (localTracking) {
-        remote = 'origin'
-      }
-      if (remote === '.') {
-        throw new Error('Review publish remote is local')
-      }
-      const specs = config.get(`remote.${remote}.push`) ?? []
-      let trackedBranchName: string | undefined
-      const destinations = new Set(
-        specs.map((spec) => mappedPushBranch(spec, branch)).filter((value) => value !== null)
-      )
-      if (destinations.size > 1) {
-        throw new Error('Review push destination is ambiguous')
-      }
-      const branchName = destinations.values().next().value ?? branch
-      let pushBranchName: string | null =
-        localTracking ||
-        (destinations.size === 0 && (specs.length > 0 || get('push.default') === 'nothing'))
-          ? null
-          : branchName
-      const fetchRemote =
-        trackedRemote ??
-        (remotes.has('origin')
-          ? 'origin'
-          : remotes.size === 1
-            ? remotes.keys().next().value
-            : undefined)
-      if (
-        specs.length === 0 &&
-        (!trackedRemote || !get(`branch.${branch}.merge`)) &&
-        (((get('push.default') ?? 'simple') === 'simple' && remote === fetchRemote) ||
-          get('push.default') === 'upstream') &&
-        !/^(true|yes|on|1)$/i.test(get('push.autosetupremote') ?? '')
-      ) {
-        pushBranchName = null
-      }
-      if (destinations.size === 0) {
-        if (!localTracking && remote === trackedRemote) {
-          const merge = get(`branch.${branch}.merge`)
-          const tracked = merge?.startsWith('refs/heads/')
-            ? merge.slice('refs/heads/'.length)
-            : undefined
-          if (
-            tracked &&
-            tracked !== branch &&
-            !gitRefTargetsBranchOnRemote(get(`branch.${branch}.base`), remote, tracked)
-          ) {
-            trackedBranchName = tracked
-          }
-          if ((get('push.default') ?? 'simple') === 'simple' && tracked && tracked !== branch) {
-            pushBranchName = null
-          }
-          if (specs.length === 0 && get('push.default') === 'upstream') {
-            if (!merge) {
-              throw new Error('Review upstream is unavailable')
-            }
-            pushBranchName = tracked ?? null
-          }
-        } else if (
-          specs.length === 0 &&
-          get('push.default') === 'upstream' &&
-          explicitRemote &&
-          remote !== trackedRemote
-        ) {
-          throw new Error('Review upstream belongs to another remote')
-        }
-      }
-      result = {
-        remoteName: remote,
-        urls: urlsFor(remote),
-        branchName,
-        ...(pushBranchName !== branchName ? { pushBranchName } : {}),
-        ...(trackedBranchName
-          ? { trackedBranchName, trackedUrls: remotes.get(remote)?.fetch ?? [remote] }
-          : {})
-      }
+      result = readSource(branch)
     } catch {
       result = new Error('Cannot establish a unique hosted review source')
     }
     resolved.set(branch, result)
     return result
   }
+  return { resolve, remoteNames: [...remotes.keys()] }
 }
 
-/** One repository snapshot supplies all branches, rather than probing configuration per lookup. */
-export async function readGitReviewBranchSources(
-  runGit: GitExec,
-  branchNames: Iterable<string>
-): Promise<Map<string, GitReviewBranchSource | Error>> {
-  const resolve = await createGitReviewBranchSourceResolver(runGit)
-  const sources = new Map<string, GitReviewBranchSource | Error>()
-  for (const branch of branchNames) {
-    sources.set(branch, resolve(branch))
+/** `gh pr checkout` tracks refs/pull/N/head when it cannot push to the fork's branch. */
+function checkedOutPullNumber(config: GitConfigSnapshot, branch: string): number | null {
+  const remote = config.get(`branch.${branch}.remote`)?.at(-1)
+  // A branch started from the checkout can inherit remote and merge, but never pushRemote.
+  if (!remote || config.get(`branch.${branch}.pushremote`)?.at(-1) !== remote) {
+    return null
   }
-  return sources
+  const merges = config.get(`branch.${branch}.merge`) ?? []
+  const match = merges.length === 1 ? /^refs\/pull\/([1-9]\d*)\/head$/.exec(merges[0]) : null
+  const number = Number(match?.[1])
+  return Number.isSafeInteger(number) ? number : null
 }
 
 function rewritePushUrl(config: GitConfigSnapshot, url: string): string {

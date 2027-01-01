@@ -1,14 +1,14 @@
 import type {
   ManagedDataAccountProvider,
   ManagedDataAccountSummary
-} from '../../shared/agent-accounts/managed-account-types'
+} from '#shared/agent-accounts/managed-account-types'
 import {
   automaticAccountSwitchAfter,
   cutCooldownResetAt,
   nextAutomaticAccountSwitchState,
   readAutomaticAccountSwitchHandledCuts
-} from '../../shared/settings/host-owned-settings'
-import { readPausedAccountIds } from '../../shared/settings/paused-accounts'
+} from '#shared/settings/host-owned-settings'
+import { readPausedAccountIds } from '#shared/settings/paused-accounts'
 import { automaticSwitchCutIdentity } from '../providers/accounts/automatic-account-switch'
 import type {
   AutomaticAccountSwitchCut,
@@ -32,6 +32,21 @@ export type ManagedDataSwitchDeps = {
   >
   stateKey: (now: number, extra: string) => string
   now: () => number
+}
+
+export function profileSkipReason(
+  account: ManagedDataAccountSummary,
+  paused: Set<string>,
+  cooldowns: Record<string, number>,
+  now: number
+) {
+  return paused.has(account.id)
+    ? 'paused'
+    : account.signedOutAt !== undefined
+      ? 'notSignedIn'
+      : (cooldowns[account.id] ?? 0) > now
+        ? 'coolingDown'
+        : undefined
 }
 
 /** New chats move to the next usable profile; a limited chat keeps its own profile's store. */
@@ -151,13 +166,7 @@ export function createManagedDataSwitchAdapter(
       // Every saved profile is a destination unless paused, known signed out or cooling down.
       const firstUsable = (accounts: readonly ManagedDataAccountSummary[]) =>
         accounts.find((account) => {
-          const verdict = paused.has(account.id)
-            ? 'paused'
-            : account.signedOutAt !== undefined
-              ? 'notSignedIn'
-              : (cooldowns[account.id] ?? 0) > now
-                ? 'coolingDown'
-                : undefined
+          const verdict = profileSkipReason(account, paused, cooldowns, now)
           if (verdict) {
             seen[verdict] = true
           }

@@ -13,7 +13,7 @@ import type {
  * Well above the host's 10s pre-auth reaper and one 15s caller wait, so a slow older host is not cut off. */
 const SHARED_CONTROL_READY_DEADLINE_MS = 30_000
 
-export function scheduleSharedControlStableReset(args: {
+function scheduleSharedControlStableReset(args: {
   delayMs: number
   getState: () => SharedControlConnectionState
   isOpen: () => boolean
@@ -93,6 +93,11 @@ export class SharedControlReadinessTimer {
   /** Any sealed frame on the current socket came from the runtime itself. */
   noteAnswer(): void {
     this.heartbeat?.noteAnswer()
+  }
+
+  /** Immediately check app-level liveness after wake/resume using the configured heartbeat timeout. */
+  probeNow(): void {
+    this.heartbeat?.probeNow()
   }
 
   armReadyDeadline(generation: number): void {

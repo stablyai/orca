@@ -1,10 +1,15 @@
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   BrowserJavaScriptDialog,
   BrowserJavaScriptDialogAnswer,
   BrowserJavaScriptDialogPrompt
-} from '../../../../../shared/browser/prompts/browser-javascript-dialog'
-import type { BrowserScreencastDialogResult } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
+} from '#shared/browser/prompts/browser-javascript-dialog'
+import type { BrowserScreencastDialogResult } from '#shared/browser/runtime/runtime-browser-contracts'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import {
+  isPermanentRemoteBrowserStreamFailure,
+  isRemoteBrowserPageMissingError
+} from './stream/remote-browser-stream-errors'
 import type { RemoteBrowserRpcCall } from './remote-browser-page-session'
 
 export type RemoteBrowserJavaScriptDialogAsk = (
@@ -47,13 +52,13 @@ export class RemoteBrowserJavaScriptDialog {
     const open = new AbortController()
     this.open = open
     // Older hosts report no frame origin, so the title can't name one.
-    void this.deps
-      .askJavaScriptDialog({ ...dialog, origin: event.origin ?? null }, open.signal)
-      .then((answer) => {
-        if (!open.signal.aborted) {
-          void this.answerOnHost(page, answer, open.signal).catch(() => {})
+    void this.askAndAnswer({ ...dialog, origin: event.origin ?? null }, page, open.signal).catch(
+      () => {
+        if (this.open === open) {
+          this.close()
         }
-      })
+      }
+    )
   }
 
   /** The host closed it (answered here, by an agent or a phone, or by the page), or the stream ended. */
@@ -62,7 +67,39 @@ export class RemoteBrowserJavaScriptDialog {
     this.open = null
   }
 
-  // A failed answer leaves the dialog to the host, which dismisses it when this stream stops.
+  private async askAndAnswer(
+    dialog: BrowserJavaScriptDialogPrompt,
+    page: RemoteBrowserDialogPage,
+    signal: AbortSignal
+  ): Promise<void> {
+    while (!signal.aborted) {
+      const answer = await this.deps.askJavaScriptDialog(dialog, signal)
+      if (signal.aborted) {
+        return
+      }
+      try {
+        await this.answerOnHost(page, answer, signal)
+        return
+      } catch (error) {
+        if (signal.aborted) {
+          return
+        }
+        if (
+          isRemoteBrowserPageMissingError(error) ||
+          isPermanentRemoteBrowserStreamFailure(error) ||
+          (error instanceof RuntimeRpcCallError && error.code === 'browser_no_dialog')
+        ) {
+          this.close()
+          return
+        }
+        // Ask again instead of resending: the host may already have applied this answer.
+        if (dialog.type === 'prompt' && answer?.accept) {
+          dialog = { ...dialog, defaultPromptText: answer.promptText }
+        }
+      }
+    }
+  }
+
   private answerOnHost(
     { target, worktree, pageId }: RemoteBrowserDialogPage,
     answer: BrowserJavaScriptDialogAnswer | null,

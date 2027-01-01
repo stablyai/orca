@@ -1,7 +1,7 @@
 /** Registration generations advance on create/re-create/re-adopt, never reconnect (connectionGeneration).
  * Restore the high-water mark across counter, targets and captured automation generations so rollback cannot reuse a fenced incarnation. */
 
-export const FIRST_SSH_TARGET_GENERATION = 1
+const FIRST_SSH_TARGET_GENERATION = 1
 
 /** Accept only values that could have been issued; anything else is treated as absent. */
 export function sanitizeSshTargetGeneration(value: unknown): number | undefined {
@@ -12,7 +12,7 @@ export function sanitizeSshTargetGeneration(value: unknown): number | undefined 
     : undefined
 }
 
-export type SshTargetGenerationHighWaterInput = {
+type SshTargetGenerationHighWaterInput = {
   persistedCounter?: number | null
   targetGenerations: Iterable<number | null | undefined>
   /** Captured automation fences survive counter rollback. */

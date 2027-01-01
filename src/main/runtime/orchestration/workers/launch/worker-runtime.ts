@@ -1,10 +1,6 @@
 import { isDispatchAssignee } from '../../db/dispatch-context/dispatch-lookup'
-import {
-  workerSelection,
-  type WorkerRuntime
-} from '../../../../../shared/orchestration/workers/worker-settings'
+import { workerSelection, type WorkerRuntime } from '#shared/orchestration/workers/worker-settings'
 import type { OrchestrationDb } from '../../db/orchestration-db'
-import { queueWorkerObservation } from '../../db/worker-dispatch/worker-dispatch-outcome'
 import { workerDockSourceOfSession } from '../../dock/worker-dock-source'
 import {
   structuredWorkerIdentities,
@@ -29,7 +25,10 @@ export function bindWorkerRuntime(sessionId: string, existingDb: () => Orchestra
       return
     }
     const owner = () => {
-      const owners = db.getActiveDispatchMailboxOwners(identity.handle, identity.paneKey)
+      const owners = db.dispatchLookup.getActiveDispatchMailboxOwners(
+        identity.handle,
+        identity.paneKey
+      )
       return owners.length === 1 && isDispatchAssignee(owners[0], identity.handle, identity.paneKey)
         ? owners[0].id
         : undefined
@@ -58,7 +57,7 @@ export function bindWorkerRuntime(sessionId: string, existingDb: () => Orchestra
           return
         }
         lastObservation.set(identity, { db, dispatchId, runtime })
-        queueWorkerObservation(db, dispatchId, {
+        db.workerDispatches.queueObservation(dispatchId, {
           failed: () => lastObservation.delete(identity),
           merge: (json) => {
             let options: unknown

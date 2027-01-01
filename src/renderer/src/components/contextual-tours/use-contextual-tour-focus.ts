@@ -1,10 +1,10 @@
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
-import { hasContextualTourActionStep } from '../../../../shared/feature-education/contextual-tours/contextual-tour-action-steps'
+import { hasContextualTourActionStep } from '#shared/feature-education/contextual-tours/contextual-tour-action-steps'
 import { useEffect, useRef, type RefObject } from 'react'
 import {
   getContextualTour,
   type ContextualTourId
-} from '../../../../shared/feature-education/contextual-tours/contextual-tours'
+} from '#shared/feature-education/contextual-tours/contextual-tours'
 import { getContextualTourFocusableElements } from './ContextualTourOverlaySurface'
 
 // Moves focus into a newly shown tour step and gives it back when the tour ends.
@@ -32,30 +32,32 @@ export function useContextualTourFocus({
     }
     const firstStepOfActivation = focusedStepRef.current === null
     focusedStepRef.current = focusKey
-    // Passive announcements and action tours must not redirect ongoing typing.
-    const focusWasInCallout =
-      document.activeElement === document.body ||
-      !!panelRef.current?.contains(document.activeElement)
     const tour = getContextualTour(activeTourId)
-    if (
-      tour.preserveFocus ||
-      (hasContextualTourActionStep(tour) && (firstStepOfActivation || !focusWasInCallout))
-    ) {
-      return
-    }
-
     const currentFocus = document.activeElement
+    const focusWasInCallout =
+      currentFocus === document.body || !!panelRef.current?.contains(currentFocus)
+    const actionTour = hasContextualTourActionStep(tour)
     if (
-      !previousFocusRef.current &&
+      !focusWasInCallout &&
       currentFocus instanceof HTMLElement &&
-      !panelRef.current?.contains(currentFocus)
+      (tour.preserveFocus || (!actionTour && !previousFocusRef.current))
     ) {
       previousFocusRef.current = currentFocus
+    }
+    // Passive announcements and action tours must not redirect ongoing typing.
+    if ((tour.preserveFocus || actionTour) && (firstStepOfActivation || !focusWasInCallout)) {
+      return
     }
 
     const timeout = window.setTimeout(() => {
       const panel = panelRef.current
-      if (!panel || hasVisibleOverlay({ ignoreContaining: panel })) {
+      if (
+        !panel ||
+        (tour.preserveFocus &&
+          document.activeElement !== document.body &&
+          document.activeElement !== currentFocus) ||
+        hasVisibleOverlay({ ignoreContaining: panel })
+      ) {
         return
       }
       const firstFocusable = getContextualTourFocusableElements(panel)[0]
@@ -73,6 +75,7 @@ export function useContextualTourFocus({
     previousFocusRef.current = null
     if (
       previousFocus?.isConnected &&
+      document.activeElement === document.body &&
       !hasVisibleOverlay({ ignoreContaining: previousFocus, ignoreDismissed: true })
     ) {
       previousFocus.focus({ preventScroll: true })

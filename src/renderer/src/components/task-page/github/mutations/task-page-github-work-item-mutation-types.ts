@@ -1,9 +1,9 @@
-import type { ParsedTaskQuery } from '../../../../../../shared/work-items/task-query'
-import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
-import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
+import type { ParsedTaskQuery } from '#shared/work-items/task-query'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import type { GitHubPatchWorkItemOptions } from '../../../../store/github/work-items/work-item-patch-options'
 import type { TaskPageGitHubMutationIntent } from './task-page-github-work-item-mutation-patches'
-import type { TaskPageGitHubMutationKey } from './task-page-github-work-item-registry-types'
+import type { TaskPageGitHubMutationKey } from '@/store/github/task-records/task-page-github-work-item-registry-types'
 
 export type TaskPageGitHubPatchWorkItem = (
   itemId: string,
@@ -40,6 +40,7 @@ export type TaskPageGitHubWorkItemMutationRunner = {
     sourceContext?: TaskSourceContext | null
     mutate: () => Promise<{
       ok?: boolean
+      queued?: boolean
       error?:
         | string
         | {

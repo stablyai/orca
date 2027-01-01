@@ -1,16 +1,16 @@
-import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import { getNativeChatAgentProfile } from '../../../../../shared/native-chat/input/commands/native-chat-agent-profiles'
-import { isNativeChatSkillForAgent } from '../../../../../shared/native-chat/input/commands/native-chat-skill-visibility'
-import { boundPickerText } from '../../../../../shared/native-chat/input/composer/bound-picker-text'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import { getNativeChatAgentProfile } from '#shared/native-chat/input/commands/native-chat-agent-profiles'
+import { nativeChatSkillsForAgent } from '#shared/native-chat/input/commands/native-chat-skill-visibility'
+import { boundPickerText } from '#shared/native-chat/input/composer/bound-picker-text'
 import {
   isTokenSafe,
   skillDirectoryName
-} from '../../../../../shared/native-chat/input/composer/native-chat-reported-skill'
+} from '#shared/native-chat/input/composer/native-chat-reported-skill'
 import type {
   CompactDiscoveredSkill,
   CompactSkillDiscoveryResult
-} from '../../../../../shared/skills/discovery/compact-skill-discovery'
-import type { SkillDiscoveryResult } from '../../../../../shared/skills/discovery/skills'
+} from '#shared/skills/discovery/compact-skill-discovery'
+import type { SkillDiscoveryResult } from '#shared/skills/discovery/skills'
 
 function hasRootPrefix(filePath: string, rootPath: string): boolean {
   if (!rootPath || !filePath.startsWith(rootPath) || filePath.length <= rootPath.length) {
@@ -57,11 +57,8 @@ export function compactSkillDiscoveryReply(
 
   const namePrefix = agent ? (getNativeChatAgentProfile(agent)?.skillNamePrefix ?? '') : ''
   const skills: CompactDiscoveredSkill[] = []
-  for (const skill of result.skills) {
+  for (const skill of agent ? nativeChatSkillsForAgent(agent, result) : result.skills) {
     if (!skill.installed) {
-      continue
-    }
-    if (agent && !isNativeChatSkillForAgent(agent, skill, result)) {
       continue
     }
     const description = boundPickerText(skill.description)
@@ -80,7 +77,8 @@ export function compactSkillDiscoveryReply(
             skillFilePath: skill.skillFilePath.slice(skill.rootPath.length)
           }
         : { skillFilePath: skill.skillFilePath }),
-      ...(directoryName ? { directoryPath: directoryName } : {})
+      ...(directoryName ? { directoryPath: directoryName } : {}),
+      ...(skill.invocationName ? { invocationName: skill.invocationName } : {})
     })
   }
   return { compact: true, roots, skills }

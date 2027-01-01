@@ -2,17 +2,21 @@ import {
   connectInFlight,
   invalidateConnectAttempt,
   testConnectionProbes
-} from './ssh-connect-attempt-registry'
-import { connectionManager, portForwardManager } from './ssh-ipc-context'
+} from '../../ssh/connection/ssh-connect-attempt-registry'
+import {
+  connectionManager,
+  portForwardManager
+} from '../../ssh/application/ssh-application-context'
 import { loadedManagedOrcadTunnels } from '../../managed-server/lifecycle/orcad-managed-loaded-state'
+import { pendingSystemSshProxySweeps } from '../../ssh/system-transport/system-ssh-termination'
 import { closeAllPlainSshTerminals } from '../../ssh/plain-ssh-terminal/plain-ssh-terminal-sessions'
 
 // One absolute deadline bounds all phases, including connects stuck before their next cancellation checkpoint.
-export const SSH_SHUTDOWN_BUDGET_MS = 6_000
+const SSH_SHUTDOWN_BUDGET_MS = 6_000
 
-export type SshShutdownPhase = 'drain' | 'in-flight-join' | 'final-drain'
-export type SshShutdownUnfinished = { targetId: string; phase: SshShutdownPhase }
-export type SshShutdownResult = {
+type SshShutdownPhase = 'drain' | 'in-flight-join' | 'final-drain'
+type SshShutdownUnfinished = { targetId: string; phase: SshShutdownPhase }
+type SshShutdownResult = {
   unfinished: readonly SshShutdownUnfinished[]
   errors: readonly unknown[]
 }
@@ -20,10 +24,6 @@ export type SshShutdownResult = {
 type SshShutdownTask = { targetId: string; promise: Promise<unknown> }
 
 let sshShutdownDrain: Promise<SshShutdownResult> | null = null
-
-export function resetSshShutdownDrain(): void {
-  sshShutdownDrain = null
-}
 
 async function settleTasksWithinMs(
   tasks: readonly SshShutdownTask[],
@@ -103,6 +103,10 @@ async function drainSshShutdown(inFlight: readonly SshShutdownTask[]): Promise<S
   if (await runPhase('in-flight-join', inFlight)) {
     await runPhase('final-drain', sshShutdownTasks())
   }
+  await runPhase(
+    'final-drain',
+    pendingSystemSshProxySweeps().map((promise) => ({ targetId: '*proxies', promise }))
+  )
 
   if (errors.length > 0 || unfinished.length > 0) {
     // Aggregate quit-path logging to preserve time for the final flush.

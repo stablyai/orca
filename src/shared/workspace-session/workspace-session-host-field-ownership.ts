@@ -45,8 +45,6 @@ export const WORKSPACE_SESSION_FIELD_OWNERSHIP = {
   // Local-only scrollback never uploads but follows its tab’s host partition; do not merge it across hosts like sleeping-agent rows.
   localOnlyScrollbackByTabId: 'tabKeyed',
   remoteSessionIdsByTabId: 'tabKeyed',
-  desktopRelayOwnerByTabId: 'hostPrivate',
-  desktopRelayAdoptionVersion: 'hostPrivate',
   browserPagesByWorkspace: 'browserWorkspaceKeyed',
   markdownFrontmatterVisible: 'fileKeyed',
   sleepingAgentSessionsByPaneKey: 'sleepingAgentKeyed',
@@ -81,7 +79,7 @@ export const GLOBAL_WORKSPACE_SESSION_FIELDS = (
 
 /** These globals are read from local only; redundant non-local copies waste every save/load.
  * Keep focus/workspace references used to establish ownership and fields with main-side partition readers (activeTabId, activeConnectionIdsAtShutdown, activeRepoId). The partition tests verify both exclusions. */
-export const HOST_PARTITION_REDUNDANT_GLOBAL_FIELDS = [
+const HOST_PARTITION_REDUNDANT_GLOBAL_FIELDS = [
   'browserUrlHistory',
   'workspaceDocHistory'
 ] as const satisfies readonly (keyof WorkspaceSessionState)[]

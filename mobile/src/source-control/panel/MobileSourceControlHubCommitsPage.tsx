@@ -50,12 +50,17 @@ export function MobileSourceControlHubCommitsPage({
       worktreeId={worktreeId}
       hostId={hostId}
       openDiffForFile={state.openDiffForFile}
+      readDiffAhead={state.readDiffAhead}
       embedded={embedded}
       bottomInset={state.insets.bottom}
       refreshKey={`${statusHead ?? ''}:${upstream?.ahead ?? ''}:${upstream?.behind ?? ''}`}
       branchName={state.branchLabel}
+      checkout={status?.branch || (statusHead ?? '')}
+      head={statusHead}
+      review={state.baseReview}
       busyAction={state.busyAction}
       actionError={state.actionError}
+      pushId={branchRemoteAction?.id}
       pushLabel={branchRemoteAction?.label}
       pushDirection={branchRemoteAction?.direction}
       pushDisabled={branchRemoteAction?.disabled}

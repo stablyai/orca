@@ -1,4 +1,5 @@
 // What `orca bot reply` prints for each thing it did.
+import type { ConnectorReplyAnswer } from '#shared/rpc-contract/connectors/connector-rpc-results'
 import type { ActionResult } from '../slack/slack-action-format'
 
 // Each says what was true and what to do instead; a Home chat or automation run is the common case.
@@ -12,16 +13,7 @@ export const REPLY_REFUSALS: Readonly<Record<string, string>> = {
   reply_not_saved: 'Nothing was posted: the reply could not be saved.'
 }
 
-// notices: why the reply can't wake an Orca bot it mentions.
-// local: queued on this host for a Telegram, Feishu / Lark or iMessage chat.
-export type ConnectorReply = {
-  status: 'posted' | 'queued'
-  place?: string
-  local?: true
-  notices?: string[]
-}
-
-export type BotReplyCardResult = {
+type BotReplyCardResult = {
   status: 'posted' | 'queued'
   place: string
   url?: string
@@ -31,9 +23,9 @@ export type BotReplyCardResult = {
 
 export type BotReplyResult = {
   reacted?: string
-  reply?: ConnectorReply
+  reply?: ConnectorReplyAnswer
   attached?: ActionResult & { files: number; posts: number; place?: string; unconfirmed?: true }
-  offered?: ActionResult & { choices: number; place?: string; unconfirmed?: true }
+  offered?: ActionResult & { choices: number; place?: string; unconfirmed?: true; local?: true }
   card?: BotReplyCardResult
 }
 
@@ -54,7 +46,9 @@ export function formatOffered(offered: NonNullable<BotReplyResult['offered']>): 
   }
   return [
     offered.queued
-      ? `Sent with ${buttons}; Orca Cloud will post it to ${place}.${offered.unconfirmed ? " Orca couldn't confirm it posted; read the thread before sending it again." : ''}`
+      ? offered.local
+        ? `Queued for ${place} with ${buttons}.`
+        : `Sent with ${buttons}; Orca Cloud will post it to ${place}.${offered.unconfirmed ? " Orca couldn't confirm it posted; read the thread before sending it again." : ''}`
       : `Posted to ${place} with ${buttons}.`,
     // The agent waits on this, so it should know what a press looks like when it comes.
     "A press comes back to you as that person's next message in this thread, with the button's label as its text.",
@@ -62,7 +56,7 @@ export function formatOffered(offered: NonNullable<BotReplyResult['offered']>): 
   ].join('\n')
 }
 
-export function formatReply(reply: ConnectorReply): string {
+export function formatReply(reply: ConnectorReplyAnswer): string {
   const place = reply.place ?? 'the thread'
   return [
     reply.status === 'posted'
@@ -88,5 +82,6 @@ export function formatAttached(attached: NonNullable<BotReplyResult['attached']>
     : attached.unconfirmed
       ? `${queued} Orca couldn't confirm ${one ? 'it' : 'they'} posted; read the thread before sending ${one ? 'it' : 'them'} again.`
       : queued
-  return [status, ...(attached.notices ?? [])].join('\n')
+  const said = attached.note && !attached.unconfirmed ? [attached.note] : [status, attached.note]
+  return [...said.filter(Boolean), ...(attached.notices ?? [])].join('\n')
 }

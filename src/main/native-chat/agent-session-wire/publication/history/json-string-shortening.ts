@@ -1,7 +1,7 @@
 // Fit long strings to one common length; preserve identifiers because readers key and answer by them.
 // Mark clipped heads with truncated and other strings with an ellipsis.
 
-import type { AgentJournalBoundedPayload } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalBoundedPayload } from '#shared/agent-session/journal/agent-session-journal-types'
 
 const ELLIPSIS = '…'
 const ELLIPSIS_BYTES = Buffer.byteLength(ELLIPSIS, 'utf8')
@@ -33,7 +33,7 @@ function headOf(text: string, length: number): string {
 }
 
 /** Cut only when savings exceed marker bytes, preserving monotonic size for binary search. */
-function cutLongStrings<T>(value: T, length: number): T {
+export function cutLongStrings<T>(value: T, length: number): T {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `cutTo` keeps every key and shape and only shortens strings.
   return cutTo(value, length, '') as T
 }

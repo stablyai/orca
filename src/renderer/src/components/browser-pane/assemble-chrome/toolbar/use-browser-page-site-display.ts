@@ -4,8 +4,8 @@ import {
   browserSiteDisplayKey,
   type BrowserPageSiteDisplay,
   type BrowserSiteColorScheme
-} from '../../../../../../shared/browser/site-settings/browser-site-display'
-import type { BrowserPageZoomDirection } from '../../../../../../shared/browser/site-settings/browser-page-zoom'
+} from '#shared/browser/site-settings/browser-site-display'
+import type { BrowserPageZoomDirection } from '#shared/browser/site-settings/browser-page-zoom'
 import {
   addBrowserPageSiteDisplayListener,
   publishBrowserPageSiteDisplay
@@ -35,7 +35,7 @@ export function useBrowserPageSiteDisplay(
       }
     }
     const read = (): void => {
-      seq = seq + 1
+      seq += 1
       const requestSeq = seq
       void source.read().then(
         (next) => {
@@ -51,7 +51,7 @@ export function useBrowserPageSiteDisplay(
     const removeListener = addBrowserPageSiteDisplayListener(
       browserPageId,
       (next) => {
-        seq = seq + 1
+        seq += 1
         show(next)
       },
       (other) => {

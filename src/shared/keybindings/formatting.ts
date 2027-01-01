@@ -27,7 +27,7 @@ import {
 import { isDoubleTapBinding } from './normalization'
 
 // Why: off macOS the Meta key is the Windows key or Linux's Super key; "Cmd" names neither.
-function formatMetaKey(platform: NodeJS.Platform): string {
+export function formatMetaKey(platform: NodeJS.Platform): string {
   return platform === 'darwin' ? '⌘' : platform === 'win32' ? 'Win' : 'Super'
 }
 
@@ -170,6 +170,39 @@ export function findKeybindingConflicts(
   return findKeybindingConflictsForDefinitions(KEYBINDING_DEFINITIONS, platform, overrides, options)
 }
 
+// handleTerminalWorkspaceKeyDown runs these toggles after the listed tab chords but before the rest.
+const WORKSPACE_EDITOR_TOGGLES = new Set<KeybindingActionId>([
+  'editor.toggleWordWrap',
+  'editor.toggleChangesView'
+])
+const TAB_ACTIONS_BEFORE_EDITOR_TOGGLES = new Set<KeybindingActionId>([
+  'tab.newTerminal',
+  'tab.newBrowser',
+  'tab.newBrowserSplitRight',
+  'tab.reopenClosed'
+])
+// These can leave the chord to the editor, e.g. with the mobile emulator off.
+const TAB_ACTIONS_SHARING_EDITOR_CHORDS = new Set<KeybindingActionId>([
+  'tab.rename',
+  'tab.openMarkdown',
+  'tab.newSimulator'
+])
+
+/** Workspace tab chords are captured before a focused editor sees the event. */
+function workspaceCaptureConflictGroups({ id, scope }: KeybindingDefinition): string[] {
+  if (scope === 'editor') {
+    return WORKSPACE_EDITOR_TOGGLES.has(id)
+      ? ['before-editor-toggles']
+      : ['before-editor-toggles', 'after-editor-toggles']
+  }
+  if (scope !== 'tabs' || TAB_ACTIONS_SHARING_EDITOR_CHORDS.has(id)) {
+    return []
+  }
+  return TAB_ACTIONS_BEFORE_EDITOR_TOGGLES.has(id) || id.startsWith('tab.newAgent')
+    ? ['before-editor-toggles']
+    : ['after-editor-toggles']
+}
+
 export function findKeybindingConflictsForDefinitions(
   definitions: readonly KeybindingDefinition[],
   platform: NodeJS.Platform,
@@ -204,6 +237,12 @@ export function findKeybindingConflictsForDefinitions(
       const groups = options.includeMainProcessInterception
         ? keybindingMainProcessConflictGroups(definition, scopes)
         : new Set(keybindingConflictGroups(definition))
+      if (
+        options.includeWorkspaceCapture &&
+        (definition.scope !== 'editor' || !isDefaultKeybinding(definition, binding, platform))
+      ) {
+        workspaceCaptureConflictGroups(definition).forEach((group) => groups.add(group))
+      }
       for (const group of groups) {
         for (const identity of keybindingConflictIdentities(definition.id, binding, platform)) {
           const conflictKey = `${group}\u0000${identity}`

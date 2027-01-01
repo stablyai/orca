@@ -18,12 +18,12 @@ import { useAppStore } from '../../../../store/index'
 import type { AppState } from '../../../../store/types'
 import { getIndexedAllWorktrees } from '../../../../store/slices/worktrees/listing/worktree-catalog-index'
 import { deleteResourceManagerWorktree } from './resource-manager-worktree-delete'
-import { ORPHAN_WORKTREE_ID } from '../../../../../../shared/terminal/pty/orphan-worktree-id'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { physicalWorkspaceOf } from '../../../../../../shared/workspace/identity/person-workspace-key'
+import { ORPHAN_WORKTREE_ID } from '#shared/terminal/pty/orphan-worktree-id'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
 import { UNATTRIBUTED_REPO_ID } from '../workspace-attribution/merge-snapshot-and-sessions'
 import type { UnifiedSessionRow } from '../workspace-attribution/resource-usage-merge-types'
-import type { PtyListedSession as DaemonSession } from '../../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
+import type { PtyListedSession as DaemonSession } from '#shared/terminal/pty/lifecycle/pty-listed-session'
 
 import {
   type ResourceSessionBindingInputs,
@@ -184,7 +184,7 @@ export function useResourceUsageActions({
         return
       }
       setOpen(false)
-      deleteResourceManagerWorktree(worktreeId, target.hostId)
+      deleteResourceManagerWorktree(target)
     },
     [setOpen]
   )
@@ -322,5 +322,3 @@ export function useResourceUsageActions({
     openSpaceResults
   }
 }
-
-export type ResourceUsageActions = ReturnType<typeof useResourceUsageActions>

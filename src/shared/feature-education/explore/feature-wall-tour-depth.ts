@@ -17,7 +17,7 @@ export const FEATURE_WALL_TOUR_DEPTH_STEPS = [
   'review_ship'
 ] as const
 
-export type FeatureWallTourDepthStep = (typeof FEATURE_WALL_TOUR_DEPTH_STEPS)[number]
+type FeatureWallTourDepthStep = (typeof FEATURE_WALL_TOUR_DEPTH_STEPS)[number]
 
 export const FEATURE_WALL_EXIT_ACTIONS = ['done', 'dismissed', 'onboarding_continue'] as const
 
@@ -32,7 +32,7 @@ export type FeatureWallTourDepthSummary = {
   completed_substep_count: number
 }
 
-export type FeatureWallTourDepthInput = {
+type FeatureWallTourDepthInput = {
   visitedWorkflows: ReadonlySet<FeatureWallWorkflowId>
   visitedAgentSteps: ReadonlySet<AgentsStepId>
   visitedWorkbenchSteps: ReadonlySet<WorkbenchStepId>
@@ -79,24 +79,6 @@ function getFurthestDepthStep(
     }
   }
   return furthest
-}
-
-export function getFeatureWallTourDepthStep(input: {
-  workflowId: FeatureWallWorkflowId
-  agentStepId?: AgentsStepId
-  workbenchStepId?: WorkbenchStepId
-  reviewStepId?: ReviewStepId
-}): FeatureWallTourDepthStep {
-  if (input.workflowId === 'agents-orchestration') {
-    return AGENT_DEPTH_STEP[input.agentStepId ?? 'statuses']
-  }
-  if (input.workflowId === 'workbench') {
-    return WORKBENCH_DEPTH_STEP[input.workbenchStepId ?? 'terminal']
-  }
-  if (input.workflowId === 'review') {
-    return REVIEW_DEPTH_STEP[input.reviewStepId ?? 'notes']
-  }
-  return input.workflowId
 }
 
 export function buildFeatureWallTourDepthSummary(

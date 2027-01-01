@@ -1,14 +1,14 @@
 import { readFile, stat } from 'node:fs/promises'
 import * as path from 'node:path'
-import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
-import { InFlightPromiseDedupe } from '../../../../shared/concurrency/in-flight-promise-dedupe'
-import { wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
+import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { InFlightPromiseDedupe } from '#shared/concurrency/in-flight-promise-dedupe'
+import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
 import {
   DEFAULT_BASE_REF_PROBES,
   readDefaultBaseRefViaExec,
   type GitExec
-} from '../../../../shared/git/refs/git-default-base-ref'
+} from '#shared/git/refs/git-default-base-ref'
 import { readEffectiveLocalGitConfigSignature } from '../../remotes/effective-git-config-signature'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { routeLocalGitOptions } from '../../command-runner/host-routing/local-git-runtime-route'
@@ -19,6 +19,7 @@ import {
   isSafeRefName,
   readWorkingTreeComponent
 } from '../../source-control/input-stamps/worktree-diff-stamp'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 export type LocalGitExecOptions = {
   wslDistro?: string
@@ -68,17 +69,12 @@ export function gitExecOptions(
   }
 }
 
-function isMissingEntryError(error: unknown): boolean {
-  const code = (error as NodeJS.ErrnoException | null)?.code
-  return code === 'ENOENT' || code === 'ENOTDIR'
-}
-
 /** Returns '-' only when the file is absent; rethrows I/O errors so callers treat the repo as unstampable. */
 async function readTrimmedIfPresent(filePath: string): Promise<string> {
   try {
     return (await readFile(filePath, 'utf8')).trim()
   } catch (error) {
-    if (isMissingEntryError(error)) {
+    if (isDefinitiveAbsence(error)) {
       return '-'
     }
     throw error
@@ -115,7 +111,7 @@ async function readReftableStamp(commonDir: string): Promise<string | null> {
   try {
     dirExists = (await stat(reftableDir)).isDirectory()
   } catch (error) {
-    if (isMissingEntryError(error)) {
+    if (isDefinitiveAbsence(error)) {
       return '-'
     }
     throw error

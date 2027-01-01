@@ -2,9 +2,7 @@ import { recordRendererCrashBreadcrumb } from '@/diagnostics/crash-reporting/cra
 import {
   AGENT_FINISH_DROPPED_BREADCRUMB,
   type AgentFinishDropCause
-} from '../../../shared/agent-status/contracts/agent-finish-drop-breadcrumb'
-
-export type { AgentFinishDropCause }
+} from '#shared/agent-status/contracts/agent-finish-drop-breadcrumb'
 
 /** Every path that drops a finish was silent, so a missing unread could not be traced (#40340). */
 export function recordAgentFinishDropped(

@@ -1,139 +1,37 @@
-import { monitorEventLoopDelay, performance } from 'node:perf_hooks'
-import { RELAY_REGION_METRIC_SEGMENTS, type RelayRegion } from '@orca-cloud/relay-contract/relay-regions'
-import type { ControlRenewalOutcome } from '../control-leases/control-renewal-statement.js'
+import { monitorEventLoopDelay } from 'node:perf_hooks'
+import type { RelayRegion } from '@orca-cloud/relay-contract/relay-regions'
 import type { ControlRenewalFlush } from '../control-leases/control-renewal-batch.js'
-import type { CellInventoryHoldCounts } from '../database/cell-inventory-hold-samples.js'
-import type { PostgresPoolPressureCounts } from '../database/postgres-pool-pressure.js'
-import type { RelayReadinessGraceEvent, RelayReadinessObservation } from '../process-lifecycle/relay-readiness.js'
-import { RELAY_FIX_LEVEL } from './relay-fix-level.js'
-import { sandboxTcpCounterDeltas, type SandboxTcpCounters } from './sandbox-tcp-counters.js'
+import type { ControlRenewalOutcome } from '../control-leases/control-renewal-statement.js'
 import type { StickySlotSample } from '../database/sticky-slot-statements.js'
-
-export type RelayRuntimeCounts = {
-  totalConnections: number
-  inFlightConnections?: number
-  reservedConnectionUnits?: number
-  enforcedConnectionUnits?: number
-  preAuthConnections: number
-  controls: number
-  splices: number
-  pendingSplices: number
-  queuedBytes: number
-  // Step 6: resume audit rows a memory cell dropped since boot; the watcher pages on any.
-  resumeAuditDropped?: number
-}
-
-export function observedRelayRequests(counts: RelayRuntimeCounts): number {
-  return counts.preAuthConnections + counts.controls + counts.splices + counts.pendingSplices
-}
-
-export type RelayProcessCounts = RelayRuntimeCounts &
-  PostgresPoolPressureCounts &
-  Partial<CellInventoryHoldCounts>
-
-export type RegionalRehomeRuntimeSafety = {
-  observedAt: number
-  sqlFailures: number
-  reconnects: number
-  controlActivityRecoveryFailures: number
-}
-
-export type RegionalRehomeSafetySnapshot = RegionalRehomeRuntimeSafety & {
-  databasePoolWaiting: number
-  databasePoolWaitersMax: number
-  databasePoolWaitMsMax: number
-}
-
-export type AssignmentAdmissionOutcome =
-  | 'sticky'
-  | 'sticky-rejected'
-  | 'placement'
-  | 'placement-rejected'
-  | 'drain-return'
-  | 'drain-return-deferred'
-
-export type AssignmentAdmissionLane = 'sticky' | 'placement' | 'drain-return'
-
-export type EdgeAssignmentDirection = 'enter' | 'leave'
-
-export type EdgeAssignmentFailureCause =
-  | 'pool-wait'
-  | 'dial-failed'
-  | 'connection-terminated'
-  | 'edge-move-busy'
-  | 'other'
-
-// Separate scheduled drain 503s or every fast drain trips availability gates.
-export type AssignmentUnavailableCause =
-  | 'disabled'
-  | 'sticky-lane'
-  | 'sticky-verify-database'
-  | 'placement-lane'
-  | 'drain-return-deferred'
-  | 'database'
-  | 'relay_capacity_exhausted'
-  | 'relay_connection_headroom_exhausted'
-  | 'relay_home_cell_unavailable'
-  | 'relay_assignment_row_busy'
-  // Step 5: a starting director's map, a never-seen host with the database down, or intake.
-  | 'reserve-map-incomplete'
-  | 'reserve-database'
-  | 'reserve-paced'
-  // Intake pacing for a host re-asking off a draining cell: scheduled by the drain, like a deferral.
-  | 'reserve-paced-drained'
-  // Pre-admission relay edge transitions (leaveEdge / moveToEdge).
-  | `edge-${EdgeAssignmentDirection}-${EdgeAssignmentFailureCause}`
-
-// Row-lock waiters seen in one pg_stat_activity sample, by who waits, on which
-// table, behind whom. Roles come from each pool's application_name.
-export type DatabaseLockWaitSample = {
-  waiterRole: string
-  table: string
-  holderRole: string
-  waiters: number
-}[]
-
-export interface RelayRuntimeObserver {
-  recordAuth(success: boolean): void
-  recordForwardedBytes(bytes: number): void
-  recordHttp(durationMs: number): void
-  recordReconnect(): void
-  recordSql(durationMs: number, success: boolean): void
-  recordControlRenewal?(durationMs: number, outcome: ControlRenewalOutcome): void
-  recordControlRenewalFlush?(flush: ControlRenewalFlush): void
-  recordControlActivityRecovery?(success: boolean): void
-  recordAssignmentAdmission?(outcome: AssignmentAdmissionOutcome): void
-  recordAssignmentRejectionReason?(lane: AssignmentAdmissionLane, reason: string): void
-  recordDrainReturnRetryAfter?(seconds: number): void
-  recordAdmissionServiceMs?(lane: 'sticky' | 'drain-return', durationMs: number): void
-  recordStickySlot?(sample: StickySlotSample): void
-  recordAssignmentUnavailable?(cause: AssignmentUnavailableCause): void
-  recordDatabaseLockWaitSample?(sample: DatabaseLockWaitSample): void
-  recordRegionRequest?(region: RelayRegion | undefined): void
-  recordRegionSelection?(input: {
-    targetRegion: RelayRegion
-    selectedRegion?: RelayRegion
-    fallback: boolean
-  }): void
-  recordControlClose?(code: number): void
-  recordPostProofClose?(reason: string): void
-  recordSpliceClose?(trigger: string): void
-  recordClientAcceptAbandoned?(stage: RelayClientAcceptStage, elapsedMs: number): void
-  recordClientAcceptCompleted?(sample: RelayClientAcceptSample): void
-  // Step 6: every phone refusal by close code, and the phone-path failures the watcher reads.
-  recordPhoneRejection?(code: number): void
-  recordPhoneAttachDeadline?(): void
-  recordPhoneAcceptDatabaseError?(): void
-  recordResumeConfirmFailure?(code: string): void
-  recordResumeRenewalFailure?(): void
-  recordControlRtt?(rttMs: number): void
-  recordHostPreAuth?(path: HostPreAuthPath, outcome: HostPreAuthOutcome, durationMs: number): void
-}
-
-// Hello decision source: reserve memory, database assignment, or beforeCheck for pre-check refusals/errors.
-export type HostPreAuthPath = 'beforeCheck' | 'db' | 'reserve'
-// Abandoned: the host hung up before a decision, or before the cell could act on one.
-export type HostPreAuthOutcome = 'admitted' | 'refused' | 'abandoned'
+import type {
+  RelayReadinessGraceEvent,
+  RelayReadinessObservation
+} from '../process-lifecycle/relay-readiness.js'
+import { keepInReservoir, latencySummary, percentile, roundMs } from './latency-samples.js'
+import { RELAY_FIX_LEVEL } from './relay-fix-level.js'
+import { emptyDeltas, PRE_AUTH_BUCKET_BOUNDS_MS } from './relay-metric-deltas.js'
+import {
+  lockWaiters,
+  preAuthLatencyFields,
+  regionCounterFields,
+  stickySlotFields
+} from './relay-metric-fields.js'
+import {
+  RELAY_CLIENT_ACCEPT_TIMED_STAGES,
+  type AssignmentAdmissionLane,
+  type AssignmentAdmissionOutcome,
+  type AssignmentUnavailableCause,
+  type DatabaseLockWaitSample,
+  type HostPreAuthOutcome,
+  type HostPreAuthPath,
+  type RegionalRehomeRuntimeSafety,
+  type RelayClientAcceptSample,
+  type RelayClientAcceptStage,
+  type RelayClientAcceptTimedStage,
+  type RelayProcessCounts,
+  type RelayRuntimeObserver
+} from './relay-runtime-observer.js'
+import { type SandboxTcpCounters, sandboxTcpCounterDeltas } from './sandbox-tcp-counters.js'
 
 // Left out of assignNonDrain503sDelta: the drain schedules these 503s.
 const DRAIN_503_CAUSES: ReadonlySet<string> = new Set<AssignmentUnavailableCause>([
@@ -141,250 +39,18 @@ const DRAIN_503_CAUSES: ReadonlySet<string> = new Set<AssignmentUnavailableCause
   'reserve-paced-drained'
 ])
 
-// Upper bounds in ms; the last bucket is unbounded. 450 is the step-5 t_preauth gate.
-const PRE_AUTH_BUCKET_BOUNDS_MS = [50, 100, 200, 300, 450, 700, 1_000, 2_000, 5_000] as const
-
-type PreAuthLatencyGroup = {
-  samplesMs: number[]
-  observed: number
-  maxMs: number
-  // Non-cumulative; one more slot than there are bounds, for the unbounded bucket.
-  bucketCounts: number[]
-}
-type PreAuthLatency = Record<HostPreAuthPath, Record<HostPreAuthOutcome, PreAuthLatencyGroup>>
-
-const emptyPreAuthLatencyGroup = (): PreAuthLatencyGroup => ({
-  samplesMs: [],
-  observed: 0,
-  maxMs: 0,
-  bucketCounts: Array.from({ length: PRE_AUTH_BUCKET_BOUNDS_MS.length + 1 }, () => 0)
-})
-
-const emptyPreAuthLatency = (): PreAuthLatency => {
-  const byOutcome = (): Record<HostPreAuthOutcome, PreAuthLatencyGroup> => ({
-    admitted: emptyPreAuthLatencyGroup(),
-    refused: emptyPreAuthLatencyGroup(),
-    abandoned: emptyPreAuthLatencyGroup()
-  })
-  return { beforeCheck: byOutcome(), db: byOutcome(), reserve: byOutcome() }
-}
-
-// Which serialized accept step the phone had already hung up behind.
-export type RelayClientAcceptStage = 'assignment' | 'credential' | 'activity'
-
-// Attach/basis durations join pre-attach steps only once the host data leg completes acceptance.
-export type RelayClientAcceptTimedStage = RelayClientAcceptStage | 'attach' | 'basis'
-
-export const RELAY_CLIENT_ACCEPT_TIMED_STAGES = [
-  'assignment',
-  'credential',
-  'activity',
-  'attach',
-  'basis'
-] as const satisfies readonly RelayClientAcceptTimedStage[]
-
-export type RelayClientAcceptSample = {
-  totalMs: number
-  stageMs: Record<RelayClientAcceptTimedStage, number>
-  phonePath?: 'db' | 'memory'
-}
-
-type RelayMetricDeltas = {
-  forwardedBytes: number
-  authSuccesses: number
-  authFailures: number
-  reconnects: number
-  sqlQueries: number
-  sqlFailures: number
-  sqlLatencyMsMax: number
-  httpLatencyMsMax: number
-  stickyAssignments: number
-  stickyAssignmentRejections: number
-  placementAssignments: number
-  placementAssignmentRejections: number
-  stickyRejectionsByReason: Record<string, number>
-  placementRejectionsByReason: Record<string, number>
-  drainReturnAssignments: number
-  drainReturnDeferrals: number
-  drainReturnRejectionsByReason: Record<string, number>
-  drainReturnRetryAfterSecondsMax: number
-  drainReturnRetryAfterSecondsSum: number
-  drainReturnServiceMs: number[]
-  stickyServiceMs: number[]
-  stickySlotQueueWaitMs: number[]
-  stickySlotPoolWaitMs: number[]
-  stickySlotSqlMs: number[]
-  stickySlotStatements: number[]
-  stickySlotByConnection: Map<number, StickyConnectionStatements>
-  stickySlotConnectionSamplesDropped: number
-  stickyStatementMs: number[]
-  stickyStatementsObserved: number
-  assign503sByCause: Record<string, number>
-  dbLockWaitSamples: number
-  dbLockWaitersByKey: Record<string, number>
-  requestedRegions: Record<string, number>
-  selectedRegions: Record<string, number>
-  regionFallbacks: Record<string, number>
-  unavailableRegions: Record<string, number>
-  controlClosesByCode: Record<string, number>
-  postProofClosesByReason: Record<string, number>
-  spliceClosesByTrigger: Record<string, number>
-  clientAcceptsAbandonedByStage: Record<string, number>
-  clientAcceptAbandonedMsMax: number
-  clientAcceptTotalsMs: number[]
-  clientAcceptStageSamplesMs: Record<RelayClientAcceptTimedStage, number[]>
-  clientAcceptsByPhonePath: Record<string, number>
-  phoneRejectionsByCode: Record<string, number>
-  phoneAttachDeadlines: number
-  phoneAcceptDatabaseErrors: number
-  resumeConfirmFailuresByCode: Record<string, number>
-  resumeRenewalFailures: number
-  controlRttSamplesMs: number[]
-  controlRttObserved: number
-  controlRenewalLatenciesMs: number[]
-  controlRenewalsByOutcome: Record<string, number>
-  controlRenewalFlushLatenciesMs: number[]
-  controlRenewalFlushRowsMax: number
-  controlActivityRecoveries: number
-  controlActivityRecoveryFailures: number
-  hostHellosShed: number
-  preAuthLatency: PreAuthLatency
-}
-
-type StickyConnectionStatements = {
-  requests: number
-  statements: number
-  maxMs: number
-  samplesMs: number[]
-}
-
 // Cap per-window connection tracking because pool replacements can otherwise grow log lines without bound.
 export const STICKY_CONNECTION_LIMIT = 64
+
 export const STICKY_STATEMENT_RESERVOIR_LIMIT = 1024
 
 // Host-driven pong frequency needs a bounded reservoir to cap flood memory and keep unbiased percentiles.
 export const CONTROL_RTT_RESERVOIR_LIMIT = 1024
+
 // Per path and outcome; a reconnect burst can put thousands of hellos in one window.
 export const PRE_AUTH_RESERVOIR_LIMIT = 1024
 
-// Algorithm R: every sample in the window keeps an equal chance of being kept.
-function keepInReservoir(
-  samples: number[],
-  observedBefore: number,
-  value: number,
-  limit: number
-): void {
-  if (samples.length < limit) {
-    samples.push(value)
-    return
-  }
-  const slot = Math.floor(Math.random() * (observedBefore + 1))
-  if (slot < limit) samples[slot] = value
-}
-
 type MetricWriter = (entry: Record<string, unknown>) => void
-
-const emptyDeltas = (): RelayMetricDeltas => ({
-  forwardedBytes: 0,
-  authSuccesses: 0,
-  authFailures: 0,
-  reconnects: 0,
-  sqlQueries: 0,
-  sqlFailures: 0,
-  sqlLatencyMsMax: 0,
-  httpLatencyMsMax: 0,
-  stickyAssignments: 0,
-  stickyAssignmentRejections: 0,
-  placementAssignments: 0,
-  placementAssignmentRejections: 0,
-  stickyRejectionsByReason: {},
-  placementRejectionsByReason: {},
-  drainReturnAssignments: 0,
-  drainReturnDeferrals: 0,
-  drainReturnRejectionsByReason: {},
-  drainReturnRetryAfterSecondsMax: 0,
-  drainReturnRetryAfterSecondsSum: 0,
-  drainReturnServiceMs: [],
-  stickyServiceMs: [],
-  stickySlotQueueWaitMs: [],
-  stickySlotPoolWaitMs: [],
-  stickySlotSqlMs: [],
-  stickySlotStatements: [],
-  stickySlotByConnection: new Map(),
-  stickySlotConnectionSamplesDropped: 0,
-  stickyStatementMs: [],
-  stickyStatementsObserved: 0,
-  assign503sByCause: {},
-  dbLockWaitSamples: 0,
-  dbLockWaitersByKey: {},
-  requestedRegions: {},
-  selectedRegions: {},
-  regionFallbacks: {},
-  unavailableRegions: {},
-  controlClosesByCode: {},
-  postProofClosesByReason: {},
-  spliceClosesByTrigger: {},
-  clientAcceptsAbandonedByStage: {},
-  clientAcceptAbandonedMsMax: 0,
-  clientAcceptTotalsMs: [],
-  clientAcceptStageSamplesMs: {
-    assignment: [],
-    credential: [],
-    activity: [],
-    attach: [],
-    basis: []
-  },
-  clientAcceptsByPhonePath: {},
-  phoneRejectionsByCode: {},
-  phoneAttachDeadlines: 0,
-  phoneAcceptDatabaseErrors: 0,
-  resumeConfirmFailuresByCode: {},
-  resumeRenewalFailures: 0,
-  controlRttSamplesMs: [],
-  controlRttObserved: 0,
-  controlRenewalLatenciesMs: [],
-  controlRenewalsByOutcome: {},
-  controlRenewalFlushLatenciesMs: [],
-  controlRenewalFlushRowsMax: 0,
-  controlActivityRecoveries: 0,
-  controlActivityRecoveryFailures: 0,
-  hostHellosShed: 0,
-  preAuthLatency: emptyPreAuthLatency()
-})
-
-function ascending(values: number[]): number[] {
-  return [...values].sort((left, right) => left - right)
-}
-
-// Holes and NaN land past the requested rank, so the fallback still applies.
-function nearestRank(sorted: number[], percentileRank: number): number {
-  return sorted[Math.ceil(percentileRank * sorted.length) - 1] ?? 0
-}
-
-export function percentile(values: number[], percentileRank: number): number {
-  if (values.length === 0) return 0
-  return nearestRank(ascending(values), percentileRank)
-}
-
-function roundMs(value: number): number {
-  return Number(value.toFixed(3))
-}
-
-// Fold maximum to avoid spreading unbounded samples onto the stack; zero seed also preserves negative/NaN behavior.
-function latencySummary(samples: number[]): {
-  p50: number
-  p95: number
-  p99: number
-  max: number
-} {
-  const sorted = samples.length === 0 ? samples : ascending(samples)
-  return {
-    p50: roundMs(nearestRank(sorted, 0.5)),
-    p95: roundMs(nearestRank(sorted, 0.95)),
-    p99: roundMs(nearestRank(sorted, 0.99)),
-    max: roundMs(samples.reduce((highest, sample) => Math.max(highest, sample), 0))
-  }
-}
 
 export class RelayObservability implements RelayRuntimeObserver {
   private readonly eventLoop = monitorEventLoopDelay({ resolution: 20 })
@@ -423,8 +89,11 @@ export class RelayObservability implements RelayRuntimeObserver {
   }
 
   recordAuth(success: boolean): void {
-    if (success) this.deltas.authSuccesses++
-    else this.deltas.authFailures++
+    if (success) {
+      this.deltas.authSuccesses++
+    } else {
+      this.deltas.authFailures++
+    }
   }
 
   recordForwardedBytes(bytes: number): void {
@@ -444,12 +113,19 @@ export class RelayObservability implements RelayRuntimeObserver {
   }
 
   recordAssignmentAdmission(outcome: AssignmentAdmissionOutcome): void {
-    if (outcome === 'sticky') this.deltas.stickyAssignments++
-    else if (outcome === 'sticky-rejected') this.deltas.stickyAssignmentRejections++
-    else if (outcome === 'placement') this.deltas.placementAssignments++
-    else if (outcome === 'drain-return') this.deltas.drainReturnAssignments++
-    else if (outcome === 'drain-return-deferred') this.deltas.drainReturnDeferrals++
-    else this.deltas.placementAssignmentRejections++
+    if (outcome === 'sticky') {
+      this.deltas.stickyAssignments++
+    } else if (outcome === 'sticky-rejected') {
+      this.deltas.stickyAssignmentRejections++
+    } else if (outcome === 'placement') {
+      this.deltas.placementAssignments++
+    } else if (outcome === 'drain-return') {
+      this.deltas.drainReturnAssignments++
+    } else if (outcome === 'drain-return-deferred') {
+      this.deltas.drainReturnDeferrals++
+    } else {
+      this.deltas.placementAssignmentRejections++
+    }
   }
 
   recordAssignmentRejectionReason(lane: AssignmentAdmissionLane, reason: string): void {
@@ -471,8 +147,11 @@ export class RelayObservability implements RelayRuntimeObserver {
   }
 
   recordAdmissionServiceMs(lane: 'sticky' | 'drain-return', durationMs: number): void {
-    if (lane === 'sticky') this.deltas.stickyServiceMs.push(durationMs)
-    else this.deltas.drainReturnServiceMs.push(durationMs)
+    if (lane === 'sticky') {
+      this.deltas.stickyServiceMs.push(durationMs)
+    } else {
+      this.deltas.drainReturnServiceMs.push(durationMs)
+    }
   }
 
   recordStickySlot(sample: StickySlotSample): void {
@@ -534,14 +213,21 @@ export class RelayObservability implements RelayRuntimeObserver {
     selectedRegion?: RelayRegion
     fallback: boolean
   }): void {
-    if (input.selectedRegion) increment(this.deltas.selectedRegions, input.selectedRegion)
-    else increment(this.deltas.unavailableRegions, input.targetRegion)
-    if (input.fallback) increment(this.deltas.regionFallbacks, input.targetRegion)
+    if (input.selectedRegion) {
+      increment(this.deltas.selectedRegions, input.selectedRegion)
+    } else {
+      increment(this.deltas.unavailableRegions, input.targetRegion)
+    }
+    if (input.fallback) {
+      increment(this.deltas.regionFallbacks, input.targetRegion)
+    }
   }
 
   recordSql(durationMs: number, success: boolean): void {
     this.deltas.sqlQueries++
-    if (!success) this.deltas.sqlFailures++
+    if (!success) {
+      this.deltas.sqlFailures++
+    }
     this.deltas.sqlLatencyMsMax = Math.max(this.deltas.sqlLatencyMsMax, durationMs)
   }
 
@@ -560,8 +246,11 @@ export class RelayObservability implements RelayRuntimeObserver {
   }
 
   recordControlActivityRecovery(success: boolean): void {
-    if (success) this.deltas.controlActivityRecoveries++
-    else this.deltas.controlActivityRecoveryFailures++
+    if (success) {
+      this.deltas.controlActivityRecoveries++
+    } else {
+      this.deltas.controlActivityRecoveryFailures++
+    }
   }
 
   recordReadiness(observation: RelayReadinessObservation): void {
@@ -612,7 +301,9 @@ export class RelayObservability implements RelayRuntimeObserver {
   }
 
   recordClientAcceptCompleted(sample: RelayClientAcceptSample): void {
-    if (sample.phonePath) increment(this.deltas.clientAcceptsByPhonePath, sample.phonePath)
+    if (sample.phonePath) {
+      increment(this.deltas.clientAcceptsByPhonePath, sample.phonePath)
+    }
     this.deltas.clientAcceptTotalsMs.push(sample.totalMs)
     for (const stage of RELAY_CLIENT_ACCEPT_TIMED_STAGES) {
       this.deltas.clientAcceptStageSamplesMs[stage].push(sample.stageMs[stage])
@@ -660,14 +351,18 @@ export class RelayObservability implements RelayRuntimeObserver {
   }
 
   start(readCounts: () => RelayProcessCounts, intervalMs = 30_000): void {
-    if (this.timer) return
+    if (this.timer) {
+      return
+    }
     this.eventLoop.enable()
     this.timer = setInterval(() => this.flush(readCounts()), intervalMs)
     this.timer.unref()
   }
 
   stop(): void {
-    if (this.timer) clearInterval(this.timer)
+    if (this.timer) {
+      clearInterval(this.timer)
+    }
     this.timer = null
     this.eventLoop.disable()
   }
@@ -826,110 +521,6 @@ export class RelayObservability implements RelayRuntimeObserver {
   }
 }
 
-// Emit flat per-region siblings including zeros: quoted nested keys resist log metrics, and absent series disappear from skew joins.
-// Nested maps remain authoritative for uncatalogued values such as unhinted.
-function regionCounterFields(
-  prefix: 'requestedRegion' | 'selectedRegion',
-  counts: Record<string, number>
-): Record<string, number> {
-  return Object.fromEntries(
-    Object.entries(RELAY_REGION_METRIC_SEGMENTS).map(([region, segment]) => [
-      `${prefix}${segment}Delta`,
-      counts[region] ?? 0
-    ])
-  )
-}
-
-// Counts/buckets include every hello and sum across cells/windows; percentiles use the reservoir and omit empty windows.
-function preAuthLatencyFields(
-  latency: PreAuthLatency
-): Record<HostPreAuthPath, Record<HostPreAuthOutcome, Record<string, unknown>>> {
-  const summarize = (group: PreAuthLatencyGroup): Record<string, unknown> => {
-    if (group.observed === 0) return { count: 0 }
-    const { p50, p95, p99 } = latencySummary(group.samplesMs)
-    const bucketsLeMs: Record<string, number> = {}
-    PRE_AUTH_BUCKET_BOUNDS_MS.forEach((bound, index) => {
-      bucketsLeMs[String(bound)] = group.bucketCounts[index]!
-    })
-    bucketsLeMs['+Inf'] = group.bucketCounts[PRE_AUTH_BUCKET_BOUNDS_MS.length]!
-    return { count: group.observed, p50, p95, p99, max: roundMs(group.maxMs), bucketsLeMs }
-  }
-  const byOutcome = (
-    groups: Record<HostPreAuthOutcome, PreAuthLatencyGroup>
-  ): Record<HostPreAuthOutcome, Record<string, unknown>> => ({
-    admitted: summarize(groups.admitted),
-    refused: summarize(groups.refused),
-    abandoned: summarize(groups.abandoned)
-  })
-  return {
-    beforeCheck: byOutcome(latency.beforeCheck),
-    db: byOutcome(latency.db),
-    reserve: byOutcome(latency.reserve)
-  }
-}
-
-// What the sticky slot spent its hold on: the queue before it, then pool waits and
-// round trips inside it; per connection, whether one slow connection keeps serving it.
-function stickySlotFields(deltas: RelayMetricDeltas): Record<string, unknown> {
-  if (deltas.stickySlotQueueWaitMs.length === 0) return {}
-  const queueWait = latencySummary(deltas.stickySlotQueueWaitMs)
-  const poolWait = latencySummary(deltas.stickySlotPoolWaitMs)
-  const sql = latencySummary(deltas.stickySlotSqlMs)
-  const statements = latencySummary(deltas.stickySlotStatements)
-  const byConnection: Record<string, Record<string, number>> = {}
-  for (const [connectionId, connection] of deltas.stickySlotByConnection) {
-    const { p50, p99 } = latencySummary(connection.samplesMs)
-    byConnection[String(connectionId)] = {
-      requests: connection.requests,
-      statements: connection.statements,
-      statementMsP50: p50,
-      statementMsP99: p99,
-      statementMsMax: roundMs(connection.maxMs)
-    }
-  }
-  return {
-    stickySlotsDelta: deltas.stickySlotQueueWaitMs.length,
-    stickyQueueWaitMsP50: queueWait.p50,
-    stickyQueueWaitMsP99: queueWait.p99,
-    stickyQueueWaitMsMax: queueWait.max,
-    stickyPoolWaitMsP50: poolWait.p50,
-    stickyPoolWaitMsP99: poolWait.p99,
-    stickySqlMsP50: sql.p50,
-    stickySqlMsP99: sql.p99,
-    stickyStatementsP50: statements.p50,
-    stickyStatementsMax: statements.max,
-    // This instance's round-trip speed over every connection; slow-speed directors are the ones that stall.
-    stickyStatementMsP50: latencySummary(deltas.stickyStatementMs).p50,
-    stickySqlByConnection: byConnection,
-    // One per request-connection pair that found the window's table full.
-    stickySqlConnectionSamplesDroppedDelta: deltas.stickySlotConnectionSamplesDropped
-  }
-}
-
-function lockWaiters(byKey: Record<string, number>, waiterRole: string): number {
-  return Object.entries(byKey)
-    .filter(([key]) => key.startsWith(`${waiterRole}:relay_cells:`))
-    .reduce((sum, [, waiters]) => sum + waiters, 0)
-}
-
 function increment(counts: Record<string, number>, key: string): void {
   counts[key] = (counts[key] ?? 0) + 1
-}
-
-export function timedRelayOperation<T>(
-  operation: () => Promise<T>,
-  observe: (durationMs: number, success: boolean) => void,
-  isExpectedError: (error: unknown) => boolean = () => false
-): Promise<T> {
-  const startedAt = performance.now()
-  return operation().then(
-    (result) => {
-      observe(performance.now() - startedAt, true)
-      return result
-    },
-    (error: unknown) => {
-      observe(performance.now() - startedAt, isExpectedError(error))
-      throw error
-    }
-  )
 }

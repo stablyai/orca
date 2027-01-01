@@ -1,12 +1,14 @@
 // Grok's subagent IDs also name their child sessions (1.0.46 recordings).
 
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import type { AgentJournalToolCallItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { NativeChatSubagentState } from '../../../shared/native-chat/native-chat-types'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH } from '#shared/agent-status/child-work/agent-status-child-work'
+import { normalizeChildWorkText } from '#shared/agent-status/child-work/agent-status-child-work-value-guards'
+import type { AgentJournalToolCallItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { NativeChatSubagentState } from '#shared/native-chat/native-chat-types'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import type { AcpSubagentUpdate } from './acp-dialect'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { grokTaskResults, isGrokSubagentTask } from './grok-background-tasks'
 
 const tokenCount = lazyZodSchema(() => z.number().int().nonnegative())
@@ -33,6 +35,7 @@ const finishedSchema = lazyZodSchema(() =>
     subagent_id: idSchema,
     status: z.string(),
     output: z.string().nullish(),
+    error: z.string().nullish().catch(undefined),
     tokens_used: tokenCount.optional()
   })
 )
@@ -113,13 +116,18 @@ export function grokSubagentNotification(update: unknown): AcpSubagentUpdate | u
   }
   const state = subagentState(finished.data.status)
   const result = state === 'completed' ? replyText(finished.data.output) : undefined
+  const error =
+    state === 'failed'
+      ? normalizeChildWorkText(finished.data.error, AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH)
+      : undefined
   // Preserve running token totals when cancelled subagents report zero.
   const tokens = finished.data.tokens_used
   return {
     id: finished.data.subagent_id,
     ...(state ? { state } : {}),
     ...(tokens ? { tokens } : {}),
-    ...(result ? { result } : {})
+    ...(result ? { result } : {}),
+    ...(error ? { error } : {})
   }
 }
 

@@ -207,4 +207,60 @@ describe('runWithGitFetchHeadLock', () => {
       await rm(root, { recursive: true, force: true })
     }
   })
+
+  it('serializes a bare repository with its linked worktree but not with another bare repository', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'fetch-head-bare-lock-'))
+    const bare = path.join(root, 'a.git')
+    const otherBare = path.join(root, 'b.git')
+    const linked = path.join(root, 'linked')
+    const linkedGitDir = path.join(bare, 'worktrees', 'linked')
+    await Promise.all(
+      [bare, otherBare].flatMap((repo) => [
+        mkdir(path.join(repo, 'objects'), { recursive: true }),
+        mkdir(path.join(repo, 'refs'), { recursive: true })
+      ])
+    )
+    await Promise.all([mkdir(linkedGitDir, { recursive: true }), mkdir(linked)])
+    await Promise.all([
+      writeFile(path.join(bare, 'HEAD'), 'ref: refs/heads/main\n'),
+      writeFile(path.join(otherBare, 'HEAD'), 'ref: refs/heads/main\n'),
+      writeFile(path.join(linked, '.git'), `gitdir: ${linkedGitDir}\n`),
+      writeFile(path.join(linkedGitDir, 'commondir'), '../..\n')
+    ])
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let markFirstStarted!: () => void
+    const firstStarted = new Promise<void>((resolve) => {
+      markFirstStarted = resolve
+    })
+    const observation = observeLockEntries(3)
+    const order: string[] = []
+    const first = runWithGitFetchHeadLock(bare, undefined, async () => {
+      order.push('bare')
+      markFirstStarted()
+      await gate
+    })
+    await firstStarted
+    const linkedRun = runWithGitFetchHeadLock(linked, undefined, async () => {
+      order.push('linked')
+    })
+    const otherRun = runWithGitFetchHeadLock(otherBare, undefined, async () => {
+      order.push('other')
+    })
+
+    try {
+      await Promise.all([observation.entered, otherRun])
+      expect(order).toEqual(['bare', 'other'])
+      release()
+      await Promise.all([first, linkedRun])
+      expect(order).toEqual(['bare', 'other', 'linked'])
+    } finally {
+      observation.restore()
+      release()
+      await Promise.allSettled([first, linkedRun, otherRun])
+      await rm(root, { recursive: true, force: true })
+    }
+  })
 })

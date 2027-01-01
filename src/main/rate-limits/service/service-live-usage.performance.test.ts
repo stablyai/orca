@@ -1,7 +1,7 @@
 import { resolve } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import type { AccountUsageUpdate } from '../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
-import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
+import type { AccountUsageUpdate } from '#shared/agent-usage/rate-limits/rate-limit-usage-updates'
+import type { ClaudeStatusLineRateLimits } from '#shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import { hasMiniMaxSessionCookie } from '../../minimax/minimax-cookie-store'
 import { RateLimitService } from './rate-limit-service'
 

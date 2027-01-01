@@ -7,19 +7,22 @@ import type {
   AgentSessionBotContextKeys,
   AgentSessionProviderConversationTitle,
   AgentSessionRecord
-} from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionOptionsReplacement } from '../../../../shared/agent-session/options/protocol/agent-session-options-replacement'
+} from '#shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionOptionsReplacement } from '#shared/agent-session/options/protocol/agent-session-options-replacement'
 import {
   cancelAgentSessionUsageLimitContinue,
   clearAgentSessionUsageLimitContinue,
   type UsageLimitContinueIdentity
-} from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
-import type { AgentSessionRewindRecord } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
+} from '#shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
+import type { AgentSessionRewindRecord } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import {
+  deathEvidenceEndsRun,
   withEndedPooledRunPart,
+  withRelayedRunIdleStopped,
+  withoutRelayedRunRuntime,
   withRelayedRunRootExited
-} from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
-import type { AgentSessionLastTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-last-turn'
+} from '#shared/agent-session/lifecycle/agent-session-run-placement'
+import type { AgentSessionLastTurn } from '#shared/agent-session/lifecycle/records/agent-session-last-turn'
 import {
   applyAgentSessionOwnerProof,
   type createAgentSessionOwnerProof
@@ -38,12 +41,12 @@ import { releaseAgentSessionOwnerAfterSurfaceClose } from '../ownership/agent-se
 import {
   recordAgentSessionBotContextKeys,
   recordAgentSessionInstructionsKey,
-  withoutAgentSessionBotContextKeys,
+  withCompactedAgentSessionContext,
   withOpenedAgentSessionInstructionsKey,
   type AgentSessionInstructionsReceipt,
   type AgentSessionLaunchedInstructions
 } from './agent-session-instructions-receipt'
-import { pinAgentSessionRecordLaunchDirectory } from './agent-session-record-launch-directory'
+import { pinAgentSessionRecordLaunchDirectory } from './agent-session-record-launch-directory-pin'
 import {
   pickAgentSessionOption,
   recordAgentSessionRanOptions,
@@ -85,11 +88,14 @@ export type AgentSessionRecordCommand =
       name: string | null
       expected?: string | null
       contextId: string | null
+      allowUserSource?: boolean
+      expectedUserNameVersion?: number
       now: number
     }
   | { kind: 'launch-directory'; launchDirectory: string; now: number }
   | { kind: 'options'; args: AgentSessionOptionsReplacement }
   | { kind: 'pick-option'; args: AgentSessionOptionPick }
+  | { kind: 'opencode-profile-removed'; id: string; integrations: string[] }
   | { kind: 'ran-options'; args: AgentSessionRanOptions }
   | { kind: 'process'; args: WithoutRecord<typeof commitAgentSessionProcessIdentity> }
   | {
@@ -106,8 +112,8 @@ export type AgentSessionRecordCommand =
       launched?: AgentSessionLaunchedInstructions | null
     }
   | { kind: 'instructions-key'; receipt: AgentSessionInstructionsReceipt }
-  | { kind: 'clear-bot-context-keys'; fence?: number }
-  | { kind: 'bot-context-keys'; keys: AgentSessionBotContextKeys }
+  | { kind: 'context-compacted'; fence?: number }
+  | { kind: 'bot-context-keys'; keys: AgentSessionBotContextKeys; instructionsKey?: string }
   | { kind: 'resume-point'; args: WithoutRecord<typeof reviseAgentSessionProviderResumePoint> }
   | {
       kind: 'release-surface'
@@ -128,6 +134,8 @@ export type AgentSessionRecordCommand =
     }
   | { kind: 'exit-observed'; fence: number; observedAt: number }
   | { kind: 'pooled-run-part-ended'; workload: string }
+  | { kind: 'run-idle-stopped'; instance: string; relayId: string }
+  | { kind: 'gone-run-settled'; fence: number }
   | AccountMoveCommand
   | AgentSessionProviderSwitchCommand
 
@@ -171,7 +179,9 @@ export function applyAgentSessionRecordCommand(
     }
     case 'name-if-current':
       if (
-        record.conversationNameSource === 'user' ||
+        (command.allowUserSource
+          ? record.conversationNameSource !== 'user'
+          : record.conversationNameSource === 'user') ||
         (command.expected !== undefined &&
           (record.conversationName ?? null) !== command.expected) ||
         (record.providerContextBoundary?.operationId ?? null) !== command.contextId
@@ -189,6 +199,23 @@ export function applyAgentSessionRecordCommand(
     case 'pick-option':
       next = pickAgentSessionOption(record, command.args)
       break
+    case 'opencode-profile-removed': {
+      const home = record.accountHome
+      next =
+        'locator' in home &&
+        home.locator.kind === 'managed' &&
+        home.locator.managedProfileId.toLowerCase() === command.id &&
+        !record.options?.model
+          ? {
+              ...record,
+              accountHome: {
+                ...home,
+                locator: { ...home.locator, requiredIntegrations: command.integrations }
+              }
+            }
+          : record
+      break
+    }
     case 'ran-options':
       next = recordAgentSessionRanOptions(record, command.args)
       break
@@ -218,11 +245,11 @@ export function applyAgentSessionRecordCommand(
     case 'instructions-key':
       next = recordAgentSessionInstructionsKey(record, command.receipt)
       break
-    case 'clear-bot-context-keys':
-      next = withoutAgentSessionBotContextKeys(record, command.fence)
+    case 'context-compacted':
+      next = withCompactedAgentSessionContext(record, command.fence)
       break
     case 'bot-context-keys':
-      next = recordAgentSessionBotContextKeys(record, command.keys)
+      next = recordAgentSessionBotContextKeys(record, command.keys, command.instructionsKey)
       break
     case 'resume-point':
       next = reviseAgentSessionProviderResumePoint({ ...command.args, record })
@@ -268,7 +295,28 @@ export function applyAgentSessionRecordCommand(
     case 'pooled-run-part-ended':
       next = withEndedPooledRunPart(record, command.workload)
       break
+    case 'run-idle-stopped':
+      next = withRelayedRunIdleStopped(record, command.instance, command.relayId)
+      break
+    case 'gone-run-settled':
+      // The run's own death evidence already ends recovery; a live owner is a later run's.
+      next =
+        !deathEvidenceEndsRun(record.lease.deathEvidence, command.fence) &&
+        (record.lease.ownerProcess === null || record.lease.handoffStage === 'recovering')
+          ? withoutRelayedRunRuntime(record, command.fence)
+          : record
+      break
     case 'commit-provider-switch':
+      next = applyAgentSessionProviderSwitchCommand(record, command)
+      if (record.provider === command.commit.provider) {
+        if (record.defaultSwitchDismissedAt !== undefined) {
+          next.defaultSwitchDismissedAt = record.defaultSwitchDismissedAt
+        }
+        if (record.confirmedHomeKey !== undefined) {
+          next.confirmedHomeKey = record.confirmedHomeKey
+        }
+      }
+      break
     case 'clear-provider-handoff':
     case 'staged-target-selection':
       next = applyAgentSessionProviderSwitchCommand(record, command)

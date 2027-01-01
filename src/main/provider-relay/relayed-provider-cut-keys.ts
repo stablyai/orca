@@ -5,7 +5,7 @@ import {
 import type { ProviderRelayAckFloor } from './relayed-provider-ack-cursor'
 
 /** The floor's cut keys, or none (the reattach guesses) when they are past what the daemon takes. */
-export function boundedCutKeys(
+function boundedCutKeys(
   floor: ProviderRelayAckFloor | undefined,
   through: number | undefined
 ): string[] | null {

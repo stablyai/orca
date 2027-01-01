@@ -1,6 +1,6 @@
-import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
+import type { CodexManagedAccount } from '#shared/agent-accounts/managed-account-types'
 import type { CodexSettingsPromotionHomes } from '../../codex/configuration/settings/config-settings-promotion'
-import type { UsageReadingAccount } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { UsageReadingAccount } from '#shared/agent-usage/rate-limits/rate-limit-types'
 
 export type CodexHomeLaunchOptions = {
   assertHome?: (home: string | null) => void | Promise<void>
@@ -8,6 +8,8 @@ export type CodexHomeLaunchOptions = {
   unavailableManagedHomePath?: string
   /** Hands the launch the config mirror it owes, as data, so it can run on the Codex trust worker. */
   deferConfigSync?: (homes: CodexSettingsPromotionHomes) => void
+  /** Background work in a distro: throws once it stopped, before a step would start it again. */
+  requireRunning?: () => Promise<void>
 }
 
 export type CodexSystemDefaultSnapshot = {
@@ -51,7 +53,6 @@ export type CodexReadBackMatch =
   | {
       kind: 'matched'
       account: CodexManagedAccount
-      managedAuthPath: string
       managedAuthContents: string
     }
   | { kind: 'none' | 'ambiguous' }
@@ -70,4 +71,4 @@ export type CodexMirroredHomeStatus =
 export type CodexRateLimitHomeResolution =
   /** `readingAccount`: whose own home this is (null id: System default); absent when the shared mirror may hold a saved account's login. */
   | { kind: 'ready'; codexHomePath: string | null; readingAccount?: UsageReadingAccount }
-  | { kind: 'skip' }
+  | { kind: 'skip'; stoppedReason?: string }

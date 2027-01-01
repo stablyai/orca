@@ -48,6 +48,7 @@ export function buildPrimaryCommitMessageAgentSpecs({
         legacyToolPolicy,
         omitSessionPersistence,
         toolFree,
+        systemPrompt,
         userArgs
       }) => [
         '-p',
@@ -56,6 +57,7 @@ export function buildPrimaryCommitMessageAgentSpecs({
         'text',
         '--model',
         model,
+        ...(systemPrompt ? ['--system-prompt-file', '{system-prompt-file}'] : []),
         ...claudeTextGenerationToolArgs({ strictMcp, legacyToolPolicy, toolFree }),
         ...(thinkingLevel ? ['--effort', thinkingLevel] : []),
         ...claudeBackgroundArgs(strictMcp, userArgs)
@@ -110,8 +112,7 @@ export function buildPrimaryCommitMessageAgentSpecs({
         '--skip-git-repo-check',
         '-s',
         'read-only',
-        '--model',
-        model,
+        ...(model ? ['--model', model] : []),
         ...(thinkingLevel ? ['-c', `model_reasoning_effort=${thinkingLevel}`] : [])
       ],
       // `-c` is intentionally absent: Codex accepts repeated overrides.
