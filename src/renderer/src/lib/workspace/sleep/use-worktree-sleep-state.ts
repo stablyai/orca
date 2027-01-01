@@ -15,11 +15,11 @@ import {
 import { getAgentStatusEpochNow } from '@/lib/agent-status/evidence/agent-status-epoch-clock'
 import {
   getWorktreeIdsWithLiveAgent,
-  isInactiveWorkspace,
-  sameWorktreeIdSet
+  isInactiveWorkspace
 } from '@/lib/workspace/activity/worktree-activity-state'
 import { getWorktreeIdsWithStructuredChat } from '@/lib/workspace/sidebar-visibility/visible-worktree-activity-inputs'
 import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { setsEqual } from '#shared/collections/sets-equal'
 import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import {
   hasUnknownStructuredChat,
@@ -229,7 +229,7 @@ function computeSleepAffected(
     return null
   }
   const affected = new Set<string>()
-  if (nextLive !== prevLive && !sameWorktreeIdSet(prevLive, nextLive)) {
+  if (nextLive !== prevLive && !setsEqual(prevLive, nextLive)) {
     for (const id of prevLive) {
       if (!nextLive.has(id)) {
         affected.add(id)

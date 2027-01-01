@@ -71,7 +71,7 @@ export function bumpLocalWorktreeScanGeneration(repoId: string): void {
   }
 }
 
-export function forgetLocalWorktreeScanGeneration(repoId: string): void {
+function forgetLocalWorktreeScanGeneration(repoId: string): void {
   generationByRepoId.delete(repoId)
   for (const listener of forgottenRepoListeners) {
     listener(repoId)

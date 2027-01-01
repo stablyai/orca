@@ -31,7 +31,6 @@ import { salvagingArray } from '../../validation/zod-salvage'
 
 export {
   BOT_AGENTS,
-  BOT_HELD_BACK_AGENTS,
   BotAgentSchema,
   isValidBotAgent,
   type BotAgent,
@@ -257,6 +256,8 @@ export const BotSchema = lazyZodSchema(() =>
     slackApps: z.array(BotSlackLinkSchema).optional(),
     /** The workspace whose approval of Orca its Slack setup waits for. Host-only; older hosts drop it. */
     slackPending: z.string().min(1).optional().catch(undefined),
+    /** Workspaces it was removed from: an app not installed there is ignored. Host-only; older hosts drop it. */
+    slackRemoved: z.array(z.string().min(1)).optional().catch(undefined),
     /** The first of linearWorkspaces, as `slack` is of slackApps. */
     linear: BotLinearLinkSchema.nullable().default(null),
     linearWorkspaces: z.array(BotLinearLinkSchema).optional(),
