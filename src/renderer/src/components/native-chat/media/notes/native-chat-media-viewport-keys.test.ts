@@ -2,12 +2,16 @@
 
 import type React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { handleNativeChatMediaDialogKey } from './native-chat-media-viewport-keys'
+import {
+  guardNativeChatMediaHistoryBeforeInput,
+  handleNativeChatMediaDialogKey
+} from './native-chat-media-viewport-keys'
 
 const WINDOWS_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'
 const MAC_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'
 
 afterEach(() => {
+  document.body.replaceChildren()
   vi.restoreAllMocks()
 })
 
@@ -19,7 +23,7 @@ function dialogKey(
     metaKey = false,
     shiftKey = false,
     altKey = false,
-    ...options
+    defaultPrevented = false
   }: {
     target?: EventTarget
     ctrlKey?: boolean
@@ -37,7 +41,7 @@ function dialogKey(
     shiftKey,
     altKey,
     target,
-    defaultPrevented: options.defaultPrevented ?? false,
+    defaultPrevented,
     preventDefault: vi.fn(),
     stopPropagation: vi.fn()
   }
@@ -67,17 +71,41 @@ function dialog(overrides: Partial<Parameters<typeof handleNativeChatMediaDialog
   return { editor, actions, press }
 }
 
+function beforeInput(inputType: string, target: EventTarget) {
+  return {
+    inputType,
+    target,
+    preventDefault: vi.fn(),
+    stopPropagation: vi.fn()
+  }
+}
+
 describe('handleNativeChatMediaDialogKey undo and redo', () => {
-  it('keeps Ctrl+Z in the annotation editor, including while a note is typed', () => {
+  it('keeps Ctrl+Z in the annotation editor on the media viewport', () => {
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(WINDOWS_UA)
     const { editor, press } = dialog()
-    for (const target of [document.createElement('div'), document.createElement('textarea')]) {
-      const event = dialogKey('z', { target, ctrlKey: true })
+    const event = dialogKey('z', { ctrlKey: true })
+    press(event)
+    expect(editor.undo).toHaveBeenCalledTimes(1)
+    expect(editor.redo).not.toHaveBeenCalled()
+    expect(event.preventDefault).toHaveBeenCalled()
+    expect(event.stopPropagation).toHaveBeenCalled()
+  })
+
+  it('leaves undo and redo of note text to the note field', () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(WINDOWS_UA)
+    const { editor, press } = dialog()
+    const textarea = document.createElement('textarea')
+    for (const event of [
+      dialogKey('z', { target: textarea, ctrlKey: true }),
+      dialogKey('y', { target: textarea, ctrlKey: true }),
+      dialogKey('z', { target: textarea, ctrlKey: true, shiftKey: true })
+    ]) {
       press(event)
-      expect(event.preventDefault).toHaveBeenCalled()
-      expect(event.stopPropagation).toHaveBeenCalled()
+      expect(event.preventDefault).not.toHaveBeenCalled()
+      expect(event.stopPropagation).not.toHaveBeenCalled()
     }
-    expect(editor.undo).toHaveBeenCalledTimes(2)
+    expect(editor.undo).not.toHaveBeenCalled()
     expect(editor.redo).not.toHaveBeenCalled()
   })
 
@@ -127,6 +155,64 @@ describe('handleNativeChatMediaDialogKey undo and redo', () => {
     press(event)
     expect(actions.startAnnotating).not.toHaveBeenCalled()
     expect(actions.finishAnnotating).not.toHaveBeenCalled()
+    expect(event.preventDefault).not.toHaveBeenCalled()
+  })
+})
+
+describe('guardNativeChatMediaHistoryBeforeInput', () => {
+  function mount() {
+    const dialog = document.createElement('div')
+    const textarea = document.createElement('textarea')
+    dialog.append(textarea)
+    document.body.append(dialog)
+    const composer = document.createElement('div')
+    composer.contentEditable = 'true'
+    document.body.append(composer)
+    return { dialog, textarea, composer }
+  }
+
+  it('blocks a history undo aimed at the composer while the dialog has focus', () => {
+    const { dialog, textarea, composer } = mount()
+    textarea.focus()
+    const event = beforeInput('historyUndo', composer)
+    expect(guardNativeChatMediaHistoryBeforeInput(event, dialog)).toBe(true)
+    expect(event.preventDefault).toHaveBeenCalled()
+    expect(event.stopPropagation).toHaveBeenCalled()
+  })
+
+  it('blocks a history redo aimed outside the dialog as well', () => {
+    const { dialog, textarea, composer } = mount()
+    textarea.focus()
+    const event = beforeInput('historyRedo', composer)
+    expect(guardNativeChatMediaHistoryBeforeInput(event, dialog)).toBe(true)
+    expect(event.preventDefault).toHaveBeenCalled()
+    expect(event.stopPropagation).toHaveBeenCalled()
+  })
+
+  it('lets the note field undo and redo its own text', () => {
+    const { dialog, textarea } = mount()
+    textarea.focus()
+    for (const inputType of ['historyUndo', 'historyRedo']) {
+      const event = beforeInput(inputType, textarea)
+      expect(guardNativeChatMediaHistoryBeforeInput(event, dialog)).toBe(false)
+      expect(event.preventDefault).not.toHaveBeenCalled()
+      expect(event.stopPropagation).not.toHaveBeenCalled()
+    }
+  })
+
+  it('ignores history steps while focus is outside the dialog', () => {
+    const { dialog, composer } = mount()
+    composer.focus()
+    const event = beforeInput('historyUndo', composer)
+    expect(guardNativeChatMediaHistoryBeforeInput(event, dialog)).toBe(false)
+    expect(event.preventDefault).not.toHaveBeenCalled()
+  })
+
+  it('ignores other edits aimed outside the dialog', () => {
+    const { dialog, textarea, composer } = mount()
+    textarea.focus()
+    const event = beforeInput('insertText', composer)
+    expect(guardNativeChatMediaHistoryBeforeInput(event, dialog)).toBe(false)
     expect(event.preventDefault).not.toHaveBeenCalled()
   })
 })

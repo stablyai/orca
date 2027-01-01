@@ -168,6 +168,30 @@ export function handleNativeChatMediaEscape(
   }
 }
 
+/** Blocks a browser history step aimed outside the viewer while focus is inside it: Chromium's
+ *  document-wide undo stack can otherwise undo typing in the blurred chat composer behind the
+ *  viewer (for example after the note field's own undo history runs out). Returns true when blocked. */
+export function guardNativeChatMediaHistoryBeforeInput(
+  event: Pick<InputEvent, 'inputType' | 'target' | 'preventDefault' | 'stopPropagation'>,
+  dialog: HTMLElement | null
+): boolean {
+  if (
+    !dialog ||
+    (event.inputType !== 'historyUndo' && event.inputType !== 'historyRedo') ||
+    !(document.activeElement instanceof Node) ||
+    !dialog.contains(document.activeElement)
+  ) {
+    return false
+  }
+  // Edits inside the viewer (the note field's own text undo/redo) keep working.
+  if (event.target instanceof Node && dialog.contains(event.target)) {
+    return false
+  }
+  event.preventDefault()
+  event.stopPropagation()
+  return true
+}
+
 /** Dialog-level shortcuts: undo/redo, C to annotate, ←/→ to step, Shift+C to hide/show notes. */
 export function handleNativeChatMediaDialogKey(
   event: React.KeyboardEvent<HTMLDivElement>,
@@ -196,13 +220,18 @@ export function handleNativeChatMediaDialogKey(
   if (event.defaultPrevented) {
     return
   }
+  // Typing keeps its own keys, the note field's native undo and redo of its words included.
+  const typing =
+    event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement
+  if (typing) {
+    return
+  }
   // Shared matcher: exact modifiers, CapsLock-safe letters, and non-Latin Ctrl chords by physical key.
   const platform = getShortcutPlatform()
   const matches = (binding: string): boolean => keybindingMatchesInput(binding, event, platform)
-  // Undo and redo belong to the annotation editor wherever focus is inside the viewer, the note
-  // field included: Chromium keeps one undo stack for the whole document, so a chord left to the
-  // browser can undo typing in the blurred chat composer behind the viewer. Ctrl+Y is redo on
-  // Windows and Linux, as in Orca's other editors.
+  // Undo and redo belong to the annotation editor: Chromium keeps one undo stack for the whole
+  // document, so a chord left to the browser can undo typing in the blurred chat composer behind
+  // the viewer. Ctrl+Y is redo on Windows and Linux, as in Orca's other editors.
   const redo = matches('Mod+Shift+Z') || (platform !== 'darwin' && matches('Ctrl+Y'))
   if (matches('Mod+Z') || redo) {
     if (redo) {
@@ -212,11 +241,6 @@ export function handleNativeChatMediaDialogKey(
     }
     event.preventDefault()
     event.stopPropagation()
-    return
-  }
-  const typing =
-    event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement
-  if (typing) {
     return
   }
   // Space plays or pauses, except on a button, where it presses that button instead.

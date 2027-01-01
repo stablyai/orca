@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useComposedRefs } from 'radix-ui/internal'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -37,6 +38,7 @@ import { useImagePreviewCloseShortcut } from '@/components/editor/viewer-viewpor
 import {
   buildNativeChatMediaViewerStep,
   focusNativeChatMediaViewportSoon,
+  guardNativeChatMediaHistoryBeforeInput,
   handleNativeChatMediaDialogKey,
   handleNativeChatMediaEscape,
   handleNativeChatMediaViewportKey,
@@ -59,6 +61,19 @@ function ViewerDialogShell(props: Viewer.NativeChatMediaViewerProps): React.JSX.
   const focusSession = useNativeChatMediaViewerFocusSession()
   const actionsRef = useRef<Viewer.ViewerActions | null>(null)
   const closeShortcutRef = useImagePreviewCloseShortcut(() => void actionsRef.current?.close())
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const contentRef = useComposedRefs(closeShortcutRef, dialogRef)
+  useEffect(() => {
+    const dialog = dialogRef.current
+    if (!dialog) {
+      return
+    }
+    const onBeforeInput = (event: InputEvent): void => {
+      guardNativeChatMediaHistoryBeforeInput(event, dialog)
+    }
+    document.addEventListener('beforeinput', onBeforeInput, true)
+    return () => document.removeEventListener('beforeinput', onBeforeInput, true)
+  }, [])
   const mediaKey = props.imageKey ?? props.source.path ?? props.source.url ?? props.title
   const picture = useNativeChatImageFrame(mediaKey, props)
   // Kept on the stationary shell so repeated Next/Previous clicks never shift the dock under the pointer.
@@ -68,7 +83,7 @@ function ViewerDialogShell(props: Viewer.NativeChatMediaViewerProps): React.JSX.
 
   return (
     <DialogContent
-      ref={closeShortcutRef}
+      ref={contentRef}
       aria-describedby={undefined}
       showCloseButton={false}
       surface="media-canvas"
