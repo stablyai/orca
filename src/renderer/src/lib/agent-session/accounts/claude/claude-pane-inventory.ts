@@ -1,7 +1,8 @@
 /** Local terminal panes that run Claude, found from status rows, saved records, process reads or launches. */
+import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import {
   conversationAgentOf,
-  customAgentKeepsOwnClaudeLogin,
+  launchKeepsOwnClaudeLogin,
   launchConfigNamedByStatus
 } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import {
@@ -129,19 +130,25 @@ export function* localClaudePanes(
         }
         // Why the record: a dismissed row leaves the saved session the restart itself resumes.
         const record = state.sleepingAgentSessionsByPaneKey[paneKey]
-        // A resume clears the record before its agent first reports, so only its launch names the agent.
-        const launch = entry
-          ? state.getAgentLaunchConfigForStatusEntry(entry)
-          : (record?.launchConfig ?? state.agentLaunchConfigByPaneKey[paneKey]?.launchConfig)
-        if (customAgentKeepsOwnClaudeLogin(launchConfigNamedByStatus(launch, entry?.agentType))) {
-          continue
-        }
         const saved = record?.agent === 'claude' ? record.providerSession : undefined
         const hasClaudeEvidence = hasRowlessClaudeEvidence(state, paneKey, launchAgent)
         if (!entry && !saved && !hasClaudeEvidence) {
           continue
         }
+        // A resume clears the record before its agent first reports, so only its launch names the agent.
+        const launch = entry
+          ? state.getAgentLaunchConfigForStatusEntry(entry)
+          : (record?.launchConfig ?? state.agentLaunchConfigByPaneKey[paneKey]?.launchConfig)
         const { laneKey } = resolveCodexPaneSelectionLane({ state, tab, ptyId })
+        if (
+          launchKeepsOwnClaudeLogin(
+            launchConfigNamedByStatus(launch, entry?.agentType),
+            getRendererAppPlatform(),
+            isWslLane(laneKey)
+          )
+        ) {
+          continue
+        }
         const providerSession =
           normalizeAgentProviderSession(entry?.providerSession) ??
           normalizeAgentProviderSession(saved)

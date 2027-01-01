@@ -76,6 +76,14 @@ it('excludes shared Claude viewers from switch moves and stranded notices while 
     settings: {
       ...getDefaultSettings('/tmp'),
       agentStatusHooksEnabled: true,
+      agentCopies: [
+        {
+          id: 'claude.work',
+          agent: 'claude',
+          name: 'Work',
+          env: { CLAUDE_CODE_OAUTH_TOKEN: 'fixture' }
+        }
+      ],
       claudeManagedAccounts: managed
     },
     tabsByWorktree: {
@@ -115,6 +123,33 @@ it('excludes shared Claude viewers from switch moves and stranded notices while 
       }
     )
   }
+
+  const copyPane = makePaneKey('t1', leaf('04'))
+  const record = {
+    paneKey: copyPane,
+    worktreeId: 'wt-1',
+    agent: 'claude' as const,
+    providerSession: sess('s-own', true),
+    launchConfig: {
+      agentCopy: 'claude.work',
+      agentArgs: '',
+      agentEnv: { CLAUDE_CODE_OAUTH_TOKEN: 'fixture' }
+    },
+    prompt: '',
+    state: 'done' as const,
+    capturedAt: 1,
+    updatedAt: 1
+  }
+  useAppStore.setState({ sleepingAgentSessionsByPaneKey: { [copyPane]: record } })
+  const switching = await findClaudeSwitchSessions({
+    owner: { kind: 'local' },
+    target: { runtime: 'host' },
+    fromAccountId: 'acct-a',
+    toAccountId: 'acct-b',
+    host
+  })
+  expect(switching.onAccount).toEqual([])
+  useAppStore.setState({ sleepingAgentSessionsByPaneKey: {} })
 
   const startup = (agent: 'claude' | 'codex', n: string) =>
     buildPaneAccountRestartStartup(agent, { tabId: 't1', leafId: leaf(n), worktreeId: 'wt-1' })

@@ -315,6 +315,18 @@ it('leaves an editor in the terminal when Claude exits between listing and the f
   expect(pane.restarted).toEqual([])
 })
 
+it('leaves a copy on its own token when the host switches accounts', async () => {
+  const { run, change } = claudeMoveFixture()
+  const panes = run([['pty-copy', '01', 'copy-job']])
+  panes.entries[0]!.pty.launchConfig = {
+    agentCopy: 'claude.work',
+    agentArgs: '',
+    agentEnv: { CLAUDE_CODE_OAUTH_TOKEN: 'fixture' }
+  }
+  expect(await panes.moves.move(change('restart'))).toBeUndefined()
+  expect(panes.restarted).toEqual([])
+})
+
 it('moves a custom agent on the selected account and its latest conversation, never one with its own login', async () => {
   const agent = (
     id: string,

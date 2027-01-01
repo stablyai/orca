@@ -1,3 +1,4 @@
+import { isWindowsAbsolutePathLike } from '../file-access/cross-platform-path'
 import {
   CLAUDE_PROVIDER_FLAGS,
   claudeProviderEnabled
@@ -20,10 +21,26 @@ const OTHER_CLAUDE_PROVIDER_ENV = new Set<string>(CLAUDE_PROVIDER_FLAGS)
 
 const CLAUDE_EXECUTABLE_RE = /(?:^|[\\/])claude(?:\.(?:exe|cmd|bat|ps1))?$/i
 
-export function envNamesOwnClaudeLogin(env: Record<string, string> | null | undefined): boolean {
+export function envNamesOwnClaudeLogin(
+  env: Record<string, string> | null | undefined,
+  copy?: { platform: NodeJS.Platform; isWsl: boolean }
+): boolean {
   return Object.entries(env ?? {}).some(([key, value]) => {
-    // Any case, as on Windows; elsewhere Claude ignores other spellings, which nobody sets.
-    const name = key.toUpperCase()
+    const name = copy && copy.platform !== 'win32' ? key : key.toUpperCase()
+    if (copy && name === 'CLAUDE_CONFIG_DIR') {
+      // Copy launches discard relative folders. WSL never expands the host's home.
+      const folder = value.trim()
+      return (
+        folder.startsWith('/') ||
+        (!copy.isWsl &&
+          (folder.startsWith('~/') ||
+            (copy.platform === 'win32' &&
+              (folder.startsWith('\\') || isWindowsAbsolutePathLike(folder)))))
+      )
+    }
+    if (copy && (name === 'ANTHROPIC_BASE_URL' || name === 'AWS_BEARER_TOKEN_BEDROCK')) {
+      return value.trim() !== ''
+    }
     return (
       // Even an empty value selects another credential store.
       name === 'CLAUDE_SECURESTORAGE_CONFIG_DIR' ||
