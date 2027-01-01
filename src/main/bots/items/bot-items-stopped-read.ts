@@ -20,7 +20,7 @@ export type BotStoppedItemsQuery = BotStoppedItemsScope & {
 
 /** `stop` names this stop: the event that last put work behind the item, made it In progress or
  *  Waiting from another status or gave it to the bot, written `at`. */
-export type BotStoppedItem = { item: BotItemRecord; stop: number; at: number }
+type BotStoppedItem = { item: BotItemRecord; stop: number; at: number }
 
 const WORK_SQL = `owner_bot_id = ? AND status IN ('working', 'waiting')`
 
