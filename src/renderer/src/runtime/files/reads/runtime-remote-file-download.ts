@@ -1,6 +1,6 @@
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import type { RuntimeFileReadChunkResult } from '#shared/file-content/runtime-file-read'
-import { showDownloadProgressToast } from '@/lib/files/download/download-progress-toast'
+import { showDownloadProgressToast } from '@/components/file-actions/download-progress-toast'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import type { RuntimeFileDownloadResult } from '../runtime-file-client-types'
 import type { getRemoteFileArgs } from '../runtime-file-routing'

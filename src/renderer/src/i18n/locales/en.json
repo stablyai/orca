@@ -37417,11 +37417,7 @@
     },
     "download": {
       "progress": {
-        "title": "Downloading {{name}}…",
-        "cancel": "Cancel",
-        "elapsed": "{{duration}} elapsed",
-        "noData": "No data for {{duration}}",
-        "remaining": "~{{duration}} remaining"
+        "title": "Downloading {{name}}…"
       }
     },
     "fileMutationOwnership": {
