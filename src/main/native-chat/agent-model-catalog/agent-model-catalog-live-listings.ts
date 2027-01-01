@@ -5,11 +5,16 @@ import type {
   AgentModelCatalogServiceDeps,
   AgentModelCatalogSource
 } from './agent-model-catalog-service-contract'
-import { agentModelCatalogFingerprintForRecord } from './agent-model-catalog-fingerprint'
 import {
+  agentModelCatalogFingerprintForRecord,
+  recordCatalogKey
+} from './agent-model-catalog-fingerprint'
+import {
+  agentModelCatalogContentKey,
   catalogFolder,
   catalogKeyFolder,
-  recordConfiguredDefault
+  recordConfiguredDefault,
+  sessionWorkspacePath
 } from './agent-model-catalog-workspace'
 import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 
@@ -84,17 +89,21 @@ export function createAgentModelCatalogLiveListings(
   const recordingDefaults = new Map<string, Promise<void>>()
   // A running chat's saves for agents kept per folder, which wait on a folder lookup.
   const liveWrites = new Map<string, Promise<void>>()
-  /** The catalog a session's own listings belong to: its pinned account and host, and its folder
-   *  for an agent kept per folder. */
-  const sessionCatalogKey = async (record: AgentSessionRecord): Promise<string> =>
-    agentModelCatalogFingerprintForRecord(
-      record,
-      catalogKeyFolder(
-        deps,
-        record.provider,
-        await catalogFolder(deps, record.provider, undefined, record)
-      )
-    )
+  /** The catalog a session's own listings belong to: its pinned account and host, its folder for
+   *  an agent kept per folder, and its content stamp for a content-stamped agent. */
+  const sessionCatalogKey = async (record: AgentSessionRecord): Promise<string> => {
+    const folder = await catalogFolder(deps, record.provider, undefined, record)
+    const key = recordCatalogKey(record, catalogKeyFolder(deps, record.provider, folder))
+    if (!deps.contentStampedInChatFolder?.has(record.provider) || !key.accountHome) {
+      return key.fingerprint
+    }
+    const workspace = folder ?? (await sessionWorkspacePath(deps, record)) ?? undefined
+    const probe = deps.probes?.[record.provider]
+    const resolved = probe?.resolve
+      ? await probe.resolve(key.accountHome, workspace ?? '', 'saved').catch(() => null)
+      : null
+    return agentModelCatalogContentKey(deps, record.provider, key.fingerprint, resolved?.inputStamp)
+  }
   const saveLiveListing = (
     record: AgentSessionRecord,
     listing: AgentModelCatalogLiveListing,
@@ -171,7 +180,10 @@ export function createAgentModelCatalogLiveListings(
         receipt.release()
         return
       }
-      if (!deps.listsInChatFolder?.has(record.provider)) {
+      if (
+        !deps.listsInChatFolder?.has(record.provider) &&
+        !deps.contentStampedInChatFolder?.has(record.provider)
+      ) {
         void saveLiveListing(
           liveRecord,
           listing,

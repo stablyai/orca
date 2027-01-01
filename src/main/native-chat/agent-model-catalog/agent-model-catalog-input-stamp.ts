@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { realpath, stat } from 'node:fs/promises'
+import { stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { BoundedMap } from '../../../shared/collections/bounded-map'
 import {
@@ -7,6 +7,7 @@ import {
   readLocalFileBounded
 } from '../../filesystem/local-file-io/local-regular-file-read'
 import { agentModelCatalogScriptEntry } from './agent-model-catalog-script-entry'
+import { hashedFileStamp } from './agent-model-catalog-hashed-file-stamp'
 import {
   fileIdentity,
   resolveCommandPaths,
@@ -15,8 +16,7 @@ import {
   type FileIdentity
 } from './agent-command-paths'
 
-// Config files are small; anything larger keeps the cheaper file-identity stamp.
-export const MAX_HASHED_CONFIG_BYTES = 1024 * 1024
+export { MAX_HASHED_CONFIG_BYTES } from './agent-model-catalog-hashed-file-stamp'
 const MAX_WRAPPER_BYTES = 4096
 const PACKAGE_SUBDIRS = new Set(['bundle', 'dist', 'bin', 'lib', 'cli', 'build', 'out'])
 const CATALOG_ENV =
@@ -217,41 +217,6 @@ async function installPackageStamps(
     dir = parent
   }
   return stamps
-}
-
-/** Content stamp of a config-like file; `undefined` when the path does not exist. */
-async function hashedFileStamp(
-  path: string,
-  onBytes?: (bytes: Buffer) => void
-): Promise<unknown | undefined> {
-  try {
-    const target = await realpath(path)
-    const opened = await openLocalRegularFile(target).catch(() => null)
-    if (!opened) {
-      const info = await stat(target)
-      return [target, info.ino, info.size, info.ctimeMs, info.mtimeMs]
-    }
-    const { handle, stats: info } = opened
-    const identity = [target, info.ino, info.size, info.ctimeMs, info.mtimeMs]
-    try {
-      if (info.size > MAX_HASHED_CONFIG_BYTES) {
-        return identity
-      }
-      // A launch may atomically rewrite settings with identical bytes; a new inode or time with the
-      // same bytes must not look like a change, or every probe would expire its own listing.
-      const bytes = await readLocalFileBounded(handle, MAX_HASHED_CONFIG_BYTES, info.size)
-      onBytes?.(bytes)
-      const digest = createHash('sha256').update(bytes).digest('hex')
-      return ['sha256', digest]
-    } catch {
-      // A config that grew past the cap or cannot be read (e.g. Windows EBUSY) keeps the identity stamp.
-      return identity
-    } finally {
-      await handle.close().catch(() => undefined)
-    }
-  } catch {
-    return undefined
-  }
 }
 
 async function fileStamp(

@@ -12,7 +12,11 @@ import type {
   AgentModelCatalogLookup,
   AgentModelCatalogResolvedProbe
 } from './agent-model-catalog-discovery'
-import { sessionWorkspacePath, type AgentModelCatalogRecord } from './agent-model-catalog-workspace'
+import {
+  agentModelCatalogContentKey,
+  sessionWorkspacePath,
+  type AgentModelCatalogRecord
+} from './agent-model-catalog-workspace'
 import type { AgentSessionUnavailable } from '../../../shared/agent-session/failures/agent-session-availability'
 import { agentModelCatalogCommandRefusal } from './agent-model-catalog-failures'
 
@@ -82,26 +86,29 @@ export async function resolveAgentModelCatalogScope(
   if (!independentAgentModelCatalog(params.agent)) {
     const cwd =
       params.workspacePath ?? (record ? await sessionWorkspacePath(deps, record) : undefined)
-    let resolved = await probe
-      ?.resolve?.(home, cwd ?? '', savedOnly() ? 'saved' : 'snapshot', operation)
-      .catch(() => null)
+    const keyFor = (resolved: AgentModelCatalogResolvedProbe | null | undefined) =>
+      agentModelCatalogContentKey(deps, params.agent, base, resolved?.inputStamp)
+    const resolve = (lookup: AgentModelCatalogLookup) =>
+      probe?.resolve?.(home, cwd ?? '', lookup, operation).catch(() => null)
+    let resolved = await resolve(savedOnly() ? 'saved' : 'snapshot')
     if (!current()) {
       return null
     }
     if (!savedOnly() || resolved?.inputStamp !== undefined) {
-      deps.store.observeInputs(base, resolved?.inputStamp)
+      deps.store.observeInputs(keyFor(resolved), resolved?.inputStamp)
     }
-    if (!savedOnly() && (params.relistRequested() || deps.store.probeDue(base))) {
+    if (!savedOnly() && (params.relistRequested() || deps.store.probeDue(keyFor(resolved)))) {
       params.onRecover()
-      resolved = await probe?.resolve?.(home, cwd ?? '', 'recover', operation).catch(() => null)
+      resolved = await resolve('recover')
     }
     if (!current()) {
       return null
     }
+    const fingerprint = keyFor(resolved)
     if (!savedOnly() || resolved?.inputStamp !== undefined) {
-      deps.store.observeInputs(base, resolved?.inputStamp)
+      deps.store.observeInputs(fingerprint, resolved?.inputStamp)
     }
-    return { base, fingerprint: base, exact: false, ...(resolved ? { resolved } : {}) }
+    return { base, fingerprint, exact: false, ...(resolved ? { resolved } : {}) }
   }
   // The list belongs to the account and the CLI a chat here would launch, not to this folder:
   // resolve the executable where the chat runs, but list from an empty Orca-owned folder so the

@@ -21,6 +21,16 @@ export type AgentModelCatalogIdentity = {
   | { accountHome: AgentSessionAccountHome; accountHomeVariable?: never; accountHomePath?: never }
 )
 
+/** Content-stamped catalogs key by base account plus input stamp, isolating differing workspace configs. */
+export function agentModelCatalogContentFingerprint(
+  base: string,
+  inputStamp: string | undefined
+): string {
+  return createHash('sha256')
+    .update(JSON.stringify(['content', base, inputStamp ?? null]))
+    .digest('hex')
+}
+
 export function agentModelCatalogFingerprint(identity: AgentModelCatalogIdentity): string {
   const account = identity.accountHome
   const parts = account

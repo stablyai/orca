@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdir, mkdtemp, realpath, rm, stat, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, stat, symlink, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { expect, it } from 'vitest'
@@ -289,6 +289,35 @@ it('invalidates the stamp when a wrapped binary, JS stub runtime, or owning pack
     ])
     await unlink(cmdShim)
     expect(await agentExecutableStamp({ command: cmdShim, cwd: root, env: {} })).toBeNull()
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+it('omits missing config files but keeps an unknown stamp for unreadable ones', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-catalog-config-errors-'))
+  try {
+    const command = join(root, 'agent')
+    await writeFile(command, '', { mode: 0o755 })
+    const stamp = (configFiles: string[]) =>
+      agentModelCatalogInputStamp({ command, cwd: root, env: {}, configFiles })
+
+    const withoutConfig = await stamp([])
+    expect(await stamp([join(root, 'missing.json')])).toBe(withoutConfig)
+
+    const notDirectory = join(root, 'not-a-directory')
+    await writeFile(notDirectory, 'fixture')
+    expect(await stamp([join(notDirectory, 'config.json')])).toBe(withoutConfig)
+
+    if (process.platform !== 'win32') {
+      const loopA = join(root, 'loop-a')
+      const loopB = join(root, 'loop-b')
+      await symlink(loopB, loopA)
+      await symlink(loopA, loopB)
+      const unreadable = await stamp([loopA])
+      expect(unreadable).not.toBe(withoutConfig)
+      expect(await stamp([loopA])).toBe(unreadable)
+    }
   } finally {
     await rm(root, { recursive: true, force: true })
   }

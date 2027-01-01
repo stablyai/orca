@@ -10,6 +10,7 @@ import type {
   AgentModelCatalogListing
 } from './agent-model-catalog-entry'
 import type { AgentModelCatalogStore } from './agent-model-catalog-store'
+import { agentModelCatalogContentFingerprint } from './agent-model-catalog-fingerprint'
 
 export type AgentModelCatalogRecord = Pick<
   AgentSessionRecord,
@@ -74,6 +75,18 @@ export function catalogKeyFolder(
   folder: string | undefined
 ): string | undefined {
   return deps.contentStampedInChatFolder?.has(agent) ? undefined : folder
+}
+
+/** Catalog key: content-stamped agents isolate entries by account + input stamp, sharing equal configs. */
+export function agentModelCatalogContentKey(
+  deps: Pick<AgentModelCatalogWorkspaceDeps, 'contentStampedInChatFolder'>,
+  agent: string,
+  base: string,
+  inputStamp: string | undefined
+): string {
+  return deps.contentStampedInChatFolder?.has(agent)
+    ? agentModelCatalogContentFingerprint(base, inputStamp)
+    : base
 }
 
 /** Prefer the named workspace, then the session folder; undefined uses account scope. */
