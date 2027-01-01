@@ -5,10 +5,10 @@ import path from 'node:path'
 import {
   normalizeAgentProviderSession,
   type AgentProviderSessionMetadata
-} from '#shared/agent-session/lifecycle/agent-session-resume'
-import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
-import { scanFileRegionsBackwardAsync } from '#shared/agent-hook-listener/reverse-file-region-scan'
-import { TRANSCRIPT_CHUNK_BYTES } from '#shared/agent-hook-listener/transcript-reader'
+} from '../../../../agent-session/lifecycle/agent-session-resume'
+import type { AgentHookEventPayload } from '../../../listener-event'
+import { scanFileRegionsBackwardAsync } from '../../../reverse-file-region-scan'
+import { TRANSCRIPT_CHUNK_BYTES } from '../../../transcript-reader'
 import { isCompletedClaudeTurn } from '../transcripts/claude-completed-turn'
 
 const FIRST_SCAN_BYTES = 1024 * 1024

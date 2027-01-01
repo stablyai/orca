@@ -21,7 +21,7 @@ import { GROK_HOME_ENVELOPE_MAX_LENGTH, GROK_SESSION_CWD_MAX_LENGTH } from '../.
 import { readLastAssistantFromTranscriptOnce } from '../../transcript-reader'
 import { isGrokEvent } from '../../provider-event-names'
 import { isAntigravityStopStillBusy } from '../antigravity/antigravity-event-rules'
-import { isNonBlankString } from '#shared/validation/non-empty-string'
+import { isNonBlankString } from '../../../validation/non-empty-string'
 
 export function parseHookBodyPayloadRecord(body: unknown): Record<string, unknown> | null {
   if (typeof body !== 'object' || body === null) {
