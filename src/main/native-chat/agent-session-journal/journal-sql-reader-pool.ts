@@ -55,7 +55,11 @@ export class JournalSqlReaderPool {
   private readonly retiring = new Set<Promise<void>>()
   private readonly idleShrink = new JournalSqlReaderIdleShrink(this.slots, (index, fullyIdle) => {
     const slot = this.slots[index]!
-    const held = fullyIdle ? !this.line.isEmpty : slot === this.conversionSlot
+    const held = fullyIdle
+      ? !this.line.isEmpty
+      : slot === this.conversionSlot ||
+        // The newer reader still opening can't serve reads yet.
+        (slot.outdated && this.slots.every((other) => other === slot || other.opening))
     if (this.closed || slot.pendingCount > 0 || slot.opening || slot === this.forkSlot || held) {
       return
     }
