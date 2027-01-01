@@ -231,7 +231,12 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       },
       ...callerChat()
     })
-    printSavedAutomation(result, json, on, before.pausedBotAutomationIds !== undefined, current)
+    // The host names a paused bot only for an automation that is on, so ask again after turning it on.
+    const shown =
+      !json && current.bot && !current.enabled && updates.enabled
+        ? await resolveAutomationMutationState(client, id).catch(() => before)
+        : before
+    printSavedAutomation(result, json, on, shown.pausedBotAutomationIds !== undefined, current)
     const pinned = result.result.automation.bot?.agentSetup
     // Only a setup taken from the bot's current agent is a pin; another agent was asked for.
     if (liveBot && pinned?.agent === liveBot.agent && !json) {
