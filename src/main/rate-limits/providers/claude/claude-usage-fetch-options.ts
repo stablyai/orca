@@ -9,8 +9,6 @@ export type ClaudeRateLimitFetchOptions = {
   allowUsagePanelSupplement?: boolean
   networkProxySettings?: ClaudeUsageProxySettings
   explicit?: boolean
-  /** A person asked, so the plan is looked up again; unlike explicit, usage holds still apply. */
-  askPlan?: boolean
   requestedAt?: number
   paceBeforeDispatch?: (signal: AbortSignal) => Promise<boolean>
   shouldCancelBeforeSend?: () => boolean
@@ -22,7 +20,6 @@ export type ClaudeRateLimitFetchOptions = {
 export type ClaudeManagedAccountUsageOptions = {
   /** A user asked for this read, so a held 400 may be retried. */
   explicit?: boolean
-  askPlan?: boolean
   allowUsagePanelSupplement?: boolean
   networkProxySettings?: ClaudeUsageProxySettings
   /** One cycle's reads by login home, so accounts sharing a login are read once. */
