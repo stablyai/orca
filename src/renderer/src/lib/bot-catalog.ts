@@ -1,6 +1,7 @@
 // Every listed host's bots, read from its runtime; the catalog-change bridge refreshes the host that changed.
 import { useContext, useMemo, useSyncExternalStore } from 'react'
 import type { Bot } from '../../../shared/bot-types'
+import { botHostKey } from '#shared/bots/hosts/bot-host-key'
 import type { BotMemoryHistoryView } from '../../../shared/bots/soul-memory/bot-memory-history'
 import type { BotListWait } from '../../../shared/bots/automations/bot-list-waits'
 import {
@@ -342,10 +343,46 @@ export async function createBot(
   return stampBotHost(listedHostId, bot)
 }
 
+// A rapid second toggle sees the first one's optimistic value. Keep the saved value until a
+// write succeeds, even if the host goes away before it can send another list.
+type WakeEdits = { saved: boolean | undefined; pending: { value: boolean }[] }
+const wakeEdits = new Map<string, WakeEdits>()
+
+function trackWakeEdit(target: BotRef, before: Bot | undefined, value: boolean) {
+  const key = botHostKey(target.hostId, target.id)
+  const edits: WakeEdits = wakeEdits.get(key) ?? {
+    saved: before?.wakeHomeOnSideChatFailure,
+    pending: []
+  }
+  const edit = { value }
+  edits.pending.push(edit)
+  wakeEdits.set(key, edits)
+  return (accepted: boolean) => {
+    const index = edits.pending.indexOf(edit)
+    if (index === -1) {
+      return {} // A later save already superseded this one.
+    }
+    if (accepted) {
+      edits.saved = value
+      edits.pending.splice(0, index + 1)
+    } else {
+      edits.pending.splice(index, 1)
+    }
+    if (!edits.pending.length) {
+      wakeEdits.delete(key)
+    }
+    return { wakeHomeOnSideChatFailure: edits.pending.at(-1)?.value ?? edits.saved }
+  }
+}
+
 /** Shown at once, so a second change made before the first lands builds on it. */
 export async function updateBot(target: BotRef, updates: BotUpdateParams['updates']): Promise<Bot> {
   const { hostId } = target
   const before = readHostBots(hostId).find((entry) => entry.id === target.id)
+  const finishWakeEdit =
+    updates.wakeHomeOnSideChatFailure === undefined
+      ? null
+      : trackWakeEdit(target, before, updates.wakeHomeOnSideChatFailure)
   publish(
     readHostBots(hostId).map((entry) =>
       entry.id === target.id ? applyBotUpdates(entry, updates) : entry
@@ -360,12 +397,14 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
       botId: target.id,
       updates
     })
+    finishWakeEdit?.(true)
     return stampBotHost(hostId, bot)
   } catch (error) {
     // The list isn't read again while its computer is away, so the refused answer would stay shown.
     const refused = {
       ...(updates.codeWork !== undefined && { codeWork: before?.codeWork }),
       ...(updates.questions !== undefined && { questions: before?.questions }),
+      ...finishWakeEdit?.(false),
       ...(updates.paused !== undefined && before && { paused: before.paused })
     }
     publish(
