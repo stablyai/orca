@@ -12,7 +12,7 @@ import {
   type ConnectorReplyStamp
 } from '#shared/agent-session/journal/journal-connector-reply-turn'
 import type { ConnectorFailure } from '#shared/connectors/connector-cloud-contract'
-import type { ConnectorWorkLink } from '#shared/connector-work-link-contract'
+import type { ConnectorWorkLink } from '#shared/connectors/connector-work-link-contract'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { capAnswer } from '../connector-cloud/connector-snapshot'
 import type { AgentSessionJournalReads } from '../native-chat/agent-session-journal/journal-reads'
@@ -77,7 +77,7 @@ export type FilledTurn = {
 
 /** Whether the bot's owner sent the message that admitted a row (its journal body's asker): the
  *  owner proof of an older build's row a continuation claimed, whose own stamps carry none. */
-export type AskedByOwner = (sessionId: string, messageId: string) => Promise<boolean>
+type AskedByOwner = (sessionId: string, messageId: string) => Promise<boolean>
 
 /** AskedByOwner over a chat's journal: the asker of the send that admitted the row, or, for a
  *  queued card's row (whose id is the card's), of the send the card was handed over as. */
@@ -131,10 +131,7 @@ export function conversationReplyFill(
 ): ConversationReplyFill {
   return async (turn) => {
     if (turn.stamps.length === 0) {
-      const cut =
-        turn.reportUsageLimit &&
-        turn.outcome === 'failure' &&
-        turn.failure?.category === 'usage_limit'
+      const cut = turn.reportUsageLimit && turn.outcome === 'failure'
       const paused = cut && (await pause?.(turn, []))
       return { covered: new Set(), paused: Boolean(paused), ...(paused || undefined) }
     }
@@ -187,15 +184,17 @@ export function conversationReplyFill(
     if (own.some((row) => retry?.sending(row))) {
       return { covered, paused: false }
     }
+    const limited = turn.failure?.category === 'usage_limit'
+    const continuation = own.some((row) => row.cut?.kind === 'usage_limit')
     const paused =
-      turn.outcome === 'failure' && turn.failure?.category === 'usage_limit'
+      turn.outcome === 'failure' && (limited || continuation)
         ? own.length > 0
           ? await pause?.(turn, own)
           : // Recovery recorded this turn's pause first.
             rows.some((row) => cutHere(row) && row.claimMessageId === undefined) && {}
         : false
     if (paused) {
-      return { covered, paused: true, ...paused }
+      return { covered, paused: true, ...(limited ? paused : {}) }
     }
     const directed = new Map<string, boolean>()
     if (turn.bot && turn.outcome === 'success') {

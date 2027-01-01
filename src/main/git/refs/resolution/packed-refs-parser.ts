@@ -48,24 +48,6 @@ function bufferStartsWithAt(buf: Buffer, offset: number, end: number, prefix: Bu
   return true
 }
 
-function bufferSliceEqualsBytes(
-  buf: Buffer,
-  start: number,
-  end: number,
-  expected: Buffer
-): boolean {
-  const len = expected.length
-  if (end - start !== len) {
-    return false
-  }
-  for (let i = 0; i < len; i += 1) {
-    if (buf[start + i] !== expected[i]) {
-      return false
-    }
-  }
-  return true
-}
-
 export type PackedRefsLookup = {
   get(ref: string): string | undefined
 }
@@ -78,38 +60,51 @@ export function emptyPackedRefsLookup(): PackedRefsLookup {
   return EMPTY_PACKED_REFS_LOOKUP
 }
 
-function scanPackedRefFromBuffer(buf: Buffer, targetRef: string): string | undefined {
-  const targetBytes = Buffer.from(targetRef, 'utf8')
+/** Calls `visit` with the byte ranges of each `<oid> <ref>` line whose ref is `wanted`, or only starts with it. */
+function forEachPackedRef(
+  buf: Buffer,
+  wanted: Buffer,
+  match: 'whole' | 'start',
+  visit: (oidStart: number, oidEnd: number, refStart: number, refEnd: number) => void
+): void {
   const len = buf.length
   let lineStart = 0
   while (lineStart < len && isAsciiWhitespace(buf[lineStart])) {
     lineStart += 1
   }
-  let matchedOid: string | undefined
   while (lineStart < len) {
     const nextNewline = buf.indexOf(0x0a, lineStart)
     const lineEnd = nextNewline === -1 ? len : nextNewline
-    if (lineEnd > lineStart) {
-      const firstByte = buf[lineStart]
-      if (firstByte !== 0x23 && firstByte !== 0x5e) {
-        const separator = buf.indexOf(0x20, lineStart)
-        if (separator > lineStart && separator < lineEnd) {
-          let refStart = separator + 1
-          let refEnd = lineEnd
-          while (refStart < refEnd && buf[refStart] <= 0x20) {
-            refStart += 1
-          }
-          while (refEnd > refStart && buf[refEnd - 1] <= 0x20) {
-            refEnd -= 1
-          }
-          if (bufferSliceEqualsBytes(buf, refStart, refEnd, targetBytes)) {
-            matchedOid = buf.toString('utf8', lineStart, separator)
-          }
+    const firstByte = buf[lineStart]
+    // Skip empty lines, '#' (0x23) comment lines and '^' (0x5e) peeled-tag lines.
+    if (lineEnd > lineStart && firstByte !== 0x23 && firstByte !== 0x5e) {
+      const separator = buf.indexOf(0x20, lineStart)
+      if (separator > lineStart && separator < lineEnd) {
+        let refStart = separator + 1
+        let refEnd = lineEnd
+        while (refStart < refEnd && buf[refStart] <= 0x20) {
+          refStart += 1
+        }
+        while (refEnd > refStart && buf[refEnd - 1] <= 0x20) {
+          refEnd -= 1
+        }
+        if (
+          (match === 'start' || refEnd - refStart === wanted.length) &&
+          bufferStartsWithAt(buf, refStart, refEnd, wanted)
+        ) {
+          visit(lineStart, separator, refStart, refEnd)
         }
       }
     }
     lineStart = nextNewline === -1 ? len : nextNewline + 1
   }
+}
+
+function findPackedRef(buf: Buffer, targetRef: string): string | undefined {
+  let matchedOid: string | undefined
+  forEachPackedRef(buf, Buffer.from(targetRef, 'utf8'), 'whole', (oidStart, oidEnd) => {
+    matchedOid = buf.toString('utf8', oidStart, oidEnd)
+  })
   return matchedOid
 }
 
@@ -120,39 +115,9 @@ function scanPackedRefFromBuffer(buf: Buffer, targetRef: string): string | undef
  */
 export function createPackedRefsLookup(buf: Buffer): PackedRefsLookup {
   const heads = new Map<string, string>()
-  const len = buf.length
-  let lineStart = 0
-  while (lineStart < len && isAsciiWhitespace(buf[lineStart])) {
-    lineStart += 1
-  }
-  while (lineStart < len) {
-    const nextNewline = buf.indexOf(0x0a, lineStart)
-    const lineEnd = nextNewline === -1 ? len : nextNewline
-    if (lineEnd > lineStart) {
-      const firstByte = buf[lineStart]
-      // Skip '#' (0x23) comment lines and '^' (0x5e) peeled-tag lines without decoding.
-      if (firstByte !== 0x23 && firstByte !== 0x5e) {
-        const separator = buf.indexOf(0x20, lineStart)
-        if (separator > lineStart && separator < lineEnd) {
-          let refStart = separator + 1
-          let refEnd = lineEnd
-          while (refStart < refEnd && buf[refStart] <= 0x20) {
-            refStart += 1
-          }
-          while (refEnd > refStart && buf[refEnd - 1] <= 0x20) {
-            refEnd -= 1
-          }
-          if (bufferStartsWithAt(buf, refStart, refEnd, REFS_HEADS_PREFIX)) {
-            heads.set(
-              buf.toString('utf8', refStart, refEnd),
-              buf.toString('utf8', lineStart, separator)
-            )
-          }
-        }
-      }
-    }
-    lineStart = nextNewline === -1 ? len : nextNewline + 1
-  }
+  forEachPackedRef(buf, REFS_HEADS_PREFIX, 'start', (oidStart, oidEnd, refStart, refEnd) => {
+    heads.set(buf.toString('utf8', refStart, refEnd), buf.toString('utf8', oidStart, oidEnd))
+  })
   let otherRefsCache: Map<string, string | undefined> | undefined
   return {
     get(ref: string): string | undefined {
@@ -162,7 +127,7 @@ export function createPackedRefsLookup(buf: Buffer): PackedRefsLookup {
       if (otherRefsCache?.has(ref)) {
         return otherRefsCache.get(ref)
       }
-      const oid = scanPackedRefFromBuffer(buf, ref)
+      const oid = findPackedRef(buf, ref)
       ;(otherRefsCache ??= new Map()).set(ref, oid)
       return oid
     }

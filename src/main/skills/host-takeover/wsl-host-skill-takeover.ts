@@ -34,7 +34,7 @@ const skillRootsSchema = lazyZodSchema(() =>
   z.object({ sources: z.array(z.object({ path: z.string(), sourceKind: z.string() })) })
 )
 
-export type WslHostSkillCall = (method: string, params: unknown) => Promise<unknown>
+type WslHostSkillCall = (method: string, params: unknown) => Promise<unknown>
 
 /** `host-lacks` alone allows Windows to go on managing the files. */
 type HostVerdict = 'host-owns' | 'host-lacks' | 'unknown'
@@ -123,7 +123,7 @@ async function isFolderGone({ distro, receipt }: HeldSkillReceipt): Promise<bool
   return inspections.get(path)?.kind === 'missing'
 }
 
-export async function settleSkillReceipt(
+async function settleSkillReceipt(
   stateDirectory: string,
   held: HeldSkillReceipt,
   call: WslHostSkillCall

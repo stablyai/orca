@@ -1,4 +1,5 @@
 // This host's link to the Orca Cloud connector, as whichever Orca account it is signed in to.
+import { orcaCloudNeedsSignIn } from '#shared/bots/hosts/host-orca-sign-in'
 import { listsTeams } from '#shared/connector-cloud-features'
 import { connectorOutboundBody } from './connector-item-links'
 import { previewTriggerOmissions } from './connector-trigger-preview'
@@ -196,6 +197,7 @@ export class ConnectorCloud {
 
   /** Quit or relaunch: stop now; pending turn ends stay on disk for the next launch of this account. */
   fence(): void {
+    this.client?.seam.flushSlackHolds()
     this.reconcile()
   }
 
@@ -359,6 +361,13 @@ export class ConnectorCloud {
 
   /** What the cloud's last hello answer listed; null until one arrives or while no client runs. */
   readonly cloudFeatures = (): ReadonlySet<string> | null => this.client?.cloudFeatures ?? null
+
+  /** Whether the cloud hasn't answered yet and still can: not once it stopped this client for good. */
+  readonly awaitsFirstAnswer = (): boolean =>
+    this.cloudFeatures() === null &&
+    this.clientStop === null &&
+    !this.isIdle() &&
+    !orcaCloudNeedsSignIn(this.status())
 
   /** Asks the cloud now what it offers, rather than at the next hello; false when it couldn't be asked. */
   readonly refreshCloudFeatures = async (): Promise<boolean> =>

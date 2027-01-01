@@ -6,16 +6,20 @@ import { DOCK_KEYS_CLOSE_MS, useDockKeysTransition } from './dock-keys-motion'
 import { DOCK_TOP_GAP, terminalDockStylesSheet } from './terminal-dock-styles'
 
 type Insets = { left: number; right: number }
+/** Beside the iPhone Duo's side strip: the edge the panel keeps to, and what it stands on. */
+type Beside = { side: 'left' | 'right'; ground: string }
 
 /** Slides the open keys up from behind the toolbar and back; they stay drawn until they have gone. */
 export function PhoneDockPanelSlide({
   height,
   insets,
+  beside,
   children
 }: {
   /** Null closes it. */
   height: number | null
   insets: Insets
+  beside?: Beside
   children: (height: number) => ReactNode
 }) {
   const [drawn, setDrawn] = useState(height)
@@ -32,7 +36,7 @@ export function PhoneDockPanelSlide({
     return () => clearTimeout(gone)
   }, [open])
   return drawn === null ? null : (
-    <Slide open={open} travel={drawn + DOCK_TOP_GAP} insets={insets}>
+    <Slide open={open} travel={drawn + DOCK_TOP_GAP} insets={insets} beside={beside}>
       {children(drawn)}
     </Slide>
   )
@@ -42,11 +46,13 @@ function Slide({
   open,
   travel,
   insets,
+  beside,
   children
 }: {
   open: boolean
   travel: number
   insets: Insets
+  beside?: Beside
   children: ReactNode
 }) {
   const styles = useThemedStyles(terminalDockStylesSheet)
@@ -71,7 +77,12 @@ function Slide({
         ref={slideRef}
         style={[
           styles.panelGround,
-          { paddingLeft: insets.left, paddingRight: insets.right },
+          beside
+            ? {
+                alignItems: beside.side === 'right' ? 'flex-end' : 'flex-start',
+                backgroundColor: beside.ground
+              }
+            : { paddingLeft: insets.left, paddingRight: insets.right },
           { transform: [{ translateY: open && placed ? 0 : travel }] },
           transition
         ]}

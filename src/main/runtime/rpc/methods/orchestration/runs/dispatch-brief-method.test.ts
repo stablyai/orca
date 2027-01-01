@@ -115,6 +115,18 @@ describe('orchestration.brief RPC and CLI command', () => {
     return { db, runtime, run, task, dispatch }
   }
 
+  it('withholds the first brief when a stop wins against a resumed worker', async () => {
+    const { db, runtime, dispatch } = setupFixture()
+    db.dispatchBriefs.recordDispatchBriefContext(dispatch.id, { briefOnResume: true })
+    db.workerDispatches.markWorkerStartUnknown(dispatch.id, 'turn_start_unobserved', 'No fetch yet')
+    db.workerStops.beginWorkerStop(dispatch.id, 'epoch_1')
+
+    await expect(callBrief({ dispatch: dispatch.id }, { runtime })).rejects.toMatchObject({
+      code: 'dispatch_inactive'
+    })
+    expect(db.dispatches.getDispatchContextById(dispatch.id)?.brief_fetched_at).toBeNull()
+  })
+
   it('gives a clear error for a foreign worker, foreign session, foreign coordinator, or foreign peer', async () => {
     const { db, runtime, dispatch } = setupFixture()
 

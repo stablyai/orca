@@ -9,6 +9,7 @@ import {
   findReusableAutomationRun,
   type ReusableAutomationRun
 } from '#shared/automations/history/automation-session-reuse'
+import { windowsDriveSeparatorKey } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 import { readCodexPaneAccount } from '../../codex/configuration/homes/codex-pane-account-registry'
 import { isStaleCodexPaneRecord } from '../../codex/configuration/homes/codex-stale-pane-accounts'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -128,7 +129,10 @@ export async function sendToReusableSession(
             runtime.parts.records.getTerminalPtyIdForHandle(handle)
           ).executionHostId
         : undefined
-      return handle && liveWorktreeId === worktreeId && liveHostId === physicalHostId
+      return handle &&
+        liveWorktreeId &&
+        windowsDriveSeparatorKey(liveWorktreeId) === windowsDriveSeparatorKey(worktreeId) &&
+        liveHostId === physicalHostId
         ? { handle, previous }
         : null
     }

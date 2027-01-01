@@ -21,10 +21,7 @@ import { formatPluginSchemaIssues } from '#shared/plugins/manifest/plugin-schema
 import { parsePluginGitSingleRefCommit } from '../installation/plugin-git-ref-resolution'
 import { createCatalogBufferMemo } from './plugin-catalog-image-extraction'
 import { fillMonorepoReleaseImages } from './plugin-catalog-monorepo-images'
-import {
-  parsePluginMarketplaceIndex,
-  parsePluginMarketplaceIndexAsync
-} from './plugin-marketplace-fetch'
+import { parsePluginMarketplaceIndexAsync } from './plugin-marketplace-fetch'
 import { PluginMarketplaceStore } from './plugin-marketplace-store'
 
 const PLUGIN_SCHEMA_ISSUE_LIMIT = 8
@@ -136,9 +133,9 @@ describe('async plugin catalog and marketplace parsers', () => {
     }
 
     const bomBytes = Buffer.from(`\uFEFF${JSON.stringify(rawCatalog)}`, 'utf8')
-    const syncIndex = parsePluginMarketplaceIndex(PLUGIN_CATALOG_FILENAME, bomBytes)
     const asyncIndex = await parsePluginMarketplaceIndexAsync(PLUGIN_CATALOG_FILENAME, bomBytes)
-    expect(JSON.stringify(asyncIndex)).toBe(JSON.stringify(syncIndex))
+    expect(asyncIndex.plugins).toHaveLength(2)
+    expect('catalogVersion' in asyncIndex).toBe(false)
 
     // Trims to PLUGIN_MARKETPLACE_ENTRY_LIMIT identically.
     const overLimit = {
@@ -157,7 +154,7 @@ describe('async plugin catalog and marketplace parsers', () => {
       expect(JSON.stringify(asyncTrimmed.data)).toBe(JSON.stringify(syncTrimmed.data))
     }
 
-    // Future catalogVersion and malformed headers produce identical errors.
+    // A future catalogVersion and a malformed header each name what is wrong.
     const futureBytes = Buffer.from(
       JSON.stringify({
         catalogVersion: PLUGIN_CATALOG_VERSION + 1,
@@ -165,9 +162,6 @@ describe('async plugin catalog and marketplace parsers', () => {
         owner: 'acme',
         plugins: []
       })
-    )
-    expect(() => parsePluginMarketplaceIndex(PLUGIN_CATALOG_FILENAME, futureBytes)).toThrow(
-      `uses catalog format ${PLUGIN_CATALOG_VERSION + 1}`
     )
     await expect(
       parsePluginMarketplaceIndexAsync(PLUGIN_CATALOG_FILENAME, futureBytes)
@@ -181,15 +175,11 @@ describe('async plugin catalog and marketplace parsers', () => {
         plugins: []
       })
     )
-    let syncHeaderError = ''
-    try {
-      parsePluginMarketplaceIndex(PLUGIN_CATALOG_FILENAME, badHeaderBytes)
-    } catch (error) {
-      syncHeaderError = error instanceof Error ? error.message : String(error)
-    }
     await expect(
       parsePluginMarketplaceIndexAsync(PLUGIN_CATALOG_FILENAME, badHeaderBytes)
-    ).rejects.toThrow(syncHeaderError)
+    ).rejects.toThrow(
+      'invalid orca-catalog.json: name: must not be empty; owner: invalid marketplace owner'
+    )
   })
 
   it('matches sync strict v1 and v2 listing schemas on output and fails fast on invalid inputs', async () => {
@@ -374,20 +364,14 @@ describe('async plugin catalog and marketplace parsers', () => {
       )
     }
 
-    // v1 index file supports BOM and matches sync error formatting.
+    // A v1 index file may start with a BOM, and its error names the entry and key.
     const badV1Bytes = Buffer.from(
       `\uFEFF${JSON.stringify({ name: 'V1', owner: 'acme', plugins: [sampleV1Entry(0, { extraEntryKey: true })] })}`,
       'utf8'
     )
-    let syncV1Msg = ''
-    try {
-      parsePluginMarketplaceIndex(PLUGIN_MARKETPLACE_FILENAME, badV1Bytes)
-    } catch (error) {
-      syncV1Msg = error instanceof Error ? error.message : String(error)
-    }
     await expect(
       parsePluginMarketplaceIndexAsync(PLUGIN_MARKETPLACE_FILENAME, badV1Bytes)
-    ).rejects.toThrow(syncV1Msg)
+    ).rejects.toThrow('invalid orca-marketplace.json: plugins[0]: unknown key "extraEntryKey"')
   })
 
   it('yields control to the event loop deterministically across chunks when parsing multi-entry catalogs', async () => {

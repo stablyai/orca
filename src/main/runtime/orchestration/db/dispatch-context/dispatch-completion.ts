@@ -28,7 +28,7 @@ export function settleActiveDispatchesForTask(
         `SELECT ${DISPATCH_CONTEXT_COLUMN_LIST} FROM dispatch_contexts WHERE task_id = ? AND status IN ('pending', 'dispatched')`
       )
       .all(taskId)
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The existing complete Dispatch projection is pinned to this table's schema by row-column-lists.test.ts.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: DISPATCH_CONTEXT_COLUMN_LIST names every column of DispatchContextRow.
     const rows = rawRows as DispatchContextRow[]
     for (const row of rows) {
       transitionLifecycleWithDb(db.db, {
@@ -118,6 +118,8 @@ export class DispatchCompletionStore extends OrchestrationStore {
       workerProcessExited?: boolean
       terminationReason?: string
       workerStage?: string
+      /** The agent was only not ready, so the try spends none of the Task's allowed failures. */
+      uncounted?: boolean
     } = {}
   ): DispatchContextRow | undefined {
     return this.notifyCrewAfter('failDispatch', ctxId, () => {
@@ -157,15 +159,18 @@ export class DispatchCompletionStore extends OrchestrationStore {
             { dispatchId: ctxId }
           )
         }
+        const failureCount = before.failure_count + (options.uncounted ? 0 : 1)
         const nextStatus =
-          before.failure_count + 1 >= DISPATCH_CIRCUIT_BREAK_FAILURES ? 'circuit_broken' : 'failed'
+          !options.uncounted && failureCount >= DISPATCH_CIRCUIT_BREAK_FAILURES
+            ? 'circuit_broken'
+            : 'failed'
         transitionLifecycleWithDb(this.db, {
           entity: 'dispatch',
           id: ctxId,
           from: before.status,
           to: nextStatus,
           projection: {
-            failure_count: before.failure_count + 1,
+            failure_count: failureCount,
             last_failure: error,
             termination_reason: options.terminationReason ?? before.termination_reason,
             completed_at: before.completed_at ?? new Date().toISOString(),

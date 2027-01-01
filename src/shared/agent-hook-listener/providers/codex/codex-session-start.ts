@@ -76,7 +76,8 @@ export function applyCodexSessionStart(
       setCodexMainAgentTurnState(state, paneKey, {
         state: 'done',
         sessionId: start.sessionId,
-        model: start.model
+        model: start.model,
+        lastHookModel: start.model ?? null
       })
     const resolution = resolveCodexPaneStatus(state, paneKey, record)
     return {
@@ -89,7 +90,8 @@ export function applyCodexSessionStart(
   setCodexMainAgentTurnState(state, paneKey, {
     state: 'done',
     sessionId: start.sessionId,
-    model: start.model
+    model: start.model,
+    lastHookModel: start.model ?? null
   })
   return { stateName: 'done', updateLead: true, sessionBoundary: true }
 }
@@ -292,7 +294,8 @@ export function reconcileCodexStatusEvent(
     setCodexMainAgentTurnState(state, event.paneKey, {
       state: 'working',
       sessionId: event.providerSession?.id,
-      model: event.payload.model
+      model: event.payload.model,
+      lastHookModel: event.payload.model ?? null
     })
   }
   const promptedStartEvent = event.isReplay ? undefined : 'UserPromptSubmit'

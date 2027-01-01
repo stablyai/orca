@@ -21,7 +21,13 @@ import { BotWhoCanAskPage } from './BotWhoCanAskPage'
 type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
 
 function SoulPage({ bot, home }: { bot: Bot; home: BotHome }): React.JSX.Element {
-  return <BotSoulBody home={home} onOpenAsFile={() => openBotHomeFileTab(bot, home, 'SOUL.md')} />
+  return (
+    <BotSoulBody
+      bot={bot}
+      home={home}
+      onOpenAsFile={() => openBotHomeFileTab(bot, home, 'SOUL.md')}
+    />
+  )
 }
 
 /** The bot's home folder isn't loaded in this window, so its files can't be read here. */

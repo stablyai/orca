@@ -11,7 +11,9 @@ import {
 import {
   BotItemCommentMayHaveArrived,
   botItemPendingCommentText,
-  createBotItemPendingCommentsHook
+  canRetryBotItemPendingComment,
+  createBotItemPendingCommentsHook,
+  type BotItemPendingComments
 } from '#shared/bots/items/bot-item-pending-comments'
 import type { Bot } from '#shared/bot-types'
 import { botSharePersonName } from '#shared/bots/chats/bot-home-of'
@@ -28,6 +30,28 @@ import { phoneBotItemReturnText } from './phone-bot-item-refused-reply'
 import { failToast } from '../../components/feedback/fail-toast'
 
 const usePendingComments = createBotItemPendingCommentsHook({ useEffect, useSyncExternalStore })
+
+/** A failed answer is back on its card as well as in the Activity, so the card's next send settles both:
+ *  the same words are its Retry (true), others take its place. */
+export function resendFailedBotItemAnswer(
+  pending: BotItemPendingComments,
+  askId: string,
+  text: string
+): boolean {
+  const failed = pending.shown.filter((entry) => entry.failed && entry.origin === askId)
+  const same = failed.find(
+    (entry) => canRetryBotItemPendingComment(entry) && botItemPendingCommentText(entry) === text
+  )
+  for (const entry of failed) {
+    if (entry !== same) {
+      pending.discard(entry.event.id)
+    }
+  }
+  if (same) {
+    pending.retry(same.event.id)
+  }
+  return same !== undefined
+}
 
 export function usePhoneBotItemPendingComments({
   client,
