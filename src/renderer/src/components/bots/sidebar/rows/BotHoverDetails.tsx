@@ -22,7 +22,7 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { sharedBotOwnerLeftText } from '../../../native-chat/host-access/use-native-chat-host-outage-notice'
+import { sharedBotOwnerLeftText } from '@/components/native-chat/host-access/use-native-chat-host-outage-notice'
 import { BotAvatar } from '../../avatars/BotAvatar'
 import { BotHoverNeedsYou } from '../../needs-you/BotHoverNeedsYou'
 import { BotHoverLatestLine, botHostDownText, useBotRowLine } from './BotRowActivityLine'
